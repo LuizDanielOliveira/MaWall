@@ -1,0 +1,20 @@
+{
+  "label": "before-final",
+  "started": "2026-09-13T16:12:25.182Z",
+  "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\baseline-ci-runtime",
+  "distHash": "ee348e9ce0bdaa01682d6ec04c05daf24ec57e4c8d12e1d0bcdaca655531b9f8",
+  "manifest": {
+    "service": "restaurant-os-web",
+    "commit": "5144af0daf76fefea7a4de7d8714a718c4421e5f",
+    "builtAt": "2026-09-13T13:32:17.103Z",
+    "configFingerprint": "sha256:76746c4a1b36a66b"
+  },
+  "externalUrl": null,
+  "harnessHash": "ce6c30427a03ce18a3528218c178d2afa0fddd3c7567e061803bc72d0dfa8546",
+  "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+  "browser": "Chrome/153.0.8010.36",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+  "zoomBoundary": "CSS viewport equivalent plus deviceScaleFactor; native browser UI zoom not automated",
+  "interception": "Official authenticated quality fixture plus frozen operational data; all fetch API calls intercepted",
+  "caseCount": 100
+}

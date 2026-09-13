@@ -1,0 +1,18 @@
+{
+  "sourceSha": "5144af0daf76fefea7a4de7d8714a718c4421e5f",
+  "mergeSha": "319d7fb99e14bceab5b59171e8ee4a0e0c66272f",
+  "sourceAndMergeTree": "ea2cfec35b0f5e5b46f19e842812308f3588231a",
+  "runtimeSha256": "ee348e9ce0bdaa01682d6ec04c05daf24ec57e4c8d12e1d0bcdaca655531b9f8",
+  "files": 383,
+  "manifestRebuilt": true,
+  "exclusions": [
+    "go-artifact-manifest.json"
+  ],
+  "version": {
+    "service": "restaurant-os-web",
+    "commit": "5144af0daf76fefea7a4de7d8714a718c4421e5f",
+    "builtAt": "2026-09-13T13:32:17.103Z",
+    "configFingerprint": "sha256:76746c4a1b36a66b"
+  },
+  "sourceDownloadPreserved": true
+}

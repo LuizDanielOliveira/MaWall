@@ -1,0 +1,20 @@
+{
+  "label": "after-ae16ace2",
+  "started": "2026-09-13T16:28:44.848Z",
+  "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-ae16ace2",
+  "distHash": "672df6755d095d4e6331b457f331736878dd371b4e4d6bac298d5c4db5bf7764",
+  "manifest": {
+    "service": "restaurant-os-web",
+    "commit": "ae16ace2c2a7654f0eda09f21c85b5b3acdff7b3",
+    "builtAt": "2026-09-13T16:27:04.486Z",
+    "configFingerprint": "sha256:76746c4a1b36a66b"
+  },
+  "externalUrl": null,
+  "harnessHash": "e8d7e7e72e4426d45f32e9d7d13c9186ef50c21eedd968dfc39f55297326b54a",
+  "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+  "browser": "Chrome/153.0.8010.36",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+  "zoomBoundary": "CSS viewport equivalent plus deviceScaleFactor; native browser UI zoom not automated",
+  "interception": "Official authenticated quality fixture plus frozen operational data; all fetch API calls intercepted",
+  "caseCount": 100
+}

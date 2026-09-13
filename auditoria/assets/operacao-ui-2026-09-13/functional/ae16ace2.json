@@ -1,0 +1,631 @@
+{
+  "orders": {
+    "identity": {
+      "label": "orders-functional-ae16ace2",
+      "started": "2026-09-13T16:33:31.914Z",
+      "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-ae16ace2",
+      "distHash": "672df6755d095d4e6331b457f331736878dd371b4e4d6bac298d5c4db5bf7764",
+      "manifest": {
+        "service": "restaurant-os-web",
+        "commit": "ae16ace2c2a7654f0eda09f21c85b5b3acdff7b3",
+        "builtAt": "2026-09-13T16:27:04.486Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "externalUrl": null,
+      "harnessHash": "6b651e3a8de1885fc74afe4e6f2a3a113aafcd84054b4b6d3a95b0ffd12d5c66",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+      "zoomBoundary": "CSS viewport equivalent plus deviceScaleFactor; native browser UI zoom not automated",
+      "interception": "Official authenticated quality fixture plus frozen operational data; all fetch API calls intercepted",
+      "caseCount": 1
+    },
+    "isolatedPermissions": [
+      "document.print_kitchen",
+      "document.print_bar",
+      "branch.manage"
+    ],
+    "boundary": "Additional API response fixture variants; production API not called and app UI not forced through DOM mutation.",
+    "results": {
+      "before": {
+        "print": {
+          "text": "Nenhum aparelho imprimindo",
+          "visible": true,
+          "rect": {
+            "x": 1055.640625,
+            "y": 176,
+            "w": 180.359375,
+            "h": 21.1875
+          },
+          "ownsPoint": true,
+          "insideTools": false
+        },
+        "tools": {
+          "text": "Ferramentas",
+          "visible": true,
+          "rect": {
+            "x": 1134.578125,
+            "y": 114.59375,
+            "w": 101.421875,
+            "h": 36
+          },
+          "ownsPoint": true,
+          "insideTools": true
+        },
+        "checkbox": {
+          "text": "",
+          "visible": false,
+          "rect": {
+            "x": 949.734375,
+            "y": 182.109375,
+            "w": 15.1875,
+            "h": 15.1875
+          },
+          "ownsPoint": false,
+          "insideTools": true
+        },
+        "resume": {
+          "text": "Voltar a receber",
+          "visible": true,
+          "rect": {
+            "x": 928,
+            "y": 168.59375,
+            "w": 115.640625,
+            "h": 36
+          },
+          "ownsPoint": true,
+          "insideTools": false
+        },
+        "pressed": [],
+        "mutations": []
+      },
+      "toolsClicked": true,
+      "toolsOpen": {
+        "print": {
+          "text": "Nenhum aparelho imprimindo",
+          "visible": true,
+          "rect": {
+            "x": 1055.640625,
+            "y": 176,
+            "w": 180.359375,
+            "h": 21.1875
+          },
+          "ownsPoint": false,
+          "insideTools": false
+        },
+        "tools": {
+          "text": "Ferramentas",
+          "visible": true,
+          "rect": {
+            "x": 1134.578125,
+            "y": 114.59375,
+            "w": 101.421875,
+            "h": 36
+          },
+          "ownsPoint": true,
+          "insideTools": true
+        },
+        "checkbox": {
+          "text": "",
+          "visible": true,
+          "rect": {
+            "x": 949.734375,
+            "y": 182.109375,
+            "w": 15.1875,
+            "h": 15.1875
+          },
+          "ownsPoint": true,
+          "insideTools": true
+        },
+        "resume": {
+          "text": "Voltar a receber",
+          "visible": true,
+          "rect": {
+            "x": 928,
+            "y": 168.59375,
+            "w": 115.640625,
+            "h": 36
+          },
+          "ownsPoint": false,
+          "insideTools": false
+        },
+        "pressed": [],
+        "mutations": []
+      },
+      "toolsClosed": {
+        "print": {
+          "text": "Nenhum aparelho imprimindo",
+          "visible": true,
+          "rect": {
+            "x": 1055.640625,
+            "y": 176,
+            "w": 180.359375,
+            "h": 21.1875
+          },
+          "ownsPoint": true,
+          "insideTools": false
+        },
+        "tools": {
+          "text": "Ferramentas",
+          "visible": true,
+          "rect": {
+            "x": 1134.578125,
+            "y": 114.59375,
+            "w": 101.421875,
+            "h": 36
+          },
+          "ownsPoint": true,
+          "insideTools": true
+        },
+        "checkbox": {
+          "text": "",
+          "visible": false,
+          "rect": {
+            "x": 949.734375,
+            "y": 182.109375,
+            "w": 15.1875,
+            "h": 15.1875
+          },
+          "ownsPoint": false,
+          "insideTools": true
+        },
+        "resume": {
+          "text": "Voltar a receber",
+          "visible": true,
+          "rect": {
+            "x": 928,
+            "y": 168.59375,
+            "w": 115.640625,
+            "h": 36
+          },
+          "ownsPoint": true,
+          "insideTools": false
+        },
+        "pressed": [],
+        "mutations": []
+      },
+      "resumeClicked": true,
+      "resumed": {
+        "print": {
+          "text": "Nenhum aparelho imprimindo",
+          "visible": true,
+          "rect": {
+            "x": 1055.640625,
+            "y": 176,
+            "w": 180.359375,
+            "h": 21.1875
+          },
+          "ownsPoint": true,
+          "insideTools": false
+        },
+        "tools": {
+          "text": "Ferramentas",
+          "visible": true,
+          "rect": {
+            "x": 1134.578125,
+            "y": 114.59375,
+            "w": 101.421875,
+            "h": 36
+          },
+          "ownsPoint": true,
+          "insideTools": true
+        },
+        "checkbox": {
+          "text": "",
+          "visible": false,
+          "rect": {
+            "x": 949.734375,
+            "y": 182.109375,
+            "w": 15.1875,
+            "h": 15.1875
+          },
+          "ownsPoint": false,
+          "insideTools": true
+        },
+        "resume": null,
+        "pressed": [],
+        "mutations": [
+          {
+            "path": "/api/v1/storefront/config/pause",
+            "method": "PUT",
+            "body": {
+              "minutes": 0
+            }
+          }
+        ]
+      },
+      "readyClicked": true,
+      "actionChip": {
+        "print": {
+          "text": "Nenhum aparelho imprimindo",
+          "visible": true,
+          "rect": {
+            "x": 1055.640625,
+            "y": 211,
+            "w": 180.359375,
+            "h": 21.1875
+          },
+          "ownsPoint": true,
+          "insideTools": false
+        },
+        "tools": {
+          "text": "Ferramentas",
+          "visible": true,
+          "rect": {
+            "x": 1134.578125,
+            "y": 114.59375,
+            "w": 101.421875,
+            "h": 36
+          },
+          "ownsPoint": true,
+          "insideTools": true
+        },
+        "checkbox": {
+          "text": "",
+          "visible": false,
+          "rect": {
+            "x": 949.734375,
+            "y": 182.109375,
+            "w": 15.1875,
+            "h": 15.1875
+          },
+          "ownsPoint": false,
+          "insideTools": true
+        },
+        "resume": null,
+        "active": "Prontos p/ sair\nLimpar filtros",
+        "pressed": [
+          "Prontos p/ sair\n8"
+        ],
+        "mutations": [
+          {
+            "path": "/api/v1/storefront/config/pause",
+            "method": "PUT",
+            "body": {
+              "minutes": 0
+            }
+          }
+        ]
+      },
+      "clearClicked": true,
+      "cleared": {
+        "print": {
+          "text": "Nenhum aparelho imprimindo",
+          "visible": true,
+          "rect": {
+            "x": 1055.640625,
+            "y": 176,
+            "w": 180.359375,
+            "h": 21.1875
+          },
+          "ownsPoint": true,
+          "insideTools": false
+        },
+        "tools": {
+          "text": "Ferramentas",
+          "visible": true,
+          "rect": {
+            "x": 1134.578125,
+            "y": 114.59375,
+            "w": 101.421875,
+            "h": 36
+          },
+          "ownsPoint": true,
+          "insideTools": true
+        },
+        "checkbox": {
+          "text": "",
+          "visible": false,
+          "rect": {
+            "x": 949.734375,
+            "y": 182.109375,
+            "w": 15.1875,
+            "h": 15.1875
+          },
+          "ownsPoint": false,
+          "insideTools": true
+        },
+        "resume": null,
+        "pressed": [],
+        "mutations": [
+          {
+            "path": "/api/v1/storefront/config/pause",
+            "method": "PUT",
+            "body": {
+              "minutes": 0
+            }
+          }
+        ]
+      }
+    }
+  },
+  "internalCode": {
+    "identity": {
+      "label": "isolated-code-ae16ace2",
+      "started": "2026-09-13T16:31:27.724Z",
+      "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-ae16ace2",
+      "distHash": "672df6755d095d4e6331b457f331736878dd371b4e4d6bac298d5c4db5bf7764",
+      "manifest": {
+        "service": "restaurant-os-web",
+        "commit": "ae16ace2c2a7654f0eda09f21c85b5b3acdff7b3",
+        "builtAt": "2026-09-13T16:27:04.486Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "externalUrl": null,
+      "harnessHash": "e8d7e7e72e4426d45f32e9d7d13c9186ef50c21eedd968dfc39f55297326b54a",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+      "zoomBoundary": "CSS viewport equivalent plus deviceScaleFactor; native browser UI zoom not automated",
+      "interception": "Official authenticated quality fixture plus frozen operational data; all fetch API calls intercepted",
+      "caseCount": 1
+    },
+    "selected": [
+      "2100"
+    ],
+    "code": "#B-C4DA68",
+    "filters": {
+      "filters": {
+        "clicked": true,
+        "found": true,
+        "visible": true,
+        "rect": {
+          "x": 614.828125,
+          "y": 157.59375,
+          "w": 339,
+          "h": 134
+        },
+        "controls": [
+          {
+            "label": "Filtrar por status",
+            "obstructed": false,
+            "hit": null
+          },
+          {
+            "label": "Filtrar por período",
+            "obstructed": false,
+            "hit": null
+          },
+          {
+            "label": "Ordenar pedidos",
+            "obstructed": false,
+            "hit": null
+          },
+          {
+            "label": "INPUT",
+            "obstructed": false,
+            "hit": null
+          }
+        ],
+        "sortBefore": "recent",
+        "sortClicked": true,
+        "sortAfter": "oldest",
+        "checkboxBefore": false,
+        "checkboxClicked": true,
+        "checkboxAfter": true
+      },
+      "pause": {
+        "clicked": true,
+        "found": true,
+        "visible": true,
+        "rect": {
+          "x": 996.6875,
+          "y": 246.59375,
+          "w": 239.3125,
+          "h": 102.140625
+        },
+        "controls": [
+          {
+            "label": "15 min",
+            "obstructed": false,
+            "hit": "sfi__btn sfi__btn--pause"
+          },
+          {
+            "label": "30 min",
+            "obstructed": false,
+            "hit": "sfi__btn sfi__btn--pause"
+          },
+          {
+            "label": "60 min",
+            "obstructed": false,
+            "hit": "sfi__btn sfi__btn--pause"
+          }
+        ]
+      }
+    }
+  },
+  "passDetails": [
+    {
+      "id": "19-core-kitchen-pass-kiosk-light-1366x768-100-rich-normal",
+      "items": 9,
+      "tabs": [
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        }
+      ],
+      "closed": true,
+      "focus": {
+        "tag": "BUTTON",
+        "class": "kds-pass-station-link",
+        "connected": true,
+        "kiosk": true,
+        "fullscreen": true
+      }
+    },
+    {
+      "id": "20-core-kitchen-pass-kiosk-dark-1366x768-100-rich-normal",
+      "items": 9,
+      "tabs": [
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        }
+      ],
+      "closed": true,
+      "focus": {
+        "tag": "BUTTON",
+        "class": "kds-pass-station-link",
+        "connected": true,
+        "kiosk": true,
+        "fullscreen": true
+      }
+    }
+  ],
+  "richDetails": [
+    {
+      "id": "01-core-kitchen-grid-integrated-light-1366x768-100-rich-normal",
+      "items": 9,
+      "tabs": [
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        }
+      ],
+      "closed": true,
+      "lastItem": {
+        "count": 9,
+        "visible": true,
+        "text": "1×\nRefrigerante de guaraná sem açúcar 350 ml\nSem cebola\nPonto da carne: ao ponto\n\nAlergia a amendoim — sem molho da casa"
+      },
+      "focus": {
+        "tag": "BUTTON",
+        "class": "kds-ticket-details-trigger",
+        "connected": true
+      }
+    },
+    {
+      "id": "03-core-kitchen-grid-kiosk-light-1366x768-100-rich-normal",
+      "items": 9,
+      "tabs": [
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        },
+        {
+          "inDetail": true,
+          "label": "Marcar item como pronto"
+        }
+      ],
+      "closed": true,
+      "lastItem": {
+        "count": 9,
+        "visible": true,
+        "text": "1×\nRefrigerante de guaraná sem açúcar 350 ml\nSem cebola\nPonto da carne: ao ponto\n\nAlergia a amendoim — sem molho da casa"
+      },
+      "focus": {
+        "tag": "BUTTON",
+        "class": "kds-ticket-details-trigger",
+        "connected": true
+      }
+    }
+  ]
+}

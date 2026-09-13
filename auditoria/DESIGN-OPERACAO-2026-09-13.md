@@ -98,13 +98,13 @@ O resumo de filtros inclui também o recorte escolhido pelos indicadores de aç�
 | Novo snapshot | Atualiza tickets, itens, praças, contagens, agrupamento, ranking e pressão. | Autoridade remota distingue pronto para operar, cache, falha, proibido e vazio confirmado. |
 | Iniciar preparo | `PATCH /{kitchen\|bar}/tickets/:id/start`. | Permissão da fila e estado atual; busy evita repetição. |
 | Concluir item | `PATCH /{kitchen\|bar}/tickets/:id/items/:itemId/ready`. | Ação por item continua distinta da conclusão de todo o ticket. |
-| Marcar pronto | Janela de desfazer de 5 s; depois `PATCH .../:id/ready`. | Pendente persistido por fila/filial; restauração valida escopo e prazo. |
-| Entregar/liberar | Janela de desfazer de 5 s; depois `PATCH .../:id/deliver`. | Sem ampliar alcance sobre parceiro, despacho ou entregador. A API continua validando a conclusão. |
-| Avisar canal | Sinal de pronto por pedido, separado do comando de entrega. | `order.notify_ready`; duplicação/in-flight e sinal já recebido são tratados. |
+| Marcar pronto | Janela de desfazer de até 5 s; depois `PATCH .../:id/ready`. Ao desmontar o quadro, os pendentes são enviados e a janela pode terminar antes. | Pendente persistido por fila/filial; restauração valida escopo e prazo. |
+| Entregar/liberar | Janela de desfazer de até 5 s; depois `PATCH .../:id/deliver`. A saída do quadro pode antecipar esse envio. | Sem ampliar alcance sobre parceiro, despacho ou entregador. A API continua validando a conclusão. |
+| Avisar canal | Solicitação de pronto por pedido, separada do comando de entrega. | `order.notify_ready`; bloqueio durante o envio e trava local após a solicitação. HTTP 202 significa enfileiramento, não confirmação do parceiro; o conjunto local é reiniciado na montagem. |
 | Trabalhar sem rede | Enfileiramento somente das transições suportadas pelo adaptador e pela autoridade da fila. | Estado pendente explícito, comandos idempotentes e validação de escopo/idade; não declarar dado salvo remotamente antes da confirmação. |
 | Desfazer/reabrir contexto | Cancela pendente suportado; detalhe único acompanha ticket durante mudança de posição, página ou modo. | Desfazer não é promessa de revogar uma notificação já enviada a outro sistema. |
 
-Nos cinco modos, permanecem filtros de status, praça, origem e sinalizadores; dentro de cada grupo de filtros extras há combinação por OR. Também continuam disponíveis som, volume, silenciar por 10 minutos, testar áudio, pressão explicada, conexão, histórico recente, atualizar, demonstração autorizada, modo dedicado/fullscreen, impressão permitida e avisos de descarte ou áudio bloqueado. Atalhos de modo 1–5, N, Espaço, F, S, R, ajuda e Escape respeitam campos, controles e diálogos.
+Nos cinco modos, permanecem filtros de status, praça, origem e sinalizadores; dentro de cada grupo de filtros extras há combinação por OR. Também continuam disponíveis som, volume, silenciar por 10 minutos, testar áudio, pressão explicada, conexão, histórico recente, atualizar, demonstração autorizada, modo dedicado/fullscreen, impressão permitida e avisos de descarte ou áudio bloqueado. Os atalhos de praça 1–5, N, Espaço, F, S, R, ajuda e Escape respeitam campos, controles e diálogos; a praça fixa impede a troca por atalho. A navegação de modos usa abas com setas, Home e End.
 
 Foco e Fluxo conservam fitting e paginação explícita: o ticket maior ou uma ação pendente não pode desaparecer para produzir uma grade aparentemente mais regular. Grade e Estações têm rolagem própria. Passe abre os detalhes reais de cada praça; selecionar uma praça no filtro escolhe os pedidos correspondentes, mas mantém as outras praças carregadas desses pedidos para não criar falsa conclusão. O motor de movimento existente passa a atender também Grade, Estações e Passe, com identidade por ticket/pedido e cancelamento ao mudar o contexto.
 
@@ -136,6 +136,79 @@ A matriz usa resoluções de 1024×768, 1280×640, 1366×768, 1440×900, 1920×1
 
 Metas de desenho, a verificar: em Pedidos sem pendências de entrada, iniciar lista/detalhe perto do topo (até aproximadamente 230 px em 1280×640), preservando pelo menos 340 px úteis de painel; em KDS, manter o cabeçalho compacto e usar a área restante para tickets. Pendências reais podem ocupar espaço adicional: o projeto não deve esconder trabalho urgente para satisfazer uma medida estética.
 
-## Estado da execução
+## Implementação e evidência
 
-Implementação e validação em andamento. Esta seção será atualizada com arquivos, medições, capturas e resultados efetivamente obtidos. A autorização para redesenhar a interface não transforma essas metas em resultados já aprovados.
+O código da interface validado está em `cb9e6e947443fb7ac7a66a535ec3078df484f7e3`, no checkout e branch indicados no início. Nenhuma dependência, fonte tipográfica, contrato de API, migration ou regra financeira foi adicionada pelo redesenho. As mudanças estão nos componentes de Pedidos/Storefront, no KDS, nas duas traduções e no CSS restrito ao espaço operacional. A aplicação conserva os estados remotos e as permissões existentes.
+
+O [pacote de evidência](assets/operacao-ui-2026-09-13/README.md) contém capturas selecionadas, matrizes, identidades dos builds, vereditos e reprodução. As imagens usam dados sintéticos congelados e as rotas reais do build. Nenhum clique desses testes criou pedido, pausou uma loja real ou avisou um parceiro.
+
+### Ganho de espaço e leitura
+
+Em Pedidos, no cenário preenchido de 1280×640, a comparação com a base aprovada mostrou:
+
+| Medida | Antes | Redesenho |
+| --- | ---: | ---: |
+| Início da área de lista/detalhe | 389,22 px | 208,59 px |
+| Altura da área de lista/detalhe | 188 px | 399 px |
+| Altura da barra de ferramentas | 70 px | 44 px |
+| Altura do leitor selecionado no redesenho | — | 387 px |
+
+A área de trabalho ganhou 211 px de altura, aproximadamente 112%, sem rolagem externa nesse cenário. O ganho vem da composição, não de ocultar pendências. Nos casos com compra do link já paga e aguardando revisão, há aproximadamente 123 px adicionais de rolagem da página em 1280×640; os comandos continuam alcançáveis. Rolagem vertical necessária não é tratada como defeito de transbordamento horizontal.
+
+No Foco dedicado de 1024×768, a revisão encontrou uma segunda linha vazia herdada da cascata CSS. A correção declara uma linha para a composição de duas colunas: o cartão AGORA passa de 204,03 para 432,67 px, mostra o item antes resumido em “+1” e recupera A seguir. Ticket selecionado e Passe são preservados. O ajuste foi confirmado também ao redimensionar 1024 → 1366 → 1024, nas duas aparências e modos.
+
+O limite atual do produto permanece explícito: abaixo de 768 px, `SmallScreenGate` bloqueia o painel operacional. Os casos de 640 px comprovam o aviso existente, não um KDS utilizável nessa largura. Em 768 px integrado há rolagem da página; não se afirma que toda a operação fica acima da dobra. A matriz principal prioriza os monitores solicitados.
+
+Capturas de referência e do build final, com dados sintéticos:
+
+| Tela | Evidência |
+| --- | --- |
+| Pedidos 1280×640 | [Antes](assets/operacao-ui-2026-09-13/screenshots/orders-1280-before-detail.png) · [Depois](assets/operacao-ui-2026-09-13/screenshots/orders-1280-after-detail.png) |
+| Bar, Grade dedicada escura | [Antes](assets/operacao-ui-2026-09-13/screenshots/bar-grid-kiosk-dark-before.png) · [Depois](assets/operacao-ui-2026-09-13/screenshots/bar-grid-kiosk-dark-after.png) |
+| Cozinha, Foco | [1024×768 escuro](assets/operacao-ui-2026-09-13/screenshots/kitchen-focus-1024-dark.png) · [1366×768 claro](assets/operacao-ui-2026-09-13/screenshots/kitchen-focus-1366-light.png) |
+| Cozinha, Fluxo | [1366×768 escuro](assets/operacao-ui-2026-09-13/screenshots/kitchen-flow-1366-dark.png) · [Espaço equivalente a 150%](assets/operacao-ui-2026-09-13/screenshots/kitchen-flow-equivalent-150-dark.png) |
+| Cozinha, Passe | [1366×768 claro](assets/operacao-ui-2026-09-13/screenshots/kitchen-pass-1366-light.png) |
+
+### Problemas encontrados e corrigidos na revisão
+
+| Achado | Consequência | Correção |
+| --- | --- | --- |
+| Filtros atrás do leitor fixo | Painel visível com controles obstruídos. | Ordem de camadas do cabeçalho abaixo dos modais e acima do leitor; clique e teclado verificados. |
+| Praça fixa sem tickets mostrava Todas as estações | Identidade do filtro ficava incorreta no estado vazio. | Opção da praça efetiva preservada mesmo sem resultados, incluindo chegada e saída de tickets. |
+| Texto do botão do Bar em tema escuro | Contraste insuficiente na nova cor violeta. | Cor de texto apropriada; branco sobre `#6f55c8` tem razão aproximada de 5,51:1. |
+| Prioridade colidia com relógio na Grade estreita | Dois sinais operacionais disputavam o mesmo espaço. | Quebra independente de badges e bloco próprio para relógio/prazo. |
+| Botão Liberar excedia o cartão do Passe | Comando parcialmente cortado. | Rodapé adaptável, estado em linha própria e ação com largura limitada pelo cartão. |
+| Nomes longos de praça/itens excediam o Passe | Prévia invadia cartões vizinhos. | Colunas que podem encolher, prévia limitada e detalhe completo acessível. |
+| Portal do modo dedicado sem escopo de tema | Tema escuro com fundo/superfícies incorretos. | Mesmo escopo oficial de tokens usado pelos outros portais; cores computadas verificadas. |
+| Código interno com dois sinais `#` | Identificador aparecia como `##B-C4DA68`. | Prefixo apresentado uma vez, com seleção e código interno preservados. |
+| Giro infinito e pulso declarativo no Passe | Movimento em repouso/aba oculta e pulso em remontagens. | Indicador de preparo estático; eventos continuam animados pelo motor existente. |
+| Linha vazia em Foco 1024 | Item principal escondido apesar do espaço disponível. | Correção da cascata de linhas, sem modificar ranking, fitting ou proteção de seleção. |
+
+Os primeiros defeitos da nova composição foram corrigidos antes de sua aprovação visual. Portal, conteúdo longo, prefixo e comportamento de Foco também tinham manifestações na base anterior. A classificação e as contraprovas estão no pacote de evidência; um teste concluído não foi usado para ignorar um defeito visível.
+
+### Validação local concluída
+
+| Verificação | Resultado e alcance |
+| --- | --- |
+| Build web | Passou com TypeScript e bundle de produção; Node 22.23.1 / pnpm 11.9.0. |
+| Suíte web | 2.256 testes passaram, zero falhas ou testes pulados. |
+| Lint web | Passou; orçamento existente de dependências de hooks em 36/39. |
+| Gates locais | Bundle, segurança, exposição de segredos, acessibilidade estrutural, design, tokens, i18n e orçamento de integração: oito passaram. |
+| Movimento no navegador | Seis cenários separados: Grade, Estações e Passe × movimento normal/reduzido. Todos passaram no build `cb9e6e94`. |
+| Controles funcionais | Filtros reais, resumo/limpeza de recorte, impressão e aviso fora de Ferramentas, retomada, código interno, detalhe de nove itens e retorno de foco verificados com respostas simuladas. |
+
+O build local foi gerado em `2026-09-13T16:38:37.304Z`, com `configFingerprint=sha256:76746c4a1b36a66b`. A cópia imutável usada no navegador tem SHA256 `555f5c60f8323ce9eb1c08156634e1dd75ea0ab77333ac7e94d3c46f116485c4`. A referência é o artefato oficial do CI de `5144af0d`, cuja árvore Git é idêntica ao merge `319d7fb9`; seus bytes foram verificados antes da comparação.
+
+O gate de tamanho mediu JavaScript inicial em 157,73 KiB gzip, abaixo do teto existente de 165 KiB, e CSS global em 65,88/70 KiB. A estimativa de transferência de scripts por rota, em Brotli com overhead de cabeçalhos, ficou em 359,64/400 KiB para Pedidos e 357,72/400 KiB para Cozinha/Bar. São medidas do bundle, não promessas de latência, FPS ou desempenho em hardware de cozinha.
+
+Na prova dinâmica, refetch idêntico e filtros não criam novos movimentos, não há IDs duplicados e os cartões estabilizam. Nos três casos de movimento normal havia animação ativa antes da troca nativa de aba; depois de `document.hidden=true`, os efeitos observados foram cancelados. Movimento reduzido não mantém efeitos acima de 1 ms. Esses resultados não constituem medição de FPS ou um teto global de oito efeitos simultâneos.
+
+A repetição final dos 100 casos estáticos terminou no mesmo build `cb9e6e94`: zero erros do instrumento ou de execução, geometria instável, transbordamento horizontal ou controles inalcançáveis após rolagem. As sondas dos 76 casos KDS renderizados não encontraram botões/links ultrapassando cartões nem colisões entre cabeçalho e relógio. As 19 seleções de Pedidos permaneceram coerentes; os diálogos KDS exercitados conservaram navegação e fechamento. Esses 100 casos e os seis dinâmicos são conjuntos separados, com matrizes e vereditos próprios.
+
+### Limites e publicação
+
+O CI oficial de 356 casos usa Cozinha/Bar vazios e exercita principalmente o shell nessas rotas. Ele não substitui a matriz adicional de filas preenchidas. As referências visuais somente podem ser atualizadas a partir dos artefatos oficiais identificados, nas entradas das três rotas alteradas; os demais casos e as tolerâncias permanecem iguais. Um novo CI deve validar o candidato que contém essas referências.
+
+A matriz local usa Chrome real no Windows, com autenticação e respostas HTTP simuladas. Ela cobre geometria, oclusão, navegação, estados e movimento; não comprova impressão física, socket real, carga, concorrência do backend ou operação do parceiro. A revisão visual humana se concentra nas amostras representativas; não há alegação de revisão manual de cada pixel, leitor de tela ou dispositivos físicos. O zoom é espaço CSS equivalente com DPR correspondente, não o comando nativo de zoom do navegador.
+
+O estado de merge, os checks do candidato e a publicação são registrados separadamente no [PR #248](https://github.com/LuizDanielOliveira/MaWall/pull/248). A verificação de produção deve identificar o commit servido em `/version.json` e confirmar `/healthz` e `/api/health/ready`; build e testes locais, isoladamente, não comprovam publicação.

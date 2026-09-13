@@ -1,0 +1,5452 @@
+{
+  "now": 1784030400000,
+  "kitchen": [
+    {
+      "id": "qa-t128-grelha",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-128",
+      "kitchenStationId": "st-grelha",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:53:18.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:53:18.000Z",
+      "kitchenStation": {
+        "id": "st-grelha",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Grelha",
+        "type": "GRILL",
+        "isActive": true,
+        "sortOrder": 0,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-128",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-128",
+        "channel": "DINE_IN",
+        "code": "128",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:53:18.000Z",
+        "createdAt": "2026-07-14T11:53:18.000Z",
+        "session": {
+          "id": "demo-session-128",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-128",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Rafa",
+          "openedAt": "2026-07-14T11:53:18.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-128",
+            "name": "Mesa 12",
+            "code": "Mesa 12"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "qa-t128-grelha-rich-0",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-0",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Hambúrguer artesanal com cogumelos e queijo da serra",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": "ALERGIA A AMENDOIM — preparar com utensílios separados. Sem cebola, molho separado."
+          }
+        },
+        {
+          "id": "qa-t128-grelha-rich-1",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-1",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-1",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Porção generosa de batata frita com cheddar e bacon",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t128-grelha-rich-2",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-2",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-2",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Refrigerante de guaraná sem açúcar 350 ml",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": "Montagem separada: embalagem para viagem, molho ao lado."
+          }
+        },
+        {
+          "id": "qa-t128-grelha-rich-3",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-3",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-3",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Hambúrguer artesanal com cogumelos e queijo da serra",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t128-grelha-rich-4",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-4",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-4",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Porção generosa de batata frita com cheddar e bacon",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t128-grelha-rich-5",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-5",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-5",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Refrigerante de guaraná sem açúcar 350 ml",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t128-grelha-rich-6",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-6",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-6",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Hambúrguer artesanal com cogumelos e queijo da serra",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t128-grelha-rich-7",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-7",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-7",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Porção generosa de batata frita com cheddar e bacon",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t128-grelha-rich-8",
+          "kitchenTicketId": "qa-t128-grelha",
+          "orderItemId": "qa-t128-grelha-rich-oi-8",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t128-grelha-rich-oi-8",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-burger",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia a amendoim — sem molho da casa",
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-burger",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Refrigerante de guaraná sem açúcar 350 ml",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-grelha-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem cebola",
+                "priceCents": 0,
+                "quantity": 1
+              },
+              {
+                "id": "demo-mod-qa-t128-grelha-0-1",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t128-fritadeira",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-128",
+      "kitchenStationId": "st-fritadeira",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:57:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:53:18.000Z",
+      "kitchenStation": {
+        "id": "st-fritadeira",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Fritadeira",
+        "type": "KITCHEN",
+        "isActive": true,
+        "sortOrder": 1,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-128",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-128",
+        "channel": "DINE_IN",
+        "code": "128",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:53:18.000Z",
+        "createdAt": "2026-07-14T11:53:18.000Z",
+        "session": {
+          "id": "demo-session-128",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-128",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Rafa",
+          "openedAt": "2026-07-14T11:53:18.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-128",
+            "name": "Mesa 12",
+            "code": "Mesa 12"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t128-fritadeira-0",
+          "kitchenTicketId": "qa-t128-fritadeira",
+          "orderItemId": "demo-oi-qa-t128-fritadeira-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t128-fritadeira-0",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-fritas",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-fritas",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-fritadeira",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Fritas Rústicas",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 8,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t128-fritadeira-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Sem sal",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t128-bar",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-128",
+      "kitchenStationId": "st-bar",
+      "status": "READY",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:55:00.000Z",
+      "readyAt": "2026-07-14T11:59:00.000Z",
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:53:18.000Z",
+      "kitchenStation": {
+        "id": "st-bar",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Bar",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 2,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-128",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-128",
+        "channel": "DINE_IN",
+        "code": "128",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:53:18.000Z",
+        "createdAt": "2026-07-14T11:53:18.000Z",
+        "session": {
+          "id": "demo-session-128",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-128",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Rafa",
+          "openedAt": "2026-07-14T11:53:18.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-128",
+            "name": "Mesa 12",
+            "code": "Mesa 12"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t128-bar-0",
+          "kitchenTicketId": "qa-t128-bar",
+          "orderItemId": "demo-oi-qa-t128-bar-0",
+          "status": "READY",
+          "orderItem": {
+            "id": "demo-oi-qa-t128-bar-0",
+            "orderId": "demo-order-128",
+            "productId": "demo-prod-limonada",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "READY",
+            "notes": null,
+            "sentAt": "2026-07-14T11:53:18.000Z",
+            "createdAt": "2026-07-14T11:53:18.000Z",
+            "updatedAt": "2026-07-14T11:53:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-limonada",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-bar",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Limonada Suíça",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 5,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t129",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-129",
+      "kitchenStationId": "st-grelha",
+      "status": "OPEN",
+      "priority": 0,
+      "startedAt": null,
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:59:00.000Z",
+      "kitchenStation": {
+        "id": "st-grelha",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Grelha",
+        "type": "GRILL",
+        "isActive": true,
+        "sortOrder": 0,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-129",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-129",
+        "channel": "DINE_IN",
+        "code": "129",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:59:00.000Z",
+        "createdAt": "2026-07-14T11:59:00.000Z",
+        "session": {
+          "id": "demo-session-129",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-129",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Ana",
+          "openedAt": "2026-07-14T11:59:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-129",
+            "name": "Mesa 3",
+            "code": "Mesa 3"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t129-0",
+          "kitchenTicketId": "qa-t129",
+          "orderItemId": "demo-oi-qa-t129-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t129-0",
+            "orderId": "demo-order-129",
+            "productId": "demo-prod-ancho",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:59:00.000Z",
+            "createdAt": "2026-07-14T11:59:00.000Z",
+            "updatedAt": "2026-07-14T11:59:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-ancho",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Bife Ancho",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 15,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t129-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: mal passado",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t130",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-130",
+      "kitchenStationId": "st-montagem",
+      "status": "OPEN",
+      "priority": 0,
+      "startedAt": null,
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:57:30.000Z",
+      "kitchenStation": {
+        "id": "st-montagem",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Montagem",
+        "type": "OTHER",
+        "isActive": true,
+        "sortOrder": 3,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-130",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": null,
+        "channel": "COUNTER",
+        "code": "130",
+        "customerName": "Marcos",
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:57:30.000Z",
+        "createdAt": "2026-07-14T11:57:30.000Z",
+        "session": null
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t130-0",
+          "kitchenTicketId": "qa-t130",
+          "orderItemId": "demo-oi-qa-t130-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t130-0",
+            "orderId": "demo-order-130",
+            "productId": "demo-prod-bowl",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:57:30.000Z",
+            "createdAt": "2026-07-14T11:57:30.000Z",
+            "updatedAt": "2026-07-14T11:57:30.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-bowl",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-montagem",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Bowl Vegano",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 10,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t131",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-131",
+      "kitchenStationId": "st-sobremesas",
+      "status": "OPEN",
+      "priority": 0,
+      "startedAt": null,
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:59:18.000Z",
+      "kitchenStation": {
+        "id": "st-sobremesas",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Sobremesas",
+        "type": "DESSERT",
+        "isActive": true,
+        "sortOrder": 4,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-131",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-131",
+        "channel": "DINE_IN",
+        "code": "131",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:59:18.000Z",
+        "createdAt": "2026-07-14T11:59:18.000Z",
+        "session": {
+          "id": "demo-session-131",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-131",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Rafa",
+          "openedAt": "2026-07-14T11:59:18.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-131",
+            "name": "Mesa 7",
+            "code": "Mesa 7"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t131-0",
+          "kitchenTicketId": "qa-t131",
+          "orderItemId": "demo-oi-qa-t131-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t131-0",
+            "orderId": "demo-order-131",
+            "productId": "demo-prod-gateau",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:59:18.000Z",
+            "createdAt": "2026-07-14T11:59:18.000Z",
+            "updatedAt": "2026-07-14T11:59:18.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-gateau",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-sobremesas",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Petit Gâteau",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 12,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t132",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-132",
+      "kitchenStationId": "st-fritadeira",
+      "status": "OPEN",
+      "priority": 0,
+      "startedAt": null,
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:56:00.000Z",
+      "kitchenStation": {
+        "id": "st-fritadeira",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Fritadeira",
+        "type": "KITCHEN",
+        "isActive": true,
+        "sortOrder": 1,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-132",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": null,
+        "channel": "DELIVERY",
+        "code": "132",
+        "customerName": "Júlia Prado",
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:56:00.000Z",
+        "createdAt": "2026-07-14T11:56:00.000Z",
+        "session": null
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t132-0",
+          "kitchenTicketId": "qa-t132",
+          "orderItemId": "demo-oi-qa-t132-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t132-0",
+            "orderId": "demo-order-132",
+            "productId": "demo-prod-combo-frango",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Enviar molho extra à parte",
+            "sentAt": "2026-07-14T11:56:00.000Z",
+            "createdAt": "2026-07-14T11:56:00.000Z",
+            "updatedAt": "2026-07-14T11:56:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-combo-frango",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-fritadeira",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Combo Frango Crocante",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 14,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t125",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-125",
+      "kitchenStationId": "st-grelha",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:39:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:39:00.000Z",
+      "kitchenStation": {
+        "id": "st-grelha",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Grelha",
+        "type": "GRILL",
+        "isActive": true,
+        "sortOrder": 0,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-125",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-125",
+        "channel": "DINE_IN",
+        "code": "125",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:39:00.000Z",
+        "createdAt": "2026-07-14T11:39:00.000Z",
+        "session": {
+          "id": "demo-session-125",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-125",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Carla",
+          "openedAt": "2026-07-14T11:39:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-125",
+            "name": "Mesa 9",
+            "code": "Mesa 9"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t125-0",
+          "kitchenTicketId": "qa-t125",
+          "orderItemId": "demo-oi-qa-t125-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t125-0",
+            "orderId": "demo-order-125",
+            "productId": "demo-prod-costela",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:39:00.000Z",
+            "createdAt": "2026-07-14T11:39:00.000Z",
+            "updatedAt": "2026-07-14T11:39:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-costela",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Costela BBQ",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 18,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t126",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-126",
+      "kitchenStationId": "st-montagem",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:53:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:53:00.000Z",
+      "kitchenStation": {
+        "id": "st-montagem",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Montagem",
+        "type": "OTHER",
+        "isActive": true,
+        "sortOrder": 3,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-126",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-126",
+        "channel": "DINE_IN",
+        "code": "126",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:53:00.000Z",
+        "createdAt": "2026-07-14T11:53:00.000Z",
+        "session": {
+          "id": "demo-session-126",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-126",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Ana",
+          "openedAt": "2026-07-14T11:53:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-126",
+            "name": "Mesa 5",
+            "code": "Mesa 5"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t126-0",
+          "kitchenTicketId": "qa-t126",
+          "orderItemId": "demo-oi-qa-t126-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t126-0",
+            "orderId": "demo-order-126",
+            "productId": "demo-prod-tabua",
+            "quantity": 3,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:53:00.000Z",
+            "createdAt": "2026-07-14T11:53:00.000Z",
+            "updatedAt": "2026-07-14T11:53:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-tabua",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-montagem",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Tábua de Frios",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 9,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t127",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-127",
+      "kitchenStationId": "st-grelha",
+      "status": "IN_PREPARATION",
+      "priority": 2,
+      "startedAt": "2026-07-14T11:55:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:55:00.000Z",
+      "kitchenStation": {
+        "id": "st-grelha",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Grelha",
+        "type": "GRILL",
+        "isActive": true,
+        "sortOrder": 0,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-127",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-127",
+        "channel": "DINE_IN",
+        "code": "127",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:55:00.000Z",
+        "createdAt": "2026-07-14T11:55:00.000Z",
+        "session": {
+          "id": "demo-session-127",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-127",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Bruno",
+          "openedAt": "2026-07-14T11:55:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-127",
+            "name": "Mesa 15",
+            "code": "Mesa 15"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t127-0",
+          "kitchenTicketId": "qa-t127",
+          "orderItemId": "demo-oi-qa-t127-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t127-0",
+            "orderId": "demo-order-127",
+            "productId": "demo-prod-picanha",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-picanha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Picanha ao Alho",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 16,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t127-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Ponto da carne: ao ponto",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t133",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-133",
+      "kitchenStationId": "st-sobremesas",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:56:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:56:00.000Z",
+      "kitchenStation": {
+        "id": "st-sobremesas",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Sobremesas",
+        "type": "DESSERT",
+        "isActive": true,
+        "sortOrder": 4,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-133",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-133",
+        "channel": "DINE_IN",
+        "code": "133",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:56:00.000Z",
+        "createdAt": "2026-07-14T11:56:00.000Z",
+        "session": {
+          "id": "demo-session-133",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-133",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Carla",
+          "openedAt": "2026-07-14T11:56:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-133",
+            "name": "Mesa 2",
+            "code": "Mesa 2"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t133-0",
+          "kitchenTicketId": "qa-t133",
+          "orderItemId": "demo-oi-qa-t133-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t133-0",
+            "orderId": "demo-order-133",
+            "productId": "demo-prod-brownie",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:56:00.000Z",
+            "createdAt": "2026-07-14T11:56:00.000Z",
+            "updatedAt": "2026-07-14T11:56:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-brownie",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-sobremesas",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Brownie com Sorvete",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 10,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        },
+        {
+          "id": "demo-kti-qa-t133-1",
+          "kitchenTicketId": "qa-t133",
+          "orderItemId": "demo-oi-qa-t133-1",
+          "status": "CANCELLED",
+          "orderItem": {
+            "id": "demo-oi-qa-t133-1",
+            "orderId": "demo-order-133",
+            "productId": "demo-prod-milkshake",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "CANCELLED",
+            "notes": null,
+            "sentAt": "2026-07-14T11:56:00.000Z",
+            "createdAt": "2026-07-14T11:56:00.000Z",
+            "updatedAt": "2026-07-14T11:58:30.000Z",
+            "cancelledAt": "2026-07-14T11:58:30.000Z",
+            "product": {
+              "id": "demo-prod-milkshake",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-sobremesas",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Milkshake Ovomaltine",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 6,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t134",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-134",
+      "kitchenStationId": "st-fritadeira",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:52:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:52:00.000Z",
+      "kitchenStation": {
+        "id": "st-fritadeira",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Fritadeira",
+        "type": "KITCHEN",
+        "isActive": true,
+        "sortOrder": 1,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-134",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": null,
+        "channel": "TAKEAWAY",
+        "code": "134",
+        "customerName": "Sr. Otávio",
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:52:00.000Z",
+        "createdAt": "2026-07-14T11:52:00.000Z",
+        "session": null
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t134-0",
+          "kitchenTicketId": "qa-t134",
+          "orderItemId": "demo-oi-qa-t134-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t134-0",
+            "orderId": "demo-order-134",
+            "productId": "demo-prod-porcao",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:52:00.000Z",
+            "createdAt": "2026-07-14T11:52:00.000Z",
+            "updatedAt": "2026-07-14T11:52:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-porcao",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-fritadeira",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Porção Mista",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 11,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t122",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-122",
+      "kitchenStationId": "st-grelha",
+      "status": "READY",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:48:00.000Z",
+      "readyAt": "2026-07-14T11:58:00.000Z",
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:46:00.000Z",
+      "kitchenStation": {
+        "id": "st-grelha",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Grelha",
+        "type": "GRILL",
+        "isActive": true,
+        "sortOrder": 0,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-122",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-122",
+        "channel": "DINE_IN",
+        "code": "122",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:46:00.000Z",
+        "createdAt": "2026-07-14T11:46:00.000Z",
+        "session": {
+          "id": "demo-session-122",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-122",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Bruno",
+          "openedAt": "2026-07-14T11:46:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-122",
+            "name": "Mesa 8",
+            "code": "Mesa 8"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t122-0",
+          "kitchenTicketId": "qa-t122",
+          "orderItemId": "demo-oi-qa-t122-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t122-0",
+            "orderId": "demo-order-122",
+            "productId": "demo-prod-salmao",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:46:00.000Z",
+            "createdAt": "2026-07-14T11:46:00.000Z",
+            "updatedAt": "2026-07-14T11:46:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-salmao",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-grelha",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Salmão Grelhado",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 13,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t123",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-123",
+      "kitchenStationId": "st-bar",
+      "status": "READY",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:55:00.000Z",
+      "readyAt": "2026-07-14T11:59:30.000Z",
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:54:00.000Z",
+      "kitchenStation": {
+        "id": "st-bar",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Bar",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 2,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-123",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": null,
+        "channel": "COUNTER",
+        "code": "123",
+        "customerName": "Nina",
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:54:00.000Z",
+        "createdAt": "2026-07-14T11:54:00.000Z",
+        "session": null
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t123-0",
+          "kitchenTicketId": "qa-t123",
+          "orderItemId": "demo-oi-qa-t123-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t123-0",
+            "orderId": "demo-order-123",
+            "productId": "demo-prod-spritz",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:54:00.000Z",
+            "createdAt": "2026-07-14T11:54:00.000Z",
+            "updatedAt": "2026-07-14T11:54:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-spritz",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-bar",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Spritz de Laranja",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 4,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    }
+  ],
+  "bar": [
+    {
+      "id": "qa-t228-coqueteis",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-228",
+      "kitchenStationId": "st-b-coqueteis",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:57:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:55:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-coqueteis",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Coquetéis",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 6,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-228",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-228",
+        "channel": "DINE_IN",
+        "code": "228",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:55:00.000Z",
+        "createdAt": "2026-07-14T11:55:00.000Z",
+        "session": {
+          "id": "demo-session-228",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-228",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Rafa",
+          "openedAt": "2026-07-14T11:55:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-228",
+            "name": "Mesa 6",
+            "code": "Mesa 6"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "qa-t228-coqueteis-rich-0",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-0",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Hambúrguer artesanal com cogumelos e queijo da serra",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": "ALERGIA A AMENDOIM — preparar com utensílios separados. Sem cebola, molho separado."
+          }
+        },
+        {
+          "id": "qa-t228-coqueteis-rich-1",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-1",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-1",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Porção generosa de batata frita com cheddar e bacon",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t228-coqueteis-rich-2",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-2",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-2",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Refrigerante de guaraná sem açúcar 350 ml",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": "Montagem separada: embalagem para viagem, molho ao lado."
+          }
+        },
+        {
+          "id": "qa-t228-coqueteis-rich-3",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-3",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-3",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Hambúrguer artesanal com cogumelos e queijo da serra",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t228-coqueteis-rich-4",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-4",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-4",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Porção generosa de batata frita com cheddar e bacon",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t228-coqueteis-rich-5",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-5",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-5",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Refrigerante de guaraná sem açúcar 350 ml",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t228-coqueteis-rich-6",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-6",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-6",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Hambúrguer artesanal com cogumelos e queijo da serra",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t228-coqueteis-rich-7",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-7",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-7",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Porção generosa de batata frita com cheddar e bacon",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        },
+        {
+          "id": "qa-t228-coqueteis-rich-8",
+          "kitchenTicketId": "qa-t228-coqueteis",
+          "orderItemId": "qa-t228-coqueteis-rich-oi-8",
+          "status": "SENT",
+          "orderItem": {
+            "id": "qa-t228-coqueteis-rich-oi-8",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-caipirinha",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-caipirinha",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Refrigerante de guaraná sem açúcar 350 ml",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t228-coqueteis-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Pouco açúcar",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ],
+            "note": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t228-cafe",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-228",
+      "kitchenStationId": "st-b-cafe",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:55:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-cafe",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Café",
+        "type": "COFFEE",
+        "isActive": true,
+        "sortOrder": 7,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-228",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-228",
+        "channel": "DINE_IN",
+        "code": "228",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:55:00.000Z",
+        "createdAt": "2026-07-14T11:55:00.000Z",
+        "session": {
+          "id": "demo-session-228",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-228",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Rafa",
+          "openedAt": "2026-07-14T11:55:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-228",
+            "name": "Mesa 6",
+            "code": "Mesa 6"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t228-cafe-0",
+          "kitchenTicketId": "qa-t228-cafe",
+          "orderItemId": "demo-oi-qa-t228-cafe-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t228-cafe-0",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-espresso",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-espresso",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-cafe",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Espresso Duplo",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 4,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t228-chopeira",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-228",
+      "kitchenStationId": "st-b-chopeira",
+      "status": "READY",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:56:00.000Z",
+      "readyAt": "2026-07-14T11:59:00.000Z",
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:55:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-chopeira",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Chopeira",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 5,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-228",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-228",
+        "channel": "DINE_IN",
+        "code": "228",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:55:00.000Z",
+        "createdAt": "2026-07-14T11:55:00.000Z",
+        "session": {
+          "id": "demo-session-228",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-228",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Rafa",
+          "openedAt": "2026-07-14T11:55:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-228",
+            "name": "Mesa 6",
+            "code": "Mesa 6"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t228-chopeira-0",
+          "kitchenTicketId": "qa-t228-chopeira",
+          "orderItemId": "demo-oi-qa-t228-chopeira-0",
+          "status": "READY",
+          "orderItem": {
+            "id": "demo-oi-qa-t228-chopeira-0",
+            "orderId": "demo-order-228",
+            "productId": "demo-prod-chopp-pilsen-228",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "READY",
+            "notes": null,
+            "sentAt": "2026-07-14T11:55:00.000Z",
+            "createdAt": "2026-07-14T11:55:00.000Z",
+            "updatedAt": "2026-07-14T11:55:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-chopp-pilsen-228",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-chopeira",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Chopp Pilsen",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 3,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t229",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-229",
+      "kitchenStationId": "st-b-coqueteis",
+      "status": "OPEN",
+      "priority": 0,
+      "startedAt": null,
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:59:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-coqueteis",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Coquetéis",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 6,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-229",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-229",
+        "channel": "DINE_IN",
+        "code": "229",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:59:00.000Z",
+        "createdAt": "2026-07-14T11:59:00.000Z",
+        "session": {
+          "id": "demo-session-229",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-229",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Ana",
+          "openedAt": "2026-07-14T11:59:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-229",
+            "name": "Mesa 1",
+            "code": "Mesa 1"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t229-0",
+          "kitchenTicketId": "qa-t229",
+          "orderItemId": "demo-oi-qa-t229-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t229-0",
+            "orderId": "demo-order-229",
+            "productId": "demo-prod-gin",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:59:00.000Z",
+            "createdAt": "2026-07-14T11:59:00.000Z",
+            "updatedAt": "2026-07-14T11:59:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-gin",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Gin Tônica",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 6,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t229-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Zimbro extra",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t230",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-230",
+      "kitchenStationId": "st-b-chopeira",
+      "status": "OPEN",
+      "priority": 0,
+      "startedAt": null,
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:58:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-chopeira",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Chopeira",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 5,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-230",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": null,
+        "channel": "COUNTER",
+        "code": "230",
+        "customerName": "Léo",
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:58:00.000Z",
+        "createdAt": "2026-07-14T11:58:00.000Z",
+        "session": null
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t230-0",
+          "kitchenTicketId": "qa-t230",
+          "orderItemId": "demo-oi-qa-t230-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t230-0",
+            "orderId": "demo-order-230",
+            "productId": "demo-prod-chopp-3",
+            "quantity": 3,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:58:00.000Z",
+            "createdAt": "2026-07-14T11:58:00.000Z",
+            "updatedAt": "2026-07-14T11:58:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-chopp-3",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-chopeira",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Chopp Pilsen",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 4,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t231",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-231",
+      "kitchenStationId": "st-b-cafe",
+      "status": "OPEN",
+      "priority": 0,
+      "startedAt": null,
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:59:24.000Z",
+      "kitchenStation": {
+        "id": "st-b-cafe",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Café",
+        "type": "COFFEE",
+        "isActive": true,
+        "sortOrder": 7,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-231",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-231",
+        "channel": "DINE_IN",
+        "code": "231",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:59:24.000Z",
+        "createdAt": "2026-07-14T11:59:24.000Z",
+        "session": {
+          "id": "demo-session-231",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-231",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Bruno",
+          "openedAt": "2026-07-14T11:59:24.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-231",
+            "name": "Mesa 10",
+            "code": "Mesa 10"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t231-0",
+          "kitchenTicketId": "qa-t231",
+          "orderItemId": "demo-oi-qa-t231-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t231-0",
+            "orderId": "demo-order-231",
+            "productId": "demo-prod-cappuccino",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Alergia: lactose — usar bebida vegetal",
+            "sentAt": "2026-07-14T11:59:24.000Z",
+            "createdAt": "2026-07-14T11:59:24.000Z",
+            "updatedAt": "2026-07-14T11:59:24.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-cappuccino",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-cafe",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Cappuccino",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 5,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t232",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-232",
+      "kitchenStationId": "st-b-semalcool",
+      "status": "OPEN",
+      "priority": 0,
+      "startedAt": null,
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:56:36.000Z",
+      "kitchenStation": {
+        "id": "st-b-semalcool",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Sem álcool",
+        "type": "OTHER",
+        "isActive": true,
+        "sortOrder": 9,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-232",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": null,
+        "channel": "DELIVERY",
+        "code": "232",
+        "customerName": "Paula Reis",
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:56:36.000Z",
+        "createdAt": "2026-07-14T11:56:36.000Z",
+        "session": null
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t232-0",
+          "kitchenTicketId": "qa-t232",
+          "orderItemId": "demo-oi-qa-t232-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t232-0",
+            "orderId": "demo-order-232",
+            "productId": "demo-prod-suco-verde",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": "Gelo à parte",
+            "sentAt": "2026-07-14T11:56:36.000Z",
+            "createdAt": "2026-07-14T11:56:36.000Z",
+            "updatedAt": "2026-07-14T11:56:36.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-suco-verde",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-semalcool",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Suco Verde",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 6,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t225",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-225",
+      "kitchenStationId": "st-b-vinhos",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:52:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:52:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-vinhos",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Vinhos",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 8,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-225",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-225",
+        "channel": "DINE_IN",
+        "code": "225",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:52:00.000Z",
+        "createdAt": "2026-07-14T11:52:00.000Z",
+        "session": {
+          "id": "demo-session-225",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-225",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Carla",
+          "openedAt": "2026-07-14T11:52:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-225",
+            "name": "Mesa 14",
+            "code": "Mesa 14"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t225-0",
+          "kitchenTicketId": "qa-t225",
+          "orderItemId": "demo-oi-qa-t225-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t225-0",
+            "orderId": "demo-order-225",
+            "productId": "demo-prod-malbec",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:52:00.000Z",
+            "createdAt": "2026-07-14T11:52:00.000Z",
+            "updatedAt": "2026-07-14T11:52:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-malbec",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-vinhos",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Taça Malbec",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 3,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t226",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-226",
+      "kitchenStationId": "st-b-coqueteis",
+      "status": "IN_PREPARATION",
+      "priority": 2,
+      "startedAt": "2026-07-14T11:56:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:56:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-coqueteis",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Coquetéis",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 6,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-226",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-226",
+        "channel": "DINE_IN",
+        "code": "226",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:56:00.000Z",
+        "createdAt": "2026-07-14T11:56:00.000Z",
+        "session": {
+          "id": "demo-session-226",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-226",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Bruno",
+          "openedAt": "2026-07-14T11:56:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-226",
+            "name": "Mesa 2",
+            "code": "Mesa 2"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t226-0",
+          "kitchenTicketId": "qa-t226",
+          "orderItemId": "demo-oi-qa-t226-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t226-0",
+            "orderId": "demo-order-226",
+            "productId": "demo-prod-old-fashioned",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:56:00.000Z",
+            "createdAt": "2026-07-14T11:56:00.000Z",
+            "updatedAt": "2026-07-14T11:56:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-old-fashioned",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Old Fashioned",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 9,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": [
+              {
+                "id": "demo-mod-qa-t226-0-0",
+                "groupNameSnapshot": "Preparo",
+                "nameSnapshot": "Bourbon premium",
+                "priceCents": 0,
+                "quantity": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t227",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-227",
+      "kitchenStationId": "st-b-chopeira",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:58:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:58:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-chopeira",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Chopeira",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 5,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-227",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-227",
+        "channel": "DINE_IN",
+        "code": "227",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:58:00.000Z",
+        "createdAt": "2026-07-14T11:58:00.000Z",
+        "session": {
+          "id": "demo-session-227",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-227",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Ana",
+          "openedAt": "2026-07-14T11:58:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-227",
+            "name": "Mesa 8",
+            "code": "Mesa 8"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t227-0",
+          "kitchenTicketId": "qa-t227",
+          "orderItemId": "demo-oi-qa-t227-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t227-0",
+            "orderId": "demo-order-227",
+            "productId": "demo-prod-chopp-ipa",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:58:00.000Z",
+            "createdAt": "2026-07-14T11:58:00.000Z",
+            "updatedAt": "2026-07-14T11:58:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-chopp-ipa",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-chopeira",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Chopp IPA",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 4,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t233",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-233",
+      "kitchenStationId": "st-b-semalcool",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:57:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:57:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-semalcool",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Sem álcool",
+        "type": "OTHER",
+        "isActive": true,
+        "sortOrder": 9,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-233",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-233",
+        "channel": "DINE_IN",
+        "code": "233",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:57:00.000Z",
+        "createdAt": "2026-07-14T11:57:00.000Z",
+        "session": {
+          "id": "demo-session-233",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-233",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Carla",
+          "openedAt": "2026-07-14T11:57:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-233",
+            "name": "Mesa 5",
+            "code": "Mesa 5"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t233-0",
+          "kitchenTicketId": "qa-t233",
+          "orderItemId": "demo-oi-qa-t233-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t233-0",
+            "orderId": "demo-order-233",
+            "productId": "demo-prod-limonada-2",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:57:00.000Z",
+            "createdAt": "2026-07-14T11:57:00.000Z",
+            "updatedAt": "2026-07-14T11:57:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-limonada-2",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-semalcool",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Limonada Suíça",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 5,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        },
+        {
+          "id": "demo-kti-qa-t233-1",
+          "kitchenTicketId": "qa-t233",
+          "orderItemId": "demo-oi-qa-t233-1",
+          "status": "CANCELLED",
+          "orderItem": {
+            "id": "demo-oi-qa-t233-1",
+            "orderId": "demo-order-233",
+            "productId": "demo-prod-refri",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "CANCELLED",
+            "notes": null,
+            "sentAt": "2026-07-14T11:57:00.000Z",
+            "createdAt": "2026-07-14T11:57:00.000Z",
+            "updatedAt": "2026-07-14T11:59:00.000Z",
+            "cancelledAt": "2026-07-14T11:59:00.000Z",
+            "product": {
+              "id": "demo-prod-refri",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-semalcool",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Refrigerante Lata",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 1,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t234",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-234",
+      "kitchenStationId": "st-b-cafe",
+      "status": "IN_PREPARATION",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:56:00.000Z",
+      "readyAt": null,
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:56:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-cafe",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Café",
+        "type": "COFFEE",
+        "isActive": true,
+        "sortOrder": 7,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-234",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": null,
+        "channel": "TAKEAWAY",
+        "code": "234",
+        "customerName": "Davi",
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:56:00.000Z",
+        "createdAt": "2026-07-14T11:56:00.000Z",
+        "session": null
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t234-0",
+          "kitchenTicketId": "qa-t234",
+          "orderItemId": "demo-oi-qa-t234-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t234-0",
+            "orderId": "demo-order-234",
+            "productId": "demo-prod-latte",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:56:00.000Z",
+            "createdAt": "2026-07-14T11:56:00.000Z",
+            "updatedAt": "2026-07-14T11:56:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-latte",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-cafe",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Latte Baunilha",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 6,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t222",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-222",
+      "kitchenStationId": "st-b-coqueteis",
+      "status": "READY",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:52:00.000Z",
+      "readyAt": "2026-07-14T11:58:00.000Z",
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:51:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-coqueteis",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Coquetéis",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 6,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-222",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": "demo-session-222",
+        "channel": "DINE_IN",
+        "code": "222",
+        "customerName": null,
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:51:00.000Z",
+        "createdAt": "2026-07-14T11:51:00.000Z",
+        "session": {
+          "id": "demo-session-222",
+          "tenantId": "quality-tenant",
+          "branchId": "quality-branch",
+          "tableId": "qa-table-222",
+          "status": "OPEN",
+          "partySize": null,
+          "openedBy": "demo",
+          "closedBy": null,
+          "waiterName": "Bruno",
+          "openedAt": "2026-07-14T11:51:00.000Z",
+          "closedAt": null,
+          "table": {
+            "id": "qa-table-222",
+            "name": "Mesa 9",
+            "code": "Mesa 9"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t222-0",
+          "kitchenTicketId": "qa-t222",
+          "orderItemId": "demo-oi-qa-t222-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t222-0",
+            "orderId": "demo-order-222",
+            "productId": "demo-prod-mojito",
+            "quantity": 1,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:51:00.000Z",
+            "createdAt": "2026-07-14T11:51:00.000Z",
+            "updatedAt": "2026-07-14T11:51:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-mojito",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-coqueteis",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Mojito",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 7,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "qa-t223",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "orderId": "demo-order-223",
+      "kitchenStationId": "st-b-vinhos",
+      "status": "READY",
+      "priority": 0,
+      "startedAt": "2026-07-14T11:57:00.000Z",
+      "readyAt": "2026-07-14T11:59:30.000Z",
+      "deliveredAt": null,
+      "createdAt": "2026-07-14T11:56:00.000Z",
+      "kitchenStation": {
+        "id": "st-b-vinhos",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "name": "Vinhos",
+        "type": "BAR",
+        "isActive": true,
+        "sortOrder": 8,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      },
+      "order": {
+        "id": "demo-order-223",
+        "tenantId": "quality-tenant",
+        "branchId": "quality-branch",
+        "tableSessionId": null,
+        "channel": "COUNTER",
+        "code": "223",
+        "customerName": "Bia",
+        "status": "SENT",
+        "sentAt": "2026-07-14T11:56:00.000Z",
+        "createdAt": "2026-07-14T11:56:00.000Z",
+        "session": null
+      },
+      "items": [
+        {
+          "id": "demo-kti-qa-t223-0",
+          "kitchenTicketId": "qa-t223",
+          "orderItemId": "demo-oi-qa-t223-0",
+          "status": "SENT",
+          "orderItem": {
+            "id": "demo-oi-qa-t223-0",
+            "orderId": "demo-order-223",
+            "productId": "demo-prod-espumante",
+            "quantity": 2,
+            "unitPriceCents": 0,
+            "status": "SENT",
+            "notes": null,
+            "sentAt": "2026-07-14T11:56:00.000Z",
+            "createdAt": "2026-07-14T11:56:00.000Z",
+            "updatedAt": "2026-07-14T11:56:00.000Z",
+            "cancelledAt": null,
+            "product": {
+              "id": "demo-prod-espumante",
+              "tenantId": "quality-tenant",
+              "branchId": "quality-branch",
+              "categoryId": null,
+              "kitchenStationId": "st-b-vinhos",
+              "type": "SIMPLE",
+              "sku": null,
+              "name": "Taça de Espumante",
+              "description": null,
+              "imageUrl": null,
+              "priceCents": 0,
+              "costCents": 0,
+              "preparationTimeMinutes": 2,
+              "isActive": true,
+              "isAvailable": true,
+              "sortOrder": 0,
+              "createdAt": "1970-01-01T00:00:00.000Z",
+              "updatedAt": "1970-01-01T00:00:00.000Z"
+            },
+            "modifiers": []
+          }
+        }
+      ]
+    }
+  ],
+  "stations": [
+    {
+      "id": "st-grelha",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Grelha",
+      "type": "GRILL",
+      "isActive": true,
+      "sortOrder": 0,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-fritadeira",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Fritadeira",
+      "type": "KITCHEN",
+      "isActive": true,
+      "sortOrder": 1,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-bar",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Bar",
+      "type": "BAR",
+      "isActive": true,
+      "sortOrder": 2,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-montagem",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Montagem",
+      "type": "OTHER",
+      "isActive": true,
+      "sortOrder": 3,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-sobremesas",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Sobremesas",
+      "type": "DESSERT",
+      "isActive": true,
+      "sortOrder": 4,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-b-coqueteis",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Coquetéis",
+      "type": "BAR",
+      "isActive": true,
+      "sortOrder": 6,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-b-cafe",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Café",
+      "type": "COFFEE",
+      "isActive": true,
+      "sortOrder": 7,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-b-chopeira",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Chopeira",
+      "type": "BAR",
+      "isActive": true,
+      "sortOrder": 5,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-b-semalcool",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Sem álcool",
+      "type": "OTHER",
+      "isActive": true,
+      "sortOrder": 9,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "st-b-vinhos",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "name": "Vinhos",
+      "type": "BAR",
+      "isActive": true,
+      "sortOrder": 8,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+  ],
+  "orders": [
+    {
+      "id": "5120",
+      "code": "5120",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-5120",
+      "channel": "DELIVERY",
+      "status": "READY",
+      "customerName": "Mariana Costa",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:38:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Rua das Flores, 120 (Apto 32 · Jardim Botânico)\nRef.: Portão verde ao lado da farmácia\nObs.: Não tocar a campainha. Entregar na portaria.\nTaxa de entrega: R$ 5,00\nTaxas adicionais do parceiro: R$ 1,00\nPago no aplicativo — NAO cobrar na entrega.",
+      "channelLink": {
+        "deliveredBy": "IFOOD",
+        "externalStatus": "RTP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "5120-i1",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "5120-i2",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "5120-i3",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "5120-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "7310",
+      "code": "7310",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-7310",
+      "channel": "DELIVERY",
+      "status": "READY",
+      "customerName": "Rafael Oliveira",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:38:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Avenida Independência, 1540 (Casa 2 · Centro)\nRef.: Ao lado do mercado\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 72,00",
+      "channelLink": {
+        "deliveredBy": "MERCHANT",
+        "externalStatus": "RTP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "7310-i1",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "7310-i2",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "7310-i3",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "7310-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "6374",
+      "code": "6374",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-6374",
+      "channel": "DELIVERY",
+      "status": "DELIVERED",
+      "customerName": "Rafael Oliveira",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:38:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Avenida Independência, 1540 (Casa 2 · Centro)\nRef.: Ao lado do mercado\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 72,00",
+      "channelLink": {
+        "deliveredBy": "MERCHANT",
+        "externalStatus": "DSP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "6374-i1",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "6374-i2",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "6374-i3",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "6374-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "4100",
+      "code": "4100",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "PUBLIC_LINK",
+      "originRef": "ifood-4100",
+      "channel": "TAKEAWAY",
+      "status": "IN_PREPARATION",
+      "customerName": "Ana Martins",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:38:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Retirada no balcão às 13h.",
+      "channelLink": null,
+      "items": [
+        {
+          "id": "4100-i1",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "4100-i2",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "4100-i3",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "4100-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "2100",
+      "code": "2100",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "INTERNAL",
+      "originRef": "ifood-2100",
+      "channel": "COUNTER",
+      "status": "SENT",
+      "customerName": "Carlos Lima",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:38:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": null,
+      "channelLink": null,
+      "items": [
+        {
+          "id": "2100-i1",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "2100-i2",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "2100-i3",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "2100-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8200",
+      "code": "8200",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-5120",
+      "channel": "DELIVERY",
+      "status": "READY",
+      "customerName": "Fernanda Albuquerque",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:58:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Rua das Flores, 120 (Apto 32 · Jardim Botânico)\nRef.: Portão verde ao lado da farmácia\nObs.: Não tocar a campainha. Entregar na portaria.\nTaxa de entrega: R$ 5,00\nTaxas adicionais do parceiro: R$ 1,00\nPago no aplicativo — NAO cobrar na entrega.",
+      "channelLink": {
+        "deliveredBy": "IFOOD",
+        "externalStatus": "RTP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8200-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8200-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8200-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "5120-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8201",
+      "code": "8201",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-7310",
+      "channel": "DELIVERY",
+      "status": "READY",
+      "customerName": "João Pedro de Oliveira",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:57:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Avenida Independência, 1540 (Casa 2 · Centro)\nRef.: Ao lado do mercado\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 72,00",
+      "channelLink": {
+        "deliveredBy": "MERCHANT",
+        "externalStatus": "RTP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8201-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8201-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8201-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "7310-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8202",
+      "code": "8202",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-6374",
+      "channel": "DELIVERY",
+      "status": "DELIVERED",
+      "customerName": "Beatriz Santos",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:56:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Avenida Independência, 1540 (Casa 2 · Centro)\nRef.: Ao lado do mercado\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 72,00",
+      "channelLink": {
+        "deliveredBy": "MERCHANT",
+        "externalStatus": "DSP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8202-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8202-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8202-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "6374-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8203",
+      "code": "8203",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "PUBLIC_LINK",
+      "originRef": "ifood-4100",
+      "channel": "TAKEAWAY",
+      "status": "IN_PREPARATION",
+      "customerName": "Fernanda Albuquerque",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:55:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Retirada no balcão às 13h.",
+      "channelLink": null,
+      "items": [
+        {
+          "id": "8203-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8203-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8203-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "4100-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8204",
+      "code": "8204",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "INTERNAL",
+      "originRef": "ifood-2100",
+      "channel": "COUNTER",
+      "status": "SENT",
+      "customerName": "João Pedro de Oliveira",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:54:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": null,
+      "channelLink": null,
+      "items": [
+        {
+          "id": "8204-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8204-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8204-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "2100-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8205",
+      "code": "8205",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-5120",
+      "channel": "DELIVERY",
+      "status": "READY",
+      "customerName": "Beatriz Santos",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:53:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Rua das Flores, 120 (Apto 32 · Jardim Botânico)\nRef.: Portão verde ao lado da farmácia\nObs.: Não tocar a campainha. Entregar na portaria.\nTaxa de entrega: R$ 5,00\nTaxas adicionais do parceiro: R$ 1,00\nPago no aplicativo — NAO cobrar na entrega.",
+      "channelLink": {
+        "deliveredBy": "IFOOD",
+        "externalStatus": "RTP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8205-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8205-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8205-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "5120-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8206",
+      "code": "8206",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-7310",
+      "channel": "DELIVERY",
+      "status": "READY",
+      "customerName": "Fernanda Albuquerque",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:52:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Avenida Independência, 1540 (Casa 2 · Centro)\nRef.: Ao lado do mercado\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 72,00",
+      "channelLink": {
+        "deliveredBy": "MERCHANT",
+        "externalStatus": "RTP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8206-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8206-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8206-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "7310-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8207",
+      "code": "8207",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-6374",
+      "channel": "DELIVERY",
+      "status": "DELIVERED",
+      "customerName": "João Pedro de Oliveira",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:51:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Avenida Independência, 1540 (Casa 2 · Centro)\nRef.: Ao lado do mercado\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 72,00",
+      "channelLink": {
+        "deliveredBy": "MERCHANT",
+        "externalStatus": "DSP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8207-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8207-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8207-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "6374-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8208",
+      "code": "8208",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "PUBLIC_LINK",
+      "originRef": "ifood-4100",
+      "channel": "TAKEAWAY",
+      "status": "IN_PREPARATION",
+      "customerName": "Beatriz Santos",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:50:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Retirada no balcão às 13h.",
+      "channelLink": null,
+      "items": [
+        {
+          "id": "8208-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8208-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8208-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "4100-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8209",
+      "code": "8209",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "INTERNAL",
+      "originRef": "ifood-2100",
+      "channel": "COUNTER",
+      "status": "SENT",
+      "customerName": "Fernanda Albuquerque",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:49:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": null,
+      "channelLink": null,
+      "items": [
+        {
+          "id": "8209-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8209-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8209-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "2100-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8210",
+      "code": "8210",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-5120",
+      "channel": "DELIVERY",
+      "status": "READY",
+      "customerName": "João Pedro de Oliveira",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:48:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Rua das Flores, 120 (Apto 32 · Jardim Botânico)\nRef.: Portão verde ao lado da farmácia\nObs.: Não tocar a campainha. Entregar na portaria.\nTaxa de entrega: R$ 5,00\nTaxas adicionais do parceiro: R$ 1,00\nPago no aplicativo — NAO cobrar na entrega.",
+      "channelLink": {
+        "deliveredBy": "IFOOD",
+        "externalStatus": "RTP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8210-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8210-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8210-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "5120-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8211",
+      "code": "8211",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-7310",
+      "channel": "DELIVERY",
+      "status": "READY",
+      "customerName": "Beatriz Santos",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:47:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Avenida Independência, 1540 (Casa 2 · Centro)\nRef.: Ao lado do mercado\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 72,00",
+      "channelLink": {
+        "deliveredBy": "MERCHANT",
+        "externalStatus": "RTP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8211-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8211-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8211-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "7310-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    },
+    {
+      "id": "8212",
+      "code": "8212",
+      "tenantId": "quality-tenant",
+      "branchId": "quality-branch",
+      "origin": "IFOOD",
+      "originRef": "ifood-6374",
+      "channel": "DELIVERY",
+      "status": "DELIVERED",
+      "customerName": "Fernanda Albuquerque",
+      "customerPhone": "0800 705 4050",
+      "createdAt": "2026-07-14T11:46:00.000Z",
+      "sentAt": "2026-07-14T11:40:00.000Z",
+      "updatedAt": "2026-07-14T11:59:00.000Z",
+      "readyAt": "2026-07-14T11:57:00.000Z",
+      "subtotalCents": 7600,
+      "totalCents": 7200,
+      "fulfillmentNote": "Entrega: Avenida Independência, 1540 (Casa 2 · Centro)\nRef.: Ao lado do mercado\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 72,00",
+      "channelLink": {
+        "deliveredBy": "MERCHANT",
+        "externalStatus": "DSP",
+        "orderTiming": "IMMEDIATE",
+        "cancellation": null
+      },
+      "items": [
+        {
+          "id": "8212-i0",
+          "productId": "p1",
+          "quantity": 2,
+          "unitPriceCents": 2500,
+          "status": "READY",
+          "note": "Sem cebola, molho separado.",
+          "product": {
+            "name": "Hambúrguer artesanal da casa"
+          }
+        },
+        {
+          "id": "8212-i1",
+          "productId": "p2",
+          "quantity": 1,
+          "unitPriceCents": 1600,
+          "status": "READY",
+          "product": {
+            "name": "Batata frita com cheddar e bacon"
+          }
+        },
+        {
+          "id": "8212-i2",
+          "productId": "p3",
+          "quantity": 2,
+          "unitPriceCents": 500,
+          "status": "READY",
+          "product": {
+            "name": "Refrigerante de guaraná 350 ml"
+          }
+        }
+      ],
+      "kitchenTickets": [
+        {
+          "id": "6374-kt",
+          "status": "READY",
+          "createdAt": "2026-07-14T11:40:00.000Z",
+          "readyAt": "2026-07-14T11:57:00.000Z",
+          "kitchenStation": {
+            "name": "Cozinha Principal",
+            "type": "KITCHEN"
+          }
+        }
+      ],
+      "session": null,
+      "bill": null,
+      "delivery": null
+    }
+  ],
+  "logistics": {
+    "5120": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "6374": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "MERCHANT",
+      "courier": null,
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": false,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CASH",
+            "prepaid": false,
+            "brand": null,
+            "changeForCents": 10000
+          }
+        ]
+      },
+      "benefits": [],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "7310": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "MERCHANT",
+      "courier": null,
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": false,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CASH",
+            "prepaid": false,
+            "brand": null,
+            "changeForCents": 10000
+          }
+        ]
+      },
+      "benefits": [],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8200": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8201": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8202": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8205": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8206": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8207": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8210": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8211": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    },
+    "8212": {
+      "pickupCode": "2931",
+      "customerPhoneLocalizer": "59562917",
+      "deliveredBy": "IFOOD",
+      "courier": {
+        "name": "Diego Santos",
+        "vehicleType": "MOTORCYCLE",
+        "photoUrl": null
+      },
+      "timeline": [
+        {
+          "fullCode": "ASSIGN_DRIVER",
+          "at": "2026-07-14T11:50:00.000Z"
+        },
+        {
+          "fullCode": "ARRIVED_AT_ORIGIN",
+          "at": "2026-07-14T11:58:00.000Z"
+        }
+      ],
+      "trackingAvailable": true,
+      "schedule": null,
+      "payment": {
+        "methods": [
+          {
+            "method": "CREDIT",
+            "prepaid": true,
+            "brand": "Visa",
+            "changeForCents": null
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "valueCents": 1000,
+          "sponsor": "IFOOD",
+          "description": "Cupom do aplicativo"
+        }
+      ],
+      "customerDocument": "123.456.789-09",
+      "dispute": null,
+      "cancellationQuota": [],
+      "cancellation": null,
+      "consumerCancellation": null
+    }
+  }
+}
