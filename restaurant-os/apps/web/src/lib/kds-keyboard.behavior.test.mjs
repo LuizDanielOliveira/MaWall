@@ -12,7 +12,18 @@ function eventFrom(target, options = {}) {
 
 test("KDS Space preserves focused native controls instead of advancing a different ticket", () => {
   const board = document.createElement("section");
-  board.innerHTML = '<article tabindex="0"></article><button><span>Next page</span></button><input><select></select><textarea></textarea><a href="#">Details</a><summary>Expand</summary>';
+  const article = document.createElement("article");
+  article.tabIndex = 0;
+  const button = document.createElement("button");
+  const label = document.createElement("span");
+  label.textContent = "Next page";
+  button.append(label);
+  const link = document.createElement("a");
+  link.setAttribute("href", "#");
+  link.textContent = "Details";
+  const summary = document.createElement("summary");
+  summary.textContent = "Expand";
+  board.append(article, button, document.createElement("input"), document.createElement("select"), document.createElement("textarea"), link, summary);
   document.body.append(board);
   try {
     assert.equal(acceptsKdsShortcut(eventFrom(board.querySelector("article")), board), true);
@@ -40,7 +51,12 @@ test("KDS shortcuts never run behind a dialog, outside the board, or for a held 
       assert.equal(acceptsKdsShortcut(eventFrom(board, { key }), board), false);
     }
     delete document.documentElement.dataset.overlayOpen;
-    board.innerHTML = '<div role="dialog"><button>Close</button></div>';
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const closeButton = document.createElement("button");
+    closeButton.textContent = "Close";
+    dialog.append(closeButton);
+    board.append(dialog);
     assert.equal(acceptsKdsShortcut(eventFrom(board.querySelector("button"), { key: "n" }), board), false);
     assert.equal(acceptsKdsShortcut(eventFrom(board, { key: "n" }), board), false);
     assert.equal(acceptsKdsShortcut(eventFrom(board.querySelector("button"), { key: "Escape" }), board), true);

@@ -178,6 +178,10 @@ Em 1280×640 escuro, o mínimo zero da primeira trilha do cabeçalho permitia qu
 
 A matriz final mediu explicitamente sobreposição entre os blocos de origem/atendente e relógio, itens fora de sua lista, cartões cortados, hit-test dos controles e overflow horizontal. Todos ficaram em zero.
 
+### F17 — Validação — Fixtures novas também obedecem ao SAST
+
+O primeiro envio das correções (`4df92956`) foi bloqueado pelo Semgrep por duas atribuições de `innerHTML` em `kds-keyboard.behavior.test.mjs`. Eram montagens locais de fixture com texto constante, não uma vulnerabilidade comprovada na aplicação. Ainda assim, infringiam a regra do repositório contra sinks de HTML. As fixtures foram convertidas em criação explícita de elementos; a regra e os arquivos de ignore permaneceram intactos.
+
 ## 4. Sistema atual: avaliação por fronteira
 
 | Fronteira | Evidência examinada | Conclusão e limite |
