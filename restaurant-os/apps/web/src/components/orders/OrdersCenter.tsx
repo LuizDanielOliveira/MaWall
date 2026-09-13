@@ -910,6 +910,7 @@ export function OrdersCenter({
     link: linkSummary,
     house: houseSummary,
     total: summaryQuery,
+    visibleOperationalOrders: groups.flatMap((group) => group.key === "concluidos" ? [] : group.orders),
   });
 
   /*

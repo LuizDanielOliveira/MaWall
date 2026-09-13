@@ -1,4 +1,4 @@
-import type { OrderOrigin, OrderStatus } from "../../lib/api";
+import type { Order, OrderOrigin, OrderStatus } from "../../lib/api";
 
 /**
  * A CONTAGEM POR ORIGEM DA FAIXA SEGMENTADA -- ou nenhum numero.
@@ -88,12 +88,22 @@ export function buildOriginCounts(input: {
   house: OriginSummarySource | null | undefined;
   /** O agregado do periodo sem recorte de origem (o dos chips). */
   total: OriginSummarySource | null | undefined;
+  /** Pedidos visiveis fora do grupo concluido, para detectar agregado incompleto. */
+  visibleOperationalOrders?: readonly Pick<Order, "id" | "origin" | "status">[];
   staleMs?: number;
 }): OriginCounts {
   const staleMs = input.staleMs ?? ORIGIN_COUNT_STALE_MS;
-  const IFOOD = originActiveCount(input.ifood, input.total, staleMs);
-  const PUBLIC_LINK = originActiveCount(input.link, input.total, staleMs);
-  const INTERNAL = originActiveCount(input.house, input.total, staleMs);
+  // DELIVERED legado ainda em rota (ou cancelado com disputa) nao pertence
+  // aos status somados pelo endpoint. A evidencia na lista invalida aquele
+  // numero: nao inventamos um incremento sobre um agregado de outra leitura.
+  const incompleteOrigins = new Set(
+    (input.visibleOperationalOrders ?? [])
+      .filter((order) => !ORIGIN_ACTIVE_STATUSES.includes(order.status))
+      .map((order) => order.origin ?? "INTERNAL"),
+  );
+  const IFOOD = incompleteOrigins.has("IFOOD") ? undefined : originActiveCount(input.ifood, input.total, staleMs);
+  const PUBLIC_LINK = incompleteOrigins.has("PUBLIC_LINK") ? undefined : originActiveCount(input.link, input.total, staleMs);
+  const INTERNAL = incompleteOrigins.has("INTERNAL") ? undefined : originActiveCount(input.house, input.total, staleMs);
   const totalActive = trusted(input.total)
     ? activeFromSummary(input.total.data)
     : undefined;

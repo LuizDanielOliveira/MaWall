@@ -372,8 +372,20 @@ test("R1 (o 6374): iFood entregue AQUI sem despacho fica em 'Pronto para sair'",
   assert.equal(orderNextAction(entrada).kind, "awaitDispatch");
   assert.equal(orderNextAction(entrada).concludes, false);
 
-  // Mas se o parceiro JA despachou ou ja encerrou, ele esta concluido mesmo.
-  for (const externalStatus of ["DSP", "DISPATCHED", "CON", "CONCLUDED", "CAN"]) {
+  // Despacho nao conclui a entrega: o codigo do cliente ainda precisa chegar.
+  for (const externalStatus of ["DSP", "DISPATCHED"]) {
+    const dispatched = {
+      ...entrada,
+      order: pedido({
+        origin: "IFOOD", channel: "DELIVERY", status: "DELIVERED",
+        channelLink: { externalStatus },
+      }),
+    };
+    assert.equal(orderGroup(dispatched), "rota", externalStatus);
+    assert.equal(orderNextAction(dispatched).kind, "enRoute", externalStatus);
+    assert.equal(orderNextAction(dispatched).concludes, false, externalStatus);
+  }
+  for (const externalStatus of ["CON", "CONCLUDED", "CAN", "CANCELLED"]) {
     assert.equal(
       orderGroup({
         ...entrada,

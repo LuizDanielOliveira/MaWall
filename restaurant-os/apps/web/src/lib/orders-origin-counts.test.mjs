@@ -89,6 +89,17 @@ test("troca de periodo nao apresenta o placeholder do periodo anterior como cont
   assert.equal(originActiveCount(resumo(cinco, { isPlaceholderData: true }), resumo(cinco)), undefined);
 });
 
+test("legado DELIVERED ainda operacional invalida somente o agregado da origem e Todos", () => {
+  const counts = buildOriginCounts({
+    ifood: resumo({ READY: 2, DELIVERED: 1 }),
+    link: resumo({ SENT: 1 }),
+    house: resumo({ IN_PREPARATION: 1 }),
+    total: resumo({ READY: 2, SENT: 1, IN_PREPARATION: 1, DELIVERED: 1 }),
+    visibleOperationalOrders: [{ id: "6374", origin: "IFOOD", status: "DELIVERED" }],
+  });
+  assert.deepEqual(counts, { ALL: undefined, IFOOD: undefined, PUBLIC_LINK: 1, INTERNAL: 1 });
+});
+
 test("origem atrasada mais de uma batida em relacao ao agregado dos chips perde o numero", () => {
   const velho = T0 - ORIGIN_COUNT_STALE_MS - 1;
   const total = resumo(cinco, { dataUpdatedAt: T0 });

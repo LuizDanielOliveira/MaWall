@@ -15,14 +15,16 @@
  * 1.125), nome .875rem, meta .75rem. O proprio mockup escreve o motivo: meta e
  * chips na MESMA faixa devolvem ~19px por pedido para a lista.
  *
- * ESTA FOLHA NAO MEXE NA ALTURA DE NADA. A casca, a rolagem da lista e a
- * geometria do painel de detalhe continuam sendo as do styles.css: a lista rola
+ * A casca, a rolagem da lista e a geometria do painel de detalhe continuam
+ * sendo as de styles.css e commerce-v2.css: a lista rola
  * (`max-height` + `overflow-y: auto`) e o painel rola por dentro. A entrega que
  * trocava isso por medida e clipe ("rolagem zero") foi reprovada tres vezes —
  * cada cura mudou o esconderijo de lugar, e na ultima a BARRA DE ACAO do
  * detalhe ficou fora de alcance em toda tela de duas colunas. Aqui o desenho
  * novo entra sem geometria nova: o que muda e a ANATOMIA da linha, o
- * agrupamento e os chips.
+ * agrupamento e os chips. Excecao medida: em desktop de ate 700px de altura,
+ * o detalhe aberto ganha area util e a pagina pode rolar ate ele; o teto
+ * legado deixava so 57px livres abaixo do cabecalho em 1280x640.
  */
 
 /* ==========================================================================

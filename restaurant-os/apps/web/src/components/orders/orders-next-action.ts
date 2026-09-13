@@ -259,7 +259,14 @@ export function orderGroup(input: OrderNextActionInput): OrderGroupKey {
   // 3. Terminais — com a excecao do 6374.
   if (order.status === "CANCELLED") return "concluidos";
   if (order.status === "DELIVERED") {
-    return isUndispatchedChannelDelivery(order) ? "prontos" : "concluidos";
+    if (isUndispatchedChannelDelivery(order)) return "prontos";
+    // O passe legado encerrou so a producao local. DSP ainda espera a
+    // entrega/conclusao no parceiro, portanto continua na fila visivel.
+    if (
+      order.origin === "IFOOD" && order.channel === "DELIVERY" &&
+      !channelOrderClosedByPartner(order) && channelOrderDispatched(order)
+    ) return "rota";
+    return "concluidos";
   }
 
   /*

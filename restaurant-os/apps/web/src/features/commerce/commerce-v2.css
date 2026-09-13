@@ -68,6 +68,26 @@
   min-block-size: 0;
 }
 
+/* Em 1280x640 o teto legado deixava 57px abaixo do cabecalho preso.
+   O detalhe aberto precisa de area de leitura: em desktop baixo a pagina
+   pode rolar ate ele. O vazio continua compacto e o polling nao rola a tela. */
+@media (min-width: 761px) and (max-height: 700px) {
+  /* O duration reduzido global nao deve animar altura via o padrao "all":
+     o primeiro scroll precisa medir o painel no tamanho final. */
+  .orders-center .order-detail-panel {
+    transition-property: background-color, border-color, color;
+  }
+
+  .orders-center .order-detail-panel:not(.is-empty) {
+    min-block-size: min(22rem, calc(100dvh - 7rem));
+    max-block-size: calc(100dvh - 7rem);
+  }
+
+  .orders-center .orders-workspace:has(.order-detail-panel:not(.is-empty)) .orders-list {
+    max-block-size: calc(100dvh - 10.5rem);
+  }
+}
+
 .commerce-v2.billing-center,
 .commerce-v2.cash-center {
   min-block-size: calc(100dvh - 9rem);

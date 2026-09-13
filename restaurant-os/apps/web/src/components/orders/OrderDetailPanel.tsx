@@ -490,6 +490,15 @@ export function OrderDetailPanel({
   const [nowTs, setNowTs] = useState(() => Date.now());
 
   const orderId = order?.id ?? null;
+  useEffect(() => {
+    if (!orderId || !window.matchMedia("(min-width: 761px) and (max-height: 700px)").matches) return;
+    // Somente a troca explicita de pedido revela a area ampliada da janela
+    // baixa. Atualizacoes do mesmo pedido nao roubam a posicao de leitura.
+    const frame = window.requestAnimationFrame(() => {
+      panelRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [orderId]);
   const isIfoodOrder = order?.origin === "IFOOD";
   // "Canal" aqui significa marketplace COM vinculo (ChannelOrderLink) — hoje,
   // so o iFood. PUBLIC_LINK e a loja propria: por desenho nao existe vinculo e
