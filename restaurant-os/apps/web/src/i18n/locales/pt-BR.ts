@@ -2605,6 +2605,12 @@ const ptBR = {
       queueScheduled: "Agendados",
       scheduledEmpty:
         "Nenhum pedido agendado. Os pedidos marcados para outro horário aparecem aqui até entrarem na fila de preparo.",
+      // A linha quieta (fila vazia) mostra só a frase curta; a longa fica no
+      // title dela e volta escrita quando o cartão abre.
+      scheduledEmptyShort: "Nenhum pedido agendado.",
+      empty:
+        "Nenhum pedido aguardando. Os que chegarem pelo link aparecem aqui antes de irem para a cozinha.",
+      emptyShort: "Nenhum pedido aguardando.",
       scheduledLead:
         "Estes pedidos já estão pagos e entram sozinhos na fila de preparo na hora certa. Recusar ainda dá tempo de avisar o cliente.",
       scheduledLocked:
@@ -2624,6 +2630,7 @@ const ptBR = {
       pauseReason: "Pausa de emergência pela tela de pedidos",
       paused: "Loja pausada até {{time}}",
       pausedReason: "Motivo: {{reason}}",
+      pauseWhy: "Motivo",
       resume: "Voltar a receber",
       pauseFailed: "Não foi possível mudar a pausa da loja.",
       pauseBusy: "Aplicando…",
@@ -2801,6 +2808,8 @@ const ptBR = {
       newOrder: "Novo pedido",
       liveOn: "Atualização ao vivo",
       liveOff: "Atualização periódica",
+      // pt conta 0 como singular (CLDR): sem _zero a lista vazia dizia "0 pedido".
+      ordersCount_zero: "{{count}} pedidos",
       ordersCount_one: "{{count}} pedido",
       ordersCount_other: "{{count}} pedidos",
       pageOf: "Página {{page}} de {{total}}",

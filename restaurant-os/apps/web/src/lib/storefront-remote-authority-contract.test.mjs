@@ -115,13 +115,22 @@ test("a caixa de entrada usa o kernel e so imprime o vazio em 'ready-empty'", ()
     !has(inbox, "!isLoading && tickets.length === 0"),
     "a condicao antiga (falha vira vazio) nao pode voltar",
   );
-  // ...e o texto do vazio vem DEPOIS do gate de sucesso fresco. O ponto final
-  // distingue a copy renderizada da mencao dela nos comentarios do arquivo.
+  // ...e o texto do vazio vem DEPOIS do gate de sucesso fresco.
+  //
+  // O texto saiu do TSX para o catalogo em 12/09/2026, quando a fila vazia
+  // virou uma linha com a frase curta: a MESMA afirmacao, agora pelas chaves
+  // `empty` (cartao aberto) e `emptyShort` (linha quieta). A PRIMEIRA
+  // aparicao de cada uma precisa estar atras do gate, e as duas precisam
+  // dizer o vazio no catalogo.
   const gate = inbox.indexOf('remoteState === "ready-empty"');
-  const copy = inbox.indexOf("Nenhum pedido aguardando.");
   assert.ok(gate > -1, "falta o gate ready-empty");
-  assert.ok(copy > -1, "falta o texto do vazio");
-  assert.ok(gate < copy, "o vazio precisa estar atras do gate ready-empty");
+  for (const key of ["empty", "emptyShort"]) {
+    const copy = inbox.indexOf(`t("orders.storefrontInbox.${key}")`);
+    assert.ok(copy > -1, `falta o texto do vazio (${key})`);
+    assert.ok(gate < copy, `o vazio (${key}) precisa estar atras do gate ready-empty`);
+  }
+  assert.match(ptBR, /\n\s+empty:\s+"Nenhum pedido aguardando\. /);
+  assert.match(ptBR, /\n\s+emptyShort: "Nenhum pedido aguardando\."/);
 
   // E a falha dura vem ANTES do vazio: erro nunca cai no caminho feliz.
   const hard = inbox.indexOf("if (failedHard)");

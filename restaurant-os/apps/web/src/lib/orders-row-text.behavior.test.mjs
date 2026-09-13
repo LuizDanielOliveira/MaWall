@@ -113,3 +113,11 @@ test("a linha gravada 'Pago no aplicativo' vira o chip neutro; 'A receber' fica 
     /class="order-row-chip" data-tone="warning">A receber na entrega: R\$ 27,00/,
   );
 });
+
+test("o cabecalho da lista vazia le '0 pedidos', nao '0 pedido'", () => {
+  // Em pt, 0 cai na categoria "one" do CLDR; sem `_zero` o recorte vazio
+  // (ex.: Filtros num status sem pedido) dizia "0 pedido".
+  assert.equal(i18n.t("orders.center.ordersCount", { count: 0 }), "0 pedidos");
+  assert.equal(i18n.t("orders.center.ordersCount", { count: 1 }), "1 pedido");
+  assert.equal(i18n.t("orders.center.ordersCount", { count: 12 }), "12 pedidos");
+});
