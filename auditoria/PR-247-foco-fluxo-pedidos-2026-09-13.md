@@ -193,7 +193,7 @@ O primeiro envio das correções (`4df92956`) foi bloqueado pelo Semgrep por dua
 | Offline | Comandos KDS e kernel já existente | A alteração de visual não autoriza gravar estado financeiro local como verdade. Testes de UI com transporte simulado não substituem replay/concorrência com banco. |
 | Segurança frontend | Gate de CSP, source maps, servidor e JS inline | Contrato do repositório aprovado. Headers efetivamente publicados não foram medidos nesta auditoria do PR. |
 | Operação/deploy | Contratos de observabilidade, backup, workers e manifests | Os contratos passaram. Não foi feito restore real ou deploy de produção durante a validação local. |
-| Integração de testes | Registro das suites | 659 specs de integração registradas nas sete suites vivas. Registro prova cobertura executável, não aprovação de cada teste. |
+| Registro de testes | Specs da API e suites vivas | 659 specs da API no total, todas alcançadas por alguma das sete suites vivas; esse número inclui testes unitários e não significa 659 specs de integração. O registro prova seleção executável, não aprovação de cada teste. |
 | Governança GitHub | Ruleset consultado ao vivo | `Static checks and test suites` e `Portable Semgrep SAST` são obrigatórios; branch deve estar atualizada e threads resolvidas. Não foi usado bypass. |
 
 ## 5. Qualidade e manutenção
@@ -260,6 +260,18 @@ A rodada final cobriu 1920×1080, 1366×768 e 1280×640 × claro/escuro × movim
 ![Pedidos em 1280×640, tema claro, com ação e pagamento acessíveis](assets/pr-247/pedidos-1280-claro.png)
 
 Os documentos `docs/program/current-state.md` e `blockers.md` continuam ancorados em `41def497`, de 06/09/2026. São contexto documental histórico. Seus números e estados não foram promovidos a resultados atuais desta auditoria. Aprovar este PR não remove os requisitos externos de homologação, fiscal, pagamentos, observabilidade e liberação comercial do sistema.
+
+### Evidência remota e triagem ampliada
+
+No candidato de aplicação `da19fe3d`, o job completo do [run 34756059269](https://github.com/LuizDanielOliveira/MaWall/actions/runs/34756059269/job/103720539920) aprovou 7.164 testes unitários da API em 563 suites, 728 testes de integração em 93 suites e 13 testes E2E em três suites. Também passaram as provas de processos com Redis/Kafka, migrations, fingerprint financeiro de restore, jornadas, Firefox e os dois perfis de navegador da loja pública. O check obrigatório passou em 46 etapas. A atualização documental posterior não altera os arquivos da aplicação; o PR registra os checks vinculados ao seu HEAD final.
+
+O frontend no CI teve 2.242 aprovações e um skip por ausência de `dist` na etapa anterior ao build. A loja pública teve 521 aprovações e três skips pela mesma dependência de artefato. Esses skips não foram convertidos em passes: os gates de build/navegador rodaram depois, e a rodada local do frontend com `dist` pronto aprovou todos os 2.243 testes.
+
+O [workflow de segurança](https://github.com/LuizDanielOliveira/MaWall/actions/runs/34756059302) passou no mesmo candidato. O scan ampliado é informacional e registrou oito alertas, todos em arquivos idênticos à base: seis payloads deliberados de XSS em testes de escape da loja; uma mensagem `postMessage('*')` contendo somente comando de foco na instrumentação de navegador; e `USER root` no Dockerfile do Redpanda. Portanto, sucesso do workflow não significa ausência de alertas. CodeQL e ZAP ficaram fora dessa execução, conforme as condições do workflow.
+
+No Redpanda, root prepara o volume e o entrypoint usa `setpriv` para UID/GID 101, remove capabilities e ativa `no-new-privs` antes de iniciar os serviços. O passo de Docker aprovado no CI verifica esses atributos e o volume `101:101:700`, inclusive após recriar o container; não há modo de skip nessa prova. O alerta genérico não demonstra que o broker rode como root.
+
+Existe um acompanhamento de hardening preexistente: tornar o entrypoint proprietário de root e provar que UID 101 não consegue reescrevê-lo, protegendo também um possível reinício do mesmo writable layer após comprometimento do processo. Essa condição não foi explorada nesta análise. Nenhum deploy de infraestrutura foi alterado nesta entrega de interface.
 
 ## 7. Integração e rastreabilidade
 
