@@ -525,6 +525,7 @@
    highlighted card. The pass remains a distinct assembly rail below it. */
 .operation-workspace .kds-focus-zones {
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .operation-workspace .kds-focus-zone.is-now {
   padding: 0;
