@@ -1,0 +1,60 @@
+/* Shared visual grammar for operational routes. Loaded with Orders/KDS only.
+   Geometry and business states remain owned by their respective workspaces. */
+.operation-workspace {
+  --op-canvas: var(--ros-canvas);
+  --op-surface: var(--ros-surface);
+  --op-surface-raised: var(--ros-surface-raised);
+  --op-surface-soft: var(--ros-surface-soft);
+  --op-line: var(--ros-border);
+  --op-line-strong: var(--ros-border-strong);
+  --op-text: var(--ros-text);
+  --op-muted: var(--ros-text-muted);
+  --op-accent: var(--ros-brand-action);
+  --op-accent-soft: var(--ros-brand-soft);
+  --op-radius: 12px;
+  --op-font: var(--ros-font-ui);
+  --op-display: var(--ros-font-display);
+  --op-mono: var(--ros-font-mono);
+  --op-duration-fast: var(--ros-duration-fast, 140ms);
+  --op-duration-move: var(--ros-duration-base, 220ms);
+  --op-ease: var(--ros-ease-standard, cubic-bezier(0.2, 0, 0, 1));
+
+  min-inline-size: 0;
+  color: var(--op-text);
+  font-family: var(--op-font);
+}
+
+.operation-workspace :where(button, input, select, summary) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.operation-workspace :where(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+}
+
+.operation-workspace :where(button, summary) {
+  touch-action: manipulation;
+}
+
+/* Popovers may opt into a quiet reveal; ticket movement has its own registry. */
+.operation-workspace [data-operation-reveal] {
+  animation: operation-reveal var(--op-duration-fast) var(--op-ease) both;
+  transform-origin: top;
+}
+
+@keyframes operation-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .operation-workspace {
+    --op-duration-fast: 1ms;
+    --op-duration-move: 1ms;
+  }
+
+  .operation-workspace [data-operation-reveal] {
+    animation: none;
+  }
+}
