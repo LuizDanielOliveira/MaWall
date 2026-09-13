@@ -147,6 +147,9 @@ export function KdsFlowView({
     // Not even one card fits whole (a tall order in a short column): the card
     // is still shown and fills the column, its item list measured and cut
     // with "+N itens neste pedido". A column with tickets never reads "0 de N".
+    // Only the list gives way: when not even the card's head and action fit
+    // (an arrival started while a card is in its undo window), the column
+    // caps its protection and the card goes behind the door (`host`).
     const fillName = `fill:${group.id}`;
     if (page.fill) {
       boxes.push({
@@ -154,6 +157,7 @@ export function KdsFlowView({
         axis: "y",
         total: page.fill.ticket.items?.length ?? 0,
         after: name,
+        host: name,
       });
     }
     return { ...group, name, page, fillName };

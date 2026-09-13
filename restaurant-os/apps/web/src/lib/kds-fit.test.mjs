@@ -272,6 +272,25 @@ test("zeroOverflowStep: altura vem primeiro de quem nao protege nada, a protecao
   assert.deepEqual(zeroOverflowStep(now, [pass(4, 0)]), { kind: "empty", donor: "pass" });
   // O trilho que so mostra o protegido (limite 0) ainda ocupa altura enquanto a protecao nao caiu.
   assert.deepEqual(zeroOverflowStep({ ...now, compacted: true }, [pass(0, 1)]), { kind: "empty", donor: "pass" });
+  // AGORA sem nada a pedir e sem coluna que o hospede: o corte fica (null), como antes.
+  assert.equal(zeroOverflowStep({ ...now, compacted: true }, [pass(0, 0, true)]), null);
+});
+
+test("zeroOverflowStep: o cartao que enche a coluna sem caber nem a casca faz a coluna limitar a protecao", () => {
+  // Verificacao 4 (Fluxo 1366x768): chegada iniciada ao lado de um cartao na
+  // janela de desfazer; a lista da chegada nao cabia nem com zero itens e o
+  // cartao ficava um toco com "Marcar pronto" cortado pela propria borda.
+  const fill = { axis: "y", compact: false, compacted: false, guard: 0, capped: false };
+  const column = (guard, capped = false) => ({ name: "col:IN_PREPARATION", guard, capped });
+  assert.deepEqual(zeroOverflowStep({ ...fill, host: column(2) }, []), { kind: "cap-host", host: "col:IN_PREPARATION" });
+  // A coluna ja limitada (o mais importante nao cabe nem sozinho): nada mais a pedir.
+  assert.equal(zeroOverflowStep({ ...fill, host: column(2, true) }, []), null);
+  // Pedido grande sem protecao (o piso de um cartao por pagina): nao ha o que ceder.
+  assert.equal(zeroOverflowStep({ ...fill, host: column(0) }, []), null);
+  assert.equal(zeroOverflowStep({ ...fill, host: null }, []), null);
+  // A coluna so e pedida por ultimo: um doador que ainda tem altura vem antes.
+  const pass = { name: "pass", axis: "x", limit: 4, held: 0, capped: false, helps: true };
+  assert.deepEqual(zeroOverflowStep({ ...fill, host: column(2) }, [pass]), { kind: "empty", donor: "pass" });
 });
 
 test("nextShownId: o 'n' pula o que nao cabe na tela, na ordem da fila, e nunca volta ao mesmo", () => {

@@ -61,6 +61,12 @@ export type KdsFitBox = {
   held?: number;
   /** The view has a tighter layout for this box (`KdsFit.compact`). */
   compact?: boolean;
+  /**
+   * The box whose last entry holds this one (the item list of the Fluxo card
+   * that fills a column). When not even zero entries fit, the card's head or
+   * action is cut by its own edge: that box caps its protection instead.
+   */
+  host?: string;
 };
 
 type FitPhase = "measure" | "verify" | "done";
@@ -530,6 +536,7 @@ function verifyPass(
         shrunk: withName(shrunk, spec.name),
       });
     }
+    const host = spec.host ? boxes.find((other) => other.name === spec.host) : undefined;
     const step = zeroOverflowStep(
       {
         axis: spec.axis,
@@ -537,6 +544,9 @@ function verifyPass(
         compacted: compacted.includes(spec.name),
         guard: spec.guard ?? 0,
         capped: capped.includes(spec.name),
+        host: host
+          ? { name: host.name, guard: host.guard ?? 0, capped: capped.includes(host.name) }
+          : null,
       },
       donorsOf(spec, boxes).map((donor) => ({
         name: donor.name,
@@ -561,6 +571,9 @@ function verifyPass(
     if (step.kind === "empty") return emptyAcross(step.donor);
     if (step.kind === "compact") {
       return remeasure(spec.name, { compacted: withName(compacted, spec.name) });
+    }
+    if (step.kind === "cap-host") {
+      return remeasure(step.host, { capped: withName(capped, step.host) });
     }
     return remeasure(spec.name, { capped: withName(capped, spec.name) });
   }

@@ -157,7 +157,11 @@ export type KdsFitStep =
   | { kind: "give"; donor: string }
   | { kind: "empty"; donor: string }
   | { kind: "compact" }
-  | { kind: "cap" };
+  | { kind: "cap" }
+  | { kind: "cap-host"; host: string };
+
+/** The box whose last entry holds this one (a column and its fill card). */
+export type KdsFitHost = { name: string; guard: number; capped: boolean };
 
 /**
  * What a box that shows zero entries and still overflows takes height from,
@@ -172,13 +176,25 @@ export type KdsFitStep =
  * 2. the box's own tighter layout (the AGORA in one row);
  * 3. its own protection, capped by priority (the view keeps the most
  *    important entries that fit and the box is measured again);
- * 4. last, a donor across the axis that holds protected entries (or whose
- *    height would not have put one more entry on screen before the cap).
+ * 4. a donor across the axis that holds protected entries (or whose
+ *    height would not have put one more entry on screen before the cap);
+ * 5. last, the box that holds this one (`host`): the item list of the Fluxo
+ *    card that fills a column overflows at zero items, so the card's own head
+ *    or action is cut by its edge. The column caps its protection by priority
+ *    and the card goes behind the door, counted (13/09/2026, verification 4:
+ *    a started arrival stayed on screen as a stub with its button cut).
  *
  * null: nothing is left (the overflow stays; the caller stops).
  */
 export function zeroOverflowStep(
-  box: { axis: KdsFitAxis; compact: boolean; compacted: boolean; guard: number; capped: boolean },
+  box: {
+    axis: KdsFitAxis;
+    compact: boolean;
+    compacted: boolean;
+    guard: number;
+    capped: boolean;
+    host?: KdsFitHost | null;
+  },
   donors: readonly KdsFitDonor[],
 ): KdsFitStep | null {
   // Height a donor takes across the axis: its entries, or the ones it holds.
@@ -194,6 +210,9 @@ export function zeroOverflowStep(
   if (box.guard > 0 && !box.capped) return { kind: "cap" };
   for (const donor of donors) {
     if (donor.axis !== box.axis && occupies(donor)) return { kind: "empty", donor: donor.name };
+  }
+  if (box.host && box.host.guard > 0 && !box.host.capped) {
+    return { kind: "cap-host", host: box.host.name };
   }
   return null;
 }

@@ -214,7 +214,18 @@ test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao
   // codigo e a mesa nunca quebram, e o desfazer apertado e o botao com a
   // contagem, como na linha da FILA.
   assert.match(compact, /\.kds-focus-zone\.is-now\.is-compact \.kds-ticket\.zone-now \{\s*display: flex;\s*flex-flow: row wrap;/);
-  assert.match(compact, /\.kds-focus-zone\.is-now\.is-compact \.kds-ticket-code,\s*\.kds-focus-zone\.is-now\.is-compact \.kds-ticket-table \{\s*flex: none;\s*white-space: nowrap;/);
+  // Verificacao 4: so com "Balcao" na bancada; "Entrega - Cliente iFood" corria
+  // por baixo do relogio. O codigo nunca quebra (em todo cartao); o rotulo do
+  // AGORA quebra entre palavras em vez de reticencias; nenhuma trilha da cabeca
+  // fica menor que o proprio texto; no apertado o relogio desce inteiro.
+  assert.match(css, /^\.kds-ticket-code \{[^}]*flex: none;[^}]*white-space: nowrap;/m, "o codigo nunca parte em duas linhas");
+  assert.match(css, /\.kds-ticket\.zone-now \.kds-ticket-table \{\s*overflow: visible;\s*text-overflow: clip;\s*white-space: normal;\s*overflow-wrap: break-word;/, "o rotulo do AGORA quebra entre palavras, sem reticencias");
+  assert.match(css, /\.kds-ticket\.zone-now \.kds-ticket-idline \{\s*min-width: auto;/, "quem nunca fica menor que o proprio texto");
+  assert.doesNotMatch(compact, /kds-ticket-table[^{]*\{[^}]*white-space: nowrap/, "o apertado nao volta a prender o rotulo numa linha");
+  assert.match(compact, /\.kds-focus-zone\.is-now\.is-compact \.kds-ticket\.zone-now > \.kds-ticket-head \{[^}]*display: flex;\s*flex-wrap: wrap;/, "no apertado o relogio desce inteiro quando nao cabe ao lado");
+  const lowNow = css.slice(css.indexOf("@container kds-now (max-height: 340px)"), css.indexOf("@container kds-now (max-height: 180px)"));
+  assert.match(lowNow, /grid-template-columns: auto minmax\(min-content, 1fr\) auto;/, "a origem tem piso do proprio texto");
+  assert.doesNotMatch(lowNow, /kds-ticket-(?:head|meta|idline)[^{]*\{[^}]*min(?:max\(0|-width: 0)/, "nenhuma trilha da cabeca baixa aceita ficar menor que o texto");
   assert.doesNotMatch(compact, /:last-child/, "a acao e escolhida pela classe, nao pela posicao");
   let hiding = compact.indexOf("display: none");
   assert.ok(hiding > 0);
@@ -232,6 +243,20 @@ test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao
   // botao de desfazer; o desfazer dele tem a altura do botao de avanco.
   assert.match(css, /\.kds-stage\.view-flow \.kds-ticket\.is-fit-fill \.kds-ticket-undo-text,\s*\.kds-stage\.view-flow \.kds-ticket\.is-fit-fill \.kds-ticket-undo-bar \{\s*display: none;/);
   assert.doesNotMatch(css, /is-fit-fill[^{]*kds-ticket-undo-button[^{]*\{\s*display: none/, "o botao de desfazer nunca some");
+  // Verificacao 4: uma chegada iniciada ao lado de um cartao na janela de
+  // desfazer virava um toco com o botao cortado pela propria borda. A casca do
+  // cartao que enche a coluna e a do AGORA apertado (quem e a acao numa linha,
+  // a lista embaixo) e, quando nem ela cabe, a coluna limita a protecao.
+  assert.match(css, /\.kds-column-scroll > \.kds-ticket\.is-fit-fill \{\s*flex: 0 1 auto;\s*flex-flow: row wrap;/);
+  assert.match(css, /\.kds-ticket\.is-fit-fill > \.kds-ticket-head \{\s*flex: 1 1 0%;\s*min-width: min-content;\s*order: -2;/);
+  assert.match(css, /\.kds-ticket\.is-fit-fill > \.kds-ticket-blocked \{\s*flex: 0 0 auto;\s*order: -1;/);
+  assert.match(css, /\.kds-ticket\.is-fit-fill > \.kds-ticket-items \{\s*order: 1;/, "so a lista, por ultimo, e cortada pela borda");
+  for (const hidden of css.matchAll(/([^{}]*is-fit-fill[^{}]*)\{\s*display: none;/g)) {
+    assert.doesNotMatch(hidden[1], /kds-ticket-(?:items|action|undo-button|head|band)\b|kds-timer/, "o cartao que enche a coluna nunca esconde lista, acao, desfazer, cabeca ou alerta");
+  }
+  const flowSource = read("../kds/KdsFlowView.tsx");
+  assert.match(flowSource, /after: name,\s*host: name,/, "a lista do cartao que enche a coluna responde a propria coluna");
+  assert.match(fit, /step\.kind === "cap-host"/, "a coluna limita a protecao quando nem a casca cabe");
   const board = read("../kds/KdsBoard.tsx");
   // Verificacao 3: o Espaco marcou pronto um ticket atras da porta.
   assert.match(board, /if \(board && !ticketOnScreen\(board, vm\.id\)\) \{\s*focusTicket\(vm\.id\);\s*return;\s*\}/, "o Espaco nao age sobre o que nao esta inteiro na tela");
