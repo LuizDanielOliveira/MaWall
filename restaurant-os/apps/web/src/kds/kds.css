@@ -1661,7 +1661,6 @@
 .kds-pass-order.is-complete {
   border-color: color-mix(in srgb, var(--kds-ready) 55%, var(--ros-border));
   border-left-color: var(--kds-ready);
-  animation: kds-complete-pulse 900ms ease-out 2;
 }
 
 .kds-pass-head {
@@ -2423,12 +2422,6 @@
   50% {
     filter: brightness(1.35);
     transform: scale(1.03);
-  }
-}
-
-@keyframes kds-complete-pulse {
-  40% {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--kds-ready) 25%, transparent);
   }
 }
 

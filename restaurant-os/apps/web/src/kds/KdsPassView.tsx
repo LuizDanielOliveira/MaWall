@@ -2,8 +2,8 @@ import {
   BellRing,
   CheckCircle2,
   CircleDashed,
-  Loader2,
   Send,
+  Timer,
   Undo2,
 } from "lucide-react";
 import { useMemo, useRef } from "react";
@@ -148,11 +148,7 @@ export function KdsPassView({
                     {station.done ? (
                       <CheckCircle2 size={16} aria-hidden="true" />
                     ) : station.active ? (
-                      <Loader2
-                        size={16}
-                        className="kds-spin"
-                        aria-hidden="true"
-                      />
+                      <Timer size={16} aria-hidden="true" />
                     ) : (
                       <CircleDashed size={16} aria-hidden="true" />
                     )}
