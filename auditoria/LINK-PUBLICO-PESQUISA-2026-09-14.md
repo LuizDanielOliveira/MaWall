@@ -78,7 +78,7 @@ As fontes específicas para cada linha estão vinculadas às recomendações e i
 
 **Proposta.** Exibir “Tenho um cupom” sem competir com a compra. Ao abrir, oferecer campo, ação de aplicar, progresso, erro específico e remoção. Depois de aplicado, manter nome do benefício e valor descontado no resumo. Mostrar condições conhecidas — modalidade, mínimo, validade — antes de exigir tentativas. Desconto automático elegível deve ser identificado como tal, nunca como um cupom que o cliente precisa descobrir.
 
-**Aceite.** Código válido, inválido, expirado e incompatível geram estados distintos; alteração do carrinho revalida elegibilidade; erro mantém o texto; respostas atrasadas não restabelecem um cupom já removido.
+**Aceite.** Aplicação e recusa têm estados claros; validade, modalidade e limites são respeitados sem expor motivos internos que permitam enumerar campanhas privadas. Alteração do carrinho revalida elegibilidade; erro mantém o texto; respostas atrasadas não restabelecem um cupom já removido.
 
 ### 8. Checkout de visitante com campos progressivos
 

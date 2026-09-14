@@ -187,6 +187,7 @@ describe('release capabilities', () => {
       PUBLIC_CARD_ONLINE: 'true',
       TERMINAL_PAYMENTS: 'true',
       PUBLIC_VOUCHER_ON_DELIVERY: 'true',
+      PUBLIC_COUPON: 'true',
       AI_MODE: 'autonomous',
       AI_PROVIDER: 'openai',
       IFOOD_ENABLED: 'true',
@@ -213,7 +214,8 @@ describe('release capabilities', () => {
       // BLK-TEF-001 e `BLOCKED_HARDWARE` e nao foi decidido por ninguem: a
       // maquininha segue hard-off com o mesmo opt-in que ligou os outros dois.
       TERMINAL_PAYMENTS: false,
-      PUBLIC_VOUCHER_ON_DELIVERY: false,
+      PUBLIC_VOUCHER_ON_DELIVERY: true,
+      PUBLIC_COUPON: true,
       AI_MODE: 'off',
       IMPERSONATION_ENABLED: false,
       SELF_SERVICE_ONBOARDING: false,
@@ -226,10 +228,6 @@ describe('release capabilities', () => {
     expect(releaseCapabilityIssues(requested)).toEqual(
       expect.arrayContaining([
         { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
-        {
-          code: 'PUBLIC_LINK_NOT_REVALIDATED',
-          name: 'PUBLIC_VOUCHER_ON_DELIVERY',
-        },
         { code: 'INT_01_NOT_CERTIFIED', name: 'IFOOD_ENABLED' },
         {
           code: 'INT_01_NOT_CERTIFIED',
@@ -268,6 +266,59 @@ describe('release capabilities', () => {
     );
   });
 
+  describe('cupom e vale habilitaveis no link publico em producao', () => {
+    const storefront = {
+      ...explicitOff,
+      NODE_ENV: 'production',
+      PUBLIC_STORE_ENABLED: 'true',
+      PUBLIC_STOREFRONT: 'true',
+    };
+
+    it('admite opt-in sem provider online e preserva as outras paredes', () => {
+      const requested = {
+        ...storefront,
+        PUBLIC_COUPON: 'true',
+        PUBLIC_VOUCHER_ON_DELIVERY: 'true',
+        TERMINAL_PAYMENTS: 'true',
+      };
+      expect(resolveReleaseCapabilities(requested)).toMatchObject({
+        PUBLIC_COUPON: true,
+        PUBLIC_VOUCHER_ON_DELIVERY: true,
+        PUBLIC_PIX_ONLINE: false,
+        PUBLIC_CARD_ONLINE: false,
+        TERMINAL_PAYMENTS: false,
+      });
+      expect(releaseCapabilityIssues(requested)).toEqual([
+        { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
+      ]);
+    });
+
+    it.each(['PUBLIC_COUPON', 'PUBLIC_VOUCHER_ON_DELIVERY'] as const)(
+      '%s continua off por ausencia, valor invalido ou dependencia desligada',
+      (capability) => {
+        for (const value of [undefined, 'false', 'TRUE', '1']) {
+          expect(
+            resolveReleaseCapabilities({ ...storefront, [capability]: value })[
+              capability
+            ],
+          ).toBe(false);
+        }
+        for (const dependency of [
+          'PUBLIC_STOREFRONT',
+          'PUBLIC_STORE_ENABLED',
+        ]) {
+          expect(
+            resolveReleaseCapabilities({
+              ...storefront,
+              [capability]: 'true',
+              [dependency]: 'false',
+            })[capability],
+          ).toBe(false);
+        }
+      },
+    );
+  });
+
   describe('stop-ships de dinheiro, enum N-1 e integracoes', () => {
     const ligado = {
       ...explicitOff,
@@ -285,25 +336,18 @@ describe('release capabilities', () => {
 
     it('mantem os stop-ships desligados mesmo com opt-in e dependencias', () => {
       expect(resolveReleaseCapabilities(ligado)).toMatchObject({
-        // Os dois trilhos que ja tiveram a parede de catalogo removida passam a
-        // seguir o opt-in: o Pix em 25/08/2026, o cartao em 26/08/2026. TUDO o
-        // que vem depois continua parede, e e por isso que este caso segue
-        // valendo — o mesmo opt-in que ligou os dois primeiros nao liga nenhum
-        // dos outros quatro.
+        // Pix, cartao e vale seguem seu proprio opt-in; as paredes de TEF e
+        // integracoes continuam independentes dessas capacidades.
         PUBLIC_PIX_ONLINE: PIX_CANARIO_LIGADO,
         PUBLIC_CARD_ONLINE: CARTAO_LIBERADO,
         TERMINAL_PAYMENTS: false,
-        PUBLIC_VOUCHER_ON_DELIVERY: false,
+        PUBLIC_VOUCHER_ON_DELIVERY: true,
         IFOOD_ENABLED: false,
         INTEGRATION_WRITES_ENABLED: false,
       });
       expect(releaseCapabilityIssues(ligado)).toEqual(
         expect.arrayContaining([
           { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
-          {
-            code: 'PUBLIC_LINK_NOT_REVALIDATED',
-            name: 'PUBLIC_VOUCHER_ON_DELIVERY',
-          },
           { code: 'INT_01_NOT_CERTIFIED', name: 'IFOOD_ENABLED' },
           {
             code: 'INT_01_NOT_CERTIFIED',

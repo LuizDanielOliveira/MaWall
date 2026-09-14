@@ -106,7 +106,17 @@ As contagens não são aditivas: suíte montada, testes do menu e cenários de n
 
 O checkpoint de checkout passou de seis para dez cenários com build copiado e HTTP controlado: agenda fora do expediente, entrada no catálogo fechado sem sacola prévia, ausência de meios de pagamento, exigência de pré-pagamento sem conta, indisponibilidade da capacidade, cupom inválido com frete automático, entrega fora da área sem retirada e os recortes adicionais de pausa/cupom. Essa cobertura não confirma pagamento externo. A inspeção visual também motivou a correção de dois overrides da camada de acessibilidade que limitavam a largura no desktop e deformavam a foto de destaque em 320 px; o último ajuste de foto regular ainda exige o vínculo com o build final.
 
-Não se declara teste de pagamento, pedido ou impressão reais em produção, nem certificação de Safari/iOS a partir de Chromium/JSDOM. O Program Truth global tem uma pendência histórica própria; esta entrega não reancora aquela auditoria nem equivale a certificação global REL-00.
+Não se declara teste de pagamento, pedido ou impressão reais em produção, nem certificação de Safari/iOS a partir de Chromium/JSDOM. A projeção oficial de Program Truth foi atualizada para registrar o escopo de cupom/vale e a identidade da branch. Ela mantém `NO_GO`, 26 P0 e 22 bloqueadores abertos: atualizar a âncora e o digest não certifica o sistema globalmente nem conclui REL-00.
+
+## Liberação de cupons e vale na entrega
+
+A investigação em produção identificou uma segunda causa além da interface: `PUBLIC_COUPON` e `PUBLIC_VOUCHER_ON_DELIVERY` eram bloqueados em código mesmo quando a filial aceitava vale. Esta entrega remove somente esses dois impedimentos de compilação e mantém os defaults globais `false`, a dependência do storefront e o opt-in local de vale. Os testes de configuração exercitam `NODE_ENV=production` com os casos habilitado e bloqueado; o CI inclui os percursos condicionais de cupom aplicado, cupom recusado e vale junto ao perfil online, vinculados ao SHA do candidato.
+
+Uma integração PostgreSQL adicional percorre os serviços reais de criação, aceite, registro manual de vale e fechamento da conta, incluindo retirada, entrega, repetição e desligamento de novos pedidos. Vale no recebimento é registro de recebimento presencial; não cria provedor, credenciamento, liquidação externa ou bandeiras aceitas fictícias.
+
+O inventário somente leitura de 14/09/2026, às 06:59:42 UTC, encontrou 14 filiais, seis links públicos e nenhuma campanha de cupom ativa nesses links. Vale estava habilitado localmente em três filiais, incluindo a loja pública `Design` (`/pedir/design`), mas a flag global estava desligada. A consulta usou transação `READ ONLY`, timeouts e `ROLLBACK`; não leu códigos de campanhas, clientes, pedidos ou resgates. Evidência local: `.tmp/link-publico-release/production-capability-inventory.json`, SHA-256 `59ed204db0bb9164a5d3147501f04765d234713fc031398fe98d47529a4a8daf`.
+
+A ativação global exige primeiro o candidato aprovado e implantado com as flags ainda desligadas. Depois, somente essas duas flags poderão mudar, com fingerprints previstos derivados do helper oficial e verificação da frota. Não serão criados descontos, campanhas ou meios de pagamento locais: a operação preserva as escolhas já cadastradas pelas filiais. Resultados de CI, publicação e ativação ainda devem ser registrados no encerramento do PR.
 
 ## Riscos e trabalho de verificação restante
 
