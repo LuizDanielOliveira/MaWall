@@ -202,17 +202,16 @@ describe('public voucher: real intake through bill settlement', () => {
           serviceFeeCents: 0,
         });
         if (fulfillment === 'DELIVERY') {
-          expect(
-            await prisma.deliveryOrder.findFirstOrThrow({
-              where: { ...scope, orderId: accepted.orderId },
-            }),
-          ).toMatchObject({
+          const delivery = await prisma.deliveryOrder.findFirstOrThrow({
+            where: { ...scope, orderId: accepted.orderId },
+          });
+          expect(delivery).toMatchObject({
             paymentMethod: PaymentMethod.VOUCHER,
             totalCents,
             deliveryFeeCents: DELIVERY_CENTS,
-            cashTenderedCents: null,
-            cashChangeCents: null,
-          });
+            amountReceivedCents: null,
+            changeCents: 0,
+          } satisfies Partial<typeof delivery>);
         }
         await payAndClose(services, fixture.branchId, bill.id, totalCents);
         expect(await prisma.paymentCharge.count({ where: scope })).toBe(0);
