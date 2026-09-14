@@ -43,6 +43,7 @@ import { getActiveFormatting } from "../../ui/formatters";
 import {
   executeOfflineMutation,
   isNetworkError,
+  offlineQueueSnapshot,
   offlineQueueScopeFor,
   type QueuedMutation,
   useOfflineQueue,
@@ -95,6 +96,7 @@ export function WaiterOrder() {
   const session = table ? openSessionOf(table) : null;
   const {
     data: detail,
+    dataUpdatedAt: detailUpdatedAt,
     isLoading: detailLoading,
     refetch: refetchDetail,
   } = useSessionDetail(session?.id);
@@ -136,12 +138,9 @@ export function WaiterOrder() {
     queued: boolean;
     stations: string[];
   } | null>(null);
-  const sendReceiptRef = useRef(sendReceipt);
   /** Id capturado no DISPARO do envio; `onSuccess` nunca re-deriva o alvo. */
   const sendTargetRef = useRef("");
-  const observedQueuedSendRef = useRef<string | null>(null);
   const verifyingQueuedSendRef = useRef<string | null>(null);
-  sendReceiptRef.current = sendReceipt;
   const [recentProductIds, setRecentProductIds] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -320,7 +319,32 @@ export function WaiterOrder() {
         };
       });
   }, [draftOrderId, offline.pending, products, t]);
+  const sessionOrderIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          [...(session?.orders ?? []), ...(detail?.orders ?? [])].map(
+            (order) => order.id,
+          ),
+        ),
+      ),
+    [detail?.orders, session?.orders],
+  );
+  const queuedSendOrderId = findQueuedSend(offline.pending, [
+    ...sessionOrderIds,
+    draftOrderId,
+    sendReceipt?.orderId,
+    sendTargetRef.current || null,
+  ]);
+  const [sendQueueFenceOrderId, setSendQueueFenceOrderId] = useState<
+    string | null
+  >(() => queuedSendOrderId);
+  const sendQueueFenceRef = useRef(sendQueueFenceOrderId);
+  if (queuedSendOrderId) sendQueueFenceRef.current = queuedSendOrderId;
   const previousPendingDraftCount = useRef(pendingDraftMutationCount);
+  const sendQueuedForSession = Boolean(
+    queuedSendOrderId || sendQueueFenceOrderId || sendQueueFenceRef.current,
+  );
   const queuedSendPending = Boolean(
     sendReceipt?.queued &&
     offline.pending.some(
@@ -329,6 +353,25 @@ export function WaiterOrder() {
         entry.spec.method === "PATCH",
     ),
   );
+
+  /**
+   * Le a fila no instante do gesto, nao o snapshot do ultimo render.
+   *
+   * O kernel persiste a entrada de `/send` antes de resolver a mutacao. Entre
+   * essa resolucao e o proximo paint, os handlers do DOM ainda podem carregar
+   * o render anterior, com botoes aparentemente ativos. Consultar o store aqui
+   * fecha essa janela; `sendQueuedForSession` continua sendo a fonte reativa
+   * que bloqueia e explica os controles, inclusive depois de um reload. A
+   * cerca so cai depois de uma leitura canonica; se essa leitura falhar, uma
+   * revalidacao posterior (`dataUpdatedAt`) tenta a confirmacao novamente.
+   */
+  const currentSessionHasQueuedSend = () =>
+    Boolean(sendQueueFenceRef.current) ||
+    hasQueuedSend(offlineQueueSnapshot(offlineScope).pending, [
+      ...sessionOrderIds,
+      draftTargetRef.current,
+      sendTargetRef.current || null,
+    ]);
 
   useEffect(() => {
     const previous = previousPendingDraftCount.current;
@@ -342,19 +385,20 @@ export function WaiterOrder() {
   }, [commitQuantityShadow, pendingDraftMutationCount, refreshOrder]);
 
   useEffect(() => {
-    if (!sendReceipt?.queued) {
-      observedQueuedSendRef.current = null;
-      return;
-    }
+    if (!queuedSendOrderId) return;
+    sendQueueFenceRef.current = queuedSendOrderId;
+    setSendQueueFenceOrderId((current) =>
+      current === queuedSendOrderId ? current : queuedSendOrderId,
+    );
+  }, [queuedSendOrderId]);
 
-    const orderId = sendReceipt.orderId;
-    if (queuedSendPending) {
-      observedQueuedSendRef.current = orderId;
-      return;
-    }
+  useEffect(() => {
+    const orderId = sendQueueFenceOrderId ?? sendQueueFenceRef.current;
     if (
+      !orderId ||
+      queuedSendPending ||
+      queuedSendOrderId ||
       offline.flushing ||
-      observedQueuedSendRef.current !== orderId ||
       verifyingQueuedSendRef.current === orderId
     ) {
       return;
@@ -366,10 +410,6 @@ export function WaiterOrder() {
     void refetchDetail()
       .then((result) => {
         if (result.isError || !result.data) return;
-        const currentReceipt = sendReceiptRef.current;
-        if (!currentReceipt?.queued || currentReceipt.orderId !== orderId) {
-          return;
-        }
 
         const replayedOrder = result.data.orders?.find(
           (order) => order.id === orderId,
@@ -381,27 +421,38 @@ export function WaiterOrder() {
         ) {
           haptic("error");
           setNotice(null);
-          setSendReceipt(null);
+          setSendReceipt((current) =>
+            current?.orderId === orderId ? null : current,
+          );
           setError(t("waiter.order.errors.sendReplayRejected"));
-          return;
+        } else {
+          const stations = Array.from(
+            new Set(
+              (replayedOrder.kitchenTickets ?? [])
+                .map((ticket) => ticket.kitchenStation?.name)
+                .filter((name): name is string => Boolean(name)),
+            ),
+          );
+          haptic("success");
+          setError(null);
+          setNotice(null);
+          setSendReceipt({ orderId, queued: false, stations });
         }
-
-        const stations = Array.from(
-          new Set(
-            (replayedOrder.kitchenTickets ?? [])
-              .map((ticket) => ticket.kitchenStation?.name)
-              .filter((name): name is string => Boolean(name)),
-          ),
-        );
-        haptic("success");
-        setError(null);
-        setNotice(null);
-        setSendReceipt({ orderId, queued: false, stations });
+        sendQueueFenceRef.current = null;
+        setSendQueueFenceOrderId(null);
       })
       .finally(() => {
         verifyingQueuedSendRef.current = null;
       });
-  }, [offline.flushing, queuedSendPending, refetchDetail, sendReceipt, t]);
+  }, [
+    offline.flushing,
+    detailUpdatedAt,
+    queuedSendOrderId,
+    queuedSendPending,
+    refetchDetail,
+    sendQueueFenceOrderId,
+    t,
+  ]);
 
   const mutationError = (fallback: string) => (err: unknown) => {
     haptic("error");
@@ -539,7 +590,8 @@ export function WaiterOrder() {
     if (
       requestedProductsRef.current.has(product.id) ||
       commands.snapshot().exclusive ||
-      modifierLoadingRef.current
+      modifierLoadingRef.current ||
+      currentSessionHasQueuedSend()
     )
       return;
     setError(null);
@@ -800,7 +852,7 @@ export function WaiterOrder() {
   );
 
   const queueQuantityChange = (item: OrderItem, delta: number) => {
-    if (commands.snapshot().exclusive) return;
+    if (commands.snapshot().exclusive || currentSessionHasQueuedSend()) return;
     const previous =
       quantityShadowRef.current[item.id] ??
       queuedQuantities[item.id] ??
@@ -923,18 +975,25 @@ export function WaiterOrder() {
    */
   const catalogBlockReason = commandState.exclusive
     ? t("waiter.order.finishingDraft")
-    : cancelQueued
-      ? t("waiter.order.blocked.cancelQueued")
-      : detailLoading
-        ? null
-        : !canAddItem
-          ? t("waiter.order.blocked.noPermission")
-          : !draftOrderId && !canCreateOrder
-            ? t("waiter.order.blocked.noOrderPermission")
-            : null;
+    : sendQueuedForSession
+      ? t(
+          queuedSendOrderId
+            ? "waiter.order.queuedBody"
+            : "waiter.order.loadingDraft",
+        )
+      : cancelQueued
+        ? t("waiter.order.blocked.cancelQueued")
+        : detailLoading
+          ? null
+          : !canAddItem
+            ? t("waiter.order.blocked.noPermission")
+            : !draftOrderId && !canCreateOrder
+              ? t("waiter.order.blocked.noOrderPermission")
+              : null;
   const catalogBlocked =
     commandState.exclusive ||
     loadingModifiers ||
+    sendQueuedForSession ||
     cancelQueued ||
     detailLoading ||
     !canAddItem ||
@@ -1152,6 +1211,7 @@ export function WaiterOrder() {
                       <button
                         type="button"
                         disabled={
+                          sendQueuedForSession ||
                           cancelQueued ||
                           commandState.exclusive ||
                           (displayedQuantity <= 1
@@ -1171,7 +1231,10 @@ export function WaiterOrder() {
                       <button
                         type="button"
                         disabled={
-                          cancelQueued || commandState.exclusive || !canAddItem
+                          sendQueuedForSession ||
+                          cancelQueued ||
+                          commandState.exclusive ||
+                          !canAddItem
                         }
                         onClick={() => queueQuantityChange(item, 1)}
                         aria-label={t("waiter.order.increaseAria", {
@@ -1186,6 +1249,7 @@ export function WaiterOrder() {
                         type="button"
                         className="is-remove"
                         disabled={
+                          sendQueuedForSession ||
                           cancelQueued ||
                           commandState.exclusive ||
                           !canCancelItem
@@ -1235,9 +1299,17 @@ export function WaiterOrder() {
                 commandState.pending > 0 ||
                 loadingModifiers ||
                 cancelOrder.isPending ||
+                sendQueuedForSession ||
                 cancelQueued
               }
               onClick={() => {
+                if (
+                  commands.snapshot().pending > 0 ||
+                  modifierLoadingRef.current ||
+                  currentSessionHasQueuedSend()
+                ) {
+                  return;
+                }
                 if (window.confirm(t("waiter.order.cancelConfirm"))) {
                   cancelOrder.mutate();
                 }
@@ -1518,7 +1590,9 @@ export function WaiterOrder() {
           product={pending.product}
           groups={pending.groups}
           busy={
-            commandState.exclusive || requestedProducts.has(pending.product.id)
+            commandState.exclusive ||
+            sendQueuedForSession ||
+            requestedProducts.has(pending.product.id)
           }
           /*
             O erro do "Adicionar" precisa nascer DENTRO da folha.
@@ -1534,7 +1608,8 @@ export function WaiterOrder() {
             const productId = pending.product.id;
             if (
               requestedProductsRef.current.has(productId) ||
-              commands.snapshot().exclusive
+              commands.snapshot().exclusive ||
+              currentSessionHasQueuedSend()
             )
               return;
             requestedProductsRef.current.add(productId);
@@ -1559,6 +1634,30 @@ function itemTotal(item: OrderItem, quantity = item.quantity) {
   const currentTotal = item.totalCents ?? item.unitPriceCents * item.quantity;
   if (item.quantity <= 0) return item.unitPriceCents * quantity;
   return Math.round((currentTotal / item.quantity) * quantity);
+}
+
+function hasQueuedSend(
+  queue: readonly QueuedMutation[],
+  orderIds: readonly (string | null | undefined)[],
+) {
+  return Boolean(findQueuedSend(queue, orderIds));
+}
+
+function findQueuedSend(
+  queue: readonly QueuedMutation[],
+  orderIds: readonly (string | null | undefined)[],
+) {
+  const targets = new Set(
+    orderIds.filter((orderId): orderId is string => Boolean(orderId)),
+  );
+  if (targets.size === 0) return null;
+  for (const entry of queue) {
+    if (entry.spec.method !== "PATCH") continue;
+    for (const orderId of targets) {
+      if (entry.spec.path === `/orders/${orderId}/send`) return orderId;
+    }
+  }
+  return null;
 }
 
 function projectQueuedQuantities(

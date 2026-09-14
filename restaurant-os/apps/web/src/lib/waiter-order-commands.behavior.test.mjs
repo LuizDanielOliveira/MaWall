@@ -19,7 +19,12 @@ const {
 } = require("@tanstack/react-query");
 const copy = (value) => structuredClone(value);
 
-async function setup({ blockStorage = false, delayedModifiers = false, allowNextRound = false } = {}) {
+async function setup({
+  blockStorage = false,
+  delayedModifiers = false,
+  allowNextRound = false,
+  queueFirstSend = false,
+} = {}) {
   const originalConfirm = window.confirm;
   window.confirm = () => true;
   const requests = [],
@@ -57,6 +62,8 @@ async function setup({ blockStorage = false, delayedModifiers = false, allowNext
   }));
   const modifierGate = deferred();
   const created = [];
+  let detailReadGate = null;
+  let queueNextSend = queueFirstSend;
   const user = {
     id: "waiter",
     permissions: [
@@ -85,7 +92,10 @@ async function setup({ blockStorage = false, delayedModifiers = false, allowNext
     },
   });
   const tables = () => [copy(table)];
-  const detail = () => copy(session);
+  const detail = () =>
+    detailReadGate
+      ? detailReadGate.promise.then(() => copy(session))
+      : copy(session);
   const { WaiterOrder } = loadComponent("waiter/routes/WaiterOrder.tsx", {
     "react-i18next": {
       useTranslation: () => ({
@@ -123,10 +133,18 @@ async function setup({ blockStorage = false, delayedModifiers = false, allowNext
       api: {
         categories: async () => [],
         products: async () => products,
-        productModifierGroups: async () => delayedModifiers ? modifierGate.promise : [],
+        productModifierGroups: async () =>
+          delayedModifiers ? modifierGate.promise : [],
         createOrder: async () => {
-          if (!allowNextRound || order.status === "DRAFT") throw new Error("Existing draft must be reused");
-          order = { ...order, id: `order-${created.length + 2}`, status: "DRAFT", items: [], kitchenTickets: [] };
+          if (!allowNextRound || order.status === "DRAFT")
+            throw new Error("Existing draft must be reused");
+          order = {
+            ...order,
+            id: `order-${created.length + 2}`,
+            status: "DRAFT",
+            items: [],
+            kitchenTickets: [],
+          };
           session.orders.push(order);
           created.push(order.id);
           return copy(order);
@@ -136,6 +154,7 @@ async function setup({ blockStorage = false, delayedModifiers = false, allowNext
     "../offline-queue": {
       offlineQueueScopeFor: () => "fixture",
       useOfflineQueue: () => offline,
+      offlineQueueSnapshot: () => offline,
       isNetworkError: () => false,
       executeOfflineMutation: async (_token, _scope, _label, spec) => {
         requests.push(copy(spec));
@@ -156,6 +175,19 @@ async function setup({ blockStorage = false, delayedModifiers = false, allowNext
             modifiers: [],
           });
         } else if (spec.path.endsWith("/send")) {
+          if (queueNextSend) {
+            queueNextSend = false;
+            const entry = {
+              id: "queued-send-1",
+              labelKey: "waiter.offline.sendOrder",
+              idempotencyKey: "send-key-1",
+              createdAt: "2026-09-13T12:00:00.000Z",
+              attempts: 0,
+              spec: copy(spec),
+            };
+            offline.pending = [...offline.pending, entry];
+            return { queued: true, entry };
+          }
           order.status = "IN_PREPARATION";
           order.items.forEach((item) => {
             item.status = "IN_PREPARATION";
@@ -180,15 +212,77 @@ async function setup({ blockStorage = false, delayedModifiers = false, allowNext
   await waitFor(
     () => view.element.querySelectorAll(".wt-product").length === 2,
   );
-  const originalUnmount = view.unmount;
+  let mountedUnmount = view.unmount;
   view.unmount = async () => {
-    await originalUnmount();
+    await mountedUnmount();
     client.clear();
     window.confirm = originalConfirm;
     if (originalStorage)
       Object.defineProperty(window, "localStorage", originalStorage);
   };
-  return { view, requests, addGates, quantityGates, modifierGate, created, get order() { return order; } };
+  let publishedAt = Date.now();
+  const publish = async () => {
+    publishedAt += 1;
+    client.setQueryData(["tables"], tables(), { updatedAt: publishedAt });
+    client.setQueryData(["table-session-detail", session.id], copy(session), {
+      updatedAt: publishedAt,
+    });
+    await view.render({});
+  };
+  return {
+    view,
+    requests,
+    addGates,
+    quantityGates,
+    modifierGate,
+    created,
+    offline,
+    async remount() {
+      await mountedUnmount();
+      client.clear();
+      const replacement = await mount(WaiterOrder, {}, (child) =>
+        React.createElement(QueryClientProvider, { client }, child),
+      );
+      mountedUnmount = replacement.unmount;
+      view.element = replacement.element;
+      view.render = replacement.render;
+      await waitFor(
+        () => view.element.querySelectorAll(".wt-product").length === 2,
+      );
+    },
+    beginCanonicalRead() {
+      detailReadGate = deferred();
+    },
+    async failCanonicalRead() {
+      const gate = detailReadGate;
+      detailReadGate = null;
+      await act(async () => gate?.reject(new Error("canonical read failed")));
+    },
+    async setOfflinePending(pending) {
+      offline.pending = copy(pending);
+      await view.render({});
+    },
+    async publishNextRound() {
+      const previous = order;
+      previous.status = "IN_PREPARATION";
+      previous.items.forEach((item) => {
+        item.status = "IN_PREPARATION";
+      });
+      order = {
+        id: "order-2",
+        status: "DRAFT",
+        items: [],
+        kitchenTickets: [],
+        tableSessionId: session.id,
+      };
+      session.orders = [previous, order];
+      await publish();
+    },
+    publishCanonical: publish,
+    get order() {
+      return order;
+    },
+  };
 }
 
 test("different products remain usable while writes serialize; send waits for every acknowledged edit", async () => {
@@ -253,54 +347,105 @@ test("a modifier lookup blocks send/cancel until the accepted product intent bec
   try {
     await click(env.view.element.querySelectorAll(".wt-product")[1]);
     await act(async () => env.addGates[0].resolve());
-    await waitFor(() => env.view.element.querySelector(".wt-cartbar .wt-btn") && !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
+    await waitFor(
+      () =>
+        env.view.element.querySelector(".wt-cartbar .wt-btn") &&
+        !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+    );
     await click(env.view.element.querySelectorAll(".wt-product")[0]);
-    assert.equal(env.view.element.querySelector(".wt-cartbar .wt-btn").disabled, true);
-    assert.equal(env.view.element.querySelector(".wt-link-danger").disabled, true);
+    assert.equal(
+      env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+      true,
+    );
+    assert.equal(
+      env.view.element.querySelector(".wt-link-danger").disabled,
+      true,
+    );
     await act(async () => env.modifierGate.resolve([]));
     await waitFor(() => env.addGates.length === 2);
-    assert.equal(env.view.element.querySelector(".wt-cartbar .wt-btn").disabled, true, "write is now pending after lookup");
+    assert.equal(
+      env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+      true,
+      "write is now pending after lookup",
+    );
     await act(async () => env.addGates[1].resolve());
-    await waitFor(() => !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
+    await waitFor(
+      () => !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+    );
     await click(env.view.element.querySelector(".wt-cartbar .wt-btn"));
     await waitFor(() => env.order.status === "IN_PREPARATION");
     assert.equal(env.order.items.length, 2);
-    assert.deepEqual(env.requests.map(request => request.path), ["/orders/order-1/items", "/orders/order-1/items", "/orders/order-1/send"]);
-  } finally { await env.view.unmount(); }
+    assert.deepEqual(
+      env.requests.map((request) => request.path),
+      [
+        "/orders/order-1/items",
+        "/orders/order-1/items",
+        "/orders/order-1/send",
+      ],
+    );
+  } finally {
+    await env.view.unmount();
+  }
 });
 
-for (const target of ["send", "cancel"]) test(`modifier lookup rejects ${target} even before disabled state is painted`, async () => {
-  const env = await setup({ delayedModifiers: true });
-  try {
-    await click(env.view.element.querySelectorAll(".wt-product")[1]);
-    await act(async () => env.addGates[0].resolve());
-    await waitFor(() => env.view.element.querySelector(".wt-cartbar .wt-btn") && !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
-    await act(async () => {
-      env.view.element.querySelectorAll(".wt-product")[0].click();
-      env.view.element.querySelector(target === "send" ? ".wt-cartbar .wt-btn" : ".wt-link-danger").click();
-    });
-    await flush();
-    assert.equal(env.requests.length, 1, "no finish command may overtake the lookup");
-    await act(async () => env.modifierGate.resolve([]));
-    await waitFor(() => env.addGates.length === 2);
-    await act(async () => env.addGates[1].resolve());
-    await waitFor(() => env.order.items.length === 2);
-  } finally { await env.view.unmount(); }
-});
+for (const target of ["send", "cancel"])
+  test(`modifier lookup rejects ${target} even before disabled state is painted`, async () => {
+    const env = await setup({ delayedModifiers: true });
+    try {
+      await click(env.view.element.querySelectorAll(".wt-product")[1]);
+      await act(async () => env.addGates[0].resolve());
+      await waitFor(
+        () =>
+          env.view.element.querySelector(".wt-cartbar .wt-btn") &&
+          !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+      );
+      await act(async () => {
+        env.view.element.querySelectorAll(".wt-product")[0].click();
+        env.view.element
+          .querySelector(
+            target === "send" ? ".wt-cartbar .wt-btn" : ".wt-link-danger",
+          )
+          .click();
+      });
+      await flush();
+      assert.equal(
+        env.requests.length,
+        1,
+        "no finish command may overtake the lookup",
+      );
+      await act(async () => env.modifierGate.resolve([]));
+      await waitFor(() => env.addGates.length === 2);
+      await act(async () => env.addGates[1].resolve());
+      await waitFor(() => env.order.items.length === 2);
+    } finally {
+      await env.view.unmount();
+    }
+  });
 
 test("a failed modifier lookup restores product and send controls without submitting any add", async () => {
   const env = await setup({ delayedModifiers: true });
   try {
     await click(env.view.element.querySelectorAll(".wt-product")[1]);
     await act(async () => env.addGates[0].resolve());
-    await waitFor(() => env.view.element.querySelector(".wt-cartbar .wt-btn") && !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
+    await waitFor(
+      () =>
+        env.view.element.querySelector(".wt-cartbar .wt-btn") &&
+        !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+    );
     await click(env.view.element.querySelectorAll(".wt-product")[0]);
     await act(async () => env.modifierGate.reject(new Error("lookup failed")));
-    await waitFor(() => !env.view.element.querySelectorAll(".wt-product")[0].disabled);
+    await waitFor(
+      () => !env.view.element.querySelectorAll(".wt-product")[0].disabled,
+    );
     assert.equal(env.requests.length, 1);
-    assert.equal(env.view.element.querySelector(".wt-cartbar .wt-btn").disabled, false);
+    assert.equal(
+      env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+      false,
+    );
     assert.ok(env.view.element.querySelector(".wt-toast-error"));
-  } finally { await env.view.unmount(); }
+  } finally {
+    await env.view.unmount();
+  }
 });
 
 test("the second round in the same mounted screen targets a new draft and remains sendable", async () => {
@@ -310,15 +455,128 @@ test("the second round in the same mounted screen targets a new draft and remain
       await click(env.view.element.querySelectorAll(".wt-product")[round]);
       await waitFor(() => env.addGates.length === round + 1);
       await act(async () => env.addGates[round].resolve());
-      await waitFor(() => env.view.element.querySelector(".wt-cartbar .wt-btn") && !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
+      await waitFor(
+        () =>
+          env.view.element.querySelector(".wt-cartbar .wt-btn") &&
+          !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+      );
       assert.equal(env.order.id, `order-${round + 1}`);
       assert.equal(env.order.items.length, 1);
       await click(env.view.element.querySelector(".wt-cartbar .wt-btn"));
       await waitFor(() => env.order.status === "IN_PREPARATION");
     }
     assert.deepEqual(env.created, ["order-2"]);
-    assert.deepEqual(env.requests.map(request => request.path), ["/orders/order-1/items", "/orders/order-1/send", "/orders/order-2/items", "/orders/order-2/send"]);
-  } finally { await env.view.unmount(); }
+    assert.deepEqual(
+      env.requests.map((request) => request.path),
+      [
+        "/orders/order-1/items",
+        "/orders/order-1/send",
+        "/orders/order-2/items",
+        "/orders/order-2/send",
+      ],
+    );
+  } finally {
+    await env.view.unmount();
+  }
+});
+
+test("a queued send fences every draft edit across stale DOM, remount and canonical reconciliation", async () => {
+  const env = await setup({ queueFirstSend: true });
+  try {
+    await click(env.view.element.querySelectorAll(".wt-product")[0]);
+    await act(async () => env.addGates[0].resolve());
+    await waitFor(
+      () =>
+        env.view.element.querySelector(".wt-cartbar .wt-btn") &&
+        !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+    );
+    await click(env.view.element.querySelector(".wt-cart-review summary"));
+    await click(env.view.element.querySelector(".wt-cartbar .wt-btn"));
+    await waitFor(
+      () =>
+        env.offline.pending.length === 1 &&
+        env.view.element.querySelector(".wt-order-receipt.is-queued"),
+    );
+
+    const guardedControls = () => [
+      ...env.view.element.querySelectorAll(".wt-product"),
+      ...env.view.element.querySelectorAll(".wt-cart-quantity button"),
+      env.view.element.querySelector(".wt-link-danger"),
+    ];
+    assert.ok(guardedControls().every((control) => control?.disabled));
+
+    const requestCount = env.requests.length;
+    await act(async () => {
+      for (const control of guardedControls()) {
+        // Simula o store ja atualizado antes de React pintar `disabled`.
+        control.disabled = false;
+        control.click();
+      }
+    });
+    await flush();
+    assert.equal(env.requests.length, requestCount);
+    assert.deepEqual(
+      env.offline.pending.map((entry) => entry.spec.path),
+      ["/orders/order-1/send"],
+    );
+
+    await env.remount();
+    assert.equal(env.view.element.querySelector(".wt-order-receipt"), null);
+    await click(env.view.element.querySelector(".wt-cart-review summary"));
+    assert.ok(
+      guardedControls().every((control) => control?.disabled),
+      "persisted queue restores the fence without a receipt",
+    );
+
+    env.beginCanonicalRead();
+    await env.setOfflinePending([]);
+    assert.ok(
+      guardedControls().every((control) => control?.disabled),
+      "queue removal cannot unlock stale draft data",
+    );
+
+    await env.publishNextRound();
+    assert.equal(env.order.id, "order-2");
+    assert.equal(
+      env.view.element.querySelectorAll(".wt-product")[0].disabled,
+      true,
+      "new draft waits for old send verification",
+    );
+    assert.equal(
+      env.view.element.querySelector(".wt-link-danger").disabled,
+      true,
+    );
+
+    await env.failCanonicalRead();
+    await flush();
+    assert.equal(
+      env.view.element.querySelectorAll(".wt-product")[0].disabled,
+      true,
+      "transient read failure keeps the fence",
+    );
+
+    await env.publishCanonical();
+    await waitFor(
+      () => !env.view.element.querySelectorAll(".wt-product")[0].disabled,
+      "later canonical refresh must recover",
+    );
+    await click(env.view.element.querySelectorAll(".wt-product")[1]);
+    await waitFor(() => env.addGates.length === 2);
+    await act(async () => env.addGates[1].resolve());
+    await waitFor(
+      () =>
+        env.view.element.querySelector(".wt-cartbar .wt-btn") &&
+        !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+    );
+    await click(env.view.element.querySelector(".wt-cartbar .wt-btn"));
+    await waitFor(() => env.order.status === "IN_PREPARATION");
+    assert.deepEqual(
+      env.requests.slice(-2).map((request) => request.path),
+      ["/orders/order-2/items", "/orders/order-2/send"],
+    );
+  } finally {
+    await env.view.unmount();
+  }
 });
 
 test("two taps in the same render add once and a blocked shortcuts store does not report a failed order", async () => {
@@ -389,7 +647,11 @@ async function quantitySetup() {
   const env = await setup();
   await click(env.view.element.querySelectorAll(".wt-product")[0]);
   await act(async () => env.addGates[0].resolve());
-  await waitFor(() => env.view.element.querySelector(".wt-cartbar .wt-btn") && !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
+  await waitFor(
+    () =>
+      env.view.element.querySelector(".wt-cartbar .wt-btn") &&
+      !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+  );
   return env;
 }
 
@@ -397,57 +659,110 @@ test("two rejected absolute quantity writes restore the server quantity, not a f
   const env = await quantitySetup();
   try {
     await act(async () => {
-      const plus = env.view.element.querySelector(".wt-cart-quantity button:nth-of-type(2)");
-      plus.click();plus.click();
+      const plus = env.view.element.querySelector(
+        ".wt-cart-quantity button:nth-of-type(2)",
+      );
+      plus.click();
+      plus.click();
     });
     await waitFor(() => env.quantityGates.length === 1);
-    await act(async () => env.quantityGates[0].reject(new Error("first rejected")));
+    await act(async () =>
+      env.quantityGates[0].reject(new Error("first rejected")),
+    );
     await waitFor(() => env.quantityGates.length === 2);
-    await act(async () => env.quantityGates[1].reject(new Error("second rejected")));
-    await waitFor(() => !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
+    await act(async () =>
+      env.quantityGates[1].reject(new Error("second rejected")),
+    );
+    await waitFor(
+      () => !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+    );
     assert.equal(env.order.items[0].quantity, 1);
-    assert.equal(env.view.element.querySelector(".wt-cart-quantity strong").textContent, "1");
-  } finally { await env.view.unmount(); }
+    assert.equal(
+      env.view.element.querySelector(".wt-cart-quantity strong").textContent,
+      "1",
+    );
+  } finally {
+    await env.view.unmount();
+  }
 });
 
 test("an acknowledged quantity followed by rejection keeps the acknowledged value", async () => {
   const env = await quantitySetup();
   try {
     await act(async () => {
-      const plus = env.view.element.querySelector(".wt-cart-quantity button:nth-of-type(2)");
-      plus.click();plus.click();
+      const plus = env.view.element.querySelector(
+        ".wt-cart-quantity button:nth-of-type(2)",
+      );
+      plus.click();
+      plus.click();
     });
     await waitFor(() => env.quantityGates.length === 1);
     await act(async () => env.quantityGates[0].resolve());
     await waitFor(() => env.quantityGates.length === 2);
     assert.equal(env.order.items[0].quantity, 2);
-    assert.equal(env.view.element.querySelector(".wt-cart-quantity strong").textContent, "3");
-    await act(async () => env.quantityGates[1].reject(new Error("second rejected")));
-    await waitFor(() => !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
-    assert.equal(env.view.element.querySelector(".wt-cart-quantity strong").textContent, "2");
-  } finally { await env.view.unmount(); }
+    assert.equal(
+      env.view.element.querySelector(".wt-cart-quantity strong").textContent,
+      "3",
+    );
+    await act(async () =>
+      env.quantityGates[1].reject(new Error("second rejected")),
+    );
+    await waitFor(
+      () => !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+    );
+    assert.equal(
+      env.view.element.querySelector(".wt-cart-quantity strong").textContent,
+      "2",
+    );
+  } finally {
+    await env.view.unmount();
+  }
 });
 
 test("ABA quantity intentions use request identity: old rejected 2 must not erase the newer 2", async () => {
   const env = await quantitySetup();
   try {
     await act(async () => {
-      const minus = env.view.element.querySelector(".wt-cart-quantity button:nth-of-type(1)");
-      const plus = env.view.element.querySelector(".wt-cart-quantity button:nth-of-type(2)");
-      plus.click();minus.click();plus.click();
+      const minus = env.view.element.querySelector(
+        ".wt-cart-quantity button:nth-of-type(1)",
+      );
+      const plus = env.view.element.querySelector(
+        ".wt-cart-quantity button:nth-of-type(2)",
+      );
+      plus.click();
+      minus.click();
+      plus.click();
     });
     await waitFor(() => env.quantityGates.length === 1);
-    assert.equal(env.view.element.querySelector(".wt-cart-quantity strong").textContent, "2");
-    await act(async () => env.quantityGates[0].reject(new Error("old 2 rejected")));
+    assert.equal(
+      env.view.element.querySelector(".wt-cart-quantity strong").textContent,
+      "2",
+    );
+    await act(async () =>
+      env.quantityGates[0].reject(new Error("old 2 rejected")),
+    );
     await waitFor(() => env.quantityGates.length === 2);
-    assert.equal(env.view.element.querySelector(".wt-cart-quantity strong").textContent, "2");
+    assert.equal(
+      env.view.element.querySelector(".wt-cart-quantity strong").textContent,
+      "2",
+    );
     await act(async () => env.quantityGates[1].resolve());
     await waitFor(() => env.quantityGates.length === 3);
     assert.equal(env.order.items[0].quantity, 1);
-    assert.equal(env.view.element.querySelector(".wt-cart-quantity strong").textContent, "2");
+    assert.equal(
+      env.view.element.querySelector(".wt-cart-quantity strong").textContent,
+      "2",
+    );
     await act(async () => env.quantityGates[2].resolve());
-    await waitFor(() => !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled);
+    await waitFor(
+      () => !env.view.element.querySelector(".wt-cartbar .wt-btn").disabled,
+    );
     assert.equal(env.order.items[0].quantity, 2);
-    assert.equal(env.view.element.querySelector(".wt-cart-quantity strong").textContent, "2");
-  } finally { await env.view.unmount(); }
+    assert.equal(
+      env.view.element.querySelector(".wt-cart-quantity strong").textContent,
+      "2",
+    );
+  } finally {
+    await env.view.unmount();
+  }
 });
