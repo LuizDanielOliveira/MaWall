@@ -143,17 +143,21 @@ export class TablesService {
                 id: true,
                 status: true,
                 createdAt: true,
+                sentAt: true,
                 items: {
                   select: {
                     id: true,
                     quantity: true,
                     status: true,
+                    readyAt: true,
                   },
                 },
                 kitchenTickets: {
                   select: {
                     id: true,
                     status: true,
+                    createdAt: true,
+                    readyAt: true,
                     kitchenStation: {
                       select: {
                         type: true,

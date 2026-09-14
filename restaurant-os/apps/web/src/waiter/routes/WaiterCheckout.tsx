@@ -29,9 +29,7 @@ import {
   type TerminalChargeKind,
   type TerminalChargeView,
 } from "../../lib/api";
-import {
-  useEffectiveFeatureFlags,
-} from "../../app/use-effective-feature-flags";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import {
   canOfferPixOnline,
   isPixOnlineUnavailableError,
@@ -323,6 +321,7 @@ export function WaiterCheckout() {
   const [releaseSnapshot, setReleaseSnapshot] = useState<{
     tableCode: string;
     totalCents: number;
+    tableStatus: string | null;
   } | null>(null);
   const [receipt, setReceipt] = useState<{
     receivedCents: number;
@@ -894,7 +893,12 @@ export function WaiterCheckout() {
       window.clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, terminalCharge?.chargeId, terminalCharge?.state, terminalCharge?.settled]);
+  }, [
+    token,
+    terminalCharge?.chargeId,
+    terminalCharge?.state,
+    terminalCharge?.settled,
+  ]);
 
   async function cobrarNaMaquininha() {
     if (!token || terminalCreating || terminalVivo) return;
@@ -1327,7 +1331,7 @@ export function WaiterCheckout() {
         throw new Error(t("waiter.checkout.errors.releasePermission"));
       }
 
-      if (demoMode) return { demo: true };
+      if (demoMode) return { demo: true, tableStatus: null };
 
       let currentBill = await api.billBySession(token ?? "", session.id);
       if (billRemainingCents(currentBill) > 0) {
@@ -1353,11 +1357,21 @@ export function WaiterCheckout() {
       }
 
       const currentSession = await api.tableSession(token ?? "", session.id);
-      if (currentSession.status === "CLOSED") return { demo: false };
+      if (currentSession.status === "CLOSED")
+        return {
+          demo: false,
+          tableStatus: currentSession.table?.status ?? null,
+        };
+      let tableStatus: string | null = null;
       try {
-        await api.closeTableSession(token ?? "", session.id, {
-          note: t("waiter.reasons.sessionClosed"),
-        });
+        const closedSession = await api.closeTableSession(
+          token ?? "",
+          session.id,
+          {
+            note: t("waiter.reasons.sessionClosed"),
+          },
+        );
+        tableStatus = closedSession.table?.status ?? null;
       } catch (closeError) {
         let closeWasCommitted = false;
         try {
@@ -1366,20 +1380,23 @@ export function WaiterCheckout() {
             session.id,
           );
           closeWasCommitted = verifiedSession.status === "CLOSED";
+          if (closeWasCommitted)
+            tableStatus = verifiedSession.table?.status ?? null;
         } catch {
           // Um retry seguro refaz apenas a etapa ainda nao confirmada.
         }
         if (!closeWasCommitted) throw closeError;
       }
-      return { demo: false };
+      return { demo: false, tableStatus };
     },
-    onSuccess: async ({ demo }) => {
+    onSuccess: async ({ demo, tableStatus }) => {
       haptic("success");
       setError(null);
       setConfirmRelease(false);
       setReleaseSnapshot({
         tableCode: table?.code ?? "",
         totalCents: bill?.totalCents ?? 0,
+        tableStatus,
       });
       setReleaseComplete(true);
       if (!demo) await refresh();
@@ -1395,7 +1412,10 @@ export function WaiterCheckout() {
 
   if (tablesLoading && !table && !releaseComplete) {
     return (
-      <CheckoutState title={t("waiter.tables.loading")} onBack={goBackToTable} />
+      <CheckoutState
+        title={t("waiter.tables.loading")}
+        onBack={goBackToTable}
+      />
     );
   }
   if (!table && !releaseComplete) {
@@ -1466,8 +1486,15 @@ export function WaiterCheckout() {
   }
 
   if (receipt || releaseComplete || (bill && billRemaining <= 0)) {
-    const paymentSettled =
-      releaseComplete || (receipt?.remainingCents ?? billRemaining) <= 0;
+    // The receipt records this payment; the current bill owns the balance.
+    const currentRemaining = releaseComplete
+      ? 0
+      : bill
+        ? billRemaining
+        : (receipt?.remainingCents ?? 0);
+    const paymentSettled = releaseComplete || currentRemaining <= 0;
+    const showReleaseConfirmation =
+      confirmRelease && paymentSettled && !releaseComplete;
     const displayedTotal = bill?.totalCents ?? releaseSnapshot?.totalCents ?? 0;
     const displayedTableCode = table?.code ?? releaseSnapshot?.tableCode ?? "";
     return (
@@ -1512,7 +1539,15 @@ export function WaiterCheckout() {
             <strong>{money(displayedTotal)}</strong>
           )}
           {releaseComplete && (
-            <small>{t("waiter.checkout.releasedBody")}</small>
+            <small>
+              {t(
+                releaseSnapshot?.tableStatus === "DIRTY"
+                  ? "waiter.checkout.releasedDirty"
+                  : releaseSnapshot?.tableStatus === "AVAILABLE"
+                    ? "waiter.checkout.releasedAvailable"
+                    : "waiter.checkout.releasedBody",
+              )}
+            </small>
           )}
         </section>
 
@@ -1524,7 +1559,7 @@ export function WaiterCheckout() {
             </div>
             <div>
               <span>{t("waiter.checkout.successRemaining")}</span>
-              <strong>{money(receipt.remainingCents)}</strong>
+              <strong>{money(currentRemaining)}</strong>
             </div>
             {receipt.changeCents > 0 && (
               <div>
@@ -1538,13 +1573,13 @@ export function WaiterCheckout() {
         {paymentSettled && !releaseComplete && (
           <div
             className={`wt-release-confirm ${
-              confirmRelease ? "is-confirming" : ""
+              showReleaseConfirmation ? "is-confirming" : ""
             }`}
-            role={confirmRelease ? "alert" : "status"}
+            role={showReleaseConfirmation ? "alert" : "status"}
           >
             <strong>{t("waiter.checkout.releaseTitle")}</strong>
             <span>
-              {confirmRelease
+              {showReleaseConfirmation
                 ? t("waiter.checkout.finishConfirm")
                 : t("waiter.checkout.releaseBody")}
             </span>
@@ -1563,10 +1598,10 @@ export function WaiterCheckout() {
 
         <div
           className={`wt-actions wt-actions-fixed ${
-            confirmRelease ? "wt-actions-confirm" : ""
+            showReleaseConfirmation ? "wt-actions-confirm" : ""
           }`}
         >
-          {confirmRelease ? (
+          {showReleaseConfirmation ? (
             <>
               <button
                 type="button"
@@ -1608,6 +1643,7 @@ export function WaiterCheckout() {
                   // travada — porque `pay.onSuccess` ancorou no restante da
                   // CONTA INTEIRA e aqui o alvo e o restante do QUINHAO, dois
                   // numeros legitimamente diferentes.
+                  setConfirmRelease(false);
                   seedAmount(remaining);
                   setReceipt(null);
                 }
@@ -1940,7 +1976,9 @@ export function WaiterCheckout() {
             inputMode="decimal"
             aria-label={t("waiter.checkout.amountTitle")}
             value={amountText}
-            onChange={(event) => setAmountText(event.target.value.slice(0, 128))}
+            onChange={(event) =>
+              setAmountText(event.target.value.slice(0, 128))
+            }
             placeholder={formatCurrency(0)}
             aria-invalid={!amountResult.ok}
           />
@@ -2196,8 +2234,16 @@ export function WaiterCheckout() {
                 um botao que "nao faz nada" — de novo, e pelo resto do turno.
               */}
               {terminalBloqueio && (
-                <p className="wt-terminal-note wt-terminal-note--warning" role="alert">
-                  {t(pointUnavailableTextKey("waiter", terminalBloqueio) as string)}
+                <p
+                  className="wt-terminal-note wt-terminal-note--warning"
+                  role="alert"
+                >
+                  {t(
+                    pointUnavailableTextKey(
+                      "waiter",
+                      terminalBloqueio,
+                    ) as string,
+                  )}
                 </p>
               )}
 
@@ -2431,9 +2477,7 @@ export function WaiterCheckout() {
               type="button"
               className="wt-btn wt-btn-primary"
               disabled={pay.isPending || walletReason.trim().length < 3}
-              onClick={() =>
-                pay.mutate({ walletReason: walletReason.trim() })
-              }
+              onClick={() => pay.mutate({ walletReason: walletReason.trim() })}
             >
               {pay.isPending
                 ? t("waiter.checkout.registering")

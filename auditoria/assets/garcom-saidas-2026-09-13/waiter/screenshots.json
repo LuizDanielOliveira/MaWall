@@ -1,0 +1,93 @@
+[
+  {
+    "path": "screenshots/salon-before-390-dark.png",
+    "sourceCollection": "before-amber",
+    "sourceFile": "390-dark-tables.png",
+    "sha256": "c2222e8ddd768195a4631a5b0658335094c09fc69e7902effecd0cc7a4c08a36",
+    "edited": false
+  },
+  {
+    "path": "screenshots/salon-final-390-dark.png",
+    "sourceCollection": "after-cfd12947",
+    "sourceFile": "390-dark-tables.png",
+    "sha256": "3f8c614e9447c76e2db4da59e9409652f1c28f27e0756898fd4d199fdcc5de3a",
+    "edited": false
+  },
+  {
+    "path": "screenshots/salon-final-320-dark.png",
+    "sourceCollection": "after-cfd12947",
+    "sourceFile": "320-dark-tables.png",
+    "sha256": "022bccba2929a9c433e83bcf5d9e08e3c7d3668f03b1b1e8819d4717334a22ec",
+    "edited": false
+  },
+  {
+    "path": "screenshots/salon-final-768-light.png",
+    "sourceCollection": "after-cfd12947",
+    "sourceFile": "768-light-tables.png",
+    "sha256": "ad1869bdad814068d8773a3617b85f806aefa3a9d5ef22da41c40e973f5208d2",
+    "edited": false
+  },
+  {
+    "path": "screenshots/priorities-final-390-dark.png",
+    "sourceCollection": "after-cfd12947",
+    "sourceFile": "390-dark-priorities.png",
+    "sha256": "d454a7fcb8c7bece49551e572d8b2dd4988c1380a7ea87f7c9cb3c6de76105af",
+    "edited": false
+  },
+  {
+    "path": "screenshots/detail-final-320-light.png",
+    "sourceCollection": "after-cfd12947",
+    "sourceFile": "320-light-ready-detail.png",
+    "sha256": "70d5eab8bbd90256200596a2f42533a06ff6b8d6b91a3a620823ad1ba4ff6892",
+    "edited": false
+  },
+  {
+    "path": "screenshots/history-final-320-light.png",
+    "sourceCollection": "after-cfd12947",
+    "sourceFile": "320-light-ready-detail-history.png",
+    "sha256": "6867985537bccefc78076f5b3bda53c48ebeeb63e563ede0b02f58b289f4b5ce",
+    "edited": false
+  },
+  {
+    "path": "screenshots/history-before-320-light.png",
+    "sourceCollection": "before-amber",
+    "sourceFile": "320-light-ready-detail-history.png",
+    "sha256": "18160fd0e36b65e1aa8ed7b3e94827f0b4bfd241fd3332ee9df13a3b9959d109",
+    "edited": false
+  },
+  {
+    "path": "screenshots/catalog-final-390-dark.png",
+    "sourceCollection": "after-cfd12947-catalog-proof",
+    "sourceFile": "390-dark-catalog-inspect.png",
+    "sha256": "544e6182be9dab83d0e4f58b1f4dc0b8b209eb19a3bc15be0c711b63a184dcd3",
+    "edited": false
+  },
+  {
+    "path": "screenshots/catalog-final-320-light.png",
+    "sourceCollection": "after-cfd12947-catalog-proof",
+    "sourceFile": "320-light-catalog-inspect.png",
+    "sha256": "64ca5097599e3ebcd57748f299a14b8760a957e463a7cc9c6a6802d3b7d33da0",
+    "edited": false
+  },
+  {
+    "path": "screenshots/draft-review-final-390-dark.png",
+    "sourceCollection": "after-cfd12947-review-smoke",
+    "sourceFile": "390-dark-draft-review-04-draft-review.png",
+    "sha256": "fa2f27d8d20ce26154234a7c7cf096183925ce05ba301c182a062e8ce9a60ebc",
+    "edited": false
+  },
+  {
+    "path": "screenshots/receipt-paid-elsewhere-final-390-dark.png",
+    "sourceCollection": "after-cfd12947-payment-refresh",
+    "sourceFile": "390-dark-payment-refresh-02-paid-elsewhere.png",
+    "sha256": "0bc31b4f4edb9b4ac0c2080bd2569b732c29ab9cf80d82a458abb6aff2aa6285",
+    "edited": false
+  },
+  {
+    "path": "screenshots/receipt-new-consumption-final-390-dark.png",
+    "sourceCollection": "after-cfd12947-payment-refresh",
+    "sourceFile": "390-dark-payment-refresh-03-new-consumption.png",
+    "sha256": "d6157237d44909fc7e8edf3f62376d00916db67756c107c4b6177517896cff27",
+    "edited": false
+  }
+]

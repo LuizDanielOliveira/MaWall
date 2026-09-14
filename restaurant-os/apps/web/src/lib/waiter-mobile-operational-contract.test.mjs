@@ -203,7 +203,8 @@ test("detalhe tem uma acao Agora, secundarias em disclosure e seis etapas", () =
     /<section className="wt-now-action"/,
     /<\/section>/,
   );
-  assert.match(detail, /resolveWaiterTable\(table/);
+  assert.match(detail, /waiterOperationalTable\(/);
+  assert.match(detail, /resolveWaiterTable\(operationalTable \?\? table/);
   assert.equal(
     occurrences(detail, /className="wt-now-action"/g),
     1,

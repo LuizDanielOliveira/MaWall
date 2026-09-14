@@ -32,6 +32,8 @@ import { getProductionErrorMessage } from "../components/production/production.u
 import { api, type KitchenTicket } from "../lib/api";
 import { useRealtime } from "../realtime/use-realtime";
 import { formatTime } from "../ui/formatters";
+import { ExitPresence } from "../ui/exit-presence";
+import { kdsExitPresenceEntities, KDS_PRESENCE_ATTRIBUTES } from "./kds-exit-presence";
 import { kdsPassMutation, kdsQueueApi, type KdsPassAction } from "./kds-api";
 import {
   clearKdsDroppedCount,
@@ -1257,6 +1259,13 @@ export function KdsBoard({
         onRetry={onRefresh}
         blockInteractionWhenStale={!demo && remoteState === "stale-refetch"}
       >
+        <ExitPresence
+          rootRef={boardRef}
+          attributes={KDS_PRESENCE_ATTRIBUTES}
+          entities={kdsExitPresenceEntities(snapshot.tickets, pending)}
+          layoutKey={`${pendingScopeId}|${viewLayoutKey}`}
+          settled={isRemoteDataRenderable(boundaryState)}
+        >
         <section
           ref={boardRef}
           tabIndex={-1}
@@ -1736,6 +1745,7 @@ export function KdsBoard({
 
           {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
         </section>
+        </ExitPresence>
       </RemoteDataBoundary>
     </>
   );

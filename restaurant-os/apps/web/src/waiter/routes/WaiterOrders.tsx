@@ -13,12 +13,13 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/use-auth";
-import { getActiveFormatting } from "../../ui/formatters";
 import {
   isWaiterOnly,
   prioritiesFromTables,
   useWaiterClock,
   useWaiterTables,
+  waiterActionDenialReason,
+  waiterWaitLabel,
   type WaiterPriority,
   type WaiterPriorityCategory,
 } from "../waiter-data";
@@ -71,7 +72,7 @@ export function WaiterOrders() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  useWaiterClock();
+  const now = useWaiterClock();
   const { data: tables, isLoading, isError } = useWaiterTables();
   const [filter, setFilter] = useState<PriorityFilter>("all");
   const ownOnly = isWaiterOnly(user);
@@ -83,15 +84,9 @@ export function WaiterOrders() {
         user?.id,
         ownOnly,
         user?.permissions,
-      ).sort(
-        (a, b) =>
-          b.severity - a.severity ||
-          b.waitMinutes - a.waitMinutes ||
-          a.tableCode.localeCompare(b.tableCode, getActiveFormatting().locale, {
-            numeric: true,
-          }),
+        now,
       ),
-    [tables, user?.id, user?.permissions, ownOnly],
+    [tables, user?.id, user?.permissions, ownOnly, now],
   );
 
   const visible = useMemo(
@@ -122,18 +117,20 @@ export function WaiterOrders() {
   );
 
   return (
-    <div className="wt-page wt-priorities-page">
+    <div className="wt-page wt-priorities-page wt-workspace">
       <header className="wt-priorities-header">
         <div>
           <span className="wt-kicker">{t("waiter.orders.kicker")}</span>
           <h1>{t("waiter.orders.title")}</h1>
-          <p>
-            {priorities.length > 0
-              ? t("waiter.orders.queueCount", {
-                  count: priorities.length,
-                })
-              : t("waiter.orders.calmBody")}
-          </p>
+          {!isLoading && !isError && (
+            <p>
+              {priorities.length > 0
+                ? t("waiter.orders.queueCount", {
+                    count: priorities.length,
+                  })
+                : t("waiter.orders.calmBody")}
+            </p>
+          )}
         </div>
         {priorities.length > 0 && (
           <span
@@ -149,6 +146,7 @@ export function WaiterOrders() {
 
       <div
         className="wt-chips wt-priority-categories"
+        role="group"
         aria-label={t("waiter.orders.categoryAria")}
       >
         {CATEGORY_FILTERS.map((category) => {
@@ -212,7 +210,7 @@ export function WaiterOrders() {
       >
         {visible.map((priority, index) => (
           <PriorityRow
-            key={`${priority.kind}-${priority.tableId}`}
+            key={priority.id}
             priority={priority}
             position={index + 1}
             onOpen={() =>
@@ -239,6 +237,10 @@ function PriorityRow({
     (candidate) => candidate.id === priority.category,
   );
   const urgent = priority.severity === 3;
+  const denialReason = waiterActionDenialReason(priority.action);
+  const extraEvidence = priority.evidence.filter(
+    (item) => item !== priority.detail,
+  );
 
   return (
     <article
@@ -252,26 +254,18 @@ function PriorityRow({
           {urgent
             ? t("waiter.priorities.urgent")
             : t(category?.labelKey ?? "waiter.orders.title")}
-          {priority.waitMinutes > 0 &&
-            ` · ${t("waiter.common.waitMinutes", {
-              count: priority.waitMinutes,
-            })}`}
+          {` · ${waiterWaitLabel(priority)}`}
         </span>
         <strong>{priority.title}</strong>
         <p>{priority.detail}</p>
-        {priority.evidence.length > 0 && (
+        {extraEvidence.length > 0 && (
           <details className="wt-priority-evidence">
             <summary>
               <Sparkles size={14} />
               {t("waiter.orders.viewEvidence")}
-              <span>
-                {t("waiter.common.confidence", {
-                  value: Math.round(priority.confidence * 100),
-                })}
-              </span>
             </summary>
             <ul>
-              {priority.evidence.map((evidence) => (
+              {extraEvidence.map((evidence) => (
                 <li key={evidence}>{evidence}</li>
               ))}
             </ul>
@@ -286,6 +280,11 @@ function PriorityRow({
       >
         {priority.action.label}
       </button>
+      {denialReason && (
+        <p className="wt-denial-reason" role="status">
+          {denialReason}
+        </p>
+      )}
       {urgent && (
         <AlertTriangle
           className="wt-priority-alert"

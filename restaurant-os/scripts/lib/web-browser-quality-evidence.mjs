@@ -23,6 +23,7 @@ export const WEB_BROWSER_ACCESSIBILITY_CHECKS = Object.freeze([
   "landmarks and heading hierarchy",
   "accessible controls and images",
   "duplicate ids and ARIA focus traps",
+  "KDS view tabs preserve unique native ids, panel references and selected-tab semantics",
   "keyboard focus visibility",
   "WCAG AA text contrast",
   "horizontal overflow at mobile and desktop widths",

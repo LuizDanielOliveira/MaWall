@@ -1,0 +1,42 @@
+[
+  {
+    "file": "screenshots/01-kitchen-focus-departure.png",
+    "original": ".tmp/garcom-saidas/after-motion-final/kitchen-focus-normal-departure.png",
+    "case": "kitchen-focus-normal"
+  },
+  {
+    "file": "screenshots/02-kitchen-flow-departure.png",
+    "original": ".tmp/garcom-saidas/after-motion-final/kitchen-flow-normal-departure.png",
+    "case": "kitchen-flow-normal"
+  },
+  {
+    "file": "screenshots/03-kitchen-grid-departure.png",
+    "original": ".tmp/garcom-saidas/after-motion-final/kitchen-grid-normal-departure.png",
+    "case": "kitchen-grid-normal"
+  },
+  {
+    "file": "screenshots/04-bar-stations-departure.png",
+    "original": ".tmp/garcom-saidas/after-motion-final/bar-stations-normal-departure.png",
+    "case": "bar-stations-normal"
+  },
+  {
+    "file": "screenshots/05-bar-pass-departure.png",
+    "original": ".tmp/garcom-saidas/after-motion-final/bar-pass-normal-departure.png",
+    "case": "bar-pass-normal"
+  },
+  {
+    "file": "screenshots/06-orders-departure.png",
+    "original": ".tmp/garcom-saidas/after-motion-final/orders-normal-departure.png",
+    "case": "orders-normal"
+  },
+  {
+    "file": "screenshots/07-kitchen-item-ready.png",
+    "original": ".tmp/garcom-saidas/after-motion-extra/kitchen-item-normal-item-ready.png",
+    "case": "kitchen-item-normal"
+  },
+  {
+    "file": "screenshots/08-orders-burst.png",
+    "original": ".tmp/garcom-saidas/after-motion-extra/orders-burst-normal-burst.png",
+    "case": "orders-burst-normal"
+  }
+]

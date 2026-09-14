@@ -32,7 +32,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth/use-auth";
 import {
   api,
@@ -54,9 +54,11 @@ import {
   money,
   openSessionOf,
   resolveWaiterTable,
+  resolveWaiterNeeds,
   tableStatusInfo,
   tableHasPendingProduction,
   waiterActionDenialReason,
+  waiterOperationalTable,
   useBillBySession,
   useSessionDetail,
   useWaiterClock,
@@ -104,24 +106,40 @@ type VisibleOrder = {
 export function WaiterTableDetail() {
   const { t } = useTranslation();
   const { tableId } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { token, user } = useAuth();
-  useWaiterClock();
+  const now = useWaiterClock();
   const { demoMode } = useWaiterDemo();
   const offlineScope = useMemo(() => offlineQueueScopeFor(user), [user]);
   const queryClient = useQueryClient();
   const { blockBillRequestWithPendingProduction } = useOperationalFlags(token);
-  const { data: tables, isLoading: tablesLoading } = useWaiterTables();
+  const {
+    data: tables,
+    isLoading: tablesLoading,
+    dataUpdatedAt: tablesUpdatedAt,
+  } = useWaiterTables();
   const table = (tables ?? []).find((candidate) => candidate.id === tableId);
   const tableSession = table ? openSessionOf(table) : null;
-  const { data: detail } = useSessionDetail(tableSession?.id);
-  const { data: sessionBill } = useBillBySession(tableSession?.id);
-  const session = detail ?? tableSession;
-  const bill = (sessionBill ??
-    detail?.bill ??
-    tableSession?.bill ??
-    null) as Bill | null;
-  const orders = detail?.orders ?? tableSession?.orders ?? [];
+  const { data: detail, dataUpdatedAt: detailUpdatedAt } = useSessionDetail(
+    tableSession?.id,
+  );
+  const { data: sessionBill, dataUpdatedAt: billUpdatedAt } = useBillBySession(
+    tableSession?.id,
+  );
+  const operationalTable = table
+    ? waiterOperationalTable({
+        table,
+        tablesUpdatedAt,
+        detail,
+        detailUpdatedAt,
+        bill: sessionBill,
+        billUpdatedAt,
+      })
+    : null;
+  const session = operationalTable ? openSessionOf(operationalTable) : null;
+  const bill = (session?.bill ?? null) as Bill | null;
+  const orders = session?.orders ?? [];
   const activeOrders = orders.filter((order) => order.status !== "CANCELLED");
   const draftOrder =
     activeOrders.find((order) => order.status === "DRAFT") ?? null;
@@ -171,7 +189,9 @@ export function WaiterTableDetail() {
   const paid = bill?.paidCents ?? 0;
   const remaining = billRemainingCents(bill);
   const hasConsumption = total > 0 || activeOrders.length > 0;
-  const pendingProduction = table ? tableHasPendingProduction(table) : false;
+  const pendingProduction = operationalTable
+    ? tableHasPendingProduction(operationalTable)
+    : false;
   const readyItems = activeOrders.reduce(
     (sum, order) =>
       sum +
@@ -570,7 +590,16 @@ export function WaiterTableDetail() {
   }
 
   const info = tableStatusInfo(table.status);
-  const resolved = resolveWaiterTable(table, user?.permissions);
+  const requestedNeed = searchParams.get("need");
+  const resolved =
+    (requestedNeed
+      ? resolveWaiterNeeds(
+          operationalTable ?? table,
+          user?.permissions,
+          now,
+        ).find((need) => need.state === requestedNeed)
+      : null) ??
+    resolveWaiterTable(operationalTable ?? table, user?.permissions, now);
   // Motivo do CTA apagado. `null` quando a acao E permitida, entao um botao em
   // andamento (`isPending`) nunca ganha a frase de permissao — a precedencia
   // sai de graca de a frase existir apenas para o caso realmente negado.
@@ -675,7 +704,7 @@ export function WaiterTableDetail() {
     (Boolean(session) || resolved.severity > 0);
 
   return (
-    <div className="wt-page wt-table-detail-page">
+    <div className="wt-page wt-table-detail-page wt-workspace">
       <BackBar
         title={t("waiter.common.table", { code: table.code })}
         badge={
@@ -905,16 +934,14 @@ export function WaiterTableDetail() {
           <div className="wt-now-action-copy">
             <span>
               <Sparkles size={14} />
-              {t("waiter.detail.suggestRuleKicker")}
+              {t("waiter.tables.nowKicker")}
             </span>
-            <strong>{primaryLabel}</strong>
-            <small>{resolved.evidence[0] ?? resolved.label}</small>
+            <strong>{resolved.label}</strong>
+            {resolved.evidence[0] &&
+              resolved.evidence[0] !== resolved.label && (
+                <small>{resolved.evidence[0]}</small>
+              )}
           </div>
-          <span className="wt-confidence">
-            {t("waiter.common.confidence", {
-              value: Math.round(resolved.confidence * 100),
-            })}
-          </span>
           <button
             type="button"
             className="wt-btn wt-btn-primary wt-primary-cta"
@@ -930,6 +957,11 @@ export function WaiterTableDetail() {
             {primaryLabel}
             <ChevronRight size={18} />
           </button>
+          {resolved.primaryAction.kind === "finish" && (
+            <p className="wt-finish-effect">
+              {t("waiter.detail.finishEffect")}
+            </p>
+          )}
           {primaryDenialReason && (
             <p className="wt-denial-reason" role="status">
               {primaryDenialReason}
@@ -941,11 +973,9 @@ export function WaiterTableDetail() {
       {session && table.status !== "DIRTY" && table.status !== "BLOCKED" && (
         <>
           <SummaryRows
-            session={session}
             total={total}
             paid={paid}
             remaining={remaining}
-            ordersCount={activeOrders.length}
             canViewBill={canViewBill}
           />
 
@@ -1047,6 +1077,7 @@ export function WaiterTableDetail() {
                       ? t("waiter.detail.finishing")
                       : t("waiter.detail.finishTable")
                   }
+                  hint={t("waiter.detail.finishEffect")}
                   disabled={finishTable.isPending || demoMode}
                   onClick={() => finishTable.mutate()}
                 />
@@ -1162,21 +1193,14 @@ async function commitOrVerify<T>(
 }
 
 function SummaryRows({
-  session,
   total,
   paid,
   remaining,
-  ordersCount,
   canViewBill,
 }: {
-  session: {
-    partySize: number | null;
-    openedAt: string;
-  };
   total: number;
   paid: number;
   remaining: number;
-  ordersCount: number;
   /**
    * O servidor omite a conta de quem nao tem `bill.view`. Sem esta distincao,
    * `bill?.totalCents ?? 0` imprimiria "R$ 0,00" numa mesa que deve dinheiro —
@@ -1189,18 +1213,6 @@ function SummaryRows({
   const hidden = t("waiter.detail.summaryHidden");
   return (
     <div className="wt-summary wt-summary-rich">
-      <div>
-        <span>{t("waiter.detail.summaryPeople")}</span>
-        <strong>{session.partySize ?? "—"}</strong>
-      </div>
-      <div>
-        <span>{t("waiter.detail.summaryTime")}</span>
-        <strong>{elapsedLabel(session.openedAt)}</strong>
-      </div>
-      <div>
-        <span>{t("waiter.detail.summaryOrders")}</span>
-        <strong>{ordersCount}</strong>
-      </div>
       <div>
         <span>{t("waiter.detail.summaryTotal")}</span>
         <strong>{canViewBill ? money(total) : hidden}</strong>
@@ -1497,16 +1509,28 @@ function SessionTimeline({
   orders: VisibleOrder[];
 }) {
   const { t } = useTranslation();
-  const billRequestedAt =
-    eventTime(session, ["bill.payment_requested"]) ??
-    (bill && bill.status !== "OPEN" && bill.status !== "CANCELLED"
-      ? bill.updatedAt
-      : null);
+  const billRequestedAt = eventTime(session, ["bill.payment_requested"]);
+  const billRequested = Boolean(
+    billRequestedAt ||
+    (bill && bill.status !== "OPEN" && bill.status !== "CANCELLED"),
+  );
   const paidAt = latestIso(
     (bill?.payments ?? []).map((payment) => payment.createdAt),
   );
+  const paymentComplete = Boolean(
+    bill &&
+    ["PAID", "CLOSED"].includes(bill.status) &&
+    billRemainingCents(bill) <= 0,
+  );
   const closedAt = session.closedAt;
-  const orderAt = orders.length > 0 ? orders[0]?.createdAt : null;
+  const orderAt =
+    orders
+      .map((order) => order.createdAt)
+      .filter(
+        (value): value is string =>
+          Boolean(value) && Number.isFinite(Date.parse(value!)),
+      )
+      .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
   const productionStarted = orders.some((order) =>
     [
       "SENT",
@@ -1516,19 +1540,29 @@ function SessionTimeline({
       "DELIVERED",
     ].includes(order.status),
   );
-  const productionComplete = orders.some((order) =>
-    ["READY", "DELIVERED"].includes(order.status),
-  );
+  const productionComplete =
+    orders.length > 0 &&
+    orders.every(
+      (order) =>
+        ["READY", "DELIVERED"].includes(order.status) &&
+        (order.items ?? []).every(
+          (item) =>
+            typeof item.status === "string" &&
+            ["READY", "DELIVERED", "CANCELLED"].includes(item.status),
+        ),
+    );
 
   const currentIndex = closedAt
     ? -1
-    : paidAt
+    : paymentComplete
       ? 5
-      : billRequestedAt
+      : billRequested
         ? 4
-        : productionStarted || productionComplete || orderAt
-          ? 2
-          : 1;
+        : productionComplete
+          ? 3
+          : productionStarted || orderAt
+            ? 2
+            : 1;
   const milestones = [
     {
       label: t("waiter.detail.timelineArrival"),
@@ -1555,15 +1589,21 @@ function SessionTimeline({
       label: t("waiter.detail.timelineBill"),
       value: billRequestedAt
         ? formatTimelineTime(billRequestedAt)
-        : t("waiter.detail.timelineConsuming"),
-      done: Boolean(billRequestedAt),
+        : billRequested
+          ? t("waiter.detail.billStatus.requested")
+          : t("waiter.detail.timelineConsuming"),
+      done: billRequested,
     },
     {
       label: t("waiter.detail.timelinePayment"),
-      value: paidAt
-        ? formatTimelineTime(paidAt)
-        : t("waiter.detail.timelinePending"),
-      done: Boolean(paidAt),
+      value: paymentComplete
+        ? paidAt
+          ? formatTimelineTime(paidAt)
+          : t("waiter.detail.heroPaid")
+        : paidAt
+          ? `${t("waiter.detail.billStatus.partial")} · ${formatTimelineTime(paidAt)}`
+          : t("waiter.detail.timelinePending"),
+      done: paymentComplete,
     },
     {
       label: t("waiter.detail.timelineExit"),
@@ -1580,23 +1620,27 @@ function SessionTimeline({
   }));
 
   return (
-    <section className="wt-panel wt-timeline-panel wt-progress-panel">
-      <div className="wt-section-title">
+    <details className="wt-disclosure wt-timeline-panel wt-progress-panel">
+      <summary>
         <strong>{t("waiter.detail.timelineTitle")}</strong>
         <span>{elapsedLabel(session.openedAt)}</span>
-      </div>
-      <div className="wt-timeline">
+      </summary>
+      <ol className="wt-timeline">
         {rows.map((row) => (
-          <div key={row.label} className={`wt-timeline-row is-${row.state}`}>
-            <span className="wt-timeline-dot" />
+          <li
+            key={row.label}
+            className={`wt-timeline-row is-${row.state}`}
+            aria-current={row.state === "current" ? "step" : undefined}
+          >
+            <span className="wt-timeline-dot" aria-hidden="true" />
             <div>
               <strong>{row.label}</strong>
               <span>{row.value}</span>
             </div>
-          </div>
+          </li>
         ))}
-      </div>
-    </section>
+      </ol>
+    </details>
   );
 }
 

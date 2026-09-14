@@ -48,7 +48,7 @@ test("demo simula divisao, pagamento e liberacao sem chamar mutacoes reais", () 
     /const finishTable = useMutation/,
     /\n\s*if \(tablesLoading/,
   );
-  assert.match(finishMutation, /if \(demoMode\) return \{ demo: true \}/);
+  assert.match(finishMutation, /if \(demoMode\) return \{ demo: true, tableStatus: null \}/);
   assert.ok(
     finishMutation.indexOf("if (demoMode)") <
       finishMutation.indexOf("api.billBySession"),

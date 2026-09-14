@@ -24,6 +24,7 @@ import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { KdsFuse, KdsStatusRing } from "./KdsFocusBits";
 import { kdsTicketFlipId } from "./kds-motion";
+import { kdsItemPresenceId } from "./kds-exit-presence";
 import { undoProgress, type KdsPendingAction } from "./kds-pending";
 import {
   passReleaseConcludes,
@@ -394,6 +395,7 @@ function KdsTicketCardView({
               key={item.id}
               className={`kds-ticket-item${done ? " is-done" : ""}${cancelled ? " is-cancelled" : ""}`}
               data-kds-fit-item={itemsFit}
+              data-kds-item-presence={kdsItemPresenceId(vm.id, item.orderItemId)}
             >
               <div className="kds-ticket-item-row">
                 {(canBump || (done && zone !== "next")) && (

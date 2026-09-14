@@ -1,0 +1,429 @@
+{
+  "schemaVersion": 1,
+  "initialSource": "e66146c604456ee3230e8b46cba355f114c780f4",
+  "baselineArtifactCommit": "29746ad4b32dbbd95743e8963c3029cec8072c31",
+  "initialAppTree": "0a90113d38360b2bfe166cbfbdf1a119c1f3ee42",
+  "baselineArtifactAppTree": "0a90113d38360b2bfe166cbfbdf1a119c1f3ee42",
+  "finalSource": "cfd12947e6f9004c4649420c4c470de125ee50df",
+  "dynamicSource": "9ce6daca4752d2845691a59353e7256e1ff0cb57",
+  "dynamicEquivalence": {
+    "changedPaths": [
+      "restaurant-os/apps/web/src/i18n/locales/parts/en-US.waiter.ts",
+      "restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.waiter.ts",
+      "restaurant-os/apps/web/src/waiter/waiter-service.css",
+      "restaurant-os/apps/web/src/waiter/waiter-workspace.css"
+    ],
+    "patchSha256": "c1e5954212daea01d9d459b3cec4c60f789e86b49c2c16d43190b7a129b73fba",
+    "statement": "Only two waiter stylesheets and two locale strings differ. Behavioral journeys and write-queue stress ran at 9ce6daca. Final cfd12947 reran static geometry, catalog, draft-review smoke and payment refresh; it did not rerun the full journey or queue stress."
+  },
+  "collections": {
+    "before-amber": {
+      "identity": {
+        "dist": ".tmp/operacao-ui/rebaseline/34772060876-1-29746ad4b32dbbd95743e8963c3029cec8072c31/runtime",
+        "distSha256": "a7bbb532a6ab7ccdbd2e6da556521d73b3a6d3f01b272aa88dc704092f04c332",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "29746ad4b32dbbd95743e8963c3029cec8072c31",
+          "builtAt": "2026-09-13T18:01:47.495Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "765a78285906dbe4a1d9c4269988e59a82a5151016556289b703e97b0b10dfa6",
+        "fixtureSourceSha256": "91670b3b32826b38739918249f619f44a6ef87d567642ce162edcea210053436",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 50,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "765a78285906dbe4a1d9c4269988e59a82a5151016556289b703e97b0b10dfa6",
+          "path": "reproduction/sources/765a78285906dbe4a1d9c4269988e59a82a5151016556289b703e97b0b10dfa6.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "91670b3b32826b38739918249f619f44a6ef87d567642ce162edcea210053436",
+          "path": "reproduction/sources/91670b3b32826b38739918249f619f44a6ef87d567642ce162edcea210053436.mjs"
+        }
+      },
+      "rawResultsSha256": "4ed07dd24261cf62a1190e1d136514aa4506a7cea4f89ba0d9e9badb9e33d36b",
+      "rawResultsLocation": ".tmp/garcom-saidas/before-amber/results.json",
+      "caseCount": 50
+    },
+    "before-payment-refresh-final": {
+      "identity": {
+        "dist": ".tmp/operacao-ui/rebaseline/34772060876-1-29746ad4b32dbbd95743e8963c3029cec8072c31/runtime",
+        "distSha256": "a7bbb532a6ab7ccdbd2e6da556521d73b3a6d3f01b272aa88dc704092f04c332",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "29746ad4b32dbbd95743e8963c3029cec8072c31",
+          "builtAt": "2026-09-13T18:01:47.495Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "543d87c1066db5f46ccc39b40a080b17f090e67eea3888dd4e7c530c10f94d1a",
+        "fixtureSourceSha256": "882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 2,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "543d87c1066db5f46ccc39b40a080b17f090e67eea3888dd4e7c530c10f94d1a",
+          "path": "reproduction/sources/543d87c1066db5f46ccc39b40a080b17f090e67eea3888dd4e7c530c10f94d1a.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae",
+          "path": "reproduction/sources/882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "16b18879f49d3d829881cbac16057b4bbfffd2d8a4db2730c022e04c594ee1c7",
+          "path": "reproduction/sources/16b18879f49d3d829881cbac16057b4bbfffd2d8a4db2730c022e04c594ee1c7.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "5b99adebf33396ff8ea3336d849c06dee50c3b36962f357fa163b2c542592a02",
+          "path": "reproduction/sources/5b99adebf33396ff8ea3336d849c06dee50c3b36962f357fa163b2c542592a02.mjs"
+        }
+      },
+      "rawResultsSha256": "18303bd27f3d1c23235dd4e1e1d072a0005dc47c013a5235f7a9144cf8433661",
+      "rawResultsLocation": ".tmp/garcom-saidas/before-payment-refresh-final/results.json",
+      "caseCount": 2
+    },
+    "after-9ce6daca-journey-review": {
+      "identity": {
+        "dist": ".tmp/garcom-saidas/candidate-9ce6daca",
+        "distSha256": "2d29d20e8b1ad6e5121768a79971ece1401e3ae0f6dd04b8c312e1a0132792c5",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "9ce6daca4752d2845691a59353e7256e1ff0cb57",
+          "builtAt": "2026-09-14T01:46:54.984Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "947262645cebc9d936f2c50cb1746d2354645f0ee768898a20f422ea799e0ba0",
+        "journeySha256": "0b95d38ee3a0808d186fe2e41f50c584e42c230d67f841c7dc2cadb9ef4a6634",
+        "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+        "fixtureSourceSha256": "882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 2,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "947262645cebc9d936f2c50cb1746d2354645f0ee768898a20f422ea799e0ba0",
+          "path": "reproduction/sources/947262645cebc9d936f2c50cb1746d2354645f0ee768898a20f422ea799e0ba0.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae",
+          "path": "reproduction/sources/882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "0b95d38ee3a0808d186fe2e41f50c584e42c230d67f841c7dc2cadb9ef4a6634",
+          "path": "reproduction/sources/0b95d38ee3a0808d186fe2e41f50c584e42c230d67f841c7dc2cadb9ef4a6634.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+          "path": "reproduction/sources/563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706.mjs"
+        }
+      },
+      "rawResultsSha256": "4ab78bfc75bb9bd306a50be4ebb5a86d8e2e1d09ca3781aaeee8b34962381c9d",
+      "rawResultsLocation": ".tmp/garcom-saidas/after-9ce6daca-journey-review/results.json",
+      "caseCount": 2
+    },
+    "after-9ce6daca-stress": {
+      "identity": {
+        "dist": ".tmp/garcom-saidas/candidate-9ce6daca",
+        "distSha256": "2d29d20e8b1ad6e5121768a79971ece1401e3ae0f6dd04b8c312e1a0132792c5",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "9ce6daca4752d2845691a59353e7256e1ff0cb57",
+          "builtAt": "2026-09-14T01:46:54.984Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "947262645cebc9d936f2c50cb1746d2354645f0ee768898a20f422ea799e0ba0",
+        "journeySha256": "16b18879f49d3d829881cbac16057b4bbfffd2d8a4db2730c022e04c594ee1c7",
+        "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+        "fixtureSourceSha256": "882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 8,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "947262645cebc9d936f2c50cb1746d2354645f0ee768898a20f422ea799e0ba0",
+          "path": "reproduction/sources/947262645cebc9d936f2c50cb1746d2354645f0ee768898a20f422ea799e0ba0.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae",
+          "path": "reproduction/sources/882a2cc0da6ee7dda4fb7e11c2b4241d254ec6b0f11d42e27cae2bf65a89bfae.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "16b18879f49d3d829881cbac16057b4bbfffd2d8a4db2730c022e04c594ee1c7",
+          "path": "reproduction/sources/16b18879f49d3d829881cbac16057b4bbfffd2d8a4db2730c022e04c594ee1c7.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+          "path": "reproduction/sources/563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706.mjs"
+        }
+      },
+      "rawResultsSha256": "4010a97657a1cce56c106a078a6dde23cf52476b13a783e65e9774bd8f6179e3",
+      "rawResultsLocation": ".tmp/garcom-saidas/after-9ce6daca-stress/results.json",
+      "caseCount": 8
+    },
+    "after-cfd12947": {
+      "identity": {
+        "dist": ".tmp/garcom-saidas/candidate-cfd12947",
+        "distSha256": "8f2ba98ac3d53074c3444520b98897b33677e2b6aebd3dfb84bd22d742933534",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "cfd12947e6f9004c4649420c4c470de125ee50df",
+          "builtAt": "2026-09-14T02:02:30.549Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "fad7710e3d50f26dcf8df6c68b700a4ea642a636341313322a3a328da3334f12",
+        "journeySha256": "0b95d38ee3a0808d186fe2e41f50c584e42c230d67f841c7dc2cadb9ef4a6634",
+        "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+        "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 50,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "fad7710e3d50f26dcf8df6c68b700a4ea642a636341313322a3a328da3334f12",
+          "path": "reproduction/sources/fad7710e3d50f26dcf8df6c68b700a4ea642a636341313322a3a328da3334f12.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+          "path": "reproduction/sources/c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "0b95d38ee3a0808d186fe2e41f50c584e42c230d67f841c7dc2cadb9ef4a6634",
+          "path": "reproduction/sources/0b95d38ee3a0808d186fe2e41f50c584e42c230d67f841c7dc2cadb9ef4a6634.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+          "path": "reproduction/sources/563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706.mjs"
+        }
+      },
+      "rawResultsSha256": "a31e6f9139893bae6a73a3bbc0ffeeb041a39acc155214db6649a88f2eb56175",
+      "rawResultsLocation": ".tmp/garcom-saidas/after-cfd12947/results.json",
+      "caseCount": 50
+    },
+    "after-cfd12947-catalog-proof": {
+      "identity": {
+        "dist": ".tmp/garcom-saidas/candidate-cfd12947",
+        "distSha256": "8f2ba98ac3d53074c3444520b98897b33677e2b6aebd3dfb84bd22d742933534",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "cfd12947e6f9004c4649420c4c470de125ee50df",
+          "builtAt": "2026-09-14T02:02:30.549Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366",
+        "journeySha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+        "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+        "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 12,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366",
+          "path": "reproduction/sources/8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+          "path": "reproduction/sources/c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+          "path": "reproduction/sources/902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+          "path": "reproduction/sources/563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706.mjs"
+        }
+      },
+      "rawResultsSha256": "93ad47d9a9699aa1645138d9d1fc19af6bc67cdc5eda2261441de55c55705303",
+      "rawResultsLocation": ".tmp/garcom-saidas/after-cfd12947-catalog-proof/results.json",
+      "caseCount": 12
+    },
+    "after-cfd12947-review-smoke": {
+      "identity": {
+        "dist": ".tmp/garcom-saidas/candidate-cfd12947",
+        "distSha256": "8f2ba98ac3d53074c3444520b98897b33677e2b6aebd3dfb84bd22d742933534",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "cfd12947e6f9004c4649420c4c470de125ee50df",
+          "builtAt": "2026-09-14T02:02:30.549Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366",
+        "journeySha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+        "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+        "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 2,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366",
+          "path": "reproduction/sources/8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+          "path": "reproduction/sources/c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+          "path": "reproduction/sources/902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+          "path": "reproduction/sources/563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706.mjs"
+        }
+      },
+      "rawResultsSha256": "3d501386194fdaf9a602f9f8a2ba6e8864bc2bf827554d3ecdc509cebc0e9f8a",
+      "rawResultsLocation": ".tmp/garcom-saidas/after-cfd12947-review-smoke/results.json",
+      "caseCount": 2
+    },
+    "after-cfd12947-payment-refresh": {
+      "identity": {
+        "dist": ".tmp/garcom-saidas/candidate-cfd12947",
+        "distSha256": "8f2ba98ac3d53074c3444520b98897b33677e2b6aebd3dfb84bd22d742933534",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "cfd12947e6f9004c4649420c4c470de125ee50df",
+          "builtAt": "2026-09-14T02:02:30.549Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366",
+        "journeySha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+        "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+        "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 2,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366",
+          "path": "reproduction/sources/8dab493c73c85571fc4035d1fa0a217dcbb1db7b50ad108c03deffc352d37366.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+          "path": "reproduction/sources/c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+          "path": "reproduction/sources/902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+          "path": "reproduction/sources/563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706.mjs"
+        }
+      },
+      "rawResultsSha256": "54487a4f2227c2ae3e189bc06317a1d6da6fb09ca42ce0d27bfdb6a7ee9e4ed4",
+      "rawResultsLocation": ".tmp/garcom-saidas/after-cfd12947-payment-refresh/results.json",
+      "caseCount": 2
+    },
+    "after-cfd12947-strict": {
+      "identity": {
+        "dist": ".tmp/garcom-saidas/candidate-cfd12947",
+        "distSha256": "8f2ba98ac3d53074c3444520b98897b33677e2b6aebd3dfb84bd22d742933534",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "cfd12947e6f9004c4649420c4c470de125ee50df",
+          "builtAt": "2026-09-14T02:02:30.549Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c",
+        "journeySha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+        "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+        "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 50,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c",
+          "path": "reproduction/sources/cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+          "path": "reproduction/sources/c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+          "path": "reproduction/sources/902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+          "path": "reproduction/sources/563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706.mjs"
+        }
+      },
+      "rawResultsSha256": "a31e6f9139893bae6a73a3bbc0ffeeb041a39acc155214db6649a88f2eb56175",
+      "rawResultsLocation": ".tmp/garcom-saidas/after-cfd12947-strict/results.json",
+      "caseCount": 50
+    },
+    "after-cfd12947-catalog-strict": {
+      "identity": {
+        "dist": ".tmp/garcom-saidas/candidate-cfd12947",
+        "distSha256": "8f2ba98ac3d53074c3444520b98897b33677e2b6aebd3dfb84bd22d742933534",
+        "version": {
+          "service": "restaurant-os-web",
+          "commit": "cfd12947e6f9004c4649420c4c470de125ee50df",
+          "builtAt": "2026-09-14T02:02:30.549Z",
+          "configFingerprint": "sha256:76746c4a1b36a66b"
+        },
+        "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+        "harnessSha256": "cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c",
+        "journeySha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+        "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+        "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+        "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+        "browser": "Chrome/153.0.8010.36",
+        "caseCount": 12,
+        "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+      },
+      "sources": {
+        "browser.mjs": {
+          "sha256": "cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c",
+          "path": "reproduction/sources/cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c.mjs"
+        },
+        "fixture.mjs": {
+          "sha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+          "path": "reproduction/sources/c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86.mjs"
+        },
+        "journey.mjs": {
+          "sha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+          "path": "reproduction/sources/902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0.mjs"
+        },
+        "stress.mjs": {
+          "sha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+          "path": "reproduction/sources/563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706.mjs"
+        }
+      },
+      "rawResultsSha256": "93ad47d9a9699aa1645138d9d1fc19af6bc67cdc5eda2261441de55c55705303",
+      "rawResultsLocation": ".tmp/garcom-saidas/after-cfd12947-catalog-strict/results.json",
+      "caseCount": 12
+    }
+  }
+}

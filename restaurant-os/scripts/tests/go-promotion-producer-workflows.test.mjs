@@ -4,28 +4,23 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const repositoryRoot = new URL("../../../", import.meta.url);
-const ci = await readFile(
-  new URL(".github/workflows/ci.yml", repositoryRoot),
-  "utf8",
-);
-const security = await readFile(
+const readText = async (url) =>
+  (await readFile(url, "utf8")).replace(/\r\n?/gu, "\n");
+const ci = await readText(new URL(".github/workflows/ci.yml", repositoryRoot));
+const security = await readText(
   new URL(".github/workflows/security.yml", repositoryRoot),
-  "utf8",
 );
-const artifactManifestProducer = await readFile(
+const artifactManifestProducer = await readText(
   new URL(
     "restaurant-os/scripts/create-go-workflow-artifact-manifest.mjs",
     repositoryRoot,
   ),
-  "utf8",
 );
-const promotionGate = await readFile(
+const promotionGate = await readText(
   new URL("restaurant-os/scripts/lib/go-promotion-gate.mjs", repositoryRoot),
-  "utf8",
 );
-const promotionRunbook = await readFile(
+const promotionRunbook = await readText(
   new URL("restaurant-os/docs/runbooks/go-promotion.md", repositoryRoot),
-  "utf8",
 );
 
 test("supplemental Semgrep cannot substitute mandatory CodeQL or erase skipped security jobs", () => {
@@ -50,9 +45,8 @@ test("supplemental Semgrep cannot substitute mandatory CodeQL or erase skipped s
 });
 
 test("the verifier and runbook pin the exact modified security workflow", async () => {
-  const verifier = await readFile(
+  const verifier = await readText(
     new URL("restaurant-os/scripts/lib/go-promotion-git.mjs", repositoryRoot),
-    "utf8",
   );
   const digest = createHash("sha256").update(security).digest("hex");
   assert.ok(verifier.includes(`"sha256:${digest}"`));

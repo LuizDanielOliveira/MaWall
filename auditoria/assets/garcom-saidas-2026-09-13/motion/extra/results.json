@@ -1,0 +1,3520 @@
+{
+  "metadata": {
+    "started": "2026-09-14T01:54:29.926Z",
+    "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\garcom-saidas\\candidate-9ce6daca",
+    "distHash": "2d29d20e8b1ad6e5121768a79971ece1401e3ae0f6dd04b8c312e1a0132792c5",
+    "version": {
+      "service": "restaurant-os-web",
+      "commit": "9ce6daca4752d2845691a59353e7256e1ff0cb57",
+      "builtAt": "2026-09-14T01:46:54.984Z",
+      "configFingerprint": "sha256:76746c4a1b36a66b"
+    },
+    "harnessHash": "bdf237aa05f42aa92364d7e2a3139ef7c4cbdd964c0f803b7883ec796b381af0",
+    "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+    "boundary": "Chrome Windows; application built artifact; HTTP backend emulated inside official authenticated quality fixture; native JS clocks advance at real speed",
+    "browser": "Chrome/153.0.8010.36"
+  },
+  "results": [
+    {
+      "case": {
+        "route": "kitchen",
+        "view": "grid",
+        "extra": "item",
+        "motion": "normal",
+        "theme": "dark",
+        "w": 1366,
+        "h": 768,
+        "id": "kitchen-item-normal"
+      },
+      "before": {
+        "at": 1680.9000000357628,
+        "ids": [
+          "t:qa-t128-grelha"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 667
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 667.1999999880791
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nGrelha\nFiltros\nTodos os tickets\n1\nmédia 7 min\n#128\nMesa 12\nSalão\n· Rafa\n06:42\nFaltam 05:17\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nMarcar pronto",
+        "longTasks": [],
+        "rafMax": 0,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "early": {
+        "at": 1847.9000000357628,
+        "ids": [
+          "t:qa-t128-grelha"
+        ],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 1841.199999988079,
+            "id": "i:qa-t128-grelha:qa-t128-grelha-rich-oi-0",
+            "class": "kds-ticket-item is-done",
+            "duration": 240,
+            "frames": [
+              {
+                "opacity": 0.55
+              },
+              {
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "exits": [],
+        "mutations": [
+          {
+            "path": "/api/kitchen/tickets/qa-t128-grelha/items/qa-t128-grelha-rich-oi-0/ready",
+            "method": "PATCH",
+            "at": 1806.1000000238419
+          }
+        ],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 667
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 667.1999999880791
+          },
+          {
+            "path": "/api/kitchen/tickets/qa-t128-grelha/items/qa-t128-grelha-rich-oi-0/ready",
+            "method": "PATCH",
+            "status": 200,
+            "at": 1806.199999988079
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1808.9000000357628
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1809.199999988079
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nGrelha\nFiltros\nTodos os tickets\n1\nmédia 7 min\n#128\nMesa 12\nSalão\n· Rafa\n06:43\nFaltam 05:16\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nAtualizando...",
+        "longTasks": [
+          {
+            "start": 1683.300000011921,
+            "duration": 77
+          }
+        ],
+        "rafMax": 66.70000000000005,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "item": {
+        "disabled": true,
+        "text": "2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto",
+        "itemCount": 2,
+        "ticketStatus": "IN_PREPARATION",
+        "firstStatus": "READY",
+        "secondStatus": "SENT"
+      },
+      "settled": {
+        "at": 2403.800000011921,
+        "ids": [
+          "t:qa-t128-grelha"
+        ],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 1841.199999988079,
+            "id": "i:qa-t128-grelha:qa-t128-grelha-rich-oi-0",
+            "class": "kds-ticket-item is-done",
+            "duration": 240,
+            "frames": [
+              {
+                "opacity": 0.55
+              },
+              {
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "exits": [],
+        "mutations": [
+          {
+            "path": "/api/kitchen/tickets/qa-t128-grelha/items/qa-t128-grelha-rich-oi-0/ready",
+            "method": "PATCH",
+            "at": 1806.1000000238419
+          }
+        ],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 667
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 667.1999999880791
+          },
+          {
+            "path": "/api/kitchen/tickets/qa-t128-grelha/items/qa-t128-grelha-rich-oi-0/ready",
+            "method": "PATCH",
+            "status": 200,
+            "at": 1806.199999988079
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1808.9000000357628
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1809.199999988079
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nGrelha\nFiltros\nTodos os tickets\n1\nmédia 7 min\n#128\nMesa 12\nSalão\n· Rafa\n06:43\nFaltam 05:16\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nAtualizando...",
+        "longTasks": [
+          {
+            "start": 1683.300000011921,
+            "duration": 77
+          }
+        ],
+        "rafMax": 66.70000000000005,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "verdict": "PASS",
+      "elapsedMs": 2427
+    },
+    {
+      "case": {
+        "route": "kitchen",
+        "view": "grid",
+        "extra": "item",
+        "motion": "reduce",
+        "theme": "light",
+        "w": 1366,
+        "h": 768,
+        "id": "kitchen-item-reduce"
+      },
+      "before": {
+        "at": 1551.0999999642372,
+        "ids": [
+          "t:qa-t128-grelha"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 551.6999999880791
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 551.8999999761581
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nGrelha\nFiltros\nTodos os tickets\n1\nmédia 7 min\n#128\nMesa 12\nSalão\n· Rafa\n06:42\nFaltam 05:17\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nMarcar pronto",
+        "longTasks": [],
+        "rafMax": 0,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "early": {
+        "at": 1800.199999988079,
+        "ids": [
+          "t:qa-t128-grelha"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [
+          {
+            "path": "/api/kitchen/tickets/qa-t128-grelha/items/qa-t128-grelha-rich-oi-0/ready",
+            "method": "PATCH",
+            "at": 1703.8999999761581
+          }
+        ],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 551.6999999880791
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 551.8999999761581
+          },
+          {
+            "path": "/api/kitchen/tickets/qa-t128-grelha/items/qa-t128-grelha-rich-oi-0/ready",
+            "method": "PATCH",
+            "status": 200,
+            "at": 1703.8999999761581
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.699999988079
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1708.199999988079
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nGrelha\nFiltros\nTodos os tickets\n1\nmédia 7 min\n#128\nMesa 12\nSalão\n· Rafa\n06:43\nFaltam 05:16\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nAtualizando...",
+        "longTasks": [
+          {
+            "start": 1554.2999999523163,
+            "duration": 55
+          }
+        ],
+        "rafMax": 50,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "item": {
+        "disabled": true,
+        "text": "2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto",
+        "itemCount": 2,
+        "ticketStatus": "IN_PREPARATION",
+        "firstStatus": "READY",
+        "secondStatus": "SENT"
+      },
+      "settled": {
+        "at": 2345.599999964237,
+        "ids": [
+          "t:qa-t128-grelha"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [
+          {
+            "path": "/api/kitchen/tickets/qa-t128-grelha/items/qa-t128-grelha-rich-oi-0/ready",
+            "method": "PATCH",
+            "at": 1703.8999999761581
+          }
+        ],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 551.6999999880791
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 551.8999999761581
+          },
+          {
+            "path": "/api/kitchen/tickets/qa-t128-grelha/items/qa-t128-grelha-rich-oi-0/ready",
+            "method": "PATCH",
+            "status": 200,
+            "at": 1703.8999999761581
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.699999988079
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1708.199999988079
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nGrelha\nFiltros\nTodos os tickets\n1\nmédia 7 min\n#128\nMesa 12\nSalão\n· Rafa\n06:43\nFaltam 05:16\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nAtualizando...",
+        "longTasks": [
+          {
+            "start": 1554.2999999523163,
+            "duration": 55
+          }
+        ],
+        "rafMax": 50,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "verdict": "PASS",
+      "elapsedMs": 2360
+    },
+    {
+      "case": {
+        "route": "bar",
+        "view": "grid",
+        "extra": "item",
+        "motion": "normal",
+        "theme": "dark",
+        "w": 1366,
+        "h": 768,
+        "id": "bar-item-normal"
+      },
+      "before": {
+        "at": 1493.199999988079,
+        "ids": [
+          "t:qa-t228-coqueteis"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 482.7999999523163
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 482.89999997615814
+          }
+        ],
+        "dom": "Bar\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nCoquetéis\nFiltros\nTodos os tickets\n1\nmédia 3 min\n#228\nMesa 6\nSalão\n· Rafa\n03:00\nFaltam 03:59\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nPouco açúcar\n1×\nPorção generosa de batata frita com cheddar e bacon\nPouco açúcar\nCoquetéis\nPrazo: 09:04\nMarcar pronto",
+        "longTasks": [],
+        "rafMax": 0,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "early": {
+        "at": 1592.3999999761581,
+        "ids": [
+          "t:qa-t228-coqueteis"
+        ],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 1587.199999988079,
+            "id": "i:qa-t228-coqueteis:qa-t228-coqueteis-rich-oi-0",
+            "class": "kds-ticket-item is-done",
+            "duration": 240,
+            "frames": [
+              {
+                "opacity": 0.55
+              },
+              {
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "exits": [],
+        "mutations": [
+          {
+            "path": "/api/bar/tickets/qa-t228-coqueteis/items/qa-t228-coqueteis-rich-oi-0/ready",
+            "method": "PATCH",
+            "at": 1562.5
+          }
+        ],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 482.7999999523163
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 482.89999997615814
+          },
+          {
+            "path": "/api/bar/tickets/qa-t228-coqueteis/items/qa-t228-coqueteis-rich-oi-0/ready",
+            "method": "PATCH",
+            "status": 200,
+            "at": 1562.5
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1563.699999988079
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1563.8999999761581
+          }
+        ],
+        "dom": "Bar\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nCoquetéis\nFiltros\nTodos os tickets\n1\nmédia 3 min\n#228\nMesa 6\nSalão\n· Rafa\n03:01\nFaltam 03:58\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nPouco açúcar\n1×\nPorção generosa de batata frita com cheddar e bacon\nPouco açúcar\nCoquetéis\nPrazo: 09:04\nMarcar pronto",
+        "longTasks": [],
+        "rafMax": 16.799999999999955,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "item": {
+        "disabled": true,
+        "text": "2×\nHambúrguer artesanal com cogumelos e queijo da serra\nPouco açúcar",
+        "itemCount": 2,
+        "ticketStatus": "IN_PREPARATION",
+        "firstStatus": "READY",
+        "secondStatus": "SENT"
+      },
+      "settled": {
+        "at": 2166.599999964237,
+        "ids": [
+          "t:qa-t228-coqueteis"
+        ],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 1587.199999988079,
+            "id": "i:qa-t228-coqueteis:qa-t228-coqueteis-rich-oi-0",
+            "class": "kds-ticket-item is-done",
+            "duration": 240,
+            "frames": [
+              {
+                "opacity": 0.55
+              },
+              {
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "exits": [],
+        "mutations": [
+          {
+            "path": "/api/bar/tickets/qa-t228-coqueteis/items/qa-t228-coqueteis-rich-oi-0/ready",
+            "method": "PATCH",
+            "at": 1562.5
+          }
+        ],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 482.7999999523163
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 482.89999997615814
+          },
+          {
+            "path": "/api/bar/tickets/qa-t228-coqueteis/items/qa-t228-coqueteis-rich-oi-0/ready",
+            "method": "PATCH",
+            "status": 200,
+            "at": 1562.5
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1563.699999988079
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1563.8999999761581
+          }
+        ],
+        "dom": "Bar\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nCoquetéis\nFiltros\nTodos os tickets\n1\nmédia 3 min\n#228\nMesa 6\nSalão\n· Rafa\n03:01\nFaltam 03:58\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nPouco açúcar\n1×\nPorção generosa de batata frita com cheddar e bacon\nPouco açúcar\nCoquetéis\nPrazo: 09:04\nMarcar pronto",
+        "longTasks": [],
+        "rafMax": 16.799999999999955,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "verdict": "PASS",
+      "elapsedMs": 2182
+    },
+    {
+      "case": {
+        "route": "bar",
+        "view": "grid",
+        "extra": "item",
+        "motion": "reduce",
+        "theme": "light",
+        "w": 1366,
+        "h": 768,
+        "id": "bar-item-reduce"
+      },
+      "before": {
+        "at": 1485.4000000357628,
+        "ids": [
+          "t:qa-t228-coqueteis"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 519.6000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 519.8000000119209
+          }
+        ],
+        "dom": "Bar\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nCoquetéis\nFiltros\nTodos os tickets\n1\nmédia 3 min\n#228\nMesa 6\nSalão\n· Rafa\n03:00\nFaltam 03:59\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nPouco açúcar\n1×\nPorção generosa de batata frita com cheddar e bacon\nPouco açúcar\nCoquetéis\nPrazo: 09:04\nMarcar pronto",
+        "longTasks": [],
+        "rafMax": 0,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "early": {
+        "at": 1613.4000000357628,
+        "ids": [
+          "t:qa-t228-coqueteis"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [
+          {
+            "path": "/api/bar/tickets/qa-t228-coqueteis/items/qa-t228-coqueteis-rich-oi-0/ready",
+            "method": "PATCH",
+            "at": 1578.9000000357628
+          }
+        ],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 519.6000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 519.8000000119209
+          },
+          {
+            "path": "/api/bar/tickets/qa-t228-coqueteis/items/qa-t228-coqueteis-rich-oi-0/ready",
+            "method": "PATCH",
+            "status": 200,
+            "at": 1578.9000000357628
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1580.199999988079
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1580.4000000357628
+          }
+        ],
+        "dom": "Bar\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nCoquetéis\nFiltros\nTodos os tickets\n1\nmédia 3 min\n#228\nMesa 6\nSalão\n· Rafa\n03:01\nFaltam 03:58\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nPouco açúcar\n1×\nPorção generosa de batata frita com cheddar e bacon\nPouco açúcar\nCoquetéis\nPrazo: 09:04\nMarcar pronto",
+        "longTasks": [],
+        "rafMax": 16.700000000000045,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "item": {
+        "disabled": true,
+        "text": "2×\nHambúrguer artesanal com cogumelos e queijo da serra\nPouco açúcar",
+        "itemCount": 2,
+        "ticketStatus": "IN_PREPARATION",
+        "firstStatus": "READY",
+        "secondStatus": "SENT"
+      },
+      "settled": {
+        "at": 2130.100000023842,
+        "ids": [
+          "t:qa-t228-coqueteis"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [
+          {
+            "path": "/api/bar/tickets/qa-t228-coqueteis/items/qa-t228-coqueteis-rich-oi-0/ready",
+            "method": "PATCH",
+            "at": 1578.9000000357628
+          }
+        ],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 519.6000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 519.8000000119209
+          },
+          {
+            "path": "/api/bar/tickets/qa-t228-coqueteis/items/qa-t228-coqueteis-rich-oi-0/ready",
+            "method": "PATCH",
+            "status": 200,
+            "at": 1578.9000000357628
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1580.199999988079
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1580.4000000357628
+          }
+        ],
+        "dom": "Bar\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n1\nNovos\n0\nEm preparo\n1\nProntos\n0\nAtrasados\n0\nTodas as estações\nCoquetéis\nFiltros\nTodos os tickets\n1\nmédia 3 min\n#228\nMesa 6\nSalão\n· Rafa\n03:01\nFaltam 03:58\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nPouco açúcar\n1×\nPorção generosa de batata frita com cheddar e bacon\nPouco açúcar\nCoquetéis\nPrazo: 09:04\nMarcar pronto",
+        "longTasks": [],
+        "rafMax": 16.700000000000045,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "verdict": "PASS",
+      "elapsedMs": 2143
+    },
+    {
+      "case": {
+        "route": "orders",
+        "view": "orders",
+        "extra": "burst",
+        "motion": "normal",
+        "theme": "dark",
+        "w": 2560,
+        "h": 1440,
+        "id": "orders-burst-normal"
+      },
+      "before": {
+        "at": 2562.600000023842,
+        "ids": [
+          "qa-burst-0",
+          "qa-burst-1",
+          "qa-burst-2",
+          "qa-burst-3",
+          "qa-burst-4",
+          "qa-burst-5",
+          "qa-burst-6",
+          "qa-burst-7",
+          "qa-burst-8"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 501.60000002384186
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 501.80000001192093
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 502
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.2000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.30000001192093
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.4000000357628
+          },
+          {
+            "path": "/api/channel-orders/disputes",
+            "method": "GET",
+            "status": 200,
+            "at": 502.5
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 537.6000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 537.8000000119209
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1571.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.2000000476837
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.7000000476837
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1573.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1573.2000000476837
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1574.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1639.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1639.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1640.1000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1640.2000000476837
+          }
+        ],
+        "dom": "Todos\n9\niFood\n0\nLoja online\n0\nCasa\n9\nFiltros\nNovo pedido\nFerramentas\nPedidos do link\nAgora\nAgendados\n\nNenhum pedido aguardando.\n\nPausar recebimento\nAceitar\n0\nDisputa\n0\nProntos p/ sair\n9\nAtrasados\n0\n9 pedidos\nPágina 1 de 1\nPRONTO PARA SAIR\n9\n#BURST-0\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-1\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-2\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-3\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-4\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-5\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-6\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-7\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-8\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\nSelecione um pedido\nOs itens, produção e histórico aparecerão aqui.",
+        "longTasks": [],
+        "rafMax": 0,
+        "paint": null
+      },
+      "rows": [
+        {
+          "id": "qa-burst-0",
+          "y": 332.1875,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-1",
+          "y": 429.265625,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-2",
+          "y": 526.34375,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-3",
+          "y": 623.421875,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-4",
+          "y": 720.5,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-5",
+          "y": 817.578125,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-6",
+          "y": 914.65625,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-7",
+          "y": 1011.734375,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-8",
+          "y": 1108.8125,
+          "h": 91.078125,
+          "visible": true
+        }
+      ],
+      "early": {
+        "at": 2638.100000023842,
+        "ids": [
+          "qa-burst-1",
+          "qa-burst-2",
+          "qa-burst-3",
+          "qa-burst-4",
+          "qa-burst-5",
+          "qa-burst-6",
+          "qa-burst-7",
+          "qa-burst-8",
+          "qa-burst-arrival"
+        ],
+        "copies": 1,
+        "calls": [
+          {
+            "at": 2612.300000011921,
+            "id": null,
+            "class": "order-card order-row is-late operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ]
+          },
+          {
+            "at": 2614,
+            "id": "qa-burst-1",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2614.900000035763,
+            "id": "qa-burst-2",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2615.600000023842,
+            "id": "qa-burst-3",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2616.400000035763,
+            "id": "qa-burst-4",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2616.900000035763,
+            "id": "qa-burst-5",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2617.400000035763,
+            "id": "qa-burst-6",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2617.800000011921,
+            "id": "qa-burst-7",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          }
+        ],
+        "exits": [
+          {
+            "at": 2612.300000011921,
+            "id": null,
+            "class": "order-card order-row is-late operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ],
+            "rect": {
+              "x": 118,
+              "y": 332.1875,
+              "w": 1028.46875,
+              "h": 91.078125
+            },
+            "text": "#BURST-0\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO",
+            "bg": "rgb(29, 29, 32)",
+            "color": "rgb(245, 241, 235)",
+            "inert": true,
+            "hidden": "true",
+            "ids": 0,
+            "enabledControls": 0
+          }
+        ],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 501.60000002384186
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 501.80000001192093
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 502
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.2000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.30000001192093
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.4000000357628
+          },
+          {
+            "path": "/api/channel-orders/disputes",
+            "method": "GET",
+            "status": 200,
+            "at": 502.5
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 537.6000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 537.8000000119209
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1571.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.2000000476837
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.7000000476837
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1573.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1573.2000000476837
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1574.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1639.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1639.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1640.1000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1640.2000000476837
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2569.400000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2569.600000023842
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2569.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2569.900000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2570.100000023842
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2570.300000011921
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 2570.7000000476837
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 2570.900000035763
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2571.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2571.600000023842
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2571.7000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2572
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2572.2000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2572.400000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2618.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2618.7000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2618.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2619
+          }
+        ],
+        "dom": "Todos\n9\niFood\n0\nLoja online\n0\nCasa\n9\nFiltros\nNovo pedido\nFerramentas\nPedidos do link\nAgora\nAgendados\n\nNenhum pedido aguardando.\n\nPausar recebimento\nAceitar\n0\nDisputa\n0\nProntos p/ sair\n9\nAtrasados\n0\n10 pedidos\nPágina 1 de 1\nPRONTO PARA SAIR\n9\n#BURST-1\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-2\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-3\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-4\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-5\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-6\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-7\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-8\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-NEW\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\nCONCLUÍDOS HOJE\n1\nMostrar 1\n#BURST-0\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\nSelecione um pedido\nOs itens, produção e histórico aparecerão aqui.",
+        "longTasks": [],
+        "rafMax": 16.800000000000182,
+        "paint": null
+      },
+      "settled": {
+        "at": 3510.300000011921,
+        "ids": [
+          "qa-burst-1",
+          "qa-burst-2",
+          "qa-burst-3",
+          "qa-burst-4",
+          "qa-burst-5",
+          "qa-burst-6",
+          "qa-burst-7",
+          "qa-burst-8",
+          "qa-burst-arrival"
+        ],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 2612.300000011921,
+            "id": null,
+            "class": "order-card order-row is-late operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ]
+          },
+          {
+            "at": 2614,
+            "id": "qa-burst-1",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2614.900000035763,
+            "id": "qa-burst-2",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2615.600000023842,
+            "id": "qa-burst-3",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2616.400000035763,
+            "id": "qa-burst-4",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2616.900000035763,
+            "id": "qa-burst-5",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2617.400000035763,
+            "id": "qa-burst-6",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          },
+          {
+            "at": 2617.800000011921,
+            "id": "qa-burst-7",
+            "class": "order-card order-row is-late",
+            "duration": 520,
+            "frames": [
+              {
+                "transformOrigin": "top left",
+                "transform": "translate(0px, 97.078125px)"
+              },
+              {
+                "transformOrigin": "top left",
+                "transform": "none"
+              }
+            ]
+          }
+        ],
+        "exits": [
+          {
+            "at": 2612.300000011921,
+            "id": null,
+            "class": "order-card order-row is-late operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ],
+            "rect": {
+              "x": 118,
+              "y": 332.1875,
+              "w": 1028.46875,
+              "h": 91.078125
+            },
+            "text": "#BURST-0\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO",
+            "bg": "rgb(29, 29, 32)",
+            "color": "rgb(245, 241, 235)",
+            "inert": true,
+            "hidden": "true",
+            "ids": 0,
+            "enabledControls": 0,
+            "sample100": {
+              "at": 2717.400000035763,
+              "connected": true,
+              "opacity": "0.966091",
+              "rect": {
+                "x": 121.58465576171875,
+                "y": 332.26470947265625,
+                "w": 1026.724853515625,
+                "h": 90.9237060546875
+              }
+            },
+            "finishedAt": 2983.100000023842,
+            "finishConnected": true,
+            "connectedAfter500": false
+          }
+        ],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 501.60000002384186
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 501.80000001192093
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 502
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.2000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.30000001192093
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 502.4000000357628
+          },
+          {
+            "path": "/api/channel-orders/disputes",
+            "method": "GET",
+            "status": 200,
+            "at": 502.5
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 537.6000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 537.8000000119209
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1571.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.2000000476837
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1572.7000000476837
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1573.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1573.2000000476837
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1574.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1575.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1639.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1639.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1640.1000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1640.2000000476837
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2569.400000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2569.600000023842
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2569.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2569.900000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2570.100000023842
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2570.300000011921
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 2570.7000000476837
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 2570.900000035763
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2571.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2571.600000023842
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2571.7000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2572
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2572.2000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2572.400000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2618.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2618.7000000476837
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2618.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2619
+          }
+        ],
+        "dom": "Todos\n9\niFood\n0\nLoja online\n0\nCasa\n9\nFiltros\nNovo pedido\nFerramentas\nPedidos do link\nAgora\nAgendados\n\nNenhum pedido aguardando.\n\nPausar recebimento\nAceitar\n0\nDisputa\n0\nProntos p/ sair\n9\nAtrasados\n0\n10 pedidos\nPágina 1 de 1\nPRONTO PARA SAIR\n9\n#BURST-1\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-2\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-3\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-4\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-5\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-6\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-7\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-8\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-NEW\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\nCONCLUÍDOS HOJE\n1\nMostrar 1\nSelecione um pedido\nOs itens, produção e histórico aparecerão aqui.",
+        "longTasks": [],
+        "rafMax": 33.40000000000009,
+        "paint": null
+      },
+      "verdict": "PASS",
+      "elapsedMs": 3580
+    },
+    {
+      "case": {
+        "route": "orders",
+        "view": "orders",
+        "extra": "burst",
+        "motion": "reduce",
+        "theme": "dark",
+        "w": 2560,
+        "h": 1440,
+        "id": "orders-burst-reduce"
+      },
+      "before": {
+        "at": 2701,
+        "ids": [
+          "qa-burst-0",
+          "qa-burst-1",
+          "qa-burst-2",
+          "qa-burst-3",
+          "qa-burst-4",
+          "qa-burst-5",
+          "qa-burst-6",
+          "qa-burst-7",
+          "qa-burst-8"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 594.6999999880791
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 595.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.6999999880791
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 596.1999999880791
+          },
+          {
+            "path": "/api/channel-orders/disputes",
+            "method": "GET",
+            "status": 200,
+            "at": 596.4000000357628
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 634.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 634.4000000357628
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1704.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1706.1000000238419
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.4000000357628
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1708.800000011921
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.1000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1710
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1774
+          }
+        ],
+        "dom": "Todos\n9\niFood\n0\nLoja online\n0\nCasa\n9\nFiltros\nNovo pedido\nFerramentas\nPedidos do link\nAgora\nAgendados\n\nNenhum pedido aguardando.\n\nPausar recebimento\nAceitar\n0\nDisputa\n0\nProntos p/ sair\n9\nAtrasados\n0\n9 pedidos\nPágina 1 de 1\nPRONTO PARA SAIR\n9\n#BURST-0\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-1\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-2\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-3\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-4\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-5\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-6\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-7\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-8\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\nSelecione um pedido\nOs itens, produção e histórico aparecerão aqui.",
+        "longTasks": [],
+        "rafMax": 0,
+        "paint": null
+      },
+      "rows": [
+        {
+          "id": "qa-burst-0",
+          "y": 332.1875,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-1",
+          "y": 429.265625,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-2",
+          "y": 526.34375,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-3",
+          "y": 623.421875,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-4",
+          "y": 720.5,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-5",
+          "y": 817.578125,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-6",
+          "y": 914.65625,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-7",
+          "y": 1011.734375,
+          "h": 91.078125,
+          "visible": true
+        },
+        {
+          "id": "qa-burst-8",
+          "y": 1108.8125,
+          "h": 91.078125,
+          "visible": true
+        }
+      ],
+      "early": {
+        "at": 2760.400000035763,
+        "ids": [
+          "qa-burst-1",
+          "qa-burst-2",
+          "qa-burst-3",
+          "qa-burst-4",
+          "qa-burst-5",
+          "qa-burst-6",
+          "qa-burst-7",
+          "qa-burst-8",
+          "qa-burst-arrival"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 594.6999999880791
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 595.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.6999999880791
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 596.1999999880791
+          },
+          {
+            "path": "/api/channel-orders/disputes",
+            "method": "GET",
+            "status": 200,
+            "at": 596.4000000357628
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 634.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 634.4000000357628
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1704.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1706.1000000238419
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.4000000357628
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1708.800000011921
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.1000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1710
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1774
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2708.900000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.100000023842
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.600000023842
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.699999988079
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.100000023842
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.300000011921
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.600000023842
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.800000011921
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.900000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2711.199999988079
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2711.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2711.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2742.699999988079
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2742.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2742.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2742.900000035763
+          }
+        ],
+        "dom": "Todos\n9\niFood\n0\nLoja online\n0\nCasa\n9\nFiltros\nNovo pedido\nFerramentas\nPedidos do link\nAgora\nAgendados\n\nNenhum pedido aguardando.\n\nPausar recebimento\nAceitar\n0\nDisputa\n0\nProntos p/ sair\n9\nAtrasados\n0\n10 pedidos\nPágina 1 de 1\nPRONTO PARA SAIR\n9\n#BURST-1\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-2\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-3\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-4\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-5\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-6\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-7\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-8\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-NEW\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\nCONCLUÍDOS HOJE\n1\nMostrar 1\nSelecione um pedido\nOs itens, produção e histórico aparecerão aqui.",
+        "longTasks": [],
+        "rafMax": 16.700000000000273,
+        "paint": null
+      },
+      "settled": {
+        "at": 3569.800000011921,
+        "ids": [
+          "qa-burst-1",
+          "qa-burst-2",
+          "qa-burst-3",
+          "qa-burst-4",
+          "qa-burst-5",
+          "qa-burst-6",
+          "qa-burst-7",
+          "qa-burst-8",
+          "qa-burst-arrival"
+        ],
+        "copies": 0,
+        "calls": [],
+        "exits": [],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": true,
+        "requests": [
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 594.6999999880791
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 595.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.6999999880791
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 595.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 596.1999999880791
+          },
+          {
+            "path": "/api/channel-orders/disputes",
+            "method": "GET",
+            "status": 200,
+            "at": 596.4000000357628
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 634.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 634.4000000357628
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1704.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.1000000238419
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1705.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1706.1000000238419
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.1000000238419
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.4000000357628
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1707.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1708.800000011921
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.1000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1709.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1710
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.4000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.6000000238419
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1773.9000000357628
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 1774
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2708.900000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.100000023842
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.600000023842
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2709.699999988079
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.100000023842
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.300000011921
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.600000023842
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.800000011921
+          },
+          {
+            "path": "/api/orders",
+            "method": "GET",
+            "status": 200,
+            "at": 2710.900000035763
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2711.199999988079
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2711.300000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2711.5
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2742.699999988079
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2742.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2742.800000011921
+          },
+          {
+            "path": "/api/orders/summary",
+            "method": "GET",
+            "status": 200,
+            "at": 2742.900000035763
+          }
+        ],
+        "dom": "Todos\n9\niFood\n0\nLoja online\n0\nCasa\n9\nFiltros\nNovo pedido\nFerramentas\nPedidos do link\nAgora\nAgendados\n\nNenhum pedido aguardando.\n\nPausar recebimento\nAceitar\n0\nDisputa\n0\nProntos p/ sair\n9\nAtrasados\n0\n10 pedidos\nPágina 1 de 1\nPRONTO PARA SAIR\n9\n#BURST-1\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-2\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-3\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-4\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-5\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-6\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-7\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-8\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\n#BURST-NEW\nCASA\nBalcão\nNOVO\nCarlos Lima\n5 itens · R$ 72,00 · há 20 min\nEntregue ao cliente\nATRASADO\nCONCLUÍDOS HOJE\n1\nMostrar 1\nSelecione um pedido\nOs itens, produção e histórico aparecerão aqui.",
+        "longTasks": [],
+        "rafMax": 16.800000000000182,
+        "paint": null
+      },
+      "verdict": "PASS",
+      "elapsedMs": 3589
+    },
+    {
+      "case": {
+        "route": "kitchen",
+        "view": "grid",
+        "extra": "hidden",
+        "motion": "normal",
+        "theme": "dark",
+        "w": 1366,
+        "h": 768,
+        "id": "kitchen-cancel-hidden"
+      },
+      "before": {
+        "at": 1890.8999999761581,
+        "ids": [],
+        "copies": 1,
+        "calls": [
+          {
+            "at": 1879.800000011921,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ]
+          }
+        ],
+        "exits": [
+          {
+            "at": 1879.800000011921,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ],
+            "rect": {
+              "x": 115.140625,
+              "y": 252.734375,
+              "w": 291.921875,
+              "h": 377.515625
+            },
+            "text": "#128\nMesa 12\nSalão\n· Rafa\n06:42\nFaltam 05:17\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nMarcar pronto",
+            "bg": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "inert": true,
+            "hidden": "true",
+            "ids": 0,
+            "enabledControls": 0
+          }
+        ],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 523.8999999761581
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 524
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1820.3999999761581
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1821
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1888.5
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n0\nNovos\n0\nEm preparo\n0\nProntos\n0\nAtrasados\n0\nTodas as estações\nFiltros\nCozinha em dia\n\nNenhum pedido aguardando preparo.\n\nSem conexão · nada é salvo agora\nSom desligado\nVer histórico\nTestar som",
+        "longTasks": [],
+        "rafMax": 16.700000000000045,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "cancelled": {
+        "at": 2006.6000000238419,
+        "ids": [],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 1879.800000011921,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ]
+          }
+        ],
+        "exits": [
+          {
+            "at": 1879.800000011921,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ],
+            "rect": {
+              "x": 115.140625,
+              "y": 252.734375,
+              "w": 291.921875,
+              "h": 377.515625
+            },
+            "text": "#128\nMesa 12\nSalão\n· Rafa\n06:42\nFaltam 05:17\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nMarcar pronto",
+            "bg": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "inert": true,
+            "hidden": "true",
+            "ids": 0,
+            "enabledControls": 0
+          }
+        ],
+        "mutations": [],
+        "errors": [],
+        "docHidden": true,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 523.8999999761581
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 524
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1820.3999999761581
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1821
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1888.5
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n0\nNovos\n0\nEm preparo\n0\nProntos\n0\nAtrasados\n0\nTodas as estações\nFiltros\nCozinha em dia\n\nNenhum pedido aguardando preparo.\n\nSem conexão · nada é salvo agora\nSom desligado\nVer histórico\nTestar som",
+        "longTasks": [],
+        "rafMax": 16.700000000000045,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "settled": {
+        "at": 2525.199999988079,
+        "ids": [],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 1879.800000011921,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ]
+          }
+        ],
+        "exits": [
+          {
+            "at": 1879.800000011921,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ],
+            "rect": {
+              "x": 115.140625,
+              "y": 252.734375,
+              "w": 291.921875,
+              "h": 377.515625
+            },
+            "text": "#128\nMesa 12\nSalão\n· Rafa\n06:42\nFaltam 05:17\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nMarcar pronto",
+            "bg": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "inert": true,
+            "hidden": "true",
+            "ids": 0,
+            "enabledControls": 0,
+            "cancelledAt": 2017.199999988079,
+            "sample100": {
+              "at": 2018.1000000238419,
+              "connected": false,
+              "opacity": "",
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "w": 0,
+                "h": 0
+              }
+            },
+            "connectedAfter500": false
+          }
+        ],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 523.8999999761581
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 524
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1820.3999999761581
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1821
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1888.5
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n0\nNovos\n0\nEm preparo\n0\nProntos\n0\nAtrasados\n0\nTodas as estações\nFiltros\nCozinha em dia\n\nNenhum pedido aguardando preparo.\n\nSem conexão · nada é salvo agora\nSom desligado\nVer histórico\nTestar som",
+        "longTasks": [],
+        "rafMax": 133.29999999999995,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "verdict": "PASS",
+      "elapsedMs": 2602
+    },
+    {
+      "case": {
+        "route": "kitchen",
+        "view": "grid",
+        "extra": "gesture",
+        "motion": "normal",
+        "theme": "dark",
+        "w": 1366,
+        "h": 768,
+        "id": "kitchen-cancel-gesture"
+      },
+      "before": {
+        "at": 1549.699999988079,
+        "ids": [],
+        "copies": 1,
+        "calls": [
+          {
+            "at": 1538.199999988079,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ]
+          }
+        ],
+        "exits": [
+          {
+            "at": 1538.199999988079,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ],
+            "rect": {
+              "x": 115.140625,
+              "y": 252.734375,
+              "w": 291.921875,
+              "h": 377.515625
+            },
+            "text": "#128\nMesa 12\nSalão\n· Rafa\n06:42\nFaltam 05:17\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nMarcar pronto",
+            "bg": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "inert": true,
+            "hidden": "true",
+            "ids": 0,
+            "enabledControls": 0
+          }
+        ],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 486.19999998807907
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 486.39999997615814
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1485.7999999523163
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1486.0999999642372
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1542.199999988079
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n0\nNovos\n0\nEm preparo\n0\nProntos\n0\nAtrasados\n0\nTodas as estações\nFiltros\nCozinha em dia\n\nNenhum pedido aguardando preparo.\n\nSem conexão · nada é salvo agora\nSom desligado\nVer histórico\nTestar som",
+        "longTasks": [],
+        "rafMax": 16.700000000000045,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "cancelled": {
+        "at": 1561.199999988079,
+        "ids": [],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 1538.199999988079,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ]
+          }
+        ],
+        "exits": [
+          {
+            "at": 1538.199999988079,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ],
+            "rect": {
+              "x": 115.140625,
+              "y": 252.734375,
+              "w": 291.921875,
+              "h": 377.515625
+            },
+            "text": "#128\nMesa 12\nSalão\n· Rafa\n06:42\nFaltam 05:17\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nMarcar pronto",
+            "bg": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "inert": true,
+            "hidden": "true",
+            "ids": 0,
+            "enabledControls": 0,
+            "cancelledAt": 1558.8999999761581
+          }
+        ],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 486.19999998807907
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 486.39999997615814
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1485.7999999523163
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1486.0999999642372
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1542.199999988079
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n0\nNovos\n0\nEm preparo\n0\nProntos\n0\nAtrasados\n0\nTodas as estações\nFiltros\nCozinha em dia\n\nNenhum pedido aguardando preparo.\n\nSem conexão · nada é salvo agora\nSom desligado\nVer histórico\nTestar som",
+        "longTasks": [],
+        "rafMax": 16.700000000000045,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "settled": {
+        "at": 2065.7999999523163,
+        "ids": [],
+        "copies": 0,
+        "calls": [
+          {
+            "at": 1538.199999988079,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ]
+          }
+        ],
+        "exits": [
+          {
+            "at": 1538.199999988079,
+            "id": null,
+            "class": "kds-ticket is-in-preparation operation-exit-copy",
+            "duration": 360,
+            "frames": [
+              {
+                "opacity": 1,
+                "transform": "none",
+                "offset": 0
+              },
+              {
+                "opacity": 0.9,
+                "transform": "translateX(8px) scale(0.995)",
+                "offset": 0.35
+              },
+              {
+                "opacity": 0,
+                "transform": "translateX(24px) scale(0.98)",
+                "offset": 1
+              }
+            ],
+            "rect": {
+              "x": 115.140625,
+              "y": 252.734375,
+              "w": 291.921875,
+              "h": 377.515625
+            },
+            "text": "#128\nMesa 12\nSalão\n· Rafa\n06:42\nFaltam 05:17\n\nAlergia a amendoim — sem molho da casa\n\n2×\nHambúrguer artesanal com cogumelos e queijo da serra\nSem cebola\nPonto da carne: ao ponto\n1×\nPorção generosa de batata frita com cheddar e bacon\nSem cebola\nPonto da carne: ao ponto\nGrelha\nPrazo: 09:05\nMarcar pronto",
+            "bg": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "inert": true,
+            "hidden": "true",
+            "ids": 0,
+            "enabledControls": 0,
+            "cancelledAt": 1558.8999999761581,
+            "sample100": {
+              "at": 1656.5999999642372,
+              "connected": false,
+              "opacity": "",
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "w": 0,
+                "h": 0
+              }
+            },
+            "connectedAfter500": false
+          }
+        ],
+        "mutations": [],
+        "errors": [],
+        "docHidden": false,
+        "reduced": false,
+        "requests": [
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 486.19999998807907
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 486.39999997615814
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1485.7999999523163
+          },
+          {
+            "path": "/api/bar/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1486.0999999642372
+          },
+          {
+            "path": "/api/kitchen/tickets",
+            "method": "GET",
+            "status": 200,
+            "at": 1542.199999988079
+          }
+        ],
+        "dom": "Cozinha\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n0\nNovos\n0\nEm preparo\n0\nProntos\n0\nAtrasados\n0\nTodas as estações\nFiltros\nCozinha em dia\n\nNenhum pedido aguardando preparo.\n\nSem conexão · nada é salvo agora\nSom desligado\nVer histórico\nTestar som",
+        "longTasks": [],
+        "rafMax": 16.799999999999955,
+        "paint": "rgba(0, 0, 0, 0)"
+      },
+      "verdict": "PASS",
+      "elapsedMs": 2082
+    }
+  ]
+}

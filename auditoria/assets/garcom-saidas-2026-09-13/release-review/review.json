@@ -1,0 +1,317 @@
+{
+  "status": "LOCAL_WINDOWS_VISUAL_REVIEW_PASSED",
+  "sourceSha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a",
+  "officialRun": "https://github.com/LuizDanielOliveira/MaWall/actions/runs/34806856968",
+  "officialArtifactId": 10333204665,
+  "identities": [
+    {
+      "group": "ci-visual-7e96-final",
+      "dist": "official CI runtime, verified payload",
+      "distSha256": "55b9e42187ee756de63706b3e159243eb3295569b84aaca432c49269eb28ad4b",
+      "version": {
+        "service": "restaurant-os-web",
+        "commit": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a",
+        "builtAt": "2026-09-14T05:05:34.482Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+      "harnessSha256": "cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c",
+      "journeySha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+      "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+      "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+      "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+      "browser": "Chrome/153.0.8010.36",
+      "caseCount": 7,
+      "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+    },
+    {
+      "group": "ci-visual-7e96-review",
+      "dist": "official CI runtime, verified payload",
+      "distSha256": "55b9e42187ee756de63706b3e159243eb3295569b84aaca432c49269eb28ad4b",
+      "version": {
+        "service": "restaurant-os-web",
+        "commit": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a",
+        "builtAt": "2026-09-14T05:05:34.482Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+      "harnessSha256": "cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c",
+      "journeySha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+      "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+      "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+      "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+      "browser": "Chrome/153.0.8010.36",
+      "caseCount": 2,
+      "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+    },
+    {
+      "group": "ci-visual-7e96-checkout",
+      "dist": "official CI runtime, verified payload",
+      "distSha256": "55b9e42187ee756de63706b3e159243eb3295569b84aaca432c49269eb28ad4b",
+      "version": {
+        "service": "restaurant-os-web",
+        "commit": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a",
+        "builtAt": "2026-09-14T05:05:34.482Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "fixtureSha256": "c4b7422e2b037cd6951acd15e3b886093e7ecfef4c73766c92a5585e3efa3efe",
+      "harnessSha256": "cff5fedb572192604a7845d4561e804a1b7c80cdbe42421f1f85dd92418c4e9c",
+      "journeySha256": "902dddc5483ed92f682b539d45f04a4696a1adb6b6cef1b7c82cf93332eafdd0",
+      "stressSha256": "563f5cf7eb61887905d78c589073f8ed3a978560dfb073e916b3907e04697706",
+      "fixtureSourceSha256": "c9badc9b5c5e954df18a4b113db5d35e791a3aa51677ec19033cdcb1f06eeb86",
+      "officialFixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+      "browser": "Chrome/153.0.8010.36",
+      "caseCount": 2,
+      "boundary": "Local Windows Chromium, production artifact; deterministic fetch HTTP fixture. No live backend, payment processor or production write."
+    }
+  ],
+  "cases": [
+    {
+      "group": "ci-visual-7e96-final",
+      "id": "320-light-tables",
+      "viewport": {
+        "w": 320,
+        "h": 740
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "rawResultsSha256": "2a5fdc698425b20759e43c1c0ebe4f1b2818687004620305f2667577dcd2b37f"
+    },
+    {
+      "group": "ci-visual-7e96-final",
+      "id": "320-light-ready-detail",
+      "viewport": {
+        "w": 320,
+        "h": 740
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "rawResultsSha256": "2a5fdc698425b20759e43c1c0ebe4f1b2818687004620305f2667577dcd2b37f"
+    },
+    {
+      "group": "ci-visual-7e96-final",
+      "id": "390-light-priorities",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "rawResultsSha256": "2a5fdc698425b20759e43c1c0ebe4f1b2818687004620305f2667577dcd2b37f"
+    },
+    {
+      "group": "ci-visual-7e96-final",
+      "id": "390-dark-tables",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "rawResultsSha256": "2a5fdc698425b20759e43c1c0ebe4f1b2818687004620305f2667577dcd2b37f"
+    },
+    {
+      "group": "ci-visual-7e96-final",
+      "id": "390-dark-priorities",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "rawResultsSha256": "2a5fdc698425b20759e43c1c0ebe4f1b2818687004620305f2667577dcd2b37f"
+    },
+    {
+      "group": "ci-visual-7e96-final",
+      "id": "390-dark-ready-detail",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "rawResultsSha256": "2a5fdc698425b20759e43c1c0ebe4f1b2818687004620305f2667577dcd2b37f"
+    },
+    {
+      "group": "ci-visual-7e96-final",
+      "id": "768-light-tables",
+      "viewport": {
+        "w": 768,
+        "h": 1024
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": -12,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "rawResultsSha256": "2a5fdc698425b20759e43c1c0ebe4f1b2818687004620305f2667577dcd2b37f"
+    },
+    {
+      "group": "ci-visual-7e96-review",
+      "id": "390-light-draft-review",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "journey": {
+        "complete": true,
+        "scope": "Open, add twice and expand/retract draft review; no delivery/payment/close in this smoke.",
+        "stages": [
+          "01-free",
+          "02-open-menu",
+          "03-one-item",
+          "04-two-items",
+          "04-draft-review"
+        ]
+      },
+      "rawResultsSha256": "3d501386194fdaf9a602f9f8a2ba6e8864bc2bf827554d3ecdc509cebc0e9f8a"
+    },
+    {
+      "group": "ci-visual-7e96-review",
+      "id": "390-dark-draft-review",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "journey": {
+        "complete": true,
+        "scope": "Open, add twice and expand/retract draft review; no delivery/payment/close in this smoke.",
+        "stages": [
+          "01-free",
+          "02-open-menu",
+          "03-one-item",
+          "04-two-items",
+          "04-draft-review"
+        ]
+      },
+      "rawResultsSha256": "3d501386194fdaf9a602f9f8a2ba6e8864bc2bf827554d3ecdc509cebc0e9f8a"
+    },
+    {
+      "group": "ci-visual-7e96-checkout",
+      "id": "390-light-payment-refresh",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "paymentRefresh": {
+        "complete": true,
+        "paidUsesCurrentBalance": true,
+        "newConsumptionUsesCurrentBalance": true
+      },
+      "rawResultsSha256": "54487a4f2227c2ae3e189bc06317a1d6da6fb09ca42ce0d27bfdb6a7ee9e4ed4"
+    },
+    {
+      "group": "ci-visual-7e96-checkout",
+      "id": "390-dark-payment-refresh",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "error": null,
+      "measuredScrollWidthMinusViewport": 0,
+      "positiveHorizontalOverflow": false,
+      "collisions": 0,
+      "consoleErrors": 0,
+      "unreachableEnabledControls": 0,
+      "paymentRefresh": {
+        "complete": true,
+        "paidUsesCurrentBalance": true,
+        "newConsumptionUsesCurrentBalance": true
+      },
+      "rawResultsSha256": "54487a4f2227c2ae3e189bc06317a1d6da6fb09ca42ce0d27bfdb6a7ee9e4ed4"
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "320-light-ready-detail.png",
+      "sha256": "4f573e008fd8a735b5e4f8805a62026e279c80cf03afb13fb4b9a3a513240256",
+      "bytes": 55758,
+      "reviewedBy": "root",
+      "group": "ci-visual-7e96-final"
+    },
+    {
+      "file": "390-dark-priorities.png",
+      "sha256": "d454a7fcb8c7bece49551e572d8b2dd4988c1380a7ea87f7c9cb3c6de76105af",
+      "bytes": 74671,
+      "reviewedBy": "root",
+      "group": "ci-visual-7e96-final"
+    },
+    {
+      "file": "768-light-tables.png",
+      "sha256": "703fe6b5e18dd7e1f2b407111fb512c241f30aff007ff3add22f7846d35319b1",
+      "bytes": 117162,
+      "reviewedBy": "root",
+      "group": "ci-visual-7e96-final"
+    },
+    {
+      "file": "390-dark-ready-detail-history.png",
+      "sha256": "f41f625633d34686321a24b7c380b2ebb3e3c72d098fd536e9481846c88447bf",
+      "bytes": 64108,
+      "reviewedBy": "root",
+      "group": "ci-visual-7e96-final"
+    },
+    {
+      "file": "390-dark-draft-review-04-draft-review.png",
+      "sha256": "fa2f27d8d20ce26154234a7c7cf096183925ce05ba301c182a062e8ce9a60ebc",
+      "bytes": 65683,
+      "reviewedBy": "root",
+      "group": "ci-visual-7e96-review"
+    },
+    {
+      "file": "390-light-payment-refresh-02-paid-elsewhere.png",
+      "sha256": "8b40d37a99dfe5217ae01dbbf3fcac4b8611fd6d91f10cc2a7389567f44c2378",
+      "bytes": 50522,
+      "reviewedBy": "root",
+      "group": "ci-visual-7e96-checkout"
+    }
+  ],
+  "boundary": "Windows Chrome 153 serving the exact official Linux-built artifact, with controlled HTTP fixtures; these are not screenshots captured by Linux CI and are not a baseline source.",
+  "limits": [
+    "CI quality: 356/356 passed; original aggregate still has49 structural differences at this source.",
+    "Does not certify production, payment processing, printing, Safari/iOS or all permission combinations.",
+    "Viewport, layout and interaction assertions cover the measured groups and scenarios only."
+  ]
+}

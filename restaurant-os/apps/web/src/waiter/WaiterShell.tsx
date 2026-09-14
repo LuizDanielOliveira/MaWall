@@ -34,6 +34,7 @@ import { useWaiterDemo } from "./waiter-demo-data";
 import {
   isWaiterOnly,
   prioritiesFromTables,
+  useWaiterClock,
   useWaiterTables,
 } from "./waiter-data";
 
@@ -122,10 +123,17 @@ export function WaiterShell() {
                   : t("waiter.shell.online");
 
   const ownOnly = isWaiterOnly(user);
+  const now = useWaiterClock();
   const priorities = useMemo(
     () =>
-      prioritiesFromTables(tables ?? [], user?.id, ownOnly, user?.permissions),
-    [tables, user?.id, user?.permissions, ownOnly],
+      prioritiesFromTables(
+        tables ?? [],
+        user?.id,
+        ownOnly,
+        user?.permissions,
+        now,
+      ),
+    [tables, user?.id, user?.permissions, ownOnly, now],
   );
   const priorityCount = priorities.length;
 
@@ -291,7 +299,9 @@ export function WaiterShell() {
                   // O popover e um `<details>` nao controlado: sem isto, fechar
                   // o modal devolve a tela com o menu ainda aberto por cima do
                   // salao.
-                  event.currentTarget.closest("details")?.removeAttribute("open");
+                  event.currentTarget
+                    .closest("details")
+                    ?.removeAttribute("open");
                   setPersonalDataOpen(true);
                 }}
               >

@@ -1,0 +1,80 @@
+diff --git a/restaurant-os/apps/web/src/i18n/locales/parts/en-US.waiter.ts b/restaurant-os/apps/web/src/i18n/locales/parts/en-US.waiter.ts
+index 54e365f4..1ef86107 100644
+--- a/restaurant-os/apps/web/src/i18n/locales/parts/en-US.waiter.ts
++++ b/restaurant-os/apps/web/src/i18n/locales/parts/en-US.waiter.ts
+@@ -5,7 +5,7 @@ const enUSWaiter: WaiterResource = {
+   waiter: {
+       intelligence: {
+         billHidden: "Bill amounts are not available to this profile.",
+-        waitUnknown: "Event time unavailable",
++        waitUnknown: "Time not available",
+         sessionAge: "Session open for {{count}} min",
+         inconsistentSession:
+           "The session link is inconsistent. Refresh before operating this table.",
+diff --git a/restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.waiter.ts b/restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.waiter.ts
+index 9f2f94d7..f10b8597 100644
+--- a/restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.waiter.ts
++++ b/restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.waiter.ts
+@@ -8,7 +8,7 @@ const ptBRWaiter = {
+   waiter: {
+       intelligence: {
+         billHidden: "Os valores da conta não estão disponíveis para este perfil.",
+-        waitUnknown: "Horário do evento indisponível",
++        waitUnknown: "Horário não informado",
+         sessionAge: "Atendimento há {{count}} min",
+         inconsistentSession:
+           "O vínculo do atendimento está inconsistente. Atualize os dados antes de operar a mesa.",
+diff --git a/restaurant-os/apps/web/src/waiter/waiter-service.css b/restaurant-os/apps/web/src/waiter/waiter-service.css
+index d2200b16..412a6c57 100644
+--- a/restaurant-os/apps/web/src/waiter/waiter-service.css
++++ b/restaurant-os/apps/web/src/waiter/waiter-service.css
+@@ -80,6 +80,7 @@
+   font-size: 0.65rem;
+ }
+ .wt-runtime .wt-product {
++  display: flex;
+   border-radius: 12px;
+   box-shadow: none;
+   transition:
+@@ -93,6 +94,25 @@
+ .wt-runtime .wt-product-name {
+   line-height: 1.4;
+   font-size: 0.875rem;
++  white-space: normal;
++  overflow-wrap: anywhere;
++}
++.wt-runtime .wt-product-copy {
++  flex: 1;
++  min-width: 0;
++}
++.wt-runtime .wt-product-media {
++  flex: none;
++}
++.wt-runtime .wt-product-add {
++  flex: none;
++  width: 2.75rem;
++  height: 2.75rem;
++}
++.wt-runtime .wt-product.is-sold-out .wt-product-add {
++  width: auto;
++  min-width: 2.75rem;
++  max-width: 5rem;
+ }
+ .wt-runtime .wt-product-copy small {
+   font-size: 0.75rem;
+diff --git a/restaurant-os/apps/web/src/waiter/waiter-workspace.css b/restaurant-os/apps/web/src/waiter/waiter-workspace.css
+index d55b9cfd..7b76040b 100644
+--- a/restaurant-os/apps/web/src/waiter/waiter-workspace.css
++++ b/restaurant-os/apps/web/src/waiter/waiter-workspace.css
+@@ -380,8 +380,9 @@
+ }
+ 
+ @media (max-width: 22rem) {
+-  .wt-workspace .wt-now-card {
+-    grid-template-columns: minmax(0, 1fr);
++  .wt-floor-page.wt-workspace .wt-filter-chips {
++    display: grid;
++    grid-template-columns: repeat(4, minmax(0, 1fr));
+   }
+ 
+   .wt-workspace .wt-table-row {

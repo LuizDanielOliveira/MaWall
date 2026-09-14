@@ -249,12 +249,12 @@ test("deltas de quantidade compoem sobre a intencao local e a fila restaurada", 
     /quantityShadowRef\.current\[item\.id\] \?\?[\s\S]*?queuedQuantities\[item\.id\] \?\?[\s\S]*?item\.quantity/,
   );
   assert.match(order, /const next = Math\.max\(0, previous \+ delta\)/);
-  assert.match(order, /changeQuantity\.mutate\(\{ item, previous, next \}\)/);
-  assert.match(order, /quantityMutationChainRef/);
+  assert.match(order, /changeQuantity\.mutate\(\{ item, revision, next \}\)/);
+  assert.match(order, /createWaiterDraftCommands/);
   assert.match(
     order,
-    /quantityMutationChainRef\.current\.then\(\(\) =>[\s\S]*?executeOfflineMutation<Order>/,
-    "PATCHes absolutos tambem precisam manter ordem enquanto a rede esta lenta",
+    /const changeQuantity = useMutation\([\s\S]*?commands\.run\(async \(\) =>[\s\S]*?executeOfflineMutation<Order>/,
+    "PATCHes absolutos compartilham a fila serial de inclusao e nao podem ser ultrapassados pelo envio",
   );
   assert.match(
     order,

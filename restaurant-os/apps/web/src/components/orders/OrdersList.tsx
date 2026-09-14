@@ -1,10 +1,11 @@
 import { useRef } from "react";
+import { ExitPresence } from "../../ui/exit-presence";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
 import type { OrderGroupKey } from "./orders-next-action";
 import { getOrderScheduledStart } from "./orders.utils";
-import { useOrdersRowFlip } from "./use-orders-row-flip";
+import { ordersRowRevisions, useOrdersRowFlip } from "./use-orders-row-flip";
 
 /**
  * A LISTA POR GRUPO — um pedido, um lugar.
@@ -55,6 +56,7 @@ const GROUP_ORDER: OrderGroupKey[] = [
   "agendados",
   "concluidos",
 ];
+const ORDER_PRESENCE_ATTRIBUTES = ["data-flip-id"];
 
 export function OrdersList({
   groups,
@@ -113,104 +115,130 @@ export function OrdersList({
   const rowsOf = (group: OrdersListGroup) =>
     group.key === "concluidos" && !doneExpanded ? [] : group.orders;
 
+  const motionGroups = visible
+    .filter((group) => group.total > 0)
+    .map((group) => ({ key: group.key, rows: rowsOf(group) }));
   useOrdersRowFlip(listRef, {
-    groups: visible
-      .filter((group) => group.total > 0)
-      .map((group) => ({ key: group.key, rows: rowsOf(group) })),
+    groups: motionGroups,
     layoutKey: `${layoutKey}|${doneExpanded ? "open" : "closed"}`,
     settled,
   });
 
-  if (loading) {
-    return <div className="orders-list-state">{t("orders.list.loading")}</div>;
-  }
+  const content = (() => {
+    if (loading) {
+      return (
+        <div className="orders-list-state">{t("orders.list.loading")}</div>
+      );
+    }
 
-  const hasAnything = visible.some((group) => group.total > 0);
+    const hasAnything = visible.some((group) => group.total > 0);
 
-  if (!hasAnything) {
+    if (!hasAnything) {
+      return (
+        <div className="orders-list-state">
+          <strong>{t("orders.list.emptyTitle")}</strong>
+          <span>{t("orders.list.emptyBody")}</span>
+        </div>
+      );
+    }
+
     return (
-      <div className="orders-list-state">
-        <strong>{t("orders.list.emptyTitle")}</strong>
-        <span>{t("orders.list.emptyBody")}</span>
+      <div className="orders-list" ref={listRef}>
+        {visible.map((group) => {
+          if (group.total === 0) return null;
+          const done = group.key === "concluidos";
+          const collapsed = done && !doneExpanded;
+          const rows = rowsOf(group);
+          return (
+            <section
+              key={group.key}
+              className="orders-group"
+              data-group={group.key}
+            >
+              <header
+                className="orders-group-head"
+                data-tone={group.key === "decidir" ? "info" : undefined}
+              >
+                <span className="orders-group-kicker">
+                  {t(`orders.groups.${group.key}`)}
+                </span>
+                <span className="orders-group-count">
+                  {/*
+                   * O que a pagina nao trouxe e DITO, nao escondido. Recolhido, o
+                   * numero volta a ser o total: ali nenhuma linha esta a vista de
+                   * proposito, e o botao ao lado diz quantas ha para mostrar.
+                   */}
+                  {!collapsed && rows.length < group.total
+                    ? t("orders.groups.countOf", {
+                        visible: rows.length,
+                        total: group.total,
+                      })
+                    : group.total}
+                </span>
+                {done ? (
+                  <button
+                    type="button"
+                    className="orders-group-toggle"
+                    onClick={onToggleDone}
+                  >
+                    {doneExpanded
+                      ? t("orders.groups.collapse")
+                      : t("orders.groups.show", { count: group.total })}
+                  </button>
+                ) : (
+                  group.deadline && (
+                    <span className="orders-group-deadline">
+                      {new Date(group.deadline).toLocaleTimeString(undefined, {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  )
+                )}
+              </header>
+
+              {rows.length > 0 && (
+                <div className="orders-group-rows">
+                  {rows.map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      selected={selectedOrderId === order.id}
+                      now={now}
+                      scheduled={resolveScheduledChip(
+                        order,
+                        scheduledByOrderId,
+                      )}
+                      isNew={newOrderIds?.has(order.id)}
+                      disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+                      onSelect={() => onSelect(order.id)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
     );
-  }
-
+  })();
   return (
-    <div className="orders-list" ref={listRef}>
-      {visible.map((group) => {
-        if (group.total === 0) return null;
-        const done = group.key === "concluidos";
-        const collapsed = done && !doneExpanded;
-        const rows = rowsOf(group);
-        return (
-          <section
-            key={group.key}
-            className="orders-group"
-            data-group={group.key}
-          >
-            <header
-              className="orders-group-head"
-              data-tone={group.key === "decidir" ? "info" : undefined}
-            >
-              <span className="orders-group-kicker">
-                {t(`orders.groups.${group.key}`)}
-              </span>
-              <span className="orders-group-count">
-                {/*
-                 * O que a pagina nao trouxe e DITO, nao escondido. Recolhido, o
-                 * numero volta a ser o total: ali nenhuma linha esta a vista de
-                 * proposito, e o botao ao lado diz quantas ha para mostrar.
-                 */}
-                {!collapsed && rows.length < group.total
-                  ? t("orders.groups.countOf", {
-                      visible: rows.length,
-                      total: group.total,
-                    })
-                  : group.total}
-              </span>
-              {done ? (
-                <button
-                  type="button"
-                  className="orders-group-toggle"
-                  onClick={onToggleDone}
-                >
-                  {doneExpanded
-                    ? t("orders.groups.collapse")
-                    : t("orders.groups.show", { count: group.total })}
-                </button>
-              ) : (
-                group.deadline && (
-                  <span className="orders-group-deadline">
-                    {new Date(group.deadline).toLocaleTimeString(undefined, {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                )
-              )}
-            </header>
-
-            {rows.length > 0 && (
-              <div className="orders-group-rows">
-                {rows.map((order) => (
-                  <OrderCard
-                    key={order.id}
-                    order={order}
-                    selected={selectedOrderId === order.id}
-                    now={now}
-                    scheduled={resolveScheduledChip(order, scheduledByOrderId)}
-                    isNew={newOrderIds?.has(order.id)}
-                    disputeDeadlineByOrderId={disputeDeadlineByOrderId}
-                    onSelect={() => onSelect(order.id)}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        );
-      })}
-    </div>
+    <ExitPresence
+      rootRef={listRef}
+      attributes={ORDER_PRESENCE_ATTRIBUTES}
+      entities={
+        new Map(
+          [...ordersRowRevisions(motionGroups)].map(([id, revision]) => [
+            id,
+            { revision },
+          ]),
+        )
+      }
+      layoutKey={`${layoutKey}|${doneExpanded ? "open" : "closed"}`}
+      settled={settled && !loading}
+    >
+      {content}
+    </ExitPresence>
   );
 }
 
@@ -228,7 +256,9 @@ function resolveScheduledChip(
 ): string | null | undefined {
   const link = order.channelLink;
   if (link && (link.orderTiming ?? "").toUpperCase() === "SCHEDULED") {
-    return link.scheduledTo ?? getOrderScheduledStart(order)?.toISOString() ?? null;
+    return (
+      link.scheduledTo ?? getOrderScheduledStart(order)?.toISOString() ?? null
+    );
   }
   if (scheduledByOrderId?.has(order.id)) {
     return scheduledByOrderId.get(order.id) ?? null;

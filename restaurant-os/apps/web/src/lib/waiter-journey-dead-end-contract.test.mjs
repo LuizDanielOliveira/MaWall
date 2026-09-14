@@ -209,8 +209,8 @@ test("falha ao lancar item com complemento aparece dentro do ModifierSheet", () 
   );
   assert.match(
     order,
-    /error=\{\n?\s*addItem\.isError/,
-    "a folha le o erro DA ADICAO, nao o `error` compartilhado da pagina",
+    /error=\{productErrors\[pending\.product\.id\] \?\? null\}/,
+    "a folha le o erro da adicao DESTE produto; outra adicao nao pode sobrescrever o erro",
   );
 });
 
@@ -337,7 +337,7 @@ test("divisoes todas pagas com saldo nao travam o recebimento em silencio", () =
 test("cardapio cinza diz por que, e nunca culpa permissao por carregamento", () => {
   const reason = section(
     order,
-    /const catalogBlockReason = cancelQueued/,
+    /const catalogBlockReason =/,
     /const catalogBlocked =/,
   );
   // A ordem e a precedencia: fila antes de permissao.
@@ -359,7 +359,7 @@ test("mesa ocupada sem sessao recebe transicao legal, nunca um 400 garantido", (
   const branch = section(
     waiterData,
     /if \(!session\) \{\n\s*if \(table\.status === "WAITING_SERVICE"/,
-    /\n\s*if \(table\.status === "WAITING_SERVICE"\) \{\n\s*return build\(\n\s*"call",\n\s*"attention",\n\s*"call",\n\s*3,\n\s*\[i18n\.t\("waiter\.priorities\.callDetail"\)\],\n\s*1,/,
+    /\n  if \(table\.status === "WAITING_SERVICE"\) \{/,
   );
   // Chamado em mesa livre: a saida e ABRIR, que o backend aceita.
   assert.match(branch, /"WAITING_SERVICE" && !table\.currentSessionId/);
@@ -367,6 +367,8 @@ test("mesa ocupada sem sessao recebe transicao legal, nunca um 400 garantido", (
   // Sessao orfa: nenhuma acao e possivel, e o texto diz isso.
   assert.match(branch, /if \(table\.currentSessionId\) \{/);
   assert.match(branch, /waiter\.tables\.stuckSession/);
+  assert.match(waiterData, /\(table\.currentSessionId && !session\) \|\|[\s\S]*?openSessions\.length > 1/);
+  assert.match(waiterData, /waiter\.intelligence\.inconsistentSession/);
   // Demais: DIRTY, a unica transicao presente em todas as listas do servidor.
   assert.match(branch, /"clean",\n\s*i18n\.t\("waiter\.tables\.action\.recover"\)/);
   assert.match(branch, /\["table\.manage"\]/);
@@ -390,7 +392,7 @@ test("filial sem mesa nenhuma nao diz 'tudo em ordem' nem culpa o filtro", () =>
   );
   assert.match(
     tables,
-    /\{noTables\n\s*\? t\("waiter\.tables\.emptySetup"\)\n\s*: priorities\.length > 0/,
+    /: noTables\n\s*\? t\("waiter\.tables\.emptySetup"\)\n\s*: priorities\.length > 0/,
     "o titulo 'Tudo em ordem' e uma afirmacao falsa sobre uma filial vazia",
   );
   assert.match(tables, /emptySetupHintWaiter/);

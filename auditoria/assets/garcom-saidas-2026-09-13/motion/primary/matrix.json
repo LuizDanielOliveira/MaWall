@@ -1,0 +1,200 @@
+[
+  {
+    "route": "kitchen",
+    "view": "focus",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-focus-normal"
+  },
+  {
+    "route": "kitchen",
+    "view": "focus",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-focus-reduce"
+  },
+  {
+    "route": "kitchen",
+    "view": "flow",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-flow-normal"
+  },
+  {
+    "route": "kitchen",
+    "view": "flow",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-flow-reduce"
+  },
+  {
+    "route": "kitchen",
+    "view": "grid",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-grid-normal"
+  },
+  {
+    "route": "kitchen",
+    "view": "grid",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-grid-reduce"
+  },
+  {
+    "route": "kitchen",
+    "view": "stations",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-stations-normal"
+  },
+  {
+    "route": "kitchen",
+    "view": "stations",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-stations-reduce"
+  },
+  {
+    "route": "kitchen",
+    "view": "pass",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-pass-normal"
+  },
+  {
+    "route": "kitchen",
+    "view": "pass",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-pass-reduce"
+  },
+  {
+    "route": "bar",
+    "view": "focus",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-focus-normal"
+  },
+  {
+    "route": "bar",
+    "view": "focus",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-focus-reduce"
+  },
+  {
+    "route": "bar",
+    "view": "flow",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-flow-normal"
+  },
+  {
+    "route": "bar",
+    "view": "flow",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-flow-reduce"
+  },
+  {
+    "route": "bar",
+    "view": "grid",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-grid-normal"
+  },
+  {
+    "route": "bar",
+    "view": "grid",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-grid-reduce"
+  },
+  {
+    "route": "bar",
+    "view": "stations",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-stations-normal"
+  },
+  {
+    "route": "bar",
+    "view": "stations",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-stations-reduce"
+  },
+  {
+    "route": "bar",
+    "view": "pass",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-pass-normal"
+  },
+  {
+    "route": "bar",
+    "view": "pass",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-pass-reduce"
+  },
+  {
+    "route": "orders",
+    "view": "orders",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1280,
+    "h": 640,
+    "id": "orders-normal"
+  },
+  {
+    "route": "orders",
+    "view": "orders",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1280,
+    "h": 640,
+    "id": "orders-reduce"
+  }
+]

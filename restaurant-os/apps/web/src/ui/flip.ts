@@ -27,6 +27,21 @@ export type FlipTiming = {
 export type FlipDecision = "wait" | "rebase" | "refresh" | "keep" | "animate";
 
 export const FLIP_CAP = 8;
+const exitReservations = new WeakMap<HTMLElement, number | (() => number)>();
+
+/** A departing command wins its motion slot before neighbours close the gap. */
+export function reserveExitMotion(root: HTMLElement, count: number | (() => number)): void {
+  if (typeof count === "function" || count > 0) exitReservations.set(root, count);
+  else exitReservations.delete(root);
+}
+
+export function availableFlipSlots(root: HTMLElement): number {
+  for (let owner: HTMLElement | null = root; owner; owner = owner.parentElement) {
+    const reserved = exitReservations.get(owner);
+    if (reserved !== undefined) return Math.max(0, FLIP_CAP - (typeof reserved === "function" ? reserved() : reserved));
+  }
+  return FLIP_CAP;
+}
 const MIN_TRANSLATE_PX = 1;
 const MIN_SCALE_DELTA = 0.04;
 const SCALE_THRESHOLD = 0.08;
@@ -143,6 +158,11 @@ export function hasFlyingFlips(root: HTMLElement): boolean {
 
 export function cancelFlips(root: HTMLElement): void {
   for (const animation of [...(flying.get(root) ?? [])]) stops.get(animation)?.();
+}
+
+/** Settle a departing element before capturing its final, untransformed paint. */
+export function cancelFlipElement(element: Element): void {
+  running.get(element)?.();
 }
 
 /** Keep all motion in a surface cancellable, including arrivals and exit copies. */

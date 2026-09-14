@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import {
@@ -17,8 +18,10 @@ import {
 } from "../lib/go-promotion-zap-risk.mjs";
 
 const run = promisify(execFile);
-const GATE = new URL("../check-zap-triage.mjs", import.meta.url).pathname;
-const RULES = new URL("../../../.zap/rules.tsv", import.meta.url).pathname;
+const GATE = fileURLToPath(new URL("../check-zap-triage.mjs", import.meta.url));
+const RULES = fileURLToPath(
+  new URL("../../../.zap/rules.tsv", import.meta.url),
+);
 const TARGET = "https://restaurant-os.up.railway.app";
 const SCANNED_AT = "2026-09-02T06:56:15.882267020Z";
 
@@ -44,8 +47,9 @@ const relatorio = (alerts) => ({
   site: [{ "@name": TARGET, alerts }],
 });
 
-const DOCUMENTO = new URL("../../docs/security/zap-triage.md", import.meta.url)
-  .pathname;
+const DOCUMENTO = fileURLToPath(
+  new URL("../../docs/security/zap-triage.md", import.meta.url),
+);
 
 test("a triagem versionada cobre todos os alertas do baseline de 02/09/2026", () => {
   const triage = parseZapTriage(readFileSync(RULES, "utf8"));

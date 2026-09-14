@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import {
   arrivedIds,
+  availableFlipSlots,
   cancelFlips,
   decideFlip,
   hasFlyingFlips,
@@ -29,7 +30,7 @@ export type UseFlipOptions = {
   /** Ids that must win a slot inside the cap (the element the operator touched). */
   priorityIds?: readonly string[];
   /** Ids that appeared in the same layout, after the first measured commit. */
-  onArrive?: (ids: string[], root: HTMLElement) => void | FlipArrivalPlayback;
+  onArrive?: (ids: string[], root: HTMLElement, slots: number) => void | FlipArrivalPlayback;
 };
 
 /**
@@ -109,9 +110,10 @@ export function useFlip(rootRef: RefObject<HTMLElement | null>, options: UseFlip
     const after = readFlipSnapshot(root, attribute);
     snapshot.current = after;
     keys.current = { eventKey, layoutKey };
-    playFlip(root, attribute, planFlip(before, after, { priority: priorityIds }), timing);
+    const budget = availableFlipSlots(root);
+    const started = playFlip(root, attribute, planFlip(before, after, { priority: priorityIds, cap: budget }), timing);
     const arrived = arrivedIds(before, after);
-    if (arrived.length > 0) arrival.current = onArrive?.(arrived, root) ?? null;
+    if (arrived.length > 0) arrival.current = onArrive?.(arrived, root, Math.max(0, budget - started.length)) ?? null;
   });
 
   // A resize moves everything without an event: re-measure, unless a move is
