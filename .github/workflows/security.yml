@@ -522,7 +522,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Retain the registry lane evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: restaurant-os-semgrep-registry-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/go-artifacts/semgrep-registry
@@ -649,7 +649,7 @@ jobs:
           --workflow-path=.github/workflows/security.yml
 
       - name: Retain the bound SPDX artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: restaurant-os-sbom-${{ github.run_id }}-${{ github.run_attempt }}.spdx.json
           path: restaurant-os/go-artifacts/security-sbom
@@ -731,7 +731,7 @@ jobs:
             --workflow-path=.github/workflows/security.yml
 
       - name: Retain the bound ZAP artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: restaurant-os-zap-baseline-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/go-artifacts/security-zap

@@ -600,7 +600,7 @@ jobs:
 
       - name: Publish storefront browser gate reports bound to the candidate SHA
         if: ${{ always() && hashFiles('restaurant-os/artifacts/menu-browser-quality/*.json') != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: menu-browser-quality-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.CANDIDATE_SHA }}
           path: restaurant-os/artifacts/menu-browser-quality
@@ -834,7 +834,7 @@ jobs:
             --workflow-path=.github/workflows/ci.yml
 
       - name: Publish the exact dist consumed by every shard
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: web-browser-dist-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/go-artifacts/web-dist
@@ -856,7 +856,7 @@ jobs:
           sha256sum chrome.tar.gz > chrome.tar.gz.sha256
 
       - name: Publish the exact Chrome bundle
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: web-browser-chrome-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/browser-quality-chrome-bundle
@@ -945,7 +945,7 @@ jobs:
 
       - name: Publish atomic case and shard evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: web-browser-quality-evidence-${{ matrix.theme }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/browser-quality-evidence
@@ -1013,7 +1013,7 @@ jobs:
 
       - name: Retain aggregate and rejection diagnostics
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: web-browser-quality-final-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/browser-quality-evidence
