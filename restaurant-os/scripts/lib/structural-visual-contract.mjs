@@ -1,3 +1,5 @@
+import { kdsVisualAnchorIdentities } from "./kds-visual-identity.mjs";
+
 export const crossPlatformGeometryTolerance = Object.freeze({
   x: 8,
   y: 24,
@@ -94,11 +96,24 @@ function visualAnchorDifferences(expected, actual, context) {
   }
 
   const differences = [];
+  const kdsPath =
+    context?.expectedPath === context?.actualPath ? context.expectedPath : null;
+  const expectedKdsIds = kdsVisualAnchorIdentities(expected, kdsPath);
+  const actualKdsIds = kdsVisualAnchorIdentities(actual, kdsPath);
   for (let index = 0; index < expected.length; index += 1) {
     const expectedAnchor = expected[index] ?? {};
     const actualAnchor = actual[index] ?? {};
     const { rect4: expectedRect, ...expectedIdentity } = expectedAnchor;
     const { rect4: actualRect, ...actualIdentity } = actualAnchor;
+
+    // Both sides must describe the full known KDS relationship. Only the
+    // incidental client mount counter varies; keep raw evidence untouched.
+    if (expectedKdsIds.size === 6 && actualKdsIds.size === 6) {
+      if (expectedKdsIds.has(expectedAnchor))
+        expectedIdentity.id = expectedKdsIds.get(expectedAnchor);
+      if (actualKdsIds.has(actualAnchor))
+        actualIdentity.id = actualKdsIds.get(actualAnchor);
+    }
 
     if (!sameJson(expectedIdentity, actualIdentity)) {
       differences.push(

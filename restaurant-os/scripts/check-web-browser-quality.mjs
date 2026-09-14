@@ -59,6 +59,7 @@ import {
   structuralContractDifferences,
 } from "./lib/structural-visual-contract.mjs";
 import { createLayoutShiftRecorder } from "./lib/layout-shift-diagnostics.mjs";
+import { browserKdsTabIdentityAudit } from "./lib/kds-visual-identity.mjs";
 import {
   buildBrowserQualityCaseMatrix,
   createBrowserQualityThemeReport,
@@ -744,6 +745,8 @@ async function auditPage({
       };
     }
     const accessibility = await evaluate(cdp, browserAccessibilityAudit);
+    const kdsTabIdentity = await evaluate(cdp, browserKdsTabIdentityAudit);
+    accessibility.failures.push(...kdsTabIdentity.failures);
     const structure = await evaluateWithArgument(
       cdp,
       browserVisualStructureAudit,
