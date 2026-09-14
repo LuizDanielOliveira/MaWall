@@ -69,6 +69,7 @@
 
   .shop-co > .shop-co__grid,
   .shop-address > .shop-address__body {
+    position: relative;
     width: 100%;
     min-height: 0;
     overflow-y: auto;
