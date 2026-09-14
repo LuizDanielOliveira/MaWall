@@ -109,6 +109,8 @@ A API agora responde `503 DELIVERY_LOCATION_UNAVAILABLE` nesse caso, sem token d
 
 ### Atualização do runtime
 
+A conferência dos caminhos de configuração encontrou uma orientação de Pix desatualizada em **Configurações → Loja online → Pagamento pelo site**. O aviso citava PagBank e prometia disponibilidade imediata, mas o registro de provedores das novas cobranças Pix usa Mercado Pago por filial. O texto agora informa o vínculo e as liberações necessárias, apontando para o extrato da conta correta. Chave de tradução e lógica financeira foram preservadas; o contrato de adoção de i18n passou. Isso não constitui prova de liquidação de um pagamento real.
+
 Node 22.23.2 é um [patch oficial de segurança da série LTS utilizada](https://nodejs.org/en/blog/release/v22.23.2). Os pinos ativos de runtime, workflows, imagens e contratos foram atualizados coordenadamente. O ZIP Windows e o digest multiarch da imagem oficial foram verificados; o runtime antigo foi preservado localmente. Os testes direcionados somaram 127 aprovações; contratos de deploy, lint dos workflows e as etapas locais consolidadas também passaram. Ainda é necessária a validação do CI integral e do runtime publicado.
 
 ### Compatibilidade de dependências

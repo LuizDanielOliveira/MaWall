@@ -647,7 +647,7 @@ const ptBRSettings = {
         // pagando de verdade. Um aviso que diz "não acontece nada" na frente do
         // gesto que agora acontece é pior do que aviso nenhum.
         releaseNotice:
-          "Ligar aqui vale na hora: quem abrir o link já vê a opção de pagar por Pix. O dinheiro cai na conta do PagBank da loja, não na gaveta — ele não entra na conferência de caixa e você confere pelo extrato. Isso não muda o vale-refeição, que sempre funcionou assim.",
+          "O Pix pelo site depende da conta Mercado Pago vinculada à filial e das liberações de pagamento. Quando estiver disponível, o cliente poderá pagar por Pix no link público. Confira os recebimentos no extrato dessa conta.",
         voucher: {
           label: "Vale-refeição na entrega",
           // O lado LIGADO diz onde o cliente vê, e o lado DESLIGADO diz o que
