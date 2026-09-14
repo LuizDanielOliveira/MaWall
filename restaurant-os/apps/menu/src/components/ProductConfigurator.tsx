@@ -23,6 +23,7 @@ import { PriceTicker } from "./PriceTicker";
 import { Sheet } from "./Sheet";
 import { Stepper } from "./OrderPanel";
 import { ProductMedia } from "./ProductMedia";
+import { productCoverImage } from "../state/product-media";
 
 export type ConfiguratorDraft = {
   quantity: number;
@@ -135,7 +136,7 @@ export function ProductConfigurator({
                * do próprio CTA, como um ponto.
                */
               const from = (
-                item.imageUrl
+                productCoverImage(item)
                   ? (heroRef.current ?? event.currentTarget)
                   : event.currentTarget
               ).getBoundingClientRect();
@@ -145,7 +146,7 @@ export function ProductConfigurator({
                 modifiers: toChoices(selection),
               });
               if (added && !editing) {
-                flyToCart({ from, imageUrl: item.imageUrl ?? null });
+                flyToCart({ from, imageUrl: productCoverImage(item) });
               }
             }}
             disabled={!item.available}

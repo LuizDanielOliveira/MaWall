@@ -43,7 +43,14 @@ export function editProductPanel(product) {
 export function duplicateProductPanel(product, copyName) {
   return {
     mode: "product-form",
-    values: { ...product, name: copyName, sku: null },
+    values: {
+      ...product,
+      ...(product.galleryImageUrls !== undefined
+        ? { galleryImageUrls: [...product.galleryImageUrls] }
+        : {}),
+      name: copyName,
+      sku: null,
+    },
     productId: null,
   };
 }

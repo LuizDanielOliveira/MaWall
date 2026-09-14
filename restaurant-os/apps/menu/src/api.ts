@@ -41,6 +41,8 @@ export type MenuItem = {
   description: string | null;
   priceCents: number;
   imageUrl: string | null;
+  /** Up to seven extra photos; omitted by APIs predating the gallery. */
+  galleryImageUrls?: string[];
   /** Optional for menus served by an earlier API. The image remains the poster. */
   videoUrl?: string | null;
   available: boolean;

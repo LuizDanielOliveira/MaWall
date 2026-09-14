@@ -14,6 +14,7 @@ import type {
   TrackedOrder,
 } from "./api";
 import type { RuntimeSchema } from "./http-contract";
+import { productGalleryImageUrl } from "./state/product-media.ts";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -201,6 +202,20 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
       string(item.name, `${label}.name`);
       nullableString(item.description, `${label}.description`);
       nullableString(item.imageUrl, `${label}.imageUrl`);
+      if (item.galleryImageUrls !== undefined) {
+        const gallery = array(
+          item.galleryImageUrls,
+          `${label}.galleryImageUrls`,
+        );
+        const normalized = gallery.map(productGalleryImageUrl);
+        if (
+          gallery.length > 7 ||
+          normalized.some((url) => !url) ||
+          new Set(normalized).size !== gallery.length
+        ) {
+          throw new Error(`${label}.galleryImageUrls:invalid`);
+        }
+      }
       if (item.videoUrl !== undefined) {
         nullableString(item.videoUrl, `${label}.videoUrl`);
       }

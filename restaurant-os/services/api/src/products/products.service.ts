@@ -28,6 +28,7 @@ import { UpdateProductAvailabilityDto } from './dto/update-product-availability.
 import { UpdateProductDto } from './dto/update-product.dto';
 import { UpdateProductModifierGroupsDto } from './dto/update-product-modifier-groups.dto';
 import { normalizeProductVideoUrl } from './product-video';
+import { normalizeProductGalleryImageUrls } from './product-gallery';
 
 @Injectable()
 export class ProductsService {
@@ -195,6 +196,7 @@ export class ProductsService {
         description: true,
         imageUrl: true,
         videoUrl: true,
+        galleryImageUrls: true,
         priceCents: true,
         costCents: true,
         preparationTimeMinutes: true,
@@ -339,6 +341,7 @@ export class ProductsService {
       description: this.normalizeOptionalText(dto.description),
       imageUrl: this.normalizeOptionalText(dto.imageUrl),
       videoUrl: normalizeProductVideoUrl(dto.videoUrl),
+      galleryImageUrls: normalizeProductGalleryImageUrls(dto.galleryImageUrls),
       priceCents: dto.priceCents,
       costCents: dto.costCents ?? 0,
       // Tempo de preparo nunca nulo: alimenta o timer da cozinha/bar.
@@ -428,6 +431,11 @@ export class ProductsService {
     }
     if (dto.videoUrl !== undefined) {
       data.videoUrl = normalizeProductVideoUrl(dto.videoUrl);
+    }
+    if (dto.galleryImageUrls !== undefined) {
+      data.galleryImageUrls = normalizeProductGalleryImageUrls(
+        dto.galleryImageUrls,
+      );
     }
     if (dto.priceCents !== undefined) data.priceCents = dto.priceCents;
     if (dto.costCents !== undefined) data.costCents = dto.costCents;
