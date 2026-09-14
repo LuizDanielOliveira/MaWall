@@ -1,7 +1,10 @@
 import { CheckCircle2 } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal } from "../ui/components/Modal";
 import type { KdsMode, KdsTicketVM } from "./kds-model";
+import { ExitPresence } from "../ui/exit-presence";
+import { kdsExitPresenceEntities, kdsItemPresenceId, KDS_PRESENCE_ATTRIBUTES } from "./kds-exit-presence";
 
 /** Full instructions remain reachable when the operational board fits a preview. */
 export function KdsTicketDetails({
@@ -16,6 +19,7 @@ export function KdsTicketDetails({
   onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
 }) {
   const { t } = useTranslation();
+  const bodyRef = useRef<HTMLDivElement>(null);
   return (
     <Modal
       title={`${t("kds.panel.aria")} · ${vm.code}`}
@@ -23,7 +27,9 @@ export function KdsTicketDetails({
       onClose={onClose}
       bodyClassName="kds-board kds-details-body"
     >
-      <div className={`mode-${mode}`}>
+      <ExitPresence rootRef={bodyRef} attributes={KDS_PRESENCE_ATTRIBUTES}
+        entities={kdsExitPresenceEntities([vm], new Map())} layoutKey={`${vm.id}|${mode}`} settled>
+      <div ref={bodyRef} className={`mode-${mode}`}>
         {vm.allergy && <p className="kds-ticket-band is-allergy" role="alert">{vm.allergy}</p>}
         <ul className="kds-ticket-items">
           {(vm.ticket.items ?? []).length === 0 && <li className="kds-ticket-item is-empty">{t("kds.ticket.noItems")}</li>}
@@ -34,7 +40,7 @@ export function KdsTicketDetails({
             const canBump = !demo && canReady && !cancelled && !done &&
               (vm.status === "OPEN" || vm.status === "IN_PREPARATION");
             return (
-              <li key={item.id} className={`kds-ticket-item${done ? " is-done" : ""}${cancelled ? " is-cancelled" : ""}`}>
+              <li key={item.id} data-kds-item-presence={kdsItemPresenceId(vm.id, item.orderItemId)} className={`kds-ticket-item${done ? " is-done" : ""}${cancelled ? " is-cancelled" : ""}`}>
                 <div className="kds-ticket-item-row">
                   {(canBump || done) && (
                     <button
@@ -63,6 +69,7 @@ export function KdsTicketDetails({
           })}
         </ul>
       </div>
+      </ExitPresence>
     </Modal>
   );
 }

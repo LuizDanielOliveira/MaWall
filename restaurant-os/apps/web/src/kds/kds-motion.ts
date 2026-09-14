@@ -110,16 +110,14 @@ export function planPassTravel(
 
 export type KdsEventMotion = {
   travels: KdsPassTravel[];
-  /** Left the screen (delivered, or cut behind a "+K" door): fade where it was. */
-  exits: string[];
   /** Arrivals may still use this many of the event's slots. */
   arrivalSlots: number;
 };
 
 /**
  * The event's extra motion beside the FLIP moves, inside ONE budget of `cap`
- * elements (the owner rule: at most 8 things move per event). Travels come
- * first (the operator's own action), then exits, then arrivals.
+ * elements remaining after the persistent owner reserved departure slots.
+ * Travels come before incidental arrivals.
  */
 export function planKdsEventMotion(input: {
   before: FlipSnapshot;
@@ -143,13 +141,5 @@ export function planKdsEventMotion(input: {
       }
     }
   }
-  const sources = new Set(travels.map((travel) => travel.source));
-  const exits: string[] = [];
-  for (const id of before.keys()) {
-    if (budget <= 0) break;
-    if (after.has(id) || sources.has(id)) continue;
-    exits.push(id);
-    budget -= 1;
-  }
-  return { travels, exits, arrivalSlots: budget };
+  return { travels, arrivalSlots: budget };
 }

@@ -106,7 +106,7 @@ test("o ticket que ficou pronto viaja ate o cartao do seu pedido no passe", () =
   );
 });
 
-test("um evento move no maximo 8 elementos: FLIP, viagem, saida e chegada dividem o teto", () => {
+test("FLIP, viagem e chegada respeitam o orçamento remanescente reservado pelo dono da saída", () => {
   const before = new Map();
   const after = new Map();
   for (let index = 0; index < 7; index += 1) {
@@ -127,12 +127,10 @@ test("um evento move no maximo 8 elementos: FLIP, viagem, saida e chegada divide
     cap: 8,
   });
   assert.equal(motion.travels.length, 1, "a viagem do toque vem primeiro");
-  assert.deepEqual(motion.exits, [], "sem vaga para saida");
   assert.equal(motion.arrivalSlots, 0);
 
-  const calm = planKdsEventMotion({ before, after, flipMoves: [], readyTickets: null, cap: 8 });
+  const calm = planKdsEventMotion({ before, after, flipMoves: [], readyTickets: null, cap: 5 });
   assert.deepEqual(calm.travels, []);
-  assert.deepEqual(calm.exits, ["t:gone1", "t:gone2", "t:ready"], "sem viagem, quem saiu some com saida");
   assert.equal(calm.arrivalSlots, 5);
 });
 
@@ -269,8 +267,5 @@ test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao
   assert.equal((board.match(/onSettled=\{reconcileSelection\}/g) ?? []).length, 2, "Foco e Fluxo conferem a selecao depois do encaixe");
   assert.match(focus, /data-kds-pass-tickets=/, "o pedido do trilho responde pelos seus tickets");
   assert.match(focus, /selected \? "is-selected" : ""/, "e leva a marca da selecao");
-  const motion = read("../kds/use-kds-motion.ts");
-  assert.match(motion, /GHOST_STRIPPED = \[[^\]]*"data-kds-pass-tickets"/, "a copia que sai nao responde pelo pedido");
   assert.match(board, /kioskAside && !isRemoteDataRenderable\(boundaryState\)/, "sem quadro, a ajuda e a dica ficam acima do painel");
-  assert.match(motion, /GHOST_STRIPPED = \[[^\]]*"data-kds-ticket-id"/, "a copia que sai nao responde por id de ticket");
 });

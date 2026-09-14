@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { Order } from "../../lib/api";
 import {
   readDurationToken,
+  availableFlipSlots,
   readEasingToken,
   type FlipTiming,
 } from "../../ui/flip";
@@ -184,8 +185,8 @@ function rowById(root: HTMLElement, id: string): HTMLElement | null {
 }
 
 /** Chegada: a WAAPI curta na linha, no maximo 8 por evento. */
-export function playOrderRowArrivals(ids: readonly string[], root: HTMLElement): FlipArrivalPlayback {
-  const rows = ids.slice(0, ARRIVAL_CAP).map((id) => rowById(root, id));
+export function playOrderRowArrivals(ids: readonly string[], root: HTMLElement, slots = ARRIVAL_CAP): FlipArrivalPlayback {
+  const rows = ids.slice(0, Math.min(ARRIVAL_CAP, slots, availableFlipSlots(root))).map((id) => rowById(root, id));
   const stops = rows.map((row) => playOperationalChange(row));
   return {
     cancel: () => stops.forEach((stop) => stop()),

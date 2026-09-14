@@ -169,6 +169,62 @@ async function setup() {
   return { env, OrdersList, view };
 }
 
+test("concluir a última linha produz saída inerte e mantém Concluídos recolhido, sem atrasar os dados", async () => {
+  const env = flipEnvironment();const selected = [];
+  const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", stubs);
+  const before = props([grupo("prontos", [pedido("only", "READY")])], { onSelect: id => selected.push(id) });
+  const after = props([grupo("concluidos", [pedido("only", "DELIVERED")])], { onSelect: id => selected.push(id) });
+  const view = await mount(OrdersList, before);
+  try {
+    await view.render(after);
+    assert.equal(view.element.querySelector("[data-flip-id]"), null);
+    assert.ok(view.element.querySelector(".orders-group-toggle"));
+    const copy = view.element.querySelector(".operation-exit-copy");assert.ok(copy);
+    copy.click();for (const button of copy.querySelectorAll("button")) button.click();assert.deepEqual(selected, []);
+    const animation = env.animations.find(a => a.element === copy);assert.equal(animation.options.duration, 360);
+    await view.render(after);assert.equal(copy.isConnected, true);assert.equal(env.animations.length, 1);
+    animation.finish();assert.equal(copy.isConnected, false);
+  } finally { await view.unmount();env.restore(); }
+});
+
+test("última linha sai mesmo quando a lista inteira vira estado vazio; reduced motion não retém cópia", async () => {
+  for (const reduced of [false, true]) {
+    const env = flipEnvironment();env.setReduced(reduced);
+    const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", stubs);
+    const view = await mount(OrdersList, props([grupo("prontos", [pedido("only", "READY")])]));
+    try {
+      await view.render(props([]));
+      assert.ok(view.element.querySelector(".orders-list-state"));assert.equal(view.element.querySelector(".orders-list"), null);
+      assert.equal(Boolean(view.element.querySelector(".operation-exit-copy")), !reduced);
+      assert.equal(env.animations.length, reduced ? 0 : 1);
+    } finally { await view.unmount();env.restore(); }
+  }
+});
+
+test("saída, fechamento da lacuna e chegada simultâneos dividem oito vagas, com prioridade para quem saiu", async () => {
+  const env = flipEnvironment();const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", stubs);
+  const orders = Array.from({ length: 9 }, (_, index) => pedido(`r${index}`, "READY"));
+  const view = await mount(OrdersList, props([grupo("prontos", orders)]));
+  try {
+    await view.render(props([grupo("prontos", [...orders.slice(1), pedido("arrived", "READY")])]));
+    assert.equal(env.animations.filter(a => a.element.classList.contains("operation-exit-copy")).length, 1);
+    assert.equal(flips(env).length, 7);assert.equal(env.animations.length, 8);
+    assert.ok(view.element.querySelector('[data-flip-id="arrived"]'), "a chegada sem vaga ainda aparece imediatamente");
+  } finally { await view.unmount();env.restore(); }
+});
+
+test("oito linhas que apenas trocam de grupo conservam as oito vagas de FLIP", async () => {
+  const env = flipEnvironment();const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", stubs);
+  const orders = Array.from({ length: 8 }, (_, index) => pedido(`p${index}`, "IN_PREPARATION"));
+  const ready = pedido("ready", "READY");
+  const view = await mount(OrdersList, props([grupo("prontos", [ready]), grupo("producao", orders)]));
+  try {
+    await view.render(props([grupo("prontos", [...orders.map(order => ({ ...order, status: "READY" })), ready])]));
+    assert.equal(view.element.querySelector(".operation-exit-copy"), null);
+    assert.equal(flips(env).length, 8, "candidatos retidos não são saídas e não podem consumir as vagas reservadas");
+  } finally { await view.unmount();env.restore(); }
+});
+
 test("montar e refetch sem mudanca nao animam nada", async () => {
   const { env, view } = await setup();
   try {

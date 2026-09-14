@@ -66,18 +66,25 @@ function environment() {
 }
 
 function surface() {
-  const { useKdsMotion } = loadComponent("kds/use-kds-motion.ts");
+  const flip = loadComponent("ui/flip.ts");
+  const stubs = { "./flip": flip, "../ui/flip": flip };
+  const { useKdsMotion } = loadComponent("kds/use-kds-motion.ts", stubs);
+  const { ExitPresence } = loadComponent("ui/exit-presence.tsx", stubs);
   return function Surface({ rows, layoutKey = "flow", settled = true, rootKey = "root" }) {
     const rootRef = React.useRef(null);
     useKdsMotion(rootRef, {
       tickets: rows.map(({ id }) => ({ id, status: "IN_PREPARATION", orderId: `order-${id}` })),
       pending: new Map(), busyTicketId: null, layoutKey, settled,
     });
-    return React.createElement("div", { ref: rootRef, key: rootKey },
+    return React.createElement(ExitPresence, {
+      rootRef, attributes: ["data-kds-flip"],
+      entities: new Map(rows.map(({ id }) => [`t:${id}`, { revision: "IN_PREPARATION" }])),
+      layoutKey, settled,
+    }, React.createElement("div", { ref: rootRef, key: rootKey },
       ...rows.map(({ id, top }) => React.createElement("div", {
         key: id, "data-kds-flip": `t:${id}`, "data-kds-ticket-id": id,
         "data-position": top,
-      }, React.createElement("button", { id: `button-${id}` }, id))));
+      }, React.createElement("button", { id: `button-${id}` }, id)))));
   };
 }
 
@@ -91,12 +98,12 @@ for (const stop of ["unmount", "hidden", "reduced", "pending-layout"]) {
     let mounted = true;
     try {
       await view.render({ rows: replacement });
-      const ghost = view.element.querySelector(".kds-ghost");
+      const ghost = view.element.querySelector(".operation-exit-copy");
       assert.ok(ghost, "a saida precisa existir para testar seu cancelamento");
       assert.equal(ghost.getAttribute("aria-hidden"), "true");
       assert.ok(ghost.hasAttribute("inert"));
       assert.equal(ghost.querySelectorAll("[id], [data-kds-ticket-id], [data-kds-flip]").length, 0);
-      assert.ok(env.animations.some((animation) => animation.element.classList.contains("kds-ghost")));
+      assert.ok(env.animations.some((animation) => animation.element.classList.contains("operation-exit-copy")));
       assert.ok(env.animations.some((animation) => animation.frames[0].opacity === 0));
       assert.ok(env.animations.some((animation) => "transformOrigin" in animation.frames[0]));
       if (stop === "unmount") {
@@ -125,7 +132,7 @@ test("KDS: commit sem evento durante o voo nao contamina a geometria da proxima 
     // Same queue, new objects: clock/refetch/selection while the FLIP is playing.
     await view.render({ rows: reordered.map((row) => ({ ...row })) });
     await view.render({ rows: [{ id: "b", top: 0 }] });
-    const ghost = view.element.querySelector(".kds-ghost");
+    const ghost = view.element.querySelector(".operation-exit-copy");
     assert.ok(ghost);
     assert.equal(ghost.style.top, "120px", "a copia nasceu na posicao transformada do voo anterior");
   } finally {
@@ -140,7 +147,7 @@ test("KDS: substituir a raiz nao produz saidas ou chegadas da superficie anterio
   try {
     await view.render({ rows: replacement, rootKey: "replacement" });
     assert.equal(env.animations.length, 0);
-    assert.equal(view.element.querySelector(".kds-ghost"), null);
+    assert.equal(view.element.querySelector(".operation-exit-copy"), null);
   } finally {
     await view.unmount();
     env.restore();
