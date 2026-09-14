@@ -753,11 +753,33 @@ async function main() {
       update: updateBaseline,
       scoped: requestedPub03Scenarios.length > 0,
     });
+    // Geometry regression, after the measured journeys: no steps or baseline entries.
+    const closedCardLayouts = [];
+    const closedViewports = auditedViewports.flatMap((viewport) =>
+      viewport.name === "mobile"
+        ? [{ ...viewport, name: "mobile-320", width: 320 }, viewport]
+        : [viewport],
+    );
+    for (const viewport of closedViewports) {
+      for (const colorScheme of ["light", "dark"]) {
+        closedCardLayouts.push(await auditJourney({
+          browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+          previewUrl,
+          journey: { id: "closed-card-layout" },
+          viewport,
+          colorScheme,
+          closedCardLayout: true,
+        }));
+      }
+    }
     const failures = [
       ...hardFailures,
       ...baseline.failures,
       ...pub03.failures.map((failure) => `PUB-03: ${failure}`),
       ...vitals.failures.map((failure) => `PUB-03 catraca: ${failure}`),
+      ...closedCardLayouts.flatMap((result) => result.failures.map(
+        (failure) => `${result.viewport}/${result.colorScheme}: ${failure}`,
+      )),
     ];
     if (failures.length > 0) {
       const evidence = {
@@ -767,6 +789,7 @@ async function main() {
           measurement,
         })),
         pub03,
+        closedCardLayouts,
       };
       await writeReport({
         status: "failed",
@@ -805,6 +828,7 @@ async function main() {
       performanceImprovements: vitals.improvements,
       performanceDrift: vitals.drift,
       betaCertification: pub03,
+      closedCardLayouts,
       capabilityProfiles: {
         beta: {
           pickup: true,
@@ -937,7 +961,7 @@ async function artifactFreshness() {
 
 /* ── A matriz: um percurso, num viewport, numa aba limpa ─────────────────── */
 
-async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
+async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport, colorScheme = "light", closedCardLayout = false }) {
   const target = await requestJson(
     `${browserHttpUrl}/json/new?${encodeURIComponent("about:blank")}`,
     { method: "PUT" },
@@ -979,7 +1003,7 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [
         { name: "prefers-reduced-motion", value: "reduce" },
-        { name: "prefers-color-scheme", value: "light" },
+        { name: "prefers-color-scheme", value: colorScheme },
       ],
     });
     await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -999,8 +1023,13 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
         epoch: CLOCK_EPOCH,
         slug: SLUG,
         seededCart: journey.seededCart ?? null,
-        menu: MENU_FIXTURE,
+        menu: closedCardLayout ? {
+          categories: MENU_FIXTURE.categories.map((category, index) => ({
+            ...category, featured: index === 0,
+          })),
+        } : MENU_FIXTURE,
         store: storeFixtureForJourney(journey),
+        storeClosed: closedCardLayout,
         quote: QUOTE_FIXTURE,
         tracking: journey.tracking ?? null,
         // So os percursos do link publico recebem cotacao com cupom e conta
@@ -1039,6 +1068,9 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
     );
 
     const session = createSession({ cdp, viewport, journey });
+    if (closedCardLayout) {
+      return await auditClosedCardLayout(cdp, viewport, colorScheme);
+    }
     let driveError = null;
     try {
       await journey.drive(session);
@@ -1062,6 +1094,77 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
     cdp.close();
     await fetch(`${browserHttpUrl}/json/close/${target.id}`).catch(() => {});
   }
+}
+
+async function auditClosedCardLayout(cdp, viewport, colorScheme) {
+  const cards = [];
+  const failures = [];
+  for (const [kind, selector] of [
+    ["story", ".shop-card--story.is-closed"],
+    ["list", ".shop-card.is-closed:not(.shop-card--story)"],
+  ]) {
+    try {
+      await waitForCondition(cdp, (candidate) => Boolean(document.querySelector(candidate)),
+        selector, 8_000, `closed ${kind} card`);
+      const measure = (candidate) => {
+        const card = document.querySelector(candidate);
+        const rect = (element) => {
+          if (!element) return null;
+          const { width, height, top, bottom, left, right } = element.getBoundingClientRect();
+          return { width, height, top, bottom, left, right };
+        };
+        const style = getComputedStyle(card);
+        const notice = card.querySelector(".shop-card__blocked");
+        const noticeTextRects = [];
+        if (notice) {
+          const walker = document.createTreeWalker(notice, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            if (!walker.currentNode.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(walker.currentNode);
+            noticeTextRects.push(...[...range.getClientRects()].map((box) => ({
+              top: box.top, bottom: box.bottom, left: box.left, right: box.right,
+            })));
+          }
+        }
+        return {
+          card: rect(card),
+          contentWidth: card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          hit: rect(card.querySelector(".shop-card__hit")),
+          name: rect(card.querySelector(".shop-card__name")),
+          price: rect(card.querySelector(".shop-card__price")),
+          notice: rect(card.querySelector(".shop-card__blocked")),
+          favorite: rect(card.querySelector(".shop-card__save")),
+          noticeTextRects,
+          noticeText: card.querySelector(".shop-card__blocked")?.textContent ?? null,
+          describedBy: card.querySelector(".shop-card__hit")?.getAttribute("aria-describedby"),
+          noticeId: card.querySelector(".shop-card__blocked")?.id ?? null,
+          orders: globalThis.__menuGate?.calls?.orders ?? 0,
+        };
+      };
+      const before = await evaluate(cdp, measure, selector);
+      await tapElement(cdp, `${selector} .shop-card__hit`, 0);
+      await waitForCondition(cdp, (candidate) => Boolean(document.querySelector(`${candidate} .shop-card__blocked`)),
+        selector, 8_000, `closed ${kind} notice`);
+      const after = await evaluate(cdp, measure, selector);
+      cards.push({ kind, before, after });
+      assert(after.hit.width >= after.contentWidth - 1 && after.hit.width >= before.hit.width - 1,
+        `MENU_CLOSED_CARD_SHRUNK: ${kind} hit ${after.hit.width}px, content ${after.contentWidth}px`);
+      assert(after.notice.top >= after.hit.bottom - 1 && after.notice.bottom <= after.card.bottom + 1,
+        `MENU_CLOSED_CARD_NOTICE_POSITION: ${kind} notice must remain below the product and inside its card`);
+      assert(after.name.width >= before.name.width - 1 && after.price.width >= before.price.width - 1,
+        `MENU_CLOSED_CARD_TEXT_SHRUNK: ${kind} product name or price narrowed after the notice`);
+      assert(after.favorite && after.noticeTextRects.length > 0 && !after.noticeTextRects.some((box) =>
+        box.left < after.favorite.right && box.right > after.favorite.left &&
+        box.top < after.favorite.bottom && box.bottom > after.favorite.top),
+        `MENU_CLOSED_CARD_FAVORITE_OVERLAP: ${kind} favorite covers the closed-store notice`);
+      assert(after.noticeText?.includes("fechada") && after.describedBy === after.noticeId && after.orders === 0,
+        `MENU_CLOSED_CARD_NOTICE_CONTRACT: ${kind} must explain closure without ordering`);
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  return { viewport: viewport.name, colorScheme, fixtureStatus: "NO_SHIFT", cards, failures };
 }
 
 /* ── Os percursos ───────────────────────────────────────────────────────── */
@@ -4286,8 +4389,8 @@ function deterministicEnvironment(config, rules) {
       // falha do proprio fixture em vez dos percursos da loja.
       const serverNow = "2026-08-10T15:00:00.000Z";
       return json({
-        open: true,
-        reason: null,
+        open: !config.storeClosed,
+        reason: config.storeClosed ? "NO_SHIFT" : null,
         nextOpenAt: null,
         serverNow,
         staleAfter: "2026-08-10T15:05:00.000Z",
