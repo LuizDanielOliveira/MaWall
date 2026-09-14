@@ -4,9 +4,21 @@
 
 Concluir a correção do mapa público e seu merge; investigar os alertas de saúde/versão; auditar o sistema inteiro e implementar melhorias de funcionamento, atualização e desempenho com evidência verificável.
 
-Checkout autorizado: `C:\Users\Luiz\Documents\GitHub\MaWall`. O PR #252 contém somente a correção do mapa, no commit `809b4fc2c80a34925bcd771cce8b6fcec015ba18`; a base é `05753ffae8e7dd4b26755f977740eaea2d1ff69c`. Os demais dez worktrees permanecem independentes. A auditoria começou na branch anunciada `codex/estabilidade-atualizacao-20260914`, a partir desse candidato. Antes de sua publicação, será reancorada no merge confirmado do PR #252.
+Checkout autorizado: `C:\Users\Luiz\Documents\GitHub\MaWall`. A auditoria começou na branch `codex/estabilidade-atualizacao-20260914`, a partir do candidato de mapa `809b4fc2c80a34925bcd771cce8b6fcec015ba18`, cuja base era `05753ffae8e7dd4b26755f977740eaea2d1ff69c`. O PR #252 foi mergeado na main em `d2a8049804959f47c4b79d3043da7daa216695aa`; essa main já foi incorporada à branch de auditoria pelo merge `03b0a1c8a2ae120950ffa07a28c40897d20cb286`. Os demais worktrees foram preservados.
 
-## Evidência inicial e seus limites
+As **46 etapas locais foram verificadas**, consolidando a execução iniciada em `0a041098d7bf91dbec73519d763332e48576d23e` com reexecuções após corrigir o contrato do Router e o launcher Windows do salão 3D. Não foi uma única invocação inteiramente verde: as tentativas que falharam foram preservadas. O CI integral do SHA final e sua publicação ainda precisam ser confirmados; resultados da main anterior não são transferidos a este candidato.
+
+## Validação local consolidada
+
+As etapas 1–33 passaram na execução do gate obrigatório. O contrato do React Router ainda exigia 7.18.2: após conferir o patch oficial 7.18.3, somente o pin exato, mensagem e comentário do teste foram atualizados, mantendo os controles de exposição e o veto à exceção de advisory. A suíte web foi repetida e passou **2.410/2.410**. Os testes da API passaram **7.260/7.260** e os do cardápio **595/595**.
+
+As etapas 35–46 foram executadas pelos mesmos comandos do gate. A prova WebGL encontrou uma falha anterior à abertura do navegador: `spawnSync("pnpm")` retornava `ENOENT` no Windows. O script passou a reutilizar o launcher existente do projeto, sem alterar as verificações da cena. Duas regressões do launcher passaram; a execução real posterior confirmou WebGL, ausência do laço de sombras, contexto preservado ao trocar tema e resolução adaptativa durante o arrasto. Builds API/web/menu, lint, contratos de design/acessibilidade e scanner de exposição de segredos passaram. Nenhum teto, ratchet ou critério visual foi afrouxado.
+
+Os logs locais ficam em `.tmp/mapa-publico/`: `audit-gate-trust-fixed.log` (etapas 1–33 e falha inicial do contrato), `audit-gate-remainder.log` (35–37 e falha inicial do launcher), `audit-gate-final-eight.log` (34 e 39–46), `audit-studio-console-final.log` (38 corrigida) e `react-router-7.18.3-contract.log`. A leitura consolidada é prova local; banco/processos, matriz geral de navegador e publicação pertencem às próximas verificações.
+
+## Evidência inicial histórica e seus limites
+
+A tabela preserva o retrato do início da auditoria, anterior ao merge/publicação do mapa. As pendências que evoluíram estão atualizadas em “Execução e descobertas confirmadas”; esta tabela não representa o estado final.
 
 | Frente | Confirmado | Ainda precisa ser demonstrado |
 | --- | --- | --- |
@@ -28,22 +40,36 @@ Uma resposta pública de saúde não certifica a fila interna. Um alerta de iden
 5. **Atualizar componentes com compatibilidade demonstrada.** Usar versões publicadas nas fontes oficiais. Aplicar grupos pequenos: correções compatíveis primeiro, ferramentas de build depois, migrações maiores como mudanças explícitas com guia oficial. Verificar engines, peer dependencies, lockfile, bundling e runtime. Não confundir `latest` no registry com uma migração já concluída.
 6. **Publicar e verificar o resultado.** Commits por correção, revisão independente, CI do SHA final, PR e merge conforme autorização. Usar o roster por serviço para os deploys segmentados. Confirmar versão, saúde, comportamento real e estado do monitor; registrar limites externos em vez de declarar aprovação não demonstrada.
 
-## Matriz funcional a auditar
+## Matriz funcional: cobertura existente e limites
 
-| Área | Fluxos e invariantes principais | Evidência apropriada |
+Leitura das fontes e dos registros de testes em `0a041098`, sem usar Program Truth histórico como prova atual. **Teste existente não significa resultado aprovado no candidato.** O [gate local obrigatório](../restaurant-os/scripts/gate-local.mjs) executa contratos, unitários, lint com orçamento e builds; sem `--com-banco`, não executa integração PostgreSQL/E2E/Kafka nem restauração real. O [CI completo](../.github/workflows/ci.yml) acrescenta banco descartável, Redis, processos e Kafka. Os 356 casos Chromium dependem de dispatch ou do marcador `mawall-full-ci` no PR e usam sessão/dados simulados com realtime desligado; não comprovam login ou reconexão reais.
+
+Na tabela, API indica `restaurant-os/services/api/src/`, WEB indica `restaurant-os/apps/web/src/lib/` e MENU indica `restaurant-os/apps/menu/src/`. Os exemplos são representativos, não um inventário exaustivo.
+
+| Área | Testes e gates existentes | Limite da prova isolada |
 | --- | --- | --- |
-| Autenticação e permissões | Sessão, refresh, logout, troca de filial, escopo tenant, RBAC/MFA | Contratos, testes de API, navegador com sessão autorizada |
-| Pedidos e salão | Criar/editar/cancelar, estados, filtros, identificação, atualização realtime | Testes de serviço/transação e navegador com fixtures |
-| Cozinha e bar | Grade, fluxo, foco, passe, saída animada, entrega parcial, reconexão | Testes de domínio + estados e interação no navegador |
-| Garçom | Prioridades, mesa, rascunho, envio, pronto, conta, transferência, offline | Testes de idempotência/concorrência + cenários responsivos |
-| Conta, caixa e pagamentos | Totais, desconto, troco, divisão, duplicação, webhook, fechamento | Banco de teste e integrações de teste; leitura de produção |
-| Link público | Catálogo, mídia/galeria, sacola, cupom, entrega, mapa, agenda, pagamento e acompanhamento | Contratos públicos, navegador e fixtures de pagamento |
-| Estoque e cardápio | Disponibilidade, categorias, modificadores, preços, consistência após edição | Testes de API, escopo tenant e invalidação de cache |
-| Delivery e integrações | Aceite, estados, retries, assinaturas, eventuais duplicações | Testes de contrato/idempotência e estado operacional recente |
-| Filas, eventos e impressão | Heartbeat, job atrasado, replay, consumidor, lease, confirmação | Integração PostgreSQL/Redpanda, fleet e métricas autorizadas |
-| Relatórios e IA | Paginação, agregações, geração explícita, permissões e limites | Testes de API/carga controlada e contratos |
-| Banco e recuperação | Índices, locks, migrations, backups, evidência de restauração | Plano de consulta/testes e evidências existentes; sem restauração destrutiva em produção |
-| Build, deploy e monitor | Runtime, lockfile, versões por serviço, alertas, checks estáveis | Build/CI, inventário publicado e estado do watchdog |
+| Autenticação e permissões | Tenant/MFA no gate; API `auth/auth.service.refresh-reuse.spec.ts` e `database/tenant-isolation.integration.spec.ts`; WEB `session-query-isolation.test.mjs`. | Sessão real em iOS, múltiplas abas/filiais e revogação entre réplicas exigem sessão autorizada e comunicação real. |
+| Pedidos e salão | API `orders/orders.service.spec.ts` e `orders/order-cancel-payment-race.integration.spec.ts`; WEB `orders-origin-queries.behavior.test.mjs`. | Não comprova pedido chegando, impressão saindo e duas telas convergindo durante perda de rede. |
+| Cozinha e bar | WEB `kds-exit-presence.behavior.test.mjs`, `kds-coarse-clock.behavior.test.mjs`; API `kitchen/kds-pass-replay-policy.spec.ts`; matriz visual. | Áudio, rede intermitente e cliques concorrentes entre estações precisam de ensaio nos dispositivos. |
+| Garçom | WEB `waiter-priorities.test.mjs`, `waiter-offline-retry.test.mjs`; API `bills/waiter-payment-command.integration.spec.ts` atravessa HTTP e banco. | Prioridade determinística não comprova todos os SLAs da casa; offline entre dispositivos e recebimento real exigem jornada operacional. |
+| Conta, caixa e pagamentos | Núcleo monetário; API `domain-events/financial-idempotency.integration.spec.ts`, `bills/bill-split-resume.integration.spec.ts` e concorrência de caixa. | Não comprova Pix/cartão liquidado, 3DS real, estorno, extrato D+1, chargeback ou queda da maquininha física. |
+| Link público | MENU `state/quote-session.test.ts`, `state/online-payment.test.ts`, `address-map.behavior.test.ts`; API `public-store/public-store.integration.spec.ts`. | Token/origem Mapbox, quota do geocoder, mídia em rede móvel, entrega e pagamento reais dependem do ambiente. |
+| Estoque e cardápio | API `inventory/stock-concurrency.integration.spec.ts`, `products/product-gallery.integration.spec.ts`, isolamento de modificadores e vídeo. | Banco de teste não comprova saldo físico, receita cadastrada corretamente ou invalidação entre dispositivos. |
+| Delivery e integrações | API `delivery/delivery-settlement-concurrency.integration.spec.ts`, `integrations/integration-provider-command-replay.integration.spec.ts` e contratos dos adapters. | Contrato gravado não homologa app/CNPJ nem comprova polling, webhook, comissão/repasse ou entrega real. |
+| Filas, eventos e impressão | API outbox/leases/edge-print; `test:background-jobs:process`, `test:outbox-kafka:process`, resolução de DLQ Redis e Kafka inbox. | Heartbeat é amostra de presença; não certifica backlog, papel impresso ou estabilidade após falha física. |
+| Relatórios e IA | API `reports/reports-extrato-do-gateway.spec.ts`, `reports/reports-cash-day-boundary.spec.ts`; `eval:ai:offline` e idempotência de estado. | Fixtures não medem qualidade preditiva/causal ou latência em escala real; IA externa/autônoma continua bloqueada no beta. |
+| Banco e recuperação | Integrações de locks/constraints; `services/db-backup/test/restore-guards.test.mjs`, `restore-evidence.test.mjs` e testes PostgreSQL/MinIO separados. | Contrato de restore não equivale a restaurar backup recente real; RPO/RTO e integridade financeira exigem exercício próprio. |
+| Build, deploy e monitor | Runtime/pnpm exatos, hashes de CI/security, lint, builds e watchdog; inventário/roster e release identity. | Build e health HTTP não comprovam deploy correto, configuração externa, migração, filas ou recebimento do alerta no Discord. |
+
+### Capacidades e dívidas que limitam a conclusão
+
+O [resolver de capacidades](../restaurant-os/services/api/src/config/release-capabilities.ts) força a desativação em produção de iFood/escritas genéricas (`INT_01_NOT_CERTIFIED`), terminal físico (`BLK_TEF_001_NOT_CERTIFIED`), impersonation (`SUP_01_NOT_CERTIFIED`) e onboarding público autônomo (`SELF_SERVICE_ONBOARDING_NOT_CERTIFIED`). IA `shadow`/`autonomous` e provider externo com IA ativa também ficam bloqueados; o modo permitido é desligado ou `read-only` determinístico. Credencial ou teste unitário não remove essas travas. Terminal integrado depende de venda, cancelamento, queda, retomada e settlement em aparelho real; registro manual é um fluxo distinto.
+
+Pix/cartão online, delivery público, cupom, vale na entrega e mapa admitem opt-in no código, com defaults seguros, dependências e políticas por filial/provider. Isso não comprova habilitação publicada ou certificação comercial. O [manifesto beta](../restaurant-os/docs/releases/rel-00-beta-candidate.json) ainda declara `NO_GO`, inventário `AUTHENTICATED_PARTIAL` e quatro blockers; o [perfil completo de sandbox](../restaurant-os/docs/releases/full-capability-sandbox.json) declara 14 adapters bloqueantes sem `evidenceId`. São documentos versionados do processo de release, não leituras do ambiente, e não substituem as observações operacionais recentes deste relatório.
+
+O gate local admite apenas os sete achados legados exatos de credencial em fixtures e uma coluna monetária fora do drill (`BranchSettings.publicOrderCardMinInstallmentCents`). No Windows, também isola uma prova exata de baseline LF, executada pelo Linux CI. Os seis specs dependentes de banco excluídos dos unitários estão registrados na integração PostgreSQL; não são testes órfãos. Portanto, aprovação local não significa dívida zero, restore completo ou aprovação de todas as integrações externas.
+
+A leitura encontrou rótulos antigos no gate: contagem fixa de 4.654 unitários e mensagem que atribuía lint API ao fluxo manual, embora a etapa atual já o executasse. Esses textos foram corrigidos sem alterar comportamento. O processo iniciado em `0a041098` ainda pode imprimir as mensagens antigas; contagens válidas vêm do resultado do log. Nenhuma nova falha funcional foi reproduzida nessa revisão somente de leitura.
 
 ## Critério para considerar uma melhoria concluída
 
@@ -69,6 +95,8 @@ O erro HTTP anterior da frota não foi atribuído a uma biblioteca: não se repr
 
 O PR #252 foi mergeado às 18:07:10 UTC, no commit `d2a8049804959f47c4b79d3043da7daa216695aa`, após aprovação dos dois checks obrigatórios. A árvore resultante é idêntica à do candidato 809. Sua segunda tentativa de CI terminou com sucesso: API 7.254 testes, PostgreSQL 737, E2E 13, Kafka 6, menu 588 aprovados e três pulados. Os oito testes de mapa passaram. A matriz adicional de 356 casos Chromium ficou pulada nesse candidato; não é apresentada como executada.
 
+A main em `d2a80498` também concluiu com sucesso o [CI 34878857903](https://github.com/LuizDanielOliveira/MaWall/actions/runs/34878857903), incluindo a suíte completa, e o [Security 34878857866](https://github.com/LuizDanielOliveira/MaWall/actions/runs/34878857866). Ambos os runs foram conferidos como `completed/success` no mesmo SHA. Essas aprovações pertencem à main do mapa, anterior ao lote de dependências e às correções adicionais de endereço; não certificam o candidato de auditoria `0a041098`.
+
 Às 18:15:36 UTC, o inventário confirmou somente o menu atualizado para d2a, com os seis demais serviços preservados em 057; sete GETs públicos de versão, saúde e configuração passaram. O navegador real carregou a imagem Mapbox com `strict-origin` e calculou R$ 5,00 para o endereço público da loja (CEP 18070-230, nº 111). Foram verificadas larguras 1280 e 390; nenhum pedido/pagamento foi enviado, e o item temporário foi retirado. O monitor também convergiu automaticamente para o roster correto (menu d2a, API/web 057), confirmado pela versão Cloudflare ativa `16d8ac29-410e-4c01-80d0-3162c989f52c` com 100% do tráfego.
 
 Durante a verificação móvel apareceu um segundo defeito: a regra global `max-inline-size: 100%` limitava a largura da imagem que o ajuste amplia para 130%, deslocando o centro e a escala do pino. A exceção agora se aplica somente à imagem ampliada, mantendo o recorte do mapa e a proteção de overflow dos demais elementos. A prova visual final dessa alteração pertence ao próximo candidato.
@@ -81,7 +109,7 @@ A API agora responde `503 DELIVERY_LOCATION_UNAVAILABLE` nesse caso, sem token d
 
 ### Atualização do runtime
 
-Node 22.23.2 é um [patch oficial de segurança da série LTS utilizada](https://nodejs.org/en/blog/release/v22.23.2). Os pinos ativos de runtime, workflows, imagens e contratos foram atualizados coordenadamente. O ZIP Windows e o digest multiarch da imagem oficial foram verificados; o runtime antigo foi preservado localmente. Os testes direcionados somaram 127 aprovações; contratos de deploy e lint dos workflows também passaram. Ainda é necessária a validação integral do candidato e do runtime publicado.
+Node 22.23.2 é um [patch oficial de segurança da série LTS utilizada](https://nodejs.org/en/blog/release/v22.23.2). Os pinos ativos de runtime, workflows, imagens e contratos foram atualizados coordenadamente. O ZIP Windows e o digest multiarch da imagem oficial foram verificados; o runtime antigo foi preservado localmente. Os testes direcionados somaram 127 aprovações; contratos de deploy, lint dos workflows e as etapas locais consolidadas também passaram. Ainda é necessária a validação do CI integral e do runtime publicado.
 
 ### Compatibilidade de dependências
 

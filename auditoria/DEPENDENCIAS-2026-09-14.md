@@ -2,7 +2,7 @@
 
 Instalação observada em 2026-09-14T18:26:33.199Z, checkout C:/Users/Luiz/Documents/GitHub/MaWall, branch codex/estabilidade-atualizacao-20260914. Node 22.23.2 permanece exato; pnpm 11.9.0 → 11.26.0 teve SHA512 do tarball oficial verificado antes da execução.
 
-As versões abaixo são as dependências diretas realmente instaladas, confrontadas com o inventário anterior. As versões iniciais rejeitadas não estão apresentadas como instaladas.
+As versões abaixo são as dependências diretas realmente instaladas, confrontadas com o inventário anterior: 42 resoluções alteradas entre 49 nomes controlados. As versões iniciais rejeitadas não estão apresentadas como instaladas. As 46 etapas locais foram verificadas por execução consolidada e reexecuções após correções, descritas no [relatório geral](ESTABILIDADE-ATUALIZACAO-2026-09-14.md); o CI integral do SHA final e a publicação ainda precisam de prova própria.
 
 | Dependência | Resolvida antes | Resolvida final | Decisão |
 |---|---|---|---|
@@ -58,7 +58,7 @@ As versões abaixo são as dependências diretas realmente instaladas, confronta
 
 ## Maturidade e compatibilidade
 
-A janela de 24h foi explicitada com minimumReleaseAge: 1440 e minimumReleaseAgeStrict=true. Permanecem apenas as três exceções preexistentes nanoid3.3.18, fast-uri3.1.7 e mysql2 3.24.3. As novas exceções automáticas inseridas pelo primeiro install foram removidas; o install final passou com a política estrita.
+A janela de 24 horas foi explicitada com `minimumReleaseAge: 1440` e `minimumReleaseAgeStrict: true`. Permanecem apenas as três exceções preexistentes `nanoid@3.3.18`, `fast-uri@3.1.7` e `mysql2@3.24.3`. As novas exceções automáticas inseridas pela primeira instalação foram removidas; a instalação final passou com a política estrita.
 
 | Pacote | Adotada / publicação UTC | Retida / publicação UTC |
 |---|---|---|
@@ -74,27 +74,37 @@ Jest 30.5.1 introduziu @parcel/watcher 2.6.0 via jest-haste-map. O script oficia
 
 Wrangler 4.124.0 já dependia de Miniflare 5 alpha. A atualização estável 4.131.1 troca para 5.20260911.0-alpha, com workerd 1.20260911.1; o teste no runtime Cloudflare passou. O patch local de KafkaJS 2.2.4 foi preservado e confirmado no arquivo instalado, evitando o timer quente quando a fila está vazia. Overrides de advisories e strict peers permanecem ativos.
 
-## Evidência local
+## Registro final das validações do lote
 
-- Instalação final strict peers e frozen: PASS; dependency-upgrade-pg-align-install.log / dependency-upgrade-frozen-final.log.
-- Auditoria npm via pnpm: 0 vulnerabilidades em 1570 dependências; dependency-upgrade-audit-final.json.
-- Prisma 7.10.0 generate: PASS, sem migração nem escrita no banco; dependency-upgrade-prisma-generate.log.
-- API/web typecheck: PASS, 6 tarefas, 4 builds compartilhados em cache; dependency-upgrade-typecheck-final.log.
-- Release contracts: 93/93 PASS, incluindo recusa ao pnpm antigo; dependency-upgrade-release-tests.log.
-- Workflow lint: 4/4 PASS com actionlint 1.7.12 e shellcheck 0.11.0 real via bridge WSL; dependency-upgrade-workflow-lint.log.
-- Watchdog: config, 159 unit e 4 runtime PASS; dependency-upgrade-watchdog-final.log.
-- Contrato de deploy: PASS; dependency-upgrade-deploy-contract.log.
-- Builds API e web: PASS; dependency-upgrade-api-build.log / dependency-upgrade-web-build.log. API: observação local antes do fechamento das edições posteriores do root em delivery-quote; repetir no gate consolidado.
-- Orçamento do bundle web: PASS sem alterar tetos; dependency-upgrade-web-bundle.log. Caminho inicial do dashboard 255,27 KiB / teto 300 KiB; todas as rotas abaixo de 400 KiB.
+As verificações abaixo usaram Node **22.23.2** e pnpm **11.26.0**. O registro foi fechado às 18:26:33 UTC de 14/09 no checkout em edição, com HEAD então observado `cbfae6649c958b1816659e5ba0479b760d79d9f7`; não atribui esses resultados ao SHA final consolidado. Os 22 caminhos do lote e seus hashes locais estão em `.tmp/mapa-publico/dependency-upgrade-implementation-evidence.json`. Os logs da tabela ficam nessa mesma pasta local, fora dos arquivos versionados.
 
-Limites: o primeiro typecheck falhou no conflito de tipos resolvido acima. A tentativa opcional de check-brace-expansion-safety.mjs retornou MODULE_NOT_FOUND: a referência num comentário é antiga e o arquivo não existe no checkout. Isso não foi declarado como aprovação. A validação final do menu pertence ao root, que altera endereço/mapa em paralelo; nenhum build de menu foi executado neste lote. Evidência local não certifica publicação nem saúde de produção.
+| Verificação executada | Resultado e escopo | Log local |
+|---|---|---|
+| Instalação final com peers estritos | PASS após alinhar `@types/pg`; sem nova exceção de maturidade | `dependency-upgrade-pg-align-install.log` |
+| Instalação imutável com peers estritos | PASS, lockfile consistente, nenhuma alteração necessária | `dependency-upgrade-frozen-final.log` |
+| Auditoria de dependências | PASS, zero advisories reportados em 1.570 dependências; não equivale a auditoria de segurança completa | `dependency-upgrade-audit-final.json` |
+| Geração Prisma | PASS, cliente 7.10.0 gerado; sem migration ou escrita no banco | `dependency-upgrade-prisma-generate.log` |
+| Typecheck API/web | PASS, seis tarefas; quatro builds compartilhados em cache e dois typechecks executados | `dependency-upgrade-typecheck-final.log` |
+| Build API | PASS no retrato local anterior ao fechamento das edições adicionais de `delivery-quote`; será repetido no gate consolidado | `dependency-upgrade-api-build.log` |
+| Build web | PASS com Vite 8.3.0 e geração PWA | `dependency-upgrade-web-build.log` |
+| Orçamento do bundle web | PASS sem alterar tetos; dashboard inicial 255,27/300 KiB e todas as rotas abaixo de 400 KiB | `dependency-upgrade-web-bundle.log` |
+| Contratos de release | 93/93 PASS, incluindo recusa ao pnpm antigo | `dependency-upgrade-release-tests.log` |
+| Lint de workflows | Quatro workflows PASS; actionlint 1.7.12 e shellcheck 0.11.0 executado via bridge WSL | `dependency-upgrade-workflow-lint.log` |
+| Watchdog | Configuração, 159 testes unitários e quatro de runtime Cloudflare PASS | `dependency-upgrade-watchdog-final.log` |
+| Contrato de deploy | PASS após sincronização dos pins | `dependency-upgrade-deploy-contract-final.log` |
+
+O gate posterior de `03b0a1c8` detectou hashes confiáveis de CI/security ainda anteriores aos pins de runtime. A correção foi incorporada em `0a041098`: compararam-se os blobs Git LF com os workflows antes confiáveis, comprovando que mudaram somente seis pins Node/três pnpm no CI e cinco Node/dois pnpm em segurança. Os hashes foram atualizados no verificador e runbook; **18/18 testes direcionados passaram**, mantendo a rejeição de conteúdo adulterado, `continue-on-error` e alvo ZAP arbitrário. Evidências locais: `ci-workflow-digest-review.json`, `security-workflow-digest-review.json` e `dependency-workflow-trust-focused.log`. Nenhum teste ou critério de aprovação foi reduzido.
+
+O teste de exposição do React Router ainda exigia o patch anterior 7.18.2. A atualização consciente para o pin exato 7.18.3 foi conferida no [patch oficial](https://github.com/remix-run/react-router/releases/tag/react-router@7.18.3) e no [advisory corrigido](https://github.com/remix-run/react-router/security/advisories/GHSA-qwww-vcr4-c8h2), mantendo as guardas de SPA sem RSC/SSR e sem exceção de auditoria. Quatro testes direcionados e a suíte web completa (2.410 testes) passaram depois do ajuste.
+
+Limites: o primeiro typecheck falhou no conflito de tipos resolvido acima. A tentativa opcional de `check-brace-expansion-safety.mjs` retornou `MODULE_NOT_FOUND`: a referência num comentário é antiga e o arquivo não existe no checkout; isso não foi declarado como aprovação. Nenhum build do menu foi executado no lote isolado de dependências enquanto a correção de endereço/mapa era editada em paralelo; a validação posterior consolidada passou o build e os 595 testes do menu. O CI do candidato final e a validação publicada permanecem separados dessas provas locais. Os runs aprovados da main `d2a80498`, registrados no [relatório geral](ESTABILIDADE-ATUALIZACAO-2026-09-14.md), precedem estas atualizações de dependências.
 
 ## Fontes primárias
 
 - [Node 22.23.2 e correções de segurança](https://nodejs.org/en/blog/release/v22.23.2).
 - [pnpm 11.26.0](https://github.com/pnpm/pnpm/releases/tag/v11.26.0) e [metadata oficial](https://registry.npmjs.org/pnpm/11.26.0).
-- [BullMQ5.81.5, recuperação do cliente bloqueante](https://github.com/taskforcesh/bullmq/releases/tag/v5.81.5).
+- [BullMQ 5.81.5, recuperação do cliente bloqueante](https://github.com/taskforcesh/bullmq/releases/tag/v5.81.5).
 - [Prisma 7.10.0](https://github.com/prisma/orm/releases/tag/7.10.0).
-- [Vite8.3.0](https://github.com/vitejs/vite/releases/tag/v8.3.0).
+- [Vite 8.3.0](https://github.com/vitejs/vite/releases/tag/v8.3.0).
 - [Parcel watcher 2.6.0, script de build oficial](https://github.com/parcel-bundler/watcher/blob/v2.6.0/scripts/build-from-source.js).
 - Versões, engines, peers, integridades e datas consultadas no registry.npmjs.org; snapshots dependency-upgrade-targets.json, dependency-mature-targets.json e dependency-*-times.json.
