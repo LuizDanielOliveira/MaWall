@@ -380,8 +380,9 @@
 }
 
 @media (max-width: 22rem) {
-  .wt-workspace .wt-now-card {
-    grid-template-columns: minmax(0, 1fr);
+  .wt-floor-page.wt-workspace .wt-filter-chips {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .wt-workspace .wt-table-row {
