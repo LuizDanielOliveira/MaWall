@@ -6,8 +6,8 @@
  * obrigatorio. Mudanca irrelevante conclui explicitamente sem instalar
  * dependencias; workflow/deploy roda apenas o contrato correspondente; codigo
  * ou caminho desconhecido falha fechado e executa este gate requerido. As
- * suites integrais com divida conhecida, banco, broker, browsers e drills sao
- * responsabilidade do workflow manual e do `release:verify`.
+ * suites de banco/processos e navegadores pertencem ao CI integral; drills e
+ * a certificacao do release exigem suas provas especificas.
  *
  * Uso local:
  *   pnpm gate:local                 # gate requerido, local e reproduzivel
@@ -18,9 +18,9 @@
  * Limites honestos:
  *  - o caminho padrao nao executa E2E, Kafka/Redpanda, browser matrix, restore
  *    nem o gate integral de release;
- *  - lint integral da API e recovery tem divida conhecida em 20/08/2026; o
- *    gate executa os 4.654 unitarios da API, contem exatamente as 7 fixtures
- *    legadas e reprova qualquer oitavo achado;
+ *  - lint da API usa o orcamento existente; fixtures e cobertura financeira
+ *    do recovery tem ratchets exatos de 7 achados e 1 coluna, respectivamente;
+ *    o gate executa os unitarios atuais da API, sem contagem fixa;
  *  - `--com-banco` exige TEST_DATABASE_URL e, para fresh-account, REDIS_URL;
  *  - mudanca de layout ainda exige o gate de navegador no container Linux.
  */
@@ -1241,7 +1241,7 @@ const etapas = [
     args: ["--filter", "api", "build"],
   },
   {
-    nome: "unitarios da API (4.654 verdes)",
+    nome: "unitarios da API",
     comando: "node",
     cwd: "./services/api",
     args: [
@@ -1462,5 +1462,5 @@ console.log(
   "[gate:local] Layout exige a matriz de navegador no container Linux.",
 );
 console.log(
-  "[gate:local] Lint API, recovery, banco, broker e release integral permanecem divida do fluxo manual; as 7 fixtures legadas estao contidas por ratchet exato.",
+  "[gate:local] Lint API e contratos de recovery foram executados; 7 achados em fixtures e 1 coluna financeira seguem contidos por ratchets exatos. Banco, broker, restore real e certificacao do release exigem suas provas especificas.",
 );
