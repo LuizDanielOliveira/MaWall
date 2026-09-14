@@ -6,13 +6,10 @@ import {
   type AuthUser,
   type Bill,
   type RestaurantTable,
+  type TableSession,
   type TableStatus,
 } from "../lib/api";
-import {
-  formatCurrency,
-  getActiveFormatting,
-  minutesSince,
-} from "../ui/formatters";
+import { formatCurrency, getActiveFormatting } from "../ui/formatters";
 import i18n from "../i18n";
 import { isActiveProductionTicket } from "../lib/kitchen-production-status";
 import { demoSessionById, useWaiterDemo } from "./waiter-demo-data";
@@ -75,7 +72,76 @@ export function tableStatusInfo(status: TableStatus): {
 }
 
 export function openSessionOf(table: RestaurantTable) {
-  return table.sessions?.find((s) => s.status === "OPEN") ?? null;
+  const open = (table.sessions ?? []).filter(
+    (session) => session.status === "OPEN",
+  );
+  // A stale projection must not attach another session's bill or commands to
+  // the current table. Ambiguous legacy data is an incident, not a guess.
+  if (table.currentSessionId) {
+    return (
+      open.find((session) => session.id === table.currentSessionId) ?? null
+    );
+  }
+  return open.length === 1 ? open[0] : null;
+}
+
+type WaiterOperationalSources = {
+  table: RestaurantTable;
+  tablesUpdatedAt: number;
+  detail?: TableSession | null;
+  detailUpdatedAt?: number;
+  bill?: Bill | null;
+  billUpdatedAt?: number;
+};
+
+/**
+ * One operational projection for the items, bill, explanation and command.
+ * dataUpdatedAt orders local cache receipts, not server revisions. Concurrent
+ * mutations still require the server's transactional checks. Never let a
+ * response for a previous session/branch replace the current table's identity.
+ */
+export function waiterOperationalTable({
+  table,
+  tablesUpdatedAt,
+  detail,
+  detailUpdatedAt = 0,
+  bill,
+  billUpdatedAt = 0,
+}: WaiterOperationalSources): RestaurantTable {
+  const current = openSessionOf(table);
+  if (!current || current.id !== table.currentSessionId) return table;
+  let selected = current;
+  let selectedAt = tablesUpdatedAt;
+  const sameBranch = (source: { tenantId: string; branchId: string }) =>
+    source.tenantId === table.tenantId && source.branchId === table.branchId;
+  if (
+    detail &&
+    detail.id === current.id &&
+    detail.tableId === table.id &&
+    sameBranch(detail) &&
+    detailUpdatedAt > 0 &&
+    detailUpdatedAt >= selectedAt
+  ) {
+    selected = { ...detail, waiterId: detail.waiterId ?? null };
+    selectedAt = detailUpdatedAt;
+  }
+  if (
+    selected.status === "OPEN" &&
+    bill &&
+    bill.tableSessionId === current.id &&
+    sameBranch(bill) &&
+    billUpdatedAt > 0 &&
+    billUpdatedAt >= selectedAt
+  ) {
+    selected = { ...selected, bill };
+  }
+  if (selected === current) return table;
+  return {
+    ...table,
+    sessions: (table.sessions ?? []).map((session) =>
+      session.id === current.id ? selected : session,
+    ),
+  };
 }
 
 export function tableTotalCents(table: RestaurantTable): number {
@@ -94,14 +160,25 @@ export function billRemainingCents(
  * data. A shared query refresh is unnecessary when only the clock changed.
  */
 export function useWaiterClock(intervalMs = 30_000) {
-  const [, setTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setTick((current) => current + 1);
-    }, intervalMs);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const resume = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+      if (document.visibilityState === "hidden") return;
+      setNow(Date.now());
+      timer = window.setInterval(() => setNow(Date.now()), intervalMs);
+    };
+    resume();
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", resume);
+    };
   }, [intervalMs]);
+  return now;
 }
 
 /**
@@ -174,19 +251,27 @@ export type WaiterPrimaryAction = {
    * acao nao foi oferecida. O backend continua sendo a autoridade final.
    */
   requiredPermission?: string;
+  /** Known operational dependency; permissions remain a separate guard. */
+  blockedReason?: "draft" | "production" | "incomplete";
 };
 
-export type WaiterTableResolution = {
+export type WaiterWait = {
+  waitMinutes: number;
+  /** Event is an actual timestamp; session is attendance age, never SLA. */
+  waitBasis: "event" | "session" | "unknown";
+  eventTime: string | null;
+};
+
+export type WaiterTableResolution = WaiterWait & {
   state: WaiterOperationalState;
   tone: WaiterTone;
   label: string;
   category: WaiterPriorityCategory;
   primaryAction: WaiterPrimaryAction;
   severity: 0 | 1 | 2 | 3;
-  waitMinutes: number;
   evidence: string[];
-  /** 0..1. Cai quando o payload compacto nao traz o timestamp/dado decisivo. */
-  confidence: number;
+  /** True only when the suggested command can advance the known state. */
+  actionable: boolean;
 };
 
 /**
@@ -222,6 +307,9 @@ export function waiterActionDenialReason(
   action: WaiterPrimaryAction,
 ): string | null {
   if (action.allowed) return null;
+  if (action.blockedReason) {
+    return i18n.t(`waiter.intelligence.blocked.${action.blockedReason}`);
+  }
   const key = action.requiredPermission
     ? PERMISSION_REASON_KEYS[action.requiredPermission]
     : undefined;
@@ -236,8 +324,8 @@ function permissionAllowed(
   permissions: WaiterPermissionSet | undefined,
   permission: string,
 ): boolean {
-  // Compatibilidade: consumidores antigos nao passavam permissoes.
-  if (permissions === undefined) return true;
+  // Missing authentication context must never authorize a command.
+  if (permissions === undefined) return false;
   const set = permissions as ReadonlySet<string>;
   return typeof set.has === "function"
     ? set.has(permission)
@@ -251,7 +339,7 @@ function operationalAction(
   href: string,
   requiredPermissions: readonly string[] = [],
 ): WaiterPrimaryAction {
-  const missing = requiredPermissions.find(
+  const missing = ["table.view", ...requiredPermissions].find(
     (permission) => !permissionAllowed(permissions, permission),
   );
   return {
@@ -280,6 +368,7 @@ function readyTicketCount(table: RestaurantTable): number {
   let count = 0;
   const session = openSessionOf(table);
   for (const order of session?.orders ?? []) {
+    if (order.status === "CANCELLED") continue;
     for (const ticket of order.kitchenTickets ?? []) {
       if (ticket.status === "READY") count += 1;
     }
@@ -287,50 +376,117 @@ function readyTicketCount(table: RestaurantTable): number {
   return count;
 }
 
-function stateWaitMinutes(
+type CompactOrder = NonNullable<
+  NonNullable<RestaurantTable["sessions"]>[number]["orders"]
+>[number];
+
+function hasReadyWork(order: CompactOrder): boolean {
+  const items = order.items ?? [];
+  const tickets = order.kitchenTickets ?? [];
+  if (
+    items.some((item) => item.status === "READY") ||
+    tickets.some((ticket) => ticket.status === "READY")
+  )
+    return true;
+  // Fully delivered detail beats a lagging aggregate order status. An older
+  // compact payload without detail may still expose readiness for inspection.
+  return (
+    items.length === 0 &&
+    tickets.length === 0 &&
+    (order.status === "READY" || order.status === "PARTIALLY_READY")
+  );
+}
+
+function hasPreparingWork(order: CompactOrder): boolean {
+  const tickets = order.kitchenTickets ?? [];
+  return (
+    tickets.some(
+      (ticket) =>
+        ticket.status === "OPEN" || ticket.status === "IN_PREPARATION",
+    ) ||
+    (tickets.length === 0 &&
+      (order.status === "SENT" || order.status === "IN_PREPARATION"))
+  );
+}
+
+function oldestInstant(
+  values: Array<string | null | undefined>,
+  now: number,
+): string | null {
+  const valid = values.filter((value): value is string => {
+    if (!value || !/(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) return false;
+    const time = Date.parse(value);
+    return Number.isFinite(time) && time <= now;
+  });
+  return (
+    valid.sort(
+      (a, b) => Date.parse(a) - Date.parse(b) || a.localeCompare(b),
+    )[0] ?? null
+  );
+}
+
+function stateWait(
   table: RestaurantTable,
   state: WaiterOperationalState,
-): number {
+  now: number,
+): WaiterWait {
   const session = openSessionOf(table);
-  const activeOrders = (session?.orders ?? []).filter(
+  const orders = (session?.orders ?? []).filter(
     (order) => order.status !== "CANCELLED",
   );
-  const stateOrder =
-    state === "draft"
-      ? activeOrders.find((order) => order.status === "DRAFT")
-      : state === "ready"
-        ? activeOrders.find(
-            (order) =>
-              order.status === "READY" ||
-              order.status === "PARTIALLY_READY" ||
-              (order.items ?? []).some((item) => item.status === "READY") ||
-              (order.kitchenTickets ?? []).some(
-                (ticket) => ticket.status === "READY",
-              ),
-          )
-        : state === "production"
-          ? activeOrders.find(
-              (order) =>
-                order.status === "SENT" ||
-                order.status === "IN_PREPARATION" ||
-                (order.kitchenTickets ?? []).some(
-                  (ticket) =>
-                    ticket.status === "OPEN" ||
-                    ticket.status === "IN_PREPARATION",
-                ),
-            )
-          : undefined;
-
-  if (stateOrder?.createdAt) return minutesSince(stateOrder.createdAt);
-  if (
-    state === "dirty" ||
-    state === "free" ||
-    state === "blocked" ||
-    state === "call"
-  ) {
-    return minutesSince(table.updatedAt ?? session?.openedAt);
+  let basis: WaiterWait["waitBasis"] = "event";
+  let times: Array<string | null | undefined> = [];
+  if (state === "ready") {
+    times = orders.flatMap((order) => [
+      ...(order.items ?? [])
+        .filter((item) => item.status === "READY")
+        .map((item) => item.readyAt),
+      ...(order.kitchenTickets ?? [])
+        .filter((ticket) => ticket.status === "READY")
+        .map((ticket) => ticket.readyAt),
+    ]);
+  } else if (state === "production") {
+    times = orders.flatMap((order) => {
+      const tickets = (order.kitchenTickets ?? []).filter(
+        (ticket) =>
+          ticket.status === "OPEN" || ticket.status === "IN_PREPARATION",
+      );
+      return tickets.length
+        ? tickets.map((ticket) => ticket.createdAt)
+        : order.status === "SENT" || order.status === "IN_PREPARATION"
+          ? [order.sentAt]
+          : [];
+    });
+  } else if (state === "draft") {
+    times = orders
+      .filter((order) => order.status === "DRAFT")
+      .map((order) => order.createdAt);
+  } else if (state === "no-order" || state === "consumption") {
+    basis = "session";
+    times = [session?.openedAt];
   }
-  return minutesSince(session?.openedAt ?? table.updatedAt);
+  // updatedAt is not the time of a call/payment request/cleaning transition.
+  // Unknown stays unknown; opening the session is never a fallback SLA clock.
+  const eventTime = oldestInstant(times, now);
+  return {
+    eventTime,
+    waitBasis: eventTime ? basis : "unknown",
+    waitMinutes: eventTime
+      ? Math.max(0, Math.floor((now - Date.parse(eventTime)) / 60_000))
+      : 0,
+  };
+}
+
+export function waiterWaitLabel(wait: WaiterWait): string {
+  if (wait.waitBasis === "unknown")
+    return i18n.t("waiter.intelligence.waitUnknown");
+  if (wait.waitBasis === "session")
+    return i18n.t("waiter.intelligence.sessionAge", {
+      count: wait.waitMinutes,
+    });
+  return wait.waitMinutes < 1
+    ? i18n.t("ui.time.now")
+    : i18n.t("waiter.common.waitMinutes", { count: wait.waitMinutes });
 }
 
 function stateLabel(state: WaiterOperationalState): string {
@@ -365,15 +521,15 @@ function stateLabel(state: WaiterOperationalState): string {
 /**
  * Fonte unica para o estado operacional e a proxima acao de uma mesa.
  *
- * A ordem das regras e intencional: integridade/atendimento direto, financeiro,
- * expedicao, producao e por fim consumo. Assim uma mesa paga nao continua
- * aparecendo como "aguardando pagamento", nem um item pronto fica escondido
- * atras de um rascunho mais novo.
+ * Incidentes de identidade sao terminais. Nos demais estados, chamado,
+ * entrega, conta e rascunho coexistem; uma necessidade nunca apaga outra.
  */
-export function resolveWaiterTable(
+export function resolveWaiterNeeds(
   table: RestaurantTable,
   permissions?: WaiterPermissionSet,
-): WaiterTableResolution {
+  now = Date.now(),
+): WaiterTableResolution[] {
+  const rows: WaiterTableResolution[] = [];
   const session = openSessionOf(table);
   const activeOrders = (session?.orders ?? []).filter(
     (order) => order.status !== "CANCELLED",
@@ -383,13 +539,7 @@ export function resolveWaiterTable(
   const paidCents = bill?.paidCents ?? 0;
   const remainingCents = billRemainingCents(bill);
   const draftOrder = activeOrders.find((order) => order.status === "DRAFT");
-  const readyOrders = activeOrders.filter(
-    (order) =>
-      order.status === "READY" ||
-      order.status === "PARTIALLY_READY" ||
-      (order.items ?? []).some((item) => item.status === "READY") ||
-      (order.kitchenTickets ?? []).some((ticket) => ticket.status === "READY"),
-  );
+  const readyOrders = activeOrders.filter(hasReadyWork);
   const readyItems = readyOrders.reduce(
     (sum, order) =>
       sum +
@@ -400,10 +550,7 @@ export function resolveWaiterTable(
   );
   const readyTickets = readyTicketCount(table);
   const hasPendingProduction =
-    tableHasPendingProduction(table) ||
-    activeOrders.some(
-      (order) => order.status === "SENT" || order.status === "IN_PREPARATION",
-    );
+    tableHasPendingProduction(table) || activeOrders.some(hasPreparingWork);
 
   const build = (
     state: WaiterOperationalState,
@@ -411,7 +558,6 @@ export function resolveWaiterTable(
     category: WaiterPriorityCategory,
     severity: 0 | 1 | 2 | 3,
     evidence: string[],
-    confidence: number,
     primaryAction: WaiterPrimaryAction,
   ): WaiterTableResolution => ({
     state,
@@ -420,61 +566,97 @@ export function resolveWaiterTable(
     category,
     primaryAction,
     severity,
-    waitMinutes: stateWaitMinutes(table, state),
+    ...stateWait(table, state, now),
     evidence,
-    confidence,
+    actionable:
+      primaryAction.allowed &&
+      !["inspect", "follow"].includes(primaryAction.kind),
   });
+
+  const openSessions = (table.sessions ?? []).filter(
+    (candidate) => candidate.status === "OPEN",
+  );
+  if (
+    (table.currentSessionId && !session) ||
+    openSessions.length > 1 ||
+    (session && table.currentSessionId !== session.id)
+  ) {
+    return [
+      build(
+        "no-order",
+        "attention",
+        "incident",
+        3,
+        [i18n.t("waiter.intelligence.inconsistentSession")],
+        inspectAction(table, permissions),
+      ),
+    ];
+  }
+  if (session && !Array.isArray(session.orders)) {
+    return [
+      build(
+        "no-order",
+        "attention",
+        "incident",
+        3,
+        [i18n.t("waiter.intelligence.incompleteOrders")],
+        inspectAction(table, permissions),
+      ),
+    ];
+  }
 
   if (table.status === "DIRTY") {
     const inconsistent = Boolean(session);
-    return build(
-      "dirty",
-      "dirty",
-      inconsistent ? "incident" : "cleaning",
-      inconsistent ? 3 : 2,
-      inconsistent
-        ? [
-            i18n.t("waiter.status.dirty"),
-            i18n.t("waiter.tables.statusLine.open"),
-          ]
-        : [i18n.t("waiter.detail.dirtyBody")],
-      inconsistent ? 0.45 : 1,
-      inconsistent
-        ? inspectAction(table, permissions)
-        : operationalAction(
-            permissions,
-            "clean",
-            i18n.t("waiter.detail.cleanAction"),
-            `/tables/${table.id}`,
-            ["table.manage"],
-          ),
-    );
+    return [
+      build(
+        "dirty",
+        "dirty",
+        inconsistent ? "incident" : "cleaning",
+        inconsistent ? 3 : 2,
+        inconsistent
+          ? [
+              i18n.t("waiter.status.dirty"),
+              i18n.t("waiter.tables.statusLine.open"),
+            ]
+          : [i18n.t("waiter.detail.dirtyBody")],
+        inconsistent
+          ? inspectAction(table, permissions)
+          : operationalAction(
+              permissions,
+              "clean",
+              i18n.t("waiter.detail.cleanAction"),
+              `/tables/${table.id}`,
+              ["table.manage"],
+            ),
+      ),
+    ];
   }
 
   if (table.status === "AVAILABLE") {
     const inconsistent = Boolean(session);
-    return build(
-      "free",
-      "available",
-      "incident",
-      inconsistent ? 3 : 0,
-      inconsistent
-        ? [
-            i18n.t("waiter.tables.statusLine.free"),
-            i18n.t("waiter.tables.statusLine.open"),
-          ]
-        : [i18n.t("waiter.tables.statusLine.free")],
-      inconsistent ? 0.4 : 1,
-      inconsistent
-        ? inspectAction(table, permissions)
-        : operationalAction(
-            permissions,
-            "open",
-            i18n.t("waiter.tables.action.open"),
-            `/tables/${table.id}`,
-            ["table.session.open"],
-          ),
-    );
+    return [
+      build(
+        "free",
+        "available",
+        "incident",
+        inconsistent ? 3 : 0,
+        inconsistent
+          ? [
+              i18n.t("waiter.tables.statusLine.free"),
+              i18n.t("waiter.tables.statusLine.open"),
+            ]
+          : [i18n.t("waiter.tables.statusLine.free")],
+        inconsistent
+          ? inspectAction(table, permissions)
+          : operationalAction(
+              permissions,
+              "open",
+              i18n.t("waiter.tables.action.open"),
+              `/tables/${table.id}`,
+              ["table.session.open"],
+            ),
+      ),
+    ];
   }
 
   if (table.status === "BLOCKED") {
@@ -485,15 +667,18 @@ export function resolveWaiterTable(
       `/tables/${table.id}`,
       ["table.manage"],
     );
-    return build(
-      "blocked",
-      "blocked",
-      "incident",
-      2,
-      [i18n.t("waiter.detail.blockedBody")],
-      1,
-      unblock.allowed ? unblock : inspectAction(table, permissions),
-    );
+    return [
+      build(
+        "blocked",
+        "blocked",
+        "incident",
+        2,
+        [i18n.t("waiter.detail.blockedBody")],
+        session || table.currentSessionId
+          ? inspectAction(table, permissions)
+          : unblock,
+      ),
+    ];
   }
 
   /**
@@ -523,68 +708,72 @@ export function resolveWaiterTable(
    */
   if (!session) {
     if (table.status === "WAITING_SERVICE" && !table.currentSessionId) {
-      return build(
+      return [
+        build(
+          "call",
+          "attention",
+          "call",
+          3,
+          [i18n.t("waiter.priorities.callDetail")],
+          operationalAction(
+            permissions,
+            "open",
+            i18n.t("waiter.tables.action.open"),
+            `/tables/${table.id}`,
+            ["table.session.open"],
+          ),
+        ),
+      ];
+    }
+    if (table.currentSessionId) {
+      return [
+        build(
+          "no-order",
+          "attention",
+          "incident",
+          3,
+          [
+            i18n.t("waiter.tables.stuckSession", {
+              id: table.currentSessionId.slice(0, 8),
+            }),
+          ],
+          inspectAction(table, permissions),
+        ),
+      ];
+    }
+    return [
+      build(
+        "no-order",
+        "attention",
+        "incident",
+        3,
+        [i18n.t("waiter.tables.recoverBody")],
+        operationalAction(
+          permissions,
+          "clean",
+          i18n.t("waiter.tables.action.recover"),
+          `/tables/${table.id}`,
+          ["table.manage"],
+        ),
+      ),
+    ];
+  }
+
+  if (table.status === "WAITING_SERVICE") {
+    rows.push(
+      build(
         "call",
         "attention",
         "call",
         3,
         [i18n.t("waiter.priorities.callDetail")],
-        0.9,
         operationalAction(
           permissions,
-          "open",
-          i18n.t("waiter.tables.action.open"),
+          "resolve",
+          i18n.t("waiter.tables.action.serve"),
           `/tables/${table.id}`,
-          ["table.session.open"],
+          ["table.manage"],
         ),
-      );
-    }
-    if (table.currentSessionId) {
-      return build(
-        "no-order",
-        "attention",
-        "incident",
-        3,
-        [
-          i18n.t("waiter.tables.stuckSession", {
-            id: table.currentSessionId.slice(0, 8),
-          }),
-        ],
-        0.35,
-        inspectAction(table, permissions),
-      );
-    }
-    return build(
-      "no-order",
-      "attention",
-      "incident",
-      3,
-      [i18n.t("waiter.tables.recoverBody")],
-      0.6,
-      operationalAction(
-        permissions,
-        "clean",
-        i18n.t("waiter.tables.action.recover"),
-        `/tables/${table.id}`,
-        ["table.manage"],
-      ),
-    );
-  }
-
-  if (table.status === "WAITING_SERVICE") {
-    return build(
-      "call",
-      "attention",
-      "call",
-      3,
-      [i18n.t("waiter.priorities.callDetail")],
-      1,
-      operationalAction(
-        permissions,
-        "resolve",
-        i18n.t("waiter.tables.action.serve"),
-        `/tables/${table.id}`,
-        ["table.manage"],
       ),
     );
   }
@@ -603,87 +792,91 @@ export function resolveWaiterTable(
       ["table.manage"],
     );
     const canConfirmDelivery = readyTickets > 0 && deliver.allowed;
-    return build(
-      "ready",
-      "production",
-      "ready",
-      3,
-      [
-        readyItems > 0
-          ? i18n.t("waiter.detail.readyBanner", { count: readyItems })
-          : i18n.t("waiter.priorities.readyDetail"),
-      ],
-      readyItems > 0 || readyTickets > 0 ? 0.96 : 0.82,
-      canConfirmDelivery
-        ? deliver
-        : operationalAction(
-            permissions,
-            "follow",
-            i18n.t("waiter.tables.action.follow"),
-            `/tables/${table.id}`,
-            ["order.view"],
-          ),
+    rows.push(
+      build(
+        "ready",
+        "production",
+        "ready",
+        3,
+        [
+          readyItems > 0
+            ? i18n.t("waiter.detail.readyBanner", { count: readyItems })
+            : i18n.t("waiter.priorities.readyDetail"),
+          ...(!deliver.allowed ? [waiterActionDenialReason(deliver)!] : []),
+        ],
+        canConfirmDelivery
+          ? deliver
+          : operationalAction(
+              permissions,
+              "follow",
+              i18n.t("waiter.tables.action.follow"),
+              `/tables/${table.id}`,
+              ["table.view"],
+            ),
+      ),
     );
   }
 
   if (
     bill &&
     remainingCents > 0 &&
-    (bill.status === "PARTIALLY_PAID" || paidCents > 0)
+    (bill.status === "PARTIALLY_PAID" ||
+      (bill.status === "PAYMENT_REQUESTED" && paidCents > 0))
   ) {
-    return build(
-      "partial",
-      "payment",
-      "payment",
-      3,
-      [
-        i18n.t("waiter.detail.heroPartial", { amount: money(paidCents) }),
-        `${i18n.t("waiter.detail.heroRemaining")}: ${money(remainingCents)}`,
-      ],
-      0.98,
-      operationalAction(
-        permissions,
-        "receive",
-        i18n.t("waiter.tables.action.receive"),
-        `/tables/${table.id}/checkout`,
-        ["bill.payment.register"],
+    rows.push(
+      build(
+        "partial",
+        "payment",
+        "payment",
+        3,
+        [
+          i18n.t("waiter.detail.heroPartial", { amount: money(paidCents) }),
+          `${i18n.t("waiter.detail.heroRemaining")}: ${money(remainingCents)}`,
+        ],
+        operationalAction(
+          permissions,
+          "receive",
+          i18n.t("waiter.tables.action.receive"),
+          `/tables/${table.id}/checkout`,
+          ["bill.view", "bill.payment.register"],
+        ),
       ),
     );
-  }
-
-  if (
+  } else if (
     bill &&
-    totalCents > 0 &&
     remainingCents === 0 &&
-    (bill.status === "PAID" ||
-      bill.status === "CLOSED" ||
-      paidCents >= totalCents)
+    (bill.status === "PAID" || bill.status === "CLOSED")
   ) {
     const required =
       bill.status === "CLOSED"
-        ? ["table.session.close"]
-        : ["bill.close", "table.session.close"];
-    return build(
-      "paid",
-      "payment",
-      "payment",
-      3,
-      [
-        i18n.t("waiter.detail.heroPaid"),
-        `${i18n.t("waiter.detail.summaryTotal")}: ${money(totalCents)}`,
-      ],
-      0.98,
-      operationalAction(
-        permissions,
-        "finish",
-        i18n.t("waiter.detail.finishTable"),
-        `/tables/${table.id}`,
-        required,
+        ? ["bill.view", "table.session.close"]
+        : ["bill.view", "bill.close", "table.session.close"];
+    const finish = operationalAction(
+      permissions,
+      "finish",
+      i18n.t("waiter.detail.finishTable"),
+      `/tables/${table.id}`,
+      required,
+    );
+    const blockedReason = draftOrder
+      ? "draft"
+      : tableHasPendingProduction(table)
+        ? "production"
+        : undefined;
+    rows.push(
+      build(
+        "paid",
+        "payment",
+        "payment",
+        3,
+        [
+          i18n.t("waiter.detail.heroPaid"),
+          `${i18n.t("waiter.detail.summaryTotal")}: ${money(totalCents)}`,
+        ],
+        blockedReason ? { ...finish, allowed: false, blockedReason } : finish,
       ),
     );
-  }
-
-  if (
+  } else if (
     table.status === "WAITING_PAYMENT" ||
     bill?.status === "PAYMENT_REQUESTED"
   ) {
@@ -692,75 +885,117 @@ export function resolveWaiterTable(
       remainingCents > 0 &&
       (bill?.status === "PAYMENT_REQUESTED" ||
         bill?.status === "PARTIALLY_PAID");
-    return build(
-      "payment",
-      "payment",
-      "payment",
-      3,
-      [
-        bill
-          ? i18n.t("waiter.priorities.paymentDetail", {
-              amount: money(remainingCents),
-            })
-          : i18n.t("waiter.checkout.errors.noBill"),
-      ],
-      bill ? 0.98 : 0.5,
-      canReceive
-        ? operationalAction(
-            permissions,
-            "receive",
-            i18n.t("waiter.tables.action.receive"),
-            `/tables/${table.id}/checkout`,
-            ["bill.payment.register"],
-          )
-        : inspectAction(table, permissions),
+    rows.push(
+      build(
+        "payment",
+        "payment",
+        "payment",
+        3,
+        [
+          bill
+            ? i18n.t("waiter.priorities.paymentDetail", {
+                amount: money(remainingCents),
+              })
+            : i18n.t(
+                permissionAllowed(permissions, "bill.view")
+                  ? "waiter.checkout.errors.noBill"
+                  : "waiter.intelligence.billHidden",
+              ),
+        ],
+        canReceive
+          ? operationalAction(
+              permissions,
+              "receive",
+              i18n.t("waiter.tables.action.receive"),
+              `/tables/${table.id}/checkout`,
+              ["bill.view", "bill.payment.register"],
+            )
+          : inspectAction(table, permissions),
+      ),
     );
   }
 
-  if (hasPendingProduction) {
-    return build(
-      "production",
-      "production",
-      "production",
-      1,
-      [i18n.t("waiter.detail.suggestProduction")],
-      tableHasPendingProduction(table) ? 0.96 : 0.86,
-      operationalAction(
-        permissions,
-        "follow",
-        i18n.t("waiter.tables.action.follow"),
-        `/tables/${table.id}`,
-        ["order.view"],
+  if (
+    activeOrders.some(hasPreparingWork) ||
+    (hasPendingProduction && readyOrders.length === 0)
+  ) {
+    rows.push(
+      build(
+        "production",
+        "production",
+        "production",
+        1,
+        [i18n.t("waiter.detail.suggestProduction")],
+        operationalAction(
+          permissions,
+          "follow",
+          i18n.t("waiter.tables.action.follow"),
+          `/tables/${table.id}`,
+          ["table.view"],
+        ),
       ),
     );
   }
 
   if (draftOrder) {
-    return build(
-      "draft",
-      "occupied",
-      "incident",
-      2,
-      [i18n.t("waiter.priorities.draftDetail")],
-      0.97,
-      operationalAction(
-        permissions,
-        "continue-order",
-        i18n.t("waiter.detail.continueOrder"),
-        `/tables/${table.id}/order`,
-        ["order.item.add"],
+    const draftPermission = [
+      "order.item.add",
+      "order.send_to_kitchen",
+      "order.item.cancel",
+    ].find((permission) => permissionAllowed(permissions, permission));
+    rows.push(
+      build(
+        "draft",
+        "occupied",
+        "incident",
+        2,
+        [i18n.t("waiter.priorities.draftDetail")],
+        draftPermission
+          ? operationalAction(
+              permissions,
+              "continue-order",
+              i18n.t("waiter.detail.continueOrder"),
+              `/tables/${table.id}/order`,
+              [draftPermission],
+            )
+          : inspectAction(table, permissions),
       ),
     );
   }
 
+  if (rows.length > 0) return rows;
+
   if (activeOrders.length === 0 && totalCents === 0) {
-    return build(
-      "no-order",
-      "attention",
+    return [
+      build(
+        "no-order",
+        "attention",
+        "incident",
+        2,
+        [i18n.t("waiter.detail.itemsEmptyBody")],
+        operationalAction(
+          permissions,
+          "new-order",
+          i18n.t("waiter.detail.newOrder"),
+          `/tables/${table.id}/order`,
+          ["order.create", "order.item.add"],
+        ),
+      ),
+    ];
+  }
+
+  return [
+    build(
+      "consumption",
+      "occupied",
       "incident",
-      2,
-      [i18n.t("waiter.detail.itemsEmptyBody")],
-      0.9,
+      0,
+      [
+        i18n.t("waiter.detail.heroInProgress"),
+        i18n.t("waiter.priorities.overdueDetail", {
+          elapsed: elapsedLabel(session.openedAt, now),
+        }),
+      ],
       operationalAction(
         permissions,
         "new-order",
@@ -768,34 +1003,70 @@ export function resolveWaiterTable(
         `/tables/${table.id}/order`,
         ["order.create", "order.item.add"],
       ),
-    );
-  }
-
-  return build(
-    "consumption",
-    "occupied",
-    "incident",
-    0,
-    [
-      i18n.t("waiter.detail.heroInProgress"),
-      i18n.t("waiter.priorities.overdueDetail", {
-        elapsed: elapsedLabel(session.openedAt),
-      }),
-    ],
-    0.88,
-    operationalAction(
-      permissions,
-      "new-order",
-      i18n.t("waiter.detail.newOrder"),
-      `/tables/${table.id}/order`,
-      ["order.create", "order.item.add"],
     ),
+  ];
+}
+
+const STATE_TIE_ORDER: Readonly<Record<WaiterOperationalState, number>> = {
+  ready: 0,
+  call: 1,
+  partial: 2,
+  payment: 3,
+  paid: 4,
+  dirty: 5,
+  draft: 6,
+  "no-order": 7,
+  blocked: 8,
+  production: 9,
+  consumption: 10,
+  free: 11,
+};
+
+/** Transparent queue policy, not a prediction or a restaurant SLA.
+ * A known five-minute interval contributes one aging step. It is unbounded:
+ * an older actionable need can eventually pass newly arriving ones. Unknown
+ * event clocks never borrow the session's age to gain urgency.
+ */
+function priorityScore(
+  resolved: Pick<
+    WaiterTableResolution,
+    "severity" | "waitBasis" | "waitMinutes"
+  >,
+): number {
+  return (
+    resolved.severity * 30 +
+    (resolved.waitBasis === "unknown"
+      ? 0
+      : Math.floor(resolved.waitMinutes / 5))
   );
+}
+
+function compareNeeds(
+  a: WaiterTableResolution,
+  b: WaiterTableResolution,
+): number {
+  return (
+    Number(b.actionable) - Number(a.actionable) ||
+    Number(b.primaryAction.allowed) - Number(a.primaryAction.allowed) ||
+    priorityScore(b) - priorityScore(a) ||
+    b.waitMinutes - a.waitMinutes ||
+    STATE_TIE_ORDER[a.state] - STATE_TIE_ORDER[b.state]
+  );
+}
+
+/** One useful next action per table; the queue retains every concurrent need. */
+export function resolveWaiterTable(
+  table: RestaurantTable,
+  permissions?: WaiterPermissionSet,
+  now = Date.now(),
+): WaiterTableResolution {
+  return resolveWaiterNeeds(table, permissions, now).sort(compareNeeds)[0];
 }
 
 export type WaiterPriorityKind =
   "call" | "ready" | "payment" | "draft" | "overdue";
-export type WaiterPriority = {
+export type WaiterPriority = WaiterWait & {
+  id: string;
   kind: WaiterPriorityKind;
   category: WaiterPriorityCategory;
   state: WaiterOperationalState;
@@ -804,10 +1075,10 @@ export type WaiterPriority = {
   title: string;
   detail: string;
   severity: 1 | 2 | 3;
-  waitMinutes: number;
   evidence: string[];
-  confidence: number;
   action: WaiterPrimaryAction;
+  actionable: boolean;
+  rankScore: number;
 };
 
 export function prioritiesFromTables(
@@ -815,109 +1086,95 @@ export function prioritiesFromTables(
   waiterId?: string | null,
   ownOnly = false,
   permissions?: WaiterPermissionSet,
+  now = Date.now(),
 ): WaiterPriority[] {
   const rows: WaiterPriority[] = [];
   for (const table of tables) {
     const session = openSessionOf(table);
-    if (ownOnly && session?.waiterId !== waiterId) {
-      // Limpeza, bloqueio e chamado sem sessao sao responsabilidades visiveis
-      // do salao; as demais mesas continuam estritamente pessoais.
-      if (
-        table.status !== "DIRTY" &&
-        table.status !== "BLOCKED" &&
-        table.status !== "WAITING_SERVICE"
-      ) {
-        continue;
+    const mine = Boolean(waiterId && session?.waiterId === waiterId);
+    // Shared floor tasks have no active owner. A call on another waiter's
+    // occupied table does not become "mine" merely by changing status.
+    const shared =
+      !session &&
+      !table.currentSessionId &&
+      (table.status === "DIRTY" ||
+        table.status === "BLOCKED" ||
+        table.status === "WAITING_SERVICE");
+    if (ownOnly && !mine && !shared) continue;
+
+    for (const resolved of resolveWaiterNeeds(table, permissions, now)) {
+      const overdue =
+        resolved.state === "consumption" &&
+        resolved.waitBasis === "session" &&
+        resolved.waitMinutes >= 120;
+      if (resolved.severity === 0 && !overdue) continue;
+      let kind: WaiterPriorityKind = "overdue";
+      let title = i18n.t("waiter.common.table", { code: table.code });
+      if (resolved.state === "call") {
+        kind = "call";
+        title = i18n.t("waiter.priorities.callTitle", { code: table.code });
+      } else if (resolved.state === "ready") {
+        kind = "ready";
+        title = i18n.t("waiter.priorities.readyTitle", { code: table.code });
+      } else if (["partial", "payment", "paid"].includes(resolved.state)) {
+        kind = "payment";
+        title = i18n.t("waiter.priorities.paymentTitle", { code: table.code });
+      } else if (resolved.state === "draft" || resolved.state === "no-order") {
+        kind = "draft";
+        title = i18n.t("waiter.priorities.draftTitle", { code: table.code });
+      } else if (overdue) {
+        title = i18n.t("waiter.priorities.overdueTitle", { code: table.code });
       }
-    }
-
-    const resolved = resolveWaiterTable(table, permissions);
-    const overdue = Boolean(
-      resolved.state === "consumption" &&
-      session &&
-      minutesSince(session.openedAt) >= 120,
-    );
-    if (resolved.severity === 0 && !overdue) continue;
-
-    let kind: WaiterPriorityKind = "overdue";
-    let title = i18n.t("waiter.common.table", { code: table.code });
-    if (resolved.state === "call") {
-      kind = "call";
-      title = i18n.t("waiter.priorities.callTitle", { code: table.code });
-    } else if (resolved.state === "ready") {
-      kind = "ready";
-      title = i18n.t("waiter.priorities.readyTitle", { code: table.code });
-    } else if (
-      resolved.state === "partial" ||
-      resolved.state === "payment" ||
-      resolved.state === "paid"
-    ) {
-      kind = "payment";
-      title = i18n.t("waiter.priorities.paymentTitle", {
-        code: table.code,
-      });
-    } else if (resolved.state === "draft" || resolved.state === "no-order") {
-      kind = "draft";
-      title = i18n.t("waiter.priorities.draftTitle", {
-        code: table.code,
-      });
-    } else if (overdue) {
-      title = i18n.t("waiter.priorities.overdueTitle", {
-        code: table.code,
+      const suggested = overdue
+        ? inspectAction(table, permissions)
+        : resolved.primaryAction;
+      const action =
+        suggested.href === `/tables/${table.id}`
+          ? { ...suggested, href: `${suggested.href}?need=${resolved.state}` }
+          : suggested;
+      const severity = overdue ? 1 : (resolved.severity as 1 | 2 | 3);
+      const evidence = [...resolved.evidence];
+      const denied = waiterActionDenialReason(action);
+      if (denied && !evidence.includes(denied)) evidence.push(denied);
+      rows.push({
+        id: `${table.id}:${resolved.state}`,
+        kind,
+        category: resolved.category,
+        state: resolved.state,
+        tableId: table.id,
+        tableCode: table.code,
+        title,
+        detail: evidence[0] ?? resolved.label,
+        severity,
+        waitMinutes: resolved.waitMinutes,
+        waitBasis: resolved.waitBasis,
+        eventTime: resolved.eventTime,
+        evidence,
+        action,
+        actionable: !overdue && resolved.actionable,
+        rankScore: priorityScore({ ...resolved, severity }),
       });
     }
-
-    const action = overdue
-      ? operationalAction(
-          permissions,
-          "follow",
-          i18n.t("waiter.tables.action.follow"),
-          `/tables/${table.id}`,
-          ["table.view"],
-        )
-      : resolved.primaryAction;
-    const evidence =
-      overdue && session
-        ? [
-            i18n.t("waiter.priorities.overdueDetail", {
-              elapsed: elapsedLabel(session.openedAt),
-            }),
-            ...resolved.evidence,
-          ]
-        : resolved.evidence;
-    rows.push({
-      kind,
-      category: overdue ? "incident" : resolved.category,
-      state: resolved.state,
-      tableId: table.id,
-      tableCode: table.code,
-      title,
-      detail: evidence[0] ?? resolved.label,
-      severity: overdue ? 1 : (resolved.severity as 1 | 2 | 3),
-      waitMinutes:
-        overdue && session
-          ? minutesSince(session.openedAt)
-          : resolved.waitMinutes,
-      evidence,
-      confidence: resolved.confidence,
-      action,
-    });
   }
+  const locale = getActiveFormatting().locale;
   return rows.sort(
     (a, b) =>
-      b.severity - a.severity ||
+      Number(b.actionable) - Number(a.actionable) ||
+      Number(b.action.allowed) - Number(a.action.allowed) ||
+      b.rankScore - a.rankScore ||
       b.waitMinutes - a.waitMinutes ||
-      a.tableCode.localeCompare(b.tableCode, getActiveFormatting().locale, {
-        numeric: true,
-      }),
+      STATE_TIE_ORDER[a.state] - STATE_TIE_ORDER[b.state] ||
+      a.tableCode.localeCompare(b.tableCode, locale, { numeric: true }) ||
+      a.tableId.localeCompare(b.tableId, "en") ||
+      a.id.localeCompare(b.id, "en"),
   );
 }
 
 export const money = formatCurrency;
 
-export function elapsedLabel(iso?: string | null): string {
-  if (!iso) return "—";
-  const min = minutesSince(iso);
+export function elapsedLabel(iso?: string | null, now = Date.now()): string {
+  if (!iso || !oldestInstant([iso], now)) return "—";
+  const min = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
   if (min < 1) return i18n.t("ui.time.now");
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
@@ -963,6 +1220,11 @@ export function useWaiterTables() {
     initialData: demoMode ? demoTables : undefined,
     staleTime: demoMode ? Infinity : 0,
     refetchOnWindowFocus: !demoMode,
+    // Realtime may miss an event during reconnection. Repair the shared table
+    // projection while visible; the clock itself never triggers a fetch.
+    refetchInterval: demoMode ? false : 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnReconnect: !demoMode,
   });
 }
 

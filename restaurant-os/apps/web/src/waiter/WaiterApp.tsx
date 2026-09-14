@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import "./waiter-v3.css";
+import "./waiter-workspace.css";
+import "./waiter-service.css";
 import { useAuth } from "../auth/use-auth";
 import { resolveWaiterAppAccess } from "../lib/waiter-app-access";
 import { WaiterShell } from "./WaiterShell";
@@ -31,7 +33,9 @@ export function WaiterApp() {
             : t("waiter.denied.title")}
         </strong>
         <p>
-          {isStreetView ? t("waiter.denied.streetBody") : t("waiter.denied.body")}
+          {isStreetView
+            ? t("waiter.denied.streetBody")
+            : t("waiter.denied.body")}
         </p>
         <a className="wt-btn wt-btn-primary" href="/">
           {t("waiter.denied.back")}

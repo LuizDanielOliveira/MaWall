@@ -1,0 +1,390 @@
+/* Floor, priorities and table detail share the existing waiter palette.
+   Scope stays on route content; checkout, catalog and portal sheets own theirs. */
+.wt-workspace {
+  min-width: 0;
+  gap: 0.85rem;
+}
+
+.wt-workspace :where(h1, h2, p, strong, small) {
+  overflow-wrap: anywhere;
+}
+
+.wt-workspace .wt-section-heading,
+.wt-workspace .wt-directory-header,
+.wt-workspace .wt-priorities-header {
+  gap: 0.7rem;
+}
+
+.wt-workspace .wt-section-heading > div,
+.wt-workspace .wt-directory-header > div,
+.wt-workspace .wt-priorities-header > div {
+  min-width: 0;
+}
+
+.wt-workspace .wt-section-heading h1,
+.wt-workspace .wt-priorities-header h1 {
+  font-size: 1.3rem;
+  line-height: 1.2;
+}
+
+.wt-workspace .wt-text-action {
+  min-height: 2.75rem;
+  flex-shrink: 0;
+}
+
+.wt-workspace .wt-now-section {
+  gap: 0.5rem;
+}
+
+.wt-workspace .wt-now-card {
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, 29%);
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem 0.7rem 0.75rem 0.9rem;
+  border-radius: var(--wt-radius-sm);
+  box-shadow: none;
+}
+
+.wt-workspace .wt-now-card .wt-now-action {
+  width: 100%;
+  height: auto;
+  min-height: 3rem;
+  padding: 0.65rem 0.5rem;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.wt-workspace .wt-now-copy {
+  min-width: 0;
+}
+
+.wt-workspace .wt-now-copy > strong {
+  font-size: 0.95rem;
+}
+
+.wt-workspace .wt-now-meta,
+.wt-workspace .wt-priority-meta {
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+.wt-workspace .wt-now-calm {
+  min-height: 3rem;
+  padding: 0.6rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--wt-success-strong);
+}
+
+.wt-workspace .wt-now-calm svg {
+  flex-shrink: 0;
+}
+
+.wt-workspace .wt-shift-summary {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0.45rem 0;
+  gap: 0.25rem 0.9rem;
+  border-block: 1px solid var(--wt-border);
+}
+
+.wt-workspace .wt-shift-summary > div {
+  display: flex;
+  min-width: 0;
+  min-height: 1.65rem;
+  padding: 0;
+  gap: 0.3rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.wt-workspace .wt-shift-summary > div svg {
+  width: 0.85rem;
+  flex-shrink: 0;
+}
+
+.wt-workspace .wt-shift-summary strong {
+  font-size: 0.85rem;
+}
+
+.wt-workspace .wt-chips {
+  overflow: visible;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.wt-workspace .wt-chip {
+  max-width: 100%;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.wt-workspace .wt-chip b,
+.wt-workspace .wt-chip svg {
+  flex-shrink: 0;
+}
+
+.wt-workspace .wt-table-row {
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  border-radius: var(--wt-radius-sm);
+  box-shadow: none;
+}
+
+.wt-workspace .wt-table-row-title {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+.wt-workspace .wt-table-row-title > strong {
+  font-size: 1rem;
+}
+
+.wt-workspace .wt-table-row-meta {
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+}
+
+.wt-workspace .wt-table-row-evidence {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.wt-workspace .wt-badge {
+  max-width: 100%;
+  padding-block: 0.2rem;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.wt-workspace .wt-priority-row {
+  grid-template-columns: 1.35rem minmax(0, 1fr);
+  gap: 0.4rem 0.55rem;
+  padding: 0.75rem;
+  border-radius: var(--wt-radius-sm);
+}
+
+.wt-workspace .wt-priority-position {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 0;
+  background: transparent;
+}
+
+.wt-workspace .wt-priority-copy {
+  padding-right: 1rem;
+}
+
+.wt-workspace .wt-priority-copy > strong {
+  font-size: 1rem;
+}
+
+.wt-workspace .wt-priority-action {
+  grid-column: 2;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.65rem;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.wt-workspace .wt-priority-evidence {
+  color: var(--wt-muted);
+}
+
+.wt-workspace .wt-priority-evidence summary {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.wt-workspace .wt-table-context {
+  padding: 0.25rem 0 0.75rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--wt-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.wt-workspace .wt-table-context > small {
+  max-width: 100%;
+  text-align: left;
+  font-size: 0.75rem;
+}
+
+.wt-workspace section.wt-now-action {
+  padding: 0.75rem;
+  gap: 0.65rem;
+  border-radius: var(--wt-radius-sm);
+}
+
+.wt-workspace .wt-now-action-copy > small {
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.wt-workspace .wt-finish-effect {
+  margin: 0;
+  color: var(--wt-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.wt-workspace .wt-summary {
+  gap: 0;
+  padding: 0.5rem 0;
+  border-block: 1px solid var(--wt-border);
+}
+
+.wt-workspace .wt-summary > div {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-inline-start: 1px solid var(--wt-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.wt-workspace .wt-summary > div:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.wt-workspace .wt-summary > div:last-child {
+  padding-inline-end: 0;
+}
+
+.wt-workspace .wt-summary strong {
+  font-size: 0.85rem;
+}
+
+.wt-workspace .wt-order-items-panel {
+  padding: 0.35rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.wt-workspace .wt-order-item-main strong {
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.wt-workspace .wt-order-item-main span,
+.wt-workspace .wt-order-item-main small {
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.wt-workspace .wt-order-item {
+  align-items: flex-start;
+  padding-block: 0.7rem;
+}
+
+.wt-workspace .wt-order-item-price {
+  max-width: 36%;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.wt-workspace .wt-disclosure,
+.wt-workspace .wt-secondary-actions {
+  border-radius: var(--wt-radius-sm);
+}
+
+.wt-workspace .wt-disclosure > summary,
+.wt-workspace .wt-secondary-actions > summary {
+  padding-block: 0.6rem;
+  font-size: 0.8rem;
+}
+
+.wt-workspace .wt-disclosure > summary::after {
+  content: "+";
+  margin-inline-start: auto;
+  color: var(--wt-muted);
+  font-size: 1rem;
+}
+
+.wt-workspace .wt-disclosure[open] > summary::after {
+  content: "−";
+}
+
+.wt-workspace .wt-timeline {
+  grid-template-columns: minmax(0, 1fr);
+  overflow: visible;
+  margin: 0;
+  padding: 0.3rem 0.8rem 0.8rem;
+  list-style: none;
+}
+
+.wt-workspace .wt-timeline::before {
+  top: 1rem;
+  bottom: 1.6rem;
+  left: 1.16rem;
+  right: auto;
+  width: 1px;
+  height: auto;
+}
+
+.wt-workspace .wt-timeline-row {
+  grid-template-columns: 0.75rem minmax(0, 1fr);
+  min-width: 0;
+  padding: 0.5rem 0;
+  align-items: baseline;
+  justify-items: start;
+  gap: 0.65rem;
+  text-align: left;
+}
+
+.wt-workspace .wt-timeline-row > div {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.wt-workspace .wt-timeline-row strong,
+.wt-workspace .wt-timeline-row > div > span {
+  font-size: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 40rem) {
+  .wt-workspace .wt-table-rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .wt-workspace .wt-priority-row {
+    grid-template-columns: 1.35rem minmax(0, 1fr) minmax(7rem, 24%);
+    align-items: center;
+  }
+
+  .wt-workspace .wt-priority-action {
+    grid-column: 3;
+  }
+}
+
+@media (max-width: 22rem) {
+  .wt-workspace .wt-now-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wt-workspace .wt-table-row {
+    grid-template-columns: minmax(0, 1fr) 6rem;
+  }
+}

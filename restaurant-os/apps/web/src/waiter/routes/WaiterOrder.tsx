@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  Loader2,
   Minus,
   Plus,
   Search,
@@ -9,7 +11,14 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/use-auth";
@@ -20,9 +29,16 @@ import {
   type OrderItem,
   type Product,
   type ProductModifierGroup,
+  type RestaurantTable,
+  type TableSession,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
 import { blockingModifierGroups } from "../../lib/waiter-modifier-gate";
+import {
+  createWaiterDraftCommands,
+  rememberWaiterProduct,
+  waiterSearchText,
+} from "../../lib/waiter-draft-commands";
 import { getActiveFormatting } from "../../ui/formatters";
 import {
   executeOfflineMutation,
@@ -45,7 +61,7 @@ import { useWaiterDemo } from "../waiter-demo-data";
 
 type QuantityChange = {
   item: OrderItem;
-  previous: number;
+  revision: number;
   next: number;
 };
 
@@ -82,10 +98,17 @@ export function WaiterOrder() {
     isLoading: detailLoading,
     refetch: refetchDetail,
   } = useSessionDetail(session?.id);
+  const retiredDraftsRef = useRef(new Set<string>());
   const draftOrder =
-    detail?.orders?.find((order) => order.status === "DRAFT") ?? null;
+    detail?.orders?.find(
+      (order) =>
+        order.status === "DRAFT" && !retiredDraftsRef.current.has(order.id),
+    ) ?? null;
   const compactDraftOrder =
-    session?.orders?.find((order) => order.status === "DRAFT") ?? null;
+    session?.orders?.find(
+      (order) =>
+        order.status === "DRAFT" && !retiredDraftsRef.current.has(order.id),
+    ) ?? null;
   // O rascunho criado nesta tela precisa continuar sendo um alvo conhecido
   // mesmo se a rede cair logo depois: sem ele, um item que ENTROU na fila fica
   // sem painel, sem contador e sem faixa — o garcom nao ve sinal nenhum e
@@ -100,7 +123,13 @@ export function WaiterOrder() {
 
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const cartRef = useRef<HTMLDetailsElement>(null);
+  const [cartOpen, setCartOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [productErrors, setProductErrors] = useState<Record<string, string>>(
+    {},
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [sendReceipt, setSendReceipt] = useState<{
     orderId: string;
@@ -128,14 +157,31 @@ export function WaiterOrder() {
       return [];
     }
   });
-  const [tappedId, setTappedId] = useState<string | null>(null);
+  const requestedProductsRef = useRef(new Set<string>());
+  const [requestedProducts, setRequestedProducts] = useState<Set<string>>(
+    new Set(),
+  );
+  const modifierLoadingRef = useRef(false);
+  const [loadingModifiers, setLoadingModifiers] = useState(false);
+  const draftTargetRef = useRef<string | null>(draftOrderId);
+  draftTargetRef.current = draftOrderId;
+  const [commandState, setCommandState] = useState({
+    pending: 0,
+    exclusive: false,
+  });
+  const commandsRef = useRef<ReturnType<
+    typeof createWaiterDraftCommands
+  > | null>(null);
+  commandsRef.current ??= createWaiterDraftCommands(setCommandState);
+  const commands = commandsRef.current;
   const [quantityShadow, setQuantityShadow] = useState<Record<string, number>>(
     {},
   );
   const quantityShadowRef = useRef<Record<string, number>>({});
+  const quantityRevisionRef = useRef(0);
+  const pendingQuantityRef = useRef(new Map<string, number>());
   // PATCH usa quantidade absoluta. Serializar por tela preserva 1->2->3 tanto
   // online (respostas fora de ordem) quanto offline (ordem de enfileiramento).
-  const quantityMutationChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const [pending, setPending] = useState<{
     product: Product;
     groups: ProductModifierGroup[];
@@ -172,6 +218,32 @@ export function WaiterOrder() {
     });
   }, [queryClient, session?.id]);
 
+  const seedConfirmedOrder = (order: Order) => {
+    const merge = <T extends { id: string }>(orders: T[] = []) =>
+      orders.some((current) => current.id === order.id)
+        ? orders.map((current) => (current.id === order.id ? order : current))
+        : [...orders, order];
+    queryClient.setQueryData<TableSession>(
+      ["table-session-detail", session?.id],
+      (current) =>
+        current ? { ...current, orders: merge(current.orders) } : current,
+    );
+    queryClient.setQueryData<RestaurantTable[]>(["tables"], (current) =>
+      current?.map((candidate) =>
+        candidate.id === tableId
+          ? {
+              ...candidate,
+              sessions: candidate.sessions?.map((active) =>
+                active.id === session?.id
+                  ? { ...active, orders: merge(active.orders) }
+                  : active,
+              ),
+            }
+          : candidate,
+      ),
+    );
+  };
+
   const commitQuantityShadow = useCallback((next: Record<string, number>) => {
     quantityShadowRef.current = next;
     setQuantityShadow(next);
@@ -184,6 +256,7 @@ export function WaiterOrder() {
     const next = { ...quantityShadowRef.current };
     let changed = false;
     for (const [itemId, intendedQuantity] of Object.entries(next)) {
+      if (pendingQuantityRef.current.has(itemId)) continue;
       const serverItem = draftItems.find((item) => item.id === itemId);
       if (!serverItem || serverItem.quantity === intendedQuantity) {
         delete next[itemId];
@@ -226,8 +299,7 @@ export function WaiterOrder() {
     const addPath = `/orders/${draftOrderId}/items`;
     return offline.pending
       .filter(
-        (entry) =>
-          entry.spec.method === "POST" && entry.spec.path === addPath,
+        (entry) => entry.spec.method === "POST" && entry.spec.path === addPath,
       )
       .map((entry) => {
         const body = entry.spec.body;
@@ -333,7 +405,16 @@ export function WaiterOrder() {
 
   const mutationError = (fallback: string) => (err: unknown) => {
     haptic("error");
-    setError(err instanceof ApiError ? err.message : fallback);
+    setError(
+      err &&
+        typeof err === "object" &&
+        "code" in err &&
+        err.code === "WAITER_DRAFT_BUSY"
+        ? t("waiter.order.savingChanges")
+        : err instanceof ApiError
+          ? err.message
+          : fallback,
+    );
   };
 
   /**
@@ -359,100 +440,130 @@ export function WaiterOrder() {
       productId: string;
       modifiers?: ChosenModifier[];
       notes?: string;
-    }) => {
-      let orderId = draftOrderId;
-      if (!orderId) {
-        try {
-          // Criar um pedido offline exigiria um ID gerado no cliente e um
-          // protocolo de reconciliacao. Sem isso, falhamos de forma explicita
-          // em vez de fingir que um recurso sem alvo entrou na fila.
-          const created = await api.createOrder(token ?? "", session!.id);
-          orderId = created.id;
-          setCreatedDraftId(created.id);
-        } catch (err) {
-          if (isNetworkError(err)) {
-            throw new ApiError(
-              t("waiter.order.errors.startDraftOnline"),
-              0,
-              null,
-            );
+    }) =>
+      commands.run(async () => {
+        let orderId = draftTargetRef.current;
+        if (!orderId) {
+          try {
+            // Criar um pedido offline exigiria um ID gerado no cliente e um
+            // protocolo de reconciliacao. Sem isso, falhamos de forma explicita
+            // em vez de fingir que um recurso sem alvo entrou na fila.
+            const created = await api.createOrder(token ?? "", session!.id);
+            orderId = created.id;
+            draftTargetRef.current = created.id;
+            setCreatedDraftId(created.id);
+          } catch (err) {
+            if (isNetworkError(err)) {
+              throw new ApiError(
+                t("waiter.order.errors.startDraftOnline"),
+                0,
+                null,
+              );
+            }
+            throw err;
           }
-          throw err;
         }
-      }
 
-      // O resumo e o que o garcom LE se o servidor recusar o item no replay
-      // (produto esgotado enquanto a fila esperava rede): "1x Picanha · Mesa
-      // 12", em vez de um contador anonimo. Nunca leva observacao do cliente.
-      //
-      // E NUNCA LEVA IDENTIFICADOR CRU. Ate 03/09/2026 o fallback era
-      // `input.productId`: com o cardapio local ainda nao carregado, um UUID
-      // ia para a faixa do garcom — contra o invariante do proprio kernel, que
-      // recusa dado bruto no resumo. Rotulo generico diz menos e nao mente.
-      const produto = (products ?? []).find(
-        (candidate) => candidate.id === input.productId,
-      );
-      return executeOfflineMutation<Order>(
-        token ?? "",
-        offlineScope,
-        "waiter.offline.addItem",
-        {
-          path: `/orders/${orderId}/items`,
-          method: "POST",
-          body: {
-            productId: input.productId,
-            quantity: 1,
-            modifiers: input.modifiers,
-            notes: input.notes,
+        // O resumo e o que o garcom LE se o servidor recusar o item no replay
+        // (produto esgotado enquanto a fila esperava rede): "1x Picanha · Mesa
+        // 12", em vez de um contador anonimo. Nunca leva observacao do cliente.
+        //
+        // E NUNCA LEVA IDENTIFICADOR CRU. Ate 03/09/2026 o fallback era
+        // `input.productId`: com o cardapio local ainda nao carregado, um UUID
+        // ia para a faixa do garcom — contra o invariante do proprio kernel, que
+        // recusa dado bruto no resumo. Rotulo generico diz menos e nao mente.
+        const produto = (products ?? []).find(
+          (candidate) => candidate.id === input.productId,
+        );
+        const result = await executeOfflineMutation<Order>(
+          token ?? "",
+          offlineScope,
+          "waiter.offline.addItem",
+          {
+            path: `/orders/${orderId}/items`,
+            method: "POST",
+            body: {
+              productId: input.productId,
+              quantity: 1,
+              modifiers: input.modifiers,
+              notes: input.notes,
+            },
           },
-        },
-        {
-          summary: t("waiter.offline.summary.addItem", {
-            product:
-              produto?.name ?? t("waiter.offline.summary.unknownProduct"),
-            table: table?.name ?? table?.code ?? "",
-          }),
-        },
-      );
-    },
+          {
+            summary: t("waiter.offline.summary.addItem", {
+              product:
+                produto?.name ?? t("waiter.offline.summary.unknownProduct"),
+              table: table?.name ?? table?.code ?? "",
+            }),
+          },
+        );
+        if (!result.queued) seedConfirmedOrder(result.value);
+        return result;
+      }),
     onSuccess: (result, variables) => {
       haptic("confirm");
       setError(null);
-      setPending(null);
+      setProductErrors((current) => {
+        const next = { ...current };
+        delete next[variables.productId];
+        return next;
+      });
+      setPending((current) =>
+        current?.product.id === variables.productId ? null : current,
+      );
       // A adicao era a UNICA das cinco mutacoes da tela que nao olhava
       // `result.queued`. Sem nomear o evento no momento do toque, o unico
       // sinal era um contador anonimo mais abaixo — e o garcom tocava de novo.
       setNotice(result.queued ? t("waiter.order.addQueued") : null);
       const productId = variables.productId;
       if (productId) {
-        const next = [
-          productId,
-          ...recentProductIds.filter((id) => id !== productId),
-        ].slice(0, 8);
-        setRecentProductIds(next);
-        window.localStorage.setItem(
-          "ros-waiter-recent-products",
-          JSON.stringify(next),
+        setRecentProductIds((current) =>
+          rememberWaiterProduct(current, productId, {
+            setItem: (key, value) => window.localStorage.setItem(key, value),
+          }),
         );
       }
       refreshOrder();
     },
-    onError: mutationError(t("waiter.order.errors.add")),
+    onError: (err, input) => {
+      mutationError(t("waiter.order.errors.add"))(err);
+      setProductErrors((current) => ({
+        ...current,
+        [input.productId]:
+          err instanceof ApiError ? err.message : t("waiter.order.errors.add"),
+      }));
+    },
   });
 
   async function onTapProduct(product: Product) {
+    if (
+      requestedProductsRef.current.has(product.id) ||
+      commands.snapshot().exclusive ||
+      modifierLoadingRef.current
+    )
+      return;
     setError(null);
+    setProductErrors((current) => {
+      const next = { ...current };
+      delete next[product.id];
+      return next;
+    });
     if (demoMode) {
       haptic("warning");
       setNotice(t("waiter.demo.readOnly"));
       return;
     }
-    setTappedId(product.id);
+    requestedProductsRef.current.add(product.id);
+    setRequestedProducts(new Set(requestedProductsRef.current));
+    let hasModifierLookup = false;
     try {
       if (product.modifierGroups?.length === 0) {
-        addItem.mutate({ productId: product.id });
+        await addItem.mutateAsync({ productId: product.id });
         return;
       }
+      hasModifierLookup = true;
+      modifierLoadingRef.current = true;
+      setLoadingModifiers(true);
       const groups = (
         await queryClient.fetchQuery({
           queryKey: ["product-modifier-groups", product.id],
@@ -462,6 +573,9 @@ export function WaiterOrder() {
       )
         .filter((g) => g.modifierGroup.isActive)
         .sort((a, b) => a.sortOrder - b.sortOrder);
+      modifierLoadingRef.current = false;
+      setLoadingModifiers(false);
+      hasModifierLookup = false;
       // A resposta do toque JA traz as opcoes de cada grupo, entao da para
       // decidir aqui, sem nenhuma requisicao nova, se este produto e
       // vendavel. Abrir a folha com um grupo obrigatorio sem opcao ativa
@@ -477,40 +591,56 @@ export function WaiterOrder() {
         return;
       }
       if (groups.length === 0) {
-        addItem.mutate({ productId: product.id });
+        await addItem.mutateAsync({ productId: product.id });
       } else {
         setPending({ product, groups });
       }
     } catch (err) {
-      mutationError(t("waiter.order.errors.modifiers"))(err);
+      mutationError(t("waiter.order.errors.add"))(err);
     } finally {
-      setTappedId(null);
+      if (hasModifierLookup) {
+        modifierLoadingRef.current = false;
+        setLoadingModifiers(false);
+      }
+      requestedProductsRef.current.delete(product.id);
+      setRequestedProducts(new Set(requestedProductsRef.current));
     }
   }
 
   const sendOrder = useMutation({
     mutationFn: () => {
-      const orderId = requireDraftOrderId();
-      // `onSuccess` roda com as options do render MAIS RECENTE. Se o detalhe
-      // revalidar e o rascunho sumir entre o toque e a resposta, ler
-      // `draftOrder!.id` la dentro lancaria — e o react-query reportaria um
-      // envio BEM-SUCEDIDO como "Falha ao enviar", fazendo o garcom reenviar.
-      sendTargetRef.current = orderId;
-      return executeOfflineMutation<Order>(
-        token ?? "",
-        offlineScope,
-        "waiter.offline.sendOrder",
-        {
-          path: `/orders/${orderId}/send`,
-          method: "PATCH",
-          body: { note: t("waiter.reasons.orderSent") },
-        },
-        {
-          summary: t("waiter.offline.summary.sendOrder", {
-            table: table?.name ?? table?.code ?? "",
-          }),
-        },
-      );
+      if (modifierLoadingRef.current)
+        return Promise.reject(new Error(t("waiter.order.loadingOptions")));
+      return commands.finish(async () => {
+        const orderId = requireDraftOrderId();
+        // `onSuccess` roda com as options do render MAIS RECENTE. Se o detalhe
+        // revalidar e o rascunho sumir entre o toque e a resposta, ler
+        // `draftOrder!.id` la dentro lancaria — e o react-query reportaria um
+        // envio BEM-SUCEDIDO como "Falha ao enviar", fazendo o garcom reenviar.
+        sendTargetRef.current = orderId;
+        const result = await executeOfflineMutation<Order>(
+          token ?? "",
+          offlineScope,
+          "waiter.offline.sendOrder",
+          {
+            path: `/orders/${orderId}/send`,
+            method: "PATCH",
+            body: { note: t("waiter.reasons.orderSent") },
+          },
+          {
+            summary: t("waiter.offline.summary.sendOrder", {
+              table: table?.name ?? table?.code ?? "",
+            }),
+          },
+        );
+        if (!result.queued) {
+          retiredDraftsRef.current.add(orderId);
+          seedConfirmedOrder(result.value);
+          draftTargetRef.current = null;
+          setCreatedDraftId(null);
+        }
+        return result;
+      });
     },
     onSuccess: (result) => {
       setError(null);
@@ -545,17 +675,22 @@ export function WaiterOrder() {
   });
 
   const cancelOrder = useMutation({
-    mutationFn: () =>
-      executeOfflineMutation<Order>(
-        token ?? "",
-        offlineScope,
-        "waiter.offline.cancelOrder",
-        {
-          path: `/orders/${requireDraftOrderId()}/cancel`,
-          method: "PATCH",
-          body: { reason: t("waiter.reasons.draftCancelled") },
-        },
-      ),
+    mutationFn: () => {
+      if (modifierLoadingRef.current)
+        return Promise.reject(new Error(t("waiter.order.loadingOptions")));
+      return commands.finish(() =>
+        executeOfflineMutation<Order>(
+          token ?? "",
+          offlineScope,
+          "waiter.offline.cancelOrder",
+          {
+            path: `/orders/${requireDraftOrderId()}/cancel`,
+            method: "PATCH",
+            body: { reason: t("waiter.reasons.draftCancelled") },
+          },
+        ),
+      );
+    },
     onSuccess: (result) => {
       if (result.queued) {
         haptic("confirm");
@@ -573,8 +708,8 @@ export function WaiterOrder() {
   const changeQuantity = useMutation({
     mutationFn: ({ item, next }: QuantityChange) => {
       const orderId = requireDraftOrderId();
-      const operation = quantityMutationChainRef.current.then(() =>
-        executeOfflineMutation<Order>(
+      return commands.run(async () => {
+        const result = await executeOfflineMutation<Order>(
           token ?? "",
           offlineScope,
           next <= 0 ? "waiter.offline.cancelItem" : "waiter.offline.updateItem",
@@ -589,24 +724,13 @@ export function WaiterOrder() {
                 method: "PATCH",
                 body: { quantity: next },
               },
-        ),
-      );
-      quantityMutationChainRef.current = operation.then(
-        () => undefined,
-        () => undefined,
-      );
-      return operation;
+        );
+        if (!result.queued) seedConfirmedOrder(result.value);
+        return result;
+      });
     },
     onSuccess: refreshOrder,
     onError: (err, change) => {
-      // Nao desfaz uma intencao mais nova caso uma resposta antiga chegue
-      // depois. Isso preserva composicao deterministica mesmo sob latencia.
-      if (quantityShadowRef.current[change.item.id] === change.next) {
-        commitQuantityShadow({
-          ...quantityShadowRef.current,
-          [change.item.id]: change.previous,
-        });
-      }
       mutationError(
         t(
           change.next <= 0
@@ -614,6 +738,16 @@ export function WaiterOrder() {
             : "waiter.order.errors.quantity",
         ),
       )(err);
+    },
+    onSettled: (_result, _error, change) => {
+      if (pendingQuantityRef.current.get(change.item.id) !== change.revision)
+        return;
+      pendingQuantityRef.current.delete(change.item.id);
+      // A previous tap may also have failed. Restore confirmed/queued data,
+      // never an earlier optimistic intention, and retain newer taps in flight.
+      const shadow = { ...quantityShadowRef.current };
+      delete shadow[change.item.id];
+      commitQuantityShadow(shadow);
     },
   });
 
@@ -654,8 +788,10 @@ export function WaiterOrder() {
     cartItems.reduce((sum, item) => sum + quantityFor(item), 0) +
     queuedAddLines.length;
   const cartTotal =
-    cartItems.reduce((sum, item) => sum + itemTotal(item, quantityFor(item)), 0) +
-    queuedAddLines.reduce((sum, line) => sum + line.priceCents, 0);
+    cartItems.reduce(
+      (sum, item) => sum + itemTotal(item, quantityFor(item)),
+      0,
+    ) + queuedAddLines.reduce((sum, line) => sum + line.priceCents, 0);
   const cancelQueued = Boolean(
     draftOrderId &&
     offline.pending.some(
@@ -664,21 +800,24 @@ export function WaiterOrder() {
   );
 
   const queueQuantityChange = (item: OrderItem, delta: number) => {
+    if (commands.snapshot().exclusive) return;
     const previous =
       quantityShadowRef.current[item.id] ??
       queuedQuantities[item.id] ??
       item.quantity;
     const next = Math.max(0, previous + delta);
     if (next === previous) return;
+    const revision = ++quantityRevisionRef.current;
+    pendingQuantityRef.current.set(item.id, revision);
     commitQuantityShadow({
       ...quantityShadowRef.current,
       [item.id]: next,
     });
-    changeQuantity.mutate({ item, previous, next });
+    changeQuantity.mutate({ item, revision, next });
   };
 
   const visibleProducts = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = waiterSearchText(deferredSearch);
     const catalog: Product[] = demoMode
       ? [
           {
@@ -747,13 +886,13 @@ export function WaiterOrder() {
       : (products ?? []);
     return catalog
       .filter((p) => !categoryId || p.categoryId === categoryId)
-      .filter((p) => !term || p.name.toLowerCase().includes(term))
+      .filter((p) => !term || waiterSearchText(p.name).includes(term))
       .sort(
         (a, b) =>
           Number(b.isAvailable) - Number(a.isAvailable) ||
           a.name.localeCompare(b.name, locale),
       );
-  }, [products, categoryId, search, demoMode, locale, t]);
+  }, [products, categoryId, deferredSearch, demoMode, locale, t]);
 
   const recentProducts = useMemo(
     () =>
@@ -782,16 +921,23 @@ export function WaiterOrder() {
    *
    * Esgotado fica de fora de proposito: e por produto, e o proprio card ja diz.
    */
-  const catalogBlockReason = cancelQueued
-    ? t("waiter.order.blocked.cancelQueued")
-    : detailLoading
-      ? null
-      : !canAddItem
-        ? t("waiter.order.blocked.noPermission")
-        : !draftOrderId && !canCreateOrder
-          ? t("waiter.order.blocked.noOrderPermission")
-          : null;
-  const catalogBlocked = cancelQueued || detailLoading || !canAddItem ||
+  const catalogBlockReason = commandState.exclusive
+    ? t("waiter.order.finishingDraft")
+    : cancelQueued
+      ? t("waiter.order.blocked.cancelQueued")
+      : detailLoading
+        ? null
+        : !canAddItem
+          ? t("waiter.order.blocked.noPermission")
+          : !draftOrderId && !canCreateOrder
+            ? t("waiter.order.blocked.noOrderPermission")
+            : null;
+  const catalogBlocked =
+    commandState.exclusive ||
+    loadingModifiers ||
+    cancelQueued ||
+    detailLoading ||
+    !canAddItem ||
     (!draftOrderId && !canCreateOrder);
 
   /**
@@ -942,9 +1088,8 @@ export function WaiterOrder() {
         cumprido: isto e FOLGA, nao desbloqueio. A folga importa porque 0,0833 e
         83% do orcamento, e uma linha a mais no cardapio reprovaria.
 
-        A informacao nao se perdeu: ela passou para dentro da caixa de altura
-        fixa do painel (`.wt-cart-panel .wt-hint`, 6.6rem em waiter-v3.css), onde
-        trocar o texto custa zero pixel de layout.
+        A informacao fica dentro da revisao do rascunho, cuja abertura agora e
+        explicita. Atualizacoes de rede nao expandem o painel sobre o cardapio.
       */}
       {isLoading && (
         <div className="wt-empty">{t("waiter.order.loadingMenu")}</div>
@@ -957,18 +1102,25 @@ export function WaiterOrder() {
         a caminho do botao. E deslocamento de layout nao pedido — o que o
         orcamento de CLS mede.
       */}
-      {(draftOrder || detailLoading || queuedAddLines.length > 0) && (
-        <section className="wt-panel wt-cart-panel">
-          <div className="wt-section-title">
-            <strong>{t("waiter.order.draftTitle")}</strong>
-            <span>{t("waiter.common.items", { count: cartCount })}</span>
-          </div>
+      <details
+        className="wt-panel wt-cart-panel wt-cart-review"
+        ref={cartRef}
+        id="wt-current-order"
+        onToggle={(event) => setCartOpen(event.currentTarget.open)}
+      >
+        <summary>
+          <strong>{t("waiter.order.reviewDraft")}</strong>
+          <span>
+            {t("waiter.common.items", { count: cartCount })} ·{" "}
+            {money(cartTotal)}
+          </span>
+          <ChevronDown size={17} aria-hidden="true" />
+        </summary>
+        <div className="wt-cart-review-body">
           {cartItems.length === 0 && queuedAddLines.length === 0 ? (
             /*
-              A caixa de altura fixa e onde o "sincronizando" passou a morar. Ela
-              JA existe e ja esta vazia enquanto o detalhe carrega (a condicao do
-              painel e `draftOrder || detailLoading`), e `.wt-cart-panel .wt-hint`
-              fixa 6.6rem — entao trocar o texto aqui nao move um pixel.
+              O estado de sincronizacao permanece dentro da revisao. O resumo
+              do rascunho ocupa o mesmo espaco enquanto os itens carregam.
 
               `role="status"` NAO esta preservando um anuncio antigo: a faixa que
               saiu daqui nascia com o texto ja dentro dela, e leitor de tela so
@@ -1001,6 +1153,7 @@ export function WaiterOrder() {
                         type="button"
                         disabled={
                           cancelQueued ||
+                          commandState.exclusive ||
                           (displayedQuantity <= 1
                             ? !canCancelItem
                             : !canAddItem)
@@ -1017,7 +1170,9 @@ export function WaiterOrder() {
                       <strong>{displayedQuantity}</strong>
                       <button
                         type="button"
-                        disabled={cancelQueued || !canAddItem}
+                        disabled={
+                          cancelQueued || commandState.exclusive || !canAddItem
+                        }
                         onClick={() => queueQuantityChange(item, 1)}
                         aria-label={t("waiter.order.increaseAria", {
                           name:
@@ -1030,7 +1185,11 @@ export function WaiterOrder() {
                       <button
                         type="button"
                         className="is-remove"
-                        disabled={cancelQueued || !canCancelItem}
+                        disabled={
+                          cancelQueued ||
+                          commandState.exclusive ||
+                          !canCancelItem
+                        }
                         onClick={() =>
                           queueQuantityChange(item, -displayedQuantity)
                         }
@@ -1070,7 +1229,14 @@ export function WaiterOrder() {
             <button
               type="button"
               className="wt-link-danger"
-              disabled={!draftOrderId || detailLoading || cancelOrder.isPending || cancelQueued}
+              disabled={
+                !draftOrderId ||
+                detailLoading ||
+                commandState.pending > 0 ||
+                loadingModifiers ||
+                cancelOrder.isPending ||
+                cancelQueued
+              }
               onClick={() => {
                 if (window.confirm(t("waiter.order.cancelConfirm"))) {
                   cancelOrder.mutate();
@@ -1083,8 +1249,25 @@ export function WaiterOrder() {
                 : t("waiter.order.cancelOrder")}
             </button>
           )}
-        </section>
-      )}
+        </div>
+      </details>
+
+      <div className="wt-order-save-status" role="status" aria-live="polite">
+        {commandState.pending > 0 || loadingModifiers ? (
+          <>
+            <Loader2
+              size={14}
+              className="wt-saving-spinner"
+              aria-hidden="true"
+            />
+            {t(
+              loadingModifiers
+                ? "waiter.order.loadingOptions"
+                : "waiter.order.savingChanges",
+            )}
+          </>
+        ) : null}
+      </div>
 
       {recentProducts.length > 0 && !search && categoryId === null && (
         <section className="wt-recent-products">
@@ -1098,7 +1281,9 @@ export function WaiterOrder() {
                 key={product.id}
                 type="button"
                 disabled={
-                  !product.isAvailable || addItem.isPending || catalogBlocked
+                  !product.isAvailable ||
+                  requestedProducts.has(product.id) ||
+                  catalogBlocked
                 }
                 onClick={() => onTapProduct(product)}
               >
@@ -1131,7 +1316,10 @@ export function WaiterOrder() {
         </p>
       )}
 
-      <div className="wt-products wt-product-list">
+      <div
+        className="wt-products wt-product-list"
+        aria-busy={search !== deferredSearch}
+      >
         {!demoMode && (productsError || categoriesError) && (
           <div className="wt-empty wt-empty-error" role="alert">
             <span>{t("waiter.order.catalogError")}</span>
@@ -1183,10 +1371,7 @@ export function WaiterOrder() {
             type="button"
             className={`wt-product ${!p.isAvailable ? "is-sold-out" : ""}`}
             disabled={
-              !p.isAvailable ||
-              addItem.isPending ||
-              tappedId === p.id ||
-              catalogBlocked
+              !p.isAvailable || requestedProducts.has(p.id) || catalogBlocked
             }
             onClick={() => onTapProduct(p)}
           >
@@ -1199,9 +1384,24 @@ export function WaiterOrder() {
               <strong className="wt-product-name">{p.name}</strong>
               {p.description && <small>{p.description}</small>}
               <span>{money(p.priceCents)}</span>
+              {productErrors[p.id] && (
+                <small className="wt-product-error" role="status">
+                  {productErrors[p.id]}
+                </small>
+              )}
             </span>
             <span className="wt-product-add">
-              {!p.isAvailable ? t("waiter.order.soldOut") : <Plus size={18} />}
+              {!p.isAvailable ? (
+                t("waiter.order.soldOut")
+              ) : requestedProducts.has(p.id) ? (
+                <Loader2
+                  className="wt-saving-spinner"
+                  size={18}
+                  aria-label={t("waiter.order.savingChanges")}
+                />
+              ) : (
+                <Plus size={18} />
+              )}
             </span>
           </button>
         ))}
@@ -1252,74 +1452,103 @@ export function WaiterOrder() {
       */}
       {cartCount > 0 &&
         (!sendReceipt || sendReceipt.orderId !== draftOrderId) && (
-        <div className="wt-cartbar">
-          <div className="wt-cartbar-info">
-            <span>
-              {/*
+          <div className="wt-cartbar">
+            <button
+              type="button"
+              className="wt-cartbar-info"
+              aria-expanded={cartOpen}
+              aria-controls="wt-current-order"
+              onClick={() => {
+                if (!cartRef.current) return;
+                cartRef.current.open = true;
+                cartRef.current.scrollIntoView({
+                  block: "start",
+                  behavior: window.matchMedia(
+                    "(prefers-reduced-motion: reduce)",
+                  ).matches
+                    ? "instant"
+                    : "smooth",
+                });
+                cartRef.current
+                  .querySelector("summary")
+                  ?.focus({ preventScroll: true });
+              }}
+            >
+              <span>
+                {/*
                 O botao ja fica bloqueado enquanto ha alteracao na fila — e
                 isso esta certo, envio offline nao existe. O que faltava era
                 DIZER por que. Barra sem explicacao vira "o app travou".
               */}
-              {pendingDraftMutationCount > 0
-                ? t("waiter.order.sendWaitingSync", {
-                    count: pendingDraftMutationCount,
-                  })
-                : t("waiter.order.draftTitle")}
-            </span>
-            <strong>
-              {t("waiter.common.items", { count: cartCount })} ·{" "}
-              {money(cartTotal)}
-            </strong>
+                {pendingDraftMutationCount > 0
+                  ? t("waiter.order.sendWaitingSync", {
+                      count: pendingDraftMutationCount,
+                    })
+                  : commandState.pending > 0
+                    ? t("waiter.order.savingChanges")
+                    : t("waiter.order.reviewDraft")}
+              </span>
+              <strong>
+                {t("waiter.common.items", { count: cartCount })} ·{" "}
+                {money(cartTotal)}
+              </strong>
+            </button>
+            <button
+              type="button"
+              className="wt-btn wt-btn-primary"
+              disabled={
+                sendOrder.isPending ||
+                loadingModifiers ||
+                commandState.pending > 0 ||
+                pendingDraftMutationCount > 0 ||
+                demoMode ||
+                !canSendOrder
+              }
+              onClick={() => sendOrder.mutate()}
+            >
+              {sendOrder.isPending
+                ? t("waiter.order.sending")
+                : t("waiter.order.send")}
+            </button>
           </div>
-          <button
-            type="button"
-            className="wt-btn wt-btn-primary"
-            disabled={
-              sendOrder.isPending ||
-              pendingDraftMutationCount > 0 ||
-              demoMode ||
-              !canSendOrder
-            }
-            onClick={() => sendOrder.mutate()}
-          >
-            {sendOrder.isPending
-              ? t("waiter.order.sending")
-              : t("waiter.order.send")}
-          </button>
-        </div>
-      )}
+        )}
 
       {pending && (
         <ModifierSheet
           product={pending.product}
           groups={pending.groups}
-          busy={addItem.isPending}
+          busy={
+            commandState.exclusive || requestedProducts.has(pending.product.id)
+          }
           /*
             O erro do "Adicionar" precisa nascer DENTRO da folha.
             Encaminha-lo ao toast da pagina (ou ao toast global do design
             system, cujo z-index e 120) o enterra sob o backdrop do modal: a
             folha continuava aberta, o botao voltava a habilitar e nenhuma
-            mensagem aparecia. Alimentar com `addItem.error`, e nao com o
-            `error` compartilhado da pagina, evita a corrida em que uma
-            mutacao de quantidade falha depois da folha abrir e a folha passa
-            a exibir "falha ao alterar quantidade" como se fosse a falha do
-            "Adicionar".
+            mensagem aparecia. O erro e associado ao produto desta folha;
+            outra inclusao ou alteracao de quantidade nao pode sobrescreve-lo.
           */
-          error={
-            addItem.isError
-              ? addItem.error instanceof ApiError
-                ? addItem.error.message
-                : t("waiter.order.errors.add")
-              : null
-          }
+          error={productErrors[pending.product.id] ?? null}
           onClose={() => setPending(null)}
-          onConfirm={(mods, notes) =>
-            addItem.mutate({
-              productId: pending.product.id,
-              modifiers: mods,
-              notes,
-            })
-          }
+          onConfirm={(mods, notes) => {
+            const productId = pending.product.id;
+            if (
+              requestedProductsRef.current.has(productId) ||
+              commands.snapshot().exclusive
+            )
+              return;
+            requestedProductsRef.current.add(productId);
+            setRequestedProducts(new Set(requestedProductsRef.current));
+            void addItem
+              .mutateAsync({ productId, modifiers: mods, notes })
+              .catch(() => {
+                /* onError keeps the sheet and its actionable error visible. */
+              })
+              .finally(() => {
+                requestedProductsRef.current.delete(productId);
+                setRequestedProducts(new Set(requestedProductsRef.current));
+              });
+          }}
         />
       )}
     </div>

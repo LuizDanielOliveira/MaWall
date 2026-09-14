@@ -5,7 +5,6 @@ import {
   CircleDollarSign,
   Clock3,
   Search,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -24,6 +23,7 @@ import {
   useWaiterClock,
   useWaiterTables,
   waiterActionDenialReason,
+  waiterWaitLabel,
   type WaiterPriority,
 } from "../waiter-data";
 
@@ -94,11 +94,12 @@ function matchesFilter(
   table: RestaurantTable,
   filter: Filter,
   waiterId?: string | null,
+  now?: number,
 ): boolean {
   if (filter === "mine") return tableBelongsToWaiter(table, waiterId);
   if (filter === "free") return table.status === "AVAILABLE";
   if (filter === "attention") {
-    return resolveWaiterTable(table).severity > 0;
+    return resolveWaiterTable(table, undefined, now).severity > 0;
   }
   return true;
 }
@@ -122,7 +123,7 @@ export function WaiterTables() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const locale = getActiveFormatting().locale;
-  useWaiterClock();
+  const now = useWaiterClock();
   const { data: tables, isLoading, isError } = useWaiterTables();
   const ownOnly = isWaiterOnly(user);
   const storageKey = filterStorageKey(user);
@@ -132,6 +133,8 @@ export function WaiterTables() {
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const restoreSearchFocus = useRef(false);
   /**
    * Contra qual chave o padrao ja foi resolvido nesta montagem.
    *
@@ -191,12 +194,22 @@ export function WaiterTables() {
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
+    else if (restoreSearchFocus.current) {
+      restoreSearchFocus.current = false;
+      searchTriggerRef.current?.focus();
+    }
   }, [searchOpen]);
 
   const priorities = useMemo(
     () =>
-      prioritiesFromTables(tables ?? [], user?.id, ownOnly, user?.permissions),
-    [tables, user?.id, user?.permissions, ownOnly],
+      prioritiesFromTables(
+        tables ?? [],
+        user?.id,
+        ownOnly,
+        user?.permissions,
+        now,
+      ),
+    [tables, user?.id, user?.permissions, ownOnly, now],
   );
   const firstPriority = priorities[0] ?? null;
 
@@ -217,7 +230,7 @@ export function WaiterTables() {
   const visible = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
     return [...(tables ?? [])]
-      .filter((table) => matchesFilter(table, filter, user?.id))
+      .filter((table) => matchesFilter(table, filter, user?.id, now))
       .filter((table) => {
         if (!term) return true;
         const session = openSessionOf(table);
@@ -234,7 +247,7 @@ export function WaiterTables() {
         return searchable.includes(term);
       })
       .sort((a, b) => a.code.localeCompare(b.code, locale, { numeric: true }));
-  }, [filter, locale, search, tables, user?.id]);
+  }, [filter, locale, search, tables, user?.id, now]);
 
   /**
    * Filial sem NENHUMA mesa cadastrada — que nao e "tudo em ordem".
@@ -251,6 +264,7 @@ export function WaiterTables() {
 
   const openSearch = () => setSearchOpen(true);
   const closeSearch = () => {
+    restoreSearchFocus.current = true;
     setSearch("");
     setSearchOpen(false);
   };
@@ -262,22 +276,24 @@ export function WaiterTables() {
   if (isLoading && !tables) return <WaiterTablesPending />;
 
   return (
-    <div className="wt-page wt-floor-page">
+    <div className="wt-page wt-floor-page wt-workspace">
       <section className="wt-now-section" aria-labelledby="wt-now-title">
         <header className="wt-section-heading">
           <div>
             <span className="wt-kicker">{t("waiter.tables.nowKicker")}</span>
             <h1 id="wt-now-title">
-              {noTables
-                ? t("waiter.tables.emptySetup")
-                : priorities.length > 0
-                  ? t("waiter.tables.nowCount", {
-                      count: priorities.length,
-                    })
-                  : t("waiter.tables.nowCalm")}
+              {isError
+                ? t("waiter.shell.tables")
+                : noTables
+                  ? t("waiter.tables.emptySetup")
+                  : priorities.length > 0
+                    ? t("waiter.tables.nowCount", {
+                        count: priorities.length,
+                      })
+                    : t("waiter.tables.nowCalm")}
             </h1>
           </div>
-          {priorities.length > 1 && (
+          {priorities.length > 0 && (
             <button
               type="button"
               className="wt-text-action"
@@ -298,44 +314,23 @@ export function WaiterTables() {
             }
           />
         ) : (
-          /*
+          !isError && (
+            /*
             Mesma caixa, mesma altura: o vazio de setup ocupa exatamente o lugar
             do estado calmo, entao nao ha salto de layout no hero medido pelo
             gate. Muda o TEXTO, nao a estrutura.
           */
-          <div className="wt-now-calm">
-            <CheckCircle2 size={20} />
-            <span>
-              {noTables
-                ? ownOnly
-                  ? t("waiter.tables.emptySetupHintWaiter")
-                  : t("waiter.tables.emptySetupHintManager")
-                : t("waiter.tables.nowCalmBody")}
-            </span>
-          </div>
-        )}
-
-        {priorities.length > 1 && (
-          <div
-            className="wt-now-queue"
-            aria-label={t("waiter.tables.nextActions")}
-          >
-            {priorities.slice(1, 4).map((priority) => (
-              <button
-                key={`${priority.kind}-${priority.tableId}`}
-                type="button"
-                onClick={() =>
-                  navigate(
-                    priority.action.href || `/tables/${priority.tableId}`,
-                  )
-                }
-              >
-                <span className={`wt-priority-mark is-${priority.category}`} />
-                <strong>{priority.title}</strong>
-                <small>{waitLabel(priority.waitMinutes, t)}</small>
-              </button>
-            ))}
-          </div>
+            <div className="wt-now-calm">
+              <CheckCircle2 size={20} />
+              <span>
+                {noTables
+                  ? ownOnly
+                    ? t("waiter.tables.emptySetupHintWaiter")
+                    : t("waiter.tables.emptySetupHintManager")
+                  : t("waiter.tables.nowCalmBody")}
+              </span>
+            </div>
+          )
         )}
       </section>
 
@@ -382,6 +377,7 @@ export function WaiterTables() {
             <button
               type="button"
               className="wt-search-trigger"
+              ref={searchTriggerRef}
               onClick={openSearch}
               aria-label={t("waiter.tables.searchAria")}
             >
@@ -400,6 +396,12 @@ export function WaiterTables() {
               placeholder={t("waiter.tables.searchExpanded")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  closeSearch();
+                }
+              }}
             />
             <button
               type="button"
@@ -411,7 +413,11 @@ export function WaiterTables() {
           </div>
         )}
 
-        <div className="wt-chips wt-filter-chips">
+        <div
+          className="wt-chips wt-filter-chips"
+          role="group"
+          aria-label={t("waiter.shell.tablesDetail")}
+        >
           {FILTERS.map((item) => (
             <button
               key={item.id}
@@ -481,7 +487,7 @@ export function WaiterTables() {
 
         <div className="wt-table-rows">
           {visible.map((table) => (
-            <TableRow key={table.id} table={table} />
+            <TableRow key={table.id} table={table} now={now} />
           ))}
         </div>
       </section>
@@ -558,8 +564,7 @@ function NowCard({
           {priority.severity === 3
             ? t("waiter.priorities.urgent")
             : t("waiter.priorities.next")}
-          {priority.waitMinutes > 0 &&
-            ` · ${waitLabel(priority.waitMinutes, t)}`}
+          {` · ${waiterWaitLabel(priority)}`}
         </span>
         <strong>{priority.title}</strong>
         <p>{priority.detail}</p>
@@ -577,26 +582,16 @@ function NowCard({
           {denialReason}
         </p>
       )}
-      <aside className="wt-now-sinapse">
-        <Sparkles size={15} />
-        <div>
-          <strong>{t("waiter.tables.sinapseSuggests")}</strong>
-          <span>
-            {priority.evidence[0] ?? priority.detail}
-            {` · ${confidenceLabel(priority.confidence, t)}`}
-          </span>
-        </div>
-      </aside>
     </article>
   );
 }
 
-function TableRow({ table }: { table: RestaurantTable }) {
+function TableRow({ table, now }: { table: RestaurantTable; now: number }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const session = openSessionOf(table);
-  const resolved = resolveWaiterTable(table, user?.permissions);
+  const resolved = resolveWaiterTable(table, user?.permissions, now);
   const denialReason = waiterActionDenialReason(resolved.primaryAction);
   const people = session?.partySize;
   const target = resolved.primaryAction.href || `/tables/${table.id}`;
@@ -624,7 +619,7 @@ function TableRow({ table }: { table: RestaurantTable }) {
                 count: people ?? 0,
               })}
               <Clock3 size={14} />
-              {waitLabel(resolved.waitMinutes, t)}
+              {waiterWaitLabel(resolved)}
             </>
           ) : (
             <>
@@ -670,23 +665,4 @@ function SummaryItem({
       <strong>{value}</strong>
     </div>
   );
-}
-
-function waitLabel(
-  minutes: number,
-  t: ReturnType<typeof useTranslation>["t"],
-): string {
-  if (minutes <= 0) return t("ui.time.now");
-  return t("waiter.common.waitMinutes", {
-    count: minutes,
-  });
-}
-
-function confidenceLabel(
-  confidence: number,
-  t: ReturnType<typeof useTranslation>["t"],
-): string {
-  return t("waiter.common.confidence", {
-    value: Math.round(Math.max(0, Math.min(1, confidence)) * 100),
-  });
 }

@@ -6,6 +6,21 @@
  */
 const ptBRWaiter = {
   waiter: {
+      intelligence: {
+        billHidden: "Os valores da conta não estão disponíveis para este perfil.",
+        waitUnknown: "Horário do evento indisponível",
+        sessionAge: "Atendimento há {{count}} min",
+        inconsistentSession:
+          "O vínculo do atendimento está inconsistente. Atualize os dados antes de operar a mesa.",
+        incompleteOrders:
+          "Os pedidos deste atendimento ainda não foram carregados. Atualize os dados.",
+        blocked: {
+          draft: "Envie ou cancele o rascunho antes de encerrar o atendimento.",
+          production:
+            "Conclua a produção e a entrega antes de encerrar o atendimento.",
+          incomplete: "Atualize os dados deste atendimento antes de continuar.",
+        },
+      },
       demo: {
         badge: "Demonstração",
         bannerTitle: "Demonstração",
@@ -252,6 +267,8 @@ const ptBRWaiter = {
         people_other: "{{count}} pessoas",
       },
       detail: {
+        finishEffect:
+          "Encerra a conta e o atendimento. Depois, confira a limpeza da mesa.",
         tableFallback: "Mesa",
         notFound: "Mesa não encontrada.",
         backAria: "Voltar",
@@ -465,6 +482,10 @@ const ptBRWaiter = {
         itemRemoved: "Item removido pelo garçom antes do envio",
       },
       order: {
+        reviewDraft: "Revisar pedido",
+        savingChanges: "Salvando alterações…",
+        loadingOptions: "Carregando opções do produto…",
+        finishingDraft: "Aguarde a conclusão deste pedido para continuar.",
         title: "Novo pedido",
         openFirst: "Abra a mesa antes de lançar pedidos.",
         header: "Mesa {{code}} · Pedido",
@@ -542,6 +563,9 @@ const ptBRWaiter = {
         },
       },
       checkout: {
+        releasedDirty:
+          "A mesa aguarda limpeza. Marque Mesa limpa no salão quando ela estiver pronta.",
+        releasedAvailable: "A mesa já está disponível para um novo atendimento.",
         header: "Mesa {{code}} · Pagamento",
         heroRemaining: "Falta receber",
         heroDetail: "Total {{total}} · Pago {{paid}}",
@@ -600,18 +624,18 @@ const ptBRWaiter = {
         successTitle: "Pagamento registrado",
         successMethod: "Recebido em {{method}}",
         successRemaining: "Restante da conta",
-        finishTable: "Finalizar e liberar mesa",
+        finishTable: "Encerrar atendimento",
         continuePayment: "Continuar recebimento",
         settledTitle: "Conta integralmente paga",
-        releaseTitle: "Pronta para liberar",
+        releaseTitle: "Conta quitada",
         releaseBody:
-          "A conta está quitada. Finalize para encerrar o atendimento e atualizar a mesa.",
+          "Encerre o atendimento quando os clientes saírem. Depois, confira a limpeza da mesa.",
         finishConfirm:
           "Confirma o encerramento da conta e do atendimento desta mesa?",
         cancelRelease: "Agora não",
-        confirmRelease: "Sim, liberar mesa",
-        releasing: "Liberando...",
-        releasedTitle: "Mesa liberada",
+        confirmRelease: "Sim, encerrar",
+        releasing: "Encerrando...",
+        releasedTitle: "Atendimento encerrado",
         releasedBody:
           "Conta e atendimento encerrados. O status final foi confirmado pelo servidor.",
         backToFloor: "Voltar ao salão",

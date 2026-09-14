@@ -3604,14 +3604,18 @@ export type RestaurantTable = {
       id: string;
       status: OrderStatus;
       createdAt: string;
+      sentAt?: string | null;
       items?: Array<{
         id: string;
         quantity: number;
         status: OrderItemStatus;
+        readyAt?: string | null;
       }>;
       kitchenTickets?: Array<{
         id: string;
         status: KitchenTicketStatus;
+        createdAt?: string;
+        readyAt?: string | null;
         kitchenStation?: Pick<KitchenStation, "type"> | null;
       }>;
     }>;

@@ -3,6 +3,21 @@ import type { WaiterResource } from "./pt-BR.waiter";
 /** English (US) — mesma arvore de chaves de pt-BR.waiter. */
 const enUSWaiter: WaiterResource = {
   waiter: {
+      intelligence: {
+        billHidden: "Bill amounts are not available to this profile.",
+        waitUnknown: "Event time unavailable",
+        sessionAge: "Session open for {{count}} min",
+        inconsistentSession:
+          "The session link is inconsistent. Refresh before operating this table.",
+        incompleteOrders:
+          "Orders for this session have not loaded yet. Refresh the data.",
+        blocked: {
+          draft: "Send or cancel the draft before closing this session.",
+          production:
+            "Finish preparation and delivery before closing this session.",
+          incomplete: "Refresh this session before continuing.",
+        },
+      },
       demo: {
         badge: "Demo",
         bannerTitle: "Demo",
@@ -243,6 +258,8 @@ const enUSWaiter: WaiterResource = {
         people_other: "{{count}} people",
       },
       detail: {
+        finishEffect:
+          "Closes the bill and service. Then check whether the table needs cleaning.",
         tableFallback: "Table",
         notFound: "Table not found.",
         backAria: "Back",
@@ -450,6 +467,10 @@ const enUSWaiter: WaiterResource = {
         itemRemoved: "Item removed by the waiter before sending",
       },
       order: {
+        reviewDraft: "Review order",
+        savingChanges: "Saving changes…",
+        loadingOptions: "Loading item options…",
+        finishingDraft: "Wait for this order to finish before continuing.",
         title: "New order",
         openFirst: "Open the table before placing orders.",
         header: "Table {{code}} · Order",
@@ -522,6 +543,9 @@ const enUSWaiter: WaiterResource = {
         },
       },
       checkout: {
+        releasedDirty:
+          "This table needs cleaning. Mark Table clean on the floor when it is ready.",
+        releasedAvailable: "The table is available for new guests.",
         header: "Table {{code}} · Payment",
         heroRemaining: "Left to collect",
         heroDetail: "Total {{total}} · Paid {{paid}}",
@@ -581,17 +605,17 @@ const enUSWaiter: WaiterResource = {
         successTitle: "Payment recorded",
         successMethod: "Received via {{method}}",
         successRemaining: "Bill remaining",
-        finishTable: "Finish and release table",
+        finishTable: "Close service",
         continuePayment: "Continue collecting",
         settledTitle: "Bill fully paid",
-        releaseTitle: "Ready to release",
+        releaseTitle: "Bill settled",
         releaseBody:
-          "The bill is settled. Finish to close service and update the table.",
+          "Close service when the guests leave. Then check whether the table needs cleaning.",
         finishConfirm: "Confirm closing the bill and service for this table?",
         cancelRelease: "Not now",
-        confirmRelease: "Yes, release table",
-        releasing: "Releasing...",
-        releasedTitle: "Table released",
+        confirmRelease: "Yes, close service",
+        releasing: "Closing...",
+        releasedTitle: "Service closed",
         releasedBody:
           "Bill and service closed. The final status was confirmed by the server.",
         backToFloor: "Back to floor",

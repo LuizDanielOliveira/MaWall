@@ -1,7 +1,74 @@
 import { BadRequestException } from '@nestjs/common';
-import { TableStatus } from '@prisma/client';
+import { TableStatus, type Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { TablesService } from './tables.service';
+
+describe('TablesService.findAll waiter event clocks', () => {
+  it.each([true, false])(
+    'selects persisted preparation clocks while respecting bill.view=%s',
+    async (canViewBill) => {
+      const queries: Prisma.RestaurantTableFindManyArgs[] = [];
+      const findMany = jest.fn((query: Prisma.RestaurantTableFindManyArgs) => {
+        queries.push(query);
+        return Promise.resolve([]);
+      });
+      const service = new TablesService(
+        { restaurantTable: { findMany } } as never,
+        {} as never,
+        {} as never,
+      );
+      const user = {
+        sub: 'waiter-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        email: 'waiter@example.com',
+      } satisfies JwtPayload;
+      await service.findAll(
+        user,
+        canViewBill ? ['table.view', 'bill.view'] : ['table.view'],
+      );
+      expect(queries).toHaveLength(1);
+      expect(queries[0].where).toEqual({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+      });
+      const sessions = queries[0].select?.sessions;
+      if (!sessions || typeof sessions !== 'object')
+        throw new Error('Session projection missing');
+      expect(sessions.where).toEqual({ status: 'OPEN' });
+      expect(sessions.select?.bill).toEqual(
+        canViewBill
+          ? {
+              select: {
+                id: true,
+                status: true,
+                totalCents: true,
+                paidCents: true,
+              },
+            }
+          : false,
+      );
+      const orders = sessions.select?.orders;
+      if (!orders || typeof orders !== 'object')
+        throw new Error('Order projection missing');
+      expect(orders.where).toEqual({ status: { not: 'CANCELLED' } });
+      expect(orders.select?.createdAt).toBe(true);
+      expect(orders.select?.sentAt).toBe(true);
+      expect(orders.select?.items).toEqual({
+        select: { id: true, quantity: true, status: true, readyAt: true },
+      });
+      expect(orders.select?.kitchenTickets).toEqual({
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          readyAt: true,
+          kitchenStation: { select: { type: true } },
+        },
+      });
+    },
+  );
+});
 
 describe('TablesService.updateStatus concurrency guards', () => {
   const user = {
