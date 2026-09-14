@@ -523,6 +523,8 @@ export const t = {
       "A marcação está aproximada. Ajuste o ponto para o entregador não errar a porta.",
     // Sem token de mapa a tela não quebra: some o mapa, fica o endereço.
     mapUnavailable: "Mapa indisponível. A entrega usa o endereço informado acima; confira o CEP, o número e o complemento.",
+    mapRetry: "Tentar carregar o mapa novamente",
+    mapLoading: "Carregando o mapa…",
     outOfRangeDeliveryOnly: "Confira o endereço ou escolha outro local dentro da área de entrega.",
 
     feeLabel: "Taxa de entrega",

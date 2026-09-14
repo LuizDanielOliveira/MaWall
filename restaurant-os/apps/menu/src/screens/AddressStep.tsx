@@ -813,7 +813,10 @@ function panToCoordinate(
 ) {
   // Quanto o navegador esticou a imagem: 1 px de tela nao e 1 px do mapa.
   const scale = renderedWidth / MAP_WIDTH || 1;
-  const world = 256 * 2 ** MAP_ZOOM;
+  // Static Images usa a grade vetorial de 512px, nao a raster de 256px.
+  // @2x muda apenas a densidade; `scale` ja inclui o tamanho CSS/ajuste.
+  // https://github.com/mapbox/geo-viewport#tile-sizes
+  const world = 512 * 2 ** MAP_ZOOM;
   const x = ((center.longitude + 180) / 360) * world;
   const sinLatitude = Math.sin((center.latitude * Math.PI) / 180);
   const y =
@@ -839,6 +842,48 @@ function PinConfirm({
   preciseEnough: boolean;
   onPin: (coordinate: Coordinate) => void;
 }) {
+  // O tema da loja prevalece sobre o aparelho; sem escolha explicita, usamos
+  // a preferencia do sistema. O estilo fica estavel durante este passo.
+  const dark = useMemo(() => {
+    if (typeof document !== "undefined") {
+      const theme = document.documentElement.dataset.theme;
+      if (theme === "dark") return true;
+      if (theme === "light") return false;
+    }
+    return (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-color-scheme: dark)").matches
+    );
+  }, []);
+
+  const source = MAPBOX_TOKEN
+    ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${MAP_ZOOM},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
+    : null;
+
+  // Cada centro tem seu proprio load/erro/arrasto. A cotacao pode atualizar
+  // este componente sem desmonta-lo: nao reutilize pino ou imagem anteriores.
+  return (
+    <PinMap
+      key={`${source}:${center.latitude}:${center.longitude}`}
+      source={source}
+      center={center}
+      preciseEnough={preciseEnough}
+      onPin={onPin}
+    />
+  );
+}
+
+function PinMap({
+  source,
+  center,
+  preciseEnough,
+  onPin,
+}: {
+  source: string | null;
+  center: Coordinate;
+  preciseEnough: boolean;
+  onPin: (coordinate: Coordinate) => void;
+}) {
   const [adjusting, setAdjusting] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   /*
@@ -854,6 +899,8 @@ function PinConfirm({
    */
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const pinRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const markRef = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
@@ -887,38 +934,13 @@ function PinConfirm({
     );
   }
 
-  // O estilo escuro so e pedido uma vez: trocar de tema no meio de um pedido e
-  // raro, e um listener aqui custaria um render a cada mudanca de sistema.
-  //
-  // QUEM MANDA E O TEMA DA LOJA, nao o do aparelho (bug A8): a filial que
-  // escolheu claro servia um mapa noturno para todo cliente com o celular no
-  // escuro — e vice-versa. `data-theme` ausente ou `auto` e que devolve a
-  // decisao ao `prefers-color-scheme`.
-  const dark = useMemo(() => {
-    if (typeof document !== "undefined") {
-      const theme = document.documentElement.dataset.theme;
-      if (theme === "dark") return true;
-      if (theme === "light") return false;
-    }
-    return (
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-color-scheme: dark)").matches
-    );
-  }, []);
-
-  const source = MAPBOX_TOKEN
-    ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${MAP_ZOOM},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
-    : null;
-
   // Sem token OU com a imagem quebrada, o quadro do mapa nao monta — e tudo
   // que depende dele (ajuste, credito, pino) segue o mesmo interruptor.
   const showMap = Boolean(source) && !mapFailed;
 
   /*
-   * A PRIMEIRA queda do pino: no primeiro `onLoad` o `<svg>` do pino ainda nao
-   * montou (ele so renderiza com `mapLoaded`), entao quem toca a animacao da
-   * estreia e este efeito, ja com a ref preenchida. Nas trocas de imagem
-   * seguintes o pino ja existe e o proprio `onLoad` re-toca a queda.
+   * No `onLoad` o `<svg>` ainda nao montou. Este efeito anima a entrada ja
+   * com a ref preenchida, inclusive apos uma nova tentativa ou novo centro.
    */
   useEffect(() => {
     if (mapLoaded) dropMark();
@@ -937,6 +959,7 @@ function PinConfirm({
   }
 
   function commit() {
+    if (!mapLoaded || mapFailed) return;
     const width = imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH;
     onPin(panToCoordinate(center, offset.x, offset.y, width));
     setOffset({ x: 0, y: 0 });
@@ -944,13 +967,20 @@ function PinConfirm({
   }
 
   return (
-    <div className="shop-pin shop-step-in">
+    <div
+      ref={pinRef}
+      className="shop-pin shop-step-in"
+      role="group"
+      aria-label={t.address.pinTitle}
+      tabIndex={-1}
+    >
       {/* O titulo do passo subiu para o titulo do BLOCO (B-05): repetir a
           mesma frase aqui dentro era a tela com duas vozes. */}
       {showMap ? (
         <>
           <div className={`shop-map ${adjusting ? "shop-map--adjust" : ""}`}>
             <img
+              key={imageAttempt}
               ref={imageRef}
               className="shop-map__img"
               src={source ?? undefined}
@@ -959,16 +989,29 @@ function PinConfirm({
               height={MAP_HEIGHT}
               draggable={false}
               decoding="async"
-              referrerPolicy="no-referrer"
-              onLoad={() => {
+              // Tokens restritos precisam do Referer. Envie apenas a origem,
+              // sem revelar caminho, query ou a pagina de checkout ao provedor.
+              referrerPolicy="strict-origin"
+              onLoad={(event) => {
+                if (event.currentTarget !== imageRef.current) return;
                 setMapLoaded(true);
-                // Troca de imagem com o pino ja montado: re-toca a queda. A
-                // estreia (pino ainda ausente) e do efeito de `mapLoaded`.
+                // Um load repetido pode re-tocar a queda; a primeira entrada
+                // ainda sem SVG e animada pelo efeito de `mapLoaded`.
                 dropMark();
               }}
               // Imagem quebrada = quadro NENHUM: esconder a falha e mostrar o
               // fallback textual e melhor que icone rasgado + pino no vazio.
-              onError={() => setMapFailed(true)}
+              onError={(event) => {
+                if (event.currentTarget !== imageRef.current) return;
+                if (pinRef.current?.contains(document.activeElement)) {
+                  pinRef.current.focus({ preventScroll: true });
+                }
+                setMapLoaded(false);
+                setMapFailed(true);
+                setAdjusting(false);
+                setOffset({ x: 0, y: 0 });
+                drag.current = null;
+              }}
               style={{
                 transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
               }}
@@ -1049,19 +1092,37 @@ function PinConfirm({
           <p className="shop-map__credit">{t.address.pinCredit}</p>
         </>
       ) : (
-        // Sem token — ou com a imagem QUEBRADA — o mapa vira um QUADRO com a
-        // MESMA proporcao (B-11): a tela continua, o endereco em texto
-        // resolve o pedido, e nada abaixo pula de lugar quando o mapa que
-        // nunca vem deixa de ser esperado.
-        <div className="shop-map--absent">
+        // Sem token ou com erro de imagem, o endereco em texto continua
+        // disponivel; nao mostre um pino sobre um mapa que nao carregou.
+        <div className="shop-map--absent" role="status">
           <Icon name="map-off" />
           <p>{t.address.mapUnavailable}</p>
         </div>
       )}
 
+      {source && mapFailed ? (
+        <button
+          type="button"
+          className="shop-btn shop-btn--ghost shop-mt-3"
+          onClick={() => {
+            pinRef.current?.focus({ preventScroll: true });
+            setMapLoaded(false);
+            setMapFailed(false);
+            setImageAttempt((current) => current + 1);
+          }}
+        >
+          {t.address.mapRetry}
+        </button>
+      ) : null}
+      {showMap && !mapLoaded ? (
+        <p className="shop-field__hint" role="status">
+          {t.address.mapLoading}
+        </p>
+      ) : null}
+
       {/* Sem mapa NAO existe ajuste — e mandar "ajuste o ponto" sem botao de
           ajuste manda o cliente procurar um controle que nao esta na tela. */}
-      {!showMap ? null : adjusting ? (
+      {!showMap || !mapLoaded ? null : adjusting ? (
         <>
           <p className="shop-field__hint" id="pin-instructions">
             {t.address.pinDrag}
