@@ -2,6 +2,7 @@ import { Save, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Category } from '../../lib/api';
+import { menuFormShellRef } from './menu-form-shell';
 
 export function CategoryForm({
   category,
@@ -58,7 +59,7 @@ export function CategoryForm({
   }
 
   return (
-    <aside className="menu-form-panel menu-category-form-panel">
+    <aside className="menu-form-panel menu-category-form-panel" ref={menuFormShellRef}>
       <header>
         <div>
           <span>

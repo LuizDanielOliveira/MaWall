@@ -12,6 +12,7 @@ import { adviseImage, formatImageBytes } from '../../lib/image-weight';
 import { isProductVideoUrl } from '../../lib/product-video';
 import { moneyInputErrorKey } from '../../ui/formatters';
 import type { ProductFormValues } from './menu.types';
+import { menuFormShellRef } from './menu-form-shell';
 import {
   formatMenuMoney,
   moneyInputValue,
@@ -164,7 +165,7 @@ export function ProductForm({
   const needsStation = type !== 'SERVICE' && !stationId;
 
   return (
-    <aside className="menu-form-panel">
+    <aside className="menu-form-panel" ref={menuFormShellRef}>
       <header>
         <div>
           <span>

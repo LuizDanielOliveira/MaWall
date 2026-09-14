@@ -755,6 +755,13 @@
   display: none;
 }
 
+/* Os formularios do cardapio sao paineis inline, sem dialog-lifecycle.
+ * Recolher o launcher durante a edicao mantem campos e Salvar livres,
+ * inclusive quando a pagina rola. Ele retorna ao fechar o formulario. */
+.ros-operations-shell[data-menu-form-open] .sinapse-fab {
+  display: none;
+}
+
 /* ============================ COLLAPSED RAIL ============================ */
 .ros-operations-shell.is-sidebar-collapsed .ros-sidebar {
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;
