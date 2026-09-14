@@ -10,10 +10,11 @@ import type { Order, OrderOrigin, OrderStatus } from "../../lib/api";
  * (o react-query guarda o ultimo dado depois de um refetch com erro), que
  * ainda nao respondeu ou que ficou para tras.
  *
- * Numero que a tela nao pode garantir e afirmacao falsa. Aqui cada origem so
- * ganha numero quando a propria consulta respondeu, sem erro, e no mesmo
- * compasso do agregado do periodo; e "Todos" so aparece quando as tres
- * partes existem e a soma delas nao fica abaixo do total do periodo.
+ * Numero que a tela nao pode garantir e afirmacao falsa. As origens usam o
+ * agregado unico quando completo e coerente. Em APIs antigas, cada consulta
+ * precisa responder sem erro e no mesmo compasso do agregado do periodo;
+ * "Todos" so aparece quando as tres partes existem e sua soma nao fica
+ * abaixo do total do periodo.
  */
 
 /** Status que ainda pedem alguma coisa: a mesma leitura do rotulo e da lista. */
@@ -30,6 +31,7 @@ export const ORIGIN_COUNT_STALE_MS = 30_000;
 
 export type OriginSummaryData = {
   byStatus: Partial<Record<OrderStatus, number>>;
+  activeByOrigin?: Record<OrderOrigin, number>;
 };
 
 /** O recorte de uma consulta do react-query que esta regra precisa ler. */
@@ -48,6 +50,28 @@ export function activeFromSummary(data?: OriginSummaryData | null): number | und
     (sum, status) => sum + (data.byStatus[status] ?? 0),
     0,
   );
+}
+
+/** Only a complete, coherent response can replace the three legacy queries. */
+export function activeByOriginFromSummary(
+  data?: OriginSummaryData | null,
+): Record<OrderOrigin, number> | undefined {
+  const counts = data?.activeByOrigin;
+  if (!counts || typeof counts !== "object" || Array.isArray(counts)) return undefined;
+  const values = [counts.IFOOD, counts.PUBLIC_LINK, counts.INTERNAL];
+  if (!values.every((value) => Number.isSafeInteger(value) && value >= 0)) return undefined;
+  if (values.reduce((sum, value) => sum + value, 0) !== activeFromSummary(data)) return undefined;
+  return counts;
+}
+
+/** Wait for the first response; older/failed APIs retain the previous path. */
+export function needsLegacyOriginSummaries(
+  source: OriginSummarySource | null | undefined,
+): boolean {
+  if (!source) return false;
+  if (source.isError) return true;
+  if (source.isPlaceholderData || !source.data) return false;
+  return activeByOriginFromSummary(source.data) === undefined;
 }
 
 /** A leitura e confiavel: respondeu, sem erro, e tem dado. */
@@ -101,9 +125,12 @@ export function buildOriginCounts(input: {
       .filter((order) => !ORIGIN_ACTIVE_STATUSES.includes(order.status))
       .map((order) => order.origin ?? "INTERNAL"),
   );
-  const IFOOD = incompleteOrigins.has("IFOOD") ? undefined : originActiveCount(input.ifood, input.total, staleMs);
-  const PUBLIC_LINK = incompleteOrigins.has("PUBLIC_LINK") ? undefined : originActiveCount(input.link, input.total, staleMs);
-  const INTERNAL = incompleteOrigins.has("INTERNAL") ? undefined : originActiveCount(input.house, input.total, staleMs);
+  const shared = trusted(input.total)
+    ? activeByOriginFromSummary(input.total.data)
+    : undefined;
+  const IFOOD = incompleteOrigins.has("IFOOD") ? undefined : shared?.IFOOD ?? originActiveCount(input.ifood, input.total, staleMs);
+  const PUBLIC_LINK = incompleteOrigins.has("PUBLIC_LINK") ? undefined : shared?.PUBLIC_LINK ?? originActiveCount(input.link, input.total, staleMs);
+  const INTERNAL = incompleteOrigins.has("INTERNAL") ? undefined : shared?.INTERNAL ?? originActiveCount(input.house, input.total, staleMs);
   const totalActive = trusted(input.total)
     ? activeFromSummary(input.total.data)
     : undefined;

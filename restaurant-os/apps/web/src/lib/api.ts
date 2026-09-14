@@ -3994,6 +3994,8 @@ export type OrdersSummary = {
   total: number;
   byStatus: Partial<Record<OrderStatus, number>>;
   byOrigin: Partial<Record<OrderOrigin, number>>;
+  /** Additive: absent while this frontend is served with an older API. */
+  activeByOrigin?: Record<OrderOrigin, number>;
   awaitingChannel: number;
   lateCount: number;
 };

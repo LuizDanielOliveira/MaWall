@@ -17,7 +17,9 @@ registerTsxHooks();
 const {
   ORIGIN_COUNT_STALE_MS,
   activeFromSummary,
+  activeByOriginFromSummary,
   buildOriginCounts,
+  needsLegacyOriginSummaries,
   originActiveCount,
 } = await import("../components/orders/orders-origin-counts.ts");
 
@@ -146,4 +148,53 @@ test("sem o agregado do periodo, Todos nao e afirmado", () => {
     assert.equal(counts.ALL, undefined);
     assert.equal(counts.INTERNAL, 5, "a parte sadia nao depende do total");
   }
+});
+
+const unified = (extra = {}) => ({
+  data: {
+    byStatus: { DRAFT: 2, READY: 3, DELIVERED: 7, CANCELLED: 1 },
+    activeByOrigin: { IFOOD: 2, PUBLIC_LINK: 0, INTERNAL: 3 },
+  },
+  isError: false, dataUpdatedAt: T0,
+  ...extra,
+});
+
+test("resumo unificado fornece todas as origens sem respostas legadas", () => {
+  const total = unified();
+  assert.equal(needsLegacyOriginSummaries(total), false);
+  assert.deepEqual(buildOriginCounts({ total }), { ALL: 5, IFOOD: 2, PUBLIC_LINK: 0, INTERNAL: 3 });
+  assert.deepEqual(buildOriginCounts({
+    total, ifood: resumo({ READY: 99 }), link: resumo({ READY: 99 }), house: resumo({ READY: 99 }),
+    visibleOperationalOrders: [{ id: "legacy", origin: "IFOOD", status: "DELIVERED" }],
+  }), { ALL: undefined, IFOOD: undefined, PUBLIC_LINK: 0, INTERNAL: 3 });
+});
+
+test("fallback aguarda resposta e preserva API antiga, erro e rollback", () => {
+  assert.equal(needsLegacyOriginSummaries({ isError: false, dataUpdatedAt: 0 }), false);
+  assert.equal(needsLegacyOriginSummaries(unified({ isPlaceholderData: true })), false);
+  assert.equal(needsLegacyOriginSummaries(resumo(cinco)), true);
+  assert.equal(needsLegacyOriginSummaries(unified({ isError: true })), true);
+  assert.deepEqual(buildOriginCounts({ total: unified({ isError: true }) }), {
+    ALL: undefined, IFOOD: undefined, PUBLIC_LINK: undefined, INTERNAL: undefined,
+  });
+  assert.deepEqual(buildOriginCounts({ total: unified({ isPlaceholderData: true }) }), {
+    ALL: undefined, IFOOD: undefined, PUBLIC_LINK: undefined, INTERNAL: undefined,
+  });
+});
+
+test("campo unificado parcial, negativo, decimal ou incoerente nao suprime fallback", () => {
+  for (const activeByOrigin of [
+    null, {}, [], { IFOOD: 2, INTERNAL: 3 },
+    { IFOOD: -1, PUBLIC_LINK: 0, INTERNAL: 6 },
+    { IFOOD: 2.5, PUBLIC_LINK: 0, INTERNAL: 2.5 },
+    { IFOOD: "2", PUBLIC_LINK: 0, INTERNAL: 3 },
+    { IFOOD: 0, PUBLIC_LINK: 0, INTERNAL: 0 },
+  ]) {
+    const source = unified();
+    source.data.activeByOrigin = activeByOrigin;
+    assert.equal(activeByOriginFromSummary(source.data), undefined);
+    assert.equal(needsLegacyOriginSummaries(source), true);
+  }
+  const empty = { byStatus: {}, activeByOrigin: { IFOOD: 0, PUBLIC_LINK: 0, INTERNAL: 0 } };
+  assert.deepEqual(activeByOriginFromSummary(empty), empty.activeByOrigin);
 });
