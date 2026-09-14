@@ -82,6 +82,11 @@ function quoteKeyOf(form: AddressForm, allowMap = true) {
   ]);
 }
 
+function addressComplete(form: AddressForm) {
+  return form.postalCode.length === 8 &&
+    (form.withoutNumber || form.number.trim().length > 0);
+}
+
 export function AddressStep({
   slug,
   currency,
@@ -123,7 +128,10 @@ export function AddressStep({
   onPickup: () => void;
   onBack: () => void;
 }) {
-  const [form, setForm] = useState<AddressForm>(initial ?? EMPTY_ADDRESS_FORM);
+  const [form, setForm] = useState<AddressForm>(() => ({
+    ...(initial ?? EMPTY_ADDRESS_FORM),
+    postalCode: (initial?.postalCode ?? "").replace(/\D/g, "").slice(0, 8),
+  }));
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quotedKey, setQuotedKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -136,6 +144,8 @@ export function AddressStep({
     pickup?: boolean;
     /** A saida e recarregar a loja, e nao insistir nem trocar de modalidade. */
     reload?: boolean;
+    /** Explicit retry of a failed location lookup, never an automatic loop. */
+    retry?: boolean;
   } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
@@ -161,6 +171,19 @@ export function AddressStep({
   const outOfRangeRef = useRef<HTMLDivElement | null>(null);
 
   const patch = useCallback((fields: Partial<AddressForm>) => {
+    const previous = formRef.current;
+    const next = { ...previous, ...fields };
+    if (quoteKeyOf(previous) !== quoteKeyOf(next)) {
+      // Editing the destination invalidates an in-flight result immediately,
+      // even before the next number blur starts another lookup.
+      attempt.current += 1;
+      askedRef.current = null;
+      setLoading(false);
+      setQuote(null);
+      setQuotedKey(null);
+      setError(null);
+    }
+    formRef.current = next;
     setForm((current) => ({ ...current, ...fields }));
   }, []);
 
@@ -200,6 +223,7 @@ export function AddressStep({
 
   const runQuote = useCallback(
     async (current: AddressForm): Promise<Quote | null> => {
+      if (!addressComplete(current)) return null;
       const mine = ++attempt.current;
       const key = keyOf(current, allowMap);
       askedRef.current = quoteKeyOf(current, allowMap);
@@ -258,6 +282,12 @@ export function AddressStep({
                       describeWait(caught.retryAfterSeconds),
                     ),
               pickup: true,
+            });
+          } else if (caught.code === "DELIVERY_LOCATION_UNAVAILABLE") {
+            setError({
+              title: t.address.locationUnavailable,
+              hint: t.address.locationUnavailableHint,
+              retry: true,
             });
           } else if (caught.status === 503) {
             // Teto agregado da LOJA (DELIVERY_QUOTE_QUOTA_EXCEEDED). Quando o
@@ -319,9 +349,11 @@ export function AddressStep({
   ]);
 
   useEffect(() => {
-    if (form.postalCode.length !== 8) return;
+    if (!addressComplete(form)) return;
     if (askedRef.current === quoteKeyOf(formRef.current, allowMap)) return;
     const timer = setTimeout(() => {
+      // A number blur may have already quoted while this timer was pending.
+      if (askedRef.current === quoteKeyOf(formRef.current, allowMap)) return;
       void runQuote(formRef.current);
     }, 420);
     return () => clearTimeout(timer);
@@ -339,7 +371,6 @@ export function AddressStep({
    */
   function quoteOnBlur() {
     const current = formRef.current;
-    if (loading) return;
     if (
       current.postalCode.length !== 8 ||
       (!current.withoutNumber && !current.number.trim())
@@ -391,9 +422,7 @@ export function AddressStep({
 
   const inSync = quote !== null && quotedKey === keyOf(form, allowMap);
   const withinRange = quote?.delivery.withinRange ?? false;
-  const complete =
-    form.postalCode.length === 8 &&
-    (form.withoutNumber || form.number.trim().length > 0);
+  const complete = addressComplete(form);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -682,6 +711,18 @@ export function AddressStep({
           <div className="shop-error" role="alert">
             <strong>{error.title}</strong>
             {error.hint ? <> {error.hint}</> : null}
+            {error.retry ? (
+              <div>
+                <button
+                  type="button"
+                  className="shop-btn shop-btn--ghost shop-mt-3"
+                  disabled={loading || !complete}
+                  onClick={() => { void runQuote(formRef.current); }}
+                >
+                  {loading ? t.address.confirming : t.address.quoteRetry}
+                </button>
+              </div>
+            ) : null}
             {error.reload ? (
               // Recarregar e a unica saida que resolve, e ela e SEGURA: a
               // sacola vive no aparelho e o endereco tambem, entao o cliente

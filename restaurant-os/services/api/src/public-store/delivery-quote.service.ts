@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
@@ -15,6 +19,10 @@ import { publicStoreTokenKeyring } from './public-store-token-keyring';
 
 /** Cotacao vale 30 min: o suficiente para escolher a comida, nao para o CEP mudar de faixa. */
 const QUOTE_TTL_MS = 30 * 60_000;
+
+export const DELIVERY_LOCATION_UNAVAILABLE = 'DELIVERY_LOCATION_UNAVAILABLE';
+const LOCATION_UNAVAILABLE_MESSAGE =
+  'Não foi possível localizar este endereço agora. Confira o CEP e o número e tente novamente.';
 
 export type QuoteAddress = {
   street: string;
@@ -302,12 +310,15 @@ export class DeliveryQuoteService {
       // `DeliveryService.create`: taxa zero e o acerto acontece na porta.
       estimated = true;
     } else if (!destination) {
-      // Sem coordenada nenhuma (geocoder fora do ar, CEP que ele nao conhece, e
-      // o cliente nao arrastou o pino) nao existe entrega possivel: o
-      // entregador receberia um endereco sem destino. A tela usa este
-      // `withinRange: false` para pedir o pino, que e o caminho de volta.
-      withinRange = false;
-      estimated = true;
+      // Sem destino nao medimos distancia. Uma falha do geocoder nao prova
+      // que o endereco fica fora da area e nao pode virar uma recusa assinada
+      // por 30 minutos. O cliente pode tentar de novo sem mudar de endereco.
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: DELIVERY_LOCATION_UNAVAILABLE,
+        message: LOCATION_UNAVAILABLE_MESSAGE,
+        userMessage: LOCATION_UNAVAILABLE_MESSAGE,
+      });
     } else {
       const measured = await this.measure(origin, {
         lat: destination.latitude,
@@ -576,6 +587,14 @@ export class DeliveryQuoteService {
     const payload = this.verifyQuoteToken(token, store);
     if (!payload?.inputsFingerprint) return null;
     if (!safeEquals(payload.inputsFingerprint, inputsFingerprint)) return null;
+    // Versoes antigas assinavam `withinRange: false` tambem quando o geocoder
+    // falhava. Nao perpetue esse negativo sem distancia pelo caminho de quota.
+    if (
+      !payload.withinRange &&
+      (payload.latitude == null || payload.longitude == null)
+    ) {
+      return null;
+    }
     // Um token assinado antes de PUBLIC_COUPON ser desligado nao pode
     // reativar o desconto pelo caminho degradado de quota.
     if (!couponsEnabled && payload.couponId) return null;

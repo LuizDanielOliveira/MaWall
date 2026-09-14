@@ -565,6 +565,9 @@ export const t = {
       "Recarregue para atualizar a loja. Sua sacola e seu endereço continuam guardados.",
     reload: "Recarregar a loja",
     quoteFailed: "Não conseguimos calcular a taxa agora.",
+    locationUnavailable: "Não conseguimos localizar esse endereço agora.",
+    locationUnavailableHint: "Tente calcular novamente. O CEP e o número continuam preenchidos.",
+    quoteRetry: "Calcular entrega novamente",
     quoteFailedHint:
       "Confira o CEP e o número, ou tente de novo em alguns segundos.",
     quoteTooMany: "Muitas consultas em pouco tempo.",

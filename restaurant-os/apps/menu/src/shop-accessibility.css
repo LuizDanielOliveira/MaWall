@@ -220,6 +220,12 @@
   max-inline-size: 100%;
 }
 
+/* The map deliberately extends past its clipped frame while positioning the
+ * pin. Capping it at 100% shifts the image center and breaks the pan scale. */
+.shop .shop-map--adjust .shop-map__img {
+  max-inline-size: none;
+}
+
 .shop :where(h1, h2, h3, p, li, strong, em, span, dd, dt) {
   overflow-wrap: anywhere;
 }
