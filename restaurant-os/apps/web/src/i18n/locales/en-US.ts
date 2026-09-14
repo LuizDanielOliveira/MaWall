@@ -4649,6 +4649,38 @@ const enUS: TranslationResource = {
       prepTime: "Prep time (min) *",
       prepTimePlaceholder: "e.g.: 5",
       imageUrl: "Image URL",
+      gallery: {
+        title: "Additional photos (optional)",
+        hint: "Show other views of the product. Add up to 7 photos besides the cover using public HTTPS links. The order below becomes the gallery order.",
+        urlLabel: "Photo link",
+        add: "Add photo",
+        count: "{{count}} of {{max}} additional photos",
+        listLabel: "Additional photos in display order",
+        photo: "Photo {{position}}",
+        makeCover: "Make cover",
+        makeCoverLabel: "Make photo {{position}} the cover",
+        moveUp: "Move photo {{position}} earlier",
+        moveDown: "Move photo {{position}} later",
+        remove: "Remove photo {{position}}",
+        previewUnavailable: "Preview for photo {{position}} unavailable",
+        added: "Photo added. {{count}} additional photos.",
+        moved: "Photo moved to position {{position}}.",
+        removed: "Photo removed from the gallery.",
+        coverChanged:
+          "Cover changed. The previous photo was preserved when present.",
+        errors: {
+          invalid:
+            "Use a public HTTPS image link without a password, fragment, alternate port or internal address.",
+          duplicate:
+            "This photo is already the cover or in the gallery. Choose another image.",
+          limit:
+            "You can add up to 7 photos besides the cover. Remove one before adding another.",
+          legacyCover:
+            "The current cover uses a legacy address that cannot go in the gallery. Update its link to public HTTPS before swapping, so the photo is preserved.",
+          pending:
+            "Add the photo currently in the link field or clear that field before saving.",
+        },
+      },
       videoUrl: "Product video URL (optional)",
       videoHint:
         "Direct HTTPS link to MP4 or WebM. The photo stays as the cover. We recommend H.264 MP4, up to 15 seconds and 8 MB; customers choose when to play. Host the file at a stable public address without a password; YouTube and social links are not video files.",

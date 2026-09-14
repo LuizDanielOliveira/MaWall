@@ -2835,6 +2835,8 @@ model Product {
   imageUrl               String?
   /// Optional direct HTTPS MP4/WebM. imageUrl remains its poster and fallback.
   videoUrl               String?
+  /// Ordered additional photos; imageUrl remains the cover.
+  galleryImageUrls        String[]    @default([])
   priceCents             Int
   /// DEPRECIADO como fonte de custo direta. Continua gravável (é o custo
   /// manual que o dono digita para pratos sem receita), mas NENHUM leitor

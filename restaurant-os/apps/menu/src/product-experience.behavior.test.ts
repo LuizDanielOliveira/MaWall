@@ -233,6 +233,413 @@ test("broken product photography keeps the explicit video path and then a usable
   }
 });
 
+const galleryPhotos = [
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+].map((name) => `https://cdn.example.com/${name}.jpg`);
+
+async function keyOn(element: Element, key: string) {
+  await act(async () =>
+    element.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+}
+
+test("gallery reveals only the active photo and then the next preview, never eight originals at once", async () => {
+  const app = await mount(ProductMedia, {
+    item: item("gallery", { galleryImageUrls: galleryPhotos }),
+  });
+  const urls = () =>
+    new Set(
+      [...app.element.querySelectorAll<HTMLImageElement>("img")].map(
+        (image) => image.src,
+      ),
+    );
+  try {
+    assert.equal(
+      app.element.querySelectorAll(".shop-gallery__photos button").length,
+      8,
+    );
+    assert.equal(urls().size, 1);
+    assert.equal(app.element.querySelector("video, source"), null);
+    await act(async () =>
+      required(app.element, ".shop-conf__hero > img").dispatchEvent(
+        new window.Event("load"),
+      ),
+    );
+    assert.deepEqual(
+      [...urls()].sort(),
+      ["https://cdn.example.com/product.jpg", galleryPhotos[0]].sort(),
+    );
+    const previews = app.element.querySelectorAll<HTMLImageElement>(
+      ".shop-gallery__photos img",
+    );
+    assert.ok(
+      [...previews].every((image) => image.getAttribute("loading") === "lazy"),
+    );
+    assert.equal(playCalls, 0);
+    await click(required(app.element, '[aria-label="Próxima foto"]'));
+    await act(async () =>
+      required(app.element, ".shop-conf__hero > img").dispatchEvent(
+        new window.Event("load"),
+      ),
+    );
+    assert.ok(urls().has(galleryPhotos[1]));
+    assert.ok(!urls().has(galleryPhotos[2]));
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("gallery buttons, thumbnails and keyboard navigate and wrap without losing focus", async () => {
+  const app = await mount(ProductMedia, {
+    item: item("gallery", { galleryImageUrls: galleryPhotos.slice(0, 2) }),
+  });
+  const photo = () =>
+    required<HTMLImageElement>(app.element, ".shop-conf__hero > img").src;
+  try {
+    const next = required<HTMLButtonElement>(
+      app.element,
+      '[aria-label="Próxima foto"]',
+    );
+    next.focus();
+    await click(next);
+    assert.equal(photo(), galleryPhotos[0]);
+    assert.equal(document.activeElement, next);
+    await keyOn(next, "End");
+    assert.equal(photo(), galleryPhotos[1]);
+    await keyOn(next, "ArrowRight");
+    assert.equal(photo(), "https://cdn.example.com/product.jpg");
+    await click(required(app.element, '[aria-label="Foto anterior"]'));
+    assert.equal(photo(), galleryPhotos[1]);
+    await keyOn(next, "Home");
+    assert.equal(photo(), "https://cdn.example.com/product.jpg");
+    await click(required(app.element, '[aria-label="Ver foto 2 de 3"]'));
+    assert.equal(photo(), galleryPhotos[0]);
+    assert.equal(
+      required(app.element, '[aria-pressed="true"]').getAttribute("aria-label"),
+      "Ver foto 2 de 3",
+    );
+    assert.match(
+      required(app.element, '[role="status"]').textContent ?? "",
+      /Foto 2 de 3/,
+    );
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("gallery swipes are horizontal touch gestures and do not steal vertical page scrolling", async () => {
+  const app = await mount(ProductMedia, {
+    item: item("gallery", { galleryImageUrls: galleryPhotos.slice(0, 2) }),
+  });
+  const swipe = async (dx: number, dy: number) => {
+    const hero = required(app.element, ".shop-conf__hero");
+    await act(async () => {
+      for (const [type, x, y] of [
+        ["pointerdown", 180, 100],
+        ["pointerup", 180 + dx, 100 + dy],
+      ] as const) {
+        const event = new window.MouseEvent(type, {
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+        });
+        Object.defineProperty(event, "pointerType", { value: "touch" });
+        hero.dispatchEvent(event);
+      }
+    });
+  };
+  try {
+    await swipe(-70, 3);
+    assert.equal(
+      required<HTMLImageElement>(app.element, ".shop-conf__hero > img").src,
+      galleryPhotos[0],
+    );
+    await swipe(-80, 120);
+    assert.equal(
+      required<HTMLImageElement>(app.element, ".shop-conf__hero > img").src,
+      galleryPhotos[0],
+    );
+    await swipe(70, 0);
+    assert.match(
+      required(app.element, '[role="status"]').textContent ?? "",
+      /Foto 1 de 3/,
+    );
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("changing a gallery photo pauses video and leaves native video arrow controls alone", async () => {
+  const app = await mount(ProductMedia, {
+    item: item("gallery", { galleryImageUrls: galleryPhotos.slice(0, 2) }),
+  });
+  try {
+    await click(required(app.element, ".shop-product-media__play"));
+    const video = required<HTMLVideoElement>(app.element, "video");
+    await keyOn(video, "ArrowRight");
+    assert.equal(app.element.querySelector("video"), video);
+    assert.equal(pauseCalls, 0);
+    const back = required<HTMLButtonElement>(
+      app.element,
+      ".shop-product-media__back",
+    );
+    back.focus();
+    await keyOn(back, "Home");
+    await keyOn(back, "ArrowRight");
+    assert.equal(document.activeElement, back);
+    assert.equal(app.element.querySelector("video"), video);
+    const second = required<HTMLButtonElement>(
+      app.element,
+      '[aria-label="Ver foto 2 de 3"]',
+    );
+    second.focus();
+    await click(second);
+    assert.equal(app.element.querySelector("video, source"), null);
+    assert.equal(pauseCalls, 1);
+    assert.equal(document.activeElement, second);
+    await click(required(app.element, ".shop-product-media__play"));
+    assert.equal(
+      required<HTMLVideoElement>(app.element, "video").poster,
+      galleryPhotos[0],
+    );
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("broken gallery photos keep navigation and do not invalidate other photos", async () => {
+  const app = await mount(ProductMedia, {
+    item: item("gallery", { galleryImageUrls: galleryPhotos.slice(0, 2) }),
+  });
+  try {
+    await act(async () =>
+      required(app.element, ".shop-conf__hero > img").dispatchEvent(
+        new window.Event("error"),
+      ),
+    );
+    assert.equal(app.element.querySelector(".shop-conf__hero > img"), null);
+    assert.match(
+      required(app.element, '[role="status"]').textContent ?? "",
+      /Imagem indisponível/,
+    );
+    await click(required(app.element, '[aria-label="Próxima foto"]'));
+    assert.equal(
+      required<HTMLImageElement>(app.element, ".shop-conf__hero > img").src,
+      galleryPhotos[0],
+    );
+    await click(required(app.element, '[aria-label="Foto anterior"]'));
+    assert.equal(app.element.querySelector(".shop-conf__hero > img"), null);
+    assert.ok(app.element.querySelector(".shop-product-media__play"));
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("switching product or replacing its gallery resets failures, selected photo and playing video", async () => {
+  const app = await mount(ProductMedia, {
+    item: item("gallery", { galleryImageUrls: galleryPhotos.slice(0, 2) }),
+  });
+  try {
+    await click(required(app.element, '[aria-label="Próxima foto"]'));
+    await click(required(app.element, ".shop-product-media__play"));
+    await app.render({
+      item: item("replacement", {
+        imageUrl: null,
+        galleryImageUrls: [galleryPhotos[2], galleryPhotos[3]],
+      }),
+    });
+    assert.equal(pauseCalls, 1);
+    assert.equal(app.element.querySelector("video, source"), null);
+    assert.equal(
+      required<HTMLImageElement>(app.element, ".shop-conf__hero > img").src,
+      galleryPhotos[2],
+    );
+    assert.match(
+      required(app.element, '[role="status"]').textContent ?? "",
+      /Foto 1 de 2/,
+    );
+    await app.render({
+      item: item("replacement", {
+        imageUrl: null,
+        galleryImageUrls: [galleryPhotos[4]],
+      }),
+    });
+    assert.equal(
+      required<HTMLImageElement>(app.element, ".shop-conf__hero > img").src,
+      galleryPhotos[4],
+    );
+    assert.equal(app.element.querySelector(".shop-gallery"), null);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("cards and collections use a gallery cover and recover from a broken first photo", async () => {
+  const product = item("gallery", {
+    imageUrl: null,
+    galleryImageUrls: galleryPhotos.slice(0, 2),
+  });
+  const app = await mount(ProductCard, {
+    item: product,
+    currency: "BRL",
+    locale: "pt-BR",
+    quantityInOrder: 0,
+    disabled: false,
+    onOpen: noop,
+    onQuickAdd: () => true,
+    featured: true,
+  });
+  try {
+    assert.equal(
+      required<HTMLImageElement>(app.element, ".shop-card__thumb img").src,
+      galleryPhotos[0],
+    );
+    await act(async () =>
+      required(app.element, ".shop-card__thumb img").dispatchEvent(
+        new window.Event("error"),
+      ),
+    );
+    assert.equal(
+      required<HTMLImageElement>(app.element, ".shop-card__thumb img").src,
+      galleryPhotos[1],
+    );
+    await act(async () =>
+      required(app.element, ".shop-card__thumb img").dispatchEvent(
+        new window.Event("error"),
+      ),
+    );
+    assert.ok(app.element.querySelector(".shop-card__thumb.is-fallback"));
+    assert.ok(app.element.querySelector("button:not(:disabled)"));
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("gallery keeps the selected preview visible by scrolling only its horizontal strip", async () => {
+  const app = await mount(ProductMedia, {
+    item: item("gallery", { galleryImageUrls: galleryPhotos }),
+  });
+  try {
+    const strip = required<HTMLDivElement>(
+      app.element,
+      ".shop-gallery__photos",
+    );
+    const first = required<HTMLButtonElement>(
+      app.element,
+      '[aria-label="Ver foto 1 de 8"]',
+    );
+    const last = required<HTMLButtonElement>(
+      app.element,
+      '[aria-label="Ver foto 8 de 8"]',
+    );
+    const rect = (left: number, right: number) => ({
+      left,
+      right,
+      top: 20,
+      bottom: 90,
+      width: right - left,
+      height: 70,
+      x: left,
+      y: 20,
+      toJSON: () => ({}),
+    });
+    strip.getBoundingClientRect = () => rect(20, 350);
+    first.getBoundingClientRect = () => rect(-180, -116);
+    last.getBoundingClientRect = () => rect(530, 594);
+    await keyOn(required(app.element, '[aria-label="Próxima foto"]'), "End");
+    assert.equal(strip.scrollLeft, 244);
+    assert.equal(document.documentElement.scrollTop, 0);
+    assert.equal(document.body.scrollTop, 0);
+    await keyOn(required(app.element, '[aria-label="Próxima foto"]'), "Home");
+    assert.equal(strip.scrollLeft, 44);
+    assert.equal(document.documentElement.scrollTop, 0);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("thumbnail End and Home move focus to the visible selected photo without scrolling the page", async () => {
+  const app = await mount(ProductMedia, {
+    item: item("gallery", { galleryImageUrls: galleryPhotos }),
+  });
+  try {
+    const strip = required<HTMLDivElement>(
+      app.element,
+      ".shop-gallery__photos",
+    );
+    const first = required<HTMLButtonElement>(
+      app.element,
+      '[aria-label="Ver foto 1 de 8"]',
+    );
+    const last = required<HTMLButtonElement>(
+      app.element,
+      '[aria-label="Ver foto 8 de 8"]',
+    );
+    const rect = (left: number, right: number) => ({
+      left,
+      right,
+      top: 20,
+      bottom: 90,
+      width: right - left,
+      height: 70,
+      x: left,
+      y: 20,
+      toJSON: () => ({}),
+    });
+    strip.getBoundingClientRect = () => rect(20, 350);
+    first.getBoundingClientRect = () =>
+      rect(20 - strip.scrollLeft, 84 - strip.scrollLeft);
+    last.getBoundingClientRect = () =>
+      rect(524 - strip.scrollLeft, 588 - strip.scrollLeft);
+    const focusOptions: Array<FocusOptions | undefined> = [];
+    for (const button of [first, last]) {
+      const focus = button.focus.bind(button);
+      button.focus = (options?: FocusOptions) => {
+        focusOptions.push(options);
+        focus(options);
+      };
+    }
+    first.focus();
+    focusOptions.length = 0;
+    await keyOn(first, "End");
+    assert.equal(document.activeElement, last);
+    assert.equal(last.getAttribute("aria-pressed"), "true");
+    assert.equal(strip.scrollLeft, 238);
+    assert.equal(
+      last.getBoundingClientRect().right,
+      strip.getBoundingClientRect().right,
+    );
+    await keyOn(last, "Home");
+    assert.equal(document.activeElement, first);
+    assert.equal(first.getAttribute("aria-pressed"), "true");
+    assert.equal(strip.scrollLeft, 0);
+    assert.equal(
+      first.getBoundingClientRect().left,
+      strip.getBoundingClientRect().left,
+    );
+    assert.deepEqual(focusOptions, [
+      { preventScroll: true },
+      { preventScroll: true },
+    ]);
+    assert.equal(document.documentElement.scrollTop, 0);
+    assert.equal(document.body.scrollTop, 0);
+  } finally {
+    await app.unmount();
+  }
+});
+
 type FavoriteSnapshot = {
   favorites: ReadonlySet<string>;
   toggle: (id: string) => void;

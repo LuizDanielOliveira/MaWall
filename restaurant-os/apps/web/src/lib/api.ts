@@ -3647,6 +3647,7 @@ export type Product = {
   imageUrl: string | null;
   /** Optional during rolling deployments and for legacy product fixtures. */
   videoUrl?: string | null;
+  galleryImageUrls?: string[];
   priceCents: number;
   /**
    * Custo MANUAL — o campo editavel do formulario, e apenas o ultimo degrau da
@@ -3769,6 +3770,7 @@ export type ProductInput = {
   description?: string | null;
   imageUrl?: string | null;
   videoUrl?: string | null;
+  galleryImageUrls?: string[];
   priceCents: number;
   costCents?: number;
   preparationTimeMinutes?: number | null;

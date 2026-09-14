@@ -1,0 +1,36 @@
+{
+  "accepted": [
+    "https://cdn.example.com/dish.jpg",
+    "https://images.example.com/render?id=dish&width=1200",
+    " HTTPS://CDN.EXAMPLE.COM.:443/dishes/../dish?width=1200&format=webp ",
+    "https://images.example.com/prato%20principal.avif",
+    "https://images.example.com/porção?size=large",
+    "https://images.example.com/dish.svg?format=auto"
+  ],
+  "rejected": [
+    "http://cdn.example.com/dish.jpg",
+    "//cdn.example.com/dish.jpg",
+    "data:image/png;base64,AA==",
+    "javascript:alert(1)",
+    "https://cdn.example.com/dish#detail",
+    "https://cdn.example.com/dish#",
+    "https://cdn.example.com:8443/dish",
+    "https://127.0.0.1/dish",
+    "https://2130706433/dish",
+    "https://0x7f000001/dish",
+    "https://[::1]/dish",
+    "https://localhost/dish",
+    "https://images.localhost/dish",
+    "https://images.local/dish",
+    "https://images.localdomain/dish",
+    "https://images.internal/dish",
+    "https://images.lan/dish",
+    "https://images.home/dish",
+    "https://images.home.arpa/dish",
+    "https://cdn.example.com\\dish",
+    "https://cdn.example.com/a b",
+    "https://cdn.example.com/a\nb",
+    "https://cdn.example.com/a\tb",
+    ""
+  ]
+}

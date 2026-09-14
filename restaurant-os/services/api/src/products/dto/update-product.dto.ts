@@ -10,7 +10,10 @@ import {
   MaxLength,
   Min,
   MinLength,
+  Validate,
+  ValidateIf,
 } from 'class-validator';
+import { IsProductGalleryImageUrls } from '../product-gallery';
 
 export class UpdateProductDto {
   @IsOptional()
@@ -46,6 +49,10 @@ export class UpdateProductDto {
   @IsString()
   @MaxLength(2048)
   videoUrl?: string | null;
+
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @Validate(IsProductGalleryImageUrls)
+  galleryImageUrls?: string[];
 
   @IsOptional()
   @IsInt()

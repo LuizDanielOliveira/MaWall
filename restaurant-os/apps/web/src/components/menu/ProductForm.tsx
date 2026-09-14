@@ -10,14 +10,15 @@ import type {
 import { useImageProbe } from '../../lib/image-probe';
 import { adviseImage, formatImageBytes } from '../../lib/image-weight';
 import { isProductVideoUrl } from '../../lib/product-video';
+import {
+  productGalleryInput,
+  validateProductGallery,
+} from '../../lib/product-gallery';
 import { moneyInputErrorKey } from '../../ui/formatters';
 import type { ProductFormValues } from './menu.types';
 import { menuFormShellRef } from './menu-form-shell';
-import {
-  formatMenuMoney,
-  moneyInputValue,
-  parseMenuMoney,
-} from './menu.utils';
+import { ProductGalleryField } from './ProductGalleryField';
+import { formatMenuMoney, moneyInputValue, parseMenuMoney } from './menu.utils';
 
 /**
  * O formulario nao conhece IDENTIDADE.
@@ -57,6 +58,9 @@ export function ProductForm({
   const [cost, setCost] = useState(() => moneyInputValue(0));
   const [prepTime, setPrepTime] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [galleryImageUrls, setGalleryImageUrls] = useState<string[]>([]);
+  const [galleryDraft, setGalleryDraft] = useState('');
+  const [galleryError, setGalleryError] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [isAvailable, setIsAvailable] = useState(true);
@@ -78,6 +82,9 @@ export function ProductForm({
         : String(product.preparationTimeMinutes),
     );
     setImageUrl(product?.imageUrl ?? '');
+    setGalleryImageUrls([...(product?.galleryImageUrls ?? [])]);
+    setGalleryDraft('');
+    setGalleryError(null);
     setVideoUrl(product?.videoUrl ?? '');
     setIsActive(product?.isActive ?? true);
     setIsAvailable(product?.isAvailable ?? true);
@@ -102,9 +109,7 @@ export function ProductForm({
 
     const parsedPrice = parseMenuMoney(price);
     const parsedCost = parseMenuMoney(cost);
-    const preparationTimeMinutes = prepTime.trim()
-      ? Number(prepTime)
-      : null;
+    const preparationTimeMinutes = prepTime.trim() ? Number(prepTime) : null;
 
     if (name.trim().length < 2) {
       setError(t('menu.productForm.errors.nameRequired'));
@@ -137,6 +142,16 @@ export function ProductForm({
       return;
     }
 
+    if (galleryDraft.trim()) {
+      setError(t('menu.productForm.gallery.errors.pending'));
+      return;
+    }
+    const gallery = validateProductGallery(galleryImageUrls, imageUrl);
+    if (!gallery.ok) {
+      setError(t(`menu.productForm.gallery.errors.${gallery.error}`));
+      return;
+    }
+
     const saved = await onSave({
       name: name.trim(),
       description: description.trim() || null,
@@ -148,6 +163,10 @@ export function ProductForm({
       costCents,
       preparationTimeMinutes,
       imageUrl: imageUrl.trim() || null,
+      ...productGalleryInput(
+        gallery.images,
+        product?.galleryImageUrls !== undefined,
+      ),
       // Legacy APIs reject unknown fields. Only clear a video the API exposed;
       // an empty field from a legacy product must not erase unseen media.
       ...(videoUrl.trim() || product?.videoUrl !== undefined
@@ -309,6 +328,21 @@ export function ProductForm({
         </label>
 
         <ImageWeightNote id="menu-product-image-note" url={imageUrl} />
+
+        <ProductGalleryField
+          images={galleryImageUrls}
+          cover={imageUrl}
+          draft={galleryDraft}
+          disabled={saving}
+          error={galleryError}
+          onErrorChange={setGalleryError}
+          onDraftChange={setGalleryDraft}
+          onChange={setGalleryImageUrls}
+          onCoverChange={(cover, images) => {
+            setImageUrl(cover);
+            setGalleryImageUrls(images);
+          }}
+        />
 
         <label className="is-wide">
           {t('menu.productForm.videoUrl')}

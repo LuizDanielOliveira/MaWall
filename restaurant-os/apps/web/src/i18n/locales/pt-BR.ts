@@ -4795,6 +4795,38 @@ const ptBR = {
       prepTime: "Tempo de preparo (min) *",
       prepTimePlaceholder: "ex.: 5",
       imageUrl: "URL da imagem",
+      gallery: {
+        title: "Fotos adicionais (opcional)",
+        hint: "Mostre outros ângulos do produto. Até 7 fotos além da capa, por links HTTPS públicos. A ordem abaixo será a ordem da galeria.",
+        urlLabel: "Link da foto",
+        add: "Adicionar foto",
+        count: "{{count}} de {{max}} fotos adicionais",
+        listLabel: "Fotos adicionais na ordem de exibição",
+        photo: "Foto {{position}}",
+        makeCover: "Definir capa",
+        makeCoverLabel: "Definir foto {{position}} como capa",
+        moveUp: "Mover foto {{position}} para antes",
+        moveDown: "Mover foto {{position}} para depois",
+        remove: "Remover foto {{position}}",
+        previewUnavailable: "Prévia da foto {{position}} indisponível",
+        added: "Foto adicionada. {{count}} fotos adicionais.",
+        moved: "Foto movida para a posição {{position}}.",
+        removed: "Foto removida da galeria.",
+        coverChanged:
+          "Capa alterada. A foto anterior foi preservada quando existente.",
+        errors: {
+          invalid:
+            "Use um link HTTPS público de imagem, sem senha, fragmento, porta alternativa ou endereço interno.",
+          duplicate:
+            "Esta foto já está na capa ou na galeria. Escolha outra imagem.",
+          limit:
+            "Você pode adicionar até 7 fotos além da capa. Remova uma para incluir outra.",
+          legacyCover:
+            "A capa atual usa um endereço antigo que não pode entrar na galeria. Atualize o link da capa para HTTPS público antes de trocar, para preservar a foto.",
+          pending:
+            "Adicione a foto que está no campo de link ou limpe esse campo antes de salvar.",
+        },
+      },
       videoUrl: "URL do vídeo do produto (opcional)",
       videoHint:
         "Link HTTPS direto de MP4 ou WebM. A foto continua como capa. Recomendamos MP4 H.264, até 15 segundos e 8 MB; o cliente escolhe quando reproduzir. Hospede o arquivo em um endereço público estável, sem senha; links de YouTube e redes sociais não são arquivos de vídeo.",

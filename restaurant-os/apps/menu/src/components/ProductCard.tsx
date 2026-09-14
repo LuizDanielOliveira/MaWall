@@ -10,7 +10,11 @@ import {
   supportsQuickAdd,
 } from "../state/menu-view";
 import { t } from "../strings";
-import { productVideoSource } from "../state/product-media";
+import {
+  productCoverImage,
+  productImageUrls,
+  productVideoSource,
+} from "../state/product-media";
 
 /**
  * O CARD DE PRODUTO.
@@ -165,7 +169,10 @@ export const ProductCard = memo(function ProductCard({
           (pointer-events: none) e pode viver dentro do botao do card.
         */}
         <span className="shop-card__media">
-          <ProductImage key={item.imageUrl ?? "no-image"} item={item} />
+          <ProductImage
+            key={JSON.stringify(productImageUrls(item))}
+            item={item}
+          />
           {productVideoSource(item.videoUrl) ? (
             <span className="shop-card__video">
               <Icon name="play" /> Vídeo
@@ -219,7 +226,7 @@ export const ProductCard = memo(function ProductCard({
                 event.currentTarget;
               const from = source.getBoundingClientRect();
               if (onQuickAdd(item)) {
-                flyToCart({ from, imageUrl: item.imageUrl ?? null });
+                flyToCart({ from, imageUrl: productCoverImage(item) });
               }
             }}
             aria-label={t.item.addNamed(item.name)}
@@ -242,10 +249,11 @@ export const ProductCard = memo(function ProductCard({
  * sempre a mesma cor) e distinto do vizinho.
  */
 function ProductImage({ item }: { item: MenuItem }) {
-  const [failed, setFailed] = useState(false);
+  const [index, setIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const imageUrl = productImageUrls(item)[index];
 
-  if (!item.imageUrl || failed) {
+  if (!imageUrl) {
     return (
       <span
         className="shop-card__thumb is-fallback"
@@ -266,7 +274,8 @@ function ProductImage({ item }: { item: MenuItem }) {
   return (
     <span className="shop-card__thumb" aria-hidden="true">
       <img
-        src={item.imageUrl}
+        key={imageUrl}
+        src={imageUrl}
         alt=""
         loading="lazy"
         decoding="async"
@@ -276,7 +285,10 @@ function ProductImage({ item }: { item: MenuItem }) {
         referrerPolicy="no-referrer"
         className={loaded ? "is-loaded" : ""}
         onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        onError={() => {
+          setLoaded(false);
+          setIndex((current) => current + 1);
+        }}
       />
     </span>
   );
