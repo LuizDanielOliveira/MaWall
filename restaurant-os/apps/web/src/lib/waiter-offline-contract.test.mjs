@@ -249,7 +249,7 @@ test("deltas de quantidade compoem sobre a intencao local e a fila restaurada", 
     /quantityShadowRef\.current\[item\.id\] \?\?[\s\S]*?queuedQuantities\[item\.id\] \?\?[\s\S]*?item\.quantity/,
   );
   assert.match(order, /const next = Math\.max\(0, previous \+ delta\)/);
-  assert.match(order, /changeQuantity\.mutate\(\{ item, previous, next \}\)/);
+  assert.match(order, /changeQuantity\.mutate\(\{ item, revision, next \}\)/);
   assert.match(order, /createWaiterDraftCommands/);
   assert.match(
     order,

@@ -1509,11 +1509,11 @@ function SessionTimeline({
   orders: VisibleOrder[];
 }) {
   const { t } = useTranslation();
-  const billRequestedAt =
-    eventTime(session, ["bill.payment_requested"]) ??
-    (bill && bill.status !== "OPEN" && bill.status !== "CANCELLED"
-      ? bill.updatedAt
-      : null);
+  const billRequestedAt = eventTime(session, ["bill.payment_requested"]);
+  const billRequested = Boolean(
+    billRequestedAt ||
+    (bill && bill.status !== "OPEN" && bill.status !== "CANCELLED"),
+  );
   const paidAt = latestIso(
     (bill?.payments ?? []).map((payment) => payment.createdAt),
   );
@@ -1523,7 +1523,14 @@ function SessionTimeline({
     billRemainingCents(bill) <= 0,
   );
   const closedAt = session.closedAt;
-  const orderAt = orders.length > 0 ? orders[0]?.createdAt : null;
+  const orderAt =
+    orders
+      .map((order) => order.createdAt)
+      .filter(
+        (value): value is string =>
+          Boolean(value) && Number.isFinite(Date.parse(value!)),
+      )
+      .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
   const productionStarted = orders.some((order) =>
     [
       "SENT",
@@ -1549,7 +1556,7 @@ function SessionTimeline({
     ? -1
     : paymentComplete
       ? 5
-      : billRequestedAt
+      : billRequested
         ? 4
         : productionComplete
           ? 3
@@ -1582,8 +1589,10 @@ function SessionTimeline({
       label: t("waiter.detail.timelineBill"),
       value: billRequestedAt
         ? formatTimelineTime(billRequestedAt)
-        : t("waiter.detail.timelineConsuming"),
-      done: Boolean(billRequestedAt),
+        : billRequested
+          ? t("waiter.detail.billStatus.requested")
+          : t("waiter.detail.timelineConsuming"),
+      done: billRequested,
     },
     {
       label: t("waiter.detail.timelinePayment"),

@@ -464,3 +464,47 @@ test("detail items, money and primary action use the same selected operational s
     await app.unmount();
   }
 });
+
+test("session history never invents a bill request time and finds the first valid order time", async () => {
+  model = detailModel({
+    session: {
+      orders: [
+        {
+          id: "latest",
+          status: "DELIVERED",
+          createdAt: "2026-09-13T12:20:00Z",
+          items: [],
+        },
+        { id: "invalid", status: "DELIVERED", createdAt: "invalid", items: [] },
+        {
+          id: "first",
+          status: "DELIVERED",
+          createdAt: "2026-09-13T12:05:00Z",
+          items: [],
+        },
+      ],
+    },
+  });
+  const app = await mount(WaiterTableDetail);
+  try {
+    let rows = app.element.querySelectorAll(".wt-timeline-row");
+    assert.match(rows[1].textContent, /12:05:00Z/);
+    assert.doesNotMatch(rows[1].textContent, /12:20:00Z|invalid/);
+    assert.match(rows[3].textContent, /billStatus.requested/);
+    assert.doesNotMatch(rows[3].textContent, /13:20:00Z/);
+    assert.equal(rows[3].classList.contains("is-done"), true);
+    model.session.events = [
+      {
+        id: "request",
+        type: "bill.payment_requested",
+        createdAt: "2026-09-13T13:01:00Z",
+      },
+    ];
+    await app.render({});
+    rows = app.element.querySelectorAll(".wt-timeline-row");
+    assert.match(rows[3].textContent, /13:01:00Z/);
+    assert.doesNotMatch(rows[3].textContent, /13:20:00Z/);
+  } finally {
+    await app.unmount();
+  }
+});
