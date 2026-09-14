@@ -1,0 +1,264 @@
+{
+  "sourceSha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a",
+  "runId": "34806856968",
+  "runAttempt": 1,
+  "originalCiConclusion": "failure",
+  "officialArtifacts": [
+    {
+      "id": 10333204665,
+      "name": "web-browser-dist-34806856968-1",
+      "digest": "sha256:0c554d68cfe6d6a96e67491721b3a005b29ef7326967fa5c311ff4f1bcf019cb",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:05:42Z",
+      "size_in_bytes": 2569230
+    },
+    {
+      "id": 10334176153,
+      "name": "web-browser-quality-final-34806856968-1",
+      "digest": "sha256:d99ef3387321f94b240163fb76051eed1ab99a7682c19f3d540a4308e5dda4ce",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:47Z",
+      "size_in_bytes": 1663527
+    },
+    {
+      "id": 10334056255,
+      "name": "web-browser-quality-evidence-light-1-34806856968-1",
+      "digest": "sha256:8f87f75b9838069af95c22e9bb5bdaecbe675a8a8283caefaf7fcbae3740ba4a",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:21Z",
+      "size_in_bytes": 148151
+    },
+    {
+      "id": 10334136125,
+      "name": "web-browser-quality-evidence-light-2-34806856968-1",
+      "digest": "sha256:6b6240d84c9df23a2dcc59654ed9c7cb4b07427e8643d7d92c27884bd07c4cea",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:07Z",
+      "size_in_bytes": 154837
+    },
+    {
+      "id": 10333603435,
+      "name": "web-browser-quality-evidence-light-3-34806856968-1",
+      "digest": "sha256:5c30ca85a753dea2c61baddb4ba1756c5246cc7d210e9d708641537483b0f468",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:15Z",
+      "size_in_bytes": 144948
+    },
+    {
+      "id": 10334091140,
+      "name": "web-browser-quality-evidence-light-4-34806856968-1",
+      "digest": "sha256:85fd75097a07bf84d92f35ba7689c1ae9d61dbffe3958b2092d01c30ef233ae8",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:13Z",
+      "size_in_bytes": 150459
+    },
+    {
+      "id": 10333886768,
+      "name": "web-browser-quality-evidence-dark-1-34806856968-1",
+      "digest": "sha256:1349a485183949d0658233ab8f2074ca95136a0c9f51dff325e1eecc86ffe0d4",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:26Z",
+      "size_in_bytes": 147789
+    },
+    {
+      "id": 10333892736,
+      "name": "web-browser-quality-evidence-dark-2-34806856968-1",
+      "digest": "sha256:443deb01379bd62026bffa0f2e0b3864c57da6cbf55e372a0fc065892444df43",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:02Z",
+      "size_in_bytes": 154105
+    },
+    {
+      "id": 10334052143,
+      "name": "web-browser-quality-evidence-dark-3-34806856968-1",
+      "digest": "sha256:91b2dacf7cb5d883685fd9ce26e08d8f9976d3e5ffcbfcd5fd07bb88f37d8639",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:13Z",
+      "size_in_bytes": 144571
+    },
+    {
+      "id": 10333398908,
+      "name": "web-browser-quality-evidence-dark-4-34806856968-1",
+      "digest": "sha256:3c0fbff4ebffc2d63511bb10c4809127f1c7a17d8e9fb4e9d29b6d0e2a85124c",
+      "workflow_run": {
+        "id": 34806856968,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/garcom-saidas-20260913",
+        "head_sha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a"
+      },
+      "created_at": "2026-09-14T05:08:07Z",
+      "size_in_bytes": 150502
+    }
+  ],
+  "fingerprints": {
+    "sourceSha": "7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a",
+    "distSha256": "55b9e42187ee756de63706b3e159243eb3295569b84aaca432c49269eb28ad4b",
+    "baselineSetSha256": "605acb1a61aea9a127f0255f0149fa4f7828c4d9cc85f61bde955da0742a5b3b",
+    "policySha256": "2064a54a0354d501d081f5d220f7e7d1c69ddc29ae836bedf19e1b39f8e20d2d",
+    "chrome": {
+      "browser": "Chrome/152.0.7977.82",
+      "protocolVersion": "1.3",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36",
+      "v8Version": "15.2.124.21",
+      "webKitVersion": "537.36 (@d04cdb24d67b081f6cf80200ffc5233f44b61109)"
+    },
+    "chromeSha256": "6d9260fcdc8f58409b8f9132bfd47c46f27f91e4a69ccc9afa61cd936180e185",
+    "baselines": {
+      "light": {
+        "path": "scripts/baselines/web-browser-quality.json",
+        "sha256": "8e30f3907f031cd1d1830a6b1f8b3f4e0407a0b00c36986525d263bc593a0cc0"
+      },
+      "dark": {
+        "path": "scripts/baselines/web-browser-quality.dark.json",
+        "sha256": "c7cbd44f6a2413f7cd49600c77880d2b0874dffaed817ff8c72b6c1d3ffd10a0"
+      }
+    }
+  },
+  "summary": {
+    "originalStructuralFailures": 49,
+    "changedEntries": 48,
+    "unchangedEntries": 308,
+    "proposedStructuralFailures": 1,
+    "remainingKdsFailureUnchanged": true,
+    "sourceBaselinesUnchanged": true,
+    "sourceArtifactsUnchanged": true,
+    "metadataPolicyTolerancesAndFingerprintsUnchanged": true
+  },
+  "themes": {
+    "light": {
+      "originalPath": ".tmp/garcom-saidas/ci/34806856968-1-7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a/original/scripts/baselines/web-browser-quality.json",
+      "proposedPath": ".tmp/garcom-saidas/ci/waiter48-34806856968-1-7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a/proposed/scripts/baselines/web-browser-quality.json",
+      "originalSha256": "8e30f3907f031cd1d1830a6b1f8b3f4e0407a0b00c36986525d263bc593a0cc0",
+      "proposedSha256": "c5cc47e0c3412a46134875571609814bf3fa5c3daf76c31c2ce513ef6d861203",
+      "metadataUnchanged": true,
+      "changedEntryCount": 24,
+      "unchangedEntryCount": 154,
+      "changedKeys": [
+        "compact:/waiter/orders",
+        "compact:/waiter/tables",
+        "desktop:/waiter/orders",
+        "desktop:/waiter/tables",
+        "mobile:/waiter/orders",
+        "mobile:/waiter/tables",
+        "mobile:/waiter/tables/quality-waiter-table-3/order",
+        "mobile:/waiter/tables/quality-waiter-table-5",
+        "short:/waiter/orders",
+        "short:/waiter/tables",
+        "tablet-landscape:/waiter/orders",
+        "tablet-landscape:/waiter/tables",
+        "tablet-portrait:/waiter/orders",
+        "tablet-portrait:/waiter/tables",
+        "waiter-360:/waiter/orders",
+        "waiter-360:/waiter/tables",
+        "waiter-360:/waiter/tables/quality-waiter-table-3/order",
+        "waiter-360:/waiter/tables/quality-waiter-table-5",
+        "waiter-430:/waiter/orders",
+        "waiter-430:/waiter/tables",
+        "waiter-430:/waiter/tables/quality-waiter-table-3/order",
+        "waiter-430:/waiter/tables/quality-waiter-table-5",
+        "wide:/waiter/orders",
+        "wide:/waiter/tables"
+      ],
+      "kdsEntryUnchanged": true,
+      "originalKdsSignature": "f29662a4ce58ecd9d0ae5020b3d65d59a0917f5b15e80a762ff8568474d9b485"
+    },
+    "dark": {
+      "originalPath": ".tmp/garcom-saidas/ci/34806856968-1-7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a/original/scripts/baselines/web-browser-quality.dark.json",
+      "proposedPath": ".tmp/garcom-saidas/ci/waiter48-34806856968-1-7e96cf3e50ef69b076a7bdaafaefbd2c504f2a1a/proposed/scripts/baselines/web-browser-quality.dark.json",
+      "originalSha256": "c7cbd44f6a2413f7cd49600c77880d2b0874dffaed817ff8c72b6c1d3ffd10a0",
+      "proposedSha256": "8ca6c760ca6f0df29f31fbb7a6c54d0183986b16fdf75a4ae7a3ea8298e66d06",
+      "metadataUnchanged": true,
+      "changedEntryCount": 24,
+      "unchangedEntryCount": 154,
+      "changedKeys": [
+        "compact:/waiter/orders",
+        "compact:/waiter/tables",
+        "desktop:/waiter/orders",
+        "desktop:/waiter/tables",
+        "mobile:/waiter/orders",
+        "mobile:/waiter/tables",
+        "mobile:/waiter/tables/quality-waiter-table-3/order",
+        "mobile:/waiter/tables/quality-waiter-table-5",
+        "short:/waiter/orders",
+        "short:/waiter/tables",
+        "tablet-landscape:/waiter/orders",
+        "tablet-landscape:/waiter/tables",
+        "tablet-portrait:/waiter/orders",
+        "tablet-portrait:/waiter/tables",
+        "waiter-360:/waiter/orders",
+        "waiter-360:/waiter/tables",
+        "waiter-360:/waiter/tables/quality-waiter-table-3/order",
+        "waiter-360:/waiter/tables/quality-waiter-table-5",
+        "waiter-430:/waiter/orders",
+        "waiter-430:/waiter/tables",
+        "waiter-430:/waiter/tables/quality-waiter-table-3/order",
+        "waiter-430:/waiter/tables/quality-waiter-table-5",
+        "wide:/waiter/orders",
+        "wide:/waiter/tables"
+      ],
+      "kdsEntryUnchanged": true,
+      "originalKdsSignature": "bedd5162afc2645c236747a907b6d3e255a65475c0cb56b727f7f7220a69e6d2"
+    }
+  },
+  "originalProposalSha256": "77167b632e259e680a0d1e105e90ad5f756bb01eb85fc260aa17c138cea8cd5b",
+  "originalProposalStatus": "PARTIAL_WAITER_PROPOSAL_PENDING_VISUAL_REVIEW_AND_KDS_FIX",
+  "acceptedScope": "48 Waiter entries from official Linux measurements; 308 entries including every KDS entry and checkout remain unchanged.",
+  "visualReview": "review.json; six representative screenshots inspected directly, eleven current-artifact scenarios passed; earlier full responsive matrix remains in ../waiter.",
+  "gateFix": "A separate scoped KDS identity comparator and DOM ARIA audit must remove the generated-ID flake. This does not change raw IDs or KDS baselines. The new check is explicitly bound to a new policy fingerprint.",
+  "finalAcceptance": "A fresh full CI must validate the committed candidate with zero quality and aggregate failures. This review does not declare a successful final CI or production deployment."
+}
