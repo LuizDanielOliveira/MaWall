@@ -147,7 +147,11 @@ export function ProductForm({
       costCents,
       preparationTimeMinutes,
       imageUrl: imageUrl.trim() || null,
-      videoUrl: videoUrl.trim() || null,
+      // Legacy APIs reject unknown fields. Only clear a video the API exposed;
+      // an empty field from a legacy product must not erase unseen media.
+      ...(videoUrl.trim() || product?.videoUrl !== undefined
+        ? { videoUrl: videoUrl.trim() || null }
+        : {}),
       isActive,
       isAvailable: isActive && isAvailable,
     });

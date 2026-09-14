@@ -88,6 +88,7 @@ describe('public voucher: real intake through bill settlement', () => {
       PUBLIC_PICKUP: 'true',
       PUBLIC_DELIVERY: 'true',
       DELIVERY_ENABLED: 'true',
+      PUBLIC_ADDRESS_MAP: 'true',
       PUBLIC_VOUCHER_ON_DELIVERY: 'true',
       PUBLIC_PIX_ONLINE: 'false',
       PUBLIC_CARD_ONLINE: 'false',
@@ -218,6 +219,55 @@ describe('public voucher: real intake through bill settlement', () => {
       },
     );
   }
+
+  ti(
+    'delivery without the map retains the address and settles the full confirmed total including its fee',
+    async () => {
+      const fixture = await seed();
+      releaseConfig.PUBLIC_ADDRESS_MAP = 'false';
+      const services = buildServices(prisma, config);
+      const { store, request } = await prepare(fixture, services, 'DELIVERY');
+      await services.orders.create(store, request, '203.0.113.10');
+      const scope = { tenantId, branchId: fixture.branchId };
+      const ticket = await prisma.publicOrderTicket.findFirstOrThrow({
+        where: scope,
+      });
+      expect(ticket).toMatchObject({
+        addressStreet: 'Avenida Paulista',
+        addressNumber: '10',
+        addressPostalCode: '01310100',
+        latitude: null,
+        longitude: null,
+        precisionSource: null,
+        deliveryFeeCents: DELIVERY_CENTS,
+        totalCents: ITEMS_CENTS + DELIVERY_CENTS,
+      });
+      const accepted = await services.inbox.accept(
+        actor(fixture.branchId),
+        ticket.id,
+      );
+      expect(accepted.deliveryCreated).toBe(false);
+      expect(await prisma.deliveryOrder.count({ where: scope })).toBe(0);
+      const bill = await prisma.bill.findFirstOrThrow({
+        where: { ...scope, orderId: accepted.orderId },
+      });
+      // A route still needs the team, but that does not cancel the delivery
+      // agreed with the customer or change its server-authoritative price.
+      expect(bill).toMatchObject({
+        status: 'PAYMENT_REQUESTED',
+        subtotalCents: ITEMS_CENTS + DELIVERY_CENTS,
+        totalCents: ITEMS_CENTS + DELIVERY_CENTS,
+        paidCents: 0,
+      });
+      await payAndClose(
+        services,
+        fixture.branchId,
+        bill.id,
+        ITEMS_CENTS + DELIVERY_CENTS,
+      );
+      expect(await prisma.paymentCharge.count({ where: scope })).toBe(0);
+    },
+  );
 
   for (const disabled of ['global', 'branch'] as const) {
     ti(
@@ -381,7 +431,7 @@ describe('public voucher: real intake through bill settlement', () => {
         coordinate: {
           latitude: -23.5551,
           longitude: -46.6521,
-          source: GeocodePrecisionSource.PIN_CONFIRMED,
+          source: GeocodePrecisionSource.GEOCODE,
           meters: 10,
         },
         inputsFingerprint: quoteInputsFingerprint({
@@ -537,7 +587,7 @@ function buildServices(prisma: PrismaService, config: ConfigService) {
     charges,
     signals,
     routing,
-    undefined,
+    events,
     config,
     undefined,
     undefined,
@@ -554,6 +604,8 @@ function buildServices(prisma: PrismaService, config: ConfigService) {
     signals,
     charges,
     coupons,
+    events,
+    audit,
   );
   const idempotency = new IdempotencyService(prisma);
   const wallet = new CashWalletService(prisma, audit, realtime);

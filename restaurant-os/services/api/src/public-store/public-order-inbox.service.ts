@@ -1280,7 +1280,12 @@ export class PublicOrderInboxService
         // A taxa vira uma linha "Taxa de entrega" na conta. Sem ela o `Bill`
         // nasceria com o valor da comida e o caixa fecharia com diferença
         // exatamente do tamanho das entregas do dia.
-        extraFeeCents: routable ? ticket.deliveryFeeCents : 0,
+        // A ausencia de corrida automatica nao cancela a entrega combinada.
+        // A taxa assinada permanece mesmo quando a equipe resolve a rota.
+        extraFeeCents:
+          ticket.channel === OrderChannel.DELIVERY
+            ? ticket.deliveryFeeCents
+            : 0,
         // O DESCONTO CONGELADO NO TICKET, e nao um recalculo: o cliente fechou
         // a tela com este numero. `DirectOrderService` o grava em
         // `Bill.discountCents` e o subtrai do total; a validade do cupom e
@@ -1403,15 +1408,12 @@ export class PublicOrderInboxService
          * e o unico desfecho honesto: o operador ve o motivo e decide; o caixa
          * nao fecha o dia com uma diferenca sem dono.
          *
-         * A UNICA DIFERENCA TOLERADA E A TAXA DE ENTREGA SEM CORRIDA. Um ticket
-         * de entrega sem coordenada (anterior a cotacao obrigatoria) nasce sem
-         * corrida e, por decisao ja provada em
-         * `public-order-inbox-delivery-run.spec.ts`, sem a linha de taxa: "sem
-         * corrida nao ha entrega a cobrar". Cobrar MENOS do que a tela e o lado
-         * seguro; a conferencia desconta exatamente essa taxa e nada alem.
+         * A falta de coordenadas so impede criar a corrida automaticamente.
+         * Ela nao apaga a taxa de entrega aceita pelo cliente: mapa desligado
+         * tambem pode produzir esse estado, inclusive em pedido pre-pago. O
+         * total do ticket continua sendo a autoridade nos dois caminhos.
          */
-        const taxaNaoCobrada = routable ? 0 : ticket.deliveryFeeCents;
-        const totalConfirmado = ticket.totalCents - taxaNaoCobrada;
+        const totalConfirmado = ticket.totalCents;
         if (order.totalCents !== totalConfirmado) {
           throw new ConflictException({
             message:

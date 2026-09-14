@@ -118,6 +118,13 @@ O inventário somente leitura de 14/09/2026, às 06:59:42 UTC, encontrou 14 fili
 
 A ativação global exige primeiro o candidato aprovado e implantado com as flags ainda desligadas. Depois, somente essas duas flags poderão mudar, com fingerprints previstos derivados do helper oficial e verificação da frota. Não serão criados descontos, campanhas ou meios de pagamento locais: a operação preserva as escolhas já cadastradas pelas filiais. Resultados de CI, publicação e ativação ainda devem ser registrados no encerramento do PR.
 
+## Correção financeira encontrada na validação do vale
+
+A integração adicional expôs uma divergência anterior ao redesign: o aceite usava a existência de coordenadas para decidir se acrescentava a taxa de entrega à conta. Com mapa desligado, o ticket conservava o endereço e o total cotado, mas `Order` e `Bill` podiam perder o frete. A validação interna ainda tolerava essa diferença. A correção preserva a taxa confirmada no ticket em toda entrega e exige igualdade do total interno, independentemente da criação de corrida automática. A ausência de coordenadas continua explícita em `deliveryCreated=false` e nos alertas operacionais; nenhum destino é inventado.
+
+A regressão cobre entrega com mapa e sem mapa, recebimento manual por vale, conta quitada/fechada e replay, além da retirada e dos bloqueios global/filial. Pedidos antigos já aceitos não são reescritos. Novos aceites de tickets legados sem coordenadas também preservam o valor que o cliente confirmou; retirada continua sem frete.
+
+O snapshot público da Design possui `paymentFirst=true` e Pix/cartão online oferecidos. Liberar globalmente a capacidade de vale não altera essa exigência: a interface deve continuar mostrando apenas meios elegíveis pela política da loja. A ativação não modifica `paymentFirst`, a conta do processador ou meios locais.
 ## Riscos e trabalho de verificação restante
 
 | Risco ou limite | Proteção implementada | Verificação restante ou responsabilidade operacional |

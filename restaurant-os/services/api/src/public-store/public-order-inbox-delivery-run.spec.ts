@@ -84,13 +84,13 @@ function ticketDeEntrega(overrides: Partial<TicketRow> = {}): TicketRow {
         note: null,
       },
     ],
-    totalCents: 3200,
+    totalCents: overrides.channel === OrderChannel.TAKEAWAY ? 2500 : 3200,
     addressLabel: 'Rua A, 100',
     addressDistrict: 'Centro',
     latitude: null,
     longitude: null,
     distanceMeters: 4200,
-    deliveryFeeCents: 700,
+    deliveryFeeCents: overrides.channel === OrderChannel.TAKEAWAY ? 0 : 700,
     paymentIntent: PublicOrderPaymentIntent.CARD_ON_DELIVERY,
     cashTenderedCents: null,
     cashChangeCents: null,
@@ -190,8 +190,8 @@ function harness(
           // A MESMA ARITMETICA DO `DirectOrderService`: comida (R$ 25,00 do
           // prato) + taxa que o aceite mandou cobrar - desconto que ele mandou
           // aplicar. Um numero fixo aqui esconderia exatamente o que o aceite
-          // confere agora — que a conta fecha no total que o cliente viu, com
-          // a unica diferenca tolerada sendo a taxa da corrida que nao nasceu.
+          // confere agora — que a conta fecha no total que o cliente viu,
+          // inclusive quando a corrida ainda depende da equipe.
           totalCents:
             2500 + (input.extraFeeCents ?? 0) - (input.discountCents ?? 0),
           billId: null,
@@ -494,14 +494,13 @@ describe('A1 — o aceite diz se a corrida nasceu', () => {
     expect(entregas[0]).toMatchObject({ paymentMethod: null });
   });
 
-  it('a taxa de entrega so entra na conta quando a corrida nasce', async () => {
-    // Sem corrida nao ha entrega a cobrar: uma linha "Taxa de entrega" numa
-    // conta que ninguem vai entregar e dinheiro cobrado por servico nao
-    // prestado, e o cliente descobre no papel.
+  it('a taxa confirmada permanece na conta com ou sem corrida automatica', async () => {
+    // Desligar o mapa impede a corrida automatica, mas nao revoga a entrega
+    // escolhida e cotada. O cliente e a conta devem continuar com o mesmo total.
     const semCorrida = harness(ticketDeEntrega());
     await semCorrida.service.accept(USER, 'ticket-1');
     expect(semCorrida.directOrders.create.mock.calls[0][1]).toMatchObject({
-      extraFeeCents: 0,
+      extraFeeCents: 700,
     });
 
     const comCorrida = harness(
