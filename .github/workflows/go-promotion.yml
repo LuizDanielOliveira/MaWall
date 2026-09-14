@@ -79,7 +79,7 @@ jobs:
           test "$WORKFLOW_REF" = "$REPOSITORY/.github/workflows/go-promotion.yml@$VERIFIER_REF"
 
       - name: Checkout candidate without persisted credentials
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           path: candidate
@@ -88,7 +88,7 @@ jobs:
           submodules: false
 
       - name: Checkout pinned verifier without persisted credentials
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The trusted verifier stays checked out at its pinned SHA, while its
           # object database must also contain the separately supplied candidate
