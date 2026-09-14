@@ -21,8 +21,11 @@ const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 // de Chrome, com checksum e executavel verificados antes dos testes.
 // Mesmos jobs, 356 casos, fingerprints, regras e tolerancias; nenhum
 // continue-on-error adicionado. Pin dos bytes LF do workflow revisado.
+// 14/09/2026: o delta 2996baed acrescenta --include-conditional-public-link
+// ao passo online, seu nome e comentario. Jobs, condicoes, limites e provas
+// bloqueantes permanecem intactos. Digest dos bytes Git LF em 7cde1af5.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:ae010f528ac65f3e125d9faa470a59b6f4b89b0d9e01578441f44bfd47397243";
+  "sha256:145a36a2697fa11a5ac0607872b1b40ca55e308f3f180c7273a5cd525945c0f3";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.
