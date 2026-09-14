@@ -306,6 +306,7 @@
   }
   .shop .shop-conf__hero {
     position: relative;
+    width: 100%;
     height: auto;
     aspect-ratio: 4 / 3;
     max-height: min(44vh, 27rem);
