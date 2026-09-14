@@ -67,7 +67,10 @@ export type AppliedCoupon = {
  */
 export class CouponUnavailableException extends UnprocessableEntityException {
   constructor() {
-    super('Nao foi possivel aplicar este cupom a este pedido.');
+    super({
+      code: 'PUBLIC_COUPON_UNAVAILABLE',
+      message: 'Não foi possível aplicar este cupom a este pedido. Confira ou remova o cupom antes de enviar novamente.',
+    });
   }
 }
 

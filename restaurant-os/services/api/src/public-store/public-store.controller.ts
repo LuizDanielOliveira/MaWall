@@ -22,6 +22,7 @@ import { Throttle } from '@nestjs/throttler';
 import {
   OrderChannel,
   PublicOrderPaymentIntent,
+  PublicOrderOnlinePixMode,
   PublicOrderTicketStatus,
 } from '@prisma/client';
 import { MAX_PUBLIC_ORDER_CENTS } from '@restaurant-os/money-core';
@@ -530,6 +531,13 @@ export class PublicStoreController {
        * sumiram, e o número é a explicação.
        */
       onlinePayment: {
+        // The requirement belongs to the branch, not to the current Pix account.
+        prepaymentRequired:
+          settings?.publicOrderOnlinePixMode === PublicOrderOnlinePixMode.REQUIRED,
+        // Matches the fail-closed admission guard in PublicOrderService.
+        unavailable:
+          settings?.publicOrderOnlinePixMode === PublicOrderOnlinePixMode.REQUIRED &&
+          !release.PUBLIC_PIX_ONLINE,
         /*
          * TRES ENTRADAS, e nao mais duas — a terceira e a CONTA QUE RECEBE.
          *

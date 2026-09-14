@@ -2833,6 +2833,8 @@ model Product {
   name                   String
   description            String?
   imageUrl               String?
+  /// Optional direct HTTPS MP4/WebM. imageUrl remains its poster and fallback.
+  videoUrl               String?
   priceCents             Int
   /// DEPRECIADO como fonte de custo direta. Continua gravável (é o custo
   /// manual que o dono digita para pratos sem receita), mas NENHUM leitor

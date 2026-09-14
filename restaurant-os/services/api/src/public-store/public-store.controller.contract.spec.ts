@@ -403,6 +403,8 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(payload.fulfillment).toEqual({ pickup: true, delivery: true });
     expect(payload.capabilities).toEqual({ coupon: false, addressMap: false });
     expect(payload.onlinePayment).toEqual({
+      prepaymentRequired: true,
+      unavailable: false,
       /*
        * ERA `'disabled'` ATE 25/08/2026, E A MUDANCA E O PONTO.
        *
@@ -559,6 +561,8 @@ describe('PublicStoreController PUB-01 contracts', () => {
     // O limiar continua viajando: ele descreve a política da filial, e não a
     // capacidade. Zera-lo aqui esconderia a configuração de quem for reabrir.
     expect(payload.onlinePayment.requiredAboveCents).toBe(12_000);
+    expect(payload.onlinePayment.prepaymentRequired).toBe(true);
+    expect(payload.onlinePayment.unavailable).toBe(true);
   });
 
   it('permite exercitar vale fora de producao com capability e filial ligadas', async () => {
@@ -727,7 +731,10 @@ describe('PublicStoreController PUB-01 contracts', () => {
       } as ConfigService,
     );
 
-    expect((await controller.store(STORE)).onlinePayment.pix).toBe('disabled');
+    const payment = (await controller.store(STORE)).onlinePayment;
+    expect(payment.pix).toBe('disabled');
+    expect(payment.prepaymentRequired).toBe(true);
+    expect(payment.unavailable).toBe(false);
   });
 
   it('a loja so-online publica as tres formas da porta DESLIGADAS', async () => {
