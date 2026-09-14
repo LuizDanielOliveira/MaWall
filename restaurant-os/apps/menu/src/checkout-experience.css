@@ -1,0 +1,32 @@
+/* Checkout-only improvements: truthful status copy and concise map fallback. */
+@layer screens {
+.shop-co__discount > .shop-note {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-block: 0 .75rem;
+  line-height: 1.5;
+}
+.shop-co__discount > .shop-note svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+}
+.shop-bar__secure {
+  text-wrap: pretty;
+  line-height: 1.35;
+  max-width: 44ch;
+  margin-inline: auto;
+}
+.shop-address .shop-map--absent {
+  aspect-ratio: auto;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: 1rem;
+  text-align: start;
+}
+.shop-address .shop-map--absent svg { flex: none; width: 1.25rem; height: 1.25rem; }
+.shop-address .shop-map--absent p { margin: 0; max-width: none; }
+}

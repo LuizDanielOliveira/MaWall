@@ -10,6 +10,7 @@ import {
   paymentCardsFor,
   paymentLabelOf,
   paymentPolicy,
+  paymentTimingNote,
 } from './online-payment.ts';
 import { t } from '../strings.ts';
 
@@ -209,16 +210,46 @@ test('o vale aparece ao lado do cartao, e nao no fim da lista', () => {
   const cards = paymentCardsFor(policy, false);
   const vale = cards.find((card) => card.intent === 'VOUCHER_ON_DELIVERY');
   assert.ok(vale);
-  // As BANDEIRAS no rotulo: ninguem diz "vou pagar com vale-refeicao", diz
-  // "voces tem Sodexo?". Sem os nomes, metade nao reconhece o proprio
-  // beneficio.
+  // A API only declares voucher support, never the supported brands.
   for (const bandeira of ['Sodexo', 'Alelo', 'VR', 'Ticket']) {
-    assert.ok(
+    assert.equal(
       vale.label.includes(bandeira),
-      `o rotulo do vale precisa citar ${bandeira}`,
+      false,
+      `the label must not promise unconfigured brand ${bandeira}`,
     );
   }
+  assert.match(vale.hint, /bandeira/);
   assert.equal(vale.glyph, 'voucher');
+});
+
+test('all payment methods disabled produce an explicit unavailable state', () => {
+  const policy = paymentPolicy({ pix: 'disabled', requiredAboveCents: 0 },
+    { cash: false, card: false, pix: false, voucher: false }, 2_000);
+  assert.deepEqual(intentsFor(policy), []);
+  assert.equal(coerceIntent('CASH_ON_DELIVERY', policy), null);
+  assert.equal(coerceIntent(null, policy), null);
+  assert.equal(paymentTimingNote(null, false), t.payment.noneAvailable);
+});
+
+test('loss of a Pix account does not remove a branch prepayment requirement', () => {
+  const online = { pix: 'disabled' as const, prepaymentRequired: true,
+    requiredAboveCents: 5_000 };
+  assert.deepEqual(intentsFor(paymentPolicy(online, null, 5_000)),
+    ['CASH_ON_DELIVERY', 'CARD_ON_DELIVERY', 'PIX_ON_DELIVERY']);
+  assert.deepEqual(intentsFor(paymentPolicy(online, null, 5_001)), []);
+  const card = { mode: 'offered' as const, provider: 'mercadopago', publicKey: 'TEST-public',
+    maxInstallments: 1, minInstallmentCents: 0, environment: 'sandbox' as const };
+  assert.deepEqual(intentsFor(paymentPolicy({ ...online, card }, null, 5_001)), ['CARD_ONLINE']);
+  assert.deepEqual(intentsFor(paymentPolicy({ ...online, card, unavailable: true }, null, 1_000)), []);
+});
+
+test('payment timing describes the selected method without claiming settlement', () => {
+  for (const intent of ['CASH_ON_DELIVERY', 'CARD_ON_DELIVERY', 'PIX_ON_DELIVERY', 'VOUCHER_ON_DELIVERY'] as const) {
+    assert.equal(paymentTimingNote(intent, true), t.checkout.pickupPaymentTiming);
+    assert.equal(paymentTimingNote(intent, false), t.checkout.deliveryPaymentTiming);
+  }
+  assert.equal(paymentTimingNote('PIX_ONLINE', false), t.checkout.pixTiming);
+  assert.equal(paymentTimingNote('CARD_ONLINE', true), t.checkout.cardTiming);
 });
 
 test('na retirada o vale nao promete entregador', () => {

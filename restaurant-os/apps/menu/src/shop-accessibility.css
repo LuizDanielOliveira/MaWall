@@ -250,7 +250,7 @@
  * nao pode herdar o scrollWidth interno no reflow de texto a 200%. */
 .shop-layout {
   min-inline-size: 0;
-  max-inline-size: 100%;
+  max-inline-size: min(100%, var(--shop-layout-max, 84rem));
   overflow-x: clip;
 }
 
@@ -277,7 +277,7 @@
   }
 
   .shop-card__thumb {
-    inline-size: 4.5rem;
+    inline-size: var(--shop-card-thumb-inline, 4.5rem);
   }
 }
 

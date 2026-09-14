@@ -14,6 +14,10 @@
  */
 
 const DRAWINGS = {
+  heart: [
+    "M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z",
+  ],
+  play: ["m9 5 11 7-11 7V5Z"],
   /** Confirmação — toast ok, chip de cupom, chip de etapa concluída. */
   check: ["M5 12.5l5 5L19.5 7"],
   /** Relógio — loja fechada, contagem do Pix. */
@@ -46,7 +50,10 @@ const DRAWINGS = {
   /** Cupom — bloco de desconto. */
   ticket: ["M4 7.5h16v9H4z", "M15 9.5v.01M15 12v.01M15 14.5v.01"],
   /** Pessoa — bloco "quem vai receber". */
-  user: ["M12 11.5a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6z", "M5 20.5a7 7 0 0 1 14 0"],
+  user: [
+    "M12 11.5a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6z",
+    "M5 20.5a7 7 0 0 1 14 0",
+  ],
   /** Cartão — bloco de pagamento. */
   card: ["M3.5 6.5h17v11h-17z", "M3.5 10.5h17"],
   /** Copiar — o link do pedido e o código Pix. */

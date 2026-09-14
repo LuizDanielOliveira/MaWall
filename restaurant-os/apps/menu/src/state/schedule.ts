@@ -113,7 +113,22 @@ export function resolveSchedule(
       atMs = corrected;
     }
   }
+  // Dates normalized by Date.parse and nonexistent DST wall times are not
+  // what the customer selected. Never silently move their order to another hour.
+  if (wallClockIn(timeZone, atMs) !== local) return null;
   return { iso: `${local}:00${offset}`, atMs };
+}
+
+/** Final preflight uses the fresh server clock, not the device's wall clock. */
+export function submittedScheduleProblem(
+  scheduledFor: string | null,
+  serverNow: string,
+): ScheduleProblem | null {
+  if (scheduledFor === null) return null;
+  const atMs = Date.parse(scheduledFor);
+  const nowMs = Date.parse(serverNow);
+  if (!Number.isFinite(atMs) || !Number.isFinite(nowMs)) return 'invalid';
+  return scheduleProblem({ iso: scheduledFor, atMs }, nowMs);
 }
 
 export type ScheduleProblem = 'invalid' | 'tooSoon' | 'tooFar';

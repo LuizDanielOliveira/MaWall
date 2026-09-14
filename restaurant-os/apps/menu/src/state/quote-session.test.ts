@@ -113,6 +113,35 @@ function fakeStorefront(paidBudget: number) {
 const NUMERO_1578: QuoteAsk = { postalCode: '01310100', number: '1578' };
 const NUMERO_1580: QuoteAsk = { postalCode: '01310100', number: '1580' };
 
+test('a memoria conserva regra conhecida quando a cota reaproveita o mesmo desconto', async () => {
+  const memory = createQuoteMemory();
+  const base = await fakeStorefront(1).quote(NUMERO_1578);
+  const rule = { type: 'PERCENT' as const, percentOff: 10, amountOffCents: null, minSubtotalCents: 0 };
+  const first: Quote = { ...base,
+    coupon: { applied: true, code: 'CASA10', discountCents: 500, rule },
+    totals: { subtotalCents: 5_000, feeCents: base.delivery.feeCents, discountCents: 500, totalCents: 4_500 + base.delivery.feeCents },
+  };
+  const observedTokens: unknown[] = [];
+  await memory.quote(async () => first, NUMERO_1578);
+  const degraded = await memory.quote(async request => {
+    observedTokens.push(request.previousQuoteToken);
+    return { ...first, quoteToken: 'reused-2', coupon: { ...first.coupon!, rule: null } };
+  }, NUMERO_1578);
+  assert.deepEqual(observedTokens, [first.quoteToken]);
+  assert.deepEqual(degraded.coupon?.rule, rule);
+  const repeated = await memory.quote(async request => {
+    observedTokens.push(request.previousQuoteToken);
+    return { ...first, quoteToken: 'reused-3', coupon: { ...first.coupon!, rule: null } };
+  }, NUMERO_1578);
+  assert.deepEqual(observedTokens, [first.quoteToken, 'reused-2']);
+  assert.deepEqual(repeated.coupon?.rule, rule);
+  const otherMode = await memory.quote(async request => {
+    assert.equal(request.previousQuoteToken, undefined);
+    return { ...first, quoteToken: 'pickup-1', coupon: { ...first.coupon!, rule: null } };
+  }, { fulfillment: 'PICKUP', subtotalCents: 5_000 });
+  assert.equal(otherMode.coupon?.rule, null);
+});
+
 test('a primeira cotacao da sessao nao leva token nenhum', async () => {
   const store = fakeStorefront(5);
   const memory = createQuoteMemory();

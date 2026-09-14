@@ -1,15 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { money } from '../format';
-import type { CartLine } from '../state/cart';
-import type { Fulfillment, MenuItem } from '../api';
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { money } from "../format";
+import type { CartLine } from "../state/cart";
+import type { Fulfillment, MenuItem } from "../api";
 import {
   priceFloorOf,
   type MaximumOrderState,
   type MinimumOrderState,
-} from '../state/menu-view';
-import { prefersReducedMotion } from '../state/motion';
-import { PriceTicker } from './PriceTicker';
-import { t } from '../strings';
+} from "../state/menu-view";
+import { prefersReducedMotion } from "../state/motion";
+import { PriceTicker } from "./PriceTicker";
+import { t } from "../strings";
 
 /**
  * O PEDIDO — conteúdo único, duas molduras.
@@ -34,6 +34,7 @@ export function OrderPanel({
   onRemove,
   onStepQuantity,
   onCheckout,
+  checkoutLabel,
   onBrowse,
   showTotals = true,
   maximum,
@@ -60,6 +61,7 @@ export function OrderPanel({
    * ele nascia abaixo da dobra.
    */
   onCheckout?: () => void;
+  checkoutLabel?: string;
   onBrowse?: () => void;
   /** O checkout já mostra subtotal, taxa e total; repetir confunde. */
   showTotals?: boolean;
@@ -102,13 +104,13 @@ export function OrderPanel({
       list &&
       !disabled &&
       !prefersReducedMotion() &&
-      typeof Element.prototype.animate === 'function'
+      typeof Element.prototype.animate === "function"
     ) {
       const styles = getComputedStyle(list);
       const duration = Number.parseFloat(
-        styles.getPropertyValue('--store-dur-standard'),
+        styles.getPropertyValue("--store-dur-standard"),
       );
-      const exitEase = styles.getPropertyValue('--store-ease-exit').trim();
+      const exitEase = styles.getPropertyValue("--store-ease-exit").trim();
       const rows = Array.from(list.children).filter(
         (row): row is HTMLElement => row instanceof HTMLElement,
       );
@@ -119,7 +121,7 @@ export function OrderPanel({
         // o fundo os dois textos se atravessariam.
         const rect = leavingRow.getBoundingClientRect();
         const ghost = leavingRow.cloneNode(true) as HTMLElement;
-        ghost.setAttribute('aria-hidden', 'true');
+        ghost.setAttribute("aria-hidden", "true");
         ghost.className = `${ghost.className} shop-order__ghost`;
         ghost.style.left = `${rect.left}px`;
         ghost.style.top = `${rect.top}px`;
@@ -127,17 +129,17 @@ export function OrderPanel({
         ghost.style.height = `${rect.height}px`;
         // Dentro de `.shop` para herdar a tipografia invariante; `body` é só
         // o plano B de um DOM que não deveria existir.
-        (document.querySelector('.shop') ?? document.body).appendChild(ghost);
+        (document.querySelector(".shop") ?? document.body).appendChild(ghost);
         const exit = ghost.animate(
           [
-            { transform: 'translateX(0)', opacity: 1 },
-            { transform: 'translateX(-24px)', opacity: 0 },
+            { transform: "translateX(0)", opacity: 1 },
+            { transform: "translateX(-24px)", opacity: 0 },
           ],
-          { duration, easing: exitEase, fill: 'forwards' },
+          { duration, easing: exitEase, fill: "forwards" },
         );
         const gone = () => ghost.remove();
-        exit.addEventListener('finish', gone);
-        exit.addEventListener('cancel', gone);
+        exit.addEventListener("finish", gone);
+        exit.addEventListener("cancel", gone);
         pendingFlip.current = {
           removedIndex: index,
           tops: rows.map((row) => row.getBoundingClientRect().top),
@@ -158,9 +160,9 @@ export function OrderPanel({
     if (prefersReducedMotion()) return;
     const styles = getComputedStyle(list);
     const duration = Number.parseFloat(
-      styles.getPropertyValue('--store-dur-standard'),
+      styles.getPropertyValue("--store-dur-standard"),
     );
-    const enterEase = styles.getPropertyValue('--store-ease-enter').trim();
+    const enterEase = styles.getPropertyValue("--store-ease-enter").trim();
     if (!Number.isFinite(duration) || duration <= 0 || !enterEase) return;
     const rows = Array.from(list.children).filter(
       (row): row is HTMLElement => row instanceof HTMLElement,
@@ -169,14 +171,15 @@ export function OrderPanel({
       // A linha `position` de agora era a `position + 1` de antes quando ela
       // estava abaixo da removida — é dela que vem o delta da subida.
       const before =
-        pending.tops[
-          position < pending.removedIndex ? position : position + 1
-        ];
-      if (before === undefined || typeof row.animate !== 'function') return;
+        pending.tops[position < pending.removedIndex ? position : position + 1];
+      if (before === undefined || typeof row.animate !== "function") return;
       const delta = before - row.getBoundingClientRect().top;
       if (Math.abs(delta) < 1) return;
       row.animate(
-        [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+        [
+          { transform: `translateY(${delta}px)` },
+          { transform: "translateY(0)" },
+        ],
         { duration, easing: enterEase },
       );
     });
@@ -200,7 +203,7 @@ export function OrderPanel({
     <div className="shop-order">
       <ul className="shop-order__list" ref={listRef}>
         {lines.map((line, index) => (
-          <li key={`${line.productId}:${line.note ?? ''}:${index}`}>
+          <li key={`${line.productId}:${line.note ?? ""}:${index}`}>
             <div className="shop-order__line">
               <div className="shop-order__info">
                 <strong>{line.name}</strong>
@@ -287,13 +290,15 @@ export function OrderPanel({
                   stepper mexe na conta, os dígitos que mudaram rolam — e os que
                   não mudaram ficam parados, que é o que faz a mudança se ler. */}
               <strong className="shop-price">
-                <PriceTicker value={money(subtotalCents, { currency, locale })} />
+                <PriceTicker
+                  value={money(subtotalCents, { currency, locale })}
+                />
               </strong>
             </div>
             {/* As duas linhas do rail-total (Tela 04) — so quando sao VERDADE
                 (retirada): "Taxa de retirada — Gratis" e o Total em voz de
                 destaque. Ver o comentario da prop. */}
-            {fulfillment === 'PICKUP' ? (
+            {fulfillment === "PICKUP" ? (
               <>
                 <div className="shop-order__row">
                   <span>{t.cart.pickupFee}</span>
@@ -322,6 +327,7 @@ export function OrderPanel({
             locale={locale}
             disabled={disabled}
             onCheckout={onCheckout}
+            checkoutLabel={checkoutLabel}
           />
         ) : null}
       </div>
@@ -344,6 +350,7 @@ export function OrderFooter({
   locale,
   disabled,
   onCheckout,
+  checkoutLabel,
   fillers = [],
   onAddFiller,
 }: {
@@ -358,6 +365,7 @@ export function OrderFooter({
   locale: string;
   disabled: boolean;
   onCheckout: () => void;
+  checkoutLabel?: string;
   fillers?: MenuItem[];
   onAddFiller?: (item: MenuItem) => void;
 }) {
@@ -379,7 +387,7 @@ export function OrderFooter({
           onde veio o limite. */}
       {over ? (
         <p className="shop-min__over" role="status">
-          {over.reason === 'total'
+          {over.reason === "total"
             ? t.cart.overTotalHint(
                 money(over.maxTotalCents, { currency, locale }),
                 money(over.overCents, { currency, locale }),
@@ -395,11 +403,11 @@ export function OrderFooter({
         disabled={disabled || !minimum.reached || !!over}
       >
         {over
-          ? over.reason === 'total'
+          ? over.reason === "total"
             ? t.cart.overTotal(money(over.overCents, { currency, locale }))
             : t.cart.overItems(over.overItems)
           : minimum.reached
-            ? t.cart.checkout
+            ? (checkoutLabel ?? t.cart.checkout)
             : t.cart.missing(money(minimum.missingCents, { currency, locale }))}
         {/* A seta do bigbtn (Tela 04): anda 4px no hover, so no desktop —
             e so quando o botao esta no estado de seguir adiante. */}
@@ -436,7 +444,7 @@ function MinimumProgress({
 }) {
   return (
     <div
-      className={minimum.reached ? 'shop-min is-reached' : 'shop-min'}
+      className={minimum.reached ? "shop-min is-reached" : "shop-min"}
       role="status"
     >
       <div className="shop-min__track" aria-hidden="true">
@@ -606,18 +614,18 @@ export function MobileOrderBar({
   useEffect(() => {
     const isField = (target: EventTarget | null) =>
       target instanceof HTMLElement &&
-      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+      (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
     const onFocusIn = (event: FocusEvent) => {
       if (isField(event.target)) setTyping(true);
     };
     const onFocusOut = (event: FocusEvent) => {
       if (isField(event.target)) setTyping(false);
     };
-    document.addEventListener('focusin', onFocusIn);
-    document.addEventListener('focusout', onFocusOut);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
     return () => {
-      document.removeEventListener('focusin', onFocusIn);
-      document.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
     };
   }, []);
 
@@ -632,7 +640,7 @@ export function MobileOrderBar({
     if (before === 0 || prefersReducedMotion()) return;
     const duration = Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue(
-        '--store-dur-standard',
+        "--store-dur-standard",
       ),
     );
     if (!Number.isFinite(duration) || duration <= 0) return;
@@ -650,12 +658,12 @@ export function MobileOrderBar({
   return (
     <div
       className={[
-        'shop-orderbar',
-        leaving ? 'is-leaving' : '',
-        typing ? 'is-suppressed' : '',
+        "shop-orderbar",
+        leaving ? "is-leaving" : "",
+        typing ? "is-suppressed" : "",
       ]
         .filter(Boolean)
-        .join(' ')}
+        .join(" ")}
     >
       <button type="button" className="shop-orderbar__btn" onClick={onOpen}>
         <span className="shop-orderbar__count">{shown.count}</span>
@@ -668,7 +676,7 @@ export function MobileOrderBar({
               mínimo a cobrar. */}
           {leaving ? null : maximum?.blocked ? (
             <em>
-              {maximum.reason === 'total'
+              {maximum.reason === "total"
                 ? t.cart.overTotal(
                     money(maximum.overCents, { currency, locale }),
                   )

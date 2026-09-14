@@ -12,8 +12,25 @@ import {
   scheduledView,
   suggestedSchedule,
   suggestedScheduleFromOpening,
+  submittedScheduleProblem,
 } from './schedule.ts';
 import { t } from '../strings.ts';
+
+test('final scheduling preflight uses the fresh server clock and rejects malformed dates', () => {
+  const now = '2026-09-14T12:00:00.000Z';
+  assert.equal(submittedScheduleProblem(null, now), null);
+  assert.equal(submittedScheduleProblem('2026-09-14T12:30:00.000Z', now), null);
+  assert.equal(submittedScheduleProblem('2026-09-14T12:29:59.000Z', now), 'tooSoon');
+  assert.equal(submittedScheduleProblem('2026-09-22T12:30:00.000Z', now), 'tooFar');
+  assert.equal(submittedScheduleProblem('later', now), 'invalid');
+  assert.equal(submittedScheduleProblem('2026-09-14T12:30:00.000Z', 'invalid'), 'invalid');
+});
+
+test('invalid calendar days and nonexistent DST times never silently become another time', () => {
+  assert.equal(resolveSchedule('2026-02-30T12:00', 'America/Sao_Paulo'), null);
+  assert.equal(resolveSchedule('2026-03-08T02:30', 'America/New_York'), null);
+  assert.ok(resolveSchedule('2026-03-08T03:30', 'America/New_York'));
+});
 
 /**
  * O AGENDAMENTO, do lado do cliente.

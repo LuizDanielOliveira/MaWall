@@ -77,6 +77,12 @@ export function PaymentSelector({
           e os dois juntos apareciam como "Como você vai pagar" duas vezes.
           Fica só para quem ouve. */}
       <legend className="shop-sr">{t.payment.title}</legend>
+      {options.length === 0 ? (
+        <div className="shop-note" role="status">
+          <strong>{t.payment.noneAvailable}</strong>
+          <p>{t.payment.noneAvailableHint}</p>
+        </div>
+      ) : null}
 
       {/* UMA FRASE, e antes dos cards: sem ela o cliente que já pagava em
           dinheiro nesta loja abre o checkout, não encontra a opção e conclui

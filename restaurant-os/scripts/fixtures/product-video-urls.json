@@ -1,0 +1,36 @@
+{
+  "accepted": [
+    "https://cdn.example.com/dish.mp4",
+    "https://cdn.example.com/dish.webm",
+    " https://CDN.EXAMPLE.COM/dish.MP4?version=2 ",
+    "https://cdn.example.com:443/dish.webm",
+    "https://cdn.example.com/food%20photo/dish.mp4"
+  ],
+  "rejected": [
+    "http://cdn.example.com/dish.mp4",
+    "javascript:alert(1)",
+    "data:video/mp4;base64,AA==",
+    "blob:https://cdn.example.com/dish.mp4",
+    "//cdn.example.com/dish.mp4",
+    "/dish.mp4",
+    "https://cdn.example.com/dish.jpg",
+    "https://cdn.example.com/video.mp4.html",
+    "https://cdn.example.com/video?format=mp4",
+    "https://www.youtube.com/watch?v=dish",
+    "https://cdn.example.com/dish.mp4#t=4",
+    "https://cdn.example.com/dish.mp4#",
+    "https://cdn.example.com:8443/dish.mp4",
+    "https://localhost/dish.mp4",
+    "https://video.localhost/dish.mp4",
+    "https://video.local/dish.mp4",
+    "https://video.internal/dish.mp4",
+    "https://video.lan/dish.mp4",
+    "https://video.home/dish.mp4",
+    "https://127.0.0.1/dish.mp4",
+    "https://2130706433/dish.mp4",
+    "https://[::1]/dish.mp4",
+    "https://cdn.example.com\\dish.mp4",
+    "https://cdn.example.com/dish\n.mp4",
+    "https://cdn.example.com/dish\u007f.mp4"
+  ]
+}

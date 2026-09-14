@@ -3,6 +3,15 @@ import { MAX_MONEY_INPUT_CENTS, money, parseMoney } from '../format.ts';
 import type { StoreAvailability } from './store-availability.ts';
 import { t } from '../strings.ts';
 
+/** A known closure may accept a future order; an unknown state cannot. */
+export function allowsOrderAtAvailability(
+  availability: StoreAvailability,
+  scheduledForValidWindow = false,
+): boolean {
+  return availability === 'open' ||
+    (availability === 'closed' && scheduledForValidWindow);
+}
+
 /**
  * AS REGRAS QUE DECIDEM SE O ENVIO PODE ACONTECER — puras e fora da tela.
  *
@@ -125,7 +134,7 @@ export function submitBlock(input: {
    * loja esta fechada" ali mandaria ele conferir a coisa errada — ele sabe que
    * esta fechada, foi por isso que agendou.
    */
-  if (input.availability !== 'open' && !input.scheduledForValidWindow) {
+  if (!allowsOrderAtAvailability(input.availability, input.scheduledForValidWindow)) {
     return { title: input.scheduleError ?? t.errors.storeUnavailable };
   }
   if (!input.hasStore || input.itemCount === 0) {

@@ -390,6 +390,8 @@ function buildCsp(env: Record<string, string>): string {
     // variável CSS no elemento raiz.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
+    // Direct product clips use native video, loaded only after explicit play.
+    "media-src 'self' https:",
     // `data:` porque o Vite embute em base64 todo asset abaixo de
     // `assetsInlineLimit`, e um dos subsets de fonte cai nessa faixa. Sem isso
     // o navegador bloqueia a fonte e a loja abre com a tipografia de fallback

@@ -20,6 +20,18 @@ describe('product video public URL policy', () => {
   it.each(cases.rejected)('rejects an unsafe or unsupported URL: %s', (url) => {
     expect(() => normalizeProductVideoUrl(url)).toThrow();
   });
+  it('rejects username, password and combined URL credentials', () => {
+    for (const [username, password] of [
+      ['viewer', ''],
+      ['', 'example-credential'],
+      ['viewer', 'example-credential'],
+    ]) {
+      const credentialed = new URL(cases.accepted[0]);
+      credentialed.username = username;
+      credentialed.password = password;
+      expect(() => normalizeProductVideoUrl(credentialed.href)).toThrow();
+    }
+  });
   it.each([null, undefined, '', '   '])(
     'supports an absent video: %s',
     (url) => {

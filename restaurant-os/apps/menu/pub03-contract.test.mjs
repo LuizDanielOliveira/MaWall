@@ -344,7 +344,7 @@ test("clipboard e compartilhamento nunca falham em silencio", () => {
 test("midia remota tem dimensoes, decode e politica de referenciador", () => {
   for (const path of [
     "./src/components/ProductCard.tsx",
-    "./src/components/ProductConfigurator.tsx",
+    "./src/components/ProductMedia.tsx",
     "./src/components/StoreIdentity.tsx",
     "./src/screens/DoneScreen.tsx",
   ]) {

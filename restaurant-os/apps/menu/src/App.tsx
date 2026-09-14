@@ -74,7 +74,9 @@ import {
   applyTheme,
   resolveTheme,
 } from "./state/accent";
-import { checkoutTotals } from "./state/coupon";
+import { checkoutTotals, couponNeedsRefresh, requestedCouponApplied } from "./state/coupon";
+import { allowsOrderAtAvailability } from "./state/checkout-rules";
+import { submittedScheduleProblem, scheduleProblemMessage } from "./state/schedule";
 import {
   addCartLine,
   cartSubtotalCents,
@@ -132,6 +134,7 @@ import {
 import { reconcilePublicCapabilities } from "./state/public-capabilities";
 import {
   observeAvailability,
+  canScheduleFromClosedStore,
   staleAvailability,
   UNKNOWN_AVAILABILITY,
   type StoreAvailabilityObservation,
@@ -248,6 +251,12 @@ export function App() {
   }, []);
   const [availability, setAvailability] =
     useState<StoreAvailabilityObservation>(UNKNOWN_AVAILABILITY);
+  const orderingEnabled = Boolean(
+    store?.fulfillment.pickup || store?.fulfillment.delivery,
+  );
+  const canScheduleWhenClosed = canScheduleFromClosedStore(availability);
+  const canOrder = orderingEnabled &&
+    (availability.state === "open" || canScheduleWhenClosed);
   const [loadError, setLoadError] = useState<ShopError | null>(null);
   const [step, setStep] = useState<Step>(boot.step);
   /**
@@ -364,6 +373,11 @@ export function App() {
    * desconto sumir no envio, quando o servidor descobrisse que ele venceu.
    */
   const [couponCode, setCouponCode] = useState("");
+  const couponAttempt = useRef(0);
+  const couponContext = JSON.stringify([slug, fulfillment, addressForm,
+    store?.capabilities.coupon, store?.capabilities.addressMap]);
+  const couponContextRef = useRef(couponContext);
+  couponContextRef.current = couponContext;
   /**
    * Os pedidos que ESTE APARELHO ja fez nesta loja (D3).
    *
@@ -698,7 +712,7 @@ export function App() {
       // Devolve se o item ENTROU: o voo até a sacola (Onda 3) só pode tocar
       // quando a resposta é sim — um clone voando para uma sacola que recusou
       // seria a tela afirmando o contrário do que aconteceu.
-      if (!store) return false;
+      if (!store || !canOrder || submissionLocked || !item.available) return false;
       const line = {
         productId: item.id,
         name: item.name,
@@ -716,7 +730,7 @@ export function App() {
       );
       return true;
     },
-    [store, cart],
+    [store, cart, canOrder, submissionLocked],
   );
 
   /**
@@ -729,8 +743,9 @@ export function App() {
    * acrescentaria o custo da comparacao.
    */
   const openItem = useCallback((item: MenuItem) => {
+    if (!canOrder || submissionLocked || !item.available) return;
     setSheet({ item, editingIndex: null });
-  }, []);
+  }, [canOrder, submissionLocked]);
 
   const placedRef = useRef(false);
   placedRef.current = placed !== null;
@@ -1122,6 +1137,8 @@ export function App() {
     async (code: string): Promise<boolean> => {
       if (!slug || !store?.capabilities.coupon) return false;
       if (fulfillment === "DELIVERY" && !addressForm) return false;
+      const attempt = ++couponAttempt.current;
+      const context = couponContextRef.current;
 
       const fresh = await quoteMemory
         .quote((request) => api.quote(slug, request), {
@@ -1155,7 +1172,8 @@ export function App() {
         })
         .catch(() => null);
 
-      if (!fresh) return false;
+      if (!fresh || attempt !== couponAttempt.current ||
+        context !== couponContextRef.current) return false;
       // A cotacao nova vale de qualquer jeito (endereco, taxa e prazo podem ter
       // mudado); so o CODIGO depende de o cupom ter pegado.
       setQuote(fresh);
@@ -1163,9 +1181,9 @@ export function App() {
         setCouponCode("");
         return true;
       }
-      if (!fresh.coupon?.applied) return false;
-      setCouponCode(code);
-      return true;
+      const accepted = requestedCouponApplied(code, fresh);
+      setCouponCode(accepted ? fresh.coupon!.code! : "");
+      return accepted;
     },
     [slug, store, addressForm, fulfillment, cart.subtotalCents, quoteMemory],
   );
@@ -1488,7 +1506,13 @@ export function App() {
         setStore(freshStore);
         setCategories(freshMenu.categories);
         setAvailability(observed);
-        if (observed.state !== "open") {
+        const scheduleProblem = submittedScheduleProblem(form.scheduledFor, freshStatus.serverNow);
+        if (scheduleProblem) {
+          throw new ShopError(400, scheduleProblemMessage(scheduleProblem), null,
+            "validation", "PUBLIC_ORDER_SCHEDULE_REFUSED");
+        }
+        if (!allowsOrderAtAvailability(observed.state,
+          form.scheduledFor !== null && canScheduleFromClosedStore(observed))) {
           throw new ShopError(409, t.errors.storeUnavailable);
         }
 
@@ -1544,6 +1568,10 @@ export function App() {
           (Boolean(couponCode) && !quote?.quoteToken)
         ) {
           throw new ShopError(409, t.errors.fulfillmentUnavailable);
+        }
+        if (couponNeedsRefresh(quote, cart.subtotalCents)) {
+          throw new ShopError(422, t.coupon.refreshHint, null,
+            "validation", "PUBLIC_COUPON_UNAVAILABLE");
         }
         const totals = checkoutTotals({
           subtotalCents: cart.subtotalCents,
@@ -1673,10 +1701,6 @@ export function App() {
     ],
   );
 
-  const orderingEnabled = Boolean(
-    store?.fulfillment.pickup || store?.fulfillment.delivery,
-  );
-  const open = availability.state === "open" && orderingEnabled;
   /* A casa do seletor de modalidade muda com o viewport — ver o import. */
   const wideViewport = useMediaQuery("(min-width: 62rem)");
   /*
@@ -1905,7 +1929,7 @@ export function App() {
   };
 
   const enterCheckout = async () => {
-    if (!slug || submissionLocked) return;
+    if (!slug || submissionLocked || !canOrder) return;
     // O pre-checkout SEMPRE revalida (ver `shouldRefreshMenu`): e o ultimo
     // instante antes de o cliente digitar nome e telefone.
     if (
@@ -1973,7 +1997,7 @@ export function App() {
                 <FulfillmentPicker
                   value={fulfillment}
                   available={store?.fulfillment ?? null}
-                  disabled={!open}
+                  disabled={!canOrder}
                   onChange={changeFulfillment}
                 />
               ) : null
@@ -2125,6 +2149,7 @@ export function App() {
             cart={cart}
             availability={availability.state}
             orderingEnabled={orderingEnabled}
+            canScheduleWhenClosed={canScheduleWhenClosed}
             // QUALQUER camada aberta esconde a pill — nao so a da sacola: a
             // captura do dono (28/08) mostra a pill flutuando POR CIMA da
             // gaveta de Informacoes; com o configurador aberto era igual.
@@ -2155,6 +2180,7 @@ export function App() {
             initial={addressForm}
             memory={quoteMemory}
             allowMap={store.capabilities.addressMap}
+            allowPickup={store.fulfillment.pickup}
             // A sacola viaja com a cotacao para o desconto poder ser calculado na
             // MESMA porta que calcula a taxa (D1): cupom nao ganha rota propria.
             cart={{ subtotalCents: cart.subtotalCents, couponCode }}
@@ -2179,6 +2205,7 @@ export function App() {
               goTo("checkout");
             }}
             onPickup={() => {
+              if (!store.fulfillment.pickup) return;
               // Fora da área não é beco sem saída: a retirada continua de pé e o
               // cliente volta com a sacola intacta.
               setFulfillment("PICKUP");
@@ -2205,6 +2232,7 @@ export function App() {
                que a uma da manha e exatamente o horario que o servidor recusa.
                Mesmo campo que o cartao de loja fechada ja anuncia. */
             nextOpenAt={availability.nextOpenAt}
+            canScheduleWhenClosed={canScheduleWhenClosed}
             fulfillment={fulfillment}
             onFulfillmentChange={changeFulfillment}
             deliveryForm={addressForm}
@@ -2287,6 +2315,7 @@ export function App() {
             setSheet(null);
           }}
           onConfirm={({ quantity, note, modifiers }) => {
+            if (!canOrder || submissionLocked || !sheet.item.available) return false;
             const selection = fromChoices(modifiers);
             const line = {
               productId: sheet.item.id,
@@ -2347,7 +2376,8 @@ export function App() {
                 locale={store.locale}
                 fillers={cartFillers}
                 onAddFiller={quickAdd}
-                disabled={!open}
+                disabled={!canOrder}
+                checkoutLabel={canScheduleWhenClosed ? t.schedule.startOrder : undefined}
                 onCheckout={() => {
                   setOrderOpen(false);
                   void enterCheckout();
@@ -2362,7 +2392,7 @@ export function App() {
             locale={store.locale}
             subtotalCents={cart.subtotalCents}
             minimum={minimum}
-            disabled={!open}
+            disabled={!canOrder}
             onEdit={editLine}
             onRemove={removeLine}
             onStepQuantity={cart.stepQuantity}

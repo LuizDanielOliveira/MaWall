@@ -29,6 +29,8 @@ import "./shop-rodada2.css";
 // tela (vence por ordem de fonte) e antes dos invariantes de acesso, que
 // continuam com a ultima palavra.
 import "./shop-paridade.css";
+import "./shop-experience.css";
+import "./checkout-experience.css";
 import "./error-boundary.css";
 // Ultimo de proposito: estes sao invariantes de acesso/reflow, nao um tema.
 import "./shop-accessibility.css";

@@ -140,7 +140,7 @@ export function describeCheckoutFailure(
     case CHECKOUT_FAILURE_CODES.coupon:
       return (
         serverTitle(error, t.errors.couponUnavailableHint) ?? {
-          title: t.errors.paymentUnavailable,
+          title: t.coupon.refused,
           hint: t.errors.couponUnavailableHint,
         }
       );

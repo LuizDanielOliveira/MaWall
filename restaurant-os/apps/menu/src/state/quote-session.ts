@@ -1,4 +1,5 @@
 import type { Quote, QuoteRequest } from '../api';
+import { restoreCouponRule } from './coupon.ts';
 
 /**
  * Uma cotacao pedida pela tela.
@@ -128,6 +129,7 @@ export function createQuoteMemory(options?: {
   refreshSession?: SessionRefresh;
 }): QuoteMemory {
   const tokens: Partial<Record<'PICKUP' | 'DELIVERY', string>> = {};
+  const previousQuotes: Partial<Record<'PICKUP' | 'DELIVERY', Quote>> = {};
   let lastMode: 'PICKUP' | 'DELIVERY' = 'DELIVERY';
   let session: string | undefined;
   /**
@@ -186,12 +188,15 @@ export function createQuoteMemory(options?: {
       lastMode = mode;
       // Le `session` na HORA da chamada, e nao uma vez: e o que faz a segunda
       // tentativa levar a sessao renovada em vez da que acabou de ser recusada.
-      const ask1 = () =>
-        call({
+      let sourceQuote: Quote | undefined;
+      const ask1 = () => {
+        sourceQuote = previousQuotes[mode];
+        return call({
           ...ask,
           previousQuoteToken: tokens[mode],
           cartSession: session,
         });
+      };
 
       let result: Quote;
       try {
@@ -210,11 +215,13 @@ export function createQuoteMemory(options?: {
         result = await ask1();
       }
 
+      result = restoreCouponRule(sourceQuote, result);
       if (mine > acceptedAt) {
         acceptedAt = mine;
         // `|| token`: servidor sem token na resposta nao pode APAGAR o que ja
         // funcionava. Nao acontece hoje; custa uma palavra garantir.
         tokens[mode] = result.quoteToken || tokens[mode];
+        previousQuotes[mode] = result;
       }
       return result;
     },

@@ -47,6 +47,20 @@ function shopError(
 
 const TRANSPORTE = /^(unavailable|malformed|timeout|network_failure|offline|HTTP \d+|http_\d+)$/;
 
+test('coupon 422 directs the customer to the coupon even during delivery', () => {
+  for (const delivering of [true, false]) {
+    const copy = describeCheckoutFailure(shopError(422, {
+      code: CHECKOUT_FAILURE_CODES.coupon, userMessage: 'Confira ou remova o cupom.',
+    }), { ...ctx, delivering });
+    assert.equal(copy?.title, 'Confira ou remova o cupom.');
+    assert.equal(copy?.hint, t.errors.couponUnavailableHint);
+    assert.notEqual(copy?.title, t.errors.quoteStale);
+  }
+  assert.equal(describeCheckoutFailure(shopError(422, {
+    code: CHECKOUT_FAILURE_CODES.coupon,
+  }), { ...ctx, delivering: true })?.title, t.coupon.refused);
+});
+
 test('string de transporte nunca vira titulo: sem veredito, a tela nao fala', () => {
   const casos = [
     shopError(503, { kind: 'unavailable', message: 'unavailable' }),

@@ -4795,6 +4795,9 @@ const ptBR = {
       prepTime: "Tempo de preparo (min) *",
       prepTimePlaceholder: "ex.: 5",
       imageUrl: "URL da imagem",
+      videoUrl: "URL do vídeo do produto (opcional)",
+      videoHint:
+        "Link HTTPS direto de MP4 ou WebM. A foto continua como capa. Recomendamos MP4 H.264, até 15 segundos e 8 MB; o cliente escolhe quando reproduzir. Hospede o arquivo em um endereço público estável, sem senha; links de YouTube e redes sociais não são arquivos de vídeo.",
       marginPreview: "Margem estimada",
       stationWarning:
         "Produto comum sem estação não poderá ser vendido até receber um destino de produção.",
@@ -4805,6 +4808,8 @@ const ptBR = {
       save: "Salvar produto",
       errors: {
         nameRequired: "Informe um nome para o produto.",
+        videoUrlInvalid:
+          "Informe uma URL HTTPS pública e direta terminada em .mp4 ou .webm, sem senha, fragmento ou porta alternativa.",
         priceNegative: "O preço não pode ser negativo.",
         costNegative: "O custo não pode ser negativo.",
         prepTimeRequired:
