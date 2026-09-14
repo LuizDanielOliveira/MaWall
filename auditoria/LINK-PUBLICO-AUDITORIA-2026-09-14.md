@@ -35,6 +35,7 @@ Produtos tinham uma URL de foto e nenhum campo de vídeo. A infraestrutura de m�
 | Mesmo produto aparece no ranking e na categoria com IDs repetidos | Referências acessíveis apontam para a instância errada | IDs próprios por instância e teste com os dois cards no mesmo DOM |
 | Mudança foto/vídeo remove o controle focado | Navegação de teclado perde sua posição | Transferir foco ao player e restaurá-lo ao voltar; erros tardios não roubam foco de outro campo |
 | Remover favorito faz o card focado desaparecer | Teclado volta ao corpo da página | Focar próximo favorito ou controle de favoritos quando a lista esvazia |
+| Recibo em `PENDING_REVIEW` diz na trilha que a loja confirmou | Cliente recebe informação incompatível com o título e com o estado persistido | Exibir “Aguardando confirmação” enquanto a etapa está atual; reservar a confirmação concluída para depois do aceite |
 
 ## Apresentação do cardápio
 
@@ -58,17 +59,82 @@ Vídeos curtos e leves são recomendados no cadastro; os valores sugeridos de 15
 
 A entrega preserva as transições existentes de etapas, sheets, sacola, quantidade e confirmação, acrescentando resposta visual dos favoritos, abertura dos filtros e apresentação de mídia. O movimento serve para orientar uma mudança de estado; não altera valor, quantidade ou instante de uma escrita. O modo de movimento reduzido continua respeitado. Vídeo é uma escolha explícita e não uma animação automática de todo o catálogo.
 
-Os controles mantêm alvo mínimo de 44 px, foco visível e contraste derivado dos tokens da filial. O diálogo conserva seu ciclo de foco e saída. Vídeo, retorno à foto e remoção de favoritos têm testes montados de teclado; as mesmas interações também precisam de inspeção em navegador real.
+A composição usa o contrato existente de alvos de 44 px, foco visível e cores derivadas dos tokens da filial; o novo botão de favorito também declara 44 × 44 px. A medição de todos os controles e combinações de tema pertence à matriz de navegador do candidato. O diálogo conserva seu ciclo de foco e saída. Vídeo, retorno à foto e remoção de favoritos têm testes montados de teclado; as mesmas interações também precisam de inspeção em navegador real.
+
+## Matriz das funções do cliente
+
+“Preservado” identifica uma capacidade que já existia na base; “alterado” identifica trabalho desta branch. Nenhum dos dois termos, isoladamente, significa que houve uma transação real em produção. A revisão documental confrontou o diff desde `2420204e` com o código local em 14/09/2026. A fonte foi consolidada em `ab1ef537b20dff1f7193ebb933b212f9299c26f5` ao encerrar esta atualização; CI, merge e publicação continuam aguardando evidência.
+
+| Tarefa do cliente | Situação na branch | Condição ou limite que precisa permanecer explícito |
+| --- | --- | --- |
+| Reconhecer restaurante, horário e modalidade | Alterado: cabeçalho compacto; entrega/retirada e situação da loja preservadas | Exibir somente as modalidades habilitadas; disponibilidade antiga ou desconhecida não autoriza envio |
+| Percorrer categorias e buscar produto | Preservado, com composição visual alterada | Busca existente trata acentos; navegação e sacola continuam acessíveis em diferentes larguras |
+| Filtrar e comparar opções | Novo: disponíveis, favoritos, preparo até 15 minutos; ordem da casa, menor preço e menor tempo | Filtros se combinam; preço inclui complementos obrigatórios; tempo desconhecido fica fora do filtro rápido e no fim da ordenação por tempo |
+| Salvar uma escolha habitual | Novo: favorito local por loja, até 100 identificadores | Não exige conta nem grava ao abrir; falha de armazenamento conserva a sessão e mostra aviso; outra aba não rouba foco |
+| Entender fotos, descrição e detalhes | Alterado: destaques com mídia maior e descrição fora do player | Imagem ausente/quebrada mantém fallback; preço, observações e opções não dependem de assistir vídeo |
+| Assistir ao produto | Novo: vídeo explícito no detalhe, com controles e retorno à foto | Depende de URL HTTPS direta válida, host acessível e codec suportado; vídeo não é baixado antes da ação |
+| Escolher adicionais, observações e quantidade | Preservado | Limites de seleção e preço seguem contratos existentes; indisponibilidade e bloqueio de envio impedem nova inclusão |
+| Adicionar, corrigir e retirar itens da sacola | Preservado; CTA de agenda ajustado | Produto simples pode usar adição rápida; configurável conserva edição; atualização de preço/disponibilidade pode exigir reconciliação |
+| Comprar agora ou agendar | Corrigido: loja fechada por horário pode permitir montar sacola e depois escolher agenda | Só com próxima abertura confiável; pausa/estado incerto continuam bloqueados; horário é revalidado antes do envio e pela API |
+| Informar entrega, localização e alternativa de retirada | Corrigido: ausência de mapa compacta, resposta tardia descartada, alternativa condicionada | Fora da área não pode sugerir retirada desabilitada; localização e capacidade vigentes precisam concordar |
+| Aplicar ou retirar cupom | Corrigido: benefício automático separado do código, mínimo e atualização de regra visíveis | Código privado não é publicado como campanha; desconto depende de cotação, sacola atual e validação do servidor |
+| Escolher pagamento no recebimento | Preservado, com disponibilidade e texto corrigidos | Dinheiro, cartão, Pix e vale dependem da filial; não se anuncia bandeira de vale sem informação verificada |
+| Escolher Pix/cartão online | Preservado, com política de exigência/indisponibilidade corrigida | Conta, capacidade e processador precisam estar habilitados; campo/cartão desenhado não prova pagamento aprovado |
+| Revisar total e enviar | Corrigido: bloqueio antecipado sem pagamento ou desconto comprovável; revalidação da agenda | Valores finais e confirmação seguem o servidor; resultado incerto não pode ser tratado como sucesso local |
+| Acompanhar, cancelar e repetir pedido | Fluxos preservados; texto da etapa de confirmação corrigido | `PENDING_REVIEW` significa aguardar aceite, não confirmação concluída; cancelamento depende do estado e recompra usa catálogo/preços atuais |
+| Usar teclado, movimento reduzido e tela estreita/larga | Alterado: foco de mídia/favoritos, IDs próprios por card e novas regras responsivas | Testes montados não medem geometria; Chromium não certifica Safari; rolagem intencional da coleção não deve virar overflow da página |
+
+O cadastro administrativo de vídeo completa o caminho do cliente: salvar/remover `videoUrl` → persistir produto → projetar no contrato público → indicar no card → reproduzir somente no detalhe. O upload de arquivos de vídeo e uma central pública de promoções não foram implementados e não aparecem como opções prontas para o cliente.
 
 ## Validação e limites
 
 As verificações são registradas por camada: funções puras, componentes React montados, API, Prisma, build, navegador com respostas controladas, CI e eventual publicação. Uma prova de navegador com resposta HTTP controlada confirma o comportamento do cliente, não uma transação real no processador.
 
-O primeiro levantamento funcional aprovou 560 testes do menu e uma suíte montada de 14 casos para mídia/favoritos; esses números são checkpoints, não substituem o resultado do candidato final. A sondagem inicial de mídia cobriu 320, 390, 768, 1366 e 1920 px, incluindo tema escuro. Em seis casos não houve overflow horizontal, IDs duplicados ou erro de runtime; nenhum vídeo foi requisitado antes da ação e o WebM local foi decodificado. SVG e vídeo dessas sondas são fixtures sintéticas explicitamente identificadas, não fotos ou gravações do restaurante.
+O levantamento funcional evoluiu de 560 para 562 testes do menu aprovados antes da adição de nove casos montados do recibo. A suíte separada de mídia/favoritos tem 14 casos aprovados. Esses números são checkpoints, não substituem o resultado do candidato final. A sondagem de mídia/descoberta cobriu 320, 390, 768, 1366 e 1920 px, incluindo tema escuro. Em seis casos não houve overflow horizontal da página, IDs duplicados ou erro de runtime; nenhum vídeo foi requisitado antes da ação e o WebM local foi decodificado. SVG e vídeo dessas sondas são fixtures sintéticas explicitamente identificadas, não fotos ou gravações do restaurante.
 
-Seis cenários iniciais de checkout também passaram com build copiado e HTTP controlado: agenda fora do expediente, ausência de meios de pagamento, exigência de pré-pagamento sem conta, indisponibilidade da capacidade, cupom inválido com frete automático e entrega fora da área sem alternativa de retirada. A validação posterior deve incluir entrada no catálogo fechado sem carrinho prévio.
+| Camada | Checkpoint já executado | O que essa evidência permite afirmar |
+| --- | --- | --- |
+| Menu | Checkpoint inicial 560/560; posterior 562/562, antes dos nove casos novos de recibo | Regressão local no estado exercitado; a execução completa após os últimos testes e ajustes ainda precisa ser consolidada |
+| React montado | 14 casos aprovados em `product-experience.behavior.test.ts`, Node 22.23.1 | Foco no player/retorno/erro, não roubar foco em erro tardio, pausa/limpeza em aba oculta, fallback, IDs únicos, favoritos sem escrita no mount, toques no mesmo commit, falha de storage, troca de loja e remoção do último favorito |
+| Mídia e descoberta no navegador | 6/6 cenários em `.tmp/link-publico/discovery-final/results.json` | Mídia explícita, retorno de foco, favoritos, disponibilidade, ordenação de preço e geometria pontual; não prova compatibilidade de todo arquivo remoto ou a matriz oficial completa |
+| Checkout no navegador | 10/10 cenários informados pelo responsável em `.tmp/link-publico-checkout/final-receipt/results.json` | Fluxos com build copiado e HTTP controlado. Na leitura documental, o texto capturado ainda continha a confirmação antiga da trilha; esse artifact não comprova a correção posterior de `DoneScreen` |
+| Jornada e recibo | 30 casos focados aprovados, incluindo nove montados novos em `receipt-progress.behavior.test.ts`, informados pelo responsável | Regressão da cópia de confirmação conforme o estado; a correção deve ser confirmada também no build final do navegador |
+| API focada | Checkpoint de 95 testes; outros recortes posteriores, incluindo 57, informados pelo responsável | Recortes sobrepostos, sem soma. O encerramento deve registrar comandos, suítes, SHA e relatório antes de tratá-los como prova do candidato |
+| Revisão independente | 142/142 verificações focadas informadas pelo revisor; sem achado P1/P2 naquele recorte | Não equivale à certificação integral do sistema ou à execução de todos os gates |
+
+As contagens não são aditivas: suíte montada, testes do menu e cenários de navegador são recortes distintos e podem se sobrepor. Nesta revisão documental não foram executados novamente gates, migrações, testes ou ações de publicação.
+
+O checkpoint de checkout passou de seis para dez cenários com build copiado e HTTP controlado: agenda fora do expediente, entrada no catálogo fechado sem sacola prévia, ausência de meios de pagamento, exigência de pré-pagamento sem conta, indisponibilidade da capacidade, cupom inválido com frete automático, entrega fora da área sem retirada e os recortes adicionais de pausa/cupom. Essa cobertura não confirma pagamento externo. A inspeção visual também motivou a correção de dois overrides da camada de acessibilidade que limitavam a largura no desktop e deformavam a foto de destaque em 320 px; o último ajuste de foto regular ainda exige o vínculo com o build final.
 
 Não se declara teste de pagamento, pedido ou impressão reais em produção, nem certificação de Safari/iOS a partir de Chromium/JSDOM. O Program Truth global tem uma pendência histórica própria; esta entrega não reancora aquela auditoria nem equivale a certificação global REL-00.
+
+## Riscos e trabalho de verificação restante
+
+| Risco ou limite | Proteção implementada | Verificação restante ou responsabilidade operacional |
+| --- | --- | --- |
+| API e cliente publicados em momentos diferentes | Campo novo opcional no parser e coluna nullable; produtos antigos continuam com foto | Aplicar migração antes da API que projeta `videoUrl`; conferir cadastro/remoção e leitura pública no ambiente publicado |
+| Arquivo de vídeo remoto pesado, removido ou incompatível | Reprodução explícita, `preload="none"`, pausa e fallback | URL/extensão não inspecionam tamanho, duração ou conteúdo; estabelecimento mantém hospedagem; 15 s/8 MB são orientação, não limite validado |
+| Conteúdo audiovisual com informação essencial só no áudio | Descrição e opções continuam fora do vídeo | Não há cadastro novo de faixa de legendas; material publicado precisa conservar informação essencial em texto e ter acessibilidade avaliada conforme seu conteúdo |
+| Mudança de disponibilidade, capacidade ou cotação durante a compra | Revalidação no envio, descarte de respostas incompatíveis e código de erro recuperável | Executar jornada desde sacola vazia na loja fechada, mudanças durante cupom/localização e falhas de rede no candidato final |
+| Pagamento obrigatório sem meio realmente disponível | Política pública separa exigência e indisponibilidade; checkout bloqueia ausência de escolha válida | Validar a configuração e o processador no ambiente alvo; não confundir HTTP controlado com liquidação financeira |
+| Regressão visual nos tokens e larguras menos comuns | CSS em camadas, área de mídia reservada e regras de movimento reduzido | Matriz oficial beta/online, contraste, foco não encoberto, zoom e temas; amostras visuais não bastam para afirmar conformidade WCAG completa |
+| Favoritos em armazenamento bloqueado ou catálogo alterado | Estado da visita, limite e aviso; filtro usa catálogo atual | Favoritos não são backup ou sincronização entre aparelhos e não garantem que um produto continuará à venda |
+| Alegação de velocidade ou conversão sem medição | Carregamento de vídeo sob demanda e preservação de fluxos existentes | Ainda faltam métricas de campo e estudo de tarefas com clientes; não publicar percentuais de melhoria sem esses dados |
+
+## Gates e publicação: roteiro encontrado no repositório
+
+Esta seção registra comandos e requisitos por leitura dos scripts e workflows; não declara sua execução. O diretório de trabalho dos comandos é `restaurant-os`, com Node **22.23.1** e pnpm **11.9.0**.
+
+| Etapa | Comando ou contrato existente | Limite |
+| --- | --- | --- |
+| Gate local obrigatório | `pnpm gate:local -- --required --fail-fast` | Não inclui banco, E2E, Kafka ou matriz de navegador por padrão; `--com-banco` exige `TEST_DATABASE_URL` e `REDIS_URL` de teste |
+| Menu no Chromium | `pnpm check:menu:browser`; repetir com `--include-conditional-online-payment` | Workflow guarda relatórios por `CANDIDATE_SHA`; a versão do build exercitado precisa ser conhecida |
+| CI automático | `.github/workflows/ci.yml`: `Static checks and test suites` e `Full static, database and integration suite`; `.github/workflows/security.yml`: `Portable Semgrep SAST` | O job integral já inclui build, suites de banco e os dois perfis do menu; verde local não substitui o resultado remoto |
+| Matriz completa do painel e segurança ampliada | Marcador `<!-- mawall-full-ci -->` no corpo do PR | Aciona oito shards Chromium do painel e lanes adicionais de segurança; não substitui os perfis específicos do menu |
+| Candidato integral de release | `pnpm release:verify --candidate-sha=<SHA completo> --candidate-branch=<branch exata>` | Exige identidade, checkout e evidência íntegros; Program Truth e dependências externas mantêm seus próprios bloqueios |
+| Migração | API Railway executa `pnpm --filter api db:migrate:deploy` em `preDeployCommand` | Conferir log e saúde antes de usar o campo novo; a presença do comando no arquivo não prova que executou |
+| Identidade publicada | `pnpm check:published-sha:strict --sha=<SHA publicado>` | Modo estrito verifica origens e frota; a sonda informativa sem `strict` não é aprovação de promoção |
+| Smoke publicado | `pnpm release:smoke --env production --base-url <storefront> --admin-url <admin> --api-url <api> --expected-sha <SHA publicado>`; `pnpm check:prod:headers` | Registrar origens efetivamente usadas e resultados; não equivale a exercer compra ou pagamento reais |
 
 ## Sequência de integração
 
@@ -79,3 +145,14 @@ Não se declara teste de pagamento, pedido ou impressão reais em produção, ne
 5. Encerramento com distinção explícita entre teste local, CI e prova publicada.
 
 As evidências finais e qualquer limite encontrado depois deste checkpoint devem ser acrescentados ao encerramento do PR, sem transformar resultados históricos em provas de uma versão posterior.
+
+## Encerramento do candidato — aguardando responsável pela integração
+
+| Informação final | Situação neste documento |
+| --- | --- |
+| SHA completo do candidato, PR e merge | Aguardando preenchimento com o resultado final |
+| Gate local, suites finais e identidade dos builds | Checkpoints acima; consolidação final pendente |
+| Relatórios oficiais de navegador beta/online e matriz do painel | Aguardando resultados e referência aos artifacts do candidato |
+| CI obrigatório e segurança ampliada | Aguardando execuções finais do PR |
+| Migração aplicada, saúde e identidade dos serviços publicados | Aguardando evidência da publicação |
+| Pagamento real, dispositivos adicionais e métricas de usuário | Não comprovados por esta auditoria; registrar separadamente caso executados |
