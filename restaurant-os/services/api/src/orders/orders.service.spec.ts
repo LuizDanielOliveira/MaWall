@@ -235,11 +235,103 @@ describe('OrdersService workflow guards', () => {
       total: 5,
       byStatus: { DRAFT: 3, READY: 2 },
       byOrigin: { IFOOD: 3, INTERNAL: 2 },
+      activeByOrigin: { IFOOD: 3, INTERNAL: 2, PUBLIC_LINK: 0 },
       awaitingChannel: 3,
       lateCount: 1,
     });
     expect(findMany).not.toHaveBeenCalled();
     expect(groupBy).toHaveBeenCalledTimes(1);
+    expect(count).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives active origin counts from the same grouped statuses, excluding history', async () => {
+    const rows = [
+      [OrderStatus.DRAFT, OrderOrigin.IFOOD, 3],
+      [OrderStatus.SENT, OrderOrigin.PUBLIC_LINK, 2],
+      [OrderStatus.IN_PREPARATION, OrderOrigin.INTERNAL, 4],
+      [OrderStatus.PARTIALLY_READY, OrderOrigin.PUBLIC_LINK, 1],
+      [OrderStatus.READY, OrderOrigin.INTERNAL, 5],
+      [OrderStatus.DELIVERED, OrderOrigin.INTERNAL, 20],
+      [OrderStatus.CANCELLED, OrderOrigin.IFOOD, 10],
+    ] as const;
+    const groupBy = jest.fn().mockResolvedValue(
+      rows.map(([status, origin, count]) => ({
+        status,
+        origin,
+        _count: { _all: count },
+      })),
+    );
+    const count = jest.fn().mockResolvedValue(2);
+    const findMany = jest.fn();
+    const service = new OrdersService(
+      { order: { groupBy, count, findMany } } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    await expect(service.summary(user as never)).resolves.toMatchObject({
+      total: 45,
+      byOrigin: { IFOOD: 13, PUBLIC_LINK: 3, INTERNAL: 29 },
+      activeByOrigin: { IFOOD: 3, PUBLIC_LINK: 3, INTERNAL: 9 },
+      awaitingChannel: 3,
+      lateCount: 2,
+    });
+    expect(groupBy).toHaveBeenCalledTimes(1);
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps tenant, branch, period, origin and scheduled lateness scope in the shared aggregation', async () => {
+    const groupBy = jest
+      .fn<Promise<unknown[]>, [Prisma.OrderGroupByArgs]>()
+      .mockResolvedValue([]);
+    const count = jest
+      .fn<Promise<number>, [Prisma.OrderCountArgs]>()
+      .mockResolvedValue(0);
+    const service = new OrdersService(
+      { order: { groupBy, count } } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const query = {
+      from: '2026-09-14T00:00:00.000Z',
+      to: '2026-09-15T00:00:00.000Z',
+      origin: OrderOrigin.PUBLIC_LINK,
+      connectionPublicId: 'connection-1',
+      lateOnly: true,
+    };
+    await expect(service.summary(user as never, query)).resolves.toMatchObject({
+      total: 0,
+      activeByOrigin: { IFOOD: 0, PUBLIC_LINK: 0, INTERNAL: 0 },
+    });
+    const anyDate = expect.any(Date) as Date;
+    for (const operation of [groupBy, count]) {
+      expect(operation).toHaveBeenCalledTimes(1);
+      const where = operation.mock.calls[0][0].where!;
+      const conditions = where.AND as Prisma.OrderWhereInput[];
+      expect(where).toMatchObject({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+      });
+      expect(conditions[0]).toMatchObject({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        origin: OrderOrigin.PUBLIC_LINK,
+        channelLink: { is: { connection: { publicId: 'connection-1' } } },
+        createdAt: { gte: new Date(query.from), lte: new Date(query.to) },
+        sentAt: { lte: anyDate },
+        OR: [
+          { channelLink: { is: null } },
+          { channelLink: { preparationStartAt: null } },
+          { channelLink: { preparationStartAt: { lte: anyDate } } },
+        ],
+      });
+      expect(conditions[1]).toEqual({ createdAt: { lte: anyDate } });
+    }
   });
 
   it('"so atrasados" nao lista AGENDADO cuja hora de preparo ainda nao chegou', async () => {

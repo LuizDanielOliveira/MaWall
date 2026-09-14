@@ -25,7 +25,6 @@ import {
   api,
   type AutoPrintCandidate,
   type Order,
-  type OrderOrigin,
   type OrdersQuery,
   type OrderStatus,
   type RestaurantTable,
@@ -44,6 +43,7 @@ import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import { buildOriginCounts } from "./orders-origin-counts";
+import { useOriginSummaries } from "./use-origin-summaries";
 import { buildOrdersGroups, summaryScopeOf } from "./orders-summary-scope";
 import {
   ordersListSettled,
@@ -642,46 +642,17 @@ export function OrdersCenter({
   });
 
   /*
-   * CONTAGEM POR ORIGEM da faixa segmentada — quatro AGREGADOS, zero chamada
-   * por pedido.
-   *
-   * Nao da para usar `summary.byOrigin`: o servidor agrupa por ['status',
-   * 'origin'] e ACHATA os dois mapas, entao `byOrigin` conta o periodo INTEIRO,
-   * com entregues e cancelados. Usar aquele numero faria "iFood 8" virar
-   * "iFood 40" no fim do dia, contradizendo a lista logo abaixo. O DTO do
-   * summary aceita `origin`, entao o cruzamento sai de agregados.
+   * O resumo atual inclui os ativos por origem na mesma leitura. APIs antigas
+   * ainda precisam das tres consultas abaixo: so as ativamos depois de receber
+   * uma resposta sem esse campo (ou com erro), preservando rollouts parciais.
+   * `byOrigin` continua incluindo historico e nunca substitui ativos.
    */
-  const originSummaryParams = (origin: OrderOrigin) => ({
-    ...periodRange,
-    origin,
-  });
-  const ifoodSummary = useQuery({
-    queryKey: ["orders", "summary", "origin", "IFOOD", periodRange],
-    queryFn: () =>
-      api.ordersSummary(token as string, originSummaryParams("IFOOD")),
-    enabled: Boolean(token && canView),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
-  });
-  const linkSummary = useQuery({
-    queryKey: ["orders", "summary", "origin", "PUBLIC_LINK", periodRange],
-    queryFn: () =>
-      api.ordersSummary(token as string, originSummaryParams("PUBLIC_LINK")),
-    enabled: Boolean(token && canView),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
-  });
-  const houseSummary = useQuery({
-    queryKey: ["orders", "summary", "origin", "INTERNAL", periodRange],
-    queryFn: () =>
-      api.ordersSummary(token as string, originSummaryParams("INTERNAL")),
-    enabled: Boolean(token && canView),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
-  });
+  const { ifoodSummary, linkSummary, houseSummary } = useOriginSummaries(
+    token ?? null,
+    periodRange,
+    summaryQuery,
+    canView,
+  );
 
   // Auto-print is ticket-root and cursor-drained. Pages remain bounded at 100
   // and are fetched sequentially (natural backpressure), while the server

@@ -52,7 +52,7 @@ test("preflight limpo aprova todas as fases e registra o cliente PostgreSQL", as
   );
   assert.equal(evidence.promotion.decision, "NO_GO");
   assert.equal(evidence.promotion.promotionEligible, false);
-  assert.equal(evidence.runner.pnpm, "11.9.0");
+  assert.equal(evidence.runner.pnpm, "11.26.0");
   assert.deepEqual(evidence.runner.postgresClient, {
     tool: "pg_dump",
     source: "pg_dump --version",
@@ -90,6 +90,19 @@ test("toolchain divergente reprova antes de olhar worktree ou manifesto", async 
   assert.equal(evidence.result, "NO_GO");
   assert.equal(evidence.failedPhase, "exact-toolchain");
   assert.match(evidence.phases.at(-1).failure, /24\.0\.0/u);
+  assert.equal(evidence.phases.length, 2);
+});
+
+test("patch Node anterior reprova antes de consultar estado externo", async () => {
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: { ...fakeDeps(), nodeVersion: "22.23.1" },
+  });
+
+  assert.equal(evidence.result, "NO_GO");
+  assert.equal(evidence.failedPhase, "exact-toolchain");
+  assert.match(evidence.phases.at(-1).failure, /22\.23\.1.*22\.23\.2/u);
   assert.equal(evidence.phases.length, 2);
 });
 
@@ -157,10 +170,10 @@ function fakeDeps(overrides = {}) {
 
   return {
     git,
-    pnpmVersion: async () => "11.9.0",
+    pnpmVersion: async () => "11.26.0",
     packageJson: {
-      engines: { node: "22.23.1" },
-      packageManager: "pnpm@11.9.0+sha512.integrity",
+      engines: { node: "22.23.2" },
+      packageManager: "pnpm@11.26.0+sha512.integrity",
     },
     verifyManifest: async () => ({
       candidateManifest: validManifest(),
@@ -188,7 +201,7 @@ function fakeDeps(overrides = {}) {
       version: "16.4",
       reason: null,
     }),
-    nodeVersion: "22.23.1",
+    nodeVersion: "22.23.2",
     ...overrides,
   };
 }

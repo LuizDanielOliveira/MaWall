@@ -2185,30 +2185,25 @@ async function driveDeliveryToCheckout(session, { adjustPin }) {
   });
   await session.waitFor(".shop-field input[autocomplete='postal-code']");
   await session.probe("endereco");
+  const quotesBeforeAddress = await session.quoteCount();
   await session.fill(
     ".shop-field input[autocomplete='postal-code']",
     "01001000",
     { label: "CEP" },
   );
-  // A cotacao dispara sozinha 420ms depois da ultima tecla
-  // (`AddressStep.tsx:192-201`). Esperar a PRIMEIRA resolver antes de
-  // digitar o numero e o que separa "duas consultas" de "uma": sem a espera
-  // as duas pausas se fundem e o gate mediria MENOS chamadas do que o
-  // cliente real gasta — um numero otimista que ninguem consegue reproduzir
-  // no celular.
-  await session.waitForQuote(1);
-  await session.waitFor(".shop-resolved");
+  // A cotacao exige CEP E numero. `fill` digita e desfoca o campo, como o
+  // cliente que termina o numero e segue; esperar rua/cidade antes disso
+  // bloqueia o proprio roteiro sem que exista uma consulta de entrega.
   await session.fill(
     ".shop-field input[inputmode='numeric']:not([autocomplete])",
     "1024",
     { label: "Numero" },
   );
-  // Esperar a SEGUNDA cotacao e o botao sair de "Calculando…": ele e
-  // `disabled={loading}` (`AddressStep.tsx:450`) e um toque no meio da
-  // janela de 420ms cairia num controle desabilitado. Esperar pelo estado, e
-  // nao por um tempo fixo, e o que impede o gate de reprovar por sorteio
-  // numa maquina mais lenta.
-  await session.waitForQuote(2, { requireCta: true });
+  // O vale pode ter uma cotacao de retirada anterior (cupom habilitado).
+  // Exigir uma NOVA resposta evita confundi-la com a entrega. O contador
+  // total continua sendo medido integralmente pela catraca, sem descontos.
+  await session.waitForQuote(quotesBeforeAddress + 1, { requireCta: true });
+  await session.waitFor(".shop-resolved");
   await session.waitFor(".shop-quote");
   const pin = await session.recordPinAvailability();
   if (adjustPin) {
@@ -2224,6 +2219,7 @@ async function driveDeliveryToCheckout(session, { adjustPin }) {
     // continuo, e a quantidade de pixels arrastados nao e um passo — e a
     // precisao que o cliente quiser. O que custa passo e ENTRAR e SAIR do
     // modo de ajuste, e e isso que esta medido.
+    const quotesBeforePin = await session.quoteCount();
     await session.tapByText(".shop-pin button", "Confirmar ponto", {
       label: "Confirmar ponto",
     });
@@ -2231,7 +2227,7 @@ async function driveDeliveryToCheckout(session, { adjustPin }) {
     // Confirmar o pino muda `autoKey` (`AddressStep.tsx:185-190,368`) e
     // dispara MAIS uma cotacao. O custo do pino nao e so de dedo: e uma
     // consulta paga a mais no teto da loja, e o gate conta as duas coisas.
-    await session.waitForQuote(3, { requireCta: true });
+    await session.waitForQuote(quotesBeforePin + 1, { requireCta: true });
   }
   await session.tap(".shop-bar button[type='submit']", {
     label: "Usar este endereco",
@@ -3120,6 +3116,10 @@ function createSession({ cdp, viewport, journey }) {
       );
     },
 
+    quoteCount() {
+      return evaluate(cdp, () => globalThis.__menuGate?.calls?.quote ?? 0);
+    },
+
     /**
      * Espera a N-esima cotacao ter sido servida — e, quando pedido, o CTA sair
      * de "Calculando…".
@@ -3128,14 +3128,8 @@ function createSession({ cdp, viewport, journey }) {
      * de debounce numa maquina ociosa e 420ms numa maquina com o CI rodando
      * junto sao a mesma constante e dois instantes diferentes. Esperar pelo
      * ESTADO nao depende de quanto a maquina estava ocupada.
-     *
-     * `requireCta` e opcional porque, com CEP e SEM numero, NAO EXISTE botao de
-     * envio: o slot vira a pilula inerte "Informe o CEP e o numero para
-     * continuar" (`AddressStep.tsx:438-441`) — um `<p>`, e nao um `<button>`
-     * desabilitado. Exigir o botao ali seria esperar para sempre por um
-     * elemento que a tela nao renderiza de proposito. A primeira versao deste
-     * gate fez exatamente isso, e o percurso de entrega estourou o prazo com o
-     * endereco JA resolvido na tela.
+     * As jornadas de entrega so esperam depois de completar o endereco e
+     * exigem tambem o CTA habilitado, antes de tentar usar a cotacao.
      */
     waitForQuote(expected, { requireCta = false } = {}) {
       return waitForCondition(
@@ -5923,6 +5917,7 @@ export {
   PUBLIC_LINK_COUPON,
   PUBLIC_LINK_JOURNEY_IDS,
   STORE_FIXTURE,
+  driveDeliveryToCheckout,
   mergeBaselineEntries,
   pub03InpVerdict,
   publicLinkRules,

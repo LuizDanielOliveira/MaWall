@@ -17,7 +17,11 @@ const require = createRequire(import.meta.url);
 const esbuild = createRequire(require.resolve("vite/package.json"))("esbuild");
 function screen(token: string) {
   const result = esbuild.buildSync({
-    entryPoints: [fileURLToPath(new URL("./screens/AddressStep.tsx", import.meta.url))],
+    stdin: {
+      contents: 'export { AddressStep } from "./screens/AddressStep"; export { ShopError } from "./api";',
+      resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+      sourcefile: "address-test-entry.ts",
+    },
     bundle: true,
     write: false,
     platform: "node",
@@ -31,10 +35,13 @@ function screen(token: string) {
   vm.runInThisContext(`(function(require,module,exports){${result.outputFiles[0].text}\n})`)(
     require, module, module.exports,
   );
-  return module.exports.AddressStep;
+  return module.exports;
 }
-const AddressStep = screen("map-token-fixture");
-const AddressStepWithoutToken = screen("");
+const { AddressStep, ShopError } = screen("map-token-fixture") as {
+  AddressStep: unknown;
+  ShopError: new (status: number, message: string, retry: null, kind: string, code: string) => Error;
+};
+const AddressStepWithoutToken = screen("").AddressStep;
 const noop = () => {};
 window.matchMedia = (query: string) => ({
   matches: false, media: query, onchange: null,
@@ -59,6 +66,112 @@ async function imageEvent(node: HTMLImageElement, type: "load" | "error") {
 async function settleQuote() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 460)); });
 }
+
+test("a failed location lookup can be retried explicitly with the same address, without a false range verdict", async () => {
+  let calls = 0;
+  const requests: unknown[] = [];
+  let resolveRetry: ((value: ReturnType<typeof quote>) => void) | undefined;
+  const app = await mount(AddressStep, {
+    slug: "test", currency: "BRL", locale: "pt-BR", allowMap: true,
+    initial: { postalCode: "18070-230", number: "111", withoutNumber: false, complement: "", reference: "", pin: null, gps: null },
+    memory: { quote: async (_call: unknown, ask: unknown) => {
+      calls += 1;
+      requests.push(ask);
+      if (calls === 1) throw new ShopError(503, "Lookup unavailable", null, "unavailable", "DELIVERY_LOCATION_UNAVAILABLE");
+      return new Promise((resolve) => { resolveRetry = resolve; });
+    } },
+    onConfirm: noop, onPickup: noop, onBack: noop,
+  });
+  try {
+    await settleQuote();
+    assert.equal(calls, 1);
+    assert.match(app.element.textContent ?? "", /Não conseguimos localizar esse endereço agora/);
+    assert.ok(!app.element.textContent?.includes(t.address.outOfRange));
+    assert.equal(required<HTMLInputElement>(app.element, 'input[autocomplete="postal-code"]').value, "18070-230");
+    await settleQuote();
+    assert.equal(calls, 1, "no automatic loop spends the delivery quota");
+    await click(button(app.element, t.address.quoteRetry));
+    assert.equal(calls, 2);
+    assert.deepEqual(requests[1], requests[0]);
+    assert.ok([...app.element.querySelectorAll<HTMLButtonElement>("button")]
+      .filter(candidate => candidate.textContent?.includes(t.address.confirming)).every(candidate => candidate.disabled));
+    await act(async () => { resolveRetry?.(quote({ latitude: -23.5, longitude: -47.4 })); });
+    assert.ok(!app.element.textContent?.includes(t.address.locationUnavailable));
+    assert.match(app.element.textContent ?? "", /5,00/);
+    assert.ok(required<HTMLButtonElement>(app.element, 'button[type="submit"]').disabled === false);
+  } finally { await app.unmount(); }
+});
+
+test("postal code alone does not ask for an incomplete quote, and completing the number quotes on blur", async () => {
+  const requests: unknown[] = [];
+  const app = await mount(AddressStep, {
+    slug: "test", currency: "BRL", locale: "pt-BR", allowMap: true,
+    initial: { postalCode: "18070230", number: "", withoutNumber: false, complement: "", reference: "", pin: null, gps: null },
+    memory: { quote: async (_call: unknown, ask: unknown) => { requests.push(ask); return quote(null); } },
+    onConfirm: noop, onPickup: noop, onBack: noop,
+  });
+  try {
+    await settleQuote();
+    assert.equal(requests.length, 0);
+    const number = required<HTMLInputElement>(app.element, `input[placeholder="${t.address.numberPlaceholder}"]`);
+    await input(number, "111");
+    await settleQuote();
+    assert.equal(requests.length, 0, "typing a number does not spend one lookup per pause");
+    await act(async () => number.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })));
+    assert.equal(requests.length, 1);
+    assert.match(app.element.textContent ?? "", /5,00/);
+  } finally { await app.unmount(); }
+});
+
+test("clearing a number before debounce prevents lookup and an old response cannot reject the edited address", async () => {
+  const requests: Array<{ number?: string }> = [];
+  let resolveOld: ((value: ReturnType<typeof quote>) => void) | undefined;
+  const app = await mount(AddressStep, {
+    slug: "test", currency: "BRL", locale: "pt-BR", allowMap: true,
+    initial: { postalCode: "18070230", number: "111", withoutNumber: false, complement: "", reference: "", pin: null, gps: null },
+    memory: { quote: async (_call: unknown, ask: { number?: string }) => {
+      requests.push(ask);
+      if (requests.length === 1) return new Promise(resolve => { resolveOld = resolve; });
+      return quote({ latitude: -23.5, longitude: -47.4 });
+    } },
+    onConfirm: noop, onPickup: noop, onBack: noop,
+  });
+  try {
+    const number = required<HTMLInputElement>(app.element, `input[placeholder="${t.address.numberPlaceholder}"]`);
+    await input(number, "");
+    await settleQuote();
+    assert.equal(requests.length, 0, "the pending debounce must recheck completeness");
+    await input(number, "111");
+    await act(async () => number.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })));
+    assert.equal(requests.length, 1);
+    await input(number, "222");
+    await act(async () => {
+      resolveOld?.({ ...quote(null), delivery: { withinRange: false, feeCents: 500, distanceMeters: 25000, etaMinutes: 30 } });
+    });
+    assert.ok(!app.element.textContent?.includes(t.address.outOfRange), "the old destination must not reject the edited one");
+    assert.ok(!app.element.querySelector(".shop-resolved"), "old resolved street must not label the new draft");
+    await act(async () => number.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })));
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].number, "222");
+    assert.match(app.element.textContent ?? "", /5,00/);
+  } finally { await app.unmount(); }
+});
+
+test("a number blur before the initial debounce makes only one lookup", async () => {
+  let calls = 0;
+  const app = await mount(AddressStep, {
+    slug: "test", currency: "BRL", locale: "pt-BR", allowMap: true,
+    initial: { postalCode: "18070230", number: "111", withoutNumber: false, complement: "", reference: "", pin: null, gps: null },
+    memory: { quote: async () => { calls += 1; return quote(null); } },
+    onConfirm: noop, onPickup: noop, onBack: noop,
+  });
+  try {
+    const number = required<HTMLInputElement>(app.element, `input[placeholder="${t.address.numberPlaceholder}"]`);
+    await act(async () => number.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })));
+    await settleQuote();
+    assert.equal(calls, 1);
+  } finally { await app.unmount(); }
+});
 function quote(coordinate: { latitude: number; longitude: number } | null) {
   return {
     address: { street: "Rua Teste", district: "Centro", city: "Sorocaba", state: "SP", postalCode: "18070230" },

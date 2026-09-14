@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pnpmInvocation } from "./lib/release-runner.mjs";
 
 /*
  * O PORTAO QUE ENXERGA O SALAO 3D.
@@ -185,10 +186,17 @@ let profile;
 
 try {
   if (!skipBuild) {
-    const build = spawnSync("pnpm", ["exec", "vite", "build", "--config", "vite.studio.config.ts"], {
-      cwd: web, stdio: "inherit",
+    // Reutiliza o pnpm do gate; no Windows, .cmd nao e um executavel nativo.
+    const invocation = pnpmInvocation(["exec", "vite", "build", "--config", "vite.studio.config.ts"]);
+    const build = spawnSync(invocation.command, invocation.args, {
+      cwd: web, stdio: "inherit", shell: false, windowsHide: true,
     });
-    if (build.status !== 0) throw new Error("STUDIO_BUILD_FAILED");
+    if (build.error) {
+      throw new Error(`STUDIO_BUILD_LAUNCH_FAILED: ${build.error.code ?? "UNKNOWN"}`);
+    }
+    if (build.status !== 0) {
+      throw new Error(`STUDIO_BUILD_FAILED: status=${build.status ?? "null"}, signal=${build.signal ?? "none"}`);
+    }
   }
   if (!existsSync(join(dist, "salon-studio.html"))) {
     throw new Error("Showroom nao construido: rode sem --skip-build.");

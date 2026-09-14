@@ -44,6 +44,7 @@ import {
   useKdsOfflineQueue,
 } from "./offline-queue";
 import { useKdsWallClock } from "./kds-clock";
+import { useCoarseNow } from "./use-coarse-now";
 import { buildDemoRanking, buildDemoTickets } from "./kds-demo";
 import { nextShownId } from "./kds-fit";
 import { ticketOnScreen } from "./kds-shown";
@@ -166,25 +167,6 @@ function kdsScrollBehavior(): ScrollBehavior {
     window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
     ? "auto"
     : "smooth";
-}
-
-/** Recalcula agregados no máximo a cada 10s (os cronômetros são à parte). */
-function useCoarseNow(deadlines: number[]): number {
-  const [coarseNow, setCoarseNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const now = Date.now();
-    const nextDeadline = deadlines.reduce(
-      (closest, deadline) =>
-        deadline > now ? Math.min(closest, deadline - now + 40) : closest,
-      Number.POSITIVE_INFINITY,
-    );
-    const delay = Math.max(500, Math.min(10_000, nextDeadline));
-    const timer = window.setTimeout(() => setCoarseNow(Date.now()), delay);
-    return () => window.clearTimeout(timer);
-  }, [deadlines, coarseNow]);
-
-  return coarseNow;
 }
 
 function useSoundSettings() {
@@ -375,7 +357,11 @@ export function KdsBoard({
         }),
     [sourceTickets, fallbackPrep],
   );
-  const coarseNow = useCoarseNow(deadlines);
+  const coarseNow = useCoarseNow(deadlines, {
+    // Deadline cues use this clock even in another tab. Temporary silence must
+    // keep ticking so its expiry restores alerts without waiting for visibility.
+    runWhenHidden: soundEnabled && !soundSettings.muted,
+  });
 
   const snapshot: KdsSnapshot = useMemo(
     () =>

@@ -327,7 +327,7 @@ review** bloqueia vulnerabilidades novas de severidade moderada ou superior sem
 repetir uma auditoria completa. Em PR privado sem essa licença, **Locked
 dependency vulnerability audit** é o fallback fail-closed. Esse mesmo audit é
 obrigatório em push direto para `main`, no agendamento semanal e em execução
-manual: instala `pnpm` 11.9.0 e Node.js 22.23.1, exige o `pnpm-lock.yaml`
+manual: instala `pnpm` 11.26.0 e Node.js 22.23.2, exige o `pnpm-lock.yaml`
 imutável com scripts de lifecycle desativados e audita todo o grafo travado com
 limiar `moderate`. O job possui somente `contents: read` e não usa
 `--ignore-registry-errors`: indisponibilidade ou resposta inválida do registry,

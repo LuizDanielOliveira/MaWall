@@ -1621,8 +1621,8 @@ function releaseBindings(
     programTruthDigest: report.evidence.programTruthDigest,
     runtimePrerequisites: { ...report.runtimePrerequisites },
     runner: {
-      node: "22.23.1",
-      pnpm: "11.9.0",
+      node: "22.23.2",
+      pnpm: "11.26.0",
       platform: "win32",
       arch: "x64",
     },
@@ -1679,7 +1679,7 @@ function localPhaseEvidence(candidateSha) {
       finishedAt,
       status: "PASS",
       exitCode: 0,
-      tool: { name: "node", version: "22.23.1" },
+      tool: { name: "node", version: "22.23.2" },
       artifactSha256: `sha256:${String(index + 1).padStart(64, "0")}`,
       testSummary: {
         status: "NOT_APPLICABLE",

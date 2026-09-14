@@ -24,8 +24,11 @@ const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 // 14/09/2026: o delta 2996baed acrescenta --include-conditional-public-link
 // ao passo online, seu nome e comentario. Jobs, condicoes, limites e provas
 // bloqueantes permanecem intactos. Digest dos bytes Git LF em 7cde1af5.
+// 14/09/2026: seis pins Node 22.23.1 -> 22.23.2 e tres pins pnpm
+// 11.9.0 -> 11.26.0; nenhum outro byte muda no workflow confiavel anterior.
+// Digest dos blobs Git LF revisados em 03b0a1c8; criterios inalterados.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:145a36a2697fa11a5ac0607872b1b40ca55e308f3f180c7273a5cd525945c0f3";
+  "sha256:13d4b53b79d9077f7b9f01ef25f6f8a8d3ad911188efc03aaa5435b40d666123";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.
@@ -37,8 +40,11 @@ const TRUSTED_CI_WORKFLOW_SHA256 =
 // v4.3.0 -> v6.0.10 (2 sites) e github/codeql-action v4.36.0 passa a apontar
 // para o COMMIT da tag (7211b7c8) em vez do objeto de tag anotada (f52b05f4)
 // — mesma versao, mesmas entradas. Criterios de aprovacao inalterados.
+// 14/09/2026: cinco pins Node 22.23.1 -> 22.23.2 e dois pins pnpm
+// 11.9.0 -> 11.26.0; nenhum outro byte muda no workflow confiavel anterior.
+// Digest dos blobs Git LF revisados em 03b0a1c8; criterios inalterados.
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
-  "sha256:7184de42f2b3137e6d6dada259fda17348008ab2df115849b30ccfbd3a2b9ad2";
+  "sha256:d0ae8614b2ba7fb473fea2543489edaacf969a58c1b31a30da6f16dbc0da9322";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {

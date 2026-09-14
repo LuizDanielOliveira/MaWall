@@ -232,7 +232,7 @@ jobs:
         if: steps.guard.outputs.stale != 'true'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 22.23.1
+          node-version: 22.23.2
 
       # A CONTA QUE SO O CI PODE FAZER. Sem rede, sem segredo: le os
       # `watchPatterns` de cada `deploy/railway/<servico>/railway.json` e
@@ -277,7 +277,7 @@ jobs:
         if: steps.guard.outputs.stale != 'true'
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
         with:
-          version: 11.9.0
+          version: 11.26.0
           run_install: false
 
       # So o pacote do vigia: ele nao depende de nenhum outro do workspace, e

@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   PUBLIC_LINK_COUPON,
   PUBLIC_LINK_JOURNEY_IDS,
+  driveDeliveryToCheckout,
   publicLinkRules,
 } from "../check-menu-browser-quality.mjs";
 
@@ -154,3 +155,67 @@ test("os tres percursos da parede sao os que o registro nomeia", () => {
     ["coupon-applied", "coupon-refused", "voucher-on-delivery"],
   );
 });
+
+for (const priorQuotes of [0, 1]) {
+  for (const adjustPin of [false, true]) {
+    test(`entrega completa CEP e numero antes de esperar resposta (anteriores=${priorQuotes}, pino=${adjustPin})`, async () => {
+      let quotes = priorQuotes;
+      let postalCode = "";
+      let number = "";
+      let resolved = false;
+      let submitted = false;
+      const waited = [];
+      const session = {
+        async visible() { return false; },
+        async probe() {},
+        async waitFor(selector) {
+          if (selector === ".shop-resolved" || selector === ".shop-quote") {
+            assert.equal(postalCode, "01001000", "nao esperar endereco sem CEP");
+            assert.equal(number, "1024", "nao esperar endereco sem numero");
+            assert.equal(resolved, true);
+          }
+        },
+        async tap(selector) {
+          if (selector === ".shop-bar button[type='submit']") {
+            assert.equal(resolved, true);
+            assert.equal(quotes, priorQuotes + 1 + Number(adjustPin));
+            submitted = true;
+          }
+        },
+        async tapByText(_selector, text) {
+          if (text === "Confirmar ponto") {
+            assert.equal(resolved, true);
+            quotes++;
+          }
+        },
+        async fill(selector, value) {
+          if (selector.includes("postal-code")) {
+            postalCode = value;
+            return; // CEP sozinho nao dispara cotacao.
+          }
+          assert.match(selector, /inputmode='numeric'/u);
+          number = value;
+          assert.equal(postalCode.length, 8);
+          // O fill real termina com blur, gatilho do numero no AddressStep.
+          quotes++;
+          resolved = true;
+        },
+        async quoteCount() { return quotes; },
+        async waitForQuote(expected, { requireCta }) {
+          assert.equal(requireCta, true);
+          assert.equal(resolved, true, "resposta anterior de retirada nao serve");
+          assert.equal(quotes, expected);
+          waited.push(expected);
+        },
+        async recordPinAvailability() { return { adjustable: true }; },
+        mark() {},
+        measureFrom() {},
+      };
+      await driveDeliveryToCheckout(session, { adjustPin });
+      assert.equal(submitted, true);
+      assert.deepEqual(waited, adjustPin
+        ? [priorQuotes + 1, priorQuotes + 2]
+        : [priorQuotes + 1]);
+    });
+  }
+}

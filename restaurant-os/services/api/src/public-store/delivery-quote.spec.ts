@@ -59,12 +59,13 @@ describe('cotacao de entrega do storefront', () => {
   function build(
     route: Partial<RealRoute> | Error | null,
     secrets: { current?: string; previous?: string } = {},
+    origin: { lat: number | null; lng: number | null } = LOJA,
   ) {
     const prisma = {
       branch: {
         findFirst: jest.fn().mockResolvedValue({
-          latitude: LOJA.lat,
-          longitude: LOJA.lng,
+          latitude: origin.lat,
+          longitude: origin.lng,
           deliveryConfig: {
             maxKm: 10,
             zones: [
@@ -283,26 +284,111 @@ describe('cotacao de entrega do storefront', () => {
       expect(quoted.delivery).toMatchObject({
         withinRange: false,
         feeCents: 0,
+        distanceMeters: 40_000,
       });
       // O token é emitido mesmo assim, carregando a recusa: é ele que faz o
       // POST /orders barrar o pedido, em vez de a tela decidir sozinha.
       expect(service.verifyQuoteToken(quoted.quoteToken, store)).toMatchObject({
         withinRange: false,
       });
+      expect(
+        service.reuse(store, quoted.quoteToken, request().inputsFingerprint, {
+          complement: null,
+          reference: null,
+        })?.delivery,
+      ).toMatchObject({ withinRange: false, distanceMeters: 40_000 });
     });
 
-    it('sem coordenada nenhuma, nao ha entrega possivel', async () => {
+    it('sem coordenada retorna 503 recuperavel sem emitir token de fora da area', async () => {
       const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+      const issue = jest.spyOn(service, 'issueQuoteToken');
+      const message =
+        'Não foi possível localizar este endereço agora. Confira o CEP e o número e tente novamente.';
+      await expect(
+        service.quote(store, {
+          ...request(),
+          coordinate: null,
+        }),
+      ).rejects.toMatchObject({
+        status: 503,
+        response: {
+          statusCode: 503,
+          code: 'DELIVERY_LOCATION_UNAVAILABLE',
+          message,
+          userMessage: message,
+        },
+      });
+      expect(issue).not.toHaveBeenCalled();
+
+      // O mesmo CEP/numero pode dar certo na proxima tentativa; a falha nao
+      // vira um resultado geografico negativo que sobrevive no servico.
+      const recovered = await service.quote(store, request());
+      expect(recovered.delivery).toMatchObject({
+        withinRange: true,
+        distanceMeters: 1_000,
+        feeCents: 500,
+      });
+      expect(
+        service.verifyQuoteToken(recovered.quoteToken, store),
+      ).toMatchObject({
+        withinRange: true,
+      });
+    });
+
+    it('nao reaproveita falso fora-da-area legado sem coordenada', async () => {
+      const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+      const quoted = await service.quote(store, request());
+      const payload = service.verifyQuoteToken(quoted.quoteToken, store)!;
+      const legacy = service.issueQuoteToken({
+        ...payload,
+        latitude: null,
+        longitude: null,
+        precisionSource: null,
+        precisionMeters: null,
+        withinRange: false,
+        distanceMeters: 0,
+        feeCents: 0,
+        estimated: true,
+      });
+      expect(service.verifyQuoteToken(legacy, store)).not.toBeNull();
+      expect(
+        service.reuse(store, legacy, request().inputsFingerprint, {
+          complement: null,
+          reference: null,
+        }),
+      ).toBeNull();
+    });
+
+    it.each([GeocodePrecisionSource.GPS, GeocodePrecisionSource.PIN_CONFIRMED])(
+      'continua cotando quando o destino valido vem de %s',
+      async (source) => {
+        const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+        const quoted = await service.quote(store, {
+          ...request(),
+          coordinate: { ...coordinate, source, meters: 10 },
+        });
+        expect(quoted.delivery.withinRange).toBe(true);
+        expect(quoted.precision).toMatchObject({ source, preciseEnough: true });
+      },
+    );
+
+    it('preserva a politica existente de filial sem origem configurada', async () => {
+      const service = build(null, {}, { lat: null, lng: null });
       const quoted = await service.quote(store, {
         ...request(),
         coordinate: null,
       });
-
-      // Geocoder fora do ar, CEP que ele não conhece e cliente que não
-      // arrastou o pino: o entregador receberia um endereço sem destino.
-      expect(quoted.coordinate).toBeNull();
-      expect(quoted.delivery.withinRange).toBe(false);
-      expect(quoted.precision.preciseEnough).toBe(false);
+      expect(quoted.delivery).toMatchObject({
+        withinRange: true,
+        feeCents: 0,
+        estimated: true,
+      });
+      expect(
+        service.reuse(store, quoted.quoteToken, request().inputsFingerprint, {
+          complement: null,
+          reference: null,
+        })?.delivery.withinRange,
+      ).toBe(true);
     });
   });
 

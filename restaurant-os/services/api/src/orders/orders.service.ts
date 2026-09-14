@@ -580,6 +580,20 @@ export class OrdersService {
     ]);
     const byStatus: Partial<Record<OrderStatus, number>> = {};
     const byOrigin: Partial<Record<OrderOrigin, number>> = {};
+    // Preserve the status/origin intersection already returned by groupBy.
+    // The client otherwise needs three more copies of this same aggregation.
+    const activeByOrigin: Record<OrderOrigin, number> = {
+      INTERNAL: 0,
+      PUBLIC_LINK: 0,
+      IFOOD: 0,
+    };
+    const activeStatuses = new Set<OrderStatus>([
+      OrderStatus.DRAFT,
+      OrderStatus.SENT,
+      OrderStatus.IN_PREPARATION,
+      OrderStatus.PARTIALLY_READY,
+      OrderStatus.READY,
+    ]);
     let total = 0;
     let awaitingChannel = 0;
     for (const group of groups) {
@@ -587,6 +601,9 @@ export class OrdersService {
       total += count;
       byStatus[group.status] = (byStatus[group.status] ?? 0) + count;
       byOrigin[group.origin] = (byOrigin[group.origin] ?? 0) + count;
+      if (activeStatuses.has(group.status)) {
+        activeByOrigin[group.origin] += count;
+      }
       if (
         group.status === OrderStatus.DRAFT &&
         group.origin !== OrderOrigin.INTERNAL
@@ -599,6 +616,7 @@ export class OrdersService {
       total,
       byStatus,
       byOrigin,
+      activeByOrigin,
       awaitingChannel,
       lateCount,
     };

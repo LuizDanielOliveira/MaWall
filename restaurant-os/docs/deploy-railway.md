@@ -146,8 +146,8 @@ raiz do repositorio. Depois do primeiro deploy, confirme em **Deployment
 Details** o icone de arquivo ao lado de build/start/pre-deploy/healthcheck: ele
 prova que o manifest foi realmente carregado.
 
-Use Railpack nos servicos Node. O runtime e fixado em `22.23.1` por `engines`
-e pode ser reforcado no Railway com `RAILPACK_NODE_VERSION=22.23.1`. O pnpm e
+Use Railpack nos servicos Node. O runtime e fixado em `22.23.2` por `engines`
+e pode ser reforcado no Railway com `RAILPACK_NODE_VERSION=22.23.2`. O pnpm e
 fixado com hash pelo campo `packageManager`; nao use `latest` em producao.
 
 ### Semantica dos manifests
@@ -230,7 +230,7 @@ Referencias obrigatorias para todos os processos:
 - `JWT_ACCESS_SECRET` e `JWT_REFRESH_SECRET`;
 - `MFA_ENCRYPTION_KEY` e `MFA_ENCRYPTION_KEY_VERSION`;
 - `NODE_ENV=production`;
-- `RAILPACK_NODE_VERSION=22.23.1`;
+- `RAILPACK_NODE_VERSION=22.23.2`;
 - `AUTOPILOT_ENABLED=false`;
 - `PATTERN_MONITOR_ENABLED=false`;
 - `OUTCOME_MONITOR_ENABLED=false`;
