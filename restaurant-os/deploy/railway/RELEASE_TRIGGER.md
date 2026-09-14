@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-26-2-cartao-online-e-maquininha`
+Release: `2026-09-13-1-garcom-saidas-operacionais`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -61,6 +61,17 @@ the API on 2026-08-07.
   ambiente parecer producao.
 
 ## Historico de gatilhos
+
+- 2026-09-13: release trigger — o modo Garçom passa a ordenar necessidades
+  simultâneas com tempos verificáveis, protege rascunhos durante escritas e
+  reconcilia o próximo passo com mesa, produção e saldo canônicos. Pedidos,
+  Cozinha e Bar mantêm uma saída visual curta e inerte quando itens deixam a
+  fila, inclusive no último ticket, em todos os layouts e com movimento
+  reduzido respeitado. A API também projeta timestamps operacionais que já
+  existem no banco para impedir que a interface invente a idade de uma ação.
+  Esta selagem leva `web`, `menu`, API e os quatro processos backend ao mesmo
+  SHA, permitindo que as sondas oficiais de identidade verifiquem a frota
+  inteira depois do merge.
 
 - 2026-08-26 (2): release trigger — o trilho de pagamento fecha nos tres lugares
   onde se paga, e o cartao sai da parede. O garcom cobra na MAQUININHA pela tela

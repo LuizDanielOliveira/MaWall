@@ -51,6 +51,7 @@ Essas fontes orientam princípios, não um ranking objetivo de produtos nem a c�
 | Consulta de modificadores ocorre fora da fila de escrita | Envio pode ultrapassar a seleção iniciada | Enviar/cancelar aguardam a consulta, inclusive antes do próximo render |
 | Duas mudanças de quantidade falham em sequência | A segunda falha restaura a primeira tentativa rejeitada | Revisões por intenção e retorno à quantidade confirmada ou persistida na fila |
 | Sequência +, −, + repete o mesmo valor pretendido | Uma resposta antiga pode apagar uma intenção nova igual | Identidade de revisão distingue as intenções, independentemente do valor |
+| Envio offline fica à frente de novas edições do mesmo rascunho | No replay, o envio fecha o pedido e a edição posterior pode virar dead-letter | Cerca derivada da fila persistida, mantida até a leitura canônica; bloqueia produto, quantidade, remoção e cancelamento inclusive após recarregar |
 | Sucesso de um produto apaga erro de outro | O operador não sabe qual inclusão falhou | Erro por produto, repetição explícita e sucesso independente |
 | Atualização genérica da conta usada como hora da solicitação | Histórico apresenta uma data que não corresponde ao evento | Horário somente do evento; sem evento, mostra o estado sem inventar uma data |
 | Primeiro pedido escolhido pela posição no array | Marco cronológico muda quando a API reordena pedidos | Menor timestamp válido dos pedidos |
@@ -108,10 +109,10 @@ Movimento reduzido evita as cópias animadas; aba oculta, troca de layout, rolag
 
 ## Evidência disponível no candidato
 
-Candidato de aplicação: `cfd12947e6f9004c4649420c4c470de125ee50df`. O `dist` imutável usado na matriz final tem SHA-256 `8f2ba98ac3d53074c3444520b98897b33677e2b6aebd3dfb84bd22d742933534`. PR: [#249](https://github.com/LuizDanielOliveira/MaWall/pull/249), aberta inicialmente em rascunho. A sequência de commits separa estudo/fila, movimento, garçom, linha do tempo, catálogo e compactação responsiva.
+Candidato visual local: `cfd12947e6f9004c4649420c4c470de125ee50df`. O `dist` imutável usado na matriz final tem SHA-256 `8f2ba98ac3d53074c3444520b98897b33677e2b6aebd3dfb84bd22d742933534`. A revisão independente acrescentou em `cb1282d7` a cerca do envio offline descrita acima; ela não muda os layouts capturados. O CI oficial fica vinculado ao HEAD completo posterior, que também contém as sondas, evidências e o gatilho de publicação. PR: [#249](https://github.com/LuizDanielOliveira/MaWall/pull/249), aberta inicialmente em rascunho.
 
-- Suíte frontend completa, já incluindo as sondas novas: **2.379/2.379**, zero falhas, cancelamentos ou skips.
-- Comandos de pedido: **11 testes montados** com React/React Query reais, mais **5 testes do serializador**. Respostas HTTP/domain são controladas.
+- Suíte frontend completa, já incluindo as sondas e a cerca offline: **2.380/2.380**, zero falhas, cancelamentos ou skips.
+- Comandos de pedido: **12 testes montados** com React/React Query reais, mais **5 testes do serializador**. Respostas HTTP/domain são controladas. O caso novo cobre envio enfileirado, DOM anterior ao próximo paint, remount sem recibo, falha transitória de leitura, reconciliação e segunda rodada.
 - Checkout: **8 testes montados** novos, incluindo saldo concorrente, confirmação, DIRTY/AVAILABLE, falha de resposta após fechamento e permissões.
 - Prioridades/projeção: **32 cenários funcionais**; interfaces salão/detalhe/fila: **10 testes montados**.
 - API: typecheck, compilação Nest e **5/5 testes de TablesService**, incluindo leitura com/sem acesso à conta.
