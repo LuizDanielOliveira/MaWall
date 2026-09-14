@@ -1,27 +1,24 @@
-import { memo, useRef, useState } from 'react';
-import type { MenuItem } from '../api';
-import { Icon } from './Icon';
-import { flyToCart } from '../state/fly-to-cart';
-import { money } from '../format';
+import { memo, useId, useRef, useState } from "react";
+import type { MenuItem } from "../api";
+import { Icon } from "./Icon";
+import { flyToCart } from "../state/fly-to-cart";
+import { money } from "../format";
 import {
   hueOf,
   initialsOf,
   priceFloorOf,
   supportsQuickAdd,
-} from '../state/menu-view';
-import { t } from '../strings';
+} from "../state/menu-view";
+import { t } from "../strings";
+import { productVideoSource } from "../state/product-media";
 
 /**
  * O CARD DE PRODUTO.
  *
- * Horizontal e baixo (≈112px) de propósito: numa tela de celular cabem quatro
- * ou cinco por vez, e ver cinco opções é o que faz o cliente escolher em vez de
- * rolar. O card anterior era um bloco alto de texto — dois produtos por tela e
- * nenhum desejo.
+ * Adapta a apresentação entre listas e coleções com fotografia em destaque.
  *
- * O card INTEIRO é o alvo de clique. O botão de adicionar vive dentro, e é o
- * único ponto que não abre o configurador: quem quer decidir toca o card, quem
- * já decidiu toca o "+".
+ * O alvo principal abre o configurador. Adicionar e salvar são botões irmãos,
+ * com nomes e foco próprios, sem controles interativos aninhados.
  *
  * Não mostra SKU, custo, margem, estação, estoque nem motivo interno de bloqueio
  * — o cliente vê apenas o que decide a compra.
@@ -33,9 +30,8 @@ import { t } from '../strings';
  * avatar; multiplicado por quarenta, e trabalho suficiente para o toque
  * seguinte esperar um quadro.
  *
- * As sete props sao valores primitivos, o proprio item do cardapio (estavel
- * enquanto o cardapio nao muda) e DUAS FUNCOES — e sao elas que decidem se o
- * memo vale alguma coisa: `onOpen` e `onQuickAdd` precisam ser estaveis entre
+ * As props usam valores primitivos, o item estável e callbacks de ação.
+ * `onOpen`, `onQuickAdd` e `onToggleSaved` precisam ser estáveis entre
  * renders, senao a comparacao rasa falha sempre e o memo vira custo puro. Ver
  * `openItem`/`quickAdd` no `App.tsx`.
  */
@@ -47,6 +43,9 @@ export const ProductCard = memo(function ProductCard({
   disabled,
   onOpen,
   onQuickAdd,
+  featured = false,
+  saved = false,
+  onToggleSaved,
 }: {
   item: MenuItem;
   currency: string;
@@ -62,8 +61,13 @@ export const ProductCard = memo(function ProductCard({
    * que recusou seria a tela afirmando o contrário do que aconteceu.
    */
   onQuickAdd: (item: MenuItem) => boolean;
+  featured?: boolean;
+  saved?: boolean;
+  onToggleSaved?: (id: string) => void;
 }) {
   const cardRef = useRef<HTMLElement | null>(null);
+  const instanceId = useId();
+  const titleId = `p-${item.id}-${instanceId}`;
   const soldOut = !item.available;
   const blocked = soldOut || disabled;
   const quickAdd = supportsQuickAdd(item) && !disabled;
@@ -83,13 +87,14 @@ export const ProductCard = memo(function ProductCard({
     <article
       ref={cardRef}
       className={[
-        'shop-card',
-        soldOut ? 'is-soldout' : '',
-        disabled && !soldOut ? 'is-closed' : '',
+        "shop-card",
+        featured ? "shop-card--story" : "",
+        soldOut ? "is-soldout" : "",
+        disabled && !soldOut ? "is-closed" : "",
       ]
         .filter(Boolean)
-        .join(' ')}
-      aria-labelledby={`p-${item.id}`}
+        .join(" ")}
+      aria-labelledby={titleId}
     >
       <button
         type="button"
@@ -100,14 +105,14 @@ export const ProductCard = memo(function ProductCard({
         disabled={soldOut}
         aria-describedby={
           soldOut
-            ? `p-${item.id}-state`
+            ? `${titleId}-state`
             : explained
-              ? `p-${item.id}-closed`
+              ? `${titleId}-closed`
               : undefined
         }
       >
         <span className="shop-card__body">
-          <span className="shop-card__name" id={`p-${item.id}`}>
+          <span className="shop-card__name" id={titleId}>
             {item.name}
           </span>
           {item.description ? (
@@ -144,7 +149,7 @@ export const ProductCard = memo(function ProductCard({
               </span>
             ) : null}
             {soldOut ? (
-              <em className="shop-card__state" id={`p-${item.id}-state`}>
+              <em className="shop-card__state" id={`${titleId}-state`}>
                 {t.menu.soldOut}
               </em>
             ) : null}
@@ -160,7 +165,12 @@ export const ProductCard = memo(function ProductCard({
           (pointer-events: none) e pode viver dentro do botao do card.
         */}
         <span className="shop-card__media">
-          <ProductImage item={item} />
+          <ProductImage key={item.imageUrl ?? "no-image"} item={item} />
+          {productVideoSource(item.videoUrl) ? (
+            <span className="shop-card__video">
+              <Icon name="play" /> Vídeo
+            </span>
+          ) : null}
           {!blocked && quickAdd && quantityInOrder > 0 ? (
             <span className="shop-card__inorder" aria-live="polite">
               {t.item.inOrder(quantityInOrder)}
@@ -170,9 +180,25 @@ export const ProductCard = memo(function ProductCard({
       </button>
 
       {explained && disabled && !soldOut ? (
-        <p className="shop-card__blocked" id={`p-${item.id}-closed`} role="status">
+        <p
+          className="shop-card__blocked"
+          id={`${titleId}-closed`}
+          role="status"
+        >
           <strong>{t.menu.closedItem}</strong> {t.menu.closedItemHint}
         </p>
+      ) : null}
+
+      {onToggleSaved ? (
+        <button
+          type="button"
+          className="shop-card__save"
+          aria-pressed={saved}
+          aria-label={`${saved ? "Remover" : "Salvar"} ${item.name} ${saved ? "dos" : "nos"} favoritos`}
+          onClick={() => onToggleSaved(item.id)}
+        >
+          <Icon name="heart" />
+        </button>
       ) : null}
 
       {!blocked && quickAdd ? (
@@ -189,7 +215,7 @@ export const ProductCard = memo(function ProductCard({
                * de outro produto.
                */
               const source =
-                cardRef.current?.querySelector('.shop-card__thumb') ??
+                cardRef.current?.querySelector(".shop-card__thumb") ??
                 event.currentTarget;
               const from = source.getBoundingClientRect();
               if (onQuickAdd(item)) {
@@ -223,14 +249,12 @@ function ProductImage({ item }: { item: MenuItem }) {
     return (
       <span
         className="shop-card__thumb is-fallback"
-        style={{ ['--h' as string]: String(hueOf(item.name)) }}
+        style={{ ["--h" as string]: String(hueOf(item.name)) }}
         aria-hidden="true"
       >
         {/* A LETRA-FANTASMA do canto (mockup .ph.initials .ghost): a inicial
             gigante e translucida por tras do disco — so grafismo. */}
-        <i className="shop-card__ghost">
-          {initialsOf(item.name).charAt(0)}
-        </i>
+        <i className="shop-card__ghost">{initialsOf(item.name).charAt(0)}</i>
         {/* O DISCO da marca com as iniciais (mockup .ph.initials/.disc): o
             campo de cor derivado do nome vira o FUNDO — limitado a gama
             quente no CSS — e a identidade fala pelo disco terracota. */}
@@ -250,7 +274,7 @@ function ProductImage({ item }: { item: MenuItem }) {
         height={240}
         sizes="(max-width: 48rem) 7.5rem, 10rem"
         referrerPolicy="no-referrer"
-        className={loaded ? 'is-loaded' : ''}
+        className={loaded ? "is-loaded" : ""}
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
       />

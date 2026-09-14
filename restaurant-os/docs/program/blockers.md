@@ -1,19 +1,19 @@
 # Paredes externas — 29 blockers: 22 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 41def49720cffa236f123190395286ee1bf99e06
-generated_at: 2026-09-06
+baseline_sha: 7bcfba7f676468c630698be93ee2777192b29507
+generated_at: 2026-09-14
 blockers_total: 29
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 504
+source_snapshot_drift: 611
 ```
 
 > **Projeção, não fonte.** Os 29 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 504 commits atrás de `41def497`.
+> O snapshot está 611 commits atrás de `7bcfba7f`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -226,24 +226,32 @@ capability que ela travava: as capabilities com prova legada continuam
 
 ### `BLK-PUBLIC-LINK-001` · Revalidação do link público para cupom e vale
 
-- **Estado/dono:** `BLOCKED_DECISION` · Founder/Product — **dono a nomear**
+- **Estado/dono:** `AWAITING_SAME_SHA_CI_AND_PUBLICATION` · Luiz / responsável
+  pela integração. Capacidade habilitável em código; ativação e prova publicada
+  ainda pendentes.
 - **Destrava:** `PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`.
-- **Ação humana:** definir o que conta como revalidação do link público —
-  catálogo, cupom, modifiers e horário são tratados como uma superfície única —
-  e aprovar o rollout.
-- **Evidência que fecha:** prova same-SHA do gate de navegador da loja —
-  `node scripts/check-menu-browser-quality.mjs --include-conditional-public-link --report=artifacts/menu-browser-quality/public-link-<sha>.json`
-  no SHA candidato, com os percursos `coupon-applied`, `coupon-refused` e
-  `voucher-on-delivery` verdes nos dois viewports e a evidência em
-  `capabilityProfiles.publicLink` do relatório (`sourceSha` = o SHA candidato) —
-  **mais o aceite escrito do dono.** A parte de código existe desde 03/09/2026;
-  o que falta é o aceite, e só depois dele a trava `PUBLIC_LINK_NOT_REVALIDATED`
-  sai de `release-capabilities.ts`.
-- **Estado medido:** implementação presente e testada; a trava é
-  `PUBLIC_LINK_NOT_REVALIDATED` em `release-capabilities.ts`. Registrado em
-  03/09/2026 depois de medir que a trava existia no código sem nenhum registro
-  aqui — nem dono, nem evidência. O commit que a instalou (`a4867302`, 20/08)
-  não escreveu o porquê.
+- **Ação humana:** Autorização registrada em 14/09/2026 a partir do pedido do
+  usuário nesta conversa: implementar descontos e mais formas de pagamento e
+  concluir PR, merge e produção. A autorização cobre o escopo e sua publicação;
+  não declara credenciamento de operadora de vale, pagamento real nem criação de
+  campanhas comerciais. Defaults globais false e adesão explícita da filial
+  permanecem.
+- **Evidência que fecha:** Gate de navegador same-SHA com
+  `--include-conditional-public-link`: `coupon-applied`, `coupon-refused` e
+  `voucher-on-delivery` verdes nos dois viewports, registrados em
+  `capabilityProfiles.publicLink`. O CI executa esse perfil junto de
+  `--include-conditional-online-payment`, com `sourceSha` e artifact vinculados
+  ao candidato. Acrescentar os resultados das integrações PostgreSQL de cupom e
+  vale, dos contratos de produção global/filial e da publicação antes de
+  encerrar a pendência. A execução com HTTP controlado não prova liquidação de
+  pagamento externo.
+- **Estado medido:** Nesta entrega o hard-off de `PUBLIC_COUPON` e
+  `PUBLIC_VOUCHER_ON_DELIVERY` foi retirado, preservando safeDefault false,
+  dependência de storefront e política local de vale. Isso permite o opt-in e
+  não ativa Railway ou filiais. Aguardando provas do SHA final, CI e publicação;
+  não é `RESOLVED_PROVEN`. O bloqueio original foi instalado em `a4867302`
+  (20/08/2026) e registrado em 03/09/2026. Nenhuma outra pendência é promovida
+  por esta alteração.
 
 ## D — Pagamentos e regulação
 

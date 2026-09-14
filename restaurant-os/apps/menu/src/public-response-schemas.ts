@@ -201,6 +201,9 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
       string(item.name, `${label}.name`);
       nullableString(item.description, `${label}.description`);
       nullableString(item.imageUrl, `${label}.imageUrl`);
+      if (item.videoUrl !== undefined) {
+        nullableString(item.videoUrl, `${label}.videoUrl`);
+      }
       moneyCents(item.priceCents, `${label}.priceCents`);
       boolean(item.available, `${label}.available`);
       /*
@@ -352,6 +355,9 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     nullableString(store.cartSession, "store.cartSession");
     if (store.onlinePayment !== null && store.onlinePayment !== undefined) {
       const payment = record(store.onlinePayment, "store.onlinePayment");
+      for (const field of ["prepaymentRequired", "unavailable"] as const) {
+        if (payment[field] !== undefined) boolean(payment[field], `store.onlinePayment.${field}`);
+      }
       enumValue(
         payment.pix,
         ["disabled", "offered", "required"],

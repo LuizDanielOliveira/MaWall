@@ -1,0 +1,101 @@
+/* Checkout-only improvements: truthful status copy and concise map fallback. */
+@layer screens {
+.shop-co__discount > .shop-note {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-block: 0 .75rem;
+  line-height: 1.5;
+}
+.shop-co__discount > .shop-note svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+}
+.shop-bar__secure {
+  text-wrap: pretty;
+  line-height: 1.35;
+  max-width: 44ch;
+  margin-inline: auto;
+}
+.shop-address .shop-map--absent {
+  aspect-ratio: auto;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: 1rem;
+  text-align: start;
+}
+.shop-address .shop-map--absent svg { flex: none; width: 1.25rem; height: 1.25rem; }
+.shop-address .shop-map--absent p { margin: 0; max-width: none; }
+
+/* The footer owns a layout row, so controls never scroll behind its action.
+   Its height follows wrapped copy and the safe area rather than a fixed guess. */
+@media (max-width: 61.9375rem) {
+  .shop:has(> .shop-co, > .shop-address) {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding-block: 0;
+  }
+
+  .shop:has(> .shop-co, > .shop-address) > .shop-offline {
+    position: static;
+    flex: none;
+  }
+
+  .shop > :is(.shop-co, .shop-address) {
+    --shop-checkout-end-space: 1.25rem;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  .shop > .shop-address {
+    padding-inline: 0;
+  }
+
+  :is(.shop-co, .shop-address) > .shop-co__head {
+    width: 100%;
+    padding-top: max(1rem, env(safe-area-inset-top, 0px));
+  }
+
+  .shop-address > .shop-co__head {
+    padding-inline: 1rem;
+  }
+
+  .shop-co > .shop-co__grid,
+  .shop-address > .shop-address__body {
+    position: relative;
+    width: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 1rem;
+  }
+
+  .shop-co > .shop-co__grid {
+    align-content: start;
+  }
+
+  .shop-address > .shop-address__body {
+    padding-inline: 1rem;
+    padding-bottom: 1.25rem;
+  }
+
+  :is(.shop-co, .shop-address) > .shop-bar {
+    position: static;
+    inset: auto;
+    background: var(--store-bg);
+    border-top: 1px solid var(--ros-border);
+    pointer-events: auto;
+  }
+
+  :is(.shop-co, .shop-address) > .shop-bar::before {
+    content: none;
+  }
+}
+}

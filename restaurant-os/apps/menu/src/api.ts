@@ -41,6 +41,8 @@ export type MenuItem = {
   description: string | null;
   priceCents: number;
   imageUrl: string | null;
+  /** Optional for menus served by an earlier API. The image remains the poster. */
+  videoUrl?: string | null;
   available: boolean;
   /**
    * O MENOR valor que o cliente consegue pagar por este item: o preço base mais
@@ -221,6 +223,10 @@ export type PaymentIntent =
 /** A politica de pre-pagamento da filial. Ver `state/online-payment.ts`. */
 export type OnlinePayment = {
   pix: "disabled" | "offered" | "required";
+  /** Requirement remains true even when the Pix receiving account is unavailable. */
+  prepaymentRequired?: boolean;
+  /** The server has an operational block covering every payment method. */
+  unavailable?: boolean;
   /** Acima DESTE valor o pre-pagamento passa a ser obrigatorio. */
   requiredAboveCents: number;
   /**

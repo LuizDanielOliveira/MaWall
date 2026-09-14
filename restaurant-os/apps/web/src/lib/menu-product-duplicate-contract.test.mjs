@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  click,
+  input,
+  loadComponent,
+  mount,
+} from "./test-support/component-harness.mjs";
+import {
   duplicateProductPanel,
   editProductPanel,
   newProductPanel,
@@ -117,5 +123,47 @@ test("os dois catalogos nomeiam a copia", () => {
       /duplicateName: "\{\{name\}\} \((cópia|copy)\)"/,
       `${locale} sem menu.center.duplicateName`,
     );
+  }
+});
+
+test("salvar produto legado preserva o contrato antigo; vídeo conhecido pode ser removido ou substituído", async () => {
+  const translation = { __esModule: true, default: { t: (key) => key } };
+  const formatting = loadComponent("ui/formatters.ts", { "../i18n": translation });
+  formatting.configureFormatting({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" });
+  const { ProductForm } = loadComponent("components/menu/ProductForm.tsx", {
+    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "../../i18n": translation,
+    "../../ui/formatters": formatting,
+  });
+  const video = "https://cdn.example.com/prato.mp4";
+  for (const scenario of [
+    { values: product, editing: true, entered: null, expected: undefined },
+    { values: duplicateProductPanel(product, "Cópia").values, editing: false, entered: null, expected: undefined },
+    { values: product, editing: true, entered: video, expected: video },
+    { values: { ...product, videoUrl: video }, editing: true, entered: null, expected: video },
+    { values: { ...product, videoUrl: video }, editing: true, entered: "", expected: null },
+    { values: { ...product, videoUrl: null }, editing: true, entered: "", expected: null },
+  ]) {
+    const saved = [];
+    const app = await mount(ProductForm, {
+      values: scenario.values,
+      editing: scenario.editing,
+      categories: [],
+      stations: [],
+      saving: false,
+      onSave: async (payload) => { saved.push(payload); return true; },
+      onCancel() {},
+    });
+    try {
+      if (scenario.entered !== null) await input(app.element.querySelector('[aria-describedby="menu-product-video-note"]'), scenario.entered);
+      await click(app.element.querySelector('button[type="submit"]'));
+      assert.equal(saved.length, 1, "o formulário deve continuar salvando o produto");
+      assert.equal(saved[0].name, scenario.values.name);
+      assert.equal(saved[0].priceCents, scenario.values.priceCents);
+      assert.equal(saved[0].videoUrl, scenario.expected);
+      assert.equal(Object.hasOwn(saved[0], "videoUrl"), scenario.expected !== undefined, "API antiga não aceita nem videoUrl:null");
+    } finally {
+      await app.unmount();
+    }
   }
 });

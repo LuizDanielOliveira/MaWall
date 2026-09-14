@@ -1,7 +1,7 @@
 {
   "schema": "program-truth-source/1",
   "candidate": {
-    "branch": "main"
+    "branch": "codex/link-publico-experiencia-20260914"
   },
   "decisions": {
     "mergeGate": "BLOCKED_CI_EXACT_SHA",
@@ -791,20 +791,20 @@
             "bullets": [
               [
                 "Estado/dono",
-                "`BLOCKED_DECISION` · Founder/Product — **dono a nomear**"
+                "`AWAITING_SAME_SHA_CI_AND_PUBLICATION` · Luiz / responsável pela integração. Capacidade habilitável em código; ativação e prova publicada ainda pendentes."
               ],
               ["Destrava", "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."],
               [
                 "Ação humana",
-                "definir o que conta como revalidação do link público — catálogo, cupom, modifiers e horário são tratados como uma superfície única — e aprovar o rollout."
+                "Autorização registrada em 14/09/2026 a partir do pedido do usuário nesta conversa: implementar descontos e mais formas de pagamento e concluir PR, merge e produção. A autorização cobre o escopo e sua publicação; não declara credenciamento de operadora de vale, pagamento real nem criação de campanhas comerciais. Defaults globais false e adesão explícita da filial permanecem."
               ],
               [
                 "Evidência que fecha",
-                "prova same-SHA do gate de navegador da loja — `node scripts/check-menu-browser-quality.mjs --include-conditional-public-link --report=artifacts/menu-browser-quality/public-link-<sha>.json` no SHA candidato, com os percursos `coupon-applied`, `coupon-refused` e `voucher-on-delivery` verdes nos dois viewports e a evidência em `capabilityProfiles.publicLink` do relatório (`sourceSha` = o SHA candidato) — **mais o aceite escrito do dono.** A parte de código existe desde 03/09/2026; o que falta é o aceite, e só depois dele a trava `PUBLIC_LINK_NOT_REVALIDATED` sai de `release-capabilities.ts`."
+                "Gate de navegador same-SHA com `--include-conditional-public-link`: `coupon-applied`, `coupon-refused` e `voucher-on-delivery` verdes nos dois viewports, registrados em `capabilityProfiles.publicLink`. O CI executa esse perfil junto de `--include-conditional-online-payment`, com `sourceSha` e artifact vinculados ao candidato. Acrescentar os resultados das integrações PostgreSQL de cupom e vale, dos contratos de produção global/filial e da publicação antes de encerrar a pendência. A execução com HTTP controlado não prova liquidação de pagamento externo."
               ],
               [
                 "Estado medido",
-                "implementação presente e testada; a trava é `PUBLIC_LINK_NOT_REVALIDATED` em `release-capabilities.ts`. Registrado em 03/09/2026 depois de medir que a trava existia no código sem nenhum registro aqui — nem dono, nem evidência. O commit que a instalou (`a4867302`, 20/08) não escreveu o porquê."
+                "Nesta entrega o hard-off de `PUBLIC_COUPON` e `PUBLIC_VOUCHER_ON_DELIVERY` foi retirado, preservando safeDefault false, dependência de storefront e política local de vale. Isso permite o opt-in e não ativa Railway ou filiais. Aguardando provas do SHA final, CI e publicação; não é `RESOLVED_PROVEN`. O bloqueio original foi instalado em `a4867302` (20/08/2026) e registrado em 03/09/2026. Nenhuma outra pendência é promovida por esta alteração."
               ]
             ]
           }

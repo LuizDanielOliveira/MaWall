@@ -344,7 +344,7 @@ test("clipboard e compartilhamento nunca falham em silencio", () => {
 test("midia remota tem dimensoes, decode e politica de referenciador", () => {
   for (const path of [
     "./src/components/ProductCard.tsx",
-    "./src/components/ProductConfigurator.tsx",
+    "./src/components/ProductMedia.tsx",
     "./src/components/StoreIdentity.tsx",
     "./src/screens/DoneScreen.tsx",
   ]) {
@@ -445,7 +445,7 @@ test("catraca registra somente os passos explicitamente aprovados", () => {
   );
   assert.equal(privacy?.metric, "steps");
   assert.equal(privacy?.delta, 1);
-  assert.match(privacy?.rationale ?? "", /exigencia legal/);
+  assert.match(privacy?.rationale ?? "", /requisito explicito do checkout/);
   for (const key of decision.entries) {
     assert.ok(
       privacy?.entries.includes(key),

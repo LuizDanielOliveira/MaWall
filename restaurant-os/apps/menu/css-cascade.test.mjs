@@ -60,6 +60,8 @@ const LAYER_OF = {
   "error-boundary.css": "components",
   "shop-rodada2.css": "screens",
   "shop-paridade.css": "screens",
+  "shop-experience.css": "screens",
+  "checkout-experience.css": "screens",
   "shop-accessibility.css": "a11y",
 };
 
@@ -215,6 +217,8 @@ test("nenhum font-size literal fora de shop-tokens.css", () => {
  * um a menos e uma melhoria, e o numero desce junto.
  */
 const IMPORTANT_BUDGET = {
+  "shop-experience.css": 0,
+  "checkout-experience.css": 0,
   "shop-tokens.css": 0,
   "shop.css": 3,
   "shop-v2.css": 1,

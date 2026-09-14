@@ -16,7 +16,7 @@ import {
   PaymentSelector,
 } from '../components/PaymentSelector';
 import { PriceTicker } from '../components/PriceTicker';
-import { submitBlock, validateChange } from '../state/checkout-rules';
+import { allowsOrderAtAvailability, submitBlock, validateChange } from '../state/checkout-rules';
 import { describeCheckoutFailure } from '../state/checkout-failure';
 import {
   PRIVACY_NOTICE_VERSION,
@@ -46,9 +46,9 @@ import { FulfillmentPicker } from './FulfillmentPicker';
 import type { useCart } from '../state/cart';
 import type { CustomerMemory } from '../state/customer';
 import { StoreContact } from '../components/StoreContact';
-import { checkoutTotals, serverUnderstandsCoupons } from '../state/coupon';
+import { checkoutTotals, couponNeedsRefresh, serverUnderstandsCoupons } from '../state/coupon';
 import { maximumOrderState, minimumOrderState } from '../state/menu-view';
-import { coerceIntent, paymentPolicy } from '../state/online-payment';
+import { coerceIntent, paymentPolicy, paymentTimingNote } from '../state/online-payment';
 import type { StoreAvailability } from '../state/store-availability';
 import { useMediaQuery } from '../state/viewport';
 import { money } from '../format';
@@ -102,6 +102,7 @@ export function CheckoutScreen({
   cart,
   availability,
   nextOpenAt = null,
+  canScheduleWhenClosed = false,
   fulfillment,
   onFulfillmentChange,
   deliveryForm,
@@ -135,6 +136,8 @@ export function CheckoutScreen({
    * funcionando com o piso normal de meia hora.
    */
   nextOpenAt?: string | null;
+  /** Fresh status declares a future scheduled opening; pause and unknown do not. */
+  canScheduleWhenClosed?: boolean;
   fulfillment: Fulfillment;
   onFulfillmentChange: (next: Fulfillment) => void;
   deliveryForm: AddressForm | null;
@@ -238,7 +241,7 @@ export function CheckoutScreen({
   const controller = controllerIdentity(store);
   const [note, setNote] = useState('');
   const [trap, setTrap] = useState('');
-  const [intent, setIntent] = useState<PaymentIntent>('CASH_ON_DELIVERY');
+  const [intent, setIntent] = useState<PaymentIntent | null>('CASH_ON_DELIVERY');
   const [needsChange, setNeedsChange] = useState<boolean | null>(null);
   const [tendered, setTendered] = useState('');
   /*
@@ -348,6 +351,7 @@ export function CheckoutScreen({
     quote: deliveryQuote,
   });
   const totalCents = totals.totalCents;
+  const discountNeedsRefresh = couponNeedsRefresh(deliveryQuote, cart.subtotalCents);
   const formattedTotal = store ? money(totalCents, store) : '';
   // Entrega sem cotacao nao pode virar pedido: o servidor grava taxa e distancia
   // a partir do token, e sem token o ticket sairia sem endereco.
@@ -373,8 +377,7 @@ export function CheckoutScreen({
     cart.subtotalCents,
     store?.minOrderCents ?? 0,
   );
-  const open = availability === 'open';
-  const locked = transactionState !== 'idle';
+  const locked = transactionState !== 'idle' || couponBusy;
 
   /*
    * O AGENDAMENTO PASSOU A EXISTIR COM A LOJA FECHADA (29/08/2026) — e isso
@@ -399,7 +402,7 @@ export function CheckoutScreen({
    * para a escolha continuar legivel, e impossivel.
    */
   const canSchedule = store !== null;
-  const scheduleForced = canSchedule && !open;
+  const scheduleForced = canSchedule && availability === 'closed' && canScheduleWhenClosed;
   const effectiveScheduleMode: ScheduleMode = scheduleForced
     ? 'later'
     : scheduleMode;
@@ -478,7 +481,8 @@ export function CheckoutScreen({
    * divergiria da primeira, e o cliente veria botao morto sem erro nenhum.
    */
   const submitBlockedByClosed =
-    !open && !(scheduling && scheduleChoice !== null && scheduleError === null);
+    !allowsOrderAtAvailability(availability,
+      canScheduleWhenClosed && scheduling && scheduleChoice !== null && scheduleError === null);
 
   /*
    * A POLITICA DE PRE-PAGAMENTO DA LOJA, recalculada a cada centavo.
@@ -583,7 +587,7 @@ export function CheckoutScreen({
        * e a medicao deste instante — a mesma regra do `scheduleError` acima.
        */
       scheduledForValidWindow:
-        scheduling &&
+        canScheduleWhenClosed && scheduling &&
         scheduleChoice !== null &&
         scheduleBlockAt(Date.now()) === null,
       privacyAccepted,
@@ -600,6 +604,12 @@ export function CheckoutScreen({
       return setError({ title: blocked.title });
     }
     if (!store) return;
+    if (effectiveIntent === null) {
+      return setError({ title: t.payment.noneAvailable, hint: t.payment.noneAvailableHint });
+    }
+    if (discountNeedsRefresh) {
+      return setError({ title: t.coupon.refreshHint });
+    }
 
     const parsedTendered =
       isCash && needsChange
@@ -881,6 +891,18 @@ export function CheckoutScreen({
             {t.fulfillment.setAddress}
             <BlockedArrow />
           </button>
+        ) : effectiveIntent === null ? (
+          <p className="shop-note" role="status">{t.payment.noneAvailable}</p>
+        ) : discountNeedsRefresh ? (
+          <button type="button" className="shop-btn shop-btn--primary"
+            disabled={locked || sending}
+            onClick={async () => {
+              setCouponBusy(true);
+              try { await onApplyCoupon(couponCode); }
+              finally { setCouponBusy(false); }
+            }}>
+            {t.coupon.refresh}
+          </button>
         ) : (
           <button
             type="submit"
@@ -928,10 +950,9 @@ export function CheckoutScreen({
         {/* A linha de seguranca do mockup (.secure), so quando o CTA real de
             pagar/enviar esta no slot — sob um bloqueio ela prometeria um
             processamento que nao vai acontecer. */}
-        {minimum.reached && !maximumBlocked && addressReady ? (
+        {minimum.reached && !maximumBlocked && addressReady && effectiveIntent !== null ? (
           <p className="shop-bar__secure">
-            <Icon name="lock" />
-            {t.checkout.secureLine}
+            {paymentTimingNote(effectiveIntent, !delivering)}
           </p>
         ) : null}
       </div>
@@ -1250,7 +1271,21 @@ export function CheckoutScreen({
           */}
           {store.capabilities.coupon &&
           serverUnderstandsCoupons(deliveryQuote) ? (
-            <section className="shop-co__block">
+            <section className="shop-co__block shop-co__discount">
+              {deliveryQuote?.coupon?.applied && !couponCode && totals.discountCents > 0 ? (
+                <p className="shop-note" role="status">
+                  <Icon name="check" /> {t.coupon.automatic} · −{money(totals.discountCents, store)}
+                </p>
+              ) : null}
+              {deliveryQuote?.coupon?.applied && deliveryQuote.coupon.rule &&
+              deliveryQuote.coupon.rule.minSubtotalCents > 0 ? (
+                <p className="shop-field__hint" role="status">
+                  {cart.subtotalCents < deliveryQuote.coupon.rule.minSubtotalCents
+                    ? t.coupon.missing(money(deliveryQuote.coupon.rule.minSubtotalCents - cart.subtotalCents, store))
+                    : t.coupon.minimum(money(deliveryQuote.coupon.rule.minSubtotalCents, store))}
+                </p>
+              ) : null}
+              {discountNeedsRefresh ? <p className="shop-note" role="status">{t.coupon.refreshHint}</p> : null}
               {deliveryQuote?.coupon?.applied && couponCode ? (
                 /*
                  * APLICADO = CHIP REMOVÍVEL, com o código E o desconto. O

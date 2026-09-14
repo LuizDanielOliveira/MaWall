@@ -19,6 +19,15 @@ export const UNKNOWN_AVAILABILITY: StoreAvailabilityObservation = {
   nextOpenAt: null,
 };
 
+/** A published next opening is the evidence that a closed store accepts scheduling. */
+export function canScheduleFromClosedStore(observation: StoreAvailabilityObservation): boolean {
+  if (observation.state !== 'closed' || observation.reason !== 'CLOSED_BY_SCHEDULE') return false;
+  const now = Date.parse(observation.serverNow ?? '');
+  const next = Date.parse(observation.nextOpenAt ?? '');
+  return Number.isFinite(now) && Number.isFinite(next) && next >= now &&
+    next - now <= 7 * 24 * 60 * 60 * 1000;
+}
+
 /**
  * Converte o relogio do servidor em DURACAO e usa apenas o relogio monotonic do
  * navegador dali em diante. Um celular duas horas adiantado ou atrasado chega

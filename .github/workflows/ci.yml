@@ -584,7 +584,10 @@ jobs:
           node ./scripts/check-menu-browser-quality.mjs
           --report=artifacts/menu-browser-quality/beta-${{ env.CANDIDATE_SHA }}.json
 
-      - name: Enforce public storefront browser gate (online payment profile)
+      # A mesma execucao inclui os tres percursos de cupom/vale nos dois
+      # viewports. Evita um terceiro build e a repeticao do perfil base;
+      # preserva os limites de qualidade e o teto de 40 minutos deste job.
+      - name: Enforce public storefront browser gate (online payment and public link profiles)
         if: ${{ !cancelled() && steps.menu_browser_gate_beta.outcome != 'skipped' }}
         env:
           BROWSER_QUALITY_SOURCE_SHA: ${{ env.CANDIDATE_SHA }}
@@ -592,6 +595,7 @@ jobs:
         run: >-
           node ./scripts/check-menu-browser-quality.mjs
           --include-conditional-online-payment
+          --include-conditional-public-link
           --report=artifacts/menu-browser-quality/online-payment-${{ env.CANDIDATE_SHA }}.json
 
       - name: Publish storefront browser gate reports bound to the candidate SHA

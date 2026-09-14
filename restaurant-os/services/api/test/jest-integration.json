@@ -87,6 +87,7 @@
     "<rootDir>/public-store/stranded-paid-release.integration.spec.ts",
     "<rootDir>/public-store/public-order-claim.integration.spec.ts",
     "<rootDir>/public-store/public-store.integration.spec.ts",
+    "<rootDir>/public-store/public-voucher-financial-flow.integration.spec.ts",
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
     "<rootDir>/settings/money01-regionalization.integration.spec.ts",
     "<rootDir>/shifts/shift-close-cas.integration.spec.ts",

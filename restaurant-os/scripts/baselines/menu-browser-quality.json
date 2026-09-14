@@ -34,10 +34,14 @@
       "id": "privacy-notice-consent-2026-09-03",
       "entries": [
         "desktop:card-online",
+        "desktop:delivery-pin-adjust",
+        "desktop:delivery-simple",
         "desktop:modifier-item",
         "desktop:pickup-simple",
         "desktop:pix-online",
         "mobile:card-online",
+        "mobile:delivery-pin-adjust",
+        "mobile:delivery-simple",
         "mobile:modifier-item",
         "mobile:pickup-simple",
         "mobile:pix-online"
@@ -45,7 +49,7 @@
       "metric": "steps",
       "delta": 1,
       "interaction": "tap: Aceitar o aviso de privacidade",
-      "rationale": "O aceite do aviso de privacidade e exigencia legal (LGPD), nao custo de UX gratuito: o checkout passou a recusar o envio sem ele, entao o passo existe para todo mundo que conclui um pedido e precisa aparecer na contagem. Re-medido com os DOIS perfis que o CI roda (beta e --include-conditional-online-payment); os quatro percursos de entrega ficam CONGELADOS sem o passo porque dependem de VITE_MAPBOX_PUBLIC_TOKEN e o CI nao os mede — quem rodar --include-conditional-delivery vai ver +1 neles tambem, e ai a entrada deles entra aqui, como ja aconteceu em explicit-cash-change-delivery-2026-08-27."
+      "rationale": "O aceite do aviso de privacidade e requisito explicito do checkout existente: o envio e recusado sem ele, entao o passo precisa aparecer na contagem. A decisao original 3feeb1eb9, de 03/09/2026, mediu beta e pagamento online e deixou explicitamente congelados os quatro percursos de entrega sem esse passo. Reconciliados em 14/09/2026 a partir da matriz completa do SHA dd3d8891f9f4714837009a7de1a9411b39e2e5a6: a comparacao das interacoes prova que somente o aceite de privacidade faltava nas quatro entradas. Esta atualizacao autorizada inclui somente esse passo e sua evidencia; todos os demais contadores e limites permanecem iguais."
     }
   ],
   "entries": {
@@ -185,7 +189,7 @@
     },
     "desktop:delivery-pin-adjust": {
       "numbers": {
-        "steps": 12,
+        "steps": 13,
         "typedFields": 4,
         "quoteCalls": 3,
         "deadControls": 2,
@@ -219,13 +223,14 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "desktop:delivery-simple": {
       "numbers": {
-        "steps": 10,
+        "steps": 11,
         "typedFields": 4,
         "quoteCalls": 2,
         "deadControls": 2,
@@ -256,6 +261,7 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -567,7 +573,7 @@
     },
     "mobile:delivery-pin-adjust": {
       "numbers": {
-        "steps": 13,
+        "steps": 14,
         "typedFields": 4,
         "quoteCalls": 3,
         "deadControls": 3,
@@ -603,13 +609,14 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:delivery-simple": {
       "numbers": {
-        "steps": 11,
+        "steps": 12,
         "typedFields": 4,
         "quoteCalls": 2,
         "deadControls": 3,
@@ -642,6 +649,7 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }

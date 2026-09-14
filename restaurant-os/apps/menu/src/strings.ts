@@ -320,7 +320,11 @@ export const t = {
     recoveringOrder: "Verificando pedido…",
     // A linha sob o CTA de pagar (Tela 02 do mockup): a razao de a pessoa
     // continuar, dita ANTES de ela hesitar. Cadeado ao lado, nunca sozinho.
-    secureLine: "Pagamento processado com segurança",
+    secureLine: "Confira os dados antes de enviar",
+    pixTiming: "Você paga pelo Pix na próxima etapa.",
+    cardTiming: "Pagamento sujeito à confirmação do seu banco.",
+    pickupPaymentTiming: "Você paga na retirada. Este envio não faz uma cobrança online.",
+    deliveryPaymentTiming: "Você paga na entrega. Este envio não faz uma cobrança online.",
     // O convite de voltar ao cardapio de dentro do resumo (mockup .ck-add).
     // O "+" e parte do rotulo do mockup, nao um icone.
     addMore: "+ Adicionar mais itens",
@@ -332,6 +336,12 @@ export const t = {
     // um campo aberto no meio do fechamento é uma pergunta a mais para todo
     // mundo — inclusive um convite a sair da página para caçar um código.
     have: "Tenho um cupom",
+    conditions: "Condições do desconto",
+    minimum: (value: string) => `Válido a partir de ${value} em produtos.`,
+    missing: (value: string) => `Acrescente ${value} em produtos para este desconto voltar a valer.`,
+    automatic: "Frete grátis aplicado automaticamente",
+    refresh: "Atualizar desconto",
+    refreshHint: "Sua sacola mudou. Atualize o desconto antes de enviar.",
     placeholder: "Digite o código",
     apply: "Aplicar",
     checking: "Conferindo…",
@@ -419,6 +429,7 @@ export const t = {
    * o que fazer — aqui, sempre escolher outro horário, nunca "tente de novo".
    */
   schedule: {
+    startOrder: 'Agendar pedido',
     title: "Quando você quer",
     // Duas palavras por lado, como o segmented de modalidade: o que cada uma
     // significa fica no hint, e não dentro do botão.
@@ -511,7 +522,8 @@ export const t = {
     pinApproximate:
       "A marcação está aproximada. Ajuste o ponto para o entregador não errar a porta.",
     // Sem token de mapa a tela não quebra: some o mapa, fica o endereço.
-    mapUnavailable: "Confira o endereço acima antes de continuar.",
+    mapUnavailable: "Mapa indisponível. A entrega usa o endereço informado acima; confira o CEP, o número e o complemento.",
+    outOfRangeDeliveryOnly: "Confira o endereço ou escolha outro local dentro da área de entrega.",
 
     feeLabel: "Taxa de entrega",
     // O lugar da taxa antes de ela existir. Diz COMO fazê-la aparecer, em vez
@@ -591,8 +603,10 @@ export const t = {
     // "vocês têm Sodexo?". O cliente procura o nome que está no cartão da
     // carteira dele, e "Vale-refeição" sozinho faz metade não reconhecer o
     // próprio benefício. Só aparece onde a filial se credenciou.
-    voucher: "Vale-refeição (Sodexo, Alelo, VR, Ticket)",
-    voucherHint: "A maquininha aceita vale e vai junto com o pedido.",
+    voucher: "Vale-refeição",
+    voucherHint: "Confirme com a loja a bandeira do seu vale.",
+    noneAvailable: "Nenhuma forma de pagamento está disponível agora.",
+    noneAvailableHint: "Fale com a loja ou tente novamente em alguns minutos. Sua sacola continua guardada.",
     // Na CONFIRMAÇÃO a escolha já foi feita: repetir as quatro bandeiras ali
     // seria uma linha longa para reconhecer um cartão que o cliente já pegou.
     voucherPlaced: "Vale-refeição",

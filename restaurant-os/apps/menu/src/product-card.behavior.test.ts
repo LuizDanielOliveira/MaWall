@@ -121,8 +121,11 @@ test("o corpo inteiro do card mora DENTRO do botao, e nao ao lado dele", () => {
   }
   // O card é um <article> rotulado pelo nome do prato: quem navega por
   // referências ouve o prato, não "botão, Sanduíche Simples Pão queijo…".
-  assert.match(html, /^<article class="shop-card" aria-labelledby="p-prod-1">/);
-  assert.match(hit, /id="p-prod-1"/);
+  const titleId = html.match(
+    /^<article class="shop-card" aria-labelledby="([^"]+)">/,
+  )?.[1];
+  assert.ok(titleId);
+  assert.ok(hit.includes(`id="${titleId}"`));
 });
 
 test('o "+" e um botao IRMAO, com nome proprio, e a unica saida que nao abre o produto', () => {
@@ -147,4 +150,38 @@ test("esgotado: o botao do card fica desabilitado e o + nem existe", () => {
     !html.includes("shop-card__add"),
     'esgotado nao pode oferecer o "+": adicionar o que nao existe e a promessa que o gate cassa',
   );
+});
+
+test("o mesmo produto em destaques e categoria tem rotulos independentes", () => {
+  const props = {
+    item,
+    currency: "BRL",
+    locale: "pt-BR",
+    quantityInOrder: 0,
+    disabled: false,
+    onOpen() {},
+    onQuickAdd: () => true,
+  };
+  const html = renderToStaticMarkup(
+    createElement(
+      "div",
+      {},
+      createElement(ProductCard, props),
+      createElement(ProductCard, props),
+    ),
+  );
+  const labels = [...html.matchAll(/aria-labelledby="([^"]+)"/g)].map(
+    (match) => match[1],
+  );
+  assert.equal(labels.length, 2);
+  assert.equal(new Set(labels).size, 2);
+  for (const label of labels)
+    assert.equal(html.split(`id="${label}"`).length - 1, 1);
+});
+
+test("favoritar nao aninha botoes e nao remove o caminho para adicionar", () => {
+  const html = render({ saved: true, onToggleSaved() {} });
+  assert.ok(!hitRegion(html).includes("shop-card__save"));
+  assert.match(html, /class="shop-card__save" aria-pressed="true"/);
+  assert.ok(html.includes("shop-card__add"));
 });

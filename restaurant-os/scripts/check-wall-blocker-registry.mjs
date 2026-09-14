@@ -60,7 +60,6 @@ const BLOCKERS = "docs/program/blockers.md";
 const REGISTRO = Object.freeze({
   BLK_TEF_001_NOT_CERTIFIED: "BLK-TEF-001",
   INT_01_NOT_CERTIFIED: "BLK-IFOOD-001",
-  PUBLIC_LINK_NOT_REVALIDATED: "BLK-PUBLIC-LINK-001",
   SELF_SERVICE_ONBOARDING_NOT_CERTIFIED: "BLK-SELF-SERVICE-001",
   SUP_01_NOT_CERTIFIED: "BLK-SUPPORT-ACCESS-001",
   // Teto de AI_MODE: shadow e autonomous. Mecanismo proprio, mesmo arquivo.

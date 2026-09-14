@@ -4649,6 +4649,9 @@ const enUS: TranslationResource = {
       prepTime: "Prep time (min) *",
       prepTimePlaceholder: "e.g.: 5",
       imageUrl: "Image URL",
+      videoUrl: "Product video URL (optional)",
+      videoHint:
+        "Direct HTTPS link to MP4 or WebM. The photo stays as the cover. We recommend H.264 MP4, up to 15 seconds and 8 MB; customers choose when to play. Host the file at a stable public address without a password; YouTube and social links are not video files.",
       marginPreview: "Estimated margin",
       stationWarning:
         "A regular product without a station cannot be sold until it gets a production destination.",
@@ -4659,6 +4662,8 @@ const enUS: TranslationResource = {
       save: "Save product",
       errors: {
         nameRequired: "Enter a name for the product.",
+        videoUrlInvalid:
+          "Enter a public direct HTTPS URL ending in .mp4 or .webm, without a password, fragment or alternate port.",
         priceNegative: "The price cannot be negative.",
         costNegative: "The cost cannot be negative.",
         prepTimeRequired:

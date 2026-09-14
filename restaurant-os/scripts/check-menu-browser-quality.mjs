@@ -386,12 +386,11 @@ const includeConditionalOnlinePayment = process.argv.includes(
  * OS PERCURSOS DO LINK PUBLICO — a parte de codigo da prova que a parede
  * `BLK-PUBLIC-LINK-001` pede.
  *
- * `PUBLIC_COUPON` e `PUBLIC_VOUCHER_ON_DELIVERY` estao trancadas em
- * `services/api/src/config/release-capabilities.ts` por
- * `PUBLIC_LINK_NOT_REVALIDATED`, e `docs/program/blockers.md` diz o que fecha
- * a parede: prova same-SHA deste gate cobrindo cupom aplicado, cupom recusado
- * e vale na entrega, MAIS o aceite escrito do dono. Estes tres percursos sao
- * a prova; a virada da trava nao mora aqui e nao e deste gate.
+ * `PUBLIC_COUPON` e `PUBLIC_VOUCHER_ON_DELIVERY` admitem opt-in desde a entrega
+ * de 14/09/2026 e continuam com default false. `docs/program/blockers.md`
+ * registra a autorizacao do usuario e a prova pendente do SHA final: este
+ * gate cobre cupom aplicado, cupom recusado e vale na entrega. Os percursos
+ * usam HTTP controlado; nao ativam flags nem comprovam pagamento externo.
  *
  * CONDICIONAIS PELO MESMO MOTIVO DOS OUTROS DOIS PERFIS: o fixture beta tem
  * `capabilities.coupon: false` e nenhuma forma de vale na porta. Liga-los por
@@ -842,7 +841,7 @@ async function main() {
           measures:
             "cupom valido: chip com codigo e valor na tela, pedido enviado com o cupom, total da confirmacao igual ao total com desconto fechado pelo servidor (dublado); cupom recusado: a frase unica de recusa, nenhum chip, pedido sem cupom e total cheio; vale na entrega: paymentIntent VOUCHER_ON_DELIVERY no corpo do pedido e 'Vale-refeição' na confirmacao",
           closes:
-            "a parte de CODIGO da evidencia que fecha a parede, presa ao sourceSha deste relatorio; o que falta e o aceite escrito do dono, e so depois dele a trava PUBLIC_LINK_NOT_REVALIDATED sai de release-capabilities.ts — nada disso e feito por este gate",
+            "a parte de navegador da evidencia de BLK-PUBLIC-LINK-001, presa ao sourceSha deste relatorio; integracao persistida, CI final e publicacao continuam sendo provas separadas. Este gate nao ativa flags e nao comprova liquidacao de pagamento externo",
           evidence: results
             .filter((result) => PUBLIC_LINK_JOURNEY_IDS.has(result.journey))
             .map((result) => ({

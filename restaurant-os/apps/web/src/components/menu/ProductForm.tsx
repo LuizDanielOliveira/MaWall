@@ -9,8 +9,10 @@ import type {
 } from '../../lib/api';
 import { useImageProbe } from '../../lib/image-probe';
 import { adviseImage, formatImageBytes } from '../../lib/image-weight';
+import { isProductVideoUrl } from '../../lib/product-video';
 import { moneyInputErrorKey } from '../../ui/formatters';
 import type { ProductFormValues } from './menu.types';
+import { menuFormShellRef } from './menu-form-shell';
 import {
   formatMenuMoney,
   moneyInputValue,
@@ -55,6 +57,7 @@ export function ProductForm({
   const [cost, setCost] = useState(() => moneyInputValue(0));
   const [prepTime, setPrepTime] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [isAvailable, setIsAvailable] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +78,7 @@ export function ProductForm({
         : String(product.preparationTimeMinutes),
     );
     setImageUrl(product?.imageUrl ?? '');
+    setVideoUrl(product?.videoUrl ?? '');
     setIsActive(product?.isActive ?? true);
     setIsAvailable(product?.isAvailable ?? true);
     setError(null);
@@ -128,6 +132,11 @@ export function ProductForm({
       return;
     }
 
+    if (!isProductVideoUrl(videoUrl)) {
+      setError(t('menu.productForm.errors.videoUrlInvalid'));
+      return;
+    }
+
     const saved = await onSave({
       name: name.trim(),
       description: description.trim() || null,
@@ -139,6 +148,11 @@ export function ProductForm({
       costCents,
       preparationTimeMinutes,
       imageUrl: imageUrl.trim() || null,
+      // Legacy APIs reject unknown fields. Only clear a video the API exposed;
+      // an empty field from a legacy product must not erase unseen media.
+      ...(videoUrl.trim() || product?.videoUrl !== undefined
+        ? { videoUrl: videoUrl.trim() || null }
+        : {}),
       isActive,
       isAvailable: isActive && isAvailable,
     });
@@ -151,7 +165,7 @@ export function ProductForm({
   const needsStation = type !== 'SERVICE' && !stationId;
 
   return (
-    <aside className="menu-form-panel">
+    <aside className="menu-form-panel" ref={menuFormShellRef}>
       <header>
         <div>
           <span>
@@ -295,6 +309,25 @@ export function ProductForm({
         </label>
 
         <ImageWeightNote id="menu-product-image-note" url={imageUrl} />
+
+        <label className="is-wide">
+          {t('menu.productForm.videoUrl')}
+          <input
+            value={videoUrl}
+            onChange={(event) => setVideoUrl(event.target.value)}
+            placeholder="https://cdn.exemplo.com/prato.mp4"
+            type="url"
+            inputMode="url"
+            maxLength={2048}
+            spellCheck={false}
+            autoCapitalize="off"
+            aria-invalid={!isProductVideoUrl(videoUrl)}
+            aria-describedby="menu-product-video-note"
+          />
+          <span id="menu-product-video-note">
+            {t('menu.productForm.videoHint')}
+          </span>
+        </label>
 
         {marginPreview && (
           <div className="menu-margin-preview is-wide">

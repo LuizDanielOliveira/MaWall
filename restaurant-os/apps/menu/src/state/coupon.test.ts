@@ -6,6 +6,9 @@ import {
   discountFor,
   serverUnderstandsCoupons,
   totalWithCoupon,
+  couponNeedsRefresh,
+  requestedCouponApplied,
+  restoreCouponRule,
 } from './coupon.ts';
 import type { Quote } from '../api.ts';
 
@@ -60,6 +63,41 @@ test('percentual arredonda para BAIXO, como no servidor', () => {
   // 499,95 centavos. Para cima daria 500 e a tela prometeria um centavo a mais
   // de desconto do que a conta vai dar.
   assert.equal(off, 499);
+});
+
+test('an automatic free shipping fallback does not accept an invalid typed code', () => {
+  const automatic = cotacao({ applied: true, code: 'FRETECASA', discountCents: 800,
+    rule: { type: 'FREE_SHIPPING', percentOff: null, amountOffCents: null, minSubtotalCents: 0 } });
+  assert.equal(requestedCouponApplied('INVALID', automatic), false);
+  assert.equal(requestedCouponApplied('', automatic), false);
+  assert.equal(requestedCouponApplied(' frête casa ', automatic), true);
+  assert.equal(requestedCouponApplied('FRETECASA', cotacao({ ...automatic.coupon!, applied: false })), false);
+});
+
+test('a degraded coupon cannot crash a reduced basket or silently authorize its stale total', () => {
+  const quote = cotacao({ applied: true, code: 'FIXO', discountCents: 2_000, rule: null },
+    { subtotalCents: 3_000, feeCents: 800, discountCents: 2_000, totalCents: 1_800 });
+  assert.equal(couponNeedsRefresh(quote, 3_000), false);
+  assert.equal(couponNeedsRefresh(quote, 500), true);
+  assert.equal(checkoutTotals({ subtotalCents: 500, feeCents: 800, quote }).totalCents, 0);
+});
+
+test('restore the known coupon rule only for the same degraded quote', () => {
+  const previous = cotacao({ applied: true, code: 'CASA10', discountCents: 1_000,
+    rule: { type: 'PERCENT', percentOff: 10, amountOffCents: null, minSubtotalCents: 5_000 } },
+    { subtotalCents: 10_000, feeCents: 800, discountCents: 1_000, totalCents: 9_800 });
+  const degraded = { ...previous, coupon: { ...previous.coupon!, rule: null } };
+  const restored = restoreCouponRule(previous, degraded);
+  assert.equal(restored.coupon!.rule, previous.coupon!.rule);
+  assert.equal(checkoutTotals({ subtotalCents: 13_000, feeCents: 800, quote: restored }).discountCents, 1_300);
+  assert.equal(couponNeedsRefresh(restored, 13_000), false);
+  assert.equal(restoreCouponRule(undefined, degraded), degraded);
+  const different = { ...degraded, coupon: { ...degraded.coupon, code: 'OTHER' } };
+  assert.equal(restoreCouponRule(previous, different), different);
+  const changed = { ...degraded, totals: { ...degraded.totals!, subtotalCents: 20_000 } };
+  assert.equal(restoreCouponRule(previous, changed), changed);
+  const changedFee = { ...degraded, delivery: { ...degraded.delivery, feeCents: 900 } };
+  assert.equal(restoreCouponRule(previous, changedFee), changedFee);
 });
 
 test('o desconto nao passa da comida: a entrega continua sendo paga', () => {

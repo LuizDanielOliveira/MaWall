@@ -502,6 +502,31 @@ describe('production deploy preflight', () => {
     });
   });
 
+  it('cupom e vale na porta nao acrescentam exigencia de provider online ao preflight', () => {
+    const storefront = {
+      ...base,
+      PUBLIC_STORE_ENABLED: 'true',
+      PUBLIC_STOREFRONT: 'true',
+      PUBLIC_PICKUP: 'true',
+    };
+    const disabled = checkProductionDeploy(storefront, 'api');
+    const enabled = checkProductionDeploy(
+      {
+        ...storefront,
+        PUBLIC_COUPON: 'true',
+        PUBLIC_VOUCHER_ON_DELIVERY: 'true',
+      },
+      'api',
+    );
+    // Compare todas as recusas: renomear uma parede nao pode esconder sua volta.
+    expect(enabled).toEqual(disabled);
+    expect(
+      enabled.issues.filter((issue) =>
+        ['PUBLIC_COUPON', 'PUBLIC_VOUCHER_ON_DELIVERY'].includes(issue.name),
+      ),
+    ).toEqual([]);
+  });
+
   it('recusa todas as entradas INT-01 sem homologacao de provider', () => {
     const result = checkProductionDeploy(
       {
@@ -746,7 +771,6 @@ describe('production deploy preflight', () => {
   it.each([
     ['PUBLIC_DELIVERY', { DELIVERY_ENABLED: 'true', PUBLIC_DELIVERY: 'true' }],
     ['TERMINAL_PAYMENTS', { TERMINAL_PAYMENTS: 'true' }],
-    ['PUBLIC_VOUCHER_ON_DELIVERY', { PUBLIC_VOUCHER_ON_DELIVERY: 'true' }],
     [
       'IFOOD_ENABLED',
       {

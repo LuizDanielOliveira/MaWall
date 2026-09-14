@@ -80,6 +80,13 @@ test('formulario valido nao e bloqueado', () => {
   assert.equal(submitBlock(prontoParaEnviar()), null);
 });
 
+test('scheduling cannot turn an unknown or stale store into an available store', () => {
+  for (const availability of ['unknown', 'stale'] as const) {
+    assert.deepEqual(submitBlock({ ...prontoParaEnviar(), availability,
+      scheduledForValidWindow: true }), { title: t.errors.storeUnavailable });
+  }
+});
+
 test('Enter com a loja fechada (ou incerta) nao envia', () => {
   for (const availability of ['closed', 'unknown', 'stale'] as const) {
     assert.deepEqual(

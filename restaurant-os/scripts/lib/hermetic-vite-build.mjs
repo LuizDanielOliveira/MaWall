@@ -182,6 +182,7 @@ function menuContentSecurityPolicy(env) {
     `script-src 'self' ${MENU_CARD_SDK_ORIGIN}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
+    "media-src 'self' https:",
     "font-src 'self' data:",
     `connect-src ${[...connectSources].join(" ")}`,
     // The three Secure Fields iframes are born from these origins. The card

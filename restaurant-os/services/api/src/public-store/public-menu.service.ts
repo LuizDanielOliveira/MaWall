@@ -42,6 +42,7 @@ export type PublicMenuItem = {
    */
   priceFromCents: number;
   imageUrl: string | null;
+  videoUrl: string | null;
   available: boolean;
   /**
    * Tempo de preparo do produto, em minutos, ou `null` quando o cadastro não
@@ -311,6 +312,7 @@ export class PublicMenuService {
         description: true,
         priceCents: true,
         imageUrl: true,
+        videoUrl: true,
         isAvailable: true,
         /*
          * O tempo do PRATO, que a vitrine usa para "prontos mais rápido".
@@ -477,6 +479,7 @@ export class PublicMenuService {
         priceCents: product.priceCents,
         priceFromCents: priceFromCentsOf(product.priceCents, productGroups),
         imageUrl: product.imageUrl,
+        videoUrl: product.videoUrl ?? null,
         // Esgotado aparece DESABILITADO, não some. Um item que desaparece
         // parece erro do site; um item riscado comunica a verdade da operação.
         available: product.isAvailable && !unsellable,

@@ -224,7 +224,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
       },
       'O vale-refeição não está disponível agora',
-      {},
+      { PUBLIC_VOUCHER_ON_DELIVERY: 'false' },
     ],
     [
       'cartao online',
@@ -265,12 +265,10 @@ describe('PublicStoreController PUB-01 contracts', () => {
    * BETA_BLOCKED_CONDITIONAL_CAPABILITIES deixa este caso vermelho, que e
    * exatamente o servico que ele existe para prestar.
    *
-   * A SEGUNDA ASSERÇÃO É O LIMITE, e vale tanto quanto a primeira: no MESMO
-   * ambiente de producao, com a env pedindo vale-refeicao igualmente ligado, o
-   * vale continua barrado. A saida do cartao nao pode ser lida como "producao
-   * parou de fechar coisas".
+   * Vale na entrega agora tem seu proprio opt-in. A tabela de recusas acima
+   * continua provando que desligar a capacidade impede criar outro ticket.
    */
-  it('producao com a capacidade ligada deixa o cartao chegar ao dominio, sem soltar o vale', async () => {
+  it('producao com as capacidades ligadas deixa cartao e vale chegarem ao dominio', async () => {
     const cartao = buildController({ NODE_ENV: 'production' });
 
     await cartao.controller.create(
@@ -285,18 +283,17 @@ describe('PublicStoreController PUB-01 contracts', () => {
 
     const vale = buildController({ NODE_ENV: 'production' });
 
-    await expect(
-      vale.controller.create(
-        STORE,
-        {
-          ...request(),
-          paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
-        },
-        '203.0.113.7',
-        REQUEST_ID,
-      ),
-    ).rejects.toThrow('O vale-refeição não está disponível agora');
-    expect(vale.orders.create).not.toHaveBeenCalled();
+    await vale.controller.create(
+      STORE,
+      {
+        ...request(),
+        paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
+      },
+      '203.0.113.7',
+      REQUEST_ID,
+    );
+    expect(vale.runTransactional).toHaveBeenCalledTimes(1);
+    expect(vale.orders.create).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -308,6 +305,9 @@ describe('PublicStoreController PUB-01 contracts', () => {
     async (paymentIntent) => {
       const { controller, orders, runTransactional } = buildController({
         NODE_ENV: 'production',
+        PUBLIC_PIX_ONLINE: 'false',
+        PUBLIC_CARD_ONLINE: 'false',
+        PUBLIC_VOUCHER_ON_DELIVERY: 'false',
       });
       const receipt = {
         ticketId: 'ticket-1',
@@ -403,6 +403,8 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(payload.fulfillment).toEqual({ pickup: true, delivery: true });
     expect(payload.capabilities).toEqual({ coupon: false, addressMap: false });
     expect(payload.onlinePayment).toEqual({
+      prepaymentRequired: true,
+      unavailable: false,
       /*
        * ERA `'disabled'` ATE 25/08/2026, E A MUDANCA E O PONTO.
        *
@@ -559,45 +561,58 @@ describe('PublicStoreController PUB-01 contracts', () => {
     // O limiar continua viajando: ele descreve a política da filial, e não a
     // capacidade. Zera-lo aqui esconderia a configuração de quem for reabrir.
     expect(payload.onlinePayment.requiredAboveCents).toBe(12_000);
+    expect(payload.onlinePayment.prepaymentRequired).toBe(true);
+    expect(payload.onlinePayment.unavailable).toBe(true);
   });
 
-  it('permite exercitar vale fora de producao com capability e filial ligadas', async () => {
-    const prisma = {
-      branchSettings: {
-        findFirst: jest.fn().mockResolvedValue({
-          publicOrderAcceptsVoucher: true,
-        }),
-      },
-    };
-    const config = {
-      get: (key: string) =>
-        ({
-          NODE_ENV: 'test',
-          PUBLIC_STORE_ENABLED: 'true',
-          PUBLIC_STOREFRONT: 'true',
-          PUBLIC_VOUCHER_ON_DELIVERY: 'true',
-        })[key],
-    } as ConfigService;
-    const controller = new PublicStoreController(
-      {} as never,
-      {} as never,
-      {} as never,
-      { issueCartSession: jest.fn().mockReturnValue('cart-session') } as never,
-      prisma as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      config,
-    );
+  it.each([
+    ['test', 'true', true],
+    ['production', 'true', true],
+    ['production', 'false', false],
+  ] as const)(
+    'projeta cupom e vale em %s com flag %s e filial ligada, sem provider online',
+    async (environment, globalFlag, expected) => {
+      const prisma = {
+        branchSettings: {
+          findFirst: jest.fn().mockResolvedValue({
+            publicOrderAcceptsVoucher: true,
+          }),
+        },
+      };
+      const config = {
+        get: (key: string) =>
+          ({
+            NODE_ENV: environment,
+            PUBLIC_STORE_ENABLED: 'true',
+            PUBLIC_STOREFRONT: 'true',
+            PUBLIC_VOUCHER_ON_DELIVERY: globalFlag,
+            PUBLIC_COUPON: globalFlag,
+          })[key],
+      } as ConfigService;
+      const controller = new PublicStoreController(
+        {} as never,
+        {} as never,
+        {} as never,
+        {
+          issueCartSession: jest.fn().mockReturnValue('cart-session'),
+        } as never,
+        prisma as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        config,
+      );
 
-    const payload = await controller.store(STORE);
-    expect(payload.onDeliveryPayment).toEqual({
-      cash: true,
-      card: true,
-      pix: true,
-      voucher: true,
-    });
-  });
+      const payload = await controller.store(STORE);
+      expect(payload.onDeliveryPayment).toEqual({
+        cash: true,
+        card: true,
+        pix: true,
+        voucher: expected,
+      });
+      expect(payload.capabilities.coupon).toBe(expected);
+    },
+  );
 
   it('vale-refeicao desligado na filial nao viaja como ligado', async () => {
     // A filial que nao se credenciou com a operadora nao pode anunciar vale: o
@@ -618,7 +633,15 @@ describe('PublicStoreController PUB-01 contracts', () => {
         {} as never,
         {} as never,
         {} as never,
-        { get: () => undefined } as ConfigService,
+        {
+          get: (key: string) =>
+            ({
+              NODE_ENV: 'production',
+              PUBLIC_STORE_ENABLED: 'true',
+              PUBLIC_STOREFRONT: 'true',
+              PUBLIC_VOUCHER_ON_DELIVERY: 'true',
+            })[key],
+        } as ConfigService,
       );
 
       const payload = await controller.store(STORE);
@@ -727,7 +750,10 @@ describe('PublicStoreController PUB-01 contracts', () => {
       } as ConfigService,
     );
 
-    expect((await controller.store(STORE)).onlinePayment.pix).toBe('disabled');
+    const payment = (await controller.store(STORE)).onlinePayment;
+    expect(payment.pix).toBe('disabled');
+    expect(payment.prepaymentRequired).toBe(true);
+    expect(payment.unavailable).toBe(false);
   });
 
   it('a loja so-online publica as tres formas da porta DESLIGADAS', async () => {

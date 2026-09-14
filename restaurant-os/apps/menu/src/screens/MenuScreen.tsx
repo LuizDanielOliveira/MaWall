@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { Fulfillment, MenuCategory, MenuItem, Store } from "../api";
 import { CategoryNav } from "../components/CategoryNav";
 import { Icon } from "../components/Icon";
@@ -18,14 +26,19 @@ import { StoreContact } from "../components/StoreContact";
 import {
   activeSectionId,
   countItems,
-  filterMenu,
   gapFillers,
   maximumOrderState,
   minimumOrderState,
   POPULAR_SECTION_ID,
-  popularSection,
 } from "../state/menu-view";
 import { t } from "../strings";
+import {
+  discoverMenu,
+  EMPTY_FILTERS,
+  type DiscoveryFilters,
+  type MenuSort,
+} from "../state/menu-discovery";
+import { useMenuFavorites } from "../components/useMenuFavorites";
 
 /**
  * Quanto tempo SEM evento de rolagem conta como "a rolagem assentou".
@@ -95,6 +108,7 @@ export function MenuScreen({
   cart,
   availability,
   orderingEnabled,
+  canScheduleWhenClosed = false,
   orderOpen,
   fulfillment,
   onFulfillmentChange,
@@ -126,6 +140,7 @@ export function MenuScreen({
   };
   availability: StoreAvailability;
   orderingEnabled: boolean;
+  canScheduleWhenClosed?: boolean;
   /** A gaveta da sacola esta aberta? Ver a barra inferior mais abaixo. */
   orderOpen: boolean;
   onPick: (item: MenuItem) => void;
@@ -146,6 +161,8 @@ export function MenuScreen({
   stickySentinelRef?: (node: HTMLDivElement | null) => void;
 }) {
   const open = availability === "open" && orderingEnabled;
+  const canOrder =
+    orderingEnabled && (availability === "open" || canScheduleWhenClosed);
   /*
    * A CASA de dois controles muda com o viewport (Tela 04 do mockup): no
    * desktop o seletor de modalidade mora no cartao de identidade (o App o
@@ -156,6 +173,51 @@ export function MenuScreen({
    */
   const wide = useMediaQuery("(min-width: 62rem)");
   const [term, setTerm] = useState("");
+  const [filters, setFilters] = useState<DiscoveryFilters>(EMPTY_FILTERS);
+  const [sort, setSort] = useState<MenuSort>("house");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const {
+    favorites,
+    toggle: toggleSaved,
+    notice: favoriteNotice,
+  } = useMenuFavorites(store?.slug ?? "");
+  const refined =
+    filters.available || filters.quick || filters.saved || sort !== "house";
+  const catalogRef = useRef<HTMLElement>(null);
+  const focusAfterRemove = useRef<number | null>(null);
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      if (filters.saved && favorites.has(id)) {
+        const buttons = [
+          ...(catalogRef.current?.querySelectorAll<HTMLButtonElement>(
+            ".shop-card__save",
+          ) ?? []),
+        ];
+        const focusedIndex = buttons.indexOf(
+          document.activeElement as HTMLButtonElement,
+        );
+        if (focusedIndex >= 0) focusAfterRemove.current = focusedIndex;
+      }
+      toggleSaved(id);
+    },
+    [filters.saved, favorites, toggleSaved],
+  );
+  useLayoutEffect(() => {
+    const index = focusAfterRemove.current;
+    if (index === null) return;
+    focusAfterRemove.current = null;
+    const buttons = [
+      ...(catalogRef.current?.querySelectorAll<HTMLButtonElement>(
+        ".shop-card__save",
+      ) ?? []),
+    ];
+    const next =
+      buttons[Math.min(index, buttons.length - 1)] ??
+      catalogRef.current?.querySelector<HTMLButtonElement>(
+        "[data-discovery-favorites]",
+      );
+    next?.focus({ preventScroll: true });
+  }, [favorites]);
   /**
    * O que o FILTRO le — o termo depois de a digitacao assentar. O campo
    * continua lendo `term`, que muda a cada tecla.
@@ -190,12 +252,9 @@ export function MenuScreen({
    * "Bebidas" não achar a cerveja mais vendida da casa.
    */
   const sections = useMemo(() => {
-    const filtered = filterMenu(categories ?? [], query);
-    if (query) return filtered;
-    const popular = popularSection(categories ?? []);
-    return popular ? [popular, ...filtered] : filtered;
-  }, [categories, query]);
-  const resultCount = query ? countItems(sections) : null;
+    return discoverMenu(categories ?? [], query, filters, sort, favorites);
+  }, [categories, query, filters, sort, favorites]);
+  const resultCount = query || refined ? countItems(sections) : null;
 
   const minimum = minimumOrderState(
     cart.subtotalCents,
@@ -227,7 +286,13 @@ export function MenuScreen({
             minimum.missingCents,
           )
         : [],
-    [categories, cart.lines, minimum.required, minimum.reached, minimum.missingCents],
+    [
+      categories,
+      cart.lines,
+      minimum.required,
+      minimum.reached,
+      minimum.missingCents,
+    ],
   );
 
   // Quantas unidades de cada produto ja estao no pedido — o card mostra isso
@@ -313,42 +378,46 @@ export function MenuScreen({
         {/* A fileira da Tela 04: categorias a esquerda, busca a direita —
             no desktop; no celular a fileira e so a faixa de categorias. */}
         <div className="shop-catrow">
-        <CategoryNav
-          sections={sections}
-          activeId={active}
-          onPick={(id) => {
-            const node = sectionRefs.current.get(id);
-            if (!node) return;
-            // O destaque muda JA — o sublinhado viaja direto para o destino —
-            // e o spy fica mudo ate a rolagem assentar. Sem a supressao, cada
-            // secao atravessada no caminho roubaria o destaque por um quadro.
-            spySuppressed.current = true;
-            setActive(id);
-            // Se a pagina ja esta no lugar (nenhum evento de rolagem vira),
-            // este timer devolve a voz ao spy; qualquer evento que chegar o
-            // empurra adiante a partir do handler de scroll.
-            window.clearTimeout(spySettleTimer.current);
-            spySettleTimer.current = window.setTimeout(() => {
-              spySuppressed.current = false;
-            }, SPY_SETTLE_MS);
-            window.scrollTo({
-              top: node.offsetTop - 96,
-              behavior: preferredScrollBehavior(),
-            });
-          }}
-        />
-        {wide ? (
-          <MenuSearch
-            ref={searchRef}
-            value={term}
-            resultCount={resultCount}
-            onChange={setTerm}
+          <CategoryNav
+            sections={sections}
+            activeId={active}
+            onPick={(id) => {
+              const node = sectionRefs.current.get(id);
+              if (!node) return;
+              // O destaque muda JA — o sublinhado viaja direto para o destino —
+              // e o spy fica mudo ate a rolagem assentar. Sem a supressao, cada
+              // secao atravessada no caminho roubaria o destaque por um quadro.
+              spySuppressed.current = true;
+              setActive(id);
+              // Se a pagina ja esta no lugar (nenhum evento de rolagem vira),
+              // este timer devolve a voz ao spy; qualquer evento que chegar o
+              // empurra adiante a partir do handler de scroll.
+              window.clearTimeout(spySettleTimer.current);
+              spySettleTimer.current = window.setTimeout(() => {
+                spySuppressed.current = false;
+              }, SPY_SETTLE_MS);
+              window.scrollTo({
+                top: node.offsetTop - 96,
+                behavior: preferredScrollBehavior(),
+              });
+            }}
           />
-        ) : null}
+          {wide ? (
+            <MenuSearch
+              ref={searchRef}
+              value={term}
+              resultCount={resultCount}
+              onChange={setTerm}
+            />
+          ) : null}
         </div>
       </aside>
 
-      <main className="shop-layout__main" id="conteudo-principal">
+      <main
+        ref={catalogRef}
+        className="shop-layout__main"
+        id="conteudo-principal"
+      >
         {/*
           COMO O PEDIDO CHEGA — antes do cardápio, não no fechamento.
           Estava enterrado no checkout, e é a escolha que muda o preço (taxa), o
@@ -366,7 +435,7 @@ export function MenuScreen({
             <FulfillmentPicker
               value={fulfillment}
               available={store.fulfillment}
-              disabled={!open}
+              disabled={!canOrder}
               onChange={onFulfillmentChange}
             />
           </div>
@@ -389,6 +458,117 @@ export function MenuScreen({
             ) : null}
           </>
         )}
+
+        {!emptyMenu ? (
+          <div className="shop-discovery">
+            <div
+              className="shop-discovery__filters"
+              role="group"
+              aria-label="Explorar cardápio"
+            >
+              <button
+                type="button"
+                data-discovery-favorites
+                aria-pressed={filters.saved}
+                onClick={() =>
+                  setFilters((current) => ({
+                    ...current,
+                    saved: !current.saved,
+                  }))
+                }
+              >
+                <Icon name="heart" /> Favoritos
+              </button>
+              <button
+                type="button"
+                aria-expanded={filtersOpen}
+                aria-controls="menu-discovery-options"
+                onClick={() => setFiltersOpen((current) => !current)}
+              >
+                Filtrar e ordenar
+                {filters.available || filters.quick || sort !== "house"
+                  ? " · ativo"
+                  : ""}
+              </button>
+            </div>
+            <div
+              id="menu-discovery-options"
+              hidden={!filtersOpen}
+              className="shop-discovery__options shop-step-in"
+            >
+              <div
+                className="shop-discovery__filters"
+                role="group"
+                aria-label="Filtrar cardápio"
+              >
+                <button
+                  type="button"
+                  aria-pressed={filters.available}
+                  onClick={() =>
+                    setFilters((current) => ({
+                      ...current,
+                      available: !current.available,
+                    }))
+                  }
+                >
+                  Disponíveis
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filters.quick}
+                  onClick={() =>
+                    setFilters((current) => ({
+                      ...current,
+                      quick: !current.quick,
+                    }))
+                  }
+                >
+                  <Icon name="clock" /> Até 15 min
+                </button>
+              </div>
+              <div className="shop-discovery__line">
+                <p className="shop-discovery__context">Ordenar por</p>
+                <label className="shop-discovery__sort">
+                  <span className="shop-sr">Ordenar cardápio</span>
+                  <select
+                    value={sort}
+                    onChange={(event) =>
+                      setSort(event.target.value as MenuSort)
+                    }
+                  >
+                    <option value="house">Ordem da casa</option>
+                    <option value="price">Menor preço</option>
+                    <option value="time">Menor tempo</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            {refined ? (
+              <p className="shop-discovery__context" aria-live="polite">
+                {filters.quick ? "Até 15 min de preparo, sem a entrega. " : ""}
+                {resultCount ?? 0} {resultCount === 1 ? "opção" : "opções"}
+                {filters.saved ? " · Favoritos neste aparelho" : ""}
+              </p>
+            ) : null}
+            {favoriteNotice ? (
+              <p role="status" className="shop-field__hint">
+                {favoriteNotice}
+              </p>
+            ) : null}
+            {refined ? (
+              <button
+                type="button"
+                className="shop-discovery__clear"
+                onClick={() => {
+                  setFilters(EMPTY_FILTERS);
+                  setSort("house");
+                }}
+              >
+                Limpar filtros
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         {!open ? (
           <div className="shop-notice is-closed" role="status">
@@ -414,7 +594,9 @@ export function MenuScreen({
               {!orderingEnabled
                 ? t.menu.orderingUnavailableHint
                 : availability === "closed"
-                  ? t.menu.closedBannerHint
+                  ? canScheduleWhenClosed
+                    ? "Monte seu pedido e escolha um horário de atendimento no fechamento."
+                    : t.menu.closedBannerHint
                   : t.menu.statusUnknownHint}
             </span>
           </div>
@@ -429,9 +611,26 @@ export function MenuScreen({
           </EmptyState>
         ) : sections.length === 0 ? (
           <EmptyState
-            title={t.menu.searchNone(query)}
-            body={t.menu.searchEmptyHint}
-            action={{ label: t.menu.searchClear, onClick: () => setTerm("") }}
+            title={
+              filters.saved && !query
+                ? "Seus favoritos ficam aqui"
+                : query
+                  ? t.menu.searchNone(query)
+                  : "Nenhum produto com esses filtros"
+            }
+            body={
+              filters.saved && !query
+                ? "Toque no coração de um produto para encontrá-lo mais rápido na próxima visita."
+                : t.menu.searchEmptyHint
+            }
+            action={{
+              label: "Ver todo o cardápio",
+              onClick: () => {
+                setTerm("");
+                setFilters(EMPTY_FILTERS);
+                setSort("house");
+              },
+            }}
           />
         ) : (
           sections.map((section) => (
@@ -486,9 +685,14 @@ export function MenuScreen({
                     currency={store.currency}
                     locale={store.locale}
                     quantityInOrder={inOrder.get(item.id) ?? 0}
-                    disabled={!open}
+                    disabled={!canOrder}
                     onOpen={onPick}
                     onQuickAdd={onQuickAdd}
+                    featured={
+                      section.id === POPULAR_SECTION_ID || section.featured
+                    }
+                    saved={favorites.has(item.id)}
+                    onToggleSaved={toggleFavorite}
                   />
                 ))}
               </div>
@@ -515,7 +719,8 @@ export function MenuScreen({
             subtotalCents={cart.subtotalCents}
             minimum={minimum}
             maximum={maximum}
-            disabled={!open}
+            disabled={!canOrder}
+            checkoutLabel={canScheduleWhenClosed ? "Agendar pedido" : undefined}
             onEdit={onEditLine}
             onRemove={onRemoveLine}
             onStepQuantity={cart.stepQuantity}

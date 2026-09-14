@@ -90,6 +90,7 @@ export function AddressStep({
   memory,
   cart,
   allowMap,
+  allowPickup = true,
   onConfirm,
   onPickup,
   onBack,
@@ -117,6 +118,7 @@ export function AddressStep({
   cart?: { subtotalCents: number; couponCode: string | null };
   /** Kill switch autoritativo; sem ele nem GPS, pino ou imagem externa montam. */
   allowMap: boolean;
+  allowPickup?: boolean;
   onConfirm: (form: AddressForm, quote: Quote) => void;
   onPickup: () => void;
   onBack: () => void;
@@ -137,6 +139,10 @@ export function AddressStep({
   } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
+  const locationAttempt = useRef(0);
+  const mapAllowedRef = useRef(allowMap);
+  mapAllowedRef.current = allowMap;
+  useEffect(() => () => { locationAttempt.current += 1; attempt.current += 1; }, []);
 
   // Uma cotacao pode chegar depois de outra mais nova ter saido. Sem este
   // contador a resposta velha sobrescreveria a taxa que o cliente esta vendo.
@@ -164,6 +170,7 @@ export function AddressStep({
     // coordenadas, invalide a cotacao e interrompa qualquer resposta em voo
     // para que um PIN/GPS antigo nao reapareca no proximo request.
     attempt.current += 1;
+    locationAttempt.current += 1;
     askedRef.current = null;
     setForm((current) =>
       current.pin || current.gps
@@ -174,6 +181,7 @@ export function AddressStep({
     setQuotedKey(null);
     setLocationNote(null);
     setLocating(false);
+    setLoading(false);
   }, [allowMap]);
 
   /*
@@ -342,15 +350,17 @@ export function AddressStep({
   }
 
   function requestLocation() {
-    if (!allowMap) return;
+    if (!allowMap || locating) return;
     if (!("geolocation" in navigator)) {
       setLocationNote(t.address.locationFailed);
       return;
     }
     setLocating(true);
+    const request = ++locationAttempt.current;
     setLocationNote(null);
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (!mapAllowedRef.current || request !== locationAttempt.current) return;
         setLocating(false);
         setLocationNote(t.address.locationDone);
         patch({
@@ -365,6 +375,7 @@ export function AddressStep({
         });
       },
       (failure) => {
+        if (!mapAllowedRef.current || request !== locationAttempt.current) return;
         setLocating(false);
         // Negar a permissao NAO trava nada: o endereco digitado ja basta. Sem
         // insistencia e sem segunda tentativa automatica.
@@ -611,19 +622,19 @@ export function AddressStep({
           {quote && !withinRange ? (
             <div className="shop-step-in" ref={outOfRangeRef} tabIndex={-1}>
               <strong>{t.address.outOfRange}</strong>{" "}
-              {t.address.outOfRangeHint}
+              {allowPickup ? t.address.outOfRangeHint : t.address.outOfRangeDeliveryOnly}
               {distanceKm ? (
                 <p className="shop-quote__meta">
                   {t.address.outOfRangeDistance(distanceKm)}
                 </p>
               ) : null}
-              <button
+              {allowPickup ? <button
                 type="button"
                 className="shop-btn shop-btn--ghost shop-mt-3"
                 onClick={onPickup}
               >
                 {t.address.switchToPickup}
-              </button>
+              </button> : null}
             </div>
           ) : (
             <>
@@ -685,7 +696,7 @@ export function AddressStep({
                 </button>
               </div>
             ) : null}
-            {error.pickup ? (
+            {error.pickup && allowPickup ? (
               // O teto de consultas e da LOJA. Sem esta saida, o cliente que
               // ja escolheu a comida perderia o pedido por um limite que nao e
               // dele — que e exatamente o que a frente existe para evitar.

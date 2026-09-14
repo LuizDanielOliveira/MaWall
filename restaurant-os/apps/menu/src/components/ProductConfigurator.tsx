@@ -1,13 +1,12 @@
 import {
   MAX_PUBLIC_ORDER_CENTS,
   checkedMultiplyCents,
-} from '@restaurant-os/money-core';
-import { useRef, useState } from 'react';
-import type { MenuItem, ModifierChoice } from '../api';
-import { flyToCart } from '../state/fly-to-cart';
-import { money } from '../format';
-import { hueOf, initialsOf } from '../state/menu-view';
-import { preferredScrollBehavior } from '../state/motion';
+} from "@restaurant-os/money-core";
+import { useRef, useState } from "react";
+import type { MenuItem, ModifierChoice } from "../api";
+import { flyToCart } from "../state/fly-to-cart";
+import { money } from "../format";
+import { preferredScrollBehavior } from "../state/motion";
 import {
   allSatisfied,
   configuredUnitCents,
@@ -18,11 +17,12 @@ import {
   toChoices,
   toggleOption,
   type Selection,
-} from '../state/modifiers';
-import { t } from '../strings';
-import { PriceTicker } from './PriceTicker';
-import { Sheet } from './Sheet';
-import { Stepper } from './OrderPanel';
+} from "../state/modifiers";
+import { t } from "../strings";
+import { PriceTicker } from "./PriceTicker";
+import { Sheet } from "./Sheet";
+import { Stepper } from "./OrderPanel";
+import { ProductMedia } from "./ProductMedia";
 
 export type ConfiguratorDraft = {
   quantity: number;
@@ -31,22 +31,8 @@ export type ConfiguratorDraft = {
 };
 
 /**
- * CONFIGURAR O ITEM antes de somar à sacola.
- *
- * O que ele decide hoje: quantidade e observação. O cardápio público NÃO expõe
- * grupos de modificadores — `PublicMenuService` filtra fora os produtos que têm
- * complemento obrigatório, porque o aceite do operador (`DirectOrderService`)
- * não consegue materializá-los. Inventar aqui uma lista de complementos que o
- * pedido não carrega seria prometer ao cliente uma escolha que a cozinha nunca
- * receberia.
- *
- * A estrutura, porém, já é a de um configurador de verdade — corpo rolável,
- * rodapé fixo com total ao vivo, validação antes de somar. Quando os grupos
- * forem projetados no cardápio público, eles entram no corpo sem reescrever a
- * camada.
- *
- * Serve para ADICIONAR e para EDITAR: em edição vem preenchido e o botão diz
- * "Atualizar", porque "Adicionar" faria o cliente esperar um segundo item.
+ * Configura quantidade, observação e os complementos publicados pela API.
+ * Valida grupos obrigatórios antes de adicionar ou atualizar a linha da sacola.
  */
 export function ProductConfigurator({
   item,
@@ -71,7 +57,7 @@ export function ProductConfigurator({
   onConfirm: (draft: ConfiguratorDraft) => boolean;
 }) {
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
-  const [note, setNote] = useState(initial?.note ?? '');
+  const [note, setNote] = useState(initial?.note ?? "");
   const [selection, setSelection] = useState<Selection>(() =>
     fromChoices(initial?.modifiers ?? []),
   );
@@ -82,7 +68,7 @@ export function ProductConfigurator({
    * A região vive SEMPRE no DOM (`aria-live` só anuncia mudança em região que
    * já existia) e a frase diz QUAL grupo, porque a tela rolou até ele.
    */
-  const [blockedAnnounce, setBlockedAnnounce] = useState('');
+  const [blockedAnnounce, setBlockedAnnounce] = useState("");
   const groupRefs = useRef(new Map<string, HTMLElement>());
   /** De onde o voo até a sacola parte: a foto do item, quando ela existe. */
   const heroRef = useRef<HTMLDivElement | null>(null);
@@ -104,7 +90,6 @@ export function ProductConfigurator({
   return (
     <Sheet
       title={item.name}
-      subtitle={item.description ?? undefined}
       onClose={onClose}
       wide
       footer={
@@ -137,7 +122,7 @@ export function ProductConfigurator({
                 );
                 const node = groupRefs.current.get(invalid.group.id);
                 node?.scrollIntoView({
-                  block: 'center',
+                  block: "center",
                   behavior: preferredScrollBehavior(),
                 });
                 node?.focus();
@@ -150,7 +135,9 @@ export function ProductConfigurator({
                * do próprio CTA, como um ponto.
                */
               const from = (
-                item.imageUrl ? (heroRef.current ?? event.currentTarget) : event.currentTarget
+                item.imageUrl
+                  ? (heroRef.current ?? event.currentTarget)
+                  : event.currentTarget
               ).getBoundingClientRect();
               const added = onConfirm({
                 quantity: orderQuantity,
@@ -163,7 +150,7 @@ export function ProductConfigurator({
             }}
             disabled={!item.available}
             // Explica POR QUE está bloqueado em vez de só mudar de cor.
-            aria-describedby={!ready && attempted ? 'conf-blocked' : undefined}
+            aria-describedby={!ready && attempted ? "conf-blocked" : undefined}
           >
             <span>{editing ? t.item.update : t.item.addToOrder}</span>
             {/* O preço VIVO do CTA, no papel tipográfico de preço e com
@@ -183,8 +170,15 @@ export function ProductConfigurator({
           hero em si troca de forma (imagem ou campo de cor) e trocaria a ref
           junto. */}
       <div ref={heroRef}>
-        <ConfiguratorHero item={item} />
+        <ProductMedia
+          key={`${item.id}:${item.imageUrl}:${item.videoUrl}`}
+          item={item}
+        />
       </div>
+
+      {item.description ? (
+        <p className="shop-conf__description">{item.description}</p>
+      ) : null}
 
       <p className="shop-conf__price">
         {money(item.priceCents, { currency, locale })}
@@ -218,21 +212,21 @@ export function ProductConfigurator({
          */
         const done = state.min > 0 ? state.satisfied : state.chosen > 0;
         const ruleClass = [
-          'shop-mod__rule',
+          "shop-mod__rule",
           invalid
-            ? 'is-missing'
+            ? "is-missing"
             : done
-              ? 'is-done'
+              ? "is-done"
               : state.min > 0
-                ? 'is-required'
-                : '',
+                ? "is-required"
+                : "",
         ]
           .filter(Boolean)
-          .join(' ');
+          .join(" ");
         return (
           <fieldset
             key={state.group.id}
-            className={invalid ? 'shop-mod is-invalid' : 'shop-mod'}
+            className={invalid ? "shop-mod is-invalid" : "shop-mod"}
             tabIndex={-1}
             ref={(node) => {
               if (node) groupRefs.current.set(state.group.id, node);
@@ -262,8 +256,8 @@ export function ProductConfigurator({
                 <label
                   className={
                     state.chosen === 0
-                      ? 'shop-mod__option is-on'
-                      : 'shop-mod__option'
+                      ? "shop-mod__option is-on"
+                      : "shop-mod__option"
                   }
                 >
                   <input
@@ -294,15 +288,15 @@ export function ProductConfigurator({
                   <label
                     key={option.id}
                     className={[
-                      'shop-mod__option',
-                      chosen ? 'is-on' : '',
-                      option.available ? '' : 'is-out',
+                      "shop-mod__option",
+                      chosen ? "is-on" : "",
+                      option.available ? "" : "is-out",
                     ]
                       .filter(Boolean)
-                      .join(' ')}
+                      .join(" ")}
                   >
                     <input
-                      type={single ? 'radio' : 'checkbox'}
+                      type={single ? "radio" : "checkbox"}
                       name={state.group.id}
                       checked={chosen}
                       disabled={blocked}
@@ -312,7 +306,7 @@ export function ProductConfigurator({
                             current,
                             state.group,
                             option.id,
-                            single ? 'single' : 'multi',
+                            single ? "single" : "multi",
                           ),
                         )
                       }
@@ -324,7 +318,7 @@ export function ProductConfigurator({
                         ? t.item.optionOut
                         : option.priceCents > 0
                           ? `+ ${money(option.priceCents, { currency, locale })}`
-                          : ''}
+                          : ""}
                     </span>
                   </label>
                 );
@@ -354,38 +348,5 @@ function CheckGlyph() {
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M5.4 12.6l4.2 4.2 9-9.6" />
     </svg>
-  );
-}
-
-/** A imagem grande do item — ou o mesmo campo de cor identitário do card. */
-function ConfiguratorHero({ item }: { item: MenuItem }) {
-  const [failed, setFailed] = useState(false);
-
-  if (!item.imageUrl || failed) {
-    return (
-      <div
-        className="shop-conf__hero is-fallback"
-        style={{ ['--h' as string]: String(hueOf(item.name)) }}
-        aria-hidden="true"
-      >
-        <span>{initialsOf(item.name)}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="shop-conf__hero">
-      <img
-        src={item.imageUrl}
-        alt=""
-        loading="eager"
-        decoding="async"
-        width={900}
-        height={600}
-        sizes="(max-width: 48rem) 100vw, 45rem"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-      />
-    </div>
   );
 }

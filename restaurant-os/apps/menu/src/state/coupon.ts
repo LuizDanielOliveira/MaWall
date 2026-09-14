@@ -112,7 +112,7 @@ export function checkoutTotals(input: {
   const discountCents = input.quote?.coupon?.applied
     ? rule
       ? discountFor(rule, input)
-      : input.quote.coupon.discountCents
+      : Math.min(input.quote.coupon.discountCents, input.subtotalCents + input.feeCents)
     : 0;
 
   return {
@@ -121,6 +121,31 @@ export function checkoutTotals(input: {
     discountCents,
     totalCents: totalWithCoupon({ ...input, discountCents }),
   };
+}
+
+/** A retained token without its rule cannot price a changed basket accurately. */
+export function couponNeedsRefresh(quote: Quote | null, subtotalCents: number): boolean {
+  return Boolean(quote?.coupon?.applied && !quote.coupon.rule &&
+    quote.totals?.subtotalCents !== subtotalCents);
+}
+
+/** Same normalization as the server; an automatic fallback is not this code. */
+export function requestedCouponApplied(code: string, quote: Quote): boolean {
+  const normalize = (value: string) => value.normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toUpperCase().slice(0, 32);
+  return Boolean(code.trim() && quote.coupon?.applied && quote.coupon.code &&
+    normalize(code) === normalize(quote.coupon.code));
+}
+
+/** Preserve a known rule only when the degraded response echoes the same quote. */
+export function restoreCouponRule(previous: Quote | undefined, next: Quote): Quote {
+  if (!previous?.coupon?.applied || !previous.coupon.rule ||
+    !next.coupon?.applied || next.coupon.rule ||
+    previous.coupon.code !== next.coupon.code ||
+    previous.coupon.discountCents !== next.coupon.discountCents ||
+    previous.totals?.subtotalCents !== next.totals?.subtotalCents ||
+    previous.delivery.feeCents !== next.delivery.feeCents) return next;
+  return { ...next, coupon: { ...next.coupon, rule: previous.coupon.rule } };
 }
 
 /**

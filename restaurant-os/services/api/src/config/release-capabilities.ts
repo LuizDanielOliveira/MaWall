@@ -250,14 +250,10 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
    * terminal fake" — cabe inteiro atras desta parede, e e o que existe hoje.
    */
   TERMINAL_PAYMENTS: 'BLK_TEF_001_NOT_CERTIFIED',
-  // Vale no link participa da mesma revalidacao de catalogo/cupom/modifiers e
-  // horario. A politica local da filial continua sendo a segunda chave e
-  // nasce false; o rollout so abre depois da prova same-SHA do link publico.
-  PUBLIC_VOUCHER_ON_DELIVERY: 'PUBLIC_LINK_NOT_REVALIDATED',
-  // A auditoria exige revalidar catalogo/cupom/modifiers/horario como uma
-  // superficie unica. Cupom continua desligado ate a prova same-SHA do link
-  // publico; implementacao presente nao equivale a aceite de release.
-  PUBLIC_COUPON: 'PUBLIC_LINK_NOT_REVALIDATED',
+  // Cupom e vale na entrega passam a admitir opt-in nesta entrega (14/09/2026).
+  // Defaults globais false, dependencia de storefront e politica da filial
+  // permanecem. Isto nao ativa ambientes nem comprova liquidacao de vale:
+  // BLK-PUBLIC-LINK-001 registra autorizacao e provas ainda pendentes no SHA.
   IMPERSONATION_ENABLED: 'SUP_01_NOT_CERTIFIED',
   SELF_SERVICE_ONBOARDING: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
 } as const satisfies Partial<Record<ReleaseCapabilityKey, string>>;

@@ -45,13 +45,10 @@ export function onlinePixPolicy(
   const mode = online?.pix ?? 'disabled';
   const thresholdCents = online?.requiredAboveCents ?? 0;
 
-  if (mode === 'disabled') {
-    return { offered: false, mandatory: false, thresholdCents };
-  }
-
   return {
-    offered: true,
-    mandatory: mode === 'required' && totalCents > thresholdCents,
+    offered: mode !== 'disabled',
+    mandatory: (online?.prepaymentRequired === true || mode === 'required') &&
+      totalCents > thresholdCents,
     thresholdCents,
   };
 }
@@ -150,6 +147,7 @@ export function onlineCardPolicy(
 }
 
 export type PaymentPolicy = OnlinePixPolicy & {
+  unavailable?: boolean;
   /**
    * A politica de cartao online. SEMPRE presente depois de `paymentPolicy`, e
    * opcional so para caber num chamador que so tem a metade do Pix em maos —
@@ -190,6 +188,7 @@ export function paymentPolicy(
 ): PaymentPolicy {
   return {
     ...onlinePixPolicy(online, totalCents),
+    unavailable: online?.unavailable === true,
     card: onlineCardPolicy(online?.card),
     voucher: onDelivery?.voucher === true,
     // `!== false` e nao `=== true`: ausente precisa continuar significando
@@ -202,6 +201,7 @@ export function paymentPolicy(
 
 /** As formas de pagamento que ESTA loja aceita para ESTE valor, em ordem. */
 export function intentsFor(policy: PaymentPolicy): PaymentIntent[] {
+  if (policy.unavailable) return [];
   /*
    * AS DUAS FORMAS QUE TERMINAM O PAGAMENTO AGORA, na ordem em que a loja quer
    * ser paga: Pix primeiro.
@@ -312,9 +312,8 @@ export function paymentCardsFor(
     if (intent === 'VOUCHER_ON_DELIVERY') {
       return {
         intent,
-        // As BANDEIRAS no rotulo, e nao so "Vale-refeicao": ninguem diz "vou
-        // pagar com vale-refeicao", diz "tem Sodexo?". O cliente procura o
-        // nome do cartao que esta na carteira dele.
+        // A API informa a modalidade, mas nao quais bandeiras esta loja aceita.
+        // O rotulo nao pode prometer uma bandeira sem configuracao verificavel.
         label: t.payment.voucher,
         hint: pickup ? t.payment.atPickup : t.payment.voucherHint,
         glyph: 'voucher' as const,
@@ -416,10 +415,18 @@ export function paymentLabelOf(intent: PaymentIntent, pickup: boolean): string {
  * que a loja ainda aceita em vez de virar um 400 no envio.
  */
 export function coerceIntent(
-  intent: PaymentIntent,
+  intent: PaymentIntent | null,
   policy: PaymentPolicy,
-): PaymentIntent {
+): PaymentIntent | null {
   const permitidas = intentsFor(policy);
-  if (permitidas.includes(intent)) return intent;
-  return permitidas[0];
+  if (intent !== null && permitidas.includes(intent)) return intent;
+  return permitidas[0] ?? null;
+}
+
+/** Describe the selected flow without claiming that a payment already happened. */
+export function paymentTimingNote(intent: PaymentIntent | null, pickup: boolean): string {
+  if (intent === 'PIX_ONLINE') return t.checkout.pixTiming;
+  if (intent === 'CARD_ONLINE') return t.checkout.cardTiming;
+  if (intent === null) return t.payment.noneAvailable;
+  return pickup ? t.checkout.pickupPaymentTiming : t.checkout.deliveryPaymentTiming;
 }

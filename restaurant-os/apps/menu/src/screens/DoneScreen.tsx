@@ -30,6 +30,7 @@ import {
   stepFromTracked,
   trailFor,
   type TrailKey,
+  type TrailRung,
 } from "../state/journey";
 import { copyText } from "../state/copy-text";
 import { scheduledView } from "../state/schedule";
@@ -142,6 +143,16 @@ const TRAIL_HINT: Record<TrailKey, string> = {
   pickedUp: t.track.trailHintPickedUp,
   concluded: t.track.trailHintConcluded,
 };
+
+/** Receber um pedido ainda nao significa que a loja o aprovou. */
+function trailCopy(rung: TrailRung): { label: string; hint: string } {
+  if (rung.key === "accepted" && rung.state !== "done") {
+    return rung.state === "now"
+      ? { label: "Aguardando confirmação", hint: "A loja recebeu e ainda vai avaliar seu pedido." }
+      : { label: "Confirmação da loja", hint: "A loja avalia o pedido depois que ele chegar." };
+  }
+  return { label: TRAIL_LABEL[rung.key], hint: TRAIL_HINT[rung.key] };
+}
 
 const COPY: Record<JourneyStep, { title: string; body: string }> = {
   // "Enviado", não "confirmado": o restaurante ainda vai aceitar. Dizer
@@ -1195,11 +1206,11 @@ export function DoneScreen({
                   {rung.state === "now" ? <Icon name="prep" /> : null}
                 </span>
                 <span className="shop-track__label">
-                  {TRAIL_LABEL[rung.key]}
+                  {trailCopy(rung).label}
                   {rung.state === "now" ? <em>{t.track.stepNow}</em> : null}
                   {/* A frase do degrau (tl-txt span do mockup). */}
                   <span className="shop-track__hint">
-                    {TRAIL_HINT[rung.key]}
+                    {trailCopy(rung).hint}
                   </span>
                 </span>
                 {/*
