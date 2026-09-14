@@ -5,7 +5,7 @@ const enUSWaiter: WaiterResource = {
   waiter: {
       intelligence: {
         billHidden: "Bill amounts are not available to this profile.",
-        waitUnknown: "Event time unavailable",
+        waitUnknown: "Time not available",
         sessionAge: "Session open for {{count}} min",
         inconsistentSession:
           "The session link is inconsistent. Refresh before operating this table.",

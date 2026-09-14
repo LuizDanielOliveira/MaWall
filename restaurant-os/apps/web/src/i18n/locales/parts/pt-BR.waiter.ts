@@ -8,7 +8,7 @@ const ptBRWaiter = {
   waiter: {
       intelligence: {
         billHidden: "Os valores da conta não estão disponíveis para este perfil.",
-        waitUnknown: "Horário do evento indisponível",
+        waitUnknown: "Horário não informado",
         sessionAge: "Atendimento há {{count}} min",
         inconsistentSession:
           "O vínculo do atendimento está inconsistente. Atualize os dados antes de operar a mesa.",

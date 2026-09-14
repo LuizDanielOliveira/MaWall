@@ -80,6 +80,7 @@
   font-size: 0.65rem;
 }
 .wt-runtime .wt-product {
+  display: flex;
   border-radius: 12px;
   box-shadow: none;
   transition:
@@ -93,6 +94,25 @@
 .wt-runtime .wt-product-name {
   line-height: 1.4;
   font-size: 0.875rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wt-runtime .wt-product-copy {
+  flex: 1;
+  min-width: 0;
+}
+.wt-runtime .wt-product-media {
+  flex: none;
+}
+.wt-runtime .wt-product-add {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.wt-runtime .wt-product.is-sold-out .wt-product-add {
+  width: auto;
+  min-width: 2.75rem;
+  max-width: 5rem;
 }
 .wt-runtime .wt-product-copy small {
   font-size: 0.75rem;
