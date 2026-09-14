@@ -53,6 +53,50 @@ Uma resposta pública de saúde não certifica a fila interna. Um alerta de iden
 - Se publicada, versão e resultado confirmados no ambiente alvo.
 - Desempenho apresentado com medida antes/depois e contexto da execução; métricas não coletadas ficam explicitamente indisponíveis.
 
+## Execução e descobertas confirmadas
+
+### Alertas de produção
+
+O workflow `watchdog-release-tag` do release `05753ffa` falhou antes de iniciar por cobrança/limite do GitHub. O monitor permaneceu com a expectativa anterior `f98aa7e5`. Após a liberação dos Actions, sua segunda tentativa terminou com sucesso. A leitura independente do Cloudflare confirmou a versão ativa `2675a0d3-2fb1-448a-9c40-c63c8669ccef`, tráfego de 100%, tag `05753ffae8e7dd4b26755f977740eaea2d1ff69c` e roster API/web/menu correspondente.
+
+Em 14/09, às 18:00:48 UTC, a consulta autenticada de `GET /api/health/fleet` respondeu 200, `ok: true`, registro configurado, sem erro de registro e sem problemas. Os cinco componentes esperados estavam presentes, com o mesmo commit 057 e heartbeats inferiores a 22 segundos. O tempo observado de resposta foi 721 ms; essa única amostra não representa benchmark ou percentil de latência.
+
+Às 18:05:50 UTC, a leitura do estado das seis sondas citadas nos alertas confirmou `healthy`, `OK` e zero falhas consecutivas: `api-fleet`, `api-version`, `admin-health`, `admin-version`, `menu-health`, `menu-version`. A última observação registrada era 18:00:14 UTC. O monitor evita regravar estados saudáveis idênticos durante até uma hora; não se deve interpretar essa economia de escrita como ausência de execução. A consulta ao estado não comprova entrega de uma mensagem específica no Discord.
+
+O erro HTTP anterior da frota não foi atribuído a uma biblioteca: não se reproduziu na consulta atual. A divergência de versões tinha causa confirmada no monitor desatualizado, e não exigiu reverter a aplicação.
+
+### Mapa público
+
+O PR #252 foi mergeado às 18:07:10 UTC, no commit `d2a8049804959f47c4b79d3043da7daa216695aa`, após aprovação dos dois checks obrigatórios. A árvore resultante é idêntica à do candidato 809. Sua segunda tentativa de CI terminou com sucesso: API 7.254 testes, PostgreSQL 737, E2E 13, Kafka 6, menu 588 aprovados e três pulados. Os oito testes de mapa passaram. A matriz adicional de 356 casos Chromium ficou pulada nesse candidato; não é apresentada como executada.
+
+Às 18:15:36 UTC, o inventário confirmou somente o menu atualizado para d2a, com os seis demais serviços preservados em 057; sete GETs públicos de versão, saúde e configuração passaram. O navegador real carregou a imagem Mapbox com `strict-origin` e calculou R$ 5,00 para o endereço público da loja (CEP 18070-230, nº 111). Foram verificadas larguras 1280 e 390; nenhum pedido/pagamento foi enviado, e o item temporário foi retirado. O monitor também convergiu automaticamente para o roster correto (menu d2a, API/web 057), confirmado pela versão Cloudflare ativa `16d8ac29-410e-4c01-80d0-3162c989f52c` com 100% do tráfego.
+
+Durante a verificação móvel apareceu um segundo defeito: a regra global `max-inline-size: 100%` limitava a largura da imagem que o ajuste amplia para 130%, deslocando o centro e a escala do pino. A exceção agora se aplica somente à imagem ampliada, mantendo o recorte do mapa e a proteção de overflow dos demais elementos. A prova visual final dessa alteração pertence ao próximo candidato.
+
+### Recusa incorreta de endereço, informada durante a auditoria
+
+O usuário confirmou o mesmo CEP/número e mostrou uma resposta de fora da área sem mapa. A fonte da API revelou um caminho concreto: `PublicGeocodingService.forward` retorna `null` em falha HTTP/rede/timeout de quatro segundos ou ausência de resultado. `DeliveryQuoteService` convertia esse caso em `withinRange: false`, embora nenhuma distância tivesse sido calculada, e ainda emitia token válido por 30 minutos. A tentativa do navegador acima deu certo; não há trace da requisição específica do usuário para atribuir a ela um timeout particular.
+
+A API agora responde `503 DELIVERY_LOCATION_UNAVAILABLE` nesse caso, sem token de recusa geográfica. O reaproveitamento descarta somente negativos legados sem coordenadas; endereços comprovadamente fora do raio continuam bloqueados. A tela oferece tentativa manual com os mesmos campos, sem loop automático. A cotação aguarda CEP e número completos, o blur não duplica o debounce e editar o destino invalida respostas anteriores antes que elas reapareçam. O CEP restaurado é normalizado. Doze testes DOM e 48 testes de API direcionados passaram; revisão independente sem P1/P2 restante. GPS/PIN, quotas e limite de entrega permanecem no contrato existente.
+
+### Atualização do runtime
+
+Node 22.23.2 é um [patch oficial de segurança da série LTS utilizada](https://nodejs.org/en/blog/release/v22.23.2). Os pinos ativos de runtime, workflows, imagens e contratos foram atualizados coordenadamente. O ZIP Windows e o digest multiarch da imagem oficial foram verificados; o runtime antigo foi preservado localmente. Os testes direcionados somaram 127 aprovações; contratos de deploy e lint dos workflows também passaram. Ainda é necessária a validação integral do candidato e do runtime publicado.
+
+### Compatibilidade de dependências
+
+A auditoria inicial do grafo retornou zero advisories conhecidos e 71 dependências diretas com versões mais recentes. O lote aplicado alterou 42 resoluções diretas, com pnpm 11.26.0, Prisma 7.10.0, BullMQ 5.81.5, Vite 8.3.0 e outras atualizações compatíveis. Instalação imutável, peers, geração Prisma, typechecks API/web e auditoria final (zero advisories reportados, 1.570 dependências) passaram. A [matriz de versões e decisões](DEPENDENCIAS-2026-09-14.md) registra todas as resoluções, fontes e limites.
+
+React 19.3 conflita com o peer do Fiber; TypeScript 7 com lint/testes; Vitest 5 com o pool Cloudflare. Essas migrações não foram forçadas. Turbo 2.10.13, Wrangler 4.131.2 e Zod 4.6.5 ainda não cumpriam a janela existente de 24 horas: foram adotadas as últimas versões maduras compatíveis. O pnpm novo tentou acrescentar exceções automaticamente; elas foram removidas e a política ficou explícita e estrita. O tipo de PostgreSQL 8.23.1 causou conflito demonstrado com a resolução do adaptador; foi mantido em 8.20.0, sem casts para mascarar o erro.
+
+Uma consulta somente de leitura identificou `RAILPACK_NODE_VERSION=22.23.1` na API e nos quatro workers. Essas cinco variáveis precisam acompanhar 22.23.2 no rollout final; web/menu não possuem override. O valor antigo está registrado para reversão e não foi alterado antes da validação do candidato.
+
+### Desempenho: melhorias implementadas
+
+O resumo geral de pedidos já agrupa por status e origem na API. Preservar a interseção dos pedidos ativos nessa mesma resposta permite eliminar as três consultas adicionais por origem. Na cadência configurada de 30 segundos, são seis GETs e doze operações Prisma a menos por minuto por tela aberta, além de evitar repetições por invalidação realtime. Essa conta vem da estrutura de chamadas; não é uma medição de latência em produção. O caminho antigo é preservado durante um rollout com API anterior.
+
+O relógio de agregados da cozinha recalculava snapshots em intervalos de até dez segundos mesmo em abas ocultas. A alteração pausa esse trabalho em abas ocultas com som desabilitado ou mute permanente, sincronizando o horário imediatamente ao retornar. Quando os avisos sonoros estão ativos, a agenda anterior continua para preservar os alertas de prazo, inclusive durante silêncio temporário. Os cronômetros visuais existentes continuam separados. Os testes direcionados passaram: 18 frontend e 26 API; revisão de comportamento incluiu API anterior, rollback, invalidações e áudio em background.
+
 ## Configuração e dados
 
 O mapa continua usando o token público `VITE_MAPBOX_PUBLIC_TOKEN`; `MAPBOX_TOKEN` fica no backend. A sincronização do watchdog usa o workflow e os segredos Cloudflare já configurados no GitHub Actions. Nesta etapa não há criação ou ampliação de credenciais. Diagnósticos gravam somente campos necessários, sem valores de tokens, dados de clientes ou corpos brutos de respostas privadas.
