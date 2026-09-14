@@ -277,7 +277,7 @@ jobs:
         if: steps.guard.outputs.stale != 'true'
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
         with:
-          version: 11.9.0
+          version: 11.26.0
           run_install: false
 
       # So o pacote do vigia: ele nao depende de nenhum outro do workspace, e

@@ -1622,7 +1622,7 @@ function releaseBindings(
     runtimePrerequisites: { ...report.runtimePrerequisites },
     runner: {
       node: "22.23.2",
-      pnpm: "11.9.0",
+      pnpm: "11.26.0",
       platform: "win32",
       arch: "x64",
     },

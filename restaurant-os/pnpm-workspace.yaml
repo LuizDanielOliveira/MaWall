@@ -95,6 +95,10 @@ overrides:
   ws: 8.21.0
 allowBuilds:
   "@nestjs/core": true
+  # Reviewed 2026-09-14: Jest 30.5 uses the official Parcel filesystem watcher.
+  # Its install script only runs node-gyp for an explicit build-from-source;
+  # normal Windows/Linux installs use integrity-checked platform packages.
+  "@parcel/watcher": true
   "@prisma/engines": true
   "@railway/cli": true
   "@scarf/scarf": true
@@ -105,12 +109,16 @@ allowBuilds:
   # Reviewed 2026-07-13: version-scheme warning only; no runtime build output.
   protobufjs: false
   unrs-resolver: true
-  # Runtime oficial do Wrangler 4.124.0. O postinstall seleciona o binario
+  # Runtime oficial do Wrangler 4.131.1. O postinstall seleciona o binario
   # oficial da plataforma; sem ele o dry-run local nao e reproduzivel.
   workerd: true
 patchedDependencies:
   kafkajs@2.2.4: patches/kafkajs@2.2.4.patch
 
+# Keep the existing 24-hour cutoff explicit. pnpm 11.26 must not add exemptions
+# automatically when an exact requested update is younger than this cutoff.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
   - nanoid@3.3.18
   - fast-uri@3.1.7

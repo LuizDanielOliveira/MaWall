@@ -165,7 +165,7 @@ for (const [name, manifest, sourcePattern] of [
 
 invariant(
   rootPackage.engines?.node === "22.23.2" &&
-    rootPackage.packageManager?.startsWith("pnpm@11.9.0+sha512."),
+    rootPackage.packageManager?.startsWith("pnpm@11.26.0+sha512."),
   "ROOT_RUNTIME_NOT_IMMUTABLY_PINNED",
 );
 

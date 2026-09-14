@@ -1024,9 +1024,9 @@ const pnpmRuntime = spawnSync("pnpm", ["--version"], {
   shell: shellForCommand("pnpm"),
 });
 const detectedPnpm = (pnpmRuntime.stdout ?? "").trim();
-if (pnpmRuntime.status !== 0 || detectedPnpm !== "11.9.0") {
+if (pnpmRuntime.status !== 0 || detectedPnpm !== "11.26.0") {
   console.error(
-    `[gate:local] pnpm incorreto: ${detectedPnpm || "indisponivel"}; esperado 11.9.0.`,
+    `[gate:local] pnpm incorreto: ${detectedPnpm || "indisponivel"}; esperado 11.26.0.`,
   );
   process.exit(2);
 }
@@ -1042,7 +1042,7 @@ if (pnpmNodeRuntime.status !== 0 || detectedPnpmNode !== "v22.23.2") {
   );
   process.exit(2);
 }
-console.log("[gate:local] toolchain exata: Node v22.23.2 + pnpm 11.9.0.");
+console.log("[gate:local] toolchain exata: Node v22.23.2 + pnpm 11.26.0.");
 
 const comBanco = args.includes("--com-banco");
 const failFast = args.includes("--fail-fast");

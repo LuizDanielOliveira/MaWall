@@ -239,7 +239,7 @@ test("wrangler is pinned, schema-backed, required by the root gate and contains 
     ),
   ]);
   assert.doesNotThrow(() => JSON.parse(schema));
-  assert.equal(packageJson.devDependencies.wrangler, "4.124.0");
+  assert.equal(packageJson.devDependencies.wrangler, "4.131.1");
   assert.equal(
     packageJson.scripts["check:config"],
     "node ./scripts/check-config.mjs",

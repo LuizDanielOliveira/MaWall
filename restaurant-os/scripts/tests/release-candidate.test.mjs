@@ -1089,28 +1089,35 @@ test("parser de artefato versionado recusa UTF-8 invalido em vez de substituir b
 test("toolchain exige versoes exatas declaradas no package raiz", () => {
   const expected = parseExpectedToolchain({
     engines: { node: "22.23.2" },
-    packageManager: "pnpm@11.9.0+sha512.integrity",
+    packageManager: "pnpm@11.26.0+sha512.integrity",
   });
 
-  assert.deepEqual(expected, { node: "22.23.2", pnpm: "11.9.0" });
+  assert.deepEqual(expected, { node: "22.23.2", pnpm: "11.26.0" });
   assert.deepEqual(
     toolchainProblems({
       expected,
-      actual: { node: "22.23.2", pnpm: "11.9.0" },
+      actual: { node: "22.23.2", pnpm: "11.26.0" },
     }),
     [],
   );
   assert.match(
     toolchainProblems({
       expected,
-      actual: { node: "22.23.1", pnpm: "11.9.0" },
+      actual: { node: "22.23.1", pnpm: "11.26.0" },
     })[0],
     /Node 22\.23\.1.*22\.23\.2/u,
   );
   assert.match(
     toolchainProblems({
       expected,
-      actual: { node: "24.16.0", pnpm: "11.9.0" },
+      actual: { node: "22.23.2", pnpm: "11.9.0" },
+    })[0],
+    /pnpm 11\.9\.0.*11\.26\.0/u,
+  );
+  assert.match(
+    toolchainProblems({
+      expected,
+      actual: { node: "24.16.0", pnpm: "11.26.0" },
     })[0],
     /Node 24\.16\.0.*22\.23\.2/u,
   );
@@ -1118,7 +1125,7 @@ test("toolchain exige versoes exatas declaradas no package raiz", () => {
     () =>
       parseExpectedToolchain({
         engines: { node: ">=22" },
-        packageManager: "pnpm@11.9.0",
+        packageManager: "pnpm@11.26.0",
       }),
     /versao exata/u,
   );

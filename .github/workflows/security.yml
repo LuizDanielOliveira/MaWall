@@ -293,7 +293,7 @@ jobs:
         if: ${{ steps.plan.outputs.dependencies == 'true' && (github.event_name == 'push' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.repository.visibility != 'public' && vars.GH_CODE_SECURITY_ENABLED != 'true')) }}
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
         with:
-          version: 11.9.0
+          version: 11.26.0
           run_install: false
 
       - name: Set up pinned Node.js and restore the pnpm store
@@ -554,7 +554,7 @@ jobs:
       - name: Install pinned pnpm
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
         with:
-          version: 11.9.0
+          version: 11.26.0
           run_install: false
 
       - name: Set up pinned Node.js
