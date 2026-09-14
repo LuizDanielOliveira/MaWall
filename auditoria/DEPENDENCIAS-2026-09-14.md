@@ -110,7 +110,24 @@ O pin direto foi alinhado a **pg 8.21.0**, já usado pelo adaptador. O lock agor
 | Lockfile e instalação imutável, peers estritos | PASS com Node 22.23.2/pnpm 11.26.0; 1.567 entradas aprovadas pela política de supply chain | `pg-pool-align-lockfile.log`, `pg-pool-align-frozen.log` |
 | Auditoria de dependências revisada | PASS, zero advisories reportados em 1.567 dependências | `pg-pool-align-audit.json` |
 
-Essas provas locais não abriram conexão PostgreSQL. A repetição com banco e processos, o CI integral do novo candidato e a saúde após publicação continuam necessários; as aprovações anteriores permanecem históricas.
+Essas provas locais iniciais não abriram conexão PostgreSQL. Posteriormente, o [CI 34888616255](https://github.com/LuizDanielOliveira/MaWall/actions/runs/34888616255), em `9b6fc02417ac34369702fddade50d0d146a362a1`, confirmou startup e recuperação real do outbox com Kafka/Redpanda, API/worker separados com Redis, DLQ terminal com Redis/PostgreSQL (9/9) e quota distribuída de cotação (2/2). A integração PostgreSQL ficou em 736/737; o único teste reprovado foi a tradução do conflito entre tenants no Inbox, descrita abaixo. Portanto o CI completo permaneceu reprovado: E2E, Kafka Inbox e 356 casos Chromium não executaram nesse run. Evidências locais: `pr253-9b6fc024-ci-final-failure.json`, `pr253-9b6fc024-ci-counts.log` e `pr253-9b6fc024-integration-error.log`.
+
+## Compatibilidade do formato de erro Prisma 7.10 no Inbox
+
+`constraint.index` passou a identificar a violação única pelo índice físico, em vez de `constraint.fields`. O classificador anterior não reconhecia essa variante e propagava `PrismaClientKnownRequestError`, em vez do conflito terminal esperado ao reutilizar um eventId em outro tenant. A correção reconhece apenas `InboxMessage_consumer_eventId_key`, preserva os formatos legados e recusa identificação contraditória ou não correspondente. Prisma 7.10.0 e pg 8.21.0 foram mantidos; não foi necessário reduzir a atualização nem flexibilizar a classificação de outros erros.
+
+| Prova da correção do Inbox | Resultado | Log local em `.tmp/mapa-publico/` |
+|---|---|---|
+| Regressão unitária e comportamento de consumidor | RED observado; depois 59/59 PASS, dois arquivos com lint aprovado e revisão independente sem achados concretos | `inbox-prisma710-local-validation.json` |
+| Integração específica, adaptador e PostgreSQL reais | 6/6 PASS; cenário original de conflito entre tenants preservado | `inbox-prisma710-pg-local.log` |
+| Integração PostgreSQL completa | 737/737 PASS em 95 suítes; exit 0 e banco descartável removido | `inbox-prisma710-full-integration.log` |
+| E2E com banco real | 13/13 PASS em três suítes; exit 0 e banco descartável removido | `inbox-prisma710-full-e2e.log` |
+| Kafka Inbox com PostgreSQL real | 6/6 PASS em uma suíte; exit 0 e banco descartável removido; não requer broker vivo | `inbox-prisma710-full-kafka-inbox.log` |
+| Typecheck API pelo script do pacote | PASS, `tsc --noEmit -p tsconfig.build.json` | `inbox-prisma710-api-typecheck-build.log` |
+
+As suítes locais amplas foram executadas serialmente entre 20:13:22 e 20:18:29 UTC; `inbox-prisma710-full-db-results.json` registra os três exits zero. Usaram o checkout com a correção do Inbox ainda em edição sobre `9b6fc024`, Node 22.23.2 e PostgreSQL 16.15 portátil Windows, UTF8, locale C/libc e UTC. Todos os bancos de teste foram removidos pelos runners. A primeira tentativa de typecheck apontou diretamente para `tsconfig.json`, incluindo infraestrutura fora de rootDir e retornando TS6059; o log `inbox-prisma710-api-typecheck.log` preserva o comando inadequado. O script oficial com `tsconfig.build.json` passou sem alteração de fonte/configuração para contornar essa tentativa.
+
+Essa prova local não certifica equivalência de collation/plataforma com o CI Linux, funcionamento de broker no teste Kafka Inbox local ou publicação do candidato. A prova de Kafka/Redpanda real pertence ao CI `9b6fc024` anterior à correção do Inbox. A aprovação integral do novo SHA, a matriz Chromium de 356 casos e a validação publicada continuam necessárias.
 
 Limites: o primeiro typecheck falhou no conflito de tipos resolvido acima. A tentativa opcional de `check-brace-expansion-safety.mjs` retornou `MODULE_NOT_FOUND`: a referência num comentário é antiga e o arquivo não existe no checkout; isso não foi declarado como aprovação. Nenhum build do menu foi executado no lote isolado de dependências enquanto a correção de endereço/mapa era editada em paralelo; a validação posterior consolidada passou o build e os 595 testes do menu. O CI do candidato final e a validação publicada permanecem separados dessas provas locais. Os runs aprovados da main `d2a80498`, registrados no [relatório geral](ESTABILIDADE-ATUALIZACAO-2026-09-14.md), precedem estas atualizações de dependências.
 

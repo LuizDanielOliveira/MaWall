@@ -50,7 +50,7 @@ function fixture(existing: Record<string, unknown> | null = null) {
     },
   );
   const queryRaw = jest
-    .fn()
+    .fn<Promise<unknown[]>, [Prisma.Sql]>()
     .mockResolvedValueOnce([{ locked: true }])
     .mockResolvedValue([{ processedAt }]);
   const tx = {
@@ -210,6 +210,134 @@ describe('InboxService', () => {
       otherUnique,
     );
   });
+
+  it.each([
+    ['target legado', { target: ['consumer', 'eventId'] }],
+    [
+      'indice nomeado do adapter-pg 7.10',
+      {
+        modelName: 'InboxMessage',
+        table: 'InboxMessage',
+        driverAdapterError: {
+          cause: {
+            kind: 'UniqueConstraintViolation',
+            originalCode: '23505',
+            table: 'InboxMessage',
+            constraint: { index: 'InboxMessage_consumer_eventId_key' },
+          },
+        },
+      },
+    ],
+  ])(
+    'traduz a identidade global por %s sem consultar outro tenant',
+    async (_, meta) => {
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const { service, tx, metrics } = fixture();
+      const handler = jest.fn();
+      tx.inboxMessage.create.mockRejectedValueOnce(
+        Object.assign(new Error('unique violation'), { code: 'P2002', meta }),
+      );
+
+      await expect(service.process(delivery(), handler)).rejects.toBeInstanceOf(
+        InboxEnvelopeConflictError,
+      );
+      expect(handler).not.toHaveBeenCalled();
+      expect(tx.inboxMessage.findFirst).toHaveBeenCalledTimes(1);
+      expect(tx.inboxMessage.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            consumer: 'orders.projection-v1',
+            eventId: 'event-01',
+            tenantId: 'tenant-01',
+          },
+        }),
+      );
+      expect(metrics.renderPrometheus()).toContain(
+        'restaurant_os_inbox_deliveries_total{consumer="orders.projection-v1",outcome="conflict"} 1',
+      );
+    },
+  );
+
+  it.each([
+    ['outro indice', { constraint: { index: 'InboxMessage_pkey' } }],
+    [
+      'indice aproximado',
+      { constraint: { index: 'InboxMessage_consumer_eventId_key_extra' } },
+    ],
+    [
+      'campos extras',
+      { constraint: { fields: ['consumer', 'eventId', 'id'] } },
+    ],
+    ['campos repetidos', { constraint: { fields: ['consumer', 'consumer'] } }],
+    [
+      'campos e indice ambiguos',
+      {
+        constraint: {
+          index: 'InboxMessage_consumer_eventId_key',
+          fields: ['id'],
+        },
+      },
+    ],
+    [
+      'tabela diferente',
+      {
+        table: 'OtherReceipt',
+        constraint: { index: 'InboxMessage_consumer_eventId_key' },
+      },
+    ],
+    [
+      'tipo de violacao diferente',
+      {
+        kind: 'ForeignKeyConstraintViolation',
+        constraint: { index: 'InboxMessage_consumer_eventId_key' },
+      },
+    ],
+    [
+      'codigo SQL diferente',
+      {
+        originalCode: '23503',
+        constraint: { index: 'InboxMessage_consumer_eventId_key' },
+      },
+    ],
+  ])('preserva erro original com %s no adapter', async (_, cause) => {
+    const { service, tx } = fixture();
+    const handler = jest.fn();
+    const error = Object.assign(new Error('constraint violation'), {
+      code: 'P2002',
+      meta: { driverAdapterError: { cause } },
+    });
+    tx.inboxMessage.create.mockRejectedValueOnce(error);
+
+    await expect(service.process(delivery(), handler)).rejects.toBe(error);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['modelo diferente', { modelName: 'OtherReceipt' }],
+    ['tabela superior diferente', { table: 'OtherReceipt' }],
+    ['target conflitante', { target: ['id'] }],
+    ['target com campo extra', { target: ['consumer', 'eventId', 'id'] }],
+    ['target sem formato reconhecido', { target: 'consumer_eventId' }],
+  ])(
+    'nao mascara %s apesar do nome de indice correto',
+    async (_, conflictingMeta) => {
+      const { service, tx } = fixture();
+      const error = Object.assign(new Error('constraint violation'), {
+        code: 'P2002',
+        meta: {
+          ...conflictingMeta,
+          driverAdapterError: {
+            cause: {
+              constraint: { index: 'InboxMessage_consumer_eventId_key' },
+            },
+          },
+        },
+      });
+      tx.inboxMessage.create.mockRejectedValueOnce(error);
+
+      await expect(service.process(delivery(), jest.fn())).rejects.toBe(error);
+    },
+  );
 
   it('valida identidades antes de abrir uma transacao', async () => {
     const { service, transaction } = fixture();

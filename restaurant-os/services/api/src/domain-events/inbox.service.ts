@@ -381,16 +381,66 @@ function isInboxIdentityUniqueViolation(error: unknown): boolean {
   const candidate = error as {
     code?: unknown;
     meta?: {
+      modelName?: unknown;
+      table?: unknown;
       target?: unknown;
       driverAdapterError?: {
-        cause?: { constraint?: { fields?: unknown } };
+        cause?: {
+          kind?: unknown;
+          originalCode?: unknown;
+          table?: unknown;
+          constraint?: { fields?: unknown; index?: unknown };
+        };
       };
     };
   };
   if (candidate.code !== 'P2002') return false;
-  const target = Array.isArray(candidate.meta?.target)
-    ? candidate.meta.target
-    : candidate.meta?.driverAdapterError?.cause?.constraint?.fields;
+  const meta = candidate.meta;
+  if (!meta || typeof meta !== 'object') return false;
+  const adapterError = meta.driverAdapterError;
+  if (
+    adapterError !== undefined &&
+    (!adapterError || typeof adapterError !== 'object')
+  ) {
+    return false;
+  }
+  const cause = adapterError?.cause;
+  if (cause !== undefined && (!cause || typeof cause !== 'object'))
+    return false;
+  if (
+    [meta.modelName, meta.table, cause?.table].some(
+      (name) => name !== undefined && name !== 'InboxMessage',
+    ) ||
+    (cause?.kind !== undefined && cause.kind !== 'UniqueConstraintViolation') ||
+    (cause?.originalCode !== undefined && cause.originalCode !== '23505')
+  ) {
+    return false;
+  }
+
+  let identified = false;
+  if (meta.target !== undefined) {
+    if (!isInboxIdentityFields(meta.target)) return false;
+    identified = true;
+  }
+  const constraint = cause?.constraint;
+  if (constraint !== undefined) {
+    if (!constraint || typeof constraint !== 'object') return false;
+    const hasFields = constraint.fields !== undefined;
+    const hasIndex = constraint.index !== undefined;
+    // Sao variantes exclusivas do adapter. Nao ignore metadados conflitantes.
+    if (hasFields === hasIndex) return false;
+    if (hasFields && !isInboxIdentityFields(constraint.fields)) return false;
+    // adapter-pg 7.10 prefere o nome fisico do indice ao detail com campos.
+    // Aceite apenas a unique global criada pela migration transactional_inbox.
+    if (hasIndex && constraint.index !== 'InboxMessage_consumer_eventId_key') {
+      return false;
+    }
+    identified = true;
+  }
+  return identified;
+}
+
+function isInboxIdentityFields(target: unknown): boolean {
   if (!Array.isArray(target) || target.length !== 2) return false;
   // adapter-pg 7.8 extrai os nomes do detail do PostgreSQL. Identificadores
   // camelCase podem chegar quoted (`"eventId"`); normalize apenas essas aspas
