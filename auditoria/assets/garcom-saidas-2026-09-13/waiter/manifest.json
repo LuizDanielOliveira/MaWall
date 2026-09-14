@@ -5,6 +5,11 @@
   ],
   "files": [
     {
+      "path": ".gitattributes",
+      "bytes": 20,
+      "sha256": "e97602ab9cac70102245345c5ab0fc9830df8b17f1072b188265a662a3a547ae"
+    },
+    {
       "path": "catalog-summary.json",
       "bytes": 17012,
       "sha256": "83e61a00f92694328ff8a2d431000f5f30d84b058a3b33d12a6477ab08500be4"
