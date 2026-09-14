@@ -5,6 +5,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import {
@@ -19,7 +20,9 @@ import {
 const execFile = promisify(execFileCallback);
 const paymentLiveEvidenceProblems = (pack, options = {}) =>
   validateEvidence(pack, { expectedProfile: "online-with-point", ...options });
-const CLI = new URL("../check-payment-live-evidence.mjs", import.meta.url);
+const CLI = fileURLToPath(
+  new URL("../check-payment-live-evidence.mjs", import.meta.url),
+);
 
 const SHA = "3add8851c0ffee0000000000000000000000beef";
 const BRANCH = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
@@ -525,7 +528,7 @@ test("a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e ace
   const run = async (...args) => {
     try {
       const { stdout, stderr } = await execFile(process.execPath, [
-        CLI.pathname,
+        CLI,
         ...bindingArgs.filter(
           (binding) =>
             !args.some((arg) => arg.split("=")[0] === binding.split("=")[0]),
@@ -588,7 +591,7 @@ test("a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e ace
   assert.equal(summary.validation, "structure-and-bindings-only");
 
   await assert.rejects(
-    execFile(process.execPath, [CLI.pathname, `--file=${validPath}`]),
+    execFile(process.execPath, [CLI, `--file=${validPath}`]),
     (error) => {
       assert.match(error.stderr, /--expect-sha: SHA completo obrigatorio/u);
       assert.match(

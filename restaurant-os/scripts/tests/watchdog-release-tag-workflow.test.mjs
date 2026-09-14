@@ -34,7 +34,7 @@ const workflowPath = fileURLToPath(
     import.meta.url,
   ),
 );
-const workflow = readFileSync(workflowPath, "utf8");
+const workflow = readFileSync(workflowPath, "utf8").replace(/\r\n?/gu, "\n");
 
 const GUARD_STEP_NAME = "Refuse to re-tag the watchdog backwards";
 const GUARD_CONDITION = "steps.guard.outputs.stale != 'true'";
@@ -201,25 +201,30 @@ function makeRepositories(label) {
   const h1 = commit(origin, "h1");
   git(origin, "checkout", "--quiet", "main");
   git(scratch, "clone", "--quiet", origin, work);
+  git(work, "remote", "set-url", "origin", `../${label}-origin`);
   return { origin, work, c1, c2, h1 };
 }
 
 function runGuard({ cwd, published, eventName }) {
   assert.notEqual(guardIndex, -1, "passo `guard` ausente no workflow");
   git(cwd, "checkout", "--quiet", "--detach", published);
-  const script = join(scratch, `guard-${process.hrtime.bigint()}.sh`);
-  const output = `${script}.out`;
-  writeFileSync(script, steps[guardIndex].run);
+  const outputName = `.guard-${process.hrtime.bigint()}.out`;
+  const output = join(cwd, outputName);
   writeFileSync(output, "");
-  const result = spawnSync("bash", ["--noprofile", "--norc", script], {
-    cwd,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      EVENT_NAME: eventName,
-      GITHUB_OUTPUT: output,
+  const result = spawnSync(
+    "bash",
+    ["--noprofile", "--norc", "-s", "--", eventName, outputName],
+    {
+      cwd,
+      encoding: "utf8",
+      input: [
+        'EVENT_NAME="$1"',
+        'GITHUB_OUTPUT="$2"',
+        steps[guardIndex].run,
+      ].join("\n"),
+      env: process.env,
     },
-  });
+  );
   const outputs = Object.fromEntries(
     readFileSync(output, "utf8")
       .split("\n")
