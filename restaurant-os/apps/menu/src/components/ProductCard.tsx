@@ -15,14 +15,10 @@ import { productVideoSource } from "../state/product-media";
 /**
  * O CARD DE PRODUTO.
  *
- * Horizontal e baixo (≈112px) de propósito: numa tela de celular cabem quatro
- * ou cinco por vez, e ver cinco opções é o que faz o cliente escolher em vez de
- * rolar. O card anterior era um bloco alto de texto — dois produtos por tela e
- * nenhum desejo.
+ * Adapta a apresentação entre listas e coleções com fotografia em destaque.
  *
- * O card INTEIRO é o alvo de clique. O botão de adicionar vive dentro, e é o
- * único ponto que não abre o configurador: quem quer decidir toca o card, quem
- * já decidiu toca o "+".
+ * O alvo principal abre o configurador. Adicionar e salvar são botões irmãos,
+ * com nomes e foco próprios, sem controles interativos aninhados.
  *
  * Não mostra SKU, custo, margem, estação, estoque nem motivo interno de bloqueio
  * — o cliente vê apenas o que decide a compra.
@@ -34,9 +30,8 @@ import { productVideoSource } from "../state/product-media";
  * avatar; multiplicado por quarenta, e trabalho suficiente para o toque
  * seguinte esperar um quadro.
  *
- * As sete props sao valores primitivos, o proprio item do cardapio (estavel
- * enquanto o cardapio nao muda) e DUAS FUNCOES — e sao elas que decidem se o
- * memo vale alguma coisa: `onOpen` e `onQuickAdd` precisam ser estaveis entre
+ * As props usam valores primitivos, o item estável e callbacks de ação.
+ * `onOpen`, `onQuickAdd` e `onToggleSaved` precisam ser estáveis entre
  * renders, senao a comparacao rasa falha sempre e o memo vira custo puro. Ver
  * `openItem`/`quickAdd` no `App.tsx`.
  */

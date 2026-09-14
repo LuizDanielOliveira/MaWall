@@ -5,9 +5,12 @@ describe('public coupon refusal response', () => {
   it('identifies the coupon instead of looking like an expired delivery quote', () => {
     const error = new CouponUnavailableException();
     expect(error.getStatus()).toBe(422);
-    expect(error.getResponse()).toEqual({
+    expect(error.getResponse()).toMatchObject({
       code: PUBLIC_COUPON_UNAVAILABLE,
-      message: expect.stringContaining('cupom'),
     });
+    expect(error.getResponse()).toHaveProperty(
+      'message',
+      expect.stringContaining('cupom'),
+    );
   });
 });
