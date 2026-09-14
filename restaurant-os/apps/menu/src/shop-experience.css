@@ -111,6 +111,9 @@
   .shop .shop-card {
     --shop-card-thumb-inline: 100%;
     position: relative;
+    /* The closed-store notice is a sibling of the hit area, below the product. */
+    flex-direction: column;
+    align-items: stretch;
     border: 1px solid var(--store-hairline);
     border-radius: var(--store-radius-lg);
     box-shadow: none;
@@ -124,6 +127,10 @@
     align-items: stretch;
     border-radius: inherit;
     overflow: hidden;
+  }
+  .shop .shop-card:not(.shop-card--story) > .shop-card__blocked {
+    /* Keep the bottom-anchored favorite below every line of the notice. */
+    padding-bottom: 3.5rem;
   }
   .shop .shop-card__body {
     min-width: 0;
@@ -255,9 +262,10 @@
   .shop .shop-card--story .shop-card__hit {
     display: flex;
     flex-direction: column-reverse;
+    flex: 1 0 auto;
     padding: 0;
     gap: 0;
-    min-height: 100%;
+    min-height: 0;
   }
   .shop .shop-card--story .shop-card__media {
     position: relative;
