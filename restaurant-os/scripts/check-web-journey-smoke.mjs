@@ -586,12 +586,23 @@ async function driveJourney(context) {
 
   await step(context, "03-empty-draft", "ui", async () => {
     await waitForSelector(context.cdp, ".wt-page-cart");
-    const hasCart = await evaluate(
+    await assertCartReview(
       context.cdp,
-      () => Boolean(document.querySelector(".wt-cart-panel")),
+      false,
+      "revisão antes do primeiro item",
+    );
+    const cartItems = await evaluate(
+      context.cdp,
+      () => document.querySelectorAll(".wt-cart-review .wt-cart-item").length,
       undefined,
     );
-    assertEqual(hasCart, false, "painel de rascunho antes do primeiro item");
+    assertEqual(cartItems, 0, "itens antes do primeiro lançamento");
+    const world = await world_(context.cdp);
+    assertEqual(
+      world.orders.length,
+      0,
+      "pedido não pode nascer sem lançamento",
+    );
     await waitForCondition(
       context.cdp,
       () => document.querySelectorAll(".wt-product-list .wt-product").length,
@@ -605,6 +616,14 @@ async function driveJourney(context) {
 
   await step(context, "04-add-item", "ui", async () => {
     await tap(context.cdp, ".wt-product-list .wt-product:nth-of-type(1)");
+    await waitForSelector(context.cdp, ".wt-cartbar-info");
+    await assertCartReview(
+      context.cdp,
+      false,
+      "adicionar não expande a revisão",
+    );
+    await tap(context.cdp, ".wt-cartbar-info");
+    await assertCartReview(context.cdp, true, "revisão aberta pela barra");
     await waitForSelector(context.cdp, ".wt-cart-panel .wt-cart-item");
     const cartLine = await text(context.cdp, ".wt-cart-panel .wt-cart-item");
     assertIncludes([cartLine], "Risoto", "linha do carrinho");
@@ -624,14 +643,16 @@ async function driveJourney(context) {
       0,
       "conta ANTES do envio (item só entra na conta no envio — orders.service.ts:1310)",
     );
+    await tap(context.cdp, ".wt-cart-review > summary");
+    await assertCartReview(context.cdp, false, "revisão recolhida pelo resumo");
     return "item no rascunho, barra do carrinho com o preço e conta ainda zerada";
   });
 
   await step(context, "05-send-order", "ui", async () => {
-    const sendLabel = await text(context.cdp, ".wt-cartbar button");
+    const sendLabel = await text(context.cdp, ".wt-cartbar .wt-btn-primary");
     assertEqual(sendLabel, anchors["order.send"], "botão de enviar");
     context.run.anchors["order.send"] = sendLabel;
-    await tap(context.cdp, ".wt-cartbar button");
+    await tap(context.cdp, ".wt-cartbar .wt-btn-primary");
     await waitForSelector(context.cdp, ".wt-order-receipt.is-sent");
     const receipt = await text(context.cdp, ".wt-order-receipt");
     assertIncludes([receipt], anchors["order.sentTitle"], "recibo de envio");
@@ -1037,7 +1058,12 @@ async function driveEmptyStates(context) {
     // o resumo mostra zero em vez de esconder a mesa atrás de um erro.
     const hasBillDisclosure = await evaluate(
       context.cdp,
-      () => Boolean(document.querySelector(".wt-disclosure")),
+      () =>
+        Boolean(
+          document
+            .querySelector(".wt-bill-lines")
+            ?.closest("details.wt-disclosure"),
+        ),
       undefined,
     );
     assertEqual(hasBillDisclosure, false, "detalhamento de conta sem valor");
@@ -1055,8 +1081,17 @@ async function driveEmptyStates(context) {
     await waitForSelector(context.cdp, ".wt-page-cart");
     // O rascunho vazio nasce de um caminho REAL: o garçom lança e desiste.
     await tap(context.cdp, ".wt-product-list .wt-product:nth-of-type(1)");
+    await waitForSelector(context.cdp, ".wt-cartbar-info");
+    await assertCartReview(
+      context.cdp,
+      false,
+      "lançamento mantém revisão recolhida",
+    );
+    await tap(context.cdp, ".wt-cartbar-info");
+    await assertCartReview(context.cdp, true, "revisão para remover o item");
     await waitForSelector(context.cdp, ".wt-cart-panel .wt-cart-item");
     await tap(context.cdp, ".wt-cart-quantity .is-remove");
+    await waitForSelector(context.cdp, ".wt-cart-review[open] .wt-hint");
     await waitForCondition(
       context.cdp,
       () =>
@@ -1083,8 +1118,8 @@ async function driveEmptyStates(context) {
 }
 
 /**
- * As três últimas linhas do resumo da mesa são total, pago e a receber
- * (`WaiterTableDetail.tsx:943-954`). A comparação é por DÍGITOS: em en-US o
+ * As três linhas financeiras do resumo são total, pago e a receber.
+ * A comparação é por DÍGITOS: em en-US o
  * mesmo valor sai com ponto no lugar da vírgula, e comparar a string reprovaria
  * a jornada em inglês por causa do separador — não do dinheiro.
  */
@@ -1097,14 +1132,26 @@ async function assertSummaryMoney(cdp, { total, paid, remaining }) {
       ),
     undefined,
   );
-  if (rows.length < 6) {
+  if (rows.length !== 3) {
     throw new Error(
-      `SUMMARY_ROWS_MISSING: esperado 6 linhas no resumo da mesa, obtido ${rows.length} (${JSON.stringify(rows)})`,
+      `SUMMARY_ROWS_MISSING: esperado 3 linhas financeiras no resumo da mesa, obtido ${rows.length} (${JSON.stringify(rows)})`,
     );
   }
-  assertEqual(moneyCents(rows[3]), total, "total da conta no resumo");
-  assertEqual(moneyCents(rows[4]), paid, "pago no resumo");
-  assertEqual(moneyCents(rows[5]), remaining, "a receber no resumo");
+  assertEqual(moneyCents(rows[0]), total, "total da conta no resumo");
+  assertEqual(moneyCents(rows[1]), paid, "pago no resumo");
+  assertEqual(moneyCents(rows[2]), remaining, "a receber no resumo");
+}
+
+async function assertCartReview(cdp, expectedOpen, label) {
+  const state = await evaluate(
+    cdp,
+    () => {
+      const panel = document.querySelector("details.wt-cart-review");
+      return panel instanceof HTMLDetailsElement ? panel.open : null;
+    },
+    undefined,
+  );
+  assertEqual(state, expectedOpen, label);
 }
 
 async function assertNoErrorSurface(context, where) {

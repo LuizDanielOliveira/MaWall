@@ -6525,6 +6525,16 @@ async function browserInteractionAudit(pathname) {
     const primaryActionLabel = primaryAction?.textContent
       ?.replace(/\s+/g, " ")
       .trim();
+    const timeline = document.querySelector("details.wt-timeline-panel");
+    const timelineInitiallyClosed =
+      timeline instanceof HTMLDetailsElement && !timeline.open;
+    const timelineSummary = timeline?.querySelector("summary");
+    if (timelineSummary instanceof HTMLElement && timelineInitiallyClosed) {
+      timelineSummary.click();
+      await settle();
+    }
+    const timelineOpened =
+      timeline instanceof HTMLDetailsElement && timeline.open;
     const timelineSteps = [
       ...document.querySelectorAll(".wt-timeline-row"),
     ].filter(isVisible);
@@ -6559,6 +6569,8 @@ async function browserInteractionAudit(pathname) {
       actionStatus: actionResponse?.status ?? null,
       actionSucceeded: actionResponse?.ok === true,
       successNoticeVisible: successNotice instanceof HTMLElement,
+      timelineInitiallyClosed,
+      timelineOpened,
       timelineSteps: timelineSteps.length,
       secondaryOpened,
     });
@@ -6584,6 +6596,12 @@ async function browserInteractionAudit(pathname) {
         "waiter detail primary CTA rendered no visual success confirmation",
       );
     }
+    if (!timelineInitiallyClosed) {
+      failures.push("waiter detail timeline is not initially collapsed");
+    }
+    if (!timelineOpened) {
+      failures.push("waiter detail timeline summary did not open its history");
+    }
     if (timelineSteps.length !== 6) {
       failures.push(
         `waiter detail exposes ${timelineSteps.length} progress steps instead of 6`,
@@ -6595,9 +6613,28 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/waiter/tables/quality-waiter-table-3/order") {
-    const initialCartItems = [
-      ...document.querySelectorAll(".wt-cart-item"),
-    ].filter(isVisible).length;
+    const cartReview = document.querySelector("details.wt-cart-review");
+    const cartInitiallyClosed =
+      cartReview instanceof HTMLDetailsElement && !cartReview.open;
+    const cartSummary = cartReview?.querySelector("summary");
+    if (cartSummary instanceof HTMLElement && cartInitiallyClosed) {
+      cartSummary.click();
+      await settle();
+    }
+    const cartOpenedBySummary =
+      cartReview instanceof HTMLDetailsElement && cartReview.open;
+    const initialCartItems = await waitFor(() => {
+      const count = [...document.querySelectorAll(".wt-cart-item")].filter(
+        isVisible,
+      ).length;
+      return count === 1 ? count : null;
+    });
+    if (cartSummary instanceof HTMLElement && cartOpenedBySummary) {
+      cartSummary.click();
+      await settle();
+    }
+    const cartCollapsedBeforeAdd =
+      cartReview instanceof HTMLDetailsElement && !cartReview.open;
     const products = [...document.querySelectorAll(".wt-product")].filter(
       isVisible,
     );
@@ -6619,11 +6656,21 @@ async function browserInteractionAudit(pathname) {
         globalThis.__waiterQuality?.requests.find(isOrderItemsPost);
       return request?.status != null ? request : null;
     });
+    await settle();
+    const cartStayedCollapsedAfterAdd =
+      cartReview instanceof HTMLDetailsElement && !cartReview.open;
+    const reviewButton = document.querySelector(".wt-cartbar-info");
+    if (reviewButton instanceof HTMLButtonElement && !reviewButton.disabled) {
+      reviewButton.click();
+      await settle();
+    }
+    const cartOpenedByBar =
+      cartReview instanceof HTMLDetailsElement && cartReview.open;
     const cartItemsAfterAdd = await waitFor(() => {
       const count = [...document.querySelectorAll(".wt-cart-item")].filter(
         isVisible,
       ).length;
-      return count > initialCartItems ? count : null;
+      return count === 2 ? count : null;
     });
     const sendButton = await waitFor(() => {
       const candidate = document.querySelector(".wt-cartbar .wt-btn-primary");
@@ -6646,6 +6693,11 @@ async function browserInteractionAudit(pathname) {
     result.checks.push({
       name: "waiter-order-add-and-send",
       productCount: products.length,
+      cartInitiallyClosed,
+      cartOpenedBySummary,
+      cartCollapsedBeforeAdd,
+      cartStayedCollapsedAfterAdd,
+      cartOpenedByBar,
       initialCartItems,
       cartItemsAfterAdd,
       addStatus: addResponse?.status ?? null,
@@ -6674,7 +6726,24 @@ async function browserInteractionAudit(pathname) {
         `waiter order add request failed with status ${addResponse.status}`,
       );
     }
-    if (cartItemsAfterAdd == null) {
+    if (
+      !cartInitiallyClosed ||
+      !cartOpenedBySummary ||
+      !cartCollapsedBeforeAdd
+    ) {
+      failures.push(
+        "waiter order review did not open and close through its summary",
+      );
+    }
+    if (!cartStayedCollapsedAfterAdd) {
+      failures.push(
+        "waiter order review expanded automatically after adding a product",
+      );
+    }
+    if (!cartOpenedByBar) {
+      failures.push("waiter order cart bar did not open the draft review");
+    }
+    if (initialCartItems !== 1 || cartItemsAfterAdd !== 2) {
       failures.push("waiter order cart did not render the added product");
     }
     if (!(sendButton instanceof HTMLElement) || !sendResponse) {
