@@ -387,7 +387,7 @@ describe('homologation deploy preflight', () => {
       SECRETS_MASTER_KEY: 'cd'.repeat(32),
       METRICS_TOKEN: 'ef'.repeat(24),
       SUPER_ADMIN_EMAILS: 'admin@demo.com|2026-09-30',
-      RAILPACK_NODE_VERSION: '22.23.1',
+      RAILPACK_NODE_VERSION: '22.23.2',
       PORT: '8080',
       CORS_ORIGIN: 'https://web-homologacao.up.railway.app',
       FRONTEND_URL: 'https://web-homologacao.up.railway.app',

@@ -35,7 +35,7 @@ completo, compara-o ao `HEAD`, injeta-o nos builds e grava-o no evidence.
 
 ## Uso
 
-Na raiz `restaurant-os/`, com Node `22.23.1` e pnpm `11.9.0`:
+Na raiz `restaurant-os/`, com Node `22.23.2` e pnpm `11.9.0`:
 
 ```powershell
 $candidateSha = git rev-parse HEAD

@@ -86,8 +86,8 @@ test("Railway contract is a domainless 06:15 UTC cron with Never restart", () =>
   assert.equal(JSON.stringify(railway).includes("domain"), false);
 });
 
-test("container has PostgreSQL 18, age, AWS CLI, Node 22.23.1 and a non-root runtime", () => {
-  assert.match(dockerfile, /node:22\.23\.1-bookworm-slim@sha256:[a-f0-9]{64}/u);
+test("container has PostgreSQL 18, age, AWS CLI, Node 22.23.2 and a non-root runtime", () => {
+  assert.match(dockerfile, /node:22\.23\.2-bookworm-slim@sha256:[a-f0-9]{64}/u);
   assert.match(dockerfile, /postgres:18-bookworm@sha256:[a-f0-9]{64}/u);
   assert.match(dockerfile, /\bage\b/u);
   assert.match(dockerfile, /\bawscli\b/u);
@@ -95,7 +95,7 @@ test("container has PostgreSQL 18, age, AWS CLI, Node 22.23.1 and a non-root run
   assert.match(dockerfile, /HEALTHCHECK NONE/u);
   assert.match(
     watchdogDockerfile,
-    /node:22\.23\.1-bookworm-slim@sha256:[a-f0-9]{64}/u,
+    /node:22\.23\.2-bookworm-slim@sha256:[a-f0-9]{64}/u,
   );
 });
 

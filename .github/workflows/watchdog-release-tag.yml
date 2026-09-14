@@ -232,7 +232,7 @@ jobs:
         if: steps.guard.outputs.stale != 'true'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 22.23.1
+          node-version: 22.23.2
 
       # A CONTA QUE SO O CI PODE FAZER. Sem rede, sem segredo: le os
       # `watchPatterns` de cada `deploy/railway/<servico>/railway.json` e

@@ -84,7 +84,7 @@ privilegiado nunca é carregado desse candidato. O job exige o environment
 mantém HEAD preso à repo var SHA40 e recebe o histórico Git apenas para que seu
 próprio código reabra o objeto do candidato por `git show`/`git cat-file`. O
 workflow prova que esse objeto existe antes de secrets; não faz checkout nem
-executa seu conteúdo no verificador. Node `22.23.1`, pnpm `11.9.0`, actions e o
+executa seu conteúdo no verificador. Node `22.23.2`, pnpm `11.9.0`, actions e o
 archive da Railway CLI são fixados; dependências do verificador são instaladas
 com lockfile e sem lifecycle scripts.
 

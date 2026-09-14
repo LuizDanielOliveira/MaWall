@@ -7,7 +7,7 @@ serializados nem incluídos em mensagens de erro.
 
 ## Pré-condições
 
-- checkout autoritativo e toolchain do `package.json` (`Node 22.23.1` e
+- checkout autoritativo e toolchain do `package.json` (`Node 22.23.2` e
   `pnpm 11.9.0`);
 - Railway CLI autenticada no projeto correto;
 - SHA completo que a produção deveria servir, obtido do release aprovado, não

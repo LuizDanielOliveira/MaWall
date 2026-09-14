@@ -93,6 +93,19 @@ test("toolchain divergente reprova antes de olhar worktree ou manifesto", async 
   assert.equal(evidence.phases.length, 2);
 });
 
+test("patch Node anterior reprova antes de consultar estado externo", async () => {
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: { ...fakeDeps(), nodeVersion: "22.23.1" },
+  });
+
+  assert.equal(evidence.result, "NO_GO");
+  assert.equal(evidence.failedPhase, "exact-toolchain");
+  assert.match(evidence.phases.at(-1).failure, /22\.23\.1.*22\.23\.2/u);
+  assert.equal(evidence.phases.length, 2);
+});
+
 test("pg_dump ausente vira registro null com motivo, nunca erro", async () => {
   const evidence = await executeReleasePreflight({
     candidateSha: SHA,
@@ -159,7 +172,7 @@ function fakeDeps(overrides = {}) {
     git,
     pnpmVersion: async () => "11.9.0",
     packageJson: {
-      engines: { node: "22.23.1" },
+      engines: { node: "22.23.2" },
       packageManager: "pnpm@11.9.0+sha512.integrity",
     },
     verifyManifest: async () => ({
@@ -188,7 +201,7 @@ function fakeDeps(overrides = {}) {
       version: "16.4",
       reason: null,
     }),
-    nodeVersion: "22.23.1",
+    nodeVersion: "22.23.2",
     ...overrides,
   };
 }

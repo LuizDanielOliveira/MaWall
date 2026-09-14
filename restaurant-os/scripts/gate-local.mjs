@@ -1011,9 +1011,9 @@ if (args.includes("--self-test-plan")) {
   process.exit(0);
 }
 
-if (process.version !== "v22.23.1") {
+if (process.version !== "v22.23.2") {
   console.error(
-    `[gate:local] Node incorreto: ${process.version}; esperado v22.23.1.`,
+    `[gate:local] Node incorreto: ${process.version}; esperado v22.23.2.`,
   );
   process.exit(2);
 }
@@ -1036,13 +1036,13 @@ const pnpmNodeRuntime = spawnSync("pnpm", ["exec", "node", "--version"], {
   shell: shellForCommand("pnpm"),
 });
 const detectedPnpmNode = (pnpmNodeRuntime.stdout ?? "").trim();
-if (pnpmNodeRuntime.status !== 0 || detectedPnpmNode !== "v22.23.1") {
+if (pnpmNodeRuntime.status !== 0 || detectedPnpmNode !== "v22.23.2") {
   console.error(
-    `[gate:local] Node dos scripts pnpm incorreto: ${detectedPnpmNode || "indisponivel"}; esperado v22.23.1.`,
+    `[gate:local] Node dos scripts pnpm incorreto: ${detectedPnpmNode || "indisponivel"}; esperado v22.23.2.`,
   );
   process.exit(2);
 }
-console.log("[gate:local] toolchain exata: Node v22.23.1 + pnpm 11.9.0.");
+console.log("[gate:local] toolchain exata: Node v22.23.2 + pnpm 11.9.0.");
 
 const comBanco = args.includes("--com-banco");
 const failFast = args.includes("--fail-fast");
