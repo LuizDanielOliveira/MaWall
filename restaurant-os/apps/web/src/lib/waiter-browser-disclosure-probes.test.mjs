@@ -116,11 +116,12 @@ function orderProbe(options = {}) {
             status: 201,
             ok: true,
           });
-        if (!options.missingAddedItem)
-          panel.insertAdjacentHTML(
-            "beforeend",
-            '<div class="wt-cart-item">Água</div>',
-          );
+        if (!options.missingAddedItem) {
+          const item = document.createElement("div");
+          item.className = "wt-cart-item";
+          item.textContent = "Água";
+          panel.append(item);
+        }
         if (options.autoExpand) panel.open = true;
       };
       document.querySelector(".wt-cartbar-info").onclick = () => {
@@ -141,10 +142,10 @@ function orderProbe(options = {}) {
             });
           }
         }
-        document.body.insertAdjacentHTML(
-          "beforeend",
-          '<div class="wt-order-receipt is-sent">Enviado</div>',
-        );
+        const receipt = document.createElement("div");
+        receipt.className = "wt-order-receipt is-sent";
+        receipt.textContent = "Enviado";
+        document.body.append(receipt);
       };
     },
   );
@@ -214,10 +215,11 @@ function detailProbe(options = {}) {
             status: 200,
             ok: true,
           });
-        document.body.insertAdjacentHTML(
-          "beforeend",
-          '<div class="wt-toast-info" role="status">Entregue</div>',
-        );
+        const toast = document.createElement("div");
+        toast.className = "wt-toast-info";
+        toast.setAttribute("role", "status");
+        toast.textContent = "Entregue";
+        document.body.append(toast);
       };
     },
   );
