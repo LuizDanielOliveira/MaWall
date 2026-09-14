@@ -1,0 +1,539 @@
+{
+  "journeyCollection": "after-9ce6daca-journey-review",
+  "journey": [
+    {
+      "case": "390-light-journey",
+      "complete": true,
+      "error": null,
+      "steps": [
+        {
+          "name": "01-free",
+          "tableStatus": "AVAILABLE"
+        },
+        {
+          "name": "02-open-menu",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED"
+        },
+        {
+          "name": "03-one-item",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED"
+        },
+        {
+          "name": "04-two-items",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED"
+        },
+        {
+          "name": "04-draft-review",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED",
+          "review": {
+            "open": true,
+            "itemCount": 2,
+            "summary": "Revisar pedido\n2 itens · R$ 29,80",
+            "controls": 7
+          }
+        },
+        {
+          "name": "05-sent",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "ORDER_IN_PROGRESS"
+        },
+        {
+          "name": "06-ready",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "ORDER_IN_PROGRESS"
+        },
+        {
+          "name": "07-delivered",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED"
+        },
+        {
+          "name": "08-bill-requested",
+          "sessionStatus": "OPEN",
+          "billStatus": "PAYMENT_REQUESTED",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "09-checkout",
+          "sessionStatus": "OPEN",
+          "billStatus": "PAYMENT_REQUESTED",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "10-partial",
+          "sessionStatus": "OPEN",
+          "billStatus": "PARTIALLY_PAID",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "11-paid",
+          "sessionStatus": "OPEN",
+          "billStatus": "PAID",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "12-close-confirmation",
+          "sessionStatus": "OPEN",
+          "billStatus": "PAID",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "13-closed",
+          "sessionStatus": "CLOSED",
+          "billStatus": "CLOSED",
+          "tableStatus": "DIRTY"
+        },
+        {
+          "name": "14-dirty",
+          "sessionStatus": "CLOSED",
+          "billStatus": "CLOSED",
+          "tableStatus": "DIRTY"
+        },
+        {
+          "name": "15-clean",
+          "sessionStatus": "CLOSED",
+          "billStatus": "CLOSED",
+          "tableStatus": "AVAILABLE"
+        }
+      ]
+    },
+    {
+      "case": "390-dark-journey",
+      "complete": true,
+      "error": null,
+      "steps": [
+        {
+          "name": "01-free",
+          "tableStatus": "AVAILABLE"
+        },
+        {
+          "name": "02-open-menu",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED"
+        },
+        {
+          "name": "03-one-item",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED"
+        },
+        {
+          "name": "04-two-items",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED"
+        },
+        {
+          "name": "04-draft-review",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED",
+          "review": {
+            "open": true,
+            "itemCount": 2,
+            "summary": "Revisar pedido\n2 itens · R$ 29,80",
+            "controls": 7
+          }
+        },
+        {
+          "name": "05-sent",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "ORDER_IN_PROGRESS"
+        },
+        {
+          "name": "06-ready",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "ORDER_IN_PROGRESS"
+        },
+        {
+          "name": "07-delivered",
+          "sessionStatus": "OPEN",
+          "billStatus": "OPEN",
+          "tableStatus": "OCCUPIED"
+        },
+        {
+          "name": "08-bill-requested",
+          "sessionStatus": "OPEN",
+          "billStatus": "PAYMENT_REQUESTED",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "09-checkout",
+          "sessionStatus": "OPEN",
+          "billStatus": "PAYMENT_REQUESTED",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "10-partial",
+          "sessionStatus": "OPEN",
+          "billStatus": "PARTIALLY_PAID",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "11-paid",
+          "sessionStatus": "OPEN",
+          "billStatus": "PAID",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "12-close-confirmation",
+          "sessionStatus": "OPEN",
+          "billStatus": "PAID",
+          "tableStatus": "WAITING_PAYMENT"
+        },
+        {
+          "name": "13-closed",
+          "sessionStatus": "CLOSED",
+          "billStatus": "CLOSED",
+          "tableStatus": "DIRTY"
+        },
+        {
+          "name": "14-dirty",
+          "sessionStatus": "CLOSED",
+          "billStatus": "CLOSED",
+          "tableStatus": "DIRTY"
+        },
+        {
+          "name": "15-clean",
+          "sessionStatus": "CLOSED",
+          "billStatus": "CLOSED",
+          "tableStatus": "AVAILABLE"
+        }
+      ]
+    }
+  ],
+  "stressCollection": "after-9ce6daca-stress",
+  "stresses": [
+    {
+      "case": "390-light-second-round",
+      "kind": "second-round",
+      "newDraft": true,
+      "complete": true,
+      "consoleErrors": [],
+      "expectedInjectedHttpFailures": 0,
+      "maxConcurrentItemWrites": 1
+    },
+    {
+      "case": "390-dark-second-round",
+      "kind": "second-round",
+      "newDraft": true,
+      "complete": true,
+      "consoleErrors": [],
+      "expectedInjectedHttpFailures": 0,
+      "maxConcurrentItemWrites": 1
+    },
+    {
+      "case": "390-light-latency",
+      "kind": "latency",
+      "secondProductUsable": true,
+      "sendBlockedUntilSettled": true,
+      "serialized": true,
+      "firstFailureVisible": null,
+      "savedItems": [
+        "quality-product-3",
+        "quality-product-2"
+      ],
+      "complete": true,
+      "consoleErrors": [],
+      "expectedInjectedHttpFailures": 0,
+      "maxConcurrentItemWrites": 1
+    },
+    {
+      "case": "390-dark-latency",
+      "kind": "latency",
+      "secondProductUsable": true,
+      "sendBlockedUntilSettled": true,
+      "serialized": true,
+      "firstFailureVisible": null,
+      "savedItems": [
+        "quality-product-3",
+        "quality-product-2"
+      ],
+      "complete": true,
+      "consoleErrors": [],
+      "expectedInjectedHttpFailures": 0,
+      "maxConcurrentItemWrites": 1
+    },
+    {
+      "case": "390-light-failed-a",
+      "kind": "failed-a",
+      "secondProductUsable": true,
+      "sendBlockedUntilSettled": true,
+      "serialized": true,
+      "firstFailureVisible": true,
+      "savedItems": [
+        "quality-product-2"
+      ],
+      "complete": true,
+      "consoleErrors": [],
+      "expectedInjectedHttpFailures": 1,
+      "maxConcurrentItemWrites": 1
+    },
+    {
+      "case": "390-dark-failed-a",
+      "kind": "failed-a",
+      "secondProductUsable": true,
+      "sendBlockedUntilSettled": true,
+      "serialized": true,
+      "firstFailureVisible": true,
+      "savedItems": [
+        "quality-product-2"
+      ],
+      "complete": true,
+      "consoleErrors": [],
+      "expectedInjectedHttpFailures": 1,
+      "maxConcurrentItemWrites": 1
+    },
+    {
+      "case": "390-light-recent-storage-blocked",
+      "kind": "recent-storage-blocked",
+      "serverItemSaved": true,
+      "noFalseMutationError": true,
+      "complete": true,
+      "consoleErrors": [],
+      "expectedInjectedHttpFailures": 0,
+      "maxConcurrentItemWrites": 1
+    },
+    {
+      "case": "390-dark-recent-storage-blocked",
+      "kind": "recent-storage-blocked",
+      "serverItemSaved": true,
+      "noFalseMutationError": true,
+      "complete": true,
+      "consoleErrors": [],
+      "expectedInjectedHttpFailures": 0,
+      "maxConcurrentItemWrites": 1
+    }
+  ],
+  "finalReviewCollection": "after-cfd12947-review-smoke",
+  "finalDraftReviews": [
+    {
+      "case": "390-light-draft-review",
+      "complete": true,
+      "scope": "Open, add twice and expand/retract draft review; no delivery/payment/close in this smoke.",
+      "review": {
+        "open": true,
+        "text": "Revisar pedido\n2 itens · R$ 29,80\n1x Limonada da casa\nR$ 14,90\n1\n1x Limonada da casa\nR$ 14,90\n1\nCancelar pedido",
+        "items": [
+          "1x Limonada da casa\nR$ 14,90\n1",
+          "1x Limonada da casa\nR$ 14,90\n1"
+        ],
+        "summary": "Revisar pedido\n2 itens · R$ 29,80",
+        "buttons": [
+          {
+            "text": "Diminuir Limonada da casa",
+            "disabled": false
+          },
+          {
+            "text": "Aumentar Limonada da casa",
+            "disabled": false
+          },
+          {
+            "text": "Remover item",
+            "disabled": false
+          },
+          {
+            "text": "Diminuir Limonada da casa",
+            "disabled": false
+          },
+          {
+            "text": "Aumentar Limonada da casa",
+            "disabled": false
+          },
+          {
+            "text": "Remover item",
+            "disabled": false
+          },
+          {
+            "text": "Cancelar pedido",
+            "disabled": false
+          }
+        ],
+        "active": ""
+      },
+      "consoleErrors": []
+    },
+    {
+      "case": "390-dark-draft-review",
+      "complete": true,
+      "scope": "Open, add twice and expand/retract draft review; no delivery/payment/close in this smoke.",
+      "review": {
+        "open": true,
+        "text": "Revisar pedido\n2 itens · R$ 29,80\n1x Limonada da casa\nR$ 14,90\n1\n1x Limonada da casa\nR$ 14,90\n1\nCancelar pedido",
+        "items": [
+          "1x Limonada da casa\nR$ 14,90\n1",
+          "1x Limonada da casa\nR$ 14,90\n1"
+        ],
+        "summary": "Revisar pedido\n2 itens · R$ 29,80",
+        "buttons": [
+          {
+            "text": "Diminuir Limonada da casa",
+            "disabled": false
+          },
+          {
+            "text": "Aumentar Limonada da casa",
+            "disabled": false
+          },
+          {
+            "text": "Remover item",
+            "disabled": false
+          },
+          {
+            "text": "Diminuir Limonada da casa",
+            "disabled": false
+          },
+          {
+            "text": "Aumentar Limonada da casa",
+            "disabled": false
+          },
+          {
+            "text": "Remover item",
+            "disabled": false
+          },
+          {
+            "text": "Cancelar pedido",
+            "disabled": false
+          }
+        ],
+        "active": ""
+      },
+      "consoleErrors": []
+    }
+  ],
+  "finalPaymentCollection": "after-cfd12947-payment-refresh",
+  "finalPayment": [
+    {
+      "case": "390-light-payment-refresh",
+      "complete": true,
+      "paidUsesCurrentBalance": true,
+      "newConsumptionUsesCurrentBalance": true,
+      "stages": [
+        {
+          "name": "01-partial-receipt",
+          "remainingText": "R$ 122,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 12200,
+          "billStatus": "PARTIALLY_PAID"
+        },
+        {
+          "name": "02-paid-elsewhere",
+          "remainingText": "R$ 0,00",
+          "primaryAction": "Encerrar atendimento",
+          "canonicalRemainingCents": 0,
+          "billStatus": "PAID"
+        },
+        {
+          "name": "03-new-consumption",
+          "remainingText": "R$ 50,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 5000,
+          "billStatus": "PARTIALLY_PAID"
+        }
+      ]
+    },
+    {
+      "case": "390-dark-payment-refresh",
+      "complete": true,
+      "paidUsesCurrentBalance": true,
+      "newConsumptionUsesCurrentBalance": true,
+      "stages": [
+        {
+          "name": "01-partial-receipt",
+          "remainingText": "R$ 122,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 12200,
+          "billStatus": "PARTIALLY_PAID"
+        },
+        {
+          "name": "02-paid-elsewhere",
+          "remainingText": "R$ 0,00",
+          "primaryAction": "Encerrar atendimento",
+          "canonicalRemainingCents": 0,
+          "billStatus": "PAID"
+        },
+        {
+          "name": "03-new-consumption",
+          "remainingText": "R$ 50,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 5000,
+          "billStatus": "PARTIALLY_PAID"
+        }
+      ]
+    }
+  ],
+  "baselinePaymentCollection": "before-payment-refresh-final",
+  "baselinePayment": [
+    {
+      "case": "390-light-payment-refresh",
+      "complete": true,
+      "paidUsesCurrentBalance": false,
+      "newConsumptionUsesCurrentBalance": false,
+      "stages": [
+        {
+          "name": "01-partial-receipt",
+          "remainingText": "R$ 122,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 12200,
+          "billStatus": "PARTIALLY_PAID"
+        },
+        {
+          "name": "02-paid-elsewhere",
+          "remainingText": "R$ 122,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 0,
+          "billStatus": "PAID"
+        },
+        {
+          "name": "03-new-consumption",
+          "remainingText": "R$ 122,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 5000,
+          "billStatus": "PARTIALLY_PAID"
+        }
+      ]
+    },
+    {
+      "case": "390-dark-payment-refresh",
+      "complete": true,
+      "paidUsesCurrentBalance": false,
+      "newConsumptionUsesCurrentBalance": false,
+      "stages": [
+        {
+          "name": "01-partial-receipt",
+          "remainingText": "R$ 122,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 12200,
+          "billStatus": "PARTIALLY_PAID"
+        },
+        {
+          "name": "02-paid-elsewhere",
+          "remainingText": "R$ 122,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 0,
+          "billStatus": "PAID"
+        },
+        {
+          "name": "03-new-consumption",
+          "remainingText": "R$ 122,00",
+          "primaryAction": "Continuar recebimento",
+          "canonicalRemainingCents": 5000,
+          "billStatus": "PARTIALLY_PAID"
+        }
+      ]
+    }
+  ]
+}

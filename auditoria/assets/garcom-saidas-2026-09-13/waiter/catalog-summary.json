@@ -1,0 +1,687 @@
+{
+  "collection": "after-cfd12947-catalog-strict",
+  "counts": {
+    "cases": 12,
+    "executionErrors": 0,
+    "consoleErrors": 0,
+    "fixtureErrors": 0,
+    "horizontalOverflowCases": 0,
+    "textCollisionCases": 0,
+    "unreachableEnabledControls": 0
+  },
+  "cutProductNames": 0,
+  "cases": [
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "light",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-light-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 296,
+          "copyWidth": 222.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 296,
+          "copyWidth": 222.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 296,
+          "copyWidth": 158.03125,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 296,
+          "copyWidth": 213.1875,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "dark",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-dark-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 296,
+          "copyWidth": 222.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 296,
+          "copyWidth": 222.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 296,
+          "copyWidth": 158.03125,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 296,
+          "copyWidth": 213.1875,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "light",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-light-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 336,
+          "copyWidth": 262.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 336,
+          "copyWidth": 262.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 336,
+          "copyWidth": 198.03125,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 336,
+          "copyWidth": 253.1875,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "dark",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-dark-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 336,
+          "copyWidth": 262.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 336,
+          "copyWidth": 262.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 336,
+          "copyWidth": 198.03125,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 336,
+          "copyWidth": 253.1875,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "light",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-light-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 366,
+          "copyWidth": 292.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 366,
+          "copyWidth": 292.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 366,
+          "copyWidth": 228.03125,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 366,
+          "copyWidth": 283.1875,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "dark",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-dark-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 366,
+          "copyWidth": 292.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 366,
+          "copyWidth": 292.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 366,
+          "copyWidth": 228.03125,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 366,
+          "copyWidth": 283.1875,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "light",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-light-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 406,
+          "copyWidth": 332.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 406,
+          "copyWidth": 332.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 406,
+          "copyWidth": 268.03125,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 406,
+          "copyWidth": 323.1875,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "dark",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-dark-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 406,
+          "copyWidth": 332.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 406,
+          "copyWidth": 332.015625,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 406,
+          "copyWidth": 268.03125,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 406,
+          "copyWidth": 323.1875,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "light",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-light-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 278.421875,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 278.421875,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 214.4375,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 352.40625,
+          "copyWidth": 269.59375,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "dark",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-dark-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 278.421875,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 278.421875,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 214.4375,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 352.40625,
+          "copyWidth": 269.59375,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "light",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-light-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 278.421875,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 278.421875,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 214.4375,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 352.40625,
+          "copyWidth": 269.59375,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "dark",
+        "view": "catalog",
+        "catalogFixture": true,
+        "route": "/waiter/tables/quality-waiter-table-3/order",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-dark-catalog"
+      },
+      "products": [
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 278.421875,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 278.421875,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        },
+        {
+          "hasImage": true,
+          "available": true,
+          "cardWidth": 352.40625,
+          "copyWidth": 214.4375,
+          "addWidth": 44,
+          "addHeight": 44,
+          "mediaWidth": 53.59375,
+          "nameCut": false
+        },
+        {
+          "hasImage": false,
+          "available": false,
+          "cardWidth": 352.40625,
+          "copyWidth": 269.59375,
+          "addWidth": 52.828125,
+          "addHeight": 44,
+          "mediaWidth": null,
+          "nameCut": false
+        }
+      ],
+      "unreachableEnabled": []
+    }
+  ]
+}

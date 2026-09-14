@@ -1,0 +1,1181 @@
+{
+  "collection": "after-cfd12947-strict",
+  "counts": {
+    "cases": 50,
+    "executionErrors": 0,
+    "consoleErrors": 0,
+    "fixtureErrors": 0,
+    "horizontalOverflowCases": 0,
+    "textCollisionCases": 0,
+    "unreachableEnabledControls": 0
+  },
+  "baselineCounts": {
+    "cases": 50,
+    "executionErrors": 0,
+    "consoleErrors": 0,
+    "fixtureErrors": 0,
+    "horizontalOverflowCases": 0,
+    "textCollisionCases": 16,
+    "unreachableEnabledControls": 0
+  },
+  "comparisons": [
+    {
+      "case": "320-light-tables",
+      "viewport": [
+        320,
+        740
+      ],
+      "theme": "light",
+      "beforeFirstTableY": 895.984375,
+      "afterFirstTableY": 599.90625,
+      "spaceRecoveredPx": 296.078125,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 0
+    },
+    {
+      "case": "320-dark-tables",
+      "viewport": [
+        320,
+        740
+      ],
+      "theme": "dark",
+      "beforeFirstTableY": 895.984375,
+      "afterFirstTableY": 599.90625,
+      "spaceRecoveredPx": 296.078125,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 0
+    },
+    {
+      "case": "360-light-tables",
+      "viewport": [
+        360,
+        800
+      ],
+      "theme": "light",
+      "beforeFirstTableY": 859.765625,
+      "afterFirstTableY": 537.953125,
+      "spaceRecoveredPx": 321.8125,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 1
+    },
+    {
+      "case": "360-dark-tables",
+      "viewport": [
+        360,
+        800
+      ],
+      "theme": "dark",
+      "beforeFirstTableY": 859.765625,
+      "afterFirstTableY": 537.953125,
+      "spaceRecoveredPx": 321.8125,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 1
+    },
+    {
+      "case": "390-light-tables",
+      "viewport": [
+        390,
+        844
+      ],
+      "theme": "light",
+      "beforeFirstTableY": 860.09375,
+      "afterFirstTableY": 507.5625,
+      "spaceRecoveredPx": 352.53125,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 2
+    },
+    {
+      "case": "390-dark-tables",
+      "viewport": [
+        390,
+        844
+      ],
+      "theme": "dark",
+      "beforeFirstTableY": 860.09375,
+      "afterFirstTableY": 507.5625,
+      "spaceRecoveredPx": 352.53125,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 2
+    },
+    {
+      "case": "430-light-tables",
+      "viewport": [
+        430,
+        932
+      ],
+      "theme": "light",
+      "beforeFirstTableY": 852.015625,
+      "afterFirstTableY": 477.234375,
+      "spaceRecoveredPx": 374.78125,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 4
+    },
+    {
+      "case": "430-dark-tables",
+      "viewport": [
+        430,
+        932
+      ],
+      "theme": "dark",
+      "beforeFirstTableY": 852.015625,
+      "afterFirstTableY": 477.234375,
+      "spaceRecoveredPx": 374.78125,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 4
+    },
+    {
+      "case": "768-light-tables",
+      "viewport": [
+        768,
+        1024
+      ],
+      "theme": "light",
+      "beforeFirstTableY": 733.328125,
+      "afterFirstTableY": 479.53125,
+      "spaceRecoveredPx": 253.796875,
+      "beforeWholeTables": 2,
+      "afterWholeTables": 8
+    },
+    {
+      "case": "768-dark-tables",
+      "viewport": [
+        768,
+        1024
+      ],
+      "theme": "dark",
+      "beforeFirstTableY": 733.328125,
+      "afterFirstTableY": 479.53125,
+      "spaceRecoveredPx": 253.796875,
+      "beforeWholeTables": 2,
+      "afterWholeTables": 8
+    },
+    {
+      "case": "1024-light-tables",
+      "viewport": [
+        1024,
+        768
+      ],
+      "theme": "light",
+      "beforeFirstTableY": 733.328125,
+      "afterFirstTableY": 479.53125,
+      "spaceRecoveredPx": 253.796875,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 4
+    },
+    {
+      "case": "1024-dark-tables",
+      "viewport": [
+        1024,
+        768
+      ],
+      "theme": "dark",
+      "beforeFirstTableY": 733.328125,
+      "afterFirstTableY": 479.53125,
+      "spaceRecoveredPx": 253.796875,
+      "beforeWholeTables": 0,
+      "afterWholeTables": 4
+    }
+  ],
+  "cases": [
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "light",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-light-tables"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 599.90625,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "light",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-light-priorities"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "light",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-light-ready-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "light",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-light-partial-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "dark",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-dark-tables"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 599.90625,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "dark",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-dark-priorities"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "dark",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-dark-ready-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 320,
+        "h": 740,
+        "theme": "dark",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "320-dark-partial-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "light",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-light-tables"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 537.953125,
+      "fullyVisibleTables": 1,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "light",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-light-priorities"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "light",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-light-ready-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "light",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-light-partial-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "dark",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-dark-tables"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 537.953125,
+      "fullyVisibleTables": 1,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "dark",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-dark-priorities"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "dark",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-dark-ready-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 360,
+        "h": 800,
+        "theme": "dark",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "360-dark-partial-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "light",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-light-tables"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 507.5625,
+      "fullyVisibleTables": 2,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "light",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-light-priorities"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "light",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-light-ready-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "light",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-light-partial-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "dark",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-dark-tables"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 507.5625,
+      "fullyVisibleTables": 2,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "dark",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-dark-priorities"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "dark",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-dark-ready-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "dark",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "390-dark-partial-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "light",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-light-tables"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 477.234375,
+      "fullyVisibleTables": 4,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "light",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-light-priorities"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "light",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-light-ready-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "light",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-light-partial-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "dark",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-dark-tables"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 477.234375,
+      "fullyVisibleTables": 4,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "dark",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-dark-priorities"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "dark",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-dark-ready-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 430,
+        "h": 932,
+        "theme": "dark",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "430-dark-partial-detail"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "light",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-light-tables"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 479.53125,
+      "fullyVisibleTables": 8,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "light",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-light-priorities"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "light",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-light-ready-detail"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "light",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-light-partial-detail"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "dark",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-dark-tables"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 479.53125,
+      "fullyVisibleTables": 8,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "dark",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-dark-priorities"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "dark",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-dark-ready-detail"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 768,
+        "h": 1024,
+        "theme": "dark",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "768-dark-partial-detail"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "light",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-light-tables"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 479.53125,
+      "fullyVisibleTables": 4,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "light",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-light-priorities"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "light",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-light-ready-detail"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "light",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-light-partial-detail"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "dark",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-dark-tables"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 479.53125,
+      "fullyVisibleTables": 4,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "dark",
+        "view": "priorities",
+        "route": "/waiter/orders",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-dark-priorities"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 17,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "dark",
+        "view": "ready-detail",
+        "route": "/waiter/tables/quality-waiter-table-5",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-dark-ready-detail"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 1024,
+        "h": 768,
+        "theme": "dark",
+        "view": "partial-detail",
+        "route": "/waiter/tables/quality-waiter-table-7",
+        "state": "rich",
+        "palette": "amber",
+        "id": "1024-dark-partial-detail"
+      },
+      "overflowX": -12,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": null,
+      "fullyVisibleTables": 0,
+      "controlsChecked": 5,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "light",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "coral",
+        "id": "390-light-tables-coral"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 507.5625,
+      "fullyVisibleTables": 2,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    },
+    {
+      "case": {
+        "w": 390,
+        "h": 844,
+        "theme": "dark",
+        "view": "tables",
+        "route": "/waiter/tables",
+        "state": "rich",
+        "palette": "coral",
+        "id": "390-dark-tables-coral"
+      },
+      "overflowX": 0,
+      "textCollisions": [],
+      "historyTextCollisions": [],
+      "firstTableY": 507.5625,
+      "fullyVisibleTables": 2,
+      "controlsChecked": 23,
+      "unreachableEnabled": [],
+      "errors": []
+    }
+  ]
+}

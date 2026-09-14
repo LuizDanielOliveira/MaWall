@@ -1,0 +1,20 @@
+{
+  "metadata": {
+    "started": "2026-09-14T01:56:53.528Z",
+    "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\garcom-saidas\\candidate-9ce6daca",
+    "distHash": "2d29d20e8b1ad6e5121768a79971ece1401e3ae0f6dd04b8c312e1a0132792c5",
+    "version": {
+      "service": "restaurant-os-web",
+      "commit": "9ce6daca4752d2845691a59353e7256e1ff0cb57",
+      "builtAt": "2026-09-14T01:46:54.984Z",
+      "configFingerprint": "sha256:76746c4a1b36a66b"
+    },
+    "harnessHash": "788c0fb800ef3ec7979026ba18c2cf0fb7cd5f65c777ab16f6ae56f784ed1fe9",
+    "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+    "boundary": "Chrome Windows; application built artifact; HTTP backend emulated inside official authenticated quality fixture; native JS clocks advance at real speed",
+    "browser": "Chrome/153.0.8010.36"
+  },
+  "total": 22,
+  "passed": 22,
+  "failed": []
+}

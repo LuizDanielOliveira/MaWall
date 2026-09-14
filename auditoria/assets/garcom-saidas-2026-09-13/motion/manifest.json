@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "algorithm": "sha256",
+  "bytePolicy": "Local .gitattributes * -text; manifest excludes only itself.",
+  "files": [
+    {
+      "path": ".gitattributes",
+      "bytes": 8,
+      "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da"
+    },
+    {
+      "path": "extra/identity.json",
+      "bytes": 806,
+      "sha256": "b3de02d4566451c6230fc2893a2f05acee79a08d8f0dcf5ad750ba9736dd2c89"
+    },
+    {
+      "path": "extra/matrix.json",
+      "bytes": 1444,
+      "sha256": "945fe45ffaf2fa748bc7cb303254ea4ef682f152d112b92b07b22ecf636b3c89"
+    },
+    {
+      "path": "extra/results.json",
+      "bytes": 110949,
+      "sha256": "143dcaa2cf7206cb059b3d5bb213a6343e6ba6a715a15c9adad1c66d9ff378f8"
+    },
+    {
+      "path": "extra/summary.json",
+      "bytes": 897,
+      "sha256": "dd4f48f5ebda9b1eea364b69e55f7877a6f496db189b95d6aabc40e344fa4a69"
+    },
+    {
+      "path": "primary/identity.json",
+      "bytes": 806,
+      "sha256": "9882ff9d580deb4626a8debfccb8adac490832c3ce36f5f6fad3b21a4aef21b9"
+    },
+    {
+      "path": "primary/matrix.json",
+      "bytes": 3461,
+      "sha256": "ca179221877284d1a5bd043af9a71f836bc1a24601248d5e930712a0cf310e39"
+    },
+    {
+      "path": "primary/results.json",
+      "bytes": 403547,
+      "sha256": "7be85022899bfdd72c957d7936c0b5484c37d2fe7a76da06a5796b03d5dcfdcf"
+    },
+    {
+      "path": "primary/summary.json",
+      "bytes": 899,
+      "sha256": "67e0125c530f1c65aff205d4e86b3f0b42b2a63855b76b854f4906b77965d7d8"
+    },
+    {
+      "path": "README.md",
+      "bytes": 7622,
+      "sha256": "fce34c2112e4c71bae1436aa20c6e9b7bcbc06785d2b222c491ca65cb23bb248"
+    },
+    {
+      "path": "reproduction/fixture.json",
+      "bytes": 170105,
+      "sha256": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b"
+    },
+    {
+      "path": "reproduction/harness-extra.mjs",
+      "bytes": 23939,
+      "sha256": "bdf237aa05f42aa92364d7e2a3139ef7c4cbdd964c0f803b7883ec796b381af0"
+    },
+    {
+      "path": "reproduction/harness-primary.mjs",
+      "bytes": 24053,
+      "sha256": "788c0fb800ef3ec7979026ba18c2cf0fb7cd5f65c777ab16f6ae56f784ed1fe9"
+    },
+    {
+      "path": "reproduction/verify-original.mjs",
+      "bytes": 5412,
+      "sha256": "3a17cf7d8bc4cee61a4d18e21ecf5b4beeac48d69f20d8a80aa4de9b2f0b2c21"
+    },
+    {
+      "path": "screenshot-provenance.json",
+      "bytes": 1486,
+      "sha256": "32a2b6c8aae6a5353f74ba181e3cefcc6b0153659e7da28d4de06735097c9ad9"
+    },
+    {
+      "path": "screenshots/01-kitchen-focus-departure.png",
+      "bytes": 78254,
+      "sha256": "91b10b3245af469033bd894989abbf807b11b6a5019de93ee646d7480423d83b"
+    },
+    {
+      "path": "screenshots/02-kitchen-flow-departure.png",
+      "bytes": 107236,
+      "sha256": "9ccfa1c7e20ff93536f0169dfa56b8cb0c005c0d423a25cf40ba913df70ee05e"
+    },
+    {
+      "path": "screenshots/03-kitchen-grid-departure.png",
+      "bytes": 101816,
+      "sha256": "b55fa3faac014ca90ea9b60adb47a53fe5e4ff482f784866e32a34104bc0feed"
+    },
+    {
+      "path": "screenshots/04-bar-stations-departure.png",
+      "bytes": 91984,
+      "sha256": "0e13ab0207df9bae01c29b3878bfe2fa69f9789827fb972d2989e14224669092"
+    },
+    {
+      "path": "screenshots/05-bar-pass-departure.png",
+      "bytes": 78433,
+      "sha256": "c0209059a766fbecdbb9333c53eb75f337ce0e225d8717ffbfe47d92ece7bffc"
+    },
+    {
+      "path": "screenshots/06-orders-departure.png",
+      "bytes": 93327,
+      "sha256": "05188ff19f84f2d92c81007430104581b00ab64b8b7c5faa9af5378fa233c5fd"
+    },
+    {
+      "path": "screenshots/07-kitchen-item-ready.png",
+      "bytes": 89200,
+      "sha256": "8deb2d0779db660b10076c74988857050f9a2fda4723b4faa26a60e6a182e88f"
+    },
+    {
+      "path": "screenshots/08-orders-burst.png",
+      "bytes": 229081,
+      "sha256": "6e2205ee092f955fa1795ca2c8e6cd1dfc2898d026c8fbd283947de180c9c494"
+    },
+    {
+      "path": "verification.json",
+      "bytes": 7074,
+      "sha256": "2bf339a98e1de82a71a69eb46b58f95b294bde0d79c853806c90266d4582f3d1"
+    },
+    {
+      "path": "verify.mjs",
+      "bytes": 4773,
+      "sha256": "d7b085dd95c488a8eb9f4e945a2ba3852f1d66718f1a7575c7c210fb4beb5ebc"
+    }
+  ]
+}

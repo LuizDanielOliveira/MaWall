@@ -1,0 +1,224 @@
+{
+  "verdict": "PASS",
+  "verifiedAt": "2026-09-14T02:09:22.815Z",
+  "runtimeCommit": "9ce6daca4752d2845691a59353e7256e1ff0cb57",
+  "distSha256": "2d29d20e8b1ad6e5121768a79971ece1401e3ae0f6dd04b8c312e1a0132792c5",
+  "browser": "Chrome/153.0.8010.36",
+  "proofs": [
+    {
+      "directory": "after-motion-final",
+      "cases": 22,
+      "harnessSha256": "788c0fb800ef3ec7979026ba18c2cf0fb7cd5f65c777ab16f6ae56f784ed1fe9",
+      "fixtureSha256": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "resultsSha256": "7be85022899bfdd72c957d7936c0b5484c37d2fe7a76da06a5796b03d5dcfdcf"
+    },
+    {
+      "directory": "after-motion-extra",
+      "cases": 8,
+      "harnessSha256": "bdf237aa05f42aa92364d7e2a3139ef7c4cbdd964c0f803b7883ec796b381af0",
+      "fixtureSha256": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "resultsSha256": "143dcaa2cf7206cb059b3d5bb213a6343e6ba6a715a15c9adad1c66d9ff378f8"
+    }
+  ],
+  "primaryCases": 22,
+  "extraCases": 8,
+  "exitSamples": [
+    {
+      "case": "kitchen-focus-normal",
+      "animationMs": 360,
+      "observedFinishMs": 378,
+      "opacityAt100": 0.966079,
+      "earlyMs": 8.1,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "kitchen-focus-normal",
+      "animationMs": 360,
+      "observedFinishMs": 371.2,
+      "opacityAt100": 0.97543,
+      "earlyMs": 8.1,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "kitchen-flow-normal",
+      "animationMs": 360,
+      "observedFinishMs": 375.1,
+      "opacityAt100": 0.966081,
+      "earlyMs": 10.3,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "kitchen-grid-normal",
+      "animationMs": 360,
+      "observedFinishMs": 384.3,
+      "opacityAt100": 0.975436,
+      "earlyMs": 21.6,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "kitchen-stations-normal",
+      "animationMs": 360,
+      "observedFinishMs": 364.5,
+      "opacityAt100": 0.966064,
+      "earlyMs": 9,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "kitchen-pass-normal",
+      "animationMs": 360,
+      "observedFinishMs": 374.7,
+      "opacityAt100": 0.975446,
+      "earlyMs": 13,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "bar-focus-normal",
+      "animationMs": 360,
+      "observedFinishMs": 381,
+      "opacityAt100": 0.966042,
+      "earlyMs": 18,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "bar-focus-normal",
+      "animationMs": 360,
+      "observedFinishMs": 375,
+      "opacityAt100": 0.966065,
+      "earlyMs": 18,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "bar-flow-normal",
+      "animationMs": 360,
+      "observedFinishMs": 376.1,
+      "opacityAt100": 0.975433,
+      "earlyMs": 6.7,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "bar-grid-normal",
+      "animationMs": 360,
+      "observedFinishMs": 368.4,
+      "opacityAt100": 0.966057,
+      "earlyMs": 8.2,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "bar-stations-normal",
+      "animationMs": 360,
+      "observedFinishMs": 367.1,
+      "opacityAt100": 0.955569,
+      "earlyMs": 7.8,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "bar-pass-normal",
+      "animationMs": 360,
+      "observedFinishMs": 357.7,
+      "opacityAt100": 0.955545,
+      "earlyMs": 6.1,
+      "background": "rgb(37, 37, 41)"
+    },
+    {
+      "case": "orders-normal",
+      "animationMs": 360,
+      "observedFinishMs": 378.1,
+      "opacityAt100": 0.975441,
+      "earlyMs": 25.9,
+      "background": "rgb(29, 29, 32)"
+    }
+  ],
+  "burst": {
+    "visibleRows": 9,
+    "managedAnimations": 8,
+    "exits": 1,
+    "travel": 7,
+    "longTasks": [],
+    "maximumRafGapMs": 33.40000000000009
+  },
+  "nativeHidden": {
+    "hidden": true,
+    "copiesAfterHide": 0,
+    "noReplay": true
+  },
+  "sourceEquivalence": {
+    "target": "cfd12947e6f9004c4649420c4c470de125ee50df",
+    "onlyChangedFiles": [
+      "restaurant-os/apps/web/src/i18n/locales/parts/en-US.waiter.ts",
+      "restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.waiter.ts",
+      "restaurant-os/apps/web/src/waiter/waiter-service.css",
+      "restaurant-os/apps/web/src/waiter/waiter-workspace.css"
+    ],
+    "verifiedBlobs": [
+      {
+        "file": "restaurant-os/apps/web/src/ui/exit-presence.tsx",
+        "blob": "26ca80fed2720326f0ecdf6c51fc37745bafdeb8"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/ui/operational-motion.ts",
+        "blob": "581a4c9aff5cd2b56568e6e4d45af2abd2d78d54"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/ui/flip.ts",
+        "blob": "4bcd799de62054b49e08fb2368bbfefd24e4118f"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/ui/use-flip.ts",
+        "blob": "73c835e2a9e89abacdeabf476d4878ac22f6dcf4"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/KdsBoard.tsx",
+        "blob": "7cb82578d5d99e87a44920ef6b8c5ff5b9e20f31"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/KdsTicketCard.tsx",
+        "blob": "76dc32944f1ee67133deb96612c6e14f6d59bc59"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/KdsTicketDetails.tsx",
+        "blob": "e573bf68ab122ca7c1399816cb0666622c599886"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/KdsColumns.tsx",
+        "blob": "768219886239e22a598ea595f1d7175b5bd82bc7"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/KdsPassView.tsx",
+        "blob": "3101eb50b30de2af7ef906c50cef01bc252faf13"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/KdsFocusView.tsx",
+        "blob": "3632abad9f3d4a97cbbf8f16c17e9d23047522a2"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/KdsFlowView.tsx",
+        "blob": "4dc37779d9a27bea01683587e50388ad8860287f"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/kds-exit-presence.ts",
+        "blob": "657e60ae78817632e2d7d9a18e39b62f53d66607"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/kds-motion.ts",
+        "blob": "c9e3dc9c0f1d57d17b6cb6c91f82db075634c1f4"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/kds/use-kds-motion.ts",
+        "blob": "8a1d7b3f22f9869b0e91d9f255a440d7051ebb34"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/components/orders/OrdersList.tsx",
+        "blob": "8abc432a81d299f3d53176a4ef5ef90c71ab4551"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/components/orders/OrdersCenter.tsx",
+        "blob": "2e539de607547734b84cf7f4e08e654b7383fdab"
+      },
+      {
+        "file": "restaurant-os/apps/web/src/components/orders/use-orders-row-flip.ts",
+        "blob": "3672a14e0a915ea759b1aec213f8b03c9c68e89c"
+      }
+    ]
+  },
+  "boundary": "Chrome Windows, built artifact with mutable HTTP fixture, real advancing timers and native input/visibility. No real backend, production, OS printer or cross-device socket certification. Initial incomplete-disputes fixture and premature disabled clicks are retained as harness diagnostics, not final app failures."
+}

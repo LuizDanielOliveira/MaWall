@@ -1,0 +1,82 @@
+[
+  {
+    "route": "kitchen",
+    "view": "grid",
+    "extra": "item",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-item-normal"
+  },
+  {
+    "route": "kitchen",
+    "view": "grid",
+    "extra": "item",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-item-reduce"
+  },
+  {
+    "route": "bar",
+    "view": "grid",
+    "extra": "item",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-item-normal"
+  },
+  {
+    "route": "bar",
+    "view": "grid",
+    "extra": "item",
+    "motion": "reduce",
+    "theme": "light",
+    "w": 1366,
+    "h": 768,
+    "id": "bar-item-reduce"
+  },
+  {
+    "route": "orders",
+    "view": "orders",
+    "extra": "burst",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 2560,
+    "h": 1440,
+    "id": "orders-burst-normal"
+  },
+  {
+    "route": "orders",
+    "view": "orders",
+    "extra": "burst",
+    "motion": "reduce",
+    "theme": "dark",
+    "w": 2560,
+    "h": 1440,
+    "id": "orders-burst-reduce"
+  },
+  {
+    "route": "kitchen",
+    "view": "grid",
+    "extra": "hidden",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-cancel-hidden"
+  },
+  {
+    "route": "kitchen",
+    "view": "grid",
+    "extra": "gesture",
+    "motion": "normal",
+    "theme": "dark",
+    "w": 1366,
+    "h": 768,
+    "id": "kitchen-cancel-gesture"
+  }
+]
