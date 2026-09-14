@@ -110,6 +110,10 @@
   font-size: 0.85rem;
 }
 
+.wt-workspace .wt-shift-summary .is-danger {
+  color: var(--ros-danger-strong, var(--wt-danger));
+}
+
 .wt-workspace .wt-chips {
   overflow: visible;
   flex-wrap: wrap;
