@@ -224,10 +224,10 @@
   overflow-wrap: anywhere;
 }
 
-/* A barra de envio e fixa no celular; o ultimo campo precisa conseguir rolar
- * por inteiro para cima dela, inclusive com teclado virtual e texto ampliado. */
+/* A barra fixa precisa de reserva. Quando ela ocupa uma linha propria no
+ * layout, o corpo rolavel usa somente o espaco final declarado pela tela. */
 .shop-co__main {
-  padding-block-end: calc(7rem + env(safe-area-inset-bottom));
+  padding-block-end: var(--shop-checkout-end-space, calc(7rem + env(safe-area-inset-bottom)));
 }
 
 .shop-co__privacy-link {

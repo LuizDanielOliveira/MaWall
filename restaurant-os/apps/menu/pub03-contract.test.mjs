@@ -445,7 +445,7 @@ test("catraca registra somente os passos explicitamente aprovados", () => {
   );
   assert.equal(privacy?.metric, "steps");
   assert.equal(privacy?.delta, 1);
-  assert.match(privacy?.rationale ?? "", /exigencia legal/);
+  assert.match(privacy?.rationale ?? "", /requisito explicito do checkout/);
   for (const key of decision.entries) {
     assert.ok(
       privacy?.entries.includes(key),

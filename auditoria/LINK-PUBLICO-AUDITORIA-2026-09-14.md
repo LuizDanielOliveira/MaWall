@@ -125,6 +125,9 @@ A integração adicional expôs uma divergência anterior ao redesign: o aceite 
 A regressão cobre entrega com mapa e sem mapa, recebimento manual por vale, conta quitada/fechada e replay, além da retirada e dos bloqueios global/filial. Pedidos antigos já aceitos não são reescritos. Novos aceites de tickets legados sem coordenadas também preservam o valor que o cliente confirmou; retirada continua sem frete.
 
 O snapshot público da Design possui `paymentFirst=true` e Pix/cartão online oferecidos. Liberar globalmente a capacidade de vale não altera essa exigência: a interface deve continuar mostrando apenas meios elegíveis pela política da loja. A ativação não modifica `paymentFirst`, a conta do processador ou meios locais.
+## Reconciliação das medições históricas de entrega
+
+A matriz completa identificou quatro contagens de entrega ainda sem o aceite de privacidade. Essa pendência estava declarada desde o commit `3feeb1eb9` (03/09/2026) na decisão `privacy-notice-consent-2026-09-03`. A comparação com o candidato `dd3d8891` confirmou exatamente uma interação ausente em cada vetor. Foram reconciliados somente esses quatro contadores (+1) e suas evidências. Consentimento, escolha de troco, comparadores, limites de desempenho, contraste e cobertura de controles foram preservados. Os controles cobertos pela barra inferior são tratados na interface, sem aumentar a tolerância do teste.
 ## Riscos e trabalho de verificação restante
 
 | Risco ou limite | Proteção implementada | Verificação restante ou responsabilidade operacional |
