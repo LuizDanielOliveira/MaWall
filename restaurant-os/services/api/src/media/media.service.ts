@@ -22,15 +22,19 @@ import {
   assertMediaKind,
   assertMediaScope,
   assertStorageKeyBelongsTo,
+  assertStorageKeyContentType,
   buildStorageKey,
   MEDIA_ERROR,
+  MEDIA_KIND_LIMITS,
   MEDIA_UPLOAD_URL_TTL_SECONDS,
   MediaStorageError,
   type MediaAssetKindName,
+  type MediaContentType,
   type MediaScope,
   type PresignedUpload,
   type StorageAdapter,
 } from './media-storage';
+import { assertMediaHeader } from './media-content';
 
 /**
  * O upload em DOIS TEMPOS.
@@ -53,6 +57,16 @@ export class MediaService {
     @Inject(MEDIA_STORAGE) private readonly storage: StorageAdapter,
   ) {}
 
+  requestProductUpload(user: JwtPayload, dto: CreateMediaUploadDto) {
+    assertProductKind(dto.kind);
+    return this.requestUpload(user, dto);
+  }
+
+  confirmProductUpload(user: JwtPayload, dto: ConfirmMediaUploadDto) {
+    assertProductKind(dto.kind);
+    return this.confirmUpload(user, dto);
+  }
+
   async requestUpload(
     user: JwtPayload,
     dto: CreateMediaUploadDto,
@@ -63,8 +77,8 @@ export class MediaService {
       // mesmo erro nomeado das outras, nao como 500.
       const scope = scopeOf(user);
       const kind = assertMediaKind(dto.kind);
-      const contentType = assertMediaContentType(dto.contentType);
-      const maxBytes = assertMediaByteSize(dto.byteSize, kind);
+      const contentType = assertMediaContentType(dto.contentType, kind);
+      assertMediaByteSize(dto.byteSize, kind);
 
       const storageKey = buildStorageKey({
         scope,
@@ -83,7 +97,7 @@ export class MediaService {
       return {
         ...presigned,
         kind,
-        maxBytes,
+        maxBytes: MEDIA_KIND_LIMITS[kind].maxBytes,
         expiresInSeconds: MEDIA_UPLOAD_URL_TTL_SECONDS,
       };
     } catch (error) {
@@ -99,9 +113,19 @@ export class MediaService {
     try {
       scope = scopeOf(user);
       kind = assertMediaKind(dto.kind);
-      storageKey = assertStorageKeyBelongsTo(dto.storageKey, scope);
+      storageKey = assertStorageKeyBelongsTo(dto.storageKey, scope, kind);
     } catch (error) {
       throw toHttpError(error);
+    }
+
+    // A repeated confirmation must not delete or reinterpret an existing asset.
+    const confirmed = await this.prisma.mediaAsset.findFirst({
+      where: { tenantId: scope.tenantId, branchId: scope.branchId, storageKey },
+      select: ASSET_SELECT,
+    });
+    if (confirmed) {
+      if (confirmed.kind !== kind) throw assetKindConflict();
+      return confirmed;
     }
 
     const facts = await this.storage.headObject(storageKey).catch((error) => {
@@ -121,11 +145,36 @@ export class MediaService {
     // corpo da requisicao. Recusado aqui, o objeto orfao e removido — deixa-lo
     // no bucket seria pagar armazenamento por um arquivo que nenhuma linha
     // referencia e que ninguem consegue apagar depois.
-    let contentType: string;
+    let contentType: MediaContentType;
     let byteSize: number;
     try {
-      contentType = assertMediaContentType(facts.contentType);
+      contentType = assertMediaContentType(facts.contentType, kind);
+      assertStorageKeyContentType(storageKey, contentType);
       byteSize = assertMediaByteSize(facts.byteSize, kind);
+    } catch (error) {
+      await this.discardOrphan(storageKey);
+      throw toHttpError(error);
+    }
+
+    if (!facts.checksum) {
+      throw toHttpError(
+        new MediaStorageError(
+          MEDIA_ERROR.OBJECT_MISMATCH,
+          'O armazenamento não informou uma versão verificável do arquivo. Tente novamente.',
+        ),
+      );
+    }
+    // Network/ETag failures are retryable: do not discard on an inconclusive read.
+    const header = await this.storage
+      .readObjectHeader(storageKey, {
+        checksum: facts.checksum,
+        byteSize,
+      })
+      .catch((error: unknown) => {
+        throw toHttpError(error);
+      });
+    try {
+      assertMediaHeader(header, contentType);
     } catch (error) {
       await this.discardOrphan(storageKey);
       throw toHttpError(error);
@@ -177,7 +226,10 @@ export class MediaService {
           },
           select: ASSET_SELECT,
         });
-        if (existing) return existing;
+        if (existing) {
+          if (existing.kind !== kind) throw assetKindConflict();
+          return existing;
+        }
         throw new ConflictException({
           code: 'MEDIA_STORAGE_KEY_TAKEN',
           message: 'Este endereco de imagem ja pertence a outra filial.',
@@ -191,12 +243,28 @@ export class MediaService {
   private async discardOrphan(storageKey: string): Promise<void> {
     try {
       await this.storage.deleteObject(storageKey);
-    } catch (error) {
+    } catch {
       this.logger.warn(
-        `Objeto orfao nao pode ser removido (${describe(error)}). Chave preservada para varredura de retencao.`,
+        'MEDIA_ORPHAN_CLEANUP_FAILED: não foi possível remover a mídia recusada.',
       );
     }
   }
+}
+
+function assertProductKind(kind: unknown): void {
+  if (kind !== 'PRODUCT_PHOTO' && kind !== 'PRODUCT_VIDEO') {
+    throw new UnprocessableEntityException({
+      code: MEDIA_ERROR.KIND_INVALID,
+      message: 'Este envio aceita somente fotos e vídeos de produtos.',
+    });
+  }
+}
+
+function assetKindConflict() {
+  return new ConflictException({
+    code: MEDIA_ERROR.OBJECT_MISMATCH,
+    message: 'Este arquivo já foi confirmado para outro uso.',
+  });
 }
 
 const ASSET_SELECT = {
@@ -252,8 +320,4 @@ function toHttpError(error: unknown): unknown {
     default:
       return new UnprocessableEntityException(body);
   }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : 'erro desconhecido';
 }

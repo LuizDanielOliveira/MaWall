@@ -30,6 +30,10 @@ export class DisabledStorageAdapter implements StorageAdapter {
     return Promise.reject(notConfigured());
   }
 
+  readObjectHeader(): Promise<Uint8Array> {
+    return Promise.reject(notConfigured());
+  }
+
   deleteObject(): Promise<void> {
     return Promise.reject(notConfigured());
   }
