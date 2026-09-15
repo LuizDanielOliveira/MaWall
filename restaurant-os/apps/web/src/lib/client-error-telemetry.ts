@@ -64,10 +64,12 @@ export function buildClientErrorDiagnostic(input: {
 }
 
 function compiledReleaseSha(): string {
-  const meta = import.meta as ImportMeta & {
-    env?: { VITE_APP_COMMIT?: string };
-  };
-  return meta.env?.VITE_APP_COMMIT ?? "";
+  try {
+    // Vite replaces this exact expression with the published commit at build time.
+    return import.meta.env.VITE_APP_COMMIT ?? "";
+  } catch {
+    return "";
+  }
 }
 
 /** Emits only an allowlisted diagnostic. Error message, stack and URL query
