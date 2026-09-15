@@ -1,0 +1,31 @@
+# Mídia pública do cardápio
+
+Worker independente para leitura do bucket dedicado `mawall-media-production`. O bucket de backups nunca é um binding deste serviço. O upload continua sendo um PUT assinado pela API diretamente no endpoint S3 do R2; este Worker só atende GET, HEAD e preflight de leitura.
+
+As chaves precisam seguir o contrato de mídia da API. Tipo, extensão e tamanho são conferidos nos metadados. Imagens JPEG/PNG/WebP/AVIF e vídeos MP4/WebM são transmitidos como stream; não há conversão ou carregamento do arquivo inteiro na memória. O vídeo suporta um intervalo de bytes por requisição, ETag, If-Range e respostas 206/416. Uma leitura usa a mesma versão observada no HEAD. Respostas incorretas e erros não entram no cache.
+
+O Worker não consulta o banco e a URL pública não comprova que o `MediaAsset` foi confirmado. A API verifica o conteúdo e o cliente só vincula uma URL após a confirmação. A emissão de URLs públicas não equivale a validar codecs, transcodificar ou limpar automaticamente uploads abandonados.
+
+## Verificação
+
+Na raiz `restaurant-os`, com Node e pnpm fixados no projeto:
+
+```powershell
+node --test services/media-public/test/*.test.mjs
+node services/external-watchdog/node_modules/wrangler/bin/wrangler.js deploy --config services/media-public/wrangler.jsonc --dry-run
+```
+
+Os testes usam o Miniflare/workerd fixado pelo Wrangler já instalado para o watchdog. O adaptador de opções V4 é exportado oficialmente por essa versão do Miniflare 5; o runtime e o R2 local são reais. O armazenamento é temporário, sem autenticação Cloudflare, com porta loopback aleatória, e `dispose()` encerra o runtime. A única origem local de teste é `http://127.0.0.1:52440`; ela não integra o CORS de produção.
+
+## Ativação
+
+1. Criar apenas `mawall-media-production` em R2 Standard/default jurisdiction. O adapter usa o endpoint global da conta.
+2. Aplicar `cors.production.json`: as duas origens Railway, PUT/GET/HEAD e os headers necessários à assinatura. Não incluir wildcard de origem nem localhost.
+3. Revisar e publicar este Worker. A conta atual usa o subdomínio `tisoudrop.workers.dev`; a URL prevista é `https://mawall-media-public.tisoudrop.workers.dev`. Confirmar a URL devolvida pelo deploy.
+4. Criar credencial R2 **Object Read & Write**, restrita somente a `mawall-media-production`. A credencial do backup e o OAuth do Wrangler não são credenciais S3 deste serviço.
+5. Instalar na API Railway: `MEDIA_STORAGE_DRIVER=r2`, `MEDIA_R2_ACCOUNT_ID`, `MEDIA_R2_BUCKET=mawall-media-production`, `MEDIA_R2_ACCESS_KEY_ID`, `MEDIA_R2_SECRET_ACCESS_KEY`, `MEDIA_PUBLIC_BASE_URL`. Os dois valores de chave são secretos. Nenhum valor secreto entra em VITE, Git, logs ou Worker. Workers de filas que continuem com driver disabled não precisam receber credenciais; se o driver for compartilhado como r2, o schema exige o conjunto completo em cada processo.
+6. Só então provar upload, confirmação, renderização, vídeo e Range no navegador. Não afirmar ativação apenas pela presença das variáveis.
+
+`cache.enabled` usa o Workers Cache atual, distinto de `caches.default`. GET completo sem Origin pode usar cache compartilhado por uma hora; respostas CORS refletidas e Range ficam privadas. `Vary: Origin` também aparece nas respostas sem Origin. HIT e custo real dependem da publicação e do tráfego e exigem medição, não são provados por Miniflare. Cada cache miss GET realiza HEAD + GET no R2; HEAD/304 faz uma leitura de metadados. Cache HIT ainda conta como requisição Workers, mas não executa CPU nem leitura deste handler. Não se contrata um plano novo na configuração.
+
+Fontes: [Workers Cache](https://developers.cloudflare.com/workers/cache/), [chaves e Vary](https://developers.cloudflare.com/workers/cache/cache-keys/), [R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/), [credenciais R2](https://developers.cloudflare.com/r2/api/tokens/), [preços R2](https://developers.cloudflare.com/r2/pricing/), [preços Workers](https://developers.cloudflare.com/workers/platform/pricing/).
