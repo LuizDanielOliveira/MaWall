@@ -79,6 +79,7 @@ function webContentSecurityPolicy(env) {
     "style-src 'self' 'unsafe-inline' https://api.mapbox.com",
     "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
+    "media-src 'self' https:",
     `connect-src ${webConnectSources(env).join(" ")}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",

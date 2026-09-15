@@ -4651,7 +4651,7 @@ const enUS: TranslationResource = {
       imageUrl: "Image URL",
       gallery: {
         title: "Additional photos (optional)",
-        hint: "Show other views of the product. Add up to 7 photos besides the cover using public HTTPS links. The order below becomes the gallery order.",
+        hint: "Show other views of the product. Upload up to 7 photos besides the cover or add HTTPS links. The order below becomes the gallery order.",
         urlLabel: "Photo link",
         add: "Add photo",
         count: "{{count}} of {{max}} additional photos",
@@ -4683,7 +4683,40 @@ const enUS: TranslationResource = {
       },
       videoUrl: "Product video URL (optional)",
       videoHint:
-        "Direct HTTPS link to MP4 or WebM. The photo stays as the cover. We recommend H.264 MP4, up to 15 seconds and 8 MB; customers choose when to play. Host the file at a stable public address without a password; YouTube and social links are not video files.",
+        "The main photo is the video cover. We recommend H.264 MP4, up to 15 seconds and 8 MB for faster loading; customers choose when to play. You can also use a direct HTTPS link to MP4 or WebM; social media links are not video files.",
+      upload: {
+        photo: "Upload a photo",
+        photos: "Upload photos",
+        video: "Upload a video",
+        photoHint:
+          "JPG, PNG, WebP or AVIF up to 20 MB. We resize photos before uploading so your menu loads faster.",
+        videoHint:
+          "MP4 or WebM up to 50 MB. Prefer short H.264 MP4 videos, up to 15 seconds and 8 MB.",
+        cancel: "Cancel upload",
+        preparing: "Preparing file {{current}} of {{total}}…",
+        uploading: "Uploading {{current}} of {{total}} · {{percent}}%",
+        confirming: "Checking file {{current}} of {{total}}…",
+        progress: "Upload progress",
+        complete: "{{count}} file(s) uploaded. Save the product to publish.",
+        limit: "Select up to {{count}} file(s) for this step.",
+        wait: "Wait for upload",
+        preview: "Product video preview",
+        errors: {
+          type: "Unsupported format. Use JPG, PNG, WebP or AVIF for photos; MP4 or WebM for videos.",
+          size: "The file exceeds the limit. Choose a photo up to 20 MB or a video up to 50 MB. If the resized photo is still too large, reduce its dimensions.",
+          image:
+            "We could not prepare this photo. Try exporting it again as JPG, PNG or WebP.",
+          upload:
+            "Upload did not finish. Check your connection and select the file again. Already confirmed files have been kept.",
+          timeout:
+            "Upload took too long. Try again with a better connection or a smaller file.",
+          configuration:
+            "Media storage still needs configuration for this installation. Contact your administrator; existing links remain available.",
+          permission:
+            "Your profile cannot upload product files. Ask your administrator for access.",
+          rate: "Too many files were uploaded in a short time. Wait a few minutes before continuing.",
+        },
+      },
       marginPreview: "Estimated margin",
       stationWarning:
         "A regular product without a station cannot be sold until it gets a production destination.",

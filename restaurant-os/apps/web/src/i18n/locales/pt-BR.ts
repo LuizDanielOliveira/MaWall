@@ -4797,7 +4797,7 @@ const ptBR = {
       imageUrl: "URL da imagem",
       gallery: {
         title: "Fotos adicionais (opcional)",
-        hint: "Mostre outros ângulos do produto. Até 7 fotos além da capa, por links HTTPS públicos. A ordem abaixo será a ordem da galeria.",
+        hint: "Mostre outros ângulos do produto. Envie até 7 fotos além da capa ou adicione links HTTPS. A ordem abaixo será a ordem da galeria.",
         urlLabel: "Link da foto",
         add: "Adicionar foto",
         count: "{{count}} de {{max}} fotos adicionais",
@@ -4829,7 +4829,41 @@ const ptBR = {
       },
       videoUrl: "URL do vídeo do produto (opcional)",
       videoHint:
-        "Link HTTPS direto de MP4 ou WebM. A foto continua como capa. Recomendamos MP4 H.264, até 15 segundos e 8 MB; o cliente escolhe quando reproduzir. Hospede o arquivo em um endereço público estável, sem senha; links de YouTube e redes sociais não são arquivos de vídeo.",
+        "A foto principal é a capa do vídeo. Recomendamos MP4 H.264, até 15 segundos e 8 MB para abrir rápido; o cliente escolhe quando reproduzir. Você também pode usar um link HTTPS direto de MP4 ou WebM; links de redes sociais não são arquivos de vídeo.",
+      upload: {
+        photo: "Enviar foto do aparelho",
+        photos: "Enviar fotos do aparelho",
+        video: "Enviar vídeo do aparelho",
+        photoHint:
+          "JPG, PNG, WebP ou AVIF até 20 MB. Ajustamos a foto antes de enviar para o cardápio carregar mais rápido.",
+        videoHint:
+          "MP4 ou WebM até 50 MB. Prefira vídeos curtos em MP4 H.264, até 15 segundos e 8 MB.",
+        cancel: "Cancelar envio",
+        preparing: "Preparando arquivo {{current}} de {{total}}…",
+        uploading: "Enviando {{current}} de {{total}} · {{percent}}%",
+        confirming: "Conferindo arquivo {{current}} de {{total}}…",
+        progress: "Progresso do envio",
+        complete:
+          "{{count}} arquivo(s) enviado(s). Salve o produto para publicar.",
+        limit: "Selecione no máximo {{count}} arquivo(s) nesta etapa.",
+        wait: "Aguarde o envio",
+        preview: "Prévia do vídeo do produto",
+        errors: {
+          type: "Formato não aceito. Use JPG, PNG, WebP ou AVIF para fotos; MP4 ou WebM para vídeos.",
+          size: "O arquivo excede o limite. Escolha uma foto de até 20 MB ou um vídeo de até 50 MB. Se a foto continuar grande após o ajuste, reduza suas dimensões.",
+          image:
+            "Não foi possível preparar esta foto. Tente exportar novamente como JPG, PNG ou WebP.",
+          upload:
+            "O envio não foi concluído. Confira sua conexão e selecione o arquivo novamente. Os arquivos já confirmados foram mantidos.",
+          timeout:
+            "O envio demorou mais que o esperado. Tente novamente com uma conexão melhor ou um arquivo menor.",
+          configuration:
+            "O armazenamento de mídia desta instalação ainda precisa ser configurado. Contate o administrador; os links existentes continuam disponíveis.",
+          permission:
+            "Seu perfil não tem permissão para enviar arquivos de produto. Peça acesso ao administrador.",
+          rate: "Muitos arquivos foram enviados em sequência. Aguarde alguns minutos antes de continuar.",
+        },
+      },
       marginPreview: "Margem estimada",
       stationWarning:
         "Produto comum sem estação não poderá ser vendido até receber um destino de produção.",

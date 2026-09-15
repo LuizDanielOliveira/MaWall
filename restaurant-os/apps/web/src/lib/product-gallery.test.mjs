@@ -71,7 +71,8 @@ async function form(values = product, extra = {}) {
     ...app,
     saved,
     props,
-    draft: () => app.element.querySelector(".product-gallery input"),
+    draft: () =>
+      app.element.querySelector('.product-gallery input[type="url"]'),
     rows: () =>
       Array.from(app.element.querySelectorAll(".product-gallery__list li")),
     save: () => click(app.element.querySelector('button[type="submit"]')),
@@ -391,7 +392,10 @@ test("the gallery disables mutations during saving and fills an empty cover with
       [C],
     );
     await app.render({ ...app.props, saving: true });
-    assert.equal(app.element.querySelector(".product-gallery").disabled, true);
+    assert.equal(
+      app.element.querySelector(".product-gallery__fields").disabled,
+      true,
+    );
     await click(app.rows()[0].querySelector('[data-action="remove"]'));
     assert.equal(app.rows().length, 1);
   } finally {

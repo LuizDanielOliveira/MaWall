@@ -20,7 +20,7 @@ const readFile = async (alvo) => {
  *     por exemplo — o alerta vira verdadeiro e a triagem passa a mentir, em
  *     silencio, ate a proxima varredura manual.
  *   - `10055-4` (wildcard) e `10055-6` (style-src unsafe-inline) sao ACEITOS
- *     com escopo NOMEADO: o curinga vive em `img-src` e `connect-src`, e o
+ *     com escopo NOMEADO: o curinga vive em `img-src`, `media-src` e `connect-src`, e o
  *     `'unsafe-inline'` vive em `style-src`. Aceitacao sem escopo preso nao e
  *     aceitacao — e permissao para crescer.
  *
@@ -91,7 +91,7 @@ test("'unsafe-inline' so existe em style-src — o escopo aceito no 10055-6", as
   );
 });
 
-test("o curinga de esquema so existe em img-src e connect-src — o escopo aceito no 10055-4", async () => {
+test("o curinga de esquema fica limitado a fotos, vídeos de produto e conexões nomeadas", async () => {
   const { encontradas } = await diretivas();
   // O que o ZAP chama de curinga: `*` ou um esquema solto (`https:`, `wss:`).
   // `data:`/`blob:` nao entram nessa conta — o `font-src 'self' data:` do
@@ -102,10 +102,10 @@ test("o curinga de esquema so existe em img-src e connect-src — o escopo aceit
     .map(([diretiva]) => diretiva);
   assert.deepEqual(
     comCuringa,
-    ["img-src"],
-    "so `img-src` pode carregar curinga literal (requisito de produto: " +
-      "imageUrl de produto aponta para qualquer host https)",
+    ["img-src", "media-src"],
+    "fotos e vídeos de produto aceitam arquivos HTTPS; scripts e objetos continuam restritos",
   );
+  assert.equal(encontradas.get("media-src"), "'self' https:");
 });
 
 test("connect-src carrega o curinga que a triagem nomeou, e nada alem dele", async () => {
