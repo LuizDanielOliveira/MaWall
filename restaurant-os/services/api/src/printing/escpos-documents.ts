@@ -40,6 +40,19 @@ interface BillData {
   payments?: Array<{ method: string; amountCents: number }>;
 }
 
+interface PaymentReceiptData {
+  table: string;
+  billCode: string;
+  method: string;
+  amountCents: number;
+  tenderedCents: number;
+  changeCents: number;
+  createdAt: string;
+  registeredBy: string | null;
+  note: string | null;
+  cashRegister: string | null;
+}
+
 function money(cents: number, branch: DocumentBranchInfo): string {
   return formatMoney(cents, branch, { whitespace: 'ascii' });
 }
@@ -162,6 +175,28 @@ function paymentMethodLabel(method: string | null): string {
       return 'Dinheiro';
     case 'PIX':
       return 'Pix';
+    case 'CREDIT_MACHINE':
+      return 'Crédito na maquininha';
+    case 'DEBIT_MACHINE':
+      return 'Débito na maquininha';
+    case 'PIX_EXTERNAL':
+      return 'Pix externo';
+    case 'PIX_ONLINE':
+      return 'Pix online';
+    case 'CARD_ONLINE':
+      return 'Cartão online';
+    case 'CARD_TERMINAL_CREDIT':
+      return 'Crédito na maquininha do sistema';
+    case 'CARD_TERMINAL_DEBIT':
+      return 'Débito na maquininha do sistema';
+    case 'CHANNEL_PREPAID':
+      return 'Pré-pago no marketplace';
+    case 'VOUCHER':
+      return 'Voucher';
+    case 'COURTESY':
+      return 'Cortesia';
+    case 'PENDING':
+      return 'Pendente';
     case 'MEAL_VOUCHER':
       return 'Vale-refeição';
     case 'FOOD_VOUCHER':
@@ -342,6 +377,40 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
   }
 }
 
+/** Valores deste recibo vêm do pagamento persistido, sem recalcular pela conta. */
+function renderPaymentReceipt(
+  builder: EscPosBuilder,
+  envelope: DocumentEnvelope,
+): void {
+  const data = envelope.data as PaymentReceiptData;
+  builder
+    .row('Mesa/canal', data.table)
+    .row('Conta', data.billCode)
+    .row('Forma', paymentMethodLabel(data.method))
+    .hr()
+    .bold(true)
+    .row('Valor recebido', money(data.amountCents, envelope.branch))
+    .bold(false);
+
+  if (data.changeCents > 0) {
+    builder
+      .row('Valor entregue', money(data.tenderedCents, envelope.branch))
+      .row('Troco', money(data.changeCents, envelope.branch));
+  }
+
+  builder.hr().row('Registrado em', clock(data.createdAt, envelope.branch));
+  const details: Array<[string, string | null]> = [
+    ['Registrado por', data.registeredBy],
+    ['Caixa', data.cashRegister],
+    ['Observação', data.note],
+  ];
+  for (const [label, value] of details) {
+    if (!value) continue;
+    builder.bold(true).line(label).bold(false);
+    for (const line of wrapText(value)) builder.line(line);
+  }
+}
+
 function renderGeneric(
   builder: EscPosBuilder,
   envelope: DocumentEnvelope,
@@ -400,6 +469,9 @@ export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
     case 'CUSTOMER_PRE_BILL':
     case 'CUSTOMER_FINAL_BILL':
       renderBill(builder, envelope);
+      break;
+    case 'PAYMENT_RECEIPT':
+      renderPaymentReceipt(builder, envelope);
       break;
     default:
       renderGeneric(builder, envelope);
