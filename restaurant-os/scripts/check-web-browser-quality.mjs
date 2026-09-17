@@ -4237,7 +4237,14 @@ async function browserOpenIntermediateVisualState(pathname) {
 
   const primaryActions = await waitFor(() => {
     const candidates = [
-      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+      /*
+       * `.tbl-row` e a linha da FILA DO SALAO (17/09/2026). Ate entao o
+       * diretorio era uma grade de `.table-visual-card`; a sonda mudou de
+       * seletor junto com a marcacao e continua exigindo o mesmo: pelo menos
+       * DUAS acoes primarias visiveis, e a primeira delas tem de abrir a
+       * operacao de mesa. Nada foi afrouxado — so renomeado.
+       */
+      ...document.querySelectorAll(".tbl-row button.is-primary"),
     ].filter(isVisible);
     return candidates.length >= 2 ? candidates : null;
   });
@@ -4342,7 +4349,7 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
 
   const primaryActions = await waitFor(() => {
     const candidates = [
-      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+      ...document.querySelectorAll(".tbl-row button.is-primary"),
     ].filter(isVisible);
     return candidates.length >= 2 ? candidates : null;
   });
@@ -6862,10 +6869,30 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/app/tables") {
+    /*
+     * A SONDA ESCOLHE PELA MESA, NAO PELA POSICAO (17/09/2026).
+     *
+     * Ate aqui ela pegava `actions[0]` como "mesa livre" e `actions[1]` como
+     * "mesa ocupada" — verdade so enquanto o diretorio listava por ordem de
+     * cadastro. A fila do salao ordena por URGENCIA, e a mesma posicao passou a
+     * cair em outra mesa: as duas primeiras assercoes continuaram passando (nao
+     * verificam o estado) e a terceira, que precisa de uma conta aberta para
+     * achar a pre-conta, quebrou sem dizer por que.
+     *
+     * Posicao sempre foi um proxy fragil para o que esta sonda quer de fato.
+     * Agora ela nomeia: uma mesa LIVRE e uma mesa com CONTA PEDIDA. Nenhuma
+     * assercao mudou; mudou o jeito de achar o sujeito delas.
+     */
     const actions = [
-      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+      ...document.querySelectorAll(".tbl-row button.is-primary"),
     ];
-    const open = actions[0];
+    const acaoDaMesa = (seletor) => {
+      const linha = document.querySelector(seletor);
+      const botao = linha?.querySelector("button.is-primary");
+      return botao instanceof HTMLElement ? botao : null;
+    };
+    const open =
+      acaoDaMesa('.tbl-row[data-band="free"]') ?? actions[0];
     if (!(open instanceof HTMLElement) || actions.length < 2) {
       failures.push("table directory exposes no primary table action");
       return result;
@@ -6931,9 +6958,22 @@ async function browserInteractionAudit(pathname) {
       um clique que nunca aconteceu.
     */
     const acoesAtuais = [
-      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+      ...document.querySelectorAll(".tbl-row button.is-primary"),
     ];
-    const occupiedAction = acoesAtuais[1] ?? actions[1];
+    /*
+     * A mesa EM ATENDIMENTO e a que esta sonda precisa: sessao aberta, pedido
+     * em andamento e conta viva, entao a operacao abre no bloco de pedido (o
+     * estado `is-work` que a assercao seguinte exige) e a aba Conta tem a
+     * pre-conta.
+     *
+     * Nao serve a mesa com CONTA PEDIDA: ela abre direto no fechamento, sem
+     * bloco de pedido — foi exatamente o que a primeira versao desta correcao
+     * escolheu, e as tres assercoes de trabalho cairam juntas.
+     */
+    const occupiedAction =
+      acaoDaMesa('.tbl-row[data-band="service"]') ??
+      acoesAtuais[1] ??
+      actions[1];
     if (occupiedAction instanceof HTMLElement) {
       occupiedAction.click();
       dialog = await waitFor(() =>

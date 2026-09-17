@@ -1,0 +1,508 @@
+/* -------------------------------------------------------------------------
+ * A FILA DO SALAO — folha propria da tela de Mesas (17/09/2026).
+ *
+ * Mora aqui, importada por `TablesSection.tsx`, e nao em `operations-v2.css`:
+ * a secao `tables` e um pedaco preguicoso (`loadSectionModule("tables")`),
+ * entao esta folha viaja no pedaco dela e nao pesa na folha global — que tem
+ * teto de 70 KiB e folga de poucos KiB.
+ *
+ * PALETA. Nada de hex. O sistema e Aurora (papel quente + terracota) e ja tem
+ * uma paleta OPERACIONAL propria para estado de mesa (`--ros-table-*`,
+ * tokens.css): disponivel, ocupada, servico, producao, pagamento, suja,
+ * bloqueada. Ela existe exatamente para o salao nao reusar success/warning/
+ * danger genericos, e e ela que pinta cada motivo abaixo. Os dois unicos
+ * emprestimos de fora sao deliberados: `--ros-gold` para item pronto no passe
+ * (o token nasceu para "producao / requer atencao") e `--ros-danger` para
+ * sessao esquecida, que e defeito, nao estado.
+ *
+ * MOVIMENTO. Linguagem Brasa, tokens de `tokens.css`: chegada em fila
+ * (`ros-cascade`, ja no entry), brasa no toque (`press-ember`) e a mola
+ * `--ros-ease-spring`. A troca de filtro usa transicao de vista quando o
+ * navegador tem — e o navegador que segura o quadro antigo, entao a saida e
+ * real sem manter no DOM nenhuma linha fantasma clicavel.
+ * ---------------------------------------------------------------------- */
+
+.table-directory-page {
+  display: grid;
+  gap: var(--ros-space-4);
+  align-content: start;
+}
+
+/* --------------------------------- barra -------------------------------- */
+
+.tbl-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(12rem, 22rem) 1fr auto;
+  gap: var(--ros-space-3);
+  align-items: center;
+  padding-block: var(--ros-space-3);
+  background: var(--ros-canvas);
+  border-block-end: 1px solid var(--ros-border);
+}
+
+.tbl-search {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-block-size: 2.75rem;
+  padding-inline: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tbl-search:focus-within {
+  border-color: var(--ros-brand);
+}
+
+.tbl-search input {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+}
+
+.tbl-search input:focus-visible {
+  outline: none;
+}
+
+.tbl-filters {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block: 2px;
+}
+
+.tbl-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.tbl-filter-split {
+  flex: none;
+  inline-size: 1px;
+  block-size: 1.25rem;
+  background: var(--ros-border);
+}
+
+/*
+ * O CHIP E UM FILTRO, NAO UM CARTAO DE METRICA.
+ *
+ * A tela antiga tinha quatro caixas grandes com numeros que nao levavam a
+ * lugar nenhum — 30 % da altura util gasta em leitura passiva. Aqui o mesmo
+ * numero mora no controle que o usa.
+ */
+.tbl-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-block-size: 2.25rem;
+  padding-inline: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+.tbl-chip b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+  font-weight: 700;
+}
+
+.tbl-chip:hover {
+  border-color: var(--ros-border-strong);
+}
+
+.tbl-chip:active {
+  transform: scale(0.97);
+}
+
+.tbl-chip[aria-pressed="true"] {
+  background: var(--ros-surface-inverse);
+  border-color: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+}
+
+.tbl-chip[aria-pressed="true"] b {
+  color: var(--ros-text-inverse);
+  opacity: 0.72;
+}
+
+.tbl-chip[data-tone="now"] {
+  border-color: color-mix(in srgb, var(--ros-table-service) 45%, var(--ros-border));
+  color: var(--ros-table-service);
+}
+
+.tbl-chip[data-tone="now"] b {
+  color: var(--ros-table-service);
+}
+
+.tbl-chip[data-tone="now"][aria-pressed="true"] {
+  background: var(--ros-table-service);
+  border-color: var(--ros-table-service);
+  color: var(--ros-text-inverse);
+}
+
+.tbl-chip[data-tone="now"][aria-pressed="true"] b {
+  color: var(--ros-text-inverse);
+}
+
+.tbl-count {
+  justify-self: end;
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+  white-space: nowrap;
+}
+
+/* --------------------------------- faixas ------------------------------- */
+
+.tbl-stream {
+  display: grid;
+  gap: var(--ros-space-5);
+  padding-block-end: var(--ros-space-6);
+}
+
+.tbl-band-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: 0 0 var(--ros-space-2);
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.tbl-band-head i {
+  flex: 1;
+  block-size: 1px;
+  background: var(--ros-border);
+}
+
+.tbl-band-head b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+}
+
+.tbl-band[data-band="now"] .tbl-band-head {
+  color: var(--ros-table-service);
+}
+
+.tbl-band[data-band="now"] .tbl-band-head b {
+  color: var(--ros-table-service);
+}
+
+.tbl-rows {
+  display: grid;
+  gap: var(--ros-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --------------------------------- linha -------------------------------- */
+
+.tbl-row {
+  --tbl-tone: var(--ros-table-occupied);
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto auto auto;
+  gap: var(--ros-space-3);
+  align-items: center;
+  min-block-size: 3.5rem;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-inline-start: 3px solid var(--tbl-tone);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  transition:
+    border-color var(--ros-duration-base) var(--ros-ease-standard),
+    background-color var(--ros-duration-base) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tbl-row:hover {
+  border-color: var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.tbl-row[data-selected="true"] {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 1px var(--ros-brand);
+}
+
+/*
+ * O MOTIVO PINTA A LINHA. Um token por motivo, todos da paleta operacional de
+ * mesa; sem cor inventada e sem reuso do generico.
+ */
+.tbl-row[data-reason="ready"] { --tbl-tone: var(--ros-gold); }
+.tbl-row[data-reason="payment"] { --tbl-tone: var(--ros-table-payment); }
+.tbl-row[data-reason="service"] { --tbl-tone: var(--ros-table-service); }
+.tbl-row[data-reason="dirty"] { --tbl-tone: var(--ros-table-dirty); }
+.tbl-row[data-reason="forgotten"] { --tbl-tone: var(--ros-danger); }
+.tbl-row[data-reason="blocked"] { --tbl-tone: var(--ros-table-blocked); }
+.tbl-row[data-reason="production"] { --tbl-tone: var(--ros-table-progress); }
+.tbl-row[data-reason="seated"] { --tbl-tone: var(--ros-table-occupied); }
+.tbl-row[data-reason="idle"] { --tbl-tone: var(--ros-table-occupied); }
+.tbl-row[data-reason="free"] { --tbl-tone: var(--ros-table-available); }
+
+.tbl-row[data-band="now"] {
+  background: color-mix(in srgb, var(--tbl-tone) 7%, var(--ros-surface));
+}
+
+.tbl-row[data-band="free"] {
+  background: var(--ros-canvas-soft);
+}
+
+.tbl-code {
+  display: grid;
+  place-items: center;
+  min-block-size: 2.5rem;
+  border-radius: var(--ros-radius-sm);
+  background: color-mix(in srgb, var(--tbl-tone) 16%, transparent);
+  color: var(--tbl-tone);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--ros-tracking-tight);
+}
+
+.tbl-row[data-band="free"] .tbl-code {
+  background: none;
+  border: 1px dashed var(--ros-border-strong);
+  color: var(--ros-text-muted);
+}
+
+.tbl-what {
+  display: grid;
+  gap: 1px;
+  min-inline-size: 0;
+}
+
+.tbl-what strong {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  color: var(--ros-text);
+}
+
+.tbl-what strong svg {
+  color: var(--tbl-tone);
+  flex: none;
+}
+
+.tbl-what small {
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tbl-wait,
+.tbl-money {
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  color: var(--ros-text-soft);
+  white-space: nowrap;
+}
+
+.tbl-money {
+  min-inline-size: 5.5rem;
+  color: var(--ros-text);
+}
+
+/*
+ * ATRASO: a espera passa de 15 min e o numero acende no tom do motivo. E a
+ * unica coisa da tela que muda sozinha sob o olho do operador, entao ela
+ * respira — devagar, uma vez a cada tres segundos, e so ela.
+ */
+.tbl-wait[data-late="true"] {
+  color: var(--tbl-tone);
+  font-weight: 700;
+  animation: tbl-late-breath 3s var(--ros-ease-standard) infinite;
+}
+
+.tbl-actions {
+  display: flex;
+  gap: var(--ros-space-2);
+  align-items: center;
+}
+
+.tbl-act {
+  position: relative;
+  overflow: hidden;
+  min-block-size: 2.25rem;
+  padding-inline: var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-spring),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tbl-act:hover {
+  border-color: var(--ros-text-muted);
+}
+
+.tbl-act:active {
+  transform: scale(0.96);
+}
+
+.tbl-act.is-primary {
+  border-color: var(--tbl-tone);
+  background: color-mix(in srgb, var(--tbl-tone) 14%, var(--ros-surface));
+  color: var(--tbl-tone);
+}
+
+.tbl-row[data-band="now"] .tbl-act.is-primary {
+  background: var(--tbl-tone);
+  border-color: var(--tbl-tone);
+  color: var(--ros-text-inverse);
+}
+
+.tbl-empty {
+  margin: 0;
+  padding: var(--ros-space-6);
+  border: 1px dashed var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  text-align: center;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+}
+
+/* ------------------------------ compacto -------------------------------- */
+
+/*
+ * Tablet retrato (o menor tamanho em que esta tela abre: o porteiro de
+ * viewport exige 768 px). A conta e a espera descem para a segunda linha em
+ * vez de espremer a coluna do motivo.
+ */
+@media (max-width: 880px) {
+  .tbl-bar {
+    grid-template-columns: 1fr;
+    gap: var(--ros-space-2);
+  }
+
+  .tbl-count {
+    justify-self: start;
+  }
+
+  .tbl-row {
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    row-gap: var(--ros-space-2);
+  }
+
+  .tbl-wait {
+    grid-column: 2;
+    text-align: start;
+  }
+
+  .tbl-money {
+    grid-column: 3;
+    min-inline-size: 0;
+  }
+
+  .tbl-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
+/* ------------------------------ movimento ------------------------------- */
+
+@keyframes tbl-late-breath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/*
+ * ENTRADA E SAIDA DA FILA.
+ *
+ * Trocar de filtro troca a lista inteira. Sem ajuda, React desmonta o que saiu
+ * e monta o que entrou no mesmo quadro: a tela pisca. `view-transition-name`
+ * por linha faz o navegador guardar o quadro anterior e interpolar — linha que
+ * sai desvanece, linha que fica DESLIZA ate a posicao nova, linha que entra
+ * chega. Nada permanece no DOM depois da troca, entao nao existe linha
+ * fantasma clicavel; quem segura o quadro antigo e o compositor.
+ *
+ * `TablesSection` so abre transicao na troca de filtro/busca, nunca no tique
+ * do relogio: uma animacao por segundo seria ruido, nao informacao.
+ */
+.tbl-row {
+  view-transition-name: var(--tbl-vt, none);
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--ros-duration-base);
+  animation-timing-function: var(--ros-ease-spring);
+}
+
+/*
+ * MOVIMENTO REDUZIDO: o estado final fica, o caminho some. A respiracao do
+ * atraso para (a cor sozinha ja diz), a cascata some (ui/components.css ja
+ * zera `.ros-cascade > *`) e a transicao de vista some — `TablesSection`
+ * tambem checa a preferencia antes de abrir a transicao, entao isto e a
+ * segunda tranca, nao a unica.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .tbl-wait[data-late="true"] {
+    animation: none;
+  }
+
+  .tbl-chip,
+  .tbl-row,
+  .tbl-act,
+  .tbl-search {
+    transition: none;
+  }
+
+  .tbl-chip:active,
+  .tbl-act:active {
+    transform: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

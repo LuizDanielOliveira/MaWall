@@ -2470,6 +2470,23 @@ const enUS: TranslationResource = {
       release: "Release",
       markClean: "Mark clean",
       emptyFilter: "No table matches the current filter.",
+      bands: {
+        now: "Needs you",
+        service: "In service",
+        free: "Free",
+      },
+      reason: {
+        ready: "Item ready at the pass",
+        payment: "Bill requested",
+        service: "Called the waiter",
+        dirty: "Needs cleaning",
+        forgotten: "Session open for a long time",
+        blocked: "Table blocked",
+        production: "In production",
+        seated: "Just seated",
+        idle: "No orders",
+        free: "Free",
+      },
       action: {
         deliverItems: "Deliver items",
         receive: "Receive",
@@ -2477,6 +2494,7 @@ const enUS: TranslationResource = {
         viewCleaning: "View cleaning",
         serve: "Serve",
         openTable: "Open table",
+        resolve: "Resolve",
       },
       meta: {
         seats_one: "{{count}} seat",

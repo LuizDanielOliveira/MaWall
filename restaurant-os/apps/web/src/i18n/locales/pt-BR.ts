@@ -2548,6 +2548,31 @@ const ptBR = {
       release: "Liberar",
       markClean: "Marcar limpa",
       emptyFilter: "Nenhuma mesa corresponde ao filtro atual.",
+      /*
+       * A FILA DO SALAO (17/09/2026). As faixas sao o eixo da tela nova: a
+       * mesa aparece pelo que ela PRECISA, nao pelo lugar onde fica.
+       */
+      bands: {
+        now: "Precisa de você",
+        service: "Em atendimento",
+        free: "Livres",
+      },
+      /*
+       * O motivo e a primeira coisa que o operador le na linha. Cada frase diz
+       * o que aconteceu, no tempo do salao — nunca o nome do status no banco.
+       */
+      reason: {
+        ready: "Item pronto no passe",
+        payment: "Conta pedida",
+        service: "Chamou o garçom",
+        dirty: "Precisa de limpeza",
+        forgotten: "Sessão aberta há muito tempo",
+        blocked: "Mesa bloqueada",
+        production: "Em produção",
+        seated: "Acabou de sentar",
+        idle: "Sem pedidos",
+        free: "Livre",
+      },
       action: {
         deliverItems: "Entregar itens",
         receive: "Receber",
@@ -2555,6 +2580,7 @@ const ptBR = {
         viewCleaning: "Ver limpeza",
         serve: "Atender",
         openTable: "Abrir mesa",
+        resolve: "Resolver",
       },
       meta: {
         seats_one: "{{count}} lugar",
