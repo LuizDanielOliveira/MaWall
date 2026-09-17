@@ -1072,6 +1072,11 @@ test("every shipping string exists in BOTH catalogues", () => {
   }
 });
 
+/** Familias que sao geometria ou tipografia, nunca cor. `--ros-text-inverse`
+ *  e cor e NAO casa aqui: so os tamanhos nomeados casam. */
+const SEM_TEMA =
+  /^--ros-(?:space|radius|duration|ease|tracking|font|z|text-(?:2xs|xs|sm|md|lg|xl|2xl|3xl))\b/;
+
 test("every --ros token used by the shipping styles exists and flips in dark", () => {
   const tokens = read("../design-system/v2/tokens.css");
   const darkBlock = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
@@ -1087,7 +1092,21 @@ test("every --ros token used by the shipping styles exists and flips in dark", (
       tokens.includes(`${token}:`),
       `token inexistente em tokens.css: ${token}`,
     );
-    if (token === "--ros-font-mono") continue;
+    /*
+     * SO COR TEM TEMA.
+     *
+     * Espacamento, raio, tamanho de texto, duracao e curva nao tem — e nao
+     * PODEM ter: um `--ros-space-3` diferente no escuro seria um layout
+     * diferente no escuro. A assercao existe para que uma cor cravada num tema
+     * so reprove aqui; exigir a mesma coisa de um token de geometria pede que
+     * alguem escreva no `[data-theme="dark"]` uma linha que seria um defeito.
+     *
+     * `--ros-font-mono` ja era a excecao nominal desta regra desde que ela
+     * nasceu; em 17/09/2026 o campo de motivo da troca de entregador trouxe
+     * `--ros-space-3`, `--ros-radius-sm` e `--ros-text-xs` para dentro da
+     * fatia, e a familia inteira ganhou nome em vez de mais um `if`.
+     */
+    if (SEM_TEMA.test(token)) continue;
     assert.ok(
       darkBlock.includes(`${token}:`),
       `token que nao flipa no dark: ${token}`,

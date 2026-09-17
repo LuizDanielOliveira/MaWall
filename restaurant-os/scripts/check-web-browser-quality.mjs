@@ -2776,6 +2776,14 @@ function authenticatedQualityFixtureScript() {
       deliveries: [
         {
           id: "quality-delivery-1",
+          /*
+           * A VERSAO OTIMISTA DA LINHA — o `If-Match` da troca de entregador.
+           *
+           * O servidor sempre mandou este campo; o DTO do cliente e que o
+           * descartava, e com isso a troca explicita era inalcancavel pelo
+           * navegador. Sem ele aqui, o portao mandaria `If-Match: undefined`.
+           */
+          version: 3,
           code: "DEL-1042",
           customerName: "Cliente Qualidade",
           phone: null,
@@ -2819,10 +2827,65 @@ function authenticatedQualityFixtureScript() {
           deliveredAt: null,
           deadlineAt: "2026-07-14T12:20:00.000Z",
         },
+        /*
+         * UMA ENTREGA ATRIBUIDA E AINDA NAO DESPACHADA (17/09/2026).
+         *
+         * Este e o UNICO estado em que "Trocar" e "Tirar" aparecem na linha, e
+         * ate aqui o fixture nao tinha nenhuma: os dois controles novos — e o
+         * campo de motivo que o servidor exige — nunca eram auditados pelo
+         * portao, em nenhum dos 12 recortes.
+         *
+         * Sem rota e sem relogio de proposito: a linha ATRIBUIDA nao desenha
+         * cronometro, entao ela nao envelhece entre a gravacao do tema claro e
+         * a do escuro. (A linha DESPACHADA acima tem datas cravadas de julho e
+         * por isso grava sempre o estado "chegou"; isso e divida propria, e nao
+         * deste conserto.)
+         */
+        {
+          id: "quality-delivery-2",
+          version: 2,
+          code: "DEL-1043",
+          customerName: "Marina Prado",
+          phone: null,
+          addressLine: "Rua Augusta, 480",
+          neighborhood: "Consolação",
+          lat: -23.5533,
+          lng: -46.6528,
+          items: [{ name: "Pedido completo", qty: 1 }],
+          totalCents: 4250,
+          status: "ASSIGNED",
+          courierId: "quality-courier-moto",
+          courierName: "Sandra Express",
+          routeSeq: null,
+          distanceMeters: 1800,
+          etaMinutes: 9,
+          placedAt: "2026-07-14T11:40:00.000Z",
+          minutesOut: null,
+          routeGeometry: null,
+          routeDurationSec: null,
+          routeSource: null,
+          routeChoiceIndex: null,
+          routeLabel: null,
+          routeCongestion: null,
+          deliveryFeeCents: 600,
+          returnDistanceMeters: null,
+          totalTravelMeters: null,
+          returnRouteDurationSec: null,
+          arrivedAt: null,
+          settledAt: null,
+          returnedAt: null,
+          paymentStatus: "PENDING",
+          paymentMethod: null,
+          amountReceivedCents: null,
+          changeCents: 0,
+          dispatchedAt: null,
+          deliveredAt: null,
+          deadlineAt: null,
+        },
       ],
       stats: {
         pending: 0,
-        assigned: 0,
+        assigned: 1,
         dispatched: 1,
         deliveredToday: 4,
         awaitingSettlement: 0,

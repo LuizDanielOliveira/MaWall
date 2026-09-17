@@ -74,12 +74,28 @@ test("returned deliveries are opt-in, have no route geometry, and do not change 
   const visible = await client.get(
     "/api/delivery/map-snapshot?includeReturned=true",
   );
-  assert.equal(defaults.body.deliveries.length, 1);
+  /*
+   * RELATIVO, NAO ABSOLUTO (17/09/2026).
+   *
+   * Isto media 1 e 2 entregas cravadas. O assunto do teste, porem, e o
+   * `includeReturned`: a entrega DEVOLVIDA e opcional, nao tem geometria e nao
+   * mexe nas contagens. Prender o numero total ao fixture fazia o teste
+   * reprovar toda vez que o fixture ganhava um caso novo — foi o que aconteceu
+   * quando a Central passou a precisar de uma entrega ATRIBUIDA para auditar
+   * "Trocar" e "Tirar". O que importa e a DIFERENCA de exatamente uma, e a
+   * identidade de quem entra.
+   */
+  assert.ok(defaults.body.deliveries.length >= 1);
   assert.deepEqual(hidden.body, defaults.body);
-  assert.equal(visible.body.deliveries.length, 2);
+  assert.equal(
+    visible.body.deliveries.length,
+    defaults.body.deliveries.length + 1,
+    "`includeReturned=true` acrescenta a devolvida, e so ela",
+  );
   const returned = visible.body.deliveries.find(
     (row) => row.id === "quality-returned-delivery",
   );
+  assert.ok(returned, "a entrega devolvida sumiu do recorte que a pede");
   assert.equal(returned.routeGeometry, null);
   assert.deepEqual(visible.body.stats, hidden.body.stats);
   assert.ok(visible.body.deliveries[0].routeGeometry.length > 0);

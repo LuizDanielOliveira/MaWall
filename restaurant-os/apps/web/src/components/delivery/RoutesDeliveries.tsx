@@ -41,10 +41,12 @@ import {
   Timer,
   TriangleAlert,
   Truck,
+  UserMinus,
   UserPlus,
   WalletCards,
   X,
 } from "lucide-react";
+import { ApiError } from "../../lib/api-error";
 import {
   api,
   type ChannelDriverRequestStatus,
@@ -53,6 +55,7 @@ import {
   type DeliveryRouteOption,
   type PaymentMethod,
 } from "../../lib/api";
+import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import {
   MAX_MONEY_INPUT_CENTS,
@@ -361,9 +364,36 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   }, [routePlanningId, routeOptionsQuery.data, selectedRouteIndex]);
 
   const invalidate = () => invalidateDeliveryQueries(queryClient);
+  /*
+   * TODA RECUSA DESTA TELA ERA SILENCIOSA (17/09/2026).
+   *
+   * As cinco mutacoes daqui nasceram sem `onError`. O operador tocava
+   * "Despachar", "Trocar entregador" ou "Baixar", o botao voltava ao normal, e
+   * nada era dito — nem a recusa do servidor, nem a falta de permissao, que
+   * `requireCurrentPermission` lanca no proprio cliente. A linha continuava
+   * mostrando o estado anterior, que agora era indistinguivel de "o comando
+   * nao chegou".
+   *
+   * `operatorErrorMessage` e a mesma regra do resto da operacao: codigo
+   * estruturado do servidor, depois a frase dele quando ela e frase de gente,
+   * nunca `error.message` nem "Erro HTTP ... em /path". O toast `danger` e o
+   * mesmo canal que dez outras telas ja usam.
+   */
+  const toast = useToast();
+  const failed = (fallbackKey: string) => (error: unknown) => {
+    toast.danger(operatorErrorMessage(error, t, t(fallbackKey)));
+  };
+  /*
+   * A recusa de permissao vira `ApiError`, e nao `new Error("FORBIDDEN")`.
+   *
+   * `operatorErrorMessage` so traduz `ApiError` — um `Error` cru cairia no
+   * texto de reserva e diria "nao deu" onde a resposta certa e "seu perfil nao
+   * pode fazer isso". O 403 aqui e local (a tela ja sabe as permissoes), mas o
+   * operador nao precisa saber a diferenca.
+   */
   const requireCurrentPermission = (permission: string) => {
     if (!permissionsRef.current.includes(permission)) {
-      throw new Error("FORBIDDEN");
+      throw new ApiError("forbidden", 403, { code: "FORBIDDEN" });
     }
   };
   const assignMut = useMutation({
@@ -372,6 +402,51 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       return api.deliveryAssign(token as string, v.id, v.courierId);
     },
     onSuccess: invalidate,
+    onError: failed("delivery.routes.assignError"),
+  });
+  /*
+   * A TROCA EXPLICITA, QUE ATE HOJE NAO EXISTIA NO NAVEGADOR.
+   *
+   * O botao "Trocar entregador" chamava `/assign` — e `/assign` recusa com 409
+   * `DELIVERY_REASSIGN_REQUIRED` justamente quando a entrega ja tem OUTRO
+   * entregador, que e o unico estado em que o botao aparece. A tela oferecia o
+   * controle exatamente onde ele nao podia funcionar, e engolia a recusa.
+   *
+   * `/reassign` pede motivo (o servidor exige 3 a 200 caracteres) e a versao
+   * da linha via `If-Match`. A versao sempre veio no DTO do servidor; era o
+   * TIPO do cliente que a descartava.
+   */
+  const reassignMut = useMutation({
+    mutationFn: (v: {
+      id: string;
+      courierId: string;
+      reason: string;
+      version: number;
+    }) => {
+      requireCurrentPermission("delivery.assign");
+      return api.deliveryReassign(
+        token as string,
+        v.id,
+        { courierId: v.courierId, reason: v.reason },
+        v.version,
+      );
+    },
+    onSuccess: invalidate,
+    onError: failed("delivery.routes.reassignError"),
+  });
+  /*
+   * Tirar o entregador devolve a entrega para a fila de pendentes. A rota
+   * existia no servidor desde sempre, com a permissao e a justificativa
+   * escritas la, e nenhuma tela a chamava: quem atribuia errado tinha de
+   * resolver por fora do sistema.
+   */
+  const unassignMut = useMutation({
+    mutationFn: (id: string) => {
+      requireCurrentPermission("delivery.assign");
+      return api.deliveryUnassign(token as string, id);
+    },
+    onSuccess: invalidate,
+    onError: failed("delivery.routes.unassignError"),
   });
   const dispatchMut = useMutation({
     mutationFn: (value: { id: string; routeIndex: number }) => {
@@ -382,6 +457,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       setRoutePlanningId(null);
       void invalidate();
     },
+    onError: failed("delivery.routes.dispatchError"),
   });
   const deliverMut = useMutation({
     mutationFn: (value: {
@@ -399,6 +475,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       setSettlementId(null);
       void invalidate();
     },
+    /*
+     * A baixa ja mostrava o erro DENTRO do modal de acerto, e continua
+     * mostrando: e la que o operador esta olhando. O toast entra junto porque
+     * o modal pode fechar antes da resposta chegar.
+     */
+    onError: failed("delivery.settlement.error"),
   });
   const returnMut = useMutation({
     mutationFn: (id: string) => {
@@ -406,6 +488,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       return api.deliveryConfirmReturn(token as string, id);
     },
     onSuccess: invalidate,
+    onError: failed("delivery.routes.returnError"),
   });
   const optimizeMut = useMutation({
     mutationFn: (courierId: string) => {
@@ -413,9 +496,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       return api.deliveryOptimize(token as string, courierId);
     },
     onSuccess: invalidate,
+    onError: failed("delivery.routes.optimizeError"),
   });
   const busy =
     assignMut.isPending ||
+    reassignMut.isPending ||
+    unassignMut.isPending ||
     dispatchMut.isPending ||
     deliverMut.isPending ||
     returnMut.isPending ||
@@ -540,11 +626,46 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     [t, data?.origin?.name],
   );
 
+  /*
+   * O ERRO DA BAIXA ANTERIOR NAO PODE RECEBER A PROXIMA ENTREGA.
+   *
+   * `deliverMut.error` sobrevive ao fechamento do modal: no react-query, o
+   * resultado so e limpo por `reset()` ou por uma nova `mutate()`, e o
+   * `RoutesDeliveries` nunca desmonta enquanto o operador anda pela lista.
+   * Entao, depois de uma baixa que falhou na entrega A, abrir o acerto da
+   * entrega B mostrava a tarja vermelha de A — um erro de DINHEIRO sobre uma
+   * entrega em que ninguem tinha tocado ainda. O padrao de `reset()` ja e usado
+   * em tres paineis desta casa (importacao de catalogo, publicacao, fila
+   * morta); aqui ele faltava.
+   */
+  const { reset: resetSettlementError } = deliverMut;
+  const openSettlement = useCallback(
+    (id: string) => {
+      resetSettlementError();
+      setSettlementId(id);
+    },
+    [resetSettlementError],
+  );
+  const closeSettlement = useCallback(() => {
+    resetSettlementError();
+    setSettlementId(null);
+  }, [resetSettlementError]);
   const { mutate: assignDelivery } = assignMut;
+  const { mutate: reassignDelivery } = reassignMut;
+  const { mutate: unassignDelivery } = unassignMut;
   const { mutate: returnDelivery } = returnMut;
   const assign = useCallback(
     (id: string, courierId: string) => assignDelivery({ id, courierId }),
     [assignDelivery],
+  );
+  const reassign = useCallback(
+    (id: string, courierId: string, reason: string, version: number) =>
+      reassignDelivery({ id, courierId, reason, version }),
+    [reassignDelivery],
+  );
+  const unassign = useCallback(
+    (id: string) => unassignDelivery(id),
+    [unassignDelivery],
   );
   const openIfoodDriver = useCallback((id: string) => {
     setSelectedId(id);
@@ -1021,9 +1142,11 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           noticeHrefFor={noticeHrefFor}
           onSelect={setSelectedId}
           onAssign={assign}
+          onReassign={reassign}
+          onUnassign={unassign}
           onCallIfoodDriver={openIfoodDriver}
           onDispatch={planDispatch}
-          onDeliver={setSettlementId}
+          onDeliver={openSettlement}
           onReturn={confirmReturn}
         />
       </aside>
@@ -1063,7 +1186,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                 )
               : null
           }
-          onClose={() => setSettlementId(null)}
+          onClose={closeSettlement}
           onConfirm={(body) =>
             deliverMut.mutate({ id: settlementDelivery.id, body })
           }
@@ -1108,6 +1231,13 @@ interface DeliveryListsProps {
   noticeHrefFor: (delivery: DeliveryDto) => string | null;
   onSelect: (id: string) => void;
   onAssign: (id: string, courierId: string) => void;
+  onReassign: (
+    id: string,
+    courierId: string,
+    reason: string,
+    version: number,
+  ) => void;
+  onUnassign: (id: string) => void;
   onCallIfoodDriver: (id: string) => void;
   onDispatch: (id: string) => void;
   onDeliver: (id: string) => void;
@@ -1133,6 +1263,8 @@ const DeliveryLists = memo(function DeliveryLists({
   noticeHrefFor,
   onSelect,
   onAssign,
+  onReassign,
+  onUnassign,
   onCallIfoodDriver,
   onDispatch,
   onDeliver,
@@ -1258,7 +1390,8 @@ const DeliveryLists = memo(function DeliveryLists({
             canConfirmReturn={canConfirmReturn}
             noticeHref={notices.get(d.id) ?? null}
             onSelect={onSelect}
-            onReassign={onAssign}
+            onReassign={onReassign}
+            onUnassign={onUnassign}
             onDispatch={onDispatch}
             onDeliver={onDeliver}
             onReturn={onReturn}
@@ -1830,6 +1963,7 @@ const ActiveRow = memo(function ActiveRow({
   noticeHref,
   onSelect,
   onReassign,
+  onUnassign,
   onDispatch,
   onDeliver,
   onReturn,
@@ -1847,7 +1981,13 @@ const ActiveRow = memo(function ActiveRow({
   /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
   noticeHref: string | null;
   onSelect: (id: string) => void;
-  onReassign: (id: string, courierId: string) => void;
+  onReassign: (
+    id: string,
+    courierId: string,
+    reason: string,
+    version: number,
+  ) => void;
+  onUnassign: (id: string) => void;
   onDispatch: (id: string) => void;
   onDeliver: (id: string) => void;
   onReturn: (id: string) => void;
@@ -1862,13 +2002,29 @@ const ActiveRow = memo(function ActiveRow({
    * F6 — reatribuir na linha ATIVA, que era a linha sem clique.
    *
    * A troca so existia na linha pendente: entregador que furou o turno com uma
-   * entrega ja atribuida obrigava o operador a resolver por fora do sistema. A
-   * mutation e o endpoint sao os MESMOS da atribuicao — o que faltava era o
-   * controle. Trocar so e oferecido antes do despacho: com a moto na rua, a
-   * troca precisa passar por cancelar/desatribuir (F1), que sabe o que fazer
-   * com a rota, o prazo e o dinheiro ja em campo.
+   * entrega ja atribuida obrigava o operador a resolver por fora do sistema.
+   * Trocar so e oferecido antes do despacho: com a moto na rua, a troca precisa
+   * passar por cancelar/desatribuir, que sabe o que fazer com a rota, o prazo e
+   * o dinheiro ja em campo.
+   *
+   * O COMENTARIO ANTIGO DIZIA QUE O ENDPOINT ERA O MESMO DA ATRIBUICAO. Nao
+   * era, e essa frase e que explicava o defeito: `/assign` recusa com 409
+   * `DELIVERY_REASSIGN_REQUIRED` exatamente quando a entrega ja tem outro
+   * entregador — o unico estado em que este botao aparece. O controle era
+   * oferecido onde nao podia funcionar, e a recusa nao aparecia em lugar
+   * nenhum. Agora a troca chama `/reassign`, que pede MOTIVO (o servidor exige
+   * de 3 a 200 caracteres, e ele vai para a trilha de auditoria) e a versao da
+   * linha.
    */
   const [swapping, setSwapping] = useState(false);
+  const [swapCourierId, setSwapCourierId] = useState("");
+  const [swapReason, setSwapReason] = useState("");
+  const closeSwap = () => {
+    setSwapping(false);
+    setSwapCourierId("");
+    setSwapReason("");
+  };
+  const swapReady = Boolean(swapCourierId) && swapReason.trim().length >= 3;
   const canReassign = canAssign && d.status === "ASSIGNED";
   // Contagem regressiva do prazo — no MESMO relogio simulado do marcador, para
   // marcador e cronometro contarem a mesma historia (ETA real acelerado a vista).
@@ -1955,34 +2111,73 @@ const ActiveRow = memo(function ActiveRow({
             <>
               <CourierPicker
                 couriers={couriers}
-                value=""
+                value={swapCourierId}
                 disabled={busy}
                 ariaLabel={t("delivery.routes.reassignAria", { code: d.code })}
-                onChange={(courierId) => {
-                  if (!courierId) return;
-                  setSwapping(false);
-                  onReassign(d.id, courierId);
-                }}
+                onChange={setSwapCourierId}
+              />
+              {/*
+                O MOTIVO NAO E BUROCRACIA: e o que o servidor grava na trilha de
+                auditoria da troca, e e o que responde "por que este pedido
+                trocou de entregador" no fim do turno. Minimo de 3 caracteres
+                porque e o minimo que o servidor aceita — pedir menos aqui so
+                empurraria a recusa para depois do toque.
+              */}
+              <input
+                className="rd-swap-reason"
+                value={swapReason}
+                disabled={busy}
+                maxLength={200}
+                placeholder={t("delivery.routes.reassignReason")}
+                aria-label={t("delivery.routes.reassignReasonAria", {
+                  code: d.code,
+                })}
+                onChange={(event) => setSwapReason(event.target.value)}
               />
               <button
-                className="rd-btn"
+                className="rd-btn rd-btn-primary"
                 type="button"
-                onClick={() => setSwapping(false)}
+                disabled={busy || !swapReady}
+                onClick={() => {
+                  if (!swapReady) return;
+                  onReassign(d.id, swapCourierId, swapReason.trim(), d.version);
+                  closeSwap();
+                }}
               >
+                {t("delivery.routes.reassignConfirm")}
+              </button>
+              <button className="rd-btn" type="button" onClick={closeSwap}>
                 {t("delivery.routes.reassignCancel")}
               </button>
             </>
           ) : (
-            <button
-              className="rd-btn"
-              type="button"
-              disabled={busy}
-              onClick={() => setSwapping(true)}
-              title={t("delivery.routes.reassignTitle")}
-            >
-              <UserPlus size={13} aria-hidden="true" />{" "}
-              {t("delivery.routes.reassign")}
-            </button>
+            <>
+              <button
+                className="rd-btn"
+                type="button"
+                disabled={busy}
+                onClick={() => setSwapping(true)}
+                title={t("delivery.routes.reassignTitle")}
+              >
+                <UserPlus size={13} aria-hidden="true" />{" "}
+                {t("delivery.routes.reassign")}
+              </button>
+              {/*
+                Tirar o entregador devolve a entrega para a fila de pendentes. A
+                rota existia no servidor e nenhuma tela a chamava: quem atribuia
+                errado tinha de resolver por fora do sistema.
+              */}
+              <button
+                className="rd-btn"
+                type="button"
+                disabled={busy}
+                onClick={() => onUnassign(d.id)}
+                title={t("delivery.routes.unassignTitle")}
+              >
+                <UserMinus size={13} aria-hidden="true" />{" "}
+                {t("delivery.routes.unassign")}
+              </button>
+            </>
           ))}
         {canDispatch && d.status === "ASSIGNED" && (
           <button

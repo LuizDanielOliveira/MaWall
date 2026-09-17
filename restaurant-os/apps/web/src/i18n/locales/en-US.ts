@@ -5490,6 +5490,14 @@ const enUS: TranslationResource = {
   },
   operatorErrors: {
     codes: {
+      DELIVERY_REASSIGN_REQUIRED:
+        'This delivery already has another courier. Use "Swap" and give a reason.',
+      DELIVERY_REASSIGN_INVALID_STATE:
+        "Only a delivery that is assigned and not yet dispatched can swap couriers.",
+      DELIVERY_VERSION_MISMATCH:
+        "This delivery changed while the screen was open. Refresh and try again.",
+      DELIVERY_PARTNER_DRIVER_LIVE:
+        "Cancel the partner courier before swapping the in-house courier.",
       BILL_ALREADY_CLOSED: "This bill is already closed.",
       BILL_CANCELLED: "This bill was cancelled.",
       BILL_PENDING_PRODUCTION:
@@ -5786,6 +5794,22 @@ const enUS: TranslationResource = {
       reassign: "Swap",
       reassignTitle: "Swap the courier on this delivery",
       reassignAria: "New courier for delivery {{code}}",
+      reassignConfirm: "Confirm swap",
+      reassignReason: "Reason for the swap",
+      reassignReasonAria:
+        "Reason for swapping the courier on delivery {{code}}",
+      unassign: "Remove",
+      unassignTitle: "Remove the courier and send it back to the pending queue",
+      /*
+       * Last-resort copy: `operatorErrorMessage` prefers the server's code and
+       * then its phrase, and only falls back here when neither is usable.
+       */
+      assignError: "Could not assign the courier.",
+      reassignError: "Could not swap the courier.",
+      unassignError: "Could not remove the courier.",
+      dispatchError: "Could not dispatch the delivery.",
+      returnError: "Could not confirm the return.",
+      optimizeError: "Could not optimise the route.",
       reassignCancel: "Keep",
       focus: "Show on map",
       focusTitle: "Focus delivery {{code}} on the map and in the list",

@@ -5687,6 +5687,21 @@ const ptBR = {
   },
   operatorErrors: {
     codes: {
+      /*
+       * ENTREGA: os codigos que a troca de entregador pode devolver.
+       *
+       * A frase do servidor ja e copy de operador em pt-BR, mas ela nao viaja
+       * para en-US — e um codigo traduzido tambem sobrevive a uma mudanca de
+       * texto no servidor sem quebrar a traducao.
+       */
+      DELIVERY_REASSIGN_REQUIRED:
+        'Esta entrega já tem outro entregador. Use "Trocar" e informe o motivo.',
+      DELIVERY_REASSIGN_INVALID_STATE:
+        "Só dá para trocar o entregador de uma entrega já atribuída e ainda não despachada.",
+      DELIVERY_VERSION_MISMATCH:
+        "Esta entrega mudou enquanto a tela estava aberta. Atualize e tente de novo.",
+      DELIVERY_PARTNER_DRIVER_LIVE:
+        "Cancele o entregador do parceiro antes de trocar o entregador da casa.",
       BILL_ALREADY_CLOSED: "Esta conta já está fechada.",
       BILL_CANCELLED: "Esta conta foi cancelada.",
       BILL_PENDING_PRODUCTION:
@@ -5986,6 +6001,25 @@ const ptBR = {
       reassign: "Trocar",
       reassignTitle: "Trocar o entregador desta entrega",
       reassignAria: "Novo entregador para a entrega {{code}}",
+      reassignConfirm: "Confirmar troca",
+      reassignReason: "Motivo da troca",
+      reassignReasonAria: "Motivo da troca de entregador na entrega {{code}}",
+      unassign: "Tirar",
+      unassignTitle: "Tirar o entregador e devolver à fila de pendentes",
+      /*
+       * AS RECUSAS PASSAM A APARECER (17/09/2026).
+       *
+       * As cinco mutações desta tela nasceram sem `onError`: o operador tocava,
+       * o botão voltava ao normal e nada era dito. Estes textos são a ÚLTIMA
+       * linha — `operatorErrorMessage` prefere o código do servidor e depois a
+       * frase dele; só cai aqui quando o erro não trouxe nem um nem outro.
+       */
+      assignError: "Não foi possível atribuir o entregador.",
+      reassignError: "Não foi possível trocar o entregador.",
+      unassignError: "Não foi possível tirar o entregador.",
+      dispatchError: "Não foi possível despachar a entrega.",
+      returnError: "Não foi possível confirmar o retorno.",
+      optimizeError: "Não foi possível otimizar a rota.",
       reassignCancel: "Manter",
       focus: "Ver no mapa",
       focusTitle: "Focar a entrega {{code}} no mapa e na lista",
