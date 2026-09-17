@@ -1,38 +1,49 @@
-import {
-  AlertTriangle,
-  Archive,
-  CircleCheck,
-  CircleDollarSign,
-  Clock3,
-} from "lucide-react";
-import type { RefObject } from "react";
+import { Check, CircleCheck, Clock3 } from "lucide-react";
+import type { CSSProperties, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Skeleton } from "../../ui/components";
 import { BillCard } from "./BillCard";
-import { BILL_BANDS, type BillBand, type BillQueueEntry } from "./bill-queue";
+import type { BillBand, BillQueueEntry } from "./bill-queue";
 
-const BAND_ICON: Record<BillBand, typeof Clock3> = {
-  now: AlertTriangle,
-  closing: CircleCheck,
-  open: Clock3,
-  done: Archive,
+/*
+ * A FILA EM TRES FIOS: AGORA, DEPOIS, FEITAS (17/09/2026).
+ *
+ * As quatro faixas de `bill-queue.ts` continuam sendo a regra (e o contrato
+ * as trava); o que muda e a leitura. "Agora" e o que precisa de mao — dinheiro
+ * esperando (`now`) e conta paga que so falta fechar (`closing`); "Depois" e
+ * a mesa em consumo (`open`); "Feitas" e o que ja acabou (`done`). Cada fio e
+ * um eyebrow e uma linha de 1 px, SEM contagem: a fila agrupa a PAGINA que o
+ * servidor mandou, e um numero ao lado do fio seria lido como "e isso que
+ * existe". O numero honesto esta no topo (`/bills/outstanding`) e no rodape
+ * (`total` do servidor).
+ *
+ * O fio vazio nao some: vira um tracejado com uma frase curta, para o olho
+ * saber que o lugar existe e esta limpo.
+ */
+const GROUPS = [
+  { id: "now", bands: ["now", "closing"] },
+  { id: "later", bands: ["open"] },
+  { id: "done", bands: ["done"] },
+] as const satisfies ReadonlyArray<{
+  id: string;
+  bands: readonly BillBand[];
+}>;
+
+type GroupId = (typeof GROUPS)[number]["id"];
+
+const EMPTY_ICON: Record<GroupId, typeof Check> = {
+  now: CircleCheck,
+  later: Clock3,
+  done: Check,
 };
 
-/**
- * A FILA, POR FAIXA.
- *
- * A lista antiga vinha na ordem que o servidor mandasse e tratava toda conta
- * igual: a que o cliente esta esperando pagar ficava entre duas que acabaram
- * de abrir. As faixas colocam primeiro o que espera dinheiro, depois o que ja
- * recebeu e so falta fechar, e por ultimo o que ainda esta consumindo.
- *
- * NENHUMA FAIXA EXIBE TOTAL PROPRIO, de proposito: o agrupamento e da PAGINA
- * que o servidor mandou, e um numero ao lado do titulo da faixa seria lido
- * como "e isso que existe". O numero que vale esta no topo da tela, vindo de
- * `/bills/outstanding`, e no cabecalho da lista, vindo do `total` do servidor.
- * O cabecalho de Mesas tem contagem porque la o grupo E o conjunto inteiro;
- * aqui a faixa quente e tingida (`[data-band="now"]`) em vez de contada.
+/*
+ * Os tiquetes chegam em cascata, 60 ms entre vizinhos (o mockup pede mais
+ * respiro que os 36 ms padrao da Fila). O primeiro so pousa, nunca esmaece
+ * — e o maior elemento pintado da coluna e o LCP nao pode esperar.
  */
+const CASCADE = { "--ros-stagger": "60ms" } as CSSProperties;
+
 export function BillsList({
   queue,
   selectedBillId,
@@ -52,33 +63,30 @@ export function BillsList({
   /**
    * O no que `BillingCenter` marca com `data-vt` durante a transicao de vista
    * (ver `withQueueTransition` la). So a lista real recebe a referencia: o
-   * esqueleto e o vazio nao tem linha para animar.
+   * esqueleto nao tem tiquete para animar.
    */
   streamRef: RefObject<HTMLDivElement | null>;
   onSelect: (billId: string) => void;
 }) {
   const { t } = useTranslation();
-  const bands = BILL_BANDS.filter((band) => queue[band].length > 0);
 
   if (loading) {
     /*
-     * O ESQUELETO TEM A FORMA DO QUE VEM: um cabecalho de faixa mudo e linhas
-     * da altura da linha real (3,5 rem, `.bil-row-btn`), chegando na mesma
-     * cascata. Quatro barras de 64 px sem faixa faziam a lista "pular" de
-     * forma quando os dados chegavam.
+     * O ESQUELETO TEM A FORMA DO QUE VEM: um fio mudo e tiquetes da altura do
+     * tiquete real (4,5 rem), chegando na mesma cascata.
      */
     return (
-      <div className="bil-stream" role="status">
+      <div className="bil-queue" role="status">
         <span className="ros-sr-only">{t("billing.list.loading")}</span>
         <section className="bil-band" aria-hidden="true">
           <div className="bil-band-head">
-            <Skeleton width="6.5rem" height={10} radius={999} />
+            <Skeleton width="4rem" height={10} radius={999} />
             <i />
           </div>
-          <ul className="bil-rows ros-cascade">
+          <ul className="bil-rows ros-cascade" style={CASCADE}>
             {[0, 1, 2, 3].map((index) => (
               <li key={index}>
-                <Skeleton height="3.5rem" radius={12} />
+                <Skeleton height="4.5rem" radius={10} />
               </li>
             ))}
           </ul>
@@ -87,37 +95,34 @@ export function BillsList({
     );
   }
 
-  if (bands.length === 0) {
-    return (
-      <div className="bil-empty">
-        <CircleDollarSign size={24} aria-hidden="true" />
-        <strong>{t("billing.list.emptyTitle")}</strong>
-        <span>{t("billing.list.emptyBody")}</span>
-      </div>
-    );
-  }
-
   return (
-    <div className="bil-stream" ref={streamRef}>
-      {bands.map((band) => {
-        const BandIcon = BAND_ICON[band];
+    <div className="bil-queue" ref={streamRef}>
+      {GROUPS.map((group) => {
+        const entries = group.bands.flatMap((band) => queue[band]);
+        const EmptyIcon = EMPTY_ICON[group.id];
         return (
-          <section key={band} className="bil-band" data-band={band}>
+          <section key={group.id} className="bil-band" data-band={group.id}>
             <h3 className="bil-band-head">
-              <BandIcon size={15} aria-hidden="true" />
-              <span>{t(`billing.queue.bands.${band}`)}</span>
+              <span>{t(`billing.book.groups.${group.id}`)}</span>
               <i aria-hidden="true" />
             </h3>
-            <ul className="bil-rows ros-cascade">
-              {queue[band].map((entry) => (
-                <BillCard
-                  key={entry.bill.id}
-                  entry={entry}
-                  selected={entry.bill.id === selectedBillId}
-                  onSelect={() => onSelect(entry.bill.id)}
-                />
-              ))}
-            </ul>
+            {entries.length === 0 ? (
+              <p className="bil-empty">
+                <EmptyIcon size={16} aria-hidden="true" />
+                {t(`billing.book.empty.${group.id}`)}
+              </p>
+            ) : (
+              <ul className="bil-rows ros-cascade" style={CASCADE}>
+                {entries.map((entry) => (
+                  <BillCard
+                    key={entry.bill.id}
+                    entry={entry}
+                    selected={entry.bill.id === selectedBillId}
+                    onSelect={() => onSelect(entry.bill.id)}
+                  />
+                ))}
+              </ul>
+            )}
           </section>
         );
       })}

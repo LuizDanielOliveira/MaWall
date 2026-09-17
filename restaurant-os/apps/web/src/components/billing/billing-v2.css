@@ -1,205 +1,320 @@
 /* -------------------------------------------------------------------------
- * O QUE FALTA ENTRAR — folha propria da tela de Conta (17/09/2026).
+ * O CAIXA — folha propria da tela de Conta (17/09/2026, a tela nova).
  *
  * Mora aqui, importada por `BillingCenter.tsx`, e nao em `commerce-v2.css`:
  * aquela folha e compartilhada por Pedidos, Caixa e Conta, entao cada regra
  * escrita la viaja para tres telas. Esta viaja no pedaco preguicoso da Conta.
  *
- * COR QUE SIGNIFICA. A regra e a de Mesas (`tables-v2.css`): BORDA ESQUERDA E
- * ESTADO. Um tom por linha, escolhido pelo `data-reason` que o TSX emite,
- * guardado em `--bil-tone` e PROPAGADO — trilho, numero da conta, selo,
- * espera e valor na faixa quente, chamada de acao — ate o painel de detalhe,
- * que le a mesma conta pela mesma regra e carrega o mesmo atributo.
+ * A COMPOSICAO. A pilha de cinco caixas iguais virou dois objetos com papeis
+ * distintos: o LIVRO (coluna esquerda, sem caixa: o numero grande "falta
+ * entrar", os chips na linha da busca e a fila em tiquetes) e o RECIBO
+ * (coluna direita, a unica superficie elevada, com sombra e coluna de estado).
+ * So dois niveis de superficie: o canvas e o recibo/tiquete. O caixa fechado
+ * e uma fita de 32 px sob a barra do app, nao um caixote.
  *
- * PALETA. Nada de hex. Aurora ja tem a paleta OPERACIONAL (`--ros-table-*`,
- * tokens.css) e ela cai certa aqui por significado, nao por semelhanca:
- * `--ros-table-payment` nasceu para "mesa esperando pagar" — e literalmente
- * esta fila. `--ros-table-available` pinta a conta paga que so falta fechar
- * (o dinheiro entrou), `--ros-table-occupied` a conta em consumo, `--ros-gold`
- * a conta pela metade (o token nasceu para "requer atencao") e `--ros-danger`
- * os dois casos que sao DEFEITO e nao estado: dinheiro pago a mais, que
- * precisa voltar, e conta viva ha doze horas, que ninguem fechou.
+ * COR QUE SIGNIFICA. BORDA ESQUERDA E ESTADO. Um tom por conta, escolhido
+ * pelo `data-reason` que o TSX emite (bill-queue.ts), guardado em `--bil-tone`
+ * e PROPAGADO: a coluna de 4 px do tiquete e do recibo, o ponto e o texto do
+ * selo, o valor que falta, a barra de progresso e o botao "Receber". O
+ * vermelho da marca NAO e estado: so o anel de selecao e a aba ativa.
+ *
+ *   aberta (open)         --ros-info
+ *   pedida (requested)    --ros-table-payment
+ *   parcial (partial)     --ros-warning
+ *   esquecida (forgotten) --ros-danger   (e paga a mais: e defeito)
+ *   paga (closing)        --ros-success
+ *   encerrada (settled)   --ros-text-muted
  *
  * CONTRASTE, MEDIDO E NAO ESTIMADO. O tom que pinta a BORDA nem sempre pode
- * pintar TEXTO sobre fundo tingido. Por isso cada motivo tem tres numeros:
- * `--bil-tone` (trilho e tintas), `--bil-ink` (texto sobre a tinta de 12 %) e
- * `--bil-fill` (fundo do botao cheio, sob texto invertido). O ouro reprova
- * como tinta (2,54:1 sobre 16 % no claro) e vira `--ros-gold-ink` (5,62:1);
- * o vermelho reprova como tinta (4,22:1 sobre 12 %) e vira
- * `--ros-danger-strong` (5,90:1 no claro, 5,37:1 no escuro). A tinta de
- * fundo da faixa quente e de 7 %, e sobre ela o texto secundario usa
- * `--ros-text-soft` (6,99:1 no claro), nao o mudo (4,62:1 no claro, que passa
- * por um fio e nao e margem).
+ * pintar TEXTO sobre a tinta de 14 %. Cada motivo tem tres numeros:
+ * `--bil-tone` (coluna, ponto, tintas), `--bil-ink` (texto sobre a tinta) e
+ * `--bil-fill` (fundo do botao cheio, sob texto invertido). Medido em
+ * 17/09/2026 com os hex de tokens.css, compondo superficie -> 14 % do tom ->
+ * texto, claro / escuro:
+ *   info: `--ros-info-strong` 6,1:1 / 5,4:1;
+ *   pedida: o roxo puro da 4,39:1 no escuro sobre a tinta (o selo da linha
+ *     tingida media 4,39:1 / 5,40:1 antes e continua reprovando), por isso a
+ *     tinta e 80 % do tom com 20 % de `--ros-text`: 5,2:1 / 6,5:1;
+ *   parcial: `--ros-warning` puro da 4,6:1 no claro; `--ros-warning-strong`
+ *     5,4:1 / 8,9:1;
+ *   defeito: `--ros-danger` puro da 4,3:1 no claro; `--ros-danger-strong`
+ *     6,3:1 / 5,3:1;
+ *   paga: `--ros-success` puro da 4,5:1 no claro, no fio; `--ros-success-strong`
+ *     6,1:1 / 8,6:1.
+ * O botao cheio (texto invertido sobre `--bil-fill`, o token SOLIDO — o
+ * portao do navegador le so rgb()/rgba(), um color-mix() no fundo cai para o
+ * fundo do ancestral) fica entre 4,6:1 (perigo no claro, texto display de 18
+ * px, acima do piso de 3:1 do texto grande) e 8,9:1.
  *
- * NA FAIXA QUENTE O SELO FICA SOBRE A LINHA JA TINGIDA, entao a conta que
- * vale e a composta: superficie -> 7 % do tom -> 12 % do tom -> texto na
- * tinta. Medida em 17/09/2026 com os hex reais de tokens.css, nos dois temas
- * (selo / linha):
- *   requested no escuro, `--ros-table-payment` puro: 4,39:1 / 5,40:1 —
- *     REPROVA AA no selo. Por isso o roxo ganha tinta propria, 80 % do tom
- *     com 20 % de `--ros-text`: 5,23:1 / 6,44:1 no escuro, 6,49:1 / 7,72:1
- *     no claro (o puro dava 5,34:1 / 6,36:1 no claro).
- *   partial (`--ros-gold-ink`): 5,61:1 / 6,27:1 claro, 5,43:1 / 6,97:1 escuro.
- *   overpaid e forgotten (`--ros-danger-strong`): 5,49:1 / 6,46:1 claro,
- *     5,13:1 / 6,09:1 escuro.
- * O botao cheio da faixa (texto invertido sobre `--bil-fill`) fica entre
- * 6,71:1 e 8,89:1 nos dois temas.
- *
- * MOVIMENTO. Linguagem Brasa: chegada em cascata (`ros-cascade`), brasa no
- * toque (`press-ember` escreve a posicao e `is-pressed`; o `::after` de
- * linha, chip, botao do painel, paginacao e fechar acende ali — cada classe
- * com handler tem a sua regra, e o contrato da tela confere os dois lados),
- * a mola `--ros-ease-spring`, a respiracao do atraso (numero e trilho), a
- * transicao de vista na troca de pagina, o dialogo do Pix que nasce no botao
- * que o abriu (Origem) e a folha do detalhe que sobe na mola de gaveta no
- * estreito. Os avisos de sucesso e falha sao o toast do sistema (Pavio).
- * Tudo com guarda de `prefers-reduced-motion` no fim da folha, e a transicao
- * de vista tambem e guardada no JS (`withQueueTransition`, em
- * `BillingCenter.tsx`).
+ * MOVIMENTO. Linguagem Brasa: o numero grande rola (`RollingNumber`), os
+ * tiquetes chegam em cascata (`ros-cascade`, 60 ms entre eles), o recibo
+ * nasce do tiquete tocado (`applyPressOrigin` escreve `--ros-origin-x/y` e a
+ * mola escala dali), a folha de receber sobe de DENTRO do rodape na mola de
+ * gaveta, a coluna da esquecida respira, a barra "ja entrou / falta" anda ao
+ * registrar um pagamento, a brasa acende no toque (`press-ember`) e a troca
+ * de pagina e uma transicao de vista. Tudo com guarda de
+ * `prefers-reduced-motion` no fim da folha.
  * ---------------------------------------------------------------------- */
 
 .billing-center {
   display: grid;
-  gap: var(--ros-space-4);
+  grid-template-rows: auto minmax(0, 1fr);
   align-content: start;
+  gap: 0;
 }
 
 /*
- * O piso de altura que `commerce-v2.css` da a esta secao supunha uma pagina
- * que rola. Aqui a area de trabalho preenche o que sobra da janela (ver
- * `.bil-workspace`), e um piso maior do que a janela faria a pagina rolar
- * alguns pixels por baixo dela.
+ * O piso de altura e o respiro que `commerce-v2.css` da a esta secao supunham
+ * uma pagina que rola. Aqui o palco preenche o que sobra da janela (ver
+ * `.bil-stage`) e o espaco entre fita e palco e do palco.
  */
 .commerce-v2.billing-center {
   min-block-size: 0;
+  gap: 0;
 }
 
-/* -------------------------------- ao vivo ------------------------------- */
+/* --------------------------------- tipos -------------------------------- */
 
-/*
- * O PONTO "AO VIVO" RESPIRA, como o do caixa aberto (`cash-open-breathe`,
- * commerce-v2.css): um anel no compositor (opacity + transform), 2,4 s, na
- * cor de sucesso. A folha compartilhada pintava o ponto com um verde da
- * paleta crua e um halo em rgba fixo, que nao acompanha o tema; aqui e token
- * e mistura. Movimento reduzido para o anel; o ponto cheio ja diz "ao vivo".
- */
-.billing-center .billing-live i {
-  position: relative;
-  border-radius: 50%;
-}
-
-.billing-center .billing-live.is-active i {
-  background: var(--ros-success);
-  box-shadow: 0 0 0 0.25rem
-    color-mix(in srgb, var(--ros-success) 16%, transparent);
-}
-
-.billing-center .billing-live.is-active i::after {
-  content: "";
-  position: absolute;
-  inset: -0.2rem;
-  border: 2px solid var(--ros-success);
-  border-radius: 50%;
-  animation: bil-live-breathe 2.4s var(--ros-ease-standard) infinite;
-}
-
-/* ---------------------------------- heroi ------------------------------- */
-
-/*
- * O NUMERO DO TOPO E O DO SERVIDOR, INTEIRO.
- *
- * Ele responde "quanto falta entrar" sem recorte de periodo e sem pagina
- * (`GET /bills/outstanding`). A tela antiga tinha seis caixas do mesmo
- * tamanho, cinco delas contando a LISTA do periodo — entao "Abertas: 3"
- * convivia com um saldo de filial inteira e ninguem sabia qual dos dois
- * numeros responder ao dono. Aqui ha uma resposta grande e, ao lado, os
- * contadores que vem da MESMA fonte dela.
- */
-.bil-hero {
-  display: grid;
-  grid-template-columns: minmax(12rem, auto) 1fr;
-  gap: var(--ros-space-4) var(--ros-space-5);
-  align-items: center;
-  padding: var(--ros-space-4);
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-lg);
-  background: var(--ros-surface);
-}
-
-.bil-hero-money {
-  display: grid;
-  gap: var(--ros-space-1);
-  min-inline-size: 0;
-}
-
-.bil-hero-money > span {
+.bil-eyebrow {
   font-size: var(--ros-text-2xs);
-  font-weight: 700;
-  letter-spacing: var(--ros-tracking-label);
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ros-text-muted);
 }
 
-.bil-hero-money > strong {
-  font-size: var(--ros-text-3xl);
-  font-weight: 700;
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
-  color: var(--ros-text);
-}
-
-.bil-hero-money > small {
+.bil-mono {
+  font-family: var(--ros-font-mono);
   font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--ros-text-muted);
 }
 
-/* Dinheiro pago a mais e dinheiro do CLIENTE parado aqui: tom de defeito. */
-.bil-hero-refund {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ros-space-2);
-  font-size: var(--ros-text-xs);
-  font-weight: 600;
-  color: var(--ros-danger-strong);
-}
+/* ------------------------------ fita do caixa --------------------------- */
 
-.bil-hero-unknown {
-  font-size: var(--ros-text-sm);
-  font-weight: 600;
-  color: var(--ros-danger-strong);
-}
-
-.bil-hero-chips {
+/*
+ * 32 PX, TINTA A 10 %, NADA DE CAIXOTE. A fita sai das margens do conteudo
+ * (`--ros-shell-content-pad`, publicada pelo shell) e encosta na barra do
+ * app, de borda a borda; o texto e o de aviso, com a acao no fim, sublinhada.
+ * O texto e lido pelo portao de contraste contra o canvas, porque a tinta e
+ * um color-mix: `--ros-warning-strong` sobre o canvas da 5,9:1 no claro e
+ * 11:1 no escuro.
+ */
+.bil-ribbon {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ros-space-2);
-  justify-content: flex-end;
+  gap: 0.625rem;
+  block-size: 2rem;
+  margin: calc(-1 * var(--ros-shell-content-pad, 1.5rem))
+    calc(-1 * var(--ros-shell-content-pad, 1.5rem)) 0;
+  padding: 0 var(--ros-shell-content-pad, 1.5rem);
+  background: color-mix(in srgb, var(--ros-warning) 10%, transparent);
+  color: var(--ros-warning-strong);
+  font-size: var(--ros-text-sm);
+  font-weight: 500;
+}
+
+.bil-ribbon i {
+  flex: none;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: 50%;
+  background: var(--ros-warning);
+}
+
+.bil-ribbon > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /*
- * O CONTADOR E UM FILTRO.
- *
- * Ver "2 pedidas" e nao poder tocar nelas e a forma mais cara de informar:
- * o operador le o numero, procura na lista e conta de novo com o dedo.
+ * A acao da fita mede 32 px na tela e 44 px no dedo: o `::before` estende o
+ * alvo para cima e para baixo sem engordar a fita (WCAG 2.5.8 mede o alvo, e
+ * o alvo e o que responde ao toque).
  */
+.bil-ribbon-act {
+  position: relative;
+  isolation: isolate;
+  margin-inline-start: auto;
+  block-size: 2rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--ros-warning) 40%,
+    transparent
+  );
+  cursor: pointer;
+}
+
+.bil-ribbon-act::before {
+  content: "";
+  position: absolute;
+  inset: -0.375rem 0;
+}
+
+/* ---------------------------------- palco ------------------------------- */
+
+/*
+ * O PALCO PREENCHE O QUE SOBRA DA JANELA; QUEM ROLA E A FILA E O CORPO DO
+ * RECIBO. `--bil-workspace-top` e `--bil-content-bottom` sao medidos pelo
+ * `BillingCenter` (o mesmo `ResizeObserver` de `OrdersCenter.tsx`), porque a
+ * distancia ate o topo da janela depende do shell (topbar de 64 ou 78 px, a
+ * fita do caixa) e Entregas ja provou que uma constante nao fecha
+ * (`operations-v2.css`, a nota sobre `calc(100dvh - 7.4rem)`). Os valores de
+ * reserva so valem ate a primeira medida. `dvh`, e nao `vh`: a barra de
+ * endereco do tablet come o pe da pagina com `vh`.
+ *
+ * 540 px de livro, 24 px de calha, o recibo no que sobra (o mockup).
+ */
+.bil-stage {
+  display: grid;
+  grid-template-columns: 33.75rem minmax(0, 1fr);
+  gap: 1.5rem;
+  min-block-size: 0;
+  padding-block: 0.75rem 0.5rem;
+  block-size: max(
+    28rem,
+    calc(
+      100dvh - var(--bil-workspace-top, 24rem) - var(--bil-content-bottom, 1rem)
+    )
+  );
+}
+
+/* ---------------------------------- livro ------------------------------- */
+
+.bil-book {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.bil-book-head {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0 0.25rem 0.375rem;
+}
+
+.bil-due-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.25rem 1rem;
+}
+
+.bil-due-block {
+  display: grid;
+  gap: 0.125rem;
+}
+
+/*
+ * O NUMERO E O DO SERVIDOR, INTEIRO (`GET /bills/outstanding`): toda conta
+ * viva da filial, sem recorte e sem pagina. Display de 56 px; o "R$" (a
+ * primeira palavra que o `RollingNumber` separa) cai para 26 px, apagado.
+ */
+.bil-due {
+  display: block;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 3.5rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bil-due .ros-roll-word:not(:last-child) {
+  margin-inline-end: 0.125rem;
+  color: var(--ros-text-muted);
+  font-size: 1.625rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/*
+ * Saldo ausente DIZ que esta ausente, no tom de defeito: e a alternativa a
+ * somar a pagina "so para nao ficar vazio".
+ */
+.bil-due-unknown {
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-md);
+  font-weight: 600;
+}
+
+.bil-count {
+  margin-inline-start: auto;
+  padding-block-end: 0.375rem;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Dinheiro pago a mais e dinheiro do CLIENTE parado aqui: tom de defeito. */
+.bil-count.is-refund {
+  margin-inline-start: 0;
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+}
+
+/* --------------------------------- filtros ------------------------------ */
+
+/*
+ * OS CHIPS SAO FILTROS, na mesma linha da busca. Ver "2 pedidas" e nao poder
+ * tocar nelas e a forma mais cara de informar. A linha rola de lado quando
+ * nao cabe (estreito); a busca e uma pilula que estica no que sobra.
+ */
+.bil-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.125rem 0.375rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bil-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.bil-chip-group {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+
 .bil-chip {
-  --bil-tone: var(--ros-text-soft);
-  --bil-ink: var(--ros-text);
+  --bil-tone: var(--ros-text-muted);
+  --bil-ink: var(--ros-text-soft);
   position: relative;
   overflow: hidden;
   isolation: isolate;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--ros-space-2);
+  gap: 0.4375rem;
   /* 44px, o piso do repositorio (WCAG 2.5.8). Tela de balcao, em pe. */
   min-block-size: 2.75rem;
-  padding-inline: var(--ros-space-3);
-  border: 1px solid var(--ros-border);
+  padding: 0 0.75rem 0 0.625rem;
+  border: 1px solid transparent;
   border-radius: var(--ros-radius-pill);
   background: var(--ros-surface);
   color: var(--ros-text-soft);
-  font-size: var(--ros-text-xs);
+  font: inherit;
+  font-size: var(--ros-text-sm);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -210,10 +325,18 @@
     transform var(--ros-duration-press) var(--ros-ease-spring);
 }
 
+.bil-chip i {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--bil-tone);
+}
+
 .bil-chip b {
+  font-family: var(--ros-font-mono);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  color: var(--ros-text-muted);
+  color: var(--bil-ink);
 }
 
 .bil-chip:hover {
@@ -224,47 +347,33 @@
   transform: scale(0.97);
 }
 
-.bil-chip[aria-pressed="true"] {
-  background: var(--ros-surface-inverse);
-  border-color: var(--ros-surface-inverse);
-  color: var(--ros-text-inverse);
-}
-
-.bil-chip[aria-pressed="true"] b {
-  color: var(--ros-text-inverse);
-  opacity: 0.72;
+.bil-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
 }
 
 /*
- * O CHIP TEM O TOM DA LINHA QUE ELE FILTRA. Ate 17/09/2026 os tres acendiam
- * no mesmo roxo; agora "Abertas" e ambar como a linha em consumo, "Pedidas" e
- * roxa como a conta pedida e "Parciais" e dourada como a conta pela metade.
- * O vocabulario de `data-tone` e o mesmo de `data-reason` na linha.
+ * O CHIP TEM O TOM DA LINHA QUE ELE FILTRA. O vocabulario de `data-tone` e o
+ * mesmo de `data-reason` no tiquete: aberta e informacao, pedida e roxa,
+ * parcial e ambar, paga e verde, encerrada e cinza.
  */
 .bil-chip[data-tone="open"] {
-  --bil-tone: var(--ros-table-occupied);
-  --bil-ink: var(--ros-table-occupied);
+  --bil-tone: var(--ros-info);
+  --bil-ink: var(--ros-info-strong);
 }
 
 .bil-chip[data-tone="requested"] {
   --bil-tone: var(--ros-table-payment);
-  --bil-ink: var(--ros-table-payment);
+  --bil-ink: color-mix(in srgb, var(--ros-table-payment) 80%, var(--ros-text));
 }
 
 .bil-chip[data-tone="partial"] {
-  --bil-tone: var(--ros-gold);
-  --bil-ink: var(--ros-gold-ink);
+  --bil-tone: var(--ros-warning);
+  --bil-ink: var(--ros-warning-strong);
 }
 
-/*
- * Os chips da barra de filtros (BillingToolbar.tsx) trazem os dois estados
- * que o topo nao conta: a conta paga que so falta fechar, verde como a faixa
- * "fechando", e a fechada/cancelada, cinza como a faixa "feito". A tinta do
- * verde e a forte: o tom puro sobre a tinta de 12 % reprova AA por um fio
- * (ver a lista de pagamentos, mais abaixo).
- */
 .bil-chip[data-tone="closing"] {
-  --bil-tone: var(--ros-table-available);
+  --bil-tone: var(--ros-success);
   --bil-ink: var(--ros-success-strong);
 }
 
@@ -273,114 +382,38 @@
   --bil-ink: var(--ros-text-soft);
 }
 
-.bil-chip[data-tone] {
-  border-color: color-mix(in srgb, var(--bil-tone) 45%, var(--ros-border));
-}
-
-.bil-chip[data-tone] b {
-  color: var(--bil-ink);
-}
-
+/* O chip selecionado acende no tom proprio, nunca na marca. */
 .bil-chip[data-tone][aria-pressed="true"] {
-  background: color-mix(in srgb, var(--bil-tone) 12%, var(--ros-surface));
   border-color: var(--bil-tone);
+  background: color-mix(in srgb, var(--bil-tone) 14%, var(--ros-surface));
   color: var(--bil-ink);
 }
 
-.bil-chip[data-tone][aria-pressed="true"] b {
-  color: var(--bil-ink);
-  opacity: 1;
-}
-
-/* --------------------------------- escopo ------------------------------- */
-
-/*
- * DUAS PERGUNTAS DIFERENTES, DOIS RECORTES DIFERENTES.
- *
- * "A receber" e a fila: toda conta viva da filial, sem janela — e o recorte
- * por data que escondia a conta de 62 dias. "Historico" e o passado, e la a
- * janela e pela data de FECHAMENTO, que e a coluna que a pergunta usa.
- */
-.bil-scope {
-  display: inline-flex;
-  gap: var(--ros-space-1);
-  padding: var(--ros-space-1);
+.bil-search {
+  flex: 1 1 7rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 6.5rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.875rem;
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-pill);
   background: var(--ros-surface-soft);
-}
-
-.bil-scope button {
-  /* 44px tambem aqui: o piso do repositorio nao tem excecao para "controle
-   * pequeno". O chip de Mesas nasceu com 36px e uma auditoria apontou. */
-  min-block-size: 2.75rem;
-  padding-inline: var(--ros-space-4);
-  border: 0;
-  border-radius: var(--ros-radius-pill);
-  background: none;
   color: var(--ros-text-muted);
-  font: inherit;
-  font-size: var(--ros-text-xs);
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    background-color var(--ros-duration-fast) var(--ros-ease-standard),
-    color var(--ros-duration-fast) var(--ros-ease-standard);
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
 }
 
-.bil-scope button[aria-pressed="true"] {
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  box-shadow: var(--ros-shadow-xs);
+.bil-search svg {
+  flex: none;
 }
 
-/* ----------------------------- barra de filtros ------------------------- */
-
-/*
- * A BARRA DE FILTROS TAMBEM E BALCAO. A folha compartilhada dimensiona busca,
- * selects e o botao de atualizar por `--ros-control-md`, que sob
- * `[data-density="compact"]` vale 2,375 rem (38 px) — abaixo do piso de 44 px
- * que o resto desta tela respeita. Aqui o piso e fixo, em rem, e nao depende
- * da densidade. A busca vira pilula, como `.tbl-search` em Mesas
- * (tables-v2.css), e o foco e o anel do repositorio (`--ros-focus-ring`): a
- * folha compartilhada trocava o anel por um halo de 0,2 rem no select focado.
- *
- * ESTADO E PERIODO SAO CHIPS, no padrao de Mesas (`.tbl-chip`): o mesmo
- * `.bil-chip` do topo, com o tom da linha que ele filtra. Mesa e ordenacao
- * continuam selects — dezenas de mesas e sete modos de ordenacao nao cabem
- * numa fileira de chips — e sobem ao piso de 44 px aqui. A barra deixa a
- * grade de seis colunas da folha legada (pensada para quatro selects) e vira
- * uma fileira que quebra: a busca estica, os grupos de chips quebram por
- * dentro e o botao de atualizar fecha a linha.
- */
-.billing-center .billing-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ros-space-2);
-}
-
-.billing-center .billing-search {
-  flex: 1 1 16rem;
-  display: flex;
-  align-items: center;
-  gap: var(--ros-space-2);
-  min-block-size: 2.75rem;
-  block-size: auto;
-  padding-inline: var(--ros-space-3);
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-pill);
-  background: var(--ros-surface);
-  color: var(--ros-text-muted);
-}
-
-.billing-center .billing-search:focus-within {
+.bil-search:focus-within {
   border-color: var(--ros-brand);
-  background: var(--ros-surface);
   box-shadow: var(--ros-focus-ring);
 }
 
-.billing-center .billing-search input {
+.bil-search input {
   flex: 1;
   min-inline-size: 0;
   border: 0;
@@ -391,231 +424,48 @@
 }
 
 /* O anel fica na pilula, nao no campo de dentro dela. */
-.billing-center .billing-search input:focus-visible {
+.bil-search input:focus-visible {
   outline: none;
   box-shadow: none;
 }
 
-.billing-center .billing-toolbar select {
-  flex: 0 1 auto;
-  inline-size: auto;
-  min-inline-size: 9rem;
-  max-inline-size: 100%;
-  min-block-size: 2.75rem;
-  block-size: 2.75rem;
-}
-
-/* O grupo de chips quebra por dentro; cada chip ja tem 44 px e brasa. */
-.bil-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ros-space-2);
-}
-
-.billing-center .billing-toolbar select:focus-visible {
-  outline: none;
-  border-color: var(--ros-brand);
-  box-shadow: var(--ros-focus-ring);
-}
-
-.billing-center .billing-refresh-button {
-  margin-inline-start: auto;
-  inline-size: 2.75rem;
-  min-inline-size: 2.75rem;
-  block-size: 2.75rem;
-  min-block-size: 2.75rem;
-}
-
-.billing-center .billing-refresh-button:focus-visible {
-  outline: none;
-  box-shadow: var(--ros-focus-ring);
-}
-
-/*
- * O icone de atualizar recebe `is-spinning` (BillingToolbar.tsx) enquanto a
- * reconsulta corre; ate 17/09/2026 nenhuma folha da Conta tinha a regra e a
- * classe girava para nada. Uma volta por historia (720 ms), linear: giro nao
- * tem mola. Movimento reduzido zera; o botao desabilitado ja diz que espera.
- */
-.billing-center .is-spinning {
-  animation: bil-spin var(--ros-duration-story) linear infinite;
-}
-
-/* ---------------------------- area de trabalho -------------------------- */
-
-/*
- * A AREA DE TRABALHO PREENCHE O QUE SOBRA DA JANELA; QUEM ROLA E A COLUNA.
- *
- * Relato do dono em 17/09/2026, com captura: "contas ta infinito ali, e muito
- * ruim". Trinta linhas por pagina faziam a PAGINA crescer 2.300 px; o topo
- * (quanto falta entrar) e o painel de detalhe rolavam junto e sumiam — na
- * captura, o titulo do detalhe aparecia cortado no alto. A causa: a coluna da
- * lista nao era regiao de rolagem.
- *
- * `--bil-workspace-top` e `--bil-content-bottom` sao medidos pelo
- * `BillingCenter` (o mesmo `ResizeObserver` de `OrdersCenter.tsx`), porque a
- * distancia ate o topo da janela depende do shell (topbar de 64 ou 78 px,
- * faixa de dados, aviso de caixa) e Entregas ja provou que uma constante nao
- * fecha (`operations-v2.css`, a nota sobre `calc(100dvh - 7.4rem)`). Os
- * valores de reserva so valem ate a primeira medida. `dvh`, e nao `vh`: a
- * barra de endereco do tablet come o pe da pagina com `vh`.
- */
-.bil-workspace {
-  display: grid;
-  grid-template-columns: minmax(24rem, 0.9fr) minmax(28rem, 1.1fr);
-  gap: var(--ros-space-4);
-  min-block-size: 0;
-  block-size: max(
-    24rem,
-    calc(
-      100dvh - var(--bil-workspace-top, 24rem) - var(--bil-content-bottom, 1rem)
-    )
-  );
-}
-
-/* A coluna da lista: cabecalho fixo, miolo que rola, paginacao no rodape. */
-.bil-list-col {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-inline-size: 0;
-  min-block-size: 0;
-  overflow: hidden;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-lg);
-  background: var(--ros-surface);
-  box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
-}
-
-.bil-list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ros-space-3);
-  min-block-size: 3.25rem;
-  padding-inline: var(--ros-space-4);
-  border-block-end: 1px solid var(--ros-border);
-  background: var(--ros-canvas-soft);
-}
-
-/* O total do SERVIDOR: e o unico numero de contagem honesto desta coluna. */
-.bil-list-head strong {
-  font-size: var(--ros-text-sm);
-  font-weight: 800;
-  color: var(--ros-text);
-}
-
-.bil-list-head span {
-  font-size: var(--ros-text-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--ros-text-muted);
-}
+/* ----------------------------------- fila ------------------------------- */
 
 /*
  * A REGIAO DE ROLAGEM. `min-block-size: 0` e obrigatorio: sem ele o filho da
  * grade recusa encolher abaixo do conteudo e o `overflow` nunca entra em
- * acao (`operations-v2.css` conta a mesma historia sobre Mesas).
- * `scroll-padding` deixa a linha focada pelo teclado respirar abaixo do
- * cabecalho de faixa, que e pegajoso.
+ * acao. `scroll-padding` deixa o tiquete focado pelo teclado respirar abaixo
+ * do fio, que e pegajoso.
  */
 .bil-list-scroll {
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  scroll-padding-block: 2.5rem var(--ros-space-3);
-  padding: var(--ros-space-3);
+  scroll-padding-block: 2rem 0.5rem;
+  padding: 0.125rem 0.25rem 0.5rem 0;
 }
 
-.bil-pager {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--ros-space-2);
-  padding: var(--ros-space-3);
-  border-block-start: 1px solid var(--ros-border);
-  background: var(--ros-canvas-soft);
-}
-
-.bil-pager-btn {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  min-block-size: 2.75rem;
-  padding-inline: var(--ros-space-4);
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font: inherit;
-  font-size: var(--ros-text-xs);
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    transform var(--ros-duration-press) var(--ros-ease-spring),
-    border-color var(--ros-duration-fast) var(--ros-ease-standard);
-}
-
-.bil-pager-btn:hover:not(:disabled) {
-  border-color: var(--ros-text-muted);
-}
-
-.bil-pager-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.bil-pager-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/*
- * O PAINEL DE DETALHE ROLA SOZINHO. `RemoteDataBoundary` embrulha o painel e
- * pode por uma faixa de "dados velhos" antes dele; os dois nos do boundary
- * sao `display: contents` por padrao, e a faixa viraria um item da grade,
- * empurrando o painel para a linha de baixo. A coluna vira flex, como em
- * `orders-workbench.css`.
- */
-.bil-workspace > .remote-data-boundary,
-.bil-workspace > .remote-data-boundary > .remote-data-content {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  min-block-size: 0;
-  block-size: 100%;
-}
-
-.bil-workspace > .remote-data-boundary > .remote-data-content {
-  flex: 1;
-}
-
-/*
- * O PAINEL ENTRA, NAO APARECE. O `aside` remonta a cada conta
- * (`key={bill.id}`, BillDetailPanel.tsx) e chega com a duracao de contexto e
- * a curva de entrada — opacidade e um deslize curto, sem escala: escala num
- * painel que rola faz o conteudo "saltar" no primeiro quadro. Movimento
- * reduzido zera. A folha de tela inteira abaixo de 760 px (styles.css) nao
- * muda: o deslize e do proprio elemento e vale la tambem.
- */
-.commerce-v2 .bil-detail {
-  flex: 1;
-  min-block-size: 0;
-  max-block-size: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block-start: var(--ros-space-3);
-  animation: bil-detail-in var(--ros-duration-context) var(--ros-ease-enter);
-}
-
-/* --------------------------------- faixas ------------------------------- */
-
-.bil-stream {
+.bil-queue {
   display: grid;
-  gap: var(--ros-space-4);
+  align-content: start;
+  gap: 0.1875rem;
+}
+
+.bil-band {
+  display: grid;
+  gap: 0.1875rem;
+}
+
+.bil-band + .bil-band {
+  margin-block-start: 0.25rem;
 }
 
 /*
- * O cabecalho da faixa e pegajoso dentro da regiao de rolagem: com trinta
- * linhas, o operador sempre sabe em que faixa esta. Fundo opaco por isso.
+ * O FIO: eyebrow e uma linha de 1 px, SEM contagem. A fila agrupa a PAGINA
+ * que o servidor mandou, e um numero aqui seria lido como "e isso que
+ * existe". Pegajoso dentro da rolagem: com trinta tiquetes, o operador
+ * sempre sabe em que fio esta. Fundo opaco por isso.
  */
 .bil-band-head {
   position: sticky;
@@ -623,15 +473,16 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: var(--ros-space-2);
-  margin: 0 0 var(--ros-space-2);
-  padding-block: var(--ros-space-1);
-  background: var(--ros-surface);
-  font-size: var(--ros-text-2xs);
-  font-weight: 700;
-  letter-spacing: var(--ros-tracking-label);
-  text-transform: uppercase;
+  gap: 0.625rem;
+  margin: 0;
+  block-size: 1.375rem;
+  padding: 0 0.25rem;
+  background: var(--ros-canvas);
   color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .bil-band-head i {
@@ -640,68 +491,73 @@
   background: var(--ros-border);
 }
 
-/*
- * A FAIXA QUENTE E TINGIDA, NAO CONTADA. Um numero aqui seria lido como "e
- * isso que existe", e a faixa agrupa so a PAGINA do servidor
- * (`BillsList.tsx`). O tom e o da pergunta da faixa: dinheiro esperando.
- */
-.bil-band[data-band="now"] .bil-band-head {
-  color: var(--ros-table-payment);
-}
-
-.bil-band[data-band="now"] .bil-band-head i {
-  background: color-mix(
-    in srgb,
-    var(--ros-table-payment) 40%,
-    var(--ros-border)
-  );
-}
-
 .bil-rows {
   display: grid;
-  gap: var(--ros-space-2);
+  gap: 0.1875rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* --------------------------------- linha -------------------------------- */
+/*
+ * O FIO VAZIO TEM FORMA: tracejado forte, um icone e uma frase curta. Nunca
+ * "Nenhum X." numa caixa.
+ */
+.bil-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  min-block-size: 2.75rem;
+  padding: 0 1rem;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: 0.625rem;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+}
+
+.bil-empty svg {
+  flex: none;
+  color: var(--ros-success);
+  opacity: 0.7;
+}
+
+/* --------------------------------- tiquete ------------------------------ */
 
 /*
- * BORDA ESQUERDA E ESTADO. O trilho de 0,25 rem e a primeira coisa que o
- * olho le, antes de qualquer palavra — e o mesmo trilho de Mesas. O motivo
- * escolhe o tom; tudo o mais da linha herda.
+ * BORDA ESQUERDA E ESTADO. A coluna de 0,25 rem e a primeira coisa que o
+ * olho le, antes de qualquer palavra. O motivo escolhe o tom; tudo o mais
+ * do tiquete herda.
  */
 .bil-row {
-  --bil-tone: var(--ros-table-occupied);
-  --bil-ink: var(--bil-tone);
-  --bil-fill: var(--bil-ink);
+  --bil-tone: var(--ros-info);
+  --bil-ink: var(--ros-info-strong);
+  --bil-fill: var(--ros-info);
   position: relative;
-  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
   border-inline-start: 0.25rem solid var(--bil-tone);
-  border-radius: var(--ros-radius-md);
   background: var(--ros-surface);
   transition:
-    border-color var(--ros-duration-base) var(--ros-ease-standard),
     background-color var(--ros-duration-base) var(--ros-ease-standard),
     box-shadow var(--ros-duration-fast) var(--ros-ease-standard);
 }
 
 .bil-row:hover {
-  border-color: var(--ros-border-strong);
-  border-inline-start-color: var(--bil-tone);
-  box-shadow: var(--ros-shadow-sm);
+  background: var(--ros-surface-raised);
 }
 
+/* ANEL = MARCA (selecao), COLUNA = ESTADO. Os dois nunca se confundem. */
 .bil-row[data-selected="true"] {
-  border-color: var(--bil-tone);
-  box-shadow: 0 0 0 1px var(--bil-tone);
+  background: var(--ros-surface-raised);
+  box-shadow:
+    0 0 0 2px var(--ros-brand),
+    var(--ros-shadow-md);
 }
 
 /*
- * O roxo puro sobre o selo da faixa quente (12 % sobre a linha ja a 7 %) da
- * 4,39:1 no escuro e reprova AA; 80 % do tom com 20 % do texto passa nos dois
- * temas (numeros no cabecalho da folha). O trilho e as tintas seguem o puro.
+ * O roxo puro sobre a tinta de 14 % da 4,39:1 no escuro e reprova AA; 80 %
+ * do tom com 20 % do texto passa nos dois temas (numeros no cabecalho da
+ * folha). A coluna e as tintas seguem o puro.
  */
 .bil-row[data-reason="requested"] {
   --bil-tone: var(--ros-table-payment);
@@ -711,65 +567,63 @@
      como color(srgb ...), o leitor nao entende, sobe para o fundo do pai e
      mede o texto invertido contra a superficie: "Receber" a 1,00:1. O tom
      puro serve: texto invertido sobre --ros-table-payment mede 7,55:1 no
-     claro (#fff sobre #594aa9) e 6,74:1 no escuro (#201c18 sobre #a499ed). */
+     claro e 6,74:1 no escuro. */
   --bil-fill: var(--ros-table-payment);
 }
 
 .bil-row[data-reason="partial"] {
-  --bil-tone: var(--ros-gold);
-  --bil-ink: var(--ros-gold-ink);
-  --bil-fill: var(--ros-gold-ink);
+  --bil-tone: var(--ros-warning);
+  --bil-ink: var(--ros-warning-strong);
+  --bil-fill: var(--ros-warning);
 }
 
 .bil-row[data-reason="overpaid"],
 .bil-row[data-reason="forgotten"] {
   --bil-tone: var(--ros-danger);
   --bil-ink: var(--ros-danger-strong);
+  --bil-fill: var(--ros-danger);
 }
 
 .bil-row[data-reason="closing"] {
-  --bil-tone: var(--ros-table-available);
+  --bil-tone: var(--ros-success);
+  --bil-ink: var(--ros-success-strong);
+  --bil-fill: var(--ros-success);
 }
 
 .bil-row[data-reason="open"] {
-  --bil-tone: var(--ros-table-occupied);
+  --bil-tone: var(--ros-info);
+  --bil-ink: var(--ros-info-strong);
+  --bil-fill: var(--ros-info);
 }
 
 .bil-row[data-reason="settled"] {
   --bil-tone: var(--ros-text-muted);
   --bil-ink: var(--ros-text-soft);
-}
-
-.bil-row[data-band="now"] {
-  background: color-mix(in srgb, var(--bil-tone) 7%, var(--ros-surface));
-}
-
-/*
- * ATRASO NA LINHA INTEIRA: a `<li>` carrega `data-late` (BillCard.tsx) e o
- * trilho respira no mesmo compasso do numero da espera — a mesma duracao,
- * outra propriedade, para o olho ligar os dois sem procurar. O tom nao muda:
- * o trilho vai do tom cheio ao tom diluido na superficie e volta.
- */
-.bil-row[data-late="true"] {
-  animation: bil-late-rail 3s var(--ros-ease-standard) infinite;
-}
-
-.bil-row[data-band="done"] {
+  --bil-fill: var(--ros-text-soft);
   background: var(--ros-canvas-soft);
 }
 
-/* A linha inteira e o controle: um botao, um alvo, sem botao dentro. */
+/*
+ * A ESQUECIDA RESPIRA NA COLUNA: 2,4 s, do tom cheio ao tom diluido e de
+ * volta. E defeito, nao estado, e e a unica coisa da fila que se mexe sozinha
+ * sob o olho do operador. Pago a mais e o outro defeito, e respira igual.
+ */
+.bil-row[data-reason="forgotten"],
+.bil-row[data-reason="overpaid"] {
+  animation: bil-breathe 2.4s var(--ros-ease-standard) infinite;
+}
+
+/* O tiquete inteiro e o controle: um botao, um alvo, sem botao dentro. */
 .bil-row-btn {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr) auto auto auto;
-  gap: var(--ros-space-3);
+  display: flex;
   align-items: center;
+  gap: 0.75rem;
   inline-size: 100%;
-  min-block-size: 3.5rem;
-  padding: var(--ros-space-2) var(--ros-space-3);
+  min-block-size: 4.5rem;
+  padding: 0 1rem 0 0.875rem;
   border: 0;
   border-radius: inherit;
   background: none;
@@ -784,20 +638,296 @@
   transform: scale(0.995);
 }
 
+.bil-row-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.bil-what {
+  flex: 1;
+  display: grid;
+  gap: 0.375rem;
+  min-inline-size: 0;
+}
+
+/* Nome em display de 18 px; o codigo em mono de 11 px, apagado, ao lado. */
+.bil-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  overflow: hidden;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bil-num {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-2xs);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+}
+
+/*
+ * O SELO DO ESTADO: ponto e texto no tom, sobre a tinta de 14 %. O detalhe
+ * real ("falta R$ 32,00", "20 min", "6 pessoas") vem depois do estado,
+ * separado por um ponto medio; o pedaco que e TEMPO carrega `data-late` e
+ * respira quando a espera passa dos 25 min.
+ */
+.bil-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  justify-self: start;
+  max-inline-size: 100%;
+  block-size: 1.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  background: color-mix(in srgb, var(--bil-tone) 14%, transparent);
+  color: var(--bil-ink);
+  font-size: 0.71875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bil-pill i {
+  flex: none;
+  inline-size: 0.3125rem;
+  block-size: 0.3125rem;
+  border-radius: 50%;
+  background: var(--bil-tone);
+}
+
+.bil-pill .bil-wait::before {
+  content: "\00b7";
+  margin-inline-end: 0.375rem;
+  opacity: 0.7;
+}
+
+/*
+ * ATRASO: a espera do MOTIVO passa de 25 minutos (`LATE_WAIT_MINUTES`, dado
+ * real de `bill-queue.ts`) e o tempo respira — devagar, uma vez a cada tres
+ * segundos, e so ele.
+ */
+.bil-wait[data-late="true"] {
+  font-weight: 700;
+  animation: bil-late-breath 3s var(--ros-ease-standard) infinite;
+}
+
+/* O VALOR QUE FALTA, em mono de 22 px no tom; "de R$ total" em 11 px. */
+.bil-money {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 0.3125rem;
+  text-align: end;
+}
+
+.bil-money strong {
+  color: var(--bil-ink);
+  font-family: var(--ros-font-mono);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bil-money span {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-2xs);
+  white-space: nowrap;
+}
+
+/* O atalho do recibo vazio: o mesmo tiquete, em 56 px. */
+.bil-row.is-compact .bil-row-btn {
+  min-block-size: 3.5rem;
+  gap: 0.625rem;
+}
+
+.bil-row.is-compact .bil-what {
+  gap: 0.25rem;
+}
+
+.bil-row.is-compact .bil-name {
+  font-size: var(--ros-text-md);
+}
+
+.bil-row.is-compact .bil-money strong {
+  font-size: var(--ros-text-lg);
+}
+
+/* ---------------------------- rodape do livro --------------------------- */
+
+/*
+ * MONO DE 12 PX: a paginacao real a esquerda ("1–7 de 7", de `page`, `limit`
+ * e `total`) e, a direita, o recorte, a mesa, a ordenacao e o atualizar —
+ * os mesmos valores que vao ao servidor, sem caixa. Todo alvo tem 44 px.
+ */
+.bil-book-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-block-size: 2.75rem;
+  padding: 0.25rem 0 0 0.25rem;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-xs);
+}
+
+.bil-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.bil-range {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bil-book-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.bil-icon-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-spring),
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.bil-icon-btn:hover:not(:disabled) {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.bil-icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.bil-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/*
+ * O icone de atualizar gira enquanto a reconsulta corre (`is-spinning`,
+ * BillingToolbar.tsx). Uma volta por historia (720 ms), linear: giro nao
+ * tem mola. Movimento reduzido zera; o botao desabilitado ja diz que espera.
+ */
+.billing-center .is-spinning {
+  animation: bil-spin var(--ros-duration-story) linear infinite;
+}
+
+/*
+ * DUAS PERGUNTAS DIFERENTES, DOIS RECORTES. O ativo sublinha na marca — e a
+ * "aba ativa", um dos tres lugares em que a marca pode aparecer.
+ */
+.bil-scope {
+  display: inline-flex;
+  gap: 0.125rem;
+}
+
+.bil-scope-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-block-size: 2.75rem;
+  padding-inline: 0.5rem;
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  background: none;
+  color: var(--ros-text-muted);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 2px;
+  transition:
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    text-decoration-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.bil-scope-btn[aria-pressed="true"] {
+  color: var(--ros-text);
+  text-decoration-color: var(--ros-brand);
+}
+
+.bil-select {
+  min-block-size: 2.75rem;
+  max-inline-size: 8.5rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  background: transparent;
+  color: var(--ros-text-muted);
+  font: inherit;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.bil-select:hover {
+  color: var(--ros-text);
+}
+
+.bil-select:focus-visible,
+.bil-scope-btn:focus-visible,
+.bil-icon-btn:focus-visible,
+.bil-ribbon-act:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* ---------------------------------- brasa ------------------------------- */
+
 /*
  * BRASA NO TOQUE. `ui/press-ember.ts` escreve `--ros-press-x`/`--ros-press-y`
  * e poe `is-pressed` no elemento tocado; o `::after` e um circulo cheio e
  * desfocado nesse ponto (sem gradiente: a folha e superficie plana auditada
  * por `check-web-design-contract.mjs`). Acende na hora, apaga por transicao
  * de opacidade ao soltar. `z-index: -1` com `isolation: isolate` no pai poe a
- * brasa POR BAIXO das palavras e por cima do fundo: o toque acende, o texto
- * continua legivel. A cor e o tom da propria linha.
+ * brasa POR BAIXO das palavras e por cima do fundo. A cor e o tom da propria
+ * superficie; o contrato da tela confere que cada classe com handler tem a
+ * regra que a acende, e vice-versa.
  */
 .bil-row-btn::after,
 .bil-chip::after,
-.bil-pager-btn::after,
-.commerce-v2 .bil-btn::after,
-.commerce-v2 .bil-detail-close::after {
+.bil-btn::after,
+.bil-rc-close::after,
+.bil-icon-btn::after,
+.bil-scope-btn::after,
+.bil-ribbon-act::after {
   content: "";
   position: absolute;
   z-index: -1;
@@ -824,387 +954,240 @@
 }
 
 /* Botao cheio: a brasa e clara sobre o tom; perigo: a brasa e vermelha. */
-.commerce-v2 .bil-btn.is-primary::after {
+.bil-btn.is-primary::after {
   background: color-mix(in srgb, var(--ros-text-inverse) 32%, transparent);
 }
 
-.commerce-v2 .bil-btn.is-danger::after {
+.bil-btn.is-danger::after {
   background: color-mix(in srgb, var(--ros-danger) 30%, transparent);
+}
+
+.bil-ribbon-act::after {
+  background: color-mix(in srgb, var(--ros-warning) 30%, transparent);
 }
 
 .bil-row-btn.is-pressed::after,
 .bil-chip.is-pressed::after,
-.bil-pager-btn.is-pressed::after,
-.commerce-v2 .bil-btn.is-pressed::after,
-.commerce-v2 .bil-detail-close.is-pressed::after {
+.bil-btn.is-pressed::after,
+.bil-rc-close.is-pressed::after,
+.bil-icon-btn.is-pressed::after,
+.bil-scope-btn.is-pressed::after,
+.bil-ribbon-act.is-pressed::after {
   opacity: 1;
   transition: none;
 }
 
+/* --------------------------------- recibo ------------------------------- */
+
 /*
- * O NUMERO DA CONTA E A IDENTIDADE DA LINHA, no tom do motivo: mono, negrito,
- * sobre tinta de 12 % — a proporcao em que todos os tons passam AA nos dois
- * temas (ver o cabecalho da folha).
+ * A COLUNA DA DIREITA E UMA COLUNA FLEX. `RemoteDataBoundary` embrulha o
+ * recibo e pode por uma faixa de "dados velhos" antes dele; os dois nos do
+ * boundary sao `display: contents` por padrao, e a faixa viraria um item da
+ * grade, empurrando o recibo para a linha de baixo.
  */
-.bil-num {
-  display: grid;
-  place-items: center;
-  block-size: 2.5rem;
-  border-radius: var(--ros-radius-sm);
-  background: color-mix(in srgb, var(--bil-tone) 12%, transparent);
-  color: var(--bil-ink);
-  font-family: var(--ros-font-mono);
-  font-size: var(--ros-text-xs);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--ros-tracking-tight);
-}
-
-.bil-what {
-  display: grid;
-  gap: var(--ros-space-1);
-  min-inline-size: 0;
-}
-
-.bil-what strong {
-  font-size: var(--ros-text-sm);
-  font-weight: 700;
-  color: var(--ros-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bil-what small {
+.bil-stage > .remote-data-boundary,
+.bil-stage > .remote-data-boundary > .remote-data-content {
   display: flex;
-  align-items: center;
-  gap: var(--ros-space-2);
+  flex-direction: column;
   min-inline-size: 0;
-  font-size: var(--ros-text-xs);
+  min-block-size: 0;
+  block-size: 100%;
 }
 
-/* O SELO DO MOTIVO: as palavras, no tom. */
-.bil-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ros-space-1);
-  max-inline-size: 100%;
-  padding: 0.125rem var(--ros-space-2);
-  border-radius: var(--ros-radius-pill);
-  background: color-mix(in srgb, var(--bil-tone) 12%, transparent);
-  color: var(--bil-ink);
-  font-size: var(--ros-text-2xs);
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.bil-pill svg {
-  flex: none;
-}
-
-.bil-wait,
-.bil-money {
-  font-family: var(--ros-font-mono);
-  font-size: var(--ros-text-xs);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-  white-space: nowrap;
-  color: var(--ros-text-soft);
-}
-
-.bil-money {
-  display: grid;
-  justify-items: end;
-  gap: 2px;
-  min-inline-size: 5.5rem;
-}
-
-.bil-money strong {
-  font-size: var(--ros-text-md);
-  font-weight: 700;
-  color: var(--ros-text);
-}
-
-.bil-money span {
-  font-size: var(--ros-text-2xs);
-  color: var(--ros-text-muted);
+.bil-stage > .remote-data-boundary > .remote-data-content {
+  flex: 1;
 }
 
 /*
- * NA FAIXA QUENTE O VALOR E A ESPERA ACENDEM NO TOM: e o dinheiro que esta
- * esperando. O texto secundario sobe para `--ros-text-soft`, porque o mudo
- * sobre a tinta de 7 % da 4,29:1 no claro e reprova AA.
- */
-.bil-row[data-band="now"] .bil-money strong,
-.bil-row[data-band="now"] .bil-wait {
-  color: var(--bil-ink);
-}
-
-.bil-row[data-band="now"] .bil-money span {
-  color: var(--ros-text-soft);
-}
-
-/*
- * ATRASO: a espera do MOTIVO passa de 25 minutos (`LATE_WAIT_MINUTES`, dado
- * real de `bill-queue.ts`) e o numero respira — devagar, uma vez a cada tres
- * segundos, e so ele. E a unica coisa da tela que muda sozinha sob o olho do
- * operador.
- */
-.bil-wait[data-late="true"] {
-  font-weight: 700;
-  animation: bil-late-breath 3s var(--ros-ease-standard) infinite;
-}
-
-/* A CHAMADA DE ACAO DA LINHA, no tom — e cheia na faixa quente, como em
-   Mesas (`tables-v2.css`, `.tbl-act.is-primary`). */
-.bil-act {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* Visual, nao alvo: o alvo e a linha inteira, de 3,5 rem. */
-  padding: 0.45rem var(--ros-space-3);
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font-size: var(--ros-text-xs);
-  font-weight: 600;
-  white-space: nowrap;
-  transition:
-    background-color var(--ros-duration-fast) var(--ros-ease-standard),
-    border-color var(--ros-duration-fast) var(--ros-ease-standard);
-}
-
-.bil-act.is-primary {
-  border-color: var(--bil-tone);
-  background: color-mix(in srgb, var(--bil-tone) 12%, var(--ros-surface));
-  color: var(--bil-ink);
-}
-
-.bil-row[data-band="now"] .bil-act.is-primary {
-  background: var(--bil-fill);
-  border-color: var(--bil-fill);
-  color: var(--ros-text-inverse);
-}
-
-.bil-row[data-band="done"] .bil-act.is-primary {
-  border-color: var(--ros-border-strong);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text-soft);
-}
-
-.bil-empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--ros-space-2);
-  margin: 0;
-  padding: var(--ros-space-6);
-  border: 1px dashed var(--ros-border);
-  border-radius: var(--ros-radius-md);
-  text-align: center;
-  color: var(--ros-text-muted);
-  font-size: var(--ros-text-sm);
-}
-
-.bil-empty strong {
-  color: var(--ros-text);
-  font-family: var(--ros-font-display);
-  font-size: var(--ros-text-lg);
-}
-
-/* -------------------------------- detalhe ------------------------------- */
-
-/*
- * A CASCA DO DETALHE FALA A LINGUA DA FILA. O painel carrega o mesmo
- * `data-reason` da linha (a mesma `classifyBill`), entao os mesmos tons
- * valem aqui: numero da conta, selo, barra, proxima acao e botao primario.
- * Os formularios de dentro (pagamento, divisao, ajustes) continuam os
- * mesmos; so a casca muda.
+ * A UNICA SUPERFICIE ELEVADA: raio 14 px, coluna de estado da conta, sombra
+ * flutuante. Le a conta pela MESMA regra da fila (`classifyBill`), carrega o
+ * mesmo `data-reason` e por isso os mesmos tons valem aqui: selo, barra e o
+ * botao "Receber".
+ *
+ * A grade tem quatro linhas — cabecalho, progresso, corpo (que rola) e o
+ * rodape fixo — e a folha que sobe de dentro do rodape ocupa as tres
+ * primeiras, por cima. `overflow: hidden` no recibo e o que faz a folha
+ * nascer de dentro dele.
+ *
+ * ORIGEM: o recibo nasce do tiquete tocado. `applyPressOrigin` escreve
+ * `--ros-origin-x/y` (BillDetailPanel.tsx) e a mola escala a partir dali —
+ * o recibo nao rola (o corpo rola), entao a escala nao salta conteudo.
  */
 .bil-detail {
-  --bil-tone: var(--ros-table-occupied);
-  --bil-ink: var(--bil-tone);
-  --bil-fill: var(--bil-ink);
+  --bil-tone: var(--ros-info);
+  --bil-ink: var(--ros-info-strong);
+  --bil-fill: var(--ros-info);
 }
 
 .bil-detail[data-reason="requested"] {
   --bil-tone: var(--ros-table-payment);
   --bil-ink: color-mix(in srgb, var(--ros-table-payment) 80%, var(--ros-text));
-  /* Mesmo motivo da linha: o fundo cheio e o tom puro, nunca color-mix. */
+  /* Mesmo motivo do tiquete: o fundo cheio e o tom puro, nunca color-mix. */
   --bil-fill: var(--ros-table-payment);
 }
 
 .bil-detail[data-reason="partial"] {
-  --bil-tone: var(--ros-gold);
-  --bil-ink: var(--ros-gold-ink);
+  --bil-tone: var(--ros-warning);
+  --bil-ink: var(--ros-warning-strong);
+  --bil-fill: var(--ros-warning);
 }
 
 .bil-detail[data-reason="overpaid"],
 .bil-detail[data-reason="forgotten"] {
   --bil-tone: var(--ros-danger);
   --bil-ink: var(--ros-danger-strong);
+  --bil-fill: var(--ros-danger);
 }
 
 .bil-detail[data-reason="closing"] {
-  --bil-tone: var(--ros-table-available);
+  --bil-tone: var(--ros-success);
+  --bil-ink: var(--ros-success-strong);
+  --bil-fill: var(--ros-success);
 }
 
 .bil-detail[data-reason="settled"] {
   --bil-tone: var(--ros-text-muted);
   --bil-ink: var(--ros-text-soft);
+  --bil-fill: var(--ros-text-soft);
 }
 
-/*
- * Todo botao do painel sobe para o piso de 44px. A folha legada dava 36px
- * (`.bill-detail-panel button`) e letra de 10px; aqui e balcao, em pe.
- */
-.commerce-v2 .bil-detail button {
-  min-block-size: 2.75rem;
-  font-size: var(--ros-text-xs);
-}
-
-/*
- * O PAINEL VAZIO FALA A LINGUA DA LISTA VAZIA: a mesma caixa tracejada de
- * `.bil-empty`, em tokens. So a folha legada (styles.css) vestia este estado,
- * com a paleta de 2025. `display` fica de fora de proposito: abaixo de 760 px
- * a folha legada esconde o painel vazio por `display`, e uma declaracao aqui,
- * com mais peso, o traria de volta por cima da lista.
- */
-.commerce-v2 .bil-detail.is-empty {
-  gap: var(--ros-space-2);
-  place-content: center;
-  justify-items: center;
-  min-block-size: 24rem;
-  padding: var(--ros-space-6);
-  border: 1px dashed var(--ros-border);
-  border-radius: var(--ros-radius-lg);
-  background: var(--ros-surface);
-  box-shadow: none;
-  color: var(--ros-text-soft);
-  font-size: var(--ros-text-sm);
-  text-align: center;
-}
-
-.commerce-v2 .bil-detail.is-empty > svg {
-  color: var(--ros-text-muted);
-}
-
-.commerce-v2 .bil-detail.is-empty strong {
-  color: var(--ros-text);
-  font-family: var(--ros-font-display);
-  font-size: var(--ros-text-lg);
-}
-
-.commerce-v2 .bil-detail-head {
+.bil-rc {
+  position: relative;
+  flex: 1;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--ros-space-3);
-  align-items: start;
-  padding-block-end: var(--ros-space-2);
-  border-block-end: 1px solid var(--ros-border);
-}
-
-/*
- * O PAINEL DIZ DE QUE FAIXA E A CONTA. O `aside` carrega o mesmo `data-band`
- * da linha (BillDetailPanel.tsx) e, na faixa quente, o cabecalho ganha a
- * mesma tinta de 7 % e o mesmo trilho de 0,25 rem da linha selecionada — o
- * olho que saltou da lista ao painel reconhece a conta pela cor antes de ler.
- * O numero da conta ali dentro fica sobre a mesma composicao do selo da linha,
- * e e para ela que as tintas do cabecalho da folha foram medidas.
- */
-.bil-detail[data-band="now"] .bil-detail-head {
-  padding: var(--ros-space-3);
-  border: 1px solid color-mix(in srgb, var(--bil-tone) 35%, var(--ros-border));
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  border-radius: 0.875rem;
   border-inline-start: 0.25rem solid var(--bil-tone);
-  border-radius: var(--ros-radius-md);
-  background: color-mix(in srgb, var(--bil-tone) 7%, var(--ros-surface));
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-md);
+  transform-origin: var(--ros-origin-x, 50%) var(--ros-origin-y, 50%);
+  animation: bil-rc-in var(--ros-duration-spring) var(--ros-ease-spring) both;
 }
 
-.bil-detail-head .bil-num {
-  min-inline-size: 3.25rem;
-  block-size: 2.75rem;
-  font-size: var(--ros-text-sm);
+.bil-rc > * {
+  grid-column: 1;
 }
 
-.bil-detail-title {
-  display: grid;
-  gap: var(--ros-space-2);
+/*
+ * As quatro linhas sao EXPLICITAS (`grid-row` em cada bloco abaixo). Sem
+ * isto, a folha (que ocupa as linhas 1-3 por cima) e colocada primeiro e o
+ * cabecalho, o progresso e o corpo seriam empurrados para linhas implicitas
+ * abaixo dela.
+ */
+.bil-rc-head {
+  grid-row: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1.125rem 1.125rem 0 1.625rem;
+}
+
+.bil-rc-title {
+  flex: 1;
   min-inline-size: 0;
 }
 
-.commerce-v2 .bil-detail-title h3 {
+.bil-rc-name {
   margin: 0;
+  overflow: hidden;
   color: var(--ros-text);
   font-family: var(--ros-font-display);
-  font-size: var(--ros-text-xl);
-  letter-spacing: var(--ros-tracking-tight);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.bil-detail-meta {
+/* "mesa · aberta 19h42 · 4 pessoas · #codigo" — so com o que existe. */
+.bil-rc-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ros-space-2);
-  font-size: var(--ros-text-2xs);
+  gap: 0.375rem;
+  margin: 0.375rem 0 0;
   color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
 }
 
-.bil-detail-meta .bil-pill {
-  padding-block: 0.3rem;
-  font-size: var(--ros-text-2xs);
+.bil-rc-meta > span + span::before {
+  content: "\00b7";
+  margin-inline-end: 0.375rem;
 }
 
-.bil-detail-meta .bil-pill b {
-  font-family: var(--ros-font-mono);
-  font-weight: 700;
+.bil-rc-meta .bil-num {
+  font-size: var(--ros-text-xs);
 }
 
-.bil-detail-meta .bil-pill[data-late="true"] b {
-  animation: bil-late-breath 3s var(--ros-ease-standard) infinite;
+.bil-rc-head .bil-pill {
+  flex: none;
+  gap: 0.4375rem;
+  margin-block-start: 0.25rem;
+  block-size: 1.75rem;
+  padding: 0 0.75rem;
+  font-size: 0.78125rem;
 }
 
-.commerce-v2 .bil-detail-close {
+.bil-rc-head .bil-pill i {
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+}
+
+.bil-rc-close {
   position: relative;
   overflow: hidden;
   isolation: isolate;
+  flex: none;
+  display: grid;
+  place-items: center;
   inline-size: 2.75rem;
   block-size: 2.75rem;
   padding: 0;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-canvas-soft);
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
   color: var(--ros-text-muted);
   cursor: pointer;
   transition: transform var(--ros-duration-press) var(--ros-ease-spring);
 }
 
-.commerce-v2 .bil-detail-close:active {
+.bil-rc-close:active {
   transform: scale(0.94);
+}
+
+.bil-rc-close:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
 }
 
 /*
  * A BARRA "JA ENTROU / FALTA": `paidCents` sobre `totalCents` da propria
- * conta. A largura vem por `style` do TSX, calculada do dado real; a folha so
- * pinta. A parte cheia e o tom da conta.
+ * conta. A largura vem por `style` do TSX, calculada do dado real; a folha
+ * so pinta — e faz a barra ANDAR quando um pagamento entra (a largura
+ * transita; o recibo nao remonta para a mesma conta).
  */
 .bil-progress {
+  grid-row: 2;
   display: grid;
-  gap: var(--ros-space-2);
+  gap: 0.5rem;
+  padding: 0.875rem 1.625rem 0;
 }
 
 .bil-progress-track {
-  block-size: 0.5rem;
+  block-size: 0.25rem;
   overflow: hidden;
-  border-radius: var(--ros-radius-pill);
-  background: color-mix(in srgb, var(--bil-tone) 12%, var(--ros-canvas-soft));
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--bil-tone) 18%, transparent);
 }
 
 .bil-progress-track i {
   display: block;
   block-size: 100%;
-  border-radius: inherit;
+  border-radius: 2px;
   background: var(--bil-fill);
   transition: inline-size var(--ros-duration-context) var(--ros-ease-standard);
 }
@@ -1212,289 +1195,341 @@
 .bil-progress-legend {
   display: flex;
   justify-content: space-between;
-  gap: var(--ros-space-3);
-  font-size: var(--ros-text-xs);
-  color: var(--ros-text-soft);
+  gap: 0.75rem;
+  color: var(--ros-text-muted);
+  font-size: 0.78125rem;
 }
 
 .bil-progress-legend b {
-  font-family: var(--ros-font-mono);
-  font-variant-numeric: tabular-nums;
   color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .bil-progress-legend span:last-child b {
   color: var(--bil-ink);
 }
 
-/* O resumo financeiro compartilhado ganha o tom do que falta. */
-.commerce-v2 .bil-sum .is-pending {
-  background: color-mix(in srgb, var(--bil-tone) 10%, transparent);
-  color: var(--bil-ink);
+/* Corpo: itens como recibo a esquerda, pagamentos e ajustes a direita. */
+.bil-rc-body {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16.75rem;
+  gap: 1rem 2.25rem;
+  align-content: start;
+  min-block-size: 0;
+  padding: 1.125rem 1.625rem 1rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
-.commerce-v2 .bil-sum .is-pending strong {
-  color: var(--bil-ink);
+.bil-rc-items,
+.bil-rc-side {
+  min-inline-size: 0;
 }
 
-/* PROXIMA ACAO, no tom da conta — a folha legada pintava sempre de verde. */
-.commerce-v2 .bil-next {
+.bil-rc-block {
+  margin-block-start: 1.25rem;
+}
+
+.bil-rc-h {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ros-space-3);
-  padding: var(--ros-space-3);
-  border: 1px solid color-mix(in srgb, var(--bil-tone) 35%, var(--ros-border));
-  border-radius: var(--ros-radius-md);
-  background: color-mix(in srgb, var(--bil-tone) 7%, var(--ros-surface));
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
 }
 
-.commerce-v2 .bil-next > div > span {
-  color: var(--bil-ink);
-  font-size: var(--ros-text-2xs);
-  font-weight: 800;
-  letter-spacing: var(--ros-tracking-label);
-  text-transform: uppercase;
+.bil-rc-side .bil-rc-h + .bil-rc-h,
+.bil-rc-side .bil-tl + .bil-rc-h,
+.bil-rc-side .bil-inline-empty + .bil-rc-h,
+.bil-rc-side .bil-rc-block + .bil-rc-h {
+  margin-block-start: 1.375rem;
 }
 
-.commerce-v2 .bil-next > div > strong {
+/* ---- itens ---- */
+
+.bil-items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bil-it {
+  display: grid;
+  grid-template-columns: 2.125rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.5625rem 0;
+  border-block-end: 1px dashed var(--ros-border);
+}
+
+.bil-it-q {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-xs);
+}
+
+.bil-it-n {
+  min-inline-size: 0;
   color: var(--ros-text);
   font-size: var(--ros-text-sm);
 }
 
-.commerce-v2 .bil-next > div > p {
-  color: var(--ros-text-soft);
-  font-size: var(--ros-text-xs);
-}
-
-/* O botao do painel: base neutra, primario no tom, perigo em vermelho. */
-.commerce-v2 .bil-btn {
-  position: relative;
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ros-space-2);
-  min-block-size: 2.75rem;
-  padding-inline: var(--ros-space-4);
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font: inherit;
-  font-size: var(--ros-text-xs);
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    transform var(--ros-duration-press) var(--ros-ease-spring),
-    background-color var(--ros-duration-fast) var(--ros-ease-standard),
-    border-color var(--ros-duration-fast) var(--ros-ease-standard);
-}
-
-.commerce-v2 .bil-btn:hover:not(:disabled) {
-  border-color: var(--ros-text-muted);
-}
-
-.commerce-v2 .bil-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.commerce-v2 .bil-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.commerce-v2 .bil-btn.is-primary {
-  border-color: var(--bil-fill);
-  background: var(--bil-fill);
-  color: var(--ros-text-inverse);
-}
-
-.commerce-v2 .bil-btn.is-danger {
-  border-color: var(--ros-danger);
-  background: color-mix(in srgb, var(--ros-danger) 12%, var(--ros-surface));
-  color: var(--ros-danger-strong);
-}
-
-/*
- * A CONTA ESQUECIDA E DEFEITO, e o bloco dela e vermelho independente do
- * resto. Ele fica ENTRE a proxima acao e o formulario de pagamento: a saida
- * e adicional, o recebimento continua logo abaixo.
- */
-.bil-forgotten {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--ros-space-2) var(--ros-space-3);
-  align-items: start;
-  padding: var(--ros-space-3);
-  border: 1px solid color-mix(in srgb, var(--ros-danger) 40%, var(--ros-border));
-  border-inline-start: 0.25rem solid var(--ros-danger);
-  border-radius: var(--ros-radius-md);
-  background: color-mix(in srgb, var(--ros-danger) 7%, var(--ros-surface));
-  color: var(--ros-text);
-}
-
-.bil-forgotten > svg {
-  margin-block-start: 0.125rem;
-  color: var(--ros-danger-strong);
-}
-
-.bil-forgotten strong {
+.bil-it-n small {
   display: block;
-  font-size: var(--ros-text-sm);
-  color: var(--ros-danger-strong);
+  margin-block-start: 1px;
+  color: var(--ros-text-muted);
+  font-size: 0.71875rem;
 }
 
-.bil-forgotten p {
-  margin: var(--ros-space-1) 0 0;
-  font-size: var(--ros-text-xs);
-  color: var(--ros-text-soft);
+/* Os modificadores viram uma linha: "Ponto: mal passado · Guarnicao: fritas". */
+.bil-it-n .modifier-summary,
+.bil-it-n .modifier-summary > div {
+  display: inline;
 }
 
-.bil-forgotten > .bil-btn {
-  grid-column: 2;
-  justify-self: start;
+.bil-it-n .modifier-summary > div + div::before {
+  content: " \00b7 ";
 }
 
-/* A confirmacao de cancelamento e vermelha; as outras seguem neutras. */
-.commerce-v2 .bil-confirm {
-  gap: var(--ros-space-2);
-  padding: var(--ros-space-3);
-  border-color: color-mix(in srgb, var(--bil-tone) 35%, var(--ros-border));
-  border-radius: var(--ros-radius-md);
+.bil-it-n .modifier-summary strong {
+  font-weight: 500;
 }
 
-.commerce-v2 .bil-confirm[data-tone="danger"] {
-  border-color: var(--ros-danger);
-  border-inline-start: 0.25rem solid var(--ros-danger);
+.bil-it-n .modifier-summary strong::after {
+  content: ": ";
 }
 
-.commerce-v2 .bil-confirm strong {
-  font-size: var(--ros-text-sm);
+.bil-it-v {
   color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
-.commerce-v2 .bil-confirm > span {
-  font-size: var(--ros-text-xs);
-  color: var(--ros-text-soft);
+/* O item cancelado fica apagado e riscado; o valor continua legivel. */
+.bil-it[data-void="true"] .bil-it-n,
+.bil-it[data-void="true"] .bil-it-v {
+  color: var(--ros-text-muted);
 }
 
-.bil-confirm-reason {
+.bil-it[data-void="true"] .bil-it-n {
+  text-decoration: line-through;
+}
+
+.bil-sum {
   display: grid;
-  gap: var(--ros-space-1);
-  font-size: var(--ros-text-2xs);
-  font-weight: 700;
-  letter-spacing: var(--ros-tracking-label);
-  text-transform: uppercase;
-  color: var(--ros-text-muted);
+  margin: 0;
 }
 
-.bil-confirm-reason input {
-  min-block-size: 2.75rem;
-  padding-inline: var(--ros-space-3);
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface);
-  color: var(--ros-text);
-  font: inherit;
+.bil-sum > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5625rem 0;
+  color: var(--ros-text-muted);
   font-size: var(--ros-text-sm);
-  text-transform: none;
-  letter-spacing: normal;
 }
 
-.bil-confirm-reason input:focus-visible {
-  outline: 2px solid var(--ros-focus-color);
-  outline-offset: 2px;
+.bil-sum dt,
+.bil-sum dd {
+  margin: 0;
 }
 
-/* ----------------------- formularios, na lingua da fila ----------------- */
-
-/*
- * OS FORMULARIOS DE DENTRO FALAM A MESMA LINGUA. `RegisterPaymentForm`,
- * `BillSplitPanel` e `BillAdjustmentsPanel` sao compartilhados com o painel
- * de Mesas e nao mudam; a folha compartilhada (commerce-v2.css) veste os tres
- * com 2,25-2,5 rem e com a marca. Aqui, escopado ao painel, cada controle
- * sobe ao piso de 44 px e o primario do recebimento — a acao principal da
- * faixa quente — e o tom cheio da conta, o mesmo `--bil-fill` da chamada de
- * acao da linha. O quinhao selecionado acende no tom, nao na marca.
- *
- * MEDIDO (17/09/2026, hex de tokens.css), claro / escuro. Texto invertido
- * sobre `--bil-fill`: 6,12 / 8,34 (em consumo), 8,54 / 8,05 (pedida),
- * 6,71 / 8,89 (parcial), 7,12 / 7,41 (defeito), 6,29 / 7,26 (fechando). O
- * cabecalho do formulario em `--bil-ink` sobre o fundo de marca do
- * formulario: de 4,96 a 6,93 no claro e de 5,33 a 6,52 no escuro. O quinhao
- * selecionado, `--bil-ink` sobre 12 % do tom na superficie: de 5,16 a 7,12
- * no claro e de 5,32 a 6,26 no escuro; o "pago" em `--ros-success-strong`
- * sobre o mesmo fundo fica acima de 6,08.
- *
- * SEM BRASA AQUI, de proposito: o toque acende por `emberPointerDown`, e
- * ligar o handler exigiria tocar nos componentes compartilhados. Uma regra
- * `.is-pressed` sem handler seria brasa que nunca acende.
- */
-.commerce-v2 .bil-detail .payment-form-heading,
-.commerce-v2 .bil-detail .payment-form-heading span {
-  color: var(--bil-ink);
+.bil-sum dd {
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
-.commerce-v2 .bil-detail .payment-form-actions button {
-  min-block-size: 2.75rem;
-  padding-inline: var(--ros-space-4);
-  font-weight: 700;
+.bil-sum .is-discount dd {
+  color: var(--ros-success-strong);
 }
 
-.commerce-v2 .bil-detail .payment-form-actions button.is-primary {
-  border-color: var(--bil-fill);
-  background: var(--bil-fill);
-  color: var(--ros-text-inverse);
-  box-shadow: none;
+/* TOTAL em display de 28 px, com um fio forte acima. */
+.bil-sum .is-total {
+  margin-block-start: 0.125rem;
+  padding-block-start: 0.625rem;
+  border-block-start: 1px solid var(--ros-border-strong);
+  color: var(--ros-text);
 }
 
-.commerce-v2 .bil-detail .bill-split-builder :where(input, select, button),
-.commerce-v2 .bil-detail .bill-adjustment-form :where(input, select, button) {
-  min-block-size: 2.75rem;
-}
-
-.commerce-v2 .bil-detail .bill-split-options label {
-  min-block-size: 2.75rem;
-  accent-color: var(--bil-tone);
-}
-
-.commerce-v2 .bil-detail .bill-split-options label.is-selected {
-  border-color: var(--bil-tone);
-  background: color-mix(in srgb, var(--bil-tone) 12%, var(--ros-surface));
-  color: var(--bil-ink);
-}
-
-.commerce-v2
-  .bil-detail
-  .bill-split-options
-  label.is-selected
-  :where(span, strong) {
-  color: var(--bil-ink);
-}
-
-/* Secoes do painel: cabecalho pequeno em caixa alta, como as faixas. */
-.commerce-v2 .bil-section > header strong {
-  font-size: var(--ros-text-2xs);
-  font-weight: 700;
-  letter-spacing: var(--ros-tracking-label);
+.bil-sum .is-total dt {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.bil-sum .is-total dd {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* ---- pagamentos como linha do tempo ---- */
+
+/*
+ * FIO VERTICAL DE 1 PX, UM PONTO DE 9 PX POR PAGAMENTO NO TOM DO METODO:
+ * dinheiro fecha na gaveta (sucesso), Pix no extrato (informacao), cartao na
+ * adquirente (roxo de pagamento). Voucher, cortesia e pre-pago nao entram em
+ * conferencia nenhuma e ficam neutros.
+ */
+.bil-tl {
+  position: relative;
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0 0 0 1.375rem;
+  list-style: none;
+}
+
+.bil-tl::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0.375rem;
+  inset-block: 0.375rem;
+  inline-size: 1px;
+  background: var(--ros-border-strong);
+}
+
+.bil-pay {
+  --bil-pay: var(--ros-text-soft);
+  position: relative;
+}
+
+.bil-pay::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -1.25rem;
+  inset-block-start: 0.3125rem;
+  inline-size: 0.5625rem;
+  block-size: 0.5625rem;
+  border-radius: 50%;
+  background: var(--bil-pay);
+  box-shadow: 0 0 0 3px var(--ros-surface-raised);
+}
+
+.bil-pay[data-method="cash"] {
+  --bil-pay: var(--ros-success);
+}
+
+.bil-pay[data-method="pix"] {
+  --bil-pay: var(--ros-info);
+}
+
+.bil-pay[data-method="card"] {
+  --bil-pay: var(--ros-table-payment);
+}
+
+.bil-pay-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.bil-pay-m {
+  color: var(--ros-text);
+  font-size: 0.84375rem;
+  font-weight: 600;
+}
+
+.bil-pay-v {
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bil-pay-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-block-start: 0.125rem;
   color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.bil-pay-meta > :is(span, em) + :is(span, em)::before {
+  content: "\00b7";
+  margin-inline-end: 0.375rem;
+}
+
+.bil-pay-meta .bil-mono {
+  font-size: 0.71875rem;
+  color: inherit;
+}
+
+/* "estornado 20h20" em perigo. */
+.bil-pay-meta em {
+  color: var(--ros-danger-strong);
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* Estornado por inteiro: riscado, ponto vazado. */
+.bil-pay[data-void="true"] .bil-pay-m,
+.bil-pay[data-void="true"] .bil-pay-v {
+  color: var(--ros-text-muted);
+  font-weight: 500;
+  text-decoration: line-through;
+}
+
+.bil-pay[data-void="true"]::before {
+  border: 1.5px solid var(--bil-pay);
+  background: var(--ros-surface-raised);
 }
 
 /*
- * PAGAMENTOS COM O TOM DA ORIGEM DO DINHEIRO. Dinheiro vivo fecha na gaveta,
- * Pix no extrato, cartao na adquirente: tres conferencias, tres tons.
- * Voucher, cortesia e pre-pago nao entram em conferencia nenhuma e ficam
- * neutros. As tintas sao as fortes: `--ros-success` sobre a tinta de 12 % da
- * 4,48:1 no claro e reprova AA por um fio, e `--ros-info` no escuro fica em
- * 4,58:1, no limite; `--ros-success-strong` da 6,07:1 e `--ros-info-strong`
- * 5,69:1 (claro) / 5,74:1 (escuro). Medido, nao estimado.
+ * O RECIBO DE CADA PAGAMENTO (PrintButton, variante chip) fica no fim da
+ * meta: texto em mono, 44 px de alvo sem engordar a linha (a margem negativa
+ * devolve o espaco). `.bil-rc .bil-pay-receipt` pesa mais que o
+ * `.doc-print-btn` de documents.print.css, que carrega depois desta folha.
+ */
+.bil-rc .bil-pay-receipt {
+  margin-inline-start: auto;
+  margin-block: -0.875rem;
+  min-block-size: 2.75rem;
+  padding: 0 0.375rem;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: none;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-2xs);
+}
+
+.bil-rc .bil-pay-receipt:hover {
+  color: var(--ros-text);
+}
+
+.bil-rc .bil-pay-receipt:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/*
+ * A DEVOLUCAO PELO PROVEDOR (BillDetailPanel.tsx, `ProviderRefundSection`):
+ * a cobranca e uma linha com o tom do trilho (Pix, cartao), e o botao que
+ * abre a devolucao — e depois a confirmacao, vermelha porque e dinheiro
+ * saindo — atravessam as tres colunas por baixo dela.
  */
 .bil-pay-list {
   display: grid;
-  gap: var(--ros-space-2);
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1505,17 +1540,13 @@
   --bil-pay: var(--ros-text-soft);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--ros-space-2) var(--ros-space-3);
+  gap: 0.5rem 0.75rem;
   align-items: center;
-  padding: var(--ros-space-2) var(--ros-space-3);
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--ros-border);
   border-inline-start: 0.25rem solid var(--bil-pay);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-canvas-soft);
-}
-
-.bil-pay-list li[data-method="cash"] {
-  --bil-pay: var(--ros-success-strong);
+  border-radius: 0.625rem;
+  background: var(--ros-surface);
 }
 
 .bil-pay-list li[data-method="pix"] {
@@ -1523,13 +1554,13 @@
 }
 
 .bil-pay-list li[data-method="card"] {
-  --bil-pay: var(--ros-table-progress);
+  --bil-pay: var(--ros-table-payment);
 }
 
 .bil-pay-method {
   display: inline-flex;
   align-items: center;
-  padding: 0.3rem var(--ros-space-2);
+  padding: 0.3rem 0.5rem;
   border-radius: var(--ros-radius-pill);
   background: color-mix(in srgb, var(--bil-pay) 12%, transparent);
   color: var(--bil-pay);
@@ -1538,33 +1569,25 @@
   white-space: nowrap;
 }
 
-.bil-pay-meta {
+.bil-pay-list .bil-pay-meta {
   display: grid;
   gap: 2px;
-  min-inline-size: 0;
+  margin: 0;
   font-size: var(--ros-text-2xs);
-  color: var(--ros-text-muted);
 }
 
-.bil-pay-meta small {
-  font-size: var(--ros-text-2xs);
+.bil-pay-list .bil-pay-meta small {
   color: var(--ros-text-soft);
+  font-size: var(--ros-text-2xs);
 }
 
 .bil-pay-amount {
+  color: var(--bil-pay);
   font-family: var(--ros-font-mono);
   font-size: var(--ros-text-sm);
   font-variant-numeric: tabular-nums;
-  color: var(--bil-pay);
 }
 
-/*
- * A DEVOLUCAO PELO PROVEDOR MORA NA LINHA DA COBRANCA (BillDetailPanel.tsx,
- * `ProviderRefundSection`): a cobranca e uma linha da mesma lista, com o tom
- * do trilho (Pix, cartao), e o botao que abre a devolucao — e depois a
- * confirmacao, vermelha porque e dinheiro saindo — atravessam as tres
- * colunas por baixo dela. Os botoes sao `.bil-btn`, com brasa.
- */
 .bil-pay-list .bil-refund-actions {
   grid-column: 1 / -1;
   display: flex;
@@ -1574,114 +1597,595 @@
 .bil-pay-list .bil-confirm.bil-refund-actions {
   display: grid;
   justify-content: stretch;
-  background: var(--ros-surface);
 }
 
 .bil-pay-list .bil-confirm small[role="alert"] {
-  font-size: var(--ros-text-xs);
   color: var(--ros-danger-strong);
+  font-size: var(--ros-text-xs);
 }
 
-/*
- * Os dois vazios de dentro do painel sao a mesma caixa: o de pagamentos e
- * desta folha, o de itens vem de `BillItemsList` com a classe da folha legada
- * (que lhe dava 10 px de letra e um piso de 50 px). Quem chega ao painel
- * ganha a caixa daqui.
- */
-.bil-inline-empty,
-.commerce-v2 .bil-detail .billing-inline-empty {
+/* Os vazios de dentro do recibo: uma linha tracejada, nunca uma caixa alta. */
+.bil-inline-empty {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: var(--ros-space-2);
-  min-block-size: 2.75rem;
+  gap: 0.5rem;
   margin: 0;
-  padding: var(--ros-space-3);
-  border: 1px dashed var(--ros-border);
-  border-radius: var(--ros-radius-sm);
+  min-block-size: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: 0.625rem;
   color: var(--ros-text-muted);
   font-size: var(--ros-text-xs);
 }
 
-/* ------------------------------ linha do tempo -------------------------- */
+/* ---- ajustes ---- */
 
-/*
- * A LINHA DO TEMPO FALA A LINGUA DA FILA. `BillTimeline.tsx` emite
- * `data-tone` por evento; a folha legada pintava `article.timeline-*` com a
- * paleta de 2025 e letra de 10 px. Aqui, escopado ao painel: o trilho de
- * 0,25 rem e um PONTO no tom — o evento da propria conta (criada) no tom da
- * conta, o pedido de pagamento em aviso, o pagamento em informacao, o
- * fechamento em sucesso — e texto por token. O `summary` e o gatilho: 44 px e
- * o anel de foco do repositorio.
- *
- * As mensagens de sucesso e falha da tela deixaram de ter elemento proprio
- * em 17/09/2026: vivem no toast do sistema (`useToast`, BillingCenter.tsx),
- * com pavio, pausa ao toque e icone por gravidade.
- */
-.commerce-v2 .bil-detail .bil-timeline summary {
-  min-block-size: 2.75rem;
-  padding-inline: var(--ros-space-2);
-  margin-inline: calc(-1 * var(--ros-space-2));
-  border-radius: var(--ros-radius-sm);
+.bil-adj {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.commerce-v2 .bil-detail .bil-timeline summary:focus-visible {
+.bil-adj-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0;
+  border-block-start: 1px solid var(--ros-border);
+  font-size: var(--ros-text-sm);
+}
+
+.bil-adj-row:first-child {
+  border-block-start: 0;
+}
+
+.bil-adj-k {
+  flex: none;
+  color: var(--ros-text-soft);
+  font-weight: 600;
+}
+
+.bil-adj-d {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bil-adj-v {
+  flex: none;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.bil-adj-v.is-discount {
+  color: var(--ros-success-strong);
+}
+
+.bil-adj-none {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+/* ---- linha do tempo dos eventos, dobrada ---- */
+
+.bil-timeline {
+  margin-block-start: 1.25rem;
+}
+
+.bil-timeline summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  border-radius: var(--ros-radius-xs);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bil-timeline summary::-webkit-details-marker {
+  display: none;
+}
+
+.bil-timeline summary:focus-visible {
   outline: none;
   box-shadow: var(--ros-focus-ring);
 }
 
-.commerce-v2 .bil-detail .bil-timeline article {
+.bil-timeline > div {
+  display: grid;
+  gap: 0.625rem;
+  padding-block: 0.25rem 0.5rem;
+}
+
+.bil-timeline article {
   /* `data-tone="neutral"` (evento da propria conta) fica neste default. */
   --bil-event: var(--bil-tone);
   position: relative;
+  display: grid;
   grid-template-columns: 3.25rem minmax(0, 1fr);
-  gap: var(--ros-space-1) var(--ros-space-3);
-  padding-inline-start: var(--ros-space-4);
+  gap: 0.25rem 0.75rem;
+  padding-inline-start: 1rem;
   border-inline-start: 0.25rem solid
     color-mix(in srgb, var(--bil-event) 35%, var(--ros-border));
   font-size: var(--ros-text-xs);
 }
 
 /* O ponto: sobre o trilho, no tom cheio do evento. */
-.commerce-v2 .bil-detail .bil-timeline article::before {
+.bil-timeline article::before {
   content: "";
   position: absolute;
   inset-inline-start: calc(-0.25rem - 0.1875rem);
   inset-block-start: 0.3rem;
   inline-size: 0.625rem;
   block-size: 0.625rem;
-  border: 2px solid var(--ros-surface);
+  border: 2px solid var(--ros-surface-raised);
   border-radius: 50%;
   background: var(--bil-event);
 }
 
-.commerce-v2 .bil-detail .bil-timeline article[data-tone="info"] {
+.bil-timeline article[data-tone="info"] {
   --bil-event: var(--ros-info-strong);
 }
 
-.commerce-v2 .bil-detail .bil-timeline article[data-tone="warning"] {
+.bil-timeline article[data-tone="warning"] {
   --bil-event: var(--ros-warning);
 }
 
-.commerce-v2 .bil-detail .bil-timeline article[data-tone="success"] {
+.bil-timeline article[data-tone="success"] {
   --bil-event: var(--ros-success);
 }
 
-.commerce-v2 .bil-detail .bil-timeline time {
-  font-family: var(--ros-font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
+.bil-timeline time {
   color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.commerce-v2 .bil-detail .bil-timeline article strong {
+.bil-timeline article strong {
   color: var(--ros-text);
   font-size: var(--ros-text-xs);
 }
 
-.commerce-v2 .bil-detail .bil-timeline article span {
+.bil-timeline article span {
+  display: block;
   color: var(--ros-text-soft);
   font-size: var(--ros-text-2xs);
+}
+
+/* ------------------------------ o rodape fixo --------------------------- */
+
+/*
+ * UMA ACAO PRIMARIA NO TOM DA CONTA (56 px, raio 12, texto invertido, ocupa
+ * o espaco) e o resto em pilulas de 44 px com borda. O que o servidor nao
+ * oferece para esta conta, o rodape nao mostra; a razao de um bloqueio (ou a
+ * conta esquecida) vira uma linha curta acima dos botoes.
+ */
+.bil-rc-foot {
+  grid-row: 4;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1.625rem 1.125rem;
+  border-block-start: 1px solid var(--ros-border);
+  background: var(--ros-surface-raised);
+}
+
+.bil-rc-hint {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+}
+
+.bil-rc-hint[data-tone="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+.bil-rc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/*
+ * A PILULA: base neutra com borda forte, primario no tom cheio da conta,
+ * perigo em vermelho. `min-block-size: 2.75rem` e o piso do repositorio.
+ * `.bil-rc-actions .bil-btn` pesa mais que o `.doc-print-btn` que o
+ * PrintButton traz consigo, entao "Imprimir" veste a mesma pilula.
+ */
+.bil-btn,
+.bil-rc-actions .bil-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-spring),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.bil-btn:hover:not(:disabled),
+.bil-rc-actions .bil-btn:hover:not(:disabled) {
+  border-color: var(--ros-text-muted);
+  color: var(--ros-text);
+}
+
+.bil-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.bil-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bil-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.bil-btn.is-primary,
+.bil-btn.is-primary:hover:not(:disabled) {
+  border-color: var(--bil-fill);
+  background: var(--bil-fill);
+  color: var(--ros-text-inverse);
+}
+
+.bil-btn.is-danger,
+.bil-btn.is-danger:hover:not(:disabled) {
+  border-color: var(--ros-danger);
+  color: var(--ros-danger-strong);
+}
+
+/* "Receber R$ 32,00": 56 px, raio 12, display de 18 px, ocupa o espaco. */
+.bil-rc-actions .bil-primary {
+  flex: 1 1 11rem;
+  min-block-size: 3.5rem;
+  padding: 0 1.25rem;
+  border-radius: 0.75rem;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.bil-rc-actions .bil-primary .bil-mono {
+  color: inherit;
+  font-size: var(--ros-text-lg);
+  font-weight: 600;
+}
+
+/* O botao mini "+ Ajuste" no cabecalho dos ajustes: pilula compacta, 44 px. */
+.bil-btn.bil-mini {
+  padding: 0 0.625rem;
+  font-size: var(--ros-text-xs);
+}
+
+/* --------------------------- a folha que sobe --------------------------- */
+
+/*
+ * SOBE DE DENTRO DO RODAPE, COBRINDO O CORPO. Ocupa as tres primeiras linhas
+ * da grade do recibo (cabecalho, progresso, corpo), por cima; o rodape fica
+ * onde esta, com a acao principal marcada `aria-expanded`. A entrada e a
+ * mola de gaveta (`--ros-ease-drawer`); o `overflow: hidden` do recibo
+ * recorta o caminho. Nunca empilha embaixo.
+ */
+.bil-sheet {
+  grid-row: 1 / 4;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-block-size: 0;
+  background: var(--ros-surface-raised);
+  outline: none;
+  animation: bil-sheet-up var(--ros-duration-drawer) var(--ros-ease-drawer) both;
+}
+
+.bil-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem 0 1.625rem;
+}
+
+.bil-sheet-head strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.bil-sheet[data-tone="danger"] .bil-sheet-head strong {
+  color: var(--ros-danger-strong);
+}
+
+.bil-sheet-body {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-block-size: 0;
+  padding: 1rem 1.625rem 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/*
+ * OS FORMULARIOS DE DENTRO FALAM A LINGUA DO RECIBO. `RegisterPaymentForm`,
+ * `BillSplitPanel` e `BillAdjustmentsPanel` sao compartilhados (a Vender
+ * usa o primeiro) e nao mudam; as folhas compartilhadas (commerce-v2.css e a
+ * legada) os vestem com 2,25-2,5 rem, letra de 9 px e a marca. Aqui,
+ * escopado a folha, cada controle sobe ao piso de 44 px, a letra ao corpo, e
+ * o primario do recebimento — a acao principal da conta — e o tom cheio da
+ * conta, o mesmo `--bil-fill` do botao "Receber". O quinhao selecionado
+ * acende no tom, nao na marca.
+ *
+ * SEM BRASA AQUI, de proposito: o toque acende por `emberPointerDown`, e
+ * ligar o handler exigiria tocar nos componentes compartilhados. Uma regra
+ * `.is-pressed` sem handler seria brasa que nunca acende.
+ */
+.commerce-v2 .bil-sheet .register-payment-form {
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+}
+
+.commerce-v2 .bil-sheet .payment-form-heading strong {
+  font-size: var(--ros-text-sm);
+}
+
+.commerce-v2 .bil-sheet .payment-form-heading,
+.commerce-v2 .bil-sheet .payment-form-heading span {
+  color: var(--bil-ink);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .bil-sheet .register-payment-form label {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  letter-spacing: 0.08em;
+}
+
+.commerce-v2 .bil-sheet .register-payment-form :is(select, input, textarea) {
+  min-block-size: 2.75rem;
+  border-color: var(--ros-border-strong);
+  border-radius: 0.625rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+}
+
+.commerce-v2 .bil-sheet .register-payment-form textarea {
+  min-block-size: 3.5rem;
+}
+
+.commerce-v2
+  .bil-sheet
+  .register-payment-form
+  :is(select, input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--ros-brand);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.commerce-v2 .bil-sheet .payment-form-actions button {
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border-radius: var(--ros-radius-pill);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+}
+
+.commerce-v2 .bil-sheet .payment-form-actions button.is-primary {
+  border-color: var(--bil-fill);
+  background: var(--bil-fill);
+  color: var(--ros-text-inverse);
+  box-shadow: none;
+}
+
+.commerce-v2 .bil-sheet :is(.payment-form-warning, .payment-form-error) {
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .bil-sheet .bill-split-panel,
+.commerce-v2 .bil-sheet .bill-adjustments-panel {
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+}
+
+.commerce-v2 .bil-sheet .bill-split-panel > header > span {
+  background: color-mix(in srgb, var(--bil-tone) 14%, transparent);
+  color: var(--bil-ink);
+}
+
+.commerce-v2 .bil-sheet .bill-split-builder :where(input, select, button),
+.commerce-v2 .bil-sheet .bill-adjustment-form :where(input, select, button) {
+  min-block-size: 2.75rem;
+  font-size: var(--ros-text-sm);
+}
+
+.commerce-v2 .bil-sheet .bill-split-builder button,
+.commerce-v2 .bil-sheet .bill-adjustment-form button {
+  border-color: var(--bil-fill);
+  border-radius: var(--ros-radius-pill);
+  background: var(--bil-fill);
+  color: var(--ros-text-inverse);
+}
+
+.commerce-v2 .bil-sheet .bill-split-options label {
+  min-block-size: 2.75rem;
+  accent-color: var(--bil-tone);
+}
+
+.commerce-v2 .bil-sheet .bill-split-options label.is-selected {
+  border-color: var(--bil-tone);
+  background: color-mix(in srgb, var(--bil-tone) 12%, var(--ros-surface));
+  color: var(--bil-ink);
+}
+
+.commerce-v2
+  .bil-sheet
+  .bill-split-options
+  label.is-selected
+  :where(span, strong) {
+  color: var(--bil-ink);
+}
+
+.bil-pix {
+  display: flex;
+}
+
+.bil-pix .ds-btn {
+  min-block-size: 2.75rem;
+}
+
+/*
+ * A CONFIRMACAO (fechar conta, fechar sessao, cancelar pedido; e a devolucao
+ * pelo provedor): uma caixa com o tom da conta; vermelha, com coluna de 4
+ * px, quando e dinheiro saindo ou um cancelamento.
+ */
+.commerce-v2 .bil-confirm {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--bil-tone) 35%, var(--ros-border));
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+}
+
+.commerce-v2 .bil-confirm[data-tone="danger"] {
+  border-color: var(--ros-danger);
+  border-inline-start: 0.25rem solid var(--ros-danger);
+}
+
+.commerce-v2 .bil-confirm strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+}
+
+.commerce-v2 .bil-confirm > span {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+}
+
+.commerce-v2 .bil-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-block-start: 0.25rem;
+}
+
+.bil-confirm-reason {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+}
+
+.bil-confirm-reason input {
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.625rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.bil-confirm-reason input:focus-visible {
+  outline: none;
+  border-color: var(--ros-brand);
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* ------------------------------ recibo vazio ---------------------------- */
+
+/*
+ * "ESCOLHA UMA CONTA" EM DISPLAY, A MARCA EM BAIXO-RELEVO (o "M" do logo em
+ * SVG inline a 6 %) E AS TRES CONTAS MAIS URGENTES COMO ATALHOS. A mesma
+ * superficie elevada do recibo, sem coluna de estado (nao ha conta) e sem
+ * tracejado: nunca "Nenhuma conta selecionada" numa caixa.
+ */
+.bil-rc.is-empty {
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  border-inline-start-color: transparent;
+}
+
+.bil-rc-mark {
+  position: absolute;
+  inset-inline-end: -4%;
+  inset-block-end: -8%;
+  inline-size: 60%;
+  max-inline-size: 26rem;
+  color: var(--ros-text);
+  fill: currentColor;
+  opacity: 0.06;
+  pointer-events: none;
+}
+
+.bil-rc-empty {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 0.75rem;
+  inline-size: min(100%, 30rem);
+  padding: 2rem;
+}
+
+.bil-rc-empty .bil-rc-meta {
+  margin: 0;
+}
+
+.bil-rc-empty .bil-eyebrow {
+  margin-block-start: 0.75rem;
+}
+
+.bil-shortcuts {
+  gap: 0.375rem;
+}
+
+/* O recibo carregando tem a forma do recibo. */
+.bil-rc.is-loading .bil-rc-title {
+  display: grid;
+  gap: 0.5rem;
 }
 
 /* --------------------------- dialogo do QR Pix -------------------------- */
@@ -1706,75 +2210,129 @@
     both;
 }
 
-/* -------------------------------- estreito ------------------------------ */
+/* -------------------------------- larguras ------------------------------ */
+
+/* Palco largo: o livro cresce para 600 px. */
+@media (min-width: 110rem) {
+  .bil-stage {
+    grid-template-columns: 37.5rem minmax(0, 1fr);
+  }
+}
 
 /*
- * Tablet retrato (o menor tamanho em que esta tela abre: o porteiro de
- * viewport exige 768 px). As duas colunas viram uma, a pagina volta a rolar
- * e a lista ganha um teto proprio para o detalhe nao ficar a tres telas de
- * distancia. Abaixo de 760 px a folha legada ja transforma o detalhe numa
- * folha de tela inteira; a rolagem interna daqui continua valendo la.
+ * Ate 1280 px o recibo nao tem largura para duas colunas: os pagamentos
+ * descem para baixo dos itens, e o livro encolhe para 26 rem.
+ */
+@media (max-width: 80rem) {
+  .bil-stage {
+    grid-template-columns: minmax(24rem, 26rem) minmax(0, 1fr);
+  }
+
+  .bil-due {
+    font-size: 3rem;
+  }
+
+  .bil-rc-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+
+/*
+ * Tablet (retrato e paisagem): o livro em coluna unica, o recibo abaixo
+ * dele, e a pagina volta a rolar. A fila ganha um teto proprio para o recibo
+ * nao ficar a tres telas de distancia.
  */
 @media (max-width: 64rem) {
-  .bil-workspace {
-    grid-template-columns: 1fr;
+  .bil-stage {
+    grid-template-columns: minmax(0, 1fr);
     block-size: auto;
   }
 
   .bil-list-scroll {
-    max-block-size: min(60dvh, 34rem);
+    max-block-size: min(52dvh, 30rem);
   }
 
-  .commerce-v2 .bil-detail {
-    flex: none;
+  .bil-rc {
+    min-block-size: 32rem;
   }
 
-  .bil-row-btn {
-    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
-    row-gap: var(--ros-space-2);
-  }
-
-  .bil-wait {
-    grid-column: 2;
-    text-align: start;
-  }
-
-  .bil-money {
-    grid-column: 3;
-    min-inline-size: 0;
-  }
-
-  .bil-act {
-    grid-column: 1 / -1;
-    justify-self: end;
-  }
-}
-
-@media (max-width: 60rem) {
-  .bil-hero {
-    grid-template-columns: 1fr;
-  }
-
-  .bil-hero-chips {
-    justify-content: flex-start;
+  .bil-book-foot {
+    flex-wrap: wrap;
   }
 }
 
 /*
- * ABAIXO DE 760 PX O DETALHE E UMA FOLHA DE TELA INTEIRA (styles.css poe
- * `position: fixed; inset: 0`). Uma folha que cobre a lista nao "aparece":
- * sobe, na mola de gaveta do sistema — um deslize curto e opacidade, como a
- * gaveta lateral de Mesas no celular. A mesma media query da folha legada,
- * de proposito; movimento reduzido zera no fim da folha.
+ * ESTREITO (ate 760 px): o livro e a tela — valor grande menor, chips
+ * rolaveis (a linha ja rola) — e o recibo vira folha inferior, subindo na
+ * mola de gaveta, com o mesmo rodape fixo. O recibo vazio nao aparece: o
+ * livro ja e a lista de atalhos.
  */
 @media (max-width: 760px) {
-  .commerce-v2 .bil-detail:not(.is-empty) {
+  .bil-due {
+    font-size: 2.5rem;
+  }
+
+  .bil-rc:not(.is-empty) {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: var(--ros-z-overlay);
+    block-size: min(88dvh, calc(100dvh - 3.5rem));
+    min-block-size: 0;
+    border-radius: 0.875rem 0.875rem 0 0;
+    border-inline-start: 0;
+    border-block-start: 0.25rem solid var(--bil-tone);
+    box-shadow: var(--ros-shadow-lg);
+    transform-origin: 50% 100%;
     animation: bil-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
       both;
+  }
+
+  .bil-rc.is-empty {
+    display: none;
+  }
+
+  .bil-rc-head,
+  .bil-progress,
+  .bil-rc-body,
+  .bil-rc-foot,
+  .bil-sheet-head,
+  .bil-sheet-body {
+    padding-inline: 1rem;
+  }
+
+  .bil-rc-name {
+    font-size: var(--ros-text-2xl);
   }
 }
 
 /* ------------------------------ movimento ------------------------------- */
+
+/* O recibo nasce do toque: escala curta na mola, a partir da origem. */
+@keyframes bil-rc-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* A folha sobe de dentro do rodape. */
+@keyframes bil-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* A coluna da esquecida respira: do tom cheio ao tom diluido, 2,4 s. */
+@keyframes bil-breathe {
+  50% {
+    border-inline-start-color: color-mix(
+      in srgb,
+      var(--bil-tone) 40%,
+      transparent
+    );
+  }
+}
 
 @keyframes bil-late-breath {
   0%,
@@ -1783,27 +2341,6 @@
   }
   50% {
     opacity: 0.55;
-  }
-}
-
-/* A entrada do painel: opacidade e um deslize curto, sem escala. */
-@keyframes bil-detail-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-}
-
-/* O anel do ponto ao vivo: so opacidade e escala, que o compositor anima. */
-@keyframes bil-live-breathe {
-  0% {
-    opacity: 0.75;
-    transform: scale(0.6);
-  }
-  70%,
-  100% {
-    opacity: 0;
-    transform: scale(1.9);
   }
 }
 
@@ -1827,7 +2364,7 @@
   }
 }
 
-/* A folha de tela inteira do detalhe, no estreito: sobe curto. */
+/* A folha inferior do recibo, no estreito: sobe inteira. */
 @keyframes bil-sheet-in {
   from {
     opacity: 0;
@@ -1835,34 +2372,19 @@
   }
 }
 
-/* O trilho da linha atrasada, no mesmo compasso do numero da espera. */
-@keyframes bil-late-rail {
-  0%,
-  100% {
-    border-inline-start-color: var(--bil-tone);
-  }
-  50% {
-    border-inline-start-color: color-mix(
-      in srgb,
-      var(--bil-tone) 45%,
-      var(--ros-surface)
-    );
-  }
-}
-
 /*
  * ENTRADA E SAIDA DA FILA. Trocar de chip ou de pagina troca a lista
- * inteira; `view-transition-name` por linha faz o navegador guardar o quadro
- * anterior e interpolar — linha que sai desvanece, linha que fica DESLIZA
- * ate a posicao nova, linha que entra chega. Nada permanece no DOM.
+ * inteira; `view-transition-name` por tiquete faz o navegador guardar o
+ * quadro anterior e interpolar — tiquete que sai desvanece, tiquete que fica
+ * DESLIZA ate a posicao nova, tiquete que entra chega. Nada permanece no DOM.
  *
  * O NOME SO VALE DURANTE A TROCA (`data-vt="on"`, posto e tirado por
- * `BillingCenter`): deixado na linha, a troca de tema
+ * `BillingCenter`): deixado no tiquete, a troca de tema
  * (`design-system/v2/theme-transition.css`) fatiaria a lista em dezenas de
- * grupos. `view-transition-class` restringe o ajuste de tempo a estas
- * linhas; navegador sem suporte ignora a regra e usa a transicao padrao.
+ * grupos. `view-transition-class` restringe o ajuste de tempo a estes
+ * tiquetes; navegador sem suporte ignora a regra e usa a transicao padrao.
  */
-.bil-stream[data-vt="on"] .bil-row {
+.bil-queue[data-vt="on"] .bil-row {
   view-transition-name: var(--bil-vt, none);
   view-transition-class: bil-queue-row;
 }
@@ -1875,51 +2397,53 @@
 /* ------------------------------ sem movimento --------------------------- */
 
 /*
- * MOVIMENTO REDUZIDO: o estado final fica, o caminho some. A respiracao do
- * atraso para (numero e trilho: a cor sozinha ja diz), o anel do ponto ao
- * vivo para, o icone de atualizar nao gira, o painel de detalhe chega pronto,
- * a brasa nao esmaece (acende e apaga sem caminho, como o `.ds-btn`), a barra
- * nao anima a largura, a cascata some (ui/components.css ja zera
- * `.ros-cascade > *`), o dialogo do Pix e a folha do detalhe no estreito
- * chegam prontos e a transicao de vista some — `BillingCenter` tambem checa
- * a preferencia antes de abrir a transicao, entao isto e a segunda tranca,
- * nao a unica.
+ * MOVIMENTO REDUZIDO: o estado final fica, o caminho some. A coluna da
+ * esquecida para de respirar (a cor sozinha ja diz), o tempo atrasado para,
+ * o icone de atualizar nao gira, o recibo e a folha chegam prontos, a brasa
+ * nao esmaece (acende e apaga sem caminho, como o `.ds-btn`), a barra nao
+ * anima a largura, a cascata some (ui/components.css ja zera
+ * `.ros-cascade > *`), o dialogo do Pix chega pronto e a transicao de vista
+ * some — `BillingCenter` tambem checa a preferencia antes de abrir a
+ * transicao, entao isto e a segunda tranca, nao a unica.
  */
 @media (prefers-reduced-motion: reduce) {
-  .bil-row[data-late="true"],
+  .bil-row[data-reason="forgotten"],
+  .bil-row[data-reason="overpaid"],
   .bil-wait[data-late="true"],
-  .bil-detail-meta .bil-pill[data-late="true"] b,
-  .billing-center .billing-live.is-active i::after,
   .billing-center .is-spinning,
   .pix-dialog-backdrop,
   .pix-dialog,
+  .bil-sheet,
   .commerce-v2 .bil-detail:not(.is-empty),
-  .commerce-v2 .bil-detail {
+  .commerce-v2 .bil-detail,
+  .bil-rc {
     animation: none;
   }
 
   .bil-chip,
   .bil-chip::after,
+  .bil-search,
   .bil-row,
   .bil-row-btn,
   .bil-row-btn::after,
-  .bil-act,
-  .bil-scope button,
-  .bil-pager-btn,
-  .bil-pager-btn::after,
-  .bil-progress-track i,
-  .commerce-v2 .bil-btn,
-  .commerce-v2 .bil-btn::after,
-  .commerce-v2 .bil-detail-close,
-  .commerce-v2 .bil-detail-close::after {
+  .bil-btn,
+  .bil-btn::after,
+  .bil-rc-close,
+  .bil-rc-close::after,
+  .bil-icon-btn,
+  .bil-icon-btn::after,
+  .bil-scope-btn,
+  .bil-scope-btn::after,
+  .bil-ribbon-act::after,
+  .bil-progress-track i {
     transition: none;
   }
 
   .bil-chip:active,
   .bil-row-btn:active,
-  .bil-pager-btn:active:not(:disabled),
-  .commerce-v2 .bil-btn:active:not(:disabled),
-  .commerce-v2 .bil-detail-close:active {
+  .bil-btn:active:not(:disabled),
+  .bil-rc-close:active,
+  .bil-icon-btn:active:not(:disabled) {
     transform: none;
   }
 
@@ -1928,33 +2452,4 @@
   ::view-transition-new(.bil-queue-row) {
     animation: none;
   }
-}
-
-/* ------------------------- contraste do detalhe ------------------------- */
-
-/*
- * TRES CORES DO PAINEL DE DETALHE QUE REPROVAVAM AA, MUDADAS DE ENDERECO.
- *
- * As tres nasceram em `styles.css`, a folha legada, escritas para o tema claro
- * de 2025 — e o tema v2 INVERTE. Elas so foram medidas em 17/09/2026, quando o
- * fixture do portao do navegador deixou de devolver lista vazia e a tela de
- * Conta passou a ter conta para abrir: ate ali nenhum desses elementos chegava
- * a renderizar, e as 12 linhas de base gravavam uma tela sem detalhe nenhum.
- *
- *   1. valor PAGO no resumo financeiro e valor de cada pagamento na lista:
- *      `--success` (#247a55) sobre `--success-soft` (#ddeee4) da 4,37:1 e
- *      reprova o AA de 4,5:1 — em texto que e dinheiro. `--ros-success-strong`
- *      (#1c6244) sobre o mesmo fundo da 6,05:1, e e o par que a folha de
- *      comercio ja usa em `.order-bill-link` e `.cash-physical-notice`.
- *   2. titulo do formulario de registrar pagamento: `#7547b5` cravado, escrito
- *      para um fundo claro que o tema v2 troca por `--ros-brand-soft`. No
- *      escuro deu 2,83:1. Token acompanha o tema; hex nao. Desde 17/09/2026
- *      o titulo e `--bil-ink`, na secao dos formularios acima, medido la.
- *
- * Moram AQUI, e nao la, porque os seletores sao exclusivos desta tela — e
- * porque o substrato legado so pode encolher.
- */
-.bill-financial-summary .is-settled,
-.bill-payments-list article > strong {
-  color: var(--ros-success-strong);
 }
