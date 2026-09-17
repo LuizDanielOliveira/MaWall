@@ -1,7 +1,8 @@
 import { RefreshCcw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { RestaurantTable } from "../../lib/api";
-import type { BillingFilters } from "./billing.types";
+import type { BillStatus, RestaurantTable } from "../../lib/api";
+import { emberPointerDown } from "../../ui/press-ember";
+import type { BillingFilters, BillingPeriod } from "./billing.types";
 
 /*
  * O ESTADO QUE O RECORTE PERMITE, E SO ELE.
@@ -25,6 +26,31 @@ const STATUS_KEY: Record<string, string> = {
   CLOSED: "billing.toolbar.statusClosed",
   CANCELLED: "billing.toolbar.statusCancelled",
 };
+
+/*
+ * O CHIP DE ESTADO TEM O TOM DA LINHA QUE ELE FILTRA — o mesmo vocabulario
+ * de `data-reason` em `BillCard` e de `data-tone` nos chips do topo
+ * (`BillingHero`): aberta e ambar, pedida e roxa, parcial e dourada, paga e
+ * verde (so falta fechar) e fechada/cancelada e cinza, como a faixa "feito".
+ * A folha pinta chip e linha com o MESMO token.
+ */
+const STATUS_TONE: Record<
+  BillStatus,
+  "open" | "requested" | "partial" | "closing" | "settled"
+> = {
+  OPEN: "open",
+  PAYMENT_REQUESTED: "requested",
+  PARTIALLY_PAID: "partial",
+  PAID: "closing",
+  CLOSED: "settled",
+  CANCELLED: "settled",
+};
+
+const PERIODS: ReadonlyArray<{ value: BillingPeriod; key: string }> = [
+  { value: "today", key: "billing.toolbar.periodToday" },
+  { value: "24h", key: "billing.toolbar.period24h" },
+  { value: "7d", key: "billing.toolbar.period7d" },
+];
 
 export function BillingToolbar({
   filters,
@@ -80,20 +106,42 @@ export function BillingToolbar({
         />
       </label>
 
-      <select
+      {/*
+       * ESTADO E PERIODO SAO CHIPS, NO PADRAO DE MESAS: ate cinco valores
+       * cabem na mao sem abrir lista, e cada chip mostra o tom da linha que
+       * ele traz. Os VALORES sao os mesmos que o select mandava ao servidor
+       * (`status`, `period` em `listQueryParams`); so a casca mudou. Mesa e
+       * ordenacao continuam selects: a filial tem dezenas de mesas e a
+       * ordenacao tem sete modos — chips demais viram uma parede de botoes.
+       */}
+      <div
+        className="bil-chips"
+        role="group"
         aria-label={t("billing.toolbar.statusAria")}
-        value={filters.status}
-        onChange={(event) =>
-          onChange({ status: event.target.value as BillingFilters["status"] })
-        }
       >
-        <option value="ALL">{t("billing.toolbar.allStatuses")}</option>
+        <button
+          type="button"
+          className="bil-chip"
+          aria-pressed={filters.status === "ALL"}
+          onPointerDown={emberPointerDown}
+          onClick={() => onChange({ status: "ALL" })}
+        >
+          {t("billing.toolbar.allStatuses")}
+        </button>
         {STATUS_BY_SCOPE[filters.scope].map((status) => (
-          <option key={status} value={status}>
+          <button
+            key={status}
+            type="button"
+            className="bil-chip"
+            data-tone={STATUS_TONE[status]}
+            aria-pressed={filters.status === status}
+            onPointerDown={emberPointerDown}
+            onClick={() => onChange({ status })}
+          >
             {t(STATUS_KEY[status] as string)}
-          </option>
+          </button>
         ))}
-      </select>
+      </div>
 
       <select
         aria-label={t("billing.toolbar.tableAria")}
@@ -114,17 +162,24 @@ export function BillingToolbar({
        * `closedAt`, nao sobre `createdAt`.
        */}
       {filters.scope === "closed" && (
-        <select
+        <div
+          className="bil-chips"
+          role="group"
           aria-label={t("billing.toolbar.periodAria")}
-          value={filters.period}
-          onChange={(event) =>
-            onChange({ period: event.target.value as BillingFilters["period"] })
-          }
         >
-          <option value="today">{t("billing.toolbar.periodToday")}</option>
-          <option value="24h">{t("billing.toolbar.period24h")}</option>
-          <option value="7d">{t("billing.toolbar.period7d")}</option>
-        </select>
+          {PERIODS.map((period) => (
+            <button
+              key={period.value}
+              type="button"
+              className="bil-chip"
+              aria-pressed={filters.period === period.value}
+              onPointerDown={emberPointerDown}
+              onClick={() => onChange({ period: period.value })}
+            >
+              {t(period.key)}
+            </button>
+          ))}
+        </div>
       )}
 
       <select

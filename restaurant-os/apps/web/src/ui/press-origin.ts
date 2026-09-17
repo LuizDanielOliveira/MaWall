@@ -42,12 +42,18 @@ export function readRecentPressOrigin(): { x: number; y: number } | null {
 
 /**
  * Escreve a origem da abertura no elemento, em porcentagem do proprio
+ * retangulo. `origin` pode vir de fora: quem abre o dialogo DEPOIS de uma
+ * espera (a cobranca Pix so monta o dialogo quando a rede responde) captura
+ * `readRecentPressOrigin()` no clique e passa aqui, senao o toque ja teria
+ * envelhecido alem dos 800 ms. Continuacao do texto original:
  * retangulo (limitada a 0-100 para um toque fora do dialogo nao mandar a
  * origem para fora dele). Sem toque recente, remove as variaveis: o CSS cai
  * no centro.
  */
-export function applyPressOrigin(element: HTMLElement) {
-  const origin = readRecentPressOrigin();
+export function applyPressOrigin(
+  element: HTMLElement,
+  origin: { x: number; y: number } | null = readRecentPressOrigin(),
+) {
   if (!origin) {
     element.style.removeProperty("--ros-origin-x");
     element.style.removeProperty("--ros-origin-y");
@@ -65,3 +71,10 @@ export function applyPressOrigin(element: HTMLElement) {
     `${clamp(((origin.y - rect.top) / rect.height) * 100).toFixed(1)}%`,
   );
 }
+
+/*
+ * O ouvinte nasce com o modulo, nao com a primeira leitura: senao o PRIMEIRO
+ * dialogo aberto depois de carregar a pagina nasce sempre do centro (o toque
+ * que o abriu aconteceu antes de alguem perguntar por ele).
+ */
+install();

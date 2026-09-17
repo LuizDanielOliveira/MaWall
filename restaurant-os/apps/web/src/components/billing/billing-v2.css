@@ -49,10 +49,13 @@
  * toque (`press-ember` escreve a posicao e `is-pressed`; o `::after` de
  * linha, chip, botao do painel, paginacao e fechar acende ali — cada classe
  * com handler tem a sua regra, e o contrato da tela confere os dois lados),
- * a mola `--ros-ease-spring`, a respiracao do atraso (numero e trilho) e a
- * transicao de vista na troca de pagina. Tudo com guarda de
- * `prefers-reduced-motion` no fim da folha, e a transicao de vista tambem e
- * guardada no JS (`withQueueTransition`, em `BillingCenter.tsx`).
+ * a mola `--ros-ease-spring`, a respiracao do atraso (numero e trilho), a
+ * transicao de vista na troca de pagina, o dialogo do Pix que nasce no botao
+ * que o abriu (Origem) e a folha do detalhe que sobe na mola de gaveta no
+ * estreito. Os avisos de sucesso e falha sao o toast do sistema (Pavio).
+ * Tudo com guarda de `prefers-reduced-motion` no fim da folha, e a transicao
+ * de vista tambem e guardada no JS (`withQueueTransition`, em
+ * `BillingCenter.tsx`).
  * ---------------------------------------------------------------------- */
 
 .billing-center {
@@ -253,6 +256,23 @@
   --bil-ink: var(--ros-gold-ink);
 }
 
+/*
+ * Os chips da barra de filtros (BillingToolbar.tsx) trazem os dois estados
+ * que o topo nao conta: a conta paga que so falta fechar, verde como a faixa
+ * "fechando", e a fechada/cancelada, cinza como a faixa "feito". A tinta do
+ * verde e a forte: o tom puro sobre a tinta de 12 % reprova AA por um fio
+ * (ver a lista de pagamentos, mais abaixo).
+ */
+.bil-chip[data-tone="closing"] {
+  --bil-tone: var(--ros-table-available);
+  --bil-ink: var(--ros-success-strong);
+}
+
+.bil-chip[data-tone="settled"] {
+  --bil-tone: var(--ros-text-muted);
+  --bil-ink: var(--ros-text-soft);
+}
+
 .bil-chip[data-tone] {
   border-color: color-mix(in srgb, var(--bil-tone) 45%, var(--ros-border));
 }
@@ -324,9 +344,24 @@
  * da densidade. A busca vira pilula, como `.tbl-search` em Mesas
  * (tables-v2.css), e o foco e o anel do repositorio (`--ros-focus-ring`): a
  * folha compartilhada trocava o anel por um halo de 0,2 rem no select focado.
- * Os selects continuam selects por enquanto; os chips ficam para o proximo PR.
+ *
+ * ESTADO E PERIODO SAO CHIPS, no padrao de Mesas (`.tbl-chip`): o mesmo
+ * `.bil-chip` do topo, com o tom da linha que ele filtra. Mesa e ordenacao
+ * continuam selects — dezenas de mesas e sete modos de ordenacao nao cabem
+ * numa fileira de chips — e sobem ao piso de 44 px aqui. A barra deixa a
+ * grade de seis colunas da folha legada (pensada para quatro selects) e vira
+ * uma fileira que quebra: a busca estica, os grupos de chips quebram por
+ * dentro e o botao de atualizar fecha a linha.
  */
+.billing-center .billing-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+
 .billing-center .billing-search {
+  flex: 1 1 16rem;
   display: flex;
   align-items: center;
   gap: var(--ros-space-2);
@@ -362,8 +397,20 @@
 }
 
 .billing-center .billing-toolbar select {
+  flex: 0 1 auto;
+  inline-size: auto;
+  min-inline-size: 9rem;
+  max-inline-size: 100%;
   min-block-size: 2.75rem;
   block-size: 2.75rem;
+}
+
+/* O grupo de chips quebra por dentro; cada chip ja tem 44 px e brasa. */
+.bil-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
 }
 
 .billing-center .billing-toolbar select:focus-visible {
@@ -373,6 +420,7 @@
 }
 
 .billing-center .billing-refresh-button {
+  margin-inline-start: auto;
   inline-size: 2.75rem;
   min-inline-size: 2.75rem;
   block-size: 2.75rem;
@@ -1453,6 +1501,7 @@
 }
 
 .bil-pay-list li {
+  /* `data-method="other"` (trilho sem tom proprio) fica neste default. */
   --bil-pay: var(--ros-text-soft);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1510,6 +1559,30 @@
 }
 
 /*
+ * A DEVOLUCAO PELO PROVEDOR MORA NA LINHA DA COBRANCA (BillDetailPanel.tsx,
+ * `ProviderRefundSection`): a cobranca e uma linha da mesma lista, com o tom
+ * do trilho (Pix, cartao), e o botao que abre a devolucao — e depois a
+ * confirmacao, vermelha porque e dinheiro saindo — atravessam as tres
+ * colunas por baixo dela. Os botoes sao `.bil-btn`, com brasa.
+ */
+.bil-pay-list .bil-refund-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bil-pay-list .bil-confirm.bil-refund-actions {
+  display: grid;
+  justify-content: stretch;
+  background: var(--ros-surface);
+}
+
+.bil-pay-list .bil-confirm small[role="alert"] {
+  font-size: var(--ros-text-xs);
+  color: var(--ros-danger-strong);
+}
+
+/*
  * Os dois vazios de dentro do painel sao a mesma caixa: o de pagamentos e
  * desta folha, o de itens vem de `BillItemsList` com a classe da folha legada
  * (que lhe dava 10 px de letra e um piso de 50 px). Quem chega ao painel
@@ -1530,64 +1603,107 @@
   font-size: var(--ros-text-xs);
 }
 
-/* -------------------------------- mensagem ------------------------------ */
+/* ------------------------------ linha do tempo -------------------------- */
 
 /*
- * FALHA FINANCEIRA NAO TEM RELOGIO.
+ * A LINHA DO TEMPO FALA A LINGUA DA FILA. `BillTimeline.tsx` emite
+ * `data-tone` por evento; a folha legada pintava `article.timeline-*` com a
+ * paleta de 2025 e letra de 10 px. Aqui, escopado ao painel: o trilho de
+ * 0,25 rem e um PONTO no tom — o evento da propria conta (criada) no tom da
+ * conta, o pedido de pagamento em aviso, o pagamento em informacao, o
+ * fechamento em sucesso — e texto por token. O `summary` e o gatilho: 44 px e
+ * o anel de foco do repositorio.
  *
- * Ate hoje sucesso e falha usavam o MESMO elemento, com `role="status"` e um
- * `setTimeout` de 6 s. Seis segundos e o tempo de virar a cabeca para o
- * cliente: a frase que dizia por que o pagamento nao entrou apagava sozinha e
- * o operador ficava sem saber se cobrou. Sucesso pode passar; falha fica ate
- * alguem fechar, e chega ao leitor de tela como `alert`.
+ * As mensagens de sucesso e falha da tela deixaram de ter elemento proprio
+ * em 17/09/2026: vivem no toast do sistema (`useToast`, BillingCenter.tsx),
+ * com pavio, pausa ao toque e icone por gravidade.
  */
-.bil-note {
-  position: fixed;
-  inset-block-end: var(--ros-space-4);
-  inset-inline: auto var(--ros-space-4);
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  gap: var(--ros-space-3);
-  max-inline-size: min(28rem, calc(100vw - 2 * var(--ros-space-4)));
-  padding: var(--ros-space-3) var(--ros-space-4);
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-surface-raised);
-  box-shadow: var(--ros-shadow-md);
-  color: var(--ros-text);
-  font-size: var(--ros-text-sm);
-}
-
-.bil-note[data-tone="failure"] {
-  border-color: var(--ros-danger);
-}
-
-.bil-note[data-tone="failure"] > svg {
-  color: var(--ros-danger);
-  flex: none;
-}
-
-.bil-note[data-tone="success"] > svg {
-  color: var(--ros-table-available);
-  flex: none;
-}
-
-.bil-note button {
-  flex: none;
+.commerce-v2 .bil-detail .bil-timeline summary {
   min-block-size: 2.75rem;
-  min-inline-size: 2.75rem;
-  border: 0;
+  padding-inline: var(--ros-space-2);
+  margin-inline: calc(-1 * var(--ros-space-2));
   border-radius: var(--ros-radius-sm);
-  background: none;
-  color: var(--ros-text-muted);
-  font: inherit;
-  font-size: var(--ros-text-lg);
-  cursor: pointer;
 }
 
-.bil-note button:hover {
+.commerce-v2 .bil-detail .bil-timeline summary:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.commerce-v2 .bil-detail .bil-timeline article {
+  /* `data-tone="neutral"` (evento da propria conta) fica neste default. */
+  --bil-event: var(--bil-tone);
+  position: relative;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  gap: var(--ros-space-1) var(--ros-space-3);
+  padding-inline-start: var(--ros-space-4);
+  border-inline-start: 0.25rem solid
+    color-mix(in srgb, var(--bil-event) 35%, var(--ros-border));
+  font-size: var(--ros-text-xs);
+}
+
+/* O ponto: sobre o trilho, no tom cheio do evento. */
+.commerce-v2 .bil-detail .bil-timeline article::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-0.25rem - 0.1875rem);
+  inset-block-start: 0.3rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border: 2px solid var(--ros-surface);
+  border-radius: 50%;
+  background: var(--bil-event);
+}
+
+.commerce-v2 .bil-detail .bil-timeline article[data-tone="info"] {
+  --bil-event: var(--ros-info-strong);
+}
+
+.commerce-v2 .bil-detail .bil-timeline article[data-tone="warning"] {
+  --bil-event: var(--ros-warning);
+}
+
+.commerce-v2 .bil-detail .bil-timeline article[data-tone="success"] {
+  --bil-event: var(--ros-success);
+}
+
+.commerce-v2 .bil-detail .bil-timeline time {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 .bil-detail .bil-timeline article strong {
   color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .bil-detail .bil-timeline article span {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-2xs);
+}
+
+/* --------------------------- dialogo do QR Pix -------------------------- */
+
+/*
+ * ORIGEM: o dialogo do Pix (PixChargeButton.tsx) veste a casca de previa de
+ * documento (`.doc-modal`, documents.print.css), que nao tem entrada
+ * nenhuma. Aqui, escopado ao dialogo, ele nasce onde a mao estava:
+ * `applyPressOrigin` escreve `--ros-origin-x/y` com o toque no botao que o
+ * abriu, e a mola do sistema o escala a partir dali, como `.ds-modal`. O
+ * fundo esmaece na duracao base. Movimento reduzido zera os dois no fim da
+ * folha.
+ */
+.pix-dialog-backdrop {
+  animation: bil-backdrop-in var(--ros-duration-base) var(--ros-ease-standard)
+    both;
+}
+
+.pix-dialog {
+  transform-origin: var(--ros-origin-x, 50%) var(--ros-origin-y, 50%);
+  animation: bil-dialog-in var(--ros-duration-spring) var(--ros-ease-spring)
+    both;
 }
 
 /* -------------------------------- estreito ------------------------------ */
@@ -1644,6 +1760,20 @@
   }
 }
 
+/*
+ * ABAIXO DE 760 PX O DETALHE E UMA FOLHA DE TELA INTEIRA (styles.css poe
+ * `position: fixed; inset: 0`). Uma folha que cobre a lista nao "aparece":
+ * sobe, na mola de gaveta do sistema — um deslize curto e opacidade, como a
+ * gaveta lateral de Mesas no celular. A mesma media query da folha legada,
+ * de proposito; movimento reduzido zera no fim da folha.
+ */
+@media (max-width: 760px) {
+  .commerce-v2 .bil-detail:not(.is-empty) {
+    animation: bil-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
+      both;
+  }
+}
+
 /* ------------------------------ movimento ------------------------------- */
 
 @keyframes bil-late-breath {
@@ -1680,6 +1810,28 @@
 @keyframes bil-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* O dialogo do Pix: a mesma entrada de `.ds-modal`, a partir da origem. */
+@keyframes bil-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(0.5rem);
+  }
+}
+
+@keyframes bil-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A folha de tela inteira do detalhe, no estreito: sobe curto. */
+@keyframes bil-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
   }
 }
 
@@ -1728,8 +1880,10 @@
  * vivo para, o icone de atualizar nao gira, o painel de detalhe chega pronto,
  * a brasa nao esmaece (acende e apaga sem caminho, como o `.ds-btn`), a barra
  * nao anima a largura, a cascata some (ui/components.css ja zera
- * `.ros-cascade > *`) e a transicao de vista some — `BillingCenter` tambem checa a preferencia antes
- * de abrir a transicao, entao isto e a segunda tranca, nao a unica.
+ * `.ros-cascade > *`), o dialogo do Pix e a folha do detalhe no estreito
+ * chegam prontos e a transicao de vista some — `BillingCenter` tambem checa
+ * a preferencia antes de abrir a transicao, entao isto e a segunda tranca,
+ * nao a unica.
  */
 @media (prefers-reduced-motion: reduce) {
   .bil-row[data-late="true"],
@@ -1737,6 +1891,9 @@
   .bil-detail-meta .bil-pill[data-late="true"] b,
   .billing-center .billing-live.is-active i::after,
   .billing-center .is-spinning,
+  .pix-dialog-backdrop,
+  .pix-dialog,
+  .commerce-v2 .bil-detail:not(.is-empty),
   .commerce-v2 .bil-detail {
     animation: none;
   }

@@ -67,6 +67,63 @@ interface Vehicle {
   lastIdx: number;
   lastFraction: number;
   element: HTMLElement | null;
+  /** A raiz do marcador (o `leaflet-marker-icon`): e nela que as classes de
+   *  movimento entram, como na raiz `rd-mbx-marker` do Mapbox. */
+  root: HTMLElement | null;
+  moving: boolean;
+}
+
+/*
+ * PARIDADE DE MOVIMENTO COM O MAPBOX (MapboxDeliveryMap.tsx). Os mesmos quatro
+ * sinais, pelos mesmos criterios, com a MESMA folha (delivery-v2.css, seletores
+ * `.rd-lf-marker.is-*` ao lado dos `.rd-mbx-marker.is-*`):
+ *
+ *  1. `is-moving`  — trocada SO na transicao (setVehicleMoving com early
+ *     return), nunca por quadro; o laco de 10 fps que ja existia e o unico.
+ *  2. `is-arrived-burst` — quando `fraction` cruza 1 nesta vida do laco
+ *     (lastFraction -1 e o veiculo que ja nasceu chegado: sem burst).
+ *  3. `is-new` — pino cujo id nao estava no snapshot anterior com o MESMO
+ *     showDelivered, e so depois do enquadramento inicial.
+ *  4. `is-dispatch-ping` — veiculo novo na malha depois do enquadramento
+ *     inicial: a origem dispara um anel.
+ *
+ * O que acontece uma vez sai no `animationend`/`animationcancel` do keyframe
+ * nomeado, sem timer. O Leaflet nao tira marcador do DOM por viewport (o
+ * Mapbox tira), entao o "so quem esta na tela cai" do Mapbox e aqui "todo pino
+ * presente cai": um pino fora da tela anima fora da tela, na hora, e nunca
+ * depois no meio de um arraste. Sem movimento (prefers-reduced-motion) nenhuma
+ * classe entra — a primeira tranca e o JS, a segunda e a folha.
+ *
+ * Unica classe do Mapbox sem par aqui (sem paridade: is-open): e a do
+ * tooltip proprio dele (`.rd-mbx-tip`); o Leaflet usa o `bindTooltip` nativo,
+ * com `openTooltip`/`closeTooltip` no efeito de selecao mais abaixo.
+ */
+function flashMarkerClass(
+  root: HTMLElement | null | undefined,
+  className: string,
+  animationName: string,
+) {
+  if (!root?.isConnected) return;
+  if (root.classList.contains(className)) return;
+  root.classList.add(className);
+  const done = (event: Event) => {
+    if ((event as AnimationEvent).animationName !== animationName) return;
+    root.removeEventListener("animationend", done);
+    root.removeEventListener("animationcancel", done);
+    root.classList.remove(className);
+  };
+  root.addEventListener("animationend", done);
+  root.addEventListener("animationcancel", done);
+}
+
+function setVehicleMoving(vehicle: Vehicle, nextMoving: boolean) {
+  if (vehicle.moving === nextMoving) return;
+  vehicle.moving = nextMoving;
+  vehicle.root?.classList.toggle("is-moving", nextMoving);
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 interface ZoneShape {
@@ -120,6 +177,12 @@ export const LeafletDeliveryMap = memo(
     const zoneShapes = useRef<Map<string, ZoneShape>>(new Map());
     const originShape = useRef<OriginShape | null>(null);
     const lastFitSignature = useRef("");
+    // Ids do snapshot anterior, com o showDelivered que os produziu: e contra
+    // ele que `is-new` decide (ligar o historico nao faz as entregues cairem).
+    const prevSnapshotIds = useRef<{
+      ids: Set<string>;
+      showDelivered: boolean;
+    } | null>(null);
     const couriersById = useMemo(
       () => new Map(data.couriers.map((courier) => [courier.id, courier])),
       [data.couriers],
@@ -214,6 +277,7 @@ export const LeafletDeliveryMap = memo(
         mountedDeliveryMarkers.clear();
         mountedDeliveryMarkerSignatures.clear();
         lastFitSignature.current = "";
+        prevSnapshotIds.current = null;
       };
     }, [originLat, originLng]);
 
@@ -263,6 +327,18 @@ export const LeafletDeliveryMap = memo(
       // ate meio minuto depois da linha, nunca antes. Mesmo criterio do motor
       // Mapbox: a legenda "esperando ha muito" vale para os dois mapas.
       const nowMs = Date.now() + clockOffsetMs;
+      // Depois do enquadramento inicial, o que chega e novidade: pino novo
+      // cai, veiculo novo dispara o anel da origem. Na primeira carga nada
+      // disso — trinta pinos caindo juntos e desfile, nao informacao. Mesmo
+      // criterio do Mapbox (`settled`), com a mesma tranca de movimento.
+      const settled =
+        lastFitSignature.current === "fitted" && !prefersReducedMotion();
+      // So e "novo" o que nao estava no snapshot anterior com o MESMO
+      // showDelivered; o reconcile causado pela troca da camada nao faz
+      // nada cair (prevSnapshot de outra camada nao serve de base).
+      const prevSnapshot = prevSnapshotIds.current;
+      const sameLayer =
+        prevSnapshot !== null && prevSnapshot.showDelivered === showDelivered;
 
       // Aneis das ZONAS de entrega (raio + taxa) — maior por baixo.
       const zones = [...(data.deliveryConfig?.zones ?? [])].sort(
@@ -328,7 +404,7 @@ export const LeafletDeliveryMap = memo(
         if (originShape.current) stat.removeLayer(originShape.current.marker);
         const marker = L.marker([data.origin.lat, data.origin.lng], {
           icon: L.divIcon({
-            className: "",
+            className: "rd-lf-marker",
             html: originMarkerHtml(),
             iconSize: [36, 36],
             iconAnchor: [18, 18],
@@ -380,7 +456,7 @@ export const LeafletDeliveryMap = memo(
         if (!marker) {
           marker = L.marker([d.lat, d.lng], {
             icon: L.divIcon({
-              className: "",
+              className: "rd-lf-marker",
               html: deliveryPinHtml(meta.color, label, waitingLong),
               iconSize: [26, 26],
               iconAnchor: [13, 26],
@@ -394,6 +470,11 @@ export const LeafletDeliveryMap = memo(
           });
           marker.on("click", () => onSelect(d.id));
           deliveryMarkers.current.set(d.id, marker);
+          // Pino NOVO no mesmo snapshot, depois do enquadramento: cai.
+          const enter = settled && sameLayer && !prevSnapshot.ids.has(d.id);
+          if (enter) {
+            flashMarkerClass(marker.getElement(), "is-new", "rd-pin-drop");
+          }
         } else if (
           deliveryMarkerSignatures.current.get(d.id) !== markerSignature
         ) {
@@ -402,7 +483,7 @@ export const LeafletDeliveryMap = memo(
           marker.setLatLng([d.lat, d.lng]);
           marker.setIcon(
             L.divIcon({
-              className: "",
+              className: "rd-lf-marker",
               html: deliveryPinHtml(meta.color, label, waitingLong),
               iconSize: [26, 26],
               iconAnchor: [13, 26],
@@ -446,6 +527,15 @@ export const LeafletDeliveryMap = memo(
           const currentVehicle = vehicles.current.get(d.id);
           if (currentVehicle?.signature === vehicleSignature) continue;
           if (currentVehicle) removeVehicleLayers(vlayer, currentVehicle);
+          // Veiculo NOVO na malha (nao a troca de assinatura de um que ja
+          // existia): a origem avisa com um anel, uma vez.
+          if (!currentVehicle && settled) {
+            flashMarkerClass(
+              originShape.current?.marker.getElement(),
+              "is-dispatch-ping",
+              "rd-dispatch-ping",
+            );
+          }
 
           const routePoints = d.routeGeometry.map(
             ([lng, lat]) => [lat, lng] as [number, number],
@@ -490,7 +580,7 @@ export const LeafletDeliveryMap = memo(
               });
           const marker = L.marker(pts[0], {
             icon: L.divIcon({
-              className: "rd-vehicle-marker",
+              className: "rd-vehicle-marker rd-lf-marker",
               html: vehicleMarkerHtml(
                 vehName,
                 color,
@@ -526,9 +616,12 @@ export const LeafletDeliveryMap = memo(
             element:
               marker.getElement()?.querySelector<HTMLElement>(".rd-veh") ??
               null,
+            root: marker.getElement() ?? null,
+            moving: false,
           });
         }
       }
+      prevSnapshotIds.current = { ids: desiredDeliveryIds, showDelivered };
 
       for (const [id, marker] of deliveryMarkers.current) {
         if (desiredDeliveryIds.has(id)) continue;
@@ -666,6 +759,7 @@ export const LeafletDeliveryMap = memo(
     // acordando; voltar a aba/sincronizar relogio ou trocar velocidade recalcula.
     useEffect(() => {
       if (!movingSignature) return;
+      const loopVehicles = vehicles.current;
       let frame = 0;
       let reducedTimer = 0;
       let lastFrameAt = 0;
@@ -674,8 +768,9 @@ export const LeafletDeliveryMap = memo(
       );
       const renderVehicles = () => {
         const now = Date.now() + clockOffsetMs;
+        const reduceMotion = motionPreference.matches;
         let moving = false;
-        for (const vehicle of vehicles.current.values()) {
+        for (const vehicle of loopVehicles.values()) {
           const elapsed = ((now - vehicle.dispatchedMs) / 1000) * simSpeed;
           const fraction = Math.max(
             0,
@@ -685,6 +780,12 @@ export const LeafletDeliveryMap = memo(
             ),
           );
           moving ||= fraction < 1;
+          // EM MOVIMENTO: o mesmo criterio do Mapbox (andando, relogio
+          // correndo, rota com comprimento), trocado so na transicao.
+          setVehicleMoving(
+            vehicle,
+            fraction < 1 && simSpeed > 0 && vehicle.total > 0 && !reduceMotion,
+          );
           if (fraction === vehicle.lastFraction) continue;
           const { pos, idx, brg } = pointAt(
             vehicle.pts,
@@ -700,6 +801,17 @@ export const LeafletDeliveryMap = memo(
             ]);
             vehicle.remaining.setLatLngs([pos, ...vehicle.pts.slice(idx + 1)]);
             vehicle.lastIdx = idx;
+          }
+          // CHEGADA: `fraction` cruza 1 pela primeira vez NESTA vida do laco
+          // (lastFraction -1 e o veiculo que ja nasceu chegado — sem burst).
+          // A classe entra uma vez e sai no `animationend`; nada por quadro.
+          if (
+            fraction === 1 &&
+            vehicle.lastFraction >= 0 &&
+            vehicle.lastFraction < 1 &&
+            !reduceMotion
+          ) {
+            flashMarkerClass(vehicle.root, "is-arrived-burst", "rd-veh-arrive");
           }
           vehicle.lastFraction = fraction;
         }
@@ -740,6 +852,9 @@ export const LeafletDeliveryMap = memo(
         document.removeEventListener("visibilitychange", syncMotion);
         if (frame) window.cancelAnimationFrame(frame);
         if (reducedTimer) window.clearTimeout(reducedTimer);
+        // O laco morre: nenhum halo fica aceso num veiculo que ninguem move.
+        for (const vehicle of loopVehicles.values())
+          setVehicleMoving(vehicle, false);
       };
     }, [
       movingSignature,

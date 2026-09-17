@@ -1279,3 +1279,292 @@ test("a faixa de contadores reserva o lugar enquanto o snapshot carrega (CLS)", 
     /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 2\.75rem;/,
   );
 });
+
+/*
+ * TERCEIRA RODADA (17/09/2026) — a lingua do Movimento Brasa chega aos
+ * dialogos da Central e o Leaflet ganha paridade de movimento com o Mapbox.
+ */
+
+const leafletCru = ler(
+  lib,
+  "..",
+  "components",
+  "delivery",
+  "LeafletDeliveryMap.tsx",
+);
+const entregadores = semComentarios(
+  ler(lib, "..", "components", "delivery", "CourierOperationsModal.tsx"),
+);
+const ifood = semComentarios(
+  ler(lib, "..", "components", "delivery", "IfoodDriverModal.tsx"),
+);
+const novaEntrega = semComentarios(
+  ler(lib, "..", "components", "delivery", "NewDeliveryModal.tsx"),
+);
+const folhaNovaEntrega = ler(
+  lib,
+  "..",
+  "components",
+  "delivery",
+  "new-delivery-v2.css",
+);
+const portaoDesign = ler(raiz, "scripts", "check-web-design-contract.mjs");
+
+test("o Leaflet emite os mesmos sinais de movimento que o Mapbox, pelos mesmos criterios", () => {
+  /*
+   * Cada classe que o Mapbox acende num marcador (`flash("is-...")` ou
+   * `classList.toggle("is-...")`) o Leaflet acende tambem — ou o arquivo do
+   * Leaflet diz, em comentario, por que nao (`sem paridade: is-...`). Lista
+   * derivada do Mapbox, nao escrita aqui: um sinal novo la reprova aqui ate
+   * ganhar o par ou a excecao.
+   */
+  const emitidasPeloMapbox = new Set(
+    [...mapa.matchAll(/(?:flash|toggle)\(\s*"(is-[a-z-]+)"/g)].map((m) => m[1]),
+  );
+  for (const sinal of [
+    "is-moving",
+    "is-new",
+    "is-arrived-burst",
+    "is-dispatch-ping",
+  ]) {
+    assert.ok(
+      emitidasPeloMapbox.has(sinal),
+      `o Mapbox deixou de emitir ${sinal}`,
+    );
+  }
+  for (const sinal of emitidasPeloMapbox) {
+    const emite = new RegExp(
+      `(?:flashMarkerClass\\([^;]*?|toggle\\()"${sinal}"`,
+    ).test(leaflet);
+    const excecao = leafletCru.includes(`sem paridade: ${sinal}`);
+    assert.ok(
+      emite || excecao,
+      `o Mapbox emite ${sinal}; o Leaflet nem emite nem explica a excecao`,
+    );
+  }
+  /* E a folha tem o par `.rd-lf-marker.is-*` de cada sinal de movimento que
+     o Mapbox acende (`is-static`/`is-interactive` sao a raiz do marcador do
+     Mapbox, nao movimento: o Leaflet resolve isso pelo `interactive` dele). */
+  for (const sinal of emitidasPeloMapbox) {
+    if (leafletCru.includes(`sem paridade: ${sinal}`)) continue;
+    assert.ok(
+      folha.includes(`.rd-mbx-marker.${sinal}`),
+      `.rd-mbx-marker.${sinal} sem regra na folha`,
+    );
+    assert.ok(
+      folha.includes(`.rd-lf-marker.${sinal}`),
+      `.rd-mbx-marker.${sinal} tem regra e .rd-lf-marker.${sinal} nao`,
+    );
+  }
+  assert.match(leaflet, /className: "rd-vehicle-marker rd-lf-marker"/);
+  assert.equal(
+    (leaflet.match(/className: "rd-lf-marker"/g) ?? []).length,
+    3,
+    "origem, pino novo e pino atualizado carregam a raiz `.rd-lf-marker`",
+  );
+
+  /* Os MESMOS criterios do Mapbox. */
+  // 1. em movimento: trocada so na transicao, gated em reduce-motion.
+  assert.match(
+    leaflet,
+    /function setVehicleMoving\(vehicle: Vehicle, nextMoving: boolean\) \{\s*if \(vehicle\.moving === nextMoving\) return;/,
+  );
+  assert.match(
+    leaflet,
+    /setVehicleMoving\(\s*vehicle,\s*fraction < 1 && simSpeed > 0 && vehicle\.total > 0 && !reduceMotion,\s*\);/,
+  );
+  // 2. chegada: `fraction` cruza 1 nesta vida do laco.
+  assert.match(
+    leaflet,
+    /fraction === 1 &&\s*vehicle\.lastFraction >= 0 &&\s*vehicle\.lastFraction < 1 &&\s*!reduceMotion\s*\) \{\s*flashMarkerClass\(vehicle\.root, "is-arrived-burst", "rd-veh-arrive"\);/,
+  );
+  // 3. pino novo: mesmo snapshot (mesmo showDelivered), depois do enquadramento.
+  assert.match(
+    leaflet,
+    /const settled =\s*lastFitSignature\.current === "fitted" && !prefersReducedMotion\(\);/,
+  );
+  assert.match(
+    leaflet,
+    /const sameLayer =\s*prevSnapshot !== null && prevSnapshot\.showDelivered === showDelivered;/,
+  );
+  assert.match(
+    leaflet,
+    /const enter = settled && sameLayer && !prevSnapshot\.ids\.has\(d\.id\);/,
+  );
+  assert.match(
+    leaflet,
+    /prevSnapshotIds\.current = \{ ids: desiredDeliveryIds, showDelivered \};/,
+  );
+  // 4. veiculo novo (nao a troca de assinatura): a origem dispara o anel.
+  assert.match(
+    leaflet,
+    /if \(!currentVehicle && settled\) \{\s*flashMarkerClass\(\s*originShape\.current\?\.marker\.getElement\(\),\s*"is-dispatch-ping",\s*"rd-dispatch-ping",/,
+  );
+  /* Sai no animationend/animationcancel do keyframe nomeado; sem timer; e
+     nenhum laco novo por quadro: os dois rAF de sempre (agendar e reagendar). */
+  assert.match(
+    leaflet,
+    /if \(\(event as AnimationEvent\)\.animationName !== animationName\) return;/,
+  );
+  assert.match(leaflet, /root\.addEventListener\("animationend", done\);/);
+  assert.match(leaflet, /root\.addEventListener\("animationcancel", done\);/);
+  assert.doesNotMatch(leaflet, /setTimeout\([^)]*classList/);
+  assert.equal(
+    (leaflet.match(/window\.requestAnimationFrame\(tick\)/g) ?? []).length,
+    2,
+  );
+  /* O sinal rapido pausa parado nos dois motores. */
+  assert.match(
+    folha,
+    /\.rd-lf-marker:not\(\.is-moving\) \.rd-veh-signal,\s*\.rd-mbx-marker:not\(\.is-moving\) \.rd-veh-signal \{\s*animation-play-state: paused;/,
+  );
+});
+
+test("os quatro dialogos nascem no toque, na mola do sistema, e param sem movimento", () => {
+  /*
+   * ORIGEM (docs/movimento-brasa.md): cada dialogo escreve --ros-origin-x/y
+   * no proprio elemento antes do primeiro quadro (a mesma tecnica de
+   * ui/components/Modal.tsx), e a folha escala a partir dali na mola.
+   */
+  const gancho =
+    /useLayoutEffect\(\(\) => \{\s*if \(dialogRef\.current\) applyPressOrigin\(dialogRef\.current\);\s*\}, \[\]\);/;
+  for (const [nome, fonte] of [
+    ["acerto de contas", tela],
+    ["entregadores", entregadores],
+    ["entregador do iFood", ifood],
+    ["nova entrega", novaEntrega],
+  ]) {
+    assert.match(fonte, gancho, `${nome}: o dialogo nao le a origem do toque`);
+    assert.match(
+      fonte,
+      /import \{ applyPressOrigin \} from "\.\.\/\.\.\/ui\/press-origin";/,
+      `${nome}: importa applyPressOrigin`,
+    );
+    /* O portal proprio continua (operational-dialogs-contract casa a linha). */
+    assert.match(fonte, /import \{ createPortal \} from "react-dom";/);
+  }
+  const origem =
+    /transform-origin: var\(--ros-origin-x, 50%\) var\(--ros-origin-y, 50%\);/;
+  const abertura = bloco(
+    folha,
+    '[data-ui-version="2"] .rd-modal,\n[data-ui-version="2"] .rd-settlement,\n[data-ui-version="2"] .rd-ifood-driver {',
+  );
+  assert.match(abertura, origem);
+  assert.match(
+    abertura,
+    /animation: rd-dialog-in var\(--ros-duration-spring\) var\(--ros-ease-spring\)\s*both;/,
+  );
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-modal-backdrop {'),
+    /animation: rd-backdrop-in var\(--ros-duration-base\) var\(--ros-ease-standard\)\s*both;/,
+  );
+  /* No celular a folha inferior sobe na mola de gaveta. */
+  assert.match(
+    folha,
+    /@media \(max-width: 700px\) \{\s*\[data-ui-version="2"\] \.rd-settlement \{\s*transform-origin: 50% 100%;\s*animation: rd-sheet-in var\(--ros-duration-drawer\) var\(--ros-ease-drawer\)/,
+  );
+  /* O entregador do iFood partilha o .rd-modal-backdrop, que no celular cola
+     no rodape: sobe como folha, igual ao .rd-modal (um comentario no CSS diz
+     por que; a folha e lida crua, por isso o comentario e tolerado aqui). */
+  assert.match(
+    folha,
+    /@media \(max-width: 640px\) \{\s*(?:\/\*[\s\S]*?\*\/\s*)?\[data-ui-version="2"\] \.rd-modal,\s*\[data-ui-version="2"\] \.rd-ifood-driver \{\s*transform-origin: 50% 100%;\s*animation: rd-sheet-in var\(--ros-duration-drawer\) var\(--ros-ease-drawer\)/,
+  );
+  /* Silencio: os quatro param. */
+  for (const seletor of [
+    '[data-ui-version="2"] .rd-modal-backdrop,',
+    '[data-ui-version="2"] .rd-modal,',
+    '[data-ui-version="2"] .rd-settlement,',
+    '[data-ui-version="2"] .rd-ifood-driver,',
+  ]) {
+    assert.ok(reduzido.includes(seletor), `${seletor} nao para sem movimento`);
+  }
+  /* "Nova entrega" abre a partir de Pedidos, sem a folha da Central: leva a
+     sua propria, com o mesmo desenho, e o portao de superficies planas a
+     audita desde o PR em que nasceu. */
+  assert.match(novaEntrega, /import "\.\/new-delivery-v2\.css";/);
+  assert.match(novaEntrega, /className="ndl-overlay rd-new-delivery-backdrop"/);
+  assert.match(novaEntrega, /className="ndl-modal is-wide rd-new-delivery"/);
+  assert.match(bloco(folhaNovaEntrega, ".ndl-modal.rd-new-delivery {"), origem);
+  assert.match(
+    folhaNovaEntrega,
+    /animation: rd-new-delivery-in var\(--ros-duration-spring, 480ms\)/,
+  );
+  assert.match(
+    folhaNovaEntrega,
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\.ndl-overlay\.rd-new-delivery-backdrop,\s*\.ndl-modal\.rd-new-delivery \{\s*animation: none;/,
+  );
+  assert.doesNotMatch(folhaNovaEntrega, /gradient\(/);
+  assert.match(
+    portaoDesign,
+    /"apps\/web\/src\/components\/delivery\/new-delivery-v2\.css",/,
+  );
+});
+
+test("o acerto de contas e superficie plana por token, com o total em mono e o metodo no tom", () => {
+  /* O tom vem do `data-method` que a tela emite; um tom por metodo. */
+  assert.match(tela, /data-method=\{option\.tone\}/);
+  assert.match(tela, /aria-pressed=\{selected\}/);
+  for (const metodo of ["cash", "pix", "card", "voucher", "prepaid"]) {
+    assert.match(
+      folha,
+      new RegExp(
+        `\\.rd-settlement-method\\[data-method="${metodo}"\\] \\{\\s*--rd-tone: var\\(--ros-`,
+      ),
+      `o metodo ${metodo} perdeu o tom`,
+    );
+  }
+  const escolhido = bloco(
+    folha,
+    '[data-ui-version="2"] .rd-settlement-method.is-selected {',
+  );
+  assert.match(escolhido, /border-inline-start-color: var\(--rd-tone\);/);
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-settlement-method {'),
+    /border-inline-start: 0\.25rem solid transparent;/,
+  );
+  const total = bloco(
+    folha,
+    '[data-ui-version="2"] .rd-settlement-total strong {',
+  );
+  assert.match(total, /font-family: var\(--ros-font-mono\);/);
+  assert.match(total, /font-variant-numeric: tabular-nums;/);
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-settlement-total {'),
+    /background: var\(--ros-surface-soft\);/,
+  );
+  /* Botoes com 2.75rem e brasa (o contrato bidirecional acima ja casa os
+     handlers com as regras `.is-pressed::after`). */
+  for (const seletor of [
+    '[data-ui-version="2"] .rd-settlement-method {',
+    '[data-ui-version="2"] .rd-settlement-action {',
+    '[data-ui-version="2"] .rd-map-retry {',
+    '[data-ui-version="2"] .rd-settlement > header button {',
+  ]) {
+    assert.match(bloco(folha, seletor), /min-block-size: 2\.75rem;/);
+  }
+  assert.equal(
+    (
+      tela.match(
+        /className="rd-settlement-action(?: is-primary)?"\s*onPointerDown=\{emberPointerDown\}/g,
+      ) ?? []
+    ).length,
+    2,
+  );
+  /* O troco no tom de sucesso por token, nunca hex cru. */
+  const troco = bloco(folha, '[data-ui-version="2"] .rd-cash-received > div {');
+  assert.match(troco, /--rd-tone: var\(--ros-success\);/);
+  assert.match(troco, /border-inline-start: 0\.25rem solid var\(--rd-tone\);/);
+  /* Nenhum hex cru entrou com esta rodada: os sete de antes (o branco do
+     contorno dos pinos, a etiqueta do veiculo e o vermelho do iFood) sao o
+     teto, e so tokens.css pode ter cor nova. */
+  assert.ok(
+    (folha.replace(/\/\*[\s\S]*?\*\//g, "").match(/#[0-9a-f]{3,8}\b/gi) ?? [])
+      .length <= 7,
+    "hex cru novo em delivery-v2.css: cor nova nasce em tokens.css",
+  );
+  /* Os selos do mapa na caixa tracejada, por token. */
+  const selo = bloco(folha, ".rd-map-degraded,\n.rd-map-notice {");
+  assert.match(selo, /border: 1px dashed var\(--ros-border-strong\);/);
+  assert.match(selo, /font-size: var\(--ros-text-sm\);/);
+});

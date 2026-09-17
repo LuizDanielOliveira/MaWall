@@ -1,6 +1,6 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -15,8 +15,10 @@ import {
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { applyPressOrigin } from "../../ui/press-origin";
 import { formatCurrency } from "../../ui/formatters";
 import { AddressPicker, type ChosenAddress } from "./AddressPicker";
+import "./new-delivery-v2.css";
 
 /**
  * "Nova entrega" (a partir de Pedidos): o cliente quer pedir para entrega. O
@@ -45,6 +47,12 @@ export function NewDeliveryModal({
   const [qty, setQty] = useState<Record<string, number>>({});
   const [overrideReason, setOverrideReason] = useState("");
   useDialogLifecycle(dialogRef, () => onClose());
+  // ORIGEM (Movimento Brasa): antes do primeiro quadro, o dialogo descobre
+  // onde foi o toque que o abriu e escala a partir dali (a folha le
+  // `--ros-origin-x/y`; sem toque recente, nasce do centro).
+  useLayoutEffect(() => {
+    if (dialogRef.current) applyPressOrigin(dialogRef.current);
+  }, []);
 
   const productsQuery = useQuery({
     queryKey: ["products", "delivery-picker"],
@@ -57,7 +65,9 @@ export function NewDeliveryModal({
   );
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? products.filter((p) => p.name.toLowerCase().includes(q)) : products;
+    return q
+      ? products.filter((p) => p.name.toLowerCase().includes(q))
+      : products;
   }, [products, search]);
 
   const priceById = useMemo(
@@ -121,7 +131,7 @@ export function NewDeliveryModal({
 
   return createPortal(
     <div
-      className="ndl-overlay"
+      className="ndl-overlay rd-new-delivery-backdrop"
       data-ui-version="2"
       data-ui-scope="portal"
       onMouseDown={(event) => {
@@ -130,7 +140,7 @@ export function NewDeliveryModal({
     >
       <div
         ref={dialogRef}
-        className="ndl-modal is-wide"
+        className="ndl-modal is-wide rd-new-delivery"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -325,7 +335,11 @@ export function NewDeliveryModal({
           <p className="ndl-err" role="alert">
             {/* O motivo REAL do servidor, nao uma frase generica: "fora do raio
                 de entrega (10 km)" diz o que fazer; "verifique o endereco" nao. */}
-            {operatorErrorMessage(create.error, t, t("delivery.new.createError"))}
+            {operatorErrorMessage(
+              create.error,
+              t,
+              t("delivery.new.createError"),
+            )}
           </p>
         )}
       </div>

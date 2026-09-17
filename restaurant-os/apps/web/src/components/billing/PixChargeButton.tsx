@@ -1,5 +1,5 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, Copy, QrCode, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import {
 } from "../../lib/pix-online-capability.js";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { applyPressOrigin, readRecentPressOrigin } from "../../ui/press-origin";
 import { formatMoney } from "./billing.utils";
 
 const POLL_MS = 3_000;
@@ -42,7 +43,11 @@ export function PixChargeButton({
   const [charge, setCharge] = useState<PaymentCharge | null>(null);
   const [creating, setCreating] = useState(false);
 
+  // ORIGEM: o toque no botao e lido AGORA, antes da rede; quando a cobranca
+  // responder (segundos depois), o dialogo nasce deste ponto e nao do centro.
+  const pressOrigin = useRef<{ x: number; y: number } | null>(null);
   async function createCharge() {
+    pressOrigin.current = readRecentPressOrigin();
     if (!pixOnlineEnabled) {
       toast.danger(t("billing.pix.disabled"));
       return;
@@ -88,6 +93,7 @@ export function PixChargeButton({
       {charge && (
         <PixChargeDialog
           charge={charge}
+          origin={pressOrigin.current}
           onSettled={() => {
             toast.success(t("billing.pix.settled"));
             void queryClient.invalidateQueries({ queryKey: ["bills"] });
@@ -103,10 +109,13 @@ export function PixChargeButton({
 
 function PixChargeDialog({
   charge,
+  origin,
   onSettled,
   onClose,
 }: {
   charge: PaymentCharge;
+  /** Ponto do toque que pediu a cobranca, lido antes da rede responder. */
+  origin: { x: number; y: number } | null;
   onSettled: () => void;
   onClose: () => void;
 }) {
@@ -115,7 +124,19 @@ function PixChargeDialog({
   const toast = useToast();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [current, setCurrent] = useState(charge);
+  // Escape fecha e o foco volta ao botao que abriu: `useDialogLifecycle`.
   useDialogLifecycle(dialogRef, onClose);
+  // ORIGEM (Movimento Brasa): o dialogo nasce no botao "Pix integrado" que o
+  // abriu. O toque foi lido no clique (antes de a cobranca ir a rede, que
+  // leva mais que os 800 ms de validade do toque) e chega por `origin`;
+  // `applyPressOrigin` escreve `--ros-origin-x/y` antes do primeiro quadro e a
+  // folha da Conta (`.pix-dialog`, billing-v2.css) escala a partir dali na
+  // mola. Sem toque (teclado), do centro.
+  useLayoutEffect(() => {
+    if (dialogRef.current) applyPressOrigin(dialogRef.current, origin);
+    // A origem e do toque que abriu: nao muda enquanto o dialogo vive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -148,7 +169,7 @@ function PixChargeDialog({
 
   return createPortal(
     <div
-      className="doc-modal-backdrop"
+      className="doc-modal-backdrop pix-dialog-backdrop"
       data-ui-version="2"
       data-ui-scope="portal"
       onMouseDown={(event) => {

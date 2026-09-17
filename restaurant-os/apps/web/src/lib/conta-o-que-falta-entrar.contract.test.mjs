@@ -459,20 +459,42 @@ test("a conta selecionada nao muda sozinha", () => {
   assert.doesNotMatch(centro, /setSelectedBillId\(bills\[0\]\.id\)/);
 });
 
-test("falha financeira nao apaga sozinha e chega como alerta", () => {
+test("falha financeira chega como alerta, dura o dobro e o relogio e visivel", () => {
+  /*
+   * Ate 17/09/2026 a tela tinha um elemento proprio (`.bil-note`) e a falha
+   * ficava ate alguem fechar. Agora os avisos sao o toast do sistema, com o
+   * PAVIO (regra do Movimento Brasa): o tempo que falta esta na tela e para
+   * de correr quando a mao chega ou o foco entra. A falha e `danger`, que
+   * Toast.tsx anuncia como `alert`, e ganha o dobro do tempo padrao.
+   */
+  const toastTsx = ler(lib, "..", "ui", "components", "Toast.tsx");
+  assert.match(centro, /const toast = useToast\(\);/);
   assert.match(
     centro,
-    /role=\{note\.tone === "failure" \? "alert" : "status"\}/,
+    /toast\.danger\(getBillErrorMessage\(t, error\), \{\s*duration: FAILURE_TOAST_MS,\s*\}\)/,
+    "a falha financeira perdeu o tom de perigo ou o tempo dobrado",
+  );
+  assert.match(centro, /const FAILURE_TOAST_MS = 12_000;/);
+  assert.match(centro, /toast\.success\(successMessage\);/);
+  assert.doesNotMatch(
+    centro,
+    /bil-note|setNote\(|window\.setTimeout\(\(\) => setNote/,
+    "o aviso proprio da tela nao pode voltar: ele nao tinha pavio nem pausa",
+  );
+  assert.doesNotMatch(folha, /\.bil-note/, "regra de aviso sem markup");
+  assert.match(
+    toastTsx,
+    /item\.severity === "danger" \|\| item\.severity === "warning"\s*\? "alert"\s*: "status"/,
     "`status` e educado demais para dizer que o pagamento nao entrou",
   );
+  assert.match(toastTsx, /className="ros-toast-fuse"/);
   assert.match(
-    centro,
-    /if \(note\?\.tone !== "success"\) return;\s*const timer = window\.setTimeout/,
-    "o relogio de 6 s so pode valer para o sucesso",
+    toastTsx,
+    /onMouseEnter=\{\(\) => manager\.pause\(item\.id, "hover", true\)\}/,
   );
   assert.match(
-    centro,
-    /tone: "failure",\s*text: getBillErrorMessage\(t, error\)/,
+    toastTsx,
+    /onFocusCapture=\{\(\) => manager\.pause\(item\.id, "focus", true\)\}/,
   );
 });
 
@@ -657,6 +679,7 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
   const fontes = [
     "BillCard.tsx",
     "BillingHero.tsx",
+    "BillingToolbar.tsx",
     "BillDetailPanel.tsx",
     "BillingCenter.tsx",
   ].map((nome) => [nome, semComentarios(ler(billing, nome))]);
@@ -1215,4 +1238,218 @@ test("os dois vazios de dentro do painel sao a mesma caixa", () => {
   const itens = semComentarios(ler(billing, "BillItemsList.tsx"));
   assert.match(itens, /className="billing-inline-empty"/);
   assert.match(painel, /className="bil-inline-empty"/);
+});
+
+/* ------------------ as seis faltas do segundo critico (17/09) ----------- */
+
+test("a devolucao pelo provedor fala a lingua da fila, sem mexer no estorno", () => {
+  /*
+   * A cobranca e uma linha de `.bil-pay-list` com o tom do trilho; a
+   * confirmacao e `.bil-confirm` vermelha (dinheiro saindo) e os botoes sao
+   * `.bil-btn` com brasa. O que NAO muda: a trava por ref, o piso de tres
+   * caracteres do motivo e a chamada `refundCharge` com o motivo.
+   */
+  const secao = painel.slice(
+    painel.indexOf("function ProviderRefundSection("),
+    painel.indexOf("export function BillDetailPanel("),
+  );
+  assert.match(secao, /<ul className="bil-pay-list">/);
+  assert.match(secao, /data-method=\{tomDoTrilho\(charge\.rail\)\}/);
+  assert.match(
+    secao,
+    /className="billing-confirmation bil-confirm bil-refund-actions"\s*data-tone="danger"/,
+  );
+  assert.match(secao, /className="bil-btn is-danger"/);
+  assert.match(secao, /className="bil-confirm-reason"/);
+  assert.doesNotMatch(
+    secao,
+    /ds-btn|bill-payments-list|bill-adjustment-form|className="is-primary"/,
+    "o vocabulario antigo voltou para a secao de devolucao",
+  );
+  assert.match(secao, /if \(enviandoRef\.current \|\| !token\) return;/);
+  assert.match(secao, /if \(razao\.length < 3\) return;/);
+  assert.match(
+    secao,
+    /api\.payments\.refundCharge\(token, charge\.id, \{\s*reason: razao,\s*\}\)/,
+  );
+  assert.match(
+    secao,
+    /!canReverse \|\| enviando \|\| motivo\.trim\(\)\.length < 3/,
+  );
+  assert.match(
+    bloco(folha, ".bil-pay-list .bil-refund-actions {"),
+    /grid-column: 1 \/ -1;/,
+  );
+  for (const tom of ["pix", "card"]) {
+    assert.ok(folha.includes(`.bil-pay-list li[data-method="${tom}"]`));
+  }
+});
+
+test("estado e periodo sao chips com o tom da linha, e o servidor recebe o mesmo query", () => {
+  /*
+   * Os selects de estado e periodo viraram chips (`.bil-chip`, 44 px, brasa,
+   * `aria-pressed`); mesa e ordenacao continuam selects porque tem dezenas e
+   * sete opcoes. Os VALORES sao os mesmos: `listQueryParams` continua lendo
+   * `filters.status`, `filters.period` (via `closedFrom`), `filters.tableId`
+   * e `filters.sort`.
+   */
+  assert.equal(barra.split("<select").length - 1, 2, "mesa e ordenacao");
+  assert.equal(barra.split('className="bil-chips"').length - 1, 2);
+  assert.match(barra, /aria-label=\{t\("billing\.toolbar\.statusAria"\)\}/);
+  assert.match(barra, /aria-label=\{t\("billing\.toolbar\.periodAria"\)\}/);
+  assert.match(barra, /onClick=\{\(\) => onChange\(\{ status: "ALL" \}\)\}/);
+  assert.match(barra, /onClick=\{\(\) => onChange\(\{ status \}\)\}/);
+  assert.match(
+    barra,
+    /onClick=\{\(\) => onChange\(\{ period: period\.value \}\)\}/,
+  );
+  assert.match(barra, /data-tone=\{STATUS_TONE\[status\]\}/);
+  assert.match(
+    barra,
+    /PAID: "closing",\s*CLOSED: "settled",\s*CANCELLED: "settled"/,
+  );
+  for (const valor of ["today", "24h", "7d"]) {
+    assert.ok(barra.includes(`value: "${valor}"`), `periodo ${valor}`);
+  }
+  for (const tom of ["closing", "settled"]) {
+    assert.ok(folha.includes(`.bil-chip[data-tone="${tom}"]`), `chip ${tom}`);
+  }
+  const params = centro.slice(
+    centro.indexOf("const listQueryParams"),
+    centro.indexOf("const listQuery ="),
+  );
+  for (const campo of [
+    "status: filters.status",
+    "tableId: filters.tableId",
+    "sort: filters.sort",
+    "closedFrom: periodRange.from",
+  ]) {
+    assert.ok(params.includes(campo), `o query perdeu ${campo}`);
+  }
+  assert.match(bloco(folha, ".bil-chips {"), /flex-wrap: wrap;/);
+  assert.match(
+    bloco(folha, ".billing-center .billing-toolbar {"),
+    /flex-wrap: wrap;/,
+  );
+});
+
+test("a linha do tempo tem ponto e trilho no tom, e o gatilho tem 44px", () => {
+  const tempo = semComentarios(ler(billing, "BillTimeline.tsx"));
+  assert.match(tempo, /className="bill-timeline bil-timeline"/);
+  assert.match(tempo, /data-tone=\{entry\.tone \?\? "neutral"\}/);
+  assert.doesNotMatch(
+    tempo,
+    /timeline-\$\{/,
+    "as classes genericas da folha legada",
+  );
+  assert.match(
+    bloco(folha, ".commerce-v2 .bil-detail .bil-timeline summary {"),
+    /min-block-size: 2\.75rem;/,
+  );
+  assert.match(
+    bloco(
+      folha,
+      ".commerce-v2 .bil-detail .bil-timeline summary:focus-visible {",
+    ),
+    /box-shadow: var\(--ros-focus-ring\);/,
+  );
+  const evento = bloco(
+    folha,
+    ".commerce-v2 .bil-detail .bil-timeline article {",
+  );
+  assert.match(
+    evento,
+    /--bil-event: var\(--bil-tone\);/,
+    "o evento da conta e no tom da conta",
+  );
+  assert.match(evento, /border-inline-start: 0\.25rem solid/);
+  assert.match(
+    bloco(folha, ".commerce-v2 .bil-detail .bil-timeline article::before {"),
+    /background: var\(--bil-event\);/,
+  );
+  for (const [tom, token] of [
+    ["info", "--ros-info-strong"],
+    ["warning", "--ros-warning"],
+    ["success", "--ros-success"],
+  ]) {
+    assert.match(
+      bloco(
+        folha,
+        `.commerce-v2 .bil-detail .bil-timeline article[data-tone="${tom}"] {`,
+      ),
+      new RegExp(`--bil-event: var\\(${token}\\);`),
+    );
+  }
+});
+
+test("o dialogo do Pix nasce no botao que o abriu, e chega pronto sem movimento", () => {
+  const pix = semComentarios(ler(billing, "PixChargeButton.tsx"));
+  assert.match(
+    pix,
+    /import \{ applyPressOrigin, readRecentPressOrigin \} from "\.\.\/\.\.\/ui\/press-origin";/,
+  );
+  /*
+   * A cobranca vai a rede antes de o dialogo montar, e leva mais que os
+   * 800 ms de validade do toque: a origem e lida no clique e chega por prop.
+   */
+  assert.match(
+    pix,
+    /pressOrigin\.current = readRecentPressOrigin\(\);/,
+    "a origem do toque e lida no clique, antes da cobranca ir a rede",
+  );
+  assert.match(
+    pix,
+    /origin=\{pressOrigin\.current\}/,
+    "o dialogo recebe a origem por prop",
+  );
+  assert.match(
+    pix,
+    /useLayoutEffect\(\(\) => \{\s*if \(dialogRef\.current\) applyPressOrigin\(dialogRef\.current, origin\);\s*\}, \[\]\);/,
+  );
+  assert.match(
+    pix,
+    /useDialogLifecycle\(dialogRef, onClose\);/,
+    "Escape e foco de volta",
+  );
+  assert.match(pix, /className="doc-modal-backdrop pix-dialog-backdrop"/);
+  assert.match(pix, /className="doc-modal pix-dialog"/);
+  const dialogo = bloco(folha, ".pix-dialog {");
+  assert.match(
+    dialogo,
+    /transform-origin: var\(--ros-origin-x, 50%\) var\(--ros-origin-y, 50%\);/,
+  );
+  assert.match(
+    dialogo,
+    /animation: bil-dialog-in var\(--ros-duration-spring\) var\(--ros-ease-spring\)/,
+  );
+  assert.match(
+    bloco(folha, ".pix-dialog-backdrop {"),
+    /animation: bil-backdrop-in/,
+  );
+  assert.match(
+    quadros("bil-dialog-in"),
+    /opacity: 0;\s*transform: scale\(0\.88\) translateY\(0\.5rem\);/,
+  );
+  assert.match(
+    reduzido(),
+    /\.pix-dialog-backdrop,\s*\.pix-dialog,[\s\S]*?animation: none;/,
+  );
+  /* A casca legada nao foi tocada: continua sem entrada nenhuma. */
+  const documentos = ler(lib, "..", "documents.print.css");
+  assert.doesNotMatch(documentos, /@keyframes/);
+});
+
+test("no estreito a folha do detalhe sobe na mola de gaveta", () => {
+  const estreito = folha.slice(folha.indexOf("@media (max-width: 760px) {"));
+  assert.match(
+    estreito,
+    /\.commerce-v2 \.bil-detail:not\(\.is-empty\) \{\s*animation: bil-sheet-in var\(--ros-duration-drawer\) var\(--ros-ease-drawer\)/,
+  );
+  const subida = quadros("bil-sheet-in");
+  assert.match(subida, /opacity: 0;\s*transform: translateY\(1\.5rem\);/);
+  assert.doesNotMatch(subida, /scale\(/);
+  assert.match(
+    reduzido(),
+    /\.commerce-v2 \.bil-detail:not\(\.is-empty\),\s*\.commerce-v2 \.bil-detail \{\s*animation: none;/,
+  );
 });

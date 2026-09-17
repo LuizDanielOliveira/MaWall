@@ -9,7 +9,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,6 +26,7 @@ import {
   type ExternalOrderForm,
 } from "../../lib/external-order-address";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { applyPressOrigin } from "../../ui/press-origin";
 import { brl } from "./geo-sim";
 
 /**
@@ -267,6 +268,12 @@ export function IfoodDriverModal({
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogLifecycle(dialogRef, onClose);
+  // ORIGEM (Movimento Brasa): antes do primeiro quadro, o dialogo descobre
+  // onde foi o toque que o abriu e escala a partir dali (a folha le
+  // `--ros-origin-x/y`; sem toque recente, nasce do centro).
+  useLayoutEffect(() => {
+    if (dialogRef.current) applyPressOrigin(dialogRef.current);
+  }, []);
   const [quote, setQuote] = useState<ChannelShippingQuote | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
