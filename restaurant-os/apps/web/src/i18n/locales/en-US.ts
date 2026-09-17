@@ -257,7 +257,8 @@ const enUS: TranslationResource = {
     increase: "Add one more {{name}}",
     decrease: "Remove one {{name}}",
     remove: "Remove {{name}}",
-    unavailableCart: "{{name}} is unavailable. Remove it or choose another product.",
+    unavailableCart:
+      "{{name}} is unavailable. Remove it or choose another product.",
     needsChoice: "Choose",
     cart: "Bag",
     cartEmpty: "Tap a product to start the sale.",
@@ -664,7 +665,8 @@ const enUS: TranslationResource = {
       title: "Recently completed",
       open: "History",
       close: "Close history",
-      description: "The latest delivered orders of this queue. History never mixes with the active queue.",
+      description:
+        "The latest delivered orders of this queue. History never mixes with the active queue.",
       loading: "Loading history…",
       empty: "No orders completed this shift yet.",
       order: "Order",
@@ -695,20 +697,22 @@ const enUS: TranslationResource = {
   floor: {
     studio: {
       editClassic: "Edit current map",
-      "classic": "Current map",
-      "threeD": "3D salon",
-      "switchLabel": "Map view",
-      "customize": "Customize",
-      "customizeSalon": "Customize 3D salon",
-      "closeNotice": "Dismiss 3D salon notice",
-      "close": "Close",
-      "unavailable": "The 3D view is unavailable on this device. The current map is ready to continue service.",
-      "loadError": "The 3D salon could not be loaded.",
-      "loadHint": "Check your connection and try again. You can continue serving using the current map.",
-      "back": "Back to current map",
-      "retry": "Try again",
-      "loading": "Preparing your 3D salon…"
-},
+      classic: "Current map",
+      threeD: "3D salon",
+      switchLabel: "Map view",
+      customize: "Customize",
+      customizeSalon: "Customize 3D salon",
+      closeNotice: "Dismiss 3D salon notice",
+      close: "Close",
+      unavailable:
+        "The 3D view is unavailable on this device. The current map is ready to continue service.",
+      loadError: "The 3D salon could not be loaded.",
+      loadHint:
+        "Check your connection and try again. You can continue serving using the current map.",
+      back: "Back to current map",
+      retry: "Try again",
+      loading: "Preparing your 3D salon…",
+    },
     common: {
       table: "Table {{code}}",
       mainArea: "Main dining room",
@@ -2125,9 +2129,11 @@ const enUS: TranslationResource = {
       },
       noFloorTitle: {
         loading: "Fetching the floor reading…",
-        error: "The floor reading failed; floor numbers are not reliable right now.",
+        error:
+          "The floor reading failed; floor numbers are not reliable right now.",
         forbidden: "The server refused the floor reading for this profile.",
-        unavailable: "Your profile cannot access the floor; this screen shows the rest.",
+        unavailable:
+          "Your profile cannot access the floor; this screen shows the rest.",
       },
       shiftState: "Shift state",
       occupancyNow: "occupancy now",
@@ -2276,10 +2282,14 @@ const enUS: TranslationResource = {
       humanNote: "A Sinapse recommendation. You decide and act.",
       noBasisTitle: "No basis to recommend.",
       noBasis: {
-        loading: "The floor reading has not arrived yet; there is nothing to recommend without it.",
-        error: "The floor reading failed; without it Sinapse recommends nothing.",
-        forbidden: "The server refused the floor reading; there is no recommendation without it.",
-        unavailable: "Your profile cannot access the floor; Sinapse has no basis here.",
+        loading:
+          "The floor reading has not arrived yet; there is nothing to recommend without it.",
+        error:
+          "The floor reading failed; without it Sinapse recommends nothing.",
+        forbidden:
+          "The server refused the floor reading; there is no recommendation without it.",
+        unavailable:
+          "Your profile cannot access the floor; Sinapse has no basis here.",
       },
       confidenceNone: "None · no source",
       noBasisSource: "Floor · required source",
@@ -2470,6 +2480,17 @@ const enUS: TranslationResource = {
       release: "Release",
       markClean: "Mark clean",
       emptyFilter: "No table matches the current filter.",
+      /*
+       * O TEMPO DE ESPERA EM PALAVRAS (ver o catalogo pt-BR).
+       */
+      waited: {
+        now: "now",
+        minutes: "{{minutes}} min",
+        hours: "{{hours}}h",
+        hoursMinutes: "{{hours}}h {{minutes}}m",
+        days_one: "{{count}} day",
+        days_other: "{{count}} days",
+      },
       bands: {
         now: "Needs you",
         service: "In service",
@@ -2585,7 +2606,8 @@ const enUS: TranslationResource = {
         "{{name}}'s order was accepted and produced no delivery run. Open Routes.",
       noRunDismiss: "Got it",
       deliveryNotes: "Delivery notes",
-      soundBlocked: "The browser blocked the sound. Tap the screen to enable it.",
+      soundBlocked:
+        "The browser blocked the sound. Tap the screen to enable it.",
       acceptFailed: "Could not accept. Open the orders and try from there.",
       viewOrders: "View orders",
       rejectHint: "To reject, open the orders — the reason is required.",
@@ -2919,8 +2941,10 @@ const enUS: TranslationResource = {
       reference: "Ref.: {{reference}}",
       events_one: "{{count}} iFood event",
       events_other: "{{count}} iFood events",
-      readyHintCourier: "Tells iFood the order is ready for the courier to collect.",
-      readyHintCustomer: "Tells the customer, through iFood, that the order is ready.",
+      readyHintCourier:
+        "Tells iFood the order is ready for the courier to collect.",
+      readyHintCustomer:
+        "Tells the customer, through iFood, that the order is ready.",
     },
     /** Per-station ticket status in the detail production list. */
     ticketStatus: {
@@ -3499,7 +3523,8 @@ const enUS: TranslationResource = {
       pendingWarning:
         "Pending only creates a record and does not reduce the bill balance.",
       clickAgain: "Click again to confirm.",
-      confirmTarget: "Confirm {{amount}} for {{target}}. Click again to register.",
+      confirmTarget:
+        "Confirm {{amount}} for {{target}}. Click again to register.",
       received: "Amount received {{amount}}",
       change: "Change {{amount}}",
       useRemaining: "Use remainder",
@@ -3720,7 +3745,8 @@ const enUS: TranslationResource = {
       stepUpExpired: "The security confirmation expired. Try again.",
       accountTemporarilyLocked:
         "Your account is locked for {{retryAfterMinutes}} min after several attempts. Wait and try again — the password did not change.",
-      mfaEnrollmentExpired: "The activation key expired. Start the activation again.",
+      mfaEnrollmentExpired:
+        "The activation key expired. Start the activation again.",
       mfaFactorInvalid:
         "Incorrect code. Check the authenticator app; the code changes every 30 seconds.",
       mfaRecoveryCodeInvalid:
@@ -3780,17 +3806,16 @@ const enUS: TranslationResource = {
     // Credential handed over by the platform and still pending a change.
     mustChange: {
       title: "Choose your own password",
-      body:
-        "The password you signed in with was set by whoever administers the platform. While it stands, two people know the same credential for {{email}}.",
+      body: "The password you signed in with was set by whoever administers the platform. While it stands, two people know the same credential for {{email}}.",
       deadline:
         "This password expires in 72 hours. After that it stops working and the only way back in is the single-use link.",
       requestLink: "Send me the link to set my password",
       sending: "Sending…",
       // The route answers the same whether or not the e-mail exists: this text
       // does not promise delivery, only that the request was accepted.
-      sent:
-        "Request sent. If {{email}} is active, the single-use link arrives shortly — check spam too.",
-      requestFailed: "The link could not be requested right now. Try again in a minute.",
+      sent: "Request sent. If {{email}} is active, the single-use link arrives shortly — check spam too.",
+      requestFailed:
+        "The link could not be requested right now. Try again in a minute.",
       signOut: "Sign out of this account",
     },
     accountAction: {
@@ -5425,17 +5450,21 @@ const enUS: TranslationResource = {
         "There are items in production or awaiting delivery. Finish production before requesting the bill.",
       BILL_DRAFT_ORDER:
         "There is a draft order. Send or resolve the order before requesting the bill.",
-      BILL_OVER_REMAINING: "Payment is larger than the remaining amount of the bill.",
+      BILL_OVER_REMAINING:
+        "Payment is larger than the remaining amount of the bill.",
       BILL_DISCOUNTS_DISABLED: "Discounts are disabled in the branch settings.",
-      BILL_DISCOUNT_OVER_LIMIT: "Discount above the limit allowed in the branch settings.",
+      BILL_DISCOUNT_OVER_LIMIT:
+        "Discount above the limit allowed in the branch settings.",
       BILL_SPLIT_BEFORE_REQUEST: "Request the bill before setting the split.",
-      BILL_SPLIT_AFTER_PAYMENT: "The split cannot be changed after the first payment.",
+      BILL_SPLIT_AFTER_PAYMENT:
+        "The split cannot be changed after the first payment.",
       BILL_NO_BALANCE_TO_SPLIT: "The bill has no balance to split.",
       ACCOUNT_TEMPORARILY_LOCKED:
         "Your account is locked for {{retryAfterMinutes}} min after several attempts. Wait and try again — the password did not change.",
       MFA_FACTOR_INVALID:
         "Incorrect code. Check the authenticator app; the code changes every 30 seconds.",
-      MFA_ENROLLMENT_EXPIRED: "The activation key expired. Start the activation again.",
+      MFA_ENROLLMENT_EXPIRED:
+        "The activation key expired. Start the activation again.",
       MFA_ENROLLMENT_REQUIRED:
         "This action requires two-step verification. Set it up in Settings → My security.",
       IMPERSONATION_ACCOUNT_SECURITY_FORBIDDEN:
@@ -6024,7 +6053,8 @@ const enUS: TranslationResource = {
       cancel: "Cancel",
       export: "Export my data",
       exporting: "Exporting…",
-      exportDone: "File generated. It has left the system: hand it only to the data subject.",
+      exportDone:
+        "File generated. It has left the system: hand it only to the data subject.",
       retry: "Try again",
       saving: "Saving…",
       processing: "Working…",
@@ -6041,7 +6071,8 @@ const enUS: TranslationResource = {
     },
     me: {
       title: "My data",
-      subtitle: "What this system stores about you, and what you can fix yourself.",
+      subtitle:
+        "What this system stores about you, and what you can fix yourself.",
       loadError: "Your data could not be read right now.",
       identityTitle: "Identification",
       name: "Name",
@@ -6122,7 +6153,8 @@ const enUS: TranslationResource = {
     report: {
       title: "Anonymization complete",
       subtitle: "Executed at {{at}}.",
-      redacted: "{{resource}}: {{total}} record(s) with the personal data erased.",
+      redacted:
+        "{{resource}}: {{total}} record(s) with the personal data erased.",
       deleted: "{{resource}}: {{total}} record(s) deleted.",
       revoked: "{{resource}}: {{total}} record(s) revoked.",
       remaindersTitle: "What stayed, and why",
@@ -6169,10 +6201,12 @@ const enUS: TranslationResource = {
       overdueDescription: "Confirm arrival, seat the table or mark no-show.",
       waitlistFreeTitle_one: "{{count}} party waiting with a free table",
       waitlistFreeTitle_other: "{{count}} parties waiting with a free table",
-      waitlistFreeDescription: "Use Seat to open the table and clear the queue.",
+      waitlistFreeDescription:
+        "Use Seat to open the table and clear the queue.",
       arrivingTitle_one: "{{count}} arrival on the radar",
       arrivingTitle_other: "{{count}} arrivals on the radar",
-      arrivingDescription: "Prepare the front desk and check the suggested table.",
+      arrivingDescription:
+        "Prepare the front desk and check the suggested table.",
       waitingTooLongTitle_one: "{{count}} wait over the estimate",
       waitingTooLongTitle_other: "{{count}} waits over the estimate",
       waitingTooLongDescription: "Call, update the estimate or mark no-show.",
@@ -6180,7 +6214,8 @@ const enUS: TranslationResource = {
       pendingTitle_other: "{{count}} pending reservations",
       pendingDescription: "Confirm to stabilize the floor schedule.",
       allClearTitle: "Operation under control",
-      allClearDescription: "No delays, critical queue or apparent conflict right now.",
+      allClearDescription:
+        "No delays, critical queue or apparent conflict right now.",
     },
     form: {
       subtitle: "Time, party size and suggested table",

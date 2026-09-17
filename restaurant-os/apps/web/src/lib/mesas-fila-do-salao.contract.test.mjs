@@ -31,8 +31,10 @@ import {
   TABLE_REASONS,
   buildTableQueue,
   classifyTable,
-  formatWaited,
+  describeWaited,
 } from "../features/operations/table-urgency.ts";
+import enUS from "../i18n/locales/en-US.ts";
+import ptBR from "../i18n/locales/pt-BR.ts";
 
 const lib = dirname(fileURLToPath(import.meta.url));
 const operations = join(lib, "..", "features", "operations");
@@ -200,12 +202,46 @@ test("mesa livre nao entra na fila de urgencia", () => {
   assert.equal(livre.waitedMinutes, 0);
 });
 
-test("o tempo vira dias acima de 24 h: 1491h nao diz nada, 62 dias diz", () => {
-  assert.equal(formatWaited(0), "agora");
-  assert.equal(formatWaited(14), "14 min");
-  assert.equal(formatWaited(90), "1h 30min");
-  assert.equal(formatWaited(120), "2h");
-  assert.equal(formatWaited(62 * 24 * 60), "62 dias");
+test("o tempo vira dias acima de 24 h, e quem escolhe a palavra e o catalogo", () => {
+  /*
+   * Duas metades da mesma regra. A UNIDADE e calculo puro: 1491 h e verdade e
+   * nao diz nada, 62 dias diz. A PALAVRA e do catalogo — quando ela morava
+   * dentro do modulo, a linha dizia "62 dias" tambem em ingles.
+   */
+  assert.deepEqual(describeWaited(0), { unit: "now" });
+  assert.deepEqual(describeWaited(14), { unit: "minutes", minutes: 14 });
+  assert.deepEqual(describeWaited(90), {
+    unit: "hoursMinutes",
+    hours: 1,
+    minutes: 30,
+  });
+  assert.deepEqual(describeWaited(120), { unit: "hours", hours: 2 });
+  assert.deepEqual(describeWaited(62 * 24 * 60), { unit: "days", count: 62 });
+
+  const esperado = {
+    now: "agora",
+    minutes: "{{minutes}} min",
+    hours: "{{hours}}h",
+    hoursMinutes: "{{hours}}h {{minutes}}min",
+    days_one: "{{count}} dia",
+    days_other: "{{count}} dias",
+  };
+  assert.deepEqual(
+    ptBR.overview.tables.waited,
+    esperado,
+    "a frase em pt-BR e a que o operador ja aprendeu a ler",
+  );
+  for (const chave of Object.keys(esperado)) {
+    assert.ok(
+      chave in enUS.overview.tables.waited,
+      `o catalogo en-US perdeu overview.tables.waited.${chave}`,
+    );
+  }
+  assert.match(
+    semComentariosTsx,
+    /t\(`overview\.tables\.waited\.\$\{parts\.unit\}`, parts\)/,
+    "a linha tem de pedir a frase ao catalogo, nunca montar texto",
+  );
 });
 
 test("a tela reclassifica por minuto e repinta por segundo", () => {

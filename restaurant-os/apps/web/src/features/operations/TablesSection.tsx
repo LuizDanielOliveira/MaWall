@@ -37,12 +37,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import {
-  type CSSProperties,
-  useDeferredValue,
-  useMemo,
-  useState,
-} from "react";
+import { type CSSProperties, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { RestaurantTable, TableStatus } from "../../lib/api";
@@ -54,7 +49,7 @@ import {
   type TableQueueEntry,
   type TableReason,
   buildTableQueue,
-  formatWaited,
+  describeWaited,
 } from "./table-urgency";
 import { useClockNow, useTableClock } from "./use-table-clock";
 import "./tables-v2.css";
@@ -176,8 +171,7 @@ export function TablesSection({
     if (filter === "NOW") return entry.band === "now";
     if (filter === "SERVICE") return entry.band === "service";
     if (filter === "FREE") return entry.band === "free";
-    const area =
-      entry.table.floorArea?.name ?? t("overview.tables.mainArea");
+    const area = entry.table.floorArea?.name ?? t("overview.tables.mainArea");
     return area === filter;
   };
 
@@ -234,9 +228,7 @@ export function TablesSection({
             active={filter === "SERVICE"}
             count={counts.service}
             label={t("overview.tables.bands.service")}
-            onClick={() =>
-              setFilter(filter === "SERVICE" ? "ALL" : "SERVICE")
-            }
+            onClick={() => setFilter(filter === "SERVICE" ? "ALL" : "SERVICE")}
           />
           <FilterChip
             active={filter === "FREE"}
@@ -380,7 +372,7 @@ function TableRow({
       </span>
 
       <span className="tbl-wait" data-late={entry.late ? "true" : undefined}>
-        {band === "free" ? "—" : formatWaited(entry.waitedMinutes)}
+        {band === "free" ? "—" : waitedLabel(entry.waitedMinutes, t)}
       </span>
 
       <span className="tbl-money">
@@ -413,23 +405,34 @@ function TableRow({
   );
 }
 
+/**
+ * O TEMPO E CALCULADO FORA E TRADUZIDO AQUI.
+ *
+ * `describeWaited` devolve a PARTE ("dois dias", "uma hora e meia") sem
+ * escolher palavra nenhuma; a frase sai do catalogo. Sem esta separacao a
+ * mesma linha diria "62 dias" nos dois idiomas, porque o modulo puro nao tem
+ * como chamar `t`.
+ */
+function waitedLabel(minutes: number, t: TFunction) {
+  const parts = describeWaited(minutes);
+  return t(`overview.tables.waited.${parts.unit}`, parts);
+}
+
 function rowDetail(entry: TableQueueEntry, area: string, t: TFunction) {
   const parts = [area];
   if (entry.hasSession && entry.partySize > 0) {
-    parts.push(
-      t("overview.tables.meta.people", { count: entry.partySize }),
-    );
+    parts.push(t("overview.tables.meta.people", { count: entry.partySize }));
   } else if (!entry.hasSession) {
-    parts.push(t("overview.tables.meta.seats", { count: entry.table.capacity }));
+    parts.push(
+      t("overview.tables.meta.seats", { count: entry.table.capacity }),
+    );
   }
   if (entry.tickets.ready > 0) {
     parts.push(t("overview.tables.ready", { count: entry.tickets.ready }));
   } else if (entry.tickets.preparing > 0) {
     parts.push(t("overview.tables.inPrep", { count: entry.tickets.preparing }));
   } else if (entry.orderCount > 0) {
-    parts.push(
-      t("overview.tables.meta.orders", { count: entry.orderCount }),
-    );
+    parts.push(t("overview.tables.meta.orders", { count: entry.orderCount }));
   }
   return parts.join(" · ");
 }
@@ -441,10 +444,16 @@ function rowDetail(entry: TableQueueEntry, area: string, t: TFunction) {
  */
 function secondaryAction(entry: TableQueueEntry) {
   if (entry.table.status === "DIRTY") {
-    return { status: "AVAILABLE" as TableStatus, labelKey: "overview.tables.markClean" };
+    return {
+      status: "AVAILABLE" as TableStatus,
+      labelKey: "overview.tables.markClean",
+    };
   }
   if (entry.table.status === "BLOCKED") {
-    return { status: "AVAILABLE" as TableStatus, labelKey: "overview.tables.release" };
+    return {
+      status: "AVAILABLE" as TableStatus,
+      labelKey: "overview.tables.release",
+    };
   }
   return null;
 }
@@ -462,10 +471,7 @@ function primaryActionKey(entry: TableQueueEntry, canDeliverReady: boolean) {
     : "overview.tables.action.openTable";
 }
 
-function canDeliverReadyItems(
-  entry: TableQueueEntry,
-  permissions: string[],
-) {
+function canDeliverReadyItems(entry: TableQueueEntry, permissions: string[]) {
   const readyTickets = (entry.table.sessions?.[0]?.orders ?? [])
     .flatMap((order) => order.kitchenTickets ?? [])
     .filter((ticket) => ticket.status === "READY");

@@ -269,7 +269,8 @@ const ptBR = {
     increase: "Adicionar mais um de {{name}}",
     decrease: "Remover um de {{name}}",
     remove: "Remover {{name}}",
-    unavailableCart: "{{name}} está indisponível. Remova o item ou escolha outro produto.",
+    unavailableCart:
+      "{{name}} está indisponível. Remova o item ou escolha outro produto.",
     needsChoice: "Escolher",
     cart: "Sacola",
     cartEmpty: "Toque num produto para começar a venda.",
@@ -705,7 +706,8 @@ const ptBR = {
       title: "Concluídos recentemente",
       open: "Histórico",
       close: "Fechar histórico",
-      description: "Os últimos pedidos entregues desta fila. O histórico não se mistura à fila ativa.",
+      description:
+        "Os últimos pedidos entregues desta fila. O histórico não se mistura à fila ativa.",
       loading: "Carregando histórico…",
       empty: "Nenhum pedido concluído neste turno ainda.",
       order: "Pedido",
@@ -736,20 +738,22 @@ const ptBR = {
   floor: {
     studio: {
       editClassic: "Editar mapa atual",
-      "classic": "Mapa atual",
-      "threeD": "Salão 3D",
-      "switchLabel": "Visualização do mapa",
-      "customize": "Personalizar",
-      "customizeSalon": "Personalizar salão 3D",
-      "closeNotice": "Fechar aviso do salão 3D",
-      "close": "Fechar",
-      "unavailable": "A visão 3D ficou indisponível neste dispositivo. O mapa atual está pronto para continuar o atendimento.",
-      "loadError": "O salão 3D não pôde ser carregado.",
-      "loadHint": "Confira a conexão e tente novamente. Você pode continuar atendendo pelo mapa atual.",
-      "back": "Voltar ao mapa atual",
-      "retry": "Tentar novamente",
-      "loading": "Preparando seu salão 3D…"
-},
+      classic: "Mapa atual",
+      threeD: "Salão 3D",
+      switchLabel: "Visualização do mapa",
+      customize: "Personalizar",
+      customizeSalon: "Personalizar salão 3D",
+      closeNotice: "Fechar aviso do salão 3D",
+      close: "Fechar",
+      unavailable:
+        "A visão 3D ficou indisponível neste dispositivo. O mapa atual está pronto para continuar o atendimento.",
+      loadError: "O salão 3D não pôde ser carregado.",
+      loadHint:
+        "Confira a conexão e tente novamente. Você pode continuar atendendo pelo mapa atual.",
+      back: "Voltar ao mapa atual",
+      retry: "Tentar novamente",
+      loading: "Preparando seu salão 3D…",
+    },
     common: {
       table: "Mesa {{code}}",
       mainArea: "Salão principal",
@@ -2202,7 +2206,8 @@ const ptBR = {
       },
       noFloorTitle: {
         loading: "Buscando a leitura do salão…",
-        error: "A leitura do salão falhou; os números do salão não são confiáveis agora.",
+        error:
+          "A leitura do salão falhou; os números do salão não são confiáveis agora.",
         forbidden: "O servidor recusou a leitura do salão para este perfil.",
         unavailable: "Seu perfil não acessa o salão; esta tela mostra o resto.",
       },
@@ -2353,10 +2358,14 @@ const ptBR = {
       humanNote: "Recomendação da Sinapse. Quem decide e executa é você.",
       noBasisTitle: "Sem base para recomendar.",
       noBasis: {
-        loading: "A leitura do salão ainda não chegou; sem ela não há o que recomendar.",
-        error: "A leitura do salão falhou; sem ela a Sinapse não recomenda nada.",
-        forbidden: "O servidor recusou a leitura do salão; sem ela não há recomendação.",
-        unavailable: "Seu perfil não acessa o salão; a Sinapse não tem base aqui.",
+        loading:
+          "A leitura do salão ainda não chegou; sem ela não há o que recomendar.",
+        error:
+          "A leitura do salão falhou; sem ela a Sinapse não recomenda nada.",
+        forbidden:
+          "O servidor recusou a leitura do salão; sem ela não há recomendação.",
+        unavailable:
+          "Seu perfil não acessa o salão; a Sinapse não tem base aqui.",
       },
       confidenceNone: "Nenhuma · sem fonte",
       noBasisSource: "Salão · fonte necessária",
@@ -2552,6 +2561,19 @@ const ptBR = {
        * A FILA DO SALAO (17/09/2026). As faixas sao o eixo da tela nova: a
        * mesa aparece pelo que ela PRECISA, nao pelo lugar onde fica.
        */
+      /*
+       * O TEMPO DE ESPERA EM PALAVRAS. `describeWaited` decide a unidade; aqui
+       * fica a frase. Acima de 24 h a conta vira dias de proposito: "1491h
+       * 48min" e verdade e nao diz nada.
+       */
+      waited: {
+        now: "agora",
+        minutes: "{{minutes}} min",
+        hours: "{{hours}}h",
+        hoursMinutes: "{{hours}}h {{minutes}}min",
+        days_one: "{{count}} dia",
+        days_other: "{{count}} dias",
+      },
       bands: {
         now: "Precisa de você",
         service: "Em atendimento",
@@ -3054,8 +3076,10 @@ const ptBR = {
       reference: "Ref.: {{reference}}",
       events_one: "{{count}} evento do iFood",
       events_other: "{{count}} eventos do iFood",
-      readyHintCourier: "Avisa o iFood que o pedido já pode ser coletado pelo entregador.",
-      readyHintCustomer: "Avisa o cliente, pelo iFood, que o pedido está pronto.",
+      readyHintCourier:
+        "Avisa o iFood que o pedido já pode ser coletado pelo entregador.",
+      readyHintCustomer:
+        "Avisa o cliente, pelo iFood, que o pedido está pronto.",
     },
     /** Status da comanda de cada praça, na lista de produção do detalhe. */
     ticketStatus: {
@@ -3163,7 +3187,8 @@ const ptBR = {
       locked:
         "Você não tem permissão para responder esta negociação. Chame quem pode cancelar item de pedido antes do prazo acabar.",
       accept: "Aceitar",
-      acceptReasonLabel: "Motivo do aceite (escolha um dos que o iFood ofereceu)",
+      acceptReasonLabel:
+        "Motivo do aceite (escolha um dos que o iFood ofereceu)",
       acceptDetailLabel: "Detalhe do motivo (opcional)",
       acceptSend: "Aceitar cancelamento",
       timeoutAccept:
@@ -3639,7 +3664,8 @@ const ptBR = {
       pendingWarning:
         "Pendente cria somente um registro e não reduz o saldo da conta.",
       clickAgain: "Clique novamente para confirmar.",
-      confirmTarget: "Confirme {{amount}} para {{target}}. Clique novamente para registrar.",
+      confirmTarget:
+        "Confirme {{amount}} para {{target}}. Clique novamente para registrar.",
       received: "Valor recebido {{amount}}",
       change: "Troco {{amount}}",
       useRemaining: "Usar restante",
@@ -3924,17 +3950,16 @@ const ptBR = {
     // Credencial entregue pela plataforma e ainda pendente de troca.
     mustChange: {
       title: "Escolha a sua senha",
-      body:
-        "A senha que você usou para entrar foi definida por quem administra a plataforma. Enquanto ela valer, duas pessoas conhecem a mesma credencial de {{email}}.",
+      body: "A senha que você usou para entrar foi definida por quem administra a plataforma. Enquanto ela valer, duas pessoas conhecem a mesma credencial de {{email}}.",
       deadline:
         "Esta senha vence em 72 horas. Depois disso ela deixa de funcionar e a entrada volta a ser só pelo link de uso único.",
       requestLink: "Receber o link para definir minha senha",
       sending: "Enviando…",
       // A rota responde igual exista ou não o e-mail: o texto não promete
       // entrega, só declara que o pedido foi aceito.
-      sent:
-        "Pedido enviado. Se {{email}} estiver ativo, o link de uso único chega em instantes — confira também o spam.",
-      requestFailed: "Não foi possível pedir o link agora. Tente de novo em um minuto.",
+      sent: "Pedido enviado. Se {{email}} estiver ativo, o link de uso único chega em instantes — confira também o spam.",
+      requestFailed:
+        "Não foi possível pedir o link agora. Tente de novo em um minuto.",
       signOut: "Sair desta conta",
     },
     accountAction: {
@@ -5447,7 +5472,8 @@ const ptBR = {
     // Marca, não barra: quem repete pode ser família, escritório ou wi-fi
     // compartilhado — a frase conta o fato e não sugere recusa.
     repeatCustomer: "{{count}}º pedido deste cliente na última hora",
-    impreciseAddress: "Endereço aproximado (~{{meters}} m) — confirme por telefone antes de despachar",
+    impreciseAddress:
+      "Endereço aproximado (~{{meters}} m) — confirme por telefone antes de despachar",
     accept: "Aceitar e enviar à cozinha",
   },
 
@@ -6219,7 +6245,8 @@ const ptBR = {
       cancel: "Cancelar",
       export: "Exportar meus dados",
       exporting: "Exportando…",
-      exportDone: "Arquivo gerado. Ele saiu do sistema: entregue só ao titular.",
+      exportDone:
+        "Arquivo gerado. Ele saiu do sistema: entregue só ao titular.",
       retry: "Tentar novamente",
       saving: "Salvando…",
       processing: "Processando…",
@@ -6303,8 +6330,7 @@ const ptBR = {
     refusal: {
       confirmationMismatch:
         "A confirmação precisa repetir exatamente o nome do titular.",
-      self:
-        "Ninguém anonimiza a própria identidade: o registro do ato ficaria atribuído a quem o ato acabou de apagar. Peça a outro administrador.",
+      self: "Ninguém anonimiza a própria identidade: o registro do ato ficaria atribuído a quem o ato acabou de apagar. Peça a outro administrador.",
       legalHold:
         "Existe uma retenção legal ativa nesta conta. A anonimização só pode ocorrer depois que ela for liberada — e a recusa ficou registrada na trilha.",
       openCashRegister:
@@ -6324,7 +6350,8 @@ const ptBR = {
     report: {
       title: "Anonimização concluída",
       subtitle: "Executada em {{at}}.",
-      redacted: "{{resource}}: {{total}} registro(s) com o dado pessoal apagado.",
+      redacted:
+        "{{resource}}: {{total}} registro(s) com o dado pessoal apagado.",
       deleted: "{{resource}}: {{total}} registro(s) excluído(s).",
       revoked: "{{resource}}: {{total}} registro(s) revogado(s).",
       remaindersTitle: "O que ficou, e por quê",
@@ -6364,7 +6391,8 @@ const ptBR = {
       noTablesRegistered:
         "Nenhuma mesa cadastrada nesta filial. Crie as mesas no mapa do salão antes de sentar.",
       freeTablesFor_one: "Mesas livres e sem conflito para {{count}} pessoa.",
-      freeTablesFor_other: "Mesas livres e sem conflito para {{count}} pessoas.",
+      freeTablesFor_other:
+        "Mesas livres e sem conflito para {{count}} pessoas.",
       searching: "Buscando mesas...",
     },
     actions: {
@@ -6379,12 +6407,14 @@ const ptBR = {
       arrivingDescription: "Prepare a recepção e confira a mesa sugerida.",
       waitingTooLongTitle_one: "{{count}} espera acima do previsto",
       waitingTooLongTitle_other: "{{count}} esperas acima do previsto",
-      waitingTooLongDescription: "Chame, atualize a previsão ou marque no-show.",
+      waitingTooLongDescription:
+        "Chame, atualize a previsão ou marque no-show.",
       pendingTitle_one: "{{count}} reserva pendente",
       pendingTitle_other: "{{count}} reservas pendentes",
       pendingDescription: "Confirme para estabilizar a agenda do salão.",
       allClearTitle: "Operação sob controle",
-      allClearDescription: "Sem atrasos, fila crítica ou conflito aparente agora.",
+      allClearDescription:
+        "Sem atrasos, fila crítica ou conflito aparente agora.",
     },
     form: {
       subtitle: "Horário, tamanho do grupo e mesa sugerida",

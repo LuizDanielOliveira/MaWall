@@ -117,7 +117,8 @@ export function classifyTable(
     (order) => !ACTIVE_ORDER_EXCLUDED.has(order.status),
   ).length;
   const openMinutes = minutesSince(session?.openedAt, nowMs);
-  const forgotten = Boolean(session) && openMinutes >= FORGOTTEN_SESSION_MINUTES;
+  const forgotten =
+    Boolean(session) && openMinutes >= FORGOTTEN_SESSION_MINUTES;
 
   const base = {
     table,
@@ -208,17 +209,30 @@ export function buildTableQueue(
 }
 
 /**
- * Tempo em palavras curtas. Acima de 24 h passa a contar dias: "1491h 48min"
- * era tecnicamente verdade e nao dizia nada — "62 dias" diz.
+ * Tempo em PARTES, nao em texto pronto.
+ *
+ * A regra de leitura e daqui: abaixo de um minuto e "agora"; acima de 24 h a
+ * conta vira dias, porque "1491h 48min" e tecnicamente verdade e nao diz nada
+ * — "62 dias" diz. As PALAVRAS, porem, sao do catalogo: este modulo e puro e
+ * nao pode carregar portugues cravado, senao a mesma linha que diz "62 dias"
+ * em pt-BR diria "62 dias" tambem em en-US.
  */
-export function formatWaited(minutes: number) {
-  if (minutes < 1) return "agora";
-  if (minutes < 60) return `${minutes} min`;
+export type WaitedParts =
+  | { unit: "now" }
+  | { unit: "minutes"; minutes: number }
+  | { unit: "hours"; hours: number }
+  | { unit: "hoursMinutes"; hours: number; minutes: number }
+  | { unit: "days"; count: number };
+
+export function describeWaited(minutes: number): WaitedParts {
+  if (minutes < 1) return { unit: "now" };
+  if (minutes < 60) return { unit: "minutes", minutes };
   const hours = Math.floor(minutes / 60);
   if (hours < 24) {
     const rest = minutes % 60;
-    return rest === 0 ? `${hours}h` : `${hours}h ${rest}min`;
+    return rest === 0
+      ? { unit: "hours", hours }
+      : { unit: "hoursMinutes", hours, minutes: rest };
   }
-  const days = Math.floor(hours / 24);
-  return days === 1 ? "1 dia" : `${days} dias`;
+  return { unit: "days", count: Math.floor(hours / 24) };
 }
