@@ -216,8 +216,10 @@ export function LoginPage() {
 
           <div className="login-human-scene" aria-hidden="true">
             {/*
-             * Quatro candidatos (480/768/1024/1536w) porque o original de 1536
-             * pesa 291 KB e num celular de 390 px a faixa tem 230 px de altura.
+             * Cinco candidatos (480/768/1024/1280/1536w) porque o original de
+             * 1536 pesa 291 KB e num celular de 390 px a faixa tem 230 px de
+             * altura; a 1280w cobre o desktop de 1920 px (painel de 1210 px),
+             * onde a 1024w nao alcancava e o original voltava.
              * O `sizes` vem da grade de login.css: o painel ocupa 63 % (>=1760),
              * 61 %, 55 % (<=1180) ou 45 % (<=960) da largura e a coluna inteira
              * abaixo de 820 px. Como a cena tem 100dvh e object-fit: cover, a
@@ -233,7 +235,7 @@ export function LoginPage() {
             <motion.img
               className="login-human-scene-image"
               src="/assets/brand/restaurant-service-illustration-v3.webp"
-              srcSet="/assets/brand/restaurant-service-illustration-v3-480w.webp 480w, /assets/brand/restaurant-service-illustration-v3-768w.webp 768w, /assets/brand/restaurant-service-illustration-v3-1024w.webp 1024w, /assets/brand/restaurant-service-illustration-v3.webp 1536w"
+              srcSet="/assets/brand/restaurant-service-illustration-v3-480w.webp 480w, /assets/brand/restaurant-service-illustration-v3-768w.webp 768w, /assets/brand/restaurant-service-illustration-v3-1024w.webp 1024w, /assets/brand/restaurant-service-illustration-v3-1280w.webp 1280w, /assets/brand/restaurant-service-illustration-v3.webp 1536w"
               sizes="(max-width: 820px) 100vw, (max-width: 960px) 45vw, (max-width: 1180px) 55vw, (min-width: 1760px) 63vw, 61vw"
               alt=""
               fetchPriority="high"

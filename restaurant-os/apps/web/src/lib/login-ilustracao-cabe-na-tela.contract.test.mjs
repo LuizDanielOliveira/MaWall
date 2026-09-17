@@ -14,9 +14,11 @@ import { fileURLToPath } from "node:url";
  * altura (login.css, @media (max-width: 640px)) e mesmo assim baixava 1,5
  * milhao de pixels.
  *
- * A correcao e um `srcset` com quatro candidatos DERIVADOS do mesmo arquivo
- * (480w, 768w, 1024w e o original de 1536w) e um `sizes` coerente com a
- * grade real de login.css. Nada disso aparece como erro de compilacao:
+ * A correcao e um `srcset` com cinco candidatos DERIVADOS do mesmo arquivo
+ * (480w, 768w, 1024w, 1280w e o original de 1536w) e um `sizes` coerente
+ * com a grade real de login.css. A 1280w existe por causa do desktop de
+ * 1920 px: com o painel a 63 % (1210 px) a 1024w nao alcanca e o navegador
+ * caia no original de 291 KB — a 3 KB do teto de transferencia da pagina. Nada disso aparece como erro de compilacao:
  * apagar uma variante do disco deixa o build verde e o navegador cai no
  * fallback de 291 KB em silencio; remover o `srcset` idem. Por isso o
  * contrato mora aqui.
@@ -71,6 +73,12 @@ const candidatos = [
     descritor: "1024w",
     largura: 1024,
     altura: 683,
+  },
+  {
+    arquivo: `${base}-1280w.webp`,
+    descritor: "1280w",
+    largura: 1280,
+    altura: 853,
   },
   { arquivo: `${base}.webp`, descritor: "1536w", largura: 1536, altura: 1024 },
 ];
@@ -134,7 +142,7 @@ test("LoginPage monta o srcset com os quatro candidatos e um sizes", () => {
   assert.deepEqual(
     declarados,
     candidatos.map((c) => [`/assets/brand/${c.arquivo}`, c.descritor]),
-    "o srcset lista exatamente os quatro candidatos, do 480w ao 1536w",
+    "o srcset lista exatamente os cinco candidatos, do 480w ao 1536w",
   );
 
   const sizes = marcacao.match(/\ssizes="([^"]+)"/);
