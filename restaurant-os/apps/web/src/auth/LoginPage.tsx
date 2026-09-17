@@ -215,9 +215,20 @@ export function LoginPage() {
           </motion.header>
 
           <div className="login-human-scene" aria-hidden="true">
+            {/*
+             * Quatro candidatos (480/768/1024/1536w) porque o original de 1536
+             * pesa 291 KB e num celular de 390 px a faixa tem 230 px de altura.
+             * O `sizes` vem da grade de login.css: o painel ocupa 63 % (>=1760),
+             * 61 %, 55 % (<=1180) ou 45 % (<=960) da largura e a coluna inteira
+             * abaixo de 820 px; como a cena tem 100dvh e object-fit: cover, a
+             * largura pintada da ilustracao 3:2 e max(painel, 150vh).
+             * `src` fica no original como fallback.
+             */}
             <motion.img
               className="login-human-scene-image"
               src="/assets/brand/restaurant-service-illustration-v3.webp"
+              srcSet="/assets/brand/restaurant-service-illustration-v3-480w.webp 480w, /assets/brand/restaurant-service-illustration-v3-768w.webp 768w, /assets/brand/restaurant-service-illustration-v3-1024w.webp 1024w, /assets/brand/restaurant-service-illustration-v3.webp 1536w"
+              sizes="(max-width: 820px) 100vw, (max-width: 960px) max(45vw, 150vh), (max-width: 1180px) max(55vw, 150vh), (min-width: 1760px) max(63vw, 150vh), max(61vw, 150vh)"
               alt=""
               fetchPriority="high"
               decoding="async"
