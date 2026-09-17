@@ -12,7 +12,11 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
+// Import proprio, de proposito: os contratos de dialogo (lib/operational-
+// dialogs-contract.test.mjs:152 e irmaos) casam a linha exata
+// `import { createPortal } from "react-dom"` em toda tela que abre portal.
+import { flushSync } from "react-dom";
 import {
   keepPreviousData,
   useMutation,
