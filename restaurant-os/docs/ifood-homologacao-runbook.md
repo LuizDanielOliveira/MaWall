@@ -335,8 +335,8 @@ Hipótese a confirmar com o suporte: o avaliador do cancelamento lê os logs do
 app **homologado** (`mawall-pdv-homologao`, que não faz chamada nenhuma) em vez
 do app de **teste** (`mawall-tecnologia-ltda-teste-c`, onde estão todas as
 chamadas); confirmação e despacho passam porque são avaliados pelo estado do
-pedido. Chamado aberto pelo dono em 17/09 (Portal › Suporte) com o relatório,
-os dois logs e o diário.
+pedido. Chamado **33516836** aberto pelo dono em 16/09 às 23:06 (hora local; Portal ›
+Suporte, tipo Homologação) com o relatório, os dois logs e o diário.
 
 **Regra 7:** enquanto o suporte não responder, **não abrir nova homologação**.
 Cada rodada reprovada por esse motivo só repete o mesmo relatório. Guardar de

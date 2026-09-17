@@ -139,11 +139,11 @@
     "argumento": "A mensagem 'Erro ao recuperar logs da aplicação' foi idêntica em 12/09 (corpo errado, HTTP 400) e em 17/09 (corpo certo, HTTP 202). Um veredito que não muda quando a entrada muda não está medindo a entrada: a recuperação de logs que o avaliador faz falha do lado do Portal.",
     "naoHaCorrecaoDeCodigo": true,
     "hipoteseAConfirmarComOSuporte": "O avaliador do cenário de cancelamento lê os logs do app homologado (mawall-pdv-homologao, sem chamadas) em vez do app de testes (mawall-tecnologia-ltda-teste-c, onde estão todas as chamadas). Os outros cenários passam porque são avaliados pelo estado do pedido, não pelos logs.",
-    "chamado": "Aberto pelo dono em 17/09/2026 no Portal (Suporte), com o relatório, os logs HTTP e de eventos e o diário de comandos."
+    "chamado": "Ticket 33516836 (tipo Homologação), aberto pelo dono em 16/09/2026 às 23:06 (hora local) no Portal › Suporte, com o relatório, os logs HTTP e de eventos e o diário de comandos. Status inicial: Em análise."
   },
   "observacoes": [
     "GET cancellationReasons foi chamado três vezes em 14 s (a tela recarrega a lista ao abrir o modal); inofensivo para o avaliador, mas dá para deduplicar.",
     "GET /review/v2.0/merchants/{merchant}/summary respondeu 404: o merchant de teste não tem avaliações; inofensivo.",
-    "O clientSecret do app de teste apareceu parcialmente numa captura enviada na sessão; deve ser regenerado no Portal e atualizado na conexão assim que o chamado estiver encaminhado."
+    "O clientSecret do app de teste apareceu parcialmente numa captura enviada na sessão; o dono gerou outro no Portal em 17/09 (a conexão precisa do valor novo em Integrações › iFood › Configurações)."
   ]
 }
