@@ -11,7 +11,14 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -23,6 +30,7 @@ import {
 } from "../../lib/api";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { applyPressOrigin } from "../../ui/press-origin";
 import {
   formatCurrency,
   formatDateTime,
@@ -187,6 +195,12 @@ export function CourierOperationsModal({
   const [message, setMessage] = useState<string | null>(null);
   const dialogRef = useRef<HTMLElement>(null);
   useDialogLifecycle(dialogRef, onClose);
+  // ORIGEM (Movimento Brasa): antes do primeiro quadro, o dialogo descobre
+  // onde foi o toque que o abriu e escala a partir dali (a folha le
+  // `--ros-origin-x/y`; sem toque recente, nasce do centro).
+  useLayoutEffect(() => {
+    if (dialogRef.current) applyPressOrigin(dialogRef.current);
+  }, []);
 
   const couriersQuery = useQuery({
     queryKey: ["delivery", "couriers", "manage"],

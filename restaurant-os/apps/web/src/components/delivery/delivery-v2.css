@@ -829,6 +829,9 @@
  * gradiente: a folha e superficie plana. Tres superficies: a linha da fila,
  * o contador-filtro e o botao de acao.
  */
+[data-ui-version="2"] .rd-settlement-method,
+[data-ui-version="2"] .rd-settlement-action,
+[data-ui-version="2"] .rd-map-retry,
 [data-ui-version="2"] .rd-row,
 [data-ui-version="2"] .rd-stats > button.rd-stat,
 [data-ui-version="2"] .rd-btn {
@@ -838,6 +841,9 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+[data-ui-version="2"] .rd-settlement-method::after,
+[data-ui-version="2"] .rd-settlement-action::after,
+[data-ui-version="2"] .rd-map-retry::after,
 [data-ui-version="2"] .rd-row::after,
 [data-ui-version="2"] .rd-stats > button.rd-stat::after,
 [data-ui-version="2"] .rd-btn::after {
@@ -860,6 +866,9 @@
   transition: opacity 500ms var(--ros-ease-standard);
 }
 
+[data-ui-version="2"] .rd-settlement-method.is-pressed::after,
+[data-ui-version="2"] .rd-settlement-action.is-pressed::after,
+[data-ui-version="2"] .rd-map-retry.is-pressed::after,
 [data-ui-version="2"] .rd-row.is-pressed::after,
 [data-ui-version="2"] button.rd-stat.is-pressed::after,
 [data-ui-version="2"] .rd-btn.is-pressed::after {
@@ -870,6 +879,9 @@
 /* Sem movimento: a brasa acende e apaga sem esmaecer, e o planejador nao
    gira (o anel fica, com o topo na marca; o texto "calculando" ja diz). */
 @media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-settlement-method::after,
+  [data-ui-version="2"] .rd-settlement-action::after,
+  [data-ui-version="2"] .rd-map-retry::after,
   [data-ui-version="2"] .rd-row::after,
   [data-ui-version="2"] .rd-stats > button.rd-stat::after,
   [data-ui-version="2"] .rd-btn::after {
@@ -930,8 +942,301 @@
   color: var(--rd-green-strong);
 }
 
+/*
+ * O ACERTO DE CONTAS NA LINGUA DA CASA (17/09/2026).
+ *
+ * styles.css pinta o total com um gradiente e nomes de cor do substrato
+ * legado, e `.rd-payment-grid`/`.rd-cash-received` inteiros moram la. Aqui
+ * tudo e superficie plana por token: o numero grande em mono tabular (e o
+ * que o motoboy tem de pedir — precisa alinhar com o "ja pago" e o troco),
+ * o metodo escolhido com a borda de inicio de 0.25rem no tom do metodo
+ * (`data-method`, os MESMOS tokens da lista de pagamentos da Conta), o
+ * troco no tom de sucesso, e todo botao com 2.75rem e brasa.
+ */
+[data-ui-version="2"] .rd-settlement {
+  border-color: var(--ros-border);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+}
+
+[data-ui-version="2"] .rd-settlement > header {
+  border-block-end-color: var(--ros-border);
+}
+
+[data-ui-version="2"] .rd-settlement > header span {
+  color: var(--ros-brand-strong);
+  letter-spacing: var(--ros-tracking-label);
+}
+
+[data-ui-version="2"] .rd-settlement > header h2 {
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-settlement > header p {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-settlement > header button {
+  display: grid;
+  place-items: center;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  margin: -0.5rem -0.5rem 0 0;
+  border-radius: var(--ros-radius-sm);
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-settlement > header button:hover {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-settlement > header button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
 [data-ui-version="2"] .rd-settlement-total {
-  background: var(--ros-canvas-soft);
+  gap: 0 var(--ros-space-4);
+  border-block-end: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+}
+
+[data-ui-version="2"] .rd-settlement-total span,
+[data-ui-version="2"] .rd-settlement-total small {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-settlement-total strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+[data-ui-version="2"] .rd-settlement legend {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-payment-grid {
+  gap: var(--ros-space-2);
+}
+
+[data-ui-version="2"] .rd-settlement-method {
+  --rd-tone: var(--ros-text-muted);
+
+  min-block-size: 2.75rem;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-inline-start: 0.25rem solid transparent;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-settlement-method[data-method="cash"] {
+  --rd-tone: var(--ros-success-strong);
+}
+
+[data-ui-version="2"] .rd-settlement-method[data-method="pix"] {
+  --rd-tone: var(--ros-info-strong);
+}
+
+[data-ui-version="2"] .rd-settlement-method[data-method="card"] {
+  --rd-tone: var(--ros-table-progress);
+}
+
+[data-ui-version="2"] .rd-settlement-method[data-method="voucher"] {
+  --rd-tone: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-settlement-method[data-method="prepaid"] {
+  --rd-tone: var(--ros-table-payment);
+}
+
+[data-ui-version="2"] .rd-settlement-method span {
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-settlement-method > svg:first-child {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-settlement-method:hover {
+  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
+  background: color-mix(in srgb, var(--rd-tone) 8%, transparent);
+}
+
+[data-ui-version="2"] .rd-settlement-method:active {
+  transform: scale(0.97);
+}
+
+[data-ui-version="2"] .rd-settlement-method:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* O escolhido: borda de inicio no tom, fundo suave no tom, icones no tom. O
+   texto fica em tinta normal — fundo em color-mix nao carrega texto invertido. */
+[data-ui-version="2"] .rd-settlement-method.is-selected {
+  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
+  border-inline-start-color: var(--rd-tone);
+  background: color-mix(in srgb, var(--rd-tone) 10%, transparent);
+  box-shadow: none;
+}
+
+[data-ui-version="2"] .rd-settlement-method.is-selected svg {
+  color: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-cash-received {
+  gap: var(--ros-space-3);
+}
+
+[data-ui-version="2"] .rd-cash-received label,
+[data-ui-version="2"] .rd-proof-note {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-cash-received input,
+[data-ui-version="2"] .rd-proof-note textarea {
+  min-block-size: 2.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+[data-ui-version="2"] .rd-cash-received input {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-cash-received input:focus,
+[data-ui-version="2"] .rd-proof-note textarea:focus {
+  border-color: var(--ros-focus-color);
+  box-shadow: var(--ros-focus-ring);
+}
+
+[data-ui-version="2"] .rd-cash-received input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+
+[data-ui-version="2"] .rd-cash-received small[role="alert"] {
+  color: var(--ros-danger-strong);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* O troco: tom de sucesso pela borda de inicio e pelo numero, superficie
+   plana — styles.css o pintava com dois hex crus que nao viram no escuro. */
+[data-ui-version="2"] .rd-cash-received > div {
+  --rd-tone: var(--ros-success);
+
+  gap: var(--ros-space-1);
+  border: 1px solid color-mix(in srgb, var(--rd-tone) 35%, var(--ros-border));
+  border-inline-start: 0.25rem solid var(--rd-tone);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-cash-received > div span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-cash-received > div strong {
+  color: var(--ros-success-strong);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-settlement-error {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-settlement-rule {
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  color: var(--ros-brand-strong);
+}
+
+[data-ui-version="2"] .rd-settlement-rule strong {
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-settlement-rule span {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-settlement > footer {
+  border-block-start-color: var(--ros-border);
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-settlement-action {
+  min-block-size: 2.75rem;
+  padding-inline: var(--ros-space-4);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+/* No botao cheio de marca a brasa e da tinta de cima: brasa de marca sobre
+   fundo de marca nao acenderia nada. */
+[data-ui-version="2"] .rd-settlement-action.is-primary {
+  --rd-tone: var(--ros-on-brand);
+}
+
+[data-ui-version="2"] .rd-settlement-action:hover:not(:disabled) {
+  border-color: color-mix(
+    in srgb,
+    var(--ros-brand-strong) 45%,
+    var(--ros-border)
+  );
+}
+
+[data-ui-version="2"] .rd-settlement-action:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+[data-ui-version="2"] .rd-settlement-action:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-settlement-action:disabled {
+  opacity: 0.55;
 }
 
 /*
@@ -1129,8 +1434,15 @@
   inset: 0;
 }
 
-/* Promocao de camada somente durante movimento, nunca em toda a frota parada. */
+/* Promocao de camada somente durante movimento, nunca em toda a frota parada.
+   `.rd-lf-marker` e a raiz do marcador no Leaflet (LeafletDeliveryMap.tsx):
+   os mesmos sinais, pelos mesmos criterios, na mesma folha — por isso cada
+   regra `.rd-mbx-marker.is-*` abaixo tem o par `.rd-lf-marker.is-*`. */
 .rd-mbx-marker.is-moving {
+  will-change: transform;
+}
+
+.rd-lf-marker.is-moving {
   will-change: transform;
 }
 
@@ -1171,6 +1483,7 @@
  * abaixo o burst virava um ponto de 6px no canto do marcador, nao um anel.
  * `inset` cobre left/top (escrever `left: auto` depois dele desfaria a caixa).
  */
+.rd-lf-marker.is-moving .rd-veh::before,
 .rd-mbx-marker.is-moving .rd-veh::before {
   content: "";
   position: absolute;
@@ -1187,6 +1500,7 @@
   animation: rd-veh-halo 2.6s var(--ros-ease-standard) infinite;
 }
 
+.rd-lf-marker.is-arrived-burst .rd-veh::after,
 .rd-mbx-marker.is-arrived-burst .rd-veh::after {
   content: "";
   position: absolute;
@@ -1203,11 +1517,13 @@
   animation: rd-veh-arrive var(--ros-duration-story) var(--ros-ease-exit) 1 both;
 }
 
+.rd-lf-marker.is-new .rd-pin-drop,
 .rd-mbx-marker.is-new .rd-pin-drop {
   animation: rd-pin-drop var(--ros-duration-spring) var(--ros-ease-spring) 1
     both;
 }
 
+.rd-lf-marker.is-dispatch-ping .rd-pin-origin::after,
 .rd-mbx-marker.is-dispatch-ping .rd-pin-origin::after {
   content: "";
   position: absolute;
@@ -1276,12 +1592,16 @@
 /* Segunda tranca do movimento reduzido (a primeira e o JS, que nem poe as
    classes): o estado continua legivel pela cor e pelo contorno. */
 @media (prefers-reduced-motion: reduce) {
+  .rd-lf-marker.is-moving .rd-veh::before,
+  .rd-lf-marker.is-arrived-burst .rd-veh::after,
+  .rd-lf-marker.is-dispatch-ping .rd-pin-origin::after,
   .rd-mbx-marker.is-moving .rd-veh::before,
   .rd-mbx-marker.is-arrived-burst .rd-veh::after,
   .rd-mbx-marker.is-dispatch-ping .rd-pin-origin::after {
     content: none;
   }
 
+  .rd-lf-marker.is-new .rd-pin-drop,
   .rd-mbx-marker.is-new .rd-pin-drop,
   [data-ui-version="2"] .rd-pin-drop[data-waiting="long"] {
     animation: none;
@@ -1439,13 +1759,28 @@
 }
 
 .rd-ifood-driver > header > button {
+  display: grid;
+  place-items: center;
   flex: 0 0 auto;
-  padding: 4px;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  margin: -0.5rem -0.5rem 0 0;
+  padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ros-radius-sm);
   background: transparent;
   color: var(--ros-text-muted);
   cursor: pointer;
+}
+
+.rd-ifood-driver > header > button:hover {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+.rd-ifood-driver > header > button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
 }
 
 .rd-ifood-body {
@@ -2059,53 +2394,75 @@
   text-decoration: none;
 }
 
-/* F13 — selos sobre o mapa. Sempre visiveis, nunca so cor. */
+/* F13 — selos sobre o mapa. Sempre visiveis, nunca so cor. A caixa e a
+   tracejada dos vazios (`.rd-empty`, `.rd-map-empty`): o mapa esta faltando
+   alguma coisa, e o desenho de "falta" e um so nesta tela. */
 .rd-map-degraded,
 .rd-map-notice {
   position: absolute;
   z-index: 4;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--ros-space-2);
+  max-inline-size: calc(100% - 1.6rem);
   margin: 0;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 0.6rem;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-md);
   background: var(--ros-surface-raised);
   color: var(--ros-text);
-  font-size: 0.68rem;
+  font-size: var(--ros-text-sm);
   font-weight: 700;
+  line-height: 1.45;
 }
 
 .rd-map-degraded {
+  --rd-tone: var(--ros-warning-strong);
+
   inset-block-start: 0.8rem;
   inset-inline-end: 0.8rem;
-  border-color: var(--ros-warning-strong);
-  color: var(--ros-warning-strong);
+  border-color: var(--rd-tone);
+  color: var(--rd-tone);
 }
 
 .rd-map-notice {
   inset-block-end: 3.6rem;
   inset-inline-start: 0.8rem;
+  color: var(--ros-text-muted);
 }
 
 /* F13(a) — a volta do motor completo mora DENTRO do selo: refetch nao religa o
    Mapbox sozinho (ver o latch do token no componente); quem tenta de novo e o
-   operador. Botao pequeno de proposito — e um convite ao lado do aviso, nao a
-   acao primaria da tela. */
-.rd-map-degraded .rd-map-retry {
-  margin-inline-start: 0.35rem;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--ros-warning-strong);
-  border-radius: 0.5rem;
+   operador. Alvo de 2.75rem como todo botao da tela, com brasa no tom do selo
+   (a casca e o `::after` estao no bloco da brasa, mais acima). */
+[data-ui-version="2"] .rd-map-retry {
+  min-block-size: 2.75rem;
+  padding: 0 var(--ros-space-3);
+  border: 1px solid var(--rd-tone);
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-surface-raised);
-  color: var(--ros-warning-strong);
+  color: var(--rd-tone);
   font: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
   cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
 }
 
-.rd-map-degraded .rd-map-retry:hover {
-  background: color-mix(in srgb, var(--ros-warning-strong) 12%, transparent);
+[data-ui-version="2"] .rd-map-retry:hover {
+  background: color-mix(in srgb, var(--rd-tone) 12%, transparent);
+}
+
+[data-ui-version="2"] .rd-map-retry:active {
+  transform: scale(0.965);
+}
+
+[data-ui-version="2"] .rd-map-retry:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
 }
 
 .rd-legend-reach {
@@ -2254,6 +2611,99 @@
   contain-intrinsic-size: auto 110px;
 }
 
+.rd-lf-marker:not(.is-moving) .rd-veh-signal,
 .rd-mbx-marker:not(.is-moving) .rd-veh-signal {
   animation-play-state: paused;
+}
+
+/* ==========================================================================
+   ORIGEM (Movimento Brasa) — os quatro dialogos da Central nascem no toque.
+
+   Entregadores (`.rd-modal`), entregador do iFood (`.rd-ifood-driver`) e o
+   acerto de contas (`.rd-settlement`) escrevem `--ros-origin-x/y` no proprio
+   elemento antes do primeiro quadro (ui/press-origin.ts, via
+   `applyPressOrigin` em cada TSX); sem toque recente — teclado, evento do
+   servidor — as variaveis nao existem e a origem cai no centro. A mola e a
+   do sistema (`--ros-ease-spring`, `--ros-duration-spring`), o fundo so
+   esmaece. No celular, onde o substrato transforma o dialogo em folha
+   inferior (styles.css: 640px para `.rd-modal`, 700px para `.rd-settlement`),
+   ele sobe do polegar na mola de gaveta. O dialogo "Nova entrega" abre a
+   partir de Pedidos, sem esta folha: a regra dele vive em
+   `new-delivery-v2.css`, com o mesmo desenho.
+
+   Superficie plana: as folhas v2 nao levam gradiente (check-web-design-contract).
+   ========================================================================== */
+[data-ui-version="2"] .rd-modal-backdrop {
+  animation: rd-backdrop-in var(--ros-duration-base) var(--ros-ease-standard)
+    both;
+}
+
+[data-ui-version="2"] .rd-modal,
+[data-ui-version="2"] .rd-settlement,
+[data-ui-version="2"] .rd-ifood-driver {
+  transform-origin: var(--ros-origin-x, 50%) var(--ros-origin-y, 50%);
+  animation: rd-dialog-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+/* O fechar do cabecalho dos entregadores com o mesmo alvo de 2.75rem. */
+[data-ui-version="2"] .rd-modal-head > button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  border-radius: var(--ros-radius-sm);
+}
+
+@keyframes rd-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rd-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(0.5rem);
+  }
+}
+
+@keyframes rd-sheet-in {
+  from {
+    transform: translateY(12%);
+  }
+}
+
+@media (max-width: 700px) {
+  [data-ui-version="2"] .rd-settlement {
+    transform-origin: 50% 100%;
+    animation: rd-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
+      both;
+  }
+}
+
+@media (max-width: 640px) {
+  [data-ui-version="2"] .rd-modal {
+    transform-origin: 50% 100%;
+    animation: rd-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
+      both;
+  }
+}
+
+/* Silencio: com menos movimento tudo para e o estado final fica. Vale para os
+   dois desenhos (mola e folha), porque a regra do celular vem antes. */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-modal-backdrop,
+  [data-ui-version="2"] .rd-modal,
+  [data-ui-version="2"] .rd-settlement,
+  [data-ui-version="2"] .rd-ifood-driver,
+  [data-ui-version="2"] .rd-settlement-method,
+  [data-ui-version="2"] .rd-settlement-action,
+  [data-ui-version="2"] .rd-map-retry {
+    animation: none;
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-settlement-method:active,
+  [data-ui-version="2"] .rd-settlement-action:active:not(:disabled),
+  [data-ui-version="2"] .rd-map-retry:active {
+    transform: none;
+  }
 }
