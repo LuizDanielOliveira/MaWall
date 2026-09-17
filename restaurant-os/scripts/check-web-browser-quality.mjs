@@ -1413,6 +1413,214 @@ function authenticatedQualityFixtureScript() {
    */
   const sessionOpenedAt = (index) =>
     new Date(Date.now() - (23 + index * 11) * 60_000).toISOString();
+
+  /*
+   * A CONTA PRECISA DE CONTAS (17/09/2026).
+   *
+   * `/api/bills` devolvia `{ data: [], total: 0 }` e `/api/bills/outstanding`
+   * nao tinha chave nenhuma — entao o portao gravava a tela de Conta VAZIA,
+   * com o saldo ausente, e as 12 linhas de base (6 recortes x 2 temas) nao
+   * provavam nada sobre a fila: nem faixa, nem motivo, nem tempo de espera,
+   * nem contraste de linha atrasada. A tela podia quebrar inteira sem mover um
+   * unico byte da assinatura.
+   *
+   * Os instantes sao RELATIVOS ao relogio de verdade, pela mesma razao que os
+   * da sessao logo acima: uma data cravada envelhece e, aqui, envelhecer muda
+   * a CLASSIFICACAO — toda conta viraria "esquecida" (corte de 12 h) e as
+   * faixas "pagas" e "em consumo" ficariam vazias.
+   *
+   * Os deslocamentos sao fixos para o texto renderizado ser deterministico:
+   * 31 min passa dos 25 e pinta atraso; 4.200 min viram "2 dias" e exercitam o
+   * plural; os demais ficam com dois digitos.
+   */
+  const billCreatedAt = (minutes) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+  const billTable = (id, code) => ({
+    id: `quality-table-${id}`,
+    code,
+    name: `Mesa ${code}`,
+  });
+  const qualityBills = [
+    {
+      id: "quality-bill-a1b2c3",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: "quality-bill-session-1",
+      orderId: null,
+      channel: "DINE_IN",
+      status: "PARTIALLY_PAID",
+      subtotalCents: 12_000,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: 12_000,
+      paidCents: 12_500,
+      createdAt: billCreatedAt(95),
+      updatedAt: billCreatedAt(18),
+      payments: [
+        {
+          id: "quality-bill-payment-1",
+          method: "CASH",
+          amountCents: 12_500,
+          note: null,
+          createdBy: "quality-user",
+          createdAt: billCreatedAt(18),
+        },
+      ],
+      session: {
+        id: "quality-bill-session-1",
+        status: "OPEN",
+        table: billTable("b1", "04"),
+        events: [],
+      },
+    },
+    {
+      id: "quality-bill-d4e5f6",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: "quality-bill-session-2",
+      orderId: null,
+      channel: "DINE_IN",
+      status: "PAYMENT_REQUESTED",
+      subtotalCents: 18_400,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: 18_400,
+      paidCents: 0,
+      createdAt: billCreatedAt(142),
+      updatedAt: billCreatedAt(31),
+      payments: [],
+      session: {
+        id: "quality-bill-session-2",
+        status: "OPEN",
+        table: billTable("b2", "07"),
+        events: [
+          {
+            id: "quality-bill-event-1",
+            type: "bill.payment_requested",
+            createdAt: billCreatedAt(31),
+          },
+        ],
+      },
+    },
+    {
+      id: "quality-bill-g7h8i9",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: "quality-bill-session-3",
+      orderId: null,
+      channel: "DINE_IN",
+      status: "PARTIALLY_PAID",
+      subtotalCents: 9_600,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: 9_600,
+      paidCents: 4_000,
+      createdAt: billCreatedAt(77),
+      updatedAt: billCreatedAt(12),
+      payments: [
+        {
+          id: "quality-bill-payment-2",
+          method: "PIX_EXTERNAL",
+          amountCents: 4_000,
+          note: null,
+          createdBy: "quality-user",
+          createdAt: billCreatedAt(12),
+        },
+      ],
+      session: {
+        id: "quality-bill-session-3",
+        status: "OPEN",
+        table: billTable("b3", "02"),
+        events: [],
+      },
+    },
+    {
+      id: "quality-bill-j1k2l3",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: "quality-bill-session-4",
+      orderId: null,
+      channel: "DINE_IN",
+      status: "OPEN",
+      subtotalCents: 5_400,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: 5_400,
+      paidCents: 0,
+      createdAt: billCreatedAt(4_200),
+      updatedAt: billCreatedAt(4_200),
+      payments: [],
+      session: {
+        id: "quality-bill-session-4",
+        status: "OPEN",
+        table: billTable("b4", "11"),
+        events: [],
+      },
+    },
+    {
+      id: "quality-bill-m4n5o6",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: null,
+      orderId: "quality-bill-order-5",
+      channel: "COUNTER",
+      status: "PAID",
+      subtotalCents: 3_200,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: 3_200,
+      paidCents: 3_200,
+      createdAt: billCreatedAt(49),
+      updatedAt: billCreatedAt(9),
+      payments: [
+        {
+          id: "quality-bill-payment-3",
+          method: "CARD_TERMINAL_DEBIT",
+          amountCents: 3_200,
+          note: null,
+          createdBy: "quality-user",
+          createdAt: billCreatedAt(9),
+        },
+      ],
+      order: { id: "quality-bill-order-5", code: "B-3312" },
+      session: null,
+    },
+    {
+      id: "quality-bill-p7q8r9",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: "quality-bill-session-6",
+      orderId: null,
+      channel: "DINE_IN",
+      status: "OPEN",
+      subtotalCents: 7_300,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: 7_300,
+      paidCents: 0,
+      createdAt: billCreatedAt(26),
+      updatedAt: billCreatedAt(26),
+      payments: [],
+      session: {
+        id: "quality-bill-session-6",
+        status: "OPEN",
+        table: billTable("b6", "09"),
+        events: [],
+      },
+    },
+  ];
+  /*
+   * O saldo e o do SERVIDOR, e aqui ele confere com a lista de proposito:
+   * 18.400 + 5.600 + 5.400 + 7.300 = 36.700 devidos, e 500 pagos a mais na
+   * primeira conta. Se o numero do topo e a fila contarem historias diferentes
+   * no fixture, o portao grava a divergencia como se fosse o normal.
+   */
+  const qualityBillsOutstanding = {
+    owedCents: 36_700,
+    overpaidCents: 500,
+    counts: { open: 2, paymentRequested: 1, partiallyPaid: 2 },
+    measuredAt: new Date().toISOString(),
+  };
   const operationalTables = [
     ["quality-table-1", "01", "AVAILABLE", null],
     ["quality-table-2", "02", "OCCUPIED", "quality-session-2"],
@@ -2744,7 +2952,54 @@ function authenticatedQualityFixtureScript() {
     },
     "/api/webhook-endpoints": [],
     "/api/partner-applications": [],
-    "/api/bills": { data: [], total: 0, page: 1, limit: 50 },
+    "/api/bills": {
+      data: qualityBills,
+      total: qualityBills.length,
+      page: 1,
+      limit: 30,
+    },
+    "/api/bills/outstanding": qualityBillsOutstanding,
+    /*
+     * A tela seleciona sozinha a primeira da fila quando nada esta escolhido, e
+     * o detalhe e consultado por id. Sem esta chave o painel da direita cairia
+     * no estado de falha — e, pior, `billingAuthorityKnown` ficaria falso e
+     * desligaria todo botao financeiro na linha de base.
+     */
+    "/api/bills/quality-bill-a1b2c3": {
+      ...qualityBills[0],
+      items: [
+        {
+          id: "quality-bill-item-1",
+          billId: "quality-bill-a1b2c3",
+          orderItemId: "quality-bill-order-item-1",
+          quantity: 2,
+          unitPriceCents: 4_500,
+          totalCents: 9_000,
+          orderItem: {
+            id: "quality-bill-order-item-1",
+            quantity: 2,
+            product: { id: "quality-product-1", name: "Picanha na chapa" },
+            modifiers: [],
+          },
+        },
+        {
+          id: "quality-bill-item-2",
+          billId: "quality-bill-a1b2c3",
+          orderItemId: "quality-bill-order-item-2",
+          quantity: 1,
+          unitPriceCents: 3_000,
+          totalCents: 3_000,
+          orderItem: {
+            id: "quality-bill-order-item-2",
+            quantity: 1,
+            product: { id: "quality-product-2", name: "Suco de caju" },
+            modifiers: [],
+          },
+        },
+      ],
+      splits: [],
+      paymentCharges: [],
+    },
     "/api/cash-registers/current": null,
     "/api/cash-registers": { data: [], total: 0, page: 1, limit: 20 },
     "/api/cash-registers/unlinked-payments": {

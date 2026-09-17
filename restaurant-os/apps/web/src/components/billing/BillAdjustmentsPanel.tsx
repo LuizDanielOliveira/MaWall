@@ -147,6 +147,7 @@ function AdjustmentDraft({
             value={discount}
             disabled={!canDiscount || busy}
             placeholder={t("billing.adjustments.amount")}
+            aria-label={t("billing.adjustments.discountAmountAria")}
             aria-invalid={Boolean(discountError)}
             onChange={(event) => {
               setDiscount(event.target.value);
@@ -157,6 +158,7 @@ function AdjustmentDraft({
             value={discountReason}
             disabled={!canDiscount || busy}
             placeholder={t("billing.adjustments.reason")}
+            aria-label={t("billing.adjustments.discountReasonAria")}
             onChange={(event) => setDiscountReason(event.target.value)}
           />
           <button
@@ -183,6 +185,7 @@ function AdjustmentDraft({
           <select
             value={selectedPaymentId ?? ""}
             disabled={!canReverse || busy}
+            aria-label={t("billing.adjustments.reversalPaymentAria")}
             onChange={(event) => {
               const payment = bill.payments?.find(
                 (candidate) => candidate.id === event.target.value,
@@ -206,6 +209,7 @@ function AdjustmentDraft({
             value={reversalAmount}
             disabled={!selectedPayment || !canReverse || busy}
             placeholder={t("billing.adjustments.amount")}
+            aria-label={t("billing.adjustments.reversalAmountAria")}
             aria-invalid={Boolean(reversalError)}
             onChange={(event) => {
               setReversalAmount(event.target.value);
@@ -216,6 +220,7 @@ function AdjustmentDraft({
             value={reversalReason}
             disabled={!selectedPayment || !canReverse || busy}
             placeholder={t("billing.adjustments.reason")}
+            aria-label={t("billing.adjustments.reversalReasonAria")}
             onChange={(event) => setReversalReason(event.target.value)}
           />
           {selectedPayment && EXTERNAL_METHODS.has(selectedPayment.method) && (
@@ -223,6 +228,7 @@ function AdjustmentDraft({
               value={providerReference}
               disabled={!canReverse || busy}
               placeholder={t("billing.adjustments.providerReference")}
+              aria-label={t("billing.adjustments.providerReferenceAria")}
               onChange={(event) => setProviderReference(event.target.value)}
             />
           )}

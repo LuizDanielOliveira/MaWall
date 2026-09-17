@@ -7365,9 +7365,9 @@ textarea:focus-visible {
   color: var(--warning);
 }
 
+/* A cor legivel deste par mora em `billing-v2.css`, com a folha da tela. */
 .bill-financial-summary .is-settled {
   background: var(--success-soft);
-  color: var(--success);
 }
 
 .bill-workflow-action {
@@ -7430,7 +7430,6 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #7547b5;
 }
 
 .payment-form-heading strong,
@@ -7644,7 +7643,6 @@ textarea:focus-visible {
 }
 
 .bill-payments-list article > strong {
-  color: var(--success);
   font-size: 0.6875rem;
   white-space: nowrap;
 }
