@@ -1001,7 +1001,9 @@ async function auditPage({
       failures.push(`runtime ${runtimeError.kind}: ${runtimeError.message}`);
     }
     for (const alert of structure.canvasAlerts ?? []) {
-      failures.push(`canvas ${alert.id} (console.${alert.level}): ${alert.message}`);
+      failures.push(
+        `canvas ${alert.id} (console.${alert.level}): ${alert.message}`,
+      );
     }
     if (structure.fatalErrorSurface) {
       failures.push(
@@ -1320,6 +1322,25 @@ function authenticatedQualityFixtureScript() {
     createdAt: "2026-06-01T12:00:00.000Z",
     _count: { users: 8, branches: 2 },
   };
+  /*
+   * A SESSAO ABERTA E RELATIVA AO RELOGIO DE VERDADE (17/09/2026).
+   *
+   * Ate aqui ela nascia com uma data CRAVADA (`2026-07-14T09:12Z`) enquanto o
+   * aplicativo conta o tempo pelo relogio do navegador. No dia em que a data
+   * foi escrita a diferenca era pequena; dois meses depois toda sessao do
+   * fixture tinha 1.500 horas de aberta, e a fila do salao — que separa "mesa
+   * em atendimento" de "sessao que ninguem fechou" em 12 h — classificava as
+   * CINCO como esquecidas. A faixa "Em atendimento" ficou vazia, a sonda que
+   * procurava um sujeito nela caiu no descarte por posicao e abriu a mesa
+   * errada: tres assercoes de trabalho falharam a quase uma hora de execucao,
+   * apontando para a tela em vez de para o fixture.
+   *
+   * Os deslocamentos sao fixos (34 a 89 min) para o texto renderizado ter
+   * sempre dois digitos: o fixture continua deterministico no que o portao
+   * mede, sem mentir sobre ha quanto tempo a sessao existe.
+   */
+  const sessionOpenedAt = (index) =>
+    new Date(Date.now() - (23 + index * 11) * 60_000).toISOString();
   const operationalTables = [
     ["quality-table-1", "01", "AVAILABLE", null],
     ["quality-table-2", "02", "OCCUPIED", "quality-session-2"],
@@ -1350,7 +1371,7 @@ function authenticatedQualityFixtureScript() {
             id: currentSessionId,
             partySize: index % 3 === 0 ? 5 : 3,
             waiterId: "quality-user",
-            openedAt: `2026-07-14T${String(9 + index).padStart(2, "0")}:12:00.000Z`,
+            openedAt: sessionOpenedAt(index),
             status: "OPEN",
             customer:
               index === 1
@@ -1396,7 +1417,9 @@ function authenticatedQualityFixtureScript() {
   const orderWindowEndsAt = Date.parse(now);
   const orderWindowStartsAt = orderWindowEndsAt - 60 * 60_000;
   const activeOrders = operationalOrders.filter((order) =>
-    ["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"].includes(order.status),
+    ["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"].includes(
+      order.status,
+    ),
   ).length;
   // The order card reads the branch aggregate, independently of open tables.
   // Keep that API response coherent with this deterministic operational scene.
@@ -1418,7 +1441,11 @@ function authenticatedQualityFixtureScript() {
     riskLevel: "NORMAL",
     pulse: 0,
     stages: [
-      { id: "mesas", label: "Mesas abertas", count: operationalSessions.length },
+      {
+        id: "mesas",
+        label: "Mesas abertas",
+        count: operationalSessions.length,
+      },
       { id: "pedidos", label: "Pedidos ativos", count: activeOrders },
       {
         id: "cozinha",
@@ -1430,7 +1457,8 @@ function authenticatedQualityFixtureScript() {
       {
         id: "prontos",
         label: "Prontos",
-        count: operationalItems.filter((item) => item.status === "READY").length,
+        count: operationalItems.filter((item) => item.status === "READY")
+          .length,
       },
       {
         id: "contas",
@@ -6891,10 +6919,17 @@ async function browserInteractionAudit(pathname) {
       const botao = linha?.querySelector("button.is-primary");
       return botao instanceof HTMLElement ? botao : null;
     };
-    const open =
-      acaoDaMesa('.tbl-row[data-band="free"]') ?? actions[0];
+    /*
+     * SEM DESCARTE POR POSICAO. O `?? actions[0]` que existia aqui parecia
+     * prudencia e era o contrario: quando a faixa sumia, ele abria OUTRA mesa
+     * e as assercoes seguintes falavam da tela errada. Faltar o sujeito e uma
+     * falha do fixture, e e assim que ela precisa aparecer.
+     */
+    const open = acaoDaMesa('.tbl-row[data-band="free"]');
     if (!(open instanceof HTMLElement) || actions.length < 2) {
-      failures.push("table directory exposes no primary table action");
+      failures.push(
+        "table directory exposes no free table in the salon queue (fixture lost the free band)",
+      );
       return result;
     }
     open.click();
@@ -6970,10 +7005,18 @@ async function browserInteractionAudit(pathname) {
      * bloco de pedido — foi exatamente o que a primeira versao desta correcao
      * escolheu, e as tres assercoes de trabalho cairam juntas.
      */
-    const occupiedAction =
-      acaoDaMesa('.tbl-row[data-band="service"]') ??
-      acoesAtuais[1] ??
-      actions[1];
+    const occupiedAction = acaoDaMesa('.tbl-row[data-band="service"]');
+    if (!(occupiedAction instanceof HTMLElement)) {
+      /*
+       * Em 17/09/2026 esta faixa ficou vazia porque a sessao do fixture
+       * nascia com data cravada e envelhecia sozinha ate virar "sessao
+       * esquecida". O descarte por posicao escondeu a causa por quase uma
+       * hora de execucao; agora ela se nomeia.
+       */
+      failures.push(
+        `table directory exposes no table in service (${acoesAtuais.length} rows with a primary action)`,
+      );
+    }
     if (occupiedAction instanceof HTMLElement) {
       occupiedAction.click();
       dialog = await waitFor(() =>
