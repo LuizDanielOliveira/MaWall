@@ -278,6 +278,26 @@ recuperar logs da aplicação. Verifique se a API de logs está acessível."*
   /order/v1.0/orders/{id}/requestCancellation`, e foi esse que recebeu 202 no
   sandbox (pedido 1173, 11/09 17:12). O contrato vigente é o do adapter.
 
+**Estado do ambiente de homologação lido em 17/09/2026** (de fora, sem
+credencial):
+
+- Web: `https://web-homologacao-homologacao-1d60.up.railway.app`. A API
+  **não tem domínio público de propósito**: o web faz proxy de `/api` e
+  `/realtime` para `api-homologacao.railway.internal` (README do
+  `api-homologacao`, passo 7). Então `https://<web>/api/health` é o jeito de
+  falar com a API de fora.
+- `/version.json` do web: commit `4a38744e` (merge do #253, 14/09), que
+  **contém** `d97187c1`. O commit da API não é legível de fora
+  (`/api/health/version` exige `METRICS_TOKEN`); confere-se no painel,
+  serviço `api-homologacao` › Deployments, cartão ACTIVE.
+- `/api/health/ready`: banco conectado, jobs em `mode=queue`, `role=all`,
+  produtor `up`. O canal de alerta aparece `down` por falta das chaves VAPID;
+  isso é aviso push do painel, não entra no wizard.
+- O painel mostra `node@22.23.1` nos serviços de homologação; o contrato do
+  repositório pede `22.23.2` (release de segurança do Node adotado em 14/09,
+  `ba8039bf`). Corrigir `RAILPACK_NODE_VERSION` **antes** de abrir o wizard e
+  esperar "Deployment successful", nunca durante (regra 5).
+
 **Regra 6, que sai desta rodada:** antes de abrir o wizard, confirmar na
 Railway (serviço `api-homologacao` > Deployments) que o commit em produção é
 `d97187c1` ou posterior. Uma rodada com o adapter de 11/09 zera o cancelamento
