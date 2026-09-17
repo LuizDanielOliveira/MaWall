@@ -1,15 +1,28 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../features/commerce/commerce-v2.css";
-import { Landmark, ShieldAlert } from "lucide-react";
+/*
+ * Folha propria da Conta, importada DEPOIS da folha compartilhada: assim os
+ * empates de especificidade caem para o lado da tela nova. `commerce-v2.css`
+ * serve Pedidos, Caixa e Conta ao mesmo tempo, entao regra escrita la viaja
+ * para tres telas — e esta viaja so no pedaco preguicoso desta.
+ */
+import "./billing-v2.css";
+import {
+  CircleCheck,
+  Landmark,
+  ShieldAlert,
+  TriangleAlert,
+} from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PaymentMethod, RestaurantTable } from "../../lib/api";
 import { api, type BillsQuery } from "../../lib/api";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { BillDetailPanel } from "./BillDetailPanel";
-import { BillingMetrics } from "./BillingMetrics";
+import { BillingHero } from "./BillingHero";
 import { BillingToolbar } from "./BillingToolbar";
 import { BillsList } from "./BillsList";
+import { BILL_BANDS, buildBillQueue } from "./bill-queue";
 import type { BillingFilters } from "./billing.types";
 import { getBillErrorMessage, getBillingPeriodRange } from "./billing.utils";
 import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
@@ -22,6 +35,13 @@ import {
 } from "../../lib/remote-data-state";
 
 const initialFilters: BillingFilters = {
+  /*
+   * A tela ABRE na fila, nao no historico: a pergunta que a Conta responde e
+   * "o que falta entrar". Ate 17/09/2026 ela abria numa janela de `createdAt`
+   * de hoje, e por isso a filial do dono via saldo devido no topo com a lista
+   * vazia embaixo — o dinheiro estava em contas abertas ha 62 dias.
+   */
+  scope: "live",
   status: "ALL",
   tableId: "ALL",
   period: "today",
@@ -58,9 +78,30 @@ export function BillingCenter({
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
   const [detailClosed, setDetailClosed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [message, setMessage] = useState<string | null>(null);
+  /*
+   * SUCESSO E FALHA NAO SAO A MESMA COISA, E A TELA PARA DE TRATA-LOS ASSIM.
+   *
+   * Eram um `string | null` so, num elemento `role="status"` apagado por um
+   * `setTimeout` de 6 s. Seis segundos e o tempo de virar a cabeca para o
+   * cliente: a frase que dizia POR QUE o pagamento nao entrou sumia sozinha e
+   * o operador ficava sem saber se cobrou. Agora a falha carrega tom proprio,
+   * chega como `alert` ao leitor de tela e so sai quando alguem a fecha.
+   */
+  const [note, setNote] = useState<{
+    tone: "success" | "failure";
+    text: string;
+  } | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const deferredSearch = useDeferredValue(filters.search.trim());
+  /*
+   * A JANELA E DO HISTORICO, E FILTRA A DATA DE FECHAMENTO.
+   *
+   * `getBillingPeriodRange` devolve `{ from }` no fuso da filial. Na fila nao
+   * ha janela nenhuma; no historico ela vira `closedFrom`, porque a pergunta
+   * "fechadas hoje" e sobre `closedAt`. Mandar esse mesmo instante como `from`
+   * era o que fazia o painel contar como "fechada no periodo" a conta que so
+   * tinha sido ABERTA no periodo.
+   */
   const periodRange = useMemo(
     () => getBillingPeriodRange(filters.period),
     [filters.period],
@@ -80,7 +121,13 @@ export function BillingCenter({
 
   const listQueryParams = useMemo<BillsQuery>(
     () => ({
-      ...periodRange,
+      scope: filters.scope,
+      /*
+       * So `closedFrom`. `periodRangeFrom` devolve apenas o inicio da janela,
+       * e para "fechadas hoje" isso basta: nao existe fechamento no futuro.
+       * Um `closedTo` inventado aqui recortaria contas fechadas ha instantes.
+       */
+      ...(filters.scope === "closed" ? { closedFrom: periodRange.from } : {}),
       status: filters.status === "ALL" ? undefined : filters.status,
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
@@ -102,24 +149,24 @@ export function BillingCenter({
     placeholderData: (previous) => previous,
   });
 
-  const metricsQuery = useQuery({
-    queryKey: ["bills", "metrics", periodRange],
-    queryFn: () =>
-      api.bills(token as string, {
-        ...periodRange,
-        page: 1,
-        limit: 200,
-        sort: "recent",
-      }),
-    enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? 30_000 : 5_000,
-    refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
-  });
-
-  // Saldo devido, inteiro e sem janela: "Em aberto" nao e recorte de periodo.
-  // Fica fora de `billingSignals` de proposito — se esta leitura falhar, a
-  // tela continua conhecida e o cartao diz que o saldo nao veio.
+  /*
+   * O NUMERO DO TOPO E OS CONTADORES SAO A MESMA FONTE, E ELA E O SERVIDOR.
+   *
+   * Aqui existia `metricsQuery`: uma segunda busca de ATE 200 contas do
+   * periodo, com toda a arvore de `billInclude()` (itens, produtos,
+   * modificadores, pagamentos, estornos, divisoes, cobrancas, sessao, mesa,
+   * cliente, eventos, pedidos e comandas), repetida a cada 5 s, para calcular
+   * cinco contagens. Ela morreu por dois motivos, e o segundo e o grave:
+   *
+   *   1. peso — a tela puxava 230 contas completas por ciclo para mostrar seis
+   *      numeros; agora puxa 30, as da pagina;
+   *   2. verdade — as contagens eram da LISTA do periodo, entao "Abertas: 3"
+   *      convivia com um saldo de filial inteira e os dois nunca fechavam.
+   *      `/bills/outstanding` ja devolve `counts` sem janela e sem pagina.
+   *
+   * Fica fora de `billingSignals` de proposito — se esta leitura falhar, a
+   * tela continua conhecida e o topo diz que o saldo nao veio.
+   */
   const outstandingQuery = useQuery({
     queryKey: ["bills", "outstanding"],
     queryFn: () => api.billsOutstanding(token as string),
@@ -149,17 +196,30 @@ export function BillingCenter({
   const bills = listQuery.data?.data ?? [];
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
-  /**
-   * A Conta e feita de bills. `currentCashQuery` e o endpoint AUXILIAR do
-   * caixa, usado apenas para avisar que a gaveta esta fechada — mas ele estava
-   * dentro do mesmo boundary, entao um 500 em /cash-registers/current
-   * derrubava a superficie inteira: sem lista, sem metricas, sem detalhe, sem
-   * registrar pagamento. Agora a Conta deriva de listQuery+metricsQuery e o
-   * caixa vira fonte propria, com estado e Retry proprios no lugar do aviso.
+  /*
+   * A fila e montada UMA vez e desce pronta para a lista. `now` entra aqui
+   * para o tempo de espera de cada linha ser o do relogio vivo — e o mesmo
+   * relogio que ja repintava a tela antes, so que agora ele MUDA A ORDEM: a
+   * conta que passa dos 25 minutos sobe.
    */
-  const billingSignals = [listQuery, metricsQuery];
-  const billingHasData =
-    listQuery.data !== undefined && metricsQuery.data !== undefined;
+  const queue = useMemo(() => buildBillQueue(bills, now), [bills, now]);
+  const firstInQueue =
+    BILL_BANDS.map((band) => queue[band][0]?.bill.id).find(Boolean) ?? null;
+  /**
+   * A AUTORIDADE DA CONTA E A LISTA DE CONTAS, E SO ELA.
+   *
+   * `currentCashQuery` e o endpoint AUXILIAR do caixa, usado apenas para
+   * avisar que a gaveta esta fechada; ele saiu deste conjunto em 05/09/2026,
+   * quando um 500 em /cash-registers/current derrubava a superficie inteira.
+   *
+   * `metricsQuery` saiu hoje, pela mesma regra levada ate o fim: ela existia
+   * para contar cinco numeros, e estar aqui dentro lhe dava poder de
+   * FECHAR A TELA e de derrubar `billingAuthorityKnown` — o gate que bloqueia
+   * registrar pagamento. Um contador que fica velho nao pode impedir o
+   * operador de receber dinheiro. O contador morreu; a regra fica escrita.
+   */
+  const billingSignals = [listQuery];
+  const billingHasData = listQuery.data !== undefined;
   const billingState = deriveRemoteDataState({
     signals: billingSignals,
     hasData: billingHasData,
@@ -205,20 +265,25 @@ export function BillingCenter({
     onRemoteStateChange?.(shellRemoteState, shellUpdatedAt);
   }, [shellRemoteState, shellUpdatedAt, onRemoteStateChange]);
 
+  /*
+   * A CONTA SELECIONADA NAO MUDA SOZINHA.
+   *
+   * O efeito antigo tinha uma segunda metade: se a conta escolhida sumisse da
+   * pagina, ele chamava `setSelectedBillId(bills[0].id)`. A lista se reconsulta
+   * a cada 5 s, e basta a conta mudar de estado — o operador acabou de pedir o
+   * pagamento — para ela sair do filtro corrente. O painel da direita trocava
+   * de conta sozinho, COM O FORMULARIO DE PAGAMENTO ABERTO e o valor ja
+   * digitado, entre o olhar do operador e o toque em "Registrar".
+   *
+   * Agora a escolha e do dedo, nunca do relogio: a tela so escolhe quando nao
+   * ha nada escolhido. Se a conta escolhida sair da pagina, o detalhe continua
+   * sendo o dela (a consulta de detalhe e por id e nao depende da lista) e a
+   * linha apenas deixa de aparecer realcada.
+   */
   useEffect(() => {
-    if (!selectedBillId && !detailClosed && bills[0]) {
-      setSelectedBillId(bills[0].id);
-      return;
-    }
-
-    if (
-      selectedBillId &&
-      bills.length > 0 &&
-      !bills.some((bill) => bill.id === selectedBillId)
-    ) {
-      setSelectedBillId(bills[0].id);
-    }
-  }, [bills, detailClosed, selectedBillId]);
+    if (selectedBillId || detailClosed || !firstInQueue) return;
+    setSelectedBillId(firstInQueue);
+  }, [detailClosed, firstInQueue, selectedBillId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -229,6 +294,7 @@ export function BillingCenter({
     setPage(1);
     setDetailClosed(false);
   }, [
+    filters.scope,
     filters.status,
     filters.tableId,
     filters.period,
@@ -236,11 +302,19 @@ export function BillingCenter({
     deferredSearch,
   ]);
 
+  /*
+   * SO O SUCESSO TEM RELOGIO.
+   *
+   * "Pagamento registrado" pode sair sozinho: o efeito dele esta na tela, na
+   * conta que mudou de estado. A FALHA nao — ela e a unica coisa que explica
+   * por que o dinheiro nao entrou, e apagar isso depois de seis segundos
+   * deixava o operador sem saber se cobrou o cliente ou nao.
+   */
   useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(() => setMessage(null), 6_000);
+    if (note?.tone !== "success") return;
+    const timer = window.setTimeout(() => setNote(null), 6_000);
     return () => window.clearTimeout(timer);
-  }, [message]);
+  }, [note]);
 
   async function refresh() {
     await Promise.all([
@@ -256,24 +330,25 @@ export function BillingCenter({
     successMessage: string,
   ) {
     if (!billingAuthorityKnown) {
-      setMessage(
-        t("remoteData.authorityRequired", {
+      setNote({
+        tone: "failure",
+        text: t("remoteData.authorityRequired", {
           defaultValue:
             "Atualize os dados antes de executar um comando financeiro.",
         }),
-      );
+      });
       return false;
     }
     setBusyAction(action);
-    setMessage(null);
+    setNote(null);
 
     try {
       await operation();
       await refresh();
-      setMessage(successMessage);
+      setNote({ tone: "success", text: successMessage });
       return true;
     } catch (error) {
-      setMessage(getBillErrorMessage(t, error));
+      setNote({ tone: "failure", text: getBillErrorMessage(t, error) });
       return false;
     } finally {
       setBusyAction(null);
@@ -311,11 +386,7 @@ export function BillingCenter({
         updatedAt={billingUpdatedAt}
         surface="billing"
         onRetry={() =>
-          Promise.all([
-            listQuery.refetch(),
-            metricsQuery.refetch(),
-            outstandingQuery.refetch(),
-          ])
+          Promise.all([listQuery.refetch(), outstandingQuery.refetch()])
         }
       >
         {/* Aviso do caixa: fonte propria. Enquanto nunca respondeu nao afirma
@@ -348,15 +419,27 @@ export function BillingCenter({
           filters={filters}
           tables={tables}
           refreshing={listQuery.isFetching}
-          onChange={(next) =>
-            setFilters((current) => ({ ...current, ...next }))
-          }
+          onChange={(next) => {
+            /*
+             * Trocar de recorte e uma decisao do operador, entao AQUI a
+             * selecao pode cair: ele pediu outra lista. O que nunca acontece e
+             * a selecao mudar por conta do relogio (ver o efeito acima).
+             */
+            if (next.scope && next.scope !== filters.scope) {
+              setSelectedBillId(null);
+              setDetailClosed(false);
+            }
+            setFilters((current) => ({ ...current, ...next }));
+          }}
           onRefresh={() => void refresh()}
         />
 
-        <BillingMetrics
-          bills={metricsQuery.data?.data ?? []}
+        <BillingHero
           outstanding={outstandingQuery.data ?? null}
+          status={filters.status}
+          onPickStatus={(status) =>
+            setFilters((current) => ({ ...current, scope: "live", status }))
+          }
         />
 
         <div className="billing-workspace">
@@ -371,9 +454,8 @@ export function BillingCenter({
             </div>
 
             <BillsList
-              bills={bills}
+              queue={queue}
               selectedBillId={selectedBillId}
-              now={now}
               loading={listQuery.isLoading}
               onSelect={(billId) => {
                 setSelectedBillId(billId);
@@ -536,12 +618,22 @@ export function BillingCenter({
         </div>
       </RemoteDataBoundary>
 
-      {message && (
-        <div className="billing-message" role="status">
-          {message}
+      {note && (
+        <div
+          className="bil-note"
+          data-tone={note.tone}
+          role={note.tone === "failure" ? "alert" : "status"}
+        >
+          {note.tone === "failure" ? (
+            <TriangleAlert size={18} aria-hidden="true" />
+          ) : (
+            <CircleCheck size={18} aria-hidden="true" />
+          )}
+          <span>{note.text}</span>
           <button
+            type="button"
             title={t("billing.center.closeMessage")}
-            onClick={() => setMessage(null)}
+            onClick={() => setNote(null)}
           >
             ×
           </button>

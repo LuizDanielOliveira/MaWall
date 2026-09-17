@@ -3309,6 +3309,53 @@ const enUS: TranslationResource = {
       alreadyClosed: "This bill has already been closed.",
       permission: "You do not have permission to perform this action.",
     },
+    /*
+     * The top of the Bills screen (2026-09-17). One big answer — how much is
+     * still owed — with the counters that come from the SAME source next to it.
+     */
+    hero: {
+      title: "Still to come in",
+      scopeNote_one: "across {{count}} live bill in the branch, no date window",
+      scopeNote_other:
+        "across {{count}} live bills in the branch, no date window",
+      refund: "To refund {{amount}}",
+      unavailable: "Balance unavailable right now",
+      open: "Open",
+      requested: "Requested",
+      partial: "Partial",
+    },
+    scope: {
+      aria: "Bill scope",
+      live: "To receive",
+      closed: "History",
+    },
+    queue: {
+      bands: {
+        now: "Waiting for money",
+        closing: "Paid, needs closing",
+        open: "Still running",
+        done: "Closed and cancelled",
+      },
+      reason: {
+        overpaid: "Overpaid",
+        requested: "Bill requested",
+        partial: "Partially paid",
+        forgotten: "Open for a long time",
+        closing: "Paid, needs closing",
+        open: "Still running",
+        settled: "Settled",
+      },
+      waited: {
+        now: "now",
+        minutes: "{{minutes}} min",
+        hours: "{{hours}}h",
+        hoursMinutes: "{{hours}}h {{minutes}}min",
+        days_one: "{{count}} day",
+        days_other: "{{count}} days",
+      },
+      toRefund: "to refund",
+      ofTotal: "of {{total}}",
+    },
     center: {
       restricted: "Restricted access",
       restrictedBody: "Your profile cannot view the branch bills.",
@@ -3349,10 +3396,10 @@ const enUS: TranslationResource = {
       statusCancelled: "Cancelled",
       tableAria: "Table",
       allTables: "All tables",
-      periodAria: "Period",
-      periodToday: "Today (branch day)",
-      period24h: "Last 24h",
-      period7d: "Last 7 days",
+      periodAria: "Closing period",
+      periodToday: "Closed today (branch day)",
+      period24h: "Closed in the last 24h",
+      period7d: "Closed in the last 7 days",
       sortAria: "Sorting",
       sortRecent: "Most recent",
       sortOldest: "Oldest",
@@ -3362,18 +3409,6 @@ const enUS: TranslationResource = {
       sortTable: "By table",
       sortStatus: "By status",
       refresh: "Refresh bills",
-    },
-    metrics: {
-      open: "Open",
-      waiting: "Waiting",
-      partial: "Partial",
-      paid: "Paid",
-      closedInPeriod: "Closed in period",
-      outstanding: "Outstanding",
-      outstandingHint:
-        "Balance of every open, requested or partial bill of the branch, with no period cut.",
-      outstandingUnavailable: "Balance unavailable right now",
-      overpaid: "To refund",
     },
     list: {
       loading: "Loading bills...",
@@ -3486,6 +3521,17 @@ const enUS: TranslationResource = {
       reason: "Required reason",
       providerReference: "Provider refund NSU / id",
       selectPayment: "Select payment",
+      /*
+       * An accessible name, not just a placeholder: the placeholder disappears
+       * as soon as the operator types. Two of these fields appear twice on the
+       * same screen — once for the discount, once for the reversal.
+       */
+      discountAmountAria: "Discount amount",
+      discountReasonAria: "Discount reason",
+      reversalPaymentAria: "Payment to reverse",
+      reversalAmountAria: "Reversal amount",
+      reversalReasonAria: "Reversal reason",
+      providerReferenceAria: "Provider reversal reference",
       apply: "Apply",
       confirm: "Confirm reversal",
     },

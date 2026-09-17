@@ -9,6 +9,21 @@ import {
 } from "./remote-data-state.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+/*
+ * SO O QUE O PROGRAMA FAZ, NAO O QUE ELE CONTA.
+ *
+ * O comentario que explica por que uma consulta MORREU precisa nomea-la, senao
+ * ele nao explica nada — e uma assercao "esta consulta nao pode voltar" lida
+ * sobre o texto cru reprovaria por causa da propria lapide. Comentario e
+ * memoria; codigo e promessa. Este teste confere a promessa.
+ */
+const semComentarios = (texto) =>
+  texto
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .filter((linha) => !linha.trimStart().startsWith("//"))
+    .join("\n");
 const cash = read("../components/cash/CashCenter.tsx");
 const billing = read("../components/billing/BillingCenter.tsx");
 const boundary = read("../components/remote-data/RemoteDataBoundary.tsx");
@@ -175,26 +190,52 @@ test("CashCenter: cada comando pergunta a autoridade da fonte que ele usa", () =
   // E os paineis so oferecem o que a sua propria fonte confirma.
   assert.match(cash, /\{canManage && unlinkedAuthorityKnown && \(/);
   // Receipt and closure require their own operation permission plus fresh authority.
-  assert.match(cash, /canReceive=\{canReceiveBill && pendingBillsAuthorityKnown\}/);
+  assert.match(
+    cash,
+    /canReceive=\{canReceiveBill && pendingBillsAuthorityKnown\}/,
+  );
   assert.match(cash, /canClose=\{canCloseBill && pendingBillsAuthorityKnown\}/);
   assert.match(cash, /canManage=\{canManage && walletAuthorityKnown\}/);
   assert.match(cash, /canRemoveCash=\{canWithdraw && walletAuthorityKnown\}/);
   assert.match(cash, /canManage=\{canManageShifts && shiftsAuthorityKnown\}/);
 });
 
-test("BillingCenter: a Conta nao depende mais do endpoint auxiliar do caixa", () => {
-  assert.match(billing, /const billingSignals = \[listQuery, metricsQuery\];/);
+/*
+ * A REGRA CRESCEU EM 17/09/2026, E ESTE TESTE CRESCEU COM ELA.
+ *
+ * Ele congelava `billingSignals = [listQuery, metricsQuery]`, porque em
+ * 05/09/2026 o problema era o endpoint do caixa derrubando a Conta inteira e
+ * a dupla lista+metricas era a correcao daquele dia.
+ *
+ * `metricsQuery` era uma segunda busca de ate 200 contas usada so para exibir
+ * cinco contagens, e estar dentro deste conjunto lhe dava dois poderes que um
+ * contador nao pode ter: FECHAR A TELA pelo boundary e derrubar
+ * `billingAuthorityKnown`, o gate que bloqueia registrar pagamento. Um numero
+ * decorativo que fica velho nao pode impedir o operador de receber dinheiro.
+ *
+ * A consulta morreu (as contagens vem de `/bills/outstanding`, sem janela e
+ * sem pagina), e a assercao passa a guardar a regra em vez da lista: a
+ * autoridade da Conta e a LISTA DE CONTAS, e nada alem dela. Afrouxar isto e
+ * deixar uma leitura secundaria voltar a mandar na superficie de dinheiro.
+ */
+test("BillingCenter: so a lista de contas manda na superficie de dinheiro", () => {
+  assert.match(billing, /const billingSignals = \[listQuery\];/);
   assert.match(
     billing,
-    /const billingHasData =\s*listQuery\.data !== undefined && metricsQuery\.data !== undefined;/,
+    /const billingHasData = listQuery\.data !== undefined;/,
+  );
+  assert.doesNotMatch(
+    semComentarios(billing),
+    /metricsQuery/,
+    "a consulta de 200 contas so para contar nao pode voltar",
   );
   const start = billing.indexOf("const billingHasData =");
   const end = billing.indexOf("const detailState", start);
   assert.ok(start >= 0 && end > start);
   assert.doesNotMatch(
     billing.slice(start, end).replace(/const cashNoticeState[\s\S]*/, ""),
-    /currentCashQuery/,
-    "currentCashQuery nao pode voltar para o hasData da Conta",
+    /currentCashQuery|outstandingQuery/,
+    "nenhuma fonte auxiliar pode voltar para o hasData da Conta",
   );
 
   // O caixa vira fonte propria, com estado e Retry proprios.
