@@ -69,9 +69,11 @@
   text-underline-offset: 2px;
 }
 
-/* O zoom do Leaflet fica escondido atras do trilho: desce para baixo dele. */
+/* O zoom do Leaflet sai do ombro do dock e vai para o rodape, entre o dock
+   e a legenda. */
 [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
-  inset-block-start: calc(var(--rd-counters-h) + 2rem);
+  inset-block-start: auto;
+  inset-block-end: calc(var(--rd-gutter) + 2.25rem + 0.75rem);
   inset-inline-start: calc(var(--rd-gutter) + var(--rd-dock-w) + 0.75rem);
 }
 
@@ -211,8 +213,15 @@
   white-space: nowrap;
 }
 
-/* So o rotulo (filho direto): o numero vivo dentro do `strong` tem spans
-   proprios (RollingNumber) que herdam os 22px. */
+/* O numero vivo (RollingNumber) e feito de spans: eles herdam os 22px do
+   `strong`, e nao o rotulo de 10px que o substrato legado (`.rd-stat span`,
+   styles.css) ainda tenta impor. */
+[data-ui-version="2"] .rd-stat strong span {
+  color: inherit;
+  font-size: inherit;
+}
+
+/* So o rotulo (filho direto) e pequeno e em caixa alta. */
 [data-ui-version="2"] .rd-stat > span {
   color: var(--ros-text-soft);
   font-size: 0.625rem;
@@ -1956,10 +1965,16 @@
 }
 
 @media (max-width: 760px) {
+  /* A casca v3 reserva 72px para a barra inferior (`.ros-nav-v3 .app-main`):
+     a pagina desconta a mesma altura para nao rolar. */
   [data-ui-version="2"] .rd-page {
     --rd-gutter: 1rem;
     --rd-counters-h: 3.25rem;
 
+    block-size: calc(
+      100dvh - var(--ros-shell-topbar-h, 72px) -
+        var(--ros-shell-banner-h, 0px) - 72px - env(safe-area-inset-bottom, 0px)
+    );
     min-block-size: 0;
   }
 
@@ -1990,7 +2005,21 @@
 
   [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
     inset-block-start: calc(var(--rd-counters-h) + 1.5rem);
-    inset-inline-start: var(--rd-gutter);
+    inset-block-end: auto;
+    inset-inline-start: auto;
+    inset-inline-end: var(--rd-gutter);
+  }
+
+  [data-ui-version="2"] .rd-stat > span {
+    white-space: nowrap;
+  }
+
+  /* Folha aberta: o mapa esta coberto; o vidro que flutua sobre ele sai. */
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map-tools,
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map-kind,
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-sim,
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-legend {
+    display: none;
   }
 
   /* A folha inferior. */
