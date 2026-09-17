@@ -1794,3 +1794,36 @@
   flex-direction: column;
   min-block-size: 0;
 }
+
+/*
+ * O DIRETORIO DE MESAS PRECISA ROLAR — E A CORRENTE ACIMA O IMPEDIA.
+ *
+ * Relato do dono em 17/09/2026: "mesas nem tem scroll". Com 13 mesas em
+ * 1920x1080 so a primeira fileira de 4 aparecia; as outras 9 ficavam abaixo da
+ * borda, inalcancaveis. Em tablet retrato o corte come tres telas de conteudo.
+ *
+ * A causa nao e do diretorio: e da corrente de altura logo acima. Ela nasceu
+ * para a OPERACAO DE MESA (`.table-operation-v2-shell`), que e mesmo uma
+ * superficie de altura cheia e tem os proprios paineis rolaveis por dentro
+ * (`table-operation-v2.css`: `.salon-sent-pane`, `.salon-resumo`,
+ * `.salon-customizer-body`). Como as duas telas moram na MESMA secao
+ * (`data-active-section="tables"`, ver `OperationalDashboard.tsx`, que devolve
+ * a operacao antes do `switch`), o teto de `100dvh` + `overflow: hidden` caiu
+ * tambem sobre a lista — e uma lista com teto e sem no rolavel simplesmente
+ * corta o que nao coube.
+ *
+ * O conserto e dizer QUEM rola. O teto da secao continua (a operacao depende
+ * dele); o diretorio passa a ser o no rolavel da corrente. `min-block-size: 0`
+ * e obrigatorio: sem ele um filho flex recusa encolher abaixo do conteudo e o
+ * `overflow` nunca entra em acao.
+ *
+ * `overscroll-behavior: contain` impede que o fim da lista arraste a pagina
+ * de tras (nao ha o que arrastar aqui, mas o shell ganha telas novas e o
+ * comportamento correto e o mesmo).
+ */
+.app-main[data-active-section="tables"] .table-directory-page {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
