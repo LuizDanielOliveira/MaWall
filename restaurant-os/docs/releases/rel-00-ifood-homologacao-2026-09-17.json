@@ -1,0 +1,149 @@
+{
+  "capability": "INT-01-HOMOLOGACAO",
+  "evidencia": "Relatório de Homologação do iFood Developer Portal de 17/09/2026 mais os logs do próprio Portal (HTTP Requests e Eventos) e o diário de comandos da casa, transcritos das capturas do dono",
+  "portal": {
+    "teamId": "e48dd9c5-1bd8-4916-ab66-80b1d615090b",
+    "appHomologada": "mawall-pdv-homologao",
+    "appDeTestes": "mawall-tecnologia-ltda-teste-c",
+    "merchantId": "ba11a3fb-e298-4e27-ad79-5fb06961deec",
+    "protocolo": "POLLING",
+    "status": "REJECTED",
+    "data": "2026-09-17",
+    "pontuacao": {
+      "obtida": 50,
+      "maxima": 60,
+      "percentual": 83
+    }
+  },
+  "ambiente": {
+    "servico": "api-homologacao + web-homologacao (Railway, ambiente homologacao)",
+    "commit": "a5355b24700a5765ad903b5fbbddc285bd89fac2",
+    "node": "22.23.2 (RAILPACK_NODE_VERSION corrigido de 22.23.1 às 22:2x, antes do wizard)",
+    "readiness": "/api/health/ready ok: banco conectado, jobs mode=queue role=all, produtor up",
+    "aceiteAutomatico": "ligado antes do wizard",
+    "conexoes": 1,
+    "credencial": "app de teste (clientId inicia em 983445); todas as chamadas aparecem no Portal sob o slug mawall-tecnologia-ltda-teste-c"
+  },
+  "wizard": {
+    "inicio": "2026-09-16T22:45 (hora local; 17/09 01:45 UTC)",
+    "pedidosGerados": [
+      "8c39aa57-390b-44ef-94bb-1f092df83922 (local 8554, nomeado na Etapa 3)",
+      "e22c6f01-cc30-4b0e-bfbd-9fb8f77e73e5 (despachado na Etapa 4)",
+      "6dc48cab-9c54-44bd-b971-eb74baeb9ffb",
+      "4f08f538-6cde-4b3d-be17-4383a3286362"
+    ],
+    "etapasNoWizard": "5 de 5 concluídas na tela; modal 'Homologação finalizada' e relatório em minutos"
+  },
+  "cenarios": [
+    {
+      "cenario": "Pedido Confirmado",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    },
+    {
+      "cenario": "Pedido Cancelado",
+      "status": "Falhou",
+      "pontos": 0,
+      "maximo": 10,
+      "aprovado": false,
+      "mensagem": "Erro ao recuperar logs da aplicação. Verifique se a API de logs está acessível."
+    },
+    {
+      "cenario": "Pedido Despachado Imediato",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    },
+    {
+      "cenario": "Pedido Despachado Agendado",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    },
+    {
+      "cenario": "Validação de heartbeat no Firefly",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    },
+    {
+      "cenario": "Validação de eventos no Firefly Audit",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    }
+  ],
+  "analiseToqan": {
+    "resumo": "5 de 6 cenários (83%); falha crítica no fluxo de cancelamento (0/10).",
+    "recomendacoes": [
+      "Revisar o tratamento do evento CANCELLATION_REQUESTED ou o endpoint de cancelamento",
+      "Verificar se o ACK está sendo enviado para eventos de cancelamento",
+      "Confirmar se o status de cancelamento é processado e persistido",
+      "Testar cancelamento antes e depois da confirmação do pedido",
+      "Validar timeout de resposta dentro do SLA",
+      "Próximo passo: corrigir o fluxo de cancelamento e solicitar nova validação deste cenário específico"
+    ]
+  },
+  "logHttpDoPortal": {
+    "fonte": "Portal › Logs da API › HTTP Requests, app mawall-tecnologia-ltda-teste-c, horário local (BRT)",
+    "linhas": [
+      "22:46:23.713 GET /events/v1.0/events:polling 200",
+      "22:46:23.878–24.392 GET /order/v1.0/orders/{id} x4 200",
+      "22:46:24.640 POST /events/v1.0/events/acknowledgment 202",
+      "22:46:25.381–25.857 POST /order/v1.0/orders/{id}/confirm x4 202",
+      "22:46:30.690–31.292 POST /order/v1.0/orders/{id}/startPreparation x4 202",
+      "22:47:00 GET /financial/v3.0/merchants/{merchant}/(financial-events|anticipations|sales|settlements|reconciliation) 200",
+      "22:47:40.506 GET /order/v1.0/orders/8c39aa57…/cancellationReasons 200",
+      "22:47:53.502 GET /order/v1.0/orders/8c39aa57…/cancellationReasons 200",
+      "22:47:54.250 GET /order/v1.0/orders/8c39aa57…/cancellationReasons 200",
+      "22:47:56.736 POST /order/v1.0/orders/8c39aa57…/requestCancellation 202 (0.071 s)",
+      "22:48:00.697 GET events:polling 200; 22:48:00.878 POST acknowledgment 202",
+      "22:48:08.789 GET /review/v2.0/merchants/{merchant}/summary 404",
+      "22:48:55.701 POST /order/v1.0/orders/e22c6f01…/dispatch 202",
+      "22:49:06 / 22:49:38 / 22:51:48 GET polling 200 + POST acknowledgment 202; demais pollings 204"
+    ]
+  },
+  "logDeEventosDoPortal": {
+    "fonte": "Portal › Logs da API › Eventos, últimos 30 min, todos DELIVERED via POLLING, Error null",
+    "linhas": [
+      "22:46:23.711 PLACED x4",
+      "22:46:56.666 CONFIRMED x4, PREPARATION_STARTED x4, DELIVERY_DROP_CODE_REQUESTED x4",
+      "22:48:00.691 CANCELLED 8c39aa57 (o pedido nomeado na Etapa 3)",
+      "22:49:06.634 DISPATCHED e22c6f01",
+      "22:49:38.672 CONCLUDED e22c6f01",
+      "22:51:48.706 CANCELLED 6dc48cab, e22c6f01, 4f08f538 (limpeza do Portal)"
+    ]
+  },
+  "diarioDaCasa": {
+    "fonte": "Integrações › iFood › Atividade › Comandos enviados",
+    "linhas": [
+      "22:46 ACCEPT_ORDER x4 SUCCEEDED",
+      "22:46 START_PREPARATION x4 SUCCEEDED",
+      "22:47 REQUEST_CANCELLATION 8c39aa57… SUCCEEDED",
+      "22:48 DISPATCH_ORDER e22c6f01… SUCCEEDED"
+    ]
+  },
+  "conclusao": {
+    "provado": "Os dois critérios da Etapa 3 ('cancela pedidos corretamente' e 'consulta os motivos de cancelamento') estão cumpridos nos registros do próprio iFood: GET cancellationReasons 200 antes de POST requestCancellation 202, e o evento CANCELLED do mesmo pedido entregue e confirmado pelo polling.",
+    "argumento": "A mensagem 'Erro ao recuperar logs da aplicação' foi idêntica em 12/09 (corpo errado, HTTP 400) e em 17/09 (corpo certo, HTTP 202). Um veredito que não muda quando a entrada muda não está medindo a entrada: a recuperação de logs que o avaliador faz falha do lado do Portal.",
+    "naoHaCorrecaoDeCodigo": true,
+    "hipoteseAConfirmarComOSuporte": "O avaliador do cenário de cancelamento lê os logs do app homologado (mawall-pdv-homologao, sem chamadas) em vez do app de testes (mawall-tecnologia-ltda-teste-c, onde estão todas as chamadas). Os outros cenários passam porque são avaliados pelo estado do pedido, não pelos logs.",
+    "chamado": "Aberto pelo dono em 17/09/2026 no Portal (Suporte), com o relatório, os logs HTTP e de eventos e o diário de comandos."
+  },
+  "observacoes": [
+    "GET cancellationReasons foi chamado três vezes em 14 s (a tela recarrega a lista ao abrir o modal); inofensivo para o avaliador, mas dá para deduplicar.",
+    "GET /review/v2.0/merchants/{merchant}/summary respondeu 404: o merchant de teste não tem avaliações; inofensivo.",
+    "O clientSecret do app de teste apareceu parcialmente numa captura enviada na sessão; deve ser regenerado no Portal e atualizado na conexão assim que o chamado estiver encaminhado."
+  ]
+}

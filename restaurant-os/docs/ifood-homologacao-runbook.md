@@ -268,8 +268,8 @@ recuperar logs da aplicação. Verifique se a API de logs está acessível."*
   mesclado às 23:39 de 11/09): o corpo volta a levar
   `{"reason": "<motivo>", "cancellationCode": "<código>"}` e o spec trava o
   formato (com o adapter de 11/09 o teste reprova).
-- **O que NÃO está provado.** Que a mensagem do Portal seja só consequência do
-  400. Se, com o corpo correto, o Portal repetir "Erro ao recuperar logs da
+- **O que NÃO estava provado em 17/09 de manhã (e ficou provado à noite, ver
+  §2-quater).** Que a mensagem do Portal seja só consequência do 400. Se, com o corpo correto, o Portal repetir "Erro ao recuperar logs da
   aplicação" enquanto **Comandos enviados** mostrar `REQUEST_CANCELLATION
   SUCCEEDED` e o evento CANCELLED chegar pelo polling, a falha é da API de logs
   do Portal e vira chamado ao suporte do iFood, não código.
@@ -302,6 +302,46 @@ credencial):
 Railway (serviço `api-homologacao` > Deployments) que o commit em produção é
 `d97187c1` ou posterior. Uma rodada com o adapter de 11/09 zera o cancelamento
 de novo, e o intervalo entre tentativas é de 4 h.
+
+### 2-quater. A tentativa de 17/09/2026 (22:45, hora local): 50/60 de novo, e o que isso prova
+
+Relatório transcrito em `docs/releases/rel-00-ifood-homologacao-2026-09-17.json`,
+junto com os logs do próprio Portal. Ambiente: `a5355b24`, Node 22.23.2, aceite
+automático ligado, uma conexão. As regras 1–6 foram cumpridas; nenhum pedido
+descartado.
+
+Resultado: **REJECTED, 50/60**, os mesmos cinco cenários com nota cheia e
+**Pedido Cancelado 0/10** com a mesma frase de 12/09: *"Erro ao recuperar logs
+da aplicação. Verifique se a API de logs está acessível."*
+
+Desta vez o nosso lado está provado três vezes, para o pedido nomeado na Etapa 3
+(`8c39aa57…`, local 8554):
+
+- Diário da casa: `REQUEST_CANCELLATION SUCCEEDED` às 22:47.
+- **Logs da API › HTTP Requests do Portal** (app de teste): `GET
+  …/cancellationReasons` 200 (22:47:40, :53, :54) e `POST …/requestCancellation`
+  **202** (22:47:56); polling 200 e acknowledgment 202 às 22:48:00.
+- **Logs da API › Eventos do Portal**: `CANCELLED` do mesmo pedido às 22:48:00,
+  `DELIVERED` via POLLING, erro `null`.
+
+Os dois critérios da etapa ("cancela pedidos corretamente" e "consulta os
+motivos de cancelamento") estão nos registros do iFood. A mensagem do avaliador
+foi idêntica com um corpo errado (400, em 12/09) e com o corpo certo (202, em
+17/09): um veredito que não muda quando a entrada muda não está medindo a
+entrada. **Não há correção de código para este cenário.** A falha está na
+recuperação de logs que o avaliador faz, do lado do Portal.
+
+Hipótese a confirmar com o suporte: o avaliador do cancelamento lê os logs do
+app **homologado** (`mawall-pdv-homologao`, que não faz chamada nenhuma) em vez
+do app de **teste** (`mawall-tecnologia-ltda-teste-c`, onde estão todas as
+chamadas); confirmação e despacho passam porque são avaliados pelo estado do
+pedido. Chamado aberto pelo dono em 17/09 (Portal › Suporte) com o relatório,
+os dois logs e o diário.
+
+**Regra 7:** enquanto o suporte não responder, **não abrir nova homologação**.
+Cada rodada reprovada por esse motivo só repete o mesmo relatório. Guardar de
+cada rodada, além do "Visualizar": Logs da API › HTTP Requests e › Eventos do
+intervalo do wizard, filtrados pelo pedido nomeado.
 
 Critérios adicionais que o avaliador (ou a análise final) olha:
 
