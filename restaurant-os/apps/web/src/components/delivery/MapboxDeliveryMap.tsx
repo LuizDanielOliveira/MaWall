@@ -29,6 +29,7 @@ import {
   type ViewportBounds,
 } from "../../lib/map-viewport";
 import type { ReachabilityFeature } from "./delivery-reachability";
+import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
 import {
   STATUS_META,
   brl,
@@ -119,6 +120,12 @@ interface MarkerHandle {
   ): void;
   /** Rumo do veiculo. O elemento .rd-veh e cacheado — nada de querySelector por frame. */
   setBearing(deg: number): void;
+  /**
+   * Um movimento de UMA vez (chegada, queda do pino, anel de despacho): poe a
+   * classe e a tira no `animationend` daquela animacao — sem timer, e sem
+   * ficar presa se a animacao nem existir (quem chama ja checa reduce-motion).
+   */
+  flash(className: string, animationName: string): void;
   destroy(): void;
 }
 
@@ -141,6 +148,8 @@ interface VehicleEntry {
   traveledLayerId: string;
   lastFrac: number;
   lastBearing: number;
+  /** Esmaecido porque OUTRA rota esta selecionada — escrito so na transicao. */
+  dimmed: boolean;
 }
 
 const STANDARD_STYLE = "mapbox://styles/mapbox/standard";
@@ -201,6 +210,31 @@ const PREVIEW_SOURCE = "rd-preview";
 const PREVIEW_HALO = "rd-preview-halo";
 const PREVIEW_LINE = "rd-preview-line";
 const PREVIEW_FLOW = "rd-preview-flow";
+/*
+ * SELECIONAR UMA ROTA ACENDE ELA E ESMAECE AS OUTRAS.
+ *
+ * O realce e DATA-DRIVEN: cada feature de `ROUTES_SOURCE` carrega `selected`
+ * e `muted` (0/1) e as camadas de halo/restante decidem opacidade e largura
+ * por expressao `case`. Mudar a selecao e UM `setData` (as features ja sao
+ * reescritas assim quando uma rota nasce ou morre), nunca N setPaintProperty
+ * — e por quadro, nada. O trecho percorrido e uma camada POR veiculo (o
+ * `line-trim-offset` do SDK 3.9 so aceita constante, entao nao da para
+ * juntar num source so): la o esmaecer e um `setPaintProperty` por veiculo
+ * cujo estado MUDOU, na troca de selecao, e zero fora dela.
+ */
+const TRAVELED_OPACITY = 0.98;
+const TRAVELED_MUTED_OPACITY = 0.3;
+/** `[selecionada, esmaecida, repouso]` para uma paint property da rota. */
+function routeCase(selected: number, muted: number, rest: number): unknown[] {
+  return [
+    "case",
+    ["==", ["get", "selected"], 1],
+    selected,
+    ["==", ["get", "muted"], 1],
+    muted,
+    rest,
+  ];
+}
 
 // [lat, lng] (geo-sim) -> [lng, lat] (Mapbox GL).
 const toLngLat = ([lat, lng]: [number, number]): LngLatLike => [lng, lat];
@@ -316,6 +350,8 @@ function createMarker(
     onPress?: () => void;
     bounds?: ViewportBounds | null;
     keepVisible?: boolean;
+    /** Pino que chegou DEPOIS do enquadramento inicial: cai ao montar. */
+    enter?: boolean;
   },
 ): MarkerHandle {
   const root = document.createElement("div");
@@ -370,6 +406,24 @@ function createMarker(
     anchor: options.anchor,
   }).setLngLat([options.lng, options.lat]);
   if (visible) marker.addTo(map);
+  const flash = (className: string, animationName: string) => {
+    if (root.classList.contains(className)) return;
+    root.classList.add(className);
+    // `animationend` de pseudo-elemento chega ao dono e sobe ate a raiz;
+    // o nome filtra os outros movimentos do marcador (sinal, chegada). O
+    // `animationcancel` cobre o marcador removido no meio do movimento.
+    const done = (event: Event) => {
+      if ((event as AnimationEvent).animationName !== animationName) return;
+      root.removeEventListener("animationend", done);
+      root.removeEventListener("animationcancel", done);
+      root.classList.remove(className);
+    };
+    root.addEventListener("animationend", done);
+    root.addEventListener("animationcancel", done);
+  };
+  // So quem ja esta na tela cai: um pino criado fora da viewport cairia
+  // depois, no meio de um arraste, sem motivo visivel.
+  if (options.enter && visible) flash("is-new", "rd-pin-drop");
   return {
     marker,
     root,
@@ -412,6 +466,7 @@ function createMarker(
     },
     setTip,
     setTipOpen: (open) => tip?.classList.toggle("is-open", open),
+    flash,
     setSelected: (selected) => {
       content
         .querySelector(".rd-pin-drop")
@@ -459,6 +514,28 @@ function removeVehicleEntry(map: MapboxMap, entry: VehicleEntry) {
 /** Gradiente uniforme: habilita line-trim-offset sem alterar a cor da linha. */
 function uniformGradient(color: string): unknown[] {
   return ["interpolate", ["linear"], ["line-progress"], 0, color, 1, color];
+}
+
+/**
+ * As rotas inteiras (halo + restante) num source so, com o realce da selecao
+ * gravado em cada feature. `focusId` e a entrega selecionada QUANDO ela tem
+ * rota: selecionar um pino pendente nao esmaece ninguem.
+ */
+function routesCollection(
+  vehicles: ReadonlyMap<string, VehicleEntry>,
+  focusId: string | null,
+): FeatureCollection {
+  const features: GeoFeature[] = [];
+  for (const [id, entry] of vehicles) {
+    features.push(
+      lineFeature(entry.fullLine, {
+        color: entry.color,
+        selected: id === focusId ? 1 : 0,
+        muted: focusId !== null && id !== focusId ? 1 : 0,
+      }),
+    );
+  }
+  return { type: "FeatureCollection", features };
 }
 
 export const MapboxDeliveryMap = memo(
@@ -511,6 +588,8 @@ export const MapboxDeliveryMap = memo(
       const previewFitSignature = useRef("");
       const initialFitDone = useRef(false);
       const lastCameraSelection = useRef<string | null>(null);
+      /** Selecao gravada nas features de ROUTES_SOURCE (ver routesCollection). */
+      const routesFocusWritten = useRef<string | null>(null);
       const viewportBounds = useRef<ViewportBounds | null>(null);
       const animationLoop = useRef<ReturnType<
         typeof createMapAnimationLoop
@@ -962,6 +1041,14 @@ export const MapboxDeliveryMap = memo(
         let routesChanged = !map.getSource(ROUTES_SOURCE);
         let vehiclesChanged = false;
         ensureRouteLayers(map);
+        // Depois do enquadramento inicial, o que chega e novidade: pino novo
+        // cai, veiculo novo dispara o anel da origem. Na primeira carga nada
+        // disso — trinta pinos caindo juntos e desfile, nao informacao.
+        const settled = initialFitDone.current && !reduceMotion;
+        // Relogio do servidor (mesmo offset das linhas da lista). A idade da
+        // pendente so e reavaliada aqui, a cada snapshot (20-30 s): o pino
+        // pode acender ate meio minuto depois da linha, e nunca antes dela.
+        const nowMs = Date.now() + clockOffsetRef.current;
 
         for (const d of deliveries) {
           if (d.status === "DELIVERED" && d.returnedAt && !showDelivered)
@@ -979,6 +1066,12 @@ export const MapboxDeliveryMap = memo(
             : d.status === "DELIVERED"
               ? "<b>✓</b>"
               : "";
+          // O MESMO sinal de `data-waiting="long"` da linha da lista: idade
+          // de `placedAt` (dado real) acima do limite compartilhado.
+          const waitingLong =
+            d.status === "PENDING" &&
+            (nowMs - Date.parse(d.placedAt)) / 60_000 >=
+              PENDING_LONG_WAIT_MINUTES;
           const markerLabel = `${d.code}, ${d.customerName}, ${t(meta.labelKey)}`;
           const markerTooltip = `${escapeHtml(d.code)} · ${escapeHtml(d.customerName)}<br>${escapeHtml(d.neighborhood ?? d.addressLine)} · ${brl(d.totalCents)}`;
           const markerSignature = [
@@ -992,6 +1085,7 @@ export const MapboxDeliveryMap = memo(
             d.totalCents,
             meta.color,
             markerLabel,
+            waitingLong ? "wait" : "",
           ].join(":");
           const deliveryId = d.id;
           let marker = pinMarkers.current.get(deliveryId);
@@ -999,7 +1093,7 @@ export const MapboxDeliveryMap = memo(
             marker = createMarker(gl, map, {
               lng: d.lng,
               lat: d.lat,
-              html: deliveryPinHtml(meta.color, label),
+              html: deliveryPinHtml(meta.color, label, waitingLong),
               anchor: "bottom",
               interactive: true,
               label: markerLabel,
@@ -1007,13 +1101,14 @@ export const MapboxDeliveryMap = memo(
               onPress: () => onSelectRef.current(deliveryId),
               bounds: viewportBounds.current,
               keepVisible: deliveryId === selectedIdRef.current,
+              enter: settled,
             });
             pinMarkers.current.set(deliveryId, marker);
           } else if (
             pinSignatures.current.get(deliveryId) !== markerSignature
           ) {
             marker.setLngLat(d.lng, d.lat);
-            marker.setHtml(deliveryPinHtml(meta.color, label));
+            marker.setHtml(deliveryPinHtml(meta.color, label, waitingLong));
             marker.setTip(markerTooltip);
             marker.setLabel(markerLabel);
           }
@@ -1128,6 +1223,21 @@ export const MapboxDeliveryMap = memo(
               continue;
             }
             routesChanged = true;
+            // Veiculo NOVO na malha: a origem avisa com um anel (uma vez).
+            if (settled)
+              originShape.current?.marker.flash(
+                "is-dispatch-ping",
+                "rd-dispatch-ping",
+              );
+            // Nasce ja esmaecido se outra rota estiver selecionada — senao a
+            // camada percorrida acenderia por um snapshot ate o efeito de
+            // selecao escrever de novo.
+            const focusAtBirth = selectedIdRef.current;
+            const dimmed =
+              focusAtBirth !== null &&
+              focusAtBirth !== deliveryId &&
+              (vehicles.current.has(focusAtBirth) ||
+                desiredVehicleIds.has(focusAtBirth));
             const baseSourceId = `rd-veh-${deliveryId}-base`;
             const traveledLayerId = `rd-veh-${deliveryId}-traveled`;
             // UM source, geometria escrita UMA vez. lineMetrics habilita
@@ -1148,7 +1258,9 @@ export const MapboxDeliveryMap = memo(
               layout: { "line-cap": "round", "line-join": "round" },
               paint: {
                 "line-width": 6,
-                "line-opacity": 0.98,
+                "line-opacity": dimmed
+                  ? TRAVELED_MUTED_OPACITY
+                  : TRAVELED_OPACITY,
                 "line-gradient": uniformGradient(color),
                 // [frac, 1] transparente => visivel so o percorrido [0, frac].
                 "line-trim-offset": [0, 1],
@@ -1183,6 +1295,7 @@ export const MapboxDeliveryMap = memo(
               traveledLayerId,
               lastFrac: -1,
               lastBearing: Number.NaN,
+              dimmed,
             });
           }
         }
@@ -1202,12 +1315,15 @@ export const MapboxDeliveryMap = memo(
         }
         if (vehiclesChanged) setVehicleEpoch((epoch) => epoch + 1);
         if (routesChanged) {
-          map.getSource(ROUTES_SOURCE)?.setData({
-            type: "FeatureCollection",
-            features: [...vehicles.current.values()].map((entry) =>
-              lineFeature(entry.fullLine, { color: entry.color }),
-            ),
-          });
+          const selected = selectedIdRef.current;
+          const focusId =
+            selected !== null && vehicles.current.has(selected)
+              ? selected
+              : null;
+          routesFocusWritten.current = focusId;
+          map
+            .getSource(ROUTES_SOURCE)
+            ?.setData(routesCollection(vehicles.current, focusId));
         }
 
         // Apenas o enquadramento inicial e automatico. Atualizacao de pedido,
@@ -1239,6 +1355,7 @@ export const MapboxDeliveryMap = memo(
         originLat,
         originLng,
         theme,
+        reduceMotion,
         t,
         refreshMarkerVisibility,
       ]);
@@ -1278,12 +1395,42 @@ export const MapboxDeliveryMap = memo(
         }
       }, [map, gl, styleReady, styleEpoch, previewGeometry]);
 
-      // Selecao: classe do pin, tooltip e pan — suprimidos durante o planner.
+      // Selecao: classe do pin, tooltip, realce da rota e camera — camera e
+      // tooltip suprimidos durante o planner.
       useEffect(() => {
         if (!map) return;
         for (const [id, marker] of pinMarkers.current) {
           marker.setSelected(id === selectedId);
           if (id !== selectedId) marker.setTipOpen(false);
+        }
+        /*
+         * REALCE: a rota selecionada acende, as outras esmaecem. UM setData
+         * em ROUTES_SOURCE quando a selecao gravada nas features muda (o
+         * reconcile ja grava a selecao vigente ao reescrever rotas, entao
+         * aqui so entra a troca de selecao com rotas paradas). O percorrido
+         * de cada veiculo so recebe escrita quando o SEU estado muda.
+         */
+        const focusId =
+          selectedId !== null && vehicles.current.has(selectedId)
+            ? selectedId
+            : null;
+        if (routesFocusWritten.current !== focusId) {
+          routesFocusWritten.current = focusId;
+          map
+            .getSource(ROUTES_SOURCE)
+            ?.setData(routesCollection(vehicles.current, focusId));
+        }
+        for (const [id, entry] of vehicles.current) {
+          const dimmed = focusId !== null && id !== focusId;
+          if (entry.dimmed === dimmed) continue;
+          entry.dimmed = dimmed;
+          if (map.getLayer(entry.traveledLayerId)) {
+            map.setPaintProperty(
+              entry.traveledLayerId,
+              "line-opacity",
+              dimmed ? TRAVELED_MUTED_OPACITY : TRAVELED_OPACITY,
+            );
+          }
         }
         const selectedDelivery = selectedId
           ? (deliveries.find((delivery) => delivery.id === selectedId) ?? null)
@@ -1294,10 +1441,57 @@ export const MapboxDeliveryMap = memo(
         if (selectedMarker && selectedDelivery && !planningActive) {
           selectedMarker.setTipOpen(true);
           if (lastCameraSelection.current !== selectedId) {
-            map.panTo([selectedDelivery.lng, selectedDelivery.lat], {
-              duration: 300,
-            });
             lastCameraSelection.current = selectedId;
+            /*
+             * A CAMERA SO ANDA SE O QUE FOI SELECIONADO NAO ESTA NA TELA.
+             *
+             * Quem seleciona uma linha com a rota ja a vista esta olhando
+             * para ela; puxar a camera por baixo do dedo e o que o comentario
+             * do enquadramento inicial proibe para refetch, e vale aqui
+             * tambem. Fora da tela, a rota inteira entra (fitBounds) — ou so
+             * o pino, quando a entrega ainda nao tem rota. A conta usa os
+             * limites REAIS da camera, sem a folga de 12 % de
+             * `refreshMarkerVisibility`: um pino nessa folga esta fora da
+             * tela para o operador. 360 ms e `--ros-duration-context`; sob
+             * movimento reduzido a camera pula.
+             */
+            const live = map.getBounds();
+            const viewport: ViewportBounds | null = live
+              ? {
+                  west: live.getWest(),
+                  east: live.getEast(),
+                  south: live.getSouth(),
+                  north: live.getNorth(),
+                }
+              : null;
+            const entry = vehicles.current.get(selectedId as string);
+            if (entry) {
+              if (!routeIntersectsViewport(entry.bounds, viewport)) {
+                map.fitBounds(
+                  [
+                    [entry.bounds.west, entry.bounds.south],
+                    [entry.bounds.east, entry.bounds.north],
+                  ],
+                  {
+                    padding: 64,
+                    maxZoom: 16,
+                    animate: !reduceMotion,
+                    duration: 360,
+                  },
+                );
+              }
+            } else if (
+              !withinViewport(
+                selectedDelivery.lng,
+                selectedDelivery.lat,
+                viewport,
+              )
+            ) {
+              map.panTo([selectedDelivery.lng, selectedDelivery.lat], {
+                animate: !reduceMotion,
+                duration: 360,
+              });
+            }
           }
         }
         if (selectedId === null) lastCameraSelection.current = null;
@@ -1307,6 +1501,7 @@ export const MapboxDeliveryMap = memo(
         selectedId,
         deliveries,
         planningActive,
+        reduceMotion,
         theme,
         styleEpoch,
         refreshMarkerVisibility,
@@ -1388,6 +1583,17 @@ export const MapboxDeliveryMap = memo(
             if (!(Math.abs(brg - entry.lastBearing) < 0.5)) {
               entry.lastBearing = brg;
               entry.marker.setBearing(brg);
+            }
+            // CHEGADA: `frac` cruza 1 pela primeira vez NESTA vida do laco
+            // (lastFrac -1 e o veiculo que ja nasceu chegado — sem burst). A
+            // classe entra uma vez e sai no `animationend`; nada por quadro.
+            if (
+              frac === 1 &&
+              entry.lastFrac >= 0 &&
+              entry.lastFrac < 1 &&
+              !reduceMotion
+            ) {
+              entry.marker.flash("is-arrived-burst", "rd-veh-arrive");
             }
             if (
               (frac === 0 ||
@@ -1529,8 +1735,20 @@ function ensureRouteLayers(map: MapboxMap): void {
   const remaining = lineLayer(ROUTES_REMAINING, ROUTES_SOURCE, "", 4, 0.46, {
     dash: [1.75, 2.75],
   });
-  halo.paint = { ...halo.paint, "line-color": ["get", "color"] };
-  remaining.paint = { ...remaining.paint, "line-color": ["get", "color"] };
+  // Opacidade e largura por feature (`selected`/`muted`, ver routesCollection):
+  // a selecionada ganha halo mais forte, as outras caem a ~0,35 do repouso.
+  halo.paint = {
+    ...halo.paint,
+    "line-color": ["get", "color"],
+    "line-opacity": routeCase(0.3, 0.04, 0.11),
+    "line-width": routeCase(18, 13, 13),
+  };
+  remaining.paint = {
+    ...remaining.paint,
+    "line-color": ["get", "color"],
+    "line-opacity": routeCase(0.9, 0.16, 0.46),
+    "line-width": routeCase(5, 4, 4),
+  };
   map.addLayer(halo);
   map.addLayer(remaining);
 }
