@@ -5449,6 +5449,17 @@ export type DeliveryStatus =
 export type DeliveryItem = { name: string; qty: number };
 export type DeliveryDto = {
   id: string;
+  /**
+   * A VERSAO OTIMISTA DA ENTREGA — a trava de `POST /delivery/:id/reassign`.
+   *
+   * O servidor SEMPRE mandou este numero (`delivery.service.ts` DeliveryDto),
+   * e este tipo e que nao o declarava. O efeito pratico era o mesmo de nao
+   * existir: nenhum codigo do navegador podia le-lo, e a troca explicita de
+   * entregador — que exige `If-Match` com a versao atual — ficava inalcancavel.
+   * A tela oferecia "Trocar entregador", chamava `/assign`, e o servidor
+   * recusava com 409 `DELIVERY_REASSIGN_REQUIRED`.
+   */
+  version: number;
   code: string;
   customerName: string;
   phone: string | null;
@@ -9080,6 +9091,43 @@ export const api = {
       token,
       method: "POST",
       body: { courierId },
+    });
+  },
+  /**
+   * TROCAR de entregador e uma decisao propria, nunca um segundo `assign`.
+   *
+   * `/assign` recusa com 409 `DELIVERY_REASSIGN_REQUIRED` quando a entrega ja
+   * tem OUTRO entregador, e a mensagem do servidor diz o que fazer: "Use a
+   * troca explicita, com motivo e a versao atual." Esta e a troca explicita.
+   *
+   * `If-Match` carrega a versao que a tela viu. Sem ela dois tablets trocariam
+   * o entregador da mesma entrega ao mesmo tempo, cada um achando que ganhou —
+   * e o motoboy que aparecesse primeiro levaria um pedido que ja era de outro.
+   * O servidor responde 412 `DELIVERY_VERSION_MISMATCH` quando a linha mudou.
+   */
+  deliveryReassign(
+    token: string,
+    id: string,
+    body: { courierId: string; reason: string },
+    version: number,
+  ) {
+    return apiFetch<DeliveryRoutePlan>(`/delivery/${id}/reassign`, {
+      token,
+      method: "POST",
+      body,
+      headers: { "If-Match": String(version) },
+    });
+  },
+  /**
+   * Tirar o entregador e devolver a entrega para a fila de pendentes. Herda
+   * `delivery.assign` no servidor pela razao escrita la: e a mesma autoridade,
+   * e um cargo que pode tirar e nao pode devolver seria pior que nenhum.
+   */
+  deliveryUnassign(token: string, id: string) {
+    return apiFetch<DeliveryRoutePlan>(`/delivery/${id}/unassign`, {
+      token,
+      method: "POST",
+      body: {},
     });
   },
   deliveryRouteOptions(

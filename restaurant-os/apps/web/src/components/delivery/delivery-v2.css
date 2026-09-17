@@ -22,7 +22,7 @@
   border: 1px solid var(--rd-line);
   border-radius: 1.25rem;
   background: var(--ros-surface-raised);
-  box-shadow: 0 18px 48px rgba(17, 32, 25, .09);
+  box-shadow: 0 18px 48px rgba(17, 32, 25, 0.09);
 }
 
 [data-ui-version="2"] .rd-map-wrap {
@@ -79,38 +79,38 @@
 [data-ui-version="2"] .rd-head-kicker {
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
+  gap: 0.4rem;
   color: var(--rd-green-strong);
-  font-size: .67rem;
+  font-size: 0.67rem;
   font-weight: 850;
-  letter-spacing: .09em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
 [data-ui-version="2"] .rd-head-title {
-  margin-block-start: .2rem;
+  margin-block-start: 0.2rem;
   color: var(--rd-ink);
   font-size: 1.12rem;
-  letter-spacing: -.025em;
+  letter-spacing: -0.025em;
 }
 
 [data-ui-version="2"] .rd-head p {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: .35rem;
-  margin-block-start: .2rem;
+  gap: 0.35rem;
+  margin-block-start: 0.2rem;
   color: var(--rd-muted);
-  font-size: .7rem;
+  font-size: 0.7rem;
 }
 
 [data-ui-version="2"] .rd-traffic {
   margin: 0;
-  padding: .15rem .45rem;
+  padding: 0.15rem 0.45rem;
   border: 1px solid var(--rd-line);
   background: var(--rd-canvas);
   color: var(--rd-muted);
-  font-size: .56rem;
+  font-size: 0.56rem;
 }
 
 [data-ui-version="2"] .rd-traffic.is-live {
@@ -125,13 +125,13 @@
 [data-ui-version="2"] .rd-section-head button,
 [data-ui-version="2"] .rd-btn {
   min-block-size: 2.35rem;
-  border-radius: .7rem;
-  font-size: .68rem;
+  border-radius: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 760;
 }
 
 [data-ui-version="2"] .rd-refresh {
-  padding-inline: .75rem;
+  padding-inline: 0.75rem;
   border-color: var(--rd-line);
   background: var(--ros-surface-raised);
   color: var(--rd-ink);
@@ -147,21 +147,21 @@
 [data-ui-version="2"] .rd-legend {
   border: 1px solid var(--ros-border-strong);
   background: var(--ros-surface-raised);
-  box-shadow: 0 8px 22px rgba(17, 32, 25, .12);
+  box-shadow: 0 8px 22px rgba(17, 32, 25, 0.12);
   backdrop-filter: none;
 }
 
 [data-ui-version="2"] .rd-map-tools {
-  inset-block-start: .8rem;
+  inset-block-start: 0.8rem;
   inset-inline-start: 3.4rem;
-  gap: .15rem;
-  padding: .2rem;
-  border-radius: .85rem;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border-radius: 0.85rem;
 }
 
 [data-ui-version="2"] .rd-map-tools button {
   min-block-size: 2rem;
-  padding-inline: .65rem;
+  padding-inline: 0.65rem;
   background: transparent;
   color: var(--ros-text-muted);
 }
@@ -172,16 +172,16 @@
 }
 
 [data-ui-version="2"] .rd-style-switch {
-  inset-block-start: .8rem;
-  inset-inline-end: .8rem;
-  gap: .1rem;
-  padding: .2rem;
-  border-radius: .85rem;
+  inset-block-start: 0.8rem;
+  inset-inline-end: 0.8rem;
+  gap: 0.1rem;
+  padding: 0.2rem;
+  border-radius: 0.85rem;
 }
 
 [data-ui-version="2"] .rd-style-switch button {
   min-block-size: 2rem;
-  padding-inline: .62rem;
+  padding-inline: 0.62rem;
 }
 
 [data-ui-version="2"] .rd-style-switch button.is-on {
@@ -190,18 +190,18 @@
 }
 
 [data-ui-version="2"] .rd-legend {
-  inset-inline-start: .8rem;
-  inset-block-end: .8rem;
-  gap: .7rem;
-  padding: .5rem .7rem;
-  border-radius: .75rem;
+  inset-inline-start: 0.8rem;
+  inset-block-end: 0.8rem;
+  gap: 0.7rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.75rem;
   color: var(--ros-text-soft);
-  font-size: .62rem;
+  font-size: 0.62rem;
 }
 
 [data-ui-version="2"] .rd-legend i {
-  inline-size: .45rem;
-  block-size: .45rem;
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
 }
 
 [data-ui-version="2"] .rd-live-dot {
@@ -215,7 +215,8 @@
   border: 3px solid #fff;
   background: var(--rd-green-strong);
   color: var(--ros-on-brand, #fff);
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--ros-brand-strong) 28%, transparent);
+  box-shadow: 0 5px 14px
+    color-mix(in srgb, var(--ros-brand-strong) 28%, transparent);
 }
 
 [data-ui-version="2"] .rd-pin-origin svg {
@@ -230,29 +231,29 @@
 
 [data-ui-version="2"] .rd-pin-drop {
   animation: none;
-  box-shadow: 0 4px 11px rgba(17, 32, 25, .22);
+  box-shadow: 0 4px 11px rgba(17, 32, 25, 0.22);
 }
 
 [data-ui-version="2"] .rd-pin-drop.rd-pin-sel {
   outline-color: var(--rd-green);
   animation: none;
-  box-shadow: 0 5px 14px rgba(17, 32, 25, .2);
+  box-shadow: 0 5px 14px rgba(17, 32, 25, 0.2);
 }
 
 [data-ui-version="2"] .rd-vehicle-art {
-  filter: drop-shadow(0 5px 5px rgba(17, 32, 25, .3));
+  filter: drop-shadow(0 5px 5px rgba(17, 32, 25, 0.3));
 }
 
 [data-ui-version="2"] .rd-veh-tag {
-  border-color: rgba(255, 255, 255, .88);
+  border-color: rgba(255, 255, 255, 0.88);
   background: #1a160f;
-  box-shadow: 0 5px 14px rgba(17, 32, 25, .24);
+  box-shadow: 0 5px 14px rgba(17, 32, 25, 0.24);
   backdrop-filter: none;
 }
 
 [data-ui-version="2"] .rd-veh-signal {
   background: transparent;
-  animation: rd-v2-signal 1.9s cubic-bezier(.2, .7, .2, 1) infinite;
+  animation: rd-v2-signal 1.9s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
 }
 
 [data-ui-version="2"] .rd-live-route-halo,
@@ -280,7 +281,7 @@
 }
 
 [data-ui-version="2"] .rd-sim {
-  padding: .65rem 1.1rem;
+  padding: 0.65rem 1.1rem;
   border-inline: 0;
   border-block-start: 0;
   border-radius: 0;
@@ -302,13 +303,13 @@
 
 [data-ui-version="2"] .rd-stats {
   gap: 0;
-  padding: .85rem 1.1rem;
+  padding: 0.85rem 1.1rem;
   background: var(--ros-surface-raised);
 }
 
 [data-ui-version="2"] .rd-stat {
   min-inline-size: 0;
-  padding: .25rem .65rem;
+  padding: 0.25rem 0.65rem;
   border: 0;
   border-inline-start: 1px solid var(--rd-line);
   border-radius: 0;
@@ -323,19 +324,19 @@
 [data-ui-version="2"] .rd-stat strong {
   overflow: hidden;
   color: var(--rd-ink);
-  font-size: .95rem;
+  font-size: 0.95rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 [data-ui-version="2"] .rd-stat span {
   color: var(--rd-muted);
-  font-size: .57rem;
+  font-size: 0.57rem;
 }
 
 [data-ui-version="2"] .rd-intel {
-  gap: .55rem;
-  padding: .9rem 1.1rem 1rem;
+  gap: 0.55rem;
+  padding: 0.9rem 1.1rem 1rem;
   border-inline: 0;
   border-block-start: 0;
   border-radius: 0;
@@ -346,26 +347,26 @@
 [data-ui-version="2"] .rd-section-title {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: .6rem;
-  letter-spacing: .09em;
+  font-size: 0.6rem;
+  letter-spacing: 0.09em;
 }
 
 [data-ui-version="2"] .rd-intel-card {
-  padding: .72rem .75rem;
+  padding: 0.72rem 0.75rem;
   border-color: var(--ros-border);
-  border-radius: .8rem;
+  border-radius: 0.8rem;
   background: var(--ros-surface-raised);
 }
 
 [data-ui-version="2"] .rd-couriers,
 [data-ui-version="2"] .rd-list {
-  gap: .5rem;
-  padding: .9rem 1.1rem 1rem;
+  gap: 0.5rem;
+  padding: 0.9rem 1.1rem 1rem;
 }
 
 [data-ui-version="2"] .rd-section-head button {
   min-block-size: 2rem;
-  padding-inline: .6rem;
+  padding-inline: 0.6rem;
   border-color: var(--rd-line);
   background: var(--ros-surface-raised);
   color: var(--rd-ink);
@@ -374,12 +375,14 @@
 [data-ui-version="2"] .rd-courier,
 [data-ui-version="2"] .rd-row {
   min-block-size: 3.65rem;
-  padding: .55rem .65rem;
+  padding: 0.55rem 0.65rem;
   border: 0;
   border-block-start: 1px solid var(--ros-border);
   border-radius: 0;
   background: transparent;
-  transition: background-color .16s ease, border-color .16s ease;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
 }
 
 [data-ui-version="2"] .rd-courier:first-of-type,
@@ -401,7 +404,7 @@
 }
 
 [data-ui-version="2"] .rd-row.is-sel {
-  box-shadow: inset .2rem 0 var(--rd-green);
+  box-shadow: inset 0.2rem 0 var(--rd-green);
 }
 
 [data-ui-version="2"] .rd-courier-dot {
@@ -411,7 +414,7 @@
   block-size: 2.15rem;
   flex: 0 0 auto;
   border: 1px solid currentColor;
-  border-radius: .72rem;
+  border-radius: 0.72rem;
   background: var(--ros-surface-raised);
 }
 
@@ -428,13 +431,13 @@
 [data-ui-version="2"] .rd-courier-body strong,
 [data-ui-version="2"] .rd-row-body strong {
   color: var(--rd-ink);
-  font-size: .75rem;
+  font-size: 0.75rem;
 }
 
 [data-ui-version="2"] .rd-courier-st,
 [data-ui-version="2"] .rd-row-body span {
   color: var(--rd-muted);
-  font-size: .65rem;
+  font-size: 0.65rem;
 }
 
 [data-ui-version="2"] .rd-courier-st.st-ON_ROUTE {
@@ -457,7 +460,7 @@
 [data-ui-version="2"] .rd-row.is-arrived {
   border-color: color-mix(in srgb, var(--ros-success) 30%, transparent);
   background: var(--ros-success-soft);
-  box-shadow: inset .2rem 0 var(--ros-success);
+  box-shadow: inset 0.2rem 0 var(--ros-success);
   animation: none;
 }
 
@@ -472,7 +475,7 @@
   border-color: var(--ros-border);
   border-radius: 1rem;
   background: var(--ros-surface-raised);
-  box-shadow: 0 22px 56px rgba(17, 32, 25, .22);
+  box-shadow: 0 22px 56px rgba(17, 32, 25, 0.22);
   backdrop-filter: none;
 }
 
@@ -503,17 +506,32 @@
 }
 
 @keyframes rd-v2-live {
-  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-brand-action) 40%, transparent); }
-  to { box-shadow: 0 0 0 .45rem color-mix(in srgb, var(--ros-brand-action) 0%, transparent); }
+  from {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--ros-brand-action) 40%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 0.45rem
+      color-mix(in srgb, var(--ros-brand-action) 0%, transparent);
+  }
 }
 
 @keyframes rd-v2-signal {
-  from { scale: .72; opacity: .8; }
-  75%, to { scale: 1.75; opacity: 0; }
+  from {
+    scale: 0.72;
+    opacity: 0.8;
+  }
+  75%,
+  to {
+    scale: 1.75;
+    opacity: 0;
+  }
 }
 
 @keyframes rd-v2-route-flow {
-  to { stroke-dashoffset: -36; }
+  to {
+    stroke-dashoffset: -36;
+  }
 }
 
 @media (max-width: 1180px) {
@@ -569,13 +587,13 @@
   }
 
   [data-ui-version="2"] .rd-map-tools {
-    inset-inline: .65rem auto;
+    inset-inline: 0.65rem auto;
     max-inline-size: calc(100% - 1.3rem);
   }
 
   [data-ui-version="2"] .rd-style-switch {
     inset-block-start: 3.75rem;
-    inset-inline-end: .65rem;
+    inset-inline-end: 0.65rem;
   }
 
   [data-ui-version="2"] .rd-legend {
@@ -591,7 +609,7 @@
 
   [data-ui-version="2"] .rd-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: .75rem;
+    row-gap: 0.75rem;
   }
 
   [data-ui-version="2"] .rd-stat:nth-child(3) {
@@ -601,17 +619,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-ui-version="2"] :is(
-    .rd-live-dot,
-    .rd-veh-signal,
-    .rd-live-route-remaining,
-    .rd-route-flow
-  ) {
+  [data-ui-version="2"]
+    :is(
+      .rd-live-dot,
+      .rd-veh-signal,
+      .rd-live-route-remaining,
+      .rd-route-flow
+    ) {
     animation: none !important;
   }
 
   [data-ui-version="2"] .rd-veh-signal {
-    opacity: .18;
+    opacity: 0.18;
   }
 }
 
@@ -672,22 +691,22 @@
 /* Tooltip dos pins (equivalente ao tooltip do Leaflet), tokens V2 apenas. */
 .rd-mbx-tip {
   position: absolute;
-  inset-block-end: calc(100% + .55rem);
+  inset-block-end: calc(100% + 0.55rem);
   inset-inline-start: 50%;
   z-index: 5;
   display: none;
-  padding: .32rem .55rem;
+  padding: 0.32rem 0.55rem;
   border: 1px solid var(--ros-border);
-  border-radius: .55rem;
+  border-radius: 0.55rem;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
-  font-size: .68rem;
+  font-size: 0.68rem;
   line-height: 1.4;
   white-space: nowrap;
   text-align: center;
   pointer-events: none;
   transform: translateX(-50%);
-  box-shadow: 0 8px 22px rgba(17, 32, 25, .18);
+  box-shadow: 0 8px 22px rgba(17, 32, 25, 0.18);
 }
 
 .rd-mbx-marker.is-interactive:hover .rd-mbx-tip,
@@ -707,7 +726,7 @@
   padding: 1.5rem;
   background: var(--ros-canvas-soft);
   color: var(--ros-text-muted);
-  font-size: .8rem;
+  font-size: 0.8rem;
   font-weight: 650;
   text-align: center;
 }
@@ -1251,8 +1270,35 @@
 [data-ui-version="2"] .rd-btn,
 [data-ui-version="2"] .rd-row-actions select,
 [data-ui-version="2"] .rd-courier-picker,
+[data-ui-version="2"] .rd-swap-reason,
 [data-ui-version="2"] .rd-map-tools button {
   min-block-size: 2.75rem;
+}
+
+/*
+ * O MOTIVO DA TROCA DE ENTREGADOR (17/09/2026).
+ *
+ * `POST /delivery/:id/reassign` exige motivo de 3 a 200 caracteres e o grava na
+ * trilha de auditoria: e o que responde "por que este pedido trocou de
+ * entregador" no fim do turno. O campo mora na propria linha, ao lado do
+ * seletor, porque e ali que a decisao acontece — abrir um modal para duas
+ * palavras tiraria o operador da lista no meio do pico.
+ */
+[data-ui-version="2"] .rd-swap-reason {
+  min-inline-size: 9rem;
+  max-inline-size: 14rem;
+  padding-inline: var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-xs);
+}
+
+[data-ui-version="2"] .rd-swap-reason:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
 }
 
 /* Largura tambem e alvo: medido em 24 px na faixa apertada, o seletor de

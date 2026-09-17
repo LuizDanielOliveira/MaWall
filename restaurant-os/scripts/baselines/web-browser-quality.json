@@ -4115,7 +4115,7 @@
       }
     },
     "compact:/app/delivery": {
-      "signatureSha256": "c056a260637c72947b9f0cc5041a8d89ae41a59658b8db1a85e9251ad3d069c6",
+      "signatureSha256": "7d80cb16f9e18442c62760df14b0a47e899b0bac89e2eb35828f5dd9b1f3eb17",
       "contract": {
         "path": "/app/delivery",
         "viewport": "compact",
@@ -4130,8 +4130,8 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1184,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -4299,7 +4299,7 @@
               "x": 992,
               "y": 784,
               "width": 316,
-              "height": 112
+              "height": 272
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -4596,8 +4596,8 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 728,
-              "y": 564,
+              "x": 632,
+              "y": 532,
               "width": 28,
               "height": 28
             },
@@ -4616,10 +4616,29 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 444,
-              "y": 340,
+              "x": 480,
+              "y": 416,
               "width": 72,
               "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgb(32, 28, 24)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "leaflet-interactive",
+              "leaflet-marker-icon",
+              "leaflet-zoom-animated"
+            ],
+            "rect4": {
+              "x": 484,
+              "y": 260,
+              "width": 28,
+              "height": 28
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -4916,21 +4935,21 @@
             "borderRadius": "11.2px"
           },
           {
-            "tag": "button",
+            "tag": "div",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "rd-row"
             ],
             "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
+              "x": 1008,
+              "y": 888,
+              "width": 280,
+              "height": 148
             },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -21694,7 +21713,7 @@
       }
     },
     "desktop:/app/delivery": {
-      "signatureSha256": "b493a83e97bd10cfcf5aa2760d010f1bfa2562a5270c7d26dc9875d4e3acec52",
+      "signatureSha256": "c2dc7238395d349792d7dd38852e16d0ae5d981cb3e1c21a4f7c6a021784c2db",
       "contract": {
         "path": "/app/delivery",
         "viewport": "desktop",
@@ -21709,8 +21728,8 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1184,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -21826,8 +21845,8 @@
             "rect4": {
               "x": 1048,
               "y": 116,
-              "width": 344,
-              "height": 104
+              "width": 336,
+              "height": 92
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -21842,8 +21861,8 @@
             ],
             "rect4": {
               "x": 1048,
-              "y": 360,
-              "width": 344,
+              "y": 344,
+              "width": 336,
               "height": 196
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -21859,8 +21878,8 @@
             ],
             "rect4": {
               "x": 1048,
-              "y": 676,
-              "width": 344,
+              "y": 660,
+              "width": 336,
               "height": 76
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -21876,9 +21895,9 @@
             ],
             "rect4": {
               "x": 1048,
-              "y": 752,
-              "width": 344,
-              "height": 112
+              "y": 736,
+              "width": 336,
+              "height": 272
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -22176,7 +22195,7 @@
             ],
             "rect4": {
               "x": 756,
-              "y": 632,
+              "y": 732,
               "width": 28,
               "height": 28
             },
@@ -22196,9 +22215,28 @@
             ],
             "rect4": {
               "x": 472,
-              "y": 408,
+              "y": 512,
               "width": 72,
               "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgb(32, 28, 24)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "leaflet-interactive",
+              "leaflet-marker-icon",
+              "leaflet-zoom-animated"
+            ],
+            "rect4": {
+              "x": 456,
+              "y": 192,
+              "width": 28,
+              "height": 28
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -22308,9 +22346,9 @@
               "rd-refresh"
             ],
             "rect4": {
-              "x": 1296,
-              "y": 148,
-              "width": 80,
+              "x": 1288,
+              "y": 140,
+              "width": 76,
               "height": 36
             },
             "backgroundColor": "rgb(255, 255, 255)",
@@ -22325,8 +22363,8 @@
               "is-on"
             ],
             "rect4": {
-              "x": 1248,
-              "y": 232,
+              "x": 1236,
+              "y": 216,
               "width": 36,
               "height": 28
             },
@@ -22340,8 +22378,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1288,
-              "y": 232,
+              "x": 1276,
+              "y": 216,
               "width": 40,
               "height": 28
             },
@@ -22355,8 +22393,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1332,
-              "y": 232,
+              "x": 1324,
+              "y": 216,
               "width": 40,
               "height": 28
             },
@@ -22370,8 +22408,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1204,
-              "y": 376,
+              "x": 1196,
+              "y": 360,
               "width": 76,
               "height": 32
             },
@@ -22385,8 +22423,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1284,
-              "y": 376,
+              "x": 1276,
+              "y": 360,
               "width": 88,
               "height": 32
             },
@@ -22402,8 +22440,8 @@
               "rd-btn"
             ],
             "rect4": {
-              "x": 1288,
-              "y": 424,
+              "x": 1280,
+              "y": 408,
               "width": 72,
               "height": 40
             },
@@ -22418,8 +22456,8 @@
             "classes": [],
             "rect4": {
               "x": 1096,
-              "y": 580,
-              "width": 268,
+              "y": 564,
+              "width": 256,
               "height": 20
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -22433,7 +22471,7 @@
             "classes": [],
             "rect4": {
               "x": 1064,
-              "y": 616,
+              "y": 604,
               "width": 164,
               "height": 44
             },
@@ -22450,7 +22488,7 @@
             ],
             "rect4": {
               "x": 1236,
-              "y": 616,
+              "y": 604,
               "width": 120,
               "height": 44
             },
@@ -22467,8 +22505,8 @@
             ],
             "rect4": {
               "x": 1064,
-              "y": 788,
-              "width": 308,
+              "y": 772,
+              "width": 300,
               "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -22484,8 +22522,8 @@
               "rd-btn-ok"
             ],
             "rect4": {
-              "x": 1272,
-              "y": 796,
+              "x": 1260,
+              "y": 784,
               "width": 92,
               "height": 40
             },
@@ -22495,21 +22533,21 @@
             "borderRadius": "11.2px"
           },
           {
-            "tag": "button",
+            "tag": "div",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "rd-row"
             ],
             "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
+              "x": 1064,
+              "y": 840,
+              "width": 300,
+              "height": 148
             },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -44865,7 +44903,7 @@
       }
     },
     "short:/app/delivery": {
-      "signatureSha256": "2b99133a5837b1736e31e9662876f6346c76939f648d201ced80b8f388c473af",
+      "signatureSha256": "010a1915aef7aa30d4c3599439a8c93c2bfd3bdea5573815027f15f86da73c7b",
       "contract": {
         "path": "/app/delivery",
         "viewport": "short",
@@ -44880,8 +44918,8 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1184,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -45049,7 +45087,7 @@
               "x": 928,
               "y": 784,
               "width": 296,
-              "height": 112
+              "height": 272
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -45346,8 +45384,8 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 696,
-              "y": 500,
+              "x": 600,
+              "y": 468,
               "width": 28,
               "height": 28
             },
@@ -45366,10 +45404,29 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 412,
-              "y": 276,
+              "x": 448,
+              "y": 352,
               "width": 72,
               "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgb(32, 28, 24)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "leaflet-interactive",
+              "leaflet-marker-icon",
+              "leaflet-zoom-animated"
+            ],
+            "rect4": {
+              "x": 452,
+              "y": 196,
+              "width": 28,
+              "height": 28
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -45666,21 +45723,21 @@
             "borderRadius": "11.2px"
           },
           {
-            "tag": "button",
+            "tag": "div",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "rd-row"
             ],
             "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
+              "x": 948,
+              "y": 884,
+              "width": 260,
+              "height": 148
             },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -62427,7 +62484,7 @@
       }
     },
     "tablet-landscape:/app/delivery": {
-      "signatureSha256": "e827eb901aeb90a6a0424d42470cf9a262d08c4625a66e8babc6c57867f9e79b",
+      "signatureSha256": "4e15517415df9f3bc66c08e428555e157b51a347a9944a5653d5032047f5f143",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-landscape",
@@ -62442,8 +62499,8 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1088,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1184,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -62611,7 +62668,7 @@
               "x": 100,
               "y": 1012,
               "width": 876,
-              "height": 112
+              "height": 180
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -62908,8 +62965,8 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 624,
-              "y": 340,
+              "x": 576,
+              "y": 324,
               "width": 28,
               "height": 28
             },
@@ -62928,10 +62985,29 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 468,
-              "y": 224,
+              "x": 488,
+              "y": 260,
               "width": 72,
               "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgb(32, 28, 24)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "leaflet-interactive",
+              "leaflet-marker-icon",
+              "leaflet-zoom-animated"
+            ],
+            "rect4": {
+              "x": 500,
+              "y": 188,
+              "width": 28,
+              "height": 28
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -63228,21 +63304,21 @@
             "borderRadius": "11.2px"
           },
           {
-            "tag": "button",
+            "tag": "div",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "rd-row"
             ],
             "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
+              "x": 116,
+              "y": 1116,
+              "width": 840,
+              "height": 60
             },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -79989,7 +80065,7 @@
       }
     },
     "tablet-portrait:/app/delivery": {
-      "signatureSha256": "ccb16f39d6559831dc730c229e52a7d8d06407e3741d7578ff1ae8b97196ce54",
+      "signatureSha256": "274673fbd765b5a84d5d52836b5cf6a710b47ec95c48dfc912c96243c74adbdb",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-portrait",
@@ -80004,8 +80080,8 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1056,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1120,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -80020,7 +80096,7 @@
               "x": 92,
               "y": 96,
               "width": 648,
-              "height": 1292
+              "height": 1360
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -80037,7 +80113,7 @@
               "x": 72,
               "y": 0,
               "width": 684,
-              "height": 1404
+              "height": 1472
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -80105,7 +80181,7 @@
               "x": 92,
               "y": 704,
               "width": 648,
-              "height": 684
+              "height": 748
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -80173,7 +80249,7 @@
               "x": 92,
               "y": 1272,
               "width": 648,
-              "height": 112
+              "height": 180
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -80470,8 +80546,8 @@
               "leaflet-zoom-animated"
             ],
             "rect4": {
-              "x": 588,
-              "y": 540,
+              "x": 496,
+              "y": 508,
               "width": 28,
               "height": 28
             },
@@ -80490,10 +80566,29 @@
               "rd-vehicle-marker"
             ],
             "rect4": {
-              "x": 308,
-              "y": 320,
+              "x": 340,
+              "y": 392,
               "width": 72,
               "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgb(32, 28, 24)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "leaflet-interactive",
+              "leaflet-marker-icon",
+              "leaflet-zoom-animated"
+            ],
+            "rect4": {
+              "x": 344,
+              "y": 236,
+              "width": 28,
+              "height": 28
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -80790,21 +80885,21 @@
             "borderRadius": "11.2px"
           },
           {
-            "tag": "button",
+            "tag": "div",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "rd-row"
             ],
             "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
+              "x": 108,
+              "y": 1376,
+              "width": 612,
+              "height": 60
             },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -102306,7 +102401,7 @@
       }
     },
     "wide:/app/delivery": {
-      "signatureSha256": "90f4b77248b92ab97110a15f850090cc386585519fdf4b0d908a177dee5c9384",
+      "signatureSha256": "bb85da1fd6a92e128014ae61d0ba32d3407f08ff48f80ca7d6f3f7615fac4b48",
       "contract": {
         "path": "/app/delivery",
         "viewport": "wide",
@@ -102321,8 +102416,8 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1184,
+        "visibleInteractiveCount": 42,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -102438,8 +102533,8 @@
             "rect4": {
               "x": 1488,
               "y": 116,
-              "width": 384,
-              "height": 128
+              "width": 372,
+              "height": 92
             },
             "backgroundColor": "rgb(255, 255, 255)",
             "color": "rgb(32, 28, 24)",
@@ -102454,8 +102549,8 @@
             ],
             "rect4": {
               "x": 1488,
-              "y": 368,
-              "width": 384,
+              "y": 332,
+              "width": 372,
               "height": 196
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -102471,8 +102566,8 @@
             ],
             "rect4": {
               "x": 1488,
-              "y": 684,
-              "width": 384,
+              "y": 648,
+              "width": 372,
               "height": 76
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -102488,9 +102583,9 @@
             ],
             "rect4": {
               "x": 1488,
-              "y": 760,
-              "width": 384,
-              "height": 112
+              "y": 724,
+              "width": 372,
+              "height": 224
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -102788,7 +102883,7 @@
             ],
             "rect4": {
               "x": 976,
-              "y": 640,
+              "y": 744,
               "width": 28,
               "height": 28
             },
@@ -102808,9 +102903,28 @@
             ],
             "rect4": {
               "x": 696,
-              "y": 416,
+              "y": 520,
               "width": 72,
               "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgb(32, 28, 24)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "leaflet-interactive",
+              "leaflet-marker-icon",
+              "leaflet-zoom-animated"
+            ],
+            "rect4": {
+              "x": 676,
+              "y": 200,
+              "width": 28,
+              "height": 28
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -102920,8 +103034,8 @@
               "rd-refresh"
             ],
             "rect4": {
-              "x": 1764,
-              "y": 160,
+              "x": 1756,
+              "y": 144,
               "width": 84,
               "height": 36
             },
@@ -102937,8 +103051,8 @@
               "is-on"
             ],
             "rect4": {
-              "x": 1724,
-              "y": 256,
+              "x": 1716,
+              "y": 220,
               "width": 36,
               "height": 28
             },
@@ -102952,8 +103066,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1764,
-              "y": 256,
+              "x": 1756,
+              "y": 220,
               "width": 40,
               "height": 28
             },
@@ -102967,8 +103081,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1812,
-              "y": 256,
+              "x": 1800,
+              "y": 220,
               "width": 40,
               "height": 28
             },
@@ -102982,8 +103096,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1684,
-              "y": 384,
+              "x": 1672,
+              "y": 348,
               "width": 76,
               "height": 32
             },
@@ -102997,8 +103111,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1764,
-              "y": 384,
+              "x": 1752,
+              "y": 348,
               "width": 88,
               "height": 32
             },
@@ -103014,8 +103128,8 @@
               "rd-btn"
             ],
             "rect4": {
-              "x": 1768,
-              "y": 432,
+              "x": 1756,
+              "y": 396,
               "width": 72,
               "height": 40
             },
@@ -103030,8 +103144,8 @@
             "classes": [],
             "rect4": {
               "x": 1536,
-              "y": 588,
-              "width": 308,
+              "y": 552,
+              "width": 296,
               "height": 20
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -103045,7 +103159,7 @@
             "classes": [],
             "rect4": {
               "x": 1504,
-              "y": 628,
+              "y": 592,
               "width": 164,
               "height": 44
             },
@@ -103062,7 +103176,7 @@
             ],
             "rect4": {
               "x": 1672,
-              "y": 628,
+              "y": 592,
               "width": 120,
               "height": 44
             },
@@ -103079,8 +103193,8 @@
             ],
             "rect4": {
               "x": 1504,
-              "y": 796,
-              "width": 348,
+              "y": 760,
+              "width": 336,
               "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -103096,8 +103210,8 @@
               "rd-btn-ok"
             ],
             "rect4": {
-              "x": 1748,
-              "y": 808,
+              "x": 1740,
+              "y": 772,
               "width": 92,
               "height": 40
             },
@@ -103107,21 +103221,21 @@
             "borderRadius": "11.2px"
           },
           {
-            "tag": "button",
+            "tag": "div",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "rd-row"
             ],
             "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
+              "x": 1504,
+              "y": 828,
+              "width": 336,
+              "height": 104
             },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(32, 28, 24)",
+            "borderColor": "rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+            "borderRadius": "0px"
           }
         ]
       }
