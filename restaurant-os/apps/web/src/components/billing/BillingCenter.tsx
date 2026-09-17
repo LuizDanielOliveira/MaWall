@@ -13,11 +13,19 @@ import {
   ShieldAlert,
   TriangleAlert,
 } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import type { PaymentMethod, RestaurantTable } from "../../lib/api";
+import type { Bill, PaymentMethod, RestaurantTable } from "../../lib/api";
 import { api, type BillsQuery } from "../../lib/api";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
+import { emberPointerDown } from "../../ui/press-ember";
 import { BillDetailPanel } from "./BillDetailPanel";
 import { BillingHero } from "./BillingHero";
 import { BillingToolbar } from "./BillingToolbar";
@@ -33,6 +41,75 @@ import {
   isRemoteAuthorityKnown,
   oldestRemoteUpdate,
 } from "../../lib/remote-data-state";
+
+/*
+ * ENTRADA E SAIDA DA FILA, SEM LINHA FANTASMA — copia de `TablesSection.tsx`.
+ *
+ * Trocar de filtro troca a lista inteira. Segurar as linhas que sairam no DOM
+ * para anima-las seria o caminho obvio e o errado: numa tela de dinheiro, uma
+ * linha que ainda esta la por 150 ms e uma linha que o operador pode tocar
+ * por engano. `startViewTransition` resolve pelo outro lado — quem guarda o
+ * quadro antigo e o compositor do navegador, e o DOM ja esta limpo quando a
+ * animacao corre.
+ *
+ * A DIFERENCA PARA MESAS: la o filtro e local e a lista muda no mesmo
+ * `setState`. Aqui o filtro vai ao SERVIDOR (`listQueryParams`), e a lista so
+ * muda quando a pagina nova chega — envolver o `setFilters` animaria dois
+ * quadros iguais. Por isso a transicao envolve a CHEGADA da pagina pedida
+ * (ver o efeito sobre `queueSource`), e nunca a reconsulta periodica: uma
+ * animacao a cada 5 s seria ruido, nao informacao.
+ *
+ * O nome de transicao so existe durante a troca (`data-vt` no fluxo), pela
+ * mesma razao de Mesas: `view-transition-name` e persistente e a troca de
+ * tema (`theme-transition.css`) fatiaria a lista em dezenas de grupos.
+ */
+const QUEUE_TRANSITION_ATTR = "data-vt";
+
+/**
+ * A fila "ainda nao chegou" e diferente da fila vazia. A referencia fixa
+ * deixa a lista no esqueleto ate a primeira pagina entrar em `queueSource`;
+ * sem ela, o quadro entre a chegada da pagina e o efeito que a exibe mostraria
+ * "Nenhuma conta encontrada" por um instante.
+ */
+const QUEUE_NOT_YET: Bill[] = [];
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (callback: () => void) => {
+    finished?: Promise<unknown>;
+  };
+};
+
+function withQueueTransition(stream: HTMLElement | null, update: () => void) {
+  const doc = globalThis.document as ViewTransitionDocument | undefined;
+  const reduced = globalThis.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  )?.matches;
+  if (!doc?.startViewTransition || reduced || !stream) {
+    update();
+    return;
+  }
+  stream.setAttribute(QUEUE_TRANSITION_ATTR, "on");
+  const clear = () => stream.removeAttribute(QUEUE_TRANSITION_ATTR);
+  try {
+    /*
+     * `flushSync` NAO E ENFEITE AQUI: `startViewTransition` fotografa o quadro
+     * atual, chama a funcao e fotografa de novo no proximo quadro. Um
+     * `setState` comum e agendado, o React ainda nao repintou quando a
+     * segunda foto e tirada, e a transicao interpola dois quadros iguais.
+     * `auth-context.tsx` e `TablesSection.tsx` resolvem do mesmo jeito.
+     */
+    const transition = doc.startViewTransition(() => flushSync(update));
+    const finished = transition?.finished;
+    if (finished && typeof finished.then === "function") {
+      finished.then(clear, clear);
+    } else {
+      clear();
+    }
+  } catch {
+    clear();
+    update();
+  }
+}
 
 const initialFilters: BillingFilters = {
   /*
@@ -93,6 +170,22 @@ export function BillingCenter({
   } | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const deferredSearch = useDeferredValue(filters.search.trim());
+  const rootRef = useRef<HTMLElement | null>(null);
+  const streamRef = useRef<HTMLDivElement | null>(null);
+  /*
+   * A pagina que a fila EXIBE, separada da que a consulta acabou de trazer.
+   *
+   * A separacao existe para a transicao de vista: quando o operador troca de
+   * chip, a pagina nova chega depois, e e a chegada dela que precisa ser
+   * animada (ver `withQueueTransition`). `pendingTransitionRef` marca "a
+   * proxima pagina veio de uma troca do operador"; a reconsulta periodica nao
+   * marca nada e entra sem animacao.
+   */
+  const [queueSource, setQueueSource] = useState<Bill[]>(QUEUE_NOT_YET);
+  const pendingTransitionRef = useRef(false);
+  const requestQueueTransition = () => {
+    pendingTransitionRef.current = true;
+  };
   /*
    * A JANELA E DO HISTORICO, E FILTRA A DATA DE FECHAMENTO.
    *
@@ -117,6 +210,18 @@ export function BillingCenter({
     canReversePayment: permissions.includes("bill.payment.reverse"),
     canCloseBill: permissions.includes("bill.close"),
     canCloseSession: permissions.includes("table.session.close"),
+    /*
+     * A SAIDA DA CONTA ESQUECIDA DE BALCAO E CANCELAR O PEDIDO.
+     *
+     * `PATCH /bills/:id/close` exige `PAID` (bills.service.ts, `close`) e o
+     * `force` do DTO so vai para a auditoria — nao existe "fechar sem
+     * receber". O que existe e `PATCH /orders/:id/cancel` (`order.cancel`,
+     * orders.service.ts, `cancel`): para a conta DIRETA sem pagamento ele
+     * cancela a conta junto, e recusa quando algo ja entrou em preparo. E a
+     * unica rota honesta para a venda de balcao que ninguem pagou e ninguem
+     * preparou; o painel a oferece so a conta esquecida.
+     */
+    canCancelOrder: permissions.includes("order.cancel"),
   };
 
   const listQueryParams = useMemo<BillsQuery>(
@@ -193,16 +298,46 @@ export function BillingCenter({
     placeholderData: (previous) => previous,
   });
 
-  const bills = listQuery.data?.data ?? [];
+  const bills = listQuery.data?.data;
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
+  const billsUpdatedAt = listQuery.dataUpdatedAt;
+  const billsArePlaceholder = listQuery.isPlaceholderData;
+
+  /*
+   * A pagina nova entra na fila DENTRO da transicao quando veio de uma troca
+   * do operador, e direto quando veio da reconsulta. O `flushSync` de
+   * `withQueueTransition` roda aqui num efeito, nunca na renderizacao — e o
+   * mesmo lugar em que `TablesSection` o chama a partir de um clique.
+   *
+   * Enquanto a consulta nova ainda mostra a pagina ANTERIOR como espera
+   * (`placeholderData`), nada acontece: a marca da troca fica armada para a
+   * pagina que vai chegar. E `dataUpdatedAt` entra nas dependencias porque a
+   * consulta pode devolver uma pagina estruturalmente igual (mesma
+   * referencia): a marca precisa ser desarmada mesmo assim, senao a proxima
+   * reconsulta periodica seria animada como se fosse uma troca.
+   */
+  useEffect(() => {
+    if (!bills || billsArePlaceholder) return;
+    const pending = pendingTransitionRef.current;
+    pendingTransitionRef.current = false;
+    if (pending) {
+      withQueueTransition(streamRef.current, () => setQueueSource(bills));
+      return;
+    }
+    setQueueSource(bills);
+  }, [bills, billsUpdatedAt, billsArePlaceholder]);
+
   /*
    * A fila e montada UMA vez e desce pronta para a lista. `now` entra aqui
    * para o tempo de espera de cada linha ser o do relogio vivo — e o mesmo
    * relogio que ja repintava a tela antes, so que agora ele MUDA A ORDEM: a
    * conta que passa dos 25 minutos sobe.
    */
-  const queue = useMemo(() => buildBillQueue(bills, now), [bills, now]);
+  const queue = useMemo(
+    () => buildBillQueue(queueSource, now),
+    [queueSource, now],
+  );
   const firstInQueue =
     BILL_BANDS.map((band) => queue[band][0]?.bill.id).find(Boolean) ?? null;
   /**
@@ -290,6 +425,56 @@ export function BillingCenter({
     return () => window.clearInterval(timer);
   }, []);
 
+  /*
+   * A ALTURA QUE SOBRA E MEDIDA, NAO CHUTADA — copia de `OrdersCenter.tsx`.
+   *
+   * O dono mandou a captura: "contas ta infinito ali". Trinta linhas faziam a
+   * PAGINA crescer 2.300 px, e o topo (quanto falta entrar) e o painel de
+   * detalhe rolavam junto e sumiam. A area de trabalho passa a ocupar o que
+   * resta da janela abaixo do topo, e a lista rola por dentro.
+   *
+   * "O que resta" depende do que o shell poe acima (topbar de 64 ou 78 px,
+   * faixa de dados, aviso de caixa fechado) e isso muda em tempo de execucao.
+   * Entregas provou que uma constante nao fecha (`operations-v2.css`, a nota
+   * sobre `calc(100dvh - 7.4rem)`); a secao `billing` nao esta na corrente
+   * flex do shell (que e de kitchen/bar/floor/tables/delivery e nao e desta
+   * tela), entao a medida vem do proprio no. `--bil-workspace-top` e a
+   * distancia da area de trabalho ao topo da janela; `--bil-content-bottom` e
+   * o respiro que `.app-content` ja reserva embaixo.
+   */
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const workspace = root.querySelector<HTMLElement>(".bil-workspace");
+        if (!workspace) return;
+        const top = Math.max(
+          0,
+          Math.ceil(workspace.getBoundingClientRect().top + window.scrollY),
+        );
+        root.style.setProperty("--bil-workspace-top", `${top}px`);
+        const content = root.closest(".app-content");
+        const bottom = content
+          ? Number.parseFloat(window.getComputedStyle(content).paddingBottom) ||
+            0
+          : 16;
+        root.style.setProperty("--bil-content-bottom", `${bottom}px`);
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      cancelAnimationFrame(frame);
+    };
+  }, [canView]);
+
   useEffect(() => {
     setPage(1);
     setDetailClosed(false);
@@ -365,7 +550,10 @@ export function BillingCenter({
   }
 
   return (
-    <section className="commerce-v2 commerce-v2--billing billing-center">
+    <section
+      className="commerce-v2 commerce-v2--billing billing-center"
+      ref={rootRef}
+    >
       <header className="billing-center-header">
         <div>
           <span>{t("billing.center.kicker")}</span>
@@ -429,6 +617,7 @@ export function BillingCenter({
               setSelectedBillId(null);
               setDetailClosed(false);
             }
+            requestQueueTransition();
             setFilters((current) => ({ ...current, ...next }));
           }}
           onRefresh={() => void refresh()}
@@ -437,14 +626,21 @@ export function BillingCenter({
         <BillingHero
           outstanding={outstandingQuery.data ?? null}
           status={filters.status}
-          onPickStatus={(status) =>
-            setFilters((current) => ({ ...current, scope: "live", status }))
-          }
+          onPickStatus={(status) => {
+            requestQueueTransition();
+            setFilters((current) => ({ ...current, scope: "live", status }));
+          }}
         />
 
-        <div className="billing-workspace">
-          <div className="billing-list-panel">
-            <div className="billing-list-heading">
+        {/*
+          A AREA DE TRABALHO PREENCHE O QUE SOBRA DA JANELA; QUEM ROLA E A
+          COLUNA. `.bil-list-scroll` e a regiao de rolagem da lista e o painel
+          de detalhe rola sozinho — o topo continua visivel com trinta contas
+          na pagina (ver o efeito de medida acima e `billing-v2.css`).
+        */}
+        <div className="bil-workspace">
+          <div className="bil-list-col">
+            <div className="bil-list-head">
               <strong>
                 {t("billing.center.billsCount", { count: total })}
               </strong>
@@ -453,27 +649,40 @@ export function BillingCenter({
               </span>
             </div>
 
-            <BillsList
-              queue={queue}
-              selectedBillId={selectedBillId}
-              loading={listQuery.isLoading}
-              onSelect={(billId) => {
-                setSelectedBillId(billId);
-                setDetailClosed(false);
-              }}
-            />
+            <div className="bil-list-scroll">
+              <BillsList
+                queue={queue}
+                selectedBillId={selectedBillId}
+                loading={listQuery.isLoading || queueSource === QUEUE_NOT_YET}
+                streamRef={streamRef}
+                onSelect={(billId) => {
+                  setSelectedBillId(billId);
+                  setDetailClosed(false);
+                }}
+              />
+            </div>
 
             {totalPages > 1 && (
-              <div className="billing-pagination">
+              <div className="bil-pager">
                 <button
+                  type="button"
                   disabled={page <= 1}
-                  onClick={() => setPage((current) => current - 1)}
+                  onPointerDown={emberPointerDown}
+                  onClick={() => {
+                    requestQueueTransition();
+                    setPage((current) => current - 1);
+                  }}
                 >
                   {t("billing.center.previous")}
                 </button>
                 <button
+                  type="button"
                   disabled={page >= totalPages}
-                  onClick={() => setPage((current) => current + 1)}
+                  onPointerDown={emberPointerDown}
+                  onClick={() => {
+                    requestQueueTransition();
+                    setPage((current) => current + 1);
+                  }}
                 >
                   {t("billing.center.next")}
                 </button>
@@ -489,9 +698,12 @@ export function BillingCenter({
           >
             <BillDetailPanel
               bill={detailQuery.data ?? null}
+              now={now}
               loading={detailQuery.isLoading}
               busyAction={busyAction}
               permissions={{
+                canCancelOrder:
+                  billingAuthorityKnown && billingPermissions.canCancelOrder,
                 canRequestPayment:
                   billingAuthorityKnown && billingPermissions.canRequestPayment,
                 canRegisterPayment:
@@ -606,6 +818,18 @@ export function BillingCenter({
                       { note: t("billing.center.sessionCloseNote") },
                     ),
                   t("billing.center.closeSessionSuccess"),
+                )
+              }
+              onCancelOrder={(reason) =>
+                runAction(
+                  "cancel-order",
+                  () =>
+                    api.cancelOrder(
+                      token as string,
+                      detailQuery.data?.orderId as string,
+                      { reason },
+                    ),
+                  t("billing.center.cancelOrderSuccess"),
                 )
               }
               onOpenTable={onOpenTable}
