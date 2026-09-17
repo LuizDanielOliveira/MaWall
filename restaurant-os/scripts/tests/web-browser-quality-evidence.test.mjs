@@ -25,7 +25,7 @@ import {
 
 const runId = "quality-test-run";
 
-test("canonical 178-case matrix partitions every N without duplicates or gaps", () => {
+test("canonical 185-case matrix partitions every N without duplicates or gaps", () => {
   assert.equal(
     fullBrowserQualityCaseMatrix.length,
     WEB_BROWSER_CASES_PER_THEME,
@@ -39,7 +39,7 @@ test("canonical 178-case matrix partitions every N without duplicates or gaps", 
     );
     const flattened = shards.flat();
     assert.equal(flattened.length, WEB_BROWSER_CASES_PER_THEME);
-    assert.equal(new Set(flattened.map((entry) => entry.id)).size, 178);
+    assert.equal(new Set(flattened.map((entry) => entry.id)).size, 185);
     assert.deepEqual(
       [...flattened].sort((left, right) => left.ordinal - right.ordinal),
       fullBrowserQualityCaseMatrix,
@@ -115,7 +115,7 @@ test("killed atomic write and missing case are rejected as partial evidence", as
         expectedCases: fullBrowserQualityCaseMatrix,
         runId,
       }),
-    /WEB_BROWSER_EVIDENCE_CASE_COUNT:355\/356/u,
+    /WEB_BROWSER_EVIDENCE_CASE_COUNT:369\/370/u,
   );
 });
 
@@ -276,11 +276,11 @@ test("integral theme report has parity with the exact aggregate", () => {
   assert.equal(aggregate.totalCases, WEB_BROWSER_TOTAL_CASES);
   assert.deepEqual(aggregate.themes.light, themeReports.light);
   assert.deepEqual(aggregate.themes.dark, themeReports.dark);
-  assert.equal(aggregate.themes.light.pages.length, 178);
-  assert.equal(aggregate.themes.dark.pages.length, 178);
+  assert.equal(aggregate.themes.light.pages.length, 185);
+  assert.equal(aggregate.themes.dark.pages.length, 185);
 });
 
-test("aggregate baseline evaluation matches the integral 178-case verifier", async () => {
+test("aggregate baseline evaluation matches the integral 185-case verifier", async () => {
   for (const theme of WEB_BROWSER_THEMES) {
     const baseline = JSON.parse(
       await readFile(visualBaselinePaths[theme], "utf8"),
@@ -315,7 +315,7 @@ test("aggregate baseline evaluation matches the integral 178-case verifier", asy
     });
     assert.deepEqual(verified.failures, []);
     assert.equal(verified.summary.mode, "verified");
-    assert.equal(verified.summary.entries, 178);
+    assert.equal(verified.summary.entries, 185);
   }
 });
 

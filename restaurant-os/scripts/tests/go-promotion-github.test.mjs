@@ -847,7 +847,7 @@ test("canonical semantic contracts validate dist, browser shard, browser aggrega
     ],
   );
 
-  const lightCases = Array.from({ length: 178 }, (_, ordinal) =>
+  const lightCases = Array.from({ length: 185 }, (_, ordinal) =>
     browserCase(runIdentity, "light", ordinal),
   );
   const shardCases = lightCases.filter(
@@ -862,7 +862,7 @@ test("canonical semantic contracts validate dist, browser shard, browser aggrega
     shardExpected,
     {
       artifactType: "browser-quality-shard",
-      caseCount: 45,
+      caseCount: 47,
       failedCases: 0,
       runIdentity,
       shardIndex: 1,
@@ -876,7 +876,7 @@ test("canonical semantic contracts validate dist, browser shard, browser aggrega
     ]),
   );
 
-  const darkCases = Array.from({ length: 178 }, (_, ordinal) =>
+  const darkCases = Array.from({ length: 185 }, (_, ordinal) =>
     browserCase(runIdentity, "dark", ordinal),
   );
   const allCases = [...lightCases, ...darkCases];
@@ -906,7 +906,7 @@ test("canonical semantic contracts validate dist, browser shard, browser aggrega
       runIdentity,
       sourceSha: SHA,
       themes: ["dark", "light"],
-      totalCases: 356,
+      totalCases: 370,
     },
     [
       ...[...allCases, ...allShards].map((entry) => [
@@ -916,14 +916,14 @@ test("canonical semantic contracts validate dist, browser shard, browser aggrega
       [
         `${runIdentity}/final.json`,
         JSON.stringify({
-          casesPerTheme: 178,
+          casesPerTheme: 185,
           fingerprints: { sourceSha: SHA },
           gate: "web-browser-quality",
           mode: "aggregated-evidence",
           runId: runIdentity,
           status: "passed",
           themes: { dark: { status: "passed" }, light: { status: "passed" } },
-          totalCases: 356,
+          totalCases: 370,
         }),
       ],
     ],

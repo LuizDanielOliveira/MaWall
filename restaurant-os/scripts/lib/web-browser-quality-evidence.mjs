@@ -11,8 +11,11 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export const WEB_BROWSER_EVIDENCE_VERSION = 1;
-export const WEB_BROWSER_CASES_PER_THEME = 178;
-export const WEB_BROWSER_TOTAL_CASES = 356;
+// 178 -> 185 em 17/09/2026: /app/sell entrou na matriz. Vale 7 casos por tema
+// (os 6 viewports de operacao mais `mobile`, porque a secao e liberada abaixo
+// de ADMIN_MIN_WIDTH) — o mesmo recorte de /app/customers e /app/settings.
+export const WEB_BROWSER_CASES_PER_THEME = 185;
+export const WEB_BROWSER_TOTAL_CASES = 370;
 export const WEB_BROWSER_THEMES = Object.freeze(["light", "dark"]);
 
 export const WEB_BROWSER_SCREENSHOT_POLICY =
@@ -37,6 +40,8 @@ export const WEB_BROWSER_ACCESSIBILITY_CHECKS = Object.freeze([
   "MFA fits every viewport without global page scrolling",
   "three-level navigation preserves rail proportions, containment and dialog bounds",
   "alert bell badge and dropdown stay inside their composition",
+  "sell counter turns a touch into a bag line, a moving total and a 44px control",
+  "sell counter finishes a product that requires a choice, and the line says which",
   "delivery uses vector vehicle markers without emoji",
   "delivery courier action opens its accessible modal",
   "legacy customer, reservation, access and platform dialogs stay contained, trap focus and restore their trigger",

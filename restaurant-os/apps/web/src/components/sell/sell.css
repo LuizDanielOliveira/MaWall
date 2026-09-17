@@ -358,9 +358,15 @@
   gap: .5rem;
 }
 
+/* 2,4rem = 38,4px eram os UNICOS controles da tela abaixo do piso de 44px
+   (WCAG 2.5.8) — busca, chips, ladrilho, cliente e confirmar ja o respeitam.
+   E eram justamente estes: o mais, o menos e a LIXEIRA, que aparece no lugar do
+   menos quando a quantidade chega a 1. Errar o toque aqui apaga uma linha da
+   sacola com o cliente na frente. A tela ficou fora da matriz do portao do
+   navegador ate 17/09/2026, entao nada media isto. */
 .sell-cart-controls button {
-  inline-size: 2.4rem;
-  block-size: 2.4rem;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
   display: inline-grid;
   place-items: center;
   border: 1px solid var(--ros-border);
