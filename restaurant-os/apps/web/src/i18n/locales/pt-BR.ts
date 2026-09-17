@@ -3568,7 +3568,6 @@ const ptBR = {
       closeSessionSuccess: "Sessão encerrada. A mesa foi marcada como suja.",
       cancelOrderSuccess:
         "Pedido cancelado. A conta caiu junto, sem nenhum recebimento.",
-      closeMessage: "Fechar mensagem",
     },
     toolbar: {
       searchPlaceholder: "Mesa, conta, sessão ou pagamento",

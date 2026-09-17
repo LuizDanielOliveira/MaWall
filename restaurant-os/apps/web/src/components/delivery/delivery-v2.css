@@ -1730,7 +1730,10 @@
 }
 
 @media (max-width: 640px) {
-  [data-ui-version="2"] .rd-modal {
+  /* O dialogo do entregador iFood partilha o .rd-modal-backdrop, que no
+     celular cola no rodape: sobe como folha, igual ao .rd-modal. */
+  [data-ui-version="2"] .rd-modal,
+  [data-ui-version="2"] .rd-ifood-driver {
     transform-origin: 50% 100%;
     animation: rd-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
       both;

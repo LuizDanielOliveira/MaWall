@@ -3412,7 +3412,6 @@ const enUS: TranslationResource = {
       closeSessionSuccess: "Session closed. The table was marked as dirty.",
       cancelOrderSuccess:
         "Order cancelled. The bill was cancelled with it, nothing received.",
-      closeMessage: "Close message",
     },
     toolbar: {
       searchPlaceholder: "Table, bill, session or payment",

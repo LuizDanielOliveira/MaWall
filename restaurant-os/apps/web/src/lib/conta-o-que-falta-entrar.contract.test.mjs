@@ -1386,11 +1386,25 @@ test("o dialogo do Pix nasce no botao que o abriu, e chega pronto sem movimento"
   const pix = semComentarios(ler(billing, "PixChargeButton.tsx"));
   assert.match(
     pix,
-    /import \{ applyPressOrigin \} from "\.\.\/\.\.\/ui\/press-origin";/,
+    /import \{ applyPressOrigin, readRecentPressOrigin \} from "\.\.\/\.\.\/ui\/press-origin";/,
+  );
+  /*
+   * A cobranca vai a rede antes de o dialogo montar, e leva mais que os
+   * 800 ms de validade do toque: a origem e lida no clique e chega por prop.
+   */
+  assert.match(
+    pix,
+    /pressOrigin\.current = readRecentPressOrigin\(\);/,
+    "a origem do toque e lida no clique, antes da cobranca ir a rede",
   );
   assert.match(
     pix,
-    /useLayoutEffect\(\(\) => \{\s*if \(dialogRef\.current\) applyPressOrigin\(dialogRef\.current\);\s*\}, \[\]\);/,
+    /origin=\{pressOrigin\.current\}/,
+    "o dialogo recebe a origem por prop",
+  );
+  assert.match(
+    pix,
+    /useLayoutEffect\(\(\) => \{\s*if \(dialogRef\.current\) applyPressOrigin\(dialogRef\.current, origin\);\s*\}, \[\]\);/,
   );
   assert.match(
     pix,

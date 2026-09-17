@@ -1463,9 +1463,12 @@ test("os quatro dialogos nascem no toque, na mola do sistema, e param sem movime
     folha,
     /@media \(max-width: 700px\) \{\s*\[data-ui-version="2"\] \.rd-settlement \{\s*transform-origin: 50% 100%;\s*animation: rd-sheet-in var\(--ros-duration-drawer\) var\(--ros-ease-drawer\)/,
   );
+  /* O entregador do iFood partilha o .rd-modal-backdrop, que no celular cola
+     no rodape: sobe como folha, igual ao .rd-modal (um comentario no CSS diz
+     por que; a folha e lida crua, por isso o comentario e tolerado aqui). */
   assert.match(
     folha,
-    /@media \(max-width: 640px\) \{\s*\[data-ui-version="2"\] \.rd-modal \{\s*transform-origin: 50% 100%;\s*animation: rd-sheet-in var\(--ros-duration-drawer\) var\(--ros-ease-drawer\)/,
+    /@media \(max-width: 640px\) \{\s*(?:\/\*[\s\S]*?\*\/\s*)?\[data-ui-version="2"\] \.rd-modal,\s*\[data-ui-version="2"\] \.rd-ifood-driver \{\s*transform-origin: 50% 100%;\s*animation: rd-sheet-in var\(--ros-duration-drawer\) var\(--ros-ease-drawer\)/,
   );
   /* Silencio: os quatro param. */
   for (const seletor of [

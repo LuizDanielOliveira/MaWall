@@ -1501,6 +1501,7 @@
 }
 
 .bil-pay-list li {
+  /* `data-method="other"` (trilho sem tom proprio) fica neste default. */
   --bil-pay: var(--ros-text-soft);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1630,6 +1631,7 @@
 }
 
 .commerce-v2 .bil-detail .bil-timeline article {
+  /* `data-tone="neutral"` (evento da propria conta) fica neste default. */
   --bil-event: var(--bil-tone);
   position: relative;
   grid-template-columns: 3.25rem minmax(0, 1fr);
