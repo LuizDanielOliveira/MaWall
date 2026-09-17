@@ -351,4 +351,9 @@ test("movimento: cascata na entrada, transicao de vista na troca, e as duas tran
     /stream\.removeAttribute\(QUEUE_TRANSITION_ATTR\)/,
     "a marca tem de sair quando a transicao termina, inclusive se ela abortar",
   );
+  assert.match(
+    semComentariosTsx,
+    /startViewTransition\(\(\) => flushSync\(update\)\)/,
+    "sem flushSync a segunda foto sai antes do repinte e a troca anima para nada",
+  );
 });

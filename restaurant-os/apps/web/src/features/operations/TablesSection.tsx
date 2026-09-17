@@ -44,6 +44,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { RestaurantTable, TableStatus } from "../../lib/api";
@@ -129,7 +130,16 @@ function withQueueTransition(stream: HTMLElement | null, update: () => void) {
   stream.setAttribute(QUEUE_TRANSITION_ATTR, "on");
   const clear = () => stream.removeAttribute(QUEUE_TRANSITION_ATTR);
   try {
-    const transition = doc.startViewTransition(update);
+    /*
+     * `flushSync` NAO E ENFEITE AQUI.
+     *
+     * `startViewTransition` fotografa o quadro atual, chama a funcao e
+     * fotografa de novo no proximo quadro. Um `setState` comum e agendado: o
+     * React ainda nao repintou quando a segunda foto e tirada, e a transicao
+     * interpola dois quadros iguais — a troca de filtro "anima" para nada.
+     * `auth-context.tsx` ja resolve isso do mesmo jeito.
+     */
+    const transition = doc.startViewTransition(() => flushSync(update));
     const finished = transition?.finished;
     if (finished && typeof finished.then === "function") {
       finished.then(clear, clear);
