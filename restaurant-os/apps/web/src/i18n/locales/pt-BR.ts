@@ -6057,7 +6057,31 @@ const ptBR = {
       optimizeTitle: "Otimizar a rota deste entregador",
       optimize: "Otimizar",
       pendingSection: "Pendentes",
-      emptyPending: "Nenhuma entrega pendente.",
+      emptyPending: "Fila limpa — nada esperando saída",
+      /*
+       * O MAPA E A TELA (17/09/2026): os textos do vidro que flutua sobre o
+       * mapa — contadores, dock, abas, fichas dos entregadores. Os tempos
+       * relativos vem da diferenca entre o relogio da tela e o carimbo do
+       * servidor (`placedAt`, `dispatchedAt`), como sempre.
+       */
+      countersAria: "Resumo do dia",
+      dockAria: "Despacho",
+      dockExpand: "Abrir a fila",
+      dockCollapse: "Recolher a fila",
+      tabsAria: "Filtrar a fila por estado",
+      tabDispatched: "Em rota",
+      tabDelivered: "Entregues",
+      couriersOnStreet_one: "{{count}} na rua",
+      couriersOnStreet_other: "{{count}} na rua",
+      couriersAvailable_one: "{{count}} disponível",
+      couriersAvailable_other: "{{count}} disponíveis",
+      courierFilterTitle: "Mostrar só as entregas de {{name}}",
+      waitedFor_one: "há {{count}} min",
+      waitedFor_other: "há {{count}} min",
+      justNow: "agora",
+      dispatchedAgo_one: "saiu há {{count}} min",
+      dispatchedAgo_other: "saiu há {{count}} min",
+      dispatchCta: "Saiu",
       activeSection: "Em operação",
       emptyActive: "Nada em rota agora.",
       selectDeliveryAria: "Selecionar entrega {{code}} de {{customer}}",

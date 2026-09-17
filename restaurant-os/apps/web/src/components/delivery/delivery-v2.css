@@ -1,47 +1,92 @@
 /* ========================================================================== */
-/* Last-mile command map                                                      */
-/* Flat, high-signal styling for the delivery operation.                      */
+/* ROTAS & ENTREGAS — "O MAPA E A TELA" (17/09/2026)                           */
+/*                                                                            */
+/* O mapa ocupa a pagina inteira sob a barra do app, de borda a borda. Tudo o  */
+/* mais flutua sobre ele em VIDRO (`--ros-glass`, tokens.css): os contadores   */
+/* como controle segmentado, o dock de despacho a esquerda, o trilho de       */
+/* ferramentas, o seletor de estilo e a legenda. Dois niveis de superficie no  */
+/* total — vidro e cartao (`--ros-surface`) — e o resto e espaco.             */
+/*                                                                            */
+/* COR: borda ESQUERDA = ESTADO. Um tom por item, escolhido pelo `data-*` que  */
+/* o TSX emite, guardado em `--rd-tone` e propagado (coluna, codigo, valor,    */
+/* botao). O vermelho da marca NAO e estado: so o anel de selecao e o botao   */
+/* do cartao selecionado. Nada de hex fora de tokens.css.                     */
+/*                                                                            */
+/* MOTOR: o mapa muda de moldura, nao de motor. As regras dos marcadores       */
+/* (`.rd-pin-*`, `.rd-veh-*`, `.rd-mbx-*`, `.rd-lf-*`) continuam mais abaixo,  */
+/* intactas; aqui so o que emoldura.                                          */
 /* ========================================================================== */
 
+/* -------------------------------------------------------------------------- */
+/* 0. A RAIZ SANGRA ATE A BORDA                                                */
+/*                                                                            */
+/* A casca poe `--ros-shell-content-pad` em volta de toda secao; a margem     */
+/* negativa devolve esse respiro ao mapa. A altura e a da janela menos a barra */
+/* REAL (`--ros-shell-topbar-h`, publicada pelo AppShell) e o banner.          */
+/* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-page {
-  --rd-green: var(--ros-brand-action);
-  --rd-green-strong: var(--ros-brand-strong);
-  --rd-green-soft: var(--ros-brand-soft);
-  --rd-ink: var(--ros-ink);
-  --rd-muted: var(--ros-text-muted);
-  --rd-line: var(--ros-border);
-  --rd-canvas: var(--ros-canvas);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(22rem, 25vw, 27rem);
-  gap: 0;
-  inline-size: min(100%, 118rem);
-  block-size: calc(100dvh - 7.4rem);
-  min-block-size: 38rem;
-  margin-inline: auto;
+  --rd-gutter: 1.5rem;
+  --rd-dock-w: 23.75rem;
+  --rd-counters-h: 3.75rem;
+  --rd-sheet-h: 5.5rem;
+  --rd-tone: var(--ros-text-muted);
+
+  position: relative;
+  display: block;
+  inline-size: auto;
+  block-size: calc(
+    100dvh - var(--ros-shell-topbar-h, 78px) - var(--ros-shell-banner-h, 0px)
+  );
+  min-block-size: 36rem;
+  margin: calc(-1 * var(--ros-shell-content-pad, 2rem));
   overflow: hidden;
-  border: 1px solid var(--rd-line);
-  border-radius: 1.25rem;
-  background: var(--ros-surface-raised);
-  box-shadow: 0 18px 48px rgba(17, 32, 25, 0.09);
+  border: 0;
+  border-radius: 0;
+  background: var(--ros-canvas);
+  color: var(--ros-text);
+  box-shadow: none;
 }
 
 [data-ui-version="2"] .rd-map-wrap {
+  position: absolute;
+  inset: 0;
   min-inline-size: 0;
+  overflow: hidden;
   border: 0;
   border-radius: 0;
   background: var(--ros-canvas-soft);
 }
 
 [data-ui-version="2"] .rd-map .leaflet-control-attribution {
-  background: var(--ros-surface-raised);
-  color: var(--ros-text-muted);
+  background: var(--ros-glass);
+  color: var(--ros-text-soft);
 }
 
 [data-ui-version="2"] .rd-map .leaflet-control-attribution a {
-  color: var(--rd-green-strong);
+  color: var(--ros-text);
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* O zoom do Leaflet fica escondido atras do trilho: desce para baixo dele. */
+[data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
+  inset-block-start: calc(var(--rd-counters-h) + 2rem);
+  inset-inline-start: calc(var(--rd-gutter) + var(--rd-dock-w) + 0.75rem);
+}
+
+[data-ui-version="2"] .rd-map .leaflet-bar {
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-glass);
+  box-shadow: var(--ros-shadow-md);
+  backdrop-filter: blur(16px);
+}
+
+[data-ui-version="2"] .rd-map .leaflet-bar a {
+  border-block-end-color: var(--ros-border);
+  background: transparent;
+  color: var(--ros-text);
 }
 
 [data-ui-version="2"] .rd-map::after {
@@ -50,320 +95,97 @@
   box-shadow: none;
 }
 
-[data-ui-version="2"] .rd-panel {
-  gap: 0;
-  overflow-y: auto;
-  padding: 0;
-  border-inline-start: 1px solid var(--rd-line);
-  background: var(--ros-surface-raised);
-  scrollbar-color: var(--ros-border-strong) transparent;
-  scrollbar-width: thin;
+/* -------------------------------------------------------------------------- */
+/* 1. VIDRO — o unico material que flutua sobre o mapa                         */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-glass {
+  border: 1px solid var(--ros-border);
+  background: var(--ros-glass);
+  box-shadow: var(--ros-shadow-md);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
-[data-ui-version="2"] .rd-head {
-  position: sticky;
-  z-index: 6;
-  inset-block-start: 0;
-  align-items: center;
-  min-block-size: 5.7rem;
-  padding: 1rem 1.1rem;
-  border-block-end: 1px solid var(--rd-line);
-  background: var(--ros-surface-raised);
-}
-
-[data-ui-version="2"] .rd-head > div {
-  display: grid;
-  min-inline-size: 0;
-}
-
-[data-ui-version="2"] .rd-head-kicker {
+/* Rotulo pequeno em caixa alta: 10px, .12em. Tinta `soft` (nao `muted`) de
+   proposito: sobre o vidro claro o muted mede abaixo de 4,5:1. */
+[data-ui-version="2"] .rd-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  color: var(--rd-green-strong);
-  font-size: 0.67rem;
-  font-weight: 850;
-  letter-spacing: 0.09em;
+  gap: var(--ros-space-2);
+  min-inline-size: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
-[data-ui-version="2"] .rd-head-title {
-  margin-block-start: 0.2rem;
-  color: var(--rd-ink);
-  font-size: 1.12rem;
-  letter-spacing: -0.025em;
-}
-
-[data-ui-version="2"] .rd-head p {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-block-start: 0.2rem;
-  color: var(--rd-muted);
-  font-size: 0.7rem;
-}
-
-[data-ui-version="2"] .rd-traffic {
-  margin: 0;
-  padding: 0.15rem 0.45rem;
-  border: 1px solid var(--rd-line);
-  background: var(--rd-canvas);
-  color: var(--rd-muted);
-  font-size: 0.56rem;
-}
-
-[data-ui-version="2"] .rd-traffic.is-live {
-  border-color: color-mix(in srgb, var(--ros-brand-action) 32%, transparent);
-  background: var(--rd-green-soft);
-  color: var(--rd-green-strong);
-}
-
-[data-ui-version="2"] .rd-refresh,
+/* -------------------------------------------------------------------------- */
+/* 2. O PISO DE TOQUE (2.75rem) de todo controle operacional da tela.           */
+/*                                                                            */
+/* Vem ANTES de qualquer outra regra de botao: entre seletores iguais a ordem  */
+/* decide, e o contrato varre a folha DEPOIS deste bloco cobrando que nenhuma  */
+/* regra rebaixe o alvo.                                                      */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-btn,
+[data-ui-version="2"] .rd-chooser-opt,
+[data-ui-version="2"] .rd-swap-reason,
+[data-ui-version="2"] .rd-tab,
+[data-ui-version="2"] .rd-courier,
 [data-ui-version="2"] .rd-map-tools button,
-[data-ui-version="2"] .rd-style-switch button,
-[data-ui-version="2"] .rd-section-head button,
-[data-ui-version="2"] .rd-btn {
-  min-block-size: 2.35rem;
-  border-radius: 0.7rem;
-  font-size: 0.68rem;
-  font-weight: 760;
+[data-ui-version="2"] .rd-map-kind button,
+[data-ui-version="2"] .rd-sim button,
+[data-ui-version="2"] .rd-dock-handle {
+  min-block-size: 2.75rem;
 }
 
-[data-ui-version="2"] .rd-refresh {
-  padding-inline: 0.75rem;
-  border-color: var(--rd-line);
-  background: var(--ros-surface-raised);
-  color: var(--rd-ink);
-}
-
-[data-ui-version="2"] .rd-refresh:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--ros-brand-action) 45%, transparent);
-  color: var(--rd-green-strong);
-}
-
-[data-ui-version="2"] .rd-map-tools,
-[data-ui-version="2"] .rd-style-switch,
-[data-ui-version="2"] .rd-legend {
-  border: 1px solid var(--ros-border-strong);
-  background: var(--ros-surface-raised);
-  box-shadow: 0 8px 22px rgba(17, 32, 25, 0.12);
-  backdrop-filter: none;
-}
-
-[data-ui-version="2"] .rd-map-tools {
-  inset-block-start: 0.8rem;
-  inset-inline-start: 3.4rem;
-  gap: 0.15rem;
-  padding: 0.2rem;
-  border-radius: 0.85rem;
-}
-
-[data-ui-version="2"] .rd-map-tools button {
-  min-block-size: 2rem;
-  padding-inline: 0.65rem;
-  background: transparent;
-  color: var(--ros-text-muted);
-}
-
-[data-ui-version="2"] .rd-map-tools button:is(:hover, .is-on) {
-  background: var(--rd-green-soft);
-  color: var(--rd-green-strong);
-}
-
-[data-ui-version="2"] .rd-style-switch {
-  inset-block-start: 0.8rem;
-  inset-inline-end: 0.8rem;
-  gap: 0.1rem;
-  padding: 0.2rem;
-  border-radius: 0.85rem;
-}
-
-[data-ui-version="2"] .rd-style-switch button {
-  min-block-size: 2rem;
-  padding-inline: 0.62rem;
-}
-
-[data-ui-version="2"] .rd-style-switch button.is-on {
-  background: var(--rd-green-strong);
-  color: var(--ros-on-brand, #fff);
-}
-
-[data-ui-version="2"] .rd-legend {
-  inset-inline-start: 0.8rem;
-  inset-block-end: 0.8rem;
-  gap: 0.7rem;
-  padding: 0.5rem 0.7rem;
-  border-radius: 0.75rem;
-  color: var(--ros-text-soft);
-  font-size: 0.62rem;
-}
-
-[data-ui-version="2"] .rd-legend i {
-  inline-size: 0.45rem;
-  block-size: 0.45rem;
-}
-
-[data-ui-version="2"] .rd-live-dot {
-  background: var(--rd-green);
-  animation: rd-v2-live 1.8s ease-out infinite;
-}
-
-[data-ui-version="2"] .rd-pin-origin {
-  position: relative;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border: 3px solid #fff;
-  background: var(--rd-green-strong);
-  color: var(--ros-on-brand, #fff);
-  box-shadow: 0 5px 14px
-    color-mix(in srgb, var(--ros-brand-strong) 28%, transparent);
-}
-
-[data-ui-version="2"] .rd-pin-origin svg {
-  inline-size: 1.1rem;
-  block-size: 1.1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-[data-ui-version="2"] .rd-pin-drop {
-  animation: none;
-  box-shadow: 0 4px 11px rgba(17, 32, 25, 0.22);
-}
-
-/* Pino pendente ha muito: o MESMO sinal e o mesmo limite da linha da lista
-   (`data-waiting="long"`, idade de `placedAt`), no tom de perigo. Fica ANTES
-   da regra do selecionado, de mesma especificidade: selecionado vence e para
-   de respirar — o operador ja esta olhando para ele. */
-[data-ui-version="2"] .rd-pin-drop[data-waiting="long"] {
-  outline: 2px solid var(--ros-danger);
-  outline-offset: 2px;
-  animation: rd-pin-breath 3s var(--ros-ease-standard) infinite;
-}
-
-[data-ui-version="2"] .rd-pin-drop.rd-pin-sel {
-  outline-color: var(--rd-green);
-  animation: none;
-  box-shadow: 0 5px 14px rgba(17, 32, 25, 0.2);
-}
-
-[data-ui-version="2"] .rd-vehicle-art {
-  filter: drop-shadow(0 5px 5px rgba(17, 32, 25, 0.3));
-}
-
-[data-ui-version="2"] .rd-veh-tag {
-  border-color: rgba(255, 255, 255, 0.88);
-  background: #1a160f;
-  box-shadow: 0 5px 14px rgba(17, 32, 25, 0.24);
-  backdrop-filter: none;
-}
-
-[data-ui-version="2"] .rd-veh-signal {
-  background: transparent;
-  animation: rd-v2-signal 1.9s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
-}
-
-[data-ui-version="2"] .rd-live-route-halo,
-[data-ui-version="2"] .rd-live-route-traveled,
-[data-ui-version="2"] .rd-route-halo,
-[data-ui-version="2"] .rd-route-primary {
-  animation: none;
-  filter: none;
-}
-
-[data-ui-version="2"] .rd-live-route-remaining,
-[data-ui-version="2"] .rd-route-flow {
-  animation: rd-v2-route-flow 1.35s linear infinite;
-  filter: none;
-}
-
-/* The side panel reads as one operational ledger, not a stack of cards. */
-[data-ui-version="2"] .rd-sim,
-[data-ui-version="2"] .rd-stats,
-[data-ui-version="2"] .rd-intel,
-[data-ui-version="2"] .rd-couriers,
-[data-ui-version="2"] .rd-list {
-  margin: 0;
-  border-block-end: 1px solid var(--rd-line);
-}
-
-[data-ui-version="2"] .rd-sim {
-  padding: 0.65rem 1.1rem;
-  border-inline: 0;
-  border-block-start: 0;
-  border-radius: 0;
-  background: var(--ros-canvas-soft);
-}
-
-[data-ui-version="2"] .rd-sim-speeds button {
-  min-inline-size: 2.25rem;
-  border-color: var(--rd-line);
-  background: var(--ros-surface-raised);
-  color: var(--rd-muted);
-}
-
-[data-ui-version="2"] .rd-sim-speeds button.is-on {
-  border-color: var(--rd-green-strong);
-  background: var(--rd-green-strong);
-  color: var(--ros-on-brand, #fff);
-}
-
+/* -------------------------------------------------------------------------- */
+/* 3. CONTADORES — controle segmentado de vidro, canto superior esquerdo       */
+/*                                                                            */
+/* Cada segmento e um `<button aria-pressed>` que FILTRA a fila; o tom vem     */
+/* por `data-tone` (o MESMO que pinta o cartao daquele estado). O quarto,      */
+/* dinheiro parado (`pendingValueCents`, somado pelo servidor), e leitura em   */
+/* ouro — nao filtro: nao existe lista que a busca ja nao mostre.              */
+/* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-stats {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 1rem;
+  inset-inline-start: var(--rd-gutter);
+  display: flex;
   gap: 0;
-  padding: 0.85rem 1.1rem;
-  background: var(--ros-surface-raised);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+/* O esqueleto (so enquanto carrega) ocupa a mesma largura de um segmento. */
+[data-ui-version="2"] .rd-stats[aria-hidden="true"] > * {
+  inline-size: 7.375rem;
 }
 
 [data-ui-version="2"] .rd-stat {
-  min-inline-size: 0;
-  padding: 0.25rem 0.65rem;
+  --rd-tone: var(--ros-text-soft);
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.125rem;
+  min-inline-size: 7.375rem;
+  min-block-size: var(--rd-counters-h);
+  padding: 0 1rem;
   border: 0;
-  border-inline-start: 1px solid var(--rd-line);
+  border-inline-start: 1px solid var(--ros-border);
   border-radius: 0;
   background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: start;
 }
 
 [data-ui-version="2"] .rd-stat:first-child {
-  padding-inline-start: 0;
   border-inline-start: 0;
-}
-
-[data-ui-version="2"] .rd-stat strong {
-  overflow: hidden;
-  color: var(--rd-ink);
-  font-size: 0.95rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-[data-ui-version="2"] .rd-stat span {
-  color: var(--rd-muted);
-  font-size: 0.57rem;
-}
-
-/*
- * OS CONTADORES SAO FILTROS (17/09/2026). Tres dos quatro numeros do
- * "Despacho ao vivo" viraram botoes com `aria-pressed` (RoutesDeliveries.tsx,
- * StatFilter): o MESMO tom que pinta a linha daquele estado pinta o numero,
- * e o botao pressionado inverte — fundo no tom, texto invertido, como o chip
- * de Mesas (`tables-v2.css`, `.tbl-chip[data-tone]`). 44 px de alvo, o piso
- * do repositorio. O quarto numero (dinheiro parado) segue sendo leitura.
- */
-[data-ui-version="2"] .rd-stats > button.rd-stat {
-  --rd-tone: var(--ros-text-muted);
-
-  min-block-size: 2.75rem;
-  border-radius: var(--ros-radius-sm);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  transition:
-    background-color var(--ros-duration-fast) var(--ros-ease-standard),
-    transform var(--ros-duration-press) var(--ros-ease-spring);
 }
 
 [data-ui-version="2"] .rd-stat[data-tone="pending"] {
@@ -378,15 +200,42 @@
   --rd-tone: var(--ros-success);
 }
 
-[data-ui-version="2"] .rd-stats > button.rd-stat strong {
-  color: var(--rd-tone);
+[data-ui-version="2"] .rd-stat strong {
+  overflow: visible;
+  color: var(--ros-text);
   font-family: var(--ros-font-mono);
-  font-size: 1.15rem;
+  font-size: 1.375rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-stat span {
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* O contador-filtro: 60px de alvo, mola no toque, tom quando pressionado
+   (sublinha de 3px e fundo do tom a 14 %). "0 pendentes" fica neutro. */
+[data-ui-version="2"] .rd-stats > button.rd-stat {
+  min-block-size: 3.75rem;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-stats > button.rd-stat:not([data-zero]) strong {
+  color: var(--rd-tone);
 }
 
 [data-ui-version="2"] .rd-stats > button.rd-stat:hover {
-  background: color-mix(in srgb, var(--rd-tone) 10%, transparent);
+  background: color-mix(in srgb, var(--rd-tone) 8%, transparent);
 }
 
 [data-ui-version="2"] .rd-stats > button.rd-stat:active {
@@ -395,61 +244,220 @@
 
 [data-ui-version="2"] .rd-stats > button.rd-stat:focus-visible {
   outline: 2px solid var(--ros-focus-color);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
 [data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] {
-  background: var(--rd-tone);
+  background: color-mix(in srgb, var(--rd-tone) 14%, transparent);
+  box-shadow: inset 0 -3px 0 var(--rd-tone);
 }
 
-[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] strong,
+[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] strong {
+  color: var(--rd-tone);
+}
+
 [data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] span {
-  color: var(--ros-text-inverse);
+  color: var(--ros-text);
 }
 
-/*
- * O quarto numero (dinheiro parado) e LEITURA, nao filtro: cursor de texto,
- * sem hover nem estado pressionado. Fica so com a mesma altura e a mesma
- * fonte mono dos tres ao lado, para a fileira ler como uma coisa so.
- */
+/* Dinheiro parado: leitura em ouro, sem hover nem pressionado. */
 [data-ui-version="2"] .rd-stat.is-info {
-  min-block-size: 2.75rem;
+  min-block-size: var(--rd-counters-h);
   cursor: default;
 }
 
 [data-ui-version="2"] .rd-stat.is-info strong {
+  color: var(--ros-gold-ink);
+  font-size: 1.125rem;
+}
+
+[data-ui-version="2"] .rd-stat.is-info[data-zero] strong {
+  color: var(--ros-text-soft);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. O DOCK DE DESPACHO — vidro de 380px ancorado a esquerda                  */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-panel {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(1rem + var(--rd-counters-h) + 1rem);
+  inset-block-end: var(--rd-gutter);
+  inset-inline-start: var(--rd-gutter);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  inline-size: var(--rd-dock-w);
+  padding: 0.875rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  animation: rd-dock-in var(--ros-duration-drawer) var(--ros-ease-drawer) both;
+}
+
+/* A alca so existe no estreito (folha inferior). */
+[data-ui-version="2"] .rd-dock-handle {
+  display: none;
+}
+
+/* Busca em pilula de 44px, com o atalho `/` como kbd. */
+[data-ui-version="2"] .rd-triage-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-triage-search input {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .rd-triage-search input::placeholder {
+  color: var(--ros-text-soft);
+}
+
+[data-ui-version="2"] .rd-triage-search input:focus-visible {
+  outline: none;
+}
+
+[data-ui-version="2"] .rd-triage-search:focus-within {
+  border-color: var(--ros-focus-color);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--ros-focus-color) 30%, transparent);
+}
+
+[data-ui-version="2"] .rd-triage-search kbd {
+  margin-inline-start: auto;
+  padding: 0.125rem 0.375rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.375rem;
+  color: var(--ros-text-soft);
   font-family: var(--ros-font-mono);
-  font-size: 1.15rem;
+  font-size: 0.625rem;
+}
+
+/* Abas: os mesmos tres filtros dos contadores, no tom do estado. A ativa
+   inverte (fundo no tom, tinta invertida). 44px: piso do repositorio. */
+[data-ui-version="2"] .rd-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.75rem 0 0.625rem;
+}
+
+[data-ui-version="2"] .rd-tab {
+  --rd-tone: var(--ros-text-soft);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-tab[data-tone="pending"] {
+  --rd-tone: var(--ros-warning);
+}
+
+[data-ui-version="2"] .rd-tab[data-tone="dispatched"] {
+  --rd-tone: var(--ros-table-payment);
+}
+
+[data-ui-version="2"] .rd-tab[data-tone="delivered"] {
+  --rd-tone: var(--ros-success);
+}
+
+[data-ui-version="2"] .rd-tab b {
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-[data-ui-version="2"] .rd-intel {
-  gap: 0.55rem;
-  padding: 0.9rem 1.1rem 1rem;
-  border-inline: 0;
-  border-block-start: 0;
-  border-radius: 0;
-  background: var(--ros-surface-soft);
+[data-ui-version="2"] .rd-tab:hover {
+  background: color-mix(in srgb, var(--rd-tone) 10%, transparent);
 }
 
-[data-ui-version="2"] .rd-intel-title,
-[data-ui-version="2"] .rd-section-title {
+[data-ui-version="2"] .rd-tab:active {
+  transform: scale(0.97);
+}
+
+[data-ui-version="2"] .rd-tab:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-tab[aria-pressed="true"] {
+  background: var(--rd-tone);
+  color: var(--ros-text-inverse);
+}
+
+[data-ui-version="2"] .rd-tab[aria-pressed="true"] b {
+  color: var(--ros-text-inverse);
+}
+
+/* O ordenar-por-atraso e uma aba so de icone, no fim da fileira. */
+[data-ui-version="2"] .rd-tab-sort {
+  --rd-tone: var(--ros-danger);
+
+  justify-content: center;
+  min-inline-size: 2.75rem;
+  margin-inline-start: auto;
+  padding: 0;
+}
+
+/* A fila rola sozinha; busca, abas e entregadores ficam fixos. */
+[data-ui-version="2"] .rd-dock-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  margin-inline: -0.25rem;
+  padding-inline: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ros-border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+/* Faixas Pendentes / Em operacao: eyebrow + fio + contagem VERDADEIRA (o
+   snapshot do mapa traz todas as entregas vivas, sem pagina). */
+[data-ui-version="2"] .rd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   margin: 0;
-  color: var(--ros-text-muted);
-  font-size: 0.6rem;
-  letter-spacing: 0.09em;
+  padding: 0;
+  border: 0;
 }
 
-/*
- * CABECALHO DE FAIXA (Pendentes / Em operacao), no padrao de Mesas
- * (`tables-v2.css`, `.tbl-band-head`): ponto no tom + rotulo + divisor +
- * contagem. O tom vem do `data-band` da secao: pendentes no tom de PENDING,
- * em operacao no de DISPATCHED — a faixa cobre atribuidas, em rota e
- * entregues, e a moto na rua e o que o operador esta esperando ver. A
- * contagem e verdadeira (snapshot inteiro, sem pagina), por isso e exibida.
- * O `--rd-tone` da secao nao vaza para as linhas: cada `.rd-row` define o
- * seu pelo proprio `data-status`.
- */
+[data-ui-version="2"] .rd-list + .rd-list {
+  margin-block-start: 0.5rem;
+}
+
 [data-ui-version="2"] .rd-list[data-band="pending"] {
   --rd-tone: var(--ros-warning);
 }
@@ -462,20 +470,12 @@
   display: flex;
   align-items: center;
   gap: var(--ros-space-2);
-  margin: 0;
-  color: var(--ros-text-muted);
-  font-size: var(--ros-text-2xs);
-  font-weight: 700;
-  letter-spacing: var(--ros-tracking-label);
+  margin: 0.25rem 0.125rem 0;
+  color: var(--rd-tone);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-[data-ui-version="2"] .rd-band-dot {
-  flex: none;
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  border-radius: var(--ros-radius-pill);
-  background: var(--rd-tone);
 }
 
 [data-ui-version="2"] .rd-band-head i {
@@ -487,97 +487,45 @@
 [data-ui-version="2"] .rd-band-head b {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-[data-ui-version="2"] .rd-intel-card {
-  padding: 0.72rem 0.75rem;
-  border-color: var(--ros-border);
-  border-radius: 0.8rem;
-  background: var(--ros-surface-raised);
-}
-
-/*
- * "ATRASADO" TEM UM DESENHO SO NO PAINEL: borda de inicio de 0.25rem no tom
- * de perigo e texto no tom — o mesmo da linha pendente que espera ha muito
- * (`.rd-row[data-waiting="long"]`). styles.css:15425 pintava este card com
- * um hex de fallback que nao vira no tema escuro, e deixava o texto cinza.
- */
-[data-ui-version="2"] .rd-intel-card.is-late {
-  --rd-tone: var(--ros-danger);
-
-  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
-  border-inline-start: 0.25rem solid var(--rd-tone);
-  color: var(--rd-tone);
-}
-
-[data-ui-version="2"] .rd-intel-card.is-late .rd-intel-body span {
-  color: var(--rd-tone);
-}
-
-[data-ui-version="2"] .rd-couriers,
-[data-ui-version="2"] .rd-list {
-  gap: 0.5rem;
-  padding: 0.9rem 1.1rem 1rem;
-}
-
-/*
- * VAZIO COM CAIXA, no padrao de Mesas e Conta (`.tbl-empty`, `.bil-empty`):
- * borda tracejada, texto centrado, piso de leitura em `--ros-text-sm`.
- * styles.css:15461 deixava a fila vazia em 11,5px cinza sem caixa — "nenhuma
- * entrega pendente" sumia entre as faixas.
- */
-[data-ui-version="2"] .rd-empty {
-  margin: 0;
-  padding: var(--ros-space-6);
-  border: 1px dashed var(--ros-border);
-  border-radius: var(--ros-radius-md);
-  text-align: center;
-  color: var(--ros-text-muted);
-  font-size: var(--ros-text-sm);
-  line-height: 1.45;
-}
-
-/* O vazio do mapa ("sem origem") e o mesmo desenho, flutuando no centro da
-   area do mapa em vez de estica-la inteira (styles.css:15197, `inset: 0`). */
-[data-ui-version="2"] .rd-map-empty {
-  inset: 50% auto auto 50%;
-  inline-size: min(24rem, calc(100% - 2rem));
-  padding: var(--ros-space-6);
-  border: 1px dashed var(--ros-border);
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text-muted);
-  font-size: var(--ros-text-sm);
-  line-height: 1.45;
-  transform: translate(-50%, -50%);
-}
-
-[data-ui-version="2"] .rd-section-head button {
-  min-block-size: 2rem;
-  padding-inline: 0.6rem;
-  border-color: var(--rd-line);
-  background: var(--ros-surface-raised);
-  color: var(--rd-ink);
-}
-
-/*
- * O TOM DA LINHA E O ESTADO DA ENTREGA.
- *
- * Ate 17/09/2026 esta lista era cinza: o bloco abaixo zerava `border`,
- * `border-radius` e o fundo, e a cor de estado — que existe em
- * `geo-sim.ts` (deliveryPalette) e pinta o mapa inteiro — chegava aqui
- * apenas como um ponto redondo de 20 px. A MESMA entrega era colorida no
- * mapa e cinza na lista, a um palmo de distancia.
- *
- * Agora `--rd-tone` e escolhido pelo `data-status` que o TSX emite, e se
- * propaga: borda de inicio, ponto, selo e cronometro. E a regra que Mesas
- * ja usa (tables-v2.css:283-313), com os MESMOS tokens do mapa, entao
- * legenda e lista nao podem divergir sem alguem mudar o token.
- */
+/* -------------------------------------------------------------------------- */
+/* 5. O CARTAO DA FILA — 84px, coluna esquerda de 4px = ESTADO                  */
+/*                                                                            */
+/* `--rd-tone` nasce do `data-status` (e do `data-waiting` quando a pendente   */
+/* espera ha mais que PENDING_LONG_WAIT_MINUTES de `placedAt`) e tinge codigo, */
+/* valor e botao. Os MESMOS tokens que pintam os pinos (geo-sim.ts).           */
+/* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-row {
   --rd-tone: var(--ros-text-muted);
   --rd-tone-soft: color-mix(in srgb, var(--rd-tone) 14%, transparent);
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  min-block-size: 5.25rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-row::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 0.25rem;
+  background: var(--rd-tone);
 }
 
 [data-ui-version="2"] .rd-row[data-status="PENDING"] {
@@ -600,26 +548,8 @@
   --rd-tone: var(--ros-text-muted);
 }
 
-[data-ui-version="2"] .rd-courier,
-[data-ui-version="2"] .rd-row {
-  min-block-size: 3.65rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-md, 0.75rem);
-  background: var(--ros-surface-raised);
-  transition:
-    background-color var(--ros-duration-fast) var(--ros-ease-standard),
-    border-color var(--ros-duration-fast) var(--ros-ease-standard),
-    transform var(--ros-duration-press) var(--ros-ease-spring);
-}
-
-[data-ui-version="2"] .rd-row {
-  border-inline-start: 0.25rem solid var(--rd-tone);
-}
-
 [data-ui-version="2"] .rd-row:hover {
-  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
-  background: var(--rd-tone-soft);
+  background: var(--ros-surface-raised);
 }
 
 [data-ui-version="2"] .rd-row:active {
@@ -627,160 +557,165 @@
 }
 
 [data-ui-version="2"] .rd-row[role="button"]:focus-visible {
-  outline: 3px solid var(--ros-focus-color);
-  outline-offset: -3px;
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
 }
 
-/*
- * Selecao nao rouba o tom do estado: ela acrescenta um anel de marca por
- * fora. A borda de inicio continua dizendo em que estado a entrega esta,
- * que e o que o operador precisa ler mesmo com uma linha selecionada.
- */
+/* Selecao: anel de 2px da MARCA por fora e superficie elevada. A coluna
+   continua dizendo o estado — o anel so diz "e este". */
 [data-ui-version="2"] .rd-row.is-sel {
-  border-color: color-mix(in srgb, var(--rd-tone) 55%, var(--ros-border));
-  background: var(--rd-tone-soft);
-  box-shadow: 0 0 0 1px var(--rd-green);
+  background: var(--ros-surface-raised);
+  box-shadow:
+    0 0 0 2px var(--ros-brand),
+    var(--ros-shadow-md);
 }
 
-/*
- * O FUNDO do ponto NAO entra aqui: ele ja vem por `style` inline do
- * mesmo `STATUS_META[...].color` que pinta os marcadores do mapa
- * (RoutesDeliveries.tsx:1781 e :2304), e inline vence folha. Escrever a
- * cor de novo aqui seria regra morta. O que falta e so a tinta de cima.
- */
-[data-ui-version="2"] .rd-row .rd-row-dot {
-  color: var(--ros-text-inverse);
-  font-weight: 700;
+[data-ui-version="2"] .rd-row-main {
+  flex: 1 1 0;
+  display: grid;
+  gap: 0;
+  min-inline-size: 0;
 }
 
-/* O cronometro herda o tom em vez dos hex crus de styles.css:15464-15468
-   (`#d97706` e `#8b5cf6`, mais dois nomes legados sem prefixo `ros`, que
-   nunca viraram token e por isso nao viram no tema escuro). */
-[data-ui-version="2"] .rd-row .rd-timer {
+[data-ui-version="2"] .rd-row-code {
   color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-[data-ui-version="2"] .rd-row .rd-timer.tone-warn {
-  color: var(--ros-warning-strong);
+[data-ui-version="2"] .rd-row-who {
+  margin: 0.125rem 0 0.1875rem;
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-[data-ui-version="2"] .rd-row .rd-timer.tone-arrived {
-  color: var(--ros-success-strong);
+[data-ui-version="2"] .rd-row-where {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/*
- * ESPERA LONGA (17/09/2026). A linha pendente passou de
- * `PENDING_LONG_WAIT_MINUTES` (delivery-triage.js) desde `placedAt` e o TSX
- * emite `data-waiting="long"`: o tom vira perigo e se propaga — borda de
- * inicio, "pendente ha N min" e o anel do ponto. So o ponto respira, devagar
- * (3 s), porque e a unica coisa desta lista que muda sozinha sob o olho do
- * operador (mesma regra de `tables-v2.css`, `.tbl-wait[data-late]`).
- *
- * O fundo do ponto continua inline (a cor do estado, que e a do mapa); o
- * que respira e um anel no tom de perigo POR FORA dele, entao "pendente" e
- * "esperando ha muito" ficam legiveis ao mesmo tempo — e o pino do mapa
- * recebe o mesmo atributo, pelo mesmo limite (`.rd-pin-drop[data-waiting]`).
- *
- * O tom "late" do cronometro da linha ativa NAO e usado de proposito: ele
- * deriva de `simulationArrived`, que roda no MESMO relogio simulado do ETA
- * e por isso nunca atrasa — e a razao de `.rd-row.is-late` (styles.css:15449)
- * ser codigo morto. `data-waiting` vem da idade de `placedAt`, dado real.
- */
+[data-ui-version="2"] .rd-row-where b {
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-mono);
+  font-weight: 500;
+}
+
+/* O contentor de acoes nao tem caixa: os filhos entram no flex do cartao. */
+[data-ui-version="2"] .rd-row-actions {
+  display: contents;
+}
+
+[data-ui-version="2"] .rd-row-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.375rem;
+}
+
+[data-ui-version="2"] .rd-row-ago {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-row-ago b {
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Entregador + ETA do cartao em rota: avatar com anel no tom e hora mono. */
+[data-ui-version="2"] .rd-row-courier {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+[data-ui-version="2"] .rd-row-eta {
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Linha de progresso de 2px: so quando ha `dispatchedAt` E `routeDurationSec`
+   (a MESMA simulacao que anda o veiculo no mapa). */
+[data-ui-version="2"] .rd-row-prog {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0.25rem 0;
+  block-size: 2px;
+  background: color-mix(in srgb, var(--rd-tone) 18%, transparent);
+}
+
+[data-ui-version="2"] .rd-row-prog i {
+  display: block;
+  block-size: 100%;
+  background: var(--rd-tone);
+  transition: inline-size var(--ros-duration-context) var(--ros-ease-standard);
+}
+
+/* Segunda linha do cartao (selecionado ou em decisao): acoes secundarias,
+   seletor de entregador e motivo. */
+[data-ui-version="2"] .rd-row-more {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-block-start: 0.625rem;
+  padding-block-start: 0.625rem;
+  border-block-start: 1px solid var(--ros-border);
+}
+
+/* Espera longa: tom de perigo na coluna, no tempo (negrito) e no botao; o
+   codigo fica no tom de pendente. A coluna respira (1,6 s). */
 [data-ui-version="2"] .rd-row[data-waiting="long"] {
   --rd-tone: var(--ros-danger);
 }
 
-[data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-dot {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rd-tone) 55%, transparent);
-  animation: rd-wait-breath 3s var(--ros-ease-standard) infinite;
+[data-ui-version="2"] .rd-row[data-waiting="long"]::before {
+  animation: rd-wait-breath 1.6s var(--ros-ease-standard) infinite;
 }
 
-/*
- * ENTREGADOR: BORDA DE INICIO = ESTADO (disponivel / em rota / fora), o
- * mesmo tom que pinta a linha da entrega naquele estado. O anel do icone NAO
- * entra nesse tom: ele fica com a cor do marcador deste entregador no mapa,
- * que vem inline por indice de `deliveryPalette().couriers` — e o que deixa
- * o operador achar no mapa quem esta lendo aqui. Os dois convivem: o do
- * mapa identifica, o do estado informa.
- */
-[data-ui-version="2"] .rd-courier {
-  --rd-tone: var(--ros-text-muted);
-
-  border-inline-start: 0.25rem solid var(--rd-tone);
+[data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-code {
+  color: var(--ros-warning);
 }
 
-[data-ui-version="2"] .rd-courier[data-status="AVAILABLE"] {
-  --rd-tone: var(--ros-success);
-}
-
-[data-ui-version="2"] .rd-courier[data-status="ON_ROUTE"] {
-  --rd-tone: var(--ros-table-payment);
-}
-
-[data-ui-version="2"] .rd-courier-dot {
-  display: grid;
-  place-items: center;
-  inline-size: 2.15rem;
-  block-size: 2.15rem;
-  flex: 0 0 auto;
-  border: 1px solid currentColor;
-  border-radius: 0.72rem;
-  background: var(--ros-surface-raised);
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 14%, transparent);
-}
-
-[data-ui-version="2"] .rd-courier-dot svg {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-[data-ui-version="2"] .rd-courier-body strong,
-[data-ui-version="2"] .rd-row-body strong {
-  color: var(--rd-ink);
-  font-size: 0.75rem;
-}
-
-[data-ui-version="2"] .rd-courier-st,
-[data-ui-version="2"] .rd-row-body span {
-  color: var(--rd-muted);
-  font-size: 0.65rem;
-}
-
-[data-ui-version="2"] .rd-courier-st.st-ON_ROUTE,
-[data-ui-version="2"] .rd-courier-st.st-AVAILABLE {
+[data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-ago {
   color: var(--rd-tone);
-}
-
-[data-ui-version="2"] .rd-btn-primary,
-[data-ui-version="2"] .rd-btn-ok,
-[data-ui-version="2"] .rd-route-planner > footer button.is-primary,
-[data-ui-version="2"] .rd-settlement > footer button.is-primary {
-  border-color: var(--rd-green-strong);
-  background: var(--rd-green-strong);
-  color: var(--ros-on-brand, #fff);
+  font-weight: 600;
 }
 
 [data-ui-version="2"] .rd-row.is-arrived {
   --rd-tone: var(--ros-success);
 
-  border-color: color-mix(in srgb, var(--ros-success) 40%, var(--ros-border));
-  background: var(--ros-success-soft);
   animation: none;
 }
 
-/*
- * TROCAR O FILTRO TROCA A LISTA INTEIRA — com transicao de vista, como a
- * fila de Mesas (`tables-v2.css`, `.tbl-stream[data-vt="on"]`). O nome so
- * existe enquanto `RoutesDeliveries.tsx` (withQueueTransition) marca
- * `data-vt="on"` no painel: `view-transition-name` e persistente, e a troca
- * de tema anima o `root` — com o nome fixo, ela fatiaria a lista em dezenas
- * de grupos. A classe restringe o ajuste de tempo a estas linhas.
- */
+/* Pilula do Sob Demanda no cartao (REQUESTED nunca e sucesso). */
+[data-ui-version="2"] .rd-row .rd-ifood-pill {
+  justify-self: start;
+  margin-block-start: 0.25rem;
+}
+
+/* Troca de filtro com transicao de vista (withQueueTransition). */
 [data-ui-version="2"] .rd-panel[data-vt="on"] .rd-row {
   view-transition-name: var(--rd-vt, none);
   view-transition-class: rd-queue-row;
@@ -791,47 +726,1156 @@
   animation-timing-function: var(--ros-ease-spring);
 }
 
-/*
- * O movimento some inteiro para quem pediu menos movimento, nos DOIS
- * lados: aqui e no JS. Um ponto que respira e informacao, nao enfeite —
- * por isso o estado continua legivel pela cor quando a animacao para.
- */
-@media (prefers-reduced-motion: reduce) {
-  [data-ui-version="2"] .rd-row,
-  [data-ui-version="2"] .rd-courier,
-  [data-ui-version="2"] .rd-stats > button.rd-stat {
-    transition: none;
-  }
+/* Fora da tela, preserva linhas/foco/busca sem calcular todo o layout. */
+.rd-list > .rd-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}
 
-  [data-ui-version="2"] .rd-row:active,
-  [data-ui-version="2"] .rd-stats > button.rd-stat:active {
-    transform: none;
-  }
+/* -------------------------------------------------------------------------- */
+/* 6. BOTOES — pilulas de 44px. `.rd-btn` e a pilula com borda; `.rd-btn-act`   */
+/* e a acao principal do cartao (fundo do tom a 14 %, texto no tom, avatar).   */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
 
-  [data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-dot {
-    animation: none;
-  }
+[data-ui-version="2"] .rd-btn:hover:not(:disabled) {
+  border-color: color-mix(
+    in srgb,
+    var(--rd-tone) 45%,
+    var(--ros-border-strong)
+  );
+}
 
-  ::view-transition-group(.rd-queue-row),
-  ::view-transition-old(.rd-queue-row),
-  ::view-transition-new(.rd-queue-row) {
-    animation: none;
+[data-ui-version="2"] .rd-btn:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+[data-ui-version="2"] .rd-btn:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+[data-ui-version="2"] .rd-btn-act {
+  padding: 0 0.875rem 0 0.375rem;
+  border-color: transparent;
+  background: var(
+    --rd-tone-soft,
+    color-mix(in srgb, var(--rd-tone) 14%, transparent)
+  );
+  color: var(--rd-tone);
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .rd-btn-act .rd-btn-av {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 1.5px dashed currentColor;
+  border-radius: 50%;
+  font-family: var(--ros-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+/* Com entregador (atribuida, em rota): o avatar e solido, com as iniciais. */
+[data-ui-version="2"] .rd-btn-act .rd-btn-av.is-solid {
+  border-style: solid;
+  background: var(--ros-surface-raised);
+  opacity: 1;
+}
+
+/* No cartao selecionado a acao principal e da marca. */
+[data-ui-version="2"] .rd-row.is-sel .rd-btn-act {
+  --rd-tone: var(--ros-on-brand);
+
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+[data-ui-version="2"] .rd-btn-primary {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+/* Avisar cliente: sucesso so na borda e no texto (link para outro app). */
+[data-ui-version="2"] .rd-btn-notice {
+  border-color: var(--ros-success-strong);
+  color: var(--ros-success-strong);
+}
+
+/* Seletor de entregador em avatares, por cima do cartao. */
+[data-ui-version="2"] .rd-chooser {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+[data-ui-version="2"] .rd-chooser-opt {
+  --rd-tone: var(--ros-text-muted);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem 0 0.25rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-chooser-opt[data-status="AVAILABLE"] {
+  --rd-tone: var(--ros-success);
+}
+
+[data-ui-version="2"] .rd-chooser-opt[data-status="ON_ROUTE"] {
+  --rd-tone: var(--ros-table-payment);
+}
+
+[data-ui-version="2"] .rd-chooser-opt[aria-pressed="true"] {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 1px var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-chooser-opt:hover:not(:disabled) {
+  border-color: color-mix(
+    in srgb,
+    var(--rd-tone) 55%,
+    var(--ros-border-strong)
+  );
+}
+
+[data-ui-version="2"] .rd-chooser-opt:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+[data-ui-version="2"] .rd-chooser-opt:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-chooser-opt:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+[data-ui-version="2"] .rd-chooser-opt small {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+/* O motivo (troca / desistencia): campo com o piso de 2.75rem. */
+[data-ui-version="2"] .rd-swap-reason {
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+  padding-inline: var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-xs);
+}
+
+[data-ui-version="2"] .rd-swap-reason::placeholder {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-swap-reason:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 7. ENTREGADORES — fichas de 44px na base do dock                            */
+/*                                                                            */
+/* `data-status` escolhe o tom do anel (disponivel = sucesso, em rota =        */
+/* pagamento, fora = borda forte, apagada). A ficha e um filtro: pressionada,  */
+/* a fila mostra so as entregas daquele entregador.                           */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-couriers {
+  flex: none;
+  display: grid;
+  gap: 0;
+  margin: auto 0 0;
+  padding: 0.75rem 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--ros-border);
+}
+
+[data-ui-version="2"] .rd-couriers-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 1.5rem;
+}
+
+[data-ui-version="2"] .rd-couriers-head .rd-eyebrow {
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-ui-version="2"] .rd-couriers-head .rd-btn {
+  padding-inline: 0.625rem;
+  font-size: 0.6875rem;
+}
+
+[data-ui-version="2"] .rd-fiches {
+  display: flex;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block: 0.25rem;
+}
+
+[data-ui-version="2"] .rd-fiches::-webkit-scrollbar {
+  display: none;
+}
+
+[data-ui-version="2"] .rd-courier {
+  --rd-tone: var(--ros-border-strong);
+
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  inline-size: 4rem;
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-courier[data-status="AVAILABLE"] {
+  --rd-tone: var(--ros-success);
+}
+
+[data-ui-version="2"] .rd-courier[data-status="ON_ROUTE"] {
+  --rd-tone: var(--ros-table-payment);
+}
+
+[data-ui-version="2"] .rd-courier[data-status="OFFLINE"] {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-courier-av {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: 50%;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px var(--rd-tone);
+}
+
+/* Ponto de estado no canto do avatar; fora (offline) nao tem ponto. */
+[data-ui-version="2"] .rd-courier-av i {
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline-end: -1px;
+  inline-size: 0.6875rem;
+  block-size: 0.6875rem;
+  border: 2px solid var(--ros-canvas);
+  border-radius: 50%;
+  background: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-courier[data-status="OFFLINE"] .rd-courier-av i {
+  display: none;
+}
+
+[data-ui-version="2"] .rd-courier-nm {
+  max-inline-size: 100%;
+  overflow: hidden;
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-ui-version="2"] .rd-courier:hover {
+  background: color-mix(in srgb, var(--rd-tone) 8%, transparent);
+}
+
+[data-ui-version="2"] .rd-courier:active {
+  transform: scale(0.97);
+}
+
+[data-ui-version="2"] .rd-courier:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-courier[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--rd-tone) 14%, transparent);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-courier[aria-pressed="true"] .rd-courier-av {
+  box-shadow:
+    0 0 0 2px var(--rd-tone),
+    0 0 0 4px color-mix(in srgb, var(--rd-tone) 30%, transparent);
+}
+
+/* "+ Cadastrar": avatar tracejado, sem anel. */
+[data-ui-version="2"] .rd-courier.is-new .rd-courier-av {
+  border: 1.5px dashed var(--ros-border-strong);
+  background: transparent;
+  color: var(--ros-text-soft);
+  box-shadow: none;
+}
+
+/* Avatar pequeno (28px) do cartao em rota e do seletor. */
+[data-ui-version="2"] .rd-courier-av.is-sm {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  color: var(--rd-tone);
+  font-size: 0.625rem;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 8. A SINAPSE RECOMENDA — dentro do dock, so quando ha o que dizer            */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-intel {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+[data-ui-version="2"] .rd-intel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: 0.25rem 0.125rem 0;
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-intel-card {
+  --rd-tone: var(--ros-table-payment);
+
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border: 0;
+  border-inline-start: 0.25rem solid var(--rd-tone);
+  border-radius: 0.625rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-intel-card.is-late {
+  --rd-tone: var(--ros-danger);
+
+  border-inline-start: 0.25rem solid var(--rd-tone);
+  color: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-intel-body {
+  flex: 1 1 10rem;
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-intel-body strong {
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .rd-intel-body span {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-intel-body em {
+  color: var(--rd-tone);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-intel-card.is-late .rd-intel-body span {
+  color: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-intel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-inline-start: auto;
+}
+
+[data-ui-version="2"] .rd-batch-summary {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 9. VAZIOS                                                                  */
+/*                                                                            */
+/* A fila limpa NAO e frase numa caixa: e a silhueta de uma moto em            */
+/* baixo-relevo (traco em `--ros-border-strong`) e uma frase curta. So o vazio  */
+/* do MAPA ("sem origem") continua na caixa tracejada — ali falta dado.        */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: var(--ros-space-6) var(--ros-space-4);
+  border: 0;
+  text-align: center;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  line-height: 1.45;
+}
+
+[data-ui-version="2"] .rd-empty p {
+  margin: 0;
+  max-inline-size: 22ch;
+}
+
+[data-ui-version="2"] .rd-empty-moto {
+  inline-size: 7.5rem;
+  block-size: auto;
+  fill: none;
+  stroke: var(--ros-border-strong);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-ui-version="2"] .rd-map-empty {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  z-index: 2;
+  inline-size: min(24rem, calc(100% - 2rem));
+  padding: var(--ros-space-6);
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-glass);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  line-height: 1.45;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  backdrop-filter: blur(16px);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 10. FERRAMENTAS DO MAPA — trilho de vidro no canto superior direito          */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-map-tools {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 1rem;
+  inset-inline-start: auto;
+  inset-inline-end: var(--rd-gutter);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+[data-ui-version="2"] .rd-map-tools button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  inline-size: 4.875rem;
+  min-block-size: 3.5rem;
+  padding: 0;
+  border: 0;
+  border-block-start: 1px solid var(--ros-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-map-tools button:first-child {
+  border-block-start: 0;
+}
+
+[data-ui-version="2"] .rd-map-tools button span {
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-map-tools button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ros-text) 6%, transparent);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-map-tools button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -3px;
+}
+
+[data-ui-version="2"] .rd-map-tools button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+[data-ui-version="2"] .rd-map-tools button[aria-pressed="true"] {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-map-tools button[aria-pressed="true"] span {
+  color: var(--ros-success);
+}
+
+/* Seletor de estilo (so no motor Mapbox) e velocidade da simulacao, no
+   rodape direito — deslocados do canto para nao cobrir o botao da Sinapse. */
+[data-ui-version="2"] .rd-map-kind,
+[data-ui-version="2"] .rd-sim {
+  position: absolute;
+  z-index: 3;
+  inset-block-end: var(--rd-gutter);
+  inset-inline-end: calc(var(--rd-gutter) + 3.875rem);
+  display: inline-flex;
+  gap: 0;
+  margin: 0;
+  padding: 0.25rem;
+  border-radius: var(--ros-radius-pill);
+  animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+[data-ui-version="2"] .rd-sim {
+  inset-inline-end: auto;
+  inset-inline-start: calc(var(--rd-gutter) + var(--rd-dock-w) + 1.5rem);
+}
+
+[data-ui-version="2"] .rd-map-kind button,
+[data-ui-version="2"] .rd-sim button {
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-map-kind button:hover,
+[data-ui-version="2"] .rd-sim button:hover {
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-map-kind button:focus-visible,
+[data-ui-version="2"] .rd-sim button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -3px;
+}
+
+[data-ui-version="2"] .rd-map-kind button[aria-pressed="true"],
+[data-ui-version="2"] .rd-sim button[aria-pressed="true"] {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 11. LEGENDA — pilula de vidro no rodape, a direita do dock                   */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-legend {
+  position: absolute;
+  z-index: 3;
+  inset-block-end: var(--rd-gutter);
+  inset-inline-start: max(
+    calc(var(--rd-gutter) + var(--rd-dock-w) + 3rem),
+    calc(50% - 15rem)
+  );
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1.125rem;
+  max-inline-size: calc(
+    100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 3rem - 12rem
+  );
+  min-block-size: 2.25rem;
+  padding: 0 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+[data-ui-version="2"] .rd-legend::-webkit-scrollbar {
+  display: none;
+}
+
+[data-ui-version="2"] .rd-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+[data-ui-version="2"] .rd-legend i {
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+}
+
+/* "Esperando ha muito" e um ANEL, como no pino. */
+[data-ui-version="2"] .rd-legend-wait {
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  background: transparent;
+  box-shadow: 0 0 0 2px var(--ros-danger);
+}
+
+[data-ui-version="2"] .rd-legend-reach {
+  background: var(--ros-attention);
+}
+
+/* "Rota ao vivo" e um TRACO tracejado que flui, como a rota no mapa. */
+[data-ui-version="2"] .rd-legend-line {
+  inline-size: 1.125rem;
+  block-size: 0.25rem;
+  overflow: visible;
+}
+
+[data-ui-version="2"] .rd-legend-line line {
+  stroke: var(--ros-table-payment);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  animation: rd-v2-route-flow 1.35s linear infinite;
+}
+
+[data-ui-version="2"] .rd-legend-live {
+  color: var(--ros-text-soft);
+}
+
+/* Selo de transito (dado do servidor: `liveTraffic`). */
+[data-ui-version="2"] .rd-traffic {
+  margin: 0 0 0 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-traffic.is-live {
+  border-color: color-mix(in srgb, var(--ros-success) 40%, transparent);
+  color: var(--ros-success);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 12. SELOS HONESTOS sobre o mapa (motor degradado, camada pedida e ausente)   */
+/* -------------------------------------------------------------------------- */
+.rd-map-degraded,
+.rd-map-notice {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+  max-inline-size: calc(100% - 3rem);
+  margin: 0;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-glass);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: 1.45;
+  backdrop-filter: blur(16px);
+}
+
+.rd-map-degraded {
+  --rd-tone: var(--ros-warning-strong);
+
+  inset-block-start: 1rem;
+  inset-inline-start: 50%;
+  border-color: var(--rd-tone);
+  color: var(--rd-tone);
+  transform: translateX(-50%);
+}
+
+.rd-map-notice {
+  inset-block-end: 4.5rem;
+  inset-inline-end: var(--rd-gutter, 1.5rem);
+  color: var(--ros-text-soft);
+}
+
+[data-ui-version="2"] .rd-map-retry {
+  min-block-size: 2.75rem;
+  padding: 0 var(--ros-space-3);
+  border: 1px solid var(--rd-tone);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--rd-tone);
+  font: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-map-retry:hover {
+  background: color-mix(in srgb, var(--rd-tone) 12%, transparent);
+}
+
+[data-ui-version="2"] .rd-map-retry:active {
+  transform: scale(0.965);
+}
+
+[data-ui-version="2"] .rd-map-retry:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 13. O BALAO DO PINO SELECIONADO — vidro com borda da marca a 50 %            */
+/*                                                                            */
+/* Liga o cartao ao pino por codigo e cor. Mapbox: `.rd-mbx-tip` (regra mais   */
+/* abaixo, junto do motor). Leaflet: o tooltip nativo, aqui.                   */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-page .leaflet-tooltip {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 50%, transparent);
+  border-radius: 0.625rem;
+  background: var(--ros-glass);
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  box-shadow: var(--ros-shadow-md);
+  backdrop-filter: blur(16px);
+}
+
+[data-ui-version="2"] .rd-page .leaflet-tooltip b {
+  margin-inline-end: 0.5rem;
+  color: var(--ros-warning);
+  font-family: var(--ros-font-mono);
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-page .leaflet-tooltip-top::before {
+  border-top-color: color-mix(in srgb, var(--ros-brand) 50%, transparent);
+}
+
+[data-ui-version="2"] .rd-page .leaflet-tooltip-bottom::before {
+  border-bottom-color: color-mix(in srgb, var(--ros-brand) 50%, transparent);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 14. O PLANEJADOR DE SAIDA — vidro sobre o mapa, a direita, sem tapar o dock  */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-route-planner {
+  inset-block-start: auto;
+  inset-block-end: 4.5rem;
+  inset-inline-start: auto;
+  inset-inline-end: var(--rd-gutter);
+  border: 1px solid var(--ros-border);
+  border-radius: 1rem;
+  background: var(--ros-glass);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+  backdrop-filter: blur(16px);
+}
+
+[data-ui-version="2"] .rd-route-planner::before {
+  display: none;
+  background: none;
+}
+
+[data-ui-version="2"] .rd-route-planner > header {
+  border-block-end-color: var(--ros-border);
+}
+
+[data-ui-version="2"] .rd-route-planner > header span,
+[data-ui-version="2"] .rd-route-decision svg {
+  color: var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-route-planner > header strong {
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-route-planner > header small,
+[data-ui-version="2"] .rd-route-options button small,
+[data-ui-version="2"] .rd-route-options button em,
+[data-ui-version="2"] .rd-route-decision span,
+[data-ui-version="2"] .rd-route-decision > small {
+  color: var(--ros-text-soft);
+}
+
+[data-ui-version="2"] .rd-route-planner > header > button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-route-options > button {
+  border-color: var(--ros-border);
+  border-radius: 0.625rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-route-options > button:hover {
+  border-color: var(--ros-border-strong);
+  transform: none;
+}
+
+[data-ui-version="2"] .rd-route-options > button.is-selected {
+  border-color: var(--ros-brand);
+  background: var(--ros-surface-raised);
+  box-shadow: 0 0 0 1px var(--ros-brand);
+  transform: none;
+}
+
+[data-ui-version="2"] .rd-route-swatch {
+  background: var(--ros-border-strong);
+}
+
+[data-ui-version="2"] .rd-route-options > button.is-selected::after,
+[data-ui-version="2"] .rd-route-options .is-selected .rd-route-swatch {
+  background: var(--ros-brand);
+  box-shadow: none;
+}
+
+[data-ui-version="2"] .rd-route-decision > div {
+  background: var(--ros-surface);
+}
+
+[data-ui-version="2"] .rd-route-planner > footer {
+  border-block-start-color: var(--ros-border);
+  background: transparent;
+}
+
+[data-ui-version="2"] .rd-route-planner > footer button {
+  min-block-size: 2.75rem;
+  border-color: var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-route-planner > footer button.is-primary {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+[data-ui-version="2"] .rd-route-loading {
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+}
+
+[data-ui-version="2"] .rd-route-loading i {
+  border-color: var(--ros-border);
+  border-top-color: var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-route-error {
+  background: var(--ros-surface);
+  color: var(--ros-danger);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 15. MOLDURA DOS MARCADORES (o motor continua abaixo, intacto)                */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-pin-origin {
+  position: relative;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: 3px solid var(--ros-canvas);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  box-shadow: 0 0 0 0.5rem color-mix(in srgb, var(--ros-brand) 16%, transparent);
+}
+
+[data-ui-version="2"] .rd-pin-origin svg {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+[data-ui-version="2"] .rd-pin-drop {
+  position: relative;
+  border-color: var(--ros-canvas);
+  animation: none;
+  box-shadow: var(--ros-shadow-sm);
+}
+
+/* Pino pendente ha muito: o MESMO sinal e o mesmo limite da linha da lista
+   (`data-waiting="long"`, idade de `placedAt`). O anel de perigo respira em
+   escala (1 -> 1,15; 1,6 s) num pseudo-elemento, para nao brigar com a
+   rotacao da gota. Fica ANTES da regra do selecionado: selecionado para de
+   respirar — o operador ja esta olhando para ele. */
+[data-ui-version="2"] .rd-pin-drop[data-waiting="long"]::after {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
+  border: 2px solid var(--ros-danger);
+  border-radius: 50%;
+  opacity: 0.85;
+  animation: rd-pin-breath 1.6s var(--ros-ease-standard) infinite;
+}
+
+[data-ui-version="2"] .rd-pin-drop.rd-pin-sel {
+  outline: 2.5px solid var(--ros-brand);
+  outline-offset: 3px;
+  animation: none;
+  box-shadow: 0 0 0 0.75rem
+    color-mix(in srgb, var(--ros-brand) 12%, transparent);
+}
+
+[data-ui-version="2"] .rd-pin-drop.rd-pin-sel::after {
+  animation: none;
+  opacity: 0;
+}
+
+[data-ui-version="2"] .rd-vehicle-art {
+  filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.35));
+}
+
+[data-ui-version="2"] .rd-veh-tag {
+  border-color: rgba(255, 255, 255, 0.88);
+  background: #1a160f;
+  box-shadow: var(--ros-shadow-sm);
+  backdrop-filter: none;
+}
+
+[data-ui-version="2"] .rd-veh-signal {
+  background: transparent;
+  animation: rd-v2-signal 1.9s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+
+[data-ui-version="2"] .rd-live-route-halo,
+[data-ui-version="2"] .rd-live-route-traveled,
+[data-ui-version="2"] .rd-route-halo,
+[data-ui-version="2"] .rd-route-primary {
+  animation: none;
+  filter: none;
+}
+
+[data-ui-version="2"] .rd-live-route-remaining,
+[data-ui-version="2"] .rd-route-flow {
+  animation: rd-v2-route-flow 1.35s linear infinite;
+  filter: none;
+}
+
+/* Fundo do Leaflet no escuro enquanto os tiles carregam. */
+[data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-container {
+  background: var(--ros-canvas);
+}
+
+/* Formulario de pagamento do entregador (CourierOperationsModal). */
+[data-ui-version="2"] .rd-pay-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-pay-fieldset legend {
+  padding-inline: 0.375rem;
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-pay-zones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-pay-zones > span {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}
+
+[data-ui-version="2"] .rd-team-avatar svg {
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 16. MOVIMENTO (Brasa): o dock entra deslizando da esquerda; o vidro pousa;   */
+/* a coluna da espera longa e o anel do pino respiram; a legenda flui.          */
+/* -------------------------------------------------------------------------- */
+@keyframes rd-dock-in {
+  from {
+    opacity: 0;
+    transform: translateX(-110%);
   }
 }
 
-/*
- * BRASA (Movimento Brasa) — o toque acende no ponto exato. `ui/press-ember.ts`
- * (emberPointerDown, ligado no TSX) escreve `--ros-press-x/y` e poe
- * `is-pressed` no elemento; a folha desenha um circulo cheio e desfocado
- * nessa posicao, no tom da superficie (`--rd-tone`: o estado da linha, o do
- * contador-filtro, ou o da linha que contem o botao; marca quando nao ha
- * tom). Acende sem transicao e apaga por opacidade — nada viaja, e nao ha
- * gradiente: a folha e superficie plana. Tres superficies: a linha da fila,
- * o contador-filtro e o botao de acao.
- */
+@keyframes rd-glass-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+@keyframes rd-v2-signal {
+  from {
+    scale: 0.72;
+    opacity: 0.8;
+  }
+  75%,
+  to {
+    scale: 1.75;
+    opacity: 0;
+  }
+}
+
+@keyframes rd-v2-route-flow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+/* So opacidade: a coluna e um retangulo de 4px, nao ha o que escalar. */
+@keyframes rd-wait-breath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 17. BRASA (Movimento Brasa) — o toque acende no ponto exato                  */
+/*                                                                            */
+/* `ui/press-ember.ts` (emberPointerDown) escreve `--ros-press-x/y` e poe       */
+/* `is-pressed`; a folha desenha um circulo cheio e desfocado no tom da        */
+/* superficie. Sem gradiente: superficie plana.                                */
+/* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-settlement-method,
 [data-ui-version="2"] .rd-settlement-action,
 [data-ui-version="2"] .rd-map-retry,
+[data-ui-version="2"] .rd-tab,
+[data-ui-version="2"] .rd-courier,
+[data-ui-version="2"] .rd-chooser-opt,
+[data-ui-version="2"] .rd-map-tools button.rd-tool,
 [data-ui-version="2"] .rd-row,
 [data-ui-version="2"] .rd-stats > button.rd-stat,
 [data-ui-version="2"] .rd-btn {
@@ -844,6 +1888,10 @@
 [data-ui-version="2"] .rd-settlement-method::after,
 [data-ui-version="2"] .rd-settlement-action::after,
 [data-ui-version="2"] .rd-map-retry::after,
+[data-ui-version="2"] .rd-tab::after,
+[data-ui-version="2"] .rd-courier::after,
+[data-ui-version="2"] .rd-chooser-opt::after,
+[data-ui-version="2"] .rd-tool::after,
 [data-ui-version="2"] .rd-row::after,
 [data-ui-version="2"] .rd-stats > button.rd-stat::after,
 [data-ui-version="2"] .rd-btn::after {
@@ -851,6 +1899,7 @@
   position: absolute;
   left: var(--ros-press-x, 50%);
   top: var(--ros-press-y, 50%);
+  z-index: -1;
   inline-size: 9rem;
   block-size: 9rem;
   border-radius: 50%;
@@ -869,6 +1918,10 @@
 [data-ui-version="2"] .rd-settlement-method.is-pressed::after,
 [data-ui-version="2"] .rd-settlement-action.is-pressed::after,
 [data-ui-version="2"] .rd-map-retry.is-pressed::after,
+[data-ui-version="2"] .rd-tab.is-pressed::after,
+[data-ui-version="2"] .rd-courier.is-pressed::after,
+[data-ui-version="2"] .rd-chooser-opt.is-pressed::after,
+[data-ui-version="2"] .rd-tool.is-pressed::after,
 [data-ui-version="2"] .rd-row.is-pressed::after,
 [data-ui-version="2"] button.rd-stat.is-pressed::after,
 [data-ui-version="2"] .rd-btn.is-pressed::after {
@@ -876,12 +1929,246 @@
   transition: none;
 }
 
-/* Sem movimento: a brasa acende e apaga sem esmaecer, e o planejador nao
-   gira (o anel fica, com o topo na marca; o texto "calculando" ja diz). */
+/* -------------------------------------------------------------------------- */
+/* 18. ESTREITO                                                               */
+/*                                                                            */
+/* Tablet (<= 1024): dock de 340px. Celular (<= 760): o mapa continua a tela;  */
+/* os contadores viram fita rolavel de vidro no topo; o dock vira folha        */
+/* inferior com alca (fechada: 88px com abas e contagem; aberta: 70 % da       */
+/* altura, rolavel); trilho, estilo e legenda em linha entre o mapa e a folha. */
+/* -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  [data-ui-version="2"] .rd-page {
+    --rd-dock-w: 21.25rem;
+  }
+
+  [data-ui-version="2"] .rd-legend {
+    max-inline-size: calc(
+      100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 3rem - 7rem
+    );
+  }
+}
+
+@media (max-width: 760px) {
+  [data-ui-version="2"] .rd-page {
+    --rd-gutter: 1rem;
+    --rd-counters-h: 3.25rem;
+
+    min-block-size: 0;
+  }
+
+  [data-ui-version="2"] .rd-stats {
+    inset-block-start: 0.75rem;
+    inset-inline: var(--rd-gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  [data-ui-version="2"] .rd-stats::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-ui-version="2"] .rd-stat {
+    min-inline-size: 6.25rem;
+    padding-inline: 0.75rem;
+  }
+
+  [data-ui-version="2"] .rd-stats > button.rd-stat,
+  [data-ui-version="2"] .rd-stat.is-info {
+    min-block-size: var(--rd-counters-h);
+  }
+
+  [data-ui-version="2"] .rd-stat strong {
+    font-size: 1.125rem;
+  }
+
+  [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
+    inset-block-start: calc(var(--rd-counters-h) + 1.5rem);
+    inset-inline-start: var(--rd-gutter);
+  }
+
+  /* A folha inferior. */
+  [data-ui-version="2"] .rd-panel {
+    inset-block-start: auto;
+    inset-block-end: 0;
+    inset-inline: 0;
+    inline-size: auto;
+    block-size: var(--rd-sheet-h);
+    padding: 0 var(--rd-gutter) var(--rd-gutter);
+    border-radius: 1rem 1rem 0 0;
+    border-block-end: 0;
+    animation-name: rd-sheet-up;
+    transition: block-size var(--ros-duration-drawer) var(--ros-ease-drawer);
+  }
+
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-panel {
+    block-size: 70dvh;
+  }
+
+  [data-ui-version="2"] .rd-dock-handle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 100%;
+    min-block-size: 1.75rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  [data-ui-version="2"] .rd-dock-handle i {
+    display: block;
+    inline-size: 2.5rem;
+    block-size: 0.25rem;
+    border-radius: var(--ros-radius-pill);
+    background: var(--ros-border-strong);
+  }
+
+  [data-ui-version="2"] .rd-dock-handle:focus-visible {
+    outline: 2px solid var(--ros-focus-color);
+    outline-offset: -3px;
+  }
+
+  /* Fechada: alca + abas com contagem; a busca e a fila ficam abaixo da dobra. */
+  [data-ui-version="2"] .rd-tabs {
+    order: -1;
+    margin: 0 0 0.625rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  [data-ui-version="2"] .rd-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-ui-version="2"] .rd-dock-handle {
+    order: -2;
+  }
+
+  [data-ui-version="2"] .rd-triage-search {
+    margin-block-end: 0.625rem;
+  }
+
+  /* Trilho e estilo em linha, logo acima da folha. */
+  [data-ui-version="2"] .rd-map-tools {
+    inset-block-start: auto;
+    inset-block-end: calc(var(--rd-sheet-h) + 0.75rem);
+    inset-inline-start: var(--rd-gutter);
+    inset-inline-end: auto;
+    flex-direction: row;
+    max-inline-size: calc(100% - var(--rd-gutter) * 2);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  [data-ui-version="2"] .rd-map-tools button {
+    inline-size: auto;
+    min-inline-size: 4rem;
+    min-block-size: 2.75rem;
+    padding-inline: 0.75rem;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--ros-border);
+  }
+
+  [data-ui-version="2"] .rd-map-tools button:first-child {
+    border-inline-start: 0;
+  }
+
+  [data-ui-version="2"] .rd-map-kind,
+  [data-ui-version="2"] .rd-sim {
+    inset-block-end: calc(
+      var(--rd-sheet-h) + 0.75rem + 2.75rem + 0.5rem + 2.25rem + 0.5rem
+    );
+    inset-inline-start: var(--rd-gutter);
+    inset-inline-end: auto;
+  }
+
+  [data-ui-version="2"] .rd-sim {
+    inset-inline-start: auto;
+    inset-inline-end: var(--rd-gutter);
+  }
+
+  [data-ui-version="2"] .rd-legend {
+    inset-block-end: calc(var(--rd-sheet-h) + 0.75rem + 2.75rem + 0.5rem);
+    inset-inline: var(--rd-gutter);
+    max-inline-size: none;
+  }
+
+  [data-ui-version="2"] .rd-map-notice {
+    inset-block-end: auto;
+    inset-block-start: calc(var(--rd-counters-h) + 1.5rem);
+    inset-inline: var(--rd-gutter);
+  }
+
+  [data-ui-version="2"] .rd-route-planner {
+    inset-block-end: calc(var(--rd-sheet-h) + 0.75rem);
+    inset-inline: var(--rd-gutter);
+    inline-size: auto;
+  }
+}
+
+@keyframes rd-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 19. SILENCIO: com menos movimento tudo para e o estado final fica            */
+/* -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-panel,
+  [data-ui-version="2"] .rd-stats,
+  [data-ui-version="2"] .rd-map-tools,
+  [data-ui-version="2"] .rd-map-kind,
+  [data-ui-version="2"] .rd-sim,
+  [data-ui-version="2"] .rd-legend {
+    animation: none;
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-row,
+  [data-ui-version="2"] .rd-row-prog i,
+  [data-ui-version="2"] .rd-tab,
+  [data-ui-version="2"] .rd-courier,
+  [data-ui-version="2"] .rd-chooser-opt,
+  [data-ui-version="2"] .rd-btn,
+  [data-ui-version="2"] .rd-map-tools button,
+  [data-ui-version="2"] .rd-stats > button.rd-stat {
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-row:active,
+  [data-ui-version="2"] .rd-tab:active,
+  [data-ui-version="2"] .rd-courier:active,
+  [data-ui-version="2"] .rd-chooser-opt:active:not(:disabled),
+  [data-ui-version="2"] .rd-btn:active:not(:disabled),
+  [data-ui-version="2"] .rd-stats > button.rd-stat:active {
+    transform: none;
+  }
+
+  [data-ui-version="2"] .rd-row[data-waiting="long"]::before {
+    animation: none;
+  }
+
+  [data-ui-version="2"] .rd-legend-line line {
+    animation: none;
+  }
+
+  ::view-transition-group(.rd-queue-row),
+  ::view-transition-old(.rd-queue-row),
+  ::view-transition-new(.rd-queue-row) {
+    animation: none;
+  }
+
   [data-ui-version="2"] .rd-settlement-method::after,
   [data-ui-version="2"] .rd-settlement-action::after,
   [data-ui-version="2"] .rd-map-retry::after,
+  [data-ui-version="2"] .rd-tab::after,
+  [data-ui-version="2"] .rd-courier::after,
+  [data-ui-version="2"] .rd-chooser-opt::after,
+  [data-ui-version="2"] .rd-tool::after,
   [data-ui-version="2"] .rd-row::after,
   [data-ui-version="2"] .rd-stats > button.rd-stat::after,
   [data-ui-version="2"] .rd-btn::after {
@@ -891,55 +2178,15 @@
   [data-ui-version="2"] .rd-route-loading i {
     animation: none;
   }
-}
 
-[data-ui-version="2"] .rd-btn-arrived {
-  border-color: var(--rd-green-strong);
-  background: var(--rd-green-strong);
-  color: var(--ros-on-brand);
-  animation: none;
-}
+  [data-ui-version="2"]
+    :is(.rd-veh-signal, .rd-live-route-remaining, .rd-route-flow) {
+    animation: none !important;
+  }
 
-[data-ui-version="2"] .rd-route-planner {
-  border-color: var(--ros-border);
-  border-radius: 1rem;
-  background: var(--ros-surface-raised);
-  box-shadow: 0 22px 56px rgba(17, 32, 25, 0.22);
-  backdrop-filter: none;
-}
-
-[data-ui-version="2"] .rd-route-planner::before {
-  display: none;
-  background: none;
-}
-
-[data-ui-version="2"] .rd-route-options > button.is-selected {
-  border-color: var(--rd-green);
-  background: var(--rd-green-soft);
-  transform: none;
-}
-
-[data-ui-version="2"] .rd-route-options > button.is-selected::after,
-[data-ui-version="2"] .rd-route-options .is-selected .rd-route-swatch {
-  background: var(--rd-green);
-  box-shadow: none;
-}
-
-/* "Calculando" e "erro" do planejador: styles.css:15494 gira com um hex de
-   azul cru e :15522 avisa com fallback hex. Aqui e marca e perigo por token
-   (o giro para no bloco de movimento reduzido da brasa, mais abaixo). */
-[data-ui-version="2"] .rd-route-loading i {
-  border-color: var(--ros-border);
-  border-top-color: var(--ros-brand);
-}
-
-[data-ui-version="2"] .rd-route-error {
-  color: var(--ros-danger);
-}
-
-[data-ui-version="2"] .rd-route-planner > header span,
-[data-ui-version="2"] .rd-route-decision svg {
-  color: var(--rd-green-strong);
+  [data-ui-version="2"] .rd-veh-signal {
+    opacity: 0.18;
+  }
 }
 
 /*
@@ -1253,153 +2500,6 @@
   font-weight: 700;
 }
 
-@keyframes rd-v2-live {
-  from {
-    box-shadow: 0 0 0 0
-      color-mix(in srgb, var(--ros-brand-action) 40%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 0.45rem
-      color-mix(in srgb, var(--ros-brand-action) 0%, transparent);
-  }
-}
-
-@keyframes rd-v2-signal {
-  from {
-    scale: 0.72;
-    opacity: 0.8;
-  }
-  75%,
-  to {
-    scale: 1.75;
-    opacity: 0;
-  }
-}
-
-@keyframes rd-v2-route-flow {
-  to {
-    stroke-dashoffset: -36;
-  }
-}
-
-@keyframes rd-wait-breath {
-  0%,
-  100% {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--rd-tone) 55%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 0.45rem color-mix(in srgb, var(--rd-tone) 0%, transparent);
-    opacity: 0.7;
-  }
-}
-
-@media (max-width: 1180px) {
-  [data-ui-version="2"] .rd-page {
-    grid-template-columns: minmax(0, 1fr) 22rem;
-  }
-
-  [data-ui-version="2"] .rd-style-switch button:not(.is-on) {
-    display: none;
-  }
-}
-
-[data-ui-version="2"] .rd-team-avatar svg {
-  width: 22px;
-  height: 22px;
-  overflow: visible;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-@media (max-width: 920px) {
-  [data-ui-version="2"] .rd-page {
-    grid-template-columns: 1fr;
-    block-size: auto;
-    min-block-size: 0;
-    overflow: visible;
-  }
-
-  [data-ui-version="2"] .rd-map-wrap {
-    block-size: min(62dvh, 38rem);
-    min-block-size: 25rem;
-  }
-
-  [data-ui-version="2"] .rd-panel {
-    max-block-size: none;
-    overflow: visible;
-    border-block-start: 1px solid var(--rd-line);
-    border-inline-start: 0;
-  }
-
-  [data-ui-version="2"] .rd-head {
-    position: relative;
-  }
-}
-
-@media (max-width: 620px) {
-  [data-ui-version="2"] .rd-page {
-    border-inline: 0;
-    border-radius: 0;
-  }
-
-  [data-ui-version="2"] .rd-map-tools {
-    inset-inline: 0.65rem auto;
-    max-inline-size: calc(100% - 1.3rem);
-  }
-
-  [data-ui-version="2"] .rd-style-switch {
-    inset-block-start: 3.75rem;
-    inset-inline-end: 0.65rem;
-  }
-
-  [data-ui-version="2"] .rd-legend {
-    max-inline-size: calc(100% - 1.3rem);
-    overflow-x: auto;
-    flex-wrap: nowrap;
-  }
-
-  [data-ui-version="2"] .rd-legend span,
-  [data-ui-version="2"] .rd-map-tools button {
-    white-space: nowrap;
-  }
-
-  [data-ui-version="2"] .rd-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 0.75rem;
-  }
-
-  [data-ui-version="2"] .rd-stat:nth-child(3) {
-    padding-inline-start: 0;
-    border-inline-start: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-ui-version="2"]
-    :is(
-      .rd-live-dot,
-      .rd-veh-signal,
-      .rd-live-route-remaining,
-      .rd-route-flow
-    ) {
-    animation: none !important;
-  }
-
-  [data-ui-version="2"] .rd-veh-signal {
-    opacity: 0.18;
-  }
-}
-
-/* Tema escuro: os tokens --ros-* (via --rd-*) ja viram sozinhos por tema; aqui so
-   sobra o chip "ao vivo" da legenda, agora por superficie neutra (sem verde). */
-[data-theme="dark"] [data-ui-version="2"] .rd-legend-live {
-  background: var(--ros-surface-soft);
-  color: var(--ros-ink);
-}
-
 /* ========================================================================== */
 /* Motor Mapbox GL v3 — mesma casca .rd-map, marcadores via mapboxgl.Marker.   */
 /* Estrutural (vale nos dois temas e nas duas skins); cores SO por token.      */
@@ -1570,11 +2670,12 @@
 @keyframes rd-pin-breath {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-danger) 55%, transparent);
+    opacity: 0.85;
+    transform: scale(1);
   }
   50% {
-    box-shadow: 0 0 0 0.5rem
-      color-mix(in srgb, var(--ros-danger) 0%, transparent);
+    opacity: 0.45;
+    transform: scale(1.15);
   }
 }
 
@@ -1603,30 +2704,55 @@
 
   .rd-lf-marker.is-new .rd-pin-drop,
   .rd-mbx-marker.is-new .rd-pin-drop,
-  [data-ui-version="2"] .rd-pin-drop[data-waiting="long"] {
+  [data-ui-version="2"] .rd-pin-drop[data-waiting="long"]::after {
     animation: none;
   }
 }
 
-/* Tooltip dos pins (equivalente ao tooltip do Leaflet), tokens V2 apenas. */
+/* O balao do pino (Mapbox): vidro com borda da marca a 50 %, o codigo em
+   mono no tom de pendente — liga o cartao ao pino por codigo e cor. Aberto
+   por hover/foco e fixo no pino selecionado (`is-open`). Sem rAF. */
 .rd-mbx-tip {
   position: absolute;
-  inset-block-end: calc(100% + 0.55rem);
+  inset-block-end: calc(100% + 0.625rem);
   inset-inline-start: 50%;
   z-index: 5;
   display: none;
-  padding: 0.32rem 0.55rem;
-  border: 1px solid var(--ros-border);
-  border-radius: 0.55rem;
-  background: var(--ros-surface-raised);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 50%, transparent);
+  border-radius: 0.625rem;
+  background: var(--ros-glass);
   color: var(--ros-text);
-  font-size: 0.68rem;
-  line-height: 1.4;
+  font-size: 0.75rem;
+  line-height: 1.3;
   white-space: nowrap;
-  text-align: center;
+  text-align: start;
   pointer-events: none;
   transform: translateX(-50%);
-  box-shadow: 0 8px 22px rgba(17, 32, 25, 0.18);
+  box-shadow: var(--ros-shadow-md);
+  backdrop-filter: blur(16px);
+}
+
+.rd-mbx-tip b {
+  margin-inline-end: 0.5rem;
+  color: var(--ros-warning);
+  font-family: var(--ros-font-mono);
+  font-weight: 600;
+}
+
+.rd-mbx-tip::after {
+  content: "";
+  position: absolute;
+  inset-block-end: -0.375rem;
+  inset-inline-start: 50%;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-inline-end: 1px solid
+    color-mix(in srgb, var(--ros-brand) 50%, transparent);
+  border-block-end: 1px solid
+    color-mix(in srgb, var(--ros-brand) 50%, transparent);
+  background: var(--ros-glass);
+  transform: translateX(-50%) rotate(45deg);
 }
 
 .rd-mbx-marker.is-interactive:hover .rd-mbx-tip,
@@ -1659,6 +2785,32 @@
    O attribution ja e coberto pela regra base por token (.rd-map ...), sem verde. */
 [data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-container {
   background: var(--ros-canvas);
+}
+
+.rd-lf-marker:not(.is-moving) .rd-veh-signal,
+.rd-mbx-marker:not(.is-moving) .rd-veh-signal {
+  animation-play-state: paused;
+}
+
+/* Silencio: com menos movimento tudo para e o estado final fica. Vale para os
+   dois desenhos (mola e folha), porque a regra do celular vem antes. */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-modal-backdrop,
+  [data-ui-version="2"] .rd-modal,
+  [data-ui-version="2"] .rd-settlement,
+  [data-ui-version="2"] .rd-ifood-driver,
+  [data-ui-version="2"] .rd-settlement-method,
+  [data-ui-version="2"] .rd-settlement-action,
+  [data-ui-version="2"] .rd-map-retry {
+    animation: none;
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-settlement-method:active,
+  [data-ui-version="2"] .rd-settlement-action:active:not(:disabled),
+  [data-ui-version="2"] .rd-map-retry:active {
+    transform: none;
+  }
 }
 
 /* Os dialogos vem ANTES da secao Sob Demanda de proposito: o contrato
@@ -2274,444 +3426,14 @@
   }
 }
 
-/* ========================================================================== */
-/* F6 — TRIAGEM DO PICO / F13 — SELOS HONESTOS / B4 — AVISAR CLIENTE          */
-/* ========================================================================== */
-
-/* Alvo de toque de 44 px nos controles operacionais da Central.
-   A Central e usada em tablet no balcao, com a mao molhada e o telefone no
-   ombro: 37 px era a diferenca entre atribuir e errar a linha. */
-[data-ui-version="2"] .rd-btn,
-[data-ui-version="2"] .rd-row-actions select,
-[data-ui-version="2"] .rd-courier-picker,
-[data-ui-version="2"] .rd-swap-reason,
-[data-ui-version="2"] .rd-map-tools button {
-  min-block-size: 2.75rem;
-}
-
-/*
- * O MOTIVO DA TROCA DE ENTREGADOR (17/09/2026).
- *
- * `POST /delivery/:id/reassign` exige motivo de 3 a 200 caracteres e o grava na
- * trilha de auditoria: e o que responde "por que este pedido trocou de
- * entregador" no fim do turno. O campo mora na propria linha, ao lado do
- * seletor, porque e ali que a decisao acontece — abrir um modal para duas
- * palavras tiraria o operador da lista no meio do pico.
- */
-[data-ui-version="2"] .rd-swap-reason {
-  min-inline-size: 9rem;
-  max-inline-size: 14rem;
-  padding-inline: var(--ros-space-3);
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font: inherit;
-  font-size: var(--ros-text-xs);
-}
-
-[data-ui-version="2"] .rd-swap-reason:focus-visible {
-  outline: 2px solid var(--ros-focus-color);
-  outline-offset: 2px;
-}
-
-/* Largura tambem e alvo: medido em 24 px na faixa apertada, o seletor de
-   entregador era um alvo de toque de 24x44 — e trocar entregador com o dedo
-   virava selecionar a linha ao lado. */
-[data-ui-version="2"] .rd-courier-picker,
-[data-ui-version="2"] .rd-row-actions select {
-  min-inline-size: 6.5rem;
-}
-
-/* O botao neutro da linha estava PRESO NO TEMA CLARO.
-   `.rd-btn` sem variante herda `--surface-muted`/`--text`/`--border` do
-   substrato legado, e esses tres nao viram com `data-theme`: medido no tema
-   escuro, o fundo continuava o cinza claro do tema claro — um chip branco aceso
-   sobre o painel escuro. Passava no contraste (16,52:1) e continuava errado: e
-   o balcao as 22h. O `:not([class*="rd-btn-"])` deixa de fora TODA variante
-   (primary, ok, arrived, return, ifood, danger, notice), que tem cor propria e
-   vem depois. */
-[data-ui-version="2"] .rd-btn:not([class*="rd-btn-"]) {
-  border-color: var(--ros-border-strong);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-}
-
-/* MESMO defeito, medido nas duas variantes que so pintavam a borda e o texto e
-   deixavam o fundo com o substrato legado. No tema escuro davam texto claro
-   sobre fundo claro:
-     .rd-btn-ifood            marfim sobre cinza claro = 1,06:1 (reprova)
-     .rd-row-actions select   chip branco aceso no painel escuro
-   Nao era regressao desta frente — era o que ja estava no ar, e apareceu porque
-   a F6 passou a POR estes dois controles em toda linha da lista. */
+/* Variantes do botao com a especificidade da folha v2 (a base `.rd-btn` acima
+   e (0,2,0)): o vermelho do iFood so em BORDA; desistir no tom de perigo. */
 [data-ui-version="2"] .rd-btn-ifood {
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
+  border-color: #ea1d2c;
 }
 
-[data-ui-version="2"] .rd-row-actions select,
-[data-ui-version="2"] .rd-courier-picker {
-  border-color: var(--ros-border-strong);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-}
-
-[data-ui-version="2"] .rd-row-actions {
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-/* Faixa de triagem: buscar, filtrar por entregador, priorizar por atraso. */
-.rd-triage {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.7rem 1.1rem;
-  border-block-end: 1px solid var(--ros-border);
-  background: var(--ros-canvas-soft);
-}
-
-.rd-triage-search {
-  flex: 1 1 11rem;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-block-size: 2.75rem;
-  padding-inline: 0.6rem;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 0.7rem;
-  background: var(--ros-surface-raised);
-  color: var(--ros-text-muted);
-}
-
-.rd-triage-search input {
-  flex: 1;
-  min-inline-size: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ros-text);
-  font: inherit;
-  font-size: 0.8rem;
-}
-
-.rd-triage-search input::placeholder {
-  color: var(--ros-text-muted);
-}
-
-.rd-triage-search:focus-within {
-  border-color: var(--ros-focus-color);
-  outline: 2px solid var(--ros-focus-color);
-  outline-offset: 1px;
-}
-
-.rd-triage-filter select,
-.rd-triage-sort {
-  min-block-size: 2.75rem;
-  min-inline-size: 6.5rem;
-  padding-inline: 0.65rem;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 0.7rem;
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font-size: 0.75rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.rd-triage-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  white-space: nowrap;
-}
-
-.rd-triage-sort.is-on {
-  border-color: var(--ros-brand-action);
-  background: var(--ros-brand-action);
-  color: var(--ros-on-brand);
-}
-
-/* Rotulo lido pelo leitor de tela sem ocupar a faixa, que ja esta apertada. */
-.rd-sr-only {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* Resumo do lote parcial: fica no fluxo, nao some sozinho. */
-.rd-batch-summary {
-  margin: 0;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--ros-border);
-  border-radius: 0.6rem;
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font-size: 0.7rem;
-  font-weight: 650;
-}
-
-/* Acoes do card de entrega atrasada. */
-.rd-intel-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-inline-start: auto;
-}
-
-/* B4 — "avisar cliente". Verde de sucesso so na BORDA e no texto: o par
-   preenchido reprovaria contraste, e o botao nao e a acao primaria da linha. */
-.rd-btn-notice {
-  border-color: var(--ros-success-strong);
-  background: var(--ros-surface-raised);
-  color: var(--ros-success-strong);
-  text-decoration: none;
-}
-
-/* F13 — selos sobre o mapa. Sempre visiveis, nunca so cor. A caixa e a
-   tracejada dos vazios (`.rd-empty`, `.rd-map-empty`): o mapa esta faltando
-   alguma coisa, e o desenho de "falta" e um so nesta tela. */
-.rd-map-degraded,
-.rd-map-notice {
-  position: absolute;
-  z-index: 4;
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ros-space-2);
-  max-inline-size: calc(100% - 1.6rem);
-  margin: 0;
-  padding: var(--ros-space-2) var(--ros-space-3);
-  border: 1px dashed var(--ros-border-strong);
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font-size: var(--ros-text-sm);
-  font-weight: 700;
-  line-height: 1.45;
-}
-
-.rd-map-degraded {
-  --rd-tone: var(--ros-warning-strong);
-
-  inset-block-start: 0.8rem;
-  inset-inline-end: 0.8rem;
-  border-color: var(--rd-tone);
-  color: var(--rd-tone);
-}
-
-.rd-map-notice {
-  inset-block-end: 3.6rem;
-  inset-inline-start: 0.8rem;
-  color: var(--ros-text-muted);
-}
-
-/* F13(a) — a volta do motor completo mora DENTRO do selo: refetch nao religa o
-   Mapbox sozinho (ver o latch do token no componente); quem tenta de novo e o
-   operador. Alvo de 2.75rem como todo botao da tela, com brasa no tom do selo
-   (a casca e o `::after` estao no bloco da brasa, mais acima). */
-[data-ui-version="2"] .rd-map-retry {
-  min-block-size: 2.75rem;
-  padding: 0 var(--ros-space-3);
-  border: 1px solid var(--rd-tone);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface-raised);
-  color: var(--rd-tone);
-  font: inherit;
-  font-size: var(--ros-text-xs);
-  font-weight: 750;
-  cursor: pointer;
-  transition:
-    background-color var(--ros-duration-fast) var(--ros-ease-standard),
-    transform var(--ros-duration-press) var(--ros-ease-spring);
-}
-
-[data-ui-version="2"] .rd-map-retry:hover {
-  background: color-mix(in srgb, var(--rd-tone) 12%, transparent);
-}
-
-[data-ui-version="2"] .rd-map-retry:active {
-  transform: scale(0.965);
-}
-
-[data-ui-version="2"] .rd-map-retry:focus-visible {
-  outline: 2px solid var(--ros-focus-color);
-  outline-offset: 2px;
-}
-
-.rd-legend-reach {
-  inline-size: 0.45rem;
-  block-size: 0.45rem;
-  background: var(--ros-attention);
-}
-
-/* Legenda de "esperando ha muito" — so existe porque o pino emite
-   `data-waiting="long"` (mesmo sinal da lista, idade de `placedAt`). */
-[data-ui-version="2"] .rd-legend-wait {
-  background: var(--ros-danger);
-}
-
-/* ==========================================================================
-   ROTAS & ENTREGAS — correções de 17/08/2026, relatadas da tela em produção.
-
-   Tudo aqui é V2 de propósito: `styles.css` é substrato LEGADO e a catraca de
-   adoção de tokens só o deixa encolher. Estas regras nascem com a
-   especificidade de `[data-ui-version="2"]`, que vence o legado sem editá-lo.
-   ========================================================================== */
-
-/*
- * 1. A LINHA DE ENTREGA QUEBRA EM VEZ DE TRANSBORDAR.
- *
- * A linha era rígida (`flex` sem `wrap`) e o bloco de ações vinha com
- * `flex: none`. Numa entrega pendente as ações são quatro — escolher
- * entregador, "Atribuir", "Entregador iFood" e "Avisar" — e não cabem na
- * largura do painel de despacho. Como nada podia encolher nem descer de linha,
- * o bloco saía pela borda direita e o botão do iFood ficava METADE visível,
- * cortado pela borda do painel.
- */
-[data-ui-version="2"] .rd-row {
-  flex-wrap: wrap;
-}
-
-[data-ui-version="2"] .rd-row-actions {
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  min-inline-size: 0;
-}
-
-[data-ui-version="2"] .rd-row-actions select {
-  min-inline-size: 0;
-}
-
-/*
- * 2. TEXTO E RESPIRO DOS CONTROLES DA LINHA (a altura NAO e decidida aqui).
- *
- * 28px de altura e 11,5px de texto era tamanho de desktop com mouse. A altura
- * vem do piso de 2.75rem (44px) dos controles operacionais, no bloco "Alvo
- * de toque de 44 px" mais acima — e e ele que tem de vencer. Este bloco veio
- * DEPOIS na folha e, ao repetir `min-block-size` com 40px, rebaixava
- * Atribuir/Despachar/Entregue/Retornou e o seletor de entregador sem ninguem
- * perceber: entre seletores iguais, a ordem decide. Aqui ficam so o texto e
- * o respiro lateral; a linha quebra (regra acima) para os 44px caberem.
- */
-[data-ui-version="2"] .rd-btn {
-  justify-content: center;
-  padding-inline: 12px;
-  font-size: 0.78125rem;
-}
-
-/* Mesmo texto e respiro do botao ao lado; a altura e o mesmo piso de 2.75rem. */
-[data-ui-version="2"] .rd-row-actions select {
-  padding-inline: 8px;
-  font-size: 0.78125rem;
-}
-
-/*
- * 3. ALTURA E LARGURA QUE ACOMPANHAM A JANELA.
- *
- * `100vh` conta a barra de endereço do celular como se ela nunca existisse: a
- * página fica mais alta que a área visível e o pé do painel — justamente onde
- * ficam "pendentes" e as ações — cai para fora da tela. `dvh` acompanha a barra
- * ao aparecer e sumir.
- *
- * A coluna do painel era FIXA em 380px: entre 1024 e 1280 o mapa era espremido
- * para caber os 380px inteiros. Proporcional com piso e teto, as duas colunas
- * cedem juntas.
- */
-[data-ui-version="2"] .rd-page {
-  grid-template-columns: minmax(0, 1fr) clamp(19rem, 24vw, 24rem);
-  block-size: calc(100dvh - 132px);
-}
-
-@media (max-width: 1440px) and (min-width: 981px) {
-  [data-ui-version="2"] .rd-page {
-    block-size: calc(100dvh - 118px);
-  }
-}
-
-@media (max-width: 1024px) {
-  [data-ui-version="2"] .rd-page {
-    grid-template-columns: minmax(0, 1fr);
-    block-size: auto;
-  }
-}
-
-/*
- * 4. PAGAMENTO DO ENTREGADOR — duas classes existiam no JSX e NÃO tinham regra
- * nenhuma. Sem elas o `<fieldset>` caía no estilo padrão do navegador (borda de
- * sulco 3D, respiro próprio) no meio de um formulário todo tokenizado, e as
- * faixas de zona empilhavam sem espaço. É a mesma família de defeito que os
- * botões do chat da Sinapse: invisível para tipo, lint e contrato — só aparece
- * para quem abre a tela.
- */
-[data-ui-version="2"] .rd-pay-fieldset {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  margin: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--ros-border);
-  border-radius: 0.75rem;
-  background: var(--ros-surface);
-  min-inline-size: 0;
-}
-
-[data-ui-version="2"] .rd-pay-fieldset legend {
-  padding-inline: 0.375rem;
-  color: var(--ros-text-muted);
-  font-size: 0.625rem;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-[data-ui-version="2"] .rd-pay-zones {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-inline-size: 0;
-}
-
-[data-ui-version="2"] .rd-pay-zones > span {
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  line-height: 1.45;
-}
-
-/* Fora da tela, preserva linhas/foco/busca sem calcular todo o layout da lista. */
-.rd-list > .rd-row {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 110px;
-}
-
-.rd-lf-marker:not(.is-moving) .rd-veh-signal,
-.rd-mbx-marker:not(.is-moving) .rd-veh-signal {
-  animation-play-state: paused;
-}
-
-/* Silencio: com menos movimento tudo para e o estado final fica. Vale para os
-   dois desenhos (mola e folha), porque a regra do celular vem antes. */
-@media (prefers-reduced-motion: reduce) {
-  [data-ui-version="2"] .rd-modal-backdrop,
-  [data-ui-version="2"] .rd-modal,
-  [data-ui-version="2"] .rd-settlement,
-  [data-ui-version="2"] .rd-ifood-driver,
-  [data-ui-version="2"] .rd-settlement-method,
-  [data-ui-version="2"] .rd-settlement-action,
-  [data-ui-version="2"] .rd-map-retry {
-    animation: none;
-    transition: none;
-  }
-
-  [data-ui-version="2"] .rd-settlement-method:active,
-  [data-ui-version="2"] .rd-settlement-action:active:not(:disabled),
-  [data-ui-version="2"] .rd-map-retry:active {
-    transform: none;
-  }
+[data-ui-version="2"] .rd-btn-danger {
+  border-color: var(--ros-danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
 }

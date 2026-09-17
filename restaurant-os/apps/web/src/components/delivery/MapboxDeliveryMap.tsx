@@ -1108,7 +1108,9 @@ export const MapboxDeliveryMap = memo(
             (nowMs - Date.parse(d.placedAt)) / 60_000 >=
               PENDING_LONG_WAIT_MINUTES;
           const markerLabel = `${d.code}, ${d.customerName}, ${t(meta.labelKey)}`;
-          const markerTooltip = `${escapeHtml(d.code)} · ${escapeHtml(d.customerName)}<br>${escapeHtml(d.neighborhood ?? d.addressLine)} · ${brl(d.totalCents)}`;
+          // O balao liga o cartao ao pino: codigo em mono (a folha o pinta no tom
+          // de pendente), nome e valor — o mesmo trio do cartao selecionado.
+          const markerTooltip = `<b>${escapeHtml(d.code)}</b>${escapeHtml(d.customerName)} · ${brl(d.totalCents)}`;
           const markerSignature = [
             d.lat,
             d.lng,
