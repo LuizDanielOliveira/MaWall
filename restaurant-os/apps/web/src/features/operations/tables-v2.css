@@ -149,7 +149,11 @@
 }
 
 .tbl-chip[data-tone="now"] {
-  border-color: color-mix(in srgb, var(--ros-table-service) 45%, var(--ros-border));
+  border-color: color-mix(
+    in srgb,
+    var(--ros-table-service) 45%,
+    var(--ros-border)
+  );
   color: var(--ros-table-service);
 }
 
@@ -256,16 +260,36 @@
  * O MOTIVO PINTA A LINHA. Um token por motivo, todos da paleta operacional de
  * mesa; sem cor inventada e sem reuso do generico.
  */
-.tbl-row[data-reason="ready"] { --tbl-tone: var(--ros-gold); }
-.tbl-row[data-reason="payment"] { --tbl-tone: var(--ros-table-payment); }
-.tbl-row[data-reason="service"] { --tbl-tone: var(--ros-table-service); }
-.tbl-row[data-reason="dirty"] { --tbl-tone: var(--ros-table-dirty); }
-.tbl-row[data-reason="forgotten"] { --tbl-tone: var(--ros-danger); }
-.tbl-row[data-reason="blocked"] { --tbl-tone: var(--ros-table-blocked); }
-.tbl-row[data-reason="production"] { --tbl-tone: var(--ros-table-progress); }
-.tbl-row[data-reason="seated"] { --tbl-tone: var(--ros-table-occupied); }
-.tbl-row[data-reason="idle"] { --tbl-tone: var(--ros-table-occupied); }
-.tbl-row[data-reason="free"] { --tbl-tone: var(--ros-table-available); }
+.tbl-row[data-reason="ready"] {
+  --tbl-tone: var(--ros-gold);
+}
+.tbl-row[data-reason="payment"] {
+  --tbl-tone: var(--ros-table-payment);
+}
+.tbl-row[data-reason="service"] {
+  --tbl-tone: var(--ros-table-service);
+}
+.tbl-row[data-reason="dirty"] {
+  --tbl-tone: var(--ros-table-dirty);
+}
+.tbl-row[data-reason="forgotten"] {
+  --tbl-tone: var(--ros-danger);
+}
+.tbl-row[data-reason="blocked"] {
+  --tbl-tone: var(--ros-table-blocked);
+}
+.tbl-row[data-reason="production"] {
+  --tbl-tone: var(--ros-table-progress);
+}
+.tbl-row[data-reason="seated"] {
+  --tbl-tone: var(--ros-table-occupied);
+}
+.tbl-row[data-reason="idle"] {
+  --tbl-tone: var(--ros-table-occupied);
+}
+.tbl-row[data-reason="free"] {
+  --tbl-tone: var(--ros-table-available);
+}
 
 .tbl-row[data-band="now"] {
   background: color-mix(in srgb, var(--tbl-tone) 7%, var(--ros-surface));
@@ -467,11 +491,28 @@
  * `TablesSection` so abre transicao na troca de filtro/busca, nunca no tique
  * do relogio: uma animacao por segundo seria ruido, nao informacao.
  */
-.tbl-row {
+/*
+ * O NOME SO VALE DURANTE A TROCA, E SO PARA A FILA.
+ *
+ * `view-transition-name` e persistente: deixado na linha, ele faz QUALQUER
+ * transicao de vista do documento capturar cada linha como um grupo proprio —
+ * inclusive a troca de tema, que anima o `root` por 520 ms em
+ * `design-system/v2/theme-transition.css`. Trocar o tema com a fila aberta
+ * fatiaria a lista em dezenas de grupos. `TablesSection` marca `data-vt="on"`
+ * no fluxo antes de abrir a transicao e tira a marca quando ela termina, e as
+ * regras abaixo so existem sob essa marca.
+ *
+ * `view-transition-class` e o que mantem o ajuste de tempo restrito a estas
+ * linhas: `::view-transition-group(*)` alcancaria tambem o grupo `root` do
+ * tema. Navegador sem suporte a classe simplesmente ignora a regra e usa a
+ * transicao padrao — o nome continua saindo no fim da troca.
+ */
+.tbl-stream[data-vt="on"] .tbl-row {
   view-transition-name: var(--tbl-vt, none);
+  view-transition-class: tbl-queue-row;
 }
 
-::view-transition-group(*) {
+::view-transition-group(.tbl-queue-row) {
   animation-duration: var(--ros-duration-base);
   animation-timing-function: var(--ros-ease-spring);
 }
@@ -500,9 +541,9 @@
     transform: none;
   }
 
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+  ::view-transition-group(.tbl-queue-row),
+  ::view-transition-old(.tbl-queue-row),
+  ::view-transition-new(.tbl-queue-row) {
     animation: none;
   }
 }

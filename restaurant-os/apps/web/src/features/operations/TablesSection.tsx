@@ -37,7 +37,13 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { type CSSProperties, useDeferredValue, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { RestaurantTable, TableStatus } from "../../lib/api";
@@ -89,18 +95,51 @@ const REASON_ICON: Record<TableReason, typeof Clock3> = {
  * animacao por segundo seria ruido, e reordenar sob o dedo faria o botao fugir
  * do toque.
  */
-function withQueueTransition(update: () => void) {
-  const doc = globalThis.document as
-    | (Document & { startViewTransition?: (cb: () => void) => unknown })
-    | undefined;
+/*
+ * O NOME DE TRANSICAO SO EXISTE DURANTE A TROCA.
+ *
+ * `view-transition-name` e uma propriedade PERSISTENTE: enquanto ela estiver
+ * na linha, QUALQUER transicao de vista do documento captura cada linha como
+ * um grupo proprio. A troca de tema (`theme-transition.css`, que anima o
+ * `root` por 520 ms) passaria a fatiar a lista inteira em dezenas de grupos —
+ * caro e visualmente errado, e nada no codigo diria por que.
+ *
+ * Por isso o nome vive no atributo `data-vt` do fluxo e some assim que a
+ * transicao termina. `finished` resolve tambem quando a transicao e abortada,
+ * entao a marca nunca fica presa; se o navegador nao devolver a promessa, o
+ * `catch`/`finally` limpa do mesmo jeito.
+ */
+const QUEUE_TRANSITION_ATTR = "data-vt";
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (callback: () => void) => {
+    finished?: Promise<unknown>;
+  };
+};
+
+function withQueueTransition(stream: HTMLElement | null, update: () => void) {
+  const doc = globalThis.document as ViewTransitionDocument | undefined;
   const reduced = globalThis.matchMedia?.(
     "(prefers-reduced-motion: reduce)",
   )?.matches;
-  if (!doc?.startViewTransition || reduced) {
+  if (!doc?.startViewTransition || reduced || !stream) {
     update();
     return;
   }
-  doc.startViewTransition(update);
+  stream.setAttribute(QUEUE_TRANSITION_ATTR, "on");
+  const clear = () => stream.removeAttribute(QUEUE_TRANSITION_ATTR);
+  try {
+    const transition = doc.startViewTransition(update);
+    const finished = transition?.finished;
+    if (finished && typeof finished.then === "function") {
+      finished.then(clear, clear);
+    } else {
+      clear();
+    }
+  } catch {
+    clear();
+    update();
+  }
 }
 
 export function TablesSection({
@@ -124,8 +163,9 @@ export function TablesSection({
   const now = useClockNow(clock);
   const [search, setSearch] = useState("");
   const [filter, setFilterState] = useState<DirectoryFilter>("ALL");
+  const streamRef = useRef<HTMLDivElement | null>(null);
   const setFilter = (next: DirectoryFilter) =>
-    withQueueTransition(() => setFilterState(next));
+    withQueueTransition(streamRef.current, () => setFilterState(next));
 
   /*
    * A busca passa por `useDeferredValue` porque cada tecla reclassifica a
@@ -256,7 +296,7 @@ export function TablesSection({
       {bands.length === 0 ? (
         <p className="tbl-empty">{t("overview.tables.emptyFilter")}</p>
       ) : (
-        <div className="tbl-stream">
+        <div className="tbl-stream" ref={streamRef}>
           {bands.map(({ band, entries }) => {
             const BandIcon = BAND_ICON[band];
             return (

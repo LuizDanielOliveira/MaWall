@@ -325,7 +325,30 @@ test("movimento: cascata na entrada, transicao de vista na troca, e as duas tran
   );
   assert.match(
     semComentariosCss,
-    /::view-transition-group\(\*\),\s*::view-transition-old\(\*\),\s*::view-transition-new\(\*\)\s*\{\s*animation: none;/,
+    /::view-transition-group\(\.tbl-queue-row\),\s*::view-transition-old\(\.tbl-queue-row\),\s*::view-transition-new\(\.tbl-queue-row\)\s*\{\s*animation: none;/,
     "movimento reduzido tem de zerar tambem a transicao de vista",
+  );
+  /*
+   * A FILA NAO PODE SEQUESTRAR A TRANSICAO DE TEMA.
+   *
+   * `::view-transition-*(*)` alcanca o grupo `root`, que e da troca de tema
+   * (`design-system/v2/theme-transition.css`, 520 ms). E o nome de transicao
+   * so pode existir DURANTE a troca: deixado na linha, ele faz a troca de
+   * tema capturar cada linha como um grupo proprio.
+   */
+  assert.doesNotMatch(
+    semComentariosCss,
+    /::view-transition-(?:group|old|new)\(\*\)/,
+    "o seletor universal alcanca o grupo `root` da transicao de tema",
+  );
+  assert.match(
+    semComentariosCss,
+    /\.tbl-stream\[data-vt="on"\] \.tbl-row \{\s*view-transition-name:/,
+    "o nome de transicao so pode valer enquanto a marca do fluxo estiver posta",
+  );
+  assert.match(
+    semComentariosTsx,
+    /stream\.removeAttribute\(QUEUE_TRANSITION_ATTR\)/,
+    "a marca tem de sair quando a transicao termina, inclusive se ela abortar",
   );
 });
