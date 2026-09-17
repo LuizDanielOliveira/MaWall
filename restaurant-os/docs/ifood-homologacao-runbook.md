@@ -201,7 +201,7 @@ cliente**, não depois.
 | --- | --- | --- | --- |
 | 1. Testar conectividade | Polling a cada 30 s com `x-polling-merchants`; ack de todos os eventos logo após persistir; 204 = vazio. | Nenhum. Se o Portal disser "Erro ao tentar validar presença do aplicativo", esperar ~35 s e clicar de novo, sem mexer no sistema. | Integrações > iFood > aba **Loja** (conectado) e **Atividade > Resumo** (leituras a cada ~32 s). Nunca "Eventos recebidos": lista recibo de webhook e fica vazia com polling. |
 | 2. Receber e confirmar | Confirmar em até **8 min do `createdAt`**, DELIVERY e TAKEOUT, imediato e agendado. `POST /order/v1.0/orders/{id}/confirm`, 202 assíncrono; o CFM volta pelo polling. | Com o **aceite automático ligado** (§1), nenhum: o pedido sai de Aguardando em ~40 s. Pedido parado mais de 60 s: **Aceitar pedido** (a chave do comando é a mesma, não duplica). | Pedido na Central com os itens; comanda no KDS (sem tocar); **Comandos enviados** com `ACCEPT_ORDER SUCCEEDED`. |
-| 3. Cancelar pedidos | `GET cancellationReasons` ao vivo (lista fixa reprova) → `POST requestCancellation` com corpo **`{"reason": "<motivo>", "cancellationCode": "<código>"}`** (a página "Endpoints" da doc mostra só `reason` e está INCOMPLETA: sem `cancellationCode` a API responde 400 `Field 'cancellationCode' is required`, medido em 12/09/2026 às 23:00) → CANCELLED ou CANCELLATION_REQUEST_FAILED pelo polling. | Só no pedido **nomeado pelo Portal**. Já aceito: detalhe > **Cancelar no iFood**. Ainda em Aguardando: **Recusar**. Esperar a lista carregar e escolher o código com cota (§1). | Lista de motivos aberta; `REQUEST_CANCELLATION SUCCEEDED`; pedido com o selo "Cancelado pelo iFood". |
+| 3. Cancelar pedidos | `GET cancellationReasons` ao vivo (lista fixa reprova) → `POST requestCancellation` com corpo **`{"reason": "<motivo>", "cancellationCode": "<código>"}`** (a página "Endpoints" da doc mostra só `reason` e está INCOMPLETA: sem `cancellationCode` a API responde 400 `Field 'cancellationCode' is required`, medido em 11/09/2026 por volta das 23:00, horário local; o Portal carimba a rodada como 12/09 porque grava em UTC) → CANCELLED ou CANCELLATION_REQUEST_FAILED pelo polling. | Só no pedido **nomeado pelo Portal**. Já aceito: detalhe > **Cancelar no iFood**. Ainda em Aguardando: **Recusar**. Esperar a lista carregar e escolher o código com cota (§1). | Lista de motivos aberta; `REQUEST_CANCELLATION SUCCEEDED`; pedido com o selo "Cancelado pelo iFood". |
 | 4. Despachar pedidos | Entrega própria: `POST /order/v1.0/orders/{id}/dispatch` com corpo **`{"deliveredBy": "MERCHANT"}`**. Entrega do iFood nunca recebe nosso dispatch. `readyToPickup` é obrigatório só em TAKEOUT e DINE_IN. | Reler o pedido nomeado (a etapa já trocou de pedido sozinha). Detalhe > **Saiu para entrega**; não precisa marcar pronto antes. Nunca **Entregue ao salão**, nunca **Avisar o iFood** em entrega, nunca Central de Rotas. Na cozinha o pedido de canal **para em PRONTO**: o KDS mostra a faixa "Pronto · aguardando despacho" e o servidor recusa a entrega pelo passe com `KITCHEN_DELIVER_CHANNEL_ORDER` — foi esse toque que escondeu o despacho dos pedidos 6374, 6230 e 7936 em 11/09. | `DISPATCH_ORDER SUCCEEDED`; vínculo DISPATCHED na leitura seguinte. |
 | 5. Validar pedidos | O iFood conclui sozinho (evento CON) depois do dispatch. | Nenhum: só observar. Nunca "Confirmar entrega" com código. | Detalhe do pedido com a linha do tempo do CON; **Comandos enviados**. |
 | Relatório | Aprovado → análise final de especialistas. Reprovado → nova tentativa **4 h** depois. | — | Guardar em `docs/releases/` e anotar qual pedido cada cenário avaliou (botão "Visualizar"). |
@@ -246,6 +246,42 @@ retomada da homologação após pausa". O que o banco da homologação mostra
    **Marcar pronto**.
 5. Nada de merge, redeploy, troca de variável, "Sincronizar agora" ou "Replay
    completo" da abertura do Portal até o relatório.
+
+### 2-ter. A tentativa de 12/09/2026 (noite de 11/09, hora local): 50/60, e por quê
+
+Relatório do Portal (transcrito em
+`docs/releases/rel-00-ifood-homologacao-2026-09-12.json`): **REJECTED, 50 de 60
+(83%)**. Cinco cenários completos com nota cheia — Pedido Confirmado, Despachado
+Imediato, Despachado Agendado, heartbeat no Firefly e eventos no Firefly Audit.
+As regras 1–5 acima funcionaram: nenhum pedido descartado, nenhuma pausa, os
+dois despachos com `{"deliveredBy": "MERCHANT"}` aceitos.
+
+O único cenário zerado foi **Pedido Cancelado (0/10)**, com a mensagem *"Erro ao
+recuperar logs da aplicação. Verifique se a API de logs está acessível."*
+
+- **O que está provado.** A rodada correu com o adapter de 11/09 (PR #243,
+  mesclado às 20:25), que mandava `{"reason": "<código>"}` porque é o que a
+  página "Endpoints" da doc mostra. A API respondeu, palavra por palavra:
+  `HTTP 400 "Invalid cancellation request: Field 'cancellationCode' is
+  required"`. Sem 202 não existe pedido de cancelamento do nosso lado — e é
+  isso que o avaliador não achou nos logs. Conserto no PR #245 (`d97187c1`,
+  mesclado às 23:39 de 11/09): o corpo volta a levar
+  `{"reason": "<motivo>", "cancellationCode": "<código>"}` e o spec trava o
+  formato (com o adapter de 11/09 o teste reprova).
+- **O que NÃO está provado.** Que a mensagem do Portal seja só consequência do
+  400. Se, com o corpo correto, o Portal repetir "Erro ao recuperar logs da
+  aplicação" enquanto **Comandos enviados** mostrar `REQUEST_CANCELLATION
+  SUCCEEDED` e o evento CANCELLED chegar pelo polling, a falha é da API de logs
+  do Portal e vira chamado ao suporte do iFood, não código.
+- A análise automática do Portal (Toqan) cita `/order/{orderId}/statuses/cancellation`;
+  o módulo Order v1.0 que esta casa usa expõe `POST
+  /order/v1.0/orders/{id}/requestCancellation`, e foi esse que recebeu 202 no
+  sandbox (pedido 1173, 11/09 17:12). O contrato vigente é o do adapter.
+
+**Regra 6, que sai desta rodada:** antes de abrir o wizard, confirmar na
+Railway (serviço `api-homologacao` > Deployments) que o commit em produção é
+`d97187c1` ou posterior. Uma rodada com o adapter de 11/09 zera o cancelamento
+de novo, e o intervalo entre tentativas é de 4 h.
 
 Critérios adicionais que o avaliador (ou a análise final) olha:
 
