@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Skeleton } from "../../ui/components";
 import { BillCard } from "./BillCard";
 import type { BillBand, BillQueueEntry } from "./bill-queue";
+import type { BillingScope } from "./billing.types";
 
 /*
  * A FILA EM TRES FIOS: AGORA, DEPOIS, FEITAS (17/09/2026).
@@ -18,14 +19,21 @@ import type { BillBand, BillQueueEntry } from "./bill-queue";
  * (`total` do servidor).
  *
  * O fio vazio nao some: vira um tracejado com uma frase curta, para o olho
- * saber que o lugar existe e esta limpo.
+ * saber que o lugar existe e esta limpo — MAS SO O FIO DO RECORTE. O
+ * servidor recorta por estado (`statusesForScope`, bills.service.ts): "a
+ * receber" nunca traz conta fechada, e o historico nunca traz conta viva.
+ * Desenhar "Feitas" vazio na fila diria "a primeira conta recebida aparece
+ * aqui" sobre um lugar que aquele recorte nunca preenche; por isso cada fio
+ * declara o recorte em que existe, e um fio de outro recorte so aparece se
+ * a pagina trouxer algo nele (nada e escondido, nada e prometido).
  */
 const GROUPS = [
-  { id: "now", bands: ["now", "closing"] },
-  { id: "later", bands: ["open"] },
-  { id: "done", bands: ["done"] },
+  { id: "now", scope: "live", bands: ["now", "closing"] },
+  { id: "later", scope: "live", bands: ["open"] },
+  { id: "done", scope: "closed", bands: ["done"] },
 ] as const satisfies ReadonlyArray<{
   id: string;
+  scope: BillingScope;
   bands: readonly BillBand[];
 }>;
 
@@ -39,13 +47,21 @@ const EMPTY_ICON: Record<GroupId, typeof Check> = {
 
 /*
  * Os tiquetes chegam em cascata, 60 ms entre vizinhos (o mockup pede mais
- * respiro que os 36 ms padrao da Fila). O primeiro so pousa, nunca esmaece
- * — e o maior elemento pintado da coluna e o LCP nao pode esperar.
+ * respiro que os 36 ms padrao da Fila), e a cascata e UMA pela fila inteira:
+ * cada tiquete recebe o indice GLOBAL da pagina (`cascadeIndex`, com teto no
+ * oitavo como `ros-cascade`), nao o indice dentro do seu fio — senao o
+ * primeiro de "Depois" pousaria junto com o primeiro de "Agora". O primeiro
+ * so pousa, nunca esmaece — e o maior elemento pintado da coluna e o LCP
+ * nao pode esperar. A regra e `.bil-queue .bil-row` em billing-v2.css.
  */
 const CASCADE = { "--ros-stagger": "60ms" } as CSSProperties;
 
+/** Do oitavo em diante todos chegam juntos: lista longa nao vira desfile. */
+const CASCADE_CAP = 7;
+
 export function BillsList({
   queue,
+  scope,
   selectedBillId,
   loading,
   streamRef,
@@ -58,6 +74,8 @@ export function BillsList({
    * escolher a conta inicial.
    */
   queue: Record<BillBand, BillQueueEntry[]>;
+  /** O recorte da lista: decide quais fios existem, mesmo vazios. */
+  scope: BillingScope;
   selectedBillId: string | null;
   loading: boolean;
   /**
@@ -95,10 +113,13 @@ export function BillsList({
     );
   }
 
+  let cascadeIndex = 0;
+
   return (
-    <div className="bil-queue" ref={streamRef}>
+    <div className="bil-queue" ref={streamRef} style={CASCADE}>
       {GROUPS.map((group) => {
         const entries = group.bands.flatMap((band) => queue[band]);
+        if (group.scope !== scope && entries.length === 0) return null;
         const EmptyIcon = EMPTY_ICON[group.id];
         return (
           <section key={group.id} className="bil-band" data-band={group.id}>
@@ -112,12 +133,13 @@ export function BillsList({
                 {t(`billing.book.empty.${group.id}`)}
               </p>
             ) : (
-              <ul className="bil-rows ros-cascade" style={CASCADE}>
+              <ul className="bil-rows">
                 {entries.map((entry) => (
                   <BillCard
                     key={entry.bill.id}
                     entry={entry}
                     selected={entry.bill.id === selectedBillId}
+                    cascadeIndex={Math.min(cascadeIndex++, CASCADE_CAP)}
                     onSelect={() => onSelect(entry.bill.id)}
                   />
                 ))}

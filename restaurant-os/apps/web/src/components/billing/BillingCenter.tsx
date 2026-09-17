@@ -362,11 +362,17 @@ export function BillingCenter({
   /*
    * As tres contas mais urgentes da PAGINA, na ordem da fila: sao os atalhos
    * do recibo vazio. E a mesma ordenacao que escolhe a conta inicial, entao
-   * o primeiro atalho e a conta que a tela abriria sozinha.
+   * o primeiro atalho e a conta que a tela abriria sozinha. So na FILA: no
+   * historico nao ha "mais urgente" entre contas encerradas, e o recibo
+   * vazio so convida a escolher.
    */
+  const scope = filters.scope;
   const urgent = useMemo(
-    () => BILL_BANDS.flatMap((band) => queue[band]).slice(0, 3),
-    [queue],
+    () =>
+      scope === "live"
+        ? BILL_BANDS.flatMap((band) => queue[band]).slice(0, 3)
+        : [],
+    [queue, scope],
   );
   /*
    * ORIGEM (Movimento Brasa): o recibo nasce do tiquete tocado. O toque e
@@ -658,12 +664,16 @@ export function BillingCenter({
             <BillingHero
               outstanding={outstandingQuery.data ?? null}
               filters={filters}
+              tables={tables}
+              refreshing={listQuery.isFetching}
               onChange={applyFilters}
+              onRefresh={() => void refresh()}
             />
 
             <div className="bil-list-scroll">
               <BillsList
                 queue={queue}
+                scope={filters.scope}
                 selectedBillId={selectedBillId}
                 loading={listQuery.isLoading || queueSource === QUEUE_NOT_YET}
                 streamRef={streamRef}
@@ -672,18 +682,13 @@ export function BillingCenter({
             </div>
 
             <BillingToolbar
-              filters={filters}
-              tables={tables}
               page={page}
               pageSize={PAGE_SIZE}
               total={total}
-              refreshing={listQuery.isFetching}
-              onChange={applyFilters}
               onPage={(next) => {
                 requestQueueTransition();
                 setPage(next);
               }}
-              onRefresh={() => void refresh()}
             />
           </div>
 

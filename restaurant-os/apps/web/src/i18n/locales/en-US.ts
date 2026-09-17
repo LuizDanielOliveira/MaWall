@@ -3336,7 +3336,6 @@ const enUS: TranslationResource = {
      */
     hero: {
       title: "Still to come in",
-      refund: "To refund {{amount}}",
       unavailable: "Balance unavailable right now",
       open: "Open",
       requested: "Requested",
@@ -3349,8 +3348,8 @@ const enUS: TranslationResource = {
       openCash: "Open register →",
     },
     book: {
-      liveBills_one: "across {{count}} live bill",
-      liveBills_other: "across {{count}} live bills",
+      liveBills_one: "across <b>{{count}}</b> live bill",
+      liveBills_other: "across <b>{{count}}</b> live bills",
       groups: {
         now: "Now",
         later: "Later",
@@ -3397,6 +3396,8 @@ const enUS: TranslationResource = {
       ofTotal: "of {{total}}",
       stillDue: "{{amount}} due",
       paidInFull: "all in",
+      settledClosed: "received",
+      settledCancelled: "cancelled",
       people_one: "{{count}} guest",
       people_other: "{{count}} guests",
     },
@@ -3442,6 +3443,7 @@ const enUS: TranslationResource = {
       sortTable: "By table",
       sortStatus: "By status",
       refresh: "Refresh bills",
+      moreFilters: "More filters: table, sorting and refresh",
     },
     list: {
       loading: "Loading bills...",
@@ -3450,7 +3452,7 @@ const enUS: TranslationResource = {
       loading: "Loading the receipt...",
       receiptAria: "Receipt for {{label}}",
       choose: "Pick a bill",
-      chooseHint: "Tap a ticket on the left, or one of the most urgent.",
+      chooseHint: "Tap a ticket, or one of the most urgent.",
       chooseQuiet: "No live bill on this page.",
       urgent: "Most urgent",
       noPermission: "Your profile does not have permission for this action.",
@@ -3498,8 +3500,8 @@ const enUS: TranslationResource = {
       receipt: "Receipt",
       openRelatedTable: "Open table",
       progressAria: "{{paid}} already in, of {{total}}",
-      entered: "Already in",
-      stillDue: "Still due",
+      entered: "already in",
+      stillDue: "still due",
       forgotten: {
         title: "Forgotten bill",
         cancelBody:

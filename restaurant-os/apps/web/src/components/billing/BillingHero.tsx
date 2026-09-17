@@ -1,6 +1,11 @@
-import { Search } from "lucide-react";
-import { useTranslation } from "react-i18next";
-import type { BillStatus, BillsOutstanding } from "../../lib/api";
+import { RefreshCcw, Search, SlidersHorizontal } from "lucide-react";
+import { useId, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import type {
+  BillStatus,
+  BillsOutstanding,
+  RestaurantTable,
+} from "../../lib/api";
 import { RollingNumber } from "../../ui/components/RollingNumber";
 import { emberPointerDown } from "../../ui/press-ember";
 import type { BillingFilters, BillingPeriod } from "./billing.types";
@@ -21,6 +26,14 @@ import { formatMoney } from "./billing.utils";
  * nao existe como filtro no servidor (e uma classificacao da fila, 12 h) e
  * por isso nao vira chip: um chip sem filtro seria um numero contado da
  * pagina, que e exatamente o que esta tela nao faz.
+ *
+ * O RECORTE, A MESA, A ORDENACAO E O ATUALIZAR — os mesmos valores que vao
+ * ao servidor — moram numa linha DOBRADA sob os chips, aberta pelo botao ao
+ * lado da busca. Medido: os quatro chips de estado, a busca e o botao ja
+ * ocupam os 540 px do livro (o mockup fecha a linha com quatro chips e a
+ * busca a "Bu…"); um quinto chip empurrava a busca para fora da vista. O
+ * recorte segue sendo chip ("A receber" / "Historico", `data-scope`), so que
+ * na linha dobrada; o rodape do livro fica so com a paginacao, como o mockup.
  */
 const STATUS_BY_SCOPE = {
   live: ["OPEN", "PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID"],
@@ -71,17 +84,30 @@ const PERIODS: ReadonlyArray<{ value: BillingPeriod; key: string }> = [
 export function BillingHero({
   outstanding,
   filters,
+  tables,
+  refreshing,
   onChange,
+  onRefresh,
 }: {
   outstanding: BillsOutstanding | null | undefined;
   filters: BillingFilters;
+  tables: RestaurantTable[];
+  refreshing: boolean;
   onChange: (next: Partial<BillingFilters>) => void;
+  onRefresh: () => void;
 }) {
   const { t } = useTranslation();
+  const toolsId = useId();
+  const [toolsOpen, setToolsOpen] = useState(false);
   const counts = outstanding?.counts;
   const owedBills = counts
     ? counts.open + counts.paymentRequested + counts.partiallyPaid
     : 0;
+  /* O botao acende quando recorte, mesa ou ordenacao nao sao o padrao. */
+  const toolsActive =
+    filters.scope !== "live" ||
+    filters.tableId !== "ALL" ||
+    filters.sort !== "recent";
 
   return (
     <div className="bil-book-head">
@@ -110,16 +136,13 @@ export function BillingHero({
           )}
         </div>
         {counts && (
+          /* "em N contas vivas": o N em negrito, na cor do texto (mockup). */
           <span className="bil-count">
-            {t("billing.book.liveBills", { count: owedBills })}
-          </span>
-        )}
-        {outstanding && outstanding.overpaidCents > 0 && (
-          /* Dinheiro pago a mais e dinheiro do CLIENTE parado aqui. */
-          <span className="bil-count is-refund">
-            {t("billing.hero.refund", {
-              amount: formatMoney(outstanding.overpaidCents),
-            })}
+            <Trans
+              i18nKey="billing.book.liveBills"
+              count={owedBills}
+              components={{ b: <b /> }}
+            />
           </span>
         )}
       </div>
@@ -185,7 +208,112 @@ export function BillingHero({
             onChange={(event) => onChange({ search: event.target.value })}
           />
         </label>
+        <button
+          type="button"
+          className="bil-tools-btn"
+          aria-label={t("billing.toolbar.moreFilters")}
+          title={t("billing.toolbar.moreFilters")}
+          aria-expanded={toolsOpen}
+          aria-controls={toolsId}
+          data-active={toolsActive ? "true" : undefined}
+          onPointerDown={emberPointerDown}
+          onClick={() => setToolsOpen((open) => !open)}
+        >
+          <SlidersHorizontal size={16} aria-hidden="true" />
+        </button>
       </div>
+
+      {toolsOpen && (
+        <div className="bil-tools" id={toolsId}>
+          {/*
+           * DUAS PERGUNTAS DIFERENTES, DOIS RECORTES. "A receber" e a fila
+           * inteira da filial, sem janela — era a janela de abertura que
+           * escondia a conta viva ha 62 dias. "Historico" e o passado, com a
+           * janela pela data de FECHAMENTO (os chips de periodo, acima).
+           * Trocar de recorte zera o estado escolhido, porque ele nao existe
+           * do outro lado.
+           */}
+          <div
+            className="bil-chip-group"
+            role="group"
+            aria-label={t("billing.scope.aria")}
+          >
+            <button
+              type="button"
+              className="bil-chip"
+              data-tone="settled"
+              data-scope="live"
+              aria-pressed={filters.scope === "live"}
+              onPointerDown={emberPointerDown}
+              onClick={() => onChange({ scope: "live", status: "ALL" })}
+            >
+              <i aria-hidden="true" />
+              {t("billing.scope.live")}
+            </button>
+            <button
+              type="button"
+              className="bil-chip"
+              data-tone="settled"
+              data-scope="closed"
+              aria-pressed={filters.scope === "closed"}
+              onPointerDown={emberPointerDown}
+              onClick={() => onChange({ scope: "closed", status: "ALL" })}
+            >
+              <i aria-hidden="true" />
+              {t("billing.scope.closed")}
+            </button>
+          </div>
+
+          <select
+            className="bil-select"
+            aria-label={t("billing.toolbar.tableAria")}
+            value={filters.tableId}
+            onChange={(event) => onChange({ tableId: event.target.value })}
+          >
+            <option value="ALL">{t("billing.toolbar.allTables")}</option>
+            {tables.map((table) => (
+              <option key={table.id} value={table.id}>
+                {table.name || t("billing.labels.table", { code: table.code })}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="bil-select"
+            aria-label={t("billing.toolbar.sortAria")}
+            value={filters.sort}
+            onChange={(event) =>
+              onChange({ sort: event.target.value as BillingFilters["sort"] })
+            }
+          >
+            <option value="recent">{t("billing.toolbar.sortRecent")}</option>
+            <option value="oldest">{t("billing.toolbar.sortOldest")}</option>
+            <option value="highest">{t("billing.toolbar.sortHighest")}</option>
+            <option value="lowest">{t("billing.toolbar.sortLowest")}</option>
+            <option value="remaining">
+              {t("billing.toolbar.sortRemaining")}
+            </option>
+            <option value="table">{t("billing.toolbar.sortTable")}</option>
+            <option value="status">{t("billing.toolbar.sortStatus")}</option>
+          </select>
+
+          <button
+            type="button"
+            className="bil-icon-btn"
+            aria-label={t("billing.toolbar.refresh")}
+            title={t("billing.toolbar.refresh")}
+            disabled={refreshing}
+            onPointerDown={emberPointerDown}
+            onClick={onRefresh}
+          >
+            <RefreshCcw
+              size={16}
+              aria-hidden="true"
+              className={refreshing ? "is-spinning" : ""}
+            />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

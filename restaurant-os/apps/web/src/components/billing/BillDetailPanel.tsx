@@ -46,7 +46,11 @@ import { BillTimeline } from "./BillTimeline";
 import { PixChargeButton } from "./PixChargeButton";
 import { RegisterPaymentForm } from "./RegisterPaymentForm";
 import { describeBillBadge } from "./bill-badge";
-import { classifyBill, type BillQueueEntry } from "./bill-queue";
+import {
+  classifyBill,
+  paymentRequestedAt,
+  type BillQueueEntry,
+} from "./bill-queue";
 import { splitRemainingCents } from "./payment-balances";
 import {
   formatBillTime,
@@ -54,7 +58,6 @@ import {
   getBillItemsCount,
   getBillTableLabel,
   getBillWorkflowState,
-  getPaymentRequestedAt,
   getRemainingCents,
   paymentMethodLabel as billingPaymentMethodLabel,
   shortBillId,
@@ -676,15 +679,31 @@ function BillDetailContent({
    * que algo cobriu o corpo) e Escape a fecha. Quando a conta muda de estado
    * por baixo dela — o pagamento entrou e a conta virou PAGA — a folha de
    * receber/dividir nao tem mais o que mostrar e desce sozinha.
+   *
+   * ESCAPE DENTRO DE UM CAMPO NAO FECHA A FOLHA. Fechar desmonta o
+   * formulario e joga fora valor, observacao e rateio digitados; o Escape
+   * que fecha um <select> nativo de metodo, ou que alguem aperta num input
+   * por habito, nao pode custar isso. Quem esta num campo sai dele primeiro
+   * (o botao "Voltar ao recibo" e a saida explicita); e um Escape que outro
+   * dialogo ja consumiu (`defaultPrevented`) nao e nosso.
    */
   useEffect(() => {
     if (!sheet) return;
     sheetRef.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        closeSheet();
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target instanceof HTMLInputElement ||
+          target instanceof HTMLSelectElement ||
+          target instanceof HTMLTextAreaElement ||
+          target.isContentEditable)
+      ) {
+        return;
       }
+      event.stopPropagation();
+      closeSheet();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -801,7 +820,12 @@ function BillDetailContent({
     : splits.length > 0
       ? unallocatedRemaining
       : remaining;
-  const requestedAt = getPaymentRequestedAt(bill);
+  /*
+   * O pedido de conta MAIS RECENTE (bill-queue.ts), o mesmo que o selo
+   * "Conta pedida · N min" ao lado usa: uma conta pedida, retomada e pedida
+   * de novo nao pode dizer "pedida 19:00" junto de "pedida · 2 min".
+   */
+  const requestedAt = paymentRequestedAt(bill);
   const tableId = bill.session?.table?.id ?? bill.session?.tableId;
   const actionPermission =
     workflow.primaryAction === "request-payment"
@@ -968,16 +992,21 @@ function BillDetailContent({
           <span>
             {t("billing.detail.entered")} <b>{formatMoney(bill.paidCents)}</b>
           </span>
-          <span>
-            {entry.overpaidCents > 0
-              ? t("billing.queue.toRefund")
-              : t("billing.detail.stillDue")}{" "}
-            <b>
-              {formatMoney(
-                entry.overpaidCents > 0 ? entry.overpaidCents : remaining,
-              )}
-            </b>
-          </span>
+          {bill.status === "CANCELLED" ? (
+            /* Nada "falta" numa conta cancelada; a legenda diz o que ela e. */
+            <span>{t("billing.queue.settledCancelled")}</span>
+          ) : (
+            <span>
+              {entry.overpaidCents > 0
+                ? t("billing.queue.toRefund")
+                : t("billing.detail.stillDue")}{" "}
+              <b>
+                {formatMoney(
+                  entry.overpaidCents > 0 ? entry.overpaidCents : remaining,
+                )}
+              </b>
+            </span>
+          )}
         </div>
       </div>
 
@@ -1085,8 +1114,6 @@ function BillDetailContent({
           ) : (
             <p className="bil-adj-none">{t("billing.detail.noAdjustments")}</p>
           )}
-
-          <BillTimeline bill={bill} />
         </section>
       </div>
 
@@ -1176,14 +1203,23 @@ function BillDetailContent({
               </>
             )}
             {sheet === "adjust" && (
-              <BillAdjustmentsPanel
-                bill={bill}
-                canDiscount={permissions.canApplyDiscount}
-                canReverse={permissions.canReversePayment}
-                busy={Boolean(busyAction)}
-                onDiscount={onApplyDiscount}
-                onReverse={onReversePayment}
-              />
+              <>
+                <BillAdjustmentsPanel
+                  bill={bill}
+                  canDiscount={permissions.canApplyDiscount}
+                  canReverse={permissions.canReversePayment}
+                  busy={Boolean(busyAction)}
+                  onDiscount={onApplyDiscount}
+                  onReverse={onReversePayment}
+                />
+                {/*
+                 * A linha do tempo dos eventos (conta criada, pedida,
+                 * desconto aplicado, fechada) mora na folha de ajustes: e a
+                 * auditoria de quem ajusta. O mockup nao a poe na coluna de
+                 * Pagamentos/Ajustes, entao ela nao esta la.
+                 */}
+                <BillTimeline bill={bill} />
+              </>
             )}
             {sheet === "confirm" && confirmation && (
               <div

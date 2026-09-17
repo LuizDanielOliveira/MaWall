@@ -23,12 +23,19 @@ export function BillCard({
   entry,
   selected,
   compact = false,
+  cascadeIndex,
   onSelect,
 }: {
   entry: BillQueueEntry;
   selected: boolean;
   /** O atalho do recibo vazio: o mesmo tiquete, em 56 px. */
   compact?: boolean;
+  /**
+   * A posicao na cascata da fila (indice GLOBAL da pagina, BillsList.tsx):
+   * vira `--ros-cascade-i` e o primeiro so pousa. Os atalhos do recibo vazio
+   * nao cascateiam e nao passam nada.
+   */
+  cascadeIndex?: number;
   onSelect: () => void;
 }) {
   const { t } = useTranslation();
@@ -42,14 +49,26 @@ export function BillCard({
   const secondary = bill.tableSessionId
     ? `#${shortBillId(bill.id)}`
     : (bill.order?.customerName ?? `#${shortBillId(bill.id)}`);
+  /*
+   * O VALOR QUE FALTA — e o que ele e. Pago a mais mostra o excesso, "a
+   * devolver"; o resto mostra o que falta, "de R$ total". A conta ENCERRADA
+   * nao tem "falta" nem "tudo entrou": a fechada mostra o total, "recebida";
+   * a cancelada mostra o total, "cancelada" — nada faltava nem entrou nela.
+   */
+  const settled = reason === "settled";
   const money =
-    overpaidCents > 0
+    overpaidCents > 0 && !settled
       ? overpaidCents
-      : remainingCents > 0
+      : remainingCents > 0 && !settled
         ? remainingCents
         : bill.totalCents;
-  const moneyNote =
-    overpaidCents > 0
+  const moneyNote = settled
+    ? t(
+        bill.status === "CANCELLED"
+          ? "billing.queue.settledCancelled"
+          : "billing.queue.settledClosed",
+      )
+    : overpaidCents > 0
       ? t("billing.queue.toRefund")
       : remainingCents > 0
         ? t("billing.queue.ofTotal", { total: formatMoney(bill.totalCents) })
@@ -64,9 +83,17 @@ export function BillCard({
        * posicao nova em vez de sumir e reaparecer. `view-transition-name`
        * nao aceita valor comecando por digito, entao o id vai prefixado.
        */
-      style={{ "--bil-vt": `conta-${bill.id}` } as CSSProperties}
+      style={
+        {
+          "--bil-vt": `conta-${bill.id}`,
+          ...(cascadeIndex !== undefined
+            ? { "--ros-cascade-i": cascadeIndex }
+            : {}),
+        } as CSSProperties
+      }
       data-reason={reason}
       data-selected={selected ? "true" : undefined}
+      data-cascade={cascadeIndex === 0 ? "lead" : undefined}
     >
       <button
         type="button"

@@ -1589,7 +1589,6 @@ textarea:focus-visible {
   
 }
 
-
 @media (max-width: 760px) {
   .dashboard,
 .app-content {
@@ -4497,7 +4496,6 @@ textarea:focus-visible {
   font-size: 0.625rem;
 }
 
-
 @media (max-width: 1100px) {
   .modifier-workspace {
     grid-template-columns: 1fr;
@@ -6862,7 +6860,6 @@ textarea:focus-visible {
 /* Billing center */
 /* -------------------------------------------------------------------------- */
 
-
 .payment-form-actions button,
 .billing-confirmation button {
   min-height: 36px;
@@ -6883,7 +6880,6 @@ textarea:focus-visible {
   opacity: 0.45;
   cursor: not-allowed;
 }
-
 
 .payment-form-actions button.is-primary,
 .billing-confirmation button.is-primary {
@@ -7013,7 +7009,6 @@ textarea:focus-visible {
   margin-top: 4px;
 }
 
-
 .billing-access-state {
   min-height: 420px;
   display: grid;
@@ -7029,35 +7024,7 @@ textarea:focus-visible {
   font-size: 1.125rem;
 }
 
-
 @media (max-width: 760px) {
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
 
   .payment-form-fields {
     grid-template-columns: 1fr;
@@ -10334,7 +10301,6 @@ textarea:focus-visible {
   line-height: 1.4;
 }
 
-
 .cash-workspace {
   min-width: 0;
   display: grid;
@@ -11566,8 +11532,6 @@ textarea:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  
-
   .cash-report-actions > button {
     display: none;
   }
@@ -12058,7 +12022,6 @@ textarea:focus-visible {
   font-size: 1.5625rem;
   letter-spacing: 0;
 }
-
 
 @media (max-width: 1120px) {
   
@@ -14403,9 +14366,7 @@ textarea:focus-visible {
 
 /* SINAPSE: faixa dos 6 agentes vivos */
 
-
 /* Variantes coloridas dos cards de métrica: borda esquerda + ponto de status */
-
 
 /* Tons por coluna: em preparo âmbar, pronto verde, servido apagado */
 

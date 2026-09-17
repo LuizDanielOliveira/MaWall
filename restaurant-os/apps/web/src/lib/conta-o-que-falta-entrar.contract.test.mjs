@@ -440,9 +440,18 @@ test("o recorte so oferece o estado que existe dentro dele", () => {
     /filters\.scope === "closed" && \(/,
     "o periodo so aparece no historico, onde ele significa `closedAt`",
   );
-  /* O recorte em si mora no rodape do livro (BillingToolbar.tsx). */
-  assert.match(barra, /onChange\(\{ scope: "live", status: "ALL" \}\)/);
-  assert.match(barra, /onChange\(\{ scope: "closed", status: "ALL" \}\)/);
+  /*
+   * O recorte em si e um CHIP na linha dos chips ("Historico", ligado =
+   * historico, desligado = fila), na mesma lingua dos filtros de estado; o
+   * rodape do livro e so a paginacao, como o mockup.
+   */
+  assert.match(heroi, /onChange\(\{ scope: "live", status: "ALL" \}\)/);
+  assert.match(heroi, /onChange\(\{ scope: "closed", status: "ALL" \}\)/);
+  assert.match(
+    heroi,
+    /data-scope="closed"\s*aria-pressed=\{filters\.scope === "closed"\}/,
+  );
+  assert.doesNotMatch(barra, /scope/, "o rodape nao recorta mais nada");
 });
 
 test("a conta selecionada nao muda sozinha", () => {
@@ -543,6 +552,12 @@ test("a folha da Conta respeita o piso de toque e o preenchimento legivel", () =
     semComentarios(folha),
     /#[0-9a-fA-F]{3,8}\b/,
     "hex cru fora dos tokens",
+  );
+  /* E nem rgba: uma sombra ou um halo "so desta vez" nasce fora dos temas. */
+  assert.doesNotMatch(
+    semComentarios(folha),
+    /rgba\(/,
+    "cor crua fora dos tokens",
   );
 });
 
@@ -678,6 +693,39 @@ test("a esquecida respira na coluna, o atraso respira no tempo, e tudo para sob 
     /\.bil-row\[data-reason="forgotten"\],\s*\.bil-row\[data-reason="overpaid"\],\s*\.bil-wait\[data-late="true"\][\s\S]*?animation: none;/,
   );
   assert.match(reduzido(), /::view-transition-group\(\.bil-queue-row\)/);
+  /*
+   * A BARRA "JA ENTROU / FALTA" ANDA quando um pagamento entra (a largura
+   * transita) e PARA sob movimento reduzido — o BRIEF pede as duas coisas.
+   */
+  assert.match(
+    bloco(folha, ".bil-progress-track i {"),
+    /transition: inline-size var\(--ros-duration-context\)/,
+  );
+  assert.match(reduzido(), /\.bil-progress-track i \{\s*transition: none;/);
+  /*
+   * A CASCATA DOS TIQUETES E DESTA FOLHA E DESLIGA AQUI. ui/components.css
+   * escreve o bloco reduzido de `.ros-cascade > *` ANTES da regra normal —
+   * mesma especificidade, a ultima vence — entao confiar nele deixava os
+   * tiquetes cascateando com a preferencia ligada. A tranca e a da Conta:
+   * a regra dos tiquetes e a do esqueleto zeram no bloco reduzido daqui.
+   */
+  assert.match(
+    bloco(folha, ".bil-queue .bil-row {"),
+    /animation: ros-cascade-in var\(--ros-duration-spring\)/,
+  );
+  assert.match(
+    reduzido(),
+    /\.bil-queue \.bil-row,\s*\.bil-rows\.ros-cascade > \*,[\s\S]*?animation: none;/,
+  );
+  /*
+   * O primeiro tiquete tem regra propria de `animation-name` (pousa), mais
+   * especifica que `.bil-queue .bil-row`: sem ele no bloco reduzido, so ele
+   * continuava animando. Medido na sonda do dist com a preferencia ligada.
+   */
+  assert.match(
+    reduzido(),
+    /\.bil-queue \.bil-row\[data-cascade="lead"\],\s*\.bil-queue \.bil-row,/,
+  );
 });
 
 test("o recibo carrega a coluna de estado da conta: 4 px no tom, superficie elevada, sombra", () => {
@@ -902,6 +950,30 @@ test("o fio agrupa a pagina, nunca a conta", () => {
   assert.match(lista, /bands: \["now", "closing"\]/);
   assert.match(lista, /bands: \["open"\]/);
   assert.match(lista, /bands: \["done"\]/);
+  /*
+   * MAS SO O FIO DO RECORTE E DESENHADO VAZIO. O servidor recorta por estado
+   * (`statusesForScope`): "a receber" nunca traz conta fechada, entao um
+   * "Feitas" vazio ali prometeria algo que aquele recorte nunca cumpre; e o
+   * historico nunca traz conta viva. Um fio de outro recorte so aparece se
+   * a pagina trouxer algo nele — nada e escondido.
+   */
+  const servicoDeContas = ler(
+    raiz,
+    "services",
+    "api",
+    "src",
+    "bills",
+    "bills.service.ts",
+  );
+  assert.match(servicoDeContas, /FINISHED_STATUSES = \[/);
+  assert.match(lista, /\{ id: "now", scope: "live", bands/);
+  assert.match(lista, /\{ id: "later", scope: "live", bands/);
+  assert.match(lista, /\{ id: "done", scope: "closed", bands/);
+  assert.match(
+    lista,
+    /if \(group\.scope !== scope && entries\.length === 0\) return null;/,
+  );
+  assert.match(centro, /scope=\{filters\.scope\}/);
   /* O fio vazio tem forma: tracejado forte, icone e frase curta. */
   assert.match(lista, /t\(`billing\.book\.empty\.\$\{group\.id\}`\)/);
   assert.match(
@@ -1172,14 +1244,21 @@ test("o livro nao cai abaixo de 44px na densidade compacta", () => {
   const icone = bloco(folha, ".bil-icon-btn {");
   assert.match(icone, /inline-size: 2\.75rem;/);
   assert.match(icone, /block-size: 2\.75rem;/);
-  assert.match(bloco(folha, ".bil-scope-btn {"), /min-block-size: 2\.75rem;/);
+  /* O recorte e um chip (44 px como todo chip); o "mais filtros" e uma pilula de 44 px. */
   assert.match(bloco(folha, ".bil-chip {"), /min-block-size: 2\.75rem;/);
+  const maisFiltros = bloco(folha, ".bil-tools-btn {");
+  assert.match(maisFiltros, /inline-size: 2\.75rem;/);
+  assert.match(maisFiltros, /block-size: 2\.75rem;/);
   assert.match(heroi, /className="bil-search"/);
   assert.match(barra, /className="bil-icon-btn"/);
-  assert.match(barra, /className="bil-scope-btn"/);
-  assert.match(barra, /className="bil-select"/);
+  assert.match(
+    heroi,
+    /className="bil-chip"\s*data-tone="settled"\s*data-scope="closed"/,
+  );
+  assert.match(heroi, /className="bil-tools-btn"/);
+  assert.match(heroi, /className="bil-select"/);
   /* O icone gira enquanto reconsulta, e a folha da Conta tem a regra. */
-  assert.match(barra, /className=\{refreshing \? "is-spinning" : ""\}/);
+  assert.match(heroi, /className=\{refreshing \? "is-spinning" : ""\}/);
   assert.match(
     bloco(folha, ".billing-center .is-spinning {"),
     /animation: bil-spin var\(--ros-duration-story\) linear infinite;/,
@@ -1231,7 +1310,18 @@ test("divisao e ajustes: 44px, e o quinhao selecionado no tom da conta", () => {
     painel,
     /\(sheet === "receive" \|\| sheet === "split"\) && \(\s*<BillSplitPanel/,
   );
-  assert.match(painel, /sheet === "adjust" && \(\s*<BillAdjustmentsPanel/);
+  assert.match(painel, /sheet === "adjust" && \(\s*<>\s*<BillAdjustmentsPanel/);
+  /*
+   * A linha do tempo dos eventos mora NA FOLHA DE AJUSTES (e a auditoria de
+   * quem ajusta), nao na coluna de Pagamentos/Ajustes do recibo, que o
+   * mockup desenha so com pagamentos e ajustes.
+   */
+  const folhaDeAjustes = painel.slice(
+    painel.indexOf('sheet === "adjust" && ('),
+    painel.indexOf('sheet === "confirm" && confirmation && ('),
+  );
+  assert.match(folhaDeAjustes, /<BillTimeline bill=\{bill\} \/>/);
+  assert.equal(painel.split("<BillTimeline bill={bill} />").length - 1, 1);
   assert.match(painel, /sheet === "receive" && \(\s*<>\s*<RegisterPaymentForm/);
   assert.match(painel, /<PixChargeButton/);
 });
@@ -1391,6 +1481,33 @@ test("o esqueleto da fila tem a forma do que vem: fio mudo e tiquetes de 4,5 rem
   assert.match(bloco(folha, ".bil-row-btn {"), /min-block-size: 4\.5rem;/);
   /* A cascata do tiquete e de 60 ms, e o mesmo passo vale para o esqueleto. */
   assert.match(lista, /"--ros-stagger": "60ms"/);
+  /*
+   * E E UMA SO PELA FILA INTEIRA: o indice e GLOBAL da pagina (com teto no
+   * oitavo, como `ros-cascade`), nao o indice dentro do fio — senao o
+   * primeiro de "Depois" pousaria junto com o primeiro de "Agora".
+   */
+  assert.match(
+    lista,
+    /cascadeIndex=\{Math\.min\(cascadeIndex\+\+, CASCADE_CAP\)\}/,
+  );
+  assert.match(cartao, /"--ros-cascade-i": cascadeIndex/);
+  assert.match(
+    cartao,
+    /data-cascade=\{cascadeIndex === 0 \? "lead" : undefined\}/,
+  );
+  assert.match(
+    bloco(folha, ".bil-queue .bil-row {"),
+    /animation-delay: calc\(var\(--ros-stagger, 60ms\) \* var\(--ros-cascade-i, 0\)\);/,
+  );
+  assert.match(
+    bloco(folha, '.bil-queue .bil-row[data-cascade="lead"] {'),
+    /animation-name: ros-cascade-lead;/,
+  );
+  /* A lista real nao carrega mais a cascata por fio de ui/components.css. */
+  const fila = lista.slice(
+    lista.indexOf('return (\n    <div className="bil-queue" ref={streamRef}'),
+  );
+  assert.doesNotMatch(fila, /ros-cascade"/);
 });
 
 test("os vazios de dentro do recibo sao a mesma linha tracejada", () => {
@@ -1453,13 +1570,22 @@ test("a devolucao pelo provedor fala a lingua da fila, sem mexer no estorno", ()
 test("estado e periodo sao chips com o tom da linha, e o servidor recebe o mesmo query", () => {
   /*
    * Os chips vivem no livro (`.bil-chip`, 44 px, brasa, `aria-pressed`);
-   * mesa e ordenacao continuam selects, no rodape do livro, porque tem
-   * dezenas e sete opcoes. Os VALORES sao os mesmos: `listQueryParams`
-   * continua lendo `filters.status`, `filters.period` (via `closedFrom`),
-   * `filters.tableId` e `filters.sort`.
+   * mesa e ordenacao continuam selects, na linha dobrada sob os chips que o
+   * botao "mais filtros" abre, porque tem dezenas e sete opcoes. Os VALORES
+   * sao os mesmos: `listQueryParams` continua lendo `filters.status`,
+   * `filters.period` (via `closedFrom`), `filters.tableId` e `filters.sort`.
    */
-  assert.equal(barra.split("<select").length - 1, 2, "mesa e ordenacao");
-  assert.equal(heroi.split('className="bil-chip-group"').length - 1, 2);
+  assert.equal(heroi.split("<select").length - 1, 2, "mesa e ordenacao");
+  assert.match(heroi, /aria-expanded=\{toolsOpen\}/);
+  assert.match(heroi, /aria-controls=\{toolsId\}/);
+  assert.equal(
+    barra.split("<select").length - 1,
+    0,
+    "o rodape e so a paginacao",
+  );
+  /* Tres grupos de chips: periodo (so no historico), estado e recorte. */
+  assert.equal(heroi.split('className="bil-chip-group"').length - 1, 3);
+  assert.match(heroi, /aria-label=\{t\("billing\.scope\.aria"\)\}/);
   assert.match(heroi, /aria-label=\{t\("billing\.toolbar\.statusAria"\)\}/);
   assert.match(heroi, /aria-label=\{t\("billing\.toolbar\.periodAria"\)\}/);
   assert.match(
@@ -1651,7 +1777,20 @@ test("a folha de receber sobe de DENTRO do rodape; no estreito o recibo inteiro 
     "o botao Receber abre e fecha a folha",
   );
   assert.match(painel, /aria-expanded=\{sheet === "receive"\}/);
-  assert.match(painel, /if \(event\.key === "Escape"\)/);
+  /*
+   * Escape fecha a folha — mas NAO de dentro de um campo: fechar desmonta o
+   * formulario e joga fora valor, observacao e rateio digitados, e o Escape
+   * que fecha um <select> nativo nao pode custar isso. O que outro dialogo
+   * ja consumiu (`defaultPrevented`) tambem nao e nosso.
+   */
+  assert.match(
+    painel,
+    /if \(event\.key !== "Escape" \|\| event\.defaultPrevented\) return;/,
+  );
+  assert.match(
+    painel,
+    /target instanceof HTMLInputElement \|\|\s*target instanceof HTMLSelectElement \|\|\s*target instanceof HTMLTextAreaElement/,
+  );
   assert.match(
     painel,
     /sheetRef\.current\?\.focus\(\{ preventScroll: true \}\);/,
@@ -1705,10 +1844,21 @@ test("o caixa fechado e uma fita de 32 px sob a barra, com a acao para o caixa",
 });
 
 test("o rodape do recibo e fixo: a acao do fluxo no tom, o resto em pilulas que existem", () => {
+  /*
+   * O QUE FAZ O RODAPE SER FIXO: a grade do recibo tem quatro linhas e so a
+   * terceira (o corpo) encolhe — `minmax(0, 1fr)` — enquanto o rodape mora
+   * na quarta. Com `auto` na terceira o corpo cresceria, o `overflow: hidden`
+   * do recibo recortaria o rodape para fora da vista e nada aqui reprovaria.
+   */
   assert.match(
-    bloco(folha, ".bil-rc-foot {"),
-    /border-block-start: 1px solid var\(--ros-border\);/,
+    bloco(folha, ".bil-rc {"),
+    /grid-template-rows: auto auto minmax\(0, 1fr\) auto;/,
   );
+  assert.match(bloco(folha, ".bil-rc-body {"), /grid-row: 3;/);
+  assert.match(bloco(folha, ".bil-rc-body {"), /overflow-y: auto;/);
+  const rodape = bloco(folha, ".bil-rc-foot {");
+  assert.match(rodape, /grid-row: 4;/);
+  assert.match(rodape, /border-block-start: 1px solid var\(--ros-border\);/);
   const primario = bloco(folha, ".bil-rc-actions .bil-primary {");
   assert.match(primario, /min-block-size: 3\.5rem;/);
   assert.match(primario, /border-radius: 0\.75rem;/);

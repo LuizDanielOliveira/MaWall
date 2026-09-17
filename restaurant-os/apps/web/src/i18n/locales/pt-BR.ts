@@ -3479,7 +3479,6 @@ const ptBR = {
      */
     hero: {
       title: "Falta entrar",
-      refund: "A devolver {{amount}}",
       unavailable: "Saldo indisponível agora",
       open: "Abertas",
       requested: "Pedidas",
@@ -3498,8 +3497,8 @@ const ptBR = {
       openCash: "Abrir caixa →",
     },
     book: {
-      liveBills_one: "em {{count}} conta viva",
-      liveBills_other: "em {{count}} contas vivas",
+      liveBills_one: "em <b>{{count}}</b> conta viva",
+      liveBills_other: "em <b>{{count}}</b> contas vivas",
       groups: {
         now: "Agora",
         later: "Depois",
@@ -3560,6 +3559,9 @@ const ptBR = {
       ofTotal: "de {{total}}",
       stillDue: "falta {{amount}}",
       paidInFull: "tudo entrou",
+      /* A conta encerrada nao tem "falta" nem "tudo entrou": e o que ela e. */
+      settledClosed: "recebida",
+      settledCancelled: "cancelada",
       people_one: "{{count}} pessoa",
       people_other: "{{count}} pessoas",
     },
@@ -3606,6 +3608,7 @@ const ptBR = {
       sortTable: "Por mesa",
       sortStatus: "Por status",
       refresh: "Atualizar contas",
+      moreFilters: "Mais filtros: mesa, ordenação e atualizar",
     },
     list: {
       loading: "Carregando contas...",
@@ -3619,7 +3622,7 @@ const ptBR = {
       loading: "Carregando o recibo...",
       receiptAria: "Recibo de {{label}}",
       choose: "Escolha uma conta",
-      chooseHint: "Toque num tíquete à esquerda, ou numa das mais urgentes.",
+      chooseHint: "Toque num tíquete, ou numa das mais urgentes.",
       chooseQuiet: "Nenhuma conta viva nesta página.",
       urgent: "Mais urgentes",
       noPermission: "Seu perfil não tem permissão para esta ação.",
@@ -3672,8 +3675,8 @@ const ptBR = {
        * `totalCents` da propria conta, os dois do servidor.
        */
       progressAria: "{{paid}} já entraram de {{total}}",
-      entered: "Já entrou",
-      stillDue: "Falta",
+      entered: "já entrou",
+      stillDue: "falta",
       /*
        * A CONTA ESQUECIDA E A SAIDA DELA. O cancelamento do pedido so e
        * oferecido onde o servidor o tem (conta direta, sem pagamento, nada em

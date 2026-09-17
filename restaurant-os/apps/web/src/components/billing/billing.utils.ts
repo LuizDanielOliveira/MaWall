@@ -117,12 +117,6 @@ export function formatBillDateTime(value?: string | null) {
   return formatDateTime(value);
 }
 
-export function getPaymentRequestedAt(bill: Bill) {
-  return bill.session?.events?.find(
-    (event) => event.type === 'bill.payment_requested',
-  )?.createdAt;
-}
-
 /**
  * "Hoje" e o dia da FILIAL, nao o do aparelho: ate 03/09/2026 esta funcao e
  * a gemea em `orders.utils.ts` cortavam o dia com `setHours(0,0,0,0)` no fuso

@@ -136,7 +136,6 @@
   .menu-live,
   .inventory-live,
   .orders-live,
-  .billing-live,
   .cash-live
 ) {
   min-block-size: var(--ros-control-md);
