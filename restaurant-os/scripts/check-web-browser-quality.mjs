@@ -567,6 +567,43 @@ const CASE_DEADLINE_MS =
   Number.parseInt(process.env.WEB_BROWSER_CASE_TIMEOUT_MS ?? "", 10) ||
   4 * 60_000;
 
+/*
+ * O RETRATO TAMBEM PRECISA DE PRAZO.
+ *
+ * `Page.captureScreenshot` com `fromSurface: true` espera o compositor
+ * entregar um quadro. Numa pagina parada, sob swiftshader, esse quadro pode
+ * nao vir — e a promessa do CDP nao rejeita: ela simplesmente nunca volta.
+ * Foi assim que uma regeracao inteira ficou dormindo em `ep_poll` com o
+ * navegador vivo e a pagina respondendo. O prazo do caso acabava pegando
+ * isso, mas dizendo so a rota; aqui a falha diz QUAL retrato.
+ */
+const SHOT_DEADLINE_MS =
+  Number.parseInt(process.env.WEB_BROWSER_SHOT_TIMEOUT_MS ?? "", 10) || 45_000;
+
+async function captureScreenshotWithDeadline(cdp, params, label) {
+  let timer;
+  const deadline = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `WEB_BROWSER_SHOT_TIMEOUT ${label} nao devolveu quadro em ${Math.round(
+            SHOT_DEADLINE_MS / 1000,
+          )}s`,
+        ),
+      );
+    }, SHOT_DEADLINE_MS);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([
+      cdp.send("Page.captureScreenshot", params),
+      deadline,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function withCaseDeadline(caseDefinition, work) {
   let timer;
   const deadline = new Promise((_resolve, reject) => {
@@ -795,11 +832,11 @@ async function auditPage({
       browserVisualStructureAudit,
       readySelector,
     );
-    const screenshotResponse = await cdp.send("Page.captureScreenshot", {
-      format: "png",
-      fromSurface: true,
-      captureBeyondViewport: false,
-    });
+    const screenshotResponse = await captureScreenshotWithDeadline(
+      cdp,
+      { format: "png", fromSurface: true, captureBeyondViewport: false },
+      `${viewport.name}:${path}`,
+    );
     const screenshot = Buffer.from(screenshotResponse.data ?? "", "base64");
     const screenshotName = `${viewport.name}-${routeArtifactName(path)}.png`;
     await writeFile(join(visualArtifactsDirectory, screenshotName), screenshot);
@@ -826,13 +863,10 @@ async function auditPage({
         path,
       );
       if (freeTableState.ready) {
-        const freeTableScreenshotResponse = await cdp.send(
-          "Page.captureScreenshot",
-          {
-            format: "png",
-            fromSurface: true,
-            captureBeyondViewport: false,
-          },
+        const freeTableScreenshotResponse = await captureScreenshotWithDeadline(
+          cdp,
+          { format: "png", fromSurface: true, captureBeyondViewport: false },
+          `${viewport.name}:${path}:mesa-livre`,
         );
         const freeTableScreenshot = Buffer.from(
           freeTableScreenshotResponse.data ?? "",
@@ -887,14 +921,12 @@ async function auditPage({
         path,
       );
       if (occupiedComandaState.ready) {
-        const occupiedComandaScreenshotResponse = await cdp.send(
-          "Page.captureScreenshot",
-          {
-            format: "png",
-            fromSurface: true,
-            captureBeyondViewport: false,
-          },
-        );
+        const occupiedComandaScreenshotResponse =
+          await captureScreenshotWithDeadline(
+            cdp,
+            { format: "png", fromSurface: true, captureBeyondViewport: false },
+            `${viewport.name}:${path}:mesa-em-atendimento`,
+          );
         const occupiedComandaScreenshot = Buffer.from(
           occupiedComandaScreenshotResponse.data ?? "",
           "base64",
@@ -988,13 +1020,10 @@ async function auditPage({
           document.activeElement.blur();
         }
       });
-      const interactionScreenshotResponse = await cdp.send(
-        "Page.captureScreenshot",
-        {
-          format: "png",
-          fromSurface: true,
-          captureBeyondViewport: false,
-        },
+      const interactionScreenshotResponse = await captureScreenshotWithDeadline(
+        cdp,
+        { format: "png", fromSurface: true, captureBeyondViewport: false },
+        `${viewport.name}:${path}:interacao`,
       );
       const interactionScreenshot = Buffer.from(
         interactionScreenshotResponse.data ?? "",
@@ -4306,21 +4335,31 @@ async function browserOpenIntermediateVisualState(pathname) {
     };
   };
 
+  /*
+   * ESTE RETRATO SE CHAMA "MESA LIVRE" — ENTAO ELE TEM DE ABRIR UMA MESA LIVRE.
+   *
+   * Ate 17/09/2026 ele pegava `primaryActions[0]`, verdade so enquanto o
+   * diretorio listava por ordem de cadastro (a mesa 01 do fixture e AVAILABLE).
+   * A fila do salao ordena por URGENCIA, entao a posicao 0 passou a ser a mesa
+   * MAIS urgente — ocupada. O retrato continuava saindo, com o nome errado:
+   * `<viewport>-tables-free-modal.png` mostrando uma comanda cheia. Uma
+   * baseline gravada assim fixaria a mentira.
+   *
+   * Este bloco so roda em `--update-baseline`, e por isso escapou das duas
+   * correcoes anteriores de escolha-por-posicao.
+   */
   const primaryActions = await waitFor(() => {
     const candidates = [
-      /*
-       * `.tbl-row` e a linha da FILA DO SALAO (17/09/2026). Ate entao o
-       * diretorio era uma grade de `.table-visual-card`; a sonda mudou de
-       * seletor junto com a marcacao e continua exigindo o mesmo: pelo menos
-       * DUAS acoes primarias visiveis, e a primeira delas tem de abrir a
-       * operacao de mesa. Nada foi afrouxado — so renomeado.
-       */
       ...document.querySelectorAll(".tbl-row button.is-primary"),
     ].filter(isVisible);
     return candidates.length >= 2 ? candidates : null;
   });
-  const opener = primaryActions?.[0];
-  if (!(opener instanceof HTMLElement)) {
+  const opener = await waitFor(() => {
+    const linha = document.querySelector('.tbl-row[data-band="free"]');
+    const botao = linha?.querySelector("button.is-primary");
+    return isVisible(botao) ? botao : null;
+  });
+  if (!(opener instanceof HTMLElement) || !primaryActions) {
     return { ready: false, reason: "free-table-action-missing" };
   }
 
@@ -4418,14 +4457,24 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
     };
   };
 
+  /*
+   * Mesmo motivo do retrato de mesa livre: `primaryActions[1]` era a segunda
+   * linha da grade por cadastro. A faixa "Em atendimento" e o que este retrato
+   * quer — sessao aberta, pedido em andamento, comanda montada. A mesa de
+   * CONTA PEDIDA nao serve: ela abre direto no fechamento, sem comanda.
+   */
   const primaryActions = await waitFor(() => {
     const candidates = [
       ...document.querySelectorAll(".tbl-row button.is-primary"),
     ].filter(isVisible);
     return candidates.length >= 2 ? candidates : null;
   });
-  const opener = primaryActions?.[1];
-  if (!(opener instanceof HTMLElement)) {
+  const opener = await waitFor(() => {
+    const linha = document.querySelector('.tbl-row[data-band="service"]');
+    const botao = linha?.querySelector("button.is-primary");
+    return isVisible(botao) ? botao : null;
+  });
+  if (!(opener instanceof HTMLElement) || !primaryActions) {
     return { ready: false, reason: "occupied-table-action-missing" };
   }
 
