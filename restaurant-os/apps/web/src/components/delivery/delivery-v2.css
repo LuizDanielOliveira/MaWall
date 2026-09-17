@@ -372,30 +372,69 @@
   color: var(--rd-ink);
 }
 
+/*
+ * O TOM DA LINHA E O ESTADO DA ENTREGA.
+ *
+ * Ate 17/09/2026 esta lista era cinza: o bloco abaixo zerava `border`,
+ * `border-radius` e o fundo, e a cor de estado — que existe em
+ * `geo-sim.ts` (deliveryPalette) e pinta o mapa inteiro — chegava aqui
+ * apenas como um ponto redondo de 20 px. A MESMA entrega era colorida no
+ * mapa e cinza na lista, a um palmo de distancia.
+ *
+ * Agora `--rd-tone` e escolhido pelo `data-status` que o TSX emite, e se
+ * propaga: borda de inicio, ponto, selo e cronometro. E a regra que Mesas
+ * ja usa (tables-v2.css:283-313), com os MESMOS tokens do mapa, entao
+ * legenda e lista nao podem divergir sem alguem mudar o token.
+ */
+[data-ui-version="2"] .rd-row {
+  --rd-tone: var(--ros-text-muted);
+  --rd-tone-soft: color-mix(in srgb, var(--rd-tone) 14%, transparent);
+}
+
+[data-ui-version="2"] .rd-row[data-status="PENDING"] {
+  --rd-tone: var(--ros-warning);
+}
+
+[data-ui-version="2"] .rd-row[data-status="ASSIGNED"] {
+  --rd-tone: var(--ros-info);
+}
+
+[data-ui-version="2"] .rd-row[data-status="DISPATCHED"] {
+  --rd-tone: var(--ros-table-payment);
+}
+
+[data-ui-version="2"] .rd-row[data-status="DELIVERED"] {
+  --rd-tone: var(--ros-success);
+}
+
+[data-ui-version="2"] .rd-row[data-status="CANCELLED"] {
+  --rd-tone: var(--ros-text-muted);
+}
+
 [data-ui-version="2"] .rd-courier,
 [data-ui-version="2"] .rd-row {
   min-block-size: 3.65rem;
   padding: 0.55rem 0.65rem;
-  border: 0;
-  border-block-start: 1px solid var(--ros-border);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md, 0.75rem);
+  background: var(--ros-surface-raised);
   transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease;
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
 }
 
-[data-ui-version="2"] .rd-courier:first-of-type,
-[data-ui-version="2"] .rd-list > .rd-row:first-of-type {
-  border-block-start-color: transparent;
+[data-ui-version="2"] .rd-row {
+  border-inline-start: 0.25rem solid var(--rd-tone);
 }
 
-[data-ui-version="2"] .rd-row:hover,
-[data-ui-version="2"] .rd-row.is-sel {
-  border-color: var(--ros-border);
-  background: var(--ros-canvas-soft);
-  box-shadow: none;
-  transform: none;
+[data-ui-version="2"] .rd-row:hover {
+  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
+  background: var(--rd-tone-soft);
+}
+
+[data-ui-version="2"] .rd-row:active {
+  transform: scale(0.994);
 }
 
 [data-ui-version="2"] .rd-row[role="button"]:focus-visible {
@@ -403,9 +442,56 @@
   outline-offset: -3px;
 }
 
+/*
+ * Selecao nao rouba o tom do estado: ela acrescenta um anel de marca por
+ * fora. A borda de inicio continua dizendo em que estado a entrega esta,
+ * que e o que o operador precisa ler mesmo com uma linha selecionada.
+ */
 [data-ui-version="2"] .rd-row.is-sel {
-  box-shadow: inset 0.2rem 0 var(--rd-green);
+  border-color: color-mix(in srgb, var(--rd-tone) 55%, var(--ros-border));
+  background: var(--rd-tone-soft);
+  box-shadow: 0 0 0 1px var(--rd-green);
 }
+
+/*
+ * O FUNDO do ponto NAO entra aqui: ele ja vem por `style` inline do
+ * mesmo `STATUS_META[...].color` que pinta os marcadores do mapa
+ * (RoutesDeliveries.tsx:1781 e :2304), e inline vence folha. Escrever a
+ * cor de novo aqui seria regra morta. O que falta e so a tinta de cima.
+ */
+[data-ui-version="2"] .rd-row .rd-row-dot {
+  color: var(--ros-text-inverse);
+  font-weight: 700;
+}
+
+/* O cronometro herda o tom em vez dos hex crus de styles.css:15464-15468
+   (`#d97706` e `#8b5cf6`, mais dois nomes legados sem prefixo `ros`, que
+   nunca viraram token e por isso nao viram no tema escuro). */
+[data-ui-version="2"] .rd-row .rd-timer {
+  color: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-row .rd-timer.tone-warn {
+  color: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-row .rd-timer.tone-arrived {
+  color: var(--ros-success-strong);
+}
+
+/*
+ * NAO ENTROU AQUI, de proposito: a respiracao de espera longa.
+ *
+ * Ela pediria `data-waiting` vindo da idade de `placedAt` — dado real do
+ * servidor, ao contrario de `simulationArrived`, que deriva do MESMO
+ * relogio simulado que calcula o ETA e por isso nunca produz atraso (e a
+ * razao de `.rd-row.is-late`, em styles.css:15449, ser codigo morto: o
+ * tom "late" existe no tipo e no CSS, e nenhum ramo o emite).
+ *
+ * `PendingRow` ainda nao recebe o relogio; escrever o CSS antes de algo
+ * o acionar seria plantar a mesma regra morta que este redesenho esta
+ * removendo. Entra no PR seguinte, junto do movimento do mapa.
+ */
 
 [data-ui-version="2"] .rd-courier-dot {
   display: grid;
@@ -458,10 +544,31 @@
 }
 
 [data-ui-version="2"] .rd-row.is-arrived {
-  border-color: color-mix(in srgb, var(--ros-success) 30%, transparent);
+  --rd-tone: var(--ros-success);
+
+  border-color: color-mix(in srgb, var(--ros-success) 40%, var(--ros-border));
   background: var(--ros-success-soft);
-  box-shadow: inset 0.2rem 0 var(--ros-success);
   animation: none;
+}
+
+/*
+ * O movimento some inteiro para quem pediu menos movimento, nos DOIS
+ * lados: aqui e no JS. Um ponto que respira e informacao, nao enfeite —
+ * por isso o estado continua legivel pela cor quando a animacao para.
+ */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-row,
+  [data-ui-version="2"] .rd-courier {
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-row:active {
+    transform: none;
+  }
+
+  [data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-dot {
+    animation: none;
+  }
 }
 
 [data-ui-version="2"] .rd-btn-arrived {

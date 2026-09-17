@@ -1761,6 +1761,12 @@ const DeliveryRow = memo(function DeliveryRow({
   return (
     <div
       className={`rd-row${selected ? " is-sel" : ""}`}
+      // O ESTADO VAI PARA O CSS, nao a cor. `delivery-v2.css` escolhe
+      // `--rd-tone` a partir daqui e o propaga para borda, selo e
+      // cronometro, do mesmo jeito que `data-reason` faz em Mesas. A cor
+      // continua nascendo uma vez so, em `geo-sim.ts`, entao a legenda do
+      // mapa e a lista nao tem como divergir.
+      data-status={d.status}
       role="button"
       tabIndex={0}
       aria-pressed={selected}
@@ -2284,6 +2290,9 @@ const ActiveRow = memo(function ActiveRow({
   return (
     <div
       className={`rd-row${selected ? " is-sel" : ""}${arrived ? " is-arrived" : ""}${timer?.tone === "late" ? " is-late" : ""}`}
+      // Mesmo contrato da fila de pendentes: o estado desce como dado e o
+      // tom e decidido na folha.
+      data-status={d.status}
       role="button"
       tabIndex={0}
       aria-pressed={selected}
