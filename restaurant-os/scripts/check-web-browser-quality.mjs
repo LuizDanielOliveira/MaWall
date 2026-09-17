@@ -368,12 +368,15 @@ async function main() {
       // diante cada entrada atribuida ao shard precisa gerar evidencia.
       let result;
       try {
-        result = await auditPage({
-          browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
-          visualArtifactsDirectory,
-          ...page,
-          viewport,
-        });
+        result = await withCaseDeadline(
+          caseDefinition,
+          auditPage({
+            browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+            visualArtifactsDirectory,
+            ...page,
+            viewport,
+          }),
+        );
       } catch (error) {
         if (options.evidenceDir) {
           const document = createCaseEvidenceDocument({
@@ -542,6 +545,83 @@ async function main() {
         force: true,
       }).catch(() => {});
     }
+  }
+}
+
+/*
+ * NENHUM CASO PODE PENDURAR A EXECUCAO INTEIRA.
+ *
+ * Em 17/09/2026 uma regeracao de baseline ficou 50 minutos parada. O navegador
+ * estava vivo e a pagina respondia na hora (rAF disparando, timers disparando,
+ * modal aberto no estado certo); quem nunca voltou foi uma promessa do lado do
+ * Node, com o processo dormindo em `ep_poll` e o laco de casos esperando por
+ * ela para sempre. Sem prazo, o portao nao reprova: ele some, e quem espera
+ * nao tem nem o nome da rota para investigar.
+ *
+ * O prazo e por CASO (rota x viewport) e generoso — a rota do salao 3D anda em
+ * swiftshader e leva minutos. Ele nao existe para medir desempenho; existe
+ * para que "travou" vire uma falha com nome. `WEB_BROWSER_CASE_TIMEOUT` sobe
+ * pelo mesmo `catch` que ja grava evidencia do caso.
+ */
+const CASE_DEADLINE_MS =
+  Number.parseInt(process.env.WEB_BROWSER_CASE_TIMEOUT_MS ?? "", 10) ||
+  4 * 60_000;
+
+/*
+ * O RETRATO TAMBEM PRECISA DE PRAZO.
+ *
+ * `Page.captureScreenshot` com `fromSurface: true` espera o compositor
+ * entregar um quadro. Numa pagina parada, sob swiftshader, esse quadro pode
+ * nao vir — e a promessa do CDP nao rejeita: ela simplesmente nunca volta.
+ * Foi assim que uma regeracao inteira ficou dormindo em `ep_poll` com o
+ * navegador vivo e a pagina respondendo. O prazo do caso acabava pegando
+ * isso, mas dizendo so a rota; aqui a falha diz QUAL retrato.
+ */
+const SHOT_DEADLINE_MS =
+  Number.parseInt(process.env.WEB_BROWSER_SHOT_TIMEOUT_MS ?? "", 10) || 45_000;
+
+async function captureScreenshotWithDeadline(cdp, params, label) {
+  let timer;
+  const deadline = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `WEB_BROWSER_SHOT_TIMEOUT ${label} nao devolveu quadro em ${Math.round(
+            SHOT_DEADLINE_MS / 1000,
+          )}s`,
+        ),
+      );
+    }, SHOT_DEADLINE_MS);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([
+      cdp.send("Page.captureScreenshot", params),
+      deadline,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function withCaseDeadline(caseDefinition, work) {
+  let timer;
+  const deadline = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `WEB_BROWSER_CASE_TIMEOUT ${caseDefinition.id} nao terminou em ${Math.round(
+            CASE_DEADLINE_MS / 1000,
+          )}s`,
+        ),
+      );
+    }, CASE_DEADLINE_MS);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -752,11 +832,11 @@ async function auditPage({
       browserVisualStructureAudit,
       readySelector,
     );
-    const screenshotResponse = await cdp.send("Page.captureScreenshot", {
-      format: "png",
-      fromSurface: true,
-      captureBeyondViewport: false,
-    });
+    const screenshotResponse = await captureScreenshotWithDeadline(
+      cdp,
+      { format: "png", fromSurface: true, captureBeyondViewport: false },
+      `${viewport.name}:${path}`,
+    );
     const screenshot = Buffer.from(screenshotResponse.data ?? "", "base64");
     const screenshotName = `${viewport.name}-${routeArtifactName(path)}.png`;
     await writeFile(join(visualArtifactsDirectory, screenshotName), screenshot);
@@ -783,13 +863,10 @@ async function auditPage({
         path,
       );
       if (freeTableState.ready) {
-        const freeTableScreenshotResponse = await cdp.send(
-          "Page.captureScreenshot",
-          {
-            format: "png",
-            fromSurface: true,
-            captureBeyondViewport: false,
-          },
+        const freeTableScreenshotResponse = await captureScreenshotWithDeadline(
+          cdp,
+          { format: "png", fromSurface: true, captureBeyondViewport: false },
+          `${viewport.name}:${path}:mesa-livre`,
         );
         const freeTableScreenshot = Buffer.from(
           freeTableScreenshotResponse.data ?? "",
@@ -844,14 +921,12 @@ async function auditPage({
         path,
       );
       if (occupiedComandaState.ready) {
-        const occupiedComandaScreenshotResponse = await cdp.send(
-          "Page.captureScreenshot",
-          {
-            format: "png",
-            fromSurface: true,
-            captureBeyondViewport: false,
-          },
-        );
+        const occupiedComandaScreenshotResponse =
+          await captureScreenshotWithDeadline(
+            cdp,
+            { format: "png", fromSurface: true, captureBeyondViewport: false },
+            `${viewport.name}:${path}:mesa-em-atendimento`,
+          );
         const occupiedComandaScreenshot = Buffer.from(
           occupiedComandaScreenshotResponse.data ?? "",
           "base64",
@@ -945,13 +1020,10 @@ async function auditPage({
           document.activeElement.blur();
         }
       });
-      const interactionScreenshotResponse = await cdp.send(
-        "Page.captureScreenshot",
-        {
-          format: "png",
-          fromSurface: true,
-          captureBeyondViewport: false,
-        },
+      const interactionScreenshotResponse = await captureScreenshotWithDeadline(
+        cdp,
+        { format: "png", fromSurface: true, captureBeyondViewport: false },
+        `${viewport.name}:${path}:interacao`,
       );
       const interactionScreenshot = Buffer.from(
         interactionScreenshotResponse.data ?? "",
@@ -1001,7 +1073,9 @@ async function auditPage({
       failures.push(`runtime ${runtimeError.kind}: ${runtimeError.message}`);
     }
     for (const alert of structure.canvasAlerts ?? []) {
-      failures.push(`canvas ${alert.id} (console.${alert.level}): ${alert.message}`);
+      failures.push(
+        `canvas ${alert.id} (console.${alert.level}): ${alert.message}`,
+      );
     }
     if (structure.fatalErrorSurface) {
       failures.push(
@@ -1320,6 +1394,25 @@ function authenticatedQualityFixtureScript() {
     createdAt: "2026-06-01T12:00:00.000Z",
     _count: { users: 8, branches: 2 },
   };
+  /*
+   * A SESSAO ABERTA E RELATIVA AO RELOGIO DE VERDADE (17/09/2026).
+   *
+   * Ate aqui ela nascia com uma data CRAVADA (`2026-07-14T09:12Z`) enquanto o
+   * aplicativo conta o tempo pelo relogio do navegador. No dia em que a data
+   * foi escrita a diferenca era pequena; dois meses depois toda sessao do
+   * fixture tinha 1.500 horas de aberta, e a fila do salao — que separa "mesa
+   * em atendimento" de "sessao que ninguem fechou" em 12 h — classificava as
+   * CINCO como esquecidas. A faixa "Em atendimento" ficou vazia, a sonda que
+   * procurava um sujeito nela caiu no descarte por posicao e abriu a mesa
+   * errada: tres assercoes de trabalho falharam a quase uma hora de execucao,
+   * apontando para a tela em vez de para o fixture.
+   *
+   * Os deslocamentos sao fixos (34 a 89 min) para o texto renderizado ter
+   * sempre dois digitos: o fixture continua deterministico no que o portao
+   * mede, sem mentir sobre ha quanto tempo a sessao existe.
+   */
+  const sessionOpenedAt = (index) =>
+    new Date(Date.now() - (23 + index * 11) * 60_000).toISOString();
   const operationalTables = [
     ["quality-table-1", "01", "AVAILABLE", null],
     ["quality-table-2", "02", "OCCUPIED", "quality-session-2"],
@@ -1350,7 +1443,7 @@ function authenticatedQualityFixtureScript() {
             id: currentSessionId,
             partySize: index % 3 === 0 ? 5 : 3,
             waiterId: "quality-user",
-            openedAt: `2026-07-14T${String(9 + index).padStart(2, "0")}:12:00.000Z`,
+            openedAt: sessionOpenedAt(index),
             status: "OPEN",
             customer:
               index === 1
@@ -1396,7 +1489,9 @@ function authenticatedQualityFixtureScript() {
   const orderWindowEndsAt = Date.parse(now);
   const orderWindowStartsAt = orderWindowEndsAt - 60 * 60_000;
   const activeOrders = operationalOrders.filter((order) =>
-    ["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"].includes(order.status),
+    ["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"].includes(
+      order.status,
+    ),
   ).length;
   // The order card reads the branch aggregate, independently of open tables.
   // Keep that API response coherent with this deterministic operational scene.
@@ -1418,7 +1513,11 @@ function authenticatedQualityFixtureScript() {
     riskLevel: "NORMAL",
     pulse: 0,
     stages: [
-      { id: "mesas", label: "Mesas abertas", count: operationalSessions.length },
+      {
+        id: "mesas",
+        label: "Mesas abertas",
+        count: operationalSessions.length,
+      },
       { id: "pedidos", label: "Pedidos ativos", count: activeOrders },
       {
         id: "cozinha",
@@ -1430,7 +1529,8 @@ function authenticatedQualityFixtureScript() {
       {
         id: "prontos",
         label: "Prontos",
-        count: operationalItems.filter((item) => item.status === "READY").length,
+        count: operationalItems.filter((item) => item.status === "READY")
+          .length,
       },
       {
         id: "contas",
@@ -4235,14 +4335,31 @@ async function browserOpenIntermediateVisualState(pathname) {
     };
   };
 
+  /*
+   * ESTE RETRATO SE CHAMA "MESA LIVRE" — ENTAO ELE TEM DE ABRIR UMA MESA LIVRE.
+   *
+   * Ate 17/09/2026 ele pegava `primaryActions[0]`, verdade so enquanto o
+   * diretorio listava por ordem de cadastro (a mesa 01 do fixture e AVAILABLE).
+   * A fila do salao ordena por URGENCIA, entao a posicao 0 passou a ser a mesa
+   * MAIS urgente — ocupada. O retrato continuava saindo, com o nome errado:
+   * `<viewport>-tables-free-modal.png` mostrando uma comanda cheia. Uma
+   * baseline gravada assim fixaria a mentira.
+   *
+   * Este bloco so roda em `--update-baseline`, e por isso escapou das duas
+   * correcoes anteriores de escolha-por-posicao.
+   */
   const primaryActions = await waitFor(() => {
     const candidates = [
-      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+      ...document.querySelectorAll(".tbl-row button.is-primary"),
     ].filter(isVisible);
     return candidates.length >= 2 ? candidates : null;
   });
-  const opener = primaryActions?.[0];
-  if (!(opener instanceof HTMLElement)) {
+  const opener = await waitFor(() => {
+    const linha = document.querySelector('.tbl-row[data-band="free"]');
+    const botao = linha?.querySelector("button.is-primary");
+    return isVisible(botao) ? botao : null;
+  });
+  if (!(opener instanceof HTMLElement) || !primaryActions) {
     return { ready: false, reason: "free-table-action-missing" };
   }
 
@@ -4340,14 +4457,24 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
     };
   };
 
+  /*
+   * Mesmo motivo do retrato de mesa livre: `primaryActions[1]` era a segunda
+   * linha da grade por cadastro. A faixa "Em atendimento" e o que este retrato
+   * quer — sessao aberta, pedido em andamento, comanda montada. A mesa de
+   * CONTA PEDIDA nao serve: ela abre direto no fechamento, sem comanda.
+   */
   const primaryActions = await waitFor(() => {
     const candidates = [
-      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+      ...document.querySelectorAll(".tbl-row button.is-primary"),
     ].filter(isVisible);
     return candidates.length >= 2 ? candidates : null;
   });
-  const opener = primaryActions?.[1];
-  if (!(opener instanceof HTMLElement)) {
+  const opener = await waitFor(() => {
+    const linha = document.querySelector('.tbl-row[data-band="service"]');
+    const botao = linha?.querySelector("button.is-primary");
+    return isVisible(botao) ? botao : null;
+  });
+  if (!(opener instanceof HTMLElement) || !primaryActions) {
     return { ready: false, reason: "occupied-table-action-missing" };
   }
 
@@ -6862,12 +6989,39 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/app/tables") {
+    /*
+     * A SONDA ESCOLHE PELA MESA, NAO PELA POSICAO (17/09/2026).
+     *
+     * Ate aqui ela pegava `actions[0]` como "mesa livre" e `actions[1]` como
+     * "mesa ocupada" — verdade so enquanto o diretorio listava por ordem de
+     * cadastro. A fila do salao ordena por URGENCIA, e a mesma posicao passou a
+     * cair em outra mesa: as duas primeiras assercoes continuaram passando (nao
+     * verificam o estado) e a terceira, que precisa de uma conta aberta para
+     * achar a pre-conta, quebrou sem dizer por que.
+     *
+     * Posicao sempre foi um proxy fragil para o que esta sonda quer de fato.
+     * Agora ela nomeia: uma mesa LIVRE e uma mesa com CONTA PEDIDA. Nenhuma
+     * assercao mudou; mudou o jeito de achar o sujeito delas.
+     */
     const actions = [
-      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+      ...document.querySelectorAll(".tbl-row button.is-primary"),
     ];
-    const open = actions[0];
+    const acaoDaMesa = (seletor) => {
+      const linha = document.querySelector(seletor);
+      const botao = linha?.querySelector("button.is-primary");
+      return botao instanceof HTMLElement ? botao : null;
+    };
+    /*
+     * SEM DESCARTE POR POSICAO. O `?? actions[0]` que existia aqui parecia
+     * prudencia e era o contrario: quando a faixa sumia, ele abria OUTRA mesa
+     * e as assercoes seguintes falavam da tela errada. Faltar o sujeito e uma
+     * falha do fixture, e e assim que ela precisa aparecer.
+     */
+    const open = acaoDaMesa('.tbl-row[data-band="free"]');
     if (!(open instanceof HTMLElement) || actions.length < 2) {
-      failures.push("table directory exposes no primary table action");
+      failures.push(
+        "table directory exposes no free table in the salon queue (fixture lost the free band)",
+      );
       return result;
     }
     open.click();
@@ -6931,9 +7085,30 @@ async function browserInteractionAudit(pathname) {
       um clique que nunca aconteceu.
     */
     const acoesAtuais = [
-      ...document.querySelectorAll(".table-visual-card button.is-primary"),
+      ...document.querySelectorAll(".tbl-row button.is-primary"),
     ];
-    const occupiedAction = acoesAtuais[1] ?? actions[1];
+    /*
+     * A mesa EM ATENDIMENTO e a que esta sonda precisa: sessao aberta, pedido
+     * em andamento e conta viva, entao a operacao abre no bloco de pedido (o
+     * estado `is-work` que a assercao seguinte exige) e a aba Conta tem a
+     * pre-conta.
+     *
+     * Nao serve a mesa com CONTA PEDIDA: ela abre direto no fechamento, sem
+     * bloco de pedido — foi exatamente o que a primeira versao desta correcao
+     * escolheu, e as tres assercoes de trabalho cairam juntas.
+     */
+    const occupiedAction = acaoDaMesa('.tbl-row[data-band="service"]');
+    if (!(occupiedAction instanceof HTMLElement)) {
+      /*
+       * Em 17/09/2026 esta faixa ficou vazia porque a sessao do fixture
+       * nascia com data cravada e envelhecia sozinha ate virar "sessao
+       * esquecida". O descarte por posicao escondeu a causa por quase uma
+       * hora de execucao; agora ela se nomeia.
+       */
+      failures.push(
+        `table directory exposes no table in service (${acoesAtuais.length} rows with a primary action)`,
+      );
+    }
     if (occupiedAction instanceof HTMLElement) {
       occupiedAction.click();
       dialog = await waitFor(() =>

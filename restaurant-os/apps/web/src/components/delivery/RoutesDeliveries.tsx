@@ -83,7 +83,7 @@ import {
   km,
   simulationArrived,
 } from "./geo-sim";
-import { createDeliveryClock, type DeliveryClock } from "./delivery-clock.js";
+import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
 import type {
   LeafletDeliveryMapHandle,
   LeafletMapData,
@@ -176,7 +176,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   permissionsRef.current = permissions;
   const mapboxMapRef = useRef<MapboxDeliveryMapHandle | null>(null);
   const leafletMapRef = useRef<LeafletDeliveryMapHandle | null>(null);
-  const [clock] = useState(() => createDeliveryClock());
+  const [clock] = useState(() => createLiveClock());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [courierModal, setCourierModal] = useState<"team" | "summary" | null>(
     null,
@@ -1081,7 +1081,7 @@ const getInactiveClockSnapshot = () => 0;
 
 // Only time-dependent leaves subscribe. One page-scoped timer serves the
 // fleet; the map, header and pending rows do not render on clock ticks.
-function useDeliveryClock(clock: DeliveryClock, enabled: boolean) {
+function useDeliveryClock(clock: LiveClock, enabled: boolean) {
   return useSyncExternalStore(
     enabled ? clock.subscribe : subscribeNever,
     enabled ? clock.getSnapshot : getInactiveClockSnapshot,
@@ -1097,7 +1097,7 @@ interface DeliveryListsProps {
   sort: DeliverySort;
   selectedId: string | null;
   busy: boolean;
-  clock: DeliveryClock;
+  clock: LiveClock;
   simSpeed: number;
   canAssign: boolean;
   canCallIfoodDriver: boolean;
@@ -1838,7 +1838,7 @@ const ActiveRow = memo(function ActiveRow({
   selected: boolean;
   couriers: DeliveryCourier[];
   busy: boolean;
-  clock: DeliveryClock;
+  clock: LiveClock;
   simSpeed: number;
   canAssign: boolean;
   canDispatch: boolean;

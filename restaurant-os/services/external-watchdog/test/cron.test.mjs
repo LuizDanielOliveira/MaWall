@@ -3,6 +3,7 @@ import test from "node:test";
 
 import worker, { runScheduledSafely } from "../src/index.mjs";
 import {
+  MemoryKv,
   NOW,
   enabledEnvironment,
   healthyFetcher,
@@ -57,6 +58,56 @@ test("erro de configuracao no cron vira estado, log e alerta — nunca silencio"
   assert.match(message, /NENHUM aviso automático chega aqui/u);
   assert.match(message, /erro=MENU_STATUS_URL_INVALID/u);
   assert.doesNotMatch(message, /https?:|sandbox|slug/iu);
+});
+
+test("uma quebra que NAO e configuracao chega sem culpar a configuracao", async () => {
+  /*
+   * 17/09/2026: o dono recebeu "nao conseguiu nem comecar, por causa de uma
+   * configuracao errada" carregando `erro=WATCHDOG_SCHEDULED_FAILED` — o codigo
+   * que significa exatamente que NENHUMA configuracao foi reprovada. Nada no
+   * repositorio tinha mudado; o suporte foi mandado procurar no unico lugar
+   * onde o problema nao estava, e a linha de log do Worker (a unica copia da
+   * causa) nao era sequer mencionada.
+   *
+   * Aqui a configuracao esta INTEIRA e correta: quem quebra e o KV, na primeira
+   * leitura do dead-man, depois de `readWatchdogConfig` ter aprovado tudo. E a
+   * forma generica de falha, a mesma que produziu o alerta real.
+   */
+  const state = new MemoryKv();
+  const leituras = [];
+  state.get = async (key) => {
+    leituras.push(key);
+    throw new Error("namespace de estado indisponível");
+  };
+  const environment = enabledEnvironment({ WATCHDOG_STATE: state });
+  const deliveries = [];
+
+  const result = await runScheduledSafely(environment, {
+    now: NOW,
+    fetcher: collector(deliveries),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.code, "WATCHDOG_SCHEDULED_FAILED");
+  assert.ok(leituras.length > 0, "a quebra tem de ser DEPOIS da configuracao");
+  assert.equal(
+    JSON.parse(state.values.get("cron:production:last-error")).detail,
+    "name=Error",
+  );
+
+  assert.equal(deliveries.length, 1);
+  const message = deliveries[0].body.content;
+  assert.match(message, /vigia do sistema parou de rodar/u);
+  assert.doesNotMatch(
+    message,
+    /configuração errada/u,
+    "sem variavel reprovada o vigia nao pode afirmar que foi configuracao",
+  );
+  assert.match(message, /registro do próprio vigia/u);
+  assert.match(message, /causa=só no registro do Worker/u);
+  // A mensagem aponta para o log sem carregar o texto cru do erro, que pode
+  // trazer segredo: a regra de sanitizacao continua valendo.
+  assert.doesNotMatch(message, /indisponível|namespace/u);
 });
 
 test("o mesmo erro de configuracao nao vira 288 mensagens por dia", async () => {

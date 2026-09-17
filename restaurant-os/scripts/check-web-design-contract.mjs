@@ -19,6 +19,12 @@ const visualCssFiles = [
   // area nova ficaria sem a proibicao de gradiente ate alguem lembrar dela.
   "apps/web/src/components/orders/orders-v3.css",
   "apps/web/src/features/operations/operations-v2.css",
+  // Folha da fila do salao (lazy, na rota `tables`). Mesma razao da de Pedidos
+  // logo acima: a lista e FIXA, entao uma folha nova nasce fora da proibicao de
+  // gradiente ate alguem lembrar dela. Este comentario existe porque foi
+  // exatamente o que aconteceu com ela em 17/09/2026 — o portao so a cobriu
+  // depois que uma auditoria apontou a ausencia.
+  "apps/web/src/features/operations/tables-v2.css",
   "apps/web/src/features/platform/platform-v2.css",
   "apps/web/src/components/alerts/alerts-bell.css",
   "apps/web/src/components/table-action/table-operation-v2.css",

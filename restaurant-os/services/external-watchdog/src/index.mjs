@@ -1,5 +1,9 @@
 import { sanitizeDetail, sendToChannel } from "./alerts.mjs";
-import { readAlertChannel, readWatchdogConfig } from "./config.mjs";
+import {
+  WatchdogConfigError,
+  readAlertChannel,
+  readWatchdogConfig,
+} from "./config.mjs";
 import { runDeadmen } from "./deadman.mjs";
 import { handleAlertmanager, handleHeartbeat } from "./ingest.mjs";
 import { renderScheduledFailureMessage } from "./message.mjs";
@@ -39,6 +43,14 @@ export async function runScheduledSafely(environment, options = {}) {
     return await runScheduled(environment, options);
   } catch (error) {
     const code = failureCode(error);
+    // QUEM SABE SE FOI CONFIGURACAO E QUEM PEGOU A EXCECAO — SO AQUI.
+    //
+    // `WatchdogConfigError` e a unica falha que reprovou uma variavel nomeada,
+    // e o codigo dela diz qual. Qualquer outra coisa quebrou antes disso e cai
+    // no generico `WATCHDOG_SCHEDULED_FAILED`. A mensagem do dono precisa da
+    // diferenca (ver `renderScheduledFailureMessage`), e adivinhar pelo formato
+    // do codigo seria chutar: o flag desce junto com ele.
+    const configFault = error instanceof WatchdogConfigError;
     // Mesma regra da entrega: para KV vai so o nome do erro (limitado); o texto
     // cru, que pode carregar segredo, fica no log do Worker.
     const detail = `name=${SAFE_ERROR_NAME.test(error?.name ?? "") ? error.name : "Error"}`;
@@ -47,7 +59,7 @@ export async function runScheduledSafely(environment, options = {}) {
     );
     const reported = await reportScheduledFailure(
       environment,
-      { code, detail },
+      { code, detail, configFault },
       options,
     );
     return { status: "failed", code, checks: [], ...reported };
@@ -124,6 +136,7 @@ async function reportScheduledFailure(
       ? await notifyScheduledFailure(environment, label, failure.code, {
           observedAt,
           fetcher,
+          configFault: failure.configFault === true,
         })
       : false;
 
@@ -150,7 +163,7 @@ async function notifyScheduledFailure(
   environment,
   label,
   code,
-  { observedAt, fetcher },
+  { observedAt, fetcher, configFault },
 ) {
   let channel;
   try {
@@ -162,7 +175,12 @@ async function notifyScheduledFailure(
   }
   const outcome = await sendToChannel(
     channel,
-    renderScheduledFailureMessage({ code, environment: label, observedAt }),
+    renderScheduledFailureMessage({
+      code,
+      environment: label,
+      observedAt,
+      configFault,
+    }),
     { fetcher },
   );
   if (!outcome.delivered) {

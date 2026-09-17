@@ -1,9 +1,15 @@
 /**
- * One server-synchronized clock per delivery screen. React subscribes only at
- * time-dependent leaves, so a fleet tick cannot render the map or its parent.
- * Runtime injection keeps timer/visibility behavior testable without a DOM.
+ * UM relogio por tela, sincronizado com o servidor. React assina apenas nas
+ * FOLHAS que dependem do tempo, entao um tique nao re-renderiza o mapa de
+ * Entregas nem a fila de Mesas — so os rotulos que contam minutos.
+ *
+ * Nasceu em `components/delivery/delivery-clock.js` (05/09/2026) e mudou para
+ * `lib/` em 17/09/2026, quando a fila do salao passou a precisar do mesmo
+ * tique: o modulo nunca soube nada sobre entregas.
+ *
+ * A injecao de runtime mantem timer e visibilidade testaveis sem DOM.
  */
-export function createDeliveryClock(
+export function createLiveClock(
   runtime = {
     now: () => Date.now(),
     setInterval: (callback, delay) => window.setInterval(callback, delay),

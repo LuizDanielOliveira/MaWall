@@ -11,7 +11,7 @@ const leafletSource = await readFile(
   "utf8",
 );
 const clockSource = await readFile(
-  new URL("../components/delivery/delivery-clock.js", import.meta.url),
+  new URL("./live-clock.js", import.meta.url),
   "utf8",
 );
 
