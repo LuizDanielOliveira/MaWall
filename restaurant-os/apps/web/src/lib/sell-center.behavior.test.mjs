@@ -85,6 +85,9 @@ async function setup(t, products = [available, unavailable], options = {}) {
         products: async () => products,
         product: async (_token, id) =>
           products.find((product) => product.id === id),
+        // Sem categorias a tela fica como era (sem chip, sem grupo, sem tom);
+        // os testes de cor passam o cardapio inteiro por `options.categories`.
+        categories: async () => options.categories ?? [],
         /*
          * O DUBLE PASSA A GUARDAR A CHAVE DE IDEMPOTENCIA.
          *
@@ -558,4 +561,156 @@ test("a venda seguinte nao apaga a conta que ainda deve", async (t) => {
     /sell\.receive\.owedChip .*10\.00/,
     "a faixa e a unica pista, na tela, de que dinheiro ficou para tras",
   );
+});
+
+/*
+ * COR QUE SIGNIFICA (17/09/2026).
+ *
+ * A categoria e dado dinamico: o tom sai da POSICAO da categoria na ordem do
+ * cardapio (`sortOrder`), nunca do nome, e a mesma categoria tem o mesmo tom
+ * no ladrilho, no chip e na linha da sacola. Os testes montam sete categorias
+ * de proposito: a setima volta ao primeiro tom.
+ */
+
+const categoria = (n, nome) => ({
+  id: `cat-${n}`,
+  name: nome,
+  // Fora de ordem no cadastro para provar que o tom segue `sortOrder`, e nao
+  // a ordem em que o servidor devolve a lista.
+  sortOrder: n,
+  isActive: true,
+});
+const cardapio = [
+  categoria(3, "Pratos"),
+  categoria(1, "Bebidas"),
+  categoria(2, "Lanches"),
+  categoria(4, "Sobremesas"),
+  categoria(5, "Porcoes"),
+  categoria(6, "Combos"),
+  categoria(7, "Extras"),
+];
+const comCategoria = (id, name, cat) => ({
+  ...available,
+  id,
+  name,
+  categoryId: cat ? `cat-${cat}` : undefined,
+});
+const vitrine = [
+  comCategoria("cafe", "Cafe", 1),
+  comCategoria("suco", "Suco", 1),
+  comCategoria("xburger", "X-Burger", 2),
+  comCategoria("feijoada", "Feijoada", 3),
+  comCategoria("pudim", "Pudim", 4),
+  comCategoria("batata", "Batata", 5),
+  comCategoria("combo1", "Combo 1", 6),
+  comCategoria("molho", "Molho", 7),
+  comCategoria("sacola", "Sacola", null),
+];
+const tomDe = (ui, id) => ui.product(id).getAttribute("data-cat");
+
+test("cada ladrilho emite data-cat de 1 a 6 pela ordem do cardapio, e a setima categoria volta ao primeiro tom", async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  assert.equal(tomDe(ui, "cafe"), "1", "Bebidas e a primeira pela sortOrder, mesmo chegando em segundo");
+  assert.equal(tomDe(ui, "suco"), "1", "a mesma categoria recebe o mesmo tom");
+  assert.equal(tomDe(ui, "xburger"), "2");
+  assert.equal(tomDe(ui, "feijoada"), "3", "Pratos chega primeiro do servidor e ainda assim e o terceiro");
+  assert.equal(tomDe(ui, "pudim"), "4");
+  assert.equal(tomDe(ui, "batata"), "5");
+  assert.equal(tomDe(ui, "combo1"), "6");
+  assert.equal(tomDe(ui, "molho"), "1", "a setima categoria volta ao primeiro tom (index % 6 + 1)");
+  assert.equal(tomDe(ui, "sacola"), null, "sem categoria, sem cor a inventar");
+  for (const tile of ui.element.querySelectorAll(".sell-product[data-cat]")) {
+    assert.match(tile.getAttribute("data-cat"), /^[1-6]$/);
+  }
+});
+
+test("a mesma categoria tem o mesmo data-cat no ladrilho, no chip e na linha da sacola", async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  const chips = [...ui.element.querySelectorAll(".sell-categories button")];
+  const chip = (nome) => chips.find((button) => button.textContent.startsWith(nome));
+  assert.equal(chip("Bebidas").getAttribute("data-cat"), "1");
+  assert.equal(chip("Combos").getAttribute("data-cat"), "6");
+  assert.equal(chip("Extras").getAttribute("data-cat"), "1");
+  assert.equal(chip("sell.allCategories").getAttribute("data-cat"), null, '"Todos" fica neutro');
+  assert.equal(chip("sell.uncategorized").getAttribute("data-cat"), null);
+  await click(ui.product("pudim"));
+  await click(ui.product("sacola"));
+  const linhas = [...ui.cart().querySelectorAll("li")];
+  const linha = (nome) => linhas.find((li) => li.textContent.includes(nome));
+  assert.equal(linha("Pudim").getAttribute("data-cat"), tomDe(ui, "pudim"));
+  assert.match(
+    linha("Pudim").querySelector(".sell-cart-cat").textContent,
+    /Sobremesas/,
+    "a linha diz a categoria em texto, alem do tom",
+  );
+  assert.equal(linha("Sacola").getAttribute("data-cat"), null);
+  assert.equal(linha("Sacola").querySelector(".sell-cart-cat"), null);
+  // O selo de quantidade vive no ladrilho com tom: e ele que herda a cor.
+  assert.ok(ui.product("pudim").querySelector(".sell-product-qty"));
+});
+
+test('com "Todos" a grade vem agrupada por categoria, na ordem dos chips, com a contagem batendo', async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  const grupos = [...ui.element.querySelectorAll(".sell-group")];
+  const cabecalhos = grupos.map((group) =>
+    group.querySelector(".sell-group-head")?.textContent ?? null,
+  );
+  assert.deepEqual(cabecalhos, [
+    "Bebidas2",
+    "Lanches1",
+    "Pratos1",
+    "Sobremesas1",
+    "Porcoes1",
+    "Combos1",
+    "Extras1",
+    "sell.uncategorized1",
+  ]);
+  for (const group of grupos) {
+    const contagem = Number(group.querySelector(".sell-group-head b").textContent);
+    assert.equal(
+      contagem,
+      group.querySelectorAll(".sell-product").length,
+      "a contagem do cabecalho e o numero de ladrilhos abaixo dele",
+    );
+    assert.equal(
+      group.getAttribute("data-cat"),
+      group.querySelector(".sell-product").getAttribute("data-cat"),
+      "o grupo e os ladrilhos dele tem o mesmo tom",
+    );
+  }
+  // A busca filtra DENTRO dos grupos: o grupo sem resultado some, e a
+  // contagem do que ficou e a do que a busca deixou.
+  await input(ui.element.querySelector(".sell-search input"), "su");
+  const restantes = [...ui.element.querySelectorAll(".sell-group")];
+  assert.deepEqual(
+    restantes.map((group) => group.querySelector(".sell-group-head").textContent),
+    ["Bebidas1"],
+  );
+});
+
+test("com uma categoria selecionada so ela aparece, com o cabecalho dela", async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  const chip = [...ui.element.querySelectorAll(".sell-categories button")].find(
+    (button) => button.textContent.startsWith("Lanches"),
+  );
+  await click(chip);
+  assert.equal(chip.getAttribute("aria-pressed"), "true");
+  const grupos = [...ui.element.querySelectorAll(".sell-group")];
+  assert.equal(grupos.length, 1);
+  assert.equal(grupos[0].getAttribute("data-cat"), "2");
+  assert.equal(grupos[0].querySelector(".sell-group-head").textContent, "Lanches1");
+  assert.deepEqual(
+    [...ui.element.querySelectorAll(".sell-product")].map((tile) =>
+      tile.querySelector(".sell-product-name").textContent,
+    ),
+    ["X-Burger"],
+  );
+});
+
+test("sem categoria cadastrada a grade fica como era: um grupo, sem cabecalho, sem tom", async (t) => {
+  const ui = await setup(t, [available, unavailable]);
+  assert.equal(ui.element.querySelector(".sell-categories"), null);
+  assert.equal(ui.element.querySelectorAll(".sell-group").length, 1);
+  assert.equal(ui.element.querySelector(".sell-group-head"), null);
+  assert.equal(ui.element.querySelector("[data-cat]"), null);
 });

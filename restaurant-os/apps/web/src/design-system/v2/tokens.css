@@ -122,6 +122,30 @@
     --ros-table-blocked: #566168;
 
     /*
+     * Tom de CATEGORIA do cardapio (Vender). Pinta a borda de CIMA do ladrilho,
+     * o quadradinho do chip e o rotulo — nunca fundo cheio. Sao seis tons
+     * escolhidos de proposito FORA da familia de estado (que e a borda
+     * esquerda: livre, ocupada, atrasada), para que a cor de uma categoria
+     * nunca seja lida como "ok" ou "alerta": Bebidas nao e verde por estar
+     * bem, e Sobremesas nao e vermelho por estar atrasada. A categoria e dado
+     * dinamico, entao a tela distribui os tons pela ORDEM do cardapio
+     * (components/sell/SellCenter.tsx), e nao pelo nome.
+     *
+     * Os seis do claro sao os mesmos matizes do escuro, mais fundos: cada um
+     * mede >= 5,1:1 sobre a superficie elevada (#ffffff), o que cobre AA para
+     * o rotulo em caixa alta de 10 px. Sobre o fundo de "na sacola" o rotulo
+     * usa a tinta de 80 % de tom + 20 % de texto (a folha calcula com
+     * color-mix), porque o tom puro do verde cai a 4,2:1 ali. Medido pela
+     * aritmetica da WCAG em lib/vender-tem-cor-de-categoria.contract.
+     */
+    --ros-cat-1: #9a5a12;
+    --ros-cat-2: #3b7a4a;
+    --ros-cat-3: #b5432b;
+    --ros-cat-4: #a6406b;
+    --ros-cat-5: #3557c9;
+    --ros-cat-6: #6f4dc4;
+
+    /*
      * Origem comercial (iFood, Loja online, Casa) — a MESMA nos Pedidos e na
      * Cozinha. Nunca reusa a paleta de estado: "de onde veio" e "como esta"
      * sao duas perguntas diferentes, e pintar as duas com a mesma cor faz um
@@ -476,6 +500,20 @@
       --ros-table-payment: #a499ed;
       --ros-table-dirty: #beb4a0;
       --ros-table-blocked: #a6adb6;
+
+      /*
+       * Categoria no escuro: os seis do artefato aprovado ("Cor que
+       * Significa"), claros porque viram texto e trilho sobre superficie
+       * escura. Todos >= 4,6:1 sobre a superficie elevada (#2c2c31); o rotulo
+       * sobre "na sacola" usa a mesma tinta de 80/20 do claro, porque o
+       * terracota e o rosa puros cairiam abaixo de 4:1 ali.
+       */
+      --ros-cat-1: #e0a35c;
+      --ros-cat-2: #7fb98a;
+      --ros-cat-3: #dd7f6b;
+      --ros-cat-4: #c97f9e;
+      --ros-cat-5: #8fb0ff;
+      --ros-cat-6: #b4a0e0;
 
       /*
        * Origem no escuro: o FUNDO vira um veu do tom sobre a superficie e a
