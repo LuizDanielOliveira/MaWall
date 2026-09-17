@@ -87,8 +87,7 @@ const COURIER_PAY_MAX_CENTS = 100_000;
 
 type PercentErrorCode = "EMPTY" | "FORMAT" | "RANGE";
 type PercentParse =
-  | { ok: true; bps: number }
-  | { ok: false; code: PercentErrorCode };
+  { ok: true; bps: number } | { ok: false; code: PercentErrorCode };
 
 /**
  * Texto "12,5" → 1250 pontos-base. Inteiro, porque dinheiro nao usa float.
@@ -227,7 +226,11 @@ export function CourierOperationsModal({
     },
     onError: (error) =>
       setMessage(
-        operatorErrorMessage(error, t, t("delivery.couriers.messages.saveError")),
+        operatorErrorMessage(
+          error,
+          t,
+          t("delivery.couriers.messages.saveError"),
+        ),
       ),
   });
   const updateMut = useMutation({
@@ -236,7 +239,11 @@ export function CourierOperationsModal({
     onSuccess: invalidate,
     onError: (error) =>
       setMessage(
-        operatorErrorMessage(error, t, t("delivery.couriers.messages.updateError")),
+        operatorErrorMessage(
+          error,
+          t,
+          t("delivery.couriers.messages.updateError"),
+        ),
       ),
   });
   const statusMut = useMutation({
@@ -250,7 +257,11 @@ export function CourierOperationsModal({
     onSuccess: invalidate,
     onError: (error) =>
       setMessage(
-        operatorErrorMessage(error, t, t("delivery.couriers.messages.statusError")),
+        operatorErrorMessage(
+          error,
+          t,
+          t("delivery.couriers.messages.statusError"),
+        ),
       ),
   });
 
@@ -617,32 +628,28 @@ export function CourierOperationsModal({
                         const zoneResult = zoneResults[indice];
                         return (
                           <label key={indice}>
-                          {t("delivery.couriers.pay.zone", {
-                            numero: indice + 1,
-                          })}
-                          <input
-                            inputMode="decimal"
-                            placeholder={formatCurrency(0)}
-                            value={valor}
-                            aria-invalid={Boolean(
-                              zoneResult && !zoneResult.ok,
-                            )}
-                            onChange={(e) => {
-                              const zonas = [
-                                ...activePayZones,
-                              ];
-                              zonas[indice] = e.target.value.slice(0, 128);
-                              setForm({ ...form, payZones: zonas });
-                            }}
-                          />
-                          {zoneResult && !zoneResult.ok && (
+                            {t("delivery.couriers.pay.zone", {
+                              numero: indice + 1,
+                            })}
+                            <input
+                              inputMode="decimal"
+                              placeholder={formatCurrency(0)}
+                              value={valor}
+                              aria-invalid={Boolean(
+                                zoneResult && !zoneResult.ok,
+                              )}
+                              onChange={(e) => {
+                                const zonas = [...activePayZones];
+                                zonas[indice] = e.target.value.slice(0, 128);
+                                setForm({ ...form, payZones: zonas });
+                              }}
+                            />
+                            {zoneResult && !zoneResult.ok && (
                               <small role="alert">
-                                {t(
-                                  moneyInputErrorKey(zoneResult.code),
-                                )}
+                                {t(moneyInputErrorKey(zoneResult.code))}
                               </small>
                             )}
-                        </label>
+                          </label>
                         );
                       })}
                     </div>
@@ -979,6 +986,18 @@ export function CourierOperationsModal({
                           <th>{t("delivery.couriers.summary.colRoundTrip")}</th>
                           <th>{t("delivery.couriers.summary.colAvgTime")}</th>
                           <th>{t("delivery.couriers.summary.colOnTime")}</th>
+                          {/*
+                            A COLUNA QUE FALTAVA (17/09/2026).
+
+                            O servidor sempre calculou e sempre mandou `pay`;
+                            o tipo do cliente e que nao o declarava, e nenhuma
+                            tela lia. O dono configurava a regua de pagamento no
+                            formulario ao lado e nunca via o resultado — contava
+                            entregas, somava km na mao e multiplicava pela regua
+                            que tinha digitado. Esta e a tela que o commit da
+                            funcionalidade dizia existir.
+                          */}
+                          <th>{t("delivery.couriers.summary.colPay")}</th>
                           <th>{t("delivery.couriers.summary.colPending")}</th>
                         </tr>
                       </thead>
@@ -1047,6 +1066,35 @@ export function CourierOperationsModal({
                                   count: row.lateCount,
                                 })}
                               </small>
+                            </td>
+                            {/*
+                              O VALOR, E O QUE FALTA PARA ELE ESTAR COMPLETO.
+
+                              `pendentes` e `motivos` aparecem ao lado do total
+                              porque um numero sozinho pareceria fechado. Se
+                              duas entregas ficaram sem valor porque falta a
+                              regua do entregador ou porque a rota ainda nao foi
+                              medida, e isso que precisa de decisao humana — e
+                              era exatamente essa parte que sumiria.
+                            */}
+                            <td>
+                              {money(row.pay.cents)}
+                              {row.pay.pendentes > 0 ? (
+                                <small
+                                  className="rd-pay-pending"
+                                  title={row.pay.motivos.join(" · ")}
+                                >
+                                  {t("delivery.couriers.summary.payPending", {
+                                    count: row.pay.pendentes,
+                                  })}
+                                </small>
+                              ) : (
+                                <small>
+                                  {t("delivery.couriers.summary.payCounted", {
+                                    count: row.pay.calculadas,
+                                  })}
+                                </small>
+                              )}
                             </td>
                             <td>
                               {row.awaitingSettlement + row.awaitingReturn}

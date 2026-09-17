@@ -5673,6 +5673,32 @@ export type CourierSummary = {
     averageDeliveryMinutes: number | null;
     lateCount: number;
     onTimeRate: number | null;
+    /**
+     * QUANTO PAGAR A ESTA PESSOA pelas entregas concluidas no periodo.
+     *
+     * O servidor SEMPRE calculou e SEMPRE mandou isto — `courierSummary`
+     * devolve `rows` verbatim, sem DTO e sem serializer — e este tipo e que
+     * nao declarava a chave. Nenhuma tela lia, entao o dono configurava a
+     * regua de pagamento no formulario e nunca via o resultado: contava
+     * entregas, somava km na mao e multiplicava pela regua que tinha digitado.
+     * A planilha que a funcionalidade dizia eliminar.
+     *
+     * `pendentes` e `motivos` viajam junto com o total DE PROPOSITO, e por isso
+     * a tela mostra os tres: um numero sozinho pareceria completo, e a parte
+     * que precisa de decisao humana — "duas entregas sem valor porque falta X"
+     * — e justamente a que sumiria.
+     *
+     * LIMITE: `motivos` sao frases do servidor, em portugues. Sao copy de
+     * operador (o modulo puro as escreve para aparecer no lugar do valor), mas
+     * nao passam pelo catalogo, entao nao traduzem.
+     */
+    pay: {
+      model: CourierPayModel;
+      cents: number;
+      calculadas: number;
+      pendentes: number;
+      motivos: string[];
+    };
     deliveries: Array<{
       id: string;
       code: string;
