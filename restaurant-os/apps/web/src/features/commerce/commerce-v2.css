@@ -51,7 +51,6 @@
 }
 
 .commerce-v2.orders-center,
-.commerce-v2.billing-center,
 .commerce-v2.cash-center {
   align-content: start;
   gap: clamp(0.75rem, 1.2vw, 1.25rem);
@@ -88,7 +87,6 @@
   }
 }
 
-.commerce-v2.billing-center,
 .commerce-v2.cash-center {
   min-block-size: calc(100dvh - 9rem);
 }
@@ -96,7 +94,7 @@
 /* Compact context rail. The application topbar owns the single page title. */
 
 .commerce-v2
-  :where(.orders-center-header, .billing-center-header, .cash-center-header) {
+  :where(.orders-center-header, .cash-center-header) {
   position: relative;
   min-block-size: 3.75rem;
   padding: 0.6rem 0.75rem;
@@ -109,25 +107,25 @@
 }
 
 .commerce-v2
-  :where(.orders-center-header, .billing-center-header, .cash-center-header)::after {
+  :where(.orders-center-header, .cash-center-header)::after {
   display: none;
 }
 
 .commerce-v2
-  :where(.orders-center-header, .billing-center-header, .cash-center-header)
+  :where(.orders-center-header, .cash-center-header)
   > * {
   position: relative;
   z-index: 1;
 }
 
 .commerce-v2
-  :where(.orders-center-header, .billing-center-header, .cash-center-header)
+  :where(.orders-center-header, .cash-center-header)
   h2 {
   display: none;
 }
 
 .commerce-v2
-  :where(.orders-center-header, .billing-center-header, .cash-center-header)
+  :where(.orders-center-header, .cash-center-header)
   > div:first-child
   > span {
   color: var(--ros-text-soft);
@@ -137,7 +135,7 @@
   text-transform: uppercase;
 }
 
-.commerce-v2 :where(.orders-live, .billing-live, .cash-live) {
+.commerce-v2 :where(.orders-live, .cash-live) {
   min-block-size: 2.35rem;
   gap: 0.55rem;
   padding-inline: 0.9rem;
@@ -149,20 +147,20 @@
   backdrop-filter: none;
 }
 
-.commerce-v2 :where(.orders-live, .billing-live, .cash-live) i {
+.commerce-v2 :where(.orders-live, .cash-live) i {
   inline-size: 0.5rem;
   block-size: 0.5rem;
   background: var(--ros-color-graphite-300);
   box-shadow: 0 0 0 0.25rem rgba(255, 255, 255, 0.06);
 }
 
-.commerce-v2 :where(.orders-live, .billing-live, .cash-live).is-active {
+.commerce-v2 :where(.orders-live, .cash-live).is-active {
   border-color: color-mix(in srgb, var(--ros-brand) 30%, var(--ros-border));
   background: var(--ros-brand-soft);
   color: var(--ros-brand-strong);
 }
 
-.commerce-v2 :where(.orders-live, .billing-live, .cash-live).is-active i {
+.commerce-v2 :where(.orders-live, .cash-live).is-active i {
   background: var(--ros-color-green-400);
   box-shadow:
     0 0 0 0.25rem rgba(79, 213, 148, 0.1),
@@ -200,8 +198,7 @@
 }
 
 .commerce-v2
-  :where(.orders-new-delivery, .cash-header-actions > button):hover:not(
-    :disabled
+  :where(.orders-new-delivery, .cash-header-actions > button):hover:not(:disabled
   ) {
   box-shadow: var(--ros-shadow-md);
   transform: translateY(-1px);
@@ -209,7 +206,7 @@
 
 /* Filters and control rail ------------------------------------------------ */
 
-.commerce-v2 :where(.orders-toolbar, .billing-toolbar) {
+.commerce-v2 :where(.orders-toolbar) {
   gap: 0.55rem;
   padding: 0.75rem;
   border-color: var(--ros-border);
@@ -219,8 +216,8 @@
 }
 
 .commerce-v2
-  :where(.orders-toolbar, .billing-toolbar)
-  :where(select, .orders-search, .billing-search, .orders-late-toggle) {
+  :where(.orders-toolbar)
+  :where(select, .orders-search, .orders-late-toggle) {
   min-block-size: var(--ros-control-md);
   block-size: var(--ros-control-md);
   border-color: var(--ros-border);
@@ -235,20 +232,20 @@
 }
 
 .commerce-v2
-  :where(.orders-toolbar, .billing-toolbar)
-  :where(select, .orders-search, .billing-search):focus-within,
-.commerce-v2 :where(.orders-toolbar, .billing-toolbar) select:focus-visible {
+  :where(.orders-toolbar)
+  :where(select, .orders-search):focus-within,
+.commerce-v2 :where(.orders-toolbar) select:focus-visible {
   border-color: var(--ros-brand-action);
   background: var(--ros-surface);
   box-shadow: 0 0 0 0.2rem var(--ros-highlight);
 }
 
-.commerce-v2 :where(.orders-search, .billing-search) {
+.commerce-v2 :where(.orders-search) {
   padding-inline: 0.85rem;
   color: var(--ros-text-muted);
 }
 
-.commerce-v2 :where(.orders-search, .billing-search) input {
+.commerce-v2 :where(.orders-search) input {
   min-block-size: 24px;
   block-size: 100%;
   color: var(--ros-text);
@@ -267,7 +264,7 @@
   accent-color: var(--ros-danger);
 }
 
-.commerce-v2 :where(.orders-refresh-button, .billing-refresh-button) {
+.commerce-v2 :where(.orders-refresh-button) {
   inline-size: var(--ros-control-md);
   block-size: var(--ros-control-md);
   border-color: var(--ros-border);
@@ -280,7 +277,7 @@
 }
 
 .commerce-v2
-  :where(.orders-refresh-button, .billing-refresh-button):hover:not(:disabled) {
+  :where(.orders-refresh-button):hover:not(:disabled) {
   background: var(--ros-brand-soft);
   transform: rotate(-7deg);
 }
@@ -288,11 +285,11 @@
 /* Metrics ----------------------------------------------------------------- */
 
 .commerce-v2
-  :where(.orders-metrics, .billing-metrics, .cash-primary-metrics, .cash-report-metrics, .shift-metrics) {
+  :where(.orders-metrics, .cash-primary-metrics, .cash-report-metrics, .shift-metrics) {
   gap: 0.65rem;
 }
 
-.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+.commerce-v2 :where(.orders-metric, .cash-metric) {
   position: relative;
   min-block-size: 5.25rem;
   display: grid;
@@ -307,7 +304,7 @@
   box-shadow: var(--ros-shadow-xs), var(--ros-inset-hairline);
 }
 
-.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric)::after {
+.commerce-v2 :where(.orders-metric, .cash-metric)::after {
   position: absolute;
   right: -1rem;
   bottom: -1.8rem;
@@ -331,7 +328,7 @@
  * 1:1 — "Dinheiro fisico esperado na gaveta" ficava com o numero invisivel nos
  * dois temas, e os outros tres cartoes mostravam o valor como se fosse rodape.
  */
-.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) > span {
+.commerce-v2 :where(.orders-metric, .cash-metric) > span {
   position: relative;
   z-index: 1;
   color: var(--ros-text-muted);
@@ -341,7 +338,7 @@
   text-transform: uppercase;
 }
 
-.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) strong {
+.commerce-v2 :where(.orders-metric, .cash-metric) strong {
   position: relative;
   z-index: 1;
   /* O numero vivo e uma caixa de 1em alinhada pela BASE: com `line-height: 1`
@@ -366,73 +363,57 @@
   background: var(--ros-danger-soft);
 }
 
-.commerce-v2 .billing-metric.is-money {
-  border-color: color-mix(in srgb, var(--ros-brand) 30%, transparent);
-  background: var(--ros-brand-soft);
-}
 
 /* "A devolver": pago acima do total, separado do saldo em vez de zerado. */
-.commerce-v2 .billing-metric.is-money small {
-  display: block;
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-}
+
 
 /* Shared two-pane workspace ---------------------------------------------- */
 
-.commerce-v2 :where(.orders-workspace, .billing-workspace) {
+.commerce-v2 :where(.orders-workspace) {
   gap: 0.85rem;
 }
 
-/* O piso da area de trabalho tambem e so de Contas (12/09/2026). Em Pedidos o
-   24rem supunha o topo sem a linha dos pedidos do link e segurava a pagina
-   68 px abaixo da janela em 1920x915 com QUALQUER altura de lista: quem
-   manda na altura ali sao as listas medidas em styles.css e o piso do detalhe
-   vazio logo abaixo. */
-.commerce-v2 :where(.billing-workspace) {
-  min-block-size: min(43rem, calc(100dvh - 24rem));
-}
 
 .commerce-v2
-  :where(.orders-list-panel, .billing-list-panel, .order-detail-panel, .bill-detail-panel) {
+  :where(.orders-list-panel, .order-detail-panel) {
   border-color: var(--ros-border);
   border-radius: var(--ros-radius-lg);
   background: color-mix(in srgb, var(--ros-surface) 97%, transparent);
   box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
 }
 
-.commerce-v2 :where(.orders-list-heading, .billing-list-heading) {
+.commerce-v2 :where(.orders-list-heading) {
   min-block-size: 3.35rem;
   padding-inline: 1rem;
   border-color: var(--ros-border);
   background: var(--ros-canvas-soft);
 }
 
-.commerce-v2 :where(.orders-list-heading, .billing-list-heading) strong {
+.commerce-v2 :where(.orders-list-heading) strong {
   color: var(--ros-text);
   font-size: var(--ros-text-sm);
   font-weight: 800;
 }
 
-.commerce-v2 :where(.orders-list-heading, .billing-list-heading) span {
+.commerce-v2 :where(.orders-list-heading) span {
   color: var(--ros-text-muted);
   font-size: var(--ros-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
-.commerce-v2 :where(.orders-list, .bills-list) {
+.commerce-v2 :where(.orders-list) {
   gap: 0.6rem;
   padding: 0.75rem;
   scrollbar-gutter: stable;
 }
 
 .commerce-v2
-  :where(.orders-list-state, .billing-list-state, .billing-inline-empty) {
+  :where(.orders-list-state) {
   color: var(--ros-text-muted);
   font-size: var(--ros-text-sm);
 }
 
-.commerce-v2 :where(.orders-list-state, .billing-list-state) strong {
+.commerce-v2 :where(.orders-list-state) strong {
   color: var(--ros-text);
   font-family: var(--ros-font-display);
   font-size: var(--ros-text-lg);
@@ -520,7 +501,7 @@
   text-transform: uppercase;
 }
 
-.commerce-v2 :where(.order-status-pill, .bill-status-pill) {
+.commerce-v2 :where(.order-status-pill) {
   min-block-size: 1.65rem;
   padding-inline: 0.65rem;
   border-radius: var(--ros-radius-pill);
@@ -539,15 +520,13 @@
 }
 
 
-
-
-.commerce-v2 :where(.orders-pagination, .billing-pagination) {
+.commerce-v2 :where(.orders-pagination) {
   gap: 0.5rem;
   padding: 0.75rem;
   border-color: var(--ros-border);
 }
 
-.commerce-v2 :where(.orders-pagination, .billing-pagination) button {
+.commerce-v2 :where(.orders-pagination) button {
   min-block-size: 2.4rem;
   padding-inline: 0.9rem;
   border-color: var(--ros-border);
@@ -560,47 +539,42 @@
 
 /* Detail panes ------------------------------------------------------------ */
 
-.commerce-v2 :where(.order-detail-panel, .bill-detail-panel) {
+.commerce-v2 :where(.order-detail-panel) {
   gap: 1rem;
   padding: 1.15rem;
   scrollbar-gutter: stable;
 }
 
-.commerce-v2 :where(.order-detail-panel, .bill-detail-panel).is-empty {
-  gap: 0.5rem;
-  background: var(--ros-surface);
-  color: var(--ros-text-muted);
-}
 
-.commerce-v2 :where(.bill-detail-panel).is-empty {
-  min-block-size: 28rem;
-}
 
 /* Vazio, o detalhe de Pedidos nunca fica mais alto do que o cheio: o piso e
    o menor entre 28rem e a MESMA conta do max-height do .order-detail-panel
    em styles.css. Mudou la, muda aqui (12/09/2026). */
 .commerce-v2 :where(.order-detail-panel).is-empty {
+  gap: 0.5rem;
   min-block-size: min(28rem, calc(100vh - 452px));
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
 }
 
-.commerce-v2 :where(.order-detail-panel, .bill-detail-panel).is-empty strong {
+.commerce-v2 :where(.order-detail-panel).is-empty strong {
   color: var(--ros-text);
   font-family: var(--ros-font-display);
   font-size: var(--ros-text-xl);
 }
 
-.commerce-v2 :where(.order-detail-header, .bill-detail-header) {
+.commerce-v2 :where(.order-detail-header) {
   padding-block-end: 0.25rem;
 }
 
-.commerce-v2 :where(.order-detail-header, .bill-detail-header) span {
+.commerce-v2 :where(.order-detail-header) span {
   color: var(--ros-brand-strong);
   font-size: var(--ros-text-2xs);
   font-weight: 850;
   letter-spacing: 0.08em;
 }
 
-.commerce-v2 :where(.order-detail-header, .bill-detail-header) h3 {
+.commerce-v2 :where(.order-detail-header) h3 {
   margin-block-start: 0.25rem;
   color: var(--ros-text);
   font-family: var(--ros-font-display);
@@ -608,7 +582,7 @@
   letter-spacing: -0.04em;
 }
 
-.commerce-v2 :where(.order-detail-header, .bill-detail-header) button {
+.commerce-v2 :where(.order-detail-header) button {
   inline-size: 2.4rem;
   block-size: 2.4rem;
   border: 1px solid var(--ros-border);
@@ -617,25 +591,25 @@
   color: var(--ros-text-muted);
 }
 
-.commerce-v2 :where(.order-detail-status, .bill-detail-status) {
+.commerce-v2 :where(.order-detail-status) {
   gap: 0.5rem;
   padding-block-end: 0.2rem;
 }
 
 .commerce-v2
-  :where(.order-detail-status, .bill-detail-status)
-  > span:not(.order-status-pill):not(.bill-status-pill) {
+  :where(.order-detail-status)
+  > span:not(.order-status-pill) {
   color: var(--ros-text-muted);
   font-size: var(--ros-text-2xs);
 }
 
-.commerce-v2 :where(.order-detail-summary, .bill-financial-summary) {
+.commerce-v2 :where(.order-detail-summary) {
   border-color: var(--ros-border);
   border-radius: var(--ros-radius-md);
   background: var(--ros-canvas-soft);
 }
 
-.commerce-v2 :where(.order-detail-summary, .bill-financial-summary) > div {
+.commerce-v2 :where(.order-detail-summary) > div {
   min-block-size: 4.25rem;
   align-content: center;
   gap: 0.3rem;
@@ -644,7 +618,7 @@
   background: transparent;
 }
 
-.commerce-v2 :where(.order-detail-summary, .bill-financial-summary) span {
+.commerce-v2 :where(.order-detail-summary) span {
   color: var(--ros-text-muted);
   font-size: var(--ros-text-2xs);
   font-weight: 800;
@@ -652,37 +626,37 @@
   text-transform: uppercase;
 }
 
-.commerce-v2 :where(.order-detail-summary, .bill-financial-summary) strong {
+.commerce-v2 :where(.order-detail-summary) strong {
   color: var(--ros-text);
   font-size: var(--ros-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .commerce-v2
-  :where(.order-detail-section, .bill-detail-section, .order-timeline, .bill-timeline) {
+  :where(.order-detail-section, .order-timeline) {
   gap: 0.7rem;
   padding-block-start: 1rem;
   border-color: var(--ros-border);
 }
 
 .commerce-v2
-  :where(.order-detail-section, .bill-detail-section)
+  :where(.order-detail-section)
   > header
   strong,
-.commerce-v2 :where(.order-timeline, .bill-timeline) summary strong {
+.commerce-v2 :where(.order-timeline) summary strong {
   color: var(--ros-text);
   font-size: var(--ros-text-sm);
   font-weight: 800;
 }
 
-.commerce-v2 :where(.order-detail-section, .bill-detail-section) > header span,
-.commerce-v2 :where(.order-timeline, .bill-timeline) summary span {
+.commerce-v2 :where(.order-detail-section) > header span,
+.commerce-v2 :where(.order-timeline) summary span {
   color: var(--ros-text-muted);
   font-size: var(--ros-text-xs);
 }
 
 .commerce-v2
-  :where(.order-detail-item, .bill-items-list article, .bill-payments-list article) {
+  :where(.order-detail-item) {
   padding: 0.75rem;
   border-color: var(--ros-border);
   border-radius: var(--ros-radius-sm);
@@ -701,7 +675,7 @@
   color: var(--ros-success-strong);
 }
 
-.commerce-v2 :where(.bill-workflow-action, .register-payment-form) {
+.commerce-v2 :where(.register-payment-form) {
   gap: 0.8rem;
   padding: 1rem;
   border: 1px solid color-mix(in srgb, var(--ros-brand) 25%, transparent);
@@ -709,7 +683,6 @@
   background: var(--ros-brand-soft);
 }
 
-.commerce-v2 .bill-workflow-action > div > span,
 .commerce-v2 .payment-form-heading span {
   color: var(--ros-brand-strong);
   font-size: var(--ros-text-2xs);
@@ -718,11 +691,6 @@
   text-transform: uppercase;
 }
 
-.commerce-v2 .bill-workflow-action p {
-  color: var(--ros-text-muted);
-  font-size: var(--ros-text-xs);
-  line-height: 1.5;
-}
 
 .commerce-v2 .bill-split-panel {
   display: grid;
@@ -946,7 +914,7 @@
 }
 
 .commerce-v2
-  :where(.bill-workflow-action, .register-payment-form, .billing-confirmation)
+  :where(.register-payment-form, .billing-confirmation)
   button.is-primary,
 .commerce-v2 :where(.ndl-submit, .cash-form button.is-primary) {
   border-color: transparent;
@@ -971,9 +939,8 @@
 }
 
 .commerce-v2
-  :where(.order-detail-actions, .payment-form-actions, .bill-doc-actions)
-  button,
-.commerce-v2 .bill-open-table {
+  :where(.order-detail-actions, .payment-form-actions)
+  button {
   min-block-size: 2.5rem;
   border-color: var(--ros-border);
   border-radius: var(--ros-radius-sm);
@@ -1015,7 +982,7 @@
 }
 
 .commerce-v2
-  :where(.cash-unlinked-warning, .cash-pending-warning, .billing-cash-warning, .shift-cash-warning) {
+  :where(.cash-unlinked-warning, .cash-pending-warning, .shift-cash-warning) {
   gap: 0.75rem;
   padding: 0.9rem 1rem;
   border-radius: var(--ros-radius-md);
@@ -1048,8 +1015,7 @@
    seletor inteiro e o grupo continua visível. Quando o assunto é aviso de
    dinheiro, mostrar demais é o lado certo de errar. */
 .commerce-v2
-  .cash-exceptions:not(
-    :has(.remote-data-content > *),
+  .cash-exceptions:not(:has(.remote-data-content > *),
     :has(.remote-data-state),
     :has(> .rep-stuck)
   ) {
@@ -1061,8 +1027,7 @@
    a boundary de pé mesmo sem conteúdo: "pode estar desatualizado" é informação. */
 .commerce-v2
   .cash-exceptions
-  > .remote-data-boundary:not(
-    :has(.remote-data-content > *),
+  > .remote-data-boundary:not(:has(.remote-data-content > *),
     :has(.remote-data-state)
   ) {
   display: none;
@@ -1412,7 +1377,7 @@
 /* A Central de Pedidos saiu daqui: o cartao flutuante dela foi removido (o
    feedback mora no proprio pedido). Conta e Caixa continuam usando estas
    regras. */
-.commerce-v2 :where(.billing-message, .cash-message) {
+.commerce-v2 :where(.cash-message) {
   min-block-size: 3.25rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid color-mix(in srgb, var(--ros-brand) 30%, transparent);
@@ -1423,7 +1388,7 @@
   font-size: var(--ros-text-sm);
 }
 
-.commerce-v2 :where(.billing-message, .cash-message) button {
+.commerce-v2 :where(.cash-message) button {
   border: 0;
   border-radius: var(--ros-radius-xs);
   background: rgba(255, 255, 255, 0.12);
@@ -1455,7 +1420,7 @@
 /* Responsive composition ------------------------------------------------- */
 
 @media (max-width: 82.5rem) {
-  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+  .commerce-v2 :where(.orders-metric, .cash-metric) {
     min-block-size: 4.75rem;
     padding: 0.85rem;
   }
@@ -1463,15 +1428,15 @@
 
 @media (max-width: 64rem) {
   .commerce-v2
-    :where(.orders-center-header, .billing-center-header, .cash-center-header) {
+    :where(.orders-center-header, .cash-center-header) {
     min-block-size: 3.75rem;
   }
 
-  .commerce-v2 :where(.orders-workspace, .billing-workspace) {
+  .commerce-v2 :where(.orders-workspace) {
     min-block-size: auto;
   }
 
-  .commerce-v2 :where(.orders-list-panel, .billing-list-panel) {
+  .commerce-v2 :where(.orders-list-panel) {
     min-block-size: 24rem;
   }
 }
@@ -1482,7 +1447,7 @@
   }
 
   .commerce-v2
-    :where(.orders-center-header, .billing-center-header, .cash-center-header) {
+    :where(.orders-center-header, .cash-center-header) {
     min-block-size: auto;
     align-items: flex-start;
     padding: 1.15rem;
@@ -1493,15 +1458,15 @@
     justify-content: flex-start;
   }
 
-  .commerce-v2 :where(.orders-toolbar, .billing-toolbar) {
+  .commerce-v2 :where(.orders-toolbar) {
     padding: 0.65rem;
   }
 
-  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+  .commerce-v2 :where(.orders-metric, .cash-metric) {
     min-block-size: 4.5rem;
   }
 
-  .commerce-v2 :where(.order-detail-panel, .bill-detail-panel):not(.is-empty) {
+  .commerce-v2 :where(.order-detail-panel):not(.is-empty) {
     z-index: var(--ros-z-overlay);
     padding: 1rem;
     border-radius: 0;
@@ -1551,24 +1516,16 @@
 }
 
 .commerce-v2
-  :is(
-    .orders-pagination button,
-    .billing-pagination button,
-    .order-detail-header button,
-    .bill-detail-header button
-  ) {
+  :is(.orders-pagination button,
+    .order-detail-header button) {
   min-inline-size: 2.5rem;
   min-block-size: 2.5rem;
 }
 
 @media (pointer: coarse) {
   .commerce-v2
-    :is(
-      .orders-pagination button,
-      .billing-pagination button,
-      .order-detail-header button,
-      .bill-detail-header button
-    ) {
+    :is(.orders-pagination button,
+      .order-detail-header button) {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
   }
@@ -1577,12 +1534,12 @@
 @media print {
   .commerce-v2::before,
   .commerce-v2
-    :where(.orders-center-header, .billing-center-header, .cash-center-header)::after {
+    :where(.orders-center-header, .cash-center-header)::after {
     display: none;
   }
 
   .commerce-v2
-    :where(.orders-center-header, .billing-center-header, .cash-center-header) {
+    :where(.orders-center-header, .cash-center-header) {
     border: 1px solid #cbd5cf;
     background: var(--ros-surface-raised);
     box-shadow: none;
@@ -1590,17 +1547,14 @@
   }
 
   .commerce-v2
-    :where(.orders-center-header, .billing-center-header, .cash-center-header)
+    :where(.orders-center-header, .cash-center-header)
     h2 {
     color: #07130e;
   }
 }
 
 /* M3: cobranca Pix integrada — dialogo do QR. */
-[data-ui-version="2"] .billing-pix-integrated {
-  margin-top: 10px;
-  display: flex;
-}
+
 
 [data-ui-version="2"] .pix-dialog {
   max-width: 380px;
@@ -1650,11 +1604,11 @@
 /* Fact / KPI cards — drop the legacy corner blob for the clean Aurora
    surface, and reserve a 3px top strip that only lights up on a semantic
    state (Aurora colours the top edge + the value in the same tone). */
-.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric)::after {
+.commerce-v2 :where(.orders-metric, .cash-metric)::after {
   display: none;
 }
 
-.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+.commerce-v2 :where(.orders-metric, .cash-metric) {
   border-top: 3px solid transparent;
 }
 
@@ -1698,13 +1652,6 @@
   color: var(--ros-warning-strong);
 }
 
-.commerce-v2 .billing-metric.is-money {
-  border-top-color: var(--ros-brand-action);
-}
-
-.commerce-v2 .billing-metric.is-money strong {
-  color: var(--ros-brand-strong);
-}
 
 /* Metric icon — Aurora rounded square (~10px), not a circle. */
 .commerce-v2 .cash-metric > span {
@@ -1719,8 +1666,7 @@
 
 /* Machine data in the mono face: order / bill codes, elapsed timers. */
 .commerce-v2 .order-card-topline > div > span,
-.commerce-v2 .order-detail-header > div > span,
-.commerce-v2 .bill-detail-header > div > span {
+.commerce-v2 .order-detail-header > div > span {
   font-family: var(--ros-font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -2820,19 +2766,19 @@
 @media (max-width: 40rem) {
   /* Grade explicita: a busca atravessa, os filtros pareiam. Quatro selects em
      duas linhas no lugar de quatro linhas. */
-  .commerce-v2 :where(.orders-toolbar, .billing-toolbar) {
+  .commerce-v2 :where(.orders-toolbar) {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.45rem;
     padding: 0.55rem;
   }
 
-  .commerce-v2 :where(.orders-search, .billing-search),
+  .commerce-v2 :where(.orders-search),
   .commerce-v2 :where(.orders-late-toggle) {
     grid-column: 1 / -1;
   }
 
-  .commerce-v2 :where(.orders-toolbar, .billing-toolbar) select {
+  .commerce-v2 :where(.orders-toolbar) select {
     inline-size: 100%;
     min-inline-size: 0;
   }
@@ -2851,20 +2797,20 @@
     gap: 0.4rem;
   }
 
-  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+  .commerce-v2 :where(.orders-metric, .cash-metric) {
     min-block-size: 3.2rem;
     padding: 0.5rem 0.55rem;
     gap: 0.1rem;
   }
 
   .commerce-v2
-    :where(.orders-metric, .billing-metric, .cash-metric)
+    :where(.orders-metric, .cash-metric)
     > span:first-child {
     font-size: 0.58rem;
     letter-spacing: 0.04em;
   }
 
-  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) strong {
+  .commerce-v2 :where(.orders-metric, .cash-metric) strong {
     font-size: 1.15rem;
   }
 }
