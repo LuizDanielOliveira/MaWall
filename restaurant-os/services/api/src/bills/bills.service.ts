@@ -57,7 +57,7 @@ import { requireIdempotencyKey } from '../domain-events/idempotency-key';
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { assertBillTotalCoversPaid } from './bill-financial-floor';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
-import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
+import { BillQueryDto, BillScope, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
 import { ReversePaymentDto } from './dto/reverse-payment.dto';
@@ -212,6 +212,31 @@ function recusa(code: string, message: string) {
   return new BadRequestException({ statusCode: 400, code, message });
 }
 
+/*
+ * AS DUAS METADES DE UMA CONTA, NOMEADAS.
+ *
+ * `OWED_STATUSES` e exatamente o conjunto que compoe o saldo devido em
+ * `outstanding()`. `UNFINISHED_STATUSES` acrescenta PAID: o dinheiro entrou,
+ * mas a conta ainda segura a sessao e alguem precisa fechar. Sao listas
+ * separadas de proposito — confundi-las faria a fila e o numero do topo
+ * contarem historias diferentes.
+ */
+const OWED_STATUSES = [
+  BillStatus.OPEN,
+  BillStatus.PAYMENT_REQUESTED,
+  BillStatus.PARTIALLY_PAID,
+] as const;
+
+const UNFINISHED_STATUSES = [...OWED_STATUSES, BillStatus.PAID] as const;
+
+const FINISHED_STATUSES = [BillStatus.CLOSED, BillStatus.CANCELLED] as const;
+
+function statusesForScope(scope: BillScope): BillStatus[] {
+  return scope === BillScope.CLOSED
+    ? [...FINISHED_STATUSES]
+    : [...UNFINISHED_STATUSES];
+}
+
 @Injectable()
 export class BillsService {
   constructor(
@@ -254,13 +279,7 @@ export class BillsService {
       where: {
         tenantId: user.tenantId,
         branchId,
-        status: {
-          in: [
-            BillStatus.OPEN,
-            BillStatus.PAYMENT_REQUESTED,
-            BillStatus.PARTIALLY_PAID,
-          ],
-        },
+        status: { in: [...OWED_STATUSES] },
       },
       select: { status: true, totalCents: true, paidCents: true },
     });
@@ -322,6 +341,31 @@ export class BillsService {
               ...(query.to ? { lte: new Date(query.to) } : {}),
             },
           }
+        : {}),
+      /*
+       * A JANELA DE FECHAMENTO E SEPARADA DA DE ABERTURA, E NAO SUBSTITUI.
+       *
+       * Quem pergunta "quanto entrou hoje" quer `closedAt`; quem pergunta "o
+       * que abriu hoje" quer `createdAt`. Eram a mesma janela, e por isso o
+       * painel rotulava "fechadas no periodo" uma contagem de contas ABERTAS
+       * no periodo. As duas convivem: passar as duas e legitimo (aberta E
+       * fechada dentro da janela), e passar so uma responde so aquela
+       * pergunta.
+       */
+      ...(query.closedFrom || query.closedTo
+        ? {
+            closedAt: {
+              ...(query.closedFrom ? { gte: new Date(query.closedFrom) } : {}),
+              ...(query.closedTo ? { lte: new Date(query.closedTo) } : {}),
+            },
+          }
+        : {}),
+      /*
+       * `status` explicito manda. `scope` so preenche o silencio, para nenhum
+       * chamador de hoje mudar de comportamento.
+       */
+      ...(query.scope && !query.status
+        ? { status: { in: statusesForScope(query.scope) } }
         : {}),
       ...(search
         ? {
