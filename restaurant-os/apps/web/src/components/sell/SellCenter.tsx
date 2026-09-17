@@ -3,7 +3,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, Minus, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
-import { api, type Category, type Product } from "../../lib/api";
+import {
+  api,
+  type Bill,
+  type Category,
+  type PaymentMethod,
+  type Product,
+} from "../../lib/api";
+import { isCashRegisterRequired } from "../../lib/payment-error-code.js";
+import { useOperationalFlags } from "../../lib/use-operational-flags";
+import { useAuth } from "../../auth/use-auth";
+import { RegisterPaymentForm } from "../billing/RegisterPaymentForm";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -80,10 +90,47 @@ export function SellCenter({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
+  const { user } = useAuth();
+  const { allowOverpayment } = useOperationalFlags(token);
+  /*
+   * O TROCO E REGRA DA FILIAL, nao enfeite da tela: com `allowOverpayment`
+   * desligado o servidor RECUSA receber mais do que o saldo, entao oferecer o
+   * campo seria um beco. `RegisterPaymentForm` ja trata as duas pontas.
+   */
+  const canReceive = Boolean(
+    user?.permissions?.includes("bill.payment.register"),
+  );
   const [search, setSearch] = useState("");
   const [lines, setLines] = useState<DirectCartLine[]>([]);
   const [customerName, setCustomerName] = useState("");
-  const [lastSale, setLastSale] = useState<string | null>(null);
+  /*
+   * A VENDA ABRE UMA CONTA JA COBRADA, E ATE HOJE NINGUEM A RECEBIA AQUI.
+   *
+   * `direct-order.service.ts` cria o `Bill` em PAYMENT_REQUESTED no mesmo
+   * instante do pedido. Ou seja: toda venda de balcao nascia cobrada e ficava
+   * esperando alguem receber em OUTRA tela. O operador com o cliente na frente
+   * e dinheiro na mao tinha que sair da Vender, achar a conta na Conta ou no
+   * Caixa, e receber la.
+   *
+   * Nada faltava no servidor: a resposta do `POST /orders/direct` ja devolve o
+   * pedido com `bill` inteiro (id, total, pago), e `registerBillPayment` existe
+   * desde sempre. Faltava a superficie.
+   *
+   * Guardamos a CONTA, e nao so o codigo: o codigo o operador le em voz alta, o
+   * saldo e o que ele cobra.
+   */
+  const [lastSale, setLastSale] = useState<{
+    code: string;
+    bill: Pick<Bill, "id" | "totalCents" | "paidCents"> | null;
+  } | null>(null);
+  /*
+   * Caixa fechado nao encerra a tentativa: o servidor devolve
+   * CASH_REGISTER_REQUIRED e a filial decide entre CAIXA, CARTEIRA (com motivo
+   * declarado) ou BLOQUEADO — `bills/payment-destination.ts` diz que o bloqueio
+   * "nao e um erro final: e a pergunta que a tela transforma em escolha".
+   */
+  const [walletPrompt, setWalletPrompt] = useState(false);
+  const [walletReason, setWalletReason] = useState("");
   /** Produto aguardando escolha de complemento. `null` = nenhum dialogo. */
   const [choosing, setChoosing] = useState<Product | null>(null);
   const submitting = useRef(false);
@@ -227,7 +274,21 @@ export function SellCenter({
    */
   const pick = (product: Product, origin?: HTMLElement) => {
     if (submitting.current || !sellableProductIds.has(product.id)) return;
-    setLastSale(null);
+    /*
+     * A VENDA SEGUINTE NAO APAGA A CONTA QUE AINDA NAO FOI PAGA.
+     *
+     * Antes disto o toque no ladrilho zerava `lastSale` — era so um
+     * comprovante, e perder o codigo nao custava dinheiro. Agora ele carrega
+     * um SALDO: zera-lo com o cliente devendo tiraria da tela a unica pista de
+     * que falta receber, e o operador so descobriria na conferencia da gaveta.
+     * Paga, ela sai; devendo, ela vira a faixa da barra de cima e continua
+     * visivel enquanto a proxima sacola e montada.
+     */
+    setLastSale((current) => {
+      if (!current?.bill) return null;
+      const pending = current.bill.totalCents - current.bill.paidCents > 0;
+      return pending ? current : null;
+    });
     if (productNeedsChoice(product)) {
       setChoosing(product);
       return;
@@ -307,7 +368,21 @@ export function SellCenter({
       draftIdRef.current = newSellDraftId();
       // O comprovante fica na tela ate a proxima venda comecar: quem vende na
       // rua costuma precisar dizer o codigo em voz alta para o cliente.
-      setLastSale(result.order.code ?? result.order.id.slice(0, 8));
+      const bill = result.order.bill;
+      setLastSale({
+        code: result.order.code ?? result.order.id.slice(0, 8),
+        // Sem `bill` na resposta a tela NAO inventa um painel de recebimento:
+        // ela volta a ser o que era, com o comprovante e nada mais.
+        bill: bill
+          ? {
+              id: bill.id,
+              totalCents: bill.totalCents,
+              paidCents: bill.paidCents,
+            }
+          : null,
+      });
+      setWalletPrompt(false);
+      setWalletReason("");
       setJustRegistered(true);
       setLines([]);
       setCustomerName("");
@@ -317,6 +392,67 @@ export function SellCenter({
       submitting.current = false;
     },
   });
+
+  /*
+   * RECEBER E DOIS PASSOS, e o segundo nao e opcional.
+   *
+   * `registerBillPayment` devolve a chave de idempotencia que ele mesmo
+   * derivou da intencao; `confirmBillPaymentIntent` a libera. Sem o segundo
+   * passo a chave fica presa e o proximo recebimento IGUAL (mesmo metodo,
+   * mesmo valor, mesma conta) seria deduplicado contra o anterior. E o mesmo
+   * par que a Conta usa em BillingCenter.
+   */
+  const receive = useMutation({
+    mutationFn: async (input: {
+      payment: { method: PaymentMethod; amountCents: number; note?: string };
+      walletReason?: string;
+    }) => {
+      const billId = lastSale?.bill?.id;
+      if (!billId) throw new Error(t("sell.receive.noBill"));
+      /*
+       * O MOTIVO DA CARTEIRA FAZ PARTE DA IDENTIDADE DO COMANDO.
+       * `paymentIntentIdempotencyKey` o inclui na chave, entao reenviar com
+       * motivo depois de um bloqueio nasce com chave NOVA — reusar a da
+       * tentativa bloqueada voltaria 409.
+       */
+      const body = {
+        ...input.payment,
+        ...(input.walletReason ? { walletReason: input.walletReason } : {}),
+      };
+      const { bill, idempotencyKey } = await api.registerBillPayment(
+        token as string,
+        billId,
+        body,
+      );
+      await api.confirmBillPaymentIntent(billId, body, idempotencyKey);
+      return bill;
+    },
+    onSuccess: (bill) => {
+      setWalletPrompt(false);
+      setWalletReason("");
+      setLastSale((current) =>
+        current
+          ? {
+              ...current,
+              bill: {
+                id: bill.id,
+                totalCents: bill.totalCents,
+                paidCents: bill.paidCents,
+              },
+            }
+          : current,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+    onError: (error) => {
+      if (isCashRegisterRequired(error)) setWalletPrompt(true);
+    },
+  });
+
+  const remainingCents = lastSale?.bill
+    ? Math.max(0, lastSale.bill.totalCents - lastSale.bill.paidCents)
+    : 0;
+  const settled = Boolean(lastSale?.bill) && remainingCents === 0;
 
   const canSell =
     lines.length > 0 &&
@@ -372,12 +508,20 @@ export function SellCenter({
                 type="search"
               />
             </label>
-            {lastSale && (
-              <p className="sell-receipt" role="status">
-                <Check size={16} aria-hidden="true" />
-                {t("sell.registered", { code: lastSale })}
-              </p>
-            )}
+            {lastSale &&
+              (remainingCents > 0 ? (
+                <p className="sell-receipt is-owed" role="status">
+                  {t("sell.receive.owedChip", {
+                    code: lastSale.code,
+                    amount: formatCurrency(remainingCents),
+                  })}
+                </p>
+              ) : (
+                <p className="sell-receipt" role="status">
+                  <Check size={16} aria-hidden="true" />
+                  {t("sell.registered", { code: lastSale.code })}
+                </p>
+              ))}
           </div>
 
           {categoryChips.length > 0 && (
@@ -479,7 +623,120 @@ export function SellCenter({
           {/* A sacola vazia nao e uma sacola: o bloco `.sell-cart` so existe
               com linhas dentro, e o teste de comportamento se apoia nisso para
               saber que a venda terminou. */}
-          {lines.length === 0 ? (
+          {/*
+            O RECEBIMENTO OCUPA A COLUNA DA SACOLA, e nao uma gaveta nova.
+            Terminada a venda, a sacola esvazia e este e o espaco para onde o
+            operador ja esta olhando — com o cliente na frente, mandar procurar
+            outra tela e o mesmo que nao ter a funcionalidade.
+          */}
+          {lines.length === 0 && lastSale?.bill ? (
+            <section className="sell-receive" aria-label={t("sell.receive.aria")}>
+              <header className="sell-receive-head">
+                <strong>{t("sell.receive.title", { code: lastSale.code })}</strong>
+                <span className={settled ? "is-settled" : undefined}>
+                  {settled
+                    ? t("sell.receive.settled")
+                    : t("sell.receive.remaining", {
+                        amount: formatCurrency(remainingCents),
+                      })}
+                </span>
+              </header>
+
+              {settled ? (
+                <p className="sell-receive-done" role="status">
+                  <Check size={18} aria-hidden="true" />
+                  {t("sell.receive.doneHint")}
+                </p>
+              ) : !canReceive ? (
+                /* Porta pintada e pior que porta ausente: sem a chave de
+                   receber, a tela DIZ onde o dinheiro ficou em vez de abrir um
+                   formulario que o servidor recusaria. */
+                <p className="sell-receive-blocked" role="status">
+                  {t("sell.receive.noPermission")}
+                </p>
+              ) : (
+                <>
+                  <RegisterPaymentForm
+                    targetId={lastSale.bill.id}
+                    targetLabel={t("sell.receive.title", {
+                      code: lastSale.code,
+                    })}
+                    remainingCents={remainingCents}
+                    busy={receive.isPending}
+                    /* Perdoar conta e decisao de gerencia, nao de balcao. */
+                    allowCourtesy={false}
+                    allowOverpayment={allowOverpayment}
+                    onSubmit={async (payment) => {
+                      try {
+                        await receive.mutateAsync({ payment });
+                        return true;
+                      } catch {
+                        return false;
+                      }
+                    }}
+                  />
+
+                  {walletPrompt && (
+                    <div className="sell-wallet-prompt" role="group">
+                      <strong>{t("sell.receive.wallet.title")}</strong>
+                      <span>{t("sell.receive.wallet.body")}</span>
+                      <label>
+                        <span>{t("sell.receive.wallet.reasonLabel")}</span>
+                        <input
+                          value={walletReason}
+                          disabled={receive.isPending}
+                          onChange={(event) =>
+                            setWalletReason(event.target.value)
+                          }
+                          placeholder={t("sell.receive.wallet.reasonPlaceholder")}
+                        />
+                      </label>
+                      <div className="sell-wallet-actions">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={receive.isPending}
+                          onClick={() => {
+                            setWalletPrompt(false);
+                            setWalletReason("");
+                          }}
+                        >
+                          {t("sell.receive.wallet.cancel")}
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={
+                            receive.isPending || walletReason.trim().length < 3
+                          }
+                          onClick={() => {
+                            const payment = receive.variables?.payment;
+                            if (!payment) return;
+                            receive.mutate({
+                              payment,
+                              walletReason: walletReason.trim(),
+                            });
+                          }}
+                        >
+                          {t("sell.receive.wallet.confirm")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {receive.isError && !walletPrompt && (
+                    <p className="sell-error" role="alert">
+                      {operatorErrorMessage(
+                        receive.error,
+                        t,
+                        t("sell.receive.failed"),
+                      )}
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+          ) : lines.length === 0 ? (
             <p className="sell-cart-empty">
               <ShoppingBag size={22} aria-hidden="true" />
               {t("sell.cartEmpty")}

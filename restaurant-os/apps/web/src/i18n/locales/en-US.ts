@@ -269,6 +269,26 @@ const enUS: TranslationResource = {
     noProductsInCategory: "No product in this category.",
     total: "Total",
     each: "{{price}} each",
+    receive: {
+      aria: "Take payment for this sale",
+      title: "Sale {{code}}",
+      remaining: "{{amount}} still owed",
+      settled: "Paid",
+      doneHint: "Bill closed. Tap a product to start the next sale.",
+      noPermission:
+        "The sale is registered and the bill is open. Taking payment needs the register-payment permission — the money can be taken in Bills or in Cash.",
+      owedChip: "Sale {{code}} · {{amount}} owed",
+      noBill: "This sale did not return its bill; take payment in Bills or in Cash.",
+      failed: "The payment could not be registered.",
+      wallet: {
+        title: "No cash register is open",
+        body: "Say why you are taking it anyway: the amount is held in the branch wallet until management reconciles it.",
+        reasonLabel: "Reason",
+        reasonPlaceholder: "e.g. register not opened for this shift yet",
+        cancel: "Cancel",
+        confirm: "Hold in wallet",
+      },
+    },
   },
   waiter: {
     common: {

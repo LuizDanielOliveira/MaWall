@@ -57,8 +57,22 @@ function withChoice(required) {
   };
 }
 
-async function setup(t, products = [available, unavailable]) {
+async function setup(t, products = [available, unavailable], options = {}) {
   const requests = [];
+  /*
+   * O RECEBIMENTO GANHOU DUBLES PROPRIOS (17/09/2026).
+   *
+   * `useOperationalFlags` e `useAuth` sao dublados porque o dublê do harness e
+   * por STRING de especificador: a tela importa "../../lib/api", que e
+   * substituido, mas `use-operational-flags` importa "./api" — outro
+   * especificador — e arrastaria o `api.ts` real, que usa `import.meta.env` e
+   * nao sobrevive ao `vm.Script`.
+   *
+   * `RegisterPaymentForm` e `payment-error-code` NAO sao dublados de proposito:
+   * o formulario de dinheiro e o classificador de erro sao exatamente o que
+   * estes testes precisam exercitar de verdade.
+   */
+  const payments = [];
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity },
@@ -80,6 +94,44 @@ async function setup(t, products = [available, unavailable]) {
          * Ele provava que o CORPO era o mesmo; o corpo sempre foi. O que
          * mudava a cada tentativa era a chave, sorteada por `apiFetch`.
          */
+        /*
+         * O DUBLE GUARDA OS DOIS PASSOS SEPARADOS. Sem isso, "recebeu" e
+         * "liberou a chave" viram a mesma coisa no teste — e o defeito que o
+         * segundo passo existe para impedir passaria despercebido.
+         */
+        registerBillPayment: async (_token, billId, body) => {
+          const attempt = { billId, body: structuredClone(body), confirmed: false };
+          payments.push(attempt);
+          if (options.failFirstWithoutWallet && !body.walletReason) {
+            const error = new Error("cash register required");
+            error.payload = { code: "CASH_REGISTER_REQUIRED" };
+            throw error;
+          }
+          const paid = Math.min(
+            options.billTotalCents ?? 1000,
+            (options.alreadyPaidCents ?? 0) + body.amountCents,
+          );
+          return {
+            bill: {
+              id: billId,
+              totalCents: options.billTotalCents ?? 1000,
+              paidCents: paid,
+            },
+            idempotencyKey: `key-${payments.length}`,
+          };
+        },
+        confirmBillPaymentIntent: async (billId, body, idempotencyKey) => {
+          const attempt = payments.find(
+            (entry) =>
+              entry.billId === billId &&
+              JSON.stringify(entry.body) === JSON.stringify(body) &&
+              !entry.confirmed,
+          );
+          if (attempt) {
+            attempt.confirmed = true;
+            attempt.idempotencyKey = idempotencyKey;
+          }
+        },
         createDirectOrder: (_token, body, options = {}) => {
           const request = {
             body: structuredClone(body),
@@ -91,10 +143,38 @@ async function setup(t, products = [available, unavailable]) {
         },
       },
     },
+    "../../lib/use-operational-flags": {
+      useOperationalFlags: () => ({
+        allowOverpayment: options.allowOverpayment ?? false,
+      }),
+    },
+    "../../auth/use-auth": {
+      useAuth: () => ({
+        user: {
+          permissions: options.permissions ?? ["bill.payment.register"],
+        },
+      }),
+    },
     "react-i18next": { useTranslation: () => ({ t: translate }) },
     "../../i18n": { __esModule: true, default: { t: translate } },
+    /*
+     * `billing.utils` REEXPORTA daqui, e o formulario de dinheiro real depende
+     * dos tres. Com o duble antigo (so `formatCurrency`), `parseMoneyInput`
+     * chegava `undefined` e o painel quebrava dentro do teste — sem que nada
+     * estivesse errado na tela.
+     */
     "../../ui/formatters": {
       formatCurrency: (cents) => (cents / 100).toFixed(2),
+      parseMoneyInput: (value) => {
+        const cents = Math.round(Number(String(value).replace(",", ".")) * 100);
+        return Number.isFinite(cents) && cents >= 0
+          ? { ok: true, cents }
+          : { ok: false, code: "INVALID_FORMAT" };
+      },
+      moneyInputErrorKey: (code) => `common.moneyInput.${code}`,
+      formatDateTime: (value) => String(value),
+      formatTime: (value) => String(value),
+      getActiveFormatting: () => ({ locale: "pt-BR", currency: "BRL" }),
     },
     "../menu/menu.utils": {
       formatMenuMoney: (cents) => (cents / 100).toFixed(2),
@@ -135,7 +215,18 @@ async function setup(t, products = [available, unavailable]) {
     });
     await flush();
   }
-  return { ...ui, requests, client, product, cart, register, refresh };
+  const receive = () => ui.element.querySelector(".sell-receive");
+  return {
+    ...ui,
+    requests,
+    payments,
+    client,
+    product,
+    cart,
+    register,
+    receive,
+    refresh,
+  };
 }
 
 test("Sell hides inactive and unavailable products and re-enables after a real query refresh", async (t) => {
@@ -361,3 +452,110 @@ for (const required of [false, true]) {
     await waitFor(() => ui.cart() === null);
   });
 }
+
+/*
+ * O BALCAO RECEBE (17/09/2026).
+ *
+ * A venda direta abre a conta em PAYMENT_REQUESTED: ela nasce COBRADA. Ate
+ * aqui a Vender registrava a venda e mandava o operador — com o cliente na
+ * frente e dinheiro na mao — procurar a conta em outra tela.
+ */
+
+const bill = { id: "bill-1", totalCents: 1000, paidCents: 0 };
+const vender = async (ui, code = "A-101") => {
+  await click(ui.product("water"));
+  await click(ui.register());
+  await waitFor(() => ui.requests.length === 1);
+  await act(async () => {
+    ui.requests[0].resolve({ order: { id: "saved", code, bill } });
+  });
+  await waitFor(() => ui.receive());
+};
+
+test("a venda abre o painel de recebimento com o saldo do servidor", async (t) => {
+  const ui = await setup(t);
+  assert.equal(ui.receive(), null, "sem venda nao ha o que receber");
+  await vender(ui);
+  const head = ui.receive().querySelector(".sell-receive-head");
+  assert.match(head.textContent, /A-101/, "o codigo que o operador le em voz alta");
+  assert.match(
+    head.textContent,
+    /sell\.receive\.remaining 10\.00/,
+    "o saldo sai de total menos pago, e nao do total do pedido",
+  );
+});
+
+test("receber registra e CONFIRMA a intencao, nessa ordem", async (t) => {
+  const ui = await setup(t);
+  await vender(ui);
+  await click(
+    ui.receive().querySelector(".payment-form-actions .is-primary"),
+  );
+  await waitFor(() => ui.payments.length === 1);
+  await flush();
+  assert.equal(ui.payments[0].billId, "bill-1");
+  assert.equal(ui.payments[0].body.amountCents, 1000);
+  assert.equal(
+    ui.payments[0].confirmed,
+    true,
+    "sem o confirm a chave fica presa e o proximo recebimento igual seria deduplicado contra este",
+  );
+  await waitFor(() =>
+    /sell\.receive\.settled/.test(ui.receive().textContent),
+  );
+});
+
+test("caixa fechado vira escolha, e o motivo viaja nos DOIS passos", async (t) => {
+  const ui = await setup(t, [available, unavailable], {
+    failFirstWithoutWallet: true,
+  });
+  await vender(ui);
+  await click(
+    ui.receive().querySelector(".payment-form-actions .is-primary"),
+  );
+  await waitFor(() => ui.element.querySelector(".sell-wallet-prompt"));
+  const prompt = ui.element.querySelector(".sell-wallet-prompt");
+  const confirmar = [...prompt.querySelectorAll("button")].at(-1);
+  assert.equal(
+    confirmar.disabled,
+    true,
+    "guardar na carteira sem motivo e perder o rastro do dinheiro",
+  );
+  await input(prompt.querySelector("input"), "caixa ainda nao aberto");
+  assert.equal(confirmar.disabled, false);
+  await click(confirmar);
+  await waitFor(() => ui.payments.length === 2);
+  await flush();
+  assert.equal(ui.payments[1].body.walletReason, "caixa ainda nao aberto");
+  assert.equal(
+    ui.payments[1].confirmed,
+    true,
+    "o motivo entra na identidade da chave: confirmar sem ele limparia outra chave e deixaria a verdadeira presa",
+  );
+});
+
+test("sem a permissao de receber, a tela diz onde o dinheiro ficou", async (t) => {
+  const ui = await setup(t, [available, unavailable], { permissions: [] });
+  await vender(ui);
+  assert.equal(
+    ui.receive().querySelector(".register-payment-form"),
+    null,
+    "porta pintada e pior que porta ausente: o servidor recusaria",
+  );
+  assert.match(
+    ui.receive().textContent,
+    /sell\.receive\.noPermission/,
+  );
+});
+
+test("a venda seguinte nao apaga a conta que ainda deve", async (t) => {
+  const ui = await setup(t);
+  await vender(ui);
+  await click(ui.product("water"));
+  assert.equal(ui.receive(), null, "a sacola volta a ocupar a coluna");
+  assert.match(
+    ui.element.querySelector(".sell-receipt").textContent,
+    /sell\.receive\.owedChip .*10\.00/,
+    "a faixa e a unica pista, na tela, de que dinheiro ficou para tras",
+  );
+});
