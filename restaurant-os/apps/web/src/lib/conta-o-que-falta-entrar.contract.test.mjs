@@ -142,6 +142,109 @@ test("a conta que ninguem fechou aparece, e aparece como defeito", () => {
   assert.equal(recente.band, "open");
 });
 
+test("a conta pedida ha doze horas e esquecida, nao pedida", () => {
+  /*
+   * A CAPTURA DO DONO (17/09/2026): trinta contas de balcao "Conta pedida ·
+   * 4 dias" na faixa quente, roxas, como se o cliente estivesse na maquininha
+   * ha quatro dias. `PAYMENT_REQUESTED` decidia antes do corte de
+   * esquecimento. O corte e medido no marco do PROPRIO motivo — o ultimo
+   * pedido de conta, o ultimo pagamento —, entao a conta aberta ontem cujo
+   * pagamento foi pedido ha vinte minutos continua "pedida".
+   */
+  const pedidaHaQuatroDias = classifyBill(
+    conta({
+      status: "PAYMENT_REQUESTED",
+      createdAt: minutosAtras(4 * 24 * 60 + 30),
+      session: {
+        events: [
+          { type: "bill.payment_requested", createdAt: minutosAtras(4 * 24 * 60) },
+        ],
+      },
+    }),
+    AGORA,
+  );
+  assert.equal(pedidaHaQuatroDias.reason, "forgotten");
+  assert.equal(pedidaHaQuatroDias.band, "now");
+  assert.equal(
+    pedidaHaQuatroDias.waitedMinutes,
+    4 * 24 * 60 + 30,
+    "a conta esquecida espera desde que abriu: e a idade dela que acusa",
+  );
+
+  const pedidaHaVinteMinutos = classifyBill(
+    conta({
+      status: "PAYMENT_REQUESTED",
+      createdAt: minutosAtras(FORGOTTEN_BILL_MINUTES + 60),
+      session: {
+        events: [
+          { type: "bill.payment_requested", createdAt: minutosAtras(20) },
+        ],
+      },
+    }),
+    AGORA,
+  );
+  assert.equal(
+    pedidaHaVinteMinutos.reason,
+    "requested",
+    "aberta ha treze horas, mas o cliente pediu a conta ha vinte minutos",
+  );
+  assert.equal(pedidaHaVinteMinutos.waitedMinutes, 20);
+
+  const parcialHaTrezeHoras = classifyBill(
+    conta({
+      status: "PARTIALLY_PAID",
+      paidCents: 4_000,
+      createdAt: minutosAtras(14 * 60),
+      payments: [{ createdAt: minutosAtras(13 * 60) }],
+    }),
+    AGORA,
+  );
+  assert.equal(parcialHaTrezeHoras.reason, "forgotten");
+  assert.equal(parcialHaTrezeHoras.band, "now");
+
+  const parcialHaDezMinutos = classifyBill(
+    conta({
+      status: "PARTIALLY_PAID",
+      paidCents: 4_000,
+      createdAt: minutosAtras(14 * 60),
+      payments: [{ createdAt: minutosAtras(10) }],
+    }),
+    AGORA,
+  );
+  assert.equal(parcialHaDezMinutos.reason, "partial");
+  assert.equal(parcialHaDezMinutos.waitedMinutes, 10);
+
+  /* Pago a mais continua vencendo tudo, mesmo esquecido ha dias. */
+  const pagaDemaisHaDias = classifyBill(
+    conta({
+      status: "PARTIALLY_PAID",
+      totalCents: 1_000,
+      paidCents: 1_200,
+      createdAt: minutosAtras(3 * 24 * 60),
+      payments: [{ createdAt: minutosAtras(3 * 24 * 60) }],
+    }),
+    AGORA,
+  );
+  assert.equal(pagaDemaisHaDias.reason, "overpaid");
+
+  /* A conta esquecida vem DEPOIS da pedida de verdade dentro da faixa. */
+  const fila = buildBillQueue(
+    [
+      conta({
+        id: "b-esquecida",
+        status: "PAYMENT_REQUESTED",
+        createdAt: minutosAtras(4 * 24 * 60),
+      }),
+      conta({ id: "b-pedida", status: "PAYMENT_REQUESTED" }),
+    ],
+    AGORA,
+  );
+  assert.deepEqual(
+    fila.now.map((entrada) => entrada.bill.id),
+    ["b-pedida", "b-esquecida"],
+  );
+});
+
 /* -------------------------- o tempo de cada motivo ---------------------- */
 
 test("o tempo e o do MOTIVO, nunca a idade da conta", () => {
@@ -388,6 +491,144 @@ test("a folha da Conta respeita o piso de toque e o preenchimento legivel", () =
     semComentarios(folha),
     /#[0-9a-fA-F]{3,8}\b/,
     "hex cru fora dos tokens",
+  );
+});
+
+/* --------------------------- a cor que significa ------------------------ */
+
+/*
+ * O DESENHO APROVADO PELO DONO (17/09/2026): borda esquerda e estado, um tom
+ * por linha que se propaga, chips com tom proprio, lista que rola por dentro.
+ * Nada disto quebra em compilacao; cada promessa abaixo reprova sozinha.
+ */
+const cartao = semComentarios(ler(billing, "BillCard.tsx"));
+const heroi = semComentarios(ler(billing, "BillingHero.tsx"));
+const painel = semComentarios(ler(billing, "BillDetailPanel.tsx"));
+
+test("o trilho e a borda esquerda da propria linha, em 0,25 rem", () => {
+  const linha = folha.slice(
+    folha.indexOf(".bil-row {"),
+    folha.indexOf(".bil-row:hover"),
+  );
+  assert.match(
+    linha,
+    /border-inline-start: 0\.25rem solid var\(--bil-tone\);/,
+    "o trilho de 3px em pseudo-elemento era o desenho antigo",
+  );
+  assert.doesNotMatch(folha, /\.bil-row::before/);
+  assert.match(cartao, /data-reason=\{reason\}/);
+  assert.match(cartao, /data-band=\{band\}/);
+});
+
+test("o tom se propaga: numero, selo, espera, valor e chamada de acao", () => {
+  for (const seletor of [
+    ".bil-num {",
+    ".bil-pill {",
+    '.bil-row[data-band="now"] .bil-money strong,',
+    '.bil-wait[data-late="true"] {',
+    ".bil-act.is-primary {",
+    '.bil-row[data-band="now"] .bil-act.is-primary {',
+  ]) {
+    assert.ok(folha.includes(seletor), `a folha perdeu ${seletor}`);
+  }
+  const chamada = folha.slice(
+    folha.indexOf('.bil-row[data-band="now"] .bil-act.is-primary {'),
+  );
+  assert.match(
+    chamada,
+    /background: var\(--bil-fill\);\s*border-color: var\(--bil-fill\);\s*color: var\(--ros-text-inverse\);/,
+    "a chamada de acao da faixa quente perdeu o tom cheio",
+  );
+  assert.match(cartao, /className="bil-act is-primary"/);
+  assert.match(cartao, /className="bil-num"/);
+  assert.match(cartao, /className="bil-pill"/);
+  /* O mesmo `data-reason` no painel: a mesma conta, a mesma regra. */
+  assert.match(painel, /classifyBill\(bill, now\)/);
+  assert.match(painel, /data-reason=\{entry\.reason\}/);
+});
+
+test("o atraso respira, e para sob movimento reduzido", () => {
+  assert.match(cartao, /data-late=\{entry\.late \? "true" : undefined\}/);
+  assert.match(folha, /@keyframes bil-late-breath/);
+  const reduzido = folha.slice(
+    folha.indexOf("@media (prefers-reduced-motion: reduce)"),
+  );
+  assert.match(reduzido, /\.bil-wait\[data-late="true"\][\s\S]*?animation: none;/);
+  assert.match(reduzido, /::view-transition-group\(\.bil-queue-row\)/);
+});
+
+test("cada chip do topo tem o tom da linha que ele filtra", () => {
+  assert.match(heroi, /data-tone=\{STATUS_TONE\[chip\.key\]\}/);
+  for (const tom of ["open", "requested", "partial"]) {
+    assert.ok(
+      heroi.includes(`"${tom}"`),
+      `o chip perdeu o tom "${tom}"`,
+    );
+    assert.ok(
+      folha.includes(`.bil-chip[data-tone="${tom}"]`),
+      `a folha perdeu o chip "${tom}"`,
+    );
+  }
+  assert.match(folha, /\.bil-chip\[data-tone\]\[aria-pressed="true"\]/);
+});
+
+test("a lista e a SUA regiao de rolagem, e a pagina nao cresce com ela", () => {
+  /*
+   * A captura do dono: "contas ta infinito ali". Trinta linhas faziam a
+   * pagina crescer 2.300 px e o topo sumia. A coluna rola por dentro.
+   */
+  const rolagem = folha.slice(
+    folha.indexOf(".bil-list-scroll {"),
+    folha.indexOf(".bil-pager {"),
+  );
+  assert.match(rolagem, /min-block-size: 0;/);
+  assert.match(rolagem, /overflow-y: auto;/);
+  const area = folha.slice(
+    folha.indexOf(".bil-workspace {"),
+    folha.indexOf(".bil-list-col {"),
+  );
+  assert.match(area, /100dvh - var\(--bil-workspace-top/);
+  assert.match(centro, /className="bil-list-scroll"/);
+  assert.match(centro, /"--bil-workspace-top"/);
+  const detalhe = folha.slice(folha.indexOf(".commerce-v2 .bil-detail {"));
+  assert.match(detalhe, /overflow-y: auto;/);
+});
+
+test("a faixa quente e tingida, nunca contada", () => {
+  const lista = semComentarios(ler(billing, "BillsList.tsx"));
+  assert.doesNotMatch(
+    lista,
+    /<b>\{queue\[band\]\.length\}<\/b>|<b>\{entries\.length\}<\/b>/,
+    "um total por faixa seria lido como o total que existe; a faixa e da pagina",
+  );
+  assert.match(folha, /\.bil-band\[data-band="now"\] \.bil-band-head \{/);
+});
+
+test("a saida da conta esquecida so existe onde o servidor a tem", () => {
+  /*
+   * `PATCH /bills/:id/close` exige PAID; `force` so vai para a auditoria.
+   * `PATCH /orders/:id/cancel` cancela a conta direta sem pagamento — e por
+   * isso o painel so oferece cancelar a conta esquecida, direta, sem
+   * pagamento, e exige o motivo que o DTO exige.
+   */
+  const servico = ler(raiz, "services", "api", "src", "bills", "bills.service.ts");
+  assert.match(
+    servico,
+    /if \(recalculated\.status !== BillStatus\.PAID\) \{[\s\S]*?Conta ainda não está paga/,
+    "se o fechamento passar a aceitar conta sem pagamento, o painel pode oferecer outra saida",
+  );
+  const dtoCancel = ler(
+    raiz, "services", "api", "src", "orders", "dto", "cancel-order.dto.ts",
+  );
+  assert.match(dtoCancel, /@MinLength\(3\)/);
+  assert.match(painel, /entry\.reason === "forgotten" &&\s*bill\.paidCents === 0/);
+  assert.match(painel, /cancelReason\.trim\(\)\.length < 3/);
+  assert.match(centro, /canCancelOrder: permissions\.includes\("order\.cancel"\)/);
+  assert.match(centro, /api\.cancelOrder\(/);
+  assert.doesNotMatch(
+    centro,
+    /force: true/,
+    "`force` no fechamento nao significa 'sem receber'; nao pode virar atalho",
   );
 });
 

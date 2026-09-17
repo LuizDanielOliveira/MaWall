@@ -3375,6 +3375,13 @@ const enUS: TranslationResource = {
       },
       toRefund: "to refund",
       ofTotal: "of {{total}}",
+      action: {
+        refund: "Refund",
+        receive: "Receive",
+        resolve: "Resolve",
+        close: "Close",
+        view: "View bill",
+      },
     },
     center: {
       restricted: "Restricted access",
@@ -3402,6 +3409,8 @@ const enUS: TranslationResource = {
       closeBillSuccessSale: "Sale completed and reconciled in finance.",
       sessionCloseNote: "Session closed from the Billing Center",
       closeSessionSuccess: "Session closed. The table was marked as dirty.",
+      cancelOrderSuccess:
+        "Order cancelled. The bill was cancelled with it, nothing received.",
       closeMessage: "Close message",
     },
     toolbar: {
@@ -3492,6 +3501,23 @@ const enUS: TranslationResource = {
       finalBill: "Final bill",
       receipt: "Receipt",
       openRelatedTable: "Open related table",
+      progressAria: "{{paid}} already in, of {{total}}",
+      entered: "Already in",
+      stillDue: "Still due",
+      forgotten: {
+        title: "Forgotten bill",
+        cancelBody:
+          "Open for more than twelve hours with nothing received. If the sale never happened, cancel the order: the bill goes with it. The server refuses once anything entered preparation — then the way out is to receive.",
+        noExitBody:
+          "Open for more than twelve hours. There is no closing without receiving for this bill: register the payment or make the adjustment in the financial adjustments section, with a reason and an audit trail.",
+        cancelOrder: "Cancel order",
+        confirmTitle: "Cancel the order for {{label}}?",
+        confirmBody:
+          "The order and the bill will be cancelled with nothing received. The reason stays in the audit trail, on the order and on every item.",
+        reason: "Cancellation reason",
+        reasonPlaceholder: "E.g.: customer left without paying",
+        cancelling: "Cancelling…",
+      },
     },
     items: {
       empty: "No items added.",

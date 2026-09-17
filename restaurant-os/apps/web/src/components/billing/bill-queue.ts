@@ -152,9 +152,7 @@ export function classifyBill(bill: Bill, nowMs: number): BillQueueEntry {
   const difference = bill.totalCents - bill.paidCents;
   const remainingCents = Math.max(0, difference);
   const overpaidCents = Math.max(0, -difference);
-  const openMinutes = minutesSince(bill.createdAt, nowMs);
-
-  const reason = pickReason(bill, overpaidCents, openMinutes);
+  const reason = pickReason(bill, overpaidCents, nowMs);
   const band = REASON_BAND[reason];
   const waitedMinutes = minutesSince(waitedSince(bill, reason), nowMs);
 
@@ -177,11 +175,21 @@ export function classifyBill(bill: Bill, nowMs: number): BillQueueEntry {
 /*
  * A ORDEM DESTES TESTES E A REGRA. O primeiro que casar decide. Trocar a ordem
  * aqui muda a tela inteira — por isso o contrato a trava.
+ *
+ * ESQUECIDA VENCE PEDIDA, QUANDO A ESPERA DO PROPRIO MOTIVO PASSA DE DOZE
+ * HORAS (17/09/2026). Ate aqui `PAYMENT_REQUESTED` decidia antes do corte de
+ * esquecimento, e a captura do dono mostrou o resultado: trinta contas de
+ * balcao "Conta pedida · 4 dias" na faixa quente, roxas, como se o cliente
+ * estivesse na maquininha ha quatro dias. Uma conta pedida ha doze horas e a
+ * coisa MAIS esquecida da tela, nao a mais urgente. O corte e medido no marco
+ * do motivo (`waitedSince`: o ultimo pedido de conta, o ultimo pagamento), e
+ * nao na abertura — assim a conta aberta ontem cujo pagamento foi pedido ha
+ * dois minutos continua "pedida". Pago a mais continua vencendo tudo.
  */
 function pickReason(
   bill: Bill,
   overpaidCents: number,
-  openMinutes: number,
+  nowMs: number,
 ): BillReason {
   if (bill.status === "CLOSED" || bill.status === "CANCELLED") return "settled";
   /*
@@ -190,11 +198,22 @@ function pickReason(
    * devolve com um mes de atraso — ou nunca.
    */
   if (overpaidCents > 0) return "overpaid";
-  if (bill.status === "PAYMENT_REQUESTED") return "requested";
-  if (bill.status === "PARTIALLY_PAID") return "partial";
+  if (bill.status === "PAYMENT_REQUESTED") {
+    return forgottenSince(bill, "requested", nowMs) ? "forgotten" : "requested";
+  }
+  if (bill.status === "PARTIALLY_PAID") {
+    return forgottenSince(bill, "partial", nowMs) ? "forgotten" : "partial";
+  }
   if (bill.status === "PAID") return "closing";
-  if (openMinutes >= FORGOTTEN_BILL_MINUTES) return "forgotten";
+  if (forgottenSince(bill, "open", nowMs)) return "forgotten";
   return "open";
+}
+
+/** A espera do motivo ja passou do corte de esquecimento? */
+function forgottenSince(bill: Bill, reason: BillReason, nowMs: number) {
+  return (
+    minutesSince(waitedSince(bill, reason), nowMs) >= FORGOTTEN_BILL_MINUTES
+  );
 }
 
 /**

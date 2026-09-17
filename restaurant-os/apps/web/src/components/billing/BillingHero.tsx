@@ -1,7 +1,23 @@
 import { Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { BillStatus, BillsOutstanding } from "../../lib/api";
+import { emberPointerDown } from "../../ui/press-ember";
 import { formatMoney } from "./billing.utils";
+
+/**
+ * O TOM DO CHIP E O TOM DA LINHA QUE ELE FILTRA.
+ *
+ * Ate 17/09/2026 os tres chips acendiam no mesmo roxo quando pressionados, e
+ * o operador nao tinha como ligar "Abertas" a linha ambar nem "Parciais" a
+ * linha dourada. O `data-tone` e o mesmo vocabulario de `data-reason` em
+ * `BillCard`, entao a folha pinta o chip e a linha com o MESMO token.
+ */
+const STATUS_TONE: Partial<Record<BillStatus, "open" | "requested" | "partial">> =
+  {
+    OPEN: "open",
+    PAYMENT_REQUESTED: "requested",
+    PARTIALLY_PAID: "partial",
+  };
 
 /**
  * O NUMERO QUE RESPONDE A PERGUNTA DA TELA.
@@ -88,7 +104,9 @@ export function BillingHero({
             key={chip.key}
             type="button"
             className="bil-chip"
+            data-tone={STATUS_TONE[chip.key]}
             aria-pressed={status === chip.key}
+            onPointerDown={emberPointerDown}
             onClick={() => onPickStatus(status === chip.key ? "ALL" : chip.key)}
           >
             {chip.label}
