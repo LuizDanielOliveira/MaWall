@@ -173,6 +173,22 @@ export interface DeliveryDto {
    * numa entrega que ja tinha motoboy do parceiro a caminho.
    */
   channelDriverStatus: string | null;
+  /**
+   * O ESTADO DE PAGAMENTO DA CONTA, para a baixa cobrar o que falta.
+   *
+   * `null` quando a entrega nao tem conta vinculada — e ai a tela cai no total
+   * do pedido, como sempre fez. Nunca inventamos zero: "nao sei quanto falta"
+   * e "nao falta nada" sao respostas diferentes na porta do cliente.
+   *
+   * Isto e uma FOTO, nao autoridade: o servidor rele a conta sob trava no
+   * momento da baixa e e ele quem decide o valor gravado. O que viaja aqui
+   * serve para a tela pedir a quantia certa em vez de pedir o total cheio.
+   */
+  bill: {
+    totalCents: number;
+    paidCents: number;
+    remainingCents: number;
+  } | null;
 }
 
 interface DeliveryRow {
@@ -218,6 +234,8 @@ interface DeliveryRow {
   changeCents: number;
   /** Relacao 1-1 do Sob Demanda; ausente quando nunca se pediu entregador. */
   channelDriverRequest?: { status: string } | null;
+  /** A conta desta entrega, pelo pedido. Ausente quando nao ha conta vinculada. */
+  order?: { bill: { totalCents: number; paidCents: number } | null } | null;
 }
 
 // Closed history never needs a stored street polyline. Explicit projection also
@@ -263,6 +281,24 @@ const MAP_DELIVERY_SELECT = {
   amountReceivedCents: true,
   changeCents: true,
   channelDriverRequest: { select: { status: true } },
+  /*
+   * O DINHEIRO QUE A CONTA AINDA ESPERA.
+   *
+   * A baixa le exatamente isto sob trava (`bill.totalCents - bill.paidCents`)
+   * e cobra so o RESTANTE. A tela nao lia nada disso: ela prefixava o modal de
+   * acerto com `delivery.totalCents`, o total do PEDIDO, e travava o botao de
+   * confirmar enquanto o valor digitado fosse menor que ele. Numa conta de
+   * R$ 120,00 com R$ 50,00 ja pagos, o operador mandava o motoboy cobrar
+   * R$ 120,00 e o servidor registrava R$ 70,00 com R$ 50,00 de "troco" — a
+   * gaveta fechava com R$ 50,00 de sobra e quem pagou duas vezes foi o cliente.
+   *
+   * O total da CONTA tambem viaja, e nao so o restante: conta e pedido podem
+   * divergir (desconto, taxa de servico), e a tela precisa poder mostrar
+   * "total X, ja pago Y, cobrar Z" com os tres numeros fechando entre si.
+   */
+  order: {
+    select: { bill: { select: { totalCents: true, paidCents: true } } },
+  },
 } satisfies Prisma.DeliveryOrderSelect;
 
 interface MapHistorySummary {
@@ -520,6 +556,16 @@ export class DeliveryService {
                 ).toISOString()
               : null),
           channelDriverStatus: d.channelDriverRequest?.status ?? null,
+          bill: d.order?.bill
+            ? {
+                totalCents: d.order.bill.totalCents,
+                paidCents: d.order.bill.paidCents,
+                remainingCents: Math.max(
+                  0,
+                  d.order.bill.totalCents - d.order.bill.paidCents,
+                ),
+              }
+            : null,
         };
       },
     );

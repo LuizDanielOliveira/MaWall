@@ -5874,6 +5874,13 @@ const enUS: TranslationResource = {
       error: "The delivery could not be settled.",
       kicker: "Arrival confirmed · payment settlement",
       closeAria: "Close",
+      /*
+       * "To collect", not "total to settle": the old label carried the GROSS
+       * order total, and that was the figure the courier was told to ask for
+       * even when part of the bill had already been paid.
+       */
+      due: "To collect on delivery",
+      alreadyPaid: "{{total}} bill · {{paid}} already paid",
       total: "Total to settle",
       includesFee: "Includes {{fee}} delivery fee",
       howPaid: "How did the customer pay?",

@@ -128,8 +128,12 @@ const ruleBudgets = Object.freeze({
   // APERTADO em 06/09/2026 (#208), medido pelo proprio script: 222 -> 195 e
   // 254 -> 251. A divida foi paga por PRs anteriores sem apertar o teto; o
   // portao avisava "abaixo do teto — abaixe o teto" desde entao.
+  // APERTADO de novo em 17/09/2026: 251 -> 250. O DTO da entrega passou a levar
+  // o estado de pagamento da conta com FORMA declarada
+  // (`{ totalCents, paidCents, remainingCents } | null`), e um acesso a membro
+  // que era `any` deixou de ser. O portao mediu 250 e pediu o aperto.
   '@typescript-eslint/no-unsafe-argument': 113,
-  '@typescript-eslint/no-unsafe-member-access': 251,
+  '@typescript-eslint/no-unsafe-member-access': 250,
   '@typescript-eslint/require-await': 300,
   '@typescript-eslint/no-unsafe-assignment': 167,
   // 32 -> 30 em 29/08/2026: os dois `where: AnyRecord` do dublê de Prisma em

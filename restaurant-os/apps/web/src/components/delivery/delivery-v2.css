@@ -505,6 +505,20 @@
   background: var(--ros-canvas-soft);
 }
 
+/*
+ * "CONTA DE X · Y JA PAGO" — a linha que explica por que o numero grande nao e
+ * o total do pedido.
+ *
+ * Ela substitui a nota da taxa de entrega SO quando ha pagamento anterior: o
+ * operador que ve "a cobrar R$ 27,50" numa conta de R$ 42,50 precisa saber
+ * onde foram os outros R$ 15,00, senao o numero menor parece erro da tela.
+ * Tom proprio, e nao o cinza da nota, porque isto e dinheiro que ja entrou.
+ */
+[data-ui-version="2"] .rd-settlement-paid {
+  color: var(--ros-success-strong);
+  font-weight: 700;
+}
+
 @keyframes rd-v2-live {
   from {
     box-shadow: 0 0 0 0

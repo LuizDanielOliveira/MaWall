@@ -2826,6 +2826,14 @@ function authenticatedQualityFixtureScript() {
           dispatchedAt: "2026-07-14T11:55:00.000Z",
           deliveredAt: null,
           deadlineAt: "2026-07-14T12:20:00.000Z",
+          /*
+           * O ESTADO DE PAGAMENTO DA CONTA, como o servidor manda.
+           *
+           * Esta entrega e PREPAID: a conta ja foi quitada, entao nao ha o que
+           * cobrar na porta. Antes de 17/09/2026 o modal de acerto ignorava
+           * isto e exigia o total cheio para deixar dar baixa.
+           */
+          bill: { totalCents: 6_840, paidCents: 6_840, remainingCents: 0 },
         },
         /*
          * UMA ENTREGA ATRIBUIDA E AINDA NAO DESPACHADA (17/09/2026).
@@ -2881,6 +2889,13 @@ function authenticatedQualityFixtureScript() {
           dispatchedAt: null,
           deliveredAt: null,
           deadlineAt: null,
+          /*
+           * PARCIALMENTE PAGA — o caso que o defeito de 17/09/2026 cobrava
+           * errado. Conta de R$ 42,50 com R$ 15,00 ja pagos: o motoboy tem de
+           * pedir R$ 27,50, e a tela mandava pedir os R$ 42,50. Fica no fixture
+           * para que a proxima sonda que abrir o acerto encontre o caso real.
+           */
+          bill: { totalCents: 4_250, paidCents: 1_500, remainingCents: 2_750 },
         },
       ],
       stats: {
