@@ -63,6 +63,7 @@ import {
 } from "../../lib/api";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { emberPointerDown } from "../../ui/press-ember";
 import {
   MAX_MONEY_INPUT_CENTS,
   moneyInputErrorKey,
@@ -1071,6 +1072,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                     <div className="rd-intel-actions">
                       <button
                         className="rd-btn"
+                        onPointerDown={emberPointerDown}
                         type="button"
                         onClick={() => focusDelivery(l.id)}
                         title={t("delivery.routes.focusTitle", {
@@ -1083,6 +1085,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                       {lateNotice && (
                         <a
                           className="rd-btn rd-btn-notice"
+                          onPointerDown={emberPointerDown}
                           href={lateNotice}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -1119,6 +1122,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   {canAssign && (
                     <button
                       className="rd-btn rd-btn-primary"
+                      onPointerDown={emberPointerDown}
                       disabled={busy || !b.suggestedCourierId}
                       onClick={() =>
                         void assignBatch(b.stopIds, b.suggestedCourierId)
@@ -1140,7 +1144,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             </section>
           )}
 
-        <section className="rd-couriers">
+        <section className="rd-couriers ros-cascade">
           <div className="rd-section-head">
             <span className="rd-section-title">
               <Truck size={13} /> {t("delivery.routes.couriersTitle")}
@@ -1195,6 +1199,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                 {canDispatch && c.activeCount > 0 && (
                   <button
                     className="rd-btn"
+                    onPointerDown={emberPointerDown}
                     disabled={busy}
                     onClick={() => optimizeMut.mutate(c.id)}
                     title={t("delivery.routes.optimizeTitle")}
@@ -1446,6 +1451,7 @@ function StatFilter({
       data-tone={tone}
       aria-pressed={active}
       title={title}
+      onPointerDown={emberPointerDown}
       onClick={onClick}
     >
       <strong>{value}</strong>
@@ -1454,8 +1460,23 @@ function StatFilter({
   );
 }
 
+/**
+ * Inicio do dia civil LOCAL do navegador. E o mesmo dia do contador
+ * "entregues hoje" do servidor (`delivery.service.ts`, `localDay`: o dia da
+ * filial), porque o navegador que abre esta tela e o do balcao da filial. A
+ * lista sob o filtro DELIVERED usa este limite sobre `deliveredAt` — dado
+ * real do snapshot — para mostrar exatamente o conjunto que o numero conta.
+ */
+function localDayStartMs(): number {
+  const day = new Date();
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+}
+
 // Only time-dependent leaves subscribe. One page-scoped timer serves the
-// fleet; the map, header and pending rows do not render on clock ticks.
+// fleet; only the map and the header stay out of the tick. Pending rows DO
+// subscribe (DeliveryRow): they measure the age of `placedAt` to say
+// "pending for N min" and to raise `data-waiting="long"`.
 function useDeliveryClock(clock: LiveClock, enabled: boolean) {
   return useSyncExternalStore(
     enabled ? clock.subscribe : subscribeNever,
@@ -1540,10 +1561,15 @@ const DeliveryLists = memo(function DeliveryLists({
         (delivery) =>
           delivery.status === "ASSIGNED" ||
           delivery.status === "DISPATCHED" ||
-          // Quem ja voltou so entra sob o filtro "entregues hoje": e o unico
-          // momento em que a lista deve contar o mesmo que o numero do topo.
+          // Sob o filtro "entregues hoje" a lista conta o MESMO que o numero
+          // do topo: `deliveredAt` no dia civil de hoje (quem ja voltou
+          // inclusive). Fora do filtro, so quem ainda nao voltou — de
+          // qualquer dia, porque "Retornou" continua sendo uma acao.
           (delivery.status === "DELIVERED" &&
-            (!delivery.returnedAt || statusFilter === "DELIVERED")),
+            (statusFilter === "DELIVERED"
+              ? delivery.deliveredAt !== null &&
+                Date.parse(delivery.deliveredAt) >= localDayStartMs()
+              : !delivery.returnedAt)),
       ),
     [deliveries, statusFilter],
   );
@@ -1958,6 +1984,7 @@ const DeliveryRow = memo(function DeliveryRow({
       style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
+      onPointerDown={emberPointerDown}
       aria-pressed={selected}
       aria-label={t("delivery.routes.selectDeliveryAria", {
         code: d.code,
@@ -2000,7 +2027,13 @@ const DeliveryRow = memo(function DeliveryRow({
         )}
       </div>
       {(canAssign || canCancel || canCallIfoodDriver || noticeHref) && (
-        <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="rd-row-actions"
+          // O clique ja nao sobe (abaixo); o pointerdown tambem nao, senao
+          // apertar "Atribuir" acenderia a brasa do botao E a da linha.
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           {/*
             DESISTIR DA ENTREGA. Enquanto isto nao existia, PENDING so andava
             para a frente: sem entregador, com o cliente desistindo ou com
@@ -2026,6 +2059,7 @@ const DeliveryRow = memo(function DeliveryRow({
               />
               <button
                 className="rd-btn rd-btn-danger"
+                onPointerDown={emberPointerDown}
                 type="button"
                 disabled={busy || !giveReady}
                 onClick={() => {
@@ -2036,7 +2070,12 @@ const DeliveryRow = memo(function DeliveryRow({
               >
                 {t("delivery.routes.cancelConfirm")}
               </button>
-              <button className="rd-btn" type="button" onClick={closeGive}>
+              <button
+                className="rd-btn"
+                type="button"
+                onPointerDown={emberPointerDown}
+                onClick={closeGive}
+              >
                 {t("delivery.routes.cancelBack")}
               </button>
             </>
@@ -2051,6 +2090,7 @@ const DeliveryRow = memo(function DeliveryRow({
               />
               <button
                 className="rd-btn rd-btn-primary"
+                onPointerDown={emberPointerDown}
                 disabled={busy || !courierId}
                 onClick={() => onAssign(d.id, courierId)}
               >
@@ -2061,6 +2101,7 @@ const DeliveryRow = memo(function DeliveryRow({
           {canCallIfoodDriver && (
             <button
               className="rd-btn rd-btn-ifood"
+              onPointerDown={emberPointerDown}
               type="button"
               onClick={() => onCallIfoodDriver(d.id)}
             >
@@ -2074,6 +2115,7 @@ const DeliveryRow = memo(function DeliveryRow({
           {noticeHref && (
             <a
               className="rd-btn rd-btn-notice"
+              onPointerDown={emberPointerDown}
               href={noticeHref}
               target="_blank"
               rel="noopener noreferrer"
@@ -2089,6 +2131,7 @@ const DeliveryRow = memo(function DeliveryRow({
           {canCancel && !giving && (
             <button
               className="rd-btn"
+              onPointerDown={emberPointerDown}
               type="button"
               disabled={busy}
               onClick={() => setGiving(true)}
@@ -2491,6 +2534,7 @@ const ActiveRow = memo(function ActiveRow({
       style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
+      onPointerDown={emberPointerDown}
       aria-pressed={selected}
       aria-label={t("delivery.routes.selectDeliveryAria", {
         code: d.code,
@@ -2526,7 +2570,13 @@ const ActiveRow = memo(function ActiveRow({
           )}
         </span>
       </div>
-      <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="rd-row-actions"
+        // O clique ja nao sobe (abaixo); o pointerdown tambem nao, senao
+        // apertar "Atribuir" acenderia a brasa do botao E a da linha.
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
         {canReassign &&
           (swapping ? (
             <>
@@ -2557,6 +2607,7 @@ const ActiveRow = memo(function ActiveRow({
               />
               <button
                 className="rd-btn rd-btn-primary"
+                onPointerDown={emberPointerDown}
                 type="button"
                 disabled={busy || !swapReady}
                 onClick={() => {
@@ -2567,7 +2618,12 @@ const ActiveRow = memo(function ActiveRow({
               >
                 {t("delivery.routes.reassignConfirm")}
               </button>
-              <button className="rd-btn" type="button" onClick={closeSwap}>
+              <button
+                className="rd-btn"
+                type="button"
+                onPointerDown={emberPointerDown}
+                onClick={closeSwap}
+              >
                 {t("delivery.routes.reassignCancel")}
               </button>
             </>
@@ -2575,6 +2631,7 @@ const ActiveRow = memo(function ActiveRow({
             <>
               <button
                 className="rd-btn"
+                onPointerDown={emberPointerDown}
                 type="button"
                 disabled={busy}
                 onClick={() => setSwapping(true)}
@@ -2590,6 +2647,7 @@ const ActiveRow = memo(function ActiveRow({
               */}
               <button
                 className="rd-btn"
+                onPointerDown={emberPointerDown}
                 type="button"
                 disabled={busy}
                 onClick={() => onUnassign(d.id)}
@@ -2603,6 +2661,7 @@ const ActiveRow = memo(function ActiveRow({
         {canDispatch && d.status === "ASSIGNED" && (
           <button
             className="rd-btn rd-btn-primary"
+            onPointerDown={emberPointerDown}
             disabled={busy}
             onClick={() => onDispatch(d.id)}
           >
@@ -2612,6 +2671,7 @@ const ActiveRow = memo(function ActiveRow({
         {canDeliver && d.status === "DISPATCHED" && (
           <button
             className={`rd-btn ${arrived ? "rd-btn-arrived" : "rd-btn-ok"}`}
+            onPointerDown={emberPointerDown}
             disabled={busy}
             onClick={() => onDeliver(d.id)}
           >
@@ -2624,6 +2684,7 @@ const ActiveRow = memo(function ActiveRow({
         {canConfirmReturn && d.status === "DELIVERED" && !d.returnedAt && (
           <button
             className="rd-btn rd-btn-return"
+            onPointerDown={emberPointerDown}
             disabled={busy}
             onClick={() => onReturn(d.id)}
           >
@@ -2637,6 +2698,7 @@ const ActiveRow = memo(function ActiveRow({
         {noticeHref && (
           <a
             className="rd-btn rd-btn-notice"
+            onPointerDown={emberPointerDown}
             href={noticeHref}
             target="_blank"
             rel="noopener noreferrer"

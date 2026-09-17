@@ -26,14 +26,31 @@
  * `--bil-fill` (fundo do botao cheio, sob texto invertido). O ouro reprova
  * como tinta (2,54:1 sobre 16 % no claro) e vira `--ros-gold-ink` (5,62:1);
  * o vermelho reprova como tinta (4,22:1 sobre 12 %) e vira
- * `--ros-danger-strong` (5,90:1 no claro, 5,37:1 no escuro). Os outros tons
- * passam sozinhos em 12 % nos dois temas. A tinta de fundo da faixa quente e
- * de 7 %, e sobre ela o texto secundario usa `--ros-text-soft` (6,66:1), nao
- * o mudo (4,29:1, que reprova).
+ * `--ros-danger-strong` (5,90:1 no claro, 5,37:1 no escuro). A tinta de
+ * fundo da faixa quente e de 7 %, e sobre ela o texto secundario usa
+ * `--ros-text-soft` (6,99:1 no claro), nao o mudo (4,62:1 no claro, que passa
+ * por um fio e nao e margem).
+ *
+ * NA FAIXA QUENTE O SELO FICA SOBRE A LINHA JA TINGIDA, entao a conta que
+ * vale e a composta: superficie -> 7 % do tom -> 12 % do tom -> texto na
+ * tinta. Medida em 17/09/2026 com os hex reais de tokens.css, nos dois temas
+ * (selo / linha):
+ *   requested no escuro, `--ros-table-payment` puro: 4,39:1 / 5,40:1 —
+ *     REPROVA AA no selo. Por isso o roxo ganha tinta propria, 80 % do tom
+ *     com 20 % de `--ros-text`: 5,23:1 / 6,44:1 no escuro, 6,49:1 / 7,72:1
+ *     no claro (o puro dava 5,34:1 / 6,36:1 no claro).
+ *   partial (`--ros-gold-ink`): 5,61:1 / 6,27:1 claro, 5,43:1 / 6,97:1 escuro.
+ *   overpaid e forgotten (`--ros-danger-strong`): 5,49:1 / 6,46:1 claro,
+ *     5,13:1 / 6,09:1 escuro.
+ * O botao cheio da faixa (texto invertido sobre `--bil-fill`) fica entre
+ * 6,71:1 e 8,89:1 nos dois temas.
  *
  * MOVIMENTO. Linguagem Brasa: chegada em cascata (`ros-cascade`), brasa no
- * toque (`press-ember`), a mola `--ros-ease-spring`, a respiracao do atraso
- * e a transicao de vista na troca de pagina. Tudo com guarda de
+ * toque (`press-ember` escreve a posicao e `is-pressed`; o `::after` de
+ * linha, chip, botao do painel, paginacao e fechar acende ali — cada classe
+ * com handler tem a sua regra, e o contrato da tela confere os dois lados),
+ * a mola `--ros-ease-spring`, a respiracao do atraso (numero e trilho) e a
+ * transicao de vista na troca de pagina. Tudo com guarda de
  * `prefers-reduced-motion` no fim da folha, e a transicao de vista tambem e
  * guardada no JS (`withQueueTransition`, em `BillingCenter.tsx`).
  * ---------------------------------------------------------------------- */
@@ -52,6 +69,35 @@
  */
 .commerce-v2.billing-center {
   min-block-size: 0;
+}
+
+/* -------------------------------- ao vivo ------------------------------- */
+
+/*
+ * O PONTO "AO VIVO" RESPIRA, como o do caixa aberto (`cash-open-breathe`,
+ * commerce-v2.css): um anel no compositor (opacity + transform), 2,4 s, na
+ * cor de sucesso. A folha compartilhada pintava o ponto com um verde da
+ * paleta crua e um halo em rgba fixo, que nao acompanha o tema; aqui e token
+ * e mistura. Movimento reduzido para o anel; o ponto cheio ja diz "ao vivo".
+ */
+.billing-center .billing-live i {
+  position: relative;
+  border-radius: 50%;
+}
+
+.billing-center .billing-live.is-active i {
+  background: var(--ros-success);
+  box-shadow: 0 0 0 0.25rem
+    color-mix(in srgb, var(--ros-success) 16%, transparent);
+}
+
+.billing-center .billing-live.is-active i::after {
+  content: "";
+  position: absolute;
+  inset: -0.2rem;
+  border: 2px solid var(--ros-success);
+  border-radius: 50%;
+  animation: bil-live-breathe 2.4s var(--ros-ease-standard) infinite;
 }
 
 /* ---------------------------------- heroi ------------------------------- */
@@ -137,6 +183,9 @@
 .bil-chip {
   --bil-tone: var(--ros-text-soft);
   --bil-ink: var(--ros-text);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: var(--ros-space-2);
@@ -265,6 +314,86 @@
   box-shadow: var(--ros-shadow-xs);
 }
 
+/* ----------------------------- barra de filtros ------------------------- */
+
+/*
+ * A BARRA DE FILTROS TAMBEM E BALCAO. A folha compartilhada dimensiona busca,
+ * selects e o botao de atualizar por `--ros-control-md`, que sob
+ * `[data-density="compact"]` vale 2,375 rem (38 px) — abaixo do piso de 44 px
+ * que o resto desta tela respeita. Aqui o piso e fixo, em rem, e nao depende
+ * da densidade. A busca vira pilula, como `.tbl-search` em Mesas
+ * (tables-v2.css), e o foco e o anel do repositorio (`--ros-focus-ring`): a
+ * folha compartilhada trocava o anel por um halo de 0,2 rem no select focado.
+ * Os selects continuam selects por enquanto; os chips ficam para o proximo PR.
+ */
+.billing-center .billing-search {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-block-size: 2.75rem;
+  block-size: auto;
+  padding-inline: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+.billing-center .billing-search:focus-within {
+  border-color: var(--ros-brand);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.billing-center .billing-search input {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+}
+
+/* O anel fica na pilula, nao no campo de dentro dela. */
+.billing-center .billing-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.billing-center .billing-toolbar select {
+  min-block-size: 2.75rem;
+  block-size: 2.75rem;
+}
+
+.billing-center .billing-toolbar select:focus-visible {
+  outline: none;
+  border-color: var(--ros-brand);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.billing-center .billing-refresh-button {
+  inline-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  block-size: 2.75rem;
+  min-block-size: 2.75rem;
+}
+
+.billing-center .billing-refresh-button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/*
+ * O icone de atualizar recebe `is-spinning` (BillingToolbar.tsx) enquanto a
+ * reconsulta corre; ate 17/09/2026 nenhuma folha da Conta tinha a regra e a
+ * classe girava para nada. Uma volta por historia (720 ms), linear: giro nao
+ * tem mola. Movimento reduzido zera; o botao desabilitado ja diz que espera.
+ */
+.billing-center .is-spinning {
+  animation: bil-spin var(--ros-duration-story) linear infinite;
+}
+
 /* ---------------------------- area de trabalho -------------------------- */
 
 /*
@@ -292,8 +421,7 @@
   block-size: max(
     24rem,
     calc(
-      100dvh - var(--bil-workspace-top, 24rem) -
-        var(--bil-content-bottom, 1rem)
+      100dvh - var(--bil-workspace-top, 24rem) - var(--bil-content-bottom, 1rem)
     )
   );
 }
@@ -360,7 +488,10 @@
   background: var(--ros-canvas-soft);
 }
 
-.bil-pager button {
+.bil-pager-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   min-block-size: 2.75rem;
   padding-inline: var(--ros-space-4);
   border: 1px solid var(--ros-border-strong);
@@ -376,15 +507,15 @@
     border-color var(--ros-duration-fast) var(--ros-ease-standard);
 }
 
-.bil-pager button:hover:not(:disabled) {
+.bil-pager-btn:hover:not(:disabled) {
   border-color: var(--ros-text-muted);
 }
 
-.bil-pager button:active:not(:disabled) {
+.bil-pager-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
 
-.bil-pager button:disabled {
+.bil-pager-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -409,6 +540,14 @@
   flex: 1;
 }
 
+/*
+ * O PAINEL ENTRA, NAO APARECE. O `aside` remonta a cada conta
+ * (`key={bill.id}`, BillDetailPanel.tsx) e chega com a duracao de contexto e
+ * a curva de entrada — opacidade e um deslize curto, sem escala: escala num
+ * painel que rola faz o conteudo "saltar" no primeiro quadro. Movimento
+ * reduzido zera. A folha de tela inteira abaixo de 760 px (styles.css) nao
+ * muda: o deslize e do proprio elemento e vale la tambem.
+ */
 .commerce-v2 .bil-detail {
   flex: 1;
   min-block-size: 0;
@@ -416,6 +555,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-block-start: var(--ros-space-3);
+  animation: bil-detail-in var(--ros-duration-context) var(--ros-ease-enter);
 }
 
 /* --------------------------------- faixas ------------------------------- */
@@ -462,7 +602,11 @@
 }
 
 .bil-band[data-band="now"] .bil-band-head i {
-  background: color-mix(in srgb, var(--ros-table-payment) 40%, var(--ros-border));
+  background: color-mix(
+    in srgb,
+    var(--ros-table-payment) 40%,
+    var(--ros-border)
+  );
 }
 
 .bil-rows {
@@ -506,8 +650,14 @@
   box-shadow: 0 0 0 1px var(--bil-tone);
 }
 
+/*
+ * O roxo puro sobre o selo da faixa quente (12 % sobre a linha ja a 7 %) da
+ * 4,39:1 no escuro e reprova AA; 80 % do tom com 20 % do texto passa nos dois
+ * temas (numeros no cabecalho da folha). O trilho e as tintas seguem o puro.
+ */
 .bil-row[data-reason="requested"] {
   --bil-tone: var(--ros-table-payment);
+  --bil-ink: color-mix(in srgb, var(--ros-table-payment) 80%, var(--ros-text));
 }
 
 .bil-row[data-reason="partial"] {
@@ -539,6 +689,16 @@
   background: color-mix(in srgb, var(--bil-tone) 7%, var(--ros-surface));
 }
 
+/*
+ * ATRASO NA LINHA INTEIRA: a `<li>` carrega `data-late` (BillCard.tsx) e o
+ * trilho respira no mesmo compasso do numero da espera — a mesma duracao,
+ * outra propriedade, para o olho ligar os dois sem procurar. O tom nao muda:
+ * o trilho vai do tom cheio ao tom diluido na superficie e volta.
+ */
+.bil-row[data-late="true"] {
+  animation: bil-late-rail 3s var(--ros-ease-standard) infinite;
+}
+
 .bil-row[data-band="done"] {
   background: var(--ros-canvas-soft);
 }
@@ -547,6 +707,7 @@
 .bil-row-btn {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 3rem minmax(0, 1fr) auto auto auto;
   gap: var(--ros-space-3);
@@ -566,6 +727,63 @@
 
 .bil-row-btn:active {
   transform: scale(0.995);
+}
+
+/*
+ * BRASA NO TOQUE. `ui/press-ember.ts` escreve `--ros-press-x`/`--ros-press-y`
+ * e poe `is-pressed` no elemento tocado; o `::after` e um circulo cheio e
+ * desfocado nesse ponto (sem gradiente: a folha e superficie plana auditada
+ * por `check-web-design-contract.mjs`). Acende na hora, apaga por transicao
+ * de opacidade ao soltar. `z-index: -1` com `isolation: isolate` no pai poe a
+ * brasa POR BAIXO das palavras e por cima do fundo: o toque acende, o texto
+ * continua legivel. A cor e o tom da propria linha.
+ */
+.bil-row-btn::after,
+.bil-chip::after,
+.bil-pager-btn::after,
+.commerce-v2 .bil-btn::after,
+.commerce-v2 .bil-detail-close::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: var(--ros-press-x, 50%);
+  top: var(--ros-press-y, 50%);
+  inline-size: 8rem;
+  block-size: 8rem;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--bil-tone, var(--ros-brand)) 30%,
+    transparent
+  );
+  filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 500ms var(--ros-ease-standard);
+}
+
+.bil-row-btn::after {
+  inline-size: 10rem;
+  block-size: 10rem;
+}
+
+/* Botao cheio: a brasa e clara sobre o tom; perigo: a brasa e vermelha. */
+.commerce-v2 .bil-btn.is-primary::after {
+  background: color-mix(in srgb, var(--ros-text-inverse) 32%, transparent);
+}
+
+.commerce-v2 .bil-btn.is-danger::after {
+  background: color-mix(in srgb, var(--ros-danger) 30%, transparent);
+}
+
+.bil-row-btn.is-pressed::after,
+.bil-chip.is-pressed::after,
+.bil-pager-btn.is-pressed::after,
+.commerce-v2 .bil-btn.is-pressed::after,
+.commerce-v2 .bil-detail-close.is-pressed::after {
+  opacity: 1;
+  transition: none;
 }
 
 /*
@@ -758,6 +976,7 @@
 
 .bil-detail[data-reason="requested"] {
   --bil-tone: var(--ros-table-payment);
+  --bil-ink: color-mix(in srgb, var(--ros-table-payment) 80%, var(--ros-text));
 }
 
 .bil-detail[data-reason="partial"] {
@@ -789,6 +1008,38 @@
   font-size: var(--ros-text-xs);
 }
 
+/*
+ * O PAINEL VAZIO FALA A LINGUA DA LISTA VAZIA: a mesma caixa tracejada de
+ * `.bil-empty`, em tokens. So a folha legada (styles.css) vestia este estado,
+ * com a paleta de 2025. `display` fica de fora de proposito: abaixo de 760 px
+ * a folha legada esconde o painel vazio por `display`, e uma declaracao aqui,
+ * com mais peso, o traria de volta por cima da lista.
+ */
+.commerce-v2 .bil-detail.is-empty {
+  gap: var(--ros-space-2);
+  place-content: center;
+  justify-items: center;
+  min-block-size: 24rem;
+  padding: var(--ros-space-6);
+  border: 1px dashed var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  box-shadow: none;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  text-align: center;
+}
+
+.commerce-v2 .bil-detail.is-empty > svg {
+  color: var(--ros-text-muted);
+}
+
+.commerce-v2 .bil-detail.is-empty strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+}
+
 .commerce-v2 .bil-detail-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -796,6 +1047,22 @@
   align-items: start;
   padding-block-end: var(--ros-space-2);
   border-block-end: 1px solid var(--ros-border);
+}
+
+/*
+ * O PAINEL DIZ DE QUE FAIXA E A CONTA. O `aside` carrega o mesmo `data-band`
+ * da linha (BillDetailPanel.tsx) e, na faixa quente, o cabecalho ganha a
+ * mesma tinta de 7 % e o mesmo trilho de 0,25 rem da linha selecionada — o
+ * olho que saltou da lista ao painel reconhece a conta pela cor antes de ler.
+ * O numero da conta ali dentro fica sobre a mesma composicao do selo da linha,
+ * e e para ela que as tintas do cabecalho da folha foram medidas.
+ */
+.bil-detail[data-band="now"] .bil-detail-head {
+  padding: var(--ros-space-3);
+  border: 1px solid color-mix(in srgb, var(--bil-tone) 35%, var(--ros-border));
+  border-inline-start: 0.25rem solid var(--bil-tone);
+  border-radius: var(--ros-radius-md);
+  background: color-mix(in srgb, var(--bil-tone) 7%, var(--ros-surface));
 }
 
 .bil-detail-head .bil-num {
@@ -842,6 +1109,9 @@
 }
 
 .commerce-v2 .bil-detail-close {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   inline-size: 2.75rem;
   block-size: 2.75rem;
   padding: 0;
@@ -1081,6 +1351,72 @@
   outline-offset: 2px;
 }
 
+/* ----------------------- formularios, na lingua da fila ----------------- */
+
+/*
+ * OS FORMULARIOS DE DENTRO FALAM A MESMA LINGUA. `RegisterPaymentForm`,
+ * `BillSplitPanel` e `BillAdjustmentsPanel` sao compartilhados com o painel
+ * de Mesas e nao mudam; a folha compartilhada (commerce-v2.css) veste os tres
+ * com 2,25-2,5 rem e com a marca. Aqui, escopado ao painel, cada controle
+ * sobe ao piso de 44 px e o primario do recebimento — a acao principal da
+ * faixa quente — e o tom cheio da conta, o mesmo `--bil-fill` da chamada de
+ * acao da linha. O quinhao selecionado acende no tom, nao na marca.
+ *
+ * MEDIDO (17/09/2026, hex de tokens.css), claro / escuro. Texto invertido
+ * sobre `--bil-fill`: 6,12 / 8,34 (em consumo), 8,54 / 8,05 (pedida),
+ * 6,71 / 8,89 (parcial), 7,12 / 7,41 (defeito), 6,29 / 7,26 (fechando). O
+ * cabecalho do formulario em `--bil-ink` sobre o fundo de marca do
+ * formulario: de 4,96 a 6,93 no claro e de 5,33 a 6,52 no escuro. O quinhao
+ * selecionado, `--bil-ink` sobre 12 % do tom na superficie: de 5,16 a 7,12
+ * no claro e de 5,32 a 6,26 no escuro; o "pago" em `--ros-success-strong`
+ * sobre o mesmo fundo fica acima de 6,08.
+ *
+ * SEM BRASA AQUI, de proposito: o toque acende por `emberPointerDown`, e
+ * ligar o handler exigiria tocar nos componentes compartilhados. Uma regra
+ * `.is-pressed` sem handler seria brasa que nunca acende.
+ */
+.commerce-v2 .bil-detail .payment-form-heading,
+.commerce-v2 .bil-detail .payment-form-heading span {
+  color: var(--bil-ink);
+}
+
+.commerce-v2 .bil-detail .payment-form-actions button {
+  min-block-size: 2.75rem;
+  padding-inline: var(--ros-space-4);
+  font-weight: 700;
+}
+
+.commerce-v2 .bil-detail .payment-form-actions button.is-primary {
+  border-color: var(--bil-fill);
+  background: var(--bil-fill);
+  color: var(--ros-text-inverse);
+  box-shadow: none;
+}
+
+.commerce-v2 .bil-detail .bill-split-builder :where(input, select, button),
+.commerce-v2 .bil-detail .bill-adjustment-form :where(input, select, button) {
+  min-block-size: 2.75rem;
+}
+
+.commerce-v2 .bil-detail .bill-split-options label {
+  min-block-size: 2.75rem;
+  accent-color: var(--bil-tone);
+}
+
+.commerce-v2 .bil-detail .bill-split-options label.is-selected {
+  border-color: var(--bil-tone);
+  background: color-mix(in srgb, var(--bil-tone) 12%, var(--ros-surface));
+  color: var(--bil-ink);
+}
+
+.commerce-v2
+  .bil-detail
+  .bill-split-options
+  label.is-selected
+  :where(span, strong) {
+  color: var(--bil-ink);
+}
+
 /* Secoes do painel: cabecalho pequeno em caixa alta, como as faixas. */
 .commerce-v2 .bil-section > header strong {
   font-size: var(--ros-text-2xs);
@@ -1164,10 +1500,19 @@
   color: var(--bil-pay);
 }
 
-.bil-inline-empty {
+/*
+ * Os dois vazios de dentro do painel sao a mesma caixa: o de pagamentos e
+ * desta folha, o de itens vem de `BillItemsList` com a classe da folha legada
+ * (que lhe dava 10 px de letra e um piso de 50 px). Quem chega ao painel
+ * ganha a caixa daqui.
+ */
+.bil-inline-empty,
+.commerce-v2 .bil-detail .billing-inline-empty {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--ros-space-2);
+  min-block-size: 2.75rem;
   margin: 0;
   padding: var(--ros-space-3);
   border: 1px dashed var(--ros-border);
@@ -1302,6 +1647,48 @@
   }
 }
 
+/* A entrada do painel: opacidade e um deslize curto, sem escala. */
+@keyframes bil-detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* O anel do ponto ao vivo: so opacidade e escala, que o compositor anima. */
+@keyframes bil-live-breathe {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.6);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes bil-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* O trilho da linha atrasada, no mesmo compasso do numero da espera. */
+@keyframes bil-late-rail {
+  0%,
+  100% {
+    border-inline-start-color: var(--bil-tone);
+  }
+  50% {
+    border-inline-start-color: color-mix(
+      in srgb,
+      var(--bil-tone) 45%,
+      var(--ros-surface)
+    );
+  }
+}
+
 /*
  * ENTRADA E SAIDA DA FILA. Trocar de chip ou de pagina troca a lista
  * inteira; `view-transition-name` por linha faz o navegador guardar o quadro
@@ -1328,32 +1715,43 @@
 
 /*
  * MOVIMENTO REDUZIDO: o estado final fica, o caminho some. A respiracao do
- * atraso para (a cor sozinha ja diz), a barra nao anima a largura, a cascata
- * some (ui/components.css ja zera `.ros-cascade > *`) e a transicao de vista
- * some — `BillingCenter` tambem checa a preferencia antes de abrir a
- * transicao, entao isto e a segunda tranca, nao a unica.
+ * atraso para (numero e trilho: a cor sozinha ja diz), o anel do ponto ao
+ * vivo para, o icone de atualizar nao gira, o painel de detalhe chega pronto,
+ * a brasa nao esmaece (acende e apaga sem caminho, como o `.ds-btn`), a barra
+ * nao anima a largura, a cascata some (ui/components.css ja zera
+ * `.ros-cascade > *`) e a transicao de vista some — `BillingCenter` tambem checa a preferencia antes
+ * de abrir a transicao, entao isto e a segunda tranca, nao a unica.
  */
 @media (prefers-reduced-motion: reduce) {
+  .bil-row[data-late="true"],
   .bil-wait[data-late="true"],
-  .bil-detail-meta .bil-pill[data-late="true"] b {
+  .bil-detail-meta .bil-pill[data-late="true"] b,
+  .billing-center .billing-live.is-active i::after,
+  .billing-center .is-spinning,
+  .commerce-v2 .bil-detail {
     animation: none;
   }
 
   .bil-chip,
+  .bil-chip::after,
   .bil-row,
   .bil-row-btn,
+  .bil-row-btn::after,
   .bil-act,
   .bil-scope button,
-  .bil-pager button,
+  .bil-pager-btn,
+  .bil-pager-btn::after,
   .bil-progress-track i,
   .commerce-v2 .bil-btn,
-  .commerce-v2 .bil-detail-close {
+  .commerce-v2 .bil-btn::after,
+  .commerce-v2 .bil-detail-close,
+  .commerce-v2 .bil-detail-close::after {
     transition: none;
   }
 
   .bil-chip:active,
   .bil-row-btn:active,
-  .bil-pager button:active:not(:disabled),
+  .bil-pager-btn:active:not(:disabled),
   .commerce-v2 .bil-btn:active:not(:disabled),
   .commerce-v2 .bil-detail-close:active {
     transform: none;
@@ -1384,16 +1782,13 @@
  *      comercio ja usa em `.order-bill-link` e `.cash-physical-notice`.
  *   2. titulo do formulario de registrar pagamento: `#7547b5` cravado, escrito
  *      para um fundo claro que o tema v2 troca por `--ros-brand-soft`. No
- *      escuro deu 2,83:1. Token acompanha o tema; hex nao.
+ *      escuro deu 2,83:1. Token acompanha o tema; hex nao. Desde 17/09/2026
+ *      o titulo e `--bil-ink`, na secao dos formularios acima, medido la.
  *
- * Moram AQUI, e nao la, porque os tres seletores sao exclusivos desta tela — e
+ * Moram AQUI, e nao la, porque os seletores sao exclusivos desta tela — e
  * porque o substrato legado so pode encolher.
  */
 .bill-financial-summary .is-settled,
 .bill-payments-list article > strong {
   color: var(--ros-success-strong);
-}
-
-.payment-form-heading {
-  color: var(--ros-brand-strong);
 }

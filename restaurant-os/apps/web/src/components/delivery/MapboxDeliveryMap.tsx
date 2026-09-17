@@ -406,7 +406,23 @@ function createMarker(
     anchor: options.anchor,
   }).setLngLat([options.lng, options.lat]);
   if (visible) marker.addTo(map);
+  // Movimentos de UMA vez em andamento (classe -> quem a tira). `detach`
+  // limpa todos ao tirar o marcador do DOM: sem isso a classe ficava presa
+  // no elemento solto, a animacao nao rodava, `animationend` nunca chegava e
+  // o burst tocava minutos depois, no arraste que trazia o pino de volta.
+  const pendingFlashes = new Map<string, (event: Event) => void>();
+  const clearFlash = (className: string) => {
+    const done = pendingFlashes.get(className);
+    if (!done) return;
+    pendingFlashes.delete(className);
+    root.removeEventListener("animationend", done);
+    root.removeEventListener("animationcancel", done);
+    root.classList.remove(className);
+  };
   const flash = (className: string, animationName: string) => {
+    // Fora do DOM (syncVisibility tirou o ponto da tela) a animacao nao
+    // roda: nao ha o que acender, e a classe presa tocaria depois.
+    if (!root.isConnected) return;
     if (root.classList.contains(className)) return;
     root.classList.add(className);
     // `animationend` de pseudo-elemento chega ao dono e sobe ate a raiz;
@@ -414,12 +430,15 @@ function createMarker(
     // `animationcancel` cobre o marcador removido no meio do movimento.
     const done = (event: Event) => {
       if ((event as AnimationEvent).animationName !== animationName) return;
-      root.removeEventListener("animationend", done);
-      root.removeEventListener("animationcancel", done);
-      root.classList.remove(className);
+      clearFlash(className);
     };
+    pendingFlashes.set(className, done);
     root.addEventListener("animationend", done);
     root.addEventListener("animationcancel", done);
+  };
+  const detach = () => {
+    for (const className of [...pendingFlashes.keys()]) clearFlash(className);
+    marker.remove();
   };
   // So quem ja esta na tela cai: um pino criado fora da viewport cairia
   // depois, no meio de um arraste, sem motivo visivel.
@@ -441,12 +460,12 @@ function createMarker(
       if (nextVisible === visible) return;
       visible = nextVisible;
       if (visible) marker.addTo(map);
-      else marker.remove();
+      else detach();
     },
     hide: () => {
       if (!visible) return;
       visible = false;
-      marker.remove();
+      detach();
     },
     setMoving: (nextMoving) => {
       if (moving === nextMoving) return;
@@ -473,7 +492,7 @@ function createMarker(
         ?.classList.toggle("rd-pin-sel", selected);
     },
     destroy: () => {
-      marker.remove();
+      detach();
     },
   };
 }
@@ -591,6 +610,16 @@ export const MapboxDeliveryMap = memo(
       /** Selecao gravada nas features de ROUTES_SOURCE (ver routesCollection). */
       const routesFocusWritten = useRef<string | null>(null);
       const viewportBounds = useRef<ViewportBounds | null>(null);
+      /**
+       * Os ids do snapshot ANTERIOR e o `showDelivered` que o produziu. "Pino
+       * novo cai" so vale para id ausente no snapshot anterior da MESMA
+       * camada: ligar o historico (showDelivered) traz todas as entregues do
+       * dia de uma vez, e elas nao sao novidade — sao a camada acendendo.
+       */
+      const prevSnapshotIds = useRef<{
+        ids: Set<string>;
+        showDelivered: boolean;
+      } | null>(null);
       const animationLoop = useRef<ReturnType<
         typeof createMapAnimationLoop
       > | null>(null);
@@ -1045,6 +1074,12 @@ export const MapboxDeliveryMap = memo(
         // cai, veiculo novo dispara o anel da origem. Na primeira carga nada
         // disso — trinta pinos caindo juntos e desfile, nao informacao.
         const settled = initialFitDone.current && !reduceMotion;
+        // So e "novo" o que nao estava no snapshot anterior com o MESMO
+        // showDelivered; o reconcile causado pela troca da camada nao faz
+        // nada cair (prevSnapshot de outra camada nao serve de base).
+        const prevSnapshot = prevSnapshotIds.current;
+        const sameLayer =
+          prevSnapshot !== null && prevSnapshot.showDelivered === showDelivered;
         // Relogio do servidor (mesmo offset das linhas da lista). A idade da
         // pendente so e reavaliada aqui, a cada snapshot (20-30 s): o pino
         // pode acender ate meio minuto depois da linha, e nunca antes dela.
@@ -1101,7 +1136,7 @@ export const MapboxDeliveryMap = memo(
               onPress: () => onSelectRef.current(deliveryId),
               bounds: viewportBounds.current,
               keepVisible: deliveryId === selectedIdRef.current,
-              enter: settled,
+              enter: settled && sameLayer && !prevSnapshot.ids.has(deliveryId),
             });
             pinMarkers.current.set(deliveryId, marker);
           } else if (
@@ -1299,6 +1334,8 @@ export const MapboxDeliveryMap = memo(
             });
           }
         }
+
+        prevSnapshotIds.current = { ids: desiredDeliveryIds, showDelivered };
 
         for (const [id, marker] of pinMarkers.current) {
           if (desiredDeliveryIds.has(id)) continue;

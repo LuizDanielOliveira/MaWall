@@ -42,6 +42,16 @@ const semComentarios = (texto) =>
     .join("\n");
 
 const billing = join(lib, "..", "components", "billing");
+/*
+ * Um bloco de regra, do seletor ate a primeira chave que fecha. `includes`
+ * do seletor sozinho nao prova nada: a regra pode existir e ter perdido a
+ * declaracao que importa.
+ */
+const bloco = (texto, seletor) => {
+  const inicio = texto.indexOf(seletor);
+  assert.notEqual(inicio, -1, `a folha perdeu ${seletor}`);
+  return texto.slice(inicio, texto.indexOf("}", inicio) + 1);
+};
 const centro = semComentarios(ler(billing, "BillingCenter.tsx"));
 const barra = semComentarios(ler(billing, "BillingToolbar.tsx"));
 const folha = ler(billing, "billing-v2.css");
@@ -157,7 +167,10 @@ test("a conta pedida ha doze horas e esquecida, nao pedida", () => {
       createdAt: minutosAtras(4 * 24 * 60 + 30),
       session: {
         events: [
-          { type: "bill.payment_requested", createdAt: minutosAtras(4 * 24 * 60) },
+          {
+            type: "bill.payment_requested",
+            createdAt: minutosAtras(4 * 24 * 60),
+          },
         ],
       },
     }),
@@ -521,16 +534,41 @@ test("o trilho e a borda esquerda da propria linha, em 0,25 rem", () => {
 });
 
 test("o tom se propaga: numero, selo, espera, valor e chamada de acao", () => {
+  /*
+   * Cada bloco e FATIADO: exigir so que o seletor exista deixava passar uma
+   * folha em que `.bil-num` voltasse a `--ros-text` e o tom parasse no trilho.
+   * Trocar `var(--bil-ink)` por `var(--ros-text)` em qualquer um destes tem
+   * de reprovar aqui.
+   */
+  for (const seletor of [".bil-num {", ".bil-pill {"]) {
+    const regra = bloco(folha, seletor);
+    assert.match(
+      regra,
+      /color: var\(--bil-ink\);/,
+      `${seletor} perdeu a tinta do motivo`,
+    );
+    assert.match(
+      regra,
+      /var\(--bil-tone\) 12%/,
+      `${seletor} perdeu a tinta de fundo de 12 % do tom`,
+    );
+  }
+  assert.match(
+    bloco(folha, '.bil-row[data-band="now"] .bil-money strong,'),
+    /\.bil-row\[data-band="now"\] \.bil-wait \{\s*color: var\(--bil-ink\);/,
+    "o valor e a espera da faixa quente perderam a tinta do motivo",
+  );
   for (const seletor of [
-    ".bil-num {",
-    ".bil-pill {",
-    '.bil-row[data-band="now"] .bil-money strong,',
     '.bil-wait[data-late="true"] {',
     ".bil-act.is-primary {",
     '.bil-row[data-band="now"] .bil-act.is-primary {',
   ]) {
     assert.ok(folha.includes(seletor), `a folha perdeu ${seletor}`);
   }
+  assert.match(
+    bloco(folha, ".bil-act.is-primary {"),
+    /color: var\(--bil-ink\);/,
+  );
   const chamada = folha.slice(
     folha.indexOf('.bil-row[data-band="now"] .bil-act.is-primary {'),
   );
@@ -547,23 +585,194 @@ test("o tom se propaga: numero, selo, espera, valor e chamada de acao", () => {
   assert.match(painel, /data-reason=\{entry\.reason\}/);
 });
 
+test("o roxo da conta pedida tem tinta propria, porque o puro reprova no escuro", () => {
+  /*
+   * MEDIDO (17/09/2026), compondo superficie -> 7 % do tom -> 12 % do tom ->
+   * texto, com os hex de tokens.css: `--ros-table-payment` puro sobre o selo
+   * da linha tingida da 4,39:1 no escuro. 80 % do tom com 20 % de
+   * `--ros-text` da 5,23:1 no escuro e 6,49:1 no claro. A mistura com o
+   * TEXTO (e nao com um hex) e o que faz a tinta afastar-se da superficie
+   * nos dois temas: o texto e escuro no claro e claro no escuro.
+   */
+  const tinta =
+    /--bil-ink: color-mix\(in srgb, var\(--ros-table-payment\) 80%, var\(--ros-text\)\);/;
+  assert.match(bloco(folha, '.bil-row[data-reason="requested"] {'), tinta);
+  assert.match(bloco(folha, '.bil-detail[data-reason="requested"] {'), tinta);
+  assert.match(
+    folha,
+    /4,39:1 \/ 5,40:1/,
+    "a folha registra a medida SOBRE A LINHA TINGIDA, nao sobre a superficie",
+  );
+});
+
 test("o atraso respira, e para sob movimento reduzido", () => {
   assert.match(cartao, /data-late=\{entry\.late \? "true" : undefined\}/);
   assert.match(folha, /@keyframes bil-late-breath/);
+  /*
+   * A `<li>` tambem carrega `data-late`, e o trilho respira junto com o
+   * numero: mesma duracao, outra propriedade. Um atributo emitido sem
+   * seletor na folha e uma promessa que a tela nao cumpre.
+   */
+  assert.match(cartao, /className="bil-row"[\s\S]*?data-late=\{entry\.late/);
+  assert.match(folha, /@keyframes bil-late-rail/);
+  assert.match(
+    bloco(folha, '.bil-row[data-late="true"] {'),
+    /animation: bil-late-rail 3s/,
+  );
+  assert.match(
+    bloco(folha, '.bil-wait[data-late="true"] {'),
+    /animation: bil-late-breath 3s/,
+  );
   const reduzido = folha.slice(
     folha.indexOf("@media (prefers-reduced-motion: reduce)"),
   );
-  assert.match(reduzido, /\.bil-wait\[data-late="true"\][\s\S]*?animation: none;/);
+  assert.match(
+    reduzido,
+    /\.bil-row\[data-late="true"\],\s*\.bil-wait\[data-late="true"\][\s\S]*?animation: none;/,
+  );
   assert.match(reduzido, /::view-transition-group\(\.bil-queue-row\)/);
+});
+
+test("o painel diz de que faixa e a conta: o cabecalho da faixa quente e tingido", () => {
+  assert.match(painel, /data-band=\{entry\.band\}/);
+  const cabecalho = bloco(
+    folha,
+    '.bil-detail[data-band="now"] .bil-detail-head {',
+  );
+  assert.match(cabecalho, /var\(--bil-tone\) 7%, var\(--ros-surface\)/);
+  assert.match(
+    cabecalho,
+    /border-inline-start: 0\.25rem solid var\(--bil-tone\);/,
+  );
+});
+
+test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
+  /*
+   * `emberPointerDown` (ui/press-ember.ts) escreve a posicao do toque e poe
+   * `is-pressed` no elemento. Sem um `.classe.is-pressed::after` na folha o
+   * handler roda para nada — foi assim que a tela nasceu, com 12 handlers e
+   * zero brasa. O teste le cada tag JSX com o handler, colhe as classes dela
+   * e exige uma regra para pelo menos uma; e le cada regra e exige um handler.
+   */
+  const fontes = [
+    "BillCard.tsx",
+    "BillingHero.tsx",
+    "BillDetailPanel.tsx",
+    "BillingCenter.tsx",
+  ].map((nome) => [nome, semComentarios(ler(billing, nome))]);
+  const GATILHO = "onPointerDown={emberPointerDown}";
+  const classesComHandler = new Set();
+  let handlers = 0;
+  for (const [nome, fonte] of fontes) {
+    let cursor = fonte.indexOf(GATILHO);
+    while (cursor !== -1) {
+      handlers += 1;
+      /*
+       * Inicio da tag: o ultimo `<` seguido de letra antes do handler. Um
+       * `<` de comparacao (`length < 3`) dentro de uma expressao nao conta.
+       */
+      let abre = -1;
+      for (const m of fonte.slice(0, cursor).matchAll(/<[A-Za-z]/g))
+        abre = m.index;
+      assert.notEqual(
+        abre,
+        -1,
+        `${nome}: handler #${handlers} fora de uma tag`,
+      );
+      /* Fim da tag: o primeiro `>` fora de chaves e de aspas. */
+      let fim = abre;
+      let chaves = 0;
+      let aspas = null;
+      for (let i = abre + 1; i < fonte.length; i += 1) {
+        const c = fonte[i];
+        if (aspas) {
+          if (c === aspas) aspas = null;
+          continue;
+        }
+        if (c === '"' || c === "'" || c === "`") aspas = c;
+        else if (c === "{") chaves += 1;
+        else if (c === "}") chaves -= 1;
+        else if (c === ">" && chaves === 0) {
+          fim = i;
+          break;
+        }
+      }
+      const tag = fonte.slice(abre, fim + 1);
+      assert.ok(
+        tag.includes(GATILHO),
+        `${nome}: nao achei a tag do handler #${handlers}`,
+      );
+      const className = tag.match(
+        /className=(?:"([^"]*)"|\{([\s\S]*?)\}\s*(?:\n|\s[a-zA-Z]))/,
+      );
+      assert.ok(
+        className,
+        `${nome}: tag com brasa sem className: ${tag.slice(0, 60)}`,
+      );
+      const literais =
+        className[1] !== undefined
+          ? [className[1]]
+          : [...className[2].matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+      const classes = literais.flatMap((l) => l.split(/\s+/)).filter(Boolean);
+      const acesa = classes.filter((classe) =>
+        new RegExp(`\\.${classe}\\.is-pressed::after`).test(folha),
+      );
+      assert.ok(
+        acesa.length > 0,
+        `${nome}: <${tag.slice(1, 40)}...> tem emberPointerDown mas nenhuma de [${classes}] tem .is-pressed::after na folha`,
+      );
+      for (const classe of acesa) classesComHandler.add(classe);
+      cursor = fonte.indexOf(GATILHO, cursor + GATILHO.length);
+    }
+  }
+  const esperados = fontes.reduce(
+    (total, [, fonte]) => total + fonte.split(GATILHO).length - 1,
+    0,
+  );
+  assert.equal(handlers, esperados);
+  /* 12 em 17/09/2026: linha, chip, fechar, 3 primarios, cancelar, 2 da
+     confirmacao, abrir mesa, e os 2 da paginacao. Menos que isso e handler
+     que alguem tirou sem tirar a brasa da folha. */
+  assert.ok(
+    handlers >= 12,
+    `a tela tinha 12 handlers de brasa; achei ${handlers}`,
+  );
+
+  /* O inverso: regra sem handler e brasa que nunca acende. */
+  const regras = [...folha.matchAll(/\.([a-z0-9-]+)\.is-pressed::after/g)].map(
+    (m) => m[1],
+  );
+  assert.ok(regras.length >= 5);
+  for (const classe of regras) {
+    assert.ok(
+      classesComHandler.has(classe),
+      `.${classe}.is-pressed::after existe na folha, mas nenhum elemento .${classe} tem emberPointerDown`,
+    );
+  }
+  /* Acende na hora, apaga por transicao; sem movimento, sem caminho. */
+  for (const classe of regras) {
+    assert.match(
+      bloco(folha, `.${classe}.is-pressed::after`),
+      /opacity: 1;\s*transition: none;/,
+    );
+    const reduzido = folha.slice(
+      folha.indexOf("@media (prefers-reduced-motion: reduce)"),
+    );
+    assert.match(
+      reduzido,
+      new RegExp(`\\.${classe}::after[\\s\\S]*?transition: none;`),
+      `.${classe}::after esmaece mesmo com movimento reduzido`,
+    );
+  }
+  /* Circulo cheio e desfocado, nao gradiente: a folha e superficie plana. */
+  assert.match(folha, /\.bil-row-btn::after,[\s\S]*?filter: blur\(1rem\);/);
+  assert.doesNotMatch(folha, /radial-gradient/);
 });
 
 test("cada chip do topo tem o tom da linha que ele filtra", () => {
   assert.match(heroi, /data-tone=\{STATUS_TONE\[chip\.key\]\}/);
   for (const tom of ["open", "requested", "partial"]) {
-    assert.ok(
-      heroi.includes(`"${tom}"`),
-      `o chip perdeu o tom "${tom}"`,
-    );
+    assert.ok(heroi.includes(`"${tom}"`), `o chip perdeu o tom "${tom}"`);
     assert.ok(
       folha.includes(`.bil-chip[data-tone="${tom}"]`),
       `a folha perdeu o chip "${tom}"`,
@@ -601,6 +810,20 @@ test("a faixa quente e tingida, nunca contada", () => {
     /<b>\{queue\[band\]\.length\}<\/b>|<b>\{entries\.length\}<\/b>/,
     "um total por faixa seria lido como o total que existe; a faixa e da pagina",
   );
+  /*
+   * O literal acima e so a forma que a tentacao teve da primeira vez. O
+   * cabecalho da faixa inteiro, do `<h3` ao `</h3>`, nao pode conter
+   * contagem alguma — `.length}` em qualquer roupa reprova.
+   */
+  const inicio = lista.indexOf('<h3 className="bil-band-head">');
+  assert.notEqual(inicio, -1, "a lista perdeu o cabecalho de faixa");
+  const cabecalho = lista.slice(inicio, lista.indexOf("</h3>", inicio));
+  assert.doesNotMatch(
+    cabecalho,
+    /\.length\}/,
+    "um total por faixa dentro do cabecalho, em qualquer forma",
+  );
+  assert.doesNotMatch(cabecalho, /\.length\b/);
   assert.match(folha, /\.bil-band\[data-band="now"\] \.bil-band-head \{/);
 });
 
@@ -611,19 +834,89 @@ test("a saida da conta esquecida so existe onde o servidor a tem", () => {
    * isso o painel so oferece cancelar a conta esquecida, direta, sem
    * pagamento, e exige o motivo que o DTO exige.
    */
-  const servico = ler(raiz, "services", "api", "src", "bills", "bills.service.ts");
+  const servico = ler(
+    raiz,
+    "services",
+    "api",
+    "src",
+    "bills",
+    "bills.service.ts",
+  );
   assert.match(
     servico,
     /if \(recalculated\.status !== BillStatus\.PAID\) \{[\s\S]*?Conta ainda não está paga/,
     "se o fechamento passar a aceitar conta sem pagamento, o painel pode oferecer outra saida",
   );
   const dtoCancel = ler(
-    raiz, "services", "api", "src", "orders", "dto", "cancel-order.dto.ts",
+    raiz,
+    "services",
+    "api",
+    "src",
+    "orders",
+    "dto",
+    "cancel-order.dto.ts",
   );
   assert.match(dtoCancel, /@MinLength\(3\)/);
-  assert.match(painel, /entry\.reason === "forgotten" &&\s*bill\.paidCents === 0/);
+  assert.match(
+    painel,
+    /entry\.reason === "forgotten" &&\s*bill\.paidCents === 0/,
+  );
   assert.match(painel, /cancelReason\.trim\(\)\.length < 3/);
-  assert.match(centro, /canCancelOrder: permissions\.includes\("order\.cancel"\)/);
+  /*
+   * A CHAVE E A DA ROTA. Ate 17/09/2026 a tela lia `order.cancel`, uma chave
+   * que nao existe no catalogo — e o botao nascia desabilitado para todo
+   * usuario real, com a dica "sem permissao". A permissao e lida do
+   * CONTROLADOR: o decorador `@RequirePermissions` que precede
+   * `@Patch(':id/cancel')` e a verdade, e e ele que a tela tem de usar. Se a
+   * rota trocar de permissao, este teste reprova antes do botao morrer.
+   */
+  const controlador = ler(
+    raiz,
+    "services",
+    "api",
+    "src",
+    "orders",
+    "orders.controller.ts",
+  );
+  const rota = controlador.indexOf("@Patch(':id/cancel')");
+  assert.notEqual(
+    rota,
+    -1,
+    "a rota PATCH /orders/:id/cancel sumiu do controlador",
+  );
+  const decoradores = controlador.slice(
+    controlador.lastIndexOf("\n  }\n", rota),
+    rota,
+  );
+  const exigida = decoradores.match(/@RequirePermissions\('([a-z._]+)'\)/);
+  assert.ok(
+    exigida,
+    "PATCH /orders/:id/cancel sem @RequirePermissions logo antes",
+  );
+  assert.equal(exigida[1], "order.item.cancel");
+  const catalogo = ler(
+    raiz,
+    "services",
+    "api",
+    "src",
+    "auth",
+    "rbac-catalog.ts",
+  );
+  assert.match(catalogo, /key: 'order\.item\.cancel'/);
+  assert.doesNotMatch(
+    catalogo,
+    /key: 'order\.cancel'/,
+    "se `order.cancel` nascer no catalogo, decida qual das duas a rota exige",
+  );
+  const chaveNaTela = centro.match(
+    /canCancelOrder: permissions\.includes\("([a-z._]+)"\)/,
+  );
+  assert.ok(chaveNaTela, "a tela perdeu `canCancelOrder`");
+  assert.equal(
+    chaveNaTela[1],
+    exigida[1],
+    "a tela checa uma permissao que nao e a da rota que ela chama",
+  );
   assert.match(centro, /api\.cancelOrder\(/);
   assert.doesNotMatch(
     centro,
@@ -684,4 +977,242 @@ test("os dois catalogos conhecem toda faixa, todo motivo e toda unidade", () => 
 test("o rotulo do periodo fala de FECHAMENTO, porque e isso que ele filtra", () => {
   assert.match(ptBR, /periodToday: "Fechadas hoje \(dia da filial\)"/);
   assert.match(enUS, /periodToday: "Closed today \(branch day\)"/);
+});
+
+/* ------------------- as faltas do critico de completude ----------------- */
+
+/*
+ * DEZ FALTAS APONTADAS EM 17/09/2026, cada uma com arquivo:linha. Nenhuma
+ * quebra em compilacao; cada promessa abaixo reprova sozinha. As regras de
+ * override vivem em `billing-v2.css`, escopadas a `.bil-detail` ou a
+ * `.billing-center`, porque os componentes de dentro (formulario de receber,
+ * divisao, ajustes) sao compartilhados com o painel de Mesas e nao mudam.
+ */
+const reduzido = () =>
+  folha.slice(folha.indexOf("@media (prefers-reduced-motion: reduce)"));
+/* Um `@keyframes` inteiro, ate a chave que fecha o bloco externo. */
+const quadros = (nome) => {
+  const inicio = folha.indexOf(`@keyframes ${nome}`);
+  assert.notEqual(inicio, -1, `a folha perdeu @keyframes ${nome}`);
+  return folha.slice(inicio, folha.indexOf("\n}", inicio) + 2);
+};
+
+test("o formulario de receber fala a lingua da fila: 44px e o tom cheio", () => {
+  assert.match(
+    bloco(folha, ".commerce-v2 .bil-detail .payment-form-actions button {"),
+    /min-block-size: 2\.75rem;/,
+    "a folha compartilhada da 2,5 rem; o override precisa devolver o piso",
+  );
+  const primario = bloco(
+    folha,
+    ".commerce-v2 .bil-detail .payment-form-actions button.is-primary {",
+  );
+  assert.match(primario, /background: var\(--bil-fill\);/);
+  assert.match(primario, /border-color: var\(--bil-fill\);/);
+  assert.match(primario, /color: var\(--ros-text-inverse\);/);
+  assert.match(
+    bloco(folha, ".commerce-v2 .bil-detail .payment-form-heading,"),
+    /\.payment-form-heading span \{\s*color: var\(--bil-ink\);/,
+  );
+  assert.doesNotMatch(
+    folha,
+    /\.payment-form-heading \{\s*color: var\(--ros-brand-strong\);/,
+    "o cabecalho do formulario voltou para a marca",
+  );
+  /* Sem handler no componente compartilhado, sem brasa na folha. */
+  assert.doesNotMatch(folha, /payment-form-actions[^{]*\.is-pressed/);
+});
+
+test("a barra de filtros nao cai abaixo de 44px na densidade compacta", () => {
+  /* No CODIGO: o comentario da folha cita o token para explicar o defeito. */
+  assert.doesNotMatch(
+    semComentarios(folha),
+    /--ros-control-md/,
+    "o token de controle vale 2,375 rem no compacto; o piso daqui e fixo",
+  );
+  const busca = bloco(folha, ".billing-center .billing-search {");
+  assert.match(busca, /min-block-size: 2\.75rem;/);
+  assert.match(busca, /border-radius: var\(--ros-radius-pill\);/);
+  assert.match(
+    bloco(folha, ".billing-center .billing-search:focus-within {"),
+    /box-shadow: var\(--ros-focus-ring\);/,
+  );
+  assert.match(
+    bloco(folha, ".billing-center .billing-toolbar select {"),
+    /min-block-size: 2\.75rem;/,
+  );
+  assert.match(
+    bloco(folha, ".billing-center .billing-toolbar select:focus-visible {"),
+    /box-shadow: var\(--ros-focus-ring\);/,
+  );
+  const atualizar = bloco(folha, ".billing-center .billing-refresh-button {");
+  assert.match(atualizar, /min-inline-size: 2\.75rem;/);
+  assert.match(atualizar, /min-block-size: 2\.75rem;/);
+  assert.match(
+    bloco(folha, ".billing-center .billing-refresh-button:focus-visible {"),
+    /box-shadow: var\(--ros-focus-ring\);/,
+  );
+  assert.match(barra, /className="billing-search"/);
+  assert.match(barra, /className="billing-refresh-button"/);
+  /* O icone gira enquanto reconsulta, e a folha da Conta tem a regra. */
+  assert.match(barra, /className=\{refreshing \? "is-spinning" : ""\}/);
+  assert.match(
+    bloco(folha, ".billing-center .is-spinning {"),
+    /animation: bil-spin var\(--ros-duration-story\) linear infinite;/,
+  );
+  assert.match(quadros("bil-spin"), /transform: rotate\(360deg\);/);
+  assert.match(
+    bloco(reduzido(), ".billing-center .is-spinning,"),
+    /animation: none;/,
+  );
+});
+
+test("divisao e ajustes: 44px, e o quinhao selecionado no tom da conta", () => {
+  assert.match(
+    bloco(
+      folha,
+      ".commerce-v2 .bil-detail .bill-split-builder :where(input, select, button),",
+    ),
+    /\.bill-adjustment-form :where\(input, select, button\) \{\s*min-block-size: 2\.75rem;/,
+  );
+  const selecionado = bloco(
+    folha,
+    ".commerce-v2 .bil-detail .bill-split-options label.is-selected {",
+  );
+  assert.match(selecionado, /border-color: var\(--bil-tone\);/);
+  assert.match(
+    selecionado,
+    /background: color-mix\(in srgb, var\(--bil-tone\) 12%, var\(--ros-surface\)\);/,
+  );
+  assert.match(selecionado, /color: var\(--bil-ink\);/);
+  assert.doesNotMatch(selecionado, /--ros-brand/);
+  assert.match(
+    folha,
+    /label\.is-selected\s+:where\(span, strong\) \{\s*color: var\(--bil-ink\);/,
+    "o nome e o valor do quinhao selecionado perderam a tinta do motivo",
+  );
+  const divisao = semComentarios(ler(billing, "BillSplitPanel.tsx"));
+  assert.match(
+    divisao,
+    /className=\{selectedId === split\.id \? "is-selected" : ""\}/,
+  );
+});
+
+test("o cabecalho do detalhe tem UM selo: o do motivo, no tom", () => {
+  assert.doesNotMatch(
+    painel,
+    /BillStatusPill/,
+    "o selo generico duplicava o do motivo com outro vocabulario de cor",
+  );
+  const inicio = painel.indexOf('<div className="bil-detail-meta">');
+  assert.notEqual(inicio, -1);
+  const meta = painel.slice(inicio, painel.indexOf("</div>", inicio));
+  assert.equal(meta.split('className="bil-pill"').length - 1, 1);
+});
+
+test("o numero grande do topo rola em vez de trocar seco", () => {
+  assert.match(
+    heroi,
+    /import \{ RollingNumber \} from "\.\.\/\.\.\/ui\/components\/RollingNumber";/,
+  );
+  assert.match(
+    heroi,
+    /<strong>\s*<RollingNumber value=\{formatMoney\(outstanding\.owedCents\)\} \/>\s*<\/strong>/,
+  );
+  /* O componente respeita o movimento reduzido na folha dele. */
+  const rolo = ler(lib, "..", "ui", "components", "rolling-number.css");
+  assert.match(
+    rolo,
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\.ros-roll-stack \{\s*transition: none;/,
+  );
+});
+
+test("o painel de detalhe entra, e chega pronto sob movimento reduzido", () => {
+  /* Sem a chave o `aside` nao remonta e a entrada correria uma vez so. */
+  assert.match(
+    painel,
+    /<aside\s+key=\{bill\.id\}\s+className="bill-detail-panel bil-detail"/,
+  );
+  assert.match(
+    bloco(folha, ".commerce-v2 .bil-detail {"),
+    /animation: bil-detail-in var\(--ros-duration-context\) var\(--ros-ease-enter\);/,
+  );
+  const entrada = quadros("bil-detail-in");
+  assert.match(entrada, /opacity: 0;\s*transform: translateY\(0\.5rem\);/);
+  assert.doesNotMatch(entrada, /scale\(/, "escala num painel que rola salta");
+  assert.match(
+    bloco(reduzido(), ".commerce-v2 .bil-detail {"),
+    /animation: none;/,
+  );
+});
+
+test("o ponto ao vivo respira no compositor, em cor de sucesso", () => {
+  assert.match(
+    centro,
+    /className=\{realtimeActive \? "billing-live is-active" : "billing-live"\}/,
+  );
+  assert.match(
+    bloco(folha, ".billing-center .billing-live.is-active i {"),
+    /background: var\(--ros-success\);/,
+  );
+  assert.match(
+    bloco(folha, ".billing-center .billing-live.is-active i::after {"),
+    /animation: bil-live-breathe 2\.4s var\(--ros-ease-standard\) infinite;/,
+  );
+  const anel = quadros("bil-live-breathe");
+  assert.match(anel, /opacity: 0\.75;\s*transform: scale\(0\.6\);/);
+  assert.doesNotMatch(
+    anel,
+    /box-shadow|background|color:/,
+    "o anel anima so o que o compositor anima",
+  );
+  assert.doesNotMatch(semComentarios(folha), /rgba\(/, "halo em rgba cru");
+  assert.match(
+    bloco(reduzido(), ".billing-center .billing-live.is-active i::after,"),
+    /animation: none;/,
+  );
+});
+
+test("o painel vazio e a caixa tracejada da lista vazia, sem voltar por cima dela no estreito", () => {
+  assert.match(painel, /className="bill-detail-panel bil-detail is-empty"/);
+  const vazio = bloco(folha, ".commerce-v2 .bil-detail.is-empty {");
+  assert.match(vazio, /border: 1px dashed var\(--ros-border\);/);
+  assert.match(vazio, /color: var\(--ros-text-soft\);/);
+  assert.match(vazio, /min-block-size: \d+rem;/);
+  assert.doesNotMatch(
+    vazio,
+    /\bdisplay:/,
+    "abaixo de 760 px a folha legada esconde o vazio por display; uma declaracao aqui, mais pesada, o traria de volta",
+  );
+  assert.match(
+    bloco(folha, ".bil-empty {"),
+    /border: 1px dashed var\(--ros-border\);/,
+  );
+});
+
+test("o esqueleto da lista tem a forma do que vem: faixa muda e linhas de 3,5 rem em cascata", () => {
+  const lista = semComentarios(ler(billing, "BillsList.tsx"));
+  const esqueleto = lista.slice(
+    lista.indexOf("if (loading) {"),
+    lista.indexOf("if (bands.length === 0)"),
+  );
+  assert.match(esqueleto, /className="bil-band-head"/);
+  assert.match(esqueleto, /className="bil-rows ros-cascade"/);
+  assert.match(esqueleto, /<Skeleton height="3\.5rem"/);
+  assert.doesNotMatch(
+    esqueleto,
+    /height=\{64\}/,
+    "as barras de 64 px sem faixa",
+  );
+  assert.match(bloco(folha, ".bil-row-btn {"), /min-block-size: 3\.5rem;/);
+});
+
+test("os dois vazios de dentro do painel sao a mesma caixa", () => {
+  assert.match(
+    folha,
+    /\.bil-inline-empty,\s*\.commerce-v2 \.bil-detail \.billing-inline-empty \{/,
+  );
+  const itens = semComentarios(ler(billing, "BillItemsList.tsx"));
+  assert.match(itens, /className="billing-inline-empty"/);
+  assert.match(painel, /className="bil-inline-empty"/);
 });

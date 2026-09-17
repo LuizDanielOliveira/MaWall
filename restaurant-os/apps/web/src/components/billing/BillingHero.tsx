@@ -1,6 +1,7 @@
 import { Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { BillStatus, BillsOutstanding } from "../../lib/api";
+import { RollingNumber } from "../../ui/components/RollingNumber";
 import { emberPointerDown } from "../../ui/press-ember";
 import { formatMoney } from "./billing.utils";
 
@@ -12,12 +13,13 @@ import { formatMoney } from "./billing.utils";
  * linha dourada. O `data-tone` e o mesmo vocabulario de `data-reason` em
  * `BillCard`, entao a folha pinta o chip e a linha com o MESMO token.
  */
-const STATUS_TONE: Partial<Record<BillStatus, "open" | "requested" | "partial">> =
-  {
-    OPEN: "open",
-    PAYMENT_REQUESTED: "requested",
-    PARTIALLY_PAID: "partial",
-  };
+const STATUS_TONE: Partial<
+  Record<BillStatus, "open" | "requested" | "partial">
+> = {
+  OPEN: "open",
+  PAYMENT_REQUESTED: "requested",
+  PARTIALLY_PAID: "partial",
+};
 
 /**
  * O NUMERO QUE RESPONDE A PERGUNTA DA TELA.
@@ -75,7 +77,15 @@ export function BillingHero({
         <span>{t("billing.hero.title")}</span>
         {outstanding ? (
           <>
-            <strong>{formatMoney(outstanding.owedCents)}</strong>
+            {/*
+             * O numero rola digito a digito quando o saldo muda (um pagamento
+             * entrou, uma conta abriu) em vez de trocar seco; a primeira
+             * montagem chega pronta e rolling-number.css zera a transicao no
+             * movimento reduzido.
+             */}
+            <strong>
+              <RollingNumber value={formatMoney(outstanding.owedCents)} />
+            </strong>
             <small>{t("billing.hero.scopeNote", { count: owedBills })}</small>
             {outstanding.overpaidCents > 0 && (
               <span className="bil-hero-refund">

@@ -407,6 +407,22 @@
   color: var(--ros-text-inverse);
 }
 
+/*
+ * O quarto numero (dinheiro parado) e LEITURA, nao filtro: cursor de texto,
+ * sem hover nem estado pressionado. Fica so com a mesma altura e a mesma
+ * fonte mono dos tres ao lado, para a fileira ler como uma coisa so.
+ */
+[data-ui-version="2"] .rd-stat.is-info {
+  min-block-size: 2.75rem;
+  cursor: default;
+}
+
+[data-ui-version="2"] .rd-stat.is-info strong {
+  font-family: var(--ros-font-mono);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
 [data-ui-version="2"] .rd-intel {
   gap: 0.55rem;
   padding: 0.9rem 1.1rem 1rem;
@@ -481,10 +497,60 @@
   background: var(--ros-surface-raised);
 }
 
+/*
+ * "ATRASADO" TEM UM DESENHO SO NO PAINEL: borda de inicio de 0.25rem no tom
+ * de perigo e texto no tom — o mesmo da linha pendente que espera ha muito
+ * (`.rd-row[data-waiting="long"]`). styles.css:15425 pintava este card com
+ * um hex de fallback que nao vira no tema escuro, e deixava o texto cinza.
+ */
+[data-ui-version="2"] .rd-intel-card.is-late {
+  --rd-tone: var(--ros-danger);
+
+  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
+  border-inline-start: 0.25rem solid var(--rd-tone);
+  color: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-intel-card.is-late .rd-intel-body span {
+  color: var(--rd-tone);
+}
+
 [data-ui-version="2"] .rd-couriers,
 [data-ui-version="2"] .rd-list {
   gap: 0.5rem;
   padding: 0.9rem 1.1rem 1rem;
+}
+
+/*
+ * VAZIO COM CAIXA, no padrao de Mesas e Conta (`.tbl-empty`, `.bil-empty`):
+ * borda tracejada, texto centrado, piso de leitura em `--ros-text-sm`.
+ * styles.css:15461 deixava a fila vazia em 11,5px cinza sem caixa — "nenhuma
+ * entrega pendente" sumia entre as faixas.
+ */
+[data-ui-version="2"] .rd-empty {
+  margin: 0;
+  padding: var(--ros-space-6);
+  border: 1px dashed var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  text-align: center;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  line-height: 1.45;
+}
+
+/* O vazio do mapa ("sem origem") e o mesmo desenho, flutuando no centro da
+   area do mapa em vez de estica-la inteira (styles.css:15197, `inset: 0`). */
+[data-ui-version="2"] .rd-map-empty {
+  inset: 50% auto auto 50%;
+  inline-size: min(24rem, calc(100% - 2rem));
+  padding: var(--ros-space-6);
+  border: 1px dashed var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  line-height: 1.45;
+  transform: translate(-50%, -50%);
 }
 
 [data-ui-version="2"] .rd-section-head button {
@@ -753,6 +819,68 @@
   }
 }
 
+/*
+ * BRASA (Movimento Brasa) — o toque acende no ponto exato. `ui/press-ember.ts`
+ * (emberPointerDown, ligado no TSX) escreve `--ros-press-x/y` e poe
+ * `is-pressed` no elemento; a folha desenha um circulo cheio e desfocado
+ * nessa posicao, no tom da superficie (`--rd-tone`: o estado da linha, o do
+ * contador-filtro, ou o da linha que contem o botao; marca quando nao ha
+ * tom). Acende sem transicao e apaga por opacidade — nada viaja, e nao ha
+ * gradiente: a folha e superficie plana. Tres superficies: a linha da fila,
+ * o contador-filtro e o botao de acao.
+ */
+[data-ui-version="2"] .rd-row,
+[data-ui-version="2"] .rd-stats > button.rd-stat,
+[data-ui-version="2"] .rd-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-ui-version="2"] .rd-row::after,
+[data-ui-version="2"] .rd-stats > button.rd-stat::after,
+[data-ui-version="2"] .rd-btn::after {
+  content: "";
+  position: absolute;
+  left: var(--ros-press-x, 50%);
+  top: var(--ros-press-y, 50%);
+  inline-size: 9rem;
+  block-size: 9rem;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--rd-tone, var(--ros-brand)) 30%,
+    transparent
+  );
+  filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 500ms var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-row.is-pressed::after,
+[data-ui-version="2"] button.rd-stat.is-pressed::after,
+[data-ui-version="2"] .rd-btn.is-pressed::after {
+  opacity: 1;
+  transition: none;
+}
+
+/* Sem movimento: a brasa acende e apaga sem esmaecer, e o planejador nao
+   gira (o anel fica, com o topo na marca; o texto "calculando" ja diz). */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-row::after,
+  [data-ui-version="2"] .rd-stats > button.rd-stat::after,
+  [data-ui-version="2"] .rd-btn::after {
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-route-loading i {
+    animation: none;
+  }
+}
+
 [data-ui-version="2"] .rd-btn-arrived {
   border-color: var(--rd-green-strong);
   background: var(--rd-green-strong);
@@ -783,6 +911,18 @@
 [data-ui-version="2"] .rd-route-options .is-selected .rd-route-swatch {
   background: var(--rd-green);
   box-shadow: none;
+}
+
+/* "Calculando" e "erro" do planejador: styles.css:15494 gira com um hex de
+   azul cru e :15522 avisa com fallback hex. Aqui e marca e perigo por token
+   (o giro para no bloco de movimento reduzido da brasa, mais abaixo). */
+[data-ui-version="2"] .rd-route-loading i {
+  border-color: var(--ros-border);
+  border-top-color: var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-route-error {
+  color: var(--ros-danger);
 }
 
 [data-ui-version="2"] .rd-route-planner > header span,
@@ -1021,13 +1161,29 @@
  *    mesmo limite da linha da lista (`data-waiting="long"`).
  * 5. Veiculo novo na malha: a origem dispara um anel (`is-dispatch-ping`).
  */
+/*
+ * O HALO E O BURST REDECLARAM A CAIXA INTEIRA. Os mesmos pseudo-elementos ja
+ * existem na folha legada (styles.css, `.rd-veh::before` ~15657 e
+ * `.rd-veh::after` ~15665): o `::after` era a seta de rumo — left/top em 50%,
+ * width e height ZERO, transform-origin no canto, drop-shadow e transicao de
+ * transform; o `::before` carrega um box-shadow de 7px. O `content: none`
+ * de la (~15766) apaga o desenho, nao essas declaracoes — e sem os resets
+ * abaixo o burst virava um ponto de 6px no canto do marcador, nao um anel.
+ * `inset` cobre left/top (escrever `left: auto` depois dele desfaria a caixa).
+ */
 .rd-mbx-marker.is-moving .rd-veh::before {
   content: "";
   position: absolute;
   z-index: 0;
   inset: 0.35rem;
+  width: auto;
+  height: auto;
   border: 2px solid color-mix(in srgb, var(--rd) 70%, transparent);
   border-radius: var(--ros-radius-pill);
+  box-shadow: none;
+  filter: none;
+  transform-origin: center;
+  transition: none;
   animation: rd-veh-halo 2.6s var(--ros-ease-standard) infinite;
 }
 
@@ -1036,8 +1192,14 @@
   position: absolute;
   z-index: 0;
   inset: 0.6rem;
+  width: auto;
+  height: auto;
   border: 3px solid var(--rd);
   border-radius: var(--ros-radius-pill);
+  box-shadow: none;
+  filter: none;
+  transform-origin: center;
+  transition: none;
   animation: rd-veh-arrive var(--ros-duration-story) var(--ros-ease-exit) 1 both;
 }
 
@@ -1992,26 +2154,24 @@
 }
 
 /*
- * 2. ALVO DE TOQUE NA TELA QUE É USADA EM TABLET, DE PÉ, DURANTE O SERVIÇO.
+ * 2. TEXTO E RESPIRO DOS CONTROLES DA LINHA (a altura NAO e decidida aqui).
  *
- * 28px de altura e 11,5px de texto era tamanho de desktop com mouse. Sobe para
- * 40px/12,5px — abaixo dos 44px que o app do garçom sustenta, porque a linha de
- * uma entrega pendente carrega QUATRO ações numa coluna de 19rem. Com a linha
- * quebrando (regra acima), 44px caberia às custas de dobrar a altura da lista
- * de pendentes; 40px mantém a lista legível sem deixar o alvo em tamanho de
- * mouse.
+ * 28px de altura e 11,5px de texto era tamanho de desktop com mouse. A altura
+ * vem do piso de 2.75rem (44px) dos controles operacionais, no bloco "Alvo
+ * de toque de 44 px" mais acima — e e ele que tem de vencer. Este bloco veio
+ * DEPOIS na folha e, ao repetir `min-block-size` com 40px, rebaixava
+ * Atribuir/Despachar/Entregue/Retornou e o seletor de entregador sem ninguem
+ * perceber: entre seletores iguais, a ordem decide. Aqui ficam so o texto e
+ * o respiro lateral; a linha quebra (regra acima) para os 44px caberem.
  */
 [data-ui-version="2"] .rd-btn {
   justify-content: center;
-  min-block-size: 40px;
   padding-inline: 12px;
   font-size: 0.78125rem;
 }
 
-/* Mesma altura dos botões ao lado: um seletor de 28px encostado num botão de
-   40px desalinha a linha inteira e volta a ser alvo de mouse. */
+/* Mesmo texto e respiro do botao ao lado; a altura e o mesmo piso de 2.75rem. */
 [data-ui-version="2"] .rd-row-actions select {
-  min-block-size: 40px;
   padding-inline: 8px;
   font-size: 0.78125rem;
 }

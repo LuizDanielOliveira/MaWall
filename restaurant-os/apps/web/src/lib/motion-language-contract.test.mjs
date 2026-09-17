@@ -308,7 +308,10 @@ test("caixa: um numero lidera em tinta invertida, a equacao alinha em mono, o po
 
 test("venda rapida: selo salta, item voa para o total, confirmar espera e confirma sem apagar", () => {
   assert.match(sell, /className="sell-grid ros-cascade"/);
-  assert.match(sell, /<span className="sell-product-qty" aria-hidden="true">/);
+  // Espacos tolerantes: o prettier quebra a tag em tres linhas quando a
+  // grade esta agrupada por categoria; o que o contrato exige e o selo
+  // decorativo (aria-hidden), nao a largura da linha.
+  assert.match(sell, /<span\s+className="sell-product-qty"\s+aria-hidden="true"\s*>/);
   assert.match(sell, /flyTo\(origin \?\? null, totalRef\.current\);/);
   assert.match(sell, /disabled=\{!canSell && confirmState === "idle"\}/);
   assert.match(sell, /state=\{confirmState\}/);

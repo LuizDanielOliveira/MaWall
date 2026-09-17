@@ -6062,7 +6062,6 @@ const ptBR = {
       filterNone: "Sem entregador",
       sortUrgency: "Mais atrasadas",
       sortUrgencyTitle: "Ordenar pelo maior atraso em relação ao prazo",
-      countFiltered: "({{shown}} de {{total}})",
       emptyFiltered:
         "Nenhuma entrega com esse filtro. Limpe a busca para ver a fila inteira.",
       groupAvailable: "Disponíveis",
@@ -6076,7 +6075,8 @@ const ptBR = {
       unassign: "Tirar",
       unassignTitle: "Tirar o entregador e devolver à fila de pendentes",
       cancel: "Desistir",
-      cancelTitle: "Desistir desta entrega — ela sai da fila e o motivo fica registrado",
+      cancelTitle:
+        "Desistir desta entrega — ela sai da fila e o motivo fica registrado",
       cancelReason: "Por que esta entrega não vai?",
       cancelReasonAria: "Motivo para desistir da entrega {{code}}",
       cancelConfirm: "Desistir da entrega",

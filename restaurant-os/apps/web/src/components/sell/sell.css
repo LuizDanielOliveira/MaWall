@@ -13,14 +13,14 @@
 .sell-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: .9rem;
+  gap: 0.9rem;
   /* Espaco para a barra fixa do total nao cobrir o ultimo produto. */
   padding-block-end: 6.5rem;
 }
 
 .sell-catalog {
   display: grid;
-  gap: .8rem;
+  gap: 0.8rem;
   align-content: start;
   min-width: 0;
 }
@@ -29,33 +29,36 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .6rem;
+  gap: 0.6rem;
 }
 
-.sell-toolbar .sell-search { flex: 1 1 16rem; }
+.sell-toolbar .sell-search {
+  flex: 1 1 16rem;
+}
 
 .sell-receipt {
   /* Chega em fila com o cabecalho (keyframe global de ui/components.css). */
-  animation: ros-cascade-in var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out) both;
+  animation: ros-cascade-in var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
+  gap: 0.4rem;
   margin: 0;
-  padding: .4rem .7rem;
-  border-radius: .7rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.7rem;
   background: var(--ros-success-soft);
   color: var(--ros-success);
-  font-size: .82rem;
+  font-size: 0.82rem;
   font-weight: 700;
 }
 
 .sell-search {
   display: flex;
   align-items: center;
-  gap: .55rem;
-  padding: .1rem .8rem;
+  gap: 0.55rem;
+  padding: 0.1rem 0.8rem;
   border: 1px solid var(--ros-border);
-  border-radius: .8rem;
+  border-radius: 0.8rem;
   background: var(--ros-surface-raised);
   color: var(--ros-text-muted);
 }
@@ -75,21 +78,25 @@
 .sell-categories {
   display: flex;
   flex-wrap: wrap;
-  gap: .4rem;
+  gap: 0.4rem;
 }
 
 .sell-categories button {
+  /* Brasa por cima, recortada pela pilula (mesmo trio do ladrilho). */
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
-  gap: .35rem;
+  gap: 0.35rem;
   /* 44px de alvo mesmo com texto pequeno: quem atende em pe erra o toque. */
   min-block-size: 2.75rem;
-  padding: 0 .9rem;
+  padding: 0 0.9rem;
   border: 1px solid var(--ros-border);
   border-radius: 999px;
   background: var(--ros-surface);
   color: var(--ros-text-soft);
-  font-size: .82rem;
+  font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
   transition:
@@ -100,7 +107,7 @@
 }
 
 .sell-categories button:active {
-  transform: scale(.95);
+  transform: scale(0.95);
   transition-duration: var(--ros-duration-press, 90ms);
 }
 
@@ -113,9 +120,9 @@
 
 .sell-categories button span {
   font-family: var(--ros-font-mono);
-  font-size: .72rem;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
-  opacity: .75;
+  opacity: 0.75;
 }
 
 /* ==========================================================================
@@ -142,12 +149,24 @@
   --sell-cat-ink: color-mix(in srgb, var(--sell-cat) 80%, var(--ros-text));
 }
 
-.sell-page [data-cat="1"] { --sell-cat: var(--ros-cat-1); }
-.sell-page [data-cat="2"] { --sell-cat: var(--ros-cat-2); }
-.sell-page [data-cat="3"] { --sell-cat: var(--ros-cat-3); }
-.sell-page [data-cat="4"] { --sell-cat: var(--ros-cat-4); }
-.sell-page [data-cat="5"] { --sell-cat: var(--ros-cat-5); }
-.sell-page [data-cat="6"] { --sell-cat: var(--ros-cat-6); }
+.sell-page [data-cat="1"] {
+  --sell-cat: var(--ros-cat-1);
+}
+.sell-page [data-cat="2"] {
+  --sell-cat: var(--ros-cat-2);
+}
+.sell-page [data-cat="3"] {
+  --sell-cat: var(--ros-cat-3);
+}
+.sell-page [data-cat="4"] {
+  --sell-cat: var(--ros-cat-4);
+}
+.sell-page [data-cat="5"] {
+  --sell-cat: var(--ros-cat-5);
+}
+.sell-page [data-cat="6"] {
+  --sell-cat: var(--ros-cat-6);
+}
 
 /* O quadradinho de 8px e a marca da categoria em todo lugar onde nao cabe um
    trilho: chip, cabecalho de grupo e linha da sacola. Sem tom (grupo "Sem
@@ -155,8 +174,8 @@
 .sell-swatch {
   flex: 0 0 auto;
   display: inline-block;
-  inline-size: .5rem;
-  block-size: .5rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
   border-radius: 2px;
   background: var(--sell-cat, var(--ros-border-strong));
 }
@@ -166,8 +185,8 @@
 .sell-categories button[data-cat]::before {
   content: "";
   flex: 0 0 auto;
-  inline-size: .5rem;
-  block-size: .5rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
   border-radius: 2px;
   background: var(--sell-cat);
 }
@@ -176,6 +195,41 @@
   border-color: color-mix(in srgb, var(--sell-cat) 48%, transparent);
   background: color-mix(in srgb, var(--sell-cat) 16%, transparent);
   color: var(--sell-cat-ink);
+}
+
+/* BRASA NO CHIP E NOS CONTROLES DA SACOLA, no padrao do ladrilho: circulo
+   cheio e desfocado no ponto do toque (ui/press-ember.ts escreve
+   --ros-press-x/y e `is-pressed`), acende na hora e apaga por transicao.
+   Menor que o do ladrilho porque a superficie e menor. No chip com tom, a
+   brasa e da COR DA CATEGORIA: e a legenda acendendo. */
+.sell-chip::after,
+.sell-cart-btn::after {
+  content: "";
+  position: absolute;
+  left: var(--ros-press-x, 50%);
+  top: var(--ros-press-y, 50%);
+  inline-size: 6rem;
+  block-size: 6rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ros-brand) 30%, transparent);
+  filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 500ms var(--ros-ease-standard, ease);
+}
+
+.sell-chip[data-cat]::after {
+  background: color-mix(in srgb, var(--sell-cat) 30%, transparent);
+}
+
+.sell-chip.is-pressed::after {
+  opacity: 1;
+  transition: none;
+}
+.sell-cart-btn.is-pressed::after {
+  opacity: 1;
+  transition: none;
 }
 
 /* ---- Grupos por categoria (cabecalho no padrao de Mesas, tables-v2.css:198) */
@@ -219,7 +273,7 @@
 .sell-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: .6rem;
+  gap: 0.6rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -234,23 +288,24 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  gap: .35rem;
-  padding: .8rem .85rem;
+  gap: 0.35rem;
+  padding: 0.8rem 0.85rem;
   overflow: hidden;
   isolation: isolate;
   border: 1px solid var(--ros-border);
-  border-radius: .95rem;
+  border-radius: 0.95rem;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   /* Peso (Movimento Brasa): aperta rapido, solta na mola. */
-  transition: transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out);
+  transition: transform var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out);
 }
 
 .sell-product:active:not(:disabled) {
-  transform: scale(.96);
+  transform: scale(0.96);
   transition-duration: var(--ros-duration-press, 90ms);
   transition-timing-function: var(--ros-ease-standard, ease);
 }
@@ -273,7 +328,24 @@
   transition: opacity 500ms var(--ros-ease-standard, ease);
 }
 
-.sell-product.is-pressed::after { opacity: 1; transition: none; }
+.sell-product.is-pressed::after {
+  opacity: 1;
+  transition: none;
+}
+
+/* ENQUANTO A VENDA REGISTRA, A GRADE INTEIRA FICA DESLIGADA (SellCenter.tsx
+   poe `disabled` em cada ladrilho durante `sale.isPending`). Sem esta regra
+   os ladrilhos seguiam com cara de clicaveis: o cursor de progresso diz que e
+   espera, nao bloqueio; a brasa nao acende; e nao ha `:hover` a neutralizar
+   porque o ladrilho nunca teve um — o toque e a unica afordancia da tela. */
+.sell-product:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.sell-product:disabled::after {
+  content: none;
+}
 
 /* O TRILHO DE CIMA E A CATEGORIA: 3px no tom, no lugar da borda de 1px. So
    com `data-cat` — produto sem categoria nao ganha cor a inventar. */
@@ -295,20 +367,21 @@
 
 .sell-product-qty {
   position: absolute;
-  inset-block-start: .5rem;
-  inset-inline-end: .5rem;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
   min-inline-size: 1.5rem;
   block-size: 1.5rem;
-  padding-inline: .4rem;
+  padding-inline: 0.4rem;
   display: grid;
   place-items: center;
   border-radius: 999px;
   background: var(--ros-brand-action);
   color: var(--ros-on-brand);
-  font-size: .75rem;
+  font-size: 0.75rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  animation: sell-qty-pop var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out) both;
+  animation: sell-qty-pop var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
 }
 
 /* O selo herda o tom da categoria com a tinta invertida: >= 5,4:1 em todos os
@@ -319,11 +392,13 @@
 }
 
 @keyframes sell-qty-pop {
-  from { transform: scale(.4); }
+  from {
+    transform: scale(0.4);
+  }
 }
 
 .sell-product-name {
-  font-size: .95rem;
+  font-size: 0.95rem;
   font-weight: 750;
   line-height: 1.25;
   /* O selo de quantidade mora no canto: o nome nao passa por baixo dele. */
@@ -334,20 +409,20 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: .5rem;
+  gap: 0.5rem;
 }
 
 .sell-product-price {
   font-family: var(--ros-font-mono);
-  font-size: .86rem;
+  font-size: 0.86rem;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text-soft);
 }
 
 .sell-product-cat {
-  font-size: .62rem;
+  font-size: 0.62rem;
   font-weight: 760;
-  letter-spacing: .06em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ros-text-muted);
   white-space: nowrap;
@@ -365,13 +440,13 @@
 /* Selo de "este item pede escolha": avisa ANTES do toque, para o operador nao
    descobrir o passo extra so quando o dialogo abrir. */
 .sell-product-choice {
-  padding: .1rem .35rem;
-  border-radius: .35rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.35rem;
   background: var(--ros-brand-soft);
   color: var(--ros-brand-strong);
-  font-size: .66rem;
+  font-size: 0.66rem;
   font-weight: 760;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
@@ -379,47 +454,49 @@
 
 .sell-cart-panel {
   display: grid;
-  gap: .6rem;
+  gap: 0.6rem;
   min-width: 0;
 }
 
 .sell-cart-head {
   display: flex;
   align-items: center;
-  gap: .6rem;
+  gap: 0.6rem;
 }
 
 .sell-cart-head strong {
   font-family: var(--ros-font-display);
   font-size: 1.05rem;
-  letter-spacing: -.02em;
+  letter-spacing: -0.02em;
 }
 
 .sell-cart-head > span {
   font-family: var(--ros-font-mono);
-  font-size: .8rem;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text-muted);
 }
 
-.sell-cart-head .ds-btn { margin-inline-start: auto; }
+.sell-cart-head .ds-btn {
+  margin-inline-start: auto;
+}
 
 .sell-cart,
 .sell-cart-empty {
   border: 1px solid var(--ros-border-strong);
-  border-radius: .9rem;
+  border-radius: 0.9rem;
   background: var(--ros-surface-raised);
-  padding: .6rem;
+  padding: 0.6rem;
 }
 
 .sell-cart-empty {
   display: grid;
   justify-items: center;
-  gap: .4rem;
+  gap: 0.4rem;
   margin: 0;
-  padding: 1.6rem .8rem;
+  padding: 1.6rem 0.8rem;
   color: var(--ros-text-muted);
-  font-size: .875rem;
+  font-size: 0.875rem;
   text-align: center;
 }
 
@@ -443,37 +520,49 @@
   list-style: none;
   display: grid;
   grid-template-columns: 1fr auto auto;
-  column-gap: .6rem;
+  column-gap: 0.6rem;
 }
 
 .sell-cart li {
   /* Linha nova chega em fila (as existentes nao reanimam: a animacao roda so
      na montagem). */
-  animation: ros-cascade-in var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out) both;
+  animation: ros-cascade-in var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: 1fr auto auto;
   grid-template-columns: subgrid;
   align-items: center;
-  gap: .6rem;
-  padding-block: .45rem;
+  gap: 0.6rem;
+  padding-block: 0.45rem;
   border-block-end: 1px solid var(--ros-border);
 }
 
-.sell-cart li:last-child { border-block-end: 0; }
+.sell-cart li:last-child {
+  border-block-end: 0;
+}
 
 .sell-cart-name {
   display: flex;
   flex-direction: column;
-  gap: .1rem;
-  font-size: .88rem;
+  gap: 0.1rem;
+  font-size: 0.88rem;
   font-weight: 650;
   color: var(--ros-text);
 }
 
 /* A escolha e o que separa duas linhas do mesmo produto. */
-.sell-cart-choice { font-size: .74rem; font-weight: 600; color: var(--ros-text-muted); }
-.sell-cart-each { font-size: .72rem; font-weight: 600; color: var(--ros-text-muted); font-variant-numeric: tabular-nums; }
+.sell-cart-choice {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ros-text-muted);
+}
+.sell-cart-each {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
 
 /* A categoria na linha da sacola: quadradinho e rotulo no tom, para o operador
    conferir o pedido pela cor antes de ler. Vai como quadradinho, e nao como
@@ -482,10 +571,10 @@
 .sell-cart-cat {
   display: inline-flex;
   align-items: center;
-  gap: .3rem;
-  font-size: .64rem;
+  gap: 0.3rem;
+  font-size: 0.64rem;
   font-weight: 760;
-  letter-spacing: .06em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sell-cat-ink);
 }
@@ -493,7 +582,7 @@
 .sell-cart-controls {
   display: inline-flex;
   align-items: center;
-  gap: .5rem;
+  gap: 0.5rem;
 }
 
 /* 2,4rem = 38,4px eram os UNICOS controles da tela abaixo do piso de 44px
@@ -503,26 +592,38 @@
    sacola com o cliente na frente. A tela ficou fora da matriz do portao do
    navegador ate 17/09/2026, entao nada media isto. */
 .sell-cart-controls button {
+  /* Brasa por cima, recortada pelo quadrado (ver `.sell-cart-btn::after`). */
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   inline-size: 2.75rem;
   block-size: 2.75rem;
   display: inline-grid;
   place-items: center;
   border: 1px solid var(--ros-border);
-  border-radius: .6rem;
+  border-radius: 0.6rem;
   background: var(--ros-surface);
   color: var(--ros-text);
   cursor: pointer;
-  transition: transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out);
+  transition: transform var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out);
 }
 
 .sell-cart-controls button:active:not(:disabled) {
-  transform: scale(.92);
+  transform: scale(0.92);
   transition-duration: var(--ros-duration-press, 90ms);
 }
 
-.sell-cart-controls button:disabled { opacity: .5; cursor: not-allowed; }
+.sell-cart-controls button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
-.sell-cart-controls b { min-inline-size: 1.4rem; text-align: center; font-variant-numeric: tabular-nums; }
+.sell-cart-controls b {
+  min-inline-size: 1.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 
 /* Coluna de dinheiro alinha pela DIREITA: com a coluna ja tendo a mesma largura
    em todas as linhas, e o alinhamento a direita que poe a virgula debaixo da
@@ -538,17 +639,20 @@
 .sell-customer {
   display: flex;
   flex-direction: column;
-  gap: .3rem;
-  padding-block-start: .6rem;
+  gap: 0.3rem;
+  padding-block-start: 0.6rem;
 }
 
-.sell-customer span { font-size: .75rem; color: var(--ros-text-muted); }
+.sell-customer span {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
 
 .sell-customer input {
   min-block-size: 2.8rem;
-  padding-inline: .7rem;
+  padding-inline: 0.7rem;
   border: 1px solid var(--ros-border);
-  border-radius: .7rem;
+  border-radius: 0.7rem;
   background: var(--ros-surface);
   color: var(--ros-text);
   font-size: 1rem;
@@ -562,50 +666,92 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: .7rem;
-  padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom));
+  gap: 0.7rem;
+  padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
   border-block-start: 1px solid var(--ros-border-strong);
   background: var(--ros-surface-raised);
 }
 
-.sell-bar-total { display: flex; flex-direction: column; line-height: 1.15; }
+.sell-bar-total {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
 /* Filho direto: o rotulo "Total" e filho da barra, mas o valor e um numero vivo
    dentro do <b>, e o rolo tem spans proprios la dentro. Como descendente, esta
    regra encolhia o dinheiro para .72rem e o pintava com a tinta apagada. */
-.sell-bar-total > span { font-size: .72rem; color: var(--ros-text-muted); }
-.sell-bar-total b { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ros-text); }
+.sell-bar-total > span {
+  font-size: 0.72rem;
+  color: var(--ros-text-muted);
+}
+.sell-bar-total b {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text);
+}
 
 /* "Registrar venda" e o Button canonico (ds-btn-primary ds-btn-lg): pressao,
    brasa, espera e confirmacao vem de la. Aqui so a geometria da barra. */
 .sell-confirm.ds-btn {
   flex: 1;
   min-block-size: 3.1rem;
-  border-radius: .8rem;
-  font-size: .95rem;
+  border-radius: 0.8rem;
+  font-size: 0.95rem;
 }
 
 /* Voo do item (ui/fly-to.ts): o ponto que sai do ladrilho e pousa no total. */
 .ros-fly {
   position: fixed;
   z-index: 130;
-  inline-size: .9rem;
-  block-size: .9rem;
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
   border-radius: 50%;
   background: var(--ros-brand-action);
   box-shadow: 0 0 0 4px var(--ros-brand-soft);
   pointer-events: none;
 }
 
-.sell-empty { margin: 0; padding: 1.4rem 0; color: var(--ros-text-muted); font-size: .88rem; }
-.sell-error { margin: 0; color: var(--ros-danger); font-size: .84rem; font-weight: 650; }
-.sell-error-global { grid-column: 1 / -1; }
+/* Vazio com caixa: a mesma moldura tracejada de Mesas e Conta (tables-v2.css
+   `.tbl-empty`, billing-v2.css `.bil-empty`), para o "nada aqui" ter o mesmo
+   desenho em toda tela nova. Uma frase solta de 0,88 rem parecia texto
+   esquecido. */
+.sell-empty {
+  margin: 0;
+  padding: var(--ros-space-6);
+  border: 1px dashed var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  text-align: center;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+}
 
-/* ---- Movimento: entrada e saida da grade na troca de chip ----------------
-   O nome so vale DURANTE a troca (`data-vt`, marcado por SellCenter.tsx) e so
-   para os ladrilhos, pelos motivos que tables-v2.css:502-531 explica: nome
-   persistente faria a troca de tema fatiar a grade, e a classe mantem o
-   ajuste de tempo longe do grupo `root`. */
-.sell-groups[data-vt="on"] .sell-grid > li {
+/* Esqueleto do catalogo: os blocos tem a altura do ladrilho real (5,6 rem;
+   6,6 rem no balcao), entao a grade nao muda de forma quando os dados
+   chegam. O `Skeleton` de ui/components pulsa sozinho (`ds-skeleton-pulse`,
+   ui/components.css, ja desligado em movimento reduzido la). */
+.sell-skeleton .sell-grid > li {
+  block-size: 5.6rem;
+}
+.sell-error {
+  margin: 0;
+  color: var(--ros-danger);
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+.sell-error-global {
+  grid-column: 1 / -1;
+}
+
+/* ---- Movimento: entrada e saida da grade na troca de chip, e da linha que
+   sai da sacola ------------------------------------------------------------
+   O nome so vale DURANTE a troca (`data-vt`, marcado por SellCenter.tsx),
+   pelos motivos que tables-v2.css:502-531 explica: nome persistente faria a
+   troca de tema fatiar a grade, e a classe mantem o ajuste de tempo longe do
+   grupo `root`. Ladrilho E cabecalho de grupo viajam juntos na troca de chip;
+   na sacola, a linha removida desvanece e as de baixo sobem. */
+.sell-groups[data-vt="on"] .sell-grid > li,
+.sell-groups[data-vt="on"] .sell-group-head,
+.sell-cart[data-vt="on"] li {
   view-transition-name: var(--sell-vt, none);
   view-transition-class: sell-queue-tile;
 }
@@ -623,7 +769,7 @@
 .sell-product:focus-visible,
 .sell-categories button:focus-visible,
 .sell-cart-controls button:focus-visible,
-.sell-receive :where(button, input):focus-visible {
+.sell-receive :where(button, input, select, textarea):focus-visible {
   outline: none;
   box-shadow: var(--ros-focus-ring);
 }
@@ -644,14 +790,19 @@
 
   .sell-grid {
     grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-    gap: .7rem;
+    gap: 0.7rem;
   }
 
-  .sell-product { min-block-size: 6.6rem; }
+  .sell-product {
+    min-block-size: 6.6rem;
+  }
+  .sell-skeleton .sell-grid > li {
+    block-size: 6.6rem;
+  }
 
   .sell-cart-panel {
     position: sticky;
-    top: calc(78px + .75rem);
+    top: calc(78px + 0.75rem);
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 0;
@@ -663,7 +814,7 @@
   }
 
   .sell-cart-head {
-    padding: .85rem 1rem;
+    padding: 0.85rem 1rem;
     border-block-end: 1px solid var(--ros-border);
   }
 
@@ -672,22 +823,26 @@
     min-block-size: 0;
     overflow: auto;
     overscroll-behavior: contain;
-    padding: .4rem 1rem .8rem;
+    padding: 0.4rem 1rem 0.8rem;
     border: 0;
     border-radius: 0;
     background: transparent;
   }
 
-  .sell-cart-empty { padding: 2.4rem 1rem; }
+  .sell-cart-empty {
+    padding: 2.4rem 1rem;
+  }
 
   .sell-bar {
     position: static;
-    padding: .85rem 1rem 1rem;
+    padding: 0.85rem 1rem 1rem;
     border-block-start: 1px solid var(--ros-border-strong);
     background: var(--ros-surface-raised);
   }
 
-  .sell-bar-total b { font-size: 1.45rem; }
+  .sell-bar-total b {
+    font-size: 1.45rem;
+  }
 }
 
 /* ==========================================================================
@@ -730,14 +885,18 @@
 @media (prefers-reduced-motion: reduce) {
   .sell-product,
   .sell-product::after,
+  .sell-chip::after,
+  .sell-cart-btn::after,
   .sell-categories button,
-  .sell-cart-controls button {
+  .sell-cart-controls button,
+  .sell-receive .payment-form-actions button {
     transition: none;
   }
 
   .sell-product:active:not(:disabled),
   .sell-categories button:active,
-  .sell-cart-controls button:active:not(:disabled) {
+  .sell-cart-controls button:active:not(:disabled),
+  .sell-receive .payment-form-actions button:active:not(:disabled) {
     transform: none;
   }
 
@@ -768,21 +927,21 @@
 .sell-receive {
   display: flex;
   flex-direction: column;
-  gap: .75rem;
-  padding: .9rem;
+  gap: 0.75rem;
+  padding: 0.9rem;
   border: 1px solid var(--ros-border);
-  border-radius: .9rem;
+  border-radius: 0.9rem;
   background: var(--ros-surface);
 }
 
 .sell-receive-head {
   display: flex;
   flex-direction: column;
-  gap: .15rem;
+  gap: 0.15rem;
 }
 
 .sell-receive-head strong {
-  font-size: .9rem;
+  font-size: 0.9rem;
   color: var(--ros-text-soft);
   font-weight: 700;
 }
@@ -797,59 +956,73 @@
   color: var(--ros-brand);
 }
 
-.sell-receive-head span.is-settled { color: var(--ros-success-strong); }
+.sell-receive-head span.is-settled {
+  color: var(--ros-success-strong);
+}
 
 .sell-receive-done,
 .sell-receive-blocked {
   display: flex;
   align-items: center;
-  gap: .5rem;
+  gap: 0.5rem;
   margin: 0;
-  font-size: .88rem;
+  font-size: 0.88rem;
   line-height: 1.45;
 }
 
-.sell-receive-done { color: var(--ros-success-strong); font-weight: 700; }
-.sell-receive-blocked { color: var(--ros-text-soft); }
+.sell-receive-done {
+  color: var(--ros-success-strong);
+  font-weight: 700;
+}
+.sell-receive-blocked {
+  color: var(--ros-text-soft);
+}
 
 .sell-wallet-prompt {
   display: flex;
   flex-direction: column;
-  gap: .5rem;
-  padding: .75rem;
+  gap: 0.5rem;
+  padding: 0.75rem;
   border: 1px solid var(--ros-border);
-  border-radius: .7rem;
+  border-radius: 0.7rem;
   /* `--ros-surface-soft` existe nos dois temas; o nome que estava aqui antes
      nao existia em tokens.css e caia sempre no fallback. */
   background: var(--ros-surface-soft);
 }
 
-.sell-wallet-prompt strong { font-size: .9rem; color: var(--ros-text); }
-.sell-wallet-prompt > span { font-size: .82rem; color: var(--ros-text-soft); line-height: 1.45; }
+.sell-wallet-prompt strong {
+  font-size: 0.9rem;
+  color: var(--ros-text);
+}
+.sell-wallet-prompt > span {
+  font-size: 0.82rem;
+  color: var(--ros-text-soft);
+  line-height: 1.45;
+}
 
 .sell-wallet-prompt label {
   display: flex;
   flex-direction: column;
-  gap: .3rem;
-  font-size: .8rem;
+  gap: 0.3rem;
+  font-size: 0.8rem;
   color: var(--ros-text-soft);
 }
 
 .sell-wallet-prompt input {
   /* Mesmo piso de 44px dos outros controles da tela (WCAG 2.5.8). */
   min-block-size: 2.75rem;
-  padding: 0 .7rem;
+  padding: 0 0.7rem;
   border: 1px solid var(--ros-border);
-  border-radius: .6rem;
+  border-radius: 0.6rem;
   background: var(--ros-surface);
   color: var(--ros-text);
-  font-size: .95rem;
+  font-size: 0.95rem;
 }
 
 .sell-wallet-actions {
   display: flex;
   justify-content: flex-end;
-  gap: .5rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
@@ -859,4 +1032,121 @@
   color: var(--ros-brand);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+   O FORMULARIO DE RECEBER, VESTIDO PELA VENDER.
+
+   `RegisterPaymentForm` e o mesmo da Conta e chega com a roupa do substrato
+   (styles.css): cartao quase branco de tema unico — no escuro virava um
+   retangulo claro dentro da sacola escura —, botoes de 36 px com fonte de
+   10 px e primario em cor do substrato. A logica e a mesma (props, handlers
+   e validacoes intocados); tudo aqui e escopado a `.sell-receive` e vence
+   por especificidade. Piso de 44 px em botao, campo e seletor (WCAG 2.5.8),
+   fonte legivel, e cada par de cores e token — o contrato mede o primario
+   (tinta invertida sobre a marca) e os avisos nos dois temas.
+--------------------------------------------------------------------------- */
+.sell-receive .register-payment-form {
+  gap: 0.7rem;
+  padding: 0.8rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.8rem;
+  background: var(--ros-surface-raised);
+}
+
+.sell-receive .payment-form-heading {
+  color: var(--ros-text);
+}
+.sell-receive .payment-form-heading strong {
+  font-size: 0.9rem;
+  color: var(--ros-text);
+}
+.sell-receive .payment-form-heading span {
+  font-size: 0.78rem;
+  color: var(--ros-text-muted);
+}
+
+.sell-receive .register-payment-form label {
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--ros-text-soft);
+}
+
+.sell-receive .register-payment-form :where(select, input, textarea) {
+  border: 1px solid var(--ros-border);
+  border-radius: 0.7rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  /* 16px evita o zoom automatico do iOS ao focar o campo. */
+  font-size: 1rem;
+}
+
+.sell-receive .register-payment-form :where(select, input) {
+  block-size: 2.75rem;
+  padding-inline: 0.7rem;
+}
+
+.sell-receive .register-payment-form textarea {
+  min-block-size: 2.75rem;
+  padding: 0.6rem 0.7rem;
+}
+
+.sell-receive
+  :where(.payment-form-warning, .payment-form-error, .payment-form-change) {
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.6rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.sell-receive .payment-form-warning {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+}
+
+.sell-receive .payment-form-error {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+}
+
+.sell-receive .payment-form-change {
+  border: 1px solid var(--ros-border);
+  background: var(--ros-success-soft);
+  color: var(--ros-text);
+}
+
+.sell-receive .payment-form-change strong {
+  color: var(--ros-success-strong);
+  font-size: 0.9rem;
+}
+
+.sell-receive .payment-form-actions {
+  gap: 0.5rem;
+}
+
+.sell-receive .payment-form-actions button {
+  min-block-size: 2.75rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.7rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.86rem;
+  font-weight: 700;
+  /* Peso (Movimento Brasa): aperta rapido, solta na mola. */
+  transition: transform var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out);
+}
+
+.sell-receive .payment-form-actions button:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: var(--ros-duration-press, 90ms);
+}
+
+.sell-receive .payment-form-actions button.is-primary {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  color: var(--ros-text-inverse);
 }

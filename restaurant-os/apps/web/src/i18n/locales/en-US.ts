@@ -278,7 +278,8 @@ const enUS: TranslationResource = {
       noPermission:
         "The sale is registered and the bill is open. Taking payment needs the register-payment permission — the money can be taken in Bills or in Cash.",
       owedChip: "Sale {{code}} · {{amount}} owed",
-      noBill: "This sale did not return its bill; take payment in Bills or in Cash.",
+      noBill:
+        "This sale did not return its bill; take payment in Bills or in Cash.",
       failed: "The payment could not be registered.",
       wallet: {
         title: "No cash register is open",
@@ -5836,7 +5837,6 @@ const enUS: TranslationResource = {
       filterNone: "No courier",
       sortUrgency: "Most delayed",
       sortUrgencyTitle: "Sort by how far past the promise each delivery is",
-      countFiltered: "({{shown}} of {{total}})",
       emptyFiltered:
         "No delivery matches this filter. Clear the search to see the whole queue.",
       groupAvailable: "Available",
@@ -5851,7 +5851,8 @@ const enUS: TranslationResource = {
       unassign: "Remove",
       unassignTitle: "Remove the courier and send it back to the pending queue",
       cancel: "Give up",
-      cancelTitle: "Give up on this delivery — it leaves the queue and the reason is recorded",
+      cancelTitle:
+        "Give up on this delivery — it leaves the queue and the reason is recorded",
       cancelReason: "Why is this delivery not going?",
       cancelReasonAria: "Reason for giving up on delivery {{code}}",
       cancelConfirm: "Give up on it",

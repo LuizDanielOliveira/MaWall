@@ -13,13 +13,7 @@ import {
   ShieldAlert,
   TriangleAlert,
 } from "lucide-react";
-import {
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { Bill, PaymentMethod, RestaurantTable } from "../../lib/api";
@@ -215,13 +209,21 @@ export function BillingCenter({
      *
      * `PATCH /bills/:id/close` exige `PAID` (bills.service.ts, `close`) e o
      * `force` do DTO so vai para a auditoria — nao existe "fechar sem
-     * receber". O que existe e `PATCH /orders/:id/cancel` (`order.cancel`,
-     * orders.service.ts, `cancel`): para a conta DIRETA sem pagamento ele
+     * receber". O que existe e `PATCH /orders/:id/cancel`
+     * (orders.controller.ts, `@RequirePermissions('order.item.cancel')` logo
+     * antes de `@Patch(':id/cancel')`): para a conta DIRETA sem pagamento ele
      * cancela a conta junto, e recusa quando algo ja entrou em preparo. E a
      * unica rota honesta para a venda de balcao que ninguem pagou e ninguem
      * preparou; o painel a oferece so a conta esquecida.
+     *
+     * A CHAVE E A DA ROTA, NAO UMA PARECIDA. Ate 17/09/2026 isto lia
+     * `order.cancel`, que nao existe em `rbac-catalog.ts` — entao o botao
+     * nascia desabilitado para todo usuario real, com a dica "sem permissao".
+     * `order.item.cancel` e a mesma chave que `TableOperationModal` e
+     * `WaiterOrder` checam para esta rota, e o contrato da tela le o
+     * controlador para reprovar se a rota trocar de permissao.
      */
-    canCancelOrder: permissions.includes("order.cancel"),
+    canCancelOrder: permissions.includes("order.item.cancel"),
   };
 
   const listQueryParams = useMemo<BillsQuery>(
@@ -666,6 +668,7 @@ export function BillingCenter({
               <div className="bil-pager">
                 <button
                   type="button"
+                  className="bil-pager-btn"
                   disabled={page <= 1}
                   onPointerDown={emberPointerDown}
                   onClick={() => {
@@ -677,6 +680,7 @@ export function BillingCenter({
                 </button>
                 <button
                   type="button"
+                  className="bil-pager-btn"
                   disabled={page >= totalPages}
                   onPointerDown={emberPointerDown}
                   onClick={() => {

@@ -61,12 +61,28 @@ export function BillsList({
   const bands = BILL_BANDS.filter((band) => queue[band].length > 0);
 
   if (loading) {
+    /*
+     * O ESQUELETO TEM A FORMA DO QUE VEM: um cabecalho de faixa mudo e linhas
+     * da altura da linha real (3,5 rem, `.bil-row-btn`), chegando na mesma
+     * cascata. Quatro barras de 64 px sem faixa faziam a lista "pular" de
+     * forma quando os dados chegavam.
+     */
     return (
       <div className="bil-stream" role="status">
         <span className="ros-sr-only">{t("billing.list.loading")}</span>
-        {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} height={64} radius={12} />
-        ))}
+        <section className="bil-band" aria-hidden="true">
+          <div className="bil-band-head">
+            <Skeleton width="6.5rem" height={10} radius={999} />
+            <i />
+          </div>
+          <ul className="bil-rows ros-cascade">
+            {[0, 1, 2, 3].map((index) => (
+              <li key={index}>
+                <Skeleton height="3.5rem" radius={12} />
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     );
   }

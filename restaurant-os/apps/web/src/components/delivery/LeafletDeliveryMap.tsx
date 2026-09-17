@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { DeliveryOverview, DeliveryRouteOption } from "../../lib/api";
+import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
 import {
   STATUS_META,
   brl,
@@ -257,6 +258,11 @@ export const LeafletDeliveryMap = memo(
       const stat = staticLayer.current;
       const vlayer = vehicleLayer.current;
       const zonesLayer = zoneLayer.current;
+      // Relogio do servidor (mesmo offset das linhas da lista). A idade da
+      // pendente so e reavaliada aqui, a cada snapshot — o pino pode acender
+      // ate meio minuto depois da linha, nunca antes. Mesmo criterio do motor
+      // Mapbox: a legenda "esperando ha muito" vale para os dois mapas.
+      const nowMs = Date.now() + clockOffsetMs;
 
       // Aneis das ZONAS de entrega (raio + taxa) — maior por baixo.
       const zones = [...(data.deliveryConfig?.zones ?? [])].sort(
@@ -351,6 +357,12 @@ export const LeafletDeliveryMap = memo(
           : d.status === "DELIVERED"
             ? "<b>✓</b>"
             : "";
+        // O MESMO sinal de `data-waiting="long"` da linha da lista: idade de
+        // `placedAt` (dado real) acima do limite compartilhado.
+        const waitingLong =
+          d.status === "PENDING" &&
+          (nowMs - Date.parse(d.placedAt)) / 60_000 >=
+            PENDING_LONG_WAIT_MINUTES;
         const markerLabel = `${d.code}, ${d.customerName}, ${t(meta.labelKey)}`;
         const markerTooltip = `${escapeHtml(d.code)} · ${escapeHtml(d.customerName)}<br>${escapeHtml(d.neighborhood ?? d.addressLine)} · ${brl(d.totalCents)}`;
         const markerSignature = [
@@ -362,13 +374,14 @@ export const LeafletDeliveryMap = memo(
           d.customerName,
           d.neighborhood ?? d.addressLine,
           d.totalCents,
+          waitingLong ? "wait" : "",
         ].join(":");
         let marker = deliveryMarkers.current.get(d.id);
         if (!marker) {
           marker = L.marker([d.lat, d.lng], {
             icon: L.divIcon({
               className: "",
-              html: deliveryPinHtml(meta.color, label),
+              html: deliveryPinHtml(meta.color, label, waitingLong),
               iconSize: [26, 26],
               iconAnchor: [13, 26],
             }),
@@ -390,7 +403,7 @@ export const LeafletDeliveryMap = memo(
           marker.setIcon(
             L.divIcon({
               className: "",
-              html: deliveryPinHtml(meta.color, label),
+              html: deliveryPinHtml(meta.color, label, waitingLong),
               iconSize: [26, 26],
               iconAnchor: [13, 26],
             }),
@@ -546,6 +559,7 @@ export const LeafletDeliveryMap = memo(
       couriersById,
       showDelivered,
       showZones,
+      clockOffsetMs,
       t,
       onSelect,
     ]);

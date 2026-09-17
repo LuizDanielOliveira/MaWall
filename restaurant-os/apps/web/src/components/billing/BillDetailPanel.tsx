@@ -26,14 +26,11 @@ import { describeWaited } from "../../lib/waited.ts";
 import { Skeleton, SkeletonText, useToast } from "../../ui/components";
 import { emberPointerDown } from "../../ui/press-ember";
 import { useAuth } from "../../auth/use-auth";
-import {
-  useBranchSettingsContext,
-} from "../../app/use-branch-settings-context";
+import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel } from "../documents/documents.utils";
 import { BillItemsList } from "./BillItemsList";
 import { BillAdjustmentsPanel } from "./BillAdjustmentsPanel";
-import { BillStatusPill } from "./BillStatusPill";
 import { BillSplitPanel, type BillSplitRequest } from "./BillSplitPanel";
 import { BillTimeline } from "./BillTimeline";
 import { PixChargeButton } from "./PixChargeButton";
@@ -293,12 +290,8 @@ function ProviderRefundSection({
   return (
     <section className="bill-detail-section bil-section">
       <header>
-        <strong>
-          {t("billing.providerRefund.title")}
-        </strong>
-        <span>
-          {t("billing.providerRefund.hint")}
-        </span>
+        <strong>{t("billing.providerRefund.title")}</strong>
+        <span>{t("billing.providerRefund.hint")}</span>
       </header>
 
       {cobrancas.map((charge) => {
@@ -320,15 +313,9 @@ function ProviderRefundSection({
                   })}
                 </span>
                 {estado === "EM_CURSO" && (
-                  <p>
-                    {t("billing.providerRefund.inFlight")}
-                  </p>
+                  <p>{t("billing.providerRefund.inFlight")}</p>
                 )}
-                {registrada && (
-                  <p>
-                    {t("billing.providerRefund.registered")}
-                  </p>
-                )}
+                {registrada && <p>{t("billing.providerRefund.registered")}</p>}
               </div>
               <strong>{formatMoney(charge.amountCents)}</strong>
             </article>
@@ -367,9 +354,7 @@ function ProviderRefundSection({
                     provider: nomeDoProvedor(charge.provider),
                   })}
                 </span>
-                <span>
-                  {t("billing.providerRefund.confirmWarning")}
-                </span>
+                <span>{t("billing.providerRefund.confirmWarning")}</span>
                 <div className="bill-adjustment-form">
                   <RotateCcw size={15} />
                   <strong>{t("billing.adjustments.reason")}</strong>
@@ -413,7 +398,9 @@ function ProviderRefundSection({
   );
 }
 
-export function BillDetailPanel(props: Parameters<typeof BillDetailContent>[0]) {
+export function BillDetailPanel(
+  props: Parameters<typeof BillDetailContent>[0],
+) {
   return <BillDetailContent key={props.bill?.id ?? "empty"} {...props} />;
 }
 
@@ -563,9 +550,10 @@ function BillDetailContent({
     !bill.tableSessionId &&
     (bill.status === "OPEN" || bill.status === "PAYMENT_REQUESTED");
   const splits = bill.splits ?? [];
-  const selectedSplit = splits.find((split) =>
-    split.id === selectedSplitId && splitRemainingCents(split) > 0,
-  ) ?? splits.find((split) => splitRemainingCents(split) > 0);
+  const selectedSplit =
+    splits.find(
+      (split) => split.id === selectedSplitId && splitRemainingCents(split) > 0,
+    ) ?? splits.find((split) => splitRemainingCents(split) > 0);
   // A divisao particiona o total que a conta tinha QUANDO foi dividida. Se a
   // mesa retomou o consumo depois disso, sobra um saldo que nao pertence a
   // quinhao nenhum — e o backend passa a aceita-lo SEM billSplitId. Sem esta
@@ -618,6 +606,13 @@ function BillDetailContent({
 
   return (
     <aside
+      /*
+       * A chave remonta o painel a cada conta: e assim que a entrada
+       * (`bil-detail-in`, billing-v2.css) corre de novo quando o operador
+       * troca de linha, e que os formularios de dentro nascem limpos para a
+       * conta nova em vez de herdar rascunho da anterior.
+       */
+      key={bill.id}
       className="bill-detail-panel bil-detail"
       data-reason={entry.reason}
       data-band={entry.band}
@@ -627,11 +622,13 @@ function BillDetailContent({
         <div className="bil-detail-title">
           <h3>{getBillTableLabel(t, bill)}</h3>
           <div className="bil-detail-meta">
-            <span className="bil-pill" data-late={entry.late ? "true" : undefined}>
+            <span
+              className="bil-pill"
+              data-late={entry.late ? "true" : undefined}
+            >
               {t(`billing.queue.reason.${entry.reason}`)}
               {waited ? <b>{waited}</b> : null}
             </span>
-            <BillStatusPill status={bill.status} />
             {bill.tableSessionId ? (
               <span>
                 {t("billing.detail.session", {
@@ -833,10 +830,17 @@ function BillDetailContent({
             targetLabel={[
               t("billing.common.billNumber", { id: shortBillId(bill.id) }),
               selectedSplit?.name,
-              selectedSplit ? t("billing.split.group", {
-                index: splits.findIndex((split) => split.id === selectedSplit.id) + 1,
-              }) : null,
-            ].filter(Boolean).join(" · ")}
+              selectedSplit
+                ? t("billing.split.group", {
+                    index:
+                      splits.findIndex(
+                        (split) => split.id === selectedSplit.id,
+                      ) + 1,
+                  })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             remainingCents={paymentRemaining}
             disabled={!permissions.canRegisterPayment || needsSplitSelection}
             busy={busyAction === "register-payment"}

@@ -30,6 +30,10 @@ import { emberPointerDown } from "../../ui/press-ember";
 import { flyTo } from "../../ui/fly-to";
 import { Button, type ButtonActionState } from "../../ui/components/Button";
 import { RollingNumber } from "../../ui/components/RollingNumber";
+// Direto do modulo, como Button e RollingNumber: o barril de ui/components e
+// dublado nos testes de comportamento (so Modal), e o esqueleto tem de existir
+// la tambem.
+import { Skeleton } from "../../ui/components/Skeleton";
 import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
@@ -62,6 +66,13 @@ const UNCATEGORIZED = "__uncategorized__";
  * MESMA categoria tem o MESMO tom em todo o balcao — ladrilho, chip e sacola.
  */
 const CATEGORY_TONES = 6;
+/*
+ * A ORDEM DO CARDAPIO, UMA SO: chips, grupos e tons saem deste comparador.
+ * `sortOrder` manda; o nome desempata para que duas categorias com o mesmo
+ * `sortOrder` nao troquem de lugar (e de tom) entre uma resposta e outra.
+ */
+const compareCategories = (a: Category, b: Category) =>
+  a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
 
 /*
  * ENTRADA E SAIDA DA GRADE NA TROCA DE CHIP.
@@ -78,8 +89,30 @@ const CATEGORY_TONES = 6;
  *
  * Abre so no toque do chip, nunca na busca: cada tecla chega mais rapido do
  * que a transicao dura, e uma transicao por tecla seria ruido, nao informacao.
+ *
+ * O CABECALHO DE GRUPO VIAJA COM OS LADRILHOS. So os ladrilhos tinham nome;
+ * `h3.sell-group-head` caia no crossfade do grupo `root` e o titulo da
+ * categoria piscava no lugar enquanto os ladrilhos dele deslizavam. Cada
+ * cabecalho leva `grupo-<id>` na mesma classe de tempo.
+ *
+ * A SACOLA USA A MESMA TECNICA NA SAIDA. Remover uma linha (lixeira, ou o
+ * menos com quantidade 1) desmontava o `li` no mesmo quadro; com `data-vt`
+ * na sacola durante o clique, a linha que sai desvanece e as de baixo sobem
+ * ate a posicao nova. Sem rAF nem timer: o navegador anima, e sem
+ * `startViewTransition` (ou com movimento reduzido) e a remocao seca de antes.
  */
 const QUEUE_TRANSITION_ATTR = "data-vt";
+
+/**
+ * `view-transition-name` e um `<custom-ident>`: letras, digitos, hifen e
+ * sublinhado. A linha da sacola e identificada pela assinatura da escolha
+ * (`produto::modificadorx2|outro`, orders/direct-cart.js), que carrega `:` e
+ * `|`; o navegador descartaria a declaracao inteira e a linha cairia no
+ * crossfade do `root` sem avisar. Aqui cada caractere fora do alfabeto vira
+ * hifen. Duas linhas so se distinguem pela escolha, entao a troca preserva a
+ * unicidade na pratica (dois hifens seguidos nunca saem de um id de produto).
+ */
+const transitionIdent = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, "-");
 
 type ViewTransitionDocument = Document & {
   startViewTransition?: (callback: () => void) => {
@@ -248,6 +281,8 @@ export function SellCenter({
   const groupsRef = useRef<HTMLDivElement | null>(null);
   const setCategoryId = (next: string | null) =>
     withQueueTransition(groupsRef.current, () => setCategoryIdState(next));
+  // A sacola: recebe `data-vt` enquanto uma linha sai (ver acima).
+  const cartRef = useRef<HTMLElement | null>(null);
 
   const sellable = useMemo(
     () => (productsQuery.data ?? []).filter(productIsSellable),
@@ -261,7 +296,7 @@ export function SellCenter({
     }
     const named = (categoriesQuery.data ?? [])
       .filter((category: Category) => counts.has(category.id))
-      .sort((a: Category, b: Category) => a.sortOrder - b.sortOrder)
+      .sort(compareCategories)
       .map((category: Category) => ({
         id: category.id as string | null,
         name: category.name,
@@ -288,23 +323,35 @@ export function SellCenter({
    * A categoria e dado dinamico — nao existe cor "certa" para Calabresa. O que
    * existe e a garantia de que o ladrilho, o chip e a linha da sacola da MESMA
    * categoria recebem o MESMO tom. O tom sai da POSICAO da categoria na ordem
-   * do cardapio (`sortOrder`, a mesma ordem dos chips, da esquerda para a
-   * direita), nunca do nome: `index % 6 + 1` vira `data-cat="N"` e a folha
-   * resolve `--sell-cat` (sell.css). Reordenar o cardapio muda o tom das
-   * categorias — aceitavel, e o operador ve a mudanca na fileira de chips, que
-   * e a legenda. "Sem categoria" nao entra: sem categoria, sem cor.
+   * do cardapio (`compareCategories`: `sortOrder`, depois nome — a mesma
+   * ordem dos chips, da esquerda para a direita), nunca do nome em si:
+   * `index % 6 + 1` vira `data-cat="N"` e a folha resolve `--sell-cat`
+   * (sell.css). Reordenar o cardapio muda o tom das categorias — aceitavel, e
+   * o operador ve a mudanca na fileira de chips, que e a legenda. "Sem
+   * categoria" nao entra: sem categoria, sem cor.
+   *
+   * A POSICAO E NA LISTA COMPLETA DE CATEGORIAS, NUNCA NOS CHIPS VISIVEIS. Os
+   * chips so mostram categorias com produto vendavel agora; se o tom saisse
+   * deles, esgotar uma categoria no meio do turno (o cardapio recarrega a
+   * cada 150 s) apagaria o chip dela e recoloriria TODAS as seguintes — e a
+   * linha da sacola de um produto dela perderia tom e rotulo. Com a lista
+   * completa, esgotar nao muda tom nenhum: a categoria some da fileira e as
+   * outras ficam onde estavam. Uma categoria nova no fim do cardapio tambem
+   * nao mexe nas anteriores; so uma inserida no meio (ou reordenada) mexe.
    */
   const categoryTone = useMemo(() => {
     const tones = new Map<string, number>();
-    categoryChips
-      .filter((chip) => chip.id !== UNCATEGORIZED && chip.id !== null)
-      .forEach((chip, index) => {
-        tones.set(chip.id as string, (index % CATEGORY_TONES) + 1);
+    [...(categoriesQuery.data ?? [])]
+      .sort(compareCategories)
+      .forEach((category: Category, index) => {
+        tones.set(category.id, (index % CATEGORY_TONES) + 1);
       });
     return tones;
-  }, [categoryChips]);
+  }, [categoriesQuery.data]);
   // A linha da sacola so guarda `productId`; o tom dela vem do produto, e o
-  // mapa inclui os indisponiveis porque a linha pode sobreviver ao produto.
+  // mapa inclui os indisponiveis porque a linha pode sobreviver ao produto —
+  // e o rotulo vem de `categoryNames`, que cobre o cardapio inteiro, entao a
+  // linha de uma categoria esgotada continua com tom e nome.
   const categoryByProduct = useMemo(
     () =>
       new Map(
@@ -473,7 +520,7 @@ export function SellCenter({
 
   const clearCart = () => {
     if (submitting.current) return;
-    setLines([]);
+    withQueueTransition(cartRef.current, () => setLines([]));
   };
 
   const changeQuantity = (lineId: string, delta: number) => {
@@ -692,9 +739,13 @@ export function SellCenter({
               role="group"
               aria-label={t("sell.categoriesAria")}
             >
+              {/* Brasa no toque, como no ladrilho: a classe e o que a folha
+                  acende (`.sell-chip.is-pressed::after`). */}
               <button
                 type="button"
+                className="sell-chip"
                 aria-pressed={activeCategory === null}
+                onPointerDown={emberPointerDown}
                 onClick={() => setCategoryId(null)}
               >
                 {t("sell.allCategories")}
@@ -704,7 +755,9 @@ export function SellCenter({
                 <button
                   key={chip.id ?? UNCATEGORIZED}
                   type="button"
+                  className="sell-chip"
                   aria-pressed={activeCategory === chip.id}
+                  onPointerDown={emberPointerDown}
                   /* O chip carrega o tom da categoria: a fileira de chips e a
                      legenda da grade, e o selecionado se pinta com ele. */
                   data-cat={
@@ -724,7 +777,28 @@ export function SellCenter({
           )}
 
           {productsQuery.isLoading ? (
-            <p className="sell-empty">{t("sell.loading")}</p>
+            /* O ESQUELETO TEM A FORMA DO QUE VEM (o mesmo criterio de
+               billing/BillsList.tsx): um cabecalho de grupo mudo e seis
+               ladrilhos da altura do ladrilho real, chegando na mesma
+               cascata. Uma frase de 0,88 rem sem caixa fazia a grade "pular"
+               de forma quando o catalogo chegava. `role="status"` com o texto
+               so para leitor de tela; o desenho e decorativo. */
+            <div className="sell-groups sell-skeleton" role="status">
+              <span className="ros-sr-only">{t("sell.loading")}</span>
+              <section className="sell-group" aria-hidden="true">
+                <h3 className="sell-group-head">
+                  <Skeleton width="6.5rem" height={10} radius={999} />
+                  <i aria-hidden="true" />
+                </h3>
+                <ul className="sell-grid ros-cascade">
+                  {[0, 1, 2, 3, 4, 5].map((index) => (
+                    <li key={index}>
+                      <Skeleton height="100%" radius=".95rem" />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
           ) : sellable.length === 0 ? (
             <p className="sell-empty">{t("sell.noProducts")}</p>
           ) : products.length === 0 ? (
@@ -738,7 +812,17 @@ export function SellCenter({
                   data-cat={group.tone}
                 >
                   {group.name !== null && (
-                    <h3 className="sell-group-head">
+                    /* O cabecalho tem nome de transicao proprio para deslizar
+                       junto com os ladrilhos na troca de chip (ver
+                       withQueueTransition). */
+                    <h3
+                      className="sell-group-head"
+                      style={
+                        {
+                          "--sell-vt": `grupo-${transitionIdent(group.key)}`,
+                        } as CSSProperties
+                      }
+                    >
                       <span className="sell-swatch" aria-hidden="true" />
                       <span>{group.name}</span>
                       <i aria-hidden="true" />
@@ -754,7 +838,9 @@ export function SellCenter({
                            `view-transition-name` nao aceita valor comecando por
                            digito, entao o id vai prefixado. */
                         style={
-                          { "--sell-vt": `produto-${product.id}` } as CSSProperties
+                          {
+                            "--sell-vt": `produto-${product.id}`,
+                          } as CSSProperties
                         }
                       >
                         <button
@@ -763,16 +849,23 @@ export function SellCenter({
                           data-cat={group.tone}
                           disabled={sale.isPending}
                           onPointerDown={emberPointerDown}
-                          onClick={(event) => pick(product, event.currentTarget)}
+                          onClick={(event) =>
+                            pick(product, event.currentTarget)
+                          }
                         >
                           {/* Selo de quantidade: salta ao entrar; decorativo, porque a
                               sacola ao lado ja diz a quantidade em texto. */}
                           {quantityByProduct.has(product.id) && (
-                            <span className="sell-product-qty" aria-hidden="true">
+                            <span
+                              className="sell-product-qty"
+                              aria-hidden="true"
+                            >
                               {quantityByProduct.get(product.id)}
                             </span>
                           )}
-                          <span className="sell-product-name">{product.name}</span>
+                          <span className="sell-product-name">
+                            {product.name}
+                          </span>
                           <span className="sell-product-foot">
                             <span className="sell-product-price">
                               {formatCurrency(product.priceCents)}
@@ -827,9 +920,14 @@ export function SellCenter({
             outra tela e o mesmo que nao ter a funcionalidade.
           */}
           {lines.length === 0 && lastSale?.bill ? (
-            <section className="sell-receive" aria-label={t("sell.receive.aria")}>
+            <section
+              className="sell-receive"
+              aria-label={t("sell.receive.aria")}
+            >
               <header className="sell-receive-head">
-                <strong>{t("sell.receive.title", { code: lastSale.code })}</strong>
+                <strong>
+                  {t("sell.receive.title", { code: lastSale.code })}
+                </strong>
                 <span className={settled ? "is-settled" : undefined}>
                   {settled
                     ? t("sell.receive.settled")
@@ -885,7 +983,9 @@ export function SellCenter({
                           onChange={(event) =>
                             setWalletReason(event.target.value)
                           }
-                          placeholder={t("sell.receive.wallet.reasonPlaceholder")}
+                          placeholder={t(
+                            "sell.receive.wallet.reasonPlaceholder",
+                          )}
                         />
                       </label>
                       <div className="sell-wallet-actions">
@@ -939,13 +1039,27 @@ export function SellCenter({
               {t("sell.cartEmpty")}
             </p>
           ) : (
-            <section className="sell-cart" aria-label={t("sell.cartAria")}>
+            <section
+              className="sell-cart"
+              aria-label={t("sell.cartAria")}
+              ref={cartRef}
+            >
               <ul>
                 {lines.map((line) => (
                   /* A linha leva o tom da categoria do produto: o operador
                      confere o pedido pela cor (quadradinho e rotulo) antes de
-                     ler. A borda esquerda NAO: ela e de estado, e aqui nao ha. */
-                  <li key={line.id} data-cat={toneOfProduct(line.productId)}>
+                     ler. A borda esquerda NAO: ela e de estado, e aqui nao ha.
+                     O nome de transicao so vale enquanto a sacola esta em
+                     `data-vt` (uma linha saindo). */
+                  <li
+                    key={line.id}
+                    data-cat={toneOfProduct(line.productId)}
+                    style={
+                      {
+                        "--sell-vt": `sacola-${transitionIdent(line.id)}`,
+                      } as CSSProperties
+                    }
+                  >
                     <span className="sell-cart-name">
                       {line.name}
                       {/* Duas linhas do mesmo produto so se distinguem pela
@@ -977,15 +1091,30 @@ export function SellCenter({
                     <span className="sell-cart-controls">
                       <button
                         type="button"
+                        className="sell-cart-btn"
                         disabled={sale.isPending}
+                        onPointerDown={emberPointerDown}
                         onClick={() => {
                           if (submitting.current) return;
-                          if (!sellableProductIds.has(line.productId)) {
-                            setLines((current) =>
-                              removeCartLine(current, line.id),
-                            );
+                          const unavailable = !sellableProductIds.has(
+                            line.productId,
+                          );
+                          const update = () => {
+                            if (unavailable) {
+                              setLines((current) =>
+                                removeCartLine(current, line.id),
+                              );
+                            } else {
+                              changeQuantity(line.id, -1);
+                            }
+                          };
+                          // So a REMOCAO transiciona: um passo de quantidade
+                          // nao desmonta linha nenhuma, e o numero ja tem o
+                          // proprio `aria-live`.
+                          if (unavailable || line.quantity === 1) {
+                            withQueueTransition(cartRef.current, update);
                           } else {
-                            changeQuantity(line.id, -1);
+                            update();
                           }
                         }}
                         aria-label={t(
@@ -1005,10 +1134,12 @@ export function SellCenter({
                       <b aria-live="polite">{line.quantity}</b>
                       <button
                         type="button"
+                        className="sell-cart-btn"
                         disabled={
                           sale.isPending ||
                           !sellableProductIds.has(line.productId)
                         }
+                        onPointerDown={emberPointerDown}
                         onClick={() => changeQuantity(line.id, 1)}
                         aria-label={t("sell.increase", { name: line.name })}
                       >
