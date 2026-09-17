@@ -9,16 +9,62 @@
     "protocolo": "POLLING",
     "status": "REJECTED",
     "data": "2026-09-12",
-    "pontuacao": { "obtida": 50, "maxima": 60, "percentual": 83 }
+    "pontuacao": {
+      "obtida": 50,
+      "maxima": 60,
+      "percentual": 83
+    }
   },
   "observacaoDeData": "O Portal carimba a data em UTC. O merge que corrige a causa (d97187c1, PR #245) foi feito às 23:39 de 11/09 no horário de Brasília — a rodada aconteceu na noite de 11/09 (hora local), o que o Portal registra como 12/09.",
   "cenarios": [
-    { "cenario": "Pedido Confirmado", "status": "Completo", "pontos": 10, "maximo": 10, "aprovado": true, "mensagem": "Cenário concluído com sucesso" },
-    { "cenario": "Pedido Cancelado", "status": "Falhou", "pontos": 0, "maximo": 10, "aprovado": false, "mensagem": "Erro ao recuperar logs da aplicação. Verifique se a API de logs está acessível." },
-    { "cenario": "Pedido Despachado Imediato", "status": "Completo", "pontos": 10, "maximo": 10, "aprovado": true, "mensagem": "Cenário concluído com sucesso" },
-    { "cenario": "Pedido Despachado Agendado", "status": "Completo", "pontos": 10, "maximo": 10, "aprovado": true, "mensagem": "Cenário concluído com sucesso" },
-    { "cenario": "Validação de heartbeat no Firefly", "status": "Completo", "pontos": 10, "maximo": 10, "aprovado": true, "mensagem": "Cenário concluído com sucesso" },
-    { "cenario": "Validação de eventos no Firefly Audit", "status": "Completo", "pontos": 10, "maximo": 10, "aprovado": true, "mensagem": "Cenário concluído com sucesso" }
+    {
+      "cenario": "Pedido Confirmado",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    },
+    {
+      "cenario": "Pedido Cancelado",
+      "status": "Falhou",
+      "pontos": 0,
+      "maximo": 10,
+      "aprovado": false,
+      "mensagem": "Erro ao recuperar logs da aplicação. Verifique se a API de logs está acessível."
+    },
+    {
+      "cenario": "Pedido Despachado Imediato",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    },
+    {
+      "cenario": "Pedido Despachado Agendado",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    },
+    {
+      "cenario": "Validação de heartbeat no Firefly",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    },
+    {
+      "cenario": "Validação de eventos no Firefly Audit",
+      "status": "Completo",
+      "pontos": 10,
+      "maximo": 10,
+      "aprovado": true,
+      "mensagem": "Cenário concluído com sucesso"
+    }
   ],
   "analiseToqan": {
     "resumo": "5 dos 6 cenários com pontuação máxima; o fluxo principal de pedidos funciona.",
@@ -34,7 +80,8 @@
     "causaProvada": "O adapter enviava `{\"reason\": \"<código>\"}` (forma da página Endpoints da doc, adotada em 11/09 pelo PR #243). A API respondeu, palavra por palavra: HTTP 400 \"Invalid cancellation request: Field 'cancellationCode' is required\". Sem 202, não existe pedido de cancelamento nos logs do parceiro — consistente com a mensagem do Portal.",
     "correcao": "PR #245 (d97187c1): corpo `{\"reason\": \"<motivo>\", \"cancellationCode\": \"<código>\"}`, formato travado por spec (com o adapter de 11/09 o teste reprova).",
     "endpointRecomendadoPeloToqan": "O texto cita /order/{orderId}/statuses/cancellation; o módulo Order v1.0 que esta casa usa expõe POST /order/v1.0/orders/{id}/requestCancellation, e foi esse que recebeu 202 no sandbox (pedido 1173, 11/09 17:12). A análise Toqan é gerada automaticamente; o contrato vigente é o do adapter.",
-    "naoProvado": "Se, com o corpo correto, o Portal ainda reportar 'Erro ao recuperar logs da aplicação' enquanto o diário local mostrar REQUEST_CANCELLATION SUCCEEDED e o evento CANCELLED chegar pelo polling, a falha passa a ser do lado do Portal (API de logs) e vira chamado ao suporte do iFood, não código."
+    "naoProvado": "Se, com o corpo correto, o Portal ainda reportar 'Erro ao recuperar logs da aplicação' enquanto o diário local mostrar REQUEST_CANCELLATION SUCCEEDED e o evento CANCELLED chegar pelo polling, a falha passa a ser do lado do Portal (API de logs) e vira chamado ao suporte do iFood, não código.",
+    "correcaoEm2026-09-17": "O 400 era um defeito real do adapter (corpo só com `reason`), corrigido no #245. Mas ele NÃO foi o que o avaliador reprovou: a rodada de 17/09, com o corpo certo e HTTP 202, recebeu a mesma frase 'Erro ao recuperar logs da aplicação'. Essa frase é erro na etapa de RECUPERAÇÃO dos logs, não veredito sobre o conteúdo; um avaliador que tivesse lido a requisição de 12/09 teria dito algo sobre o 400. Ver rel-00-ifood-homologacao-2026-09-17.json."
   },
   "pendenciasParaAProximaRodada": [
     "Confirmar que o api-homologacao está rodando um commit >= d97187c1 antes de abrir o wizard",

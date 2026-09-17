@@ -145,5 +145,46 @@
     "GET cancellationReasons foi chamado três vezes em 14 s (a tela recarrega a lista ao abrir o modal); inofensivo para o avaliador, mas dá para deduplicar.",
     "GET /review/v2.0/merchants/{merchant}/summary respondeu 404: o merchant de teste não tem avaliações; inofensivo.",
     "O clientSecret do app de teste apareceu parcialmente numa captura enviada na sessão; o dono gerou outro no Portal em 17/09 (a conexão precisa do valor novo em Integrações › iFood › Configurações)."
-  ]
+  ],
+  "pesquisaDe2026-09-17": {
+    "metodo": "4 leitores em paralelo (docs oficiais do iFood via espelho, fóruns e repositórios públicos de outros integradores, código desta casa) e 4 verificadores adversariais reabrindo cada fonte",
+    "docsOficiais": [
+      "Critérios de homologação do Order (developer.ifood.com.br/pt-BR/docs/guides/order/homologation): pré-requisito 'Credenciais de teste: Client ID e Client Secret gerados no Portal'; 'Cancelamento e motivos: consulte GET /cancellationReasons e exiba os motivos; processe solicitações iniciadas pelo cliente ou pela plataforma; retorne status apropriado via endpoint de cancelamento'; 'uma homologação a cada 4 horas'; só o dono do app inicia.",
+      "Criar um aplicativo (getting-started/first-steps/create-app): 'Crie um aplicativo para produção somente após homologar o aplicativo de teste'. A homologação automática roda sobre o app de teste; isso é o desenho do Portal, não um erro nosso.",
+      "A doc pública não descreve COMO o wizard avalia cada cenário e não contém as frases 'Erro ao recuperar logs da aplicação' nem 'API de logs'. A auditoria de eventos é interna ('está no roadmap externalizar essa ferramenta').",
+      "Guia de cancelamento: o corpo do exemplo é {\"reason\": \"503\"}; a palavra cancellationCode não aparece na página, mas o sandbox exige o campo (400 sem ele, 202 com ele)."
+    ],
+    "fatoDecisivo": "Outro integrador público (gabrielsozza/mydelivery, IfoodService.java:286-291) registra o MESMO cenário reprovado com veredito de conteúdo: 'logs de cancelamento não foram registrados corretamente'. Logo o avaliador tem um caminho que recupera os logs e julga o conteúdo. Nas nossas duas rodadas, com entradas opostas (400 e 202), ele devolveu a mesma frase de falha de recuperação: nunca chegou a ler as requisições.",
+    "porQueSoEsteCenario": "'O aplicativo consulta os motivos de cancelamento' (GET cancellationReasons) é o único critério dos seis cenários que não deixa rastro no estado do pedido nem nos eventos; só se prova pelos logs de requisição HTTP. Confirmação, despachos, heartbeat e Firefly Audit se provam por estado e eventos, e passaram.",
+    "causasClassificadas": [
+      {
+        "confianca": "alta",
+        "causa": "Falha do lado do Portal na recuperação dos logs de requisição para o cenário de cancelamento, independente da nossa entrada. Sem correção de código."
+      },
+      {
+        "confianca": "media",
+        "causa": "Mecanismo específico: o avaliador consulta os logs do app escolhido no wizard (mawall-pdv-homologao, sem credencial e sem tráfego) em vez do app de teste (onde estão todas as chamadas). Hipótese da casa, não fato; é a pergunta certa para o chamado."
+      },
+      {
+        "confianca": "media",
+        "causa": "Mecanismo específico alternativo: defeito ou indisponibilidade do serviço interno de logs do Portal para esta equipe/janela. Indistinguível do anterior de fora."
+      },
+      {
+        "confianca": "baixa",
+        "causa": "Corrida de tempo entre o 202 (22:47:56) e o CANCELLED (22:48:00). Quase refutada: o wizard seguiu para as etapas 4 e 5 e o relatório saiu minutos depois; em 12/09 nem existiu CANCELLED e a frase foi a mesma."
+      },
+      {
+        "confianca": "baixa",
+        "causa": "Defeitos do nosso lado (ack ausente, corpo errado, credencial divergente, cota de cancelamento, endpoint errado). Refutados pelos logs do próprio Portal e pelo código: ack universal pós-commit, corpo {reason, cancellationCode} → 202, uma credencial só para polling/ack/comandos, CANCELLED entregue e confirmado."
+      }
+    ],
+    "sobreAAnaliseToqan": "O endpoint /order/{orderId}/statuses/cancellation e os códigos MERCHANT_DENY_ORDER/ITEM_OUT_OF_STOCK pertencem à API POS v3 legada (repositórios públicos victor-sales/integracao-ifood e arxdsilva/golang-ifood-sdk); os códigos reais do v1.0 são numéricos (501…523). Seguir a recomendação seria regredir para uma API que o módulo Order v1.0 não tem. O adapter não trata nominalmente CANCELLATION_REQUESTED/CANCELLATION_REQUEST_FAILED (ORDER_EVENT_CODES: PLC/CFM/RTP/DSP/CON/CAN), mas o ack é universal e o sandbox não emitiu CAR para o pedido nomeado.",
+    "precondicoesParaQualquerProximaRodada": [
+      "O clientSecret novo (gerado em 17/09) precisa estar na conexão antes de abrir o wizard; com o antigo a autenticação cai em 401 e o polling para, zerando os seis cenários.",
+      "Depois do REQUEST_CANCELLATION SUCCEEDED, esperar o selo 'Cancelado pelo iFood' (CANCELLED recebido e confirmado, 30–60 s) antes de validar a Etapa 3. Custo zero, cobre a causa de baixa confiança.",
+      "Não mudar o corpo do cancelamento nem seguir o endpoint do Toqan.",
+      "Só reabrir o wizard depois da resposta do chamado 33516836 (regra 7)."
+    ],
+    "perguntaParaOChamado": "Qual app id o avaliador do cenário 'Pedido Cancelado' consulta nos logs? Todas as chamadas desta homologação (polling, confirm, cancellationReasons, requestCancellation, dispatch) estão registradas em Logs da API sob o app de teste mawall-tecnologia-ltda-teste-c, como o próprio Portal mostra; o app homologado mawall-pdv-homologao não tem credenciais por desenho até ser homologado."
+  }
 }

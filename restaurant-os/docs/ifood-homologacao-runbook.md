@@ -259,15 +259,19 @@ dois despachos com `{"deliveredBy": "MERCHANT"}` aceitos.
 O único cenário zerado foi **Pedido Cancelado (0/10)**, com a mensagem *"Erro ao
 recuperar logs da aplicação. Verifique se a API de logs está acessível."*
 
-- **O que está provado.** A rodada correu com o adapter de 11/09 (PR #243,
-  mesclado às 20:25), que mandava `{"reason": "<código>"}` porque é o que a
-  página "Endpoints" da doc mostra. A API respondeu, palavra por palavra:
+- **O que está provado (com a correção de 17/09 à noite).** A rodada correu
+  com o adapter de 11/09 (PR #243, mesclado às 20:25), que mandava
+  `{"reason": "<código>"}` porque é o que a página "Endpoints" da doc mostra. A API respondeu, palavra por palavra:
   `HTTP 400 "Invalid cancellation request: Field 'cancellationCode' is
   required"`. Sem 202 não existe pedido de cancelamento do nosso lado — e é
   isso que o avaliador não achou nos logs. Conserto no PR #245 (`d97187c1`,
   mesclado às 23:39 de 11/09): o corpo volta a levar
   `{"reason": "<motivo>", "cancellationCode": "<código>"}` e o spec trava o
   formato (com o adapter de 11/09 o teste reprova).
+  **Correção de 17/09:** o 400 era defeito real e foi consertado, mas não foi
+  o que o avaliador reprovou. A rodada de 17/09, com o corpo certo e 202,
+  recebeu a mesma frase: ela é erro na recuperação dos logs, não veredito
+  sobre a requisição. Ver §2-quater.
 - **O que NÃO estava provado em 17/09 de manhã (e ficou provado à noite, ver
   §2-quater).** Que a mensagem do Portal seja só consequência do 400. Se, com o corpo correto, o Portal repetir "Erro ao recuperar logs da
   aplicação" enquanto **Comandos enviados** mostrar `REQUEST_CANCELLATION
@@ -337,6 +341,25 @@ do app de **teste** (`mawall-tecnologia-ltda-teste-c`, onde estão todas as
 chamadas); confirmação e despacho passam porque são avaliados pelo estado do
 pedido. Chamado **33516836** aberto pelo dono em 16/09 às 23:06 (hora local; Portal ›
 Suporte, tipo Homologação) com o relatório, os dois logs e o diário.
+
+**O que a pesquisa de 17/09 (docs oficiais, fóruns, código de outros
+integradores; ver `pesquisaDe2026-09-17` no JSON) acrescenta:**
+
+- A doc oficial manda homologar **com as credenciais de teste** e criar o app
+  de produção **só depois** da homologação. Rodar com o app de teste é o
+  desenho do Portal, não um erro nosso.
+- Outro integrador público reprovou o mesmo cenário com veredito de conteúdo
+  ("logs de cancelamento não foram registrados corretamente"). O avaliador
+  sabe ler os logs e julgar; nas nossas duas rodadas ele parou antes disso.
+- "Consulta os motivos de cancelamento" é o único critério dos seis cenários
+  que só se prova por log de requisição HTTP. Por isso só ele cai.
+- As recomendações automáticas (Toqan) apontam para a API POS v3 legada
+  (`/statuses/cancellation`, códigos com nome). O módulo Order v1.0 usa
+  `requestCancellation` e códigos numéricos. **Não seguir.**
+- Antes de qualquer rodada nova: o **segredo novo** do app de teste (gerado em
+  17/09) tem de estar na conexão, senão o polling cai em 401 e os seis
+  cenários zeram. E, depois do `REQUEST_CANCELLATION SUCCEEDED`, esperar o
+  selo "Cancelado pelo iFood" antes de validar a Etapa 3.
 
 **Regra 7:** enquanto o suporte não responder, **não abrir nova homologação**.
 Cada rodada reprovada por esse motivo só repete o mesmo relatório. Guardar de
