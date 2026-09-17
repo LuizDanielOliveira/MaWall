@@ -5750,7 +5750,11 @@ const enUS: TranslationResource = {
       statPending: "pending",
       statDispatched: "on route",
       statDeliveredToday: "delivered today",
-      statOnTheWay: "on the way",
+      /*
+       * The label follows the number: this is `pendingValueCents`, which the
+       * server sums over PENDING deliveries only — the ones that have NOT left.
+       */
+      statOnTheWay: "waiting to leave",
       intelTitle: "Sinapse recommends",
       lateEntry: "Delivery",
       lateOverdue: "is late by",
@@ -6002,6 +6006,16 @@ const enUS: TranslationResource = {
         colRoundTrip: "Round trip",
         colAvgTime: "Average time",
         colOnTime: "On time",
+        colPay: "To pay",
+        /*
+         * The total alone would look settled: `pendentes` counts the deliveries
+         * left without a value (no pay rule, route not measured yet), and the
+         * server's reasons ride in the `title`.
+         */
+        payCounted_one: "{{count}} delivery counted",
+        payCounted_other: "{{count}} deliveries counted",
+        payPending_one: "{{count}} delivery without a value",
+        payPending_other: "{{count}} deliveries without a value",
         colPending: "Pending items",
         dispatches_one: "{{count}} dispatch",
         dispatches_other: "{{count}} dispatches",

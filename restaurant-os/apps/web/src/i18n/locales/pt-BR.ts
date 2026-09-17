@@ -5957,7 +5957,16 @@ const ptBR = {
       statPending: "pendentes",
       statDispatched: "em rota",
       statDeliveredToday: "entregues hoje",
-      statOnTheWay: "a caminho",
+      /*
+       * O ROTULO SEGUE O NUMERO (17/09/2026).
+       *
+       * Este valor e `pendingValueCents`, e o servidor o soma SO sobre entregas
+       * PENDING — as que ainda NAO sairam. O rotulo dizia "a caminho", que e o
+       * conjunto oposto: o dono lia como dinheiro na rua e era dinheiro parado
+       * na bancada. Um numero de "o que ja saiu" e uma funcionalidade legitima
+       * e separada; o que nao pode e um rotulo afirmar o que o dado nao e.
+       */
+      statOnTheWay: "aguardando saída",
       intelTitle: "A Sinapse recomenda",
       lateEntry: "Entrega",
       lateOverdue: "atrasou",
@@ -6216,6 +6225,19 @@ const ptBR = {
         colRoundTrip: "Ida + volta",
         colAvgTime: "Tempo médio",
         colOnTime: "No prazo",
+        colPay: "A pagar",
+        /*
+         * O TOTAL SOZINHO PARECERIA FECHADO.
+         *
+         * `pendentes` conta as entregas que ficaram SEM valor — regua do
+         * entregador nao definida, rota ainda nao medida — e os motivos vem do
+         * servidor, em portugues, no `title`. Esconder isso faria o dono pagar
+         * por um numero incompleto achando que era o total.
+         */
+        payCounted_one: "{{count}} entrega contada",
+        payCounted_other: "{{count}} entregas contadas",
+        payPending_one: "{{count}} entrega sem valor",
+        payPending_other: "{{count}} entregas sem valor",
         colPending: "Pendências",
         dispatches_one: "{{count}} saída",
         dispatches_other: "{{count}} saídas",

@@ -377,3 +377,94 @@ test("os dois catalogos nomeiam o que se cobra na porta", () => {
     }
   }
 });
+
+/* ------------------------- a tela diz a verdade ------------------------- */
+
+test("o pagamento do entregador chega a uma tela", () => {
+  /*
+   * O servidor SEMPRE calculou `pay` e SEMPRE o mandou — `courierSummary`
+   * devolve `rows` verbatim, sem DTO e sem serializer. O tipo do cliente e que
+   * nao declarava a chave, e nenhuma tela lia: o dono configurava a regua de
+   * pagamento no formulario e nunca via o resultado. Contava entregas, somava
+   * km na mao e multiplicava pela regua que tinha digitado — a planilha que a
+   * funcionalidade dizia eliminar.
+   */
+  const modal = ler(
+    lib,
+    "..",
+    "components",
+    "delivery",
+    "CourierOperationsModal.tsx",
+  );
+  assert.match(
+    clienteApi,
+    /pay: \{\s*model: CourierPayModel;\s*cents: number;\s*calculadas: number;\s*pendentes: number;\s*motivos: string\[\];\s*\};/,
+  );
+  assert.match(modal, /\{money\(row\.pay\.cents\)\}/);
+  assert.match(modal, /delivery\.couriers\.summary\.colPay/);
+  /*
+   * `pendentes` e `motivos` aparecem junto com o total: um numero sozinho
+   * pareceria fechado, e a parte que precisa de decisao humana — "duas
+   * entregas sem valor porque falta a regua" — e justamente a que sumiria.
+   */
+  assert.match(modal, /row\.pay\.pendentes > 0/);
+  assert.match(modal, /title=\{row\.pay\.motivos\.join\(" · "\)\}/);
+});
+
+test("'atrasou' mede a promessa, e a folga so decide quem aparece", () => {
+  const intel = ler(
+    raiz,
+    "services",
+    "api",
+    "src",
+    "core-ai",
+    "routing",
+    "delivery-intel.ts",
+  );
+  assert.match(intel, /const promise = it\.etaMinutes \?\? fallbackMin;/);
+  assert.match(intel, /if \(it\.minutesOut > promise \+ graceMin\)/);
+  assert.match(
+    intel,
+    /overdueMin: Math\.round\(it\.minutesOut - promise\)/,
+    "descontar a folga do numero exibido encolhe o atraso que o cliente esta sentindo",
+  );
+  assert.doesNotMatch(
+    intel,
+    /overdueMin: Math\.round\(it\.minutesOut - limit\)/,
+    "o calculo antigo media contra promessa+folga e a tela rotula isso como 'atrasou'",
+  );
+});
+
+test("o aviso ao cliente diz o que FALTA, nao o total da rota", () => {
+  assert.match(
+    tela,
+    /delivery\.etaMinutes - delivery\.minutesOut/,
+    "`etaMinutes` e o tempo total congelado no despacho",
+  );
+  assert.match(
+    tela,
+    /remaining != null && remaining > 0\s*\?\s*t\("delivery\.routes\.noticeEta", \{ count: remaining \}\)\s*: null/,
+    "com o prazo estourado o aviso nao pode inventar um numero novo",
+  );
+  assert.doesNotMatch(
+    tela,
+    /noticeEta", \{ count: delivery\.etaMinutes \}/,
+    "mandar o total cru avisa 'cerca de 25 min' no minuto 20 de uma rota de 25",
+  );
+});
+
+test("o rotulo do dinheiro parado nao diz que ele esta na rua", () => {
+  /*
+   * O valor e `pendingValueCents`, somado pelo servidor SO sobre entregas
+   * PENDING — as que ainda nao sairam. O rotulo dizia "a caminho", o conjunto
+   * oposto.
+   */
+  assert.match(ptBR, /statOnTheWay: "aguardando saída"/);
+  assert.match(enUS, /statOnTheWay: "waiting to leave"/);
+});
+
+test("a cor do entregador acompanha o tema", () => {
+  assert.match(tela, /const themeName = useThemeName\(\);/);
+  assert.match(tela, /\}, \[data\?\.couriers, themeName\]\);/);
+  assert.match(tela, /attributeFilter: \["data-theme"\]/);
+});

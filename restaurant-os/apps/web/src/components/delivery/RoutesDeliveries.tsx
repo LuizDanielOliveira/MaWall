@@ -507,6 +507,19 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     returnMut.isPending ||
     optimizeMut.isPending;
 
+  /*
+   * A COR DO ENTREGADOR SEGUIA O TEMA DA PRIMEIRA PINTURA, E SO ELE.
+   *
+   * `deliveryPalette()` tem cache por tema e o invalida sozinho — mas este memo
+   * dependia so de `data?.couriers`. Trocar claro/escuro nao muda a lista de
+   * entregadores, entao o memo nao recalculava: as cores ficavam congeladas no
+   * tema anterior, e todo veiculo CRIADO depois da troca nascia na paleta
+   * velha. Num tablet que vira para o modo escuro as 18h, o mapa passava a
+   * noite com as cores do dia.
+   *
+   * `themeName` entra nas dependencias como o gatilho que faltava.
+   */
+  const themeName = useThemeName();
   const courierColor = useMemo(() => {
     const m = new Map<string, string>();
     const courierPalette = deliveryPalette().couriers;
@@ -514,7 +527,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       m.set(c.id, courierPalette[i % courierPalette.length]),
     );
     return m;
-  }, [data?.couriers]);
+  }, [data?.couriers, themeName]);
 
   useEffect(() => clock.setOffset(clockOffsetMs), [clock, clockOffsetMs]);
 
@@ -605,9 +618,29 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    */
   const noticeHrefFor = useCallback(
     (delivery: DeliveryDto) => {
+      /*
+       * O AVISO DIZ O QUE FALTA, NAO O QUE A ROTA INTEIRA LEVA (17/09/2026).
+       *
+       * `etaMinutes` e o tempo TOTAL da rota, congelado no despacho. O aviso o
+       * mandava cru: um cliente avisado no minuto 20 de uma rota de 25 lia
+       * "cerca de 25 minutos" — e a MESMA tela, na mesma linha, ja mostrava o
+       * cronometro decrescente certo. A tela se contradizia, e quem levava a
+       * conta errada era o cliente.
+       *
+       * `minutesOut` conta desde a saida, entao o que falta e a subtracao. E
+       * quando ela nao e mais positiva, o aviso NAO leva numero nenhum:
+       * prometer um tempo ja estourado e pior que nao prometer. A frase "saiu
+       * para entrega" continua indo, que e o que o cliente precisa saber.
+       */
+      const remaining =
+        delivery.status === "DISPATCHED" &&
+        delivery.etaMinutes != null &&
+        delivery.minutesOut != null
+          ? delivery.etaMinutes - delivery.minutesOut
+          : null;
       const eta =
-        delivery.status === "DISPATCHED" && delivery.etaMinutes
-          ? t("delivery.routes.noticeEta", { count: delivery.etaMinutes })
+        remaining != null && remaining > 0
+          ? t("delivery.routes.noticeEta", { count: remaining })
           : null;
       const body =
         delivery.status === "DISPATCHED"
@@ -1195,6 +1228,40 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     </div>
   );
 });
+
+/*
+ * O TEMA COMO FONTE EXTERNA DE VERDADE.
+ *
+ * `theme.ts` estampa `data-theme` no `<html>` para escolha explicita E para a
+ * preferencia do sistema (ele resolve a media query e estampa). Observar o
+ * atributo cobre, portanto, os tres caminhos — e `useSyncExternalStore` deixa o
+ * React reavaliar os memos que dependem de cor sem nenhum estado a mais.
+ *
+ * O `getServerSnapshot` devolve "light" porque na renderizacao de servidor nao
+ * ha documento; o primeiro quadro no navegador ja le o atributo real.
+ */
+function subscribeToThemeAttribute(onChange: () => void) {
+  if (typeof document === "undefined") return () => {};
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  return () => observer.disconnect();
+}
+
+function readThemeName() {
+  if (typeof document === "undefined") return "light";
+  return document.documentElement.getAttribute("data-theme") ?? "light";
+}
+
+function useThemeName() {
+  return useSyncExternalStore(
+    subscribeToThemeAttribute,
+    readThemeName,
+    () => "light",
+  );
+}
 
 const EMPTY_DELIVERIES: DeliveryDto[] = [];
 const EMPTY_COURIERS: DeliveryCourier[] = [];

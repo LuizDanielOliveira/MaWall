@@ -36,6 +36,18 @@ describe('inteligência de entrega (núcleo puro)', () => {
       45,
     );
     expect(late.map((l) => l.id)).toEqual(['muito', 'atrasada', 'semEta']);
-    expect(late[0].overdueMin).toBe(30);
+    /*
+     * 60 minutos na rua contra uma PROMESSA de 25: 35 de atraso.
+     *
+     * Media 30 até 17/09/2026, porque o cálculo descontava a folga de 5
+     * minutos do número exibido — e a tela rotula esse número como "atrasou".
+     * A folga decide quem APARECE na lista; ela não pode encolher o atraso que
+     * o cliente está sentindo.
+     */
+    expect(late[0].overdueMin).toBe(35);
+    // 40 na rua contra promessa de 25 = 15; entra porque 40 > 25 + 5.
+    expect(late[1].overdueMin).toBe(15);
+    // Sem ETA: a promessa honesta é o fallback de 45. 55 - 45 = 10.
+    expect(late[2].overdueMin).toBe(10);
   });
 });

@@ -80065,7 +80065,7 @@
       }
     },
     "tablet-portrait:/app/delivery": {
-      "signatureSha256": "94e955bb2e519ab03755438ccdd49bf2b852f78a47b6182117b8895476e02747",
+      "signatureSha256": "667cca90c53fdd033c9163b61b91cacaa406ec822bfe62b04e151810fedb65f9",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-portrait",
@@ -80080,7 +80080,7 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1120,
+        "stableVisibleTextLengthBand": 1152,
         "visibleInteractiveCount": 42,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
@@ -102401,7 +102401,7 @@
       }
     },
     "wide:/app/delivery": {
-      "signatureSha256": "d8df48e2ce2b91b46895c1da1de85ff9a39d12029f7520038c1f768d359962d8",
+      "signatureSha256": "53c3c157868acabb7f669a191d3a8952121951f7c2eec0b26180c39b95e5d9a6",
       "contract": {
         "path": "/app/delivery",
         "viewport": "wide",
@@ -102549,7 +102549,7 @@
             ],
             "rect4": {
               "x": 1488,
-              "y": 332,
+              "y": 348,
               "width": 372,
               "height": 196
             },
@@ -102566,7 +102566,7 @@
             ],
             "rect4": {
               "x": 1488,
-              "y": 648,
+              "y": 660,
               "width": 372,
               "height": 76
             },
@@ -102583,7 +102583,7 @@
             ],
             "rect4": {
               "x": 1488,
-              "y": 724,
+              "y": 736,
               "width": 372,
               "height": 224
             },
@@ -103097,7 +103097,7 @@
             "classes": [],
             "rect4": {
               "x": 1672,
-              "y": 348,
+              "y": 360,
               "width": 76,
               "height": 32
             },
@@ -103112,7 +103112,7 @@
             "classes": [],
             "rect4": {
               "x": 1752,
-              "y": 348,
+              "y": 360,
               "width": 88,
               "height": 32
             },
@@ -103129,7 +103129,7 @@
             ],
             "rect4": {
               "x": 1756,
-              "y": 396,
+              "y": 412,
               "width": 72,
               "height": 40
             },
@@ -103144,7 +103144,7 @@
             "classes": [],
             "rect4": {
               "x": 1536,
-              "y": 552,
+              "y": 568,
               "width": 296,
               "height": 20
             },
@@ -103159,7 +103159,7 @@
             "classes": [],
             "rect4": {
               "x": 1504,
-              "y": 592,
+              "y": 604,
               "width": 164,
               "height": 44
             },
@@ -103176,7 +103176,7 @@
             ],
             "rect4": {
               "x": 1672,
-              "y": 592,
+              "y": 604,
               "width": 120,
               "height": 44
             },
@@ -103193,7 +103193,7 @@
             ],
             "rect4": {
               "x": 1504,
-              "y": 760,
+              "y": 776,
               "width": 336,
               "height": 60
             },
@@ -103211,7 +103211,7 @@
             ],
             "rect4": {
               "x": 1740,
-              "y": 772,
+              "y": 784,
               "width": 92,
               "height": 40
             },
@@ -103228,7 +103228,7 @@
             ],
             "rect4": {
               "x": 1504,
-              "y": 828,
+              "y": 840,
               "width": 336,
               "height": 104
             },

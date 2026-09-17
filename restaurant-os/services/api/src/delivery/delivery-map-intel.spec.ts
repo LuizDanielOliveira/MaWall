@@ -46,9 +46,16 @@ describe('delivery map routing cache', () => {
       couriers,
     );
     expect(next.routes).toBe(first.routes);
+    /*
+     * 18 minutos na rua contra uma PROMESSA de 10: 8 de atraso.
+     *
+     * Media 3 até 17/09/2026, porque o cálculo descontava do número exibido a
+     * folga de 5 minutos que só deveria decidir QUEM APARECE. A tela rotula
+     * este número como "atrasou", e o cliente cobra a promessa, não a folga.
+     */
     expect(next.late).toEqual([
-      { id: 'one', overdueMin: 3, code: 'new-#1' },
-      { id: 'two', overdueMin: 3, code: 'new-#2' },
+      { id: 'one', overdueMin: 8, code: 'new-#1' },
+      { id: 'two', overdueMin: 8, code: 'new-#2' },
     ]);
     const changedEta = cache.get(
       'tenant',
