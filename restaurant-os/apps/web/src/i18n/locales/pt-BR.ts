@@ -6035,6 +6035,13 @@ const ptBR = {
       reassignReasonAria: "Motivo da troca de entregador na entrega {{code}}",
       unassign: "Tirar",
       unassignTitle: "Tirar o entregador e devolver à fila de pendentes",
+      cancel: "Desistir",
+      cancelTitle: "Desistir desta entrega — ela sai da fila e o motivo fica registrado",
+      cancelReason: "Por que esta entrega não vai?",
+      cancelReasonAria: "Motivo para desistir da entrega {{code}}",
+      cancelConfirm: "Desistir da entrega",
+      cancelBack: "Voltar",
+      cancelError: "Não foi possível desistir desta entrega.",
       /*
        * AS RECUSAS PASSAM A APARECER (17/09/2026).
        *

@@ -42,6 +42,7 @@ import {
   TriangleAlert,
   Truck,
   UserMinus,
+  XCircle,
   UserPlus,
   WalletCards,
   X,
@@ -238,6 +239,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const canAssign = permissions.includes("delivery.assign");
   const canDispatch = permissions.includes("delivery.dispatch");
   const canDeliver = permissions.includes("delivery.deliver");
+  /*
+   * Cancelar tem permissao PROPRIA e nao herda de `delivery.deliver`. O
+   * controlador escreve a razao: "baixar e receber dinheiro por uma venda que
+   * aconteceu; cancelar e decidir perder a venda. Quem entrega na porta nao
+   * precisa decidir isso, e quem decide isso nem sempre esta na porta."
+   */
+  const canCancel = permissions.includes("delivery.cancel");
   const canConfirmReturn = permissions.includes("delivery.return");
   const canManageCouriers = permissions.includes("delivery.courier.manage");
   // Sob Demanda escreve no parceiro (cotar, chamar e cancelar entregador) — o
@@ -447,6 +455,30 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     onSuccess: invalidate,
     onError: failed("delivery.routes.unassignError"),
+  });
+  /*
+   * DESISTIR: A UNICA SAIDA DE UMA ENTREGA QUE NINGUEM VAI LEVAR.
+   *
+   * Uma entrega em PENDING so andava para a FRENTE — atribuir entregador ou
+   * chamar o parceiro. Sem entregador disponivel, com o cliente desistindo ou
+   * com endereco errado, ela ficava na fila do operador para sempre, e a
+   * unica saida era mexer no banco.
+   *
+   * A rota existia no servidor desde antes, com a permissao propria e a
+   * justificativa escritas la, e nenhuma tela a chamava.
+   *
+   * O erro NAO e engolido: o servidor recusa com codigo quando a entrega ja
+   * foi baixada (devolver dinheiro e estorno no caixa, nao cancelamento aqui),
+   * quando ha entregador de parceiro em campo, e quando a conta mudou no meio
+   * da operacao. `operatorErrorMessage` ja prefere a frase do servidor.
+   */
+  const cancelMut = useMutation({
+    mutationFn: (v: { id: string; reason: string }) => {
+      requireCurrentPermission("delivery.cancel");
+      return api.deliveryCancel(token as string, v.id, { reason: v.reason });
+    },
+    onSuccess: invalidate,
+    onError: failed("delivery.routes.cancelError"),
   });
   const dispatchMut = useMutation({
     mutationFn: (value: { id: string; routeIndex: number }) => {
@@ -687,6 +719,16 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const { mutate: reassignDelivery } = reassignMut;
   const { mutate: unassignDelivery } = unassignMut;
   const { mutate: returnDelivery } = returnMut;
+  /*
+   * Desistir da entrega. Fica ao lado de `assign` de proposito: sao as duas
+   * saidas de PENDING, e ate hoje so uma delas existia.
+   */
+  const giveUp = useCallback(
+    (id: string, reason: string) => {
+      cancelMut.mutate({ id, reason });
+    },
+    [cancelMut],
+  );
   const assign = useCallback(
     (id: string, courierId: string) => assignDelivery({ id, courierId }),
     [assignDelivery],
@@ -1167,6 +1209,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           clock={clock}
           simSpeed={simSpeed}
           canAssign={canAssign}
+          canCancel={canCancel}
           canCallIfoodDriver={canCallIfoodDriver}
           canDispatch={canDispatch}
           canDeliver={canDeliver}
@@ -1175,6 +1218,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           noticeHrefFor={noticeHrefFor}
           onSelect={setSelectedId}
           onAssign={assign}
+          onCancel={giveUp}
           onReassign={reassign}
           onUnassign={unassign}
           onCallIfoodDriver={openIfoodDriver}
@@ -1290,6 +1334,7 @@ interface DeliveryListsProps {
   clock: LiveClock;
   simSpeed: number;
   canAssign: boolean;
+  canCancel: boolean;
   canCallIfoodDriver: boolean;
   canDispatch: boolean;
   canDeliver: boolean;
@@ -1298,6 +1343,7 @@ interface DeliveryListsProps {
   noticeHrefFor: (delivery: DeliveryDto) => string | null;
   onSelect: (id: string) => void;
   onAssign: (id: string, courierId: string) => void;
+  onCancel: (id: string, reason: string) => void;
   onReassign: (
     id: string,
     courierId: string,
@@ -1322,6 +1368,7 @@ const DeliveryLists = memo(function DeliveryLists({
   clock,
   simSpeed,
   canAssign,
+  canCancel,
   canCallIfoodDriver,
   canDispatch,
   canDeliver,
@@ -1330,6 +1377,7 @@ const DeliveryLists = memo(function DeliveryLists({
   noticeHrefFor,
   onSelect,
   onAssign,
+  onCancel,
   onReassign,
   onUnassign,
   onCallIfoodDriver,
@@ -1415,11 +1463,13 @@ const DeliveryLists = memo(function DeliveryLists({
             couriers={assignableCouriers}
             busy={busy}
             canAssign={canAssign}
+            canCancel={canCancel}
             canCallIfoodDriver={canCallIfoodDriver}
             ifoodStatus={ifoodDriverStatus[d.id] ?? null}
             noticeHref={notices.get(d.id) ?? null}
             onSelect={onSelect}
             onAssign={onAssign}
+            onCancel={onCancel}
             onCallIfoodDriver={onCallIfoodDriver}
           />
         ))}
@@ -1672,11 +1722,13 @@ const DeliveryRow = memo(function DeliveryRow({
   couriers,
   busy,
   canAssign,
+  canCancel,
   canCallIfoodDriver,
   ifoodStatus,
   noticeHref,
   onSelect,
   onAssign,
+  onCancel,
   onCallIfoodDriver,
 }: {
   d: DeliveryDto;
@@ -1684,6 +1736,7 @@ const DeliveryRow = memo(function DeliveryRow({
   couriers: DeliveryCourier[];
   busy: boolean;
   canAssign: boolean;
+  canCancel: boolean;
   canCallIfoodDriver: boolean;
   /** Estado conhecido do entregador do iFood; null = nunca foi chamado. */
   ifoodStatus: ChannelDriverRequestStatus | null;
@@ -1691,10 +1744,20 @@ const DeliveryRow = memo(function DeliveryRow({
   noticeHref: string | null;
   onSelect: (id: string) => void;
   onAssign: (id: string, courierId: string) => void;
+  onCancel: (id: string, reason: string) => void;
   onCallIfoodDriver: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const [courierId, setCourierId] = useState("");
+  const [giving, setGiving] = useState(false);
+  const [giveReason, setGiveReason] = useState("");
+  // Mesmo minimo do servidor (3 a 200). Pedir menos aqui so empurraria a
+  // recusa para depois do toque.
+  const giveReady = giveReason.trim().length >= 3;
+  const closeGive = () => {
+    setGiving(false);
+    setGiveReason("");
+  };
   return (
     <div
       className={`rd-row${selected ? " is-sel" : ""}`}
@@ -1735,9 +1798,49 @@ const DeliveryRow = memo(function DeliveryRow({
           </span>
         )}
       </div>
-      {(canAssign || canCallIfoodDriver || noticeHref) && (
+      {(canAssign || canCancel || canCallIfoodDriver || noticeHref) && (
         <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
-          {canAssign && (
+          {/*
+            DESISTIR DA ENTREGA. Enquanto isto nao existia, PENDING so andava
+            para a frente: sem entregador, com o cliente desistindo ou com
+            endereco errado, a entrega ficava na fila para sempre e a unica
+            saida era mexer no banco.
+
+            O motivo e obrigatorio porque e ele que responde "por que este
+            pedido nao foi" no fim do turno, e e ele que viaja para o estorno
+            quando a conta ja tinha dinheiro.
+          */}
+          {canCancel && giving && (
+            <>
+              <input
+                className="rd-swap-reason"
+                value={giveReason}
+                disabled={busy}
+                maxLength={200}
+                placeholder={t("delivery.routes.cancelReason")}
+                aria-label={t("delivery.routes.cancelReasonAria", {
+                  code: d.code,
+                })}
+                onChange={(event) => setGiveReason(event.target.value)}
+              />
+              <button
+                className="rd-btn rd-btn-danger"
+                type="button"
+                disabled={busy || !giveReady}
+                onClick={() => {
+                  if (!giveReady) return;
+                  onCancel(d.id, giveReason.trim());
+                  closeGive();
+                }}
+              >
+                {t("delivery.routes.cancelConfirm")}
+              </button>
+              <button className="rd-btn" type="button" onClick={closeGive}>
+                {t("delivery.routes.cancelBack")}
+              </button>
+            </>
+          )}
+          {canAssign && !giving && (
             <>
               <CourierPicker
                 couriers={couriers}
@@ -1779,8 +1882,21 @@ const DeliveryRow = memo(function DeliveryRow({
               {t("delivery.routes.notice")}
             </a>
           )}
-          {/* PONTO DE MONTAGEM F1 (2/3) — cancelar a entrega pendente entra
-              AQUI, ao lado de "Atribuir". `d` e `busy` ja estao em maos. */}
+          {/* F1 (2/3) montado em 17/09/2026. Fica por ULTIMO na fileira: a
+              acao comum e atribuir, e desistir e a saida — nao pode competir
+              pelo mesmo canto da tela que o botao usado o tempo todo. */}
+          {canCancel && !giving && (
+            <button
+              className="rd-btn"
+              type="button"
+              disabled={busy}
+              onClick={() => setGiving(true)}
+              title={t("delivery.routes.cancelTitle")}
+            >
+              <XCircle size={13} aria-hidden="true" />{" "}
+              {t("delivery.routes.cancel")}
+            </button>
+          )}
         </div>
       )}
     </div>

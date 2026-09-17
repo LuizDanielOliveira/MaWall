@@ -468,3 +468,95 @@ test("a cor do entregador acompanha o tema", () => {
   assert.match(tela, /\}, \[data\?\.couriers, themeName\]\);/);
   assert.match(tela, /attributeFilter: \["data-theme"\]/);
 });
+
+/*
+ * DESISTIR DA ENTREGA (17/09/2026).
+ *
+ * A tarefa que trouxe `reassign` e `unassign` tinha "cancelar" no titulo e
+ * cancelar NAO entrou. A rota existe no servidor desde antes, com permissao
+ * propria, e nenhuma tela a chamava — entao uma entrega em PENDING so andava
+ * para a FRENTE: atribuir entregador ou chamar o parceiro. Sem entregador, com
+ * o cliente desistindo ou com endereco errado, ela ficava na fila do operador
+ * para sempre, e a unica saida era mexer no banco.
+ */
+
+test("a rota de cancelar existe com permissao PROPRIA, e o cliente a chama", () => {
+  assert.match(
+    controlador,
+    /@RequirePermissions\('delivery\.cancel'\)\s*\n\s*@Post\(':id\/cancel'\)/,
+    "a premissa: cancelar nao herda de `delivery.deliver` — baixar e receber por uma venda que aconteceu, cancelar e decidir perder a venda",
+  );
+  assert.match(
+    clienteApi,
+    /deliveryCancel\(token: string, id: string, body: \{ reason: string \}\)/,
+    "sem funcao no cliente, a rota do servidor e uma porta sem maçaneta",
+  );
+  assert.match(clienteApi, /`\/delivery\/\$\{id\}\/cancel`/);
+});
+
+test("a tela pede a permissao certa e nao engole a recusa", () => {
+  assert.match(
+    tela,
+    /const canCancel = permissions\.includes\("delivery\.cancel"\)/,
+    "a tela precisa ler a MESMA chave que o servidor exige",
+  );
+  const bloco = /const cancelMut = useMutation\(\{[\s\S]*?\n  \}\);/.exec(tela)?.[0];
+  assert.ok(bloco, "a mutacao de cancelamento sumiu da tela");
+  assert.match(
+    bloco,
+    /requireCurrentPermission\("delivery\.cancel"\)/,
+    "a guarda local evita o toque que o servidor recusaria com 403",
+  );
+  assert.match(
+    bloco,
+    /onError: failed\("delivery\.routes\.cancelError"\)/,
+    [
+      "o servidor recusa com codigo quando a entrega ja foi baixada, quando ha",
+      "entregador de parceiro em campo e quando a conta mudou — engolir isso",
+      "devolveria o operador ao silencio que esta familia de contratos fecha",
+    ].join(" "),
+  );
+});
+
+test("desistir exige motivo, e o minimo e o do servidor", () => {
+  assert.match(
+    dto,
+    /class CancelDeliveryDto[\s\S]*?@MinLength\(3\)[\s\S]*?@MaxLength\(200\)/,
+    "a premissa do minimo: o servidor aceita de 3 a 200",
+  );
+  assert.match(
+    tela,
+    /const giveReady = giveReason\.trim\(\)\.length >= 3/,
+    "pedir menos que o servidor so empurraria a recusa para depois do toque",
+  );
+  assert.match(
+    tela,
+    /maxLength=\{200\}[\s\S]*?placeholder=\{t\("delivery\.routes\.cancelReason"\)\}/,
+    "o teto tambem e o do servidor",
+  );
+  assert.match(
+    tela,
+    /disabled=\{busy \|\| !giveReady\}[\s\S]*?delivery\.routes\.cancelConfirm/,
+    "o botao so destrava com motivo utilizavel",
+  );
+});
+
+test("os dois catalogos dizem as mesmas coisas sobre desistir", () => {
+  for (const arquivo of ["pt-BR.ts", "en-US.ts"]) {
+    const catalogo = ler(lib, "..", "i18n", "locales", arquivo);
+    for (const chave of [
+      "cancel:",
+      "cancelTitle:",
+      "cancelReason:",
+      "cancelReasonAria:",
+      "cancelConfirm:",
+      "cancelBack:",
+      "cancelError:",
+    ]) {
+      assert.ok(
+        catalogo.includes(chave),
+        `falta \`${chave}\` em ${arquivo} — texto cru numa acao que perde uma venda`,
+      );
+    }
+  }
+});

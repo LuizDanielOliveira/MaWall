@@ -5824,6 +5824,13 @@ const enUS: TranslationResource = {
         "Reason for swapping the courier on delivery {{code}}",
       unassign: "Remove",
       unassignTitle: "Remove the courier and send it back to the pending queue",
+      cancel: "Give up",
+      cancelTitle: "Give up on this delivery — it leaves the queue and the reason is recorded",
+      cancelReason: "Why is this delivery not going?",
+      cancelReasonAria: "Reason for giving up on delivery {{code}}",
+      cancelConfirm: "Give up on it",
+      cancelBack: "Back",
+      cancelError: "This delivery could not be cancelled.",
       /*
        * Last-resort copy: `operatorErrorMessage` prefers the server's code and
        * then its phrase, and only falls back here when neither is usable.
