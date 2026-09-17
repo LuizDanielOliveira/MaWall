@@ -139,11 +139,47 @@ test("o vigia parado avisa que o silencio a partir dali nao e boa noticia", () =
     code: "MENU_STATUS_URL_INVALID",
     environment: "production",
     observedAt: NOW,
+    configFault: true,
   });
   assert.match(message, /^🔴 URGENTE — O vigia do sistema parou de rodar/u);
   assert.match(message, /NENHUM aviso automático chega aqui/u);
   assert.match(message, /Detectado em 15\/08 às 18:50\./u);
   assert.match(message, /erro=MENU_STATUS_URL_INVALID \| ambiente=production/u);
+  // A variavel reprovada esta no proprio codigo: mandar ler o log do Worker
+  // aqui seria mandar procurar longe do conserto.
+  assert.match(message, /por causa de uma configuração errada dele mesmo/u);
+  assert.doesNotMatch(message, /causa=/u);
+  assert.ok(message.length <= 2_000);
+});
+
+test("o vigia quebrado sem causa conhecida nao inventa uma configuracao errada", () => {
+  /*
+   * 17/09/2026, producao: chegou no celular do dono "nao conseguiu nem comecar,
+   * POR CAUSA DE UMA CONFIGURACAO ERRADA" com o codigo generico
+   * `WATCHDOG_SCHEDULED_FAILED`. Esse codigo significa o oposto: nenhuma
+   * variavel foi reprovada, o programa quebrou antes disso. A frase mandava o
+   * suporte procurar num lugar onde a resposta nao estava — e a unica copia da
+   * causa (a linha do log do Worker) nao era nem mencionada.
+   */
+  const message = renderScheduledFailureMessage({
+    code: "WATCHDOG_SCHEDULED_FAILED",
+    environment: "production",
+    observedAt: NOW,
+  });
+  assert.match(message, /^🔴 URGENTE — O vigia do sistema parou de rodar/u);
+  assert.doesNotMatch(
+    message,
+    /configuração errada/u,
+    "sem `WatchdogConfigError` o vigia NAO sabe que foi configuracao",
+  );
+  assert.match(message, /não soube dizer por quê/u);
+  assert.match(message, /registro do próprio vigia/u);
+  assert.match(
+    message,
+    /causa=só no registro do Worker \(WATCHDOG_SCHEDULED_FAILED\)/u,
+    "a unica copia da causa precisa aparecer no detalhe tecnico",
+  );
+  assert.match(message, /NENHUM aviso automático chega aqui/u);
   assert.ok(message.length <= 2_000);
 });
 

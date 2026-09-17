@@ -328,19 +328,51 @@ export function renderAlertMessage(alert) {
  * O vigia falhando e a pior noticia possivel: e o aviso avisando que os avisos
  * pararam. Precisa dizer, sem jargao, que o silencio a partir daqui nao
  * significa que esta tudo bem.
+ *
+ * O QUE ELE NAO PODE FAZER E INVENTAR A CAUSA. Ate 17/09/2026 este texto
+ * afirmava "por causa de uma configuracao errada" para QUALQUER falha de
+ * partida, e so uma parte delas e configuracao. Sao dois mundos opostos:
+ *
+ *  - `WatchdogConfigError` reprovou uma variavel NOMEADA, e o codigo diz qual
+ *    (`MENU_STATUS_URL_INVALID`). Ali "configuracao errada" e verdade e o
+ *    detalhe tecnico aponta o lugar exato do conserto.
+ *  - O generico `WATCHDOG_SCHEDULED_FAILED` significa o CONTRARIO: o programa
+ *    quebrou antes de reprovar configuracao nenhuma. A causa existe num lugar
+ *    so, a linha `WATCHDOG_SCHEDULED_FAILED code=... reason=<...>` no log do
+ *    Worker. Mandar o suporte "corrigir a configuracao" nesse caso e mandar
+ *    procurar onde a resposta nao esta — foi o que aconteceu no alerta de
+ *    17/09/2026, que chegou culpando uma configuracao que ninguem tinha
+ *    mexido.
+ *
+ * Quem sabe a diferenca e quem pegou a excecao, entao ela chega aqui como
+ * `configFault` em vez de ser adivinhada a partir do texto do codigo.
  */
 export function renderScheduledFailureMessage({
   code,
   environment,
   observedAt,
+  configFault = false,
 }) {
+  const cause = configFault
+    ? "O programa que vigia o restaurante não conseguiu nem começar, por causa de uma configuração errada dele mesmo — o detalhe técnico no fim desta mensagem diz qual."
+    : "O programa que vigia o restaurante quebrou antes de começar, e ele mesmo não soube dizer por quê — não é uma configuração que ele saiba apontar.";
+  const action = configFault
+    ? "O que fazer: chame o suporte e mostre esta mensagem. As telas e o cardápio podem estar funcionando normalmente; quem está cego é o aviso."
+    : "O que fazer: chame o suporte, mostre esta mensagem e peça para lerem o registro do próprio vigia — o motivo está lá, não aqui. As telas e o cardápio podem estar funcionando normalmente; quem está cego é o aviso.";
+  const technicalParts = [`erro=${code}`, `ambiente=${environment}`];
+  if (!configFault) {
+    technicalParts.push(
+      "causa=só no registro do Worker (WATCHDOG_SCHEDULED_FAILED)",
+    );
+  }
+  technicalParts.push("guia=observability-watchdog");
   return clamp(
     [
       "🔴 URGENTE — O vigia do sistema parou de rodar",
-      "O programa que vigia o restaurante não conseguiu nem começar, por causa de uma configuração errada. Enquanto ele estiver assim, NENHUM aviso automático chega aqui — nem se algo quebrar de verdade.",
+      `${cause} Enquanto ele estiver assim, NENHUM aviso automático chega aqui — nem se algo quebrar de verdade.`,
       `Detectado em ${formatInstant(observedAt)}.`,
-      "O que fazer: chame o suporte e mostre esta mensagem. As telas e o cardápio podem estar funcionando normalmente; quem está cego é o aviso.",
-      `Detalhe técnico: erro=${code} | ambiente=${environment} | guia=observability-watchdog`,
+      action,
+      `Detalhe técnico: ${technicalParts.join(" | ")}`,
     ].join("\n"),
     DISCORD_CONTENT_LIMIT,
   );
