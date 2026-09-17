@@ -1,5 +1,5 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, Copy, QrCode, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import {
 } from "../../lib/pix-online-capability.js";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { applyPressOrigin } from "../../ui/press-origin";
 import { formatMoney } from "./billing.utils";
 
 const POLL_MS = 3_000;
@@ -115,7 +116,15 @@ function PixChargeDialog({
   const toast = useToast();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [current, setCurrent] = useState(charge);
+  // Escape fecha e o foco volta ao botao que abriu: `useDialogLifecycle`.
   useDialogLifecycle(dialogRef, onClose);
+  // ORIGEM (Movimento Brasa): o dialogo nasce no botao "Pix integrado" que o
+  // abriu. `applyPressOrigin` le o ultimo toque e escreve `--ros-origin-x/y`
+  // antes do primeiro quadro; a folha da Conta (`.pix-dialog`, billing-v2.css)
+  // escala a partir dali na mola. Sem toque recente, do centro.
+  useLayoutEffect(() => {
+    if (dialogRef.current) applyPressOrigin(dialogRef.current);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -148,7 +157,7 @@ function PixChargeDialog({
 
   return createPortal(
     <div
-      className="doc-modal-backdrop"
+      className="doc-modal-backdrop pix-dialog-backdrop"
       data-ui-version="2"
       data-ui-scope="portal"
       onMouseDown={(event) => {
