@@ -1661,6 +1661,82 @@
   background: var(--ros-canvas);
 }
 
+/* Os dialogos vem ANTES da secao Sob Demanda de proposito: o contrato
+   channel-shipping-contract exige que todo var(--ros-*) dali para baixo seja
+   token de tokens.css, e --ros-origin-x/y sao variaveis de instancia que
+   press-origin.ts escreve no proprio dialogo (a mesma tecnica de
+   ui/components.css), nao tokens de tema. */
+/* ==========================================================================
+   ORIGEM (Movimento Brasa) — os quatro dialogos da Central nascem no toque.
+
+   Entregadores (`.rd-modal`), entregador do iFood (`.rd-ifood-driver`) e o
+   acerto de contas (`.rd-settlement`) escrevem `--ros-origin-x/y` no proprio
+   elemento antes do primeiro quadro (ui/press-origin.ts, via
+   `applyPressOrigin` em cada TSX); sem toque recente — teclado, evento do
+   servidor — as variaveis nao existem e a origem cai no centro. A mola e a
+   do sistema (`--ros-ease-spring`, `--ros-duration-spring`), o fundo so
+   esmaece. No celular, onde o substrato transforma o dialogo em folha
+   inferior (styles.css: 640px para `.rd-modal`, 700px para `.rd-settlement`),
+   ele sobe do polegar na mola de gaveta. O dialogo "Nova entrega" abre a
+   partir de Pedidos, sem esta folha: a regra dele vive em
+   `new-delivery-v2.css`, com o mesmo desenho.
+
+   Superficie plana: as folhas v2 nao levam gradiente (check-web-design-contract).
+   ========================================================================== */
+[data-ui-version="2"] .rd-modal-backdrop {
+  animation: rd-backdrop-in var(--ros-duration-base) var(--ros-ease-standard)
+    both;
+}
+
+[data-ui-version="2"] .rd-modal,
+[data-ui-version="2"] .rd-settlement,
+[data-ui-version="2"] .rd-ifood-driver {
+  transform-origin: var(--ros-origin-x, 50%) var(--ros-origin-y, 50%);
+  animation: rd-dialog-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+/* O fechar do cabecalho dos entregadores com o mesmo alvo de 2.75rem. */
+[data-ui-version="2"] .rd-modal-head > button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  border-radius: var(--ros-radius-sm);
+}
+
+@keyframes rd-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rd-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(0.5rem);
+  }
+}
+
+@keyframes rd-sheet-in {
+  from {
+    transform: translateY(12%);
+  }
+}
+
+@media (max-width: 700px) {
+  [data-ui-version="2"] .rd-settlement {
+    transform-origin: 50% 100%;
+    animation: rd-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
+      both;
+  }
+}
+
+@media (max-width: 640px) {
+  [data-ui-version="2"] .rd-modal {
+    transform-origin: 50% 100%;
+    animation: rd-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
+      both;
+  }
+}
+
 /* ========================================================================== */
 /* SOB DEMANDA — entregador do iFood para uma entrega nossa                    */
 /* ========================================================================== */
@@ -2614,77 +2690,6 @@
 .rd-lf-marker:not(.is-moving) .rd-veh-signal,
 .rd-mbx-marker:not(.is-moving) .rd-veh-signal {
   animation-play-state: paused;
-}
-
-/* ==========================================================================
-   ORIGEM (Movimento Brasa) — os quatro dialogos da Central nascem no toque.
-
-   Entregadores (`.rd-modal`), entregador do iFood (`.rd-ifood-driver`) e o
-   acerto de contas (`.rd-settlement`) escrevem `--ros-origin-x/y` no proprio
-   elemento antes do primeiro quadro (ui/press-origin.ts, via
-   `applyPressOrigin` em cada TSX); sem toque recente — teclado, evento do
-   servidor — as variaveis nao existem e a origem cai no centro. A mola e a
-   do sistema (`--ros-ease-spring`, `--ros-duration-spring`), o fundo so
-   esmaece. No celular, onde o substrato transforma o dialogo em folha
-   inferior (styles.css: 640px para `.rd-modal`, 700px para `.rd-settlement`),
-   ele sobe do polegar na mola de gaveta. O dialogo "Nova entrega" abre a
-   partir de Pedidos, sem esta folha: a regra dele vive em
-   `new-delivery-v2.css`, com o mesmo desenho.
-
-   Superficie plana: as folhas v2 nao levam gradiente (check-web-design-contract).
-   ========================================================================== */
-[data-ui-version="2"] .rd-modal-backdrop {
-  animation: rd-backdrop-in var(--ros-duration-base) var(--ros-ease-standard)
-    both;
-}
-
-[data-ui-version="2"] .rd-modal,
-[data-ui-version="2"] .rd-settlement,
-[data-ui-version="2"] .rd-ifood-driver {
-  transform-origin: var(--ros-origin-x, 50%) var(--ros-origin-y, 50%);
-  animation: rd-dialog-in var(--ros-duration-spring) var(--ros-ease-spring) both;
-}
-
-/* O fechar do cabecalho dos entregadores com o mesmo alvo de 2.75rem. */
-[data-ui-version="2"] .rd-modal-head > button {
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
-  border-radius: var(--ros-radius-sm);
-}
-
-@keyframes rd-backdrop-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes rd-dialog-in {
-  from {
-    opacity: 0;
-    transform: scale(0.88) translateY(0.5rem);
-  }
-}
-
-@keyframes rd-sheet-in {
-  from {
-    transform: translateY(12%);
-  }
-}
-
-@media (max-width: 700px) {
-  [data-ui-version="2"] .rd-settlement {
-    transform-origin: 50% 100%;
-    animation: rd-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
-      both;
-  }
-}
-
-@media (max-width: 640px) {
-  [data-ui-version="2"] .rd-modal {
-    transform-origin: 50% 100%;
-    animation: rd-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer)
-      both;
-  }
 }
 
 /* Silencio: com menos movimento tudo para e o estado final fica. Vale para os
