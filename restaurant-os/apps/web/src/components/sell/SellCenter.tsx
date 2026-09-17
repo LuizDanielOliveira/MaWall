@@ -1,5 +1,12 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, Minus, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
@@ -47,6 +54,67 @@ import "./sell.css";
 
 /** Chave do chip "Sem categoria": produto sem categoryId agrupa aqui. */
 const UNCATEGORIZED = "__uncategorized__";
+
+/**
+ * Quantos tons de categoria existem no design system (`--ros-cat-1` a
+ * `--ros-cat-6`, design-system/v2/tokens.css). A setima categoria volta ao
+ * primeiro tom: nao ha cor "certa" para Calabresa, so a garantia de que a
+ * MESMA categoria tem o MESMO tom em todo o balcao — ladrilho, chip e sacola.
+ */
+const CATEGORY_TONES = 6;
+
+/*
+ * ENTRADA E SAIDA DA GRADE NA TROCA DE CHIP.
+ *
+ * Trocar de categoria troca a grade inteira; sem ajuda, React desmonta o que
+ * saiu e monta o que entrou no mesmo quadro e a tela pisca. E a mesma
+ * transicao de vista por linha que Mesas usa (features/operations/
+ * TablesSection.tsx:121-153): o ladrilho que fica DESLIZA ate a posicao nova,
+ * o que sai desvanece, o que entra chega. A marca `data-vt` vive no bloco dos
+ * grupos so DURANTE a troca, porque `view-transition-name` deixado na grade
+ * faria a troca de tema (design-system/v2/theme-transition.css) fatiar o
+ * catalogo em dezenas de grupos. Copiado, e nao importado, porque Mesas nao o
+ * exporta; quando uma terceira tela precisar, vira modulo de ui/.
+ *
+ * Abre so no toque do chip, nunca na busca: cada tecla chega mais rapido do
+ * que a transicao dura, e uma transicao por tecla seria ruido, nao informacao.
+ */
+const QUEUE_TRANSITION_ATTR = "data-vt";
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (callback: () => void) => {
+    finished?: Promise<unknown>;
+  };
+};
+
+function withQueueTransition(stream: HTMLElement | null, update: () => void) {
+  const doc = globalThis.document as ViewTransitionDocument | undefined;
+  // Primeira tranca do movimento reduzido; a folha e a segunda (sell.css).
+  const reduced = globalThis.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  )?.matches;
+  if (!doc?.startViewTransition || reduced || !stream) {
+    update();
+    return;
+  }
+  stream.setAttribute(QUEUE_TRANSITION_ATTR, "on");
+  const clear = () => stream.removeAttribute(QUEUE_TRANSITION_ATTR);
+  try {
+    // `flushSync` porque a segunda foto da transicao e tirada no quadro
+    // seguinte: um setState agendado ainda nao repintou e a troca "anima"
+    // para nada (TablesSection.tsx:134-141 explica o mesmo).
+    const transition = doc.startViewTransition(() => flushSync(update));
+    const finished = transition?.finished;
+    if (finished && typeof finished.then === "function") {
+      finished.then(clear, clear);
+    } else {
+      clear();
+    }
+  } catch {
+    clear();
+    update();
+  }
+}
 
 /**
  * VENDER — a tela de quem atende em pe, no celular, sem mesa.
@@ -175,7 +243,11 @@ export function SellCenter({
     queryFn: () => api.categories(token as string),
     staleTime: 5 * 60_000,
   });
-  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [categoryId, setCategoryIdState] = useState<string | null>(null);
+  // Bloco dos grupos: recebe `data-vt` durante a troca de chip (ver acima).
+  const groupsRef = useRef<HTMLDivElement | null>(null);
+  const setCategoryId = (next: string | null) =>
+    withQueueTransition(groupsRef.current, () => setCategoryIdState(next));
 
   const sellable = useMemo(
     () => (productsQuery.data ?? []).filter(productIsSellable),
@@ -210,6 +282,43 @@ export function SellCenter({
       ),
     [categoriesQuery.data],
   );
+  /*
+   * COR QUE SIGNIFICA: UM TOM POR CATEGORIA, O MESMO EM TODO O BALCAO.
+   *
+   * A categoria e dado dinamico — nao existe cor "certa" para Calabresa. O que
+   * existe e a garantia de que o ladrilho, o chip e a linha da sacola da MESMA
+   * categoria recebem o MESMO tom. O tom sai da POSICAO da categoria na ordem
+   * do cardapio (`sortOrder`, a mesma ordem dos chips, da esquerda para a
+   * direita), nunca do nome: `index % 6 + 1` vira `data-cat="N"` e a folha
+   * resolve `--sell-cat` (sell.css). Reordenar o cardapio muda o tom das
+   * categorias — aceitavel, e o operador ve a mudanca na fileira de chips, que
+   * e a legenda. "Sem categoria" nao entra: sem categoria, sem cor.
+   */
+  const categoryTone = useMemo(() => {
+    const tones = new Map<string, number>();
+    categoryChips
+      .filter((chip) => chip.id !== UNCATEGORIZED && chip.id !== null)
+      .forEach((chip, index) => {
+        tones.set(chip.id as string, (index % CATEGORY_TONES) + 1);
+      });
+    return tones;
+  }, [categoryChips]);
+  // A linha da sacola so guarda `productId`; o tom dela vem do produto, e o
+  // mapa inclui os indisponiveis porque a linha pode sobreviver ao produto.
+  const categoryByProduct = useMemo(
+    () =>
+      new Map(
+        (productsQuery.data ?? []).map((product) => [
+          product.id,
+          product.categoryId ?? null,
+        ]),
+      ),
+    [productsQuery.data],
+  );
+  const toneOfProduct = (productId: string) => {
+    const category = categoryByProduct.get(productId);
+    return category ? categoryTone.get(category) : undefined;
+  };
   // "Todos" e o estado inicial; um chip selecionado que sumiu do cardapio
   // volta para "Todos" em vez de deixar a grade vazia sem explicacao.
   const activeCategory =
@@ -231,6 +340,59 @@ export function SellCenter({
       product.name.toLowerCase().includes(term),
     );
   }, [sellable, activeCategory, search]);
+  /*
+   * A GRADE E AGRUPADA POR CATEGORIA, NA ORDEM DOS CHIPS.
+   *
+   * Com "Todos" cada categoria vira um grupo com cabecalho no padrao de Mesas
+   * (features/operations/TablesSection.tsx: icone, rotulo, divisor,
+   * contagem). A contagem e VERDADEIRA porque o catalogo inteiro esta no
+   * cliente: `api.products` e uma consulta so, sem pagina (`/products` nem
+   * aceita `limit`), entao o numero do cabecalho e o numero de ladrilhos
+   * abaixo dele — com a busca ativa, os que a busca deixou. Com um chip
+   * selecionado sobra um grupo, e o cabecalho fica: e ele que diz, pela cor
+   * e pelo nome, em que categoria o operador esta.
+   */
+  const groups = useMemo(() => {
+    const byCategory = new Map<string, Product[]>();
+    for (const product of products) {
+      const key = product.categoryId ?? UNCATEGORIZED;
+      const bucket = byCategory.get(key);
+      if (bucket) bucket.push(product);
+      else byCategory.set(key, [product]);
+    }
+    const ordered: Array<{
+      key: string;
+      /** `null` = grupo sem cabecalho (produto sem chip). */
+      name: string | null;
+      tone: number | undefined;
+      products: Product[];
+    }> = categoryChips
+      .filter((chip) => chip.id !== null && byCategory.has(chip.id))
+      .map((chip) => ({
+        key: chip.id as string,
+        name: chip.id === UNCATEGORIZED ? t("sell.uncategorized") : chip.name,
+        tone:
+          chip.id === UNCATEGORIZED
+            ? undefined
+            : categoryTone.get(chip.id as string),
+        products: byCategory.get(chip.id as string) as Product[],
+      }));
+    // Produto cuja categoria nao tem chip (cadastro sem categoria nenhuma, ou
+    // categoria que sumiu do cardapio): a grade continua inteira, num grupo
+    // final SEM cabecalho — nao ha nome nem tom a inventar para ele.
+    const rest = [...byCategory.entries()]
+      .filter(([key]) => !ordered.some((group) => group.key === key))
+      .flatMap(([, bucket]) => bucket);
+    if (rest.length > 0) {
+      ordered.push({
+        key: "__rest__",
+        name: null,
+        tone: undefined,
+        products: rest,
+      });
+    }
+    return ordered;
+  }, [products, categoryChips, categoryTone, t]);
   const sellableProductIds = useMemo(
     () =>
       new Set(
@@ -543,6 +705,13 @@ export function SellCenter({
                   key={chip.id ?? UNCATEGORIZED}
                   type="button"
                   aria-pressed={activeCategory === chip.id}
+                  /* O chip carrega o tom da categoria: a fileira de chips e a
+                     legenda da grade, e o selecionado se pinta com ele. */
+                  data-cat={
+                    chip.id === UNCATEGORIZED
+                      ? undefined
+                      : categoryTone.get(chip.id as string)
+                  }
                   onClick={() => setCategoryId(chip.id)}
                 >
                   {chip.id === UNCATEGORIZED
@@ -561,46 +730,74 @@ export function SellCenter({
           ) : products.length === 0 ? (
             <p className="sell-empty">{t("sell.noProductsInCategory")}</p>
           ) : (
-            <ul className="sell-grid ros-cascade">
-              {products.map((product) => (
-                <li key={product.id}>
-                  <button
-                    type="button"
-                    className={`sell-product${quantityByProduct.has(product.id) ? " in-cart" : ""}`}
-                    disabled={sale.isPending}
-                    onPointerDown={emberPointerDown}
-                    onClick={(event) => pick(product, event.currentTarget)}
-                  >
-                    {/* Selo de quantidade: salta ao entrar; decorativo, porque a
-                        sacola ao lado ja diz a quantidade em texto. */}
-                    {quantityByProduct.has(product.id) && (
-                      <span className="sell-product-qty" aria-hidden="true">
-                        {quantityByProduct.get(product.id)}
-                      </span>
-                    )}
-                    <span className="sell-product-name">{product.name}</span>
-                    <span className="sell-product-foot">
-                      <span className="sell-product-price">
-                        {formatCurrency(product.priceCents)}
-                      </span>
-                      {/* Avisa ANTES do toque que este item pede escolha: quem
-                          esta com o cliente na frente decide por onde comecar.
-                          Sem escolha, a categoria vira a legenda do ladrilho. */}
-                      {productNeedsChoice(product) ? (
-                        <span className="sell-product-choice">
-                          {t("sell.needsChoice")}
-                        </span>
-                      ) : product.categoryId &&
-                        categoryNames.has(product.categoryId) ? (
-                        <span className="sell-product-cat">
-                          {categoryNames.get(product.categoryId)}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                </li>
+            <div className="sell-groups" ref={groupsRef}>
+              {groups.map((group) => (
+                <section
+                  key={group.key}
+                  className="sell-group"
+                  data-cat={group.tone}
+                >
+                  {group.name !== null && (
+                    <h3 className="sell-group-head">
+                      <span className="sell-swatch" aria-hidden="true" />
+                      <span>{group.name}</span>
+                      <i aria-hidden="true" />
+                      <b>{group.products.length}</b>
+                    </h3>
+                  )}
+                  <ul className="sell-grid ros-cascade">
+                    {group.products.map((product) => (
+                      <li
+                        key={product.id}
+                        /* A identidade que o navegador usa para saber que ESTE
+                           ladrilho e o mesmo antes e depois da troca de chip;
+                           `view-transition-name` nao aceita valor comecando por
+                           digito, entao o id vai prefixado. */
+                        style={
+                          { "--sell-vt": `produto-${product.id}` } as CSSProperties
+                        }
+                      >
+                        <button
+                          type="button"
+                          className={`sell-product${quantityByProduct.has(product.id) ? " in-cart" : ""}`}
+                          data-cat={group.tone}
+                          disabled={sale.isPending}
+                          onPointerDown={emberPointerDown}
+                          onClick={(event) => pick(product, event.currentTarget)}
+                        >
+                          {/* Selo de quantidade: salta ao entrar; decorativo, porque a
+                              sacola ao lado ja diz a quantidade em texto. */}
+                          {quantityByProduct.has(product.id) && (
+                            <span className="sell-product-qty" aria-hidden="true">
+                              {quantityByProduct.get(product.id)}
+                            </span>
+                          )}
+                          <span className="sell-product-name">{product.name}</span>
+                          <span className="sell-product-foot">
+                            <span className="sell-product-price">
+                              {formatCurrency(product.priceCents)}
+                            </span>
+                            {/* Avisa ANTES do toque que este item pede escolha: quem
+                                esta com o cliente na frente decide por onde comecar.
+                                Sem escolha, a categoria vira a legenda do ladrilho. */}
+                            {productNeedsChoice(product) ? (
+                              <span className="sell-product-choice">
+                                {t("sell.needsChoice")}
+                              </span>
+                            ) : product.categoryId &&
+                              categoryNames.has(product.categoryId) ? (
+                              <span className="sell-product-cat">
+                                {categoryNames.get(product.categoryId)}
+                              </span>
+                            ) : null}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           )}
         </div>
 
@@ -745,7 +942,10 @@ export function SellCenter({
             <section className="sell-cart" aria-label={t("sell.cartAria")}>
               <ul>
                 {lines.map((line) => (
-                  <li key={line.id}>
+                  /* A linha leva o tom da categoria do produto: o operador
+                     confere o pedido pela cor (quadradinho e rotulo) antes de
+                     ler. A borda esquerda NAO: ela e de estado, e aqui nao ha. */
+                  <li key={line.id} data-cat={toneOfProduct(line.productId)}>
                     <span className="sell-cart-name">
                       {line.name}
                       {/* Duas linhas do mesmo produto so se distinguem pela
@@ -753,6 +953,14 @@ export function SellCenter({
                       {line.modifierSummary && (
                         <small className="sell-cart-choice">
                           {line.modifierSummary}
+                        </small>
+                      )}
+                      {toneOfProduct(line.productId) !== undefined && (
+                        <small className="sell-cart-cat">
+                          <span className="sell-swatch" aria-hidden="true" />
+                          {categoryNames.get(
+                            categoryByProduct.get(line.productId) as string,
+                          )}
                         </small>
                       )}
                       <small className="sell-cart-each">

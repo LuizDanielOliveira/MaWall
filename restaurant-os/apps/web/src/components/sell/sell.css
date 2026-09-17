@@ -104,6 +104,7 @@
   transition-duration: var(--ros-duration-press, 90ms);
 }
 
+/* "Todos" e "Sem categoria" nao tem tom: o selecionado vira a pilula neutra. */
 .sell-categories button[aria-pressed="true"] {
   border-color: transparent;
   background: var(--ros-text);
@@ -115,6 +116,102 @@
   font-size: .72rem;
   font-variant-numeric: tabular-nums;
   opacity: .75;
+}
+
+/* ==========================================================================
+   COR QUE SIGNIFICA: BORDA DE CIMA = CATEGORIA.
+
+   Ate aqui todo ladrilho era o mesmo cinza, a categoria era so texto em caixa
+   alta e o chip selecionado virava a mesma pilula preta para qualquer
+   categoria — a unica tela "nova" era Mesas, que pinta a borda ESQUERDA pelo
+   estado (`--tbl-tone` por `data-reason`, features/operations/
+   tables-v2.css:283-313). Aqui nao ha estado por item: o que uma venda de
+   balcao tem e CATEGORIA, e ela mora na borda de CIMA, de proposito num
+   trilho diferente do de estado, para que a cor nunca seja lida como
+   "ok"/"alerta".
+
+   `SellCenter.tsx` emite `data-cat="1..6"` (pela ordem do cardapio) no chip,
+   no grupo, no ladrilho e na linha da sacola; a folha resolve `--sell-cat`
+   UMA vez e tudo abaixo herda: trilho de cima, quadradinho, selo de
+   quantidade, rotulo e chip selecionado. A tinta (`--sell-cat-ink`) e 80 %
+   de tom + 20 % de texto: e o que garante AA para o rotulo de 10 px sobre a
+   superficie elevada E sobre o fundo de "na sacola" nos dois temas (tokens.css
+   explica os numeros; lib/vender-tem-cor-de-categoria.contract os mede).
+   ========================================================================== */
+.sell-page [data-cat] {
+  --sell-cat-ink: color-mix(in srgb, var(--sell-cat) 80%, var(--ros-text));
+}
+
+.sell-page [data-cat="1"] { --sell-cat: var(--ros-cat-1); }
+.sell-page [data-cat="2"] { --sell-cat: var(--ros-cat-2); }
+.sell-page [data-cat="3"] { --sell-cat: var(--ros-cat-3); }
+.sell-page [data-cat="4"] { --sell-cat: var(--ros-cat-4); }
+.sell-page [data-cat="5"] { --sell-cat: var(--ros-cat-5); }
+.sell-page [data-cat="6"] { --sell-cat: var(--ros-cat-6); }
+
+/* O quadradinho de 8px e a marca da categoria em todo lugar onde nao cabe um
+   trilho: chip, cabecalho de grupo e linha da sacola. Sem tom (grupo "Sem
+   categoria"), fica neutro. */
+.sell-swatch {
+  flex: 0 0 auto;
+  display: inline-block;
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-radius: 2px;
+  background: var(--sell-cat, var(--ros-border-strong));
+}
+
+/* O chip com tom e a LEGENDA da grade: o quadradinho aparece sempre, e o chip
+   selecionado se pinta com o proprio tom em vez da pilula neutra. */
+.sell-categories button[data-cat]::before {
+  content: "";
+  flex: 0 0 auto;
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-radius: 2px;
+  background: var(--sell-cat);
+}
+
+.sell-categories button[data-cat][aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--sell-cat) 48%, transparent);
+  background: color-mix(in srgb, var(--sell-cat) 16%, transparent);
+  color: var(--sell-cat-ink);
+}
+
+/* ---- Grupos por categoria (cabecalho no padrao de Mesas, tables-v2.css:198) */
+.sell-groups {
+  display: grid;
+  gap: 1rem;
+}
+
+.sell-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: 0 0 var(--ros-space-2);
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.sell-group[data-cat] .sell-group-head > span:not(.sell-swatch) {
+  color: var(--sell-cat-ink);
+}
+
+.sell-group-head i {
+  flex: 1;
+  block-size: 1px;
+  background: var(--ros-border);
+}
+
+/* A contagem e verdadeira: o catalogo inteiro esta no cliente (SellCenter.tsx
+   explica), entao o numero e o de ladrilhos abaixo do cabecalho. */
+.sell-group-head b {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
 }
 
 /* Cresce por espaco disponivel, nao por breakpoint nomeado — a mesma tela
@@ -178,10 +275,22 @@
 
 .sell-product.is-pressed::after { opacity: 1; transition: none; }
 
-/* Item na sacola: borda e fundo da marca; o selo salta ao entrar. */
+/* O TRILHO DE CIMA E A CATEGORIA: 3px no tom, no lugar da borda de 1px. So
+   com `data-cat` — produto sem categoria nao ganha cor a inventar. */
+.sell-product[data-cat] {
+  border-block-start: 3px solid var(--sell-cat);
+}
+
+/* Item na sacola: borda e fundo da marca; o selo salta ao entrar. "Esta na
+   sacola" E estado, entao a marca segue nas bordas — menos na de cima, que
+   continua dizendo a categoria por cima do estado. */
 .sell-product.in-cart {
   border-color: var(--ros-brand-action);
   background: var(--ros-brand-soft);
+}
+
+.sell-product[data-cat].in-cart {
+  border-block-start-color: var(--sell-cat);
 }
 
 .sell-product-qty {
@@ -200,6 +309,13 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   animation: sell-qty-pop var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out) both;
+}
+
+/* O selo herda o tom da categoria com a tinta invertida: >= 5,4:1 em todos os
+   doze pares (seis tons, dois temas), medido no contrato. Sem tom, marca. */
+.sell-product[data-cat] .sell-product-qty {
+  background: var(--sell-cat);
+  color: var(--ros-text-inverse);
 }
 
 @keyframes sell-qty-pop {
@@ -237,6 +353,13 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* O rotulo so existe quando a categoria existe (SellCenter.tsx), e ai le no
+   tom: e a segunda vez que o ladrilho diz a categoria, para quem nao viu o
+   trilho. */
+.sell-product[data-cat] .sell-product-cat {
+  color: var(--sell-cat-ink);
 }
 
 /* Selo de "este item pede escolha": avisa ANTES do toque, para o operador nao
@@ -352,6 +475,21 @@
 .sell-cart-choice { font-size: .74rem; font-weight: 600; color: var(--ros-text-muted); }
 .sell-cart-each { font-size: .72rem; font-weight: 600; color: var(--ros-text-muted); font-variant-numeric: tabular-nums; }
 
+/* A categoria na linha da sacola: quadradinho e rotulo no tom, para o operador
+   conferir o pedido pela cor antes de ler. Vai como quadradinho, e nao como
+   borda esquerda, porque a borda esquerda e de ESTADO em todo o V2 (Mesas,
+   Entregas) e a sacola nao tem estado por linha. */
+.sell-cart-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: .64rem;
+  font-weight: 760;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--sell-cat-ink);
+}
+
 .sell-cart-controls {
   display: inline-flex;
   align-items: center;
@@ -461,6 +599,34 @@
 .sell-empty { margin: 0; padding: 1.4rem 0; color: var(--ros-text-muted); font-size: .88rem; }
 .sell-error { margin: 0; color: var(--ros-danger); font-size: .84rem; font-weight: 650; }
 .sell-error-global { grid-column: 1 / -1; }
+
+/* ---- Movimento: entrada e saida da grade na troca de chip ----------------
+   O nome so vale DURANTE a troca (`data-vt`, marcado por SellCenter.tsx) e so
+   para os ladrilhos, pelos motivos que tables-v2.css:502-531 explica: nome
+   persistente faria a troca de tema fatiar a grade, e a classe mantem o
+   ajuste de tempo longe do grupo `root`. */
+.sell-groups[data-vt="on"] .sell-grid > li {
+  view-transition-name: var(--sell-vt, none);
+  view-transition-class: sell-queue-tile;
+}
+
+::view-transition-group(.sell-queue-tile) {
+  animation-duration: var(--ros-duration-base);
+  animation-timing-function: var(--ros-ease-spring);
+}
+
+/* FOCO VISIVEL COM O ANEL DO SISTEMA. foundations.css ja pinta o anel em todo
+   botao do V2; aqui ele e declarado de novo, de proposito, nos controles que
+   esta tela desenha por conta propria (ladrilho com `isolation` e brasa por
+   cima, chip, controles da sacola) e no painel de recebimento, cuja lacuna
+   declarada no #267 era justamente contraste e foco. */
+.sell-product:focus-visible,
+.sell-categories button:focus-visible,
+.sell-cart-controls button:focus-visible,
+.sell-receive :where(button, input):focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
 
 /* ==========================================================================
    BALCAO (>= 1024px): catalogo a esquerda, sacola fixa a direita.
@@ -580,6 +746,15 @@
   .sell-cart li {
     animation: none;
   }
+
+  /* A troca de chip nao desliza: o estado final fica e a cor da categoria
+     continua dizendo tudo. SellCenter.tsx ja checa a preferencia antes de
+     abrir a transicao; esta e a segunda tranca. */
+  ::view-transition-group(.sell-queue-tile),
+  ::view-transition-old(.sell-queue-tile),
+  ::view-transition-new(.sell-queue-tile) {
+    animation: none;
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -644,7 +819,9 @@
   padding: .75rem;
   border: 1px solid var(--ros-border);
   border-radius: .7rem;
-  background: var(--ros-surface-2, var(--ros-surface));
+  /* `--ros-surface-soft` existe nos dois temas; o nome que estava aqui antes
+     nao existia em tokens.css e caia sempre no fallback. */
+  background: var(--ros-surface-soft);
 }
 
 .sell-wallet-prompt strong { font-size: .9rem; color: var(--ros-text); }
