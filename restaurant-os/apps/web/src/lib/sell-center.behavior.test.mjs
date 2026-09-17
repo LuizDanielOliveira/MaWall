@@ -82,9 +82,17 @@ async function setup(t, products = [available, unavailable], options = {}) {
   const { SellCenter } = loadComponent("components/sell/SellCenter.tsx", {
     "../../lib/api": {
       api: {
-        products: async () => products,
+        // `options.gate` segura o catalogo: e assim que o teste do esqueleto
+        // ve a tela ANTES de os produtos chegarem.
+        products: async () => {
+          await options.gate?.promise;
+          return products;
+        },
         product: async (_token, id) =>
           products.find((product) => product.id === id),
+        // Sem categorias a tela fica como era (sem chip, sem grupo, sem tom);
+        // os testes de cor passam o cardapio inteiro por `options.categories`.
+        categories: async () => options.categories ?? [],
         /*
          * O DUBLE PASSA A GUARDAR A CHAVE DE IDEMPOTENCIA.
          *
@@ -100,7 +108,11 @@ async function setup(t, products = [available, unavailable], options = {}) {
          * segundo passo existe para impedir passaria despercebido.
          */
         registerBillPayment: async (_token, billId, body) => {
-          const attempt = { billId, body: structuredClone(body), confirmed: false };
+          const attempt = {
+            billId,
+            body: structuredClone(body),
+            confirmed: false,
+          };
           payments.push(attempt);
           if (options.failFirstWithoutWallet && !body.walletReason) {
             const error = new Error("cash register required");
@@ -199,7 +211,9 @@ async function setup(t, products = [available, unavailable], options = {}) {
     await ui.unmount();
     client.clear();
   });
-  await waitFor(() => ui.element.querySelector(".sell-product"));
+  await waitFor(() =>
+    ui.element.querySelector(options.gate ? ".sell-skeleton" : ".sell-product"),
+  );
   const product = (id) =>
     [...ui.element.querySelectorAll(".sell-product")].find((button) =>
       button.textContent.includes(
@@ -477,7 +491,11 @@ test("a venda abre o painel de recebimento com o saldo do servidor", async (t) =
   assert.equal(ui.receive(), null, "sem venda nao ha o que receber");
   await vender(ui);
   const head = ui.receive().querySelector(".sell-receive-head");
-  assert.match(head.textContent, /A-101/, "o codigo que o operador le em voz alta");
+  assert.match(
+    head.textContent,
+    /A-101/,
+    "o codigo que o operador le em voz alta",
+  );
   assert.match(
     head.textContent,
     /sell\.receive\.remaining 10\.00/,
@@ -488,9 +506,7 @@ test("a venda abre o painel de recebimento com o saldo do servidor", async (t) =
 test("receber registra e CONFIRMA a intencao, nessa ordem", async (t) => {
   const ui = await setup(t);
   await vender(ui);
-  await click(
-    ui.receive().querySelector(".payment-form-actions .is-primary"),
-  );
+  await click(ui.receive().querySelector(".payment-form-actions .is-primary"));
   await waitFor(() => ui.payments.length === 1);
   await flush();
   assert.equal(ui.payments[0].billId, "bill-1");
@@ -500,9 +516,7 @@ test("receber registra e CONFIRMA a intencao, nessa ordem", async (t) => {
     true,
     "sem o confirm a chave fica presa e o proximo recebimento igual seria deduplicado contra este",
   );
-  await waitFor(() =>
-    /sell\.receive\.settled/.test(ui.receive().textContent),
-  );
+  await waitFor(() => /sell\.receive\.settled/.test(ui.receive().textContent));
 });
 
 test("caixa fechado vira escolha, e o motivo viaja nos DOIS passos", async (t) => {
@@ -510,9 +524,7 @@ test("caixa fechado vira escolha, e o motivo viaja nos DOIS passos", async (t) =
     failFirstWithoutWallet: true,
   });
   await vender(ui);
-  await click(
-    ui.receive().querySelector(".payment-form-actions .is-primary"),
-  );
+  await click(ui.receive().querySelector(".payment-form-actions .is-primary"));
   await waitFor(() => ui.element.querySelector(".sell-wallet-prompt"));
   const prompt = ui.element.querySelector(".sell-wallet-prompt");
   const confirmar = [...prompt.querySelectorAll("button")].at(-1);
@@ -542,10 +554,7 @@ test("sem a permissao de receber, a tela diz onde o dinheiro ficou", async (t) =
     null,
     "porta pintada e pior que porta ausente: o servidor recusaria",
   );
-  assert.match(
-    ui.receive().textContent,
-    /sell\.receive\.noPermission/,
-  );
+  assert.match(ui.receive().textContent, /sell\.receive\.noPermission/);
 });
 
 test("a venda seguinte nao apaga a conta que ainda deve", async (t) => {
@@ -558,4 +567,378 @@ test("a venda seguinte nao apaga a conta que ainda deve", async (t) => {
     /sell\.receive\.owedChip .*10\.00/,
     "a faixa e a unica pista, na tela, de que dinheiro ficou para tras",
   );
+});
+
+/*
+ * COR QUE SIGNIFICA (17/09/2026).
+ *
+ * A categoria e dado dinamico: o tom sai da POSICAO da categoria na ordem do
+ * cardapio (`sortOrder`), nunca do nome, e a mesma categoria tem o mesmo tom
+ * no ladrilho, no chip e na linha da sacola. Os testes montam sete categorias
+ * de proposito: a setima volta ao primeiro tom.
+ */
+
+const categoria = (n, nome) => ({
+  id: `cat-${n}`,
+  name: nome,
+  // Fora de ordem no cadastro para provar que o tom segue `sortOrder`, e nao
+  // a ordem em que o servidor devolve a lista.
+  sortOrder: n,
+  isActive: true,
+});
+const cardapio = [
+  categoria(3, "Pratos"),
+  categoria(1, "Bebidas"),
+  categoria(2, "Lanches"),
+  categoria(4, "Sobremesas"),
+  categoria(5, "Porcoes"),
+  categoria(6, "Combos"),
+  categoria(7, "Extras"),
+];
+const comCategoria = (id, name, cat) => ({
+  ...available,
+  id,
+  name,
+  categoryId: cat ? `cat-${cat}` : undefined,
+});
+const vitrine = [
+  comCategoria("cafe", "Cafe", 1),
+  comCategoria("suco", "Suco", 1),
+  comCategoria("xburger", "X-Burger", 2),
+  comCategoria("feijoada", "Feijoada", 3),
+  comCategoria("pudim", "Pudim", 4),
+  comCategoria("batata", "Batata", 5),
+  comCategoria("combo1", "Combo 1", 6),
+  comCategoria("molho", "Molho", 7),
+  comCategoria("sacola", "Sacola", null),
+];
+const tomDe = (ui, id) => ui.product(id).getAttribute("data-cat");
+
+test("cada ladrilho emite data-cat de 1 a 6 pela ordem do cardapio, e a setima categoria volta ao primeiro tom", async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  assert.equal(
+    tomDe(ui, "cafe"),
+    "1",
+    "Bebidas e a primeira pela sortOrder, mesmo chegando em segundo",
+  );
+  assert.equal(tomDe(ui, "suco"), "1", "a mesma categoria recebe o mesmo tom");
+  assert.equal(tomDe(ui, "xburger"), "2");
+  assert.equal(
+    tomDe(ui, "feijoada"),
+    "3",
+    "Pratos chega primeiro do servidor e ainda assim e o terceiro",
+  );
+  assert.equal(tomDe(ui, "pudim"), "4");
+  assert.equal(tomDe(ui, "batata"), "5");
+  assert.equal(tomDe(ui, "combo1"), "6");
+  assert.equal(
+    tomDe(ui, "molho"),
+    "1",
+    "a setima categoria volta ao primeiro tom (index % 6 + 1)",
+  );
+  assert.equal(tomDe(ui, "sacola"), null, "sem categoria, sem cor a inventar");
+  for (const tile of ui.element.querySelectorAll(".sell-product[data-cat]")) {
+    assert.match(tile.getAttribute("data-cat"), /^[1-6]$/);
+  }
+});
+
+test("a mesma categoria tem o mesmo data-cat no ladrilho, no chip e na linha da sacola", async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  const chips = [...ui.element.querySelectorAll(".sell-categories button")];
+  const chip = (nome) =>
+    chips.find((button) => button.textContent.startsWith(nome));
+  assert.equal(chip("Bebidas").getAttribute("data-cat"), "1");
+  assert.equal(chip("Combos").getAttribute("data-cat"), "6");
+  assert.equal(chip("Extras").getAttribute("data-cat"), "1");
+  assert.equal(
+    chip("sell.allCategories").getAttribute("data-cat"),
+    null,
+    '"Todos" fica neutro',
+  );
+  assert.equal(chip("sell.uncategorized").getAttribute("data-cat"), null);
+  await click(ui.product("pudim"));
+  await click(ui.product("sacola"));
+  const linhas = [...ui.cart().querySelectorAll("li")];
+  const linha = (nome) => linhas.find((li) => li.textContent.includes(nome));
+  assert.equal(linha("Pudim").getAttribute("data-cat"), tomDe(ui, "pudim"));
+  assert.match(
+    linha("Pudim").querySelector(".sell-cart-cat").textContent,
+    /Sobremesas/,
+    "a linha diz a categoria em texto, alem do tom",
+  );
+  assert.equal(linha("Sacola").getAttribute("data-cat"), null);
+  assert.equal(linha("Sacola").querySelector(".sell-cart-cat"), null);
+  // O selo de quantidade vive no ladrilho com tom: e ele que herda a cor.
+  assert.ok(ui.product("pudim").querySelector(".sell-product-qty"));
+});
+
+test('com "Todos" a grade vem agrupada por categoria, na ordem dos chips, com a contagem batendo', async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  const grupos = [...ui.element.querySelectorAll(".sell-group")];
+  const cabecalhos = grupos.map(
+    (group) => group.querySelector(".sell-group-head")?.textContent ?? null,
+  );
+  assert.deepEqual(cabecalhos, [
+    "Bebidas2",
+    "Lanches1",
+    "Pratos1",
+    "Sobremesas1",
+    "Porcoes1",
+    "Combos1",
+    "Extras1",
+    "sell.uncategorized1",
+  ]);
+  for (const group of grupos) {
+    const contagem = Number(
+      group.querySelector(".sell-group-head b").textContent,
+    );
+    assert.equal(
+      contagem,
+      group.querySelectorAll(".sell-product").length,
+      "a contagem do cabecalho e o numero de ladrilhos abaixo dele",
+    );
+    assert.equal(
+      group.getAttribute("data-cat"),
+      group.querySelector(".sell-product").getAttribute("data-cat"),
+      "o grupo e os ladrilhos dele tem o mesmo tom",
+    );
+  }
+  // A busca filtra DENTRO dos grupos: o grupo sem resultado some, e a
+  // contagem do que ficou e a do que a busca deixou.
+  await input(ui.element.querySelector(".sell-search input"), "su");
+  const restantes = [...ui.element.querySelectorAll(".sell-group")];
+  assert.deepEqual(
+    restantes.map(
+      (group) => group.querySelector(".sell-group-head").textContent,
+    ),
+    ["Bebidas1"],
+  );
+});
+
+test("com uma categoria selecionada so ela aparece, com o cabecalho dela", async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  const chip = [...ui.element.querySelectorAll(".sell-categories button")].find(
+    (button) => button.textContent.startsWith("Lanches"),
+  );
+  await click(chip);
+  assert.equal(chip.getAttribute("aria-pressed"), "true");
+  const grupos = [...ui.element.querySelectorAll(".sell-group")];
+  assert.equal(grupos.length, 1);
+  assert.equal(grupos[0].getAttribute("data-cat"), "2");
+  assert.equal(
+    grupos[0].querySelector(".sell-group-head").textContent,
+    "Lanches1",
+  );
+  assert.deepEqual(
+    [...ui.element.querySelectorAll(".sell-product")].map(
+      (tile) => tile.querySelector(".sell-product-name").textContent,
+    ),
+    ["X-Burger"],
+  );
+});
+
+test("esgotar uma categoria no meio do turno nao recolore as seguintes, e a sacola dela guarda tom e rotulo", async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  const chip = (nome) =>
+    [...ui.element.querySelectorAll(".sell-categories button")].find((button) =>
+      button.textContent.startsWith(nome),
+    );
+  const tonsAntes = Object.fromEntries(
+    [
+      "Bebidas",
+      "Lanches",
+      "Pratos",
+      "Sobremesas",
+      "Porcoes",
+      "Combos",
+      "Extras",
+    ].map((nome) => [nome, chip(nome).getAttribute("data-cat")]),
+  );
+  assert.equal(tonsAntes.Lanches, "2");
+  // O X-Burger entra na sacola ANTES de esgotar: a linha tem de sobreviver.
+  await click(ui.product("xburger"));
+  // O cardapio recarrega (150 s) e Lanches ficou sem produto vendavel.
+  await ui.refresh(
+    vitrine.map((product) =>
+      product.id === "xburger" ? { ...product, isAvailable: false } : product,
+    ),
+  );
+  assert.equal(chip("Lanches"), undefined, "sem produto vendavel, o chip some");
+  for (const [nome, tom] of Object.entries(tonsAntes)) {
+    if (nome === "Lanches") continue;
+    assert.equal(
+      chip(nome).getAttribute("data-cat"),
+      tom,
+      `${nome} mudou de tom porque Lanches esgotou: o tom sairia dos chips visiveis, nao do cardapio`,
+    );
+  }
+  assert.equal(
+    tomDe(ui, "feijoada"),
+    "3",
+    "o ladrilho de Pratos segue no terceiro tom",
+  );
+  assert.equal(
+    tomDe(ui, "molho"),
+    "1",
+    "a setima categoria continua voltando ao primeiro tom",
+  );
+  const linha = [...ui.cart().querySelectorAll("li")].find((li) =>
+    li.textContent.includes("X-Burger"),
+  );
+  assert.equal(
+    linha.getAttribute("data-cat"),
+    "2",
+    "a linha da sacola guarda o tom de Lanches",
+  );
+  assert.match(
+    linha.querySelector(".sell-cart-cat").textContent,
+    /Lanches/,
+    "a linha continua dizendo a categoria em texto, mesmo sem chip dela",
+  );
+  assert.ok(
+    linha.querySelector(".sell-error"),
+    "e a linha avisa que o item ficou indisponivel",
+  );
+});
+
+test("sem categoria cadastrada a grade fica como era: um grupo, sem cabecalho, sem tom", async (t) => {
+  const ui = await setup(t, [available, unavailable]);
+  assert.equal(ui.element.querySelector(".sell-categories"), null);
+  assert.equal(ui.element.querySelectorAll(".sell-group").length, 1);
+  assert.equal(ui.element.querySelector(".sell-group-head"), null);
+  assert.equal(ui.element.querySelector("[data-cat]"), null);
+});
+
+/* --- 17/09/2026, segunda rodada: esqueleto, brasa e saida da sacola --- */
+
+test("enquanto o catalogo carrega, a grade e um esqueleto anunciado com a forma dos ladrilhos", async (t) => {
+  const gate = deferred();
+  const ui = await setup(t, [available], { gate });
+  const esqueleto = ui.element.querySelector(".sell-skeleton");
+  assert.equal(esqueleto.getAttribute("role"), "status");
+  assert.match(
+    esqueleto.querySelector(".ros-sr-only").textContent,
+    /sell\.loading/,
+    "a frase de carregar existe so para o leitor de tela",
+  );
+  assert.equal(
+    esqueleto.querySelectorAll(".sell-grid > li > .ds-skeleton").length,
+    6,
+    "seis blocos na grade dos ladrilhos",
+  );
+  assert.equal(ui.element.querySelector(".sell-product"), null);
+  assert.equal(ui.element.querySelector(".sell-empty"), null);
+  await act(async () => {
+    gate.resolve();
+  });
+  await waitFor(() => ui.element.querySelector(".sell-product"));
+  assert.equal(ui.element.querySelector(".sell-skeleton"), null);
+  assert.equal(
+    ui.element.querySelector('[role="status"]'),
+    null,
+    "o anuncio de carregar sai junto com o esqueleto",
+  );
+});
+
+test("chip e controles da sacola acendem a brasa no toque e apagam ao soltar", async (t) => {
+  const ui = await setup(t, vitrine, { categories: cardapio });
+  await click(ui.product("pudim"));
+  const chip = ui.element.querySelector(".sell-categories button");
+  const mais = ui.element.querySelector(
+    ".sell-cart-controls button:last-child",
+  );
+  const menos = ui.element.querySelector(
+    ".sell-cart-controls button:first-child",
+  );
+  for (const alvo of [chip, mais, menos]) {
+    await act(async () => {
+      alvo.dispatchEvent(
+        new window.MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
+    });
+    assert.ok(
+      alvo.classList.contains("is-pressed"),
+      `${alvo.className} nao acendeu no toque`,
+    );
+    await act(async () => {
+      window.dispatchEvent(new window.Event("pointerup"));
+    });
+    assert.ok(
+      !alvo.classList.contains("is-pressed"),
+      `${alvo.className} ficou aceso depois de soltar`,
+    );
+  }
+  // Botao direito nao e um toque de acao (ui/press-ember.ts).
+  await act(async () => {
+    chip.dispatchEvent(
+      new window.MouseEvent("pointerdown", { bubbles: true, button: 2 }),
+    );
+  });
+  assert.ok(!chip.classList.contains("is-pressed"));
+});
+
+test("remover uma linha da sacola sai pela transicao de vista; um passo de quantidade nao", async (t) => {
+  const tea = { ...available, id: "tea", name: "Tea" };
+  const ui = await setup(t, [available, tea]);
+  const marcas = [];
+  document.startViewTransition = (callback) => {
+    // O que a sacola tem no instante da foto: e isto que a folha le.
+    marcas.push(ui.cart()?.getAttribute("data-vt") ?? null);
+    callback();
+    return { finished: Promise.resolve() };
+  };
+  t.after(() => {
+    delete document.startViewTransition;
+  });
+  await click(ui.product("water"));
+  await click(ui.product("water"));
+  await click(ui.product("tea"));
+  const linha = (nome) =>
+    [...ui.cart().querySelectorAll("li")].find((li) =>
+      li.textContent.includes(nome),
+    );
+  const menosDe = (nome) =>
+    linha(nome).querySelector(".sell-cart-controls button:first-child");
+  // 2 -> 1 nao desmonta linha nenhuma: sem transicao.
+  await click(menosDe("Water"));
+  assert.deepEqual(marcas, []);
+  assert.equal(
+    linha("Water").querySelector(".sell-cart-controls b").textContent,
+    "1",
+  );
+  // 1 -> 0 remove: a sacola entra em `data-vt` durante a troca e sai depois.
+  await click(menosDe("Water"));
+  assert.deepEqual(marcas, ["on"]);
+  assert.equal(linha("Water"), undefined);
+  assert.ok(linha("Tea"));
+  assert.equal(
+    ui.cart().getAttribute("data-vt"),
+    null,
+    "a marca sai quando a transicao termina: nome persistente fatiaria a troca de tema",
+  );
+  // Limpar a sacola e a mesma saida.
+  await click(ui.element.querySelector(".sell-cart-head .ds-btn"));
+  assert.deepEqual(marcas, ["on", "on"]);
+  assert.equal(ui.cart(), null);
+});
+
+test("com movimento reduzido a remocao nao abre transicao de vista", async (t) => {
+  const ui = await setup(t, [available]);
+  let aberturas = 0;
+  document.startViewTransition = (callback) => {
+    aberturas += 1;
+    callback();
+    return {};
+  };
+  globalThis.matchMedia = () => ({ matches: true });
+  t.after(() => {
+    delete document.startViewTransition;
+    delete globalThis.matchMedia;
+  });
+  await click(ui.product("water"));
+  await click(
+    ui.element.querySelector(".sell-cart-controls button:first-child"),
+  );
+  assert.equal(aberturas, 0, "a tela checa a preferencia antes de abrir");
+  assert.equal(ui.cart(), null, "e a remocao acontece do mesmo jeito");
 });

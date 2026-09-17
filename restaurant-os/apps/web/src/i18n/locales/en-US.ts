@@ -278,7 +278,8 @@ const enUS: TranslationResource = {
       noPermission:
         "The sale is registered and the bill is open. Taking payment needs the register-payment permission — the money can be taken in Bills or in Cash.",
       owedChip: "Sale {{code}} · {{amount}} owed",
-      noBill: "This sale did not return its bill; take payment in Bills or in Cash.",
+      noBill:
+        "This sale did not return its bill; take payment in Bills or in Cash.",
       failed: "The payment could not be registered.",
       wallet: {
         title: "No cash register is open",
@@ -3375,6 +3376,13 @@ const enUS: TranslationResource = {
       },
       toRefund: "to refund",
       ofTotal: "of {{total}}",
+      action: {
+        refund: "Refund",
+        receive: "Receive",
+        resolve: "Resolve",
+        close: "Close",
+        view: "View bill",
+      },
     },
     center: {
       restricted: "Restricted access",
@@ -3402,6 +3410,8 @@ const enUS: TranslationResource = {
       closeBillSuccessSale: "Sale completed and reconciled in finance.",
       sessionCloseNote: "Session closed from the Billing Center",
       closeSessionSuccess: "Session closed. The table was marked as dirty.",
+      cancelOrderSuccess:
+        "Order cancelled. The bill was cancelled with it, nothing received.",
       closeMessage: "Close message",
     },
     toolbar: {
@@ -3492,6 +3502,23 @@ const enUS: TranslationResource = {
       finalBill: "Final bill",
       receipt: "Receipt",
       openRelatedTable: "Open related table",
+      progressAria: "{{paid}} already in, of {{total}}",
+      entered: "Already in",
+      stillDue: "Still due",
+      forgotten: {
+        title: "Forgotten bill",
+        cancelBody:
+          "Open for more than twelve hours with nothing received. If the sale never happened, cancel the order: the bill goes with it. The server refuses once anything entered preparation — then the way out is to receive.",
+        noExitBody:
+          "Open for more than twelve hours. There is no closing without receiving for this bill: register the payment or make the adjustment in the financial adjustments section, with a reason and an audit trail.",
+        cancelOrder: "Cancel order",
+        confirmTitle: "Cancel the order for {{label}}?",
+        confirmBody:
+          "The order and the bill will be cancelled with nothing received. The reason stays in the audit trail, on the order and on every item.",
+        reason: "Cancellation reason",
+        reasonPlaceholder: "E.g.: customer left without paying",
+        cancelling: "Cancelling…",
+      },
     },
     items: {
       empty: "No items added.",
@@ -5810,7 +5837,6 @@ const enUS: TranslationResource = {
       filterNone: "No courier",
       sortUrgency: "Most delayed",
       sortUrgencyTitle: "Sort by how far past the promise each delivery is",
-      countFiltered: "({{shown}} of {{total}})",
       emptyFiltered:
         "No delivery matches this filter. Clear the search to see the whole queue.",
       groupAvailable: "Available",
@@ -5825,7 +5851,8 @@ const enUS: TranslationResource = {
       unassign: "Remove",
       unassignTitle: "Remove the courier and send it back to the pending queue",
       cancel: "Give up",
-      cancelTitle: "Give up on this delivery — it leaves the queue and the reason is recorded",
+      cancelTitle:
+        "Give up on this delivery — it leaves the queue and the reason is recorded",
       cancelReason: "Why is this delivery not going?",
       cancelReasonAria: "Reason for giving up on delivery {{code}}",
       cancelConfirm: "Give up on it",
@@ -5873,6 +5900,13 @@ const enUS: TranslationResource = {
       timerReturned: "returned to the store",
       timerReturnEta_one: "back in {{count}} min",
       timerReturnEta_other: "back in {{count}} min",
+      /* Measured from `placedAt` (server data); the simulated ETA clock never
+         runs late, so this is the only honest wait a parked delivery has. */
+      pendingFor_one: "pending for {{count}} min",
+      pendingFor_other: "pending for {{count}} min",
+      legendLongWait: "waiting too long",
+      bandCountFiltered: "{{shown}} of {{total}}",
+      statFilterTitle: "Filter the list by this state",
       chooseRoute: "Choose route",
       confirmArrival: "Confirm arrival",
       deliver: "Deliver",

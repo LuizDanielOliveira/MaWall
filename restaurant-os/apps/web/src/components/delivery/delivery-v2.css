@@ -210,6 +210,7 @@
 }
 
 [data-ui-version="2"] .rd-pin-origin {
+  position: relative;
   inline-size: 2.25rem;
   block-size: 2.25rem;
   border: 3px solid #fff;
@@ -232,6 +233,16 @@
 [data-ui-version="2"] .rd-pin-drop {
   animation: none;
   box-shadow: 0 4px 11px rgba(17, 32, 25, 0.22);
+}
+
+/* Pino pendente ha muito: o MESMO sinal e o mesmo limite da linha da lista
+   (`data-waiting="long"`, idade de `placedAt`), no tom de perigo. Fica ANTES
+   da regra do selecionado, de mesma especificidade: selecionado vence e para
+   de respirar — o operador ja esta olhando para ele. */
+[data-ui-version="2"] .rd-pin-drop[data-waiting="long"] {
+  outline: 2px solid var(--ros-danger);
+  outline-offset: 2px;
+  animation: rd-pin-breath 3s var(--ros-ease-standard) infinite;
 }
 
 [data-ui-version="2"] .rd-pin-drop.rd-pin-sel {
@@ -334,6 +345,84 @@
   font-size: 0.57rem;
 }
 
+/*
+ * OS CONTADORES SAO FILTROS (17/09/2026). Tres dos quatro numeros do
+ * "Despacho ao vivo" viraram botoes com `aria-pressed` (RoutesDeliveries.tsx,
+ * StatFilter): o MESMO tom que pinta a linha daquele estado pinta o numero,
+ * e o botao pressionado inverte — fundo no tom, texto invertido, como o chip
+ * de Mesas (`tables-v2.css`, `.tbl-chip[data-tone]`). 44 px de alvo, o piso
+ * do repositorio. O quarto numero (dinheiro parado) segue sendo leitura.
+ */
+[data-ui-version="2"] .rd-stats > button.rd-stat {
+  --rd-tone: var(--ros-text-muted);
+
+  min-block-size: 2.75rem;
+  border-radius: var(--ros-radius-sm);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-stat[data-tone="pending"] {
+  --rd-tone: var(--ros-warning);
+}
+
+[data-ui-version="2"] .rd-stat[data-tone="dispatched"] {
+  --rd-tone: var(--ros-table-payment);
+}
+
+[data-ui-version="2"] .rd-stat[data-tone="delivered"] {
+  --rd-tone: var(--ros-success);
+}
+
+[data-ui-version="2"] .rd-stats > button.rd-stat strong {
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-stats > button.rd-stat:hover {
+  background: color-mix(in srgb, var(--rd-tone) 10%, transparent);
+}
+
+[data-ui-version="2"] .rd-stats > button.rd-stat:active {
+  transform: scale(0.97);
+}
+
+[data-ui-version="2"] .rd-stats > button.rd-stat:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] {
+  background: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] strong,
+[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] span {
+  color: var(--ros-text-inverse);
+}
+
+/*
+ * O quarto numero (dinheiro parado) e LEITURA, nao filtro: cursor de texto,
+ * sem hover nem estado pressionado. Fica so com a mesma altura e a mesma
+ * fonte mono dos tres ao lado, para a fileira ler como uma coisa so.
+ */
+[data-ui-version="2"] .rd-stat.is-info {
+  min-block-size: 2.75rem;
+  cursor: default;
+}
+
+[data-ui-version="2"] .rd-stat.is-info strong {
+  font-family: var(--ros-font-mono);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
 [data-ui-version="2"] .rd-intel {
   gap: 0.55rem;
   padding: 0.9rem 1.1rem 1rem;
@@ -351,6 +440,56 @@
   letter-spacing: 0.09em;
 }
 
+/*
+ * CABECALHO DE FAIXA (Pendentes / Em operacao), no padrao de Mesas
+ * (`tables-v2.css`, `.tbl-band-head`): ponto no tom + rotulo + divisor +
+ * contagem. O tom vem do `data-band` da secao: pendentes no tom de PENDING,
+ * em operacao no de DISPATCHED — a faixa cobre atribuidas, em rota e
+ * entregues, e a moto na rua e o que o operador esta esperando ver. A
+ * contagem e verdadeira (snapshot inteiro, sem pagina), por isso e exibida.
+ * O `--rd-tone` da secao nao vaza para as linhas: cada `.rd-row` define o
+ * seu pelo proprio `data-status`.
+ */
+[data-ui-version="2"] .rd-list[data-band="pending"] {
+  --rd-tone: var(--ros-warning);
+}
+
+[data-ui-version="2"] .rd-list[data-band="active"] {
+  --rd-tone: var(--ros-table-payment);
+}
+
+[data-ui-version="2"] .rd-band-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-band-dot {
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-band-head i {
+  flex: 1;
+  block-size: 1px;
+  background: var(--ros-border);
+}
+
+[data-ui-version="2"] .rd-band-head b {
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 [data-ui-version="2"] .rd-intel-card {
   padding: 0.72rem 0.75rem;
   border-color: var(--ros-border);
@@ -358,10 +497,60 @@
   background: var(--ros-surface-raised);
 }
 
+/*
+ * "ATRASADO" TEM UM DESENHO SO NO PAINEL: borda de inicio de 0.25rem no tom
+ * de perigo e texto no tom — o mesmo da linha pendente que espera ha muito
+ * (`.rd-row[data-waiting="long"]`). styles.css:15425 pintava este card com
+ * um hex de fallback que nao vira no tema escuro, e deixava o texto cinza.
+ */
+[data-ui-version="2"] .rd-intel-card.is-late {
+  --rd-tone: var(--ros-danger);
+
+  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
+  border-inline-start: 0.25rem solid var(--rd-tone);
+  color: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-intel-card.is-late .rd-intel-body span {
+  color: var(--rd-tone);
+}
+
 [data-ui-version="2"] .rd-couriers,
 [data-ui-version="2"] .rd-list {
   gap: 0.5rem;
   padding: 0.9rem 1.1rem 1rem;
+}
+
+/*
+ * VAZIO COM CAIXA, no padrao de Mesas e Conta (`.tbl-empty`, `.bil-empty`):
+ * borda tracejada, texto centrado, piso de leitura em `--ros-text-sm`.
+ * styles.css:15461 deixava a fila vazia em 11,5px cinza sem caixa — "nenhuma
+ * entrega pendente" sumia entre as faixas.
+ */
+[data-ui-version="2"] .rd-empty {
+  margin: 0;
+  padding: var(--ros-space-6);
+  border: 1px dashed var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  text-align: center;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  line-height: 1.45;
+}
+
+/* O vazio do mapa ("sem origem") e o mesmo desenho, flutuando no centro da
+   area do mapa em vez de estica-la inteira (styles.css:15197, `inset: 0`). */
+[data-ui-version="2"] .rd-map-empty {
+  inset: 50% auto auto 50%;
+  inline-size: min(24rem, calc(100% - 2rem));
+  padding: var(--ros-space-6);
+  border: 1px dashed var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  line-height: 1.45;
+  transform: translate(-50%, -50%);
 }
 
 [data-ui-version="2"] .rd-section-head button {
@@ -480,18 +669,53 @@
 }
 
 /*
- * NAO ENTROU AQUI, de proposito: a respiracao de espera longa.
+ * ESPERA LONGA (17/09/2026). A linha pendente passou de
+ * `PENDING_LONG_WAIT_MINUTES` (delivery-triage.js) desde `placedAt` e o TSX
+ * emite `data-waiting="long"`: o tom vira perigo e se propaga — borda de
+ * inicio, "pendente ha N min" e o anel do ponto. So o ponto respira, devagar
+ * (3 s), porque e a unica coisa desta lista que muda sozinha sob o olho do
+ * operador (mesma regra de `tables-v2.css`, `.tbl-wait[data-late]`).
  *
- * Ela pediria `data-waiting` vindo da idade de `placedAt` — dado real do
- * servidor, ao contrario de `simulationArrived`, que deriva do MESMO
- * relogio simulado que calcula o ETA e por isso nunca produz atraso (e a
- * razao de `.rd-row.is-late`, em styles.css:15449, ser codigo morto: o
- * tom "late" existe no tipo e no CSS, e nenhum ramo o emite).
+ * O fundo do ponto continua inline (a cor do estado, que e a do mapa); o
+ * que respira e um anel no tom de perigo POR FORA dele, entao "pendente" e
+ * "esperando ha muito" ficam legiveis ao mesmo tempo — e o pino do mapa
+ * recebe o mesmo atributo, pelo mesmo limite (`.rd-pin-drop[data-waiting]`).
  *
- * `PendingRow` ainda nao recebe o relogio; escrever o CSS antes de algo
- * o acionar seria plantar a mesma regra morta que este redesenho esta
- * removendo. Entra no PR seguinte, junto do movimento do mapa.
+ * O tom "late" do cronometro da linha ativa NAO e usado de proposito: ele
+ * deriva de `simulationArrived`, que roda no MESMO relogio simulado do ETA
+ * e por isso nunca atrasa — e a razao de `.rd-row.is-late` (styles.css:15449)
+ * ser codigo morto. `data-waiting` vem da idade de `placedAt`, dado real.
  */
+[data-ui-version="2"] .rd-row[data-waiting="long"] {
+  --rd-tone: var(--ros-danger);
+}
+
+[data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-dot {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rd-tone) 55%, transparent);
+  animation: rd-wait-breath 3s var(--ros-ease-standard) infinite;
+}
+
+/*
+ * ENTREGADOR: BORDA DE INICIO = ESTADO (disponivel / em rota / fora), o
+ * mesmo tom que pinta a linha da entrega naquele estado. O anel do icone NAO
+ * entra nesse tom: ele fica com a cor do marcador deste entregador no mapa,
+ * que vem inline por indice de `deliveryPalette().couriers` — e o que deixa
+ * o operador achar no mapa quem esta lendo aqui. Os dois convivem: o do
+ * mapa identifica, o do estado informa.
+ */
+[data-ui-version="2"] .rd-courier {
+  --rd-tone: var(--ros-text-muted);
+
+  border-inline-start: 0.25rem solid var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-courier[data-status="AVAILABLE"] {
+  --rd-tone: var(--ros-success);
+}
+
+[data-ui-version="2"] .rd-courier[data-status="ON_ROUTE"] {
+  --rd-tone: var(--ros-table-payment);
+}
 
 [data-ui-version="2"] .rd-courier-dot {
   display: grid;
@@ -502,6 +726,7 @@
   border: 1px solid currentColor;
   border-radius: 0.72rem;
   background: var(--ros-surface-raised);
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 14%, transparent);
 }
 
 [data-ui-version="2"] .rd-courier-dot svg {
@@ -526,12 +751,9 @@
   font-size: 0.65rem;
 }
 
-[data-ui-version="2"] .rd-courier-st.st-ON_ROUTE {
-  color: var(--ros-info);
-}
-
+[data-ui-version="2"] .rd-courier-st.st-ON_ROUTE,
 [data-ui-version="2"] .rd-courier-st.st-AVAILABLE {
-  color: var(--ros-success);
+  color: var(--rd-tone);
 }
 
 [data-ui-version="2"] .rd-btn-primary,
@@ -552,21 +774,109 @@
 }
 
 /*
+ * TROCAR O FILTRO TROCA A LISTA INTEIRA — com transicao de vista, como a
+ * fila de Mesas (`tables-v2.css`, `.tbl-stream[data-vt="on"]`). O nome so
+ * existe enquanto `RoutesDeliveries.tsx` (withQueueTransition) marca
+ * `data-vt="on"` no painel: `view-transition-name` e persistente, e a troca
+ * de tema anima o `root` — com o nome fixo, ela fatiaria a lista em dezenas
+ * de grupos. A classe restringe o ajuste de tempo a estas linhas.
+ */
+[data-ui-version="2"] .rd-panel[data-vt="on"] .rd-row {
+  view-transition-name: var(--rd-vt, none);
+  view-transition-class: rd-queue-row;
+}
+
+::view-transition-group(.rd-queue-row) {
+  animation-duration: var(--ros-duration-base);
+  animation-timing-function: var(--ros-ease-spring);
+}
+
+/*
  * O movimento some inteiro para quem pediu menos movimento, nos DOIS
  * lados: aqui e no JS. Um ponto que respira e informacao, nao enfeite —
  * por isso o estado continua legivel pela cor quando a animacao para.
  */
 @media (prefers-reduced-motion: reduce) {
   [data-ui-version="2"] .rd-row,
-  [data-ui-version="2"] .rd-courier {
+  [data-ui-version="2"] .rd-courier,
+  [data-ui-version="2"] .rd-stats > button.rd-stat {
     transition: none;
   }
 
-  [data-ui-version="2"] .rd-row:active {
+  [data-ui-version="2"] .rd-row:active,
+  [data-ui-version="2"] .rd-stats > button.rd-stat:active {
     transform: none;
   }
 
   [data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-dot {
+    animation: none;
+  }
+
+  ::view-transition-group(.rd-queue-row),
+  ::view-transition-old(.rd-queue-row),
+  ::view-transition-new(.rd-queue-row) {
+    animation: none;
+  }
+}
+
+/*
+ * BRASA (Movimento Brasa) — o toque acende no ponto exato. `ui/press-ember.ts`
+ * (emberPointerDown, ligado no TSX) escreve `--ros-press-x/y` e poe
+ * `is-pressed` no elemento; a folha desenha um circulo cheio e desfocado
+ * nessa posicao, no tom da superficie (`--rd-tone`: o estado da linha, o do
+ * contador-filtro, ou o da linha que contem o botao; marca quando nao ha
+ * tom). Acende sem transicao e apaga por opacidade — nada viaja, e nao ha
+ * gradiente: a folha e superficie plana. Tres superficies: a linha da fila,
+ * o contador-filtro e o botao de acao.
+ */
+[data-ui-version="2"] .rd-row,
+[data-ui-version="2"] .rd-stats > button.rd-stat,
+[data-ui-version="2"] .rd-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-ui-version="2"] .rd-row::after,
+[data-ui-version="2"] .rd-stats > button.rd-stat::after,
+[data-ui-version="2"] .rd-btn::after {
+  content: "";
+  position: absolute;
+  left: var(--ros-press-x, 50%);
+  top: var(--ros-press-y, 50%);
+  inline-size: 9rem;
+  block-size: 9rem;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--rd-tone, var(--ros-brand)) 30%,
+    transparent
+  );
+  filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 500ms var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-row.is-pressed::after,
+[data-ui-version="2"] button.rd-stat.is-pressed::after,
+[data-ui-version="2"] .rd-btn.is-pressed::after {
+  opacity: 1;
+  transition: none;
+}
+
+/* Sem movimento: a brasa acende e apaga sem esmaecer, e o planejador nao
+   gira (o anel fica, com o topo na marca; o texto "calculando" ja diz). */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-row::after,
+  [data-ui-version="2"] .rd-stats > button.rd-stat::after,
+  [data-ui-version="2"] .rd-btn::after {
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-route-loading i {
     animation: none;
   }
 }
@@ -601,6 +911,18 @@
 [data-ui-version="2"] .rd-route-options .is-selected .rd-route-swatch {
   background: var(--rd-green);
   box-shadow: none;
+}
+
+/* "Calculando" e "erro" do planejador: styles.css:15494 gira com um hex de
+   azul cru e :15522 avisa com fallback hex. Aqui e marca e perigo por token
+   (o giro para no bloco de movimento reduzido da brasa, mais abaixo). */
+[data-ui-version="2"] .rd-route-loading i {
+  border-color: var(--ros-border);
+  border-top-color: var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-route-error {
+  color: var(--ros-danger);
 }
 
 [data-ui-version="2"] .rd-route-planner > header span,
@@ -652,6 +974,17 @@
 @keyframes rd-v2-route-flow {
   to {
     stroke-dashoffset: -36;
+  }
+}
+
+@keyframes rd-wait-breath {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--rd-tone) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 0.45rem color-mix(in srgb, var(--rd-tone) 0%, transparent);
+    opacity: 0.7;
   }
 }
 
@@ -807,6 +1140,152 @@
 
 .rd-mbx-marker.is-interactive {
   cursor: pointer;
+}
+
+/*
+ * MOVIMENTO DOS MARCADORES (17/09/2026) — todo ele por classe trocada SO na
+ * transicao de estado (MapboxDeliveryMap.tsx: setMoving no laco, `flash`
+ * para o que acontece uma vez), nunca por quadro; a animacao em si roda no
+ * compositor. `--rd` e o tom do entregador, escrito UMA vez no markup do
+ * marcador (geo-sim.ts, vehicleMarkerHtml) — a mesma variavel que ja pinta
+ * a arte do veiculo; nao ha segunda variavel para nao existir duas
+ * verdades sobre a cor. Os tokens de ritmo sao os de `tokens.css`.
+ *
+ * 1. Em movimento: alem do sinal rapido (`.rd-veh-signal`, que ja pausa
+ *    parado), um halo lento por tras — dois aneis em fases diferentes leem
+ *    como "andando", um so le como "piscando".
+ * 2. Chegada: `frac` cruza 1 e o marcador ganha `is-arrived-burst` por um
+ *    unico anel que se expande e some (`--ros-duration-story`).
+ * 3. Pino novo (depois do enquadramento inicial) cai ao montar (`is-new`).
+ * 4. Pino pendente ha muito respira no tom de perigo — o MESMO sinal e o
+ *    mesmo limite da linha da lista (`data-waiting="long"`).
+ * 5. Veiculo novo na malha: a origem dispara um anel (`is-dispatch-ping`).
+ */
+/*
+ * O HALO E O BURST REDECLARAM A CAIXA INTEIRA. Os mesmos pseudo-elementos ja
+ * existem na folha legada (styles.css, `.rd-veh::before` ~15657 e
+ * `.rd-veh::after` ~15665): o `::after` era a seta de rumo — left/top em 50%,
+ * width e height ZERO, transform-origin no canto, drop-shadow e transicao de
+ * transform; o `::before` carrega um box-shadow de 7px. O `content: none`
+ * de la (~15766) apaga o desenho, nao essas declaracoes — e sem os resets
+ * abaixo o burst virava um ponto de 6px no canto do marcador, nao um anel.
+ * `inset` cobre left/top (escrever `left: auto` depois dele desfaria a caixa).
+ */
+.rd-mbx-marker.is-moving .rd-veh::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0.35rem;
+  width: auto;
+  height: auto;
+  border: 2px solid color-mix(in srgb, var(--rd) 70%, transparent);
+  border-radius: var(--ros-radius-pill);
+  box-shadow: none;
+  filter: none;
+  transform-origin: center;
+  transition: none;
+  animation: rd-veh-halo 2.6s var(--ros-ease-standard) infinite;
+}
+
+.rd-mbx-marker.is-arrived-burst .rd-veh::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0.6rem;
+  width: auto;
+  height: auto;
+  border: 3px solid var(--rd);
+  border-radius: var(--ros-radius-pill);
+  box-shadow: none;
+  filter: none;
+  transform-origin: center;
+  transition: none;
+  animation: rd-veh-arrive var(--ros-duration-story) var(--ros-ease-exit) 1 both;
+}
+
+.rd-mbx-marker.is-new .rd-pin-drop {
+  animation: rd-pin-drop var(--ros-duration-spring) var(--ros-ease-spring) 1
+    both;
+}
+
+.rd-mbx-marker.is-dispatch-ping .rd-pin-origin::after {
+  content: "";
+  position: absolute;
+  inset: -0.2rem;
+  border: 2px solid var(--ros-brand-strong);
+  border-radius: var(--ros-radius-pill);
+  animation: rd-dispatch-ping var(--ros-duration-story) var(--ros-ease-exit) 1
+    both;
+}
+
+@keyframes rd-veh-halo {
+  from {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes rd-veh-arrive {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes rd-pin-drop {
+  from {
+    transform: translateY(-1rem) rotate(-45deg);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) rotate(-45deg);
+    opacity: 1;
+  }
+}
+
+@keyframes rd-pin-breath {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-danger) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 0.5rem
+      color-mix(in srgb, var(--ros-danger) 0%, transparent);
+  }
+}
+
+@keyframes rd-dispatch-ping {
+  from {
+    transform: scale(0.9);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* Segunda tranca do movimento reduzido (a primeira e o JS, que nem poe as
+   classes): o estado continua legivel pela cor e pelo contorno. */
+@media (prefers-reduced-motion: reduce) {
+  .rd-mbx-marker.is-moving .rd-veh::before,
+  .rd-mbx-marker.is-arrived-burst .rd-veh::after,
+  .rd-mbx-marker.is-dispatch-ping .rd-pin-origin::after {
+    content: none;
+  }
+
+  .rd-mbx-marker.is-new .rd-pin-drop,
+  [data-ui-version="2"] .rd-pin-drop[data-waiting="long"] {
+    animation: none;
+  }
 }
 
 /* Tooltip dos pins (equivalente ao tooltip do Leaflet), tokens V2 apenas. */
@@ -1635,6 +2114,12 @@
   background: var(--ros-attention);
 }
 
+/* Legenda de "esperando ha muito" — so existe porque o pino emite
+   `data-waiting="long"` (mesmo sinal da lista, idade de `placedAt`). */
+[data-ui-version="2"] .rd-legend-wait {
+  background: var(--ros-danger);
+}
+
 /* ==========================================================================
    ROTAS & ENTREGAS — correções de 17/08/2026, relatadas da tela em produção.
 
@@ -1669,26 +2154,24 @@
 }
 
 /*
- * 2. ALVO DE TOQUE NA TELA QUE É USADA EM TABLET, DE PÉ, DURANTE O SERVIÇO.
+ * 2. TEXTO E RESPIRO DOS CONTROLES DA LINHA (a altura NAO e decidida aqui).
  *
- * 28px de altura e 11,5px de texto era tamanho de desktop com mouse. Sobe para
- * 40px/12,5px — abaixo dos 44px que o app do garçom sustenta, porque a linha de
- * uma entrega pendente carrega QUATRO ações numa coluna de 19rem. Com a linha
- * quebrando (regra acima), 44px caberia às custas de dobrar a altura da lista
- * de pendentes; 40px mantém a lista legível sem deixar o alvo em tamanho de
- * mouse.
+ * 28px de altura e 11,5px de texto era tamanho de desktop com mouse. A altura
+ * vem do piso de 2.75rem (44px) dos controles operacionais, no bloco "Alvo
+ * de toque de 44 px" mais acima — e e ele que tem de vencer. Este bloco veio
+ * DEPOIS na folha e, ao repetir `min-block-size` com 40px, rebaixava
+ * Atribuir/Despachar/Entregue/Retornou e o seletor de entregador sem ninguem
+ * perceber: entre seletores iguais, a ordem decide. Aqui ficam so o texto e
+ * o respiro lateral; a linha quebra (regra acima) para os 44px caberem.
  */
 [data-ui-version="2"] .rd-btn {
   justify-content: center;
-  min-block-size: 40px;
   padding-inline: 12px;
   font-size: 0.78125rem;
 }
 
-/* Mesma altura dos botões ao lado: um seletor de 28px encostado num botão de
-   40px desalinha a linha inteira e volta a ser alvo de mouse. */
+/* Mesmo texto e respiro do botao ao lado; a altura e o mesmo piso de 2.75rem. */
 [data-ui-version="2"] .rd-row-actions select {
-  min-block-size: 40px;
   padding-inline: 8px;
   font-size: 0.78125rem;
 }
