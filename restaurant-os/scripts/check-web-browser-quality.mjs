@@ -368,12 +368,15 @@ async function main() {
       // diante cada entrada atribuida ao shard precisa gerar evidencia.
       let result;
       try {
-        result = await auditPage({
-          browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
-          visualArtifactsDirectory,
-          ...page,
-          viewport,
-        });
+        result = await withCaseDeadline(
+          caseDefinition,
+          auditPage({
+            browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+            visualArtifactsDirectory,
+            ...page,
+            viewport,
+          }),
+        );
       } catch (error) {
         if (options.evidenceDir) {
           const document = createCaseEvidenceDocument({
@@ -542,6 +545,46 @@ async function main() {
         force: true,
       }).catch(() => {});
     }
+  }
+}
+
+/*
+ * NENHUM CASO PODE PENDURAR A EXECUCAO INTEIRA.
+ *
+ * Em 17/09/2026 uma regeracao de baseline ficou 50 minutos parada. O navegador
+ * estava vivo e a pagina respondia na hora (rAF disparando, timers disparando,
+ * modal aberto no estado certo); quem nunca voltou foi uma promessa do lado do
+ * Node, com o processo dormindo em `ep_poll` e o laco de casos esperando por
+ * ela para sempre. Sem prazo, o portao nao reprova: ele some, e quem espera
+ * nao tem nem o nome da rota para investigar.
+ *
+ * O prazo e por CASO (rota x viewport) e generoso — a rota do salao 3D anda em
+ * swiftshader e leva minutos. Ele nao existe para medir desempenho; existe
+ * para que "travou" vire uma falha com nome. `WEB_BROWSER_CASE_TIMEOUT` sobe
+ * pelo mesmo `catch` que ja grava evidencia do caso.
+ */
+const CASE_DEADLINE_MS =
+  Number.parseInt(process.env.WEB_BROWSER_CASE_TIMEOUT_MS ?? "", 10) ||
+  4 * 60_000;
+
+async function withCaseDeadline(caseDefinition, work) {
+  let timer;
+  const deadline = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `WEB_BROWSER_CASE_TIMEOUT ${caseDefinition.id} nao terminou em ${Math.round(
+            CASE_DEADLINE_MS / 1000,
+          )}s`,
+        ),
+      );
+    }, CASE_DEADLINE_MS);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
