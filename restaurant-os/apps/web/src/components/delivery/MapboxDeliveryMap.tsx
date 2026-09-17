@@ -38,6 +38,8 @@ import {
   deliveryPalette,
   deliveryPinHtml,
   escapeHtml,
+  framePadding,
+  type MapFrame,
   movementStart,
   originMarkerHtml,
   pointAt,
@@ -85,6 +87,12 @@ interface MapboxDeliveryMapProps {
   clockOffsetMs: number;
   simSpeed: number;
   reduceMotion: boolean;
+  /**
+   * A moldura dos vidros (dock, contadores, trilho, rodape): so entra como
+   * `padding` dos `fitBounds` que ja existiam. Lida de um ref no momento da
+   * chamada — nao e dependencia de efeito, nao rouba a camera quando muda.
+   */
+  frame: MapFrame;
   /**
    * F13(a). Chamado UMA vez quando este motor nao consegue operar: o script do
    * CDN nao veio (rede da loja, bloqueio corporativo, CDN fora) ou o estilo
@@ -578,6 +586,7 @@ export const MapboxDeliveryMap = memo(
         clockOffsetMs,
         simSpeed,
         reduceMotion,
+        frame,
         onFail,
         reachability = null,
       },
@@ -628,6 +637,17 @@ export const MapboxDeliveryMap = memo(
       const previewDataSignature = useRef("");
       const clockOffsetRef = useRef(clockOffsetMs);
       const simSpeedRef = useRef(simSpeed);
+      const frameRef = useRef(frame);
+      // O padding do enquadramento: a moldura mais um respiro, se couber.
+      const fitPadding = (inner: number) =>
+        framePadding(
+          frameRef.current,
+          {
+            width: hostRef.current?.clientWidth ?? 0,
+            height: hostRef.current?.clientHeight ?? 0,
+          },
+          inner,
+        );
       const onSelectRef = useRef(onSelect);
       const mapKindRef = useRef(mapKind);
       const activeStyleRef = useRef(MAP_KIND_STYLE[mapKind]);
@@ -646,6 +666,9 @@ export const MapboxDeliveryMap = memo(
       useEffect(() => {
         simSpeedRef.current = simSpeed;
       }, [simSpeed]);
+      useEffect(() => {
+        frameRef.current = frame;
+      }, [frame]);
       useEffect(() => {
         onSelectRef.current = onSelect;
       }, [onSelect]);
@@ -1372,7 +1395,11 @@ export const MapboxDeliveryMap = memo(
           if (boundsPoints.length > 1) {
             const box = new gl.LngLatBounds();
             for (const point of boundsPoints) box.extend(point);
-            map.fitBounds(box, { padding: 56, animate: false, maxZoom: 16 });
+            map.fitBounds(box, {
+              padding: fitPadding(24),
+              animate: false,
+              maxZoom: 16,
+            });
           } else {
             map.jumpTo({ center: [originLng, originLat], zoom: 14 });
           }
@@ -1430,7 +1457,11 @@ export const MapboxDeliveryMap = memo(
           previewFitSignature.current = signature;
           const box = new gl.LngLatBounds();
           for (const point of line) box.extend(point);
-          map.fitBounds(box, { padding: 64, animate: true, duration: 450 });
+          map.fitBounds(box, {
+            padding: fitPadding(32),
+            animate: true,
+            duration: 450,
+          });
         }
       }, [map, gl, styleReady, styleEpoch, previewGeometry]);
 
@@ -1512,7 +1543,7 @@ export const MapboxDeliveryMap = memo(
                     [entry.bounds.east, entry.bounds.north],
                   ],
                   {
-                    padding: 64,
+                    padding: fitPadding(32),
                     maxZoom: 16,
                     animate: !reduceMotion,
                     duration: 360,
@@ -1737,7 +1768,7 @@ export const MapboxDeliveryMap = memo(
               map.jumpTo({ center: [originLng, originLat], zoom: 14 });
             } else {
               map.fitBounds(box, {
-                padding: 56,
+                padding: fitPadding(24),
                 animate: true,
                 duration: 400,
                 maxZoom: 16,

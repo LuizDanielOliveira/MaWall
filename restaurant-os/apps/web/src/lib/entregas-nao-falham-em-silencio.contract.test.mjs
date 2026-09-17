@@ -729,14 +729,34 @@ test("os contadores do despacho sao filtros com aria-pressed e 60 px", () => {
 });
 
 test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
+  /*
+   * "O mapa e a tela" (17/09/2026), composicao do mockup: a FILA DE SAIDA
+   * (pendentes e atribuidas) vem sem cabecalho; "Em rota" e "Voltando" /
+   * "Entregues" sao um fio com a contagem DO SERVIDOR (`stats` do overview,
+   * o mesmo numero do contador do topo) — nunca a contagem da pagina.
+   */
   assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 2);
-  assert.match(tela, /data-band="pending"/);
-  assert.match(tela, /data-band="active"/);
+  assert.match(tela, /data-band="queue"/);
+  assert.match(tela, /data-band="dispatched"/);
+  assert.match(tela, /data-band=\{home \? "returning" : "delivered"\}/);
+  assert.match(tela, /counts: DeliveryOverview\["stats"\] \| undefined;/);
+  assert.match(listas, /bandCount\(dispatched\.length, counts\.dispatched\)/);
+  assert.match(
+    listas,
+    /home \? counts\.awaitingReturn : counts\.deliveredToday/,
+  );
+  assert.doesNotMatch(
+    listas,
+    /bandCount\([a-z]+\.length, [a-z]+All\.length\)/,
+    "contar a pagina no fio e o que o servidor ja conta melhor",
+  );
+  assert.match(tela, /counts=\{stats\}/);
   assert.match(folha, /\.rd-band-head i \{\s*flex: 1;/);
   /*
-   * A PREMISSA da contagem: o snapshot do mapa traz TODAS as entregas vivas
-   * da filial numa consulta so. Se um dia ela ganhar `take`, a contagem vira
-   * pagina e o cabecalho passa a mentir — e alguem precisa saber por aqui.
+   * A PREMISSA do "N de M" com filtro: N e o que a pagina mostra do recorte,
+   * e so e verdadeiro porque o snapshot do mapa traz TODAS as entregas vivas
+   * da filial numa consulta so. Se um dia ela ganhar `take`, N vira pagina
+   * — e alguem precisa saber por aqui.
    */
   const snapshot = servico.slice(
     servico.indexOf("private async readMapDeliveries("),
@@ -802,6 +822,27 @@ test("a rota selecionada acende por expressao, nunca por N setPaintProperty", ()
 });
 
 test("a troca de filtro usa transicao de vista, com o nome so durante a troca", () => {
+  /*
+   * "O mapa e a tela" (17/09/2026): a transicao de vista fica com o filtro
+   * por ENTREGADOR (as fichas) — cartoes que permanecem deslizam. A troca de
+   * ABA remonta as faixas (`key` por filtro) e os cartoes chegam em cascata,
+   * 40 ms entre vizinhos, o movimento do mockup; dois movimentos ao mesmo
+   * tempo seria pior que um.
+   */
+  assert.match(
+    tela,
+    /withQueueTransition\(panelRef\.current, \(\) =>\s*setCourierFilter\(/,
+  );
+  assert.doesNotMatch(
+    tela,
+    /withQueueTransition\(panelRef\.current, \(\) => setStatusFilter/,
+  );
+  assert.match(listas, /key=\{`dispatched-\$\{statusFilter\}`\}/);
+  assert.match(listas, /className="rd-list ros-cascade"/);
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-list {'),
+    /--ros-stagger: 40ms;/,
+  );
   assert.match(tela, /panel\.setAttribute\("data-vt", "on"\)/);
   assert.match(tela, /doc\.startViewTransition\(\(\) => flushSync\(update\)\)/);
   assert.match(tela, /prefers-reduced-motion: reduce/);
@@ -1220,7 +1261,8 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
 });
 
 test("a fila limpa e uma silhueta sem caixa; so o vazio do mapa tem caixa", () => {
-  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 2);
+  /* Tres vazios de fila (fila de saida, em rota, entregues), nenhum em caixa. */
+  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 3);
   assert.match(tela, /className="rd-map-empty"/);
   assert.match(
     tokens,
@@ -1247,6 +1289,7 @@ test("a fila limpa e uma silhueta sem caixa; so o vazio do mapa tem caixa", () =
   const mapa = bloco(folha, '[data-ui-version="2"] .rd-map-empty {');
   assert.match(mapa, /border: 1px dashed var\(--ros-border-strong\);/);
   assert.match(mapa, /font-size: var\(--ros-text-sm\);/);
+  assert.match(mapa, /color: var\(--ros-text-soft\);/);
   assert.match(mapa, /background: var\(--ros-glass\);/);
 });
 

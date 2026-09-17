@@ -14755,25 +14755,21 @@ textarea:focus-visible {
 .rd-summary-table td small { margin-top: 2px; color: var(--muted); font-size: 0.59375rem; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rd-pin-drop, .rd-veh::before, .rd-live-dot, .rd-row.is-arrived, .rd-btn-arrived, .rd-route-flow, .rd-route-planner, .rd-route-loading i { animation: none; }
+  .rd-pin-drop, .rd-veh::before, .rd-row.is-arrived, .rd-route-flow, .rd-route-planner, .rd-route-loading i { animation: none; }
   
 }
 
 @media (max-width: 1024px) {
   .rd-page { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .rd-map-wrap { height: 46vh; min-height: 320px; min-width: 0; }
   .rd-panel { overflow: visible; min-width: 0; }
 }
 
 @media (max-width: 640px) {
-  .rd-head { align-items: center; }
   .rd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rd-intel-card, .rd-row { align-items: flex-start; flex-wrap: wrap; }
   .rd-intel-card .rd-btn, .rd-row-actions { margin-left: 29px; }
   .rd-row-actions { width: calc(100% - 29px); }
   .rd-row-actions select { flex: 1; max-width: none; min-width: 0; }
-  .rd-style-switch { max-width: calc(100% - 24px); overflow-x: auto; }
-  .rd-map-tools + .rd-style-switch { top: 56px; }
   .rd-legend { max-width: calc(100% - 24px); flex-wrap: wrap; }
   .rd-map-tools { left: 10px; right: 10px; top: 10px; width: max-content; max-width: calc(100% - 20px); overflow-x: auto; }
   .rd-map-tools button { white-space: nowrap; }
@@ -14898,7 +14894,7 @@ textarea:focus-visible {
   box-shadow: 0 10px 24px color-mix(in srgb,var(--rd) 40%,transparent), 0 0 0 7px color-mix(in srgb,var(--rd) 12%,transparent);
 }
 
-.rd-map-tools, .rd-style-switch, .rd-legend {
+.rd-map-tools, .rd-legend {
   border: 1px solid rgba(255,255,255,.48);
   box-shadow: 0 10px 30px rgba(15,23,42,.16);
   backdrop-filter: blur(18px) saturate(1.35);
@@ -15039,7 +15035,6 @@ textarea:focus-visible {
 @media (max-width: 1440px) and (min-width: 981px) {
   .rd-page { grid-template-columns: minmax(0,1fr) 354px; gap: 10px; height: calc(100vh - 118px); min-height: 540px; }
   .rd-panel { gap: 9px; scrollbar-width: thin; }
-  .rd-head h2 { font-size: 0.9375rem; }
   .rd-stats { gap: 5px; }
   .rd-stat { padding: 7px 5px; }
   .rd-courier, .rd-row { padding-top: 8px; padding-bottom: 8px; }

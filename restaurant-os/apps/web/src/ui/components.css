@@ -908,7 +908,8 @@ button.ds-metric-clickable {
  * lista longa nao vira desfile). O PRIMEIRO filho nao esmaece — so pousa —
  * porque e nele que normalmente esta o maior elemento pintado da tela, e
  * opacidade zero no primeiro quadro adiaria o LCP que o gate de browser mede.
- * Movimento reduzido: bloco acima zera a animacao e o estado final fica.
+ * Movimento reduzido: o bloco DEPOIS destas regras zera a animacao (o de
+ * cima empata em especificidade e perderia por ordem) e o estado final fica.
  */
 .ros-cascade > * {
   animation: ros-cascade-in var(--ros-duration-spring, 480ms)
@@ -927,6 +928,13 @@ button.ds-metric-clickable {
 .ros-cascade > :nth-child(6) { --ros-cascade-i: 5; }
 .ros-cascade > :nth-child(7) { --ros-cascade-i: 6; }
 .ros-cascade > :nth-child(n + 8) { --ros-cascade-i: 7; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-cascade > *,
+  .ros-cascade > :first-child {
+    animation: none;
+  }
+}
 
 @keyframes ros-cascade-in {
   from {

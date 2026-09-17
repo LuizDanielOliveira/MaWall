@@ -105,7 +105,73 @@ export const STATUS_META: Record<
 // ---- formatadores e markup dos marcadores ----------------------------------
 /** Compatibilidade de nome para os mapas; a autoridade e o Money Core. */
 export const brl = formatCurrency;
-export const km = (m: number) => (m / 1000).toFixed(1);
+/**
+ * Quilometros com UMA casa, na virgula do locale da tela ("2,4 km" em pt-BR,
+ * "2.4 km" em en-US). Um formatador por locale, reaproveitado — construir um
+ * `Intl.NumberFormat` e caro (money-core faz o mesmo cache).
+ */
+const kmFormatters = new Map<string, Intl.NumberFormat>();
+export const km = (m: number, locale = "pt-BR") => {
+  let formatter = kmFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+    kmFormatters.set(locale, formatter);
+  }
+  return formatter.format(m / 1000);
+};
+
+/**
+ * A MOLDURA que os vidros cobrem sobre o mapa (px CSS): dock a esquerda,
+ * contadores no topo, trilho a direita, legenda e pilulas no rodape. Os
+ * motores passam-na como `padding` das chamadas de `fitBounds` que ja
+ * existiam, para o enquadramento nao pousar pino, rota nem balao debaixo
+ * do vidro. Se a moldura nao cabe no mapa (janela curta), volta ao respiro
+ * simetrico de sempre — nunca um zoom impossivel nem um aviso no console.
+ */
+export interface MapFrame {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+export function framePadding(
+  frame: MapFrame,
+  size: { width: number; height: number },
+  inner: number,
+): MapFrame {
+  const fits = (p: MapFrame) =>
+    size.width - p.left - p.right >= 200 &&
+    size.height - p.top - p.bottom >= 160;
+  const candidates: MapFrame[] = [
+    // a moldura inteira
+    {
+      top: frame.top + inner,
+      right: frame.right + inner,
+      bottom: frame.bottom + inner,
+      left: frame.left + inner,
+    },
+    // num mapa estreito (tablet retrato) cede o trilho e o rodape; o dock,
+    // o maior vidro, e o ultimo a ceder
+    {
+      top: frame.top + inner,
+      right: inner,
+      bottom: inner,
+      left: frame.left + inner,
+    },
+    { top: inner, right: inner, bottom: inner, left: frame.left + inner },
+  ];
+  return (
+    candidates.find(fits) ?? {
+      top: inner,
+      right: inner,
+      bottom: inner,
+      left: inner,
+    }
+  );
+}
 export const escapeHtml = (value: string) =>
   value.replace(
     /[&<>'"]/g,

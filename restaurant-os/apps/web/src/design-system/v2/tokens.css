@@ -546,6 +546,7 @@
       --ros-danger-soft: rgba(243, 106, 103, 0.16);
       --ros-info: #6ea0d8;
       --ros-info-soft: rgba(110, 160, 216, 0.14);
+      --ros-info-strong: var(--ros-color-info-700);
 
       /* Dourado Aurora (escuro). */
       --ros-gold: #e6b457;
