@@ -10,8 +10,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
+// Import proprio, de proposito: os contratos de dialogo (lib/operational-
+// dialogs-contract.test.mjs:152 e irmaos) casam a linha exata
+// `import { createPortal } from "react-dom"` em toda tela que abre portal.
+import { flushSync } from "react-dom";
 import {
   keepPreviousData,
   useMutation,
@@ -58,6 +63,8 @@ import {
 } from "../../lib/api";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { emberPointerDown } from "../../ui/press-ember";
+import { Skeleton } from "../../ui/components/Skeleton";
 import {
   MAX_MONEY_INPUT_CENTS,
   moneyInputErrorKey,
@@ -71,6 +78,7 @@ import {
   sortReachabilityFeatures,
 } from "./delivery-reachability";
 import {
+  PENDING_LONG_WAIT_MINUTES,
   summarizeBatchAssign,
   triageDeliveries,
   type DeliverySort,
@@ -209,6 +217,25 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const [query, setQuery] = useState("");
   const [courierFilter, setCourierFilter] = useState("");
   const [sort, setSort] = useState<DeliverySort>("backend");
+  /*
+   * OS NUMEROS DO DESPACHO SAO FILTROS, NAO CARTOES DE METRICA (17/09/2026).
+   *
+   * "Pendentes", "em rota" e "entregues hoje" eram quatro caixas de leitura
+   * passiva. Agora o mesmo numero mora no controle que o usa: tocar filtra a
+   * lista por aquele estado, e a busca e o entregador continuam valendo por
+   * cima (o filtro de estado e mais uma dimensao de `triageDeliveries`, nao
+   * um substituto). "Entregues hoje" inclui quem JA VOLTOU, e essas so vem
+   * no snapshot com o historico ligado — por isso ligar esse filtro liga
+   * tambem a camada de entregues do mapa, em vez de mostrar 3 de um "12".
+   * Mesma regra de Mesas (`TablesSection.tsx`, chips com `aria-pressed`).
+   */
+  const [statusFilter, setStatusFilter] = useState<DeliveryStatusFilter>("");
+  const panelRef = useRef<HTMLElement | null>(null);
+  const toggleStatusFilter = (status: DeliveryStatusFilter) => {
+    const next = statusFilter === status ? "" : status;
+    if (next === "DELIVERED") setShowDelivered(true);
+    withQueueTransition(panelRef.current, () => setStatusFilter(next));
+  };
   const [batchSummary, setBatchSummary] = useState<string | null>(null);
   /** F13(b): a camada de alcance real e OPT-IN — nao gasta cota sem pedido. */
   const [showReach, setShowReach] = useState(false);
@@ -890,6 +917,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               </span>
             ),
           )}
+          {/* O MESMO sinal da lista (`data-waiting="long"`, idade de
+              `placedAt`): a legenda so ganha entrada porque o pino a emite. */}
+          <span>
+            <i className="rd-legend-wait" />{" "}
+            {t("delivery.routes.legendLongWait")}
+          </span>
           <span className="rd-legend-live">
             <i className="rd-live-dot" /> {t("delivery.routes.liveRoute")}
           </span>
@@ -928,7 +961,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         )}
       </div>
 
-      <aside className="rd-panel">
+      <aside className="rd-panel" ref={panelRef}>
         <header className="rd-head">
           <div>
             <span className="rd-head-kicker">
@@ -976,21 +1009,50 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           </div>
         )}
 
+        {/* A FAIXA DE CONTADORES RESERVA O LUGAR ANTES DO DADO CHEGAR. Sem
+            isto, os quatro contadores (dois por linha no tablet, 2,75 rem
+            cada) nasciam junto com o snapshot e empurravam entregadores e
+            lista ~130 px para baixo: o portao do navegador mediu CLS 0,1018
+            em tablet-landscape, acima do teto de 0,1. O esqueleto tem a
+            mesma grade e a mesma altura dos botoes, entao o dado chega sem
+            mover nada. So enquanto carrega — em erro nao ha o que reservar. */}
+        {!stats && overviewQuery.isLoading && (
+          <div className="rd-stats" aria-hidden="true">
+            {[0, 1, 2, 3].map((slot) => (
+              <Skeleton key={slot} height="2.75rem" radius={10} />
+            ))}
+          </div>
+        )}
         {stats && (
           <div className="rd-stats">
-            <div className="rd-stat">
-              <strong>{stats.pending}</strong>
-              <span>{t("delivery.routes.statPending")}</span>
-            </div>
-            <div className="rd-stat">
-              <strong>{stats.dispatched}</strong>
-              <span>{t("delivery.routes.statDispatched")}</span>
-            </div>
-            <div className="rd-stat">
-              <strong>{stats.deliveredToday}</strong>
-              <span>{t("delivery.routes.statDeliveredToday")}</span>
-            </div>
-            <div className="rd-stat">
+            <StatFilter
+              value={stats.pending}
+              label={t("delivery.routes.statPending")}
+              title={t("delivery.routes.statFilterTitle")}
+              tone="pending"
+              active={statusFilter === "PENDING"}
+              onClick={() => toggleStatusFilter("PENDING")}
+            />
+            <StatFilter
+              value={stats.dispatched}
+              label={t("delivery.routes.statDispatched")}
+              title={t("delivery.routes.statFilterTitle")}
+              tone="dispatched"
+              active={statusFilter === "DISPATCHED"}
+              onClick={() => toggleStatusFilter("DISPATCHED")}
+            />
+            <StatFilter
+              value={stats.deliveredToday}
+              label={t("delivery.routes.statDeliveredToday")}
+              title={t("delivery.routes.statFilterTitle")}
+              tone="delivered"
+              active={statusFilter === "DELIVERED"}
+              onClick={() => toggleStatusFilter("DELIVERED")}
+            />
+            {/* Dinheiro parado na bancada continua sendo leitura, nao filtro:
+                nao existe "lista das entregas que somam este valor" que a
+                busca ja nao mostre — e o conjunto e o dos pendentes. */}
+            <div className="rd-stat is-info">
               <strong>{brl(stats.pendingValueCents)}</strong>
               <span>{t("delivery.routes.statOnTheWay")}</span>
             </div>
@@ -1025,6 +1087,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                     <div className="rd-intel-actions">
                       <button
                         className="rd-btn"
+                        onPointerDown={emberPointerDown}
                         type="button"
                         onClick={() => focusDelivery(l.id)}
                         title={t("delivery.routes.focusTitle", {
@@ -1037,6 +1100,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                       {lateNotice && (
                         <a
                           className="rd-btn rd-btn-notice"
+                          onPointerDown={emberPointerDown}
                           href={lateNotice}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -1073,6 +1137,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   {canAssign && (
                     <button
                       className="rd-btn rd-btn-primary"
+                      onPointerDown={emberPointerDown}
                       disabled={busy || !b.suggestedCourierId}
                       onClick={() =>
                         void assignBatch(b.stopIds, b.suggestedCourierId)
@@ -1094,7 +1159,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             </section>
           )}
 
-        <section className="rd-couriers">
+        <section className="rd-couriers ros-cascade">
           <div className="rd-section-head">
             <span className="rd-section-title">
               <Truck size={13} /> {t("delivery.routes.couriersTitle")}
@@ -1114,7 +1179,17 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             const route =
               data?.intel.routes.find((r) => r.courierId === c.id) ?? null;
             return (
-              <div key={c.id} className="rd-courier">
+              <div
+                key={c.id}
+                className="rd-courier"
+                // BORDA DE INICIO = ESTADO (disponivel/em rota/fora). O anel do
+                // icone fica com a cor do MARCADOR deste entregador no mapa —
+                // que e por indice em `deliveryPalette().couriers`, nao por
+                // estado — para o operador achar no mapa quem esta lendo
+                // aqui. Os dois tons convivem: o do mapa identifica, o do
+                // estado informa.
+                data-status={c.status}
+              >
                 <span
                   className="rd-courier-dot"
                   style={{ color: courierColor.get(c.id) }}
@@ -1139,6 +1214,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                 {canDispatch && c.activeCount > 0 && (
                   <button
                     className="rd-btn"
+                    onPointerDown={emberPointerDown}
                     disabled={busy}
                     onClick={() => optimizeMut.mutate(c.id)}
                     title={t("delivery.routes.optimizeTitle")}
@@ -1203,6 +1279,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           assignableCouriers={assignableCouriers}
           query={query}
           courierFilter={courierFilter}
+          statusFilter={statusFilter}
           sort={sort}
           selectedId={selectedId}
           busy={busy}
@@ -1313,8 +1390,108 @@ const EMPTY_ZONES: NonNullable<LeafletMapData["deliveryConfig"]>["zones"] = [];
 const subscribeNever = () => () => {};
 const getInactiveClockSnapshot = () => 0;
 
+/** Filtro de estado dos contadores do topo; `""` mostra as duas faixas. */
+type DeliveryStatusFilter = "" | "PENDING" | "DISPATCHED" | "DELIVERED";
+
+/*
+ * TROCAR O FILTRO TROCA A LISTA INTEIRA — com transicao de vista.
+ *
+ * Mesma mecanica de `TablesSection.tsx` (withQueueTransition): o navegador
+ * fotografa o quadro atual, o React troca a lista dentro de `flushSync` e o
+ * compositor interpola — linha que sai desvanece, linha que fica desliza.
+ * Nada permanece no DOM depois; quem segura o quadro antigo e o navegador.
+ *
+ * O nome de transicao so existe enquanto `data-vt="on"` esta no painel
+ * (`delivery-v2.css`), porque `view-transition-name` e persistente e a troca
+ * de tema anima o `root`: com o nome fixo nas linhas, trocar o tema fatiaria
+ * a lista em dezenas de grupos. Movimento reduzido pula a transicao aqui E
+ * na folha.
+ */
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (callback: () => void) => {
+    finished?: Promise<unknown>;
+  };
+};
+
+function withQueueTransition(panel: HTMLElement | null, update: () => void) {
+  const doc = globalThis.document as ViewTransitionDocument | undefined;
+  const reduced = globalThis.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  )?.matches;
+  if (!doc?.startViewTransition || reduced || !panel) {
+    update();
+    return;
+  }
+  panel.setAttribute("data-vt", "on");
+  const clear = () => panel.removeAttribute("data-vt");
+  try {
+    const transition = doc.startViewTransition(() => flushSync(update));
+    const finished = transition?.finished;
+    if (finished && typeof finished.then === "function") {
+      finished.then(clear, clear);
+    } else {
+      clear();
+    }
+  } catch {
+    clear();
+    update();
+  }
+}
+
+/**
+ * Um contador do "Despacho ao vivo" que FILTRA. Numero grande em mono,
+ * rotulo embaixo, `aria-pressed` para o leitor de tela e 44 px de alvo
+ * (`delivery-v2.css`, `.rd-stats > button`). O tom vem por `data-tone` e a
+ * folha decide a cor — o TSX nunca escolhe cor.
+ */
+function StatFilter({
+  value,
+  label,
+  title,
+  tone,
+  active,
+  onClick,
+}: {
+  value: number;
+  label: string;
+  title: string;
+  tone: "pending" | "dispatched" | "delivered";
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="rd-stat"
+      data-tone={tone}
+      aria-pressed={active}
+      title={title}
+      onPointerDown={emberPointerDown}
+      onClick={onClick}
+    >
+      <strong>{value}</strong>
+      <span>{label}</span>
+    </button>
+  );
+}
+
+/**
+ * Inicio do dia civil LOCAL do navegador. E o mesmo dia do contador
+ * "entregues hoje" do servidor (`delivery.service.ts`, `localDay`: o dia da
+ * filial), porque o navegador que abre esta tela e o do balcao da filial. A
+ * lista sob o filtro DELIVERED usa este limite sobre `deliveredAt` — dado
+ * real do snapshot — para mostrar exatamente o conjunto que o numero conta.
+ */
+function localDayStartMs(): number {
+  const day = new Date();
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+}
+
 // Only time-dependent leaves subscribe. One page-scoped timer serves the
-// fleet; the map, header and pending rows do not render on clock ticks.
+// fleet; only the map and the header stay out of the tick. Pending rows DO
+// subscribe (DeliveryRow): they measure the age of `placedAt` to say
+// "pending for N min" and to raise `data-waiting="long"`.
 function useDeliveryClock(clock: LiveClock, enabled: boolean) {
   return useSyncExternalStore(
     enabled ? clock.subscribe : subscribeNever,
@@ -1328,6 +1505,7 @@ interface DeliveryListsProps {
   assignableCouriers: DeliveryCourier[];
   query: string;
   courierFilter: string;
+  statusFilter: DeliveryStatusFilter;
   sort: DeliverySort;
   selectedId: string | null;
   busy: boolean;
@@ -1362,6 +1540,7 @@ const DeliveryLists = memo(function DeliveryLists({
   assignableCouriers,
   query,
   courierFilter,
+  statusFilter,
   sort,
   selectedId,
   busy,
@@ -1397,9 +1576,17 @@ const DeliveryLists = memo(function DeliveryLists({
         (delivery) =>
           delivery.status === "ASSIGNED" ||
           delivery.status === "DISPATCHED" ||
-          (delivery.status === "DELIVERED" && !delivery.returnedAt),
+          // Sob o filtro "entregues hoje" a lista conta o MESMO que o numero
+          // do topo: `deliveredAt` no dia civil de hoje (quem ja voltou
+          // inclusive). Fora do filtro, so quem ainda nao voltou — de
+          // qualquer dia, porque "Retornou" continua sendo uma acao.
+          (delivery.status === "DELIVERED" &&
+            (statusFilter === "DELIVERED"
+              ? delivery.deliveredAt !== null &&
+                Date.parse(delivery.deliveredAt) >= localDayStartMs()
+              : !delivery.returnedAt)),
       ),
-    [deliveries],
+    [deliveries, statusFilter],
   );
   // Search normalization and courier filtering do not depend on time. Urgency
   // alone is refreshed by the clock, including deadline/minutesOut crossings.
@@ -1412,15 +1599,19 @@ const DeliveryLists = memo(function DeliveryLists({
       }),
     [pendingAll, query, courierFilter],
   );
-  const activeFiltered = useMemo(
-    () =>
-      triageDeliveries({
-        deliveries: activeAll,
-        query,
-        courierId: courierFilter,
-      }),
-    [activeAll, query, courierFilter],
-  );
+  const activeFiltered = useMemo(() => {
+    const list = triageDeliveries({
+      deliveries: activeAll,
+      query,
+      courierId: courierFilter,
+    });
+    // O filtro de estado e uma dimensao a MAIS sobre busca e entregador,
+    // nunca no lugar deles: "em rota do Joao que casa com 98765" continua
+    // sendo uma pergunta valida.
+    return statusFilter === "DISPATCHED" || statusFilter === "DELIVERED"
+      ? list.filter((delivery) => delivery.status === statusFilter)
+      : list;
+  }, [activeAll, query, courierFilter, statusFilter]);
   const pending = useMemo(
     () =>
       sort === "urgency"
@@ -1435,7 +1626,13 @@ const DeliveryLists = memo(function DeliveryLists({
         : activeFiltered,
     [activeFiltered, sort, nowMs],
   );
-  const filtering = query.trim().length > 0 || courierFilter !== "";
+  const filtering =
+    query.trim().length > 0 || courierFilter !== "" || statusFilter !== "";
+  // Uma faixa que o filtro de estado exclui inteira nao aparece vazia: a
+  // ausencia dela ja e a resposta. A faixa "em operacao" cobre atribuidas, em
+  // rota e entregues; a de pendentes so as pendentes.
+  const showPendingBand = statusFilter === "" || statusFilter === "PENDING";
+  const showActiveBand = statusFilter !== "PENDING";
   const notices = useMemo(
     () =>
       new Map(
@@ -1443,85 +1640,94 @@ const DeliveryLists = memo(function DeliveryLists({
       ),
     [deliveries, noticeHrefFor],
   );
+  /*
+   * CABECALHO DE FAIXA no padrao de Mesas (`tables-v2.css`, `.tbl-band-head`):
+   * ponto no tom + rotulo + divisor + contagem. A contagem e VERDADEIRA: o
+   * snapshot do mapa (`readMapDeliveries`) traz todas as entregas vivas da
+   * filial numa consulta so, sem `take` nem pagina — entao "5" sao cinco.
+   */
+  const bandCount = (shown: number, total: number) =>
+    filtering
+      ? t("delivery.routes.bandCountFiltered", { shown, total })
+      : String(total);
   return (
     <>
-      <section className="rd-list">
-        <span className="rd-section-title">
-          {t("delivery.routes.pendingSection")}{" "}
-          {filtering
-            ? t("delivery.routes.countFiltered", {
-                shown: pending.length,
-                total: pendingAll.length,
-              })
-            : `(${pending.length})`}
-        </span>
-        {pending.map((d) => (
-          <DeliveryRow
-            key={d.id}
-            d={d}
-            selected={d.id === selectedId}
-            couriers={assignableCouriers}
-            busy={busy}
-            canAssign={canAssign}
-            canCancel={canCancel}
-            canCallIfoodDriver={canCallIfoodDriver}
-            ifoodStatus={ifoodDriverStatus[d.id] ?? null}
-            noticeHref={notices.get(d.id) ?? null}
-            onSelect={onSelect}
-            onAssign={onAssign}
-            onCancel={onCancel}
-            onCallIfoodDriver={onCallIfoodDriver}
-          />
-        ))}
-        {pending.length === 0 && (
-          <p className="rd-empty">
-            {filtering
-              ? t("delivery.routes.emptyFiltered")
-              : t("delivery.routes.emptyPending")}
-          </p>
-        )}
-      </section>
+      {showPendingBand && (
+        <section className="rd-list ros-cascade" data-band="pending">
+          <h3 className="rd-band-head">
+            <span className="rd-band-dot" aria-hidden="true" />
+            <span>{t("delivery.routes.pendingSection")}</span>
+            <i aria-hidden="true" />
+            <b>{bandCount(pending.length, pendingAll.length)}</b>
+          </h3>
+          {pending.map((d) => (
+            <DeliveryRow
+              key={d.id}
+              d={d}
+              selected={d.id === selectedId}
+              couriers={assignableCouriers}
+              busy={busy}
+              clock={clock}
+              canAssign={canAssign}
+              canCancel={canCancel}
+              canCallIfoodDriver={canCallIfoodDriver}
+              ifoodStatus={ifoodDriverStatus[d.id] ?? null}
+              noticeHref={notices.get(d.id) ?? null}
+              onSelect={onSelect}
+              onAssign={onAssign}
+              onCancel={onCancel}
+              onCallIfoodDriver={onCallIfoodDriver}
+            />
+          ))}
+          {pending.length === 0 && (
+            <p className="rd-empty">
+              {filtering
+                ? t("delivery.routes.emptyFiltered")
+                : t("delivery.routes.emptyPending")}
+            </p>
+          )}
+        </section>
+      )}
 
-      <section className="rd-list">
-        <span className="rd-section-title">
-          {t("delivery.routes.activeSection")}{" "}
-          {filtering
-            ? t("delivery.routes.countFiltered", {
-                shown: active.length,
-                total: activeAll.length,
-              })
-            : `(${active.length})`}
-        </span>
-        {active.map((d) => (
-          <ActiveRow
-            key={d.id}
-            d={d}
-            selected={d.id === selectedId}
-            couriers={assignableCouriers}
-            busy={busy}
-            clock={clock}
-            simSpeed={simSpeed}
-            canAssign={canAssign}
-            canDispatch={canDispatch}
-            canDeliver={canDeliver}
-            canConfirmReturn={canConfirmReturn}
-            noticeHref={notices.get(d.id) ?? null}
-            onSelect={onSelect}
-            onReassign={onReassign}
-            onUnassign={onUnassign}
-            onDispatch={onDispatch}
-            onDeliver={onDeliver}
-            onReturn={onReturn}
-          />
-        ))}
-        {active.length === 0 && (
-          <p className="rd-empty">
-            {filtering
-              ? t("delivery.routes.emptyFiltered")
-              : t("delivery.routes.emptyActive")}
-          </p>
-        )}
-      </section>
+      {showActiveBand && (
+        <section className="rd-list ros-cascade" data-band="active">
+          <h3 className="rd-band-head">
+            <span className="rd-band-dot" aria-hidden="true" />
+            <span>{t("delivery.routes.activeSection")}</span>
+            <i aria-hidden="true" />
+            <b>{bandCount(active.length, activeAll.length)}</b>
+          </h3>
+          {active.map((d) => (
+            <ActiveRow
+              key={d.id}
+              d={d}
+              selected={d.id === selectedId}
+              couriers={assignableCouriers}
+              busy={busy}
+              clock={clock}
+              simSpeed={simSpeed}
+              canAssign={canAssign}
+              canDispatch={canDispatch}
+              canDeliver={canDeliver}
+              canConfirmReturn={canConfirmReturn}
+              noticeHref={notices.get(d.id) ?? null}
+              onSelect={onSelect}
+              onReassign={onReassign}
+              onUnassign={onUnassign}
+              onDispatch={onDispatch}
+              onDeliver={onDeliver}
+              onReturn={onReturn}
+            />
+          ))}
+          {active.length === 0 && (
+            <p className="rd-empty">
+              {filtering
+                ? t("delivery.routes.emptyFiltered")
+                : t("delivery.routes.emptyActive")}
+            </p>
+          )}
+        </section>
+      )}
     </>
   );
 });
@@ -1721,6 +1927,7 @@ const DeliveryRow = memo(function DeliveryRow({
   selected,
   couriers,
   busy,
+  clock,
   canAssign,
   canCancel,
   canCallIfoodDriver,
@@ -1735,6 +1942,7 @@ const DeliveryRow = memo(function DeliveryRow({
   selected: boolean;
   couriers: DeliveryCourier[];
   busy: boolean;
+  clock: LiveClock;
   canAssign: boolean;
   canCancel: boolean;
   canCallIfoodDriver: boolean;
@@ -1748,6 +1956,23 @@ const DeliveryRow = memo(function DeliveryRow({
   onCallIfoodDriver: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  /*
+   * A ESPERA LONGA E MEDIDA DE `placedAt`, DADO REAL DO SERVIDOR.
+   *
+   * A linha pendente passou a assinar o relogio (o mesmo tique por tela de
+   * `live-clock.js`) so por isto: "pendente ha 17 min" e o unico tempo
+   * honesto que uma entrega parada tem. O tom "late" do cronometro da linha
+   * ativa NAO serve aqui nem la — ele deriva de `simulationArrived`, que
+   * roda no MESMO relogio simulado do ETA e por isso nunca atrasa.
+   */
+  const nowMs = useDeliveryClock(clock, true);
+  const waitedMinutes = Math.max(
+    0,
+    Math.floor((nowMs - Date.parse(d.placedAt)) / 60_000),
+  );
+  const waitingLong =
+    Number.isFinite(waitedMinutes) &&
+    waitedMinutes >= PENDING_LONG_WAIT_MINUTES;
   const [courierId, setCourierId] = useState("");
   const [giving, setGiving] = useState(false);
   const [giveReason, setGiveReason] = useState("");
@@ -1767,8 +1992,14 @@ const DeliveryRow = memo(function DeliveryRow({
       // continua nascendo uma vez so, em `geo-sim.ts`, entao a legenda do
       // mapa e a lista nao tem como divergir.
       data-status={d.status}
+      // Passou do limite de espera: a folha troca o tom para perigo e o
+      // ponto respira. O pino do mapa recebe o MESMO atributo (geo-sim.ts,
+      // deliveryPinHtml) pelo mesmo limite.
+      data-waiting={waitingLong ? "long" : undefined}
+      style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
+      onPointerDown={emberPointerDown}
       aria-pressed={selected}
       aria-label={t("delivery.routes.selectDeliveryAria", {
         code: d.code,
@@ -1794,6 +2025,12 @@ const DeliveryRow = memo(function DeliveryRow({
         <span>
           {d.neighborhood ?? d.addressLine} · {brl(d.totalCents)}
           {d.distanceMeters != null ? ` · ${km(d.distanceMeters)} km` : ""}
+          {waitedMinutes >= 1 && (
+            <em className="rd-timer">
+              {" "}
+              · {t("delivery.routes.pendingFor", { count: waitedMinutes })}
+            </em>
+          )}
         </span>
         {/* Pilula do Sob Demanda: REQUESTED e "procurando", nunca "resolvido".
             So aparece quando ha estado conhecido — ausencia de dado nao vira
@@ -1805,7 +2042,13 @@ const DeliveryRow = memo(function DeliveryRow({
         )}
       </div>
       {(canAssign || canCancel || canCallIfoodDriver || noticeHref) && (
-        <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="rd-row-actions"
+          // O clique ja nao sobe (abaixo); o pointerdown tambem nao, senao
+          // apertar "Atribuir" acenderia a brasa do botao E a da linha.
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           {/*
             DESISTIR DA ENTREGA. Enquanto isto nao existia, PENDING so andava
             para a frente: sem entregador, com o cliente desistindo ou com
@@ -1831,6 +2074,7 @@ const DeliveryRow = memo(function DeliveryRow({
               />
               <button
                 className="rd-btn rd-btn-danger"
+                onPointerDown={emberPointerDown}
                 type="button"
                 disabled={busy || !giveReady}
                 onClick={() => {
@@ -1841,7 +2085,12 @@ const DeliveryRow = memo(function DeliveryRow({
               >
                 {t("delivery.routes.cancelConfirm")}
               </button>
-              <button className="rd-btn" type="button" onClick={closeGive}>
+              <button
+                className="rd-btn"
+                type="button"
+                onPointerDown={emberPointerDown}
+                onClick={closeGive}
+              >
                 {t("delivery.routes.cancelBack")}
               </button>
             </>
@@ -1856,6 +2105,7 @@ const DeliveryRow = memo(function DeliveryRow({
               />
               <button
                 className="rd-btn rd-btn-primary"
+                onPointerDown={emberPointerDown}
                 disabled={busy || !courierId}
                 onClick={() => onAssign(d.id, courierId)}
               >
@@ -1866,6 +2116,7 @@ const DeliveryRow = memo(function DeliveryRow({
           {canCallIfoodDriver && (
             <button
               className="rd-btn rd-btn-ifood"
+              onPointerDown={emberPointerDown}
               type="button"
               onClick={() => onCallIfoodDriver(d.id)}
             >
@@ -1879,6 +2130,7 @@ const DeliveryRow = memo(function DeliveryRow({
           {noticeHref && (
             <a
               className="rd-btn rd-btn-notice"
+              onPointerDown={emberPointerDown}
               href={noticeHref}
               target="_blank"
               rel="noopener noreferrer"
@@ -1894,6 +2146,7 @@ const DeliveryRow = memo(function DeliveryRow({
           {canCancel && !giving && (
             <button
               className="rd-btn"
+              onPointerDown={emberPointerDown}
               type="button"
               disabled={busy}
               onClick={() => setGiving(true)}
@@ -2293,8 +2546,10 @@ const ActiveRow = memo(function ActiveRow({
       // Mesmo contrato da fila de pendentes: o estado desce como dado e o
       // tom e decidido na folha.
       data-status={d.status}
+      style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
+      onPointerDown={emberPointerDown}
       aria-pressed={selected}
       aria-label={t("delivery.routes.selectDeliveryAria", {
         code: d.code,
@@ -2330,7 +2585,13 @@ const ActiveRow = memo(function ActiveRow({
           )}
         </span>
       </div>
-      <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="rd-row-actions"
+        // O clique ja nao sobe (abaixo); o pointerdown tambem nao, senao
+        // apertar "Atribuir" acenderia a brasa do botao E a da linha.
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
         {canReassign &&
           (swapping ? (
             <>
@@ -2361,6 +2622,7 @@ const ActiveRow = memo(function ActiveRow({
               />
               <button
                 className="rd-btn rd-btn-primary"
+                onPointerDown={emberPointerDown}
                 type="button"
                 disabled={busy || !swapReady}
                 onClick={() => {
@@ -2371,7 +2633,12 @@ const ActiveRow = memo(function ActiveRow({
               >
                 {t("delivery.routes.reassignConfirm")}
               </button>
-              <button className="rd-btn" type="button" onClick={closeSwap}>
+              <button
+                className="rd-btn"
+                type="button"
+                onPointerDown={emberPointerDown}
+                onClick={closeSwap}
+              >
                 {t("delivery.routes.reassignCancel")}
               </button>
             </>
@@ -2379,6 +2646,7 @@ const ActiveRow = memo(function ActiveRow({
             <>
               <button
                 className="rd-btn"
+                onPointerDown={emberPointerDown}
                 type="button"
                 disabled={busy}
                 onClick={() => setSwapping(true)}
@@ -2394,6 +2662,7 @@ const ActiveRow = memo(function ActiveRow({
               */}
               <button
                 className="rd-btn"
+                onPointerDown={emberPointerDown}
                 type="button"
                 disabled={busy}
                 onClick={() => onUnassign(d.id)}
@@ -2407,6 +2676,7 @@ const ActiveRow = memo(function ActiveRow({
         {canDispatch && d.status === "ASSIGNED" && (
           <button
             className="rd-btn rd-btn-primary"
+            onPointerDown={emberPointerDown}
             disabled={busy}
             onClick={() => onDispatch(d.id)}
           >
@@ -2416,6 +2686,7 @@ const ActiveRow = memo(function ActiveRow({
         {canDeliver && d.status === "DISPATCHED" && (
           <button
             className={`rd-btn ${arrived ? "rd-btn-arrived" : "rd-btn-ok"}`}
+            onPointerDown={emberPointerDown}
             disabled={busy}
             onClick={() => onDeliver(d.id)}
           >
@@ -2428,6 +2699,7 @@ const ActiveRow = memo(function ActiveRow({
         {canConfirmReturn && d.status === "DELIVERED" && !d.returnedAt && (
           <button
             className="rd-btn rd-btn-return"
+            onPointerDown={emberPointerDown}
             disabled={busy}
             onClick={() => onReturn(d.id)}
           >
@@ -2441,6 +2713,7 @@ const ActiveRow = memo(function ActiveRow({
         {noticeHref && (
           <a
             className="rd-btn rd-btn-notice"
+            onPointerDown={emberPointerDown}
             href={noticeHref}
             target="_blank"
             rel="noopener noreferrer"

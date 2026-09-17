@@ -500,7 +500,9 @@ test("a tela pede a permissao certa e nao engole a recusa", () => {
     /const canCancel = permissions\.includes\("delivery\.cancel"\)/,
     "a tela precisa ler a MESMA chave que o servidor exige",
   );
-  const bloco = /const cancelMut = useMutation\(\{[\s\S]*?\n  \}\);/.exec(tela)?.[0];
+  const bloco = /const cancelMut = useMutation\(\{[\s\S]*?\n  \}\);/.exec(
+    tela,
+  )?.[0];
   assert.ok(bloco, "a mutacao de cancelamento sumiu da tela");
   assert.match(
     bloco,
@@ -559,4 +561,721 @@ test("os dois catalogos dizem as mesmas coisas sobre desistir", () => {
       );
     }
   }
+});
+
+/*
+ * COR QUE SIGNIFICA — a Central recebe o design de Mesas (17/09/2026).
+ *
+ * O dono olhou as telas em producao e disse que so Mesas "parece nova". A
+ * diferenca era esta: em Mesas a cor e ESTADO e se propaga (borda, selo,
+ * numero, botao) e o movimento usa os tokens do design system; aqui a cor
+ * chegava como um ponto de 20 px e o movimento era enfeite. Estes contratos
+ * guardam o que o redesenho trouxe e, principalmente, o que ele NAO pode
+ * trazer de volta: dado inventado e escrita por quadro no mapa.
+ */
+
+const mapa = semComentarios(
+  ler(lib, "..", "components", "delivery", "MapboxDeliveryMap.tsx"),
+);
+const geoSim = ler(lib, "..", "components", "delivery", "geo-sim.ts");
+const triagem = ler(lib, "..", "components", "delivery", "delivery-triage.js");
+const triagemTipos = ler(
+  lib,
+  "..",
+  "components",
+  "delivery",
+  "delivery-triage.d.ts",
+);
+const linhaPendente = tela.slice(
+  tela.indexOf("const DeliveryRow = memo("),
+  tela.indexOf("function DeliverySettlementModal("),
+);
+const listas = tela.slice(
+  tela.indexOf("const DeliveryLists = memo("),
+  tela.indexOf("function RoutePlannerPanel("),
+);
+
+test("a linha pendente recebe o relogio, e a espera vem de placedAt", () => {
+  assert.ok(linhaPendente.length > 0, "a linha pendente sumiu do arquivo");
+  /*
+   * O tom "late" do cronometro da linha ativa deriva de `simulationArrived`,
+   * que roda no MESMO relogio simulado do ETA — o entregador simulado chega
+   * sempre na hora, entao "late" nunca acende. A espera longa da pendente
+   * tem de nascer de `placedAt`, dado real do servidor, e de nada mais.
+   */
+  assert.match(linhaPendente, /clock: LiveClock;/);
+  assert.match(linhaPendente, /useDeliveryClock\(clock, true\)/);
+  assert.match(linhaPendente, /Date\.parse\(d\.placedAt\)/);
+  assert.match(linhaPendente, /waitedMinutes >= PENDING_LONG_WAIT_MINUTES/);
+  assert.match(
+    linhaPendente,
+    /data-waiting=\{waitingLong \? "long" : undefined\}/,
+  );
+  assert.doesNotMatch(
+    linhaPendente,
+    /simulationArrived/,
+    "derivar a espera do relogio simulado inventa atraso que nao existe",
+  );
+  assert.match(
+    listas,
+    /<DeliveryRow[\s\S]*?clock=\{clock\}/,
+    "sem o relogio a linha pendente volta a nao saber a propria idade",
+  );
+  assert.match(triagem, /export const PENDING_LONG_WAIT_MINUTES = 15;/);
+  assert.match(triagemTipos, /export const PENDING_LONG_WAIT_MINUTES: number;/);
+});
+
+test("o pino do mapa emite o mesmo sinal de espera, pelo mesmo limite", () => {
+  assert.equal(
+    (mapa.match(/deliveryPinHtml\(meta\.color, label, waitingLong\)/g) ?? [])
+      .length,
+    2,
+    "criacao e atualizacao do pino precisam passar o sinal",
+  );
+  assert.match(mapa, /PENDING_LONG_WAIT_MINUTES/);
+  assert.match(mapa, /Date\.parse\(d\.placedAt\)/);
+  assert.doesNotMatch(mapa, /simulationArrived/);
+  assert.match(geoSim, /data-waiting="long"/);
+  // A legenda so ganha a entrada porque o pino a emite.
+  assert.match(tela, /rd-legend-wait/);
+  assert.match(tela, /delivery\.routes\.legendLongWait/);
+  assert.match(folha, /\.rd-legend-wait \{\s*background: var\(--ros-danger\);/);
+});
+
+test("a regra de espera longa existe na folha, e o aviso de 'nao entrou' sumiu", () => {
+  assert.doesNotMatch(
+    folha,
+    /NAO ENTROU AQUI/,
+    "o comentario que adiava a regra nao pode conviver com a regra",
+  );
+  assert.match(
+    folha,
+    /\.rd-row\[data-waiting="long"\] \{\s*--rd-tone: var\(--ros-danger\);/,
+  );
+  assert.match(
+    folha,
+    /\.rd-row\[data-waiting="long"\] \.rd-row-dot \{[^}]*animation: rd-wait-breath 3s/,
+  );
+  assert.match(folha, /@keyframes rd-wait-breath/);
+  assert.match(
+    folha,
+    /\.rd-pin-drop\[data-waiting="long"\] \{[^}]*animation: rd-pin-breath 3s/,
+  );
+  // Movimento reduzido: a cor fica, a respiracao para — nos dois lugares.
+  const reduzido = folha.match(
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/g,
+  );
+  const texto = (reduzido ?? []).join("\n");
+  assert.match(
+    texto,
+    /\[data-waiting="long"\] \.rd-row-dot \{\s*animation: none;/,
+  );
+  assert.match(
+    texto,
+    /\.rd-pin-drop\[data-waiting="long"\] \{\s*animation: none;/,
+  );
+});
+
+test("os contadores do despacho sao filtros com aria-pressed e 44 px", () => {
+  const chip = tela.slice(
+    tela.indexOf("function StatFilter("),
+    tela.indexOf("function useDeliveryClock("),
+  );
+  assert.match(chip, /type="button"/);
+  assert.match(chip, /aria-pressed=\{active\}/);
+  assert.match(chip, /data-tone=\{tone\}/);
+  assert.equal(
+    (tela.match(/<StatFilter\b/g) ?? []).length,
+    3,
+    "pendentes, em rota e entregues hoje filtram; o dinheiro parado nao",
+  );
+  for (const tom of ["pending", "dispatched", "delivered"]) {
+    assert.ok(tela.includes(`tone="${tom}"`), `o chip ${tom} perdeu o tom`);
+    assert.match(
+      folha,
+      new RegExp(
+        `\\.rd-stat\\[data-tone="${tom}"\\] \\{\\s*--rd-tone: var\\(--ros-`,
+      ),
+    );
+  }
+  assert.match(
+    folha,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 2\.75rem;/,
+  );
+  // O filtro e uma dimensao a MAIS sobre busca e entregador, nunca no lugar.
+  assert.match(
+    listas,
+    /statusFilter === "DISPATCHED" \|\| statusFilter === "DELIVERED"/,
+  );
+  assert.match(listas, /courierId: courierFilter,/);
+  // "Entregues hoje" inclui quem ja voltou: o filtro liga o historico do
+  // snapshot em vez de mostrar 3 de um "12".
+  assert.match(tela, /if \(next === "DELIVERED"\) setShowDelivered\(true\);/);
+});
+
+test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
+  assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 2);
+  assert.match(tela, /data-band="pending"/);
+  assert.match(tela, /data-band="active"/);
+  assert.match(folha, /\.rd-band-head i \{\s*flex: 1;/);
+  /*
+   * A PREMISSA da contagem: o snapshot do mapa traz TODAS as entregas vivas
+   * da filial numa consulta so. Se um dia ela ganhar `take`, a contagem vira
+   * pagina e o cabecalho passa a mentir — e alguem precisa saber por aqui.
+   */
+  const snapshot = servico.slice(
+    servico.indexOf("private async readMapDeliveries("),
+    servico.indexOf("/** Dashboard badges"),
+  );
+  assert.ok(snapshot.length > 0, "readMapDeliveries sumiu do servico");
+  assert.doesNotMatch(
+    snapshot,
+    /\btake:/,
+    "snapshot paginado: rotule ou omita a contagem",
+  );
+});
+
+test("o mapa continua com UM laco de animacao, e o que acontece uma vez nao usa timer", () => {
+  assert.equal(
+    (mapa.match(/requestAnimationFrame\(/g) ?? []).length,
+    2,
+    "um rAF para o viewport e um dentro do laco; um terceiro e outro laco",
+  );
+  assert.equal((mapa.match(/createMapAnimationLoop/g) ?? []).length, 3);
+  assert.doesNotMatch(mapa, /setInterval\(/);
+  const flash = mapa.slice(
+    mapa.indexOf("const flash = (className: string, animationName: string)"),
+    mapa.indexOf("return {\n    marker,"),
+  );
+  assert.ok(flash.length > 0, "o `flash` do marcador sumiu");
+  assert.match(flash, /addEventListener\("animationend", done\)/);
+  assert.doesNotMatch(flash, /setTimeout/);
+  // A chegada e uma classe trocada UMA vez, gated em reduce-motion, e so
+  // quando `frac` cruza 1 nesta vida do laco.
+  assert.match(
+    mapa,
+    /frac === 1 &&\s*entry\.lastFrac >= 0 &&\s*entry\.lastFrac < 1 &&\s*!reduceMotion\s*\) \{\s*entry\.marker\.flash\("is-arrived-burst", "rd-veh-arrive"\);/,
+  );
+  // Toda classe que a folha anima tem quem a ponha.
+  for (const classe of ["is-arrived-burst", "is-new", "is-dispatch-ping"]) {
+    assert.ok(mapa.includes(`"${classe}"`), `ninguem emite ${classe}`);
+    assert.ok(folha.includes(`.${classe}`), `${classe} sem regra na folha`);
+  }
+});
+
+test("a rota selecionada acende por expressao, nunca por N setPaintProperty", () => {
+  assert.match(mapa, /\["get", "selected"\]/);
+  assert.match(mapa, /\["get", "muted"\]/);
+  assert.match(mapa, /"line-opacity": routeCase\(/);
+  assert.equal(
+    (mapa.match(/routesCollection\(vehicles\.current, focusId\)/g) ?? [])
+      .length,
+    2,
+    "reconcile e selecao escrevem a MESMA colecao, com a selecao dentro",
+  );
+  // O percorrido por veiculo so e escrito quando o SEU estado muda.
+  assert.match(mapa, /if \(entry\.dimmed === dimmed\) continue;/);
+  // A camera so anda se o selecionado nao esta na tela, e pula sob
+  // movimento reduzido.
+  assert.match(mapa, /!routeIntersectsViewport\(entry\.bounds, viewport\)/);
+  assert.equal((mapa.match(/animate: !reduceMotion/g) ?? []).length, 2);
+  assert.doesNotMatch(
+    mapa,
+    /map\.panTo\(\[selectedDelivery\.lng, selectedDelivery\.lat\], \{\s*duration: 300,/,
+    "o pan incondicional roubava a camera de quem ja estava olhando",
+  );
+});
+
+test("a troca de filtro usa transicao de vista, com o nome so durante a troca", () => {
+  assert.match(tela, /panel\.setAttribute\("data-vt", "on"\)/);
+  assert.match(tela, /doc\.startViewTransition\(\(\) => flushSync\(update\)\)/);
+  assert.match(tela, /prefers-reduced-motion: reduce/);
+  assert.match(
+    folha,
+    /\.rd-panel\[data-vt="on"\] \.rd-row \{\s*view-transition-name: var\(--rd-vt, none\);/,
+  );
+  assert.equal(
+    (tela.match(/"--rd-vt": `rd-\$\{d\.id\}`/g) ?? []).length,
+    2,
+    "as duas linhas (pendente e ativa) precisam do nome para deslizar",
+  );
+});
+
+test("os dois catalogos dizem a espera e os filtros nos dois idiomas", () => {
+  for (const [idioma, catalogo] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    for (const chave of [
+      "pendingFor_one:",
+      "pendingFor_other:",
+      "legendLongWait:",
+      "bandCountFiltered:",
+      "statFilterTitle:",
+    ]) {
+      assert.ok(
+        catalogo.includes(`      ${chave}`),
+        `${idioma} perdeu delivery.routes.${chave.slice(0, -1)}`,
+      );
+    }
+  }
+});
+
+/*
+ * SEGUNDA RODADA (17/09/2026) — o que o redesenho deixou torto, e o que o
+ * critico de completude mostrou que faltava. Cada contrato abaixo casa a
+ * correcao pelo texto que a produz: perturbar a folha ou a tela de volta ao
+ * estado anterior reprova aqui, com a linha do motivo.
+ */
+
+const telaCrua = ler(
+  lib,
+  "..",
+  "components",
+  "delivery",
+  "RoutesDeliveries.tsx",
+);
+const leaflet = semComentarios(
+  ler(lib, "..", "components", "delivery", "LeafletDeliveryMap.tsx"),
+);
+const tokens = ler(lib, "..", "design-system", "v2", "tokens.css");
+/** A regra que comeca em `seletor` (primeira ocorrencia) ate o seu `}`. */
+const bloco = (texto, seletor) => {
+  const inicio = texto.indexOf(seletor);
+  assert.notEqual(inicio, -1, `a regra \`${seletor}\` sumiu`);
+  return texto.slice(inicio, texto.indexOf("}", inicio) + 1);
+};
+/** Todos os blocos de movimento reduzido da folha, juntos. */
+const reduzido = (
+  folha.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/g) ?? []
+).join("\n");
+
+test("o halo e o burst do veiculo redeclaram a caixa que a folha legada deixou", () => {
+  /*
+   * styles.css ja declara `.rd-veh::before`/`::after` (a seta de rumo: left e
+   * top em 50%, width e height ZERO, transform-origin no canto, drop-shadow,
+   * transicao; e um box-shadow de 7px no halo). `content: none` nao apaga
+   * isso — sem os resets o burst virava um ponto de 6px no canto.
+   */
+  for (const seletor of [
+    ".rd-mbx-marker.is-moving .rd-veh::before {",
+    ".rd-mbx-marker.is-arrived-burst .rd-veh::after {",
+  ]) {
+    const regra = bloco(folha, seletor);
+    for (const decl of [
+      "inset:",
+      "width: auto;",
+      "height: auto;",
+      "box-shadow: none;",
+      "filter: none;",
+      "transform-origin: center;",
+      "transition: none;",
+    ]) {
+      assert.ok(regra.includes(decl), `${seletor} perdeu \`${decl}\``);
+    }
+    assert.doesNotMatch(
+      regra,
+      /\b(?:left|top): auto/,
+      "left/top auto DEPOIS de inset desfaz a caixa do anel",
+    );
+  }
+});
+
+test("o pino so cai quando e novo no MESMO snapshot, nunca ao ligar o historico", () => {
+  /*
+   * `is-new` derivava de "nao havia marcador": ligar showDelivered montava
+   * todas as entregues do dia de uma vez e todas caiam como novidade. O
+   * conjunto de ids do snapshot anterior e guardado junto com o showDelivered
+   * que o produziu, e `enter` consulta os dois.
+   */
+  assert.match(
+    mapa,
+    /const prevSnapshotIds = useRef<\{\s*ids: Set<string>;\s*showDelivered: boolean;\s*\} \| null>\(null\);/,
+  );
+  assert.match(
+    mapa,
+    /const sameLayer =\s*prevSnapshot !== null && prevSnapshot\.showDelivered === showDelivered;/,
+  );
+  const entradas = [...mapa.matchAll(/\benter:([^,]*),/g)];
+  assert.equal(entradas.length, 1, "um unico ponto decide a queda do pino");
+  for (const [, expressao] of entradas) {
+    assert.match(
+      expressao,
+      /sameLayer && !prevSnapshot\.ids\.has\(deliveryId\)/,
+      "`enter` calculado sem consultar o snapshot anterior faz todas as entregues do dia cairem ao ligar showDelivered",
+    );
+  }
+  assert.match(
+    mapa,
+    /prevSnapshotIds\.current = \{ ids: desiredDeliveryIds, showDelivered \};/,
+  );
+});
+
+test("flash nao acende marcador fora do DOM, e sair do DOM limpa o burst pendente", () => {
+  /*
+   * `syncVisibility` tira do DOM o ponto fora da tela. Uma classe posta num
+   * elemento solto nao anima, `animationend` nunca chega e o burst tocava
+   * minutos depois, no arraste que trazia o pino de volta.
+   */
+  const flash = mapa.slice(
+    mapa.indexOf("const flash = (className: string, animationName: string)"),
+    mapa.indexOf("return {\n    marker,"),
+  );
+  assert.match(flash, /if \(!root\.isConnected\) return;/);
+  assert.match(flash, /pendingFlashes\.set\(className, done\);/);
+  assert.match(
+    mapa,
+    /const detach = \(\) => \{\s*for \(const className of \[\.\.\.pendingFlashes\.keys\(\)\]\)\s*clearFlash\(className\);\s*marker\.remove\(\);/,
+  );
+  assert.match(
+    mapa,
+    /hide: \(\) => \{\s*if \(!visible\) return;\s*visible = false;\s*detach\(\);/,
+  );
+  assert.doesNotMatch(
+    mapa,
+    /else marker\.remove\(\);/,
+    "syncVisibility tem de sair pelo mesmo `detach` que limpa as classes",
+  );
+});
+
+test("o entregador carrega o estado e a folha o pinta com 0.25rem no tom", () => {
+  assert.match(
+    tela,
+    /className="rd-courier"\s*data-status=\{c\.status\}/,
+    "sem `data-status` a borda de inicio do entregador nao tem de onde tirar o tom",
+  );
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-courier {'),
+    /border-inline-start: 0\.25rem solid var\(--rd-tone\);/,
+  );
+  for (const estado of ["AVAILABLE", "ON_ROUTE"]) {
+    assert.match(
+      folha,
+      new RegExp(
+        `\\.rd-courier\\[data-status="${estado}"\\] \\{\\s*--rd-tone: var\\(--ros-`,
+      ),
+      `o estado ${estado} do entregador perdeu o tom`,
+    );
+  }
+});
+
+test("o comentario do relogio diz quem assina: a linha pendente assina", () => {
+  assert.doesNotMatch(
+    telaCrua,
+    /pending rows do not render on clock ticks/,
+    "DeliveryRow assina o relogio (useDeliveryClock(clock, true)); o comentario nao pode dizer o contrario",
+  );
+  assert.match(telaCrua, /only the map and the header stay out of the tick/);
+  assert.match(linhaPendente, /useDeliveryClock\(clock, true\)/);
+});
+
+test("sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero conta", () => {
+  /*
+   * O contador do servidor so conta `deliveredAt` a partir do inicio do dia
+   * local da filial (delivery.service.ts, `localDay`). A lista filtrava por
+   * DELIVERED de qualquer dia: "12" no topo e 15 linhas embaixo.
+   */
+  assert.match(
+    servico,
+    /Date\.parse\(d\.deliveredAt\) >= localDay\.startAt\.getTime\(\)/,
+    "a premissa: o servidor conta por dia local",
+  );
+  assert.match(
+    tela,
+    /function localDayStartMs\(\): number \{\s*const day = new Date\(\);\s*day\.setHours\(0, 0, 0, 0\);\s*return day\.getTime\(\);/,
+  );
+  assert.match(
+    listas,
+    /statusFilter === "DELIVERED"\s*\? delivery\.deliveredAt !== null &&\s*Date\.parse\(delivery\.deliveredAt\) >= localDayStartMs\(\)\s*: !delivery\.returnedAt/,
+    "sob DELIVERED, `deliveredAt` no dia civil local do navegador (o do balcao); fora dele, so quem nao voltou",
+  );
+  assert.match(telaCrua, /o navegador que abre esta tela e o do balcao/);
+});
+
+test("o dinheiro parado e leitura: a regra existe e nao tem hover nem pressionado", () => {
+  assert.match(tela, /<div className="rd-stat is-info">/);
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-stat.is-info {'),
+    /cursor: default;/,
+  );
+  assert.doesNotMatch(folha, /\.rd-stat\.is-info:(?:hover|active)/);
+  assert.doesNotMatch(folha, /\.rd-stat\.is-info\.is-pressed/);
+  assert.doesNotMatch(
+    tela,
+    /className="rd-stat is-info"[^>]*onPointerDown/,
+    "leitura nao acende brasa",
+  );
+});
+
+test("nenhuma chave orfa de contagem sobrou nos catalogos", () => {
+  assert.doesNotMatch(tela, /countFiltered/);
+  for (const [idioma, catalogo] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    assert.doesNotMatch(
+      catalogo,
+      /\bcountFiltered:/,
+      `${idioma} ainda carrega delivery.routes.countFiltered, que nenhuma tela le`,
+    );
+  }
+});
+
+test("o piso de 2.75rem dos botoes de acao vence tudo o que vem depois na folha", () => {
+  /*
+   * Um bloco tardio repetia `min-block-size: 40px` para `.rd-btn` e para o
+   * seletor de entregador DEPOIS do piso de 2.75rem: entre seletores iguais a
+   * ordem decide, e Atribuir/Despachar/Entregue/Retornou saiam a 40px.
+   */
+  const piso = folha.indexOf(
+    '[data-ui-version="2"] .rd-btn,\n[data-ui-version="2"] .rd-row-actions select,',
+  );
+  assert.notEqual(piso, -1, "o bloco do piso de 2.75rem sumiu");
+  const depois = folha.slice(piso);
+  assert.match(
+    bloco(depois, '[data-ui-version="2"] .rd-btn,'),
+    /min-block-size: 2\.75rem;/,
+  );
+  const emRem = (valor) => {
+    const numero = Number.parseFloat(valor);
+    if (valor.endsWith("rem")) return numero;
+    if (valor.endsWith("px")) return numero / 16;
+    assert.fail(`min-block-size em unidade inesperada: ${valor}`);
+  };
+  let regras = 0;
+  for (const [, seletor, corpo] of depois.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/\.rd-btn(?![\w-])|\.rd-row-actions select/.test(seletor)) continue;
+    const altura = corpo.match(/min-block-size:\s*([^;]+);/);
+    if (!altura) continue;
+    regras += 1;
+    assert.ok(
+      emRem(altura[1].trim()) >= 2.75,
+      `\`${seletor.trim()}\` rebaixa o alvo para ${altura[1].trim()} depois do piso de 2.75rem`,
+    );
+  }
+  assert.ok(regras >= 1);
+  assert.doesNotMatch(depois, /min-block-size: 40px/);
+});
+
+test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
+  /*
+   * `emberPointerDown` (ui/press-ember.ts) escreve a posicao do toque e poe
+   * `is-pressed`. Sem um `.classe.is-pressed::after` na folha o handler roda
+   * para nada; uma regra sem handler e brasa que nunca acende. Mesma tecnica
+   * do contrato de Conta (conta-o-que-falta-entrar.contract.test.mjs).
+   */
+  const GATILHO = "onPointerDown={emberPointerDown}";
+  const classesDaTag = (tag) => {
+    const i = tag.indexOf("className=");
+    assert.notEqual(i, -1, `tag com brasa sem className: ${tag.slice(0, 60)}`);
+    const resto = tag.slice(i + "className=".length);
+    if (resto[0] === '"') {
+      return resto.slice(1, resto.indexOf('"', 1)).split(/\s+/).filter(Boolean);
+    }
+    let nivel = 0;
+    let fim = -1;
+    for (let k = 0; k < resto.length; k += 1) {
+      if (resto[k] === "{") nivel += 1;
+      else if (resto[k] === "}") {
+        nivel -= 1;
+        if (nivel === 0) {
+          fim = k;
+          break;
+        }
+      }
+    }
+    const expressao = resto.slice(1, fim);
+    return [...expressao.matchAll(/"([^"]*)"|`([^`$]*)/g)]
+      .map((m) => m[1] ?? m[2])
+      .flatMap((l) => l.split(/\s+/))
+      .filter(Boolean);
+  };
+  const classesComHandler = new Set();
+  let handlers = 0;
+  let cursor = tela.indexOf(GATILHO);
+  while (cursor !== -1) {
+    handlers += 1;
+    let abre = -1;
+    for (const m of tela.slice(0, cursor).matchAll(/<[A-Za-z]/g))
+      abre = m.index;
+    assert.notEqual(abre, -1, `handler #${handlers} fora de uma tag`);
+    let fim = abre;
+    let chaves = 0;
+    let aspas = null;
+    for (let i = abre + 1; i < tela.length; i += 1) {
+      const c = tela[i];
+      if (aspas) {
+        if (c === aspas) aspas = null;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === "`") aspas = c;
+      else if (c === "{") chaves += 1;
+      else if (c === "}") chaves -= 1;
+      else if (c === ">" && chaves === 0) {
+        fim = i;
+        break;
+      }
+    }
+    const tag = tela.slice(abre, fim + 1);
+    assert.ok(tag.includes(GATILHO), `nao achei a tag do handler #${handlers}`);
+    const classes = classesDaTag(tag);
+    const acesa = classes.filter((classe) =>
+      new RegExp(`\\.${classe}\\.is-pressed::after`).test(folha),
+    );
+    assert.ok(
+      acesa.length > 0,
+      `<${tag.slice(1, 40)}...> tem emberPointerDown mas nenhuma de [${classes}] tem .is-pressed::after na folha`,
+    );
+    for (const classe of acesa) classesComHandler.add(classe);
+    cursor = tela.indexOf(GATILHO, cursor + GATILHO.length);
+  }
+  /* 21 em 17/09/2026: 3 contadores-filtro, 2 linhas (pendente e ativa) e
+     16 botoes de acao (`.rd-btn`, inclusive os dois links de aviso). */
+  assert.ok(
+    handlers >= 21,
+    `a tela tinha 21 handlers de brasa; achei ${handlers}`,
+  );
+  for (const classe of ["rd-stat", "rd-row", "rd-btn"]) {
+    assert.ok(classesComHandler.has(classe), `.${classe} perdeu a brasa`);
+  }
+
+  /* O inverso: regra sem handler e brasa que nunca acende. */
+  const regras = [...folha.matchAll(/\.([a-z0-9-]+)\.is-pressed::after/g)].map(
+    (m) => m[1],
+  );
+  assert.ok(regras.length >= 3);
+  for (const classe of regras) {
+    assert.ok(
+      classesComHandler.has(classe),
+      `.${classe}.is-pressed::after existe na folha, mas nenhum elemento .${classe} tem emberPointerDown`,
+    );
+    /* Acende na hora, apaga por transicao; sem movimento, sem esmaecer. */
+    assert.match(
+      bloco(folha, `.${classe}.is-pressed::after`),
+      /opacity: 1;\s*transition: none;/,
+    );
+    assert.match(
+      bloco(reduzido, `.${classe}::after`),
+      /transition: none;/,
+      `.${classe}::after esmaece mesmo com movimento reduzido`,
+    );
+  }
+  /* Circulo cheio e desfocado no tom da superficie, nao gradiente. */
+  const brasa = bloco(folha, '[data-ui-version="2"] .rd-row::after,');
+  assert.match(brasa, /filter: blur\(1rem\);/);
+  assert.match(
+    brasa,
+    /var\(--rd-tone, var\(--ros-brand\)\) 30%,\s*transparent/,
+  );
+  assert.doesNotMatch(folha, /radial-gradient/);
+  const casca = bloco(
+    folha,
+    '[data-ui-version="2"] .rd-row,\n[data-ui-version="2"] .rd-stats > button.rd-stat,\n[data-ui-version="2"] .rd-btn {',
+  );
+  for (const decl of [
+    "position: relative;",
+    "overflow: hidden;",
+    "isolation: isolate;",
+  ]) {
+    assert.ok(casca.includes(decl), `a casca da brasa perdeu \`${decl}\``);
+  }
+  /* Apertar um botao da linha acende o botao, nao a linha inteira. */
+  assert.equal(
+    (tela.match(/onPointerDown=\{\(e\) => e\.stopPropagation\(\)\}/g) ?? [])
+      .length,
+    2,
+  );
+});
+
+test("os vazios da fila e do mapa tem caixa, tokens e piso de leitura", () => {
+  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 2);
+  assert.match(tela, /className="rd-map-empty"/);
+  assert.match(
+    tokens,
+    /--ros-text-sm: 0\.875rem;/,
+    "a premissa do piso de 0.85rem",
+  );
+  for (const seletor of [
+    '[data-ui-version="2"] .rd-empty {',
+    '[data-ui-version="2"] .rd-map-empty {',
+  ]) {
+    const regra = bloco(folha, seletor);
+    assert.match(regra, /border: 1px dashed var\(--ros-border\);/);
+    assert.match(regra, /font-size: var\(--ros-text-sm\);/);
+    assert.match(regra, /color: var\(--ros-text-muted\);/);
+  }
+});
+
+test("o Leaflet emite o mesmo sinal de espera longa que a legenda promete", () => {
+  /*
+   * A legenda "esperando ha muito" renderiza sob os dois motores. O Leaflet
+   * monta o pino pelo MESMO `deliveryPinHtml`, entao recebe o mesmo
+   * `waitingLong`, do mesmo `placedAt`, pelo mesmo limite.
+   */
+  assert.equal(
+    (leaflet.match(/deliveryPinHtml\(meta\.color, label, waitingLong\)/g) ?? [])
+      .length,
+    2,
+    "criacao e atualizacao do pino precisam passar o sinal",
+  );
+  assert.doesNotMatch(leaflet, /deliveryPinHtml\(meta\.color, label\)/);
+  assert.match(leaflet, /PENDING_LONG_WAIT_MINUTES/);
+  assert.match(leaflet, /Date\.parse\(d\.placedAt\)/);
+  assert.match(leaflet, /const nowMs = Date\.now\(\) \+ clockOffsetMs;/);
+  assert.match(leaflet, /waitingLong \? "wait" : "",\s*\]\.join\(":"\)/);
+  assert.match(leaflet, /showZones,\s*clockOffsetMs,\s*t,\s*onSelect,\s*\]\);/);
+  assert.doesNotMatch(leaflet, /simulationArrived/);
+});
+
+test("'atrasado' no painel tem o desenho da espera longa, e os entregadores chegam em cascata", () => {
+  assert.match(tela, /className="rd-intel-card is-late"/);
+  const regra = bloco(folha, '[data-ui-version="2"] .rd-intel-card.is-late {');
+  assert.match(regra, /--rd-tone: var\(--ros-danger\);/);
+  assert.match(regra, /border-inline-start: 0\.25rem solid var\(--rd-tone\);/);
+  assert.match(regra, /color: var\(--rd-tone\);/);
+  assert.match(
+    folha,
+    /\.rd-intel-card\.is-late \.rd-intel-body span \{\s*color: var\(--rd-tone\);/,
+  );
+  assert.match(tela, /<section className="rd-couriers ros-cascade">/);
+});
+
+test("o planejador gira na marca e avisa em perigo, por token", () => {
+  assert.match(tela, /className="rd-route-loading">\s*<i \/>/);
+  assert.match(tela, /className="rd-route-error"/);
+  /* Na coluna zero: a copia indentada dentro do bloco de movimento reduzido
+     vem antes na folha e so desliga o giro. */
+  assert.match(
+    bloco(folha, '\n[data-ui-version="2"] .rd-route-loading i {'),
+    /border-top-color: var\(--ros-brand\);/,
+  );
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-route-error {'),
+    /color: var\(--ros-danger\);/,
+  );
+  assert.match(reduzido, /\.rd-route-loading i \{\s*animation: none;/);
+});
+
+test("a faixa de contadores reserva o lugar enquanto o snapshot carrega (CLS)", () => {
+  /* Os quatro contadores nasciam junto com o dado e empurravam a lista
+     ~130 px (tablet: dois por linha, 2,75 rem cada): o portao do navegador
+     mediu CLS 0,1018 em tablet-landscape, acima do teto de 0,1. O esqueleto
+     ocupa a mesma grade com a mesma altura, so enquanto carrega. */
+  assert.match(
+    tela,
+    /\{!stats && overviewQuery\.isLoading && \(\s*<div className="rd-stats" aria-hidden="true">/,
+  );
+  assert.match(
+    tela,
+    /<Skeleton key=\{slot\} height="2\.75rem" radius=\{10\} \/>/,
+  );
+  assert.match(
+    tela,
+    /import \{ Skeleton \} from "\.\.\/\.\.\/ui\/components\/Skeleton";/,
+  );
+  // A altura reservada e a altura real do botao: se um mudar, o outro muda junto.
+  assert.match(
+    folha,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 2\.75rem;/,
+  );
 });

@@ -2,6 +2,9 @@ import type { DeliveryDto } from "../../lib/api";
 
 export type DeliverySort = "backend" | "urgency";
 
+/** Minutos desde `placedAt` a partir dos quais uma pendente "espera ha muito". */
+export const PENDING_LONG_WAIT_MINUTES: number;
+
 /** Sem acento e em minusculas — a forma que o operador realmente digita. */
 export function foldText(value: string | null | undefined): string;
 

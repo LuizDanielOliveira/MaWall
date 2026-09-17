@@ -143,8 +143,19 @@ export function originMarkerHtml(): string {
   return '<div class="rd-pin rd-pin-origin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5v8.25A1.25 1.25 0 0 1 18.75 20H5.25A1.25 1.25 0 0 1 4 18.75Z"/><path d="M9.5 20v-5.5h5V20"/></svg></div>';
 }
 
-export function deliveryPinHtml(color: string, label: string): string {
-  return `<div class="rd-pin rd-pin-drop" style="--rd:${color}">${label}</div>`;
+/**
+ * `waitingLong` e o MESMO sinal que `data-waiting="long"` na linha da lista
+ * (idade de `placedAt` acima de `PENDING_LONG_WAIT_MINUTES`): o pino e a
+ * linha respiram pelo mesmo motivo, no mesmo tom. Opcional para o Leaflet
+ * continuar montando o pino de sempre.
+ */
+export function deliveryPinHtml(
+  color: string,
+  label: string,
+  waitingLong = false,
+): string {
+  const waiting = waitingLong ? ' data-waiting="long"' : "";
+  return `<div class="rd-pin rd-pin-drop" style="--rd:${color}"${waiting}>${label}</div>`;
 }
 
 // ---- geometria (frontend) ----

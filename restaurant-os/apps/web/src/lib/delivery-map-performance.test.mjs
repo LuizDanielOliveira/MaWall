@@ -33,6 +33,9 @@ test("delivery fallback reconciles persistent Leaflet layers instead of rebuildi
     leafletSource,
     /deliveryMarkerSignatures\.current\.get\(d\.id\) !== markerSignature/,
   );
+  // A espera longa entra na assinatura: o pino cruza o limite sem mudar de
+  // lugar nem de estado, e so a assinatura faz o reconcile redesenha-lo.
+  assert.match(leafletSource, /waitingLong \? "wait" : "",\s*\]\.join\(":"\)/);
   assert.match(
     leafletSource,
     /for \(const \[id, marker\] of deliveryMarkers\.current\)/,

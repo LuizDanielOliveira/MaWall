@@ -3529,6 +3529,17 @@ const ptBR = {
       },
       toRefund: "a devolver",
       ofTotal: "de {{total}}",
+      /*
+       * A chamada de acao da linha: uma palavra por motivo, que diz o que
+       * abrir a conta vai permitir fazer. Nao e um segundo botao.
+       */
+      action: {
+        refund: "Devolver",
+        receive: "Receber",
+        resolve: "Resolver",
+        close: "Fechar",
+        view: "Ver conta",
+      },
     },
     center: {
       restricted: "Acesso restrito",
@@ -3555,6 +3566,8 @@ const ptBR = {
       closeBillSuccessSale: "Venda concluída e conciliada no financeiro.",
       sessionCloseNote: "Sessão encerrada pela Central de Conta",
       closeSessionSuccess: "Sessão encerrada. A mesa foi marcada como suja.",
+      cancelOrderSuccess:
+        "Pedido cancelado. A conta caiu junto, sem nenhum recebimento.",
       closeMessage: "Fechar mensagem",
     },
     toolbar: {
@@ -3646,6 +3659,33 @@ const ptBR = {
       finalBill: "Conta final",
       receipt: "Recibo",
       openRelatedTable: "Abrir mesa relacionada",
+      /*
+       * A barra "ja entrou / falta" (17/09/2026): `paidCents` sobre
+       * `totalCents` da propria conta, os dois do servidor.
+       */
+      progressAria: "{{paid}} já entraram de {{total}}",
+      entered: "Já entrou",
+      stillDue: "Falta",
+      /*
+       * A CONTA ESQUECIDA E A SAIDA DELA. O cancelamento do pedido so e
+       * oferecido onde o servidor o tem (conta direta, sem pagamento, nada em
+       * preparo — `orders.service.ts`, `cancel`); para a mesa o texto diz que
+       * nao existe encerramento sem recebimento, porque nao existe.
+       */
+      forgotten: {
+        title: "Conta esquecida",
+        cancelBody:
+          "Aberta há mais de doze horas sem nenhum recebimento. Se a venda não aconteceu, cancele o pedido: a conta cai junto. O servidor recusa se algo já entrou em preparo — aí o caminho é receber.",
+        noExitBody:
+          "Aberta há mais de doze horas. Não existe encerramento sem recebimento para esta conta: registre o pagamento ou faça o ajuste na seção de ajustes financeiros, com motivo e auditoria.",
+        cancelOrder: "Cancelar pedido",
+        confirmTitle: "Cancelar o pedido de {{label}}?",
+        confirmBody:
+          "O pedido e a conta serão cancelados sem nenhum recebimento. O motivo fica na auditoria, no pedido e em cada item.",
+        reason: "Motivo do cancelamento",
+        reasonPlaceholder: "Ex.: cliente não pagou e foi embora",
+        cancelling: "Cancelando…",
+      },
     },
     items: {
       empty: "Nenhum item lançado.",
@@ -6022,7 +6062,6 @@ const ptBR = {
       filterNone: "Sem entregador",
       sortUrgency: "Mais atrasadas",
       sortUrgencyTitle: "Ordenar pelo maior atraso em relação ao prazo",
-      countFiltered: "({{shown}} de {{total}})",
       emptyFiltered:
         "Nenhuma entrega com esse filtro. Limpe a busca para ver a fila inteira.",
       groupAvailable: "Disponíveis",
@@ -6036,7 +6075,8 @@ const ptBR = {
       unassign: "Tirar",
       unassignTitle: "Tirar o entregador e devolver à fila de pendentes",
       cancel: "Desistir",
-      cancelTitle: "Desistir desta entrega — ela sai da fila e o motivo fica registrado",
+      cancelTitle:
+        "Desistir desta entrega — ela sai da fila e o motivo fica registrado",
       cancelReason: "Por que esta entrega não vai?",
       cancelReasonAria: "Motivo para desistir da entrega {{code}}",
       cancelConfirm: "Desistir da entrega",
@@ -6088,6 +6128,17 @@ const ptBR = {
       timerReturned: "retornou à loja",
       timerReturnEta_one: "retorno em {{count}} min",
       timerReturnEta_other: "retorno em {{count}} min",
+      /*
+       * A ESPERA DA PENDENTE E MEDIDA DE `placedAt` — dado real do servidor.
+       * O relogio simulado do ETA nunca produz atraso (o entregador simulado
+       * chega sempre na hora), entao este e o unico tempo honesto que uma
+       * entrega parada tem para mostrar.
+       */
+      pendingFor_one: "pendente há {{count}} min",
+      pendingFor_other: "pendente há {{count}} min",
+      legendLongWait: "esperando há muito",
+      bandCountFiltered: "{{shown}} de {{total}}",
+      statFilterTitle: "Filtrar a lista por este estado",
       chooseRoute: "Escolher rota",
       confirmArrival: "Confirmar chegada",
       deliver: "Entregar",
