@@ -113,6 +113,19 @@ const testedPages = [
   // no fixture deixava o gate VERDE auditando um aviso de acesso negado —
   // falso-verde. Menu, estoque e KDS ja usavam classes disjuntas.
   { path: "/app/orders", readySelector: ".orders-center" },
+  // A VENDER ESTAVA FORA DA MATRIZ INTEIRA ate 17/09/2026.
+  //
+  // `sell` e uma das QUATRO secoes que a trava de viewport libera abaixo de
+  // ADMIN_MIN_WIDTH (`mobile: "allow"` em lib/section-access.js: sell,
+  // customers, reports, settings). As outras tres sempre estiveram aqui com
+  // `consultation`. A Vender, nao — e ela e a unica das quatro que RECEBE
+  // DINHEIRO com o cliente na frente. A tela do balcao nao tinha prova de
+  // contraste, de foco visivel nem de estouro horizontal em viewport nenhum,
+  // nos dois temas.
+  //
+  // `consultation` aqui nao quer dizer "tela de consulta": a flag marca o que
+  // a trava permite no celular, e a Vender nasceu para o celular na rua.
+  { path: "/app/sell", readySelector: ".sell-page", consultation: true },
   { path: "/app/billing", readySelector: ".billing-center" },
   { path: "/app/cash", readySelector: ".cash-center" },
   // `.menu-center` morreu no refactor do "menu workspace" (commit 4b2dff0a,
@@ -7756,6 +7769,170 @@ async function browserInteractionAudit(pathname) {
           ),
         );
         await settle();
+      }
+    }
+  }
+
+  if (pathname === "/app/sell") {
+    /*
+     * A SACOLA VAZIA E O ESTADO DE REPOUSO, NAO O ESTADO DE TRABALHO.
+     *
+     * A auditoria de contraste, foco e estouro roda com a tela parada, e a
+     * Vender parada e um catalogo com a sacola vazia — o que e honesto, porque
+     * e assim que o operador a abre. O que so existe DEPOIS de um toque, e por
+     * isso so esta checagem alcanca, e a sacola com linha dentro: os controles
+     * de quantidade, a lixeira, o total que deixa de ser zero e o botao que
+     * destrava. Sem isto, a metade da tela onde o dinheiro e contado nunca e
+     * tocada por prova nenhuma.
+     *
+     * OS DOIS CAMINHOS DO BALCAO, porque a fixture tem os dois de proposito:
+     * `quality-product-1` carrega um grupo OBRIGATORIO (o "Ponto do preparo"),
+     * os outros tres nao. Tocar no primeiro ladrilho da grade abre o seletor e
+     * NAO enche a sacola — comportamento certo, e o motivo pelo qual esta
+     * checagem escolhe o ladrilho pelo que ele anuncia, e nao pela posicao.
+     */
+    const tiles = [...document.querySelectorAll(".sell-product")];
+    const direct = tiles.find(
+      (tile) => !tile.querySelector(".sell-product-choice"),
+    );
+    const withChoice = tiles.find((tile) =>
+      tile.querySelector(".sell-product-choice"),
+    );
+    const totalBefore =
+      document.querySelector(".sell-bar-total b")?.textContent?.trim() ?? null;
+    const confirm = document.querySelector(".sell-confirm");
+    const confirmDisabledBefore =
+      confirm instanceof HTMLButtonElement ? confirm.disabled : null;
+    if (!(direct instanceof HTMLElement)) {
+      failures.push("sell counter renders no product that sells in one touch");
+    } else {
+      direct.click();
+      const firstLine = await waitFor(() =>
+        document.querySelector(".sell-cart li"),
+      );
+      await settle();
+      const lines = document.querySelectorAll(".sell-cart li").length;
+      const totalAfter =
+        document.querySelector(".sell-bar-total b")?.textContent?.trim() ?? null;
+      const badge = direct.querySelector(".sell-product-qty");
+      const confirmDisabledAfter =
+        confirm instanceof HTMLButtonElement ? confirm.disabled : null;
+
+      /*
+       * PISO DE TOQUE DE 44px (WCAG 2.5.8) — o mesmo que a casa ja escreve em
+       * sell.css, mesas-fila-do-salao.contract e floor-control-accessibility.
+       * Aqui ele e medido no PIXEL RENDERIZADO, e nao no texto da folha: um
+       * `min-block-size` correto vencido por um `gap` ou por um flex apertado
+       * continuaria passando na leitura de CSS e reprovaria o dedo.
+       */
+      const small = [...document.querySelectorAll(".sell-cart-controls button")]
+        .map((button) => ({ button, box: rect(button) }))
+        .filter(({ box }) => box && (box.width < 43.5 || box.height < 43.5))
+        .map(
+          ({ button, box }) =>
+            `${button.getAttribute("aria-label") ?? "controle"} ${Math.round(box.width)}x${Math.round(box.height)}`,
+        );
+
+      result.checks.push({
+        name: "sell-counter-bag-is-operable",
+        tiles: tiles.length,
+        lines,
+        totalBefore,
+        totalAfter,
+        badge: Boolean(badge),
+        confirmDisabledBefore,
+        confirmDisabledAfter,
+        smallTargets: small,
+      });
+
+      if (!firstLine || lines === 0) {
+        failures.push("touching a product tile does not fill the sell bag");
+      }
+      if (totalAfter === totalBefore) {
+        failures.push("sell total does not follow the bag");
+      }
+      if (!badge) {
+        failures.push("sell tile shows no quantity badge for what is in the bag");
+      }
+      if (confirmDisabledBefore !== true || confirmDisabledAfter !== false) {
+        failures.push(
+          "sell confirm button does not unlock exactly when the bag has items",
+        );
+      }
+      if (small.length > 0) {
+        failures.push(
+          "sell bag control below the 44px touch floor: " + small.join(", "),
+        );
+      }
+    }
+
+    /*
+     * O HAMBURGUER DA CASA TEM QUE CABER NO BALCAO.
+     *
+     * Produto com grupo obrigatorio entrava na sacola sem lugar para escolher e
+     * o registro devolvia 400 em toda tentativa — o balcao simplesmente nao
+     * vendia esses itens. O seletor existe desde entao; o que faltava era
+     * alguem provando, num navegador, que ele abre, cabe na tela e devolve uma
+     * LINHA com a escolha escrita nela.
+     */
+    if (withChoice instanceof HTMLElement) {
+      const linesBefore = document.querySelectorAll(".sell-cart li").length;
+      withChoice.click();
+      const dialog = await waitFor(() =>
+        document.querySelector('.choice-dialog-v2[role="dialog"]'),
+      );
+      await settle();
+      const dialogRect = rect(dialog);
+      const contained = Boolean(
+        dialogRect &&
+          dialogRect.top >= -1 &&
+          dialogRect.left >= -1 &&
+          dialogRect.right <= window.innerWidth + 1 &&
+          dialogRect.bottom <= window.innerHeight + 1,
+      );
+      const option = dialog?.querySelector(
+        '.modifier-selector input[type="radio"], .modifier-selector input[type="checkbox"]',
+      );
+      if (option instanceof HTMLInputElement) option.click();
+      await settle();
+      const add = dialog?.querySelector(".choice-dialog-foot .is-primary");
+      const addEnabled =
+        add instanceof HTMLButtonElement ? !add.disabled : false;
+      if (add instanceof HTMLElement) add.click();
+      await waitFor(
+        () =>
+          document.querySelectorAll(".sell-cart li").length > linesBefore ||
+          null,
+      );
+      await settle();
+      const linesAfter = document.querySelectorAll(".sell-cart li").length;
+      const summary = document.querySelector(".sell-cart-choice");
+
+      result.checks.push({
+        name: "sell-counter-sells-a-product-with-choices",
+        contained,
+        optionFound: option instanceof HTMLInputElement,
+        addEnabled,
+        linesBefore,
+        linesAfter,
+        summary: summary?.textContent?.trim() ?? null,
+      });
+
+      if (!dialog || !contained) {
+        failures.push("sell choice dialog does not open contained on screen");
+      }
+      if (!(option instanceof HTMLInputElement)) {
+        failures.push("sell choice dialog offers no option to choose");
+      }
+      if (!addEnabled || linesAfter <= linesBefore) {
+        failures.push(
+          "sell counter cannot finish a product that requires a choice",
+        );
+      }
+      if (!summary) {
+        failures.push(
+          "sell bag line does not say which choice it carries, so two lines of the same product are indistinguishable",
+        );
       }
     }
   }

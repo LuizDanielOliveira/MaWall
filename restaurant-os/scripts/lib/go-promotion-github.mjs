@@ -23,8 +23,13 @@ export const GO_PROMOTION_WORKFLOW_ARTIFACT_SCHEMA_VERSION = 1;
 const GO_ARTIFACT_MANIFEST_PATH = GO_PROMOTION_WORKFLOW_ARTIFACT_MANIFEST_PATH;
 const GO_ARTIFACT_SCHEMA_VERSION =
   GO_PROMOTION_WORKFLOW_ARTIFACT_SCHEMA_VERSION;
-const WEB_BROWSER_CASES_PER_THEME = 178;
-const WEB_BROWSER_TOTAL_CASES = 356;
+// DUPLICADOS DE PROPOSITO: este verificador nao importa de `scripts/lib/
+// web-browser-quality-evidence.mjs` porque conferir uma prova com a constante
+// que a propria prova exporta nao confere nada. Os dois numeros sobem juntos,
+// e so quando a matriz de rotas do gate muda. 178/356 -> 185/370 em
+// 17/09/2026, quando /app/sell entrou na matriz (7 casos por tema).
+const WEB_BROWSER_CASES_PER_THEME = 185;
+const WEB_BROWSER_TOTAL_CASES = 370;
 const ZAP_PRODUCTION_TARGET = "https://restaurant-os.up.railway.app";
 
 const DEFAULT_TIMEOUT_MS = 10_000;

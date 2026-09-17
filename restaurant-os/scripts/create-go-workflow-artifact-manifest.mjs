@@ -26,7 +26,12 @@ const SAFE_ARTIFACT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/u;
 const WORKFLOW_PATH =
   /^\.github\/workflows\/[A-Za-z0-9][A-Za-z0-9._/-]*\.ya?ml$/u;
 const THEMES = Object.freeze(["dark", "light"]);
-const CASES_PER_THEME = 178;
+// TERCEIRA copia deliberada do numero (as outras duas: scripts/lib/
+// web-browser-quality-evidence.mjs, que a matriz exporta, e scripts/lib/
+// go-promotion-github.mjs, que confere). O PRODUTOR da prova nao pode importar
+// do modulo que produz a prova: seria o mesmo lado dos dois lados da conferencia.
+// 178 -> 185 em 17/09/2026, quando /app/sell entrou na matriz.
+const CASES_PER_THEME = 185;
 const TOTAL_CASES = CASES_PER_THEME * THEMES.length;
 const ZAP_TARGET = "https://restaurant-os.up.railway.app";
 
