@@ -6128,6 +6128,17 @@ const ptBR = {
       timerReturned: "retornou à loja",
       timerReturnEta_one: "retorno em {{count}} min",
       timerReturnEta_other: "retorno em {{count}} min",
+      /*
+       * A ESPERA DA PENDENTE E MEDIDA DE `placedAt` — dado real do servidor.
+       * O relogio simulado do ETA nunca produz atraso (o entregador simulado
+       * chega sempre na hora), entao este e o unico tempo honesto que uma
+       * entrega parada tem para mostrar.
+       */
+      pendingFor_one: "pendente há {{count}} min",
+      pendingFor_other: "pendente há {{count}} min",
+      legendLongWait: "esperando há muito",
+      bandCountFiltered: "{{shown}} de {{total}}",
+      statFilterTitle: "Filtrar a lista por este estado",
       chooseRoute: "Escolher rota",
       confirmArrival: "Confirmar chegada",
       deliver: "Entregar",

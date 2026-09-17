@@ -5899,6 +5899,13 @@ const enUS: TranslationResource = {
       timerReturned: "returned to the store",
       timerReturnEta_one: "back in {{count}} min",
       timerReturnEta_other: "back in {{count}} min",
+      /* Measured from `placedAt` (server data); the simulated ETA clock never
+         runs late, so this is the only honest wait a parked delivery has. */
+      pendingFor_one: "pending for {{count}} min",
+      pendingFor_other: "pending for {{count}} min",
+      legendLongWait: "waiting too long",
+      bandCountFiltered: "{{shown}} of {{total}}",
+      statFilterTitle: "Filter the list by this state",
       chooseRoute: "Choose route",
       confirmArrival: "Confirm arrival",
       deliver: "Deliver",

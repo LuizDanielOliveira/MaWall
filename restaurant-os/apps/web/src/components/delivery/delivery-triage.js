@@ -17,6 +17,20 @@
  *     o lote ficava meio atribuido e a tela nao dizia quais.
  */
 
+/**
+ * A ESPERA LONGA DE UMA ENTREGA PENDENTE, em minutos desde `placedAt`.
+ *
+ * `placedAt` e dado REAL do servidor (`delivery.service.ts`, DeliveryDto):
+ * a idade de uma entrega que ainda nao saiu e honesta. Nao ha outro sinal
+ * de atraso para pendentes — `deadlineAt` so nasce no despacho — entao o
+ * limite e este, e vale para a linha da lista E para o pino do mapa
+ * (`RoutesDeliveries.tsx` e `MapboxDeliveryMap.tsx` leem daqui, nunca cada
+ * um o seu numero). Quinze minutos e o mesmo piso que a fila do salao usa
+ * para acender a espera (`tables-v2.css`, "ATRASO: a espera passa de 15
+ * min").
+ */
+export const PENDING_LONG_WAIT_MINUTES = 15;
+
 /** Sem acento e em minusculas: e o que o operador realmente digita. */
 export function foldText(value) {
   return typeof value === "string"

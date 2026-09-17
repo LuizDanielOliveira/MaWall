@@ -500,7 +500,9 @@ test("a tela pede a permissao certa e nao engole a recusa", () => {
     /const canCancel = permissions\.includes\("delivery\.cancel"\)/,
     "a tela precisa ler a MESMA chave que o servidor exige",
   );
-  const bloco = /const cancelMut = useMutation\(\{[\s\S]*?\n  \}\);/.exec(tela)?.[0];
+  const bloco = /const cancelMut = useMutation\(\{[\s\S]*?\n  \}\);/.exec(
+    tela,
+  )?.[0];
   assert.ok(bloco, "a mutacao de cancelamento sumiu da tela");
   assert.match(
     bloco,
@@ -556,6 +558,264 @@ test("os dois catalogos dizem as mesmas coisas sobre desistir", () => {
       assert.ok(
         catalogo.includes(chave),
         `falta \`${chave}\` em ${arquivo} — texto cru numa acao que perde uma venda`,
+      );
+    }
+  }
+});
+
+/*
+ * COR QUE SIGNIFICA — a Central recebe o design de Mesas (17/09/2026).
+ *
+ * O dono olhou as telas em producao e disse que so Mesas "parece nova". A
+ * diferenca era esta: em Mesas a cor e ESTADO e se propaga (borda, selo,
+ * numero, botao) e o movimento usa os tokens do design system; aqui a cor
+ * chegava como um ponto de 20 px e o movimento era enfeite. Estes contratos
+ * guardam o que o redesenho trouxe e, principalmente, o que ele NAO pode
+ * trazer de volta: dado inventado e escrita por quadro no mapa.
+ */
+
+const mapa = semComentarios(
+  ler(lib, "..", "components", "delivery", "MapboxDeliveryMap.tsx"),
+);
+const geoSim = ler(lib, "..", "components", "delivery", "geo-sim.ts");
+const triagem = ler(lib, "..", "components", "delivery", "delivery-triage.js");
+const triagemTipos = ler(
+  lib,
+  "..",
+  "components",
+  "delivery",
+  "delivery-triage.d.ts",
+);
+const linhaPendente = tela.slice(
+  tela.indexOf("const DeliveryRow = memo("),
+  tela.indexOf("function DeliverySettlementModal("),
+);
+const listas = tela.slice(
+  tela.indexOf("const DeliveryLists = memo("),
+  tela.indexOf("function RoutePlannerPanel("),
+);
+
+test("a linha pendente recebe o relogio, e a espera vem de placedAt", () => {
+  assert.ok(linhaPendente.length > 0, "a linha pendente sumiu do arquivo");
+  /*
+   * O tom "late" do cronometro da linha ativa deriva de `simulationArrived`,
+   * que roda no MESMO relogio simulado do ETA — o entregador simulado chega
+   * sempre na hora, entao "late" nunca acende. A espera longa da pendente
+   * tem de nascer de `placedAt`, dado real do servidor, e de nada mais.
+   */
+  assert.match(linhaPendente, /clock: LiveClock;/);
+  assert.match(linhaPendente, /useDeliveryClock\(clock, true\)/);
+  assert.match(linhaPendente, /Date\.parse\(d\.placedAt\)/);
+  assert.match(linhaPendente, /waitedMinutes >= PENDING_LONG_WAIT_MINUTES/);
+  assert.match(
+    linhaPendente,
+    /data-waiting=\{waitingLong \? "long" : undefined\}/,
+  );
+  assert.doesNotMatch(
+    linhaPendente,
+    /simulationArrived/,
+    "derivar a espera do relogio simulado inventa atraso que nao existe",
+  );
+  assert.match(
+    listas,
+    /<DeliveryRow[\s\S]*?clock=\{clock\}/,
+    "sem o relogio a linha pendente volta a nao saber a propria idade",
+  );
+  assert.match(triagem, /export const PENDING_LONG_WAIT_MINUTES = 15;/);
+  assert.match(triagemTipos, /export const PENDING_LONG_WAIT_MINUTES: number;/);
+});
+
+test("o pino do mapa emite o mesmo sinal de espera, pelo mesmo limite", () => {
+  assert.equal(
+    (mapa.match(/deliveryPinHtml\(meta\.color, label, waitingLong\)/g) ?? [])
+      .length,
+    2,
+    "criacao e atualizacao do pino precisam passar o sinal",
+  );
+  assert.match(mapa, /PENDING_LONG_WAIT_MINUTES/);
+  assert.match(mapa, /Date\.parse\(d\.placedAt\)/);
+  assert.doesNotMatch(mapa, /simulationArrived/);
+  assert.match(geoSim, /data-waiting="long"/);
+  // A legenda so ganha a entrada porque o pino a emite.
+  assert.match(tela, /rd-legend-wait/);
+  assert.match(tela, /delivery\.routes\.legendLongWait/);
+  assert.match(folha, /\.rd-legend-wait \{\s*background: var\(--ros-danger\);/);
+});
+
+test("a regra de espera longa existe na folha, e o aviso de 'nao entrou' sumiu", () => {
+  assert.doesNotMatch(
+    folha,
+    /NAO ENTROU AQUI/,
+    "o comentario que adiava a regra nao pode conviver com a regra",
+  );
+  assert.match(
+    folha,
+    /\.rd-row\[data-waiting="long"\] \{\s*--rd-tone: var\(--ros-danger\);/,
+  );
+  assert.match(
+    folha,
+    /\.rd-row\[data-waiting="long"\] \.rd-row-dot \{[^}]*animation: rd-wait-breath 3s/,
+  );
+  assert.match(folha, /@keyframes rd-wait-breath/);
+  assert.match(
+    folha,
+    /\.rd-pin-drop\[data-waiting="long"\] \{[^}]*animation: rd-pin-breath 3s/,
+  );
+  // Movimento reduzido: a cor fica, a respiracao para — nos dois lugares.
+  const reduzido = folha.match(
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/g,
+  );
+  const texto = (reduzido ?? []).join("\n");
+  assert.match(
+    texto,
+    /\[data-waiting="long"\] \.rd-row-dot \{\s*animation: none;/,
+  );
+  assert.match(
+    texto,
+    /\.rd-pin-drop\[data-waiting="long"\] \{\s*animation: none;/,
+  );
+});
+
+test("os contadores do despacho sao filtros com aria-pressed e 44 px", () => {
+  const chip = tela.slice(
+    tela.indexOf("function StatFilter("),
+    tela.indexOf("function useDeliveryClock("),
+  );
+  assert.match(chip, /type="button"/);
+  assert.match(chip, /aria-pressed=\{active\}/);
+  assert.match(chip, /data-tone=\{tone\}/);
+  assert.equal(
+    (tela.match(/<StatFilter\b/g) ?? []).length,
+    3,
+    "pendentes, em rota e entregues hoje filtram; o dinheiro parado nao",
+  );
+  for (const tom of ["pending", "dispatched", "delivered"]) {
+    assert.ok(tela.includes(`tone="${tom}"`), `o chip ${tom} perdeu o tom`);
+    assert.match(
+      folha,
+      new RegExp(
+        `\\.rd-stat\\[data-tone="${tom}"\\] \\{\\s*--rd-tone: var\\(--ros-`,
+      ),
+    );
+  }
+  assert.match(
+    folha,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 2\.75rem;/,
+  );
+  // O filtro e uma dimensao a MAIS sobre busca e entregador, nunca no lugar.
+  assert.match(
+    listas,
+    /statusFilter === "DISPATCHED" \|\| statusFilter === "DELIVERED"/,
+  );
+  assert.match(listas, /courierId: courierFilter,/);
+  // "Entregues hoje" inclui quem ja voltou: o filtro liga o historico do
+  // snapshot em vez de mostrar 3 de um "12".
+  assert.match(tela, /if \(next === "DELIVERED"\) setShowDelivered\(true\);/);
+});
+
+test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
+  assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 2);
+  assert.match(tela, /data-band="pending"/);
+  assert.match(tela, /data-band="active"/);
+  assert.match(folha, /\.rd-band-head i \{\s*flex: 1;/);
+  /*
+   * A PREMISSA da contagem: o snapshot do mapa traz TODAS as entregas vivas
+   * da filial numa consulta so. Se um dia ela ganhar `take`, a contagem vira
+   * pagina e o cabecalho passa a mentir — e alguem precisa saber por aqui.
+   */
+  const snapshot = servico.slice(
+    servico.indexOf("private async readMapDeliveries("),
+    servico.indexOf("/** Dashboard badges"),
+  );
+  assert.ok(snapshot.length > 0, "readMapDeliveries sumiu do servico");
+  assert.doesNotMatch(
+    snapshot,
+    /\btake:/,
+    "snapshot paginado: rotule ou omita a contagem",
+  );
+});
+
+test("o mapa continua com UM laco de animacao, e o que acontece uma vez nao usa timer", () => {
+  assert.equal(
+    (mapa.match(/requestAnimationFrame\(/g) ?? []).length,
+    2,
+    "um rAF para o viewport e um dentro do laco; um terceiro e outro laco",
+  );
+  assert.equal((mapa.match(/createMapAnimationLoop/g) ?? []).length, 3);
+  assert.doesNotMatch(mapa, /setInterval\(/);
+  const flash = mapa.slice(
+    mapa.indexOf("const flash = (className: string, animationName: string)"),
+    mapa.indexOf("return {\n    marker,"),
+  );
+  assert.ok(flash.length > 0, "o `flash` do marcador sumiu");
+  assert.match(flash, /addEventListener\("animationend", done\)/);
+  assert.doesNotMatch(flash, /setTimeout/);
+  // A chegada e uma classe trocada UMA vez, gated em reduce-motion, e so
+  // quando `frac` cruza 1 nesta vida do laco.
+  assert.match(
+    mapa,
+    /frac === 1 &&\s*entry\.lastFrac >= 0 &&\s*entry\.lastFrac < 1 &&\s*!reduceMotion\s*\) \{\s*entry\.marker\.flash\("is-arrived-burst", "rd-veh-arrive"\);/,
+  );
+  // Toda classe que a folha anima tem quem a ponha.
+  for (const classe of ["is-arrived-burst", "is-new", "is-dispatch-ping"]) {
+    assert.ok(mapa.includes(`"${classe}"`), `ninguem emite ${classe}`);
+    assert.ok(folha.includes(`.${classe}`), `${classe} sem regra na folha`);
+  }
+});
+
+test("a rota selecionada acende por expressao, nunca por N setPaintProperty", () => {
+  assert.match(mapa, /\["get", "selected"\]/);
+  assert.match(mapa, /\["get", "muted"\]/);
+  assert.match(mapa, /"line-opacity": routeCase\(/);
+  assert.equal(
+    (mapa.match(/routesCollection\(vehicles\.current, focusId\)/g) ?? [])
+      .length,
+    2,
+    "reconcile e selecao escrevem a MESMA colecao, com a selecao dentro",
+  );
+  // O percorrido por veiculo so e escrito quando o SEU estado muda.
+  assert.match(mapa, /if \(entry\.dimmed === dimmed\) continue;/);
+  // A camera so anda se o selecionado nao esta na tela, e pula sob
+  // movimento reduzido.
+  assert.match(mapa, /!routeIntersectsViewport\(entry\.bounds, viewport\)/);
+  assert.equal((mapa.match(/animate: !reduceMotion/g) ?? []).length, 2);
+  assert.doesNotMatch(
+    mapa,
+    /map\.panTo\(\[selectedDelivery\.lng, selectedDelivery\.lat\], \{\s*duration: 300,/,
+    "o pan incondicional roubava a camera de quem ja estava olhando",
+  );
+});
+
+test("a troca de filtro usa transicao de vista, com o nome so durante a troca", () => {
+  assert.match(tela, /panel\.setAttribute\("data-vt", "on"\)/);
+  assert.match(tela, /doc\.startViewTransition\(\(\) => flushSync\(update\)\)/);
+  assert.match(tela, /prefers-reduced-motion: reduce/);
+  assert.match(
+    folha,
+    /\.rd-panel\[data-vt="on"\] \.rd-row \{\s*view-transition-name: var\(--rd-vt, none\);/,
+  );
+  assert.equal(
+    (tela.match(/"--rd-vt": `rd-\$\{d\.id\}`/g) ?? []).length,
+    2,
+    "as duas linhas (pendente e ativa) precisam do nome para deslizar",
+  );
+});
+
+test("os dois catalogos dizem a espera e os filtros nos dois idiomas", () => {
+  for (const [idioma, catalogo] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    for (const chave of [
+      "pendingFor_one:",
+      "pendingFor_other:",
+      "legendLongWait:",
+      "bandCountFiltered:",
+      "statFilterTitle:",
+    ]) {
+      assert.ok(
+        catalogo.includes(`      ${chave}`),
+        `${idioma} perdeu delivery.routes.${chave.slice(0, -1)}`,
       );
     }
   }
