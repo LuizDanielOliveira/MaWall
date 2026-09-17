@@ -201,6 +201,7 @@ export function BillSplitPanel({
               value={namesText}
               disabled={disabled || busy}
               placeholder={t("billing.split.names")}
+              aria-label={t("billing.split.names")}
               onChange={(event) => setNamesText(event.target.value)}
             />
             <button

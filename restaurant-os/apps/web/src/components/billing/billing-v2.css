@@ -1,0 +1,483 @@
+/* -------------------------------------------------------------------------
+ * O QUE FALTA ENTRAR — folha propria da tela de Conta (17/09/2026).
+ *
+ * Mora aqui, importada por `BillingCenter.tsx`, e nao em `commerce-v2.css`:
+ * aquela folha e compartilhada por Pedidos, Caixa e Conta, entao cada regra
+ * escrita la viaja para tres telas. Esta viaja no pedaco preguicoso da Conta.
+ *
+ * PALETA. Nada de hex. Aurora ja tem a paleta OPERACIONAL (`--ros-table-*`,
+ * tokens.css) e ela cai certa aqui por significado, nao por semelhanca:
+ * `--ros-table-payment` nasceu para "mesa esperando pagar" — e literalmente
+ * esta fila. `--ros-table-available` pinta a conta paga que so falta fechar
+ * (o dinheiro entrou), `--ros-table-occupied` a conta em consumo, e
+ * `--ros-danger` os dois casos que sao DEFEITO e nao estado: dinheiro pago a
+ * mais, que precisa voltar, e conta viva ha doze horas, que ninguem fechou.
+ *
+ * CONTRASTE. O preenchimento do botao cheio sai de `--tbl-fill`-style: o tom
+ * que pinta a BORDA nem sempre pode pintar o FUNDO sob texto invertido. O ouro
+ * com branco da 2,84:1 e reprova AA; por isso `--bil-fill` existe separado de
+ * `--bil-tone`, e a faixa dourada preenche com `--ros-gold-ink`.
+ *
+ * MOVIMENTO. Linguagem Brasa: chegada em cascata (`ros-cascade`), brasa no
+ * toque (`press-ember`) e a mola `--ros-ease-spring`. Tudo com guarda de
+ * `prefers-reduced-motion` no fim da folha.
+ * ---------------------------------------------------------------------- */
+
+.billing-center {
+  display: grid;
+  gap: var(--ros-space-4);
+  align-content: start;
+}
+
+/* ---------------------------------- heroi ------------------------------- */
+
+/*
+ * O NUMERO DO TOPO E O DO SERVIDOR, INTEIRO.
+ *
+ * Ele responde "quanto falta entrar" sem recorte de periodo e sem pagina
+ * (`GET /bills/outstanding`). A tela antiga tinha seis caixas do mesmo
+ * tamanho, cinco delas contando a LISTA do periodo — entao "Abertas: 3"
+ * convivia com um saldo de filial inteira e ninguem sabia qual dos dois
+ * numeros responder ao dono. Aqui ha uma resposta grande e, ao lado, os
+ * contadores que vem da MESMA fonte dela.
+ */
+.bil-hero {
+  display: grid;
+  grid-template-columns: minmax(12rem, auto) 1fr;
+  gap: var(--ros-space-4) var(--ros-space-5);
+  align-items: center;
+  padding: var(--ros-space-4);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+}
+
+.bil-hero-money {
+  display: grid;
+  gap: var(--ros-space-1);
+  min-inline-size: 0;
+}
+
+.bil-hero-money > span {
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.bil-hero-money > strong {
+  font-size: var(--ros-text-3xl);
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text);
+}
+
+.bil-hero-money > small {
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+}
+
+/* Dinheiro pago a mais e dinheiro do CLIENTE parado aqui: tom de defeito. */
+.bil-hero-refund {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  color: var(--ros-danger);
+}
+
+.bil-hero-unknown {
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  color: var(--ros-danger);
+}
+
+.bil-hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+  justify-content: flex-end;
+}
+
+/*
+ * O CONTADOR E UM FILTRO.
+ *
+ * Ver "2 pedidas" e nao poder tocar nelas e a forma mais cara de informar:
+ * o operador le o numero, procura na lista e conta de novo com o dedo.
+ */
+.bil-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  /* 44px, o piso do repositorio (WCAG 2.5.8). Tela de balcao, em pe. */
+  min-block-size: 2.75rem;
+  padding-inline: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+.bil-chip b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+
+.bil-chip:hover {
+  border-color: var(--ros-border-strong);
+}
+
+.bil-chip:active {
+  transform: scale(0.97);
+}
+
+.bil-chip[aria-pressed="true"] {
+  background: var(--ros-table-payment);
+  border-color: var(--ros-table-payment);
+  color: var(--ros-text-inverse);
+}
+
+.bil-chip[aria-pressed="true"] b {
+  color: var(--ros-text-inverse);
+  opacity: 0.72;
+}
+
+/* --------------------------------- escopo ------------------------------- */
+
+/*
+ * DUAS PERGUNTAS DIFERENTES, DOIS RECORTES DIFERENTES.
+ *
+ * "A receber" e a fila: toda conta viva da filial, sem janela — e o recorte
+ * por data que escondia a conta de 62 dias. "Historico" e o passado, e la a
+ * janela e pela data de FECHAMENTO, que e a coluna que a pergunta usa.
+ */
+.bil-scope {
+  display: inline-flex;
+  gap: var(--ros-space-1);
+  padding: var(--ros-space-1);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+}
+
+.bil-scope button {
+  /* 44px tambem aqui: o piso do repositorio nao tem excecao para "controle
+   * pequeno". O chip de Mesas nasceu com 36px e uma auditoria apontou. */
+  min-block-size: 2.75rem;
+  padding-inline: var(--ros-space-4);
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: none;
+  color: var(--ros-text-muted);
+  font: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.bil-scope button[aria-pressed="true"] {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+/* --------------------------------- faixas ------------------------------- */
+
+.bil-stream {
+  display: grid;
+  gap: var(--ros-space-5);
+}
+
+.bil-band-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: 0 0 var(--ros-space-2);
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.bil-band-head i {
+  flex: 1;
+  block-size: 1px;
+  background: var(--ros-border);
+}
+
+.bil-band[data-band="now"] .bil-band-head {
+  color: var(--ros-table-payment);
+}
+
+.bil-rows {
+  display: grid;
+  gap: var(--ros-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --------------------------------- linha -------------------------------- */
+
+.bil-row {
+  --bil-tone: var(--ros-table-occupied);
+  --bil-fill: var(--bil-tone);
+  position: relative;
+  inline-size: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--ros-space-1) var(--ros-space-3);
+  padding: var(--ros-space-3);
+  padding-inline-start: var(--ros-space-4);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+/* O trilho de cor e o motivo, lido antes de qualquer palavra. */
+.bil-row::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--ros-space-2);
+  inset-inline-start: 0;
+  inline-size: 3px;
+  border-start-end-radius: var(--ros-radius-pill);
+  border-end-end-radius: var(--ros-radius-pill);
+  background: var(--bil-tone);
+}
+
+.bil-row:hover {
+  border-color: var(--ros-border-strong);
+}
+
+.bil-row:active {
+  transform: scale(0.995);
+}
+
+.bil-row.is-selected {
+  border-color: var(--bil-tone);
+  background: var(--ros-surface-raised);
+}
+
+.bil-row[data-reason="requested"] {
+  --bil-tone: var(--ros-table-payment);
+}
+
+.bil-row[data-reason="partial"] {
+  --bil-tone: var(--ros-gold);
+  --bil-fill: var(--ros-gold-ink);
+}
+
+.bil-row[data-reason="overpaid"],
+.bil-row[data-reason="forgotten"] {
+  --bil-tone: var(--ros-danger);
+}
+
+.bil-row[data-reason="closing"] {
+  --bil-tone: var(--ros-table-available);
+}
+
+.bil-row-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ros-space-2);
+  min-inline-size: 0;
+}
+
+.bil-row-title strong {
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  color: var(--ros-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bil-row-title span {
+  font-size: var(--ros-text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+  white-space: nowrap;
+}
+
+/* O motivo em palavras, com o tempo do PROPRIO motivo. */
+.bil-row-why {
+  grid-column: 1;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-soft);
+}
+
+.bil-row.is-late .bil-row-why {
+  color: var(--bil-fill);
+  font-weight: 600;
+}
+
+.bil-row-money {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  gap: 2px;
+}
+
+.bil-row-money strong {
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text);
+}
+
+.bil-row-money span {
+  font-size: var(--ros-text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+  white-space: nowrap;
+}
+
+.bil-row[data-reason="overpaid"] .bil-row-money strong {
+  color: var(--ros-danger);
+}
+
+/* -------------------------------- mensagem ------------------------------ */
+
+/*
+ * FALHA FINANCEIRA NAO TEM RELOGIO.
+ *
+ * Ate hoje sucesso e falha usavam o MESMO elemento, com `role="status"` e um
+ * `setTimeout` de 6 s. Seis segundos e o tempo de virar a cabeca para o
+ * cliente: a frase que dizia por que o pagamento nao entrou apagava sozinha e
+ * o operador ficava sem saber se cobrou. Sucesso pode passar; falha fica ate
+ * alguem fechar, e chega ao leitor de tela como `alert`.
+ */
+.bil-note {
+  position: fixed;
+  inset-block-end: var(--ros-space-4);
+  inset-inline: auto var(--ros-space-4);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  max-inline-size: min(28rem, calc(100vw - 2 * var(--ros-space-4)));
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-md);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+}
+
+.bil-note[data-tone="failure"] {
+  border-color: var(--ros-danger);
+}
+
+.bil-note[data-tone="failure"] > svg {
+  color: var(--ros-danger);
+  flex: none;
+}
+
+.bil-note[data-tone="success"] > svg {
+  color: var(--ros-table-available);
+  flex: none;
+}
+
+.bil-note button {
+  flex: none;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: none;
+  color: var(--ros-text-muted);
+  font: inherit;
+  font-size: var(--ros-text-lg);
+  cursor: pointer;
+}
+
+.bil-note button:hover {
+  color: var(--ros-text);
+}
+
+/* -------------------------------- estreito ------------------------------ */
+
+@media (max-width: 60rem) {
+  .bil-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .bil-hero-chips {
+    justify-content: flex-start;
+  }
+}
+
+/* ------------------------------ sem movimento --------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .bil-chip,
+  .bil-row,
+  .bil-scope button {
+    transition: none;
+  }
+
+  .bil-chip:active,
+  .bil-row:active {
+    transform: none;
+  }
+}
+
+/* ------------------------- contraste do detalhe ------------------------- */
+
+/*
+ * TRES CORES DO PAINEL DE DETALHE QUE REPROVAVAM AA, MUDADAS DE ENDERECO.
+ *
+ * As tres nasceram em `styles.css`, a folha legada, escritas para o tema claro
+ * de 2025 — e o tema v2 INVERTE. Elas so foram medidas em 17/09/2026, quando o
+ * fixture do portao do navegador deixou de devolver lista vazia e a tela de
+ * Conta passou a ter conta para abrir: ate ali nenhum desses elementos chegava
+ * a renderizar, e as 12 linhas de base gravavam uma tela sem detalhe nenhum.
+ *
+ *   1. valor PAGO no resumo financeiro e valor de cada pagamento na lista:
+ *      `--success` (#247a55) sobre `--success-soft` (#ddeee4) da 4,37:1 e
+ *      reprova o AA de 4,5:1 — em texto que e dinheiro. `--ros-success-strong`
+ *      (#1c6244) sobre o mesmo fundo da 6,05:1, e e o par que a folha de
+ *      comercio ja usa em `.order-bill-link` e `.cash-physical-notice`.
+ *   2. titulo do formulario de registrar pagamento: `#7547b5` cravado, escrito
+ *      para um fundo claro que o tema v2 troca por `--ros-brand-soft`. No
+ *      escuro deu 2,83:1. Token acompanha o tema; hex nao.
+ *
+ * Moram AQUI, e nao la, porque os tres seletores sao exclusivos desta tela — e
+ * porque o substrato legado so pode encolher.
+ */
+.bill-financial-summary .is-settled,
+.bill-payments-list article > strong {
+  color: var(--ros-success-strong);
+}
+
+.payment-form-heading {
+  color: var(--ros-brand-strong);
+}

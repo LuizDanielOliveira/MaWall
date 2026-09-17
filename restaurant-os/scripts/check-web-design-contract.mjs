@@ -25,6 +25,11 @@ const visualCssFiles = [
   // exatamente o que aconteceu com ela em 17/09/2026 — o portao so a cobriu
   // depois que uma auditoria apontou a ausencia.
   "apps/web/src/features/operations/tables-v2.css",
+  // Folha da Conta (lazy, na rota `billing`). Mesma razao das de cima: a lista
+  // e FIXA, entao uma folha nova nasce fora da proibicao de gradiente ate
+  // alguem lembrar dela — foi o que aconteceu com a folha de Mesas, e o
+  // conserto so veio depois que uma auditoria apontou a ausencia.
+  "apps/web/src/components/billing/billing-v2.css",
   "apps/web/src/features/platform/platform-v2.css",
   "apps/web/src/components/alerts/alerts-bell.css",
   "apps/web/src/components/table-action/table-operation-v2.css",

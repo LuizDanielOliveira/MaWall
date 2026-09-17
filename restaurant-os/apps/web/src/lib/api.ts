@@ -4831,8 +4831,28 @@ export type BillsQuery = {
   tableId?: string;
   tableSessionId?: string;
   search?: string;
+  /**
+   * Janela de ABERTURA (`createdAt`). Continua existindo para quem pergunta "o
+   * que abriu no periodo".
+   */
   from?: string;
   to?: string;
+  /**
+   * Janela de FECHAMENTO (`closedAt`), separada da de abertura de proposito.
+   *
+   * Ate 17/09/2026 so havia `from`/`to`, e por isso o painel rotulava
+   * "fechadas no periodo" uma contagem de contas ABERTAS no periodo: a conta
+   * aberta ontem e fechada hoje sumia do fechamento do dia. Trocar o
+   * significado de `from`/`to` nao resolvia — `closedAt` e anulavel, e um
+   * `gte` sobre coluna nula excluiria toda conta viva, apagando a fila.
+   */
+  closedFrom?: string;
+  closedTo?: string;
+  /**
+   * O recorte por conceito: `live` e a fila (o que ainda espera dinheiro ou
+   * fechamento), `closed` e o historico. `status` explicito vence `scope`.
+   */
+  scope?: "live" | "closed";
   page?: number;
   limit?: number;
   sort?:

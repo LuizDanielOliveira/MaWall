@@ -3451,6 +3451,65 @@ const ptBR = {
       alreadyClosed: "Esta conta já foi fechada.",
       permission: "Você não tem permissão para executar esta ação.",
     },
+    /*
+     * O TOPO DA CONTA (17/09/2026). Uma resposta grande — quanto falta entrar —
+     * e, ao lado, os contadores que saem da MESMA fonte dela. O painel antigo
+     * tinha seis caixas iguais: cinco contavam a lista do periodo e a sexta era
+     * o saldo da filial inteira, e os dois numeros nunca fechavam.
+     */
+    hero: {
+      title: "Falta entrar",
+      scopeNote_one:
+        "em {{count}} conta viva da filial, sem recorte de período",
+      scopeNote_other:
+        "em {{count}} contas vivas da filial, sem recorte de período",
+      refund: "A devolver {{amount}}",
+      unavailable: "Saldo indisponível agora",
+      open: "Abertas",
+      requested: "Pedidas",
+      partial: "Parciais",
+    },
+    /*
+     * OS DOIS RECORTES. "A receber" nao tem periodo de proposito: era a janela
+     * de abertura que escondia a conta viva ha 62 dias.
+     */
+    scope: {
+      aria: "Recorte das contas",
+      live: "A receber",
+      closed: "Histórico",
+    },
+    /*
+     * A FILA. As faixas sao o eixo da tela nova: a conta aparece pelo que ela
+     * PRECISA, e o tempo e o do proprio motivo — quem acabou de pedir a
+     * maquininha espera ha dois minutos, nao ha tres horas.
+     */
+    queue: {
+      bands: {
+        now: "Esperando dinheiro",
+        closing: "Pagas, falta fechar",
+        open: "Em consumo",
+        done: "Fechadas e canceladas",
+      },
+      reason: {
+        overpaid: "Pago a mais",
+        requested: "Conta pedida",
+        partial: "Parcialmente paga",
+        forgotten: "Aberta há muito tempo",
+        closing: "Paga, falta fechar",
+        open: "Em consumo",
+        settled: "Encerrada",
+      },
+      waited: {
+        now: "agora",
+        minutes: "{{minutes}} min",
+        hours: "{{hours}}h",
+        hoursMinutes: "{{hours}}h {{minutes}}min",
+        days_one: "{{count}} dia",
+        days_other: "{{count}} dias",
+      },
+      toRefund: "a devolver",
+      ofTotal: "de {{total}}",
+    },
     center: {
       restricted: "Acesso restrito",
       restrictedBody: "Seu perfil não pode visualizar contas da filial.",
@@ -3490,10 +3549,10 @@ const ptBR = {
       statusCancelled: "Canceladas",
       tableAria: "Mesa",
       allTables: "Todas as mesas",
-      periodAria: "Período",
-      periodToday: "Hoje (dia da filial)",
-      period24h: "Últimas 24h",
-      period7d: "Últimos 7 dias",
+      periodAria: "Período de fechamento",
+      periodToday: "Fechadas hoje (dia da filial)",
+      period24h: "Fechadas nas últimas 24h",
+      period7d: "Fechadas nos últimos 7 dias",
       sortAria: "Ordenação",
       sortRecent: "Mais recentes",
       sortOldest: "Mais antigas",
@@ -3503,18 +3562,6 @@ const ptBR = {
       sortTable: "Por mesa",
       sortStatus: "Por status",
       refresh: "Atualizar contas",
-    },
-    metrics: {
-      open: "Abertas",
-      waiting: "Aguardando",
-      partial: "Parciais",
-      paid: "Pagas",
-      closedInPeriod: "Fechadas no período",
-      outstanding: "Em aberto",
-      outstandingHint:
-        "Saldo de toda conta aberta, solicitada ou parcial da filial, sem recorte de período.",
-      outstandingUnavailable: "Saldo indisponível agora",
-      overpaid: "A devolver",
     },
     list: {
       loading: "Carregando contas...",
@@ -3628,6 +3675,22 @@ const ptBR = {
       reason: "Motivo obrigatório",
       providerReference: "NSU / id do estorno no provedor",
       selectPayment: "Selecione o pagamento",
+      /*
+       * ROTULO ACESSIVEL, NAO SO PLACEHOLDER (17/09/2026).
+       *
+       * O placeholder some quando o operador comeca a digitar, entao ele nao e
+       * rotulo: um leitor de tela anuncia "campo de edicao" e nada mais, e o
+       * portao do navegador reprovou os quatro controles deste painel assim que
+       * passou a ter conta de verdade para abrir. Sao campos de DINHEIRO, e
+       * dois deles ("Valor", "Motivo obrigatorio") aparecem duas vezes na mesma
+       * tela — um para desconto, outro para estorno. O nome precisa dizer qual.
+       */
+      discountAmountAria: "Valor do desconto",
+      discountReasonAria: "Motivo do desconto",
+      reversalPaymentAria: "Pagamento a estornar",
+      reversalAmountAria: "Valor do estorno",
+      reversalReasonAria: "Motivo do estorno",
+      providerReferenceAria: "NSU ou id do estorno no provedor",
       apply: "Aplicar",
       confirm: "Confirmar estorno",
     },

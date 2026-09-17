@@ -1646,6 +1646,141 @@ describe('BillsService workflow guards', () => {
     expect('createdAt' in where).toBe(false);
   });
 
+  /*
+   * "FECHADAS NO PERIODO" CONTAVA AS ABERTAS NO PERIODO.
+   *
+   * `from`/`to` filtram `createdAt`. O painel rotulava a contagem como
+   * "fechadas no periodo", entao uma conta aberta ontem e fechada hoje sumia
+   * do relatorio do dia, e uma aberta hoje e fechada amanha ja aparecia hoje.
+   * O dono fecha o caixa com um numero que nao e o que ele pensa que e.
+   *
+   * Trocar o significado de `from`/`to` nao resolve: destroi. `closedAt` e
+   * anulavel, e `gte` sobre coluna nula EXCLUI toda conta viva — a fila
+   * inteira desapareceria. Por isso a janela de fechamento e um parametro
+   * NOVO, e os dois convivem.
+   */
+  function servicoDeLista() {
+    const { prisma, service } = createService({
+      bill: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      $transaction: jest.fn().mockResolvedValue([[], 0]),
+    });
+    const onde = () =>
+      (
+        (prisma.bill as unknown as { findMany: jest.Mock }).findMany.mock
+          .calls[0] as [{ where: Record<string, unknown> }]
+      )[0].where;
+    return { service, onde };
+  }
+
+  it('closedFrom filtra pelo fechamento e NAO toca a janela de abertura', async () => {
+    const { service, onde } = servicoDeLista();
+    await service.findAll(
+      user as never,
+      {
+        closedFrom: '2026-09-17T00:00:00.000Z',
+      } as never,
+    );
+    const where = onde();
+    expect(where.closedAt).toEqual({
+      gte: new Date('2026-09-17T00:00:00.000Z'),
+    });
+    expect('createdAt' in where).toBe(false);
+  });
+
+  it('from continua filtrando pela abertura, sem tocar o fechamento', async () => {
+    const { service, onde } = servicoDeLista();
+    await service.findAll(
+      user as never,
+      {
+        from: '2026-09-17T00:00:00.000Z',
+      } as never,
+    );
+    const where = onde();
+    expect(where.createdAt).toEqual({
+      gte: new Date('2026-09-17T00:00:00.000Z'),
+    });
+    expect('closedAt' in where).toBe(false);
+  });
+
+  it('scope live traz a fila inteira; scope closed traz so o historico', async () => {
+    const vivo = servicoDeLista();
+    await vivo.service.findAll(user as never, { scope: 'live' } as never);
+    expect(vivo.onde().status).toEqual({
+      in: [
+        BillStatus.OPEN,
+        BillStatus.PAYMENT_REQUESTED,
+        BillStatus.PARTIALLY_PAID,
+        BillStatus.PAID,
+      ],
+    });
+
+    const fechado = servicoDeLista();
+    await fechado.service.findAll(user as never, { scope: 'closed' } as never);
+    expect(fechado.onde().status).toEqual({
+      in: [BillStatus.CLOSED, BillStatus.CANCELLED],
+    });
+  });
+
+  it('status explicito vence o scope, para nenhum chamador de hoje mudar', async () => {
+    const { service, onde } = servicoDeLista();
+    await service.findAll(
+      user as never,
+      {
+        scope: 'live',
+        status: BillStatus.OPEN,
+      } as never,
+    );
+    expect(onde().status).toBe(BillStatus.OPEN);
+  });
+
+  /*
+   * A RELACAO ENTRE A FILA E O NUMERO DO TOPO, ESCRITA.
+   *
+   * O heroi da tela soma o que `outstanding()` considera devido. Se a fila
+   * (`scope: live`) deixasse de conter algum desses estados, a soma da tela e
+   * o numero do topo passariam a contar historias diferentes — e ninguem
+   * perceberia, porque as duas continuariam "funcionando".
+   */
+  it('a fila contem todo estado que compoe o saldo devido', async () => {
+    const vivo = servicoDeLista();
+    await vivo.service.findAll(user as never, { scope: 'live' } as never);
+    const daFila = (vivo.onde().status as { in: BillStatus[] }).in;
+    for (const estado of [
+      BillStatus.OPEN,
+      BillStatus.PAYMENT_REQUESTED,
+      BillStatus.PARTIALLY_PAID,
+    ]) {
+      expect(daFila).toContain(estado);
+    }
+  });
+
+  /*
+   * Emparelhar `closedFrom` com `scope: 'live'` devolve VAZIO por construcao:
+   * conta viva tem `closedAt` nulo. O teste existe para que ninguem "conserte"
+   * isso afrouxando o filtro — a combinacao e uma pergunta sem resposta, nao
+   * um defeito.
+   */
+  it('closedFrom com scope live e vazio por construcao, e isso e correto', async () => {
+    const { service, onde } = servicoDeLista();
+    await service.findAll(
+      user as never,
+      {
+        scope: 'live',
+        closedFrom: '2026-09-17T00:00:00.000Z',
+      } as never,
+    );
+    const where = onde();
+    expect(where.closedAt).toEqual({
+      gte: new Date('2026-09-17T00:00:00.000Z'),
+    });
+    expect((where.status as { in: BillStatus[] }).in).not.toContain(
+      BillStatus.CLOSED,
+    );
+  });
+
   it('busca por "maquininha" alcanca os quatro metodos de aparelho', async () => {
     const { prisma, service } = createService({
       bill: {
