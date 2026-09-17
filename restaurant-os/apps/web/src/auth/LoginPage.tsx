@@ -220,15 +220,21 @@ export function LoginPage() {
              * pesa 291 KB e num celular de 390 px a faixa tem 230 px de altura.
              * O `sizes` vem da grade de login.css: o painel ocupa 63 % (>=1760),
              * 61 %, 55 % (<=1180) ou 45 % (<=960) da largura e a coluna inteira
-             * abaixo de 820 px; como a cena tem 100dvh e object-fit: cover, a
-             * largura pintada da ilustracao 3:2 e max(painel, 150vh).
+             * abaixo de 820 px. Como a cena tem 100dvh e object-fit: cover, a
+             * ilustracao 3:2 e PINTADA mais larga que o painel (max(painel,
+             * 150vh) — 1350 px num 1440x900), e um `sizes` fiel a isso faria o
+             * desktop DPR 1 baixar o original de 291 KB sempre, a 3 KB do teto
+             * de transferencia da pagina. A escolha, de proposito: `sizes`
+             * declara a largura do PAINEL. E decoracao (aria-hidden) sob um veu
+             * de 54 % e grao: no desktop DPR 1 a 1024w sobe ate 1,35x sem que
+             * se veja, e em DPR >= 1,5 o navegador continua pegando a 1536w.
              * `src` fica no original como fallback.
              */}
             <motion.img
               className="login-human-scene-image"
               src="/assets/brand/restaurant-service-illustration-v3.webp"
               srcSet="/assets/brand/restaurant-service-illustration-v3-480w.webp 480w, /assets/brand/restaurant-service-illustration-v3-768w.webp 768w, /assets/brand/restaurant-service-illustration-v3-1024w.webp 1024w, /assets/brand/restaurant-service-illustration-v3.webp 1536w"
-              sizes="(max-width: 820px) 100vw, (max-width: 960px) max(45vw, 150vh), (max-width: 1180px) max(55vw, 150vh), (min-width: 1760px) max(63vw, 150vh), max(61vw, 150vh)"
+              sizes="(max-width: 820px) 100vw, (max-width: 960px) 45vw, (max-width: 1180px) 55vw, (min-width: 1760px) 63vw, 61vw"
               alt=""
               fetchPriority="high"
               decoding="async"
