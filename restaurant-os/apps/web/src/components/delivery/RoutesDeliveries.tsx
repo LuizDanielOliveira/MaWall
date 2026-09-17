@@ -6,6 +6,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -64,6 +65,7 @@ import {
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { emberPointerDown } from "../../ui/press-ember";
+import { applyPressOrigin } from "../../ui/press-origin";
 import { Skeleton } from "../../ui/components/Skeleton";
 import {
   MAX_MONEY_INPUT_CENTS,
@@ -844,6 +846,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             <button
               type="button"
               className="rd-map-retry"
+              onPointerDown={emberPointerDown}
               onClick={() => setMapboxFailed(false)}
             >
               {t("delivery.routes.mapRetry")}
@@ -2162,34 +2165,53 @@ const DeliveryRow = memo(function DeliveryRow({
   );
 });
 
+/*
+ * O TOM DO METODO E O MESMO DA CONTA. `tone` vira `data-method` no botao e
+ * `delivery-v2.css` escolhe `--rd-tone` por ele — dinheiro, Pix e cartao com
+ * os MESMOS tokens que pintam a lista de pagamentos da Conta
+ * (`billing-v2.css`, `.bil-pay-list li[data-method]`). E so a cor da borda de
+ * inicio e do icone: o valor enviado ao servidor continua sendo `value`.
+ */
+type SettlementTone = "cash" | "pix" | "card" | "voucher" | "prepaid";
 const SETTLEMENT_METHODS: Array<{
   value: PaymentMethod | "PREPAID";
+  tone: SettlementTone;
   labelKey: string;
   icon: typeof Banknote;
 }> = [
-  { value: "CASH", labelKey: "delivery.settlement.methodCash", icon: Banknote },
+  {
+    value: "CASH",
+    tone: "cash",
+    labelKey: "delivery.settlement.methodCash",
+    icon: Banknote,
+  },
   {
     value: "PIX_EXTERNAL",
+    tone: "pix",
     labelKey: "delivery.settlement.methodPix",
     icon: CheckCircle2,
   },
   {
     value: "CREDIT_MACHINE",
+    tone: "card",
     labelKey: "delivery.settlement.methodCredit",
     icon: CreditCard,
   },
   {
     value: "DEBIT_MACHINE",
+    tone: "card",
     labelKey: "delivery.settlement.methodDebit",
     icon: WalletCards,
   },
   {
     value: "VOUCHER",
+    tone: "voucher",
     labelKey: "delivery.settlement.methodVoucher",
     icon: PackageCheck,
   },
   {
     value: "PREPAID",
+    tone: "prepaid",
     labelKey: "delivery.settlement.methodPrepaid",
     icon: CheckCircle2,
   },
@@ -2237,6 +2259,12 @@ function DeliverySettlementModal({
   const [proofNote, setProofNote] = useState("");
   const dialogRef = useRef<HTMLFormElement>(null);
   useDialogLifecycle(dialogRef, onClose);
+  // ORIGEM (Movimento Brasa): antes do primeiro quadro, o acerto descobre
+  // onde foi o toque em "Entregue" e escala a partir dali (a folha le
+  // `--ros-origin-x/y`; sem toque recente, nasce do centro).
+  useLayoutEffect(() => {
+    if (dialogRef.current) applyPressOrigin(dialogRef.current);
+  }, []);
   const tenderedResult = parseMoneyInput(tendered, {
     minCents: 0,
     maxCents: MAX_MONEY_INPUT_CENTS,
@@ -2333,11 +2361,15 @@ function DeliverySettlementModal({
             <div className="rd-payment-grid">
               {SETTLEMENT_METHODS.map((option) => {
                 const Icon = option.icon;
+                const selected = method === option.value;
                 return (
                   <button
                     type="button"
                     key={option.value}
-                    className={method === option.value ? "is-selected" : ""}
+                    className={`rd-settlement-method${selected ? " is-selected" : ""}`}
+                    data-method={option.tone}
+                    aria-pressed={selected}
+                    onPointerDown={emberPointerDown}
                     onClick={() => setMethod(option.value)}
                   >
                     <Icon size={17} />
@@ -2400,11 +2432,17 @@ function DeliverySettlementModal({
           </div>
         </div>
         <footer>
-          <button type="button" onClick={onClose}>
+          <button
+            type="button"
+            className="rd-settlement-action"
+            onPointerDown={emberPointerDown}
+            onClick={onClose}
+          >
             {t("delivery.settlement.cancel")}
           </button>
           <button
-            className="is-primary"
+            className="rd-settlement-action is-primary"
+            onPointerDown={emberPointerDown}
             disabled={
               busy ||
               (method === "CASH" &&
