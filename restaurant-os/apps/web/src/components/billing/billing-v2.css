@@ -658,6 +658,13 @@
 .bil-row[data-reason="requested"] {
   --bil-tone: var(--ros-table-payment);
   --bil-ink: color-mix(in srgb, var(--ros-table-payment) 80%, var(--ros-text));
+  /* O FUNDO CHEIO NAO PODE SER color-mix. O portao do navegador le a cor de
+     fundo computada com um leitor de rgb(); um color-mix() sai do Chrome
+     como color(srgb ...), o leitor nao entende, sobe para o fundo do pai e
+     mede o texto invertido contra a superficie: "Receber" a 1,00:1. O tom
+     puro serve: texto invertido sobre --ros-table-payment mede 7,55:1 no
+     claro (#fff sobre #594aa9) e 6,74:1 no escuro (#201c18 sobre #a499ed). */
+  --bil-fill: var(--ros-table-payment);
 }
 
 .bil-row[data-reason="partial"] {
@@ -977,6 +984,8 @@
 .bil-detail[data-reason="requested"] {
   --bil-tone: var(--ros-table-payment);
   --bil-ink: color-mix(in srgb, var(--ros-table-payment) 80%, var(--ros-text));
+  /* Mesmo motivo da linha: o fundo cheio e o tom puro, nunca color-mix. */
+  --bil-fill: var(--ros-table-payment);
 }
 
 .bil-detail[data-reason="partial"] {

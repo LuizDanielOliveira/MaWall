@@ -64,6 +64,7 @@ import {
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { emberPointerDown } from "../../ui/press-ember";
+import { Skeleton } from "../../ui/components/Skeleton";
 import {
   MAX_MONEY_INPUT_CENTS,
   moneyInputErrorKey,
@@ -1008,6 +1009,20 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           </div>
         )}
 
+        {/* A FAIXA DE CONTADORES RESERVA O LUGAR ANTES DO DADO CHEGAR. Sem
+            isto, os quatro contadores (dois por linha no tablet, 2,75 rem
+            cada) nasciam junto com o snapshot e empurravam entregadores e
+            lista ~130 px para baixo: o portao do navegador mediu CLS 0,1018
+            em tablet-landscape, acima do teto de 0,1. O esqueleto tem a
+            mesma grade e a mesma altura dos botoes, entao o dado chega sem
+            mover nada. So enquanto carrega — em erro nao ha o que reservar. */}
+        {!stats && overviewQuery.isLoading && (
+          <div className="rd-stats" aria-hidden="true">
+            {[0, 1, 2, 3].map((slot) => (
+              <Skeleton key={slot} height="2.75rem" radius={10} />
+            ))}
+          </div>
+        )}
         {stats && (
           <div className="rd-stats">
             <StatFilter

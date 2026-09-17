@@ -1255,3 +1255,27 @@ test("o planejador gira na marca e avisa em perigo, por token", () => {
   );
   assert.match(reduzido, /\.rd-route-loading i \{\s*animation: none;/);
 });
+
+test("a faixa de contadores reserva o lugar enquanto o snapshot carrega (CLS)", () => {
+  /* Os quatro contadores nasciam junto com o dado e empurravam a lista
+     ~130 px (tablet: dois por linha, 2,75 rem cada): o portao do navegador
+     mediu CLS 0,1018 em tablet-landscape, acima do teto de 0,1. O esqueleto
+     ocupa a mesma grade com a mesma altura, so enquanto carrega. */
+  assert.match(
+    tela,
+    /\{!stats && overviewQuery\.isLoading && \(\s*<div className="rd-stats" aria-hidden="true">/,
+  );
+  assert.match(
+    tela,
+    /<Skeleton key=\{slot\} height="2\.75rem" radius=\{10\} \/>/,
+  );
+  assert.match(
+    tela,
+    /import \{ Skeleton \} from "\.\.\/\.\.\/ui\/components\/Skeleton";/,
+  );
+  // A altura reservada e a altura real do botao: se um mudar, o outro muda junto.
+  assert.match(
+    folha,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 2\.75rem;/,
+  );
+});
