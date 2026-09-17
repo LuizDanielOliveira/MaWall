@@ -7,18 +7,14 @@ import "../../features/commerce/commerce-v2.css";
  * para tres telas — e esta viaja so no pedaco preguicoso desta.
  */
 import "./billing-v2.css";
-import {
-  CircleCheck,
-  Landmark,
-  ShieldAlert,
-  TriangleAlert,
-} from "lucide-react";
+import { Landmark, ShieldAlert } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { Bill, PaymentMethod, RestaurantTable } from "../../lib/api";
 import { api, type BillsQuery } from "../../lib/api";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
+import { useToast } from "../../ui/components";
 import { emberPointerDown } from "../../ui/press-ember";
 import { BillDetailPanel } from "./BillDetailPanel";
 import { BillingHero } from "./BillingHero";
@@ -105,6 +101,18 @@ function withQueueTransition(stream: HTMLElement | null, update: () => void) {
   }
 }
 
+/*
+ * FALHA FINANCEIRA FICA MAIS TEMPO QUE SUCESSO, E O TEMPO E VISIVEL.
+ *
+ * O aviso da tela vive no toast do sistema (Movimento Brasa, regra do Pavio):
+ * o risco embaixo mostra quanto falta para sumir e para de queimar quando a
+ * mao chega ou o foco entra. "Pagamento registrado" pode sair no tempo
+ * padrao; a frase que diz POR QUE o dinheiro nao entrou ganha o dobro — seis
+ * segundos e o tempo de virar a cabeca para o cliente — e chega como `alert`
+ * ao leitor de tela (Toast.tsx da `role="alert"` a todo aviso de perigo).
+ */
+const FAILURE_TOAST_MS = 12_000;
+
 const initialFilters: BillingFilters = {
   /*
    * A tela ABRE na fila, nao no historico: a pergunta que a Conta responde e
@@ -150,18 +158,15 @@ export function BillingCenter({
   const [detailClosed, setDetailClosed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   /*
-   * SUCESSO E FALHA NAO SAO A MESMA COISA, E A TELA PARA DE TRATA-LOS ASSIM.
+   * SUCESSO E FALHA NAO SAO A MESMA COISA, E A TELA NAO OS TRATA ASSIM.
    *
-   * Eram um `string | null` so, num elemento `role="status"` apagado por um
-   * `setTimeout` de 6 s. Seis segundos e o tempo de virar a cabeca para o
-   * cliente: a frase que dizia POR QUE o pagamento nao entrou sumia sozinha e
-   * o operador ficava sem saber se cobrou. Agora a falha carrega tom proprio,
-   * chega como `alert` ao leitor de tela e so sai quando alguem a fecha.
+   * Eram um `string | null` so, num elemento proprio da tela apagado por um
+   * `setTimeout`. Agora os dois sao avisos do toast do sistema: sucesso com o
+   * icone de sucesso e o tempo padrao; falha com o icone de perigo, `alert`
+   * para o leitor de tela e o dobro do tempo (`FAILURE_TOAST_MS`) — e nos
+   * dois o pavio mostra o relogio e para quando a mao chega.
    */
-  const [note, setNote] = useState<{
-    tone: "success" | "failure";
-    text: string;
-  } | null>(null);
+  const toast = useToast();
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const deferredSearch = useDeferredValue(filters.search.trim());
   const rootRef = useRef<HTMLElement | null>(null);
@@ -489,20 +494,6 @@ export function BillingCenter({
     deferredSearch,
   ]);
 
-  /*
-   * SO O SUCESSO TEM RELOGIO.
-   *
-   * "Pagamento registrado" pode sair sozinho: o efeito dele esta na tela, na
-   * conta que mudou de estado. A FALHA nao — ela e a unica coisa que explica
-   * por que o dinheiro nao entrou, e apagar isso depois de seis segundos
-   * deixava o operador sem saber se cobrou o cliente ou nao.
-   */
-  useEffect(() => {
-    if (note?.tone !== "success") return;
-    const timer = window.setTimeout(() => setNote(null), 6_000);
-    return () => window.clearTimeout(timer);
-  }, [note]);
-
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["bills"] }),
@@ -517,25 +508,26 @@ export function BillingCenter({
     successMessage: string,
   ) {
     if (!billingAuthorityKnown) {
-      setNote({
-        tone: "failure",
-        text: t("remoteData.authorityRequired", {
+      toast.danger(
+        t("remoteData.authorityRequired", {
           defaultValue:
             "Atualize os dados antes de executar um comando financeiro.",
         }),
-      });
+        { duration: FAILURE_TOAST_MS },
+      );
       return false;
     }
     setBusyAction(action);
-    setNote(null);
 
     try {
       await operation();
       await refresh();
-      setNote({ tone: "success", text: successMessage });
+      toast.success(successMessage);
       return true;
     } catch (error) {
-      setNote({ tone: "failure", text: getBillErrorMessage(t, error) });
+      toast.danger(getBillErrorMessage(t, error), {
+        duration: FAILURE_TOAST_MS,
+      });
       return false;
     } finally {
       setBusyAction(null);
@@ -845,28 +837,6 @@ export function BillingCenter({
           </RemoteDataBoundary>
         </div>
       </RemoteDataBoundary>
-
-      {note && (
-        <div
-          className="bil-note"
-          data-tone={note.tone}
-          role={note.tone === "failure" ? "alert" : "status"}
-        >
-          {note.tone === "failure" ? (
-            <TriangleAlert size={18} aria-hidden="true" />
-          ) : (
-            <CircleCheck size={18} aria-hidden="true" />
-          )}
-          <span>{note.text}</span>
-          <button
-            type="button"
-            title={t("billing.center.closeMessage")}
-            onClick={() => setNote(null)}
-          >
-            ×
-          </button>
-        </div>
-      )}
     </section>
   );
 }

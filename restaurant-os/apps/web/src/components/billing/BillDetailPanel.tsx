@@ -190,6 +190,17 @@ function estadoDoEstorno(charge: PaymentCharge): EstadoDoEstorno {
   return "OFERECE";
 }
 
+/**
+ * O trilho da cobranca e a origem do dinheiro, no mesmo vocabulario de
+ * `METHOD_TONE`: Pix fecha no extrato, cartao (online ou na maquininha) na
+ * adquirente. Trilho desconhecido fica neutro, como voucher e cortesia.
+ */
+function tomDoTrilho(rail?: PaymentChargeRail): "pix" | "card" | "other" {
+  if (rail === "PIX") return "pix";
+  if (rail === "CARD" || rail === "TERMINAL") return "card";
+  return "other";
+}
+
 /** Provedor desconhecido devolve a propria chave: feio e VERDADEIRO. */
 function nomeDoProvedor(provider: string) {
   if (provider === "mercadopago") return "Mercado Pago";
@@ -294,106 +305,130 @@ function ProviderRefundSection({
         <span>{t("billing.providerRefund.hint")}</span>
       </header>
 
-      {cobrancas.map((charge) => {
-        const estado = estadoDoEstorno(charge);
-        const registrada = registradas.includes(charge.id);
-        const enviando = enviandoId === charge.id;
-        return (
-          <div key={charge.id} className="bill-payments-list">
-            <article>
-              <div>
-                <strong>
-                  {nomeDoTrilho(charge.rail)} ·{" "}
-                  {nomeDoProvedor(charge.provider)}
-                </strong>
-                <span>
-                  {t("billing.providerRefund.chargeRef", {
-                    id: shortBillId(charge.id),
-                    status: charge.status,
-                  })}
-                </span>
+      {/*
+       * A COBRANCA TEM O MESMO DESENHO DO PAGAMENTO ACIMA (`.bil-pay-list`):
+       * trilho no tom da origem do dinheiro (Pix no extrato, cartao na
+       * adquirente), selo, meta e valor. A devolucao e uma saida de dinheiro
+       * e por isso a confirmacao e vermelha e o botao que confirma e
+       * `is-danger`; o que abre a confirmacao e neutro. Estado, validacoes e
+       * chamada (`devolver`) sao os mesmos de antes; so a casca fala a lingua
+       * da fila.
+       */}
+      <ul className="bil-pay-list">
+        {cobrancas.map((charge) => {
+          const estado = estadoDoEstorno(charge);
+          const registrada = registradas.includes(charge.id);
+          const enviando = enviandoId === charge.id;
+          return (
+            <li key={charge.id} data-method={tomDoTrilho(charge.rail)}>
+              <span className="bil-pay-method">
+                {nomeDoTrilho(charge.rail)}
+              </span>
+              <span className="bil-pay-meta">
+                {nomeDoProvedor(charge.provider)} ·{" "}
+                {t("billing.providerRefund.chargeRef", {
+                  id: shortBillId(charge.id),
+                  status: charge.status,
+                })}
                 {estado === "EM_CURSO" && (
-                  <p>{t("billing.providerRefund.inFlight")}</p>
+                  <small>{t("billing.providerRefund.inFlight")}</small>
                 )}
-                {registrada && <p>{t("billing.providerRefund.registered")}</p>}
-              </div>
-              <strong>{formatMoney(charge.amountCents)}</strong>
-            </article>
+                {registrada && (
+                  <small>{t("billing.providerRefund.registered")}</small>
+                )}
+              </span>
+              <strong className="bil-pay-amount">
+                {formatMoney(charge.amountCents)}
+              </strong>
 
-            {estado === "OFERECE" && !registrada && abertaId !== charge.id && (
-              <div className="bill-doc-actions">
-                <button
-                  type="button"
-                  className="ds-btn ds-btn-secondary"
-                  disabled={!canReverse || enviandoId !== null}
-                  title={
-                    canReverse ? undefined : t("billing.detail.noPermission")
-                  }
-                  onClick={() => {
-                    setAbertaId(charge.id);
-                    setMotivo("");
-                    setErro(null);
-                  }}
+              {estado === "OFERECE" &&
+                !registrada &&
+                abertaId !== charge.id && (
+                  <div className="bil-refund-actions">
+                    <button
+                      type="button"
+                      className="bil-btn"
+                      disabled={!canReverse || enviandoId !== null}
+                      title={
+                        canReverse
+                          ? undefined
+                          : t("billing.detail.noPermission")
+                      }
+                      onPointerDown={emberPointerDown}
+                      onClick={() => {
+                        setAbertaId(charge.id);
+                        setMotivo("");
+                        setErro(null);
+                      }}
+                    >
+                      <RotateCcw size={15} aria-hidden="true" />
+                      {t("billing.providerRefund.action")}
+                    </button>
+                  </div>
+                )}
+
+              {abertaId === charge.id && (
+                <div
+                  className="billing-confirmation bil-confirm bil-refund-actions"
+                  data-tone="danger"
                 >
-                  <RotateCcw size={15} />
-                  {t("billing.providerRefund.action")}
-                </button>
-              </div>
-            )}
-
-            {abertaId === charge.id && (
-              <div className="billing-confirmation">
-                <strong>
-                  {t("billing.providerRefund.confirmTitle", {
-                    amount: formatMoney(charge.amountCents),
-                  })}
-                </strong>
-                <span>
-                  {t("billing.providerRefund.confirmBody", {
-                    rail: nomeDoTrilho(charge.rail),
-                    provider: nomeDoProvedor(charge.provider),
-                  })}
-                </span>
-                <span>{t("billing.providerRefund.confirmWarning")}</span>
-                <div className="bill-adjustment-form">
-                  <RotateCcw size={15} />
-                  <strong>{t("billing.adjustments.reason")}</strong>
-                  <input
-                    value={motivo}
-                    disabled={!canReverse || enviando}
-                    placeholder={t("billing.adjustments.reason")}
-                    onChange={(event) => setMotivo(event.target.value)}
-                  />
-                  <button
-                    type="button"
-                    disabled={enviando}
-                    onClick={() => {
-                      setAbertaId(null);
-                      setMotivo("");
-                      setErro(null);
-                    }}
-                  >
-                    {t("billing.detail.cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    className="is-primary"
-                    disabled={
-                      !canReverse || enviando || motivo.trim().length < 3
-                    }
-                    onClick={() => void devolver(charge)}
-                  >
-                    {enviando
-                      ? t("billing.providerRefund.sending")
-                      : t("billing.detail.confirm")}
-                  </button>
+                  <strong>
+                    {t("billing.providerRefund.confirmTitle", {
+                      amount: formatMoney(charge.amountCents),
+                    })}
+                  </strong>
+                  <span>
+                    {t("billing.providerRefund.confirmBody", {
+                      rail: nomeDoTrilho(charge.rail),
+                      provider: nomeDoProvedor(charge.provider),
+                    })}
+                  </span>
+                  <span>{t("billing.providerRefund.confirmWarning")}</span>
+                  <label className="bil-confirm-reason">
+                    <span>{t("billing.adjustments.reason")}</span>
+                    <input
+                      value={motivo}
+                      disabled={!canReverse || enviando}
+                      placeholder={t("billing.adjustments.reason")}
+                      onChange={(event) => setMotivo(event.target.value)}
+                    />
+                  </label>
+                  <div>
+                    <button
+                      type="button"
+                      className="bil-btn"
+                      disabled={enviando}
+                      onPointerDown={emberPointerDown}
+                      onClick={() => {
+                        setAbertaId(null);
+                        setMotivo("");
+                        setErro(null);
+                      }}
+                    >
+                      {t("billing.detail.cancel")}
+                    </button>
+                    <button
+                      type="button"
+                      className="bil-btn is-danger"
+                      disabled={
+                        !canReverse || enviando || motivo.trim().length < 3
+                      }
+                      onPointerDown={emberPointerDown}
+                      onClick={() => void devolver(charge)}
+                    >
+                      <RotateCcw size={15} aria-hidden="true" />
+                      {enviando
+                        ? t("billing.providerRefund.sending")
+                        : t("billing.detail.confirm")}
+                    </button>
+                  </div>
+                  {erro && <small role="alert">{erro}</small>}
                 </div>
-                {erro && <small role="alert">{erro}</small>}
-              </div>
-            )}
-          </div>
-        );
-      })}
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
