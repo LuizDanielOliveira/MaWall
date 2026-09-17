@@ -3493,7 +3493,7 @@ const enUS: TranslationResource = {
       button: "Integrated Pix (QR)",
       creating: "Creating charge…",
       disabled:
-        "Integrated Pix is off — configure PagSeguro in the server credentials.",
+        "Integrated Pix is off — configure Mercado Pago in the server credentials.",
       createError: "Could not create the Pix charge.",
       title: "Pix charge",
       dialogAria: "Integrated Pix charge",

@@ -106,7 +106,15 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ros-space-2);
-  min-block-size: 2.25rem;
+  /*
+   * 44px, o piso do repositorio (WCAG 2.5.8), nao 36px.
+   *
+   * Esta tela e de salao: em pe, com a mao molhada, no meio do movimento. O
+   * contrato de alvos de toque ja carrega essa historia — o bump do KDS tinha
+   * 28px e foi corrigido pelo mesmo motivo. Eu escrevi a fila com 2.25rem e
+   * uma auditoria apontou; o numero certo sempre esteve escrito ao lado.
+   */
+  min-block-size: 2.75rem;
   padding-inline: var(--ros-space-3);
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-pill);
@@ -230,6 +238,18 @@
 
 .tbl-row {
   --tbl-tone: var(--ros-table-occupied);
+  /*
+   * O TOM PINTA A BORDA; O PREENCHIMENTO PRECISA DE OUTRO NUMERO.
+   *
+   * O botao cheio da faixa "agora" usa `--tbl-fill` com texto invertido. Para
+   * quase todos os motivos o proprio tom serve (servico da 6,45:1 com branco).
+   * O OURO nao: `--ros-gold` (#c8890c) com branco da 2,84:1 e reprova AA — e
+   * ouro e justamente o motivo mais importante da tela, o item esfriando no
+   * passe. O par `--ros-gold-ink` existe no design system para este caso, e
+   * vira 6,71:1 no claro e 8,02:1 no escuro (onde o token inverte junto com o
+   * tema). Medido, nao estimado.
+   */
+  --tbl-fill: var(--tbl-tone);
   display: grid;
   grid-template-columns: 3rem minmax(0, 1fr) auto auto auto;
   gap: var(--ros-space-3);
@@ -262,6 +282,7 @@
  */
 .tbl-row[data-reason="ready"] {
   --tbl-tone: var(--ros-gold);
+  --tbl-fill: var(--ros-gold-ink);
 }
 .tbl-row[data-reason="payment"] {
   --tbl-tone: var(--ros-table-payment);
@@ -382,7 +403,8 @@
 .tbl-act {
   position: relative;
   overflow: hidden;
-  min-block-size: 2.25rem;
+  /* Mesmo piso de 44px do chip acima, pelo mesmo motivo. */
+  min-block-size: 2.75rem;
   padding-inline: var(--ros-space-3);
   border: 1px solid var(--ros-border-strong);
   border-radius: var(--ros-radius-sm);
@@ -413,8 +435,8 @@
 }
 
 .tbl-row[data-band="now"] .tbl-act.is-primary {
-  background: var(--tbl-tone);
-  border-color: var(--tbl-tone);
+  background: var(--tbl-fill);
+  border-color: var(--tbl-fill);
   color: var(--ros-text-inverse);
 }
 
