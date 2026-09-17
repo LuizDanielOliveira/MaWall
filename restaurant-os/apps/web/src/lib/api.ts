@@ -9172,6 +9172,35 @@ export const api = {
       body: {},
     });
   },
+  /**
+   * DESISTIR DA ENTREGA — a unica saida de uma entrega que ninguem vai levar.
+   *
+   * A rota existe no servidor desde antes e NENHUMA tela a chamava: uma
+   * entrega em PENDING so andava para a frente (atribuir, chamar o parceiro).
+   * Sem entregador, com o cliente desistindo ou com endereco errado, ela ficava
+   * na fila do operador para sempre.
+   *
+   * A permissao e PROPRIA (`delivery.cancel`) e nao herda de `delivery.deliver`
+   * — o controlador explica: "baixar e receber dinheiro por uma venda que
+   * aconteceu; cancelar e decidir perder a venda".
+   *
+   * O motivo e obrigatorio (3 a 200 no servidor) porque e ele que responde
+   * "por que este pedido nao foi" no fim do turno, e e ele que viaja para o
+   * estorno quando a conta ja tinha dinheiro.
+   *
+   * O servidor recusa, com codigo, tres casos que a tela precisa saber dizer:
+   * entrega ja baixada (`DELIVERY_ALREADY_SETTLED` — devolver dinheiro e
+   * estorno no caixa, nao cancelamento aqui), entregador de parceiro em campo
+   * (`DELIVERY_PARTNER_DRIVER_LIVE`) e a conta ter mudado no meio
+   * (`DELIVERY_BILL_CHANGED`).
+   */
+  deliveryCancel(token: string, id: string, body: { reason: string }) {
+    return apiFetch<DeliveryRoutePlan>(`/delivery/${id}/cancel`, {
+      token,
+      method: "POST",
+      body,
+    });
+  },
   deliveryRouteOptions(
     token: string,
     id: string,
