@@ -177,7 +177,7 @@ test("o Caixa continua com o piso de antes, e a Conta mede o palco", () => {
   const stage = only(billing, ".bil-stage");
   assert.match(
     declared(stage[0]?.body ?? "", "block-size") ?? "",
-    /100dvh - var\(--bil-workspace-top, 24rem\) - var\(--bil-content-bottom, 1rem\)/,
+    /100dvh - var\(--bil-workspace-top, 10rem\) -\s*var\(--bil-content-bottom, 2\.25rem\)/,
     "o palco da Conta mede o que sobra da janela",
   );
 });

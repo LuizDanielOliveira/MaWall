@@ -188,7 +188,8 @@
   block-size: max(
     28rem,
     calc(
-      100dvh - var(--bil-workspace-top, 24rem) - var(--bil-content-bottom, 1rem)
+      100dvh - var(--bil-workspace-top, 10rem) -
+        var(--bil-content-bottom, 2.25rem)
     )
   );
 }
@@ -996,6 +997,24 @@
 
 .bil-stage > .remote-data-boundary > .remote-data-content {
   flex: 1;
+}
+
+/*
+ * O CARREGAMENTO DO RECIBO OCUPA A COLUNA INTEIRA. O estado inicial do
+ * boundary e uma caixa de 4,5 rem, centrada; trocada pelo recibo de 45 rem,
+ * ela media 0,09 de CLS sozinha. Esticada na coluna, com a mesma superficie
+ * do recibo, a troca acontece no mesmo lugar e nada se move.
+ */
+.bil-stage > .remote-data-state {
+  align-self: stretch;
+  justify-self: stretch;
+  align-items: flex-start;
+  margin: 0;
+  padding: 1.375rem 1.625rem;
+  border: 0;
+  border-radius: 0.875rem;
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-md);
 }
 
 /*

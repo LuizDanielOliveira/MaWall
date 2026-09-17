@@ -7,7 +7,14 @@ import "../../features/commerce/commerce-v2.css";
  * para tres telas — e esta viaja so no pedaco preguicoso desta.
  */
 import "./billing-v2.css";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { Bill, PaymentMethod, RestaurantTable } from "../../lib/api";
@@ -475,38 +482,47 @@ export function BillingCenter({
    * distancia da area de trabalho ao topo da janela; `--bil-content-bottom` e
    * o respiro que `.app-content` ja reserva embaixo.
    */
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || typeof ResizeObserver === "undefined") return;
     let frame = 0;
+    /*
+     * A MEDIDA ENTRA ANTES DO PRIMEIRO QUADRO. Medir num `useEffect` + rAF
+     * pintava o palco uma vez com a altura de reserva e outra com a medida
+     * — o rodape do livro descia 250 px entre as duas, e o portao do
+     * navegador media 0,20 de CLS. Aqui a primeira medida e sincrona, num
+     * `useLayoutEffect` que corre de novo quando a lista chega (e o palco
+     * monta); o observador continua cuidando do que muda depois (a fita do
+     * caixa, a barra condensando), esse sim num quadro.
+     */
+    const apply = () => {
+      const workspace = root.querySelector<HTMLElement>(".bil-stage");
+      if (!workspace) return;
+      const top = Math.max(
+        0,
+        Math.ceil(workspace.getBoundingClientRect().top + window.scrollY),
+      );
+      root.style.setProperty("--bil-workspace-top", `${top}px`);
+      const content = root.closest(".app-content");
+      const bottom = content
+        ? Number.parseFloat(window.getComputedStyle(content).paddingBottom) || 0
+        : 16;
+      root.style.setProperty("--bil-content-bottom", `${bottom}px`);
+    };
     const measure = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const workspace = root.querySelector<HTMLElement>(".bil-stage");
-        if (!workspace) return;
-        const top = Math.max(
-          0,
-          Math.ceil(workspace.getBoundingClientRect().top + window.scrollY),
-        );
-        root.style.setProperty("--bil-workspace-top", `${top}px`);
-        const content = root.closest(".app-content");
-        const bottom = content
-          ? Number.parseFloat(window.getComputedStyle(content).paddingBottom) ||
-            0
-          : 16;
-        root.style.setProperty("--bil-content-bottom", `${bottom}px`);
-      });
+      frame = requestAnimationFrame(apply);
     };
+    apply();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     window.addEventListener("resize", measure);
-    measure();
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", measure);
       cancelAnimationFrame(frame);
     };
-  }, [canView]);
+  }, [canView, billingHasData]);
 
   useEffect(() => {
     setPage(1);
