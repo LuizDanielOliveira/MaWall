@@ -192,12 +192,11 @@ function parseStoredKey(value) {
   }
 }
 
-async function locatorFor(intent, cryptoImpl) {
-  const canonical = canonicalIntent(intent);
+async function locatorFor(prefix, canonical, cryptoImpl) {
   const digest = await sha256(canonical, cryptoImpl);
   return {
     canonical,
-    storageKey: `${STORAGE_PREFIX}${digest}`,
+    storageKey: `${prefix}${digest}`,
   };
 }
 
@@ -290,11 +289,21 @@ async function consensusCreate(
 }
 
 /**
- * Mantem a mesma chave para o mesmo intent financeiro, inclusive depois de
- * timeout, refresh ou reabertura em outra tela. O payload nunca e persistido:
- * o localStorage recebe apenas SHA-256(intent) -> chave aleatoria.
+ * A MESMA MAQUINA SERVE A QUALQUER COMANDO QUE NAO PODE ACONTECER DUAS VEZES.
+ *
+ * Ela nasceu para pagamento, mas nada aqui e de pagamento: e eleicao entre
+ * abas (Web Locks com consenso de reserva como reserva), leitura-ou-criacao
+ * atomica e limpeza seletiva. A venda de balcao precisa exatamente disso —
+ * `POST /orders/direct` exige chave de idempotencia e o cliente sorteava uma
+ * nova a cada tentativa, entao uma resposta perdida virava SEGUNDO pedido e
+ * SEGUNDA conta, com o cliente na frente do balcao.
+ *
+ * Escrever uma segunda copia disto seria escrever uma segunda maquina de
+ * dinheiro, com a segunda chance de errar. O `prefix` separa os espacos: o de
+ * pagamento continua byte a byte o mesmo (`restaurant-os:payment-intent:v1:`),
+ * e ha teste fixando esse formato.
  */
-export async function paymentIntentIdempotencyKey(intent, options = {}) {
+export async function commandIdempotencyKey(prefix, canonical, options = {}) {
   const cryptoImpl = browserCrypto(options.cryptoImpl);
   const storage = browserStorage(options.storage);
   const locks = browserLocks(options.locks);
@@ -305,7 +314,7 @@ export async function paymentIntentIdempotencyKey(intent, options = {}) {
         setTimeout(resolve, milliseconds);
       }));
   const settleMs = options.settleMs ?? CLAIM_SETTLE_MS;
-  const locator = await locatorFor(intent, cryptoImpl);
+  const locator = await locatorFor(prefix, canonical, cryptoImpl);
   if (!storage) {
     throw new Error("PAYMENT_INTENT_STORAGE_UNAVAILABLE");
   }
@@ -313,7 +322,7 @@ export async function paymentIntentIdempotencyKey(intent, options = {}) {
     const existing = parseStoredKey(storage.getItem(locator.storageKey));
     if (existing) return existing;
     if (locks?.request) {
-      return locks.request(`payment-intent:${locator.storageKey}`, () =>
+      return locks.request(`idempotency:${locator.storageKey}`, () =>
         storedOrCreate(storage, locator.storageKey, cryptoImpl),
       );
     }
@@ -336,15 +345,16 @@ export async function paymentIntentIdempotencyKey(intent, options = {}) {
   }
 }
 
-/** Remove somente o intent que acabou de receber uma resposta confirmada. */
-export async function clearPaymentIntentIdempotencyKey(
-  intent,
+/** Remove somente o comando que acabou de receber uma resposta confirmada. */
+export async function clearCommandIdempotencyKey(
+  prefix,
+  canonical,
   expectedKey,
   options = {},
 ) {
   const cryptoImpl = browserCrypto(options.cryptoImpl);
   const storage = browserStorage(options.storage);
-  const locator = await locatorFor(intent, cryptoImpl);
+  const locator = await locatorFor(prefix, canonical, cryptoImpl);
   if (!storage) return;
   try {
     if (parseStoredKey(storage.getItem(locator.storageKey)) === expectedKey) {
@@ -354,4 +364,31 @@ export async function clearPaymentIntentIdempotencyKey(
     // A resposta ja foi confirmada; falha ao limpar storage nao reabre o risco
     // de duplicidade, apenas faz um retry futuro receber o replay anterior.
   }
+}
+
+/**
+ * Mantem a mesma chave para o mesmo intent financeiro, inclusive depois de
+ * timeout, refresh ou reabertura em outra tela. O payload nunca e persistido:
+ * o localStorage recebe apenas SHA-256(intent) -> chave aleatoria.
+ */
+export async function paymentIntentIdempotencyKey(intent, options = {}) {
+  return commandIdempotencyKey(
+    STORAGE_PREFIX,
+    canonicalIntent(intent),
+    options,
+  );
+}
+
+/** Remove somente o intent que acabou de receber uma resposta confirmada. */
+export async function clearPaymentIntentIdempotencyKey(
+  intent,
+  expectedKey,
+  options = {},
+) {
+  return clearCommandIdempotencyKey(
+    STORAGE_PREFIX,
+    canonicalIntent(intent),
+    expectedKey,
+    options,
+  );
 }

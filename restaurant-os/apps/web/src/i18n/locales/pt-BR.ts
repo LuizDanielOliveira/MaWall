@@ -3635,7 +3635,7 @@ const ptBR = {
       button: "Pix integrado (QR)",
       creating: "Gerando cobrança…",
       disabled:
-        "Pix integrado desligado — configure o PagSeguro nas credenciais do servidor.",
+        "Pix integrado desligado — configure o Mercado Pago nas credenciais do servidor.",
       createError: "Não foi possível gerar a cobrança Pix.",
       title: "Cobrança Pix",
       dialogAria: "Cobrança Pix integrada",

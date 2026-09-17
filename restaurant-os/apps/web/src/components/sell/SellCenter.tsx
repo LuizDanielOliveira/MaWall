@@ -28,6 +28,11 @@ import {
   type DirectCartLine,
 } from "../orders/direct-cart";
 import { ProductChoiceDialog } from "../modifiers/ProductChoiceDialog";
+import {
+  clearSellDraftIdempotencyKey,
+  newSellDraftId,
+  sellDraftIdempotencyKey,
+} from "./sell-draft.js";
 import "./sell.css";
 
 /** Chave do chip "Sem categoria": produto sem categoryId agrupa aqui. */
@@ -82,6 +87,13 @@ export function SellCenter({
   /** Produto aguardando escolha de complemento. `null` = nenhum dialogo. */
   const [choosing, setChoosing] = useState<Product | null>(null);
   const submitting = useRef(false);
+  /*
+   * A identidade do rascunho em curso. Ela so roda quando a venda CONFIRMA
+   * (ver `onSuccess`): se rodasse ao falhar, a retentativa criaria um pedido
+   * novo em vez de receber o anterior — que e exatamente o defeito que este
+   * campo existe para fechar.
+   */
+  const draftIdRef = useRef(newSellDraftId());
   // Alvo do voo do item: o total na barra fixa, que e o que rola em seguida.
   const totalRef = useRef<HTMLDivElement | null>(null);
   // "Registrar venda" confirma com o risco verde por 1,4 s (Movimento Brasa).
@@ -249,13 +261,50 @@ export function SellCenter({
   };
 
   const sale = useMutation({
-    mutationFn: (draft: { customerName: string; lines: DirectCartLine[] }) =>
-      api.createDirectOrder(token as string, {
-        channel: "COUNTER",
-        customerName: draft.customerName.trim() || undefined,
-        items: cartToDirectItems(draft.lines),
-      }),
-    onSuccess: (result) => {
+    mutationFn: async (draft: {
+      customerName: string;
+      lines: DirectCartLine[];
+    }) => {
+      /*
+       * A CHAVE E DO RASCUNHO, NAO DA TENTATIVA.
+       *
+       * Antes disto, `api.createDirectOrder` nao mandava chave e `apiFetch`
+       * carimbava um UUID novo a cada chamada. O servidor exige idempotencia
+       * nesta rota e deduplica por (escopo, chave) mais a impressao digital do
+       * corpo — mas com chave nova nao ha o que deduplicar. O toque duplo ja
+       * estava coberto pela trava sincrona abaixo; o furo era a RESPOSTA
+       * PERDIDA: o tempo limite de comando e 25 s, o pedido pode ter sido
+       * gravado, o botao reabre e o operador toca de novo. Duas contas, com o
+       * cliente na frente.
+       *
+       * `draftIdRef` roda so quando a venda CONFIRMA, entao "mais um cafe" e
+       * uma venda nova, e nao um replay silencioso da anterior.
+       */
+      const items = cartToDirectItems(draft.lines);
+      const identity = {
+        draftId: draftIdRef.current,
+        customerName: draft.customerName,
+        items,
+      };
+      const idempotencyKey = await sellDraftIdempotencyKey(identity);
+      const result = await api.createDirectOrder(
+        token as string,
+        {
+          channel: "COUNTER",
+          customerName: draft.customerName.trim() || undefined,
+          items,
+        },
+        { idempotencyKey },
+      );
+      return { result, identity, idempotencyKey };
+    },
+    onSuccess: async ({ result, identity, idempotencyKey }) => {
+      /*
+       * So aqui a chave pode sair: enquanto a resposta nao voltou, e ela que
+       * faz a retentativa receber o pedido anterior em vez de criar outro.
+       */
+      await clearSellDraftIdempotencyKey(identity, idempotencyKey);
+      draftIdRef.current = newSellDraftId();
       // O comprovante fica na tela ate a proxima venda comecar: quem vende na
       // rua costuma precisar dizer o codigo em voz alta para o cliente.
       setLastSale(result.order.code ?? result.order.id.slice(0, 8));

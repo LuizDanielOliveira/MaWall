@@ -302,6 +302,52 @@ test("a acao primaria continua sendo o gancho que o portao de navegador clica", 
   );
 });
 
+test("a linha do salao respeita o piso de toque e o contraste da casa", () => {
+  /*
+   * DUAS FALHAS MINHAS, ACHADAS POR AUDITORIA DEPOIS DE A TELA JA ESTAR NA
+   * MAIN. Ficam travadas aqui porque as duas passam despercebidas: nenhuma
+   * quebra em compilacao e nenhuma aparece numa captura de tela.
+   *
+   * 1. ALVO DE TOQUE. O piso do repositorio e 44px (WCAG 2.5.8), escrito em
+   *    `touch-targets-contract.test.mjs` com a historia do bump de 28px do
+   *    KDS. Eu escrevi o chip e a acao com 2.25rem (36px) numa tela de salao,
+   *    para usar em pe e com a mao molhada.
+   * 2. CONTRASTE DO OURO. O botao cheio da faixa "agora" usa texto invertido
+   *    sobre `--tbl-fill`. Com o tom cru, ouro (#c8890c) com branco da 2,84:1
+   *    e reprova AA — justamente no motivo mais importante, o item esfriando
+   *    no passe. `--ros-gold-ink` existe para isso: 6,71:1 no claro, 8,02:1 no
+   *    escuro. Os outros motivos passam com o tom cru (servico 6,45:1).
+   */
+  const bloco = (seletor) => {
+    const inicio = semComentariosCss.indexOf(`${seletor} {`);
+    assert.notEqual(inicio, -1, `seletor sumiu: ${seletor}`);
+    const abre = semComentariosCss.indexOf("{", inicio);
+    return semComentariosCss.slice(
+      abre + 1,
+      semComentariosCss.indexOf("}", abre),
+    );
+  };
+
+  for (const seletor of [".tbl-chip", ".tbl-act"]) {
+    assert.match(
+      bloco(seletor),
+      /min-block-size: 2\.75rem;/,
+      `${seletor} precisa dos 44px do piso de toque da casa`,
+    );
+  }
+
+  assert.match(
+    semComentariosCss,
+    /\.tbl-row\[data-reason="ready"\] \{[^}]*--tbl-fill: var\(--ros-gold-ink\);/,
+    "o ouro cru no preenchimento reprova AA; o par de tinta existe para isso",
+  );
+  assert.match(
+    semComentariosCss,
+    /\.tbl-row\[data-band="now"\] \.tbl-act\.is-primary \{\s*background: var\(--tbl-fill\);/,
+    "o botao cheio tem de pintar pelo preenchimento legivel, nao pelo tom da borda",
+  );
+});
+
 test("movimento: cascata na entrada, transicao de vista na troca, e as duas trancas de movimento reduzido", () => {
   assert.match(
     semComentariosTsx,

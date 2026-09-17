@@ -1,5 +1,8 @@
 import { config } from "./config";
-import type { SaveStudioLayoutInput, StudioPersistenceResponse } from "../components/floor-map/salon-studio-persistence";
+import type {
+  SaveStudioLayoutInput,
+  StudioPersistenceResponse,
+} from "../components/floor-map/salon-studio-persistence";
 import type { Regionalization } from "@restaurant-os/money-core";
 import i18n from "../i18n";
 import {
@@ -3251,7 +3254,13 @@ export type ProductionReport = {
     toDeliverSampleCount: number;
     toDeliverExcludedCount: number;
   };
-  stations: Array<{ station: string; tickets: number; avgMinutes: number | null; sampleCount: number; excludedCount: number }>;
+  stations: Array<{
+    station: string;
+    tickets: number;
+    avgMinutes: number | null;
+    sampleCount: number;
+    excludedCount: number;
+  }>;
 };
 
 export type InventoryReport = {
@@ -4933,7 +4942,12 @@ export type BrainStage = { id: string; label: string; count: number };
 export type BrainEdge = { from: string; to: string; intensity: number };
 export type BrainState = {
   capturedAt: string;
-  orders?: { activeCount: number; createdLastHour: number; windowStartsAt: string; windowEndsAt: string };
+  orders?: {
+    activeCount: number;
+    createdLastHour: number;
+    windowStartsAt: string;
+    windowEndsAt: string;
+  };
   riskLevel: OperationalRiskLevel;
   pulse: number;
   stages: BrainStage[];
@@ -4945,7 +4959,12 @@ export type BrainBucketStat = { medianMin: number; sample: number };
 export type BrainOperatingProfile = {
   version: number;
   timeZone?: string;
-  occupancyMeta?: { method: "duration-weighted"; coverage: "closed-shift-hours"; truncated: boolean; sampleDates: Record<string, string[]> };
+  occupancyMeta?: {
+    method: "duration-weighted";
+    coverage: "closed-shift-hours";
+    truncated: boolean;
+    sampleDates: Record<string, string[]>;
+  };
   computedAt: string;
   windowDays: number;
   sessionsSampled: number;
@@ -8141,11 +8160,24 @@ export const api = {
   },
 
   floorMapStudio(token: string, id: string, signal?: AbortSignal) {
-    return apiFetch<StudioPersistenceResponse>(`/floor-maps/${id}/studio`, { token, signal });
+    return apiFetch<StudioPersistenceResponse>(`/floor-maps/${id}/studio`, {
+      token,
+      signal,
+    });
   },
 
-  saveFloorMapStudio(token: string, id: string, body: SaveStudioLayoutInput, signal?: AbortSignal) {
-    return apiFetch<StudioPersistenceResponse>(`/floor-maps/${id}/studio`, { method: "PUT", token, body, signal });
+  saveFloorMapStudio(
+    token: string,
+    id: string,
+    body: SaveStudioLayoutInput,
+    signal?: AbortSignal,
+  ) {
+    return apiFetch<StudioPersistenceResponse>(`/floor-maps/${id}/studio`, {
+      method: "PUT",
+      token,
+      body,
+      signal,
+    });
   },
 
   createFloorMap(
@@ -8730,11 +8762,27 @@ export const api = {
         modifiers?: Array<{ modifierId: string; quantity: number }>;
       }>;
     },
+    /*
+     * A CHAVE VEM DE FORA, E ISSO E O CONSERTO.
+     *
+     * Sem ela, `apiFetch` carimba `crypto.randomUUID()` para todo metodo
+     * inseguro — uma chave NOVA por tentativa. O servidor exige idempotencia
+     * nesta rota (`@RequireIdempotency`, escopo `order.direct.create`) e
+     * deduplica por (escopo, chave) mais a impressao digital do corpo; com
+     * chave nova nao ha o que deduplicar, e uma resposta perdida seguida de
+     * retentativa vira SEGUNDA venda de balcao e SEGUNDA conta.
+     *
+     * Opcional de proposito: `NewOrderIntakeModal` ainda chama sem chave, e
+     * mudar aquele caminho e outro trabalho. Quem passa a chave ganha a
+     * protecao; quem nao passa fica exatamente como estava.
+     */
+    options: { idempotencyKey?: string } = {},
   ) {
     return apiFetch<{ order: Order }>("/orders/direct", {
       method: "POST",
       token,
       body,
+      idempotencyKey: options.idempotencyKey,
     });
   },
 
@@ -8935,7 +8983,10 @@ export const api = {
   },
 
   deliveryOverview(token: string, options: { signal?: AbortSignal } = {}) {
-    return apiFetch<DeliveryOverview>("/delivery/overview", { token, signal: options.signal });
+    return apiFetch<DeliveryOverview>("/delivery/overview", {
+      token,
+      signal: options.signal,
+    });
   },
   deliveryMapSnapshot(
     token: string,
@@ -9011,7 +9062,11 @@ export const api = {
       body: { courierId },
     });
   },
-  deliveryRouteOptions(token: string, id: string, options: { signal?: AbortSignal } = {}) {
+  deliveryRouteOptions(
+    token: string,
+    id: string,
+    options: { signal?: AbortSignal } = {},
+  ) {
     return apiFetch<DeliveryRouteOptions>(`/delivery/${id}/route-options`, {
       token,
       method: "POST",
