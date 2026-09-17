@@ -55,10 +55,7 @@ test("o cliente nunca manda valor: o piloto do servidor so aceita estorno total"
   ]);
 
   // O servidor recusa qualquer valor diferente do total da cobranca...
-  assert.match(
-    servico,
-    /O piloto aceita somente estorno total da cobranca\./,
-  );
+  assert.match(servico, /O piloto aceita somente estorno total da cobranca\./);
   // ...entao mandar um numero calculado na tela so cria formas novas de errar.
   assert.doesNotMatch(blocoDoCliente(cliente), /amountCents/);
 });
@@ -79,7 +76,10 @@ test("o botao so aparece para provedor que o servidor sabe estornar", async () =
     painel,
     /const PROVEDORES_QUE_ESTORNAM = new Set\(\["mercadopago", "pagseguro"\]\);/,
   );
-  assert.match(painel, /if \(!PROVEDORES_QUE_ESTORNAM\.has\(charge\.provider\)\) return "NENHUM";/);
+  assert.match(
+    painel,
+    /if \(!PROVEDORES_QUE_ESTORNAM\.has\(charge\.provider\)\) return "NENHUM";/,
+  );
 });
 
 test("o botao so aparece para cobranca que tem o que devolver", async () => {
@@ -90,9 +90,10 @@ test("o botao so aparece para cobranca que tem o que devolver", async () => {
 
   assert.match(servico, /!\['PAID', 'SETTLED'\]\.includes\(charge\.status\)/);
 
-  const linha = /const ESTADOS_QUE_ESTORNAM = new Set<PaymentChargeStatus>\(\[[^\]]*\]\);/.exec(
-    painel,
-  );
+  const linha =
+    /const ESTADOS_QUE_ESTORNAM = new Set<PaymentChargeStatus>\(\[[^\]]*\]\);/.exec(
+      painel,
+    );
   assert.ok(linha, "a lista de estados estornaveis sumiu da tela");
   assert.match(linha[0], /"PAID"/);
   assert.match(linha[0], /"SETTLED"/);
