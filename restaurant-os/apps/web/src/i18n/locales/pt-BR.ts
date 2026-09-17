@@ -6084,6 +6084,16 @@ const ptBR = {
       error: "Não foi possível dar baixa na entrega.",
       kicker: "Chegada confirmada · baixa financeira",
       closeAria: "Fechar",
+      /*
+       * "A COBRAR", NAO "TOTAL A BAIXAR" (17/09/2026).
+       *
+       * O rotulo antigo acompanhava o total BRUTO do pedido, e era o numero que
+       * o operador mandava o motoboy pedir na porta — mesmo quando parte da
+       * conta ja tinha sido paga. `total` fica no catalogo porque a frase de
+       * "ja pago" cita o total da CONTA, que e outro numero.
+       */
+      due: "A cobrar na entrega",
+      alreadyPaid: "Conta de {{total}} · {{paid}} já pago",
       total: "Total a baixar",
       includesFee: "Inclui {{fee}} de taxa de entrega",
       howPaid: "Como o cliente pagou?",

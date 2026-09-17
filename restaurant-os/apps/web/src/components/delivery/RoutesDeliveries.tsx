@@ -1771,8 +1771,27 @@ function DeliverySettlementModal({
   }) => void;
 }) {
   const { t } = useTranslation();
+  /*
+   * A BAIXA COBRA O QUE FALTA, NAO O TOTAL DO PEDIDO.
+   *
+   * Ate 17/09/2026 este modal nascia com `delivery.totalCents` — o total BRUTO
+   * — e travava o botao de confirmar enquanto o valor digitado fosse menor que
+   * ele. Numa conta de R$ 120,00 com R$ 50,00 ja pagos no Pix, o operador
+   * mandava o motoboy cobrar R$ 120,00; o servidor, que rele a conta sob trava,
+   * registrava R$ 70,00 e devolvia R$ 50,00 de "troco". A gaveta espera
+   * `abertura + soma dos pagamentos` e nunca subtrai troco — entao o caixa
+   * fechava com R$ 50,00 de sobra inexplicada, e o unico registro que explicava
+   * a sobra era um troco que ninguem devolveu. Quem ficou no prejuizo foi o
+   * CLIENTE, que pagou 50 + 120 contra uma conta de 120.
+   *
+   * O `?? delivery.totalCents` cobre a entrega SEM conta vinculada, que e o
+   * unico caso em que o total do pedido e a melhor resposta disponivel. Nao e
+   * fallback de erro: e a mesma pergunta com uma fonte a menos.
+   */
+  const dueCents = delivery.bill?.remainingCents ?? delivery.totalCents;
+  const alreadyPaidCents = delivery.bill?.paidCents ?? 0;
   const [method, setMethod] = useState<PaymentMethod | "PREPAID">("CASH");
-  const [tendered, setTendered] = useState(() => brl(delivery.totalCents));
+  const [tendered, setTendered] = useState(() => brl(dueCents));
   const [proofNote, setProofNote] = useState("");
   const dialogRef = useRef<HTMLFormElement>(null);
   useDialogLifecycle(dialogRef, onClose);
@@ -1783,7 +1802,7 @@ function DeliverySettlementModal({
   const tenderedCents = tenderedResult.ok ? tenderedResult.cents : null;
   const changeCents =
     method === "CASH" && tenderedCents !== null
-      ? Math.max(0, tenderedCents - delivery.totalCents)
+      ? Math.max(0, tenderedCents - dueCents)
       : null;
 
   return createPortal(
@@ -1820,7 +1839,7 @@ function DeliverySettlementModal({
           }
           onConfirm({
             paymentMethod: method,
-            tenderedCents: delivery.totalCents,
+            tenderedCents: dueCents,
             proofNote,
           });
         }}
@@ -1843,14 +1862,28 @@ function DeliverySettlementModal({
         </header>
 
         <div className="rd-settlement-body">
+          {/*
+            OS TRES NUMEROS FECHAM ENTRE SI quando ha conta: total da conta,
+            quanto ja entrou e quanto cobrar. O numero GRANDE e o que o motoboy
+            tem de pedir — era ali que estava o total cheio.
+          */}
           <div className="rd-settlement-total">
-            <span>{t("delivery.settlement.total")}</span>
-            <strong>{brl(delivery.totalCents)}</strong>
-            <small>
-              {t("delivery.settlement.includesFee", {
-                fee: brl(delivery.deliveryFeeCents ?? 0),
-              })}
-            </small>
+            <span>{t("delivery.settlement.due")}</span>
+            <strong>{brl(dueCents)}</strong>
+            {alreadyPaidCents > 0 && delivery.bill ? (
+              <small className="rd-settlement-paid">
+                {t("delivery.settlement.alreadyPaid", {
+                  total: brl(delivery.bill.totalCents),
+                  paid: brl(alreadyPaidCents),
+                })}
+              </small>
+            ) : (
+              <small>
+                {t("delivery.settlement.includesFee", {
+                  fee: brl(delivery.deliveryFeeCents ?? 0),
+                })}
+              </small>
+            )}
           </div>
 
           <fieldset>
@@ -1933,7 +1966,7 @@ function DeliverySettlementModal({
             disabled={
               busy ||
               (method === "CASH" &&
-                (tenderedCents === null || tenderedCents < delivery.totalCents))
+                (tenderedCents === null || tenderedCents < dueCents))
             }
             type="submit"
           >

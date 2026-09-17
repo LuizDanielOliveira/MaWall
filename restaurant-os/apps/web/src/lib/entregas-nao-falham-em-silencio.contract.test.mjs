@@ -269,3 +269,111 @@ test("o fixture do portao tem uma entrega ATRIBUIDA e versao em todas", () => {
     "a contagem do topo tem de acompanhar a entrega nova",
   );
 });
+
+/* --------------------- a baixa cobra o que falta ------------------------ */
+
+/*
+ * A BAIXA COBRAVA O TOTAL CHEIO (17/09/2026).
+ *
+ * O modal de acerto prefixava o valor recebido com `delivery.totalCents` — o
+ * total BRUTO do pedido — calculava o troco contra ele e DESABILITAVA o botao
+ * de confirmar enquanto o valor digitado fosse menor. O operador literalmente
+ * nao conseguia digitar o que era devido.
+ *
+ * Conta de R$ 120,00 com R$ 50,00 ja pagos no Pix: a tela manda cobrar
+ * R$ 120,00; o servidor, que rele a conta sob trava, registra R$ 70,00 e
+ * devolve R$ 50,00 de "troco". A gaveta espera `abertura + soma dos
+ * pagamentos` e nunca subtrai troco — o caixa fecha com R$ 50,00 de sobra
+ * inexplicada, e o unico registro que a explica e um troco que ninguem
+ * devolveu. Quem pagou duas vezes foi o cliente.
+ */
+
+test("o modal de acerto pede o RESTANTE, nunca o total do pedido", () => {
+  const modal = tela.slice(
+    tela.indexOf("function DeliverySettlementModal("),
+    tela.indexOf("const ActiveRow = memo("),
+  );
+  assert.ok(modal.length > 0, "o modal de acerto sumiu do arquivo");
+
+  assert.match(
+    modal,
+    /const dueCents = delivery\.bill\?\.remainingCents \?\? delivery\.totalCents;/,
+  );
+  assert.match(modal, /useState\(\(\) => brl\(dueCents\)\)/);
+  assert.match(modal, /Math\.max\(0, tenderedCents - dueCents\)/);
+  assert.match(modal, /tenderedCents === null \|\| tenderedCents < dueCents/);
+
+  /*
+   * Nenhum uso de `delivery.totalCents` como VALOR A COBRAR sobrou. O unico
+   * lugar em que o total ainda aparece e a linha "conta de X, Y ja pago", e
+   * la ele vem de `delivery.bill.totalCents` — o total da CONTA, que pode
+   * divergir do total do pedido por desconto ou taxa de servico.
+   */
+  assert.doesNotMatch(
+    modal,
+    /tenderedCents: delivery\.totalCents/,
+    "o metodo nao-dinheiro voltou a mandar o total cheio",
+  );
+  assert.doesNotMatch(
+    modal,
+    /brl\(delivery\.totalCents\)/,
+    "o numero grande do acerto voltou a ser o total do pedido",
+  );
+});
+
+test("o servidor manda o estado de pagamento da conta, e nunca zero inventado", () => {
+  const servicoDelivery = ler(
+    raiz,
+    "services",
+    "api",
+    "src",
+    "delivery",
+    "delivery.service.ts",
+  );
+  assert.match(
+    servicoDelivery,
+    /order: \{\s*select: \{ bill: \{ select: \{ totalCents: true, paidCents: true \} \} \},?\s*\},/,
+    "sem a conta no select, o DTO nao tem como saber quanto falta",
+  );
+  assert.match(
+    servicoDelivery,
+    /bill: d\.order\?\.bill\s*\?\s*\{[\s\S]{0,260}remainingCents: Math\.max\(\s*0,\s*d\.order\.bill\.totalCents - d\.order\.bill\.paidCents,\s*\),\s*\}\s*: null,/,
+    "entrega sem conta tem de devolver null: 'nao sei' e 'nao falta nada' sao respostas diferentes",
+  );
+  assert.match(
+    clienteApi,
+    /bill: \{\s*totalCents: number;\s*paidCents: number;\s*remainingCents: number;\s*\} \| null;/,
+  );
+});
+
+test("o fixture do portao carrega o estado de pagamento de cada entrega", () => {
+  const inicio = portao.indexOf('"/api/delivery/overview": {');
+  const lista = portao.indexOf("deliveries: [", inicio);
+  const bloco = portao.slice(lista, portao.indexOf("stats: {", lista));
+  const entregas = bloco.match(/id: "quality-delivery-\d+"/g) ?? [];
+  const contas = bloco.match(/\n\s+bill: \{ totalCents:/g) ?? [];
+  assert.equal(
+    contas.length,
+    entregas.length,
+    "toda entrega do fixture precisa do estado de pagamento da conta",
+  );
+  assert.match(
+    bloco,
+    /bill: \{ totalCents: 4_250, paidCents: 1_500, remainingCents: 2_750 \}/,
+    "o caso PARCIALMENTE PAGO e o que o defeito cobrava errado; sem ele o fixture nao o representa",
+  );
+});
+
+test("os dois catalogos nomeiam o que se cobra na porta", () => {
+  for (const [idioma, catalogo] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    for (const chave of ["due:", "alreadyPaid:"]) {
+      assert.ok(
+        catalogo.includes(`      ${chave}`),
+        `${idioma} perdeu delivery.settlement.${chave.slice(0, -1)}`,
+      );
+    }
+  }
+});

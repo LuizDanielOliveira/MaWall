@@ -5504,6 +5504,22 @@ export type DeliveryDto = {
    * entregador iFood" numa entrega que ja tinha motoboy do parceiro a caminho.
    */
   channelDriverStatus: ChannelDriverRequestStatus | null;
+  /**
+   * O ESTADO DE PAGAMENTO DA CONTA DESTA ENTREGA.
+   *
+   * `null` quando nao ha conta vinculada — e ai a tela cai no total do pedido,
+   * como sempre fez. Nunca zero inventado: "nao sei quanto falta" e "nao falta
+   * nada" sao respostas diferentes na porta do cliente.
+   *
+   * O total da CONTA viaja junto com o restante porque conta e pedido podem
+   * divergir (desconto, taxa de servico): sem ele, "total menos ja pago" nao
+   * fecharia com "cobrar" na tela.
+   */
+  bill: {
+    totalCents: number;
+    paidCents: number;
+    remainingCents: number;
+  } | null;
 };
 export type DeliveryZone = { maxKm: number; feeCents: number };
 export type DeliveryConfig = { maxKm: number; zones: DeliveryZone[] };
