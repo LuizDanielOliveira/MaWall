@@ -55,8 +55,18 @@ const burger = {
         minSelected: 1,
         maxSelected: 1,
         modifiers: [
-          { id: "opt-rare", name: "Mal passada", priceCents: 0, isActive: true },
-          { id: "opt-well", name: "Bem passada", priceCents: 0, isActive: true },
+          {
+            id: "opt-rare",
+            name: "Mal passada",
+            priceCents: 0,
+            isActive: true,
+          },
+          {
+            id: "opt-well",
+            name: "Bem passada",
+            priceCents: 0,
+            isActive: true,
+          },
         ],
       },
     },
@@ -220,9 +230,19 @@ test("a linha diz qual escolha ela carrega", () => {
 
 test("Vender abre a escolha em vez de mandar um pedido que sera recusado", () => {
   assert.match(sell, /import \{ ProductChoiceDialog \}/);
-  assert.match(sell, /if \(productNeedsChoice\(product\)\) \{\s*setChoosing\(product\);/);
+  assert.match(
+    sell,
+    /if \(productNeedsChoice\(product\)\) \{\s*setChoosing\(product\);/,
+  );
   // The immutable submitted draft must retain the canonical modifier projection.
-  assert.match(sell, /items: cartToDirectItems\(draft\.lines\)/);
+  //
+  // A projecao saiu de dentro do objeto do corpo para uma constante em
+  // 17/09/2026, porque a MESMA lista passou a alimentar tambem a identidade do
+  // rascunho (a chave de idempotencia que impede a venda de balcao de cobrar
+  // duas vezes numa retentativa). As duas metades sao afirmadas: a projecao
+  // canonica continua sendo a fonte, e e ela que vai no corpo.
+  assert.match(sell, /const items = cartToDirectItems\(draft\.lines\)/);
+  assert.match(sell, /channel: "COUNTER",[\s\S]{0,160}\n\s+items,\n/);
   assert.match(sell, /sale\.mutate\(\{ customerName, lines \}\)/);
   assert.doesNotMatch(
     sell,
@@ -234,7 +254,10 @@ test("Vender abre a escolha em vez de mandar um pedido que sera recusado", () =>
 test("Novo Pedido tambem escolhe, e mostra o que foi escolhido", () => {
   assert.match(intake, /import \{ ProductChoiceDialog \}/);
   assert.match(intake, /items: cartToDirectItems\(lines\)/);
-  assert.match(intake, /needsChoice \?[\s\S]*?onClick=\{\(\) => setChoosing\(product\)\}/);
+  assert.match(
+    intake,
+    /needsChoice \?[\s\S]*?onClick=\{\(\) => setChoosing\(product\)\}/,
+  );
   // A linha configurada precisa de controle proprio: ela nao cabe no passo da
   // grade, que soma por produto.
   assert.match(intake, /\{configured\.length > 0 && \(/);
@@ -308,10 +331,16 @@ test("o cliente HTTP e a porta do servidor aceitam as escolhas", () => {
   assert.match(dto, /@Max\(10\)\s*\n\s*quantity\?: number;/);
   // O controller precisa REPASSAR: montar o input campo a campo sem `modifiers`
   // recriaria o 400 mesmo com o DTO aberto.
-  assert.match(controller, /modifiers: item\.modifiers\?\.map\(\(modifier\) => \(\{/);
+  assert.match(
+    controller,
+    /modifiers: item\.modifiers\?\.map\(\(modifier\) => \(\{/,
+  );
   assert.match(controller, /quantity: modifier\.quantity \?\? 1,/);
   // Reordenar as escolhas nao pode virar uma segunda venda no retry.
-  assert.match(controller, /unorderedArrayPaths: \['\/items', '\/items\/\*\/modifiers'\]/);
+  assert.match(
+    controller,
+    /unorderedArrayPaths: \['\/items', '\/items\/\*\/modifiers'\]/,
+  );
 });
 
 test("os dois catalogos falam do seletor", () => {
@@ -332,7 +361,11 @@ test("os dois catalogos falam do seletor", () => {
         `${locale} sem modifiers.choice.${key}`,
       );
     }
-    assert.match(catalog, /chosenTitle:/, `${locale} sem orders.intake.chosenTitle`);
+    assert.match(
+      catalog,
+      /chosenTitle:/,
+      `${locale} sem orders.intake.chosenTitle`,
+    );
     assert.match(catalog, /dropLine:/, `${locale} sem orders.intake.dropLine`);
     assert.match(catalog, /needsChoice:/, `${locale} sem sell.needsChoice`);
   }

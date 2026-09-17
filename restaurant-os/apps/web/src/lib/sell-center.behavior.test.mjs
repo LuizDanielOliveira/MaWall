@@ -71,8 +71,21 @@ async function setup(t, products = [available, unavailable]) {
         products: async () => products,
         product: async (_token, id) =>
           products.find((product) => product.id === id),
-        createDirectOrder: (_token, body) => {
-          const request = { body: structuredClone(body), ...deferred() };
+        /*
+         * O DUBLE PASSA A GUARDAR A CHAVE DE IDEMPOTENCIA.
+         *
+         * Ate 17/09/2026 ele engolia o terceiro argumento, e por isso o teste
+         * logo abaixo — "retry resends the same intent" — passava sem nunca
+         * olhar a unica coisa que decide se a retentativa cria um pedido novo.
+         * Ele provava que o CORPO era o mesmo; o corpo sempre foi. O que
+         * mudava a cada tentativa era a chave, sorteada por `apiFetch`.
+         */
+        createDirectOrder: (_token, body, options = {}) => {
+          const request = {
+            body: structuredClone(body),
+            idempotencyKey: options.idempotencyKey,
+            ...deferred(),
+          };
           requests.push(request);
           return request.promise;
         },
@@ -238,6 +251,21 @@ for (const failure of ["HTTP rejection", "lost response"]) {
     await click(ui.register());
     await waitFor(() => ui.requests.length === 2);
     assert.deepEqual(ui.requests[1].body, snapshot);
+    /*
+     * A METADE QUE FALTAVA. Mesmo corpo com chave nova e um pedido NOVO para o
+     * servidor: `POST /orders/direct` deduplica por (escopo, chave) mais a
+     * impressao digital, entao a retentativa depois de resposta perdida
+     * cobrava duas vezes.
+     */
+    assert.ok(
+      ui.requests[0].idempotencyKey,
+      "a primeira tentativa tem de levar chave; sem ela `apiFetch` sorteia um UUID",
+    );
+    assert.equal(
+      ui.requests[1].idempotencyKey,
+      ui.requests[0].idempotencyKey,
+      "a retentativa do MESMO rascunho tem de reusar a chave",
+    );
     assert.deepEqual(snapshot.items, [
       {
         productId: "burger",
