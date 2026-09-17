@@ -211,7 +211,9 @@
   white-space: nowrap;
 }
 
-[data-ui-version="2"] .rd-stat span {
+/* So o rotulo (filho direto): o numero vivo dentro do `strong` tem spans
+   proprios (RollingNumber) que herdam os 22px. */
+[data-ui-version="2"] .rd-stat > span {
   color: var(--ros-text-soft);
   font-size: 0.625rem;
   font-weight: 600;
@@ -256,7 +258,7 @@
   color: var(--rd-tone);
 }
 
-[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] span {
+[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] > span {
   color: var(--ros-text);
 }
 
@@ -958,6 +960,9 @@
 
 [data-ui-version="2"] .rd-couriers-head .rd-btn {
   padding-inline: 0.625rem;
+  border-color: var(--ros-border);
+  background: transparent;
+  color: var(--ros-text-soft);
   font-size: 0.6875rem;
 }
 
@@ -1321,9 +1326,10 @@
   animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
 }
 
-[data-ui-version="2"] .rd-sim {
-  inset-inline-end: auto;
-  inset-inline-start: calc(var(--rd-gutter) + var(--rd-dock-w) + 1.5rem);
+/* A velocidade empilha sobre o seletor de estilo quando ele existe (motor
+   Mapbox); sob o Leaflet ocupa o lugar dele. */
+[data-ui-version="2"] .rd-map-kind ~ .rd-sim {
+  inset-block-end: calc(var(--rd-gutter) + 2.75rem + 0.5rem);
 }
 
 [data-ui-version="2"] .rd-map-kind button,
@@ -2084,7 +2090,7 @@
     inset-inline-end: auto;
   }
 
-  [data-ui-version="2"] .rd-sim {
+  [data-ui-version="2"] .rd-map-kind ~ .rd-sim {
     inset-inline-start: auto;
     inset-inline-end: var(--rd-gutter);
   }

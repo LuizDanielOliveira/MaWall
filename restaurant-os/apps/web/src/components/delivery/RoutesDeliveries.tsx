@@ -2730,11 +2730,19 @@ const ActiveRow = memo(function ActiveRow({
   onReturn: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  // Atribuida assina o relogio tambem: "ha N min" e a idade de `placedAt`,
+  // o mesmo tempo honesto da pendente (a atribuida ainda nao saiu).
   const nowMs = useDeliveryClock(
     clock,
-    d.status === "DISPATCHED" || (d.status === "DELIVERED" && !d.returnedAt),
+    d.status === "ASSIGNED" ||
+      d.status === "DISPATCHED" ||
+      (d.status === "DELIVERED" && !d.returnedAt),
   );
   const arrived = simulationArrived(d, nowMs, simSpeed);
+  const waitedMinutes =
+    d.status === "ASSIGNED"
+      ? Math.max(0, Math.floor((nowMs - Date.parse(d.placedAt)) / 60_000))
+      : null;
   /**
    * F6 — reatribuir na linha ATIVA, que era a linha sem clique.
    *
@@ -2875,12 +2883,23 @@ const ActiveRow = memo(function ActiveRow({
               {timer && <b className="rd-row-eta">{timer.text}</b>}
             </span>
           )}
-          <span className="rd-row-ago">
+          <span
+            className="rd-row-ago"
+            title={
+              waitedMinutes != null
+                ? t("delivery.routes.pendingFor", { count: waitedMinutes })
+                : undefined
+            }
+          >
             {outMinutes != null
               ? t("delivery.routes.dispatchedAgo", { count: outMinutes })
-              : timer
-                ? timer.text
-                : (d.courierName ?? t("delivery.routes.noCourier"))}
+              : waitedMinutes != null
+                ? waitedMinutes >= 1
+                  ? t("delivery.routes.waitedFor", { count: waitedMinutes })
+                  : t("delivery.routes.justNow")
+                : timer
+                  ? timer.text
+                  : (d.courierName ?? t("delivery.routes.noCourier"))}
             {" · "}
             <b>{brl(d.totalCents)}</b>
           </span>
