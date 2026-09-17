@@ -109,11 +109,7 @@
 }
 
 .commerce-v2
-  :where(
-    .orders-center-header,
-    .billing-center-header,
-    .cash-center-header
-  )::after {
+  :where(.orders-center-header, .billing-center-header, .cash-center-header)::after {
   display: none;
 }
 
@@ -292,13 +288,7 @@
 /* Metrics ----------------------------------------------------------------- */
 
 .commerce-v2
-  :where(
-    .orders-metrics,
-    .billing-metrics,
-    .cash-primary-metrics,
-    .cash-report-metrics,
-    .shift-metrics
-  ) {
+  :where(.orders-metrics, .billing-metrics, .cash-primary-metrics, .cash-report-metrics, .shift-metrics) {
   gap: 0.65rem;
 }
 
@@ -404,12 +394,7 @@
 }
 
 .commerce-v2
-  :where(
-    .orders-list-panel,
-    .billing-list-panel,
-    .order-detail-panel,
-    .bill-detail-panel
-  ) {
+  :where(.orders-list-panel, .billing-list-panel, .order-detail-panel, .bill-detail-panel) {
   border-color: var(--ros-border);
   border-radius: var(--ros-radius-lg);
   background: color-mix(in srgb, var(--ros-surface) 97%, transparent);
@@ -462,7 +447,7 @@
  * escapa do canto arredondado e vaza por cima do vizinho, numa tela que nem
  * estava sendo redesenhada.
  */
-.commerce-v2 :where(.order-card, .bill-card) {
+.commerce-v2 :where(.order-card) {
   position: relative;
   gap: 0.8rem;
   padding: 1rem;
@@ -481,7 +466,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .commerce-v2 :where(.order-card, .bill-card):hover {
+  .commerce-v2 :where(.order-card):hover {
     border-color: color-mix(in srgb, var(--ros-brand) 28%, var(--ros-border));
     background: var(--ros-surface);
     box-shadow: var(--ros-shadow-sm);
@@ -489,7 +474,7 @@
   }
 }
 
-.commerce-v2 :where(.order-card, .bill-card).is-selected {
+.commerce-v2 :where(.order-card).is-selected {
   border-color: color-mix(in srgb, var(--ros-brand) 42%, transparent);
   border-inline-start-color: var(--ros-brand-action);
   background: var(--ros-brand-soft);
@@ -498,7 +483,7 @@
     var(--ros-shadow-sm);
 }
 
-.commerce-v2 :where(.order-card, .bill-card).is-late {
+.commerce-v2 :where(.order-card).is-late {
   border-color: color-mix(in srgb, var(--ros-warning) 34%, transparent);
   border-inline-start-color: var(--ros-warning);
 }
@@ -508,7 +493,7 @@
   border-inline-start-color: var(--ros-danger);
 }
 
-.commerce-v2 :where(.order-card-topline, .bill-card-topline) > div > strong {
+.commerce-v2 :where(.order-card-topline) > div > strong {
   color: var(--ros-text);
   font-family: var(--ros-font-display);
   font-size: var(--ros-text-lg);
@@ -516,8 +501,8 @@
   letter-spacing: -0.025em;
 }
 
-.commerce-v2 :where(.order-card-topline, .bill-card-topline) > div > span,
-.commerce-v2 :where(.order-card-meta, .order-card-footer, .bill-card-footer) {
+.commerce-v2 :where(.order-card-topline) > div > span,
+.commerce-v2 :where(.order-card-meta, .order-card-footer) {
   color: var(--ros-text-muted);
   font-size: var(--ros-text-xs);
 }
@@ -553,26 +538,8 @@
   color: var(--ros-color-graphite-300);
 }
 
-.commerce-v2 .bill-card-values {
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-sm);
-  background: color-mix(in srgb, var(--ros-surface) 82%, transparent);
-}
 
-.commerce-v2 .bill-card-values span {
-  padding: 0.65rem 0.7rem;
-  color: var(--ros-text-muted);
-  font-size: var(--ros-text-2xs);
-}
 
-.commerce-v2 .bill-card-values strong {
-  margin-block-start: 0.15rem;
-  color: var(--ros-text);
-  font-size: var(--ros-text-sm);
-  font-variant-numeric: tabular-nums;
-}
 
 .commerce-v2 :where(.orders-pagination, .billing-pagination) {
   gap: 0.5rem;
@@ -692,12 +659,7 @@
 }
 
 .commerce-v2
-  :where(
-    .order-detail-section,
-    .bill-detail-section,
-    .order-timeline,
-    .bill-timeline
-  ) {
+  :where(.order-detail-section, .bill-detail-section, .order-timeline, .bill-timeline) {
   gap: 0.7rem;
   padding-block-start: 1rem;
   border-color: var(--ros-border);
@@ -720,11 +682,7 @@
 }
 
 .commerce-v2
-  :where(
-    .order-detail-item,
-    .bill-items-list article,
-    .bill-payments-list article
-  ) {
+  :where(.order-detail-item, .bill-items-list article, .bill-payments-list article) {
   padding: 0.75rem;
   border-color: var(--ros-border);
   border-radius: var(--ros-radius-sm);
@@ -1057,12 +1015,7 @@
 }
 
 .commerce-v2
-  :where(
-    .cash-unlinked-warning,
-    .cash-pending-warning,
-    .billing-cash-warning,
-    .shift-cash-warning
-  ) {
+  :where(.cash-unlinked-warning, .cash-pending-warning, .billing-cash-warning, .shift-cash-warning) {
   gap: 0.75rem;
   padding: 0.9rem 1rem;
   border-radius: var(--ros-radius-md);
@@ -1139,18 +1092,7 @@
 }
 
 .commerce-v2
-  :where(
-    .cash-status-bar,
-    .cash-summary-panel,
-    .cash-movements-panel,
-    .cash-payment-summary,
-    .cash-history-list,
-    .cash-report,
-    .shift-current,
-    .shift-open-panel,
-    .shift-history,
-    .cash-no-open
-  ) {
+  :where(.cash-status-bar, .cash-summary-panel, .cash-movements-panel, .cash-payment-summary, .cash-history-list, .cash-report, .shift-current, .shift-open-panel, .shift-history, .cash-no-open) {
   overflow: hidden;
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-lg);
@@ -1176,14 +1118,7 @@
 }
 
 .commerce-v2
-  :where(
-    .cash-summary-panel > header,
-    .cash-movements-panel > header,
-    .cash-payment-summary > header,
-    .cash-report > header,
-    .cash-history-list > header,
-    .shift-history > header
-  ) {
+  :where(.cash-summary-panel > header, .cash-movements-panel > header, .cash-payment-summary > header, .cash-report > header, .cash-history-list > header, .shift-history > header) {
   min-block-size: 4.5rem;
   padding: 0.9rem 1rem;
   border-block-end: 1px solid var(--ros-border);
@@ -1213,11 +1148,7 @@
 
 .commerce-v2 :where(.cash-actions, .cash-report-actions) button,
 .commerce-v2
-  :where(
-    .cash-unlinked-review-btn,
-    .cash-unlinked-ignore-btn,
-    .cash-unlinked-outside
-  ) {
+  :where(.cash-unlinked-review-btn, .cash-unlinked-ignore-btn, .cash-unlinked-outside) {
   min-block-size: 2.35rem;
   gap: 0.4rem;
   padding-inline: 0.75rem;
@@ -1337,12 +1268,7 @@
 }
 
 .commerce-v2
-  :where(
-    .shift-open-panel input,
-    .cash-form input,
-    .cash-form select,
-    .cash-form textarea
-  ) {
+  :where(.shift-open-panel input, .cash-form input, .cash-form select, .cash-form textarea) {
   min-block-size: var(--ros-control-md);
   border-color: var(--ros-border-strong);
   border-radius: var(--ros-radius-sm);
@@ -1417,13 +1343,7 @@
 }
 
 .commerce-v2
-  :where(
-    .cash-close-summary,
-    .cash-difference-preview,
-    .cash-physical-notice,
-    .cash-close-methods,
-    .cash-close-pending
-  ) {
+  :where(.cash-close-summary, .cash-difference-preview, .cash-physical-notice, .cash-close-methods, .cash-close-pending) {
   border-radius: var(--ros-radius-sm);
 }
 
@@ -1510,11 +1430,7 @@
   color: #ffffff;
 }
 
-.commerce-v2:where(
-  .orders-access-state,
-  .billing-access-state,
-  .cash-access-state
-) {
+.commerce-v2:where(.orders-access-state, .billing-access-state, .cash-access-state) {
   min-block-size: min(36rem, calc(100dvh - 10rem));
   gap: 0.65rem;
   border: 1px solid var(--ros-border);
@@ -1524,22 +1440,14 @@
   color: var(--ros-text-muted);
 }
 
-.commerce-v2:where(
-    .orders-access-state,
-    .billing-access-state,
-    .cash-access-state
-  )
+.commerce-v2:where(.orders-access-state, .billing-access-state, .cash-access-state)
   strong {
   color: var(--ros-text);
   font-family: var(--ros-font-display);
   font-size: var(--ros-text-2xl);
 }
 
-.commerce-v2:where(
-    .orders-access-state,
-    .billing-access-state,
-    .cash-access-state
-  )
+.commerce-v2:where(.orders-access-state, .billing-access-state, .cash-access-state)
   span {
   font-size: var(--ros-text-sm);
 }
@@ -1626,11 +1534,7 @@
   }
 
   .commerce-v2
-    :where(
-      .cash-reconciliation-table > div,
-      .cash-close-methods-head,
-      .cash-close-method-row
-    ) {
+    :where(.cash-reconciliation-table > div, .cash-close-methods-head, .cash-close-method-row) {
     min-inline-size: 37.5rem;
   }
 }
@@ -1673,11 +1577,7 @@
 @media print {
   .commerce-v2::before,
   .commerce-v2
-    :where(
-      .orders-center-header,
-      .billing-center-header,
-      .cash-center-header
-    )::after {
+    :where(.orders-center-header, .billing-center-header, .cash-center-header)::after {
     display: none;
   }
 
@@ -1819,7 +1719,6 @@
 
 /* Machine data in the mono face: order / bill codes, elapsed timers. */
 .commerce-v2 .order-card-topline > div > span,
-.commerce-v2 .bill-card-topline > div > span,
 .commerce-v2 .order-detail-header > div > span,
 .commerce-v2 .bill-detail-header > div > span {
   font-family: var(--ros-font-mono);
@@ -1855,7 +1754,6 @@
 }
 
 /* Money always in the display face with tabular numerals. */
-.commerce-v2 .bill-card-values strong,
 .commerce-v2 .cash-history-list > button strong,
 .commerce-v2 .cash-payment-summary article > strong,
 .commerce-v2 .cash-movements-list article > strong {
@@ -1918,10 +1816,7 @@
 }
 
 .commerce-v2
-  :where(
-    .order-status-pill.status-in_preparation,
-    .order-status-pill.status-partially_ready
-  ) {
+  :where(.order-status-pill.status-in_preparation, .order-status-pill.status-partially_ready) {
   color: var(--ros-warning-strong);
 }
 
@@ -2039,11 +1934,7 @@
 
 /* Panel eyebrows — Aurora uppercase kicker in the accent tone. */
 .commerce-v2
-  :where(
-    .cash-summary-panel > header,
-    .cash-movements-panel > header,
-    .cash-payment-summary > header
-  )
+  :where(.cash-summary-panel > header, .cash-movements-panel > header, .cash-payment-summary > header)
   span,
 .commerce-v2 .cash-report-block > header small,
 .commerce-v2 .cash-report > header > div > span {
@@ -2054,12 +1945,7 @@
 
 /* Solid focus ring for the interactive commerce surfaces (WCAG AA). */
 .commerce-v2
-  :where(
-    .order-card,
-    .bill-card,
-    .cash-history-list > button,
-    .cash-tabs button
-  ):focus-visible {
+  :where(.order-card, .cash-history-list > button, .cash-tabs button):focus-visible {
   outline: 2px solid var(--ros-focus-color);
   outline-offset: 2px;
 }
