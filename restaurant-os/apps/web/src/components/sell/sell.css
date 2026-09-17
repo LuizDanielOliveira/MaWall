@@ -581,3 +581,105 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   RECEBER NO BALCAO (17/09/2026).
+
+   O painel ocupa a coluna da sacola depois que ela esvazia: terminada a venda,
+   e para ali que o operador ja esta olhando. Nada aqui inventa cor — o saldo
+   usa o mesmo `--ros-brand` do resto da tela e o "recebida" usa o verde forte
+   que o sistema reserva para dinheiro que entrou.
+--------------------------------------------------------------------------- */
+.sell-receive {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: .9rem;
+  border: 1px solid var(--ros-border);
+  border-radius: .9rem;
+  background: var(--ros-surface);
+}
+
+.sell-receive-head {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+}
+
+.sell-receive-head strong {
+  font-size: .9rem;
+  color: var(--ros-text-soft);
+  font-weight: 700;
+}
+
+/* O SALDO E O MAIOR NUMERO DO PAINEL: e o que a pessoa com dinheiro na mao le
+   primeiro. Tabular para a virgula nao dancar entre uma venda e outra. */
+.sell-receive-head span {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--ros-brand);
+}
+
+.sell-receive-head span.is-settled { color: var(--ros-success-strong); }
+
+.sell-receive-done,
+.sell-receive-blocked {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  font-size: .88rem;
+  line-height: 1.45;
+}
+
+.sell-receive-done { color: var(--ros-success-strong); font-weight: 700; }
+.sell-receive-blocked { color: var(--ros-text-soft); }
+
+.sell-wallet-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  padding: .75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: .7rem;
+  background: var(--ros-surface-2, var(--ros-surface));
+}
+
+.sell-wallet-prompt strong { font-size: .9rem; color: var(--ros-text); }
+.sell-wallet-prompt > span { font-size: .82rem; color: var(--ros-text-soft); line-height: 1.45; }
+
+.sell-wallet-prompt label {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  font-size: .8rem;
+  color: var(--ros-text-soft);
+}
+
+.sell-wallet-prompt input {
+  /* Mesmo piso de 44px dos outros controles da tela (WCAG 2.5.8). */
+  min-block-size: 2.75rem;
+  padding: 0 .7rem;
+  border: 1px solid var(--ros-border);
+  border-radius: .6rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: .95rem;
+}
+
+.sell-wallet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
+/* A faixa de "falta receber" segue visivel enquanto a proxima sacola e
+   montada: e a unica pista, na tela, de que dinheiro ficou para tras. */
+.sell-receipt.is-owed {
+  color: var(--ros-brand);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

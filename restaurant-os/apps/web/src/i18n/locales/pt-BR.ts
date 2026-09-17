@@ -281,6 +281,26 @@ const ptBR = {
     noProductsInCategory: "Nenhum produto nesta categoria.",
     total: "Total",
     each: "{{price}} cada",
+    receive: {
+      aria: "Receber a venda",
+      title: "Venda {{code}}",
+      remaining: "Falta receber {{amount}}",
+      settled: "Recebida",
+      doneHint: "Conta fechada. Toque num produto para começar a próxima.",
+      noPermission:
+        "A venda foi registrada e a conta está aberta. Receber exige a permissão de registrar pagamento — o dinheiro pode ser recebido na Conta ou no Caixa.",
+      owedChip: "Venda {{code}} · falta {{amount}}",
+      noBill: "Esta venda não trouxe a conta; receba pela Conta ou pelo Caixa.",
+      failed: "Não foi possível registrar o recebimento.",
+      wallet: {
+        title: "Não há caixa aberto",
+        body: "Diga por que está recebendo assim mesmo: o valor fica na carteira da filial até a gerência conciliar.",
+        reasonLabel: "Motivo",
+        reasonPlaceholder: "Ex.: caixa ainda não aberto no turno",
+        cancel: "Cancelar",
+        confirm: "Guardar na carteira",
+      },
+    },
   },
   waiter: {
     common: {
