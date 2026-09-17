@@ -173,6 +173,30 @@ const REACH_LINE = "rd-reach-line";
 const ROUTES_SOURCE = "rd-routes-base";
 const ROUTES_HALO = "rd-routes-halo";
 const ROUTES_REMAINING = "rd-routes-remaining";
+/*
+ * O TRECHO QUE FALTA ESCORRE NO SENTIDO DA ENTREGA.
+ *
+ * O trecho JA PERCORRIDO ja encolhia sozinho (`line-trim-offset`, abaixo no
+ * laco de veiculos). O que faltava era o outro lado: a parte restante ficava
+ * parada, e uma rota parada nao diz para onde a entrega esta indo.
+ *
+ * Sao FASES PRE-CALCULADAS de `line-dasharray`, nao um calculo por quadro:
+ * cada passo e `[traco, espaco, traco]` somando sempre 4.5 — o mesmo ritmo do
+ * tracejado original `[1.75, 2.75]` —, entao o desenho nao muda, so a fase. O
+ * laco escreve no maximo um passo a cada 90 ms (~11 escritas por segundo, nao
+ * 60), e so quando existe alguem EM ROTA: parado, nao ha escrita nenhuma.
+ */
+const ROUTE_FLOW_STEPS: readonly (readonly number[])[] = Object.freeze([
+  Object.freeze([0, 2.75, 1.75]),
+  Object.freeze([0.35, 2.75, 1.4]),
+  Object.freeze([0.7, 2.75, 1.05]),
+  Object.freeze([1.05, 2.75, 0.7]),
+  Object.freeze([1.4, 2.75, 0.35]),
+  Object.freeze([1.75, 2.75, 0]),
+]);
+const ROUTE_FLOW_STEP_MS = 90;
+/** Fase de repouso: e o tracejado que `ensureRouteLayers` cria. */
+const ROUTE_FLOW_REST: readonly number[] = Object.freeze([1.75, 2.75]);
 const PREVIEW_SOURCE = "rd-preview";
 const PREVIEW_HALO = "rd-preview-halo";
 const PREVIEW_LINE = "rd-preview-line";
@@ -481,6 +505,8 @@ export const MapboxDeliveryMap = memo(
       const pinMarkers = useRef<Map<string, MarkerHandle>>(new Map());
       const pinSignatures = useRef<Map<string, string>>(new Map());
       const vehicles = useRef<Map<string, VehicleEntry>>(new Map());
+      /** Ultima fase escrita no tracejado; -1 = em repouso. */
+      const routeFlowStep = useRef(-1);
       const lastZonesSignature = useRef("");
       const previewFitSignature = useRef("");
       const initialFitDone = useRef(false);
@@ -1377,6 +1403,28 @@ export const MapboxDeliveryMap = memo(
               ]);
             }
           }
+          // O tracejado so escorre com alguem EM ROTA. Sem isso a tela ficaria
+          // com uma rota "viva" sem entrega nenhuma andando, que e enfeite —
+          // e gastaria quadro para nao dizer nada.
+          if (active && !reduceMotion && map.getLayer(ROUTES_REMAINING)) {
+            const step =
+              Math.floor(now / ROUTE_FLOW_STEP_MS) % ROUTE_FLOW_STEPS.length;
+            if (step !== routeFlowStep.current) {
+              routeFlowStep.current = step;
+              map.setPaintProperty(ROUTES_REMAINING, "line-dasharray", [
+                ...ROUTE_FLOW_STEPS[step],
+              ]);
+            }
+          } else if (routeFlowStep.current !== -1) {
+            // Voltar a fase de repouso: sem isso a rota congelaria numa fase
+            // qualquer, e a proxima entrega comecaria com o tracejado torto.
+            routeFlowStep.current = -1;
+            if (map.getLayer(ROUTES_REMAINING)) {
+              map.setPaintProperty(ROUTES_REMAINING, "line-dasharray", [
+                ...ROUTE_FLOW_REST,
+              ]);
+            }
+          }
           animationHasFrames.current = active && needsFrames && !reduceMotion;
           return active;
         };
@@ -1397,6 +1445,16 @@ export const MapboxDeliveryMap = memo(
           if (animationLoop.current === loop) animationLoop.current = null;
           for (const entry of animatedVehicles.values())
             entry.marker.setMoving(false);
+          // O laco morre com a fase que estava escrita; devolver o repouso
+          // evita que a proxima montagem herde um tracejado no meio do passo.
+          if (routeFlowStep.current !== -1) {
+            routeFlowStep.current = -1;
+            if (map.getLayer(ROUTES_REMAINING)) {
+              map.setPaintProperty(ROUTES_REMAINING, "line-dasharray", [
+                ...ROUTE_FLOW_REST,
+              ]);
+            }
+          }
         };
       }, [
         map,
