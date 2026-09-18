@@ -498,4 +498,125 @@ describe('o relato do entregador', () => {
     expect(state.returnDueAt).toBe(late.toISOString());
     expect(state.returnLate).toBe(true);
   });
+
+  /*
+   * A CORRIDA ANTERIOR NAO SEQUESTRA A SEGUINTE (18/09/2026).
+   *
+   * Nao existe "corrida" no banco: o portal le TODA entrega nao-retornada do
+   * entregador, e `returnedAt` e confirmado UMA A UMA pelo operador — a
+   * confirmacao parcial e o caso NORMAL, nao a excecao.
+   *
+   * O dia real: o motoboy leva X e Y e toca "Voltei" as 19:42 (carimba as
+   * duas). O operador baixa as duas e confirma o retorno so de X; Y fica
+   * pendente, com o relato de 19:42 e a previsao de 19:50. As 20:10 a loja
+   * despacha Z para o mesmo motoboy. Sem separar quem ainda espera a volta,
+   * Y responde pela corrida de Z: o botao "Voltei" nunca reaparece e o
+   * celular acusa meia hora de atraso com a comida de Z na mochila.
+   */
+  it('a parada esquecida da corrida anterior nao decide a corrida de agora', () => {
+    // NOW e o despacho de Z: 28 minutos depois do "Voltei" de X e Y, e 20
+    // depois da previsao de Y — ja fora da folga de 10 minutos.
+    const relato = new Date(NOW.getTime() - 28 * 60_000);
+    const previsto = new Date(NOW.getTime() - 20 * 60_000);
+    // Y: baixada, retorno RELATADO e ainda sem a confirmacao do operador.
+    const esquecida = {
+      status: 'DELIVERED',
+      courierReportedDeliveredAt: relato,
+      returnDueAt: previsto,
+      returnedAt: null,
+      courierReportedReturnAt: relato,
+    };
+    // Z: acabou de sair para a rua, sem relato nenhum.
+    const nova = {
+      status: 'DISPATCHED',
+      courierReportedDeliveredAt: null,
+      returnDueAt: null,
+      returnedAt: null,
+      courierReportedReturnAt: null,
+    };
+
+    const naRua = readReturnState([esquecida, nova], NOW);
+    expect(naRua).toMatchObject({
+      // Com a comida de Z na mochila o botao continua fechado...
+      canReturn: false,
+      // ...mas o prazo de Y nao e o prazo de Z: sem previsao, sem atraso.
+      returnDueAt: null,
+      returnLate: false,
+      // E o "voltei" das 19:42 era da corrida que acabou, nao desta.
+      courierReportedReturnAt: null,
+    });
+
+    // Z relatado: o botao "Voltei" REAPARECE e a previsao passa a ser a dele.
+    const previstoZ = new Date(NOW.getTime() + 10 * 60_000);
+    expect(
+      readReturnState(
+        [
+          esquecida,
+          { ...nova, courierReportedDeliveredAt: NOW, returnDueAt: previstoZ },
+        ],
+        NOW,
+      ),
+    ).toMatchObject({
+      canReturn: true,
+      returnDueAt: previstoZ.toISOString(),
+      returnLate: false,
+      courierReportedReturnAt: null,
+    });
+  });
+
+  it('o "voltei" da vista so fala quando toda parada pendente ja o tem', () => {
+    const cedo = new Date(NOW.getTime() - 30 * 60_000);
+    const antiga = {
+      status: 'DELIVERED',
+      courierReportedDeliveredAt: cedo,
+      returnDueAt: cedo,
+      returnedAt: null,
+      courierReportedReturnAt: cedo,
+    };
+    const desta = {
+      status: 'DELIVERED',
+      courierReportedDeliveredAt: NOW,
+      returnDueAt: NOW,
+      returnedAt: null,
+      courierReportedReturnAt: NOW,
+    };
+    // Toda parada pendente relatada: o carimbo aparece, e e o DESTA corrida —
+    // dizer "voltou as 17:30" para quem acabou de tocar o botao seria mentir
+    // com o carimbo de uma corrida encerrada.
+    expect(readReturnState([antiga, desta], NOW).courierReportedReturnAt).toBe(
+      NOW.toISOString(),
+    );
+    // Falta uma: a vista cala em vez de afirmar que a corrida voltou.
+    expect(
+      readReturnState(
+        [antiga, { ...desta, courierReportedReturnAt: null }],
+        NOW,
+      ).courierReportedReturnAt,
+    ).toBeNull();
+  });
+
+  it('a confirmacao do operador chega ao portal quando nada mais esta pendente', () => {
+    // A consulta do portal traz tambem o que o operador confirmou nas ultimas
+    // 2 horas, so para a tela poder dizer "retorno confirmado as HH:MM". Sem
+    // isso o campo era codigo morto: nascia nulo e morria nulo.
+    const confirmado = new Date(NOW.getTime() - 5 * 60_000);
+    expect(
+      readReturnState(
+        [
+          {
+            status: 'DELIVERED',
+            courierReportedDeliveredAt: new Date(NOW.getTime() - 40 * 60_000),
+            returnDueAt: new Date(NOW.getTime() - 20 * 60_000),
+            returnedAt: confirmado,
+            courierReportedReturnAt: new Date(NOW.getTime() - 10 * 60_000),
+          },
+        ],
+        NOW,
+      ),
+    ).toMatchObject({
+      canReturn: false,
+      returnedAt: confirmado.toISOString(),
+      returnLate: false,
+    });
+  });
 });

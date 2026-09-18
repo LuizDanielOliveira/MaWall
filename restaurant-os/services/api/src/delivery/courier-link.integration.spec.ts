@@ -585,6 +585,146 @@ describe('o link do entregador (integracao)', () => {
     },
   );
 
+  /*
+   * ===================================================================
+   * DUAS CORRIDAS NO MESMO DIA, E A CONFIRMACAO PARCIAL DO OPERADOR
+   * ===================================================================
+   *
+   * Nao existe "corrida" no banco. O portal le TODA entrega nao retornada do
+   * entregador, e `returnedAt` e confirmado UMA A UMA (`confirmReturn`): o
+   * operador baixa as duas e confirma o retorno so de uma — isso e o NORMAL,
+   * nao a excecao.
+   *
+   * O dia real que este caso reproduz: X e Y saem juntas, o motoboy toca
+   * "Voltei", o operador baixa as duas e confirma so X. Meia hora depois a
+   * loja despacha Z para o mesmo motoboy. Com Y ainda pendente e ja relatada,
+   * o botao "Voltei" nao voltava para Z e a tela acusava o atraso de Y com a
+   * comida de Z na mochila.
+   */
+  ti(
+    'a parada que o operador esqueceu nao sequestra a corrida seguinte',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links, delivery } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const [x, y] = fixture.deliveryIds;
+
+      // A PRIMEIRA CORRIDA, inteira: relata as duas e diz que voltou.
+      const saida = new Date('2026-09-18T19:30:00.000Z');
+      await links.reportDelivered(run, x, saida);
+      await links.reportDelivered(run, y, saida);
+      const volta = new Date('2026-09-18T19:42:00.000Z');
+      await links.reportReturn(run, volta);
+      const previstoDaPrimeira = new Date(saida.getTime() + VOLTA_SEC * 1_000);
+
+      // O OPERADOR baixa as duas (dinheiro e conta sao dele) e confirma o
+      // retorno de X SO. Y fica pendente, relatada, com previsao vencida.
+      await prisma.deliveryOrder.updateMany({
+        where: { id: { in: [x, y] }, tenantId },
+        data: {
+          status: 'DELIVERED',
+          deliveredAt: volta,
+          settledAt: volta,
+          paymentStatus: 'PAID_AT_DOOR',
+          paymentMethod: 'CASH',
+        },
+      });
+      await delivery.confirmReturn(tenantId, fixture.branchId, x, {});
+      expect(
+        (await prisma.deliveryOrder.findFirstOrThrow({ where: { id: y } }))
+          .returnedAt,
+      ).toBeNull();
+
+      // A SEGUNDA CORRIDA: Z sai para a rua meia hora depois.
+      const z = randomUUID();
+      const despacho = new Date('2026-09-18T20:10:00.000Z');
+      await prisma.deliveryOrder.create({
+        data: {
+          id: z,
+          tenantId,
+          branchId: fixture.branchId,
+          code: `#D-${randomUUID().slice(0, 4)}`,
+          customerName: 'Cliente Quatro',
+          phone: '11999990004',
+          addressLine: 'Rua Quatro, 400',
+          neighborhood: 'Centro',
+          latitude: -23.52,
+          longitude: -46.63,
+          items: [{ name: 'Pizza', qty: 1 }],
+          totalCents: TOTAL_CENTS,
+          status: 'DISPATCHED',
+          courierId: fixture.courierId,
+          routeSeq: 1,
+          returnRouteDurationSec: VOLTA_SEC,
+          dispatchedAt: despacho,
+        },
+      });
+
+      // A previsao de Y ja passou de 10 minutos quando Z sai. Mesmo assim:
+      const naRua = await links.readRun(run, despacho);
+      expect(despacho.getTime()).toBeGreaterThan(
+        previstoDaPrimeira.getTime() + COURIER_RETURN_GRACE_MS,
+      );
+      expect(naRua.run).toMatchObject({
+        // Z esta na mochila: o botao continua fechado...
+        canReturn: false,
+        // ...mas a previsao e o atraso sao de Y, e Y nao e esta corrida.
+        returnDueAt: null,
+        returnLate: false,
+        courierReportedReturnAt: null,
+        returnedAt: null,
+      });
+      // A parada de agora e Z, e so ela tem botao. X sumiu da lista (a loja
+      // fechou a volta dela); Y continua visivel enquanto a volta nao for
+      // confirmada, mas ja baixada e sem nada a tocar.
+      const paradas = new Map(
+        naRua.run.stops.map((stop) => [stop.deliveryId, stop] as const),
+      );
+      expect(paradas.get(z)).toMatchObject({
+        status: 'DISPATCHED',
+        canArrive: true,
+        canDeliver: true,
+      });
+      expect(paradas.has(x)).toBe(false);
+      expect(paradas.get(y)).toMatchObject({
+        status: 'DELIVERED',
+        canArrive: false,
+        canDeliver: false,
+      });
+      expect(naRua.run.remaining).toBe(1);
+
+      // Relatou Z: o botao "Voltei" REAPARECE, com a previsao de Z.
+      const relatouZ = new Date('2026-09-18T20:25:00.000Z');
+      const comZ = await links.reportDelivered(run, z, relatouZ);
+      expect(comZ.run).toMatchObject({
+        canReturn: true,
+        returnDueAt: new Date(
+          relatouZ.getTime() + VOLTA_SEC * 1_000,
+        ).toISOString(),
+        returnLate: false,
+        courierReportedReturnAt: null,
+      });
+
+      // E o "Voltei" da segunda corrida carimba SO Z — a escrita ja era certa
+      // (`courierReportedReturnAt: null` no where), e continua sendo.
+      const voltaDeZ = new Date('2026-09-18T20:33:00.000Z');
+      const depois = await links.reportReturn(run, voltaDeZ);
+      expect(depois.run).toMatchObject({
+        canReturn: false,
+        courierReportedReturnAt: voltaDeZ.toISOString(),
+      });
+      expect(
+        (await prisma.deliveryOrder.findFirstOrThrow({ where: { id: y } }))
+          .courierReportedReturnAt,
+      ).toEqual(volta);
+      expect(
+        (await prisma.deliveryOrder.findFirstOrThrow({ where: { id: z } }))
+          .courierReportedReturnAt,
+      ).toEqual(voltaDeZ);
+    },
+  );
+
   ti(
     'a entrega de OUTRO entregador da mesma filial e o 404 da inexistente',
     async () => {

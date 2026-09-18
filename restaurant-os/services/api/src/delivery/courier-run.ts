@@ -411,13 +411,18 @@ export function returnDueFrom(
 
 /** O que o portal mostra sobre a volta para a loja. */
 export type CourierReturnState = {
-  /** Todas as paradas ativas relatadas e ainda ha retorno a confirmar. */
+  /**
+   * Ha parada esperando o "Voltei" e nenhuma despachada sem relato de entrega.
+   * Some quando toda parada pendente ja tem o relato de volta, e VOLTA quando
+   * a loja despacha de novo — a corrida seguinte tem botao proprio.
+   */
   canReturn: boolean;
+  /** A volta prevista da frente que ainda espera o "Voltei". */
   returnDueAt: string | null;
   returnLate: boolean;
   /** A confirmacao do OPERADOR, quando ja aconteceu para toda a corrida. */
   returnedAt: string | null;
-  /** O relato do motoboy ("voltei"), quando ja aconteceu. */
+  /** O relato do motoboy ("voltei"), quando toda parada pendente ja o tem. */
   courierReportedReturnAt: string | null;
 };
 
@@ -430,11 +435,26 @@ export type ReturnRow = {
 };
 
 /**
- * Le a volta a partir das entregas da corrida (as que ainda nao voltaram).
+ * Le a volta a partir das entregas do entregador (as que ainda nao voltaram).
  *
- * `canReturn` exige que NENHUMA parada despachada esteja sem relato: "voltei"
- * com comida na mochila e contradicao, e a tela nao oferece o botao. Depois
- * de relatado, `canReturn` fecha — o toque repetido nao carimba de novo.
+ * ===== NAO EXISTE "CORRIDA" NO BANCO, E ISSO E O PONTO =====
+ *
+ * A entrega nao carrega numero de viagem: o portal le TODA entrega nao
+ * retornada do entregador, e `returnedAt` e confirmado UMA A UMA pelo
+ * operador. Confirmacao PARCIAL e o caso normal — o operador baixa as duas e
+ * confirma o retorno so de uma —, entao a parada esquecida de ontem continua
+ * na mesma lista da parada que saiu agora.
+ *
+ * Quem separa as duas e `awaiting`: as pendentes que AINDA NAO tem o "Voltei".
+ * Sem essa separacao, a esquecida responde pela corrida de agora — o botao
+ * "Voltei" nunca reaparece (ela ja tem relato) e o celular acusa o atraso do
+ * prazo dela com a comida nova na mochila.
+ *
+ * `canReturn` exige que NENHUMA parada despachada esteja sem relato de
+ * entrega: "voltei" com comida na mochila e contradicao, e a tela nao oferece
+ * o botao. Depois de relatado, `awaiting` esvazia e o botao fecha — o toque
+ * repetido nao carimba de novo (e a escrita concorda: `reportReturn` so
+ * carimba linha com `courierReportedReturnAt` nulo).
  */
 export function readReturnState(
   rows: readonly ReturnRow[],
@@ -448,17 +468,30 @@ export function readReturnState(
       row.returnedAt === null &&
       (row.status === 'DISPATCHED' || row.status === 'DELIVERED'),
   );
+  // A FRENTE DE AGORA: pendentes que ainda nao foram relatadas como voltadas.
+  const awaiting = pending.filter(
+    (row) => row.courierReportedReturnAt === null,
+  );
   const unreported = pending.filter(
     (row) => row.status === 'DISPATCHED' && !row.courierReportedDeliveredAt,
   );
-  const due = pending
+  // A previsao e a da frente que ainda espera a volta; so quando nao ha mais
+  // nenhuma ela pode falar pelo que ficou pendente de confirmacao.
+  const due = (awaiting.length > 0 ? awaiting : pending)
     .map((row) => row.returnDueAt)
     .filter((value): value is Date => value !== null)
     .sort((left, right) => right.getTime() - left.getTime())[0];
-  const reported = pending
-    .map((row) => row.courierReportedReturnAt)
-    .filter((value): value is Date => value !== null)
-    .sort((left, right) => left.getTime() - right.getTime())[0];
+  // O RELATO fala pela corrida inteira ou nao fala: enquanto uma pendente
+  // estiver sem ele, dizer "voltou as HH:MM" seria repetir o carimbo de uma
+  // corrida encerrada. Quando todas tem, vale o MAIS RECENTE — o da volta que
+  // o motoboy acabou de relatar, e nao o da que o operador esqueceu de fechar.
+  const reported =
+    pending.length > 0 && awaiting.length === 0
+      ? pending
+          .map((row) => row.courierReportedReturnAt)
+          .filter((value): value is Date => value !== null)
+          .sort((left, right) => right.getTime() - left.getTime())[0]
+      : undefined;
   const returned =
     rows.length > 0 && pending.length === 0
       ? rows
@@ -467,7 +500,7 @@ export function readReturnState(
           .sort((left, right) => right.getTime() - left.getTime())[0]
       : undefined;
   return {
-    canReturn: pending.length > 0 && unreported.length === 0 && !reported,
+    canReturn: awaiting.length > 0 && unreported.length === 0,
     returnDueAt: due?.toISOString() ?? null,
     returnLate: returnIsLate(
       { returnDueAt: due ?? null, returnedAt: null },
