@@ -195,7 +195,10 @@ export interface SiftedAddresses<T> {
  */
 export function siftAddresses<
   T extends { city?: string | null; state?: string | null },
->(candidates: readonly T[], area: ServiceArea | null | undefined): SiftedAddresses<T> {
+>(
+  candidates: readonly T[],
+  area: ServiceArea | null | undefined,
+): SiftedAddresses<T> {
   const dentro: T[] = [];
   const incertos: T[] = [];
   const cidadesDescartadas: string[] = [];
@@ -211,7 +214,8 @@ export function siftAddresses<
       default: {
         descartados += 1;
         const nome =
-          typeof candidato?.city === 'string' && candidato.city.trim().length > 0
+          typeof candidato?.city === 'string' &&
+          candidato.city.trim().length > 0
             ? candidato.city.trim()
             : '';
         if (nome.length > 0 && !cidadesDescartadas.includes(nome))
@@ -275,7 +279,8 @@ function clampLng(v: number): number {
  * e aí o filtro de cidade nunca teria a chance de aprová-lo.
  */
 export function boxRadiusKm(deliveryMaxKm: number): number {
-  const base = Number.isFinite(deliveryMaxKm) && deliveryMaxKm > 0 ? deliveryMaxKm : 10;
+  const base =
+    Number.isFinite(deliveryMaxKm) && deliveryMaxKm > 0 ? deliveryMaxKm : 10;
   return Math.max(25, base * 3);
 }
 
@@ -289,7 +294,9 @@ export function boxRadiusKm(deliveryMaxKm: number): number {
  * e a segunda recebe endereço da cidade da primeira. É vazamento entre
  * inquilinos, não é imprecisão.
  */
-export function serviceAreaCacheKey(area: ServiceArea | null | undefined): string {
+export function serviceAreaCacheKey(
+  area: ServiceArea | null | undefined,
+): string {
   if (!hasServiceArea(area)) return 'sem-area';
   return (area as ServiceArea).cities
     .map((c) => cityKey(c.name, c.state))

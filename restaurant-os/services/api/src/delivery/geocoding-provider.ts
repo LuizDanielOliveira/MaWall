@@ -153,9 +153,13 @@ export class GeocodingProvider {
 
     const running = this.inFlight.get(key);
     if (running) return running;
-    const promise = this.resolve(q, countryCode, key, box, options.origin ?? null).finally(
-      () => this.inFlight.delete(key),
-    );
+    const promise = this.resolve(
+      q,
+      countryCode,
+      key,
+      box,
+      options.origin ?? null,
+    ).finally(() => this.inFlight.delete(key));
     this.inFlight.set(key, promise);
     return promise;
   }

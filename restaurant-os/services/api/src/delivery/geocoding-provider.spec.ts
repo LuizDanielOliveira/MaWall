@@ -47,6 +47,36 @@ function fail(status: number) {
 }
 
 /**
+ * A URL da N-esima chamada, com TIPO.
+ *
+ * `jest.Mock.mock.calls` e `any[][]`, entao `calls[0][0]` e acesso nao tipado —
+ * e o portao de lint da API conta cada um deles como divida. Uma leitura so,
+ * tipada, serve os casos todos e ainda tira do orcamento o que ja estava la.
+ */
+function urlDaChamada(fetchMock: jest.Mock, indice = 0): string {
+  // O primeiro argumento de `fetch` e string ou URL — nunca um objeto
+  // qualquer. Declarar isso evita tanto o acesso nao tipado quanto o
+  // `String(unknown)`, que vira "[object Object]" quando alguem erra.
+  const chamadas = fetchMock.mock.calls as unknown as Array<
+    [string | URL, unknown?]
+  >;
+  const alvo = chamadas[indice]?.[0];
+  if (typeof alvo === 'string') return alvo;
+  return alvo instanceof URL ? alvo.href : '';
+}
+
+/** Os cabecalhos da N-esima chamada, pela mesma razao. */
+function cabecalhosDaChamada(
+  fetchMock: jest.Mock,
+  indice = 0,
+): Record<string, string> {
+  const chamadas = fetchMock.mock.calls as unknown as Array<
+    [unknown, { headers?: Record<string, string> } | undefined]
+  >;
+  return chamadas[indice]?.[1]?.headers ?? {};
+}
+
+/**
  * O geocoding do balcao vira uma CADEIA: Mapbox primeiro, Nominatim de reserva.
  *
  * A razao nao e preferencia por provedor: uma cotacao que falha porque um
@@ -94,7 +124,7 @@ describe('geocoding do delivery', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain('api.mapbox.com');
+    expect(urlDaChamada(fetchMock)).toContain('api.mapbox.com');
   });
 
   it('sem coordenada da loja NAO recorta nada — e a busca segue como era', async () => {
@@ -110,7 +140,7 @@ describe('geocoding do delivery', () => {
 
     await provider.geocode('Avenida Paulista 1578');
 
-    const url = String(fetchMock.mock.calls[0][0]);
+    const url = urlDaChamada(fetchMock);
     expect(url).not.toContain('bbox=');
     expect(url).not.toContain('proximity=');
   });
@@ -125,7 +155,7 @@ describe('geocoding do delivery', () => {
       boxRadiusKm: 30,
     });
 
-    const url = String(fetchMock.mock.calls[0][0]);
+    const url = urlDaChamada(fetchMock);
     // A caixa e o que FILTRA no provedor; a proximidade so ordena. As duas
     // juntas porque uma sem a outra deixa metade do problema de pe.
     expect(url).toContain('bbox=');
@@ -184,9 +214,7 @@ describe('geocoding do delivery', () => {
       state: 'Sao Paulo',
     });
 
-    expect(String(fetchMock.mock.calls[1][0])).toContain(
-      'geo.interno.mawall.app',
-    );
+    expect(urlDaChamada(fetchMock, 1)).toContain('geo.interno.mawall.app');
   });
 
   it('A TRAVA NAO VAZA PELO PLANO B: a reserva tambem vai recortada', async () => {
@@ -208,7 +236,7 @@ describe('geocoding do delivery', () => {
       boxRadiusKm: 30,
     });
 
-    const url = String(fetchMock.mock.calls[1][0]);
+    const url = urlDaChamada(fetchMock, 1);
     expect(url).toContain('viewbox=');
     expect(url).toContain('bounded=1');
     // Sem isto a resposta nao traz cidade nenhuma.
@@ -223,9 +251,7 @@ describe('geocoding do delivery', () => {
     await provider.geocode('Avenida Paulista 1578');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain(
-      'geo.interno.mawall.app',
-    );
+    expect(urlDaChamada(fetchMock)).toContain('geo.interno.mawall.app');
   });
 
   it('respeita NOMINATIM_URL — serve para hospedado e para self-host', async () => {
@@ -236,9 +262,7 @@ describe('geocoding do delivery', () => {
     const provider = new GeocodingProvider();
 
     await provider.geocode('Avenida Paulista 1578');
-    expect(String(fetchMock.mock.calls[0][0])).toContain(
-      'geo.interno.mawall.app',
-    );
+    expect(urlDaChamada(fetchMock)).toContain('geo.interno.mawall.app');
   });
 
   /*
@@ -289,10 +313,7 @@ describe('geocoding do delivery', () => {
 
     await provider.geocode('Avenida Paulista 1578');
 
-    const headers = fetchMock.mock.calls[0][1]?.headers as Record<
-      string,
-      string
-    >;
+    const headers = cabecalhosDaChamada(fetchMock);
     expect(headers['User-Agent']).toMatch(/RestaurantOS/);
   });
 

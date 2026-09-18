@@ -274,9 +274,9 @@ describe('a area nasce do endereco da propria loja', () => {
     expect(serviceAreaFromPlace({ city: null, state: null }, antes)).toEqual(
       antes,
     );
-    expect(serviceAreaFromPlace({ city: 'Sorocaba', state: '' }, antes)).toEqual(
-      antes,
-    );
+    expect(
+      serviceAreaFromPlace({ city: 'Sorocaba', state: '' }, antes),
+    ).toEqual(antes);
   });
 
   it('remarcar a MESMA cidade nao duplica', () => {

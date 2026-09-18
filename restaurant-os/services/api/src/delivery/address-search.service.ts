@@ -205,9 +205,13 @@ export class AddressSearchService {
      */
     const running = this.inFlight.get(key);
     if (running) return running;
-    const promise = this.resolveSearch(q, origin, key, area, boxRadiusKm).finally(
-      () => this.inFlight.delete(key),
-    );
+    const promise = this.resolveSearch(
+      q,
+      origin,
+      key,
+      area,
+      boxRadiusKm,
+    ).finally(() => this.inFlight.delete(key));
     this.inFlight.set(key, promise);
     return promise;
   }
@@ -347,8 +351,7 @@ export class AddressSearchService {
     boxRadiusKm: number | null,
   ): Promise<AddressCandidate[]> {
     const token = this.token;
-    const box =
-      origin && boxRadiusKm ? boundingBox(origin, boxRadiusKm) : null;
+    const box = origin && boxRadiusKm ? boundingBox(origin, boxRadiusKm) : null;
     // Sem token pago, cai no Nominatim em vez de devolver lista vazia. O
     // geocoder ANTIGO já degradava assim; a busca nova nasceu só-Mapbox e por
     // isso uma instalação sem token virou "Nada encontrado" para tudo.
@@ -499,7 +502,12 @@ export class AddressSearchService {
   private async nominatimFreeText(
     query: string,
     origin: { lat: number; lng: number } | null,
-    box: { minLng: number; minLat: number; maxLng: number; maxLat: number } | null,
+    box: {
+      minLng: number;
+      minLat: number;
+      maxLng: number;
+      maxLat: number;
+    } | null,
   ): Promise<AddressCandidate[]> {
     /*
      * A CAIXA ERA UMA SUGESTÃO, E VIROU LIMITE.
