@@ -263,6 +263,12 @@ export class RealtimeService {
     if (event.startsWith('customer.')) {
       return ['customer.view'];
     }
+    // A posicao REAL do entregador, vinda do portal dele. E dado pessoal de
+    // um trabalhador: vai so para quem pode ver o mapa de entregas, nunca
+    // para a sala da filial inteira.
+    if (event === 'courier.position') {
+      return ['delivery.view'];
+    }
     if (event.startsWith('reservation.')) {
       return ['reservation.manage'];
     }

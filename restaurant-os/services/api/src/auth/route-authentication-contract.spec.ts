@@ -158,6 +158,26 @@ const EXPECTED_PUBLIC_ROUTES = [
   // contra lista fixa, métrica, valor, classe de rede e classe de aparelho.
   // Não lê nem grava nada — soma 1 num histograma em memória e responde 204.
   'POST /public/v1/rum',
+  // O PORTAL DO ENTREGADOR (18/09/2026). Não são rotas sem guarda: o
+  // `ReleaseCapabilityGuard` (COURIER_LINK, nasce desligada → 404) e o
+  // `CourierLinkGuard` tomam o lugar do JWT. A credencial é o token opaco de
+  // 32 bytes no CAMINHO — nunca em query — com só o hash no banco, conferido
+  // em tempo constante, com prazo de 30 dias e revogação; inexistente,
+  // vencido e revogado recebem o mesmo 404. Tenant e filial vêm da LINHA do
+  // token (`bindCourierRunTenant`, isolamento estrito como o storefront).
+  //
+  // O ALCANCE É O QUE AS TORNA ACEITÁVEIS: a leitura mostra as paradas ATIVAS
+  // do próprio entregador (nome, endereço e telefone do cliente, itens sem
+  // preço) e o histórico dele SEM nome, telefone ou endereço. As quatro
+  // escritas gravam RELATOS — chegada, "entreguei", "voltei" e posição — em
+  // entregas do próprio entregador; nenhuma escreve `deliveredAt`, `settledAt`
+  // nem `returnedAt`, muda `status` ou libera o entregador. A baixa (dinheiro,
+  // conta) e a confirmação de retorno continuam nas rotas autenticadas.
+  'GET /public/v1/run/:token',
+  'POST /public/v1/run/:token/position',
+  'POST /public/v1/run/:token/stops/:deliveryId/arrived',
+  'POST /public/v1/run/:token/stops/:deliveryId/delivered',
+  'POST /public/v1/run/:token/return',
   // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
   // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde
   // 404 indistinguível de rota inexistente enquanto a flag não for true, e o

@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { BillsModule } from '../bills/bills.module';
 import { CommercialModule } from '../commercial/commercial.module';
+import { CourierLinkGuard } from './courier-link.guard';
+import { CourierLinkPublicController } from './courier-link-public.controller';
+import { CourierLinkService } from './courier-link.service';
 import { DeliveryAccountGate } from './delivery-account-gate';
 import { DeliveryController } from './delivery.controller';
 import { DeliveryService } from './delivery.service';
@@ -60,10 +63,19 @@ import { PaymentsModule } from '../payments/payments.module';
      */
     CommercialModule,
   ],
-  controllers: [DeliveryController],
+  /*
+   * O PORTAL DO ENTREGADOR mora aqui, e nao em `PublicStoreModule`, porque a
+   * corrida e dominio de entregas: o guard, o servico e o controller publico
+   * leem as mesmas linhas que a Central le e avisam pela mesma `announce`.
+   * O que ele partilha com o storefront e o PADRAO (token no caminho, hash,
+   * 404 uniforme, cabecalhos), nao o codigo.
+   */
+  controllers: [DeliveryController, CourierLinkPublicController],
   providers: [
     ReleaseCapabilityGuard,
     DeliveryService,
+    CourierLinkService,
+    CourierLinkGuard,
     // O portao que recusa ABRIR entrega quando a plataforma cortou a conta ou a
     // assinatura esta bloqueada. Terminar entrega nao passa por ele.
     DeliveryAccountGate,

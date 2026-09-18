@@ -37,6 +37,11 @@ describe('DeliveryController permissions', () => {
     ['deliver', 'delivery.deliver'],
     ['confirmReturn', 'delivery.return'],
     ['optimize', 'delivery.dispatch'],
+    // O link do entregador: mandar e de quem despacha; ver e da ficha;
+    // revogar e a mesma autoridade de desativar a pessoa.
+    ['issueCourierLink', 'delivery.dispatch'],
+    ['courierLinkStatus', 'delivery.view'],
+    ['revokeCourierLink', 'delivery.courier.manage'],
   ] as Array<[keyof DeliveryController, string]>)(
     '%s requires %s',
     (method, permission) => {
@@ -51,7 +56,9 @@ describe('DeliveryController permissions', () => {
         (name) =>
           name !== 'constructor' &&
           name !== 'branch' &&
-          name !== 'deliveryVersion',
+          name !== 'deliveryVersion' &&
+          // Ajudante privado do link do entregador, nao rota.
+          name !== 'courierLinks',
       )
       .map((name) => name as keyof DeliveryController);
 

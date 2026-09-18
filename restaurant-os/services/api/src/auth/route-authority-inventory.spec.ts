@@ -292,6 +292,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /customers/:id/personal-data | customer.manage',
   'GET /delivery/config | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/couriers | delivery.view | ReleaseCapabilityGuard',
+  // 18/09/2026 — O LINK DO ENTREGADOR. Ver o estado do link e `delivery.view`,
+  // como a ficha; o token NUNCA sai daqui, so `active`/`expiresAt`/`sentAt`.
+  // A capacidade `COURIER_LINK` esta no metodo e vence a da classe: portal
+  // desligado, as tres rotas do link somem (404) sem tocar nas outras.
+  'GET /delivery/couriers/:id/link | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/couriers/summary | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/isochrone | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/location | delivery.view | ReleaseCapabilityGuard',
@@ -409,6 +414,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /products/:id | product.view',
   'GET /products/:id/modifier-groups | product.view',
   'GET /products/:id/recipe | inventory.view',
+  // 18/09/2026 — O PORTAL DO ENTREGADOR. PUBLIC porque o motoboy nao tem
+  // conta; o que autentica e o token opaco no CAMINHO, conferido pelo
+  // `CourierLinkGuard` (hash, tempo constante, prazo, revogacao) DEPOIS de o
+  // `ReleaseCapabilityGuard` ter conferido `COURIER_LINK` — desligada, a rota
+  // some antes de ler o token. Le a corrida do PROPRIO entregador e o
+  // historico dele sem nome, telefone ou endereco de cliente.
+  'GET /public/v1/run/:token | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/session | PUBLIC | PublicStoreGuard',
@@ -647,6 +659,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /delivery/config | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /delivery/courier/:courierId/optimize | delivery.dispatch | ReleaseCapabilityGuard',
   'POST /delivery/couriers | delivery.courier.manage | ReleaseCapabilityGuard',
+  // 18/09/2026 — MANDAR o link e `delivery.dispatch`: quem despacha e quem
+  // poe o motoboy na rua com o link na mao (e a unica resposta em que o
+  // token cru sai). REVOGAR e `delivery.courier.manage`: o link e a
+  // credencial da pessoa, e a mesma autoridade que desativa a ficha.
+  'POST /delivery/couriers/:id/link | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/couriers/:id/link/revoke | delivery.courier.manage | ReleaseCapabilityGuard',
   'POST /delivery/location | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /delivery/quote | delivery.create | ReleaseCapabilityGuard',
   'POST /documents/print-log | document.view',
@@ -746,6 +764,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // global) mais o teto por IP; o corpo e vocabulario fechado com numero de
   // teto e nao alcanca banco, fila nem Redis.
   'POST /public/v1/rum | PUBLIC',
+  // 18/09/2026 — as escritas do portal do entregador: RELATOS, nunca baixa.
+  // Todas sobre entrega do proprio entregador da corrida (a de outro recebe o
+  // 404 da inexistente). `deliveredAt`/`settledAt` continuam em
+  // `POST /delivery/:id/deliver` e `returnedAt` em `POST /delivery/:id/return`.
+  'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/stops/:deliveryId/delivered | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/quote | PUBLIC | PublicStoreGuard',
