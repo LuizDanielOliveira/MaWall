@@ -78,15 +78,29 @@ test('o anel novo nao acrescenta uma unica chamada de desenho por quadro', () =>
 
 /* ----------------------------------------------------------------- 6 ----- */
 
-test('o rotulo de estacao e legenda, nao botao: nao recebe ponteiro nem foco', () => {
+test('o rotulo de estacao e legenda, nao botao — e continua sendo lido em voz alta', () => {
   const rotulo = /\{labels && hasStationLabel\([^\n]*?<Html[\s\S]*?<\/Html>\}/.exec(cena);
   assert.ok(rotulo, 'o rotulo de estacao mudou de forma');
   const fonte = rotulo[0];
   assert.ok(!/<button/.test(fonte), 'o rotulo de estacao voltou a fingir que e botao');
-  assert.match(fonte, /<span aria-hidden="true"/, 'legenda sem alvo de ponteiro e sem foco');
+  assert.match(fonte, /<span className=/, 'legenda e um span comum: nao recebe foco nem alvo de ponteiro');
   assert.ok(!/pointerEvents: 'auto'/.test(fonte), 'a legenda nao pode roubar o clique da cena');
   assert.ok(!/onClick/.test(fonte), 'clicar na legenda nao faz nada — e nao deve fingir que faz');
   assert.ok(!/operation\.selectObject/.test(fonte), 'o aria-label prometia uma selecao que nunca acontecia');
+
+  // E A LEGENDA NAO PODE SUMIR DO LEITOR DE TELA. O conserto que tirou o botao
+  // marcou `aria-hidden` alegando que o nome ja estaria "no aria-label da
+  // propria peca da cena": nao esta, e nao pode estar — as pecas do salao sao
+  // malhas WebGL num unico <canvas>, sem no de DOM. Com o atributo, o nome da
+  // estacao e o valor da area sumiam INTEIROS da arvore de acessibilidade da
+  // tela 3D de operacao. Quem tira o alvo de ponteiro e o <Html> do drei.
+  assert.ok(!/aria-hidden/.test(fonte), 'a legenda voltou a ser apagada do leitor de tela');
+  assert.ok(!/role="presentation"/.test(fonte), 'nem por outro caminho');
+  assert.match(fonte, /<strong>\{object\.label\}<\/strong>/, 'o nome da estacao fica legivel');
+  assert.match(fonte, /<small className="studio-station-signal">\{stationSignal\.value\} · \{stationSignal\.detail\}<\/small>/, 'e o valor da area junto dele');
+  assert.match(fonte, /style=\{\{ pointerEvents: 'none' \}\}/, 'o Html do drei e quem tira o alvo de ponteiro');
+  // O unico aria-label do arquivo continua sendo o do painel de erro.
+  assert.deepEqual(cena.match(/aria-label/g) ?? [], [], 'nao ha aria-label em peca de cena: elas nao tem no de DOM');
 
   // E o motivo: `select` volta sem efeito para qualquer objeto sem `tableId`.
   const operacional = ler('SalonStudioOperational.tsx');
@@ -110,6 +124,13 @@ test('o cracha da mesa tem 44px de alvo sem crescer o desenho', () => {
   // Quem cresce e a area que recebe o dedo, por pseudo-elemento.
   const alvo = /\.studio-table-badge:before\{[^}]*\}/.exec(cracha);
   assert.ok(alvo, 'o alvo de toque de 44px nao existe');
+  // E ELE E DA TELA DE OPERACAO, SO DELA. O colchao herda `pointer-events:auto`
+  // do cracha e o botao chama stopPropagation no pointerdown: tudo que cai nos
+  // 44 por 44 e engolido e nunca chega a peca 3D. Na operacao e o que se quer.
+  // No EDITOR o cracha encolhe para 26 por 32 e sobrava um anel de ~9px em
+  // volta de cada um onde nao se conseguia mais COMECAR a arrastar a peca —
+  // zona morta de ponteiro em cima da ferramenta de desenho.
+  assert.match(cracha, /\.studio-operational-map \.studio-table-badge:before\{/, 'o colchao de 44px precisa ficar preso a raiz da operacao');
   assert.match(alvo[0], /position:absolute/);
   assert.match(alvo[0], /min-inline-size:44px/);
   assert.match(alvo[0], /min-block-size:44px/);
@@ -118,13 +139,30 @@ test('o cracha da mesa tem 44px de alvo sem crescer o desenho', () => {
   assert.match(cracha, /\.studio-table-badge\{[^}]*position:relative/, 'o pseudo-elemento precisa de contexto');
 });
 
-test('o foco de teclado do cracha volta a ser visivel, e vem do sistema', () => {
+test('o foco de teclado do cracha vale nas DUAS telas, e no ambar do estudio', () => {
   assert.ok(!/outline:none/.test(cracha), 'o anel de foco foi apagado a mao de novo');
   const foco = /\.studio-table-badge:focus-visible\{[^}]*\}/.exec(cracha);
   assert.ok(foco, 'nao ha anel de foco proprio');
-  assert.match(foco[0], /outline:2px solid var\(--ros-focus-color\)/, 'a cor do foco e do sistema, nao um hex cravado');
   assert.match(foco[0], /outline-offset:/);
   assert.ok(!/!important/.test(foco[0]));
+
+  // ONDE O FOCO ESTAVA MESMO APAGADO: na OPERACAO. O `outline:none` escrito a
+  // mao tinha (0,2,0); no editor ele ja perdia para `.mawall-studio
+  // button:focus-visible` (0,2,1), que desenha o ambar do estudio. A tela de
+  // operacao nao fica dentro de `.mawall-studio`, e la o `outline:none`
+  // ganhava. Um substituto tambem em (0,2,0) seria inerte no editor — trocaria
+  // um empate por outro —, por isso a regra carrega o prefixo do marcador.
+  assert.match(cracha, /\.studio-table-marker \.studio-table-badge:focus-visible\{/, 'a regra precisa passar de (0,2,0) para valer nas duas telas');
+  const folhaEstudio = lerFolha('salon-studio.css');
+  assert.match(folhaEstudio, /\.mawall-studio button:focus-visible[^{]*\{outline:2px solid #f4c363/, 'e a regra do editor que a nova precisa vencer');
+
+  // E A COR E AMBAR, NAO O VERMELHO DA MARCA. `--ros-focus-color` e #c63817 no
+  // claro e #ff6b4a no escuro; no MESMO cracha o anel de selecao e ambar, e
+  // selecao ambar com foco vermelho leem como dois estados diferentes.
+  assert.match(foco[0], /outline:2px solid var\(--studio-focus-ring\)/, 'a cor sai de um token, nao de um hex cravado na regra');
+  assert.ok(!/--ros-focus-color/.test(cracha), 'o vermelho da marca voltou ao anel de foco do cracha');
+  assert.match(cracha, /\.studio-table-marker\{[^}]*--studio-focus-ring:#f4c363/, 'o token mora no marcador, que existe nas duas telas');
+  assert.match(cracha, /:focus-visible,\.is-selected>\.studio-table-badge\{border-color:#f0bf63/, 'o anel de selecao do cracha continua ambar');
 });
 
 /* ----------------------------------------------------------------- 8 ----- */
@@ -168,6 +206,33 @@ test('o limiar do toque aceita tremor de dedo e recusa arrasto de camera', () =>
   assert.equal(salonPointerWasTap(inicio, { x: 105, y: 105 }), false);
   // Sem apertar registrado nao existe clique (soltar orfao apos pointercancel).
   assert.equal(salonPointerWasTap(null, { x: 100, y: 100 }), false);
+});
+
+test('gesto cancelado limpa o apertar TAMBEM na operacao', () => {
+  // Palma no tablet, rolagem do sistema, ponteiro que sai do canvas: o
+  // navegador manda `pointercancel` e o `pointerup` nunca chega. Enquanto essa
+  // limpeza morava atras do retorno de "so no editor", na operacao
+  // `press.current` sobrevivia ao gesto morto — e como o mouse reusa sempre o
+  // mesmo `pointerId`, o soltar seguinte dentro do limiar selecionava a peca
+  // sem o operador a ter tocado. A mesma troca de mesa fantasma que o limiar
+  // existe para eliminar.
+  const trecho = cena.slice(
+    cena.indexOf('const finishDrag = useCallback'),
+    cena.indexOf('function down(event: ThreeEvent<PointerEvent>)'),
+  );
+  assert.match(trecho, /const finishDrag = useCallback\(\(\) => \{\s*press\.current = null;/, 'quem zera o apertar e o finishDrag');
+  const efeitos = trecho.split('useEffect(() => {').slice(1);
+  const cancelamento = efeitos.filter((bloco) => bloco.includes("'pointercancel'"));
+  assert.equal(cancelamento.length, 1, 'uma so inscricao de pointercancel');
+  const corpo = cancelamento[0].slice(0, cancelamento[0].indexOf('}, ['));
+  assert.ok(!/if \(!editing/.test(corpo), 'pointercancel voltou para tras do retorno de "so no editor"');
+  const deps = /\}, \[([^\]]*)\]\)/.exec(cancelamento[0]);
+  assert.ok(!/editing|locked/.test(deps[1]), `o efeito de pointercancel nao pode depender da edicao: [${deps[1]}]`);
+  assert.match(corpo, /canvas\.addEventListener\('pointercancel', finishDrag\)/);
+  assert.match(cancelamento[0], /removeEventListener\('pointercancel', finishDrag\)/, 'e ele precisa se desinscrever');
+  // O resto continua sendo do editor: sem arrasto nao ha captura a devolver.
+  const editor = efeitos.find((bloco) => bloco.includes("'lostpointercapture'"));
+  assert.ok(editor && editor.includes('if (!editing || object.locked) return;'));
 });
 
 test('arrastar a camera para de trocar a mesa: quem seleciona e o soltar', () => {

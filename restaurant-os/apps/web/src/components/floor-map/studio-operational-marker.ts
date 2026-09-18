@@ -3,7 +3,37 @@ import type { SalonSceneObjectSignal, SalonTableTelemetry } from './SalonLiveSce
 import type { SalonViewMode } from './salon-view-model';
 import { normalizeFloorObjectType } from './floor-object-types';
 
-/** Three materials accept concrete colors, never the DOM telemetry's CSS vars. */
+/**
+ * A COR DE ESTADO E DO SISTEMA — aqui so se LE.
+ *
+ * Os nove hex abaixo sao, byte a byte, os tokens do tema escuro de
+ * `design-system/v2/tokens.css`: `--ros-table-*` para sete estados, mais os
+ * dois emprestimos que o proprio sistema ja faz (`--ros-success` para pronto,
+ * `--ros-danger` para atencao). Three aceita cor concreta e nunca a var de CSS
+ * que a telemetria do DOM usa — por isso a copia existe. Nao ha uma quarta
+ * paleta: mudou o token, muda este arquivo.
+ *
+ * O QUE ESTE ANEL AINDA NAO DIZ (18/09/2026). O anel do chao foi engrossado,
+ * subido de opacidade e tirado do mapeamento de tons justamente para ser o
+ * canal que sobrevive quando o dono apagar os baloes. Pois ele NAO distingue
+ * mesa LIVRE de mesa PRONTA: `free` desenha #4cbe85 e `ready` desenha #55d39a
+ * — 1,24 para 1 de contraste WCAG e 7,7 de deltaE, o par mais apertado de toda
+ * a paleta (o segundo mais apertado, waiting/attention, esta em 12,0). Um
+ * salao tranquilo e um salao com sete pratos esfriando desenham o mesmo verde,
+ * agora so que mais forte.
+ *
+ * E nao se conserta daqui. Os dois hex JA sao os tokens certos, e o sistema
+ * nao tem um verde de "pronto" separado do verde de "livre" — nem o mapa 2D,
+ * que le esses mesmos dois tokens e carrega a mesma colisao. O unico "pronto"
+ * com cor propria na casa e a fila de mesas (`tables-v2.css`,
+ * `data-reason="ready"`), que empresta `--ros-gold`; e esse ouro fica a 2,2 de
+ * deltaE do `--ros-table-occupied` que este mesmo anel ja usa para mesa
+ * ocupada, ou seja, adotar ele aqui mudaria a colisao de lugar em vez de
+ * acabar com ela. Separar pronto de livre e decisao de PALETA, do dono, em
+ * tokens.css. Ate la esta declaracao fica aqui em voz alta, e
+ * `salao-pronto-nao-e-livre.test.mjs` cobra que ela saia no dia em que os dois
+ * tons se separarem.
+ */
 const STATE_HEX: Record<SalonTableTelemetry['stateKey'], string> = {
   free: studioMaterialTokens.stateHexFree, occupied: studioMaterialTokens.stateHexOccupied, waiting: studioMaterialTokens.stateHexWaiting, producing: studioMaterialTokens.stateHexProducing,
   ready: studioMaterialTokens.stateHexReady, payment: studioMaterialTokens.stateHexPayment, cleaning: studioMaterialTokens.stateHexCleaning, blocked: studioMaterialTokens.stateHexBlocked, attention: studioMaterialTokens.stateHexAttention,
@@ -37,9 +67,19 @@ export function studioOperationalTone(info: SalonTableTelemetry | undefined, mod
  * depender de quantos moveis de cozinha o dono desenhou, nao do que esta
  * acontecendo no restaurante.
  *
- * Regra atual: por SALA e por FAMILIA, no maximo UMA peca — a ancora — carrega
- * o agregado. Porta e entrada saem da lista: uma porta nao tem lotacao, o
- * salao tem, e esse numero continua na faixa de sinais do cockpit.
+ * A regra desenhada aqui: por SALA e por FAMILIA, no maximo UMA peca — a
+ * ancora — carrega o agregado. Porta e entrada saem da lista em qualquer caso:
+ * uma porta nao tem lotacao, o salao tem, e esse numero continua na faixa de
+ * sinais do cockpit.
+ *
+ * ESTADO DA FIACAO, para o comentario nao mentir: a regra da ancora so vale
+ * para quem PASSA o mapa de `studioStationSignalAnchors` adiante, no quinto
+ * argumento de `studioOperationalStationSignal`. Ate o commit 3e8e2c4e a cena
+ * chamava essa funcao com QUATRO argumentos, sem o mapa — e nesse estado as
+ * quatro pecas de cozinha da captura do Luiz continuam repetindo a mesma frase
+ * byte a byte, e a recepcao continua falando pelo caixa; so a porta calou.
+ * Quem ler isto depois: confira `SalonStudioScene.tsx` antes de acreditar que
+ * a repeticao acabou.
  */
 export type StationSignalFamily = 'bar' | 'kitchen' | 'cashier';
 const STATION_SIGNAL_FAMILIES: ReadonlySet<string> = new Set<StationSignalFamily>(['bar', 'kitchen', 'cashier']);

@@ -73,26 +73,60 @@ export function hiddenLabelIds(boxes: readonly LabelBox[]): Set<string> {
  * layout sincrono por rotulo a cada recalculo; para decidir sobreposicao a
  * estimativa basta, e erra para MAIS — o que so torna a regra mais cautelosa.
  *
- * O teto acompanha o CSS, e nao o contrario. `.studio-object-label` desenha
- * ate 170px de <strong> + 150px de <small> + a moldura (9px de padding de cada
- * lado, 1px de borda, 7px de gap do flex e 2px de margem do <small>): perto de
- * 340px. Enquanto o teto aqui era 260px a camada aprovava como "sem conflito"
- * dois rotulos compridos que na tela se cobriam — ela reintroduzia em silencio
- * o problema que foi escrita para resolver, justo nos rotulos que mais pesam.
+ * QUAL FOLHA GOVERNA. O mesmo `.studio-object-label` e desenhado por duas
+ * telas, e elas NAO carregam a mesma folha de estilo:
  *
- * Os dois textos tem metricas diferentes e por isso contam separado: o nome
- * sai num <strong> de 12px peso 650, o detalhe num <small> de 10px regular.
- * Uma media unica inflava o detalhe e encolhia o nome ao mesmo tempo.
+ *   OPERACAO — a tela da captura do dono. `SalonStudioOperational` importa
+ *   `salon-studio-operation.css` e mais nada. A regra de la vem prefixada pela
+ *   raiz `.studio-operational-map` (especificidade 0,2,0, que ganha de 0,1,0)
+ *   e diz `font:600 0.6875rem` — 11px semibold —, `padding:6px 9px` e borda de
+ *   1px. O `<strong>` do nome herda essa fonte (`font:inherit`) e NAO tem
+ *   teto; o `<small class="studio-station-signal">` fica em 10px peso 400 com
+ *   `margin:0 0 0 2px`. Nessa folha nao existe `display:flex` nem `gap`, entao
+ *   o unico respiro entre nome e sinal sao esses 2px de margem — e, sem flex,
+ *   `strong` e `small` continuam caixas inline, onde `max-width` nem se
+ *   aplica.
+ *
+ *   EDITOR — `salon-studio.css`, que so entra na pagina junto com o pedaco
+ *   preguicoso de `SalonStudio`. E ela que traz o flex de 7px de gap, a letra
+ *   maior (12px peso 650 no nome) e os tetos de 170px no nome e 150px no
+ *   detalhe, que somados a moldura dao perto de 340px.
+ *
+ * Um operador que nunca abre o editor nunca recebe a segunda folha. Enquanto
+ * as constantes daqui foram calibradas contra ELA, a conta media a moldura de
+ * uma tela que ele nao ve: o nome comprido desenhava alem de 340px e a
+ * estimativa ficava travada em 340, e a camada voltava a aprovar como "sem
+ * conflito" dois rotulos que na tela se cobriam — justo o que ela foi escrita
+ * para resolver. As constantes abaixo saem agora da folha de OPERACAO. Na tela
+ * do editor a letra e maior, mas la os tetos do CSS entram antes, e a
+ * estimativa segue do lado cauteloso.
+ *
+ * Os dois textos tem metricas diferentes e por isso contam separado: uma media
+ * unica inflava o detalhe e encolhia o nome ao mesmo tempo.
  */
-const NAME_GLYPH = 6.9;
+/** Nome: `<strong>` de 11px peso 600 na folha de operacao. */
+const NAME_GLYPH = 6.3;
+/** Sinal: `<small>` de 10px peso 400 na folha de operacao. */
 const DETAIL_GLYPH = 5.6;
-/** Padding horizontal (9px x2) mais a borda (1px x2). */
+/** Moldura: padding horizontal (9px x2) mais a borda (1px x2). */
 const LABEL_CHROME = 20;
-/** So existe quando ha detalhe: o gap do flex mais a margem do <small>. */
-const DETAIL_GAP = 9;
-export function estimateLabelWidth(name: string, detail = '', max = 340) {
+/** So existe quando ha detalhe: a margem esquerda do `<small>`. Sem gap. */
+const DETAIL_GAP = 2;
+/**
+ * Piso deliberado, e nao uma medida de CSS: a folha de operacao nao declara
+ * `min-width`. Um rotulo de uma letra ainda disputa area, e um piso so empurra
+ * a decisao para o lado cauteloso.
+ */
+const LABEL_FLOOR = 46;
+/**
+ * `max` nao tem teto por padrao porque na operacao nada corta o rotulo: o
+ * `white-space:nowrap` deixa a caixa crescer e `max-width` nao se aplica a
+ * caixa inline nao-substituida. Quem desenhar sob a folha do EDITOR, que corta
+ * de verdade, passa o teto dela explicitamente.
+ */
+export function estimateLabelWidth(name: string, detail = '', max = Number.POSITIVE_INFINITY) {
   const text = name.length * NAME_GLYPH + (detail ? detail.length * DETAIL_GLYPH + DETAIL_GAP : 0);
-  return Math.min(max, Math.max(46, Math.round(text) + LABEL_CHROME));
+  return Math.min(max, Math.max(LABEL_FLOOR, Math.round(text) + LABEL_CHROME));
 }
 
 /**

@@ -34,7 +34,7 @@ import { salonPointerWasTap } from './salon-view-model';
 import { useStudioTheme, type StudioTheme } from './studio-theme';
 import { retryableLazyComponent } from '../../lib/retryable-lazy';
 import { guardStudioRendererFactory, observeStudioContextLoss } from './studio-renderer-lifecycle';
-import { studioOperationalStationSignal, studioOperationalTone } from './studio-operational-marker';
+import { studioOperationalStationSignal, studioOperationalTone, studioStationSignalAnchors } from './studio-operational-marker';
 import { type StudioDocument, type StudioObject, type StudioRoom } from './salon-studio-model';
 
 // Local imported assets and software previews are absent from the production scene graph.
@@ -49,11 +49,23 @@ export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
  * ESTACAO GANHA ROTULO? A resposta precisa ser a mesma em dois lugares — na
  * hora de desenhar e na hora de decidir sobreposicao — ou a camada reservaria
  * espaco para um rotulo que nao existe (e vice-versa).
+ *
+ * NA OPERACAO QUEM DA O ROTULO E O SINAL, NAO A FAMILIA DO MOVEL. Enquanto a
+ * pergunta era "o kind esta em {bar, kitchen, cashier}?", as tres pecas de
+ * cozinha que a regra da ancora acabou de calar continuavam com um balao SO DE
+ * NOME: quatro caixas empilhadas sobre a mesma cozinha, uma poluicao trocada
+ * por outra. Agora, sem sinal a peca nao fala — e como
+ * `studioOperationalStationSignal` so entrega o agregado a ancora da familia,
+ * sobra exatamente UM balao por area.
+ *
+ * CONSEQUENCIA DECLARADA: onde nao chega dado de operacao (a previa do estudio,
+ * e o instante em que o editor salva e perde `editable`) nenhuma estacao mostra
+ * balao; o nome da peca continua no inspetor e na planta 2D. No EDITOR nada
+ * muda — ali so o `selected` acende o rotulo, como ja era.
  */
-const STATION_LABEL_KINDS = new Set(['bar', 'kitchen', 'cashier']);
 function hasStationLabel(object: StudioObject, selected: boolean, editing: boolean, stationSignal?: SalonSceneObjectSignal) {
   if (object.appearance.kind === 'table') return false;
-  return selected || (!editing && (!!stationSignal || STATION_LABEL_KINDS.has(object.appearance.kind)));
+  return selected || (!editing && !!stationSignal);
 }
 
 /**
@@ -172,13 +184,25 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
     try { (active.element as Element & { releasePointerCapture?: (id: number) => void } | null)?.releasePointerCapture?.(active.pointer); } catch { /* Capture may already have been cancelled by the browser. */ }
     setDragging(false); onDragEnd();
   }, [setDragging, onDragEnd]);
+  // O GESTO MORRE SEM UM `pointerup`, E NAS DUAS TELAS. Palma no tablet,
+  // rolagem do sistema, ponteiro que sai do canvas: o navegador manda
+  // `pointercancel` e o soltar nunca chega. Se `press.current` sobreviver a
+  // isso, o proximo soltar dentro do limiar seleciona ESTA peca sem o operador
+  // a ter tocado — o mouse reusa sempre o mesmo `pointerId`, entao a guarda de
+  // ponteiro nao pega. E a mesma troca de mesa fantasma que o limiar existe
+  // para eliminar, e por isso a limpeza fica FORA do ramo de edicao.
+  useEffect(() => {
+    const canvas = gl.domElement;
+    canvas.addEventListener('pointercancel', finishDrag);
+    return () => canvas.removeEventListener('pointercancel', finishDrag);
+  }, [gl, finishDrag]);
+  // O resto e so do EDITOR: sem arrasto nao ha captura de ponteiro a devolver.
   useEffect(() => {
     if (!editing || object.locked) return;
     const canvas = gl.domElement;
-    canvas.addEventListener('pointercancel', finishDrag);
     canvas.addEventListener('lostpointercapture', finishDrag);
     window.addEventListener('blur', finishDrag);
-    return () => { canvas.removeEventListener('pointercancel', finishDrag); canvas.removeEventListener('lostpointercapture', finishDrag); window.removeEventListener('blur', finishDrag); finishDrag(); };
+    return () => { canvas.removeEventListener('lostpointercapture', finishDrag); window.removeEventListener('blur', finishDrag); finishDrag(); };
   }, [gl, editing, object.locked, finishDrag]);
   useEffect(() => { if (!editing || object.locked) finishDrag(); }, [editing, object.locked, finishDrag]);
   function down(event: ThreeEvent<PointerEvent>) {
@@ -273,11 +297,20 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
       nao tem `tableId`, e uma estacao nao tem. No EDITOR a selecao de objeto
       existe, mas ali `hasStationLabel` so devolve `true` quando a peca JA esta
       selecionada, entao o clique tambem nao mudava nada. Nos dois lados ele so
-      roubava o clique da cena que esta atras dele. Vira legenda: sem foco, sem
-      alvo de ponteiro, e `aria-hidden` porque o nome da estacao ja esta no
-      aria-label da propria peca da cena. */}
+      roubava o clique da cena que esta atras dele. Vira legenda: um <span>, sem
+      foco e sem alvo de ponteiro — quem tira o ponteiro e o proprio <Html> do
+      drei, com `pointerEvents: 'none'` no no que ele cria.
+      E A LEGENDA CONTINUA SENDO LIDA EM VOZ ALTA. O primeiro conserto marcou
+      `aria-hidden` aqui alegando que o nome ja estaria "no aria-label da
+      propria peca da cena": nao esta, e nao pode estar — as pecas do salao sao
+      malhas WebGL pintadas num unico <canvas>, sem no de DOM onde pendurar
+      rotulo; o unico `aria-label` deste arquivo esta no painel de erro. Com o
+      atributo, o nome da estacao e o valor da area sumiam por completo da
+      arvore de acessibilidade da tela 3D de operacao. Texto de <span> ja e
+      lido, nao recebe foco e nao rouba clique: o atributo nunca foi necessario
+      para o objetivo do conserto original. */}
     {labels && hasStationLabel(object, selected, editing, stationSignal) && !suppressed && !(moving && !selected) && <Html position={[0, stationLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
-      <span aria-hidden="true" className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</span>
+      <span className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</span>
     </Html>}
   </group>;
 });
@@ -304,6 +337,15 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   // Precisa ser um VALOR que muda, nao um memo estavel: o efeito da camada
   // compara por valor, e uma constante memoizada nunca dispararia recalculo.
   const cameraKey = `${props.zoom}:${props.fitKey}:${props.room.id}:${props.room.width}x${props.room.depth}:${focus?.id ?? ''}`;
+  // UMA ANCORA POR AREA — E QUEM PASSA A LISTA E A CENA. `studioStationSignalAnchors`
+  // escolhe, por sala e por familia, o unico movel que carrega o agregado. Sem
+  // este mapa na mao, `studioOperationalStationSignal` responde pela FAMILIA e
+  // toda peca de cozinha repete a mesma frase — foi exatamente o que a captura
+  // do dono mostrou. `roomObjects` ja vem filtrado por sala; o `roomId` viaja
+  // junto porque a funcao chaveia por sala e familia.
+  const stationSignalAnchors = useMemo(() => studioStationSignalAnchors(roomObjects.map(object => ({
+    id: object.id, kind: object.appearance.kind, type: object.type, width: object.width, height: object.height, roomId: object.appearance.roomId,
+  }))), [roomObjects]);
   const labelAnchors = useMemo<StudioLabelAnchor[]>(() => {
     if (!props.labels) return [];
     const anchors: StudioLabelAnchor[] = [];
@@ -317,7 +359,7 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
           width: 58, height: 26 });
         continue;
       }
-      const signal = studioOperationalStationSignal(object.id, appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals);
+      const signal = studioOperationalStationSignal(object.id, appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals, stationSignalAnchors);
       if (!hasStationLabel(object, selected, props.editing, signal)) continue;
       anchors.push({ id: object.id, priority: selected ? 2 : 0,
         world: [object.x / 100, (appearance.elevation ?? 0) + stationLabelLift(appearance), object.y / 100],
@@ -325,7 +367,7 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
         height: 26 });
     }
     return anchors;
-  }, [props.labels, props.selectedId, props.editing, props.operational?.objectSignals, props.operational?.stationSignals, roomObjects, focus]);
+  }, [props.labels, props.selectedId, props.editing, props.operational?.objectSignals, props.operational?.stationSignals, roomObjects, focus, stationSignalAnchors]);
 
   const cameraTarget: [number, number, number] = focus ? [focus.x / 100, (focus.appearance.elevation ?? 0) + focus.appearance.height * .48, focus.y / 100] : [props.room.width / 200, .4, props.room.depth / 200];
   const tripsByTable = useMemo(() => {
@@ -361,7 +403,7 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
     <CatalogDropTarget onDrop={props.editing ? props.onCatalogDrop : undefined} />
     <RoomFloor room={props.room} brightness={props.document.brightness} grid={props.editing && props.grid} brand={props.document.brand} subtitle={props.document.signSubtitle} style={props.document.signStyle} signVisible={props.document.signVisible} />
     <StudioLabelLayer anchors={labelAnchors} cameraKey={cameraKey}>
-    {roomObjects.map((object) => <SceneObject key={object.id} object={object} table={object.tableId ? tableMap.get(object.tableId) : undefined} selected={props.selectedId === object.id} editing={props.editing} occupancy={object.tableId ? props.arcade.guests.tables[object.tableId] : undefined} pending={object.tableId ? tripsByTable.get(object.tableId) : undefined} labels={props.labels && (!focus || object.id === focus.id)} stationSignal={studioOperationalStationSignal(object.id, object.appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals)} telemetry={object.tableId ? props.operational?.telemetry.get(object.tableId) : undefined} viewMode={props.operational?.viewMode} dimmed={object.tableId ? props.operational?.dimmedTableIds.has(object.tableId) : undefined} eligible={object.tableId ? props.operational?.eligibleTableIds?.has(object.tableId) : undefined} picking={!!props.operational?.eligibleTableIds} pulsing={object.tableId ? props.operational?.pulsingTableIds.has(object.tableId) : undefined} theme={theme} onOpenTable={props.operational?.onOpenTable} asset={props.assets?.find((asset) => asset.id === object.appearance.assetId)} staffSelected={props.staffSelectedId === object.id} onSelectStaff={props.onSelectStaff} onMoveStaff={props.onMoveStaff} onSelect={props.onSelect} onMove={props.onMove} onDragStart={props.onDragStart} onDragEnd={props.onDragEnd} setDragging={setDragging} />)}
+    {roomObjects.map((object) => <SceneObject key={object.id} object={object} table={object.tableId ? tableMap.get(object.tableId) : undefined} selected={props.selectedId === object.id} editing={props.editing} occupancy={object.tableId ? props.arcade.guests.tables[object.tableId] : undefined} pending={object.tableId ? tripsByTable.get(object.tableId) : undefined} labels={props.labels && (!focus || object.id === focus.id)} stationSignal={studioOperationalStationSignal(object.id, object.appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals, stationSignalAnchors)} telemetry={object.tableId ? props.operational?.telemetry.get(object.tableId) : undefined} viewMode={props.operational?.viewMode} dimmed={object.tableId ? props.operational?.dimmedTableIds.has(object.tableId) : undefined} eligible={object.tableId ? props.operational?.eligibleTableIds?.has(object.tableId) : undefined} picking={!!props.operational?.eligibleTableIds} pulsing={object.tableId ? props.operational?.pulsingTableIds.has(object.tableId) : undefined} theme={theme} onOpenTable={props.operational?.onOpenTable} asset={props.assets?.find((asset) => asset.id === object.appearance.assetId)} staffSelected={props.staffSelectedId === object.id} onSelectStaff={props.onSelectStaff} onMoveStaff={props.onMoveStaff} onSelect={props.onSelect} onMove={props.onMove} onDragStart={props.onDragStart} onDragEnd={props.onDragEnd} setDragging={setDragging} />)}
     </StudioLabelLayer>
     {!props.editing && <StudioArcadeOverlay trips={props.arcade.trips.filter(trip => trip.roomId === props.room.id)} finish={props.arcade.finishTrip} />}
     {/* UM DEDO DESLOCA. O padrao do three da ONE a rotacao, e era por isso que
