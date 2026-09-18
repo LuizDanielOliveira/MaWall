@@ -840,7 +840,21 @@ describe('o link do entregador (integracao)', () => {
       await expect(
         links.reportPosition(run, { lat: 0, lng: 0 }, at),
       ).rejects.toThrow(/inválida/);
-      await links.reportPosition(run, { lat: -23.51, lng: -46.62 }, at);
+      /*
+       * A BATIDA RESPONDE BARATO, e nao a vista inteira.
+       *
+       * Sao duas por minuto por entregador enquanto a pagina esta aberta; com
+       * a vista, cada uma disparava `readRun` — seis consultas, tres periodos
+       * sobre ate mil linhas com calculo de remuneracao por linha e mais
+       * cinquenta do historico. O recibo leva `serverNow` porque o relogio que
+       * decide "atrasado" e o do servidor.
+       */
+      const recibo = await links.reportPosition(
+        run,
+        { lat: -23.51, lng: -46.62 },
+        at,
+      );
+      expect(recibo).toEqual({ ok: true, serverNow: at.toISOString() });
       const row = await prisma.courierRunToken.findFirstOrThrow({
         where: { tenantId },
       });

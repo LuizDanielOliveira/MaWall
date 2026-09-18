@@ -167,7 +167,25 @@ export type CourierPortalView = {
   history: CourierPortalHistoryItem[];
 };
 
-/** A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco. */
+/**
+ * O RECIBO DA BATIDA DE POSICAO — de proposito, nao a vista.
+ *
+ * `serverNow` vai junto porque o relogio que decide "atrasado" e o do
+ * servidor: a tela acerta o dela sem precisar remontar a corrida inteira.
+ */
+export type CourierPositionReceipt = {
+  ok: true;
+  serverNow: string;
+};
+
+/**
+ * A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco.
+ *
+ * Os tres carimbos da volta entram aqui (18/09/2026) para que a vista possa
+ * dizer "retorno confirmado as HH:MM" sem uma sexta consulta: a linha ja e
+ * lida para o historico e para os agregados, e carimbo de volta nao e dado de
+ * cliente — e o trabalho do proprio entregador.
+ */
 const HISTORY_SELECT = {
   id: true,
   code: true,
@@ -712,12 +730,22 @@ export class CourierLinkService {
   /**
    * A posicao do motoboy. Fica na LINHA do link (a ultima, nao o rastro) e
    * avisa a filial para o mapa trocar a simulacao pelo ponto real.
+   *
+   * ===== POR QUE ESTA ROTA NAO DEVOLVE A VISTA (18/09/2026) =====
+   *
+   * A batida chega DUAS VEZES POR MINUTO enquanto a pagina do motoboy esta
+   * aberta, por entregador. Devolver a vista fazia cada batida disparar
+   * `readRun`: seis consultas, tres periodos sobre ate mil linhas com calculo
+   * de remuneracao POR LINHA e mais cinquenta do historico — perto de tres mil
+   * calculos de pagamento para gravar duas coordenadas. A tela ja recarrega a
+   * vista no seu proprio ritmo; o que ela precisa desta resposta e so o
+   * relogio do servidor, que e quem decide "atrasado".
    */
   async reportPosition(
     run: CourierRunContext,
     input: { lat: unknown; lng: unknown },
     now: Date = new Date(),
-  ) {
+  ): Promise<CourierPositionReceipt> {
     const position = usableCourierPosition(input.lat, input.lng);
     if (!position) {
       throw new BadRequestException({
@@ -740,7 +768,7 @@ export class CourierLinkService {
       lng: position.longitude,
       at: now.toISOString(),
     });
-    return this.readRun(run, now);
+    return { ok: true, serverNow: now.toISOString() };
   }
 
   /**

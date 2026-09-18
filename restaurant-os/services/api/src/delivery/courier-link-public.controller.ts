@@ -25,7 +25,9 @@ import { CourierLinkGuard, type CourierRunContext } from './courier-link.guard';
 import {
   CourierLinkService,
   type CourierPortalView,
+  type CourierPositionReceipt,
 } from './courier-link.service';
+import { CourierPortalNotFoundFilter } from './courier-portal-not-found.filter';
 import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
 import { CourierPositionDto } from './delivery.dto';
 
@@ -124,7 +126,7 @@ export class CourierLinkPublicController {
   position(
     @CurrentCourierRun() run: CourierRunContext,
     @Body() body: CourierPositionDto,
-  ): Promise<CourierPortalView> {
+  ): Promise<CourierPositionReceipt> {
     return this.links.reportPosition(run, body);
   }
 
