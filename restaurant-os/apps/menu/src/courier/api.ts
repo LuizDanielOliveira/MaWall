@@ -34,6 +34,15 @@
  *     nunca adianta o estado por conta propria.
  *   - `stops[].payment` (decisao do dono, 18/09) pode faltar numa API mais
  *     antiga: `null` e "sem linha de pagamento", nunca erro.
+ *
+ * A VARREDURA DE NULOS (19/09/2026). Campo a campo contra os tipos do servidor
+ * (`CourierPortalView`, `CourierPortalStop`, `CourierPortalHistoryItem`,
+ * `CourierPortalPeriod`, `CourierReturnState`): todo campo que o servidor
+ * declara nulavel e lido aqui com `strOrNull`/`num`-ou-nulo. O unico que exigia
+ * `string` de um campo NULAVEL era `history[].dispatchedAt` — e como este
+ * parser e o schema de TODA resposta, uma linha assim virava `malformed` e
+ * apagava a rota inteira da tela. Qualquer campo novo entra por esta mesma
+ * regra: se o servidor pode mandar nulo, o parser aceita nulo.
  */
 
 import {
@@ -102,7 +111,13 @@ export type CourierTotals = Readonly<{
 export type CourierHistoryEntry = Readonly<{
   code: string;
   neighborhood: string | null;
-  dispatchedAt: string;
+  /**
+   * NULAVEL, como o servidor declara (`CourierPortalHistoryItem`): a coluna
+   * aceita nulo e `unassign` a zera numa entrega que ja pode ter sido
+   * despachada. Uma linha assim em trinta dias nao pode derrubar a view
+   * inteira — a tela imprime travessao onde nao ha hora de saida.
+   */
+  dispatchedAt: string | null;
   deliveredAt: string | null;
   km: number;
   kmIncludesReturn: boolean;
@@ -362,7 +377,7 @@ function parseHistory(value: unknown, field: string): CourierHistoryEntry {
   return {
     code: str(value.code, `${field}.code`),
     neighborhood: strOrNull(value.neighborhood, `${field}.neighborhood`),
-    dispatchedAt: str(value.dispatchedAt, `${field}.dispatchedAt`),
+    dispatchedAt: strOrNull(value.dispatchedAt, `${field}.dispatchedAt`),
     deliveredAt: strOrNull(value.deliveredAt, `${field}.deliveredAt`),
     km: num(value.km, `${field}.km`),
     kmIncludesReturn: bool(value.kmIncludesReturn, `${field}.kmIncludesReturn`),

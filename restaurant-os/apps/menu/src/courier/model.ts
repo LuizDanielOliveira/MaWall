@@ -175,6 +175,16 @@ export function totalsFor(view: CourierRunView, period: Period): CourierTotals {
   return view.today;
 }
 
+/**
+ * O CARIMBO DE UMA LINHA DO HISTORICO, em milissegundos — ou `NaN`.
+ *
+ * `dispatchedAt` e NULAVEL no servidor, e `Intl` lanca em `NaN`: sem este
+ * guarda, uma unica linha sem hora de saida derrubava a aba "Hoje" inteira.
+ */
+function entryMs(entry: CourierHistoryEntry): number {
+  return Date.parse(entry.dispatchedAt ?? "");
+}
+
 function dayKey(ms: number, options: FormatOptions): string {
   return new Intl.DateTimeFormat("en-CA", {
     year: "numeric",
@@ -195,19 +205,25 @@ export function historyFor(
   serverMs: number,
   options: FormatOptions = {},
 ): CourierHistoryEntry[] {
-  const entries = [...view.history].sort(
-    (left, right) => Date.parse(right.dispatchedAt) - Date.parse(left.dispatchedAt),
-  );
+  const entries = [...view.history].sort((left, right) => {
+    const l = entryMs(left);
+    const r = entryMs(right);
+    // Linha sem carimbo legivel vai para o fim, nunca para o topo.
+    if (!Number.isFinite(l)) return Number.isFinite(r) ? 1 : 0;
+    if (!Number.isFinite(r)) return -1;
+    return r - l;
+  });
   if (!Number.isFinite(serverMs)) return entries;
   if (period === "today") {
     const today = dayKey(serverMs, options);
-    return entries.filter(
-      (entry) => dayKey(Date.parse(entry.dispatchedAt), options) === today,
-    );
+    return entries.filter((entry) => {
+      const at = entryMs(entry);
+      return Number.isFinite(at) && dayKey(at, options) === today;
+    });
   }
   const windowMs = (period === "days7" ? 7 : 30) * 24 * 60 * 60 * 1000;
   return entries.filter((entry) => {
-    const at = Date.parse(entry.dispatchedAt);
+    const at = entryMs(entry);
     return Number.isFinite(at) && at >= serverMs - windowMs && at <= serverMs;
   });
 }
@@ -218,7 +234,7 @@ export function historyDayLabel(
   serverMs: number,
   options: FormatOptions = {},
 ): string {
-  const at = Date.parse(entry.dispatchedAt);
+  const at = entryMs(entry);
   if (!Number.isFinite(at)) return "";
   if (dayKey(at, options) === dayKey(serverMs, options)) return ct.today.dayToday;
   return new Intl.DateTimeFormat("pt-BR", {

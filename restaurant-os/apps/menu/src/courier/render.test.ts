@@ -197,6 +197,21 @@ test("Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor", () => 
   assert.ok(html.includes("Entregas de hoje<span>saiu → entregue</span>"));
 });
 
+test("uma linha do historico sem hora de saida nao derruba a tela", () => {
+  // `dispatchedAt` e NULAVEL no servidor (`CourierPortalHistoryItem`): uma
+  // linha assim em trinta dias nao pode apagar a rota nem a aba "Hoje".
+  const semSaida: CourierRunView = {
+    ...view,
+    history: [{ ...view.history[0]!, dispatchedAt: null }, ...view.history.slice(1)],
+  };
+  const agora = renderApp(ready(semSaida), env());
+  assert.ok(agora.includes('data-phase="ready"'));
+  assert.ok(agora.includes("Rafael Guimarães"), "as paradas continuam na tela");
+  const hoje = nbsp(renderApp(ready(semSaida, { tab: "hoje" }), env()));
+  assert.ok(hoje.includes('<span class="crun-big">7</span>'), "os totais continuam");
+  assert.ok(hoje.includes("<b>#D-1035</b>"), "as outras entregas continuam listadas");
+});
+
 test("Hoje: pagamento como o servidor devolve — modelo, calculado, pendentes e MOTIVO", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
   assert.ok(html.includes('<span class="crun-big">7</span><span class="crun-lbl">entregas confirmadas</span>'));

@@ -413,7 +413,9 @@ function renderHistory(
       const day =
         state.period === "today" ? "" : historyDayLabel(entry, serverMs, options);
       const left = [entry.neighborhood, day].filter(Boolean).map((part) => esc(part as string)).join(" · ");
-      const times = `${formatTime(entry.dispatchedAt, options)} → ${formatTime(entry.deliveredAt, options) || "—"}`;
+      // Travessao dos DOIS lados: `dispatchedAt` e `deliveredAt` sao nulaveis
+      // no servidor, e uma hora que falta e dita, nunca fingida.
+      const times = `${formatTime(entry.dispatchedAt, options) || "—"} → ${formatTime(entry.deliveredAt, options) || "—"}`;
       return (
         `<li${pending ? ' data-pay="pending"' : ""}>` +
         `<div class="crun-hist__l"><b>${esc(entry.code)}</b>${left ? `<span>${left}</span>` : ""}</div>` +

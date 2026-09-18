@@ -323,6 +323,25 @@ test("payment ausente (API mais antiga) vira null, nunca erro", () => {
   assert.equal(view.run.stops[0]?.payment, null);
 });
 
+/*
+ * O SERVIDOR DECLARA `history[].dispatchedAt` NULAVEL (`CourierPortalHistoryItem`,
+ * `courier-link.service.ts`) — a coluna e nulavel e `unassign` a zera numa
+ * entrega que pode ja ter saido. Como `parseRunView` e o schema de TODA
+ * resposta, exigir `string` aqui derrubava a view inteira (`malformed`) por
+ * causa de UMA linha do historico de 30 dias: sumiam as paradas, "Cheguei",
+ * "Entreguei" e "Voltei".
+ */
+test("dispatchedAt nulo no historico e contrato, nao resposta torta", () => {
+  const history = [
+    { ...fixture.history[0], dispatchedAt: null },
+    ...fixture.history.slice(1),
+  ];
+  const view = parseRunView({ ...fixture, history });
+  assert.equal(view.history[0]?.dispatchedAt, null);
+  assert.equal(view.history.length, fixture.history.length);
+  assert.equal(view.run.stops.length, 3, "a rota inteira continua legivel");
+});
+
 test("campos a mais sao ignorados: o contrato pode crescer sem quebrar a tela", () => {
   const view = parseRunView({ ...fixture, novidade: true, courier: { ...fixture.courier, phone: "x" } });
   assert.equal("novidade" in view, false);
