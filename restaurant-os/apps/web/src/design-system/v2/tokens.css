@@ -96,11 +96,15 @@
     /*
      * VIDRO (17/09/2026): o unico material que flutua sobre o mapa de Entregas
      * (contadores, dock, trilho, legenda, balao do pino). E o canvas do tema
-     * a 78 % (claro) / 72 % (escuro), com blur na folha. Fica em rgba de
-     * proposito: o leitor de contraste do portao so compoe rgb()/rgba(); um
-     * color-mix() aqui cairia para o fundo do ancestral e mediria 1:1.
+     * a 84 % (claro) / 80 % (escuro), com blur na folha. Subiu de 78/72 em
+     * 18/09/2026 porque o blur DESLIGA enquanto o mapa se mexe
+     * (`data-map-busy`): sem blur, o texto apagado (`--ros-text-soft`) sobre
+     * o vidro precisa medir >= 4,5:1 mesmo sobre o pior pixel do mapa —
+     * medido 5,55:1 no claro e 5,90:1 no escuro. Fica em rgba de proposito:
+     * o leitor de contraste do portao so compoe rgb()/rgba(); um color-mix()
+     * aqui cairia para o fundo do ancestral e mediria 1:1.
      */
-    --ros-glass: rgba(243, 239, 231, 0.78);
+    --ros-glass: rgba(243, 239, 231, 0.84);
 
     --ros-success: var(--ros-color-success-600);
     --ros-success-strong: var(--ros-color-success-700);
@@ -533,7 +537,7 @@
       --ros-border-inverse: rgba(23, 23, 25, 0.2);
       --ros-overlay: rgba(8, 8, 10, 0.68);
       --ros-highlight: rgba(255, 107, 74, 0.16);
-      --ros-glass: rgba(23, 23, 25, 0.72);
+      --ros-glass: rgba(23, 23, 25, 0.8);
 
       --ros-success: #55d39a;
       --ros-success-strong: #7ce0b1;

@@ -252,6 +252,19 @@ export function bearing(a: [number, number], b: [number, number]): number {
       Math.cos(toRad(b[1] - a[1]));
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
+/**
+ * Rumo CONTINUO para a rotacao do veiculo. `bearing()` devolve 0-360; escrito
+ * assim no `--bearing`, a virada de 359 para 1 grau faria a transicao de
+ * `transform` da folha girar 358 graus ao contrario. Devolve o angulo mais
+ * proximo do anterior (pode passar de 360 ou ficar negativo — `rotate()` nao
+ * se importa). Sem anterior (NaN, primeira escrita) devolve o rumo cru.
+ */
+export function unwrapBearing(previous: number, next: number): number {
+  if (!Number.isFinite(previous)) return next;
+  const delta = ((((next - previous) % 360) + 540) % 360) - 180;
+  return previous + delta;
+}
+
 export function pointAt(
   pts: [number, number][],
   cum: number[],

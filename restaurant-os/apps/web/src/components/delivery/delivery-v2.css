@@ -7,6 +7,13 @@
 /* ferramentas, o seletor de estilo e a legenda. Dois niveis de superficie no  */
 /* total — vidro e cartao (`--ros-surface`) — e o resto e espaco.             */
 /*                                                                            */
+/* VIDRO SEM CUSTO ENQUANTO O MAPA SE MEXE (18/09/2026): o blur de um vidro   */
+/* sobre um canvas que repinta e reborrado a cada quadro do mapa. Enquanto a  */
+/* raiz carrega `data-map-busy` (arraste/zoom da camera, ou o laco de rotas   */
+/* repintando — lib/map-busy.ts), todo `backdrop-filter` desta folha vira      */
+/* `none`; o mapa parado devolve o vidro com uma transicao curta. O raio e de  */
+/* 10px (era 16px) e o tom do vidro subiu de opacidade para ler sem blur.     */
+/*                                                                            */
 /* COR: borda ESQUERDA = ESTADO. Um tom por item, escolhido pelo `data-*` que  */
 /* o TSX emite, guardado em `--rd-tone` e propagado (coluna, codigo, valor,    */
 /* botao). O vermelho da marca NAO e estado: so o anel de selecao e o botao   */
@@ -111,7 +118,7 @@ html:has([data-ui-version="2"] .rd-page) {
   border-radius: 0.75rem;
   background: var(--ros-glass);
   box-shadow: var(--ros-shadow-md);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 [data-ui-version="2"] .rd-map .leaflet-bar a {
@@ -135,8 +142,38 @@ html:has([data-ui-version="2"] .rd-page) {
   box-shadow: var(--ros-shadow-md);
   /* So a declaracao padrao: o build emite o prefixo -webkit- sozinho, e uma
      copia prefixada DEPOIS dela fazia o minificador descartar a padrao —
-     o Chrome ficava sem vidro. */
-  backdrop-filter: blur(16px);
+     o Chrome ficava sem vidro. 10px: metade do custo de 16px por quadro, e
+     o olho nao distingue acima disso sobre um mapa. */
+  backdrop-filter: blur(10px);
+  /* O vidro volta suave quando o mapa para (o bloco de movimento reduzido,
+     no fim da folha, zera esta transicao). */
+  transition: backdrop-filter var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+/* MAPA OCUPADO = VIDRO SEM BLUR. `data-map-busy` na raiz (lib/map-busy.ts)
+   entre `movestart` e `moveend`/`idle` e enquanto o laco de rotas repinta.
+   Toda superficie com `backdrop-filter` desta folha entra aqui: sem isto o
+   compositor reborra cada uma a cada quadro do WebGL. */
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-glass,
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-map .leaflet-bar,
+[data-ui-version="2"] .rd-page[data-map-busy] .leaflet-tooltip,
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-map-empty,
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-route-planner,
+.rd-page[data-map-busy] .rd-map-degraded,
+.rd-page[data-map-busy] .rd-map-notice,
+.rd-page[data-map-busy] .rd-mbx-tip {
+  backdrop-filter: none;
+}
+
+/* So os vidros cujo CONTEUDO muda (a fila rola e re-renderiza a cada
+   segundo; os contadores rolam numeros) ganham contencao de pintura e a
+   promocao de camada: o blur ligando e desligando nao re-rasteriza o dock
+   inteiro, e um cartao repintado nao invalida o mapa por baixo. Os vidros
+   pequenos e estaticos ficam sem `will-change` — memoria de GPU de graca. */
+[data-ui-version="2"] .rd-panel,
+[data-ui-version="2"] .rd-stats {
+  contain: paint;
+  will-change: backdrop-filter;
 }
 
 /* Rotulo pequeno em caixa alta: 10px, .12em. Tinta `soft` (nao `muted`) de
@@ -1369,7 +1406,7 @@ html:has([data-ui-version="2"] .rd-page) {
   line-height: 1.45;
   text-align: center;
   transform: translate(-50%, -50%);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1628,7 +1665,7 @@ html:has([data-ui-version="2"] .rd-page) {
   font-size: var(--ros-text-sm);
   font-weight: 700;
   line-height: 1.45;
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 .rd-map-degraded {
@@ -1726,7 +1763,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-glass);
   color: var(--ros-text);
   box-shadow: var(--ros-shadow-lg);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 [data-ui-version="2"] .rd-route-planner::before {

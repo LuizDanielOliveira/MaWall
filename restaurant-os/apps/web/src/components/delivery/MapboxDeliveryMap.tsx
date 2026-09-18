@@ -21,7 +21,16 @@ import {
   type MapboxMap,
   type MapboxMarker,
 } from "../../lib/mapbox-gl-loader";
-import { createMapAnimationLoop } from "../../lib/map-animation";
+import {
+  createMapAnimationLoop,
+  MAP_LOOP_STEP_MS,
+  MAP_POSITION_STEP_MS,
+} from "../../lib/map-animation";
+import {
+  createMapBusyFlag,
+  mapBusyTarget,
+  type MapBusyFlag,
+} from "../../lib/map-busy";
 import {
   withinViewport,
   routeBounds,
@@ -44,6 +53,7 @@ import {
   originMarkerHtml,
   pointAt,
   routeGeometrySignature,
+  unwrapBearing,
   vehicleMarkerHtml,
 } from "./geo-sim";
 
@@ -129,6 +139,13 @@ interface MarkerHandle {
   /** Rumo do veiculo. O elemento .rd-veh e cacheado — nada de querySelector por frame. */
   setBearing(deg: number): void;
   /**
+   * Veiculo PARADO no destino (dado real: `frac` chegou a 1 e a posicao nao
+   * muda mais). Recebe ha quanto tempo esta parado; a folha espera o minuto
+   * e poe o halo a respirar devagar — a classe entra UMA vez, a espera e
+   * `animation-delay`, nenhum timer. `null` tira a classe (voltou a andar).
+   */
+  setParked(parkedForMs: number | null): void;
+  /**
    * Um movimento de UMA vez (chegada, queda do pino, anel de despacho): poe a
    * classe e a tira no `animationend` daquela animacao — sem timer, e sem
    * ficar presa se a animacao nem existir (quem chama ja checa reduce-motion).
@@ -155,7 +172,10 @@ interface VehicleEntry {
   /** Progresso por rota: no SDK 3.9 o trim aceita somente valores constantes. */
   traveledLayerId: string;
   lastFrac: number;
+  /** Rumo continuo (unwrapBearing) da ultima escrita; NaN antes da primeira. */
   lastBearing: number;
+  /** Relogio da ultima escrita de posicao no marcador (<= 4 Hz). */
+  lastPositionMs: number;
   /** Esmaecido porque OUTRA rota esta selecionada — escrito so na transicao. */
   dimmed: boolean;
 }
@@ -199,9 +219,10 @@ const ROUTES_REMAINING = "rd-routes-remaining";
  *
  * Sao FASES PRE-CALCULADAS de `line-dasharray`, nao um calculo por quadro:
  * cada passo e `[traco, espaco, traco]` somando sempre 4.5 — o mesmo ritmo do
- * tracejado original `[1.75, 2.75]` —, entao o desenho nao muda, so a fase. O
- * laco escreve no maximo um passo a cada 90 ms (~11 escritas por segundo, nao
- * 60), e so quando existe alguem EM ROTA: parado, nao ha escrita nenhuma.
+ * tracejado original `[1.75, 2.75]` —, entao o desenho nao muda, so a fase. A
+ * fase anda UM passo por passo do laco (`MAP_LOOP_STEP_MS`, 8 por segundo, o
+ * ritmo em que o olho ainda le fluxo), e so quando existe alguem EM ROTA NA
+ * TELA: parado, ou fora da tela, nao ha escrita nenhuma.
  */
 const ROUTE_FLOW_STEPS: readonly (readonly number[])[] = Object.freeze([
   Object.freeze([0, 2.75, 1.75]),
@@ -211,9 +232,19 @@ const ROUTE_FLOW_STEPS: readonly (readonly number[])[] = Object.freeze([
   Object.freeze([1.4, 2.75, 0.35]),
   Object.freeze([1.75, 2.75, 0]),
 ]);
-const ROUTE_FLOW_STEP_MS = 90;
 /** Fase de repouso: e o tracejado que `ensureRouteLayers` cria. */
 const ROUTE_FLOW_REST: readonly number[] = Object.freeze([1.75, 2.75]);
+/**
+ * Os eventos de camera que ligam/desligam a razao `camera` de
+ * `data-map-busy` (lib/map-busy.ts) e suspendem/acordam o laco de rotas.
+ */
+const CAMERA_EVENTS = [
+  "movestart",
+  "moveend",
+  "zoomstart",
+  "zoomend",
+  "idle",
+] as const;
 const PREVIEW_SOURCE = "rd-preview";
 const PREVIEW_HALO = "rd-preview-halo";
 const PREVIEW_LINE = "rd-preview-line";
@@ -409,6 +440,7 @@ function createMarker(
   let visible =
     options.keepVisible || withinViewport(lng, lat, options.bounds ?? null);
   let moving = false;
+  let parked = false;
   const marker = new gl.Marker({
     element: root,
     anchor: options.anchor,
@@ -479,6 +511,23 @@ function createMarker(
       if (moving === nextMoving) return;
       moving = nextMoving;
       root.classList.toggle("is-moving", moving);
+    },
+    setParked: (parkedForMs) => {
+      const nextParked = parkedForMs !== null;
+      if (parked === nextParked) return;
+      parked = nextParked;
+      // A folha le `--rd-parked-for` para descontar o tempo ja parado do
+      // minuto de espera (`animation-delay: calc(60s - var(--rd-parked-for))`):
+      // quem ja esta ha dois minutos na porta respira de imediato.
+      if (parkedForMs !== null) {
+        root.style.setProperty(
+          "--rd-parked-for",
+          `${Math.max(0, Math.round(parkedForMs))}ms`,
+        );
+      } else {
+        root.style.removeProperty("--rd-parked-for");
+      }
+      root.classList.toggle("is-parked", parked);
     },
     setHtml: (html) => {
       renderTrustedMarkup(content, html);
@@ -633,6 +682,16 @@ export const MapboxDeliveryMap = memo(
         typeof createMapAnimationLoop
       > | null>(null);
       const animationHasFrames = useRef(false);
+      /**
+       * Camera em transicao (movestart -> moveend/idle). Enquanto e verdade o
+       * laco de rotas fica suspenso e o vidro sem blur (`data-map-busy`): o
+       * arraste ja repinta o WebGL a cada quadro, e nada do laco precisa
+       * competir com ele. `refreshMarkerVisibility` nao acorda o laco no
+       * meio do arraste; `moveend` acorda.
+       */
+      const cameraMoving = useRef(false);
+      /** Escreve `data-map-busy` na raiz `.rd-page` (ver lib/map-busy.ts). */
+      const busyFlag = useRef<MapBusyFlag | null>(null);
       const selectedIdRef = useRef(selectedId);
       const previewDataSignature = useRef("");
       const clockOffsetRef = useRef(clockOffsetMs);
@@ -937,9 +996,12 @@ export const MapboxDeliveryMap = memo(
             focused,
           );
         }
-        // Um rAF ja agendado consumira os novos bounds no mesmo ciclo.
-        // Despertar novamente aqui duplicaria o trabalho durante o arraste.
-        if (!animationHasFrames.current) animationLoop.current?.wake();
+        // Um passo ja agendado consumira os novos bounds no mesmo ciclo.
+        // Despertar novamente aqui duplicaria o trabalho durante o arraste —
+        // e durante o arraste o laco fica suspenso de proposito: `moveend`
+        // (syncCamera) e quem o acorda.
+        if (!animationHasFrames.current && !cameraMoving.current)
+          animationLoop.current?.wake();
       }, [map]);
 
       useEffect(() => {
@@ -956,12 +1018,37 @@ export const MapboxDeliveryMap = memo(
         map.on("move", scheduleViewportRefresh);
         map.on("moveend", refreshMarkerVisibility);
         map.on("resize", refreshMarkerVisibility);
+        /*
+         * A CAMERA OCUPA O MAPA. `movestart`/`zoomstart` ligam a razao
+         * `camera` de `data-map-busy` e suspendem o laco; `moveend`/`zoomend`
+         * desligam quando `isMoving()` diz que nenhuma transicao continua
+         * (um zoom no meio do arraste nao solta o vidro cedo), e `idle` — o
+         * ultimo quadro antes do mapa parar de verdade — desliga sem
+         * consulta. So a TRANSICAO escreve: `idle` dispara a cada repaint do
+         * laco, e acorda-lo a cada `idle` seria um segundo laco.
+         */
+        const busy = createMapBusyFlag(mapBusyTarget(hostRef.current));
+        busyFlag.current = busy;
+        const syncCamera = (event?: unknown) => {
+          const type = (event as { type?: string } | undefined)?.type;
+          const moving = type === "idle" ? false : map.isMoving();
+          if (cameraMoving.current === moving) return;
+          cameraMoving.current = moving;
+          busy.set("camera", moving);
+          if (moving) animationLoop.current?.suspend();
+          else animationLoop.current?.wake();
+        };
+        for (const type of CAMERA_EVENTS) map.on(type, syncCamera);
         return () => {
           if (viewportFrame !== null)
             window.cancelAnimationFrame(viewportFrame);
           map.off("move", scheduleViewportRefresh);
           map.off("moveend", refreshMarkerVisibility);
           map.off("resize", refreshMarkerVisibility);
+          for (const type of CAMERA_EVENTS) map.off(type, syncCamera);
+          cameraMoving.current = false;
+          busy.clear();
+          if (busyFlag.current === busy) busyFlag.current = null;
         };
       }, [map, refreshMarkerVisibility]);
 
@@ -1276,6 +1363,7 @@ export const MapboxDeliveryMap = memo(
                 dispatchedMs: Date.parse(movement.startedAt),
                 lastFrac: -1,
                 lastBearing: Number.NaN,
+                lastPositionMs: 0,
               });
               currentVehicle.marker.setHtml(vehicleHtml);
               currentVehicle.marker.setLabel(vehicleLabel);
@@ -1355,6 +1443,7 @@ export const MapboxDeliveryMap = memo(
               traveledLayerId,
               lastFrac: -1,
               lastBearing: Number.NaN,
+              lastPositionMs: 0,
               dimmed,
             });
           }
@@ -1598,22 +1687,38 @@ export const MapboxDeliveryMap = memo(
         return parts.sort().join("|");
       }, [deliveries]);
 
-      // O loop existe somente enquanto ha percurso pendente e a superficie esta
-      // visivel. Posicao deriva do tempo absoluto; velocidade/offset/tema/estilo
-      // rearmam o scheduler mesmo depois de uma chegada. Reduced motion recebe
-      // a posicao atual a cada segundo, sem congelar entregadores em movimento.
+      /*
+       * O LACO DE ROTAS — existe so enquanto ha percurso pendente NA TELA e a
+       * superficie esta visivel (aba visivel, host com area). Posicao deriva do
+       * tempo absoluto; velocidade/offset/tema/estilo rearmam o scheduler
+       * mesmo depois de uma chegada. Reduced motion recebe a posicao atual a
+       * cada segundo, sem congelar entregadores em movimento.
+       *
+       * ORCAMENTO DE REPAINT (o "trava" do notebook de GPU integrada):
+       *  - um passo a cada MAP_LOOP_STEP_MS (8/s), por timer — nunca por
+       *    quadro: a fase do tracejado e o `line-trim-offset` mudam nesse ritmo
+       *    e todas as escritas de um passo caem no MESMO repaint do WebGL, com
+       *    1 ou com 5 rotas;
+       *  - a posicao do marcador (DOM) a cada MAP_POSITION_STEP_MS (4 Hz);
+       *  - PARA de verdade (nenhum timer) quando nenhuma rota em andamento
+       *    intersecta o viewport — `moveend`/`resize` acordam; PAUSA entre
+       *    `movestart` e `moveend` (syncCamera) e com a aba oculta
+       *    (`surfaceVisible`, de `document.visibilityState`);
+       *  - enquanto vivo, marca `data-map-busy="routes"`: o vidro fica sem
+       *    blur ate o laco parar.
+       * O halo e o esmaecer nao ganham quadro: continuam por evento.
+       */
       useEffect(() => {
         if (!map || !styleReady || !movingSignature || !surfaceVisible) return;
         const animatedVehicles = vehicles.current;
-        let needsFrames = true;
         const renderVehicles = () => {
           const now = Date.now() + clockOffsetRef.current;
           const focused = document.activeElement;
-          let active = false;
-          needsFrames = false;
+          const simSpeed = simSpeedRef.current;
+          // Alguem em rota NA TELA: e so isto que mantem o laco vivo.
+          let activeVisible = false;
           for (const [id, entry] of animatedVehicles) {
-            const elapsed =
-              ((now - entry.dispatchedMs) / 1000) * simSpeedRef.current;
+            const elapsed = ((now - entry.dispatchedMs) / 1000) * simSpeed;
             const frac = Math.max(
               0,
               Math.min(
@@ -1622,37 +1727,59 @@ export const MapboxDeliveryMap = memo(
               ),
             );
             if (!Number.isFinite(frac)) continue;
-            const moving =
-              frac < 1 && simSpeedRef.current > 0 && entry.total > 0;
-            active ||= moving;
+            const moving = frac < 1 && simSpeed > 0 && entry.total > 0;
             const visible =
               id === selectedIdRef.current ||
               (focused !== null && entry.marker.root.contains(focused)) ||
               routeIntersectsViewport(entry.bounds, viewportBounds.current);
             entry.marker.setMoving(moving && visible && !reduceMotion);
-            // Rota inteira fora da tela: nenhum calculo de posicao ou write. A
-            // camera reativa o loop imediatamente e o relogio traz a posicao atual.
+            // PARADO no destino (dado real: chegou e a posicao nao muda
+            // mais). Ha quanto tempo: o relogio simulado de chegada e o
+            // mesmo de `simulationArrived`. Sem movimento, nenhuma classe.
+            const arrivalMs =
+              simSpeed > 0
+                ? entry.dispatchedMs + (entry.durationSec * 1000) / simSpeed
+                : Number.NaN;
+            entry.marker.setParked(
+              frac === 1 && !reduceMotion && Number.isFinite(arrivalMs)
+                ? Math.max(0, now - arrivalMs)
+                : null,
+            );
+            // Rota inteira fora da tela: nenhum calculo de posicao ou write.
+            // O laco para; `moveend` o acorda e o relogio traz a posicao atual.
             if (!visible) {
               entry.marker.hide();
               continue;
             }
-            needsFrames ||= moving;
+            activeVisible ||= moving;
             // Terminado ja desenhado: nenhum pointAt, Marker ou paint extra.
             if (frac === 1 && entry.lastFrac === 1) continue;
-            const { pos, brg } = pointAt(
-              entry.pts,
-              entry.cum,
-              frac * entry.total,
-            );
-            entry.marker.setLngLat(pos[1], pos[0]);
-            entry.marker.syncVisibility(
-              viewportBounds.current,
-              id === selectedIdRef.current,
-              focused,
-            );
-            if (!(Math.abs(brg - entry.lastBearing) < 0.5)) {
-              entry.lastBearing = brg;
-              entry.marker.setBearing(brg);
+            // A posicao (DOM) anda a <= 4 Hz; a primeira escrita desta vida
+            // do laco e a chegada nao esperam.
+            if (
+              frac === 1 ||
+              entry.lastFrac < 0 ||
+              now - entry.lastPositionMs >= MAP_POSITION_STEP_MS
+            ) {
+              entry.lastPositionMs = now;
+              const { pos, brg } = pointAt(
+                entry.pts,
+                entry.cum,
+                frac * entry.total,
+              );
+              entry.marker.setLngLat(pos[1], pos[0]);
+              entry.marker.syncVisibility(
+                viewportBounds.current,
+                id === selectedIdRef.current,
+                focused,
+              );
+              // Rumo continuo: a folha suaviza a rotacao com `transition`
+              // (400 ms), e um salto de 359 para 1 grau nao gira ao contrario.
+              const bearing = unwrapBearing(entry.lastBearing, brg);
+              if (!(Math.abs(bearing - entry.lastBearing) < 0.5)) {
+                entry.lastBearing = bearing;
+                entry.marker.setBearing(bearing);
+              }
             }
             // CHEGADA: `frac` cruza 1 pela primeira vez NESTA vida do laco
             // (lastFrac -1 e o veiculo que ja nasceu chegado — sem burst). A
@@ -1679,12 +1806,16 @@ export const MapboxDeliveryMap = memo(
               ]);
             }
           }
-          // O tracejado so escorre com alguem EM ROTA. Sem isso a tela ficaria
-          // com uma rota "viva" sem entrega nenhuma andando, que e enfeite —
-          // e gastaria quadro para nao dizer nada.
-          if (active && !reduceMotion && map.getLayer(ROUTES_REMAINING)) {
+          // O tracejado so escorre com alguem EM ROTA NA TELA. Sem isso a
+          // tela ficaria com uma rota "viva" sem entrega nenhuma andando, que
+          // e enfeite — e gastaria repaint para nao dizer nada.
+          if (
+            activeVisible &&
+            !reduceMotion &&
+            map.getLayer(ROUTES_REMAINING)
+          ) {
             const step =
-              Math.floor(now / ROUTE_FLOW_STEP_MS) % ROUTE_FLOW_STEPS.length;
+              Math.floor(now / MAP_LOOP_STEP_MS) % ROUTE_FLOW_STEPS.length;
             if (step !== routeFlowStep.current) {
               routeFlowStep.current = step;
               map.setPaintProperty(ROUTES_REMAINING, "line-dasharray", [
@@ -1701,8 +1832,11 @@ export const MapboxDeliveryMap = memo(
               ]);
             }
           }
-          animationHasFrames.current = active && needsFrames && !reduceMotion;
-          return active;
+          animationHasFrames.current = activeVisible && !reduceMotion;
+          // O laco vivo repinta o mapa a cada passo: vidro sem blur ate parar.
+          // Sob movimento reduzido o passo e de 1 s — nao vale tirar o vidro.
+          busyFlag.current?.set("routes", activeVisible && !reduceMotion);
+          return activeVisible;
         };
         const loop = createMapAnimationLoop({
           render: renderVehicles,
@@ -1711,13 +1845,16 @@ export const MapboxDeliveryMap = memo(
           setTimer: (tick, delay) => window.setTimeout(tick, delay),
           clearTimer: (timer) => window.clearTimeout(timer),
           reducedMotion: reduceMotion,
-          getDelayMs: () => (needsFrames ? 0 : 1_000),
+          // Cadencia maxima por construcao: um passo a cada 125 ms, por timer.
+          getDelayMs: () => MAP_LOOP_STEP_MS,
         });
         animationLoop.current = loop;
-        loop.wake();
+        // No meio de um arraste o laco nasce suspenso; `moveend` o acorda.
+        if (!cameraMoving.current) loop.wake();
         return () => {
           loop.dispose();
           animationHasFrames.current = false;
+          busyFlag.current?.set("routes", false);
           if (animationLoop.current === loop) animationLoop.current = null;
           for (const entry of animatedVehicles.values())
             entry.marker.setMoving(false);
