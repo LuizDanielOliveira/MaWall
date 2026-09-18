@@ -736,6 +736,25 @@ export function AppShell({
         return;
       }
       if (!isTyping && event.key === "/") {
+        /*
+         * ROTAS & ENTREGAS FICA COM A BARRA, e so com ela.
+         *
+         * Aquela tela tem busca propria na doca de vidro, e a tecla desenhada
+         * ao lado do campo promete isso ao operador. Ate aqui os DOIS
+         * ouvintes disparavam no mesmo evento: este e o de
+         * `RoutesDeliveries`, ambos em `window`, ambos em bolha, ambos apenas
+         * com `preventDefault()` — que impede o NAVEGADOR de agir, e nao o
+         * outro ouvinte de rodar. Resultado (foto do dono, 18/09/2026): a
+         * paleta abria por cima do mapa e, por baixo dela, a busca da doca
+         * recebia o foco E a propria barra como texto — a fila inteira
+         * sumia atras de um filtro que ninguem quis digitar.
+         *
+         * A cessao e a mesma do Salao, logo acima, com uma diferenca
+         * deliberada: la ela vale para os dois atalhos, aqui so para a barra.
+         * O Ctrl/Cmd+K continua abrindo a paleta em toda tela, esta inclusive
+         * — quem perde o atalho e a barra, que passou a ter dono local.
+         */
+        if (activeSection === "delivery") return;
         event.preventDefault();
         setModulesOpen(false);
         setFlyoutOpen(false);

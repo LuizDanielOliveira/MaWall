@@ -157,9 +157,36 @@ export class AddressSearchService {
     return process.env.MAPBOX_TOKEN ?? '';
   }
 
-  /** Mesmo padrão do `GeocodingProvider`: self-host quando configurado. */
-  private readonly nominatimBase =
-    process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org';
+  /*
+   * A PORTA QUE FICOU ABERTA NESTE ARQUIVO (fechada em 18/09/2026).
+   *
+   * O irmao `GeocodingProvider` passou a FECHAR em 29/08/2026: sem
+   * `NOMINATIM_URL` apontando para uma instancia propria, a reserva desliga e
+   * o endereco nao sai. Este arquivo ficou para tras com o padrao antigo
+   * (`?? 'https://nominatim.openstreetmap.org'`) — e ele e o que roda a cada
+   * TECLA que o operador digita no balcao.
+   *
+   * O que isso mandava para fora: o endereco residencial de um cliente
+   * identificavel, para um servidor de terceiro, sem contrato, sem base legal
+   * declarada e sem o cliente saber. `docs/lgpd-inventario-dados-pessoais.md`
+   * nao lista esse destino porque ele nao devia existir.
+   *
+   * FECHAR E A ESCOLHA CERTA mesmo custando a reserva: o plano B so entra
+   * quando o Mapbox ja falhou, entao o que se perde e uma segunda chance de
+   * achar o endereco — e quem perde essa chance ve a tela dizer que nao
+   * achou, o que e recuperavel. Um vazamento nao e.
+   *
+   * Lido a cada chamada (getter, nao campo): o servico e singleton do Nest, e
+   * um valor capturado no boot impediria provar os dois lados sem reconstruir
+   * o container — a mesma razao do irmao.
+   */
+  private get nominatimBase(): string | null {
+    const configured = process.env.NOMINATIM_URL?.trim();
+    return configured ? configured.replace(/\/+$/, '') : null;
+  }
+
+  /** Um aviso por processo. Busca por tecla nao pode virar carimbo por tecla. */
+  private avisouSemNominatim = false;
 
   /**
    * Busca conforme o operador digita.
@@ -459,17 +486,38 @@ export class AddressSearchService {
   /* ------------------------------------------------- Nominatim (gratuito) */
 
   /**
-   * O plano B de todo o serviço.
+   * O plano B de todo o serviço — e ele SÓ EXISTE com instância própria.
    *
-   * `NOMINATIM_URL` aceita self-host; sem ela aponta para o serviço público do
-   * OSM, cuja política proíbe volume. Como plano B de um Mapbox que responde, o
-   * tráfego é residual — mas uma instalação SEM token pago passa a depender
-   * dele de verdade, e aí configurar uma URL própria deixa de ser opcional.
+   * Todo caminho que fala com o Nominatim passa por aqui (texto livre, CEP e
+   * o complemento do CEP): fechar neste único ponto fecha os três, e um quarto
+   * caminho que alguém escreva amanhã nasce fechado junto.
+   *
+   * Lista vazia, e não exceção: o chamador já trata "não achei" — é o caso
+   * normal dele. Uma exceção nova aqui viraria erro na tela do operador para
+   * dizer "a reserva está desligada", que não é problema dele.
    */
   private async nominatimSearch(
     params: Record<string, string>,
   ): Promise<Array<{ lat: string; lon: string; display_name?: string }>> {
-    const url = new URL(`${this.nominatimBase}/search`);
+    const base = this.nominatimBase;
+    if (!base) {
+      /*
+       * A PORTA FECHADA. O endereço da pessoa NÃO entra nesta linha de log —
+       * registrar o que a gente acabou de recusar a mandar para fora seria
+       * trocar um vazamento por outro. (Mesma decisão, mesma frase, do
+       * `GeocodingProvider`.)
+       */
+      if (!this.avisouSemNominatim) {
+        this.avisouSemNominatim = true;
+        this.logger.warn(
+          'Reserva de busca de endereco desligada: NOMINATIM_URL nao configurada. ' +
+            'O endereco do cliente nao sai para o servidor publico do OpenStreetMap. ' +
+            'Para reativar a reserva, aponte NOMINATIM_URL para uma instancia propria.',
+        );
+      }
+      return [];
+    }
+    const url = new URL(`${base}/search`);
     url.searchParams.set('format', 'json');
     url.searchParams.set('countrycodes', 'br');
     url.searchParams.set('addressdetails', '0');

@@ -4039,6 +4039,9 @@ export class DeliveryService {
         // "estimado". Devolver `true` aqui faria a tela mostrar o selo de
         // estimativa sobre uma taxa que sequer existe (`feeCents: null`).
         estimated: false,
+        // Sem o ponto da loja nao ha de onde partir: nem minuto, nem traçado.
+        etaMinutes: null,
+        geometry: null,
       };
     }
     const measured = await this.measureToPoint(
@@ -4058,6 +4061,22 @@ export class DeliveryService {
       outOfRange: q.outOfRange,
       originConfigured: true,
       estimated: measured.estimated,
+      /*
+       * O MINUTO E O TRACADO JA ESTAVAM PAGOS E ERAM JOGADOS FORA.
+       *
+       * A mesma resposta do roteirizador que deu a distancia traz a duracao e
+       * a linha da rua; ate 18/09/2026 esta cotacao lia so os metros. Quem
+       * quisesse desenhar a rota (a lupa de rotas, pedido do dono: "quero
+       * saber como ficaria rotas, para meu restaurante ate algum lugar")
+       * teria de pedir ao roteirizador OUTRA VEZ, e ele e pago por chamada.
+       *
+       * Os dois saem `null` no caminho degradado, e isso e regra e nao falta
+       * de dado: sem rota de rua nao ha duracao honesta para prometer nem rua
+       * para desenhar. Ligar os dois pinos com um risco reto diria ao dono
+       * que o motoboy corta quarteirao.
+       */
+      etaMinutes: measured.etaMinutes,
+      geometry: measured.geometry ? thinGeometry(measured.geometry, 600) : null,
     };
   }
 

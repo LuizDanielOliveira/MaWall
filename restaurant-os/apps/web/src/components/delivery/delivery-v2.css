@@ -403,7 +403,24 @@ html:has([data-ui-version="2"] .rd-page) {
   display: none;
 }
 
-/* Busca em pilula de 44px, com o atalho `/` como kbd. */
+/* Busca em pilula de 44px, com o atalho `/` como kbd.
+ *
+ * UMA BORDA, NAO DUAS (foto do dono, 18/09/2026: "duas bordas! uma fora e
+ * outra dentro. muito ruim!!!").
+ *
+ * A pilula nascia com `border: 1px solid transparent` — invisivel em repouso,
+ * so para reservar o lugar da borda que o foco acendia. No foco ela pintava
+ * DUAS coisas ao mesmo tempo: a borda em `--ros-focus-color` E um
+ * `box-shadow` de 2px na mesma cor, coladas uma na outra. O resultado era um
+ * anel duplo vermelho, e `--ros-focus-color` e #c63817 — o vermelho da marca,
+ * que nesta casa NAO e estado.
+ *
+ * Era a unica das ~20 regras de foco desta folha que fazia isso; todas as
+ * outras usam `outline` + `outline-offset`, uma linha so. Agora esta tambem:
+ * em repouso a pilula tem uma aresta de verdade (`--ros-border`, neutra, que
+ * e o que faltava para ela parecer um campo), e no foco ganha UM anel,
+ * destacado por 2px de folga. O `outline` nao ocupa espaco, entao a borda
+ * transparente de reserva deixou de ter funcao. */
 [data-ui-version="2"] .rd-triage-search {
   flex: none;
   display: flex;
@@ -411,11 +428,10 @@ html:has([data-ui-version="2"] .rd-page) {
   gap: 0.625rem;
   min-block-size: 2.75rem;
   padding-inline: 0.875rem;
-  border: 1px solid transparent;
+  border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-pill);
   background: var(--ros-surface);
   color: var(--ros-text-soft);
-  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
 }
 
 [data-ui-version="2"] .rd-triage-search input {
@@ -437,9 +453,8 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 [data-ui-version="2"] .rd-triage-search:focus-within {
-  border-color: var(--ros-focus-color);
-  box-shadow: 0 0 0 2px
-    color-mix(in srgb, var(--ros-focus-color) 30%, transparent);
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
 }
 
 [data-ui-version="2"] .rd-triage-search kbd {
