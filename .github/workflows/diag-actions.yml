@@ -1,0 +1,17 @@
+# Diagnostico descartavel: workflow minimo, SEM nenhuma acao externa.
+# Serve para separar duas hipoteses sobre o startup_failure de hoje:
+#  - se ESTE rodar e o ci.yml nao, a politica de Actions do repositorio esta
+#    bloqueando acoes de terceiros (actions/checkout, pnpm/action-setup);
+#  - se ESTE tambem falhar na partida, o bloqueio e da conta/repositorio inteiro.
+# Apagar a branch depois de responder.
+name: diag-actions
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/diag/actions]
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Diz apenas que o runner iniciou
+        run: echo "runner iniciou"
