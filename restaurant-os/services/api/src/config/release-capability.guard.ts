@@ -14,6 +14,16 @@ import {
 
 export const REQUIRED_RELEASE_CAPABILITY = 'mawall:required-release-capability';
 
+/**
+ * O texto do 404 da capacidade desligada.
+ *
+ * Exportado para quem precisa RECONHECE-LO sem repetir a string: a fronteira
+ * anonima do portal do entregador troca este corpo pelo dela, para que
+ * "portal desligado" e "token ruim" sejam indistinguiveis de fora. O guard
+ * continua respondendo isto para o resto do sistema.
+ */
+export const RELEASE_CAPABILITY_NOT_FOUND_MESSAGE = 'Recurso indisponivel';
+
 export type RoutedReleaseCapability =
   | 'AI_MODE'
   | 'DELIVERY_ENABLED'
@@ -57,7 +67,7 @@ export class ReleaseCapabilityGuard implements CanActivate {
       // Um guard registrado sem declarar qual parede protege e erro de
       // programacao. Falhar fechado evita que uma refatoracao remova apenas o
       // decorator e transforme a rota em disponivel.
-      throw new NotFoundException('Recurso indisponivel');
+      throw new NotFoundException(RELEASE_CAPABILITY_NOT_FOUND_MESSAGE);
     }
 
     const release = resolveReleaseCapabilitiesFrom((key) =>
@@ -71,7 +81,7 @@ export class ReleaseCapabilityGuard implements CanActivate {
     if (!enabled) {
       // 404, e nao 403/503: a resposta nao revela se o recurso existe e esta
       // apenas desligado neste candidato.
-      throw new NotFoundException('Recurso indisponivel');
+      throw new NotFoundException(RELEASE_CAPABILITY_NOT_FOUND_MESSAGE);
     }
     return true;
   }

@@ -8,6 +8,7 @@ import {
   Optional,
   Param,
   Post,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -63,6 +64,13 @@ const PUBLIC_HEADERS = {
  *   2. `CourierLinkGuard`: token do CAMINHO, hash em tempo constante, linha
  *      viva, tenant+filial vinculados a partir da linha. Inexistente,
  *      vencido e revogado recebem o mesmo 404.
+ *
+ * E UM 404 SO, letra por letra. Os dois guards recusam com 404, mas com
+ * corpos diferentes ("Recurso indisponivel" contra "Link nao encontrado"), e
+ * a diferenca dizia a quem sondasse se aquele restaurante tem o portal ligado
+ * — resposta que um token inventado bastava para obter. O
+ * `CourierPortalNotFoundFilter` iguala os dois AQUI, sem mexer no guard de
+ * capacidade, que o resto do sistema (atras de JWT) continua usando como esta.
  *
  * O token nunca sai em query string (o proxy redige query nos logs, mas o
  * caminho tambem e credencial — por isso `no-store`, `noindex` e
@@ -130,6 +138,12 @@ export class CourierLinkPublicController {
    * mesma leitura do batimento da impressao: grava a ULTIMA posicao na linha
    * do link e nao toca estado de dominio; repetir e o proposito da rota, e um
    * recibo devolveria a vista da primeira batida em todas as seguintes.
+   *
+   * RESPONDE BARATO, e nao a vista (18/09/2026): duas batidas por minuto por
+   * entregador nao podem custar as seis consultas e os ~3 000 calculos de
+   * remuneracao de `readRun`. A tela busca a vista nas outras quatro rotas e
+   * no seu proprio ritmo; daqui ela leva `serverNow`, que e o relogio que
+   * decide o atraso.
    */
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @SkipHttpIdempotency({
