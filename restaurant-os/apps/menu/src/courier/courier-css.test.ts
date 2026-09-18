@@ -63,6 +63,21 @@ test("as cores vem dos tokens da loja; os unicos hex proprios sao os suaves de e
   );
 });
 
+test("a acao em voo tem resposta visivel: o botao tocado fica inteiro e pulsa", () => {
+  /*
+   * `button:disabled` apaga TODOS os botoes em 0,6 enquanto o POST viaja (ate
+   * 25 s): ao sol, de luva, isso nao e resposta nenhuma ao toque. O botao com
+   * `aria-busy` volta a forca total, e o anel do pulso — o mesmo keyframe do
+   * ponto vivo da posicao — entra para quem aceita movimento.
+   */
+  assert.match(css, /\.crun \[aria-busy='true'\]\s*\{\s*opacity:\s*1;\s*\}/);
+  const motion = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+  assert.match(
+    motion.slice(0, motion.indexOf("@keyframes")),
+    /\.crun \[aria-busy='true'\]\s*\{\s*animation:\s*crun-pulso /,
+  );
+});
+
 test("o documento do portal: CSP marcada, noindex, sem referer, tema do aparelho, sem script inline", () => {
   const html = read("../../courier.html");
   assert.ok(html.includes("<!--CSP-->"));

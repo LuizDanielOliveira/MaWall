@@ -499,7 +499,10 @@ test("ao vivo tira o MARCADOR simulado da camada e deixa as polilinhas de pe", (
   setVehicleLive(camada, vehicle, true);
   assert.equal(vehicle.live, true);
   assert.equal(vehicle.moving, false);
-  assert.ok(!camada.dentro.has(marker), "o marcador simulado continuou na tela");
+  assert.ok(
+    !camada.dentro.has(marker),
+    "o marcador simulado continuou na tela",
+  );
   // As TRES polilinhas da rota continuam na camada — e o trilho volta inteiro
   // ao "por percorrer": progresso simulado sobre posicao real seria a terceira
   // historia sobre a mesma moto.

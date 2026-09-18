@@ -59,11 +59,32 @@ export function stopStates(stops: readonly CourierStop[]): StopState[] {
 /**
  * As paradas da ROTA ATUAL: tudo o que o servidor ainda tem como despachado,
  * relatado ou nao — e o `remaining` de `courier-run.ts`. Uma parada relatada
- * continua na conta ate o restaurante confirmar, e o pill do cabecalho diz
- * "3 paradas" com uma delas ja relatada, como no desenho.
+ * continua na conta ate o restaurante confirmar: a regra de dominio e essa, e
+ * ela nao muda.
+ *
+ * O QUE MUDOU E A EXIBICAO. Um numero so — "3 paradas" — ficava identico antes
+ * do "Cheguei", depois do "Cheguei" e depois do "Entreguei", porque relato nao
+ * mexe no status: o elemento mais alto e mais legivel da tela ficava imovel a
+ * rota inteira. `routeCounts` separa o total nas duas metades que de fato se
+ * movem, e o pill diz as duas (`ct.header.onRoute`).
  */
 export function routeStops(view: CourierRunView): number {
   return view.run.stops.filter((stop) => OPEN_STATUS.has(stop.status)).length;
+}
+
+export type RouteCounts = Readonly<{
+  /** Tudo o que ainda esta na rota — o mesmo numero de `routeStops`. */
+  total: number;
+  /** Aberta e sem relato: o que ainda falta o motoboy tocar. */
+  toDeliver: number;
+  /** Relatada e ainda na rota: a baixa e do restaurante, nao dele. */
+  awaiting: number;
+}>;
+
+export function routeCounts(view: CourierRunView): RouteCounts {
+  const onRoute = view.run.stops.filter((stop) => OPEN_STATUS.has(stop.status));
+  const toDeliver = onRoute.filter((stop) => !isReported(stop)).length;
+  return { total: onRoute.length, toDeliver, awaiting: onRoute.length - toDeliver };
 }
 
 export type HeaderPill = Readonly<{
@@ -76,7 +97,11 @@ export function headerPill(view: CourierRunView): HeaderPill {
   if (view.run.canReturn) return { tone: "neutral", text: ct.header.returning };
   const status = view.courier.status;
   if (status === "ON_ROUTE") {
-    return { tone: "neutral", text: ct.header.onRoute(routeStops(view)) };
+    const counts = routeCounts(view);
+    return {
+      tone: "neutral",
+      text: ct.header.onRoute(counts.toDeliver, counts.awaiting),
+    };
   }
   if (status === "AVAILABLE") return { tone: "ok", text: ct.header.available };
   if (status === "OFFLINE") return { tone: "neutral", text: ct.header.offline };

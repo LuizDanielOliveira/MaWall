@@ -207,8 +207,7 @@ function setVehicleLive(layer: L.LayerGroup, vehicle: Vehicle, live: boolean) {
   }
   vehicle.marker.addTo(layer);
   vehicle.root = vehicle.marker.getElement() ?? null;
-  vehicle.element =
-    vehicle.root?.querySelector<HTMLElement>(".rd-veh") ?? null;
+  vehicle.element = vehicle.root?.querySelector<HTMLElement>(".rd-veh") ?? null;
 }
 
 function prefersReducedMotion() {

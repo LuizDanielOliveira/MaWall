@@ -32,7 +32,7 @@ import {
   type GeolocationLike,
   type PositionOutcome,
 } from "./position.ts";
-import { renderApp } from "./render.ts";
+import { focusSelectors, renderApp } from "./render.ts";
 import {
   initialState,
   isTab,
@@ -114,20 +114,36 @@ export function mountCourierApp(
   const render = () => {
     const html = renderApp(state, { nowPerf: now(), timeZone: deps.timeZone });
     if (html === lastHtml) return;
-    // O foco sobrevive ao redesenho quando o mesmo controle continua na tela:
-    // depois de "Cheguei", o dedo (e o leitor de tela) fica na parada.
+    /*
+     * O FOCO DEPOIS DO REDESENHO: o mesmo controle quando ele sobrevive; o
+     * CARTAO da parada quando nao.
+     *
+     * O plano B nao e luxo. O sucesso de "Cheguei" apaga justamente o botao
+     * que foi tocado (o servidor devolve `canArrive` falso) e "Entreguei"
+     * troca o cartao aberto pelo relatado: ate 19/09/2026 o `querySelector`
+     * devolvia `null` nesses dois casos, o foco caia no `body` e o leitor de
+     * tela ficava sem ancora — exatamente nos dois toques que importam.
+     * `focusSelectors` diz a ordem; o cartao carrega `data-stop` e
+     * `tabindex="-1"` para poder receber o foco.
+     */
     const active = document.activeElement;
-    const focusKey =
-      active instanceof HTMLElement && root.contains(active)
-        ? (active.getAttribute("data-action") ?? active.getAttribute("data-tab") ?? active.getAttribute("data-period"))
-        : null;
+    const focused =
+      active instanceof HTMLElement && root.contains(active) ? active : null;
+    const focusKey = focused
+      ? (focused.getAttribute("data-action") ??
+        focused.getAttribute("data-tab") ??
+        focused.getAttribute("data-period"))
+      : null;
+    const focusStop =
+      focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ?? null;
     lastHtml = html;
     root.innerHTML = html;
-    if (focusKey) {
-      const again = root.querySelector<HTMLElement>(
-        `[data-action="${focusKey}"], [data-tab="${focusKey}"], [data-period="${focusKey}"]`,
-      );
-      again?.focus({ preventScroll: true });
+    for (const selector of focusSelectors(focusKey, focusStop)) {
+      const again = root.querySelector<HTMLElement>(selector);
+      if (again) {
+        again.focus({ preventScroll: true });
+        break;
+      }
     }
   };
 
@@ -188,9 +204,14 @@ export function mountCourierApp(
 
   /* ── rede ───────────────────────────────────────────────────────────── */
 
-  function accept(view: CourierRunView): void {
+  /**
+   * `success` e a frase do relato que TROUXE esta view — a unica resposta
+   * visivel de um toque que deu certo. Leitura de rotina e posicao nao trazem
+   * nenhuma: nada aqui inventa um desfecho que o servidor nao devolveu.
+   */
+  function accept(view: CourierRunView, success: string | null = null): void {
     if (destroyed) return;
-    dispatch({ type: "view", view, receivedAt: now() });
+    dispatch({ type: "view", view, receivedAt: now(), success });
     writeBranchCache(store, { name: view.branch.name, phone: view.branch.phone });
     syncPosition();
   }
@@ -219,11 +240,15 @@ export function mountCourierApp(
     }
   }
 
-  async function act(id: string, call: () => Promise<CourierRunView>): Promise<void> {
+  async function act(
+    id: string,
+    call: () => Promise<CourierRunView>,
+    success: string,
+  ): Promise<void> {
     if (state.busy !== null || destroyed) return;
     dispatch({ type: "busy", id });
     try {
-      accept(await call());
+      accept(await call(), success);
     } catch (error) {
       if (destroyed) return;
       if (error instanceof CourierRunError) {
@@ -265,10 +290,10 @@ export function mountCourierApp(
     const id = control.getAttribute("data-id") ?? "";
     switch (action) {
       case "arrive":
-        void act(`arrive:${id}`, () => api.reportArrived(token, id));
+        void act(`arrive:${id}`, () => api.reportArrived(token, id), ct.status.arriveOk);
         return;
       case "deliver":
-        void act(`deliver:${id}`, () => api.reportDelivered(token, id));
+        void act(`deliver:${id}`, () => api.reportDelivered(token, id), ct.status.deliverOk);
         return;
       case "return": {
         // A chave do retorno nasce da ULTIMA parada da rota (ver
@@ -277,7 +302,7 @@ export function mountCourierApp(
         const stops = state.view?.run.stops ?? [];
         const last = stops[stops.length - 1];
         if (!last) return;
-        void act("return", () => api.reportReturn(token, last.deliveryId));
+        void act("return", () => api.reportReturn(token, last.deliveryId), ct.status.returnOk);
         return;
       }
       case "retry":

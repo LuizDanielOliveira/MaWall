@@ -442,6 +442,25 @@
     font-size: var(--store-text-title);
   }
 
+  /* ── EM VOO: o toque tem de aparecer NO SOL, nao so no CSS ─────────────
+     Enquanto o POST viaja (ate 25 s na classe "command"), `button:disabled`
+     apagava TODOS os botoes em 0,6 de opacidade — imperceptivel de luva, ao
+     sol, com o celular a meio metro. O botao que recebeu o dedo fica inteiro
+     e sozinho aceso, com o rotulo "Enviando…" no lugar do verbo; os irmaos
+     continuam apagados. O anel do pulso (`crun-pulso`, o mesmo do ponto vivo
+     da posicao) entra so para quem aceita movimento. */
+  .crun [aria-busy='true'] {
+    opacity: 1;
+  }
+
+  /* ── EM VOO: o toque tem de aparecer NO SOL, nao so no CSS ─────────────
+     Enquanto o POST viaja (ate 25 s na classe "command"), `button:disabled`
+     apagava TODOS os botoes em 0,6 de opacidade — imperceptivel de luva, ao
+     sol, com o celular a meio metro. O botao que recebeu o dedo fica inteiro
+     e sozinho aceso, com o rotulo "Enviando…" no lugar do verbo; os irmaos
+     continuam apagados. O anel do pulso (`crun-pulso`, o mesmo do ponto vivo
+     da posicao) entra so para quem aceita movimento. */
+
   /* ── RETORNO: cartao fixo no rodape (o gesto do trkfooter da loja) ────── */
   .crun-foot {
     position: fixed;
@@ -534,6 +553,9 @@
     }
     .crun-dot--live {
       animation: crun-pulso 1.8s ease-in-out infinite;
+    }
+    .crun [aria-busy='true'] {
+      animation: crun-pulso 1.6s ease-in-out infinite;
     }
   }
   @keyframes crun-respira {
