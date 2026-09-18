@@ -150,7 +150,14 @@ export type CourierPortalView = {
   serverNow: string;
   positionFreshMinutes: number;
   courier: { name: string; status: string };
-  branch: { name: string; phone: string | null };
+  /**
+   * `timezone` e o fuso IANA da FILIAL, e nao uma decoracao: o total de "Hoje"
+   * e somado pelo dia civil dela (`resolveBranchDateRange`), e sem mandar o
+   * fuso junto a tela filtra a lista pelo relogio do APARELHO — um pedido
+   * despachado 23:52 e entregue 00:07 vira "1 entrega · R$ 8,00" logo acima de
+   * "Nenhuma entrega hoje", na tela em que o motoboy confere o que ganhou.
+   */
+  branch: { name: string; phone: string | null; timezone: string };
   run: {
     stops: CourierPortalStop[];
     remaining: number;
@@ -670,7 +677,11 @@ export class CourierLinkService {
       serverNow: now.toISOString(),
       positionFreshMinutes: Math.round(COURIER_POSITION_FRESH_MS / 60_000),
       courier: { name: courier.name, status: courier.status },
-      branch: { name: branch.name, phone: branch.publicStoreContactPhone },
+      branch: {
+        name: branch.name,
+        phone: branch.publicStoreContactPhone,
+        timezone: branch.timezone,
+      },
       run: {
         stops,
         remaining: view.remaining,

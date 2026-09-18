@@ -30,6 +30,8 @@ const ORIGIN = 'https://pedir.mawall.test';
 /** O contexto de tenant do harness, partilhado com o guard construido a mao. */
 let guardContext: TenantContextService;
 const SEGREDO = 'segredo-de-teste-do-link-do-entregador';
+/** O fuso da FILIAL do fixture. Ver o comentario em `seedRun`. */
+const FUSO_DA_FILIAL = 'America/Manaus';
 /** A volta medida no despacho da ULTIMA parada: 10 minutos. */
 const VOLTA_SEC = 600;
 const TOTAL_CENTS = 5_080;
@@ -281,9 +283,21 @@ describe('o link do entregador (integracao)', () => {
         name: 'Joao da moto',
         status: 'ON_ROUTE',
       });
+      /*
+       * O FUSO DA FILIAL VAI JUNTO, e nao e enfeite.
+       *
+       * O total de "Hoje" e somado pelo servidor no dia civil DA FILIAL
+       * (`resolveBranchDateRange`, por `deliveredAt`). Sem mandar o fuso, a
+       * tela filtra a lista pelo relogio do APARELHO — e um pedido despachado
+       * 23:52 e entregue 00:07 aparece como "1 entrega · R$ 8,00" logo acima
+       * de "Nenhuma entrega hoje", na tela em que o motoboy confere quanto
+       * ganhou. O valor sai da LINHA da filial, e por isso o fixture usa um
+       * fuso que nao e o padrao da coluna.
+       */
       expect(view.branch).toEqual({
         name: 'Cantina Integrada',
         phone: '+55 11 4000-0000',
+        timezone: FUSO_DA_FILIAL,
       });
       // So as duas paradas ativas, na ordem da rota; a de ontem nao esta aqui.
       expect(view.run.stops.map((stop) => stop.code)).toEqual(
@@ -982,6 +996,12 @@ async function seedRun(
       latitude: -23.55,
       longitude: -46.63,
       publicStoreContactPhone: '+55 11 4000-0000',
+      // Um fuso DIFERENTE do padrao da coluna, de proposito: e ele que prova
+      // que a vista manda o fuso da FILIAL e nao uma constante. Manaus esta uma
+      // hora atras de Sao Paulo, e os agregados nao mudam por isso — a unica
+      // entrega baixada do fixture e de 24 h atras, e o comeco do dia civil
+      // (qualquer que seja o fuso) esta sempre dentro dessas 24 h.
+      timezone: FUSO_DA_FILIAL,
     },
   });
   await prisma.courier.create({
