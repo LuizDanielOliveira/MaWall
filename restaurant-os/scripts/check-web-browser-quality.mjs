@@ -7761,6 +7761,17 @@ async function browserInteractionAudit(pathname) {
      * janela de 1440). Aqui se mede o retangulo, nao a folha: cada ficha
      * inteira dentro do dock e dentro da janela, e o `html` da largura da
      * janela, em todo viewport e nos dois temas.
+     *
+     * O QUE ESTA MEDIDA NAO VE, e e bom estar escrito: ela compara CAIXAS.
+     * No fim do mesmo dia veio outra foto do dono, com o icone do entregador
+     * cortado em cima, e esta conferencia estava VERDE — porque o que
+     * aparecia cortado nao era a caixa da ficha, era a TINTA que ela poe fora
+     * da caixa: o anel de estado, `box-shadow` de ate 7px, recortado pelo
+     * `overflow-y` da faixa, que reservava 2px. Medir o retangulo nunca ia
+     * enxergar isso, por mais vermelho que este portao soubesse ficar. Quem
+     * cobra o espaco do anel e `o-anel-da-ficha-cabe-na-faixa.contract.test`,
+     * lendo a fonte do CSS e rodando no portao obrigatorio — onde esta matriz
+     * nao roda.
      */
     const dock = document.querySelector(".rd-panel");
     const fiches = [...document.querySelectorAll(".rd-panel .rd-courier")];
