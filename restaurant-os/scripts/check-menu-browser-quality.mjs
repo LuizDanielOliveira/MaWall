@@ -111,7 +111,7 @@
  * invariantes) mora inteira aqui.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   cp,
   mkdir,
@@ -198,6 +198,80 @@ function sourceRevision() {
  * do percurso de oito itens precisa dele.
  */
 const SLUG = "quality-storefront";
+
+/**
+ * O PORTAL DO MOTOBOY — `/pedir/e/<token>` (18/09/2026).
+ *
+ * Outro documento no mesmo artefato (`courier.html`, construido por
+ * `apps/menu/vite.courier.config.ts` e servido pelo MESMO `serve.mjs`). O
+ * percurso `courier-portal` mede a pagina que o entregador abre na rua: as
+ * tres abas, o toque em "Cheguei" e "Entreguei" na parada ativa e a lista de
+ * pagamento de "Hoje". Roda so no celular (o portal e mobile-first e nao tem
+ * layout de mesa) e nos DOIS temas — o portal segue o aparelho
+ * (`data-theme="auto"`), e o entregador trabalha de noite.
+ *
+ * O GET e dublado com a fixture do desenho (`apps/menu/src/courier/fixtures/
+ * run.json`, a mesma dos testes de contrato); as POSTs mudam a copia em
+ * memoria e devolvem a view inteira, como o servidor real faz. O token e
+ * inventado e so existe aqui: o dublê nao o confere, e o formato e o da rota.
+ */
+const COURIER_TOKEN = "quality-courier-3fV9kQzR8wL2aB7cD9eF1gH3jK5mN7pQ";
+const COURIER_RUN_FIXTURE = JSON.parse(
+  readFileSync(
+    resolve(root, "apps/menu/src/courier/fixtures/run.json"),
+    "utf8",
+  ),
+);
+
+/**
+ * O percurso do portal: relatar a parada ativa (Cheguei, Entreguei), ver
+ * "Hoje" em 7 dias e abrir "Posicao". O interruptor de posicao NAO e tocado:
+ * ligado, ele pede geolocalizacao ao navegador, e o headless sem permissao
+ * responderia "negado" — a sonda mede o interruptor como controle de qualquer
+ * jeito, e o envio a cada 30 s e provado em `position.test.ts`.
+ */
+async function driveCourierPortal(session) {
+  await session.waitFor('.crun[data-phase="ready"]');
+  await session.probe("portal: agora");
+  await session.tap('.crun-stop[data-state="active"] [data-action="arrive"]', {
+    label: "Cheguei (parada ativa)",
+  });
+  await session.waitFor('.crun-stop[data-state="arrived"]');
+  await session.tap('.crun-stop[data-state="arrived"] [data-action="deliver"]', {
+    label: "Entreguei (parada ativa)",
+  });
+  // A parada seguinte vira a ativa quando a view devolvida chega.
+  await session.waitFor('.crun-stop:nth-of-type(3)[data-state="active"]');
+  await session.probe("portal: agora (parada relatada)");
+  /*
+   * FECHAR A ROTA E RELATAR O RETORNO — os dois passos que provam a TERCEIRA
+   * chave de idempotencia, a do "Voltei", que nasce da ULTIMA parada da rota
+   * (`idempotencyKeyFor`, `apps/menu/src/courier/api.ts`).
+   *
+   * Sem eles o percurso media so duas das tres escritas, e foi assim que um
+   * 400 do kernel por `Idempotency-Key` ausente atravessou este portao: o
+   * dublê aceitava qualquer POST. Agora ele EXIGE a chave, e o retorno so
+   * chega ao cartao relatado se a pagina mandou a dela.
+   */
+  await session.tap('.crun-stop[data-state="active"] [data-action="deliver"]', {
+    label: "Entreguei (ultima parada)",
+  });
+  await session.waitFor(".crun-ret");
+  await session.probe("portal: rota fechada (volta prevista)");
+  await session.tap('[data-action="return"]', { label: "Voltei" });
+  // `data-state="reported"` so aparece com `courierReportedReturnAt` na view
+  // devolvida: e a prova de que o POST do retorno foi aceito.
+  await session.waitFor('.crun-ret[data-state="reported"]');
+  await session.probe("portal: retorno relatado");
+  await session.tap('.crun-nav [data-tab="hoje"]', { label: "Aba Hoje" });
+  await session.waitFor(".crun-stats");
+  await session.tap('[data-period="days7"]', { label: "Periodo: 7 dias" });
+  await session.waitFor('[data-period="days7"][aria-pressed="true"]');
+  await session.probe("portal: hoje (7 dias)");
+  await session.tap('.crun-nav [data-tab="posicao"]', { label: "Aba Posicao" });
+  await session.waitFor(".crun-pos");
+  await session.probe("portal: posicao");
+}
 
 /**
  * Epoca do relogio controlado. Fixa e as :00 de um minuto cheio: a tela de
@@ -702,6 +776,11 @@ async function main() {
     const results = [];
     for (const viewport of auditedViewports) {
       for (const journey of auditedJourneys) {
+        // Um percurso pode declarar em que viewports existe (o portal do
+        // motoboy e so celular); os da loja continuam medindo nos dois.
+        if (journey.viewports && !journey.viewports.includes(viewport.name)) {
+          continue;
+        }
         results.push(
           await auditJourney({
             browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
@@ -961,7 +1040,7 @@ async function artifactFreshness() {
 
 /* ── A matriz: um percurso, num viewport, numa aba limpa ─────────────────── */
 
-async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport, colorScheme = "light", closedCardLayout = false }) {
+async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport, colorScheme = journey.colorScheme ?? "light", closedCardLayout = false }) {
   const target = await requestJson(
     `${browserHttpUrl}/json/new?${encodeURIComponent("about:blank")}`,
     { method: "PUT" },
@@ -1036,6 +1115,9 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport, col
         // fechada; nos outros o dublê devolve `config.quote` como sempre, e o
         // transporte das entradas ja congeladas nao muda.
         publicLink: PUBLIC_LINK_JOURNEY_IDS.has(journey.id),
+        // So o percurso do portal do motoboy recebe a rota; nos outros a rota
+        // do portal responde 404 uniforme, como o servidor real sem token.
+        courierRun: journey.courierRun ? COURIER_RUN_FIXTURE : null,
       }),
     });
 
@@ -1058,7 +1140,10 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport, col
       onlyDeviceProfile: !journey.onlinePayment,
     });
 
-    await cdp.send("Page.navigate", { url: `${previewUrl}/pedir/${SLUG}` });
+    // O portal do motoboy tem caminho proprio; a loja continua em `/pedir/:slug`.
+    await cdp.send("Page.navigate", {
+      url: `${previewUrl}${journey.path ?? `/pedir/${SLUG}`}`,
+    });
     await waitForCondition(
       cdp,
       () => document.readyState === "complete",
@@ -2704,6 +2789,32 @@ const JOURNEYS = [
       );
     },
   },
+  {
+    id: "courier-portal",
+    title: "Portal do motoboy: Cheguei, Entreguei, Hoje e Posicao (claro)",
+    notes:
+      "A pagina `/pedir/e/<token>` que o entregador abre pelo WhatsApp (outro documento do mesmo artefato, `courier.html`). GET dublado com a fixture do desenho; as POSTs devolvem a view mudada, e a tela so muda quando ela chega. So celular; o mesmo percurso roda no tema escuro em `courier-portal-dark`.",
+    path: `/pedir/e/${COURIER_TOKEN}`,
+    courierRun: true,
+    viewports: ["mobile"],
+    colorScheme: "light",
+    async drive(session) {
+      await driveCourierPortal(session);
+    },
+  },
+  {
+    id: "courier-portal-dark",
+    title: "Portal do motoboy: Cheguei, Entreguei, Hoje e Posicao (escuro)",
+    notes:
+      "O mesmo percurso de `courier-portal` com `prefers-color-scheme: dark`: o portal segue o aparelho (`data-theme=\"auto\"`), e os tons suaves de estado (ambar na porta, perigo no atraso) tem par proprio no escuro. O contraste e medido aqui, e nao estimado.",
+    path: `/pedir/e/${COURIER_TOKEN}`,
+    courierRun: true,
+    viewports: ["mobile"],
+    colorScheme: "dark",
+    async drive(session) {
+      await driveCourierPortal(session);
+    },
+  },
 ];
 
 /* ── A sessao: quem conta os passos e roda as sondas ─────────────────────── */
@@ -3407,6 +3518,7 @@ function createSession({ cdp, viewport, journey }) {
         network: globalThis.__menuGate?.calls ?? {},
         longTimers: globalThis.__menuGate?.longTimers ?? [],
         clockOffsetMs: globalThis.__menuGate?.clockOffsetMs ?? 0,
+        courierKeys: globalThis.__menuGate?.courierKeys ?? [],
         shadowAccepted: Boolean(globalThis.__menuGate?.shadowAccepted),
         cspViolations: globalThis.__menuGate?.cspViolations ?? [],
         provider: {
@@ -3513,6 +3625,11 @@ function createSession({ cdp, viewport, journey }) {
         reachChecks,
         neutralizedLongTimers: runtime.longTimers,
         clockOffsetMs: runtime.clockOffsetMs,
+        // So o portal do motoboy escreve aqui; nos percursos da loja a lista
+        // fica vazia e nao entra no relatorio.
+        ...(runtime.courierKeys?.length
+          ? { courierIdempotencyKeys: runtime.courierKeys }
+          : {}),
         runtimeErrors: runtime.errors,
         cspViolations: runtime.cspViolations,
         provider: providerDouble
@@ -4030,6 +4147,16 @@ function deterministicEnvironment(config, rules) {
     order: null,
     /** As cotacoes do link publico, com o cupom pedido e a decisao. */
     publicLinkQuotes: [],
+    /** A copia viva da rota do motoboy que as POSTs do portal mudam. */
+    courierRun: null,
+    /** As posicoes que o portal mandou (so lat/lng, como o contrato pede). */
+    courierPositions: [],
+    /**
+     * As chaves de idempotencia que cada relato trouxe, na ordem. E a
+     * evidencia de que a pagina manda a chave que o kernel exige — e de que
+     * ela e DETERMINISTICA, porque repete entre tentativas do mesmo alvo.
+     */
+    courierKeys: [],
     /**
      * A CSP RECUSOU ALGUMA COISA? Esta lista e o instrumento que faltava.
      *
@@ -4357,6 +4484,104 @@ function deterministicEnvironment(config, rules) {
 
     const method = String(init.method || "GET").toUpperCase();
     const path = url.pathname.slice(url.pathname.indexOf("/public/v1/"));
+
+    if (path.startsWith("/public/v1/run/")) {
+      /*
+       * O PORTAL DO MOTOBOY: `GET run/:token` e as quatro POSTs, todas
+       * devolvendo a view inteira — a tela renderiza o que volta, sem estado
+       * otimista, e e isso que o dublê precisa reproduzir. Regras copiadas do
+       * contrato (`apps/menu/src/courier/api.ts`): "Cheguei" grava
+       * `arrivedAt` uma vez; "Entreguei" grava o RELATO
+       * (`courierReportedDeliveredAt`), libera a parada seguinte e, na
+       * ultima, abre o retorno; "Voltei" grava o relato do retorno; a posicao
+       * so e anotada. Sem fixture (percurso da loja), 404 uniforme.
+       */
+      count("courierRun");
+      if (!config.courierRun) return json({ message: "not found" }, 404);
+      const run =
+        gate.courierRun ??
+        (gate.courierRun = JSON.parse(JSON.stringify(config.courierRun)));
+      const action = path
+        .slice(path.indexOf("/run/") + "/run/".length)
+        .split("/")
+        .slice(1);
+      if (method === "POST") {
+        const now = new Date(Date.now()).toISOString();
+        /*
+         * A CHAVE DE IDEMPOTENCIA E OBRIGATORIA NOS TRES RELATOS — e este
+         * dublê recusa sem ela, exatamente como o kernel da API.
+         *
+         * Ate 18/09/2026 ele aceitava qualquer POST, e foi essa
+         * permissividade que deixou passar uma pagina que nao mandava chave
+         * nenhuma: verde aqui, 400 em producao nos tres botoes que o motoboy
+         * usa. Um dublê mais permissivo que o servidor nao e conservador — ele
+         * mede um backend que nao existe.
+         *
+         * A posicao NAO entra: o kernel a trata como leitura.
+         */
+        const headers = init.headers ?? {};
+        const idempotencyKey =
+          typeof headers.get === "function"
+            ? headers.get("idempotency-key")
+            : (Object.entries(headers).find(
+                ([name]) => name.toLowerCase() === "idempotency-key",
+              )?.[1] ?? null);
+        if (action[0] === "stops" || action[0] === "return") {
+          if (!/^[A-Za-z0-9._:-]{8,200}$/.test(String(idempotencyKey ?? ""))) {
+            return json(
+              {
+                code: "IDEMPOTENCY_KEY_REQUIRED",
+                message:
+                  "os relatos do portal exigem Idempotency-Key (8-200 de [A-Za-z0-9._:-])",
+              },
+              400,
+            );
+          }
+          gate.courierKeys.push({
+            action: action[0] === "return" ? "return" : action[2],
+            key: String(idempotencyKey),
+          });
+        }
+        if (action[0] === "stops") {
+          const stop = run.run.stops.find(
+            (candidate) => candidate.deliveryId === action[1],
+          );
+          if (!stop) return json({ message: "not found" }, 404);
+          if (action[2] === "arrived" && stop.arrivedAt === null) {
+            stop.arrivedAt = now;
+            stop.canArrive = false;
+          }
+          if (
+            action[2] === "delivered" &&
+            stop.courierReportedDeliveredAt === null
+          ) {
+            stop.courierReportedDeliveredAt = now;
+            stop.canArrive = false;
+            stop.canDeliver = false;
+            const next = run.run.stops.find(
+              (candidate) =>
+                candidate.courierReportedDeliveredAt === null &&
+                candidate.status === "DISPATCHED",
+            );
+            if (next) {
+              next.canArrive = next.arrivedAt === null;
+              next.canDeliver = true;
+            } else {
+              run.run.canReturn = true;
+              run.run.returnDueAt = new Date(
+                Date.now() + 9 * 60_000,
+              ).toISOString();
+            }
+          }
+        } else if (action[0] === "return") {
+          run.run.courierReportedReturnAt = now;
+          run.run.canReturn = false;
+        } else if (action[0] === "position") {
+          gate.courierPositions.push(JSON.parse(String(init.body ?? "{}")));
+        }
+      }
+      return json(run);
+    }
 
     if (method === "GET" && /\/s\/[^/]+$/.test(path)) {
       count("store");
@@ -5273,8 +5498,9 @@ JOURNEYS.push({
 for (const journey of JOURNEYS) {
   // Percurso que termina em pedido tem invariante de confirmacao; os dois de
   // medicao parcial (dobra e correcao) nao enviam nada e nao podem ser cobrados
-  // por uma tela que eles nunca deveriam alcancar.
-  journey.expectsOrder = !journey.seededCart;
+  // por uma tela que eles nunca deveriam alcancar. O portal do motoboy tambem
+  // nao: ele relata entregas, nunca faz pedido.
+  journey.expectsOrder = !journey.seededCart && !journey.courierRun;
 }
 
 /* ── A catraca ──────────────────────────────────────────────────────────── */

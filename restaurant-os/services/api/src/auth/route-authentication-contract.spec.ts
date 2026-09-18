@@ -1,6 +1,8 @@
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { APP_GUARD } from '@nestjs/core';
+import { ProviderCommandType } from '@prisma/client';
 import { AppModule } from '../app.module';
+import { dueTransitions } from '../integrations/channel-logistics-reporter.service';
 import {
   collectModuleRoutes,
   unwrapModule,
@@ -158,6 +160,35 @@ const EXPECTED_PUBLIC_ROUTES = [
   // contra lista fixa, métrica, valor, classe de rede e classe de aparelho.
   // Não lê nem grava nada — soma 1 num histograma em memória e responde 204.
   'POST /public/v1/rum',
+  // O PORTAL DO ENTREGADOR (18/09/2026). Não são rotas sem guarda: o
+  // `ReleaseCapabilityGuard` (COURIER_LINK, nasce desligada → 404) e o
+  // `CourierLinkGuard` tomam o lugar do JWT. A credencial é o token opaco de
+  // 32 bytes no CAMINHO — nunca em query — com só o hash no banco, conferido
+  // em tempo constante, com prazo de 30 dias e revogação; inexistente,
+  // vencido e revogado recebem o mesmo 404. Tenant e filial vêm da LINHA do
+  // token (`bindCourierRunTenant`, isolamento estrito como o storefront).
+  //
+  // O ALCANCE É O QUE AS TORNA ACEITÁVEIS: a leitura mostra as paradas ATIVAS
+  // do próprio entregador (nome, endereço e telefone do cliente, itens sem
+  // preço) e o histórico dele SEM nome, telefone ou endereço. As quatro
+  // escritas gravam RELATOS — chegada, "entreguei", "voltei" e posição — em
+  // entregas do próprio entregador; nenhuma escreve `deliveredAt`, `settledAt`
+  // nem `returnedAt`, muda `status` ou libera o entregador. A baixa (dinheiro,
+  // conta) e a confirmação de retorno continuam nas rotas autenticadas.
+  //
+  // UM RELATO SAI DA CASA, e está escrito porque não era óbvio: "Cheguei"
+  // grava `arrivedAt`, e `ChannelLogisticsReporterService` transforma esse
+  // carimbo em `REPORT_ARRIVED_AT_DESTINATION`. Num pedido de canal, tocar
+  // "Cheguei" neste link anônimo faz o restaurante AVISAR O CANAL EXTERNO
+  // (iFood) que o entregador chegou ao cliente — e o cliente vê isso no app
+  // do canal. Até 18/09/2026 `arrivedAt` só nascia dentro da baixa feita por
+  // um humano autenticado; a escrita externa é desejada (a chegada é
+  // exatamente o que o canal quer saber), mas deixa de ser silenciosa.
+  'GET /public/v1/run/:token',
+  'POST /public/v1/run/:token/position',
+  'POST /public/v1/run/:token/stops/:deliveryId/arrived',
+  'POST /public/v1/run/:token/stops/:deliveryId/delivered',
+  'POST /public/v1/run/:token/return',
   // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
   // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde
   // 404 indistinguível de rota inexistente enquanto a flag não for true, e o
@@ -268,6 +299,47 @@ describe('contrato de autenticação das rotas', () => {
     for (const route of writes) {
       expect(evidence.test(route.publicReason)).toBe(true);
     }
+  });
+
+  /*
+   * 18/09/2026 — O RELATO ANÔNIMO QUE SAI DA CASA.
+   *
+   * O motivo do portal dizia "escreve apenas relatos", e a frase era lida como
+   * "fica no banco". Não fica: `arrivedAt` é a entrada de
+   * `REPORT_ARRIVED_AT_DESTINATION`, então "Cheguei" num pedido de canal faz o
+   * restaurante avisar o iFood que o entregador chegou ao cliente. É o que o
+   * canal quer saber — e é justamente por ser desejado que precisa estar
+   * escrito, em vez de acontecer calado atrás de um link que circula no
+   * WhatsApp.
+   *
+   * O caso prende os DOIS lados: o texto e a ponte que o torna verdadeiro. Se
+   * o relatório do canal deixar de existir, este caso manda apagar o aviso;
+   * se o aviso for apagado enquanto a ponte existe, ele reprova.
+   */
+  it('declara que o "Cheguei" do portal pode avisar o canal externo', () => {
+    const portal = publicRoutes.filter((route) =>
+      route.route.includes('/public/v1/run/:token'),
+    );
+    expect(portal.length).toBeGreaterThan(0);
+
+    for (const route of portal) {
+      expect(route.publicReason).toMatch(/canal externo/i);
+      expect(route.publicReason).toMatch(/ifood/i);
+      expect(route.publicReason).toMatch(/chegou ao cliente/i);
+    }
+
+    // A ponte existe mesmo: o carimbo do portal vira comando para o parceiro.
+    const since = new Date('2026-09-18T20:00:00.000Z');
+    expect(
+      dueTransitions(
+        {
+          assignedAt: null,
+          dispatchedAt: null,
+          arrivedAt: new Date(since.getTime() + 60_000),
+        },
+        since,
+      ),
+    ).toContain(ProviderCommandType.REPORT_ARRIVED_AT_DESTINATION);
   });
 });
 

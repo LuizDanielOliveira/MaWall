@@ -5490,6 +5490,20 @@ export type DeliveryDto = {
   arrivedAt: string | null;
   settledAt: string | null;
   returnedAt: string | null;
+  /**
+   * O RELATO DO MOTOBOY pelo link (18/09/2026), ao lado da baixa do operador.
+   *
+   * `courierReportedDeliveredAt` com `status === "DISPATCHED"` e "entregue
+   * pelo motoboy · confirmar" — a baixa continua sendo `deliveryDeliver`.
+   * `courierReportedReturnAt` e "motoboy disse que voltou · confirmar" — a
+   * confirmacao continua sendo `deliveryConfirmReturn`. `returnDueAt` e o
+   * retorno PREVISTO e `returnLate` e o SERVIDOR dizendo que passaram 10 min
+   * dele sem confirmacao: a tela nao calcula atraso com o relogio do tablet.
+   */
+  courierReportedDeliveredAt: string | null;
+  courierReportedReturnAt: string | null;
+  returnDueAt: string | null;
+  returnLate: boolean;
   paymentStatus: "PENDING" | "PAID_AT_DOOR" | "PREPAID";
   paymentMethod: PaymentMethod | null;
   amountReceivedCents: number | null;
@@ -5591,6 +5605,44 @@ export type DeliveryCourier = {
   payPerKmCents?: number | null;
   payPercentBps?: number | null;
   payZoneCents?: number[];
+} & Partial<CourierLinkState>;
+
+/**
+ * O LINK DO ENTREGADOR, como o overview e o resumo por entregador o veem.
+ *
+ * `position` so vem quando a posicao e FRESCA (ate 3 min): o mapa troca a
+ * simulacao pelo ponto real apenas com ela presente. `lastPositionAt` continua
+ * vindo para a tela dizer "ha 12 min" em vez de desenhar um ponto parado.
+ * Opcional em `DeliveryCourier` porque `deliveryCouriers` (a lista crua) nao o
+ * carrega — so o overview e o resumo.
+ */
+export type CourierLinkState = {
+  linkActive: boolean;
+  lastSeenAt: string | null;
+  lastPositionAt: string | null;
+  position: { lat: number; lng: number } | null;
+};
+
+/** A resposta de MANDAR o link: a unica em que o token cru sai. */
+export type CourierLinkIssue = {
+  /** `<origem publica>/pedir/e/<token>` — entra no `wa.me/<fone>?text=`. */
+  href: string;
+  expiresAt: string;
+  /** Texto pt-BR pronto: filial, paradas (codigo + bairro) e o link. */
+  message: string;
+  sentAt: string;
+  sentVia: "WA_ME" | "CLOUD_API";
+  sentCount: number;
+};
+
+export type CourierLinkStatus = {
+  active: boolean;
+  expiresAt: string | null;
+  sentAt: string | null;
+  sentVia: "WA_ME" | "CLOUD_API" | null;
+  sentCount: number;
+  lastSeenAt: string | null;
+  lastPositionAt: string | null;
 };
 /**
  * Como cada entregador ganha. A escolha e por PESSOA: no mesmo restaurante
@@ -5640,6 +5692,8 @@ export type CourierSummary = {
     totalDistanceMeters: number;
     awaitingSettlement: number;
     awaitingReturn: number;
+    /** Retornos com previsao vencida ha mais de 10 min, sem confirmacao. */
+    awaitingReturnLate: number;
     reconciliationDifferenceCents: number;
   };
   insight: {
@@ -5655,7 +5709,7 @@ export type CourierSummary = {
       vehicle: string;
       plate: string | null;
       isActive: boolean;
-    };
+    } & CourierLinkState;
     assigned: number;
     dispatched: number;
     delivered: number;
@@ -5669,6 +5723,7 @@ export type CourierSummary = {
     totalDistanceMeters: number;
     awaitingSettlement: number;
     awaitingReturn: number;
+    awaitingReturnLate: number;
     reconciliationDifferenceCents: number;
     averageDeliveryMinutes: number | null;
     lateCount: number;
@@ -5792,6 +5847,12 @@ export type DeliveryOverview = {
     deliveredToday: number;
     awaitingSettlement: number;
     awaitingReturn: number;
+    /**
+     * Quantos retornos passaram do previsto (+10 min) sem confirmacao —
+     * decidido pelo relogio do SERVIDOR, e o que a faixa "retorno atrasado,
+     * confirmar" mostra.
+     */
+    awaitingReturnLate: number;
     pendingValueCents: number;
     avgTicketCents: number;
     feesTodayCents: number;
@@ -9247,6 +9308,54 @@ export const api = {
       returnMeters: number;
       totalTravelMeters: number;
     }>(`/delivery/${id}/return`, { token, method: "POST", body: body ?? {} });
+  },
+  /**
+   * O LINK DO ENTREGADOR (18/09/2026). Mandar garante um link vivo (cria ou
+   * renova por 30 dias sem trocar o token) e devolve `href` + `message` para
+   * `wa.me/<fone>?text=`; e a UNICA resposta em que o token cru sai. O estado
+   * e a revogacao nunca o carregam. As tres respondem 404 com `COURIER_LINK`
+   * desligada.
+   *
+   * AS DUAS ESCRITAS EXIGEM A CHAVE DE QUEM CHAMA. Sem ela, `apiFetch` sorteia
+   * uma nova a cada chamada e uma retentativa depois de timeout vira um
+   * SEGUNDO comando: outro recibo, outro `sentCount++`, outro `expiresAt` — e
+   * o operador que tocou uma vez conta dois envios. A chave vem de
+   * `createCourierLinkAttempts` (courier-link-attempt.js): ela e da TENTATIVA,
+   * entao toda retentativa daquele toque recebe o MESMO link de volta, e o
+   * reenvio deliberado, que e outra intencao, continua contando.
+   */
+  deliveryCourierLinkIssue(
+    token: string,
+    courierId: string,
+    idempotencyKey: string,
+    body: { via?: "WA_ME" | "CLOUD_API" } = {},
+  ) {
+    return apiFetch<CourierLinkIssue>(`/delivery/couriers/${courierId}/link`, {
+      token,
+      method: "POST",
+      idempotencyKey,
+      body,
+    });
+  },
+  deliveryCourierLinkStatus(
+    token: string,
+    courierId: string,
+    options: { signal?: AbortSignal } = {},
+  ) {
+    return apiFetch<CourierLinkStatus>(`/delivery/couriers/${courierId}/link`, {
+      token,
+      signal: options.signal,
+    });
+  },
+  deliveryCourierLinkRevoke(
+    token: string,
+    courierId: string,
+    idempotencyKey: string,
+  ) {
+    return apiFetch<{ ok: true; revoked: number }>(
+      `/delivery/couriers/${courierId}/link/revoke`,
+      { token, method: "POST", idempotencyKey, body: {} },
+    );
   },
   deliveryOptimize(token: string, courierId: string) {
     return apiFetch<DeliveryRoutePlan>(

@@ -54,6 +54,7 @@ describe('production deploy preflight', () => {
     DELIVERY_ENABLED: 'false',
     PUBLIC_COUPON: 'false',
     PUBLIC_ADDRESS_MAP: 'false',
+    COURIER_LINK: 'false',
     // 29/08/2026 — o prazo de guarda exige DECISAO, e nao concordancia com um
     // default. `'false'` aqui e um contrato completo: significa "o dono sabe
     // que o relogio existe e escolheu nao liga-lo ainda". Omitir as duas e o

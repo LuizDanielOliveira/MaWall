@@ -751,17 +751,37 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Foto da porta da casa do cliente, com latitude e longitude, guardada como BYTES dentro do banco. Serve para contestar "nao recebi", e essa contestacao morre em semanas. 90 dias e generoso para a finalidade e curto para o risco: um vazamento desta tabela e um album de enderecos residenciais.',
   },
   {
+    /*
+     * 18/09/2026 — O CORTE SAI DE `createdAt` E VAI PARA `updatedAt`.
+     *
+     * A justificativa de 29/08 afirmava que "a linha viva e recriada pelo
+     * uso". Ela nao e: `CourierLinkService.issue` faz `updateMany` NA MESMA
+     * LINHA (e por isso o reenvio nao troca o link que ja esta na conversa do
+     * motoboy) e `createdAt` fica onde estava. O prazo cortava por uma data
+     * que nao media atividade nenhuma.
+     *
+     * O dia que isso quebrava: link do dia 0, reenviado no dia 20 e valido ate
+     * o dia 50; no dia 30 a purga apagava a linha por `createdAt` e o link do
+     * WhatsApp do entregador passava a dar 404 no meio da rota, com o prazo
+     * dele ainda correndo.
+     *
+     * `updatedAt` (o `@updatedAt` do Prisma) e empurrado pelo envio, pela
+     * batida de posicao e por cada abertura do portal — MEDE A ATIVIDADE, pelo
+     * mesmo argumento que deu `startsAt` a `Reservation`. E, como `issue`
+     * renova `expiresAt` e `updatedAt` no mesmo gesto, a linha so fica
+     * elegivel depois de o link ter vencido: nunca antes.
+     */
     key: 'courier-run-token',
     dataClass: 'PERSONAL_INTAKE',
     model: 'CourierRunToken',
     table: 'CourierRunToken',
-    timestampColumn: 'createdAt',
+    timestampColumn: 'updatedAt',
     retentionDays: 30,
     disposition: 'DELETE',
     partitionStrategy: 'MONTHLY_CANDIDATE',
     containsPotentialPersonalData: true,
     rationale:
-      'Ultima posicao conhecida do entregador (lastLatitude/lastLongitude) — dado pessoal de FUNCIONARIO, nao de cliente. O proprio link vive 16 horas (COURIER_RUN_TTL_MS); 30 dias cobrem a investigacao de um turno contestado e nada alem disso.',
+      'Ultima posicao conhecida do entregador (lastLatitude/lastLongitude) — dado pessoal de FUNCIONARIO, nao de cliente. O corte e por updatedAt, o carimbo de ATIVIDADE: o envio do link, a batida de posicao e cada abertura do portal escrevem na MESMA linha (issue faz updateMany, nao cria outra), entao createdAt nao mede uso nenhum e apagaria por idade um link ainda valido. Com updatedAt, os 30 dias comecam na ultima atividade — nunca antes de o link vencer, ja que o envio renova expiresAt e updatedAt juntos — e apagam a linha parada, cobrindo a investigacao de um turno contestado.',
   },
   {
     /*
@@ -1195,7 +1215,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     subject: 'COURIER',
     fields: ['lastLatitude', 'lastLongitude', 'tokenHash'],
     retentionKey: 'courier-run-token',
-    note: 'Art. 7 V (contrato de trabalho/prestacao). 30 dias. Tabela sem escritor hoje: o prazo nasce ARMADO.',
+    note: 'Art. 7 V (contrato de trabalho/prestacao). 30 dias contados de updatedAt — o carimbo de ATIVIDADE, e nao o de nascimento: o link e renovado NA MESMA LINHA a cada envio, entao cortar por idade apagaria um link ainda valido no meio da rota. Escrita desde 18/09/2026 pelo portal do entregador (CourierLinkService): o prazo, armado antes do primeiro byte, passou a rodar sobre dado real.',
   },
   {
     model: 'Reservation',

@@ -30,24 +30,25 @@ import type { AnonymizeCourierDto } from './dto/anonymize-courier.dto';
  *   - `Courier` nao tem e-mail, senha, `authVersion` nem qualquer coluna de
  *     credencial. Ele nao e um `User`: e uma FICHA que o restaurante mantem.
  *   - A unica credencial que o schema desenha para ele e `CourierRunToken` — o
- *     link que ele abriria no proprio celular. E `courier-run.ts`, que decide o
- *     que esse link mostra, e um MODULO PURO sem controller: varrendo `src`
- *     inteiro, `courierRunToken` aparece em UM lugar que escreve
- *     (`tenant-lifecycle.service.ts`, apagando na anonimizacao de conta) e em
- *     nenhum que crie. O proprio inventario de retencao ja registra isso por
- *     escrito: "Tabela sem escritor hoje: o prazo nasce ARMADO".
+ *     link que ele abre no proprio celular. Ate 18/09/2026 esse link nao tinha
+ *     escritor em `src`; desde entao `CourierLinkService` o emite e o portal
+ *     (`/public/v1/run/:token`) o consome. Ele identifica o entregador, mas e
+ *     uma credencial de RELATO DA ROTA — circula em conversa de WhatsApp, vive
+ *     30 dias e pode estar na mao de quem achou o celular — e nao de exercicio
+ *     de direitos do titular.
  *
- * ENTAO NAO EXISTE CAMINHO AUTENTICADO PARA O ENTREGADOR, e fingir que existe
- * seria pior do que nao ter. O que este arquivo entrega e o CAMINHO OPERADO
- * PELO RESTAURANTE: o entregador pede por telefone, WhatsApp ou pessoalmente, e
- * alguem com `delivery.courier.manage` executa por ele. A auditoria registra
- * quem executou (`AuditLog.userId`) e o motivo escrito do pedido — e e por isso
- * que `reason` e obrigatorio tambem aqui, onde do outro lado da linha nao ha
- * ninguem autenticado para provar que pediu.
+ * ENTAO CONTINUA NAO EXISTINDO CAMINHO AUTENTICADO PARA O ENTREGADOR PEDIR ESTE
+ * RELATORIO, e a decisao e deliberada: um documento com tudo o que o sistema
+ * sabe da pessoa nao pode sair por um link que circula em grupo. O que este
+ * arquivo entrega e o CAMINHO OPERADO PELO RESTAURANTE: o entregador pede por
+ * telefone, WhatsApp ou pessoalmente, e alguem com `delivery.courier.manage`
+ * executa por ele. A auditoria registra quem executou (`AuditLog.userId`) e o
+ * motivo escrito do pedido — e e por isso que `reason` e obrigatorio tambem
+ * aqui, onde do outro lado da linha nao ha ninguem autenticado para provar
+ * que pediu.
  *
- * QUANDO O LINK DO ENTREGADOR GANHAR ESCRITOR, esta decisao muda: passa a haver
- * uma sessao (o token da corrida) capaz de identificar o titular, e a rota do
- * `me` dele vira possivel. Ate la, esta e a resposta honesta.
+ * Uma rota `me` para o titular exigiria uma credencial propria (senha ou
+ * segundo fator), nao o token da corrida. Ate la, esta e a resposta honesta.
  *
  * ================================================================
  * O QUE JA EXISTIA E NAO FOI REESCRITO
@@ -203,6 +204,11 @@ export class CourierDataSubjectService {
           lastLongitude: true,
           lastPositionAt: true,
           lastSeenAt: true,
+          // O envio do link (18/09/2026): quando e por onde ele recebeu, e
+          // quantas vezes. E dado sobre o titular; `tokenHash` continua fora.
+          sentAt: true,
+          sentVia: true,
+          sentCount: true,
         },
       }),
       this.prisma.deliveryOrder.findMany({
@@ -240,6 +246,11 @@ export class CourierDataSubjectService {
           arrivedAt: true,
           returnedAt: true,
           settledAt: true,
+          // O que ELE relatou pelo link (18/09/2026) e o retorno previsto
+          // que o relato gerou. Sao carimbos do trabalho dele, nao do cliente.
+          courierReportedDeliveredAt: true,
+          courierReportedReturnAt: true,
+          returnDueAt: true,
           distanceMeters: true,
           plannedLegMeters: true,
           returnDistanceMeters: true,
@@ -289,7 +300,7 @@ export class CourierDataSubjectService {
        */
       pedidoOperadoPeloRestaurante: {
         aviso:
-          'Este relatorio foi gerado por um operador do restaurante a pedido do entregador. O sistema nao tem, hoje, caminho autenticado para o entregador pedir por conta propria: a ficha dele nao tem credencial, e o link de corrida (CourierRunToken) ainda nao tem escritor. Quem executou e o motivo do pedido ficam na trilha de auditoria.',
+          'Este relatorio foi gerado por um operador do restaurante a pedido do entregador. O sistema nao tem caminho autenticado para o entregador pedir por conta propria: a ficha dele nao tem credencial, e o link do portal (CourierRunToken) e uma credencial de relato da rota, que circula em WhatsApp e nao serve para exercer direitos do titular. Quem executou e o motivo do pedido ficam na trilha de auditoria.',
       },
       titular: {
         id: courier.id,
@@ -325,6 +336,9 @@ export class CourierDataSubjectService {
                 em: run.lastPositionAt,
               },
         ultimoAcessoEm: run.lastSeenAt,
+        enviadoEm: run.sentAt,
+        enviadoPor: run.sentVia,
+        envios: run.sentCount,
       })),
       entregas: {
         aviso:
@@ -343,6 +357,9 @@ export class CourierDataSubjectService {
           entregueEm: delivery.deliveredAt,
           retornoEm: delivery.returnedAt,
           acertadaEm: delivery.settledAt,
+          relatouEntregaEm: delivery.courierReportedDeliveredAt,
+          relatouRetornoEm: delivery.courierReportedReturnAt,
+          retornoPrevistoEm: delivery.returnDueAt,
           distanciaCobradaMetros: delivery.distanceMeters,
           distanciaPlanejadaMetros: delivery.plannedLegMeters,
           distanciaDeRetornoMetros: delivery.returnDistanceMeters,

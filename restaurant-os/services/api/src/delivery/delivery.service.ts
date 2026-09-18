@@ -41,6 +41,7 @@ import {
 import { lateDeliveries } from '../core-ai/routing/delivery-intel';
 import { DeliveryMapIntel } from './delivery-map-intel';
 import { courierPayForDelivery, courierPayTotal } from './courier-pay';
+import { positionIsFresh, returnIsLate } from './courier-run';
 import { measureRouteDistance } from './delivery-distance.service';
 import { computeDeliveryPromise } from './delivery-promise';
 import { RoutingProvider } from './routing-provider';
@@ -82,6 +83,29 @@ import type {
 } from './delivery.dto';
 
 const ACTIVE_STATUSES: DeliveryStatus[] = ['PENDING', 'ASSIGNED', 'DISPATCHED'];
+
+/**
+ * TUDO O QUE UM ENTREGADOR RELATOU NESTA ENTREGA, zerado de uma vez.
+ *
+ * Sao carimbos de UMA PESSOA, e nao da entrega: quem chegou na porta, quem
+ * disse "entreguei", quem disse "voltei", o prazo da volta DELE e o ponto de
+ * onde ele disse que chegou. Quando a entrega troca de dono — ou volta para a
+ * fila e sai de novo para a rua — eles nao podem viajar junto: o painel
+ * mostraria "Entregue pelo motoboy · confirmar" ao lado do botao que registra
+ * dinheiro, numa entrega que acabou de sair, e o portal do novo entregador
+ * abriria a parada ja relatada, sem botao nenhum.
+ *
+ * `deliveredAt`, `settledAt` e `returnedAt` NAO estao aqui de proposito: sao
+ * do operador, e uma entrega baixada nao volta para a rua.
+ */
+const COURIER_REPORT_RESET = {
+  arrivedAt: null,
+  arrivedLatitude: null,
+  arrivedLongitude: null,
+  courierReportedDeliveredAt: null,
+  courierReportedReturnAt: null,
+  returnDueAt: null,
+} as const satisfies Prisma.DeliveryOrderUpdateInput;
 
 /**
  * Comando de dinheiro: o journal da baixa nunca expira, como o de pagamento da
@@ -156,6 +180,21 @@ export interface DeliveryDto {
   arrivedAt: string | null;
   settledAt: string | null;
   returnedAt: string | null;
+  /**
+   * O RELATO DO MOTOBOY pelo link (18/09/2026), ao lado da baixa do operador.
+   *
+   * `courierReportedDeliveredAt` com `status === 'DISPATCHED'` e "entregue
+   * pelo motoboy · confirmar": a baixa continua sendo `POST /:id/deliver`.
+   * `courierReportedReturnAt` e "motoboy disse que voltou · confirmar"; a
+   * confirmacao continua sendo `POST /:id/return`. `returnDueAt` e o retorno
+   * PREVISTO (relato da ultima parada + volta medida no despacho) e
+   * `returnLate` e o relogio do SERVIDOR dizendo que passaram 10 minutos dele
+   * sem `returnedAt` — a tela nao calcula atraso com o relogio do tablet.
+   */
+  courierReportedDeliveredAt: string | null;
+  courierReportedReturnAt: string | null;
+  returnDueAt: string | null;
+  returnLate: boolean;
   paymentStatus: string;
   paymentMethod: PaymentMethod | null;
   amountReceivedCents: number | null;
@@ -228,6 +267,10 @@ interface DeliveryRow {
   arrivedAt: Date | null;
   settledAt: Date | null;
   returnedAt: Date | null;
+  /** Opcionais: linhas de projecoes antigas nao os carregam. */
+  courierReportedDeliveredAt?: Date | null;
+  courierReportedReturnAt?: Date | null;
+  returnDueAt?: Date | null;
   paymentStatus: string;
   paymentMethod: PaymentMethod | null;
   amountReceivedCents: number | null;
@@ -276,6 +319,9 @@ const MAP_DELIVERY_SELECT = {
   arrivedAt: true,
   settledAt: true,
   returnedAt: true,
+  courierReportedDeliveredAt: true,
+  courierReportedReturnAt: true,
+  returnDueAt: true,
   paymentStatus: true,
   paymentMethod: true,
   amountReceivedCents: true,
@@ -307,6 +353,46 @@ interface MapHistorySummary {
   totalCents: number;
   deliveryFeeCents: number | null;
   placedAt: Date;
+}
+
+/**
+ * O que o painel sabe do LINK de cada entregador: se ha um vivo, quando ele
+ * foi aberto pela ultima vez e a posicao real — esta so quando fresca
+ * (`COURIER_POSITION_FRESH_MS`), porque um ponto de 20 minutos atras
+ * desenhado como atual e mentira no mapa.
+ */
+export interface CourierLinkState {
+  linkActive: boolean;
+  lastSeenAt: string | null;
+  lastPositionAt: string | null;
+  position: { lat: number; lng: number } | null;
+}
+
+const NO_COURIER_LINK: CourierLinkState = Object.freeze({
+  linkActive: false,
+  lastSeenAt: null,
+  lastPositionAt: null,
+  position: null,
+});
+
+/**
+ * Atraso de retorno pelo relogio do SERVIDOR, so para entrega que ainda nao
+ * voltou: relatada pelo motoboy (DISPATCHED) ou ja baixada (DELIVERED).
+ * Cancelada ou pendente nunca esta atrasada — nao ha volta a esperar.
+ */
+function returnLate(
+  d: {
+    status: DeliveryStatus;
+    returnDueAt?: Date | null;
+    returnedAt: Date | null;
+  },
+  now: Date,
+): boolean {
+  if (d.status !== 'DISPATCHED' && d.status !== 'DELIVERED') return false;
+  return returnIsLate(
+    { returnDueAt: d.returnDueAt ?? null, returnedAt: d.returnedAt },
+    now,
+  );
 }
 
 /**
@@ -443,6 +529,12 @@ export class DeliveryService {
 
     const courierName = new Map(couriers.map((c) => [c.id, c.name]));
     const activeByCourier = new Map<string, number>();
+    const linkStates = await this.courierLinkStates(
+      tenantId,
+      branchId,
+      couriers.map((c) => c.id),
+      now,
+    );
 
     const deliveryDtos: DeliveryDto[] = deliveries.map(
       (d: DeliveryRow): DeliveryDto => {
@@ -534,6 +626,12 @@ export class DeliveryService {
           arrivedAt: d.arrivedAt?.toISOString() ?? null,
           settledAt: d.settledAt?.toISOString() ?? null,
           returnedAt: d.returnedAt?.toISOString() ?? null,
+          courierReportedDeliveredAt:
+            d.courierReportedDeliveredAt?.toISOString() ?? null,
+          courierReportedReturnAt:
+            d.courierReportedReturnAt?.toISOString() ?? null,
+          returnDueAt: d.returnDueAt?.toISOString() ?? null,
+          returnLate: returnLate(d, now),
           paymentStatus: d.paymentStatus,
           paymentMethod: d.paymentMethod,
           amountReceivedCents: d.amountReceivedCents,
@@ -599,6 +697,10 @@ export class DeliveryService {
       awaitingReturn: deliveryDtos.filter(
         (d) => d.status === 'DELIVERED' && !d.returnedAt,
       ).length,
+      // Retornos ATRASADOS pelo relogio do servidor: previsto + 10 min sem
+      // confirmacao. Conta os dois estados sem `returnedAt` — relatado pelo
+      // motoboy e ainda em DISPATCHED, ou ja baixado pelo operador.
+      awaitingReturnLate: deliveryDtos.filter((d) => d.returnLate).length,
       pendingValueCents: deliveryDtos
         .filter((d) => d.status === 'PENDING')
         .reduce((s, d) => s + d.totalCents, 0),
@@ -668,6 +770,9 @@ export class DeliveryService {
         isActive: c.isActive,
         status: c.status,
         activeCount: activeByCourier.get(c.id) ?? 0,
+        // O link do entregador e a posicao REAL dele, quando fresca. O mapa
+        // troca a simulacao pelo ponto real so com `position` presente.
+        ...(linkStates.get(c.id) ?? NO_COURIER_LINK),
       })),
       deliveries: deliveryDtos,
       stats,
@@ -750,6 +855,57 @@ export class DeliveryService {
     };
   }
 
+  /**
+   * O estado do link de cada entregador, numa consulta so para a lista.
+   *
+   * Uma linha viva por entregador e regra de codigo, nao de indice: a leitura
+   * pega a mais recente entre as vivas. Lista vazia devolve mapa vazio sem ir
+   * ao banco — o `overview` de uma filial sem entregador nao paga a consulta.
+   */
+  private async courierLinkStates(
+    tenantId: string,
+    branchId: string,
+    courierIds: readonly string[],
+    now: Date,
+  ): Promise<Map<string, CourierLinkState>> {
+    const states = new Map<string, CourierLinkState>();
+    if (courierIds.length === 0) return states;
+    const rows = await this.prisma.courierRunToken.findMany({
+      where: {
+        tenantId,
+        branchId,
+        courierId: { in: [...courierIds] },
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      select: {
+        courierId: true,
+        lastSeenAt: true,
+        lastLatitude: true,
+        lastLongitude: true,
+        lastPositionAt: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    for (const row of rows) {
+      if (states.has(row.courierId)) continue;
+      const fresh =
+        positionIsFresh(row.lastPositionAt, now) &&
+        row.lastLatitude != null &&
+        row.lastLongitude != null;
+      states.set(row.courierId, {
+        linkActive: true,
+        lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
+        lastPositionAt: row.lastPositionAt?.toISOString() ?? null,
+        position: fresh
+          ? { lat: row.lastLatitude!, lng: row.lastLongitude! }
+          : null,
+      });
+    }
+    return states;
+  }
+
   /** Dashboard badges do not need route geometry, customer details or routing. */
   async summary(tenantId: string, branchId: string, now: Date = new Date()) {
     const branch = await this.prisma.branch.findFirst({
@@ -769,7 +925,7 @@ export class DeliveryService {
         { status: 'DELIVERED', deliveredAt: { gte: startAt } },
       ],
     };
-    const [groups, fees, awaitingReturn, dispatched] =
+    const [groups, fees, awaitingReturn, dispatched, returnsDue] =
       await this.prisma.$transaction(
         (tx) =>
           Promise.all([
@@ -810,6 +966,19 @@ export class DeliveryService {
                 latitude: true,
                 longitude: true,
               },
+            }),
+            // Retornos com previsao e sem confirmacao: o atraso e decidido
+            // aqui, pelo relogio do servidor, e nao no banco — a folga de
+            // 10 minutos mora no modulo puro e nao vira SQL.
+            tx.deliveryOrder.findMany({
+              where: {
+                tenantId,
+                branchId,
+                status: { in: ['DISPATCHED', 'DELIVERED'] },
+                returnedAt: null,
+                returnDueAt: { not: null },
+              },
+              select: { status: true, returnDueAt: true, returnedAt: true },
             }),
           ]),
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -862,6 +1031,8 @@ export class DeliveryService {
         deliveredToday: count('DELIVERED'),
         awaitingSettlement: count('DISPATCHED'),
         awaitingReturn,
+        awaitingReturnLate: (returnsDue ?? []).filter((d) => returnLate(d, now))
+          .length,
         pendingValueCents:
           groups.find((group) => group.status === 'PENDING')?._sum.totalCents ??
           0,
@@ -1188,6 +1359,11 @@ export class DeliveryService {
           arrivedAt: true,
           settledAt: true,
           returnedAt: true,
+          // O relato do motoboy pelo link: o atraso de retorno por entregador
+          // sai daqui, pelo relogio do servidor.
+          courierReportedDeliveredAt: true,
+          courierReportedReturnAt: true,
+          returnDueAt: true,
           etaMinutes: true,
           // O prazo congelado no aceite. Sem ele a pontualidade compara o
           // ETA do despacho com ele mesmo.
@@ -1257,6 +1433,12 @@ export class DeliveryService {
 
     // The same frozen bands used to charge the customer determine zone pay.
     const faixasDaFilial = branch.deliveryConfig;
+    const linkStates = await this.courierLinkStates(
+      tenantId,
+      branchId,
+      couriers.map((courier) => courier.id),
+      now,
+    );
 
     const rows = couriers.map((courier) => {
       const own = deliveries.filter(
@@ -1308,6 +1490,7 @@ export class DeliveryService {
           vehicle: courier.vehicle,
           plate: courier.plate,
           isActive: courier.isActive,
+          ...(linkStates.get(courier.id) ?? NO_COURIER_LINK),
         },
         assigned: own.filter(
           (delivery) =>
@@ -1364,6 +1547,8 @@ export class DeliveryService {
         awaitingReturn: own.filter(
           (delivery) => delivery.status === 'DELIVERED' && !delivery.returnedAt,
         ).length,
+        awaitingReturnLate: own.filter((delivery) => returnLate(delivery, now))
+          .length,
         reconciliationDifferenceCents:
           delivered.reduce((sum, delivery) => sum + delivery.totalCents, 0) -
           payment.totalCents,
@@ -1589,6 +1774,10 @@ export class DeliveryService {
           0,
         ),
         awaitingReturn: rows.reduce((sum, row) => sum + row.awaitingReturn, 0),
+        awaitingReturnLate: rows.reduce(
+          (sum, row) => sum + row.awaitingReturnLate,
+          0,
+        ),
         reconciliationDifferenceCents: rows.reduce(
           (sum, row) => sum + row.reconciliationDifferenceCents,
           0,
@@ -1968,6 +2157,13 @@ export class DeliveryService {
       data: {
         status: 'DISPATCHED',
         dispatchedAt: new Date(),
+        // A ENTREGA SAI LIMPA. Hoje isto e no-op — `unassign` ja zera os
+        // carimbos e nenhum outro caminho leva DISPATCHED de volta a ASSIGNED
+        // —, e e de proposito que esteja nos DOIS lugares: quem sair para a rua
+        // com relato de outra pessoa nasce mentindo no painel e no portal, e o
+        // proximo caminho que devolver uma entrega para a fila nao vai lembrar
+        // desta lista.
+        ...COURIER_REPORT_RESET,
         version: { increment: 1 },
         ...routeData,
       },
@@ -2903,6 +3099,15 @@ export class DeliveryService {
    * A GEOMETRIA JA CALCULADA FICA. Origem e destino nao mudaram; recalcular
    * rota a cada troca de entregador so gastaria cota do roteirizador para
    * chegar ao mesmo desenho.
+   *
+   * O RELATO DO ENTREGADOR ANTERIOR NAO FICA (18/09/2026). Geometria descreve
+   * a RUA; `arrivedAt`, `courierReportedDeliveredAt`, `courierReportedReturnAt`,
+   * `returnDueAt` e o ponto da chegada descrevem UMA PESSOA que nao esta mais
+   * nesta entrega. Deixa-los era o bug: o motoboy relata "Entreguei" por
+   * engano, o operador o tira e redespacha para outro, e o painel mostra
+   * "Entregue pelo motoboy · confirmar" numa entrega que acabou de sair — ao
+   * lado do botao que registra dinheiro — enquanto no portal do segundo a
+   * parada nasce relatada, sem botao nenhum para tocar.
    */
   async unassign(
     tenantId: string,
@@ -2931,6 +3136,8 @@ export class DeliveryService {
           assignedAt: null,
           dispatchedAt: null,
           routeSeq: null,
+          // O que o entregador anterior relatou sai com ele.
+          ...COURIER_REPORT_RESET,
           version: { increment: 1 },
         },
       });
@@ -3772,7 +3979,13 @@ export class DeliveryService {
       | 'dispatch'
       | 'settle'
       | 'return'
-      | 'cancel',
+      | 'cancel'
+      /**
+       * O RELATO DO MOTOBOY pelo link (cheguei, entreguei, voltei). Nao e
+       * transicao de status — a Central re-le a entrega e mostra "entregue
+       * pelo motoboy · confirmar" no lugar do timer.
+       */
+      | 'courier_report',
   ) {
     try {
       this.realtime.emitToBranch(tenantId, branchId, 'delivery.updated', {
@@ -3783,6 +3996,20 @@ export class DeliveryService {
       const detail = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Aviso de entrega nao emitido (${detail})`);
     }
+  }
+
+  /**
+   * O aviso do relato do entregador, para o `CourierLinkService`. Passa pela
+   * MESMA `announce` das transicoes do operador: um segundo emissor com outro
+   * nome de evento obrigaria o front a aprender um evento novo para ganhar
+   * exatamente a mesma invalidacao.
+   */
+  announceCourierReport(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+  ) {
+    this.announce(tenantId, branchId, deliveryId, 'courier_report');
   }
 
   private async find(tenantId: string, branchId: string, id: string) {

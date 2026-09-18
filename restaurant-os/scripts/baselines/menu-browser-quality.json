@@ -50,6 +50,17 @@
       "delta": 1,
       "interaction": "tap: Aceitar o aviso de privacidade",
       "rationale": "O aceite do aviso de privacidade e requisito explicito do checkout existente: o envio e recusado sem ele, entao o passo precisa aparecer na contagem. A decisao original 3feeb1eb9, de 03/09/2026, mediu beta e pagamento online e deixou explicitamente congelados os quatro percursos de entrega sem esse passo. Reconciliados em 14/09/2026 a partir da matriz completa do SHA dd3d8891f9f4714837009a7de1a9411b39e2e5a6: a comparacao das interacoes prova que somente o aceite de privacidade faltava nas quatro entradas. Esta atualizacao autorizada inclui somente esse passo e sua evidencia; todos os demais contadores e limites permanecem iguais."
+    },
+    {
+      "id": "courier-idempotency-key-2026-09-18",
+      "entries": [
+        "mobile:courier-portal",
+        "mobile:courier-portal-dark"
+      ],
+      "metric": "steps",
+      "delta": 2,
+      "interaction": "tap: Entreguei (ultima parada) + tap: Voltei",
+      "rationale": "A API fechou exigindo `Idempotency-Key` nos TRES relatos do portal (arrived, delivered, return) e respondendo 400 sem ela. O percurso media so os dois primeiros e parava com a rota aberta, entao a chave do RETORNO — a unica que nasce da ultima parada da rota — nunca era exercida por um navegador. Os dois passos novos fecham a rota e relatam o retorno, e o dublê passou a RECUSAR qualquer relato sem chave valida, como o kernel: medido em 18/09/2026, a mesma pagina sem o cabecalho reprova este percurso (o toque em Cheguei recebe 400 e a parada nao muda). Nenhum outro contador destas entradas mudou: zero controle morto, zero coberto, zero alvo pequeno, zero contraste reprovado, zero erro de runtime, nos dois temas."
     }
   ],
   "entries": {
@@ -571,6 +582,68 @@
         ]
       }
     },
+    "mobile:courier-portal": {
+      "numbers": {
+        "steps": 7,
+        "typedFields": 0,
+        "quoteCalls": 0,
+        "deadControls": 0,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Cheguei (parada ativa)",
+          "tap: Entreguei (parada ativa)",
+          "tap: Entreguei (ultima parada)",
+          "tap: Voltei",
+          "tap: Aba Hoje",
+          "tap: Periodo: 7 dias",
+          "tap: Aba Posicao"
+        ]
+      }
+    },
+    "mobile:courier-portal-dark": {
+      "numbers": {
+        "steps": 7,
+        "typedFields": 0,
+        "quoteCalls": 0,
+        "deadControls": 0,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Cheguei (parada ativa)",
+          "tap: Entreguei (parada ativa)",
+          "tap: Entreguei (ultima parada)",
+          "tap: Voltei",
+          "tap: Aba Hoje",
+          "tap: Periodo: 7 dias",
+          "tap: Aba Posicao"
+        ]
+      }
+    },
     "mobile:delivery-pin-adjust": {
       "numbers": {
         "steps": 14,
@@ -830,78 +903,6 @@
           "tap: Enviar pedido"
         ]
       }
-    }
-  },
-  "pub03Performance": {
-    "desktop-dark": {
-      "lcpMs": 156,
-      "inpMs": 64,
-      "cls": 0
-    },
-    "desktop-extreme-100-items-cart-8": {
-      "lcpMs": 232,
-      "inpMs": 96,
-      "cls": 0
-    },
-    "desktop-forced-colors": {
-      "lcpMs": 144,
-      "inpMs": 56,
-      "cls": 0
-    },
-    "desktop-light": {
-      "lcpMs": 168,
-      "inpMs": 64,
-      "cls": 0
-    },
-    "mobile-320-extreme-100-items-cart-8": {
-      "lcpMs": 200,
-      "inpMs": 64,
-      "cls": 0
-    },
-    "mobile-320-light": {
-      "lcpMs": 168,
-      "inpMs": 56,
-      "cls": 0
-    },
-    "mobile-360-android-slow": {
-      "lcpMs": 1316,
-      "inpMs": 32,
-      "cls": 0
-    },
-    "mobile-360-android-slow-cpu": {
-      "lcpMs": 1664,
-      "inpMs": 104,
-      "cls": 0
-    },
-    "mobile-360-light": {
-      "lcpMs": 148,
-      "inpMs": 40,
-      "cls": 0
-    },
-    "mobile-390-dark": {
-      "lcpMs": 160,
-      "inpMs": 40,
-      "cls": 0
-    },
-    "mobile-390-forced-colors": {
-      "lcpMs": 152,
-      "inpMs": 32,
-      "cls": 0
-    },
-    "mobile-390-light": {
-      "lcpMs": 148,
-      "inpMs": 40,
-      "cls": 0
-    },
-    "mobile-390-motion": {
-      "lcpMs": 164,
-      "inpMs": 32,
-      "cls": 0
-    },
-    "mobile-390-text-200": {
-      "lcpMs": 152,
-      "inpMs": 40,
-      "cls": 0
     }
   },
   "pub03Performance": {

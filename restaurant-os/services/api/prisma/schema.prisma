@@ -2587,6 +2587,18 @@ model CourierRunToken {
   /// tempo demais" da tela de entregas.
   lastSeenAt     DateTime?
 
+  /// ===== O envio do link (18/09/2026) =====
+  ///
+  /// O link e UM por entregador e vive 30 dias (`COURIER_LINK_TTL_MS`): o
+  /// operador manda pelo WhatsApp e o motoboy reabre o mesmo endereco todo
+  /// turno. Cada envio renova `expiresAt` e conta aqui, sem trocar o token —
+  /// trocar o token a cada envio mataria o link que ja esta na conversa dele.
+  /// `sentVia` distingue o caminho: `WA_ME` (o operador abre o WhatsApp com a
+  /// mensagem pronta) hoje; `CLOUD_API` quando a Meta enviar direto.
+  sentAt    DateTime?
+  sentVia   String?
+  sentCount Int       @default(0)
+
   createdBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2735,6 +2747,21 @@ model DeliveryOrder {
   /// As coordenadas sao novas porque hora sem lugar nao prova chegada.
   arrivedLatitude        Float?
   arrivedLongitude       Float?
+  /// O QUE O ENTREGADOR RELATA PELO LINK (18/09/2026) — relato, nunca baixa.
+  ///
+  /// "Entreguei" no portal grava `courierReportedDeliveredAt`; `deliveredAt`
+  /// e `settledAt` continuam sendo a baixa do OPERADOR (`POST /deliver`), que
+  /// registra dinheiro e exige conta. "Voltei" grava `courierReportedReturnAt`;
+  /// `returnedAt` continua sendo a confirmacao do operador. Nenhum dos dois
+  /// relatos muda `status` nem libera o entregador.
+  ///
+  /// `returnDueAt` e o retorno PREVISTO: gravado quando a ULTIMA parada ativa
+  /// do entregador e relatada, como relato + `returnRouteDurationSec` daquela
+  /// parada (a volta medida no despacho). Passados 10 minutos dele sem
+  /// `returnedAt`, a tela pede confirmacao em vez de assumir que ele voltou.
+  courierReportedDeliveredAt DateTime?
+  courierReportedReturnAt    DateTime?
+  returnDueAt                DateTime?
   placedAt               DateTime       @default(now())
   promisedAt             DateTime?
   promisedDeadlineAt     DateTime?

@@ -162,10 +162,20 @@ da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
 | Modelo / campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
 | `Courier.name`, `.phone`, `.document`, `.plate` | Art. 7, V (contrato) | **sem prazo por relógio, decidido** — ver **D-7** | `delivery.courier.manage` |
-| `CourierRunToken.lastLatitude`, `.lastLongitude`, `.tokenHash` | Art. 7, V | **30 dias** (DELETE automático) | nenhum caminho hoje — ver decisão **D-3** |
+| `CourierRunToken.lastLatitude`, `.lastLongitude`, `.tokenHash` | Art. 7, V | **30 dias** (DELETE automático) | o próprio entregador, pelo portal do link (`GET /public/v1/run/:token`); o painel vê só `linkActive`, `lastSeenAt`, `lastPositionAt` e a posição quando fresca (`delivery.view`) — ver decisões **D-3** e **D-12** |
 
-O link do entregador vive 16 horas (`COURIER_RUN_TTL_MS`). Trinta dias cobrem a
-investigação de um turno contestado e nada além disso.
+O link do entregador vive 30 dias (`COURIER_LINK_TTL_MS`) e é renovado a cada
+envio sem trocar o token — `issue` faz `updateMany` **na mesma linha**, e é por
+isso que o link já entregue no WhatsApp continua valendo. O prazo de 30 dias
+corre por **`updatedAt`**, o carimbo de **atividade**: envio, batida de posição
+e cada abertura do portal o empurram. Cortar por `createdAt` (como estava até
+17/09/2026) apagaria um link **ainda válido** — o emitido no dia 0 e reenviado
+no dia 20 vale até o dia 50 e era purgado no dia 30, dando 404 no meio da rota.
+Com `updatedAt`, a linha só fica elegível 30 dias depois do último uso, nunca
+antes de o próprio link vencer, e continua apagando a linha parada (o link que
+ninguém reenviou) e cobrindo a investigação de um turno contestado. A posição
+só é gravada quando o entregador liga o compartilhamento no portal; a última
+posição substitui a anterior (não há rastro).
 
 ---
 
@@ -258,7 +268,7 @@ errado antes não era a disposição, era a ausência.
 | `PublicOrderTicket` | 180 dias | Cobre contestação de entrega e reincidência de fraude. Depois disso a finalidade acabou, e o que resta é nome, telefone e endereço de quem talvez nunca tenha comprado. |
 | `DeliveryOrder` | 730 dias | Dois anos é o horizonte em que o restaurante ainda compara desempenho de entrega ano a ano. A nota e a conta ficam no `Order`/`Bill`. |
 | `DeliveryProofPhoto` | 90 dias | A contestação "não recebi" morre em semanas. Um vazamento desta tabela é um álbum de endereços residenciais. |
-| `CourierRunToken` | 30 dias | O link vive 16 horas; 30 dias cobrem um turno contestado. |
+| `CourierRunToken` | 30 dias | O link vive 30 dias e é renovado **na mesma linha** a cada envio; o prazo corre por `updatedAt` (atividade: envio, posição, abertura do portal), então apaga o link parado sem nunca apagar um link ainda válido. |
 
 A exceção fiscal não é uma nota de rodapé: está escrita como predicado SQL
 (`NO_MONEY_ATTACHED_TICKET`, `NO_MONEY_ATTACHED_DELIVERY`). Registro com
@@ -267,9 +277,9 @@ cobrança ou estorno vinculado nunca entra na purga.
 ### D-3 — As duas tabelas mortas **ficam**, com prazo armado (29/08/2026)
 
 `CourierRunToken` (última posição do entregador) e `DeliveryProofPhoto` (foto da
-entrega com coordenadas) não têm **nenhum** accessor Prisma em todo o
-repositório — medido em 29/08/2026. Os helpers `delivery/courier-run.ts` são
-usados apenas pelo próprio spec. São tabelas desenhadas e nunca ligadas.
+entrega com coordenadas) não tinham **nenhum** accessor Prisma em todo o
+repositório — medido em 29/08/2026. Os helpers `delivery/courier-run.ts` eram
+usados apenas pelo próprio spec. Eram tabelas desenhadas e nunca ligadas.
 
 **Opções e a escolha.** Derrubá-las por migration seria irreversível e apagaria
 duas funcionalidades projetadas (link do entregador com posição ao vivo, prova
@@ -279,6 +289,59 @@ liga a funcionalidade e o dado começa a entrar sem prazo nenhum.
 
 **Decisão:** declarar a retenção agora. A armadilha é desarmada em avanço, sem
 custo e sem perda de desenho. Nenhuma migration foi criada nesta onda.
+
+**Atualização (18/09/2026):** o dia previsto chegou para `CourierRunToken` —
+ver **D-12**. O prazo já estava lá. `DeliveryProofPhoto` continua sem escritor.
+
+### D-12 — O portal do entregador por link passa a existir (18/09/2026)
+
+`CourierRunToken` ganhou escritor: `CourierLinkService` emite um link **único e
+pessoal** por entregador (`<origem pública>/pedir/e/<token>`, capacidade
+`COURIER_LINK`, nasce desligada) e o portal anônimo `GET /public/v1/run/:token`
+o consome. Só o SHA-256 do token vai para o banco; o token é derivado por HMAC
+do id da linha com `PUBLIC_STORE_TOKEN_SECRET`, para o mesmo link poder ser
+reenviado. O link vive 30 dias, é renovado a cada envio e pode ser revogado
+(`delivery.courier.manage`).
+
+**O que o portal mostra, e a quem.** Só ao portador do token, que é o próprio
+entregador, e só sobre a corrida **dele**:
+
+| Dado | Titular | Onde aparece | Por quê |
+| --- | --- | --- | --- |
+| `Courier.name`, `.status` | entregador | cabeçalho | é a página dele |
+| `DeliveryOrder.customerName`, `.addressLine`, `.neighborhood`, `.phone` | cliente | **só paradas ativas** (`run.stops[]`) | o mínimo para entregar e ligar da porta |
+| `DeliveryOrder.items` (nome e quantidade, **sem preço**) | cliente | paradas ativas | conferir a sacola |
+| `run.stops[].payment` — forma de pagamento (`PREPAID`, `CASH_ON_DELIVERY`, `CARD_ON_DELIVERY`, `PIX_ON_DELIVERY`, `VOUCHER_ON_DELIVERY`, `COURTESY`, `UNKNOWN`), troco prometido (`PublicOrderTicket.cashChangeCents`) e o que falta receber (`Bill.totalCents - paidCents`, ou o total do pedido) | cliente | paradas ativas | decisão do dono (18/09/2026): quem está na porta precisa saber como e quanto receber; pago = `null` |
+| `CourierRunToken.lastLatitude`, `.lastLongitude`, `.lastPositionAt` | entregador | gravado pelo portal, lido pelo painel (`delivery.view`) só enquanto fresco (3 min) | opt-in no portal; última posição, não rastro |
+| `DeliveryOrder.courierReportedDeliveredAt`, `.courierReportedReturnAt`, `.returnDueAt` | entregador | portal, Central e relatório do titular | carimbos do trabalho dele; nunca a baixa (`deliveredAt`/`settledAt`/`returnedAt` continuam do operador) |
+
+**O que o portal NÃO mostra.** Entregas encerradas (`history[]`, `today`,
+`period`) saem **sem nome, telefone, endereço ou forma de pagamento**: só
+código, bairro, horários, km e o que o entregador recebe. Nenhuma entrega de
+outro entregador; nenhum cardápio, caixa ou documento. Token inexistente,
+vencido e revogado recebem o mesmo 404.
+
+**Um relato do portal SAI DA CASA — "Cheguei" fala com o canal.** `arrivedAt`,
+gravado por `POST /public/v1/run/:token/stops/:deliveryId/arrived`, é a entrada
+de `REPORT_ARRIVED_AT_DESTINATION` no `ChannelLogisticsReporterService`. Num
+pedido vindo de canal (iFood), tocar **"Cheguei" neste link anônimo faz o
+restaurante avisar o canal externo que o entregador chegou ao cliente** — e o
+canal repassa isso ao aplicativo de quem pediu. Até 18/09/2026 `arrivedAt` só
+nascia dentro da baixa feita por um humano autenticado; a transferência é a
+mesma de antes (operador → canal, na relação comercial já existente) e a
+finalidade é a execução do pedido, mas quem **dispara** passou a ser o portador
+de um link que circula em WhatsApp. Não há dado novo saindo: o canal já conhece
+o pedido, o cliente e o entregador daquela corrida. Nenhum outro relato do
+portal ("Entreguei", "Voltei", posição) sai da casa.
+
+**Retenção e direitos.** Os carimbos novos em `DeliveryOrder` seguem o prazo
+da entrega (730 dias) e não são dado pessoal de cliente; entram no relatório
+de acesso do entregador (`GET /couriers/:id/personal-data`) ao lado de
+`sentAt`/`sentVia`/`sentCount`. A anonimização de conta continua apagando a
+linha inteira de `CourierRunToken`. O caminho de acesso/eliminação do
+entregador **continua operado pelo restaurante**: o token do portal é
+credencial de relato da rota, circula em WhatsApp, e não serve para exercer
+direitos do titular.
 
 ### D-4 — O endereço do cliente deixa de sair para o OpenStreetMap público (29/08/2026)
 

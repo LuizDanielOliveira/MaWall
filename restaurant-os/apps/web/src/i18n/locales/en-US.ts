@@ -5759,6 +5759,13 @@ const enUS: TranslationResource = {
       tagReturn: "return",
       vehicleEnRouteAria: "{{courier}}, on route to {{customer}}",
       vehicleReturningAria: "{{courier}}, returning to the restaurant",
+      /*
+       * The real position, when the server sends a fresh one. No arrow: a
+       * position is a point, not a heading — and that courier's simulated
+       * vehicle leaves the map while it holds.
+       */
+      tagLive: "live",
+      courierLiveAria: "{{courier}}, live position",
       mapboxLoading: "Loading the map…",
       mapboxError:
         "The map could not be loaded. Check the configured public token.",
@@ -5918,10 +5925,64 @@ const enUS: TranslationResource = {
       bandCountFiltered: "{{shown}} of {{total}}",
       statFilterTitle: "Filter the list by this state",
       chooseRoute: "Choose route",
-      confirmArrival: "Confirm arrival",
       deliver: "Deliver",
       confirmReturn: "Confirm return",
-      returningToStore: "Returning to store",
+      /*
+       * The courier's own report (18/09/2026). Every label below comes from a
+       * server field: the courier says "delivered" and "back" through the
+       * link, the operator still settles the money and still confirms the
+       * return. "Late" exists only when the server says so.
+       */
+      courierReportedDelivered: "Courier says delivered · confirm",
+      courierReportedReturn: "Courier says they are back · confirm",
+      returnLate: "Return overdue, confirm",
+      returningDue: "Returning · expected {{time}}",
+      bandReturnLate_one: "{{count}} overdue",
+      bandReturnLate_other: "{{count}} overdue",
+      courierLive: "live",
+      courierLiveTitle: "{{name}} is sharing their position through the portal",
+      courierLastPosition_one: "last position {{count}} min ago",
+      courierLastPosition_other: "last position {{count}} min ago",
+    },
+    /*
+     * The courier link portal (18/09/2026). Nothing is sent by the system: it
+     * opens the operator's own WhatsApp with the message the server prepared.
+     * The link is the courier's credential, so revoking asks first and "Copy
+     * link" only exists after sending (the raw token only leaves there).
+     */
+    courierLink: {
+      title: "Courier portal",
+      send: "Send over WhatsApp",
+      sendTitle:
+        "Opens WhatsApp on this device with the portal link and the ready message. Nothing is sent on its own.",
+      sending: "Creating the link…",
+      sendAgain: "Send over WhatsApp again",
+      dispatchedTo: "{{name}} left with this delivery.",
+      noPhone: "No phone — register",
+      noPhoneTitle:
+        "{{name}} has no phone on file. Open the courier card to register it and send the link.",
+      blocked: "The browser blocked the WhatsApp window.",
+      openWhatsApp: "Open WhatsApp",
+      issueError: "Could not create this courier's link.",
+      active: "Link active until {{date}}",
+      inactive: "No active link",
+      lastSeen: "Last opened {{when}}",
+      neverSeen: "Has not opened the portal yet",
+      sentCount_one: "sent {{count}} time",
+      sentCount_other: "sent {{count}} times",
+      neverSent: "never sent",
+      copy: "Copy link",
+      copied: "Link copied.",
+      copyError: "Could not copy. Send it over WhatsApp again.",
+      revoke: "Revoke and create another",
+      revokeAsk:
+        "Revoking invalidates the link on {{name}}'s phone. They can only report again after receiving a new one.",
+      revokeConfirm: "Revoke anyway",
+      revokeCancel: "Keep the link",
+      revoked: "Link revoked. Send a new one over WhatsApp.",
+      revokeError: "Could not revoke the link.",
+      statusLoading: "Reading the link state…",
+      statusError: "Could not read the link state.",
     },
     planner: {
       aria: "Choose the delivery route",

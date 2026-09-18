@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="auto">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!--CSP-->
+    <!--
+      O PORTAL DO MOTOBOY — documento separado da loja, de proposito.
+
+      A URL carrega a credencial do entregador no caminho (`/pedir/e/<token>`),
+      entao esta pagina nao pode ser indexada nem mandar referer para fora:
+      `serve.mjs` diz o mesmo por cabecalho (X-Robots-Tag, Referrer-Policy,
+      Cache-Control: no-store) e estas metas repetem para o caso de um cache
+      ou proxy descartar cabecalhos.
+
+      `data-theme="auto"`: nao ha filial escolhendo tema aqui — o portal segue
+      o aparelho do entregador, claro de dia na rua, escuro a noite.
+    -->
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f7f3ed" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17161a" media="(prefers-color-scheme: dark)" />
+    <title>Portal do entregador</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/courier/main.ts"></script>
+  </body>
+</html>

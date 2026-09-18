@@ -51,6 +51,12 @@ export type ReleaseCapabilities = Readonly<{
   DELIVERY_ENABLED: boolean;
   PUBLIC_COUPON: boolean;
   PUBLIC_ADDRESS_MAP: boolean;
+  /**
+   * O portal do entregador por link: a emissao do link no painel
+   * (`POST /delivery/couriers/:id/link`) e as rotas publicas `/public/v1/run/*`
+   * respondem 404 enquanto isto for `false`.
+   */
+  COURIER_LINK: boolean;
 }>;
 
 export const CLOSED_EFFECTIVE_FEATURE_FLAGS: EffectiveFeatureFlags;

@@ -72,11 +72,31 @@ test("toda mutacao da Central tem onError", () => {
    */
   const mutacoes = tela.match(/useMutation\(\{/g) ?? [];
   const comErro = tela.match(/onError:/g) ?? [];
+  /*
+   * A emissao do link do entregador (18/09/2026) e uma mutacao que mora em
+   * `courier-link.ts` — o MESMO botao serve o dock e a ficha, entao ela nao
+   * podia ser escrita duas vezes. A tela entrega o `onError` dela na chamada
+   * do hook, e por isso o hook conta como mutacao aqui: sem isto, uma emissao
+   * de link que falha calada passaria pelo contador.
+   */
+  const delegadas = tela.match(/useCourierLinkSender\(\{/g) ?? [];
   assert.ok(mutacoes.length >= 7, `so ${mutacoes.length} mutacoes encontradas`);
   assert.equal(
     comErro.length,
-    mutacoes.length,
+    mutacoes.length + delegadas.length,
     `${mutacoes.length} mutacoes e ${comErro.length} onError: alguma volta a falhar calada`,
+  );
+  const linkSender = ler(
+    lib,
+    "..",
+    "components",
+    "delivery",
+    "courier-link.ts",
+  );
+  assert.match(
+    linkSender,
+    /useMutation\(\{[\s\S]*?onError,/,
+    "o hook do link precisa repassar o onError que a tela lhe deu",
   );
 });
 
@@ -1061,9 +1081,14 @@ test("flash nao acende marcador fora do DOM, e sair do DOM limpa o burst pendent
 });
 
 test("o entregador carrega o estado e a folha o pinta com um anel de 2px no tom", () => {
+  /*
+   * A ficha virou FOLHA (18/09/2026, `CourierFiche`): so ela assina o relogio,
+   * e so quando ha `lastPositionAt` sem posicao fresca para envelhecer. O
+   * `data-status` continua sendo o mesmo dado, agora vindo da prop.
+   */
   assert.match(
     tela,
-    /className="rd-courier"\s*data-status=\{c\.status\}/,
+    /className="rd-courier"\s*data-status=\{courier\.status\}/,
     "sem `data-status` o anel da ficha do entregador nao tem de onde tirar o tom",
   );
   /* A ficha (17/09/2026) e um avatar de 44px com anel de 2px no tom do
@@ -1072,8 +1097,10 @@ test("o entregador carrega o estado e a folha o pinta com um anel de 2px no tom"
     bloco(folha, '[data-ui-version="2"] .rd-courier-av {'),
     /box-shadow: 0 0 0 2px var\(--rd-tone\);/,
   );
-  /* E a ficha e um FILTRO: pressionada, a fila mostra so aquele entregador. */
-  assert.match(tela, /aria-pressed=\{courierFilter === c\.id\}/);
+  /* E a ficha e um FILTRO: pressionada, a fila mostra so aquele entregador.
+     Quem compara os ids e o dock; a folha recebe a resposta pronta. */
+  assert.match(tela, /pressed=\{courierFilter === c\.id\}/);
+  assert.match(tela, /aria-pressed=\{pressed\}/);
   for (const estado of ["AVAILABLE", "ON_ROUTE"]) {
     assert.match(
       folha,

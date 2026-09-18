@@ -1,0 +1,189 @@
+{
+  "serverNow": "2026-09-18T22:58:00.000Z",
+  "courier": { "name": "João Pedro", "status": "ON_ROUTE" },
+  "branch": { "name": "Cantina da Vila · Pinheiros", "phone": "(11) 3815-2040" },
+  "run": {
+    "stops": [
+      {
+        "deliveryId": "del-1041",
+        "code": "#D-1041",
+        "sequence": 1,
+        "status": "DISPATCHED",
+        "customerName": "Marina Lopes",
+        "address": "Rua Aspicuelta, 88 · apto 31",
+        "neighborhood": "Vila Madalena",
+        "phone": "(11) 99876-1041",
+        "items": [{ "name": "Marmita M", "quantity": 1 }],
+        "arrivedAt": "2026-09-18T22:49:00.000Z",
+        "courierReportedDeliveredAt": "2026-09-18T22:51:00.000Z",
+        "deliveredAt": null,
+        "canArrive": false,
+        "canDeliver": false,
+        "payment": { "method": "PAID_ONLINE", "changeForCents": null, "totalCents": null }
+      },
+      {
+        "deliveryId": "del-1042",
+        "code": "#D-1042",
+        "sequence": 2,
+        "status": "DISPATCHED",
+        "customerName": "Rafael Guimarães",
+        "address": "Rua Harmonia, 312 · apto 42",
+        "neighborhood": "Vila Madalena",
+        "phone": "(11) 98765-1042",
+        "items": [
+          { "name": "Marmita P", "quantity": 2 },
+          { "name": "Guaraná 2 L", "quantity": 1 },
+          { "name": "Farofa", "quantity": 1 }
+        ],
+        "arrivedAt": null,
+        "courierReportedDeliveredAt": null,
+        "deliveredAt": null,
+        "canArrive": true,
+        "canDeliver": true,
+        "payment": { "method": "CASH", "changeForCents": 10000, "totalCents": 8490 }
+      },
+      {
+        "deliveryId": "del-1045",
+        "code": "#D-1045",
+        "sequence": 3,
+        "status": "DISPATCHED",
+        "customerName": "Dona Cleusa",
+        "address": "Rua dos Pinheiros, 1478 · casa 2",
+        "neighborhood": "Pinheiros",
+        "phone": "(11) 97654-1045",
+        "items": [
+          { "name": "Marmita G", "quantity": 1 },
+          { "name": "Coca-Cola lata", "quantity": 2 }
+        ],
+        "arrivedAt": null,
+        "courierReportedDeliveredAt": null,
+        "deliveredAt": null,
+        "canArrive": false,
+        "canDeliver": false,
+        "payment": { "method": "CARD_ON_DELIVERY", "changeForCents": null, "totalCents": 6230 }
+      }
+    ],
+    "canReturn": false,
+    "returnDueAt": null,
+    "returnLate": false,
+    "returnedAt": null,
+    "courierReportedReturnAt": null
+  },
+  "today": {
+    "delivered": 7,
+    "reported": 3,
+    "km": 31.4,
+    "pay": {
+      "model": "PER_KM",
+      "cents": 5652,
+      "calculadas": 6,
+      "pendentes": 1,
+      "motivos": [
+        "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."
+      ]
+    }
+  },
+  "period": {
+    "days7": {
+      "delivered": 41,
+      "reported": 3,
+      "km": 176.9,
+      "pay": {
+        "model": "PER_KM",
+        "cents": 31842,
+        "calculadas": 39,
+        "pendentes": 2,
+        "motivos": [
+          "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."
+        ]
+      }
+    },
+    "days30": {
+      "delivered": 163,
+      "reported": 3,
+      "km": 702.3,
+      "pay": {
+        "model": "PER_KM",
+        "cents": 126414,
+        "calculadas": 158,
+        "pendentes": 5,
+        "motivos": [
+          "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."
+        ]
+      }
+    }
+  },
+  "history": [
+    {
+      "code": "#D-1038",
+      "neighborhood": "Pinheiros",
+      "dispatchedAt": "2026-09-18T22:31:00.000Z",
+      "deliveredAt": "2026-09-18T22:52:00.000Z",
+      "km": 4.1,
+      "kmIncludesReturn": true,
+      "payCents": 738,
+      "payReason": null
+    },
+    {
+      "code": "#D-1035",
+      "neighborhood": "Vila Madalena",
+      "dispatchedAt": "2026-09-18T21:58:00.000Z",
+      "deliveredAt": "2026-09-18T22:20:00.000Z",
+      "km": 3.6,
+      "kmIncludesReturn": true,
+      "payCents": 648,
+      "payReason": null
+    },
+    {
+      "code": "#D-1031",
+      "neighborhood": "Jardim Paulista",
+      "dispatchedAt": "2026-09-18T21:20:00.000Z",
+      "deliveredAt": "2026-09-18T21:47:00.000Z",
+      "km": 0,
+      "kmIncludesReturn": false,
+      "payCents": null,
+      "payReason": "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."
+    },
+    {
+      "code": "#D-1029",
+      "neighborhood": "Pinheiros",
+      "dispatchedAt": "2026-09-18T20:50:00.000Z",
+      "deliveredAt": "2026-09-18T21:06:00.000Z",
+      "km": 2.9,
+      "kmIncludesReturn": true,
+      "payCents": 522,
+      "payReason": null
+    },
+    {
+      "code": "#D-0996",
+      "neighborhood": "Vila Madalena",
+      "dispatchedAt": "2026-09-16T23:12:00.000Z",
+      "deliveredAt": "2026-09-16T23:34:00.000Z",
+      "km": 3.8,
+      "kmIncludesReturn": true,
+      "payCents": 684,
+      "payReason": null
+    },
+    {
+      "code": "#D-0961",
+      "neighborhood": "Pinheiros",
+      "dispatchedAt": "2026-09-13T22:40:00.000Z",
+      "deliveredAt": "2026-09-13T22:58:00.000Z",
+      "km": 3.3,
+      "kmIncludesReturn": true,
+      "payCents": 594,
+      "payReason": null
+    },
+    {
+      "code": "#D-0842",
+      "neighborhood": "Jardim Paulista",
+      "dispatchedAt": "2026-09-02T23:05:00.000Z",
+      "deliveredAt": "2026-09-02T23:31:00.000Z",
+      "km": 5.2,
+      "kmIncludesReturn": true,
+      "payCents": 936,
+      "payReason": null
+    }
+  ],
+  "positionFreshMinutes": 3
+}

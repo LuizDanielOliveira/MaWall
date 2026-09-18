@@ -36,6 +36,7 @@ export const CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE = Object.freeze({
     DELIVERY_ENABLED: false,
     PUBLIC_COUPON: false,
     PUBLIC_ADDRESS_MAP: false,
+    COURIER_LINK: false,
   }),
 });
 
@@ -84,6 +85,7 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
     "DELIVERY_ENABLED",
     "PUBLIC_COUPON",
     "PUBLIC_ADDRESS_MAP",
+    "COURIER_LINK",
   ];
   const releaseCapabilities = Object.freeze({
     ...Object.fromEntries(

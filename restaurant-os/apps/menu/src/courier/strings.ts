@@ -1,0 +1,190 @@
+/**
+ * Dicionario congelado do Portal do Motoboy — o mesmo padrao de
+ * `src/strings.ts` (pt-BR e ponto, sem i18next), num modulo proprio para o
+ * bundle deste portal nao arrastar as quarenta telas da loja.
+ *
+ * TOM: o de quem fala com alguem no bolso, na rua, com o celular na mao —
+ * frases curtas, verbo no imperativo quando e acao, numero com unidade. Nada
+ * aqui promete o que o servidor nao afirmou: "Entreguei" e um RELATO
+ * (o restaurante confirma), "Voltei" tambem.
+ */
+export const ct = {
+  title: "Portal do entregador",
+
+  nav: { label: "Seções do portal", now: "Agora", today: "Hoje", position: "Posição" },
+
+  header: {
+    /** `Cantina da Vila · Pinheiros`: nome da filial como a API o manda. */
+    onRoute: (stops: number) =>
+      stops === 1 ? "Em rota · 1 parada" : `Em rota · ${stops} paradas`,
+    returning: "Voltando",
+    returnLate: "Retorno atrasado",
+    available: "Na loja · disponível",
+    offline: "Fora de turno",
+  },
+
+  stop: {
+    of: (position: number, total: number) => `${position} de ${total}`,
+    next: "Próxima",
+    onTheWay: "A caminho",
+    atDoor: "Na porta",
+    closed: "Encerrada",
+    reported: (time: string) => `Entreguei ${time}`,
+    confirmed: (time: string) => `Entregue ${time}`,
+    restaurantConfirms: "o restaurante confirma",
+    restaurantConfirmed: "confirmada pelo restaurante",
+    call: "Ligar",
+    callTo: (name: string) => `Ligar para ${name}`,
+    items: "Itens para conferir",
+    payment: "Pagamento na porta",
+    /** `changeFor` e o valor que o cliente vai entregar, nao o troco em si. */
+    changeFor: (value: string) => `troco para ${value}`,
+    paid: "Já pago",
+    paymentMethod: (method: string) =>
+      PAYMENT_METHOD[method] ?? method.toLowerCase().replace(/_/g, " "),
+    arrive: "Cheguei",
+    arrivedAt: (time: string) => `Cheguei às ${time}`,
+    deliver: "Entreguei",
+    ariaReported: (position: number) =>
+      `Parada ${position}, relatada como entregue`,
+    ariaOpen: (position: number, state: string) => `Parada ${position}, ${state}`,
+    none: "Nenhuma parada na sua rota agora.",
+    noneHint: "Quando o restaurante despachar, ela aparece aqui.",
+  },
+
+  ret: {
+    kicker: "Volta prevista",
+    kickerAt: (time: string) => `Volta prevista ${time}`,
+    late: (minutes: number) =>
+      minutes === 1 ? "Passou 1 min do previsto" : `Passou ${minutes} min do previsto`,
+    lateLegend: "O restaurante está esperando sua confirmação.",
+    legend: (minutes: number, neighborhood: string | null) =>
+      neighborhood
+        ? `${minutes} min da última parada (${neighborhood}) até a loja`
+        : `${minutes} min da última parada até a loja`,
+    back: "Voltei",
+    reported: "Relatado · o restaurante confirma",
+    reportedAt: (time: string) => `Relatado às ${time} · o restaurante confirma`,
+    confirmed: (time: string) => `Retorno confirmado às ${time}`,
+  },
+
+  today: {
+    periodLabel: "Período",
+    today: "Hoje",
+    days7: "7 dias",
+    days30: "30 dias",
+    delivered: "entregas confirmadas",
+    km: "rodados",
+    reportedNow: (n: number) =>
+      n === 1
+        ? "+1 relatada agora · entra quando o restaurante confirmar"
+        : `+${n} relatadas agora · entram quando o restaurante confirmar`,
+    payKicker: (model: string) => `Seu pagamento · ${model}`,
+    payLegend: (calculadas: number, pendentes: number) => {
+      const calc =
+        calculadas === 1 ? "1 entrega calculada" : `${calculadas} entregas calculadas`;
+      return pendentes > 0 ? `${calc} · ${pendentes} sem valor` : calc;
+    },
+    pendingTitle: (n: number) =>
+      n === 1 ? "1 entrega sem valor ainda" : `${n} entregas sem valor ainda`,
+    payModel: (model: string) => PAY_MODEL[model] ?? model.toLowerCase().replace(/_/g, " "),
+    sectionToday: "Entregas de hoje",
+    section7: "Últimos 7 dias",
+    section30: "Últimos 30 dias",
+    sectionHint: "saiu → entregue",
+    noValue: "sem valor",
+    noKm: "— km",
+    empty: "Nenhuma entrega neste período.",
+    dayToday: "hoje",
+  },
+
+  position: {
+    title: "Compartilhar minha posição",
+    sub: "enquanto esta página estiver aberta",
+    sending: (seconds: number) =>
+      `Enviando · última posição há ${seconds} s`,
+    locating: "Localizando o aparelho…",
+    waiting: "Ligado · aguardando a primeira posição",
+    denied: "O aparelho não deu permissão de localização. Libere nas configurações do navegador.",
+    unsupported: "Este navegador não compartilha localização.",
+    failed: "Não deu para enviar a última posição. Tentando de novo em 30 s.",
+    off: "Desligado · o restaurante não vê onde você está.",
+    whatTitle: "O que vai",
+    what: "Só a latitude e a longitude do aparelho, a cada 30 s.",
+    whoTitle: "Quem vê",
+    who: (branch: string, minutes: number) =>
+      `${branch}, no mapa de entregas — e só enquanto a posição tiver menos de ${minutes} min.`,
+    keptTitle: "O que fica guardado",
+    kept: "A última posição e a hora dela. O trajeto não é gravado.",
+    stopsTitle: "Quando para",
+    stops: "Ao fechar esta página, ao desligar aqui ou quando o link vencer.",
+    fine: "O restaurante também vê a hora em que você abriu este link pela última vez — com a posição ligada ou não.",
+  },
+
+  gone: {
+    title: "Este link não vale mais",
+    body: "Ele venceu ou o restaurante gerou outro. Peça um link novo — ele chega pelo WhatsApp, como este.",
+    call: (branch: string) => `Ligar para ${branch}`,
+    cached: "Telefone guardado neste aparelho da última vez que o link abriu. Nada da rota fica visível por aqui.",
+    noPhone: "Peça outro link pelo WhatsApp que mandou este.",
+  },
+
+  status: {
+    loading: "Carregando sua rota…",
+    retry: "Tentar de novo",
+    network: "Sem conexão com o restaurante. Confira a internet e tente de novo.",
+    networkStale: "Sem conexão agora — mostrando a última leitura.",
+    rate: "Muitas tentativas. Espere um minuto e tente de novo.",
+    unavailable: "O sistema do restaurante está fora do ar. Tente em instantes.",
+    malformed: "Não consegui ler a rota. Tente de novo em instantes.",
+    other: "Não deu para concluir agora. Tente de novo.",
+    actionFailed: "Não foi registrado. Confira a internet e toque de novo.",
+    /**
+     * O 409 do "Voltei": o servidor conta as paradas e diz que ainda falta uma.
+     * A frase manda olhar para cima, onde a parada pendente esta — e a tela se
+     * atualiza sozinha logo em seguida, com a verdade do servidor.
+     */
+    returnPending: "Ainda falta relatar uma entrega. Confira as paradas acima.",
+    conflict: "Isso mudou no restaurante. Atualizei a tela.",
+    dismiss: "Fechar aviso",
+  },
+} as const;
+
+/**
+ * Os metodos que a tela conhece; o resto sai como o servidor escreveu, em
+ * minusculas, para nunca esconder uma forma nova atras de um rotulo errado.
+ *
+ * O VOCABULARIO DESTA ROTA e o de `CourierStopPaymentMethod`
+ * (`courier-link.service.ts`): `PREPAID`, `CASH_ON_DELIVERY`,
+ * `CARD_ON_DELIVERY`, `PIX_ON_DELIVERY`, `VOUCHER_ON_DELIVERY`, `COURTESY` e
+ * `UNKNOWN`. Faltava justamente o mais comum: dinheiro na porta chegava ao
+ * motoboy como "cash on delivery". Os nomes curtos (`CASH`, `PIX`, `CARD`)
+ * ficam para uma API mais antiga que ainda os mande.
+ *
+ * `UNKNOWN` e a entrega de balcao criada sem forma de pagamento: o motoboy
+ * recebe, mas o sistema nao sabe como — e a tela diz isso, em vez de inventar
+ * uma forma.
+ */
+const PAYMENT_METHOD: Record<string, string> = {
+  CASH: "Dinheiro",
+  CASH_ON_DELIVERY: "Dinheiro",
+  PIX: "Pix na entrega",
+  PIX_ON_DELIVERY: "Pix na entrega",
+  CARD: "Cartão na entrega",
+  CARD_ON_DELIVERY: "Cartão na entrega",
+  VOUCHER: "Vale na entrega",
+  VOUCHER_ON_DELIVERY: "Vale na entrega",
+  PAID_ONLINE: "Já pago",
+  ONLINE: "Já pago",
+  PREPAID: "Já pago",
+  COURTESY: "Cortesia",
+  UNKNOWN: "Forma não informada",
+};
+
+const PAY_MODEL: Record<string, string> = {
+  PER_KM: "por km rodado",
+  FIXED_PER_DELIVERY: "por entrega",
+  PER_ZONE: "por faixa de distância",
+  PERCENT_OF_FEE: "percentual da taxa",
+  UNSET: "sem modelo definido",
+};

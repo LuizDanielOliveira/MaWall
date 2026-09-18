@@ -38,6 +38,7 @@
     "<rootDir>/database/tenant-guard.integration.spec.ts",
     "<rootDir>/database/tenant-isolation.integration.spec.ts",
     "<rootDir>/deadlines/deadline.projection.spec.ts",
+    "<rootDir>/delivery/courier-link.integration.spec.ts",
     "<rootDir>/delivery/delivery-charged-distance.integration.spec.ts",
     "<rootDir>/delivery/delivery-close-hook.integration.spec.ts",
     "<rootDir>/delivery/delivery-settlement-concurrency.integration.spec.ts",

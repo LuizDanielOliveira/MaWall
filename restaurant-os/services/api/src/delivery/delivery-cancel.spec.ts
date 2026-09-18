@@ -350,6 +350,12 @@ describe('tirar o entregador', () => {
       assignedAt: null,
       dispatchedAt: null,
       routeSeq: null,
+      arrivedAt: null,
+      arrivedLatitude: null,
+      arrivedLongitude: null,
+      courierReportedDeliveredAt: null,
+      courierReportedReturnAt: null,
+      returnDueAt: null,
       version: { increment: 1 },
     });
     // Origem e destino nao mudaram: recalcular rota so gastaria cota paga.
@@ -359,6 +365,42 @@ describe('tirar o entregador', () => {
       status: 'PENDING',
       courierReleased: true,
     });
+  });
+
+  /*
+   * 18/09/2026 — O RELATO SAI COM O ENTREGADOR.
+   *
+   * `unassign` aceita DISPATCHED: a entrega ja esta na rua quando o operador
+   * tira o entregador. Ate aqui ele zerava `courierId` e `dispatchedAt` e
+   * DEIXAVA os carimbos do relato.
+   *
+   * O dia real: D sai com A, A toca "Entreguei" por engano, o operador tira A
+   * e redespacha para B. O painel mostra "Entregue pelo motoboy · confirmar"
+   * numa entrega que acabou de sair — ao lado do botao que registra dinheiro —
+   * e no portal de B a parada nasce relatada, sem botao nenhum. Os carimbos
+   * sao de uma PESSOA, nao da entrega, e viajavam com a entrega errada.
+   */
+  it('leva junto o que o entregador anterior relatou', async () => {
+    const h = cenario();
+
+    await h.service.unassign(TENANT, BRANCH, DELIVERY_ID, 'gerente-1');
+
+    const escrita = h.escritasDaEntrega[0];
+    for (const campo of [
+      'arrivedAt',
+      'arrivedLatitude',
+      'arrivedLongitude',
+      'courierReportedDeliveredAt',
+      'courierReportedReturnAt',
+      'returnDueAt',
+    ]) {
+      expect(escrita.data).toHaveProperty(campo, null);
+    }
+    // A baixa e do OPERADOR e nunca e desfeita por aqui: uma entrega baixada
+    // nao volta para a rua, e apagar estes tres seria apagar dinheiro.
+    expect(escrita.data).not.toHaveProperty('deliveredAt');
+    expect(escrita.data).not.toHaveProperty('settledAt');
+    expect(escrita.data).not.toHaveProperty('returnedAt');
   });
 
   it('recusa tirar entregador de entrega que nao tem entregador', async () => {

@@ -20,10 +20,12 @@ import {
   type MapBusyFlag,
 } from "../../lib/map-busy";
 import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
+import { couriersWithLivePosition } from "./courier-report.js";
 import {
   STATUS_META,
   brl,
   capRoutePoints,
+  courierLiveMarkerHtml,
   cumulative,
   deliveryPalette,
   deliveryPinHtml,
@@ -244,6 +246,13 @@ export const LeafletDeliveryMap = memo(
     const deliveryMarkers = useRef<Map<string, L.Marker>>(new Map());
     const deliveryMarkerSignatures = useRef<Map<string, string>>(new Map());
     const zoneShapes = useRef<Map<string, ZoneShape>>(new Map());
+    /**
+     * O entregador ONDE ELE ESTA, por id de entregador — marcador estatico
+     * que so muda quando o servidor manda outra posicao fresca. O laco de
+     * animacao nao o toca.
+     */
+    const liveMarkers = useRef<Map<string, L.Marker>>(new Map());
+    const liveSignatures = useRef<Map<string, string>>(new Map());
     const originShape = useRef<OriginShape | null>(null);
     const lastFitSignature = useRef("");
     // Ids do snapshot anterior, com o showDelivered que os produziu: e contra
@@ -305,6 +314,8 @@ export const LeafletDeliveryMap = memo(
       const mountedVehicles = vehicles.current;
       const mountedDeliveryMarkers = deliveryMarkers.current;
       const mountedDeliveryMarkerSignatures = deliveryMarkerSignatures.current;
+      const mountedLiveMarkers = liveMarkers.current;
+      const mountedLiveSignatures = liveSignatures.current;
       const map = L.map(mapRef.current, {
         center: [originLat, originLng],
         zoom: 13,
@@ -357,6 +368,20 @@ export const LeafletDeliveryMap = memo(
         cameraMoving.current = false;
         busy.clear();
         if (busyFlag.current === busy) busyFlag.current = null;
+        /*
+         * O MARCADOR AO VIVO SAI DA CAMADA E DO REGISTRO JUNTO COM O MAPA.
+         *
+         * Este effect depende de `[originLat, originLng]`: quando o dono
+         * corrige o pino da loja (`POST /delivery/location`), o mapa e
+         * destruido e recriado. Se a assinatura sobrevivesse, o reconcile leria
+         * a mesma e daria `continue` — o marcador nunca nasceria no mapa novo e
+         * `setLatLng`/`setIcon` passariam a mexer num orfao. Pior: o id
+         * continuaria em `couriersWithLivePosition`, que SUPRIME o veiculo
+         * simulado daquela pessoa. O entregador sumiria da tela — sem ponto ao
+         * vivo e sem moto — ate o componente desmontar. O Mapbox ja limpava os
+         * dois (`mountedLiveMarkers`/`mountedLiveSignatures`); aqui faltava.
+         */
+        for (const [, marker] of mountedLiveMarkers) marker.remove();
         map.remove();
         mapObj.current = null;
         tileRef.current = null;
@@ -370,6 +395,8 @@ export const LeafletDeliveryMap = memo(
         mountedVehicles.clear();
         mountedDeliveryMarkers.clear();
         mountedDeliveryMarkerSignatures.clear();
+        mountedLiveMarkers.clear();
+        mountedLiveSignatures.clear();
         lastFitSignature.current = "";
         prevSnapshotIds.current = null;
       };
@@ -510,6 +537,65 @@ export const LeafletDeliveryMap = memo(
         originShape.current = { signature: originSignature, marker };
       }
 
+      // Entregadores com posicao REAL fresca: o servidor so a manda quando e
+      // fresca, e com ela o veiculo simulado daquela pessoa nao e desenhado.
+      const liveCourierIds = couriersWithLivePosition(data.couriers);
+      for (const courier of data.couriers) {
+        const position = courier.position;
+        if (!position) continue;
+        const color =
+          courierColor.get(courier.id) ?? STATUS_META.DISPATCHED.color;
+        const liveLabel = t("delivery.map.tagLive");
+        const signature = [
+          position.lat,
+          position.lng,
+          color,
+          courier.vehicle,
+          courier.name,
+          liveLabel,
+        ].join(":");
+        if (liveSignatures.current.get(courier.id) === signature) continue;
+        const html = courierLiveMarkerHtml(
+          courier.vehicle,
+          color,
+          courier.name,
+          liveLabel,
+        );
+        const icon = L.divIcon({
+          className: "rd-vehicle-marker rd-lf-marker",
+          html,
+          iconSize: [40, 40],
+          iconAnchor: [20, 20],
+        });
+        const label = t("delivery.map.courierLiveAria", {
+          courier: courier.name,
+        });
+        const existing = liveMarkers.current.get(courier.id);
+        if (existing) {
+          existing.setLatLng([position.lat, position.lng]);
+          existing.setIcon(icon);
+          existing.options.title = label;
+          existing.options.alt = label;
+        } else {
+          const marker = L.marker([position.lat, position.lng], {
+            icon,
+            zIndexOffset: 900,
+            interactive: false,
+            keyboard: false,
+            title: label,
+            alt: label,
+          }).addTo(stat);
+          liveMarkers.current.set(courier.id, marker);
+        }
+        liveSignatures.current.set(courier.id, signature);
+      }
+      for (const [id, marker] of liveMarkers.current) {
+        if (liveCourierIds.has(id)) continue;
+        stat.removeLayer(marker);
+        liveMarkers.current.delete(id);
+        liveSignatures.current.delete(id);
+      }
+
       const desiredDeliveryIds = new Set<string>();
       const desiredVehicleIds = new Set<string>();
 
@@ -597,7 +683,10 @@ export const LeafletDeliveryMap = memo(
           (d.status === "DISPATCHED" || returning) &&
           Array.isArray(d.routeGeometry) &&
           d.routeGeometry.length >= 2 &&
-          movementStartedAt
+          movementStartedAt &&
+          // Com posicao REAL fresca daquele entregador a simulacao dele cala:
+          // o marcador "ao vivo" acima ja diz onde a pessoa esta.
+          !(d.courierId && liveCourierIds.has(d.courierId))
         ) {
           desiredVehicleIds.add(d.id);
           const color = d.courierId

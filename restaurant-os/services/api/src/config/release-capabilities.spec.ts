@@ -85,7 +85,37 @@ describe('release capabilities', () => {
       DELIVERY_ENABLED: false,
       PUBLIC_COUPON: false,
       PUBLIC_ADDRESS_MAP: false,
+      COURIER_LINK: false,
     });
+  });
+
+  it('o portal do entregador so abre com o modulo de entregas ligado', () => {
+    // A capacidade nasce desligada e depende SO de DELIVERY_ENABLED: nao
+    // passa pelo storefront, porque o motoboy nao e cliente da loja publica.
+    expect(
+      resolveReleaseCapabilities({ ...explicitOff, COURIER_LINK: 'true' }),
+    ).toMatchObject({ COURIER_LINK: false });
+    expect(
+      releaseCapabilityIssues({ ...explicitOff, COURIER_LINK: 'true' }),
+    ).toEqual([{ code: 'DELIVERY_ENABLED_REQUIRED', name: 'COURIER_LINK' }]);
+
+    const ligado = {
+      ...explicitOff,
+      DELIVERY_ENABLED: 'true',
+      COURIER_LINK: 'true',
+    };
+    expect(resolveReleaseCapabilities(ligado)).toMatchObject({
+      DELIVERY_ENABLED: true,
+      COURIER_LINK: true,
+      PUBLIC_STOREFRONT: false,
+    });
+    expect(releaseCapabilityIssues(ligado)).toEqual([]);
+
+    // Em producao a env decide, como DELIVERY_ENABLED: nao e parede de
+    // certificacao, e decisao do dono.
+    expect(
+      resolveReleaseCapabilities({ ...ligado, NODE_ENV: 'production' }),
+    ).toMatchObject({ COURIER_LINK: true });
   });
 
   it('preserva o nome N-1 do storefront sem aceitar candidato implicito', () => {
