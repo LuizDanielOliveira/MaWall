@@ -165,10 +165,17 @@ da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
 | `CourierRunToken.lastLatitude`, `.lastLongitude`, `.tokenHash` | Art. 7, V | **30 dias** (DELETE automático) | o próprio entregador, pelo portal do link (`GET /public/v1/run/:token`); o painel vê só `linkActive`, `lastSeenAt`, `lastPositionAt` e a posição quando fresca (`delivery.view`) — ver decisões **D-3** e **D-12** |
 
 O link do entregador vive 30 dias (`COURIER_LINK_TTL_MS`) e é renovado a cada
-envio sem trocar o token. O prazo de 30 dias corre por `createdAt`: apaga a
-linha parada (o link que ninguém reenviou) e cobre a investigação de um turno
-contestado. A posição só é gravada quando o entregador liga o compartilhamento
-no portal; a última posição substitui a anterior (não há rastro).
+envio sem trocar o token — `issue` faz `updateMany` **na mesma linha**, e é por
+isso que o link já entregue no WhatsApp continua valendo. O prazo de 30 dias
+corre por **`updatedAt`**, o carimbo de **atividade**: envio, batida de posição
+e cada abertura do portal o empurram. Cortar por `createdAt` (como estava até
+17/09/2026) apagaria um link **ainda válido** — o emitido no dia 0 e reenviado
+no dia 20 vale até o dia 50 e era purgado no dia 30, dando 404 no meio da rota.
+Com `updatedAt`, a linha só fica elegível 30 dias depois do último uso, nunca
+antes de o próprio link vencer, e continua apagando a linha parada (o link que
+ninguém reenviou) e cobrindo a investigação de um turno contestado. A posição
+só é gravada quando o entregador liga o compartilhamento no portal; a última
+posição substitui a anterior (não há rastro).
 
 ---
 
@@ -261,7 +268,7 @@ errado antes não era a disposição, era a ausência.
 | `PublicOrderTicket` | 180 dias | Cobre contestação de entrega e reincidência de fraude. Depois disso a finalidade acabou, e o que resta é nome, telefone e endereço de quem talvez nunca tenha comprado. |
 | `DeliveryOrder` | 730 dias | Dois anos é o horizonte em que o restaurante ainda compara desempenho de entrega ano a ano. A nota e a conta ficam no `Order`/`Bill`. |
 | `DeliveryProofPhoto` | 90 dias | A contestação "não recebi" morre em semanas. Um vazamento desta tabela é um álbum de endereços residenciais. |
-| `CourierRunToken` | 30 dias | O link vive 30 dias e é renovado a cada envio; o prazo por `createdAt` apaga o link parado e cobre um turno contestado. |
+| `CourierRunToken` | 30 dias | O link vive 30 dias e é renovado **na mesma linha** a cada envio; o prazo corre por `updatedAt` (atividade: envio, posição, abertura do portal), então apaga o link parado sem nunca apagar um link ainda válido. |
 
 A exceção fiscal não é uma nota de rodapé: está escrita como predicado SQL
 (`NO_MONEY_ATTACHED_TICKET`, `NO_MONEY_ATTACHED_DELIVERY`). Registro com

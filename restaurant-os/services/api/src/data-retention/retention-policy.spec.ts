@@ -330,6 +330,58 @@ describe('retention policy', () => {
     }
   });
 
+  /*
+   * ===================================================================
+   * O PRAZO DO LINK CORTA POR ATIVIDADE, NAO POR NASCIMENTO (18/09/2026)
+   * ===================================================================
+   *
+   * A justificativa de 29/08 dizia que "a linha viva e recriada pelo uso" e
+   * concluia que `createdAt` media a atividade. Ela NAO e recriada:
+   * `CourierLinkService.issue` faz `updateMany` NA MESMA LINHA — e por isso
+   * que o reenvio nao troca o link que ja esta na conversa do motoboy — e
+   * `createdAt` fica onde estava.
+   *
+   * O dia que isso quebrava: link emitido no dia 0, reenviado no dia 20 (vale
+   * ate o dia 50). No dia 30 a purga apaga a linha por `createdAt` e o link
+   * que o entregador tem no WhatsApp passa a dar 404 no meio da rota — com o
+   * prazo do proprio link ainda correndo.
+   *
+   * `updatedAt` e o `@updatedAt` do Prisma: o envio, a batida de posicao e
+   * cada abertura do portal o empurram. Ele MEDE A ATIVIDADE, pelo mesmo
+   * argumento que deu `startsAt` a `Reservation` — e, como `issue` renova
+   * `expiresAt` e `updatedAt` no mesmo gesto, a linha nunca fica elegivel
+   * antes de o link vencer.
+   */
+  it('corta o link do entregador por atividade, e nunca antes de ele vencer', () => {
+    const link = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'courier-run-token',
+    );
+    expect(link?.timestampColumn).toBe('updatedAt');
+    expect(link?.retentionDays).toBe(30);
+
+    // A justificativa nao pode voltar a descrever codigo que nao existe.
+    expect(link?.rationale).not.toMatch(/recriada pelo uso/i);
+    expect(link?.rationale).toMatch(/updatedAt/);
+
+    // E o inventario em codigo conta a mesma historia.
+    const inventario = PERSONAL_DATA_MODELS.find(
+      ({ model }) => model === 'CourierRunToken',
+    );
+    expect(inventario?.note).toMatch(/updatedAt/);
+    expect(inventario?.note).not.toMatch(/createdAt/);
+  });
+
+  it('mantem o documento do inventario descrevendo o corte real do link', () => {
+    const doc = readFileSync(
+      resolve(__dirname, '../../../../docs/lgpd-inventario-dados-pessoais.md'),
+      'utf8',
+    );
+    // A tabela de prazos dizia "o prazo por `createdAt` apaga o link parado".
+    // Enquanto o corte for por atividade, o documento precisa dizer isso.
+    expect(doc).toMatch(/CourierRunToken`? \| 30 dias \| [^|]*updatedAt/);
+    expect(doc).not.toMatch(/prazo por `createdAt` apaga o link parado/);
+  });
+
   it('mantem o inventario de dado pessoal apontando para prazos reais', () => {
     expect(() => validateRetentionPolicy()).not.toThrow();
 
