@@ -169,6 +169,53 @@ test("envio que falha vira 'failed' e o ritmo continua para a proxima tentativa"
   assert.equal(h.sharer.running(), true);
 });
 
+/*
+ * O GUARDA VALE DESDE A PERGUNTA AO APARELHO, nao desde a resposta dele.
+ *
+ * `getCurrentPosition` pode demorar ate os 20 s do timeout. Marcado so dentro
+ * do callback de sucesso, o guarda deixava a batida seguinte perguntar de novo
+ * com a primeira leitura ainda em voo — duas leituras, dois POSTs, e o mapa do
+ * restaurante recebendo a mais velha por ultimo.
+ */
+test("uma leitura de GPS em voo nao deixa a batida seguinte perguntar de novo", async () => {
+  const fixes: ((position: { coords: { latitude: number; longitude: number } }) => void)[] = [];
+  const h = harness({
+    geolocation: {
+      getCurrentPosition(onFix) {
+        fixes.push(onFix);
+      },
+    },
+  });
+  h.sharer.start();
+  assert.equal(fixes.length, 1, "a primeira batida pergunta");
+  h.fire();
+  assert.equal(fixes.length, 1, "a segunda batida NAO pergunta com a primeira em voo");
+  // Respondida e enviada, o ritmo volta a perguntar.
+  fixes[0]!({ coords: { latitude: -23.556, longitude: -46.69 } });
+  await h.settle();
+  assert.deepEqual(h.sent, [{ lat: -23.556, lng: -46.69 }]);
+  h.fire();
+  assert.equal(fixes.length, 2);
+});
+
+test("o aparelho que responde com erro solta o guarda: a batida seguinte tenta de novo", async () => {
+  const errors: ((error: { code: number }) => void)[] = [];
+  const h = harness({
+    geolocation: {
+      getCurrentPosition(_onFix, onError) {
+        errors.push(onError);
+      },
+    },
+  });
+  h.sharer.start();
+  assert.equal(errors.length, 1);
+  // Tempo esgotado no aparelho (codigo 3), nao permissao negada.
+  errors[0]!({ code: 3 });
+  assert.equal(h.statuses.at(-1), "failed");
+  h.fire();
+  assert.equal(errors.length, 2, "sem leitura em voo, a batida seguinte pergunta");
+});
+
 test("um envio em voo nao deixa o seguinte sair por cima", async () => {
   let release: (() => void) | null = null;
   let tick: (() => void) | null = null;

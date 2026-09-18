@@ -75,10 +75,29 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
 
   const tick = () => {
     if (!active || !deps.geolocation || inFlight) return;
+    /*
+     * O GUARDA COMECA NA PERGUNTA, nao na resposta.
+     *
+     * `getCurrentPosition` pode levar ate os 20 s do timeout, e ate
+     * 19/09/2026 `inFlight` so era marcado dentro do callback de sucesso: duas
+     * batidas de 30 s conseguiam ter duas leituras em voo ao mesmo tempo, dois
+     * POSTs em disputa, e o mapa do restaurante podendo receber a mais velha
+     * por ultimo. Solto UMA vez, seja qual for o desfecho — leitura boa,
+     * leitura tardia depois de `stop()`, ou erro do aparelho.
+     */
+    inFlight = true;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      inFlight = false;
+    };
     deps.geolocation.getCurrentPosition(
       (position) => {
-        if (!active) return;
-        inFlight = true;
+        if (!active) {
+          release();
+          return;
+        }
         deps
           .send({
             lat: position.coords.latitude,
@@ -95,11 +114,10 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
           .catch(() => {
             if (active) deps.onStatus("failed");
           })
-          .finally(() => {
-            inFlight = false;
-          });
+          .finally(release);
       },
       (error) => {
+        release();
         if (!active) return;
         if (error.code === PERMISSION_DENIED) {
           // Sem permissao nao ha o que tentar de novo: para, e a tela diz
