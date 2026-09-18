@@ -1,4 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+
+import {
+  EMPTY_SERVICE_AREA,
+  boundingBox,
+  serviceAreaCacheKey,
+  siftAddresses,
+  type ServiceArea,
+} from './service-area';
 import {
   lookupPostalCode,
   normalizePostalCode,
@@ -163,11 +171,27 @@ export class AddressSearchService {
   async search(
     query: string,
     origin: { lat: number; lng: number } | null,
+    area: ServiceArea = EMPTY_SERVICE_AREA,
+    boxRadiusKm: number | null = null,
   ): Promise<AddressCandidate[]> {
     const q = query.trim();
     if (q.length < 3) return [];
 
-    const key = `${origin ? `${origin.lat.toFixed(3)},${origin.lng.toFixed(3)}` : 'no-origin'}:${q.toLowerCase()}`;
+    /*
+     * A AREA ENTRA NA CHAVE DE CACHE, e isto nao e afinacao.
+     *
+     * Ate aqui a chave era origem+texto. A origem entra arredondada a tres
+     * casas (~110 m), entao duas lojas proximas ja compartilhavam resposta — e
+     * enquanto a resposta era a mesma lista nacional, ninguem via. No instante
+     * em que ela passa a depender da CIDADE ATENDIDA, a mesma chave devolve a
+     * lista peneirada da loja errada.
+     *
+     * E tem o caso do dono: ele muda a cidade atendida em Configuracoes e,
+     * sem isto, continuaria vendo a lista velha por ate seis horas — o tempo
+     * de vida desta entrada. Uma configuracao que nao surte efeito e pior do
+     * que uma que nao existe.
+     */
+    const key = `${origin ? `${origin.lat.toFixed(3)},${origin.lng.toFixed(3)}` : 'no-origin'}:${serviceAreaCacheKey(area)}:${q.toLowerCase()}`;
     const cached = this.readCache(key);
     if (cached) return cached;
 
@@ -181,9 +205,13 @@ export class AddressSearchService {
      */
     const running = this.inFlight.get(key);
     if (running) return running;
-    const promise = this.resolveSearch(q, origin, key).finally(() =>
-      this.inFlight.delete(key),
-    );
+    const promise = this.resolveSearch(
+      q,
+      origin,
+      key,
+      area,
+      boxRadiusKm,
+    ).finally(() => this.inFlight.delete(key));
     this.inFlight.set(key, promise);
     return promise;
   }
@@ -192,6 +220,8 @@ export class AddressSearchService {
     q: string,
     origin: { lat: number; lng: number } | null,
     key: string,
+    area: ServiceArea,
+    boxRadiusKm: number | null,
   ): Promise<AddressCandidate[]> {
     /**
      * CEP DENTRO da frase, não só a frase inteira.
@@ -206,15 +236,61 @@ export class AddressSearchService {
     const postalCode = normalizePostalCode(q) ?? extractPostalCode(q);
     if (postalCode) {
       const byCep = await this.searchByPostalCode(postalCode, extractNumber(q));
+      /*
+       * O CAMINHO DO CEP PASSAVA POR CIMA DE QUALQUER RECORTE, e ele vem
+       * ANTES do texto livre. O ViaCEP responde qualquer CEP do Brasil, e
+       * nenhuma caixa geografica entra nessa consulta — colar um CEP de outra
+       * cidade devolvia o endereco de la, peneira nenhuma.
+       *
+       * E este e, ao mesmo tempo, o caminho mais FACIL de peneirar bem: o
+       * ViaCEP devolve municipio e UF ESTRUTURADOS, que ja viajam dentro do
+       * candidato. Comparar nome com nome aqui e mais confiavel do que
+       * qualquer caixa desenhada no mapa.
+       */
+      const peneirado = this.peneirar(byCep, area);
+      if (peneirado.length > 0) {
+        this.writeCache(key, peneirado);
+        return peneirado;
+      }
+      // CEP achado e descartado inteiro: nao cai para o texto livre com o
+      // mesmo CEP, porque o texto livre acharia o mesmo endereco de fora.
       if (byCep.length > 0) {
-        this.writeCache(key, byCep);
-        return byCep;
+        this.writeCache(key, []);
+        return [];
       }
     }
 
-    const candidates = await this.searchFreeText(q, origin);
-    this.writeCache(key, candidates);
-    return candidates;
+    const candidates = await this.searchFreeText(q, origin, boxRadiusKm);
+    const peneirado = this.peneirar(candidates, area);
+    this.writeCache(key, peneirado);
+    return peneirado;
+  }
+
+  /**
+   * A ULTIMA PALAVRA SOBRE A CIDADE É NOSSA, e nao do provedor.
+   *
+   * A caixa que vai na URL e economia: ela faz a Mapbox gastar as cinco linhas
+   * perto da loja em vez de em Manaus. Mas `proximity` so ORDENA, a `bbox` a
+   * Mapbox pode relaxar quando nada casa dentro dela, e o ViaCEP nem recebe
+   * recorte. Por isso a regra de verdade e aplicada aqui, sobre a cidade que o
+   * provedor respondeu — o unico ponto por onde os tres caminhos passam.
+   *
+   * O INCERTO FICA. Candidato sem cidade declarada nao e recusado: ele volta
+   * junto, e a tela o mostra marcado. Esconder o que nao se sabe tiraria da
+   * lista um endereco que talvez fosse o certo, sem dizer por que — o mesmo
+   * defeito de cabeca para baixo.
+   */
+  private peneirar(
+    candidates: AddressCandidate[],
+    area: ServiceArea,
+  ): AddressCandidate[] {
+    const r = siftAddresses(candidates, area);
+    if (r.descartados > 0) {
+      this.logger?.debug?.(
+        `[area] ${r.descartados} candidato(s) fora da area atendida: ${r.cidadesDescartadas.join(', ')}`,
+      );
+    }
+    return [...r.dentro, ...r.incertos];
   }
 
   /**
@@ -272,12 +348,14 @@ export class AddressSearchService {
   private async searchFreeText(
     query: string,
     origin: { lat: number; lng: number } | null,
+    boxRadiusKm: number | null,
   ): Promise<AddressCandidate[]> {
     const token = this.token;
+    const box = origin && boxRadiusKm ? boundingBox(origin, boxRadiusKm) : null;
     // Sem token pago, cai no Nominatim em vez de devolver lista vazia. O
     // geocoder ANTIGO já degradava assim; a busca nova nasceu só-Mapbox e por
     // isso uma instalação sem token virou "Nada encontrado" para tudo.
-    if (!token) return this.nominatimFreeText(query, origin);
+    if (!token) return this.nominatimFreeText(query, origin, box);
 
     const url = new URL('https://api.mapbox.com/search/geocode/v6/forward');
     url.searchParams.set('q', query);
@@ -289,6 +367,18 @@ export class AddressSearchService {
     // textual global e uma rua homônima em outro estado ganha da rua ao lado.
     if (origin)
       url.searchParams.set('proximity', `${origin.lng},${origin.lat}`);
+    /*
+     * `proximity` ORDENA; `bbox` RECORTA. O dono reclamou de ver endereço do
+     * Brasil inteiro mesmo com a proximidade ligada, e a explicação é essa: a
+     * Mapbox continua livre para gastar as cinco linhas longe daqui quando
+     * nada perto casa com o texto. A caixa reduz esse desperdício — e quem
+     * recusa de fato é a peneira por cidade, do nosso lado.
+     */
+    if (box)
+      url.searchParams.set(
+        'bbox',
+        `${box.minLng},${box.minLat},${box.maxLng},${box.maxLat}`,
+      );
     url.searchParams.set('access_token', token);
 
     const body = await this.fetchJson(url);
@@ -412,23 +502,44 @@ export class AddressSearchService {
   private async nominatimFreeText(
     query: string,
     origin: { lat: number; lng: number } | null,
+    box: {
+      minLng: number;
+      minLat: number;
+      maxLng: number;
+      maxLat: number;
+    } | null,
   ): Promise<AddressCandidate[]> {
-    // `viewbox` é o `proximity` dos pobres: o Nominatim não tem viés por ponto,
-    // mas aceita uma caixa. ~0,6° ≈ 60 km de lado, folgado para uma área de
-    // entrega e apertado o bastante para não trazer outro estado.
-    const viewbox = origin
-      ? [
-          origin.lng - 0.6,
-          origin.lat + 0.6,
-          origin.lng + 0.6,
-          origin.lat - 0.6,
-        ].join(',')
+    /*
+     * A CAIXA ERA UMA SUGESTÃO, E VIROU LIMITE.
+     *
+     * Aqui havia `viewbox` de ±0,6° com `bounded: '0'` — e `bounded: '0'` é
+     * literalmente "considere esta caixa e traga o de fora também". Era metade
+     * da razão de o dono ver endereço de outra cidade: o parâmetro estava lá,
+     * escrito, e não recusava nada.
+     *
+     * A caixa agora vem calculada do raio da loja (`boundingBox`), com a folga
+     * que cabe a cidade inteira, e vai com `bounded: '1'`. Sem coordenada da
+     * loja não há caixa — e aí a busca segue como era, porque inventar uma
+     * caixa recusaria o endereço certo.
+     */
+    const caixa =
+      box ??
+      (origin
+        ? {
+            minLng: origin.lng - 0.6,
+            minLat: origin.lat - 0.6,
+            maxLng: origin.lng + 0.6,
+            maxLat: origin.lat + 0.6,
+          }
+        : null);
+    const viewbox = caixa
+      ? [caixa.minLng, caixa.maxLat, caixa.maxLng, caixa.minLat].join(',')
       : '';
 
     const rows = await this.nominatimSearch({
       q: query,
       limit: '5',
-      ...(viewbox ? { viewbox, bounded: '0' } : {}),
+      ...(viewbox ? { viewbox, bounded: '1' } : {}),
     });
 
     return rows

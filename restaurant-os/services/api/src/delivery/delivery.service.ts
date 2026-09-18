@@ -58,6 +58,13 @@ import {
   normalizeConfig,
   type DeliveryConfig,
 } from './delivery-zones';
+
+import {
+  boxRadiusKm,
+  classifyAddress,
+  hasServiceArea,
+  serviceAreaFromPlace,
+} from './service-area';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { BillsService } from '../bills/bills.service';
 import { StockService } from '../inventory/stock.service';
@@ -3551,17 +3558,72 @@ export class DeliveryService {
 
   /** Geocodifica o endereço REAL e grava como origem das rotas desta filial. */
   async setLocation(tenantId: string, branchId: string, address: string) {
+    /*
+     * A LOJA MARCANDO O PROPRIO PONTO NAO E RECORTADA, de proposito: aqui o
+     * dono pode estar MUDANDO de cidade, e prender a busca na cidade antiga
+     * impediria a mudanca. O recorte vale para o endereco do CLIENTE.
+     */
     const geo = await this.geocoding.geocode(address);
     if (!geo) {
       throw new BadRequestException(
         'Endereço não encontrado. Tente ser mais específico (rua, número, cidade).',
       );
     }
+    const atual = await this.prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
+      select: { deliveryConfig: true },
+    });
+    /*
+     * E AQUI A CIDADE ATENDIDA NASCE, sem o dono ter de digitar nada: marcar o
+     * ponto da loja ja diz em que municipio ela esta, e e esse municipio que a
+     * busca de endereco do cliente passa a exigir. Ele continua podendo
+     * corrigir e acrescentar cidades vizinhas em Configuracoes > Entrega — o
+     * que nao existe mais e a loja sem area nenhuma depois de ter endereco.
+     *
+     * Provedor que nao devolveu cidade nao apaga a area que ja existia: um
+     * silencio do geocodificador nao pode desfazer uma regra que o dono ja
+     * tinha.
+     */
+    const config = normalizeConfig(atual?.deliveryConfig);
+    const serviceArea = serviceAreaFromPlace(geo, config.serviceArea);
     await this.prisma.branch.update({
       where: { id: branchId },
-      data: { latitude: geo.lat, longitude: geo.lng, addressLabel: geo.label },
+      data: {
+        latitude: geo.lat,
+        longitude: geo.lng,
+        addressLabel: geo.label,
+        /*
+         * O OBJETO VAI POR EXTENSO, e nao por espalhamento com `as`.
+         *
+         * `Prisma.InputJsonValue` e uma uniao que inclui `string`, e uma
+         * INTERFACE do TypeScript nao casa estruturalmente com ela (interface
+         * nao ganha indice implicito). Forcar com `as` compilava no incremental
+         * e reprovava no build limpo do portao — que foi o que aconteceu aqui.
+         *
+         * Escrever campo a campo custa quatro linhas e diz, sem interpretacao,
+         * exatamente o que e gravado nesta coluna JSON.
+         */
+        deliveryConfig: {
+          maxKm: config.maxKm,
+          zones: config.zones.map((z) => ({
+            maxKm: z.maxKm,
+            feeCents: z.feeCents,
+          })),
+          serviceArea: {
+            cities: serviceArea.cities.map((c) => ({
+              name: c.name,
+              state: c.state,
+            })),
+          },
+        },
+      },
     });
-    return { lat: geo.lat, lng: geo.lng, addressLabel: geo.label };
+    return {
+      lat: geo.lat,
+      lng: geo.lng,
+      addressLabel: geo.label,
+      serviceArea,
+    };
   }
 
   // -------- Criar pedido de entrega (a partir de "Pedidos") --------
@@ -3836,8 +3898,22 @@ export class DeliveryService {
         ? { lat: branch.latitude, lng: branch.longitude }
         : null;
 
-    const candidates = await this.addressSearch.search(query, origin);
     const config = normalizeConfig(branch?.deliveryConfig);
+    /*
+     * A BUSCA VAI PRESA NA CIDADE DA LOJA. Antes desta linha ela ia com
+     * `proximity` e mais nada — e proximidade ORDENA, nao FILTRA: bastava o
+     * texto nao casar com nada perto para a lista encher de endereco de outro
+     * estado. Era a reclamacao do dono, com todas as letras.
+     *
+     * Enquanto `config.serviceArea` estiver vazia nada e recusado: a peneira
+     * nao age sem area declarada, e a tela pede ao dono que confirme a cidade.
+     */
+    const candidates = await this.addressSearch.search(
+      query,
+      origin,
+      config.serviceArea,
+      boxRadiusKm(config.maxKm),
+    );
 
     return {
       // Sem origem, a busca não tem viés de proximidade e a distância não
@@ -3973,22 +4049,64 @@ export class DeliveryService {
    */
   private async resolveAddressPoint(
     address: string,
-    branch: { latitude: number | null; longitude: number | null } | null,
+    branch: {
+      latitude: number | null;
+      longitude: number | null;
+      deliveryConfig?: unknown;
+    } | null,
   ): Promise<{ lat: number; lng: number; label: string } | null> {
     const origin =
       branch?.latitude != null && branch?.longitude != null
         ? { lat: branch.latitude, lng: branch.longitude }
         : null;
+    const config = normalizeConfig(branch?.deliveryConfig);
+    const raioDaCaixa = boxRadiusKm(config.maxKm);
 
     if (origin) {
-      const [best] = await this.addressSearch.search(address, origin);
+      const [best] = await this.addressSearch.search(
+        address,
+        origin,
+        config.serviceArea,
+        raioDaCaixa,
+      );
       if (best) {
         return { lat: best.lat, lng: best.lng, label: best.fullLabel };
       }
     }
 
-    const geo = await this.geocoding.geocode(address);
-    return geo ? { lat: geo.lat, lng: geo.lng, label: geo.label } : null;
+    /*
+     * O CAMINHO MAIS SORRATEIRO DOS DOIS, e por isso ele tambem vai recortado.
+     *
+     * Este geocoder so roda quando a busca com vies NAO achou nada — ou seja,
+     * nunca no teste feliz, e sempre no endereco dificil, que e o do cliente
+     * novo. Deixa-lo nacional significaria que toda vez que a busca boa
+     * falhasse, a resposta viria de qualquer lugar do Brasil, calada. A caixa
+     * e o vies vao junto; a palavra final continua sendo da cidade, cobrada
+     * logo abaixo.
+     */
+    const geo = await this.geocoding.geocode(address, {
+      origin,
+      boxRadiusKm: origin ? raioDaCaixa : null,
+    });
+    if (!geo) return null;
+    if (
+      hasServiceArea(config.serviceArea) &&
+      classifyAddress(geo, config.serviceArea) === 'fora'
+    ) {
+      // Achado, e de outra cidade. Devolver o ponto gravaria uma entrega fora
+      // da area sem ninguem decidir isso; devolver `null` faz o chamador dizer
+      // "nao encontrado", que e o comportamento que o dono espera de um
+      // endereco que ele nao atende.
+      this.logger.debug(
+        JSON.stringify({
+          event: 'delivery_address_outside_service_area',
+          cidade: geo.city,
+          uf: geo.state,
+        }),
+      );
+      return null;
+    }
+    return { lat: geo.lat, lng: geo.lng, label: geo.label };
   }
 
   /**

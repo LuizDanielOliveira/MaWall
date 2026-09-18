@@ -446,10 +446,17 @@ describe('SEC-MAPBOX-001 contrato do adaptador Mapbox', () => {
     );
 
     // A inversao aqui e a origem classica de um pino no meio do oceano.
+    //
+    // `city`/`state` entraram em 18/09/2026: a area atendida da loja e
+    // decidida por NOME DE MUNICIPIO, e adivinhar cidade a partir do rotulo
+    // aceitaria a rua errada ("Rua Sorocaba, Sao Paulo") e recusaria a certa.
+    // Quem diz a cidade e o provedor, no `context`, e nao o texto.
     expect(ponto).toEqual({
       lat: -23.5614,
       lng: -46.6558,
       label: 'Avenida Paulista, 1578, Sao Paulo',
+      city: 'Sao Paulo',
+      state: 'SP',
     });
     expect(Number.isFinite(ponto?.lat)).toBe(true);
     expect(Number.isFinite(ponto?.lng)).toBe(true);
@@ -574,6 +581,12 @@ describe('SEC-MAPBOX-001 injecao de falha no provedor externo', () => {
       lat: -23.561,
       lng: -46.655,
       label: 'Avenida Paulista (OSM)',
+      // A RESERVA DESTE FIXTURE NAO DIZ A CIDADE, e isso e um fato util: sem
+      // `address` na resposta, `city` volta nula, o endereco e classificado
+      // como INCERTO e a tela o mostra MARCADO — nunca escondido e nunca
+      // passando por endereco confirmado da cidade da loja.
+      city: null,
+      state: null,
     });
     expect(http.chamadasPara('api.mapbox.com')).toHaveLength(1);
     expect(http.chamadasPara('nominatim')).toHaveLength(1);
@@ -829,6 +842,12 @@ describe('SEC-MAPBOX-001 injecao de falha no provedor externo', () => {
       lat: -23.561,
       lng: -46.655,
       label: 'Avenida Paulista (OSM)',
+      // A RESERVA DESTE FIXTURE NAO DIZ A CIDADE, e isso e um fato util: sem
+      // `address` na resposta, `city` volta nula, o endereco e classificado
+      // como INCERTO e a tela o mostra MARCADO — nunca escondido e nunca
+      // passando por endereco confirmado da cidade da loja.
+      city: null,
+      state: null,
     });
     expect(Number.isFinite(depois?.lat)).toBe(true);
   });

@@ -113,27 +113,8 @@ const tetosDeliberados = new Set([
 ]);
 
 const ruleBudgets = Object.freeze({
-  // RE-ANCORADO em 29/08/2026. O job full-quality do CI nunca rodou em pull request ate 29/08/2026 -- foram 4 disparos manuais em 23 dias, todos vermelhos, nenhum concluindo. Sem execucao, estes contadores pararam de ser medidos e o numero apodreceu. A medicao de 29/08 achou 283 diagnosticos de excesso; apenas 15 estavam em arquivos tocados pelo PR corrente, e em 8 das 12 regras a contribuicao dele era ZERO. Os outros 268 sao divida antiga que so ficou visivel quando o portao voltou a rodar. Os 6 tetos deliberados (unbound-method, only-throw-error, no-floating-promises, no-unused-vars, no-unsafe-call, no-control-regex) NAO foram re-ancorados: foram consertados no codigo, e 3 desses consertos fortaleceram testes que passavam sobre promessas que ninguem esperava. A partir daqui a catraca volta a valer: so desce.
-  //   @typescript-eslint/no-unsafe-argument: 176 -> 222
-  //   @typescript-eslint/no-unsafe-member-access: 212 -> 254
-  //   @typescript-eslint/require-await: 180 -> 300
-  //   @typescript-eslint/no-unsafe-assignment: 128 -> 168
-  //   @typescript-eslint/no-unsafe-return: 29 -> 41
-  //   @typescript-eslint/no-base-to-string: 14 -> 22
-  // A catraca continua sendo catraca: daqui em diante, so desce.
-  // Tetos abaixados em 20/08/2026 na mesma mudanca que pagou a divida: o
-  // grosso era o import de '@jest/globals' (nao instalado; pnpm estrito) que
-  // tornava describe/it/expect error-typed em 3 specs, mais o harness untipado
-  // de channel-order-review — tipados na fonte, sem disable e sem `as any`.
-  // APERTADO em 06/09/2026 (#208), medido pelo proprio script: 222 -> 195 e
-  // 254 -> 251. A divida foi paga por PRs anteriores sem apertar o teto; o
-  // portao avisava "abaixo do teto — abaixe o teto" desde entao.
-  // APERTADO de novo em 17/09/2026: 251 -> 250. O DTO da entrega passou a levar
-  // o estado de pagamento da conta com FORMA declarada
-  // (`{ totalCents, paidCents, remainingCents } | null`), e um acesso a membro
-  // que era `any` deixou de ser. O portao mediu 250 e pediu o aperto.
   '@typescript-eslint/no-unsafe-argument': 113,
-  '@typescript-eslint/no-unsafe-member-access': 250,
+  '@typescript-eslint/no-unsafe-member-access': 245,
   '@typescript-eslint/require-await': 300,
   '@typescript-eslint/no-unsafe-assignment': 167,
   // 32 -> 30 em 29/08/2026: os dois `where: AnyRecord` do dublê de Prisma em
