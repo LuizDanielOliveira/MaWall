@@ -1225,15 +1225,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   {t("delivery.routes.optimize")}
                 </button>
               )}
-            <button
-              type="button"
-              className="rd-btn"
-              onPointerDown={emberPointerDown}
-              onClick={() => setCourierModal("summary")}
-            >
-              <BarChart3 size={13} aria-hidden="true" />{" "}
-              {t("delivery.routes.summary")}
-            </button>
           </div>
           <div className="rd-fiches">
             {couriers.map((c) => (
@@ -1281,6 +1272,22 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                 </span>
               </button>
             )}
+            {/* O resumo dos entregadores mora no mesmo dialogo, na aba
+                "Resumo": entra pela fileira como ficha, nao pelo cabecalho
+                (o cabecalho do mockup e so o rotulo). */}
+            <button
+              type="button"
+              className="rd-courier is-new"
+              onPointerDown={emberPointerDown}
+              onClick={() => setCourierModal("summary")}
+            >
+              <span className="rd-courier-av">
+                <BarChart3 size={18} aria-hidden="true" />
+              </span>
+              <span className="rd-courier-nm">
+                {t("delivery.routes.summary")}
+              </span>
+            </button>
           </div>
         </section>
       </section>

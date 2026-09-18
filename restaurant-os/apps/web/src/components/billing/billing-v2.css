@@ -140,8 +140,13 @@
   position: relative;
   isolation: isolate;
   margin-inline-start: auto;
-  block-size: 2rem;
+  /* 44 px de alvo numa fita de 32: o botao sangra 6 px para cada lado e
+     recorta a propria brasa (as outras seis classes com brasa ja fazem
+     `overflow: hidden`). */
+  block-size: 2.75rem;
+  margin-block: -0.375rem;
   padding: 0 0.25rem;
+  overflow: hidden;
   border: 0;
   border-radius: var(--ros-radius-xs);
   background: none;
@@ -158,12 +163,6 @@
     transparent
   );
   cursor: pointer;
-}
-
-.bil-ribbon-act::before {
-  content: "";
-  position: absolute;
-  inset: -0.375rem 0;
 }
 
 /* ---------------------------------- palco ------------------------------- */
@@ -1640,19 +1639,25 @@
  * `.doc-print-btn` de documents.print.css, que carrega depois desta folha.
  */
 .bil-rc .bil-pay-receipt {
-  position: absolute;
-  inset-inline-end: -1.625rem;
-  inset-block-start: 0.25rem;
+  position: relative;
   display: inline-grid;
   place-items: center;
-  inline-size: 2.75rem;
-  min-block-size: 2.75rem;
-  margin: 0;
-  padding: 0 0 0 0.5rem;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  /* Ultimo item da meta, encostado no fio direito da coluna (268 px), nunca
+     fora dela; o glifo mede 28 px na linha e o dedo encontra 44 (::before). */
+  margin: -0.25rem 0 -0.25rem auto;
+  padding: 0;
   border: 0;
   border-radius: var(--ros-radius-pill);
   background: none;
   color: var(--ros-text-muted);
+}
+
+.bil-rc .bil-pay-receipt::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
 }
 
 .bil-rc .bil-pay-receipt > span {
@@ -1940,6 +1945,12 @@
  */
 .bil-rc-foot {
   grid-row: 4;
+  /* O rodape e a MASCARA da folha de receber: a folha (z 2) nasce por tras
+     dele (z 3) e o `overflow: hidden` do recibo recorta o resto — assim ela
+     sobe de dentro do rodape em vez de passar por cima do botao. */
+  position: relative;
+  isolation: isolate;
+  z-index: 3;
   display: grid;
   gap: 0.5rem;
   padding: 1rem 1.625rem 1.25rem;
@@ -2598,6 +2609,7 @@
   .pix-dialog-backdrop,
   .pix-dialog,
   .bil-sheet,
+  .bil-rc:not(.is-empty),
   .bil-rc {
     animation: none;
   }

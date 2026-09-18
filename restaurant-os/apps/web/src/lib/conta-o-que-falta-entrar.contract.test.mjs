@@ -1331,12 +1331,15 @@ test("o livro nao cai abaixo de 44px na densidade compacta", () => {
     bloco(reduzido(), ".billing-center .is-spinning,"),
     /animation: none;/,
   );
-  /* A acao da fita mede 32 px na tela e 44 px no dedo. */
-  assert.match(bloco(folha, ".bil-ribbon-act {"), /block-size: 2rem;/);
-  assert.match(
-    bloco(folha, ".bil-ribbon-act::before {"),
-    /inset: -0\.375rem 0;/,
-  );
+  /* A fita mede 32 px; a acao mede 44 px no dedo, sangrando 6 px para cada
+     lado, e recorta a propria brasa (senao o disco de 8rem pinta por cima
+     da fita e da barra do app a cada toque). */
+  assert.match(bloco(folha, ".bil-ribbon {"), /block-size: 2rem;/);
+  const acaoDaFita = bloco(folha, ".bil-ribbon-act {");
+  assert.match(acaoDaFita, /block-size: 2\.75rem;/);
+  assert.match(acaoDaFita, /margin-block: -0\.375rem;/);
+  assert.match(acaoDaFita, /overflow: hidden;/);
+  assert.doesNotMatch(folha, /\.bil-ribbon-act::before \{/);
 });
 
 test("divisao e ajustes: 44px, e o quinhao selecionado no tom da conta", () => {
@@ -1389,12 +1392,28 @@ test("divisao e ajustes: 44px, e o quinhao selecionado no tom da conta", () => {
     painel.indexOf('sheet === "adjust" && ('),
     painel.indexOf('sheet === "confirm" && confirmation && ('),
   );
-  assert.match(folhaDeAjustes, /<BillTimeline bill=\{bill\} \/>/);
+  /* A auditoria vem logo depois do painel de ajustes, sem porta de
+     permissao: `{canAdjust && <BillTimeline/>}` reprova aqui. */
+  assert.match(
+    folhaDeAjustes,
+    /\/>\s*(?:\{\s*(?:\/\*[\s\S]*?\*\/)?\s*\})?\s*<BillTimeline bill=\{bill\} \/>/,
+  );
   assert.equal(painel.split("<BillTimeline bill={bill} />").length - 1, 1);
   assert.doesNotMatch(
-    painel,
-    /disabled=\{!canAdjust/,
+    folhaDeAjustes,
+    /can(?:Adjust|ApplyDiscount|ReversePayment)[^\n]*<BillTimeline/,
     "a auditoria (BillTimeline) ficou atras de uma permissao de escrita",
+  );
+  assert.doesNotMatch(painel, /disabled=\{!canAdjust/);
+  /* As duas portas da folha de ajustes abrem para todo perfil (so o
+     `busyAction` as tranca); os campos e travados pelo proprio painel. */
+  assert.equal(
+    (
+      painel.match(
+        /disabled=\{Boolean\(busyAction\)\}\s*aria-expanded=\{sheet === "adjust"\}/g,
+      ) ?? []
+    ).length,
+    2,
   );
   assert.equal(
     painel.split('aria-expanded={sheet === "adjust"}').length - 1,
@@ -1900,7 +1919,12 @@ test("a folha de receber sobe de DENTRO do rodape; no estreito o recibo inteiro 
   const subida = quadros("bil-sheet-in");
   assert.match(subida, /opacity: 0;\s*transform: translateY\(1\.5rem\);/);
   assert.doesNotMatch(subida, /scale\(/);
-  assert.match(reduzido(), /\.bil-sheet,\s*\.bil-rc \{\s*animation: none;/);
+  /* `.bil-rc:not(.is-empty)` (0,2,0) e quem anima no estreito; so `.bil-rc`
+     (0,1,0) no bloco reduzido perderia por especificidade. */
+  assert.match(
+    reduzido(),
+    /\.bil-sheet,\s*\.bil-rc:not\(\.is-empty\),\s*\.bil-rc \{\s*animation: none;/,
+  );
   /* Seletor sem regra que o anime e promessa vazia: `.bil-detail` so carrega o tom. */
   assert.doesNotMatch(reduzido(), /\.commerce-v2 \.bil-detail/);
 });
@@ -1952,6 +1976,8 @@ test("o rodape do recibo e fixo: a acao do fluxo no tom, o resto em pilulas que 
   assert.match(bloco(folha, ".bil-rc-body {"), /overflow-y: auto;/);
   const rodape = bloco(folha, ".bil-rc-foot {");
   assert.match(rodape, /grid-row: 4;/);
+  /* O rodape e a mascara: a folha (z 2) nasce por tras dele (z 3). */
+  assert.match(rodape, /isolation: isolate;\s*z-index: 3;/);
   assert.match(rodape, /border-block-start: 1px solid var\(--ros-border\);/);
   const primario = bloco(folha, ".bil-rc-actions .bil-primary {");
   assert.match(primario, /min-block-size: 3\.5rem;/);
