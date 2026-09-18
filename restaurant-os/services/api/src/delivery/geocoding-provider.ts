@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { boundingBox } from './service-area';
+
 /**
  * GEOCODING REAL — endereço → coordenadas, em CADEIA.
  *
@@ -42,6 +44,45 @@ export interface GeocodeResult {
   lat: number;
   lng: number;
   label: string;
+  /**
+   * O MUNICIPIO, DITO PELO PROVEDOR — e nao deduzido do rotulo.
+   *
+   * Existe porque a regra da area atendida e por NOME DE CIDADE (decisao do
+   * dono, 18/09/2026), e um rotulo de endereco e texto livre: "Sorocaba"
+   * aparece dentro de "Rua Sorocaba, Sao Paulo". Adivinhar cidade a partir do
+   * rotulo aceitaria a rua errada e recusaria a certa.
+   *
+   * `null` quando o provedor nao disse. Nesse caso NINGUEM decide por
+   * geometria: quem classifica e `classifyAddress`, que devolve "incerto" — e
+   * incerto e mostrado marcado, nunca escondido.
+   */
+  city: string | null;
+  /** A UF, como o provedor a escreveu. `normalizeState` concilia as formas. */
+  state: string | null;
+}
+
+/**
+ * O recorte que acompanha a busca.
+ *
+ * A CAIXA NAO E A REGRA, E ECONOMIA: ela faz o provedor gastar as linhas da
+ * resposta perto da loja em vez de em Manaus. Um provedor pode ignora-la, e
+ * por isso ela nunca decide sozinha — quem decide e `classifyAddress`, do lado
+ * de ca, sobre a cidade que o provedor respondeu.
+ */
+/** A caixa ja calculada, ou `null` quando a loja nao tem coordenada. */
+type Caixa = {
+  minLng: number;
+  minLat: number;
+  maxLng: number;
+  maxLat: number;
+} | null;
+
+export interface GeocodeOptions {
+  countryCode?: string;
+  /** Coordenada da loja: vies de proximidade e centro da caixa. */
+  origin?: { lat: number; lng: number } | null;
+  /** Raio da CAIXA em km (nao e o raio de entrega — ver `boxRadiusKm`). */
+  boxRadiusKm?: number | null;
 }
 
 /** Entrada de cache com validade: endereço muda pouco, mas não é eterno. */
@@ -80,19 +121,40 @@ export class GeocodingProvider {
 
   async geocode(
     query: string,
-    countryCode = 'br',
+    options: GeocodeOptions = {},
   ): Promise<GeocodeResult | null> {
     const q = query.trim();
     if (q.length < 4) return null;
 
-    const key = `${countryCode}:${q.toLowerCase()}`;
+    const countryCode = options.countryCode ?? 'br';
+    const box =
+      options.origin && options.boxRadiusKm
+        ? boundingBox(options.origin, options.boxRadiusKm)
+        : null;
+
+    /*
+     * A CHAVE DE CACHE CARREGA O RECORTE, e isto e correcao de VAZAMENTO ENTRE
+     * FILIAIS, nao afinacao. Este provider e singleton do Nest e o cache e um
+     * Map de instancia: com a chave sendo so pais+texto, a filial de Sorocaba e
+     * a de Campinas compartilhavam a resposta de "Rua das Flores" — e a segunda
+     * recebia a coordenada da primeira. Enquanto a busca era nacional as duas
+     * respostas eram iguais e ninguem via; no instante em que ela passa a
+     * depender da loja, a colisao vira endereco errado gravado na entrega.
+     *
+     * A caixa entra arredondada: duas lojas a algumas centenas de metros
+     * compartilham cache de proposito, senao ele nunca acertaria.
+     */
+    const recorte = box
+      ? `${box.minLng.toFixed(2)},${box.minLat.toFixed(2)},${box.maxLng.toFixed(2)},${box.maxLat.toFixed(2)}`
+      : 'sem-caixa';
+    const key = `${countryCode}:${recorte}:${q.toLowerCase()}`;
     const cached = this.readCache(key);
     if (cached !== undefined) return cached;
 
     const running = this.inFlight.get(key);
     if (running) return running;
-    const promise = this.resolve(q, countryCode, key).finally(() =>
-      this.inFlight.delete(key),
+    const promise = this.resolve(q, countryCode, key, box, options.origin ?? null).finally(
+      () => this.inFlight.delete(key),
     );
     this.inFlight.set(key, promise);
     return promise;
@@ -103,14 +165,21 @@ export class GeocodingProvider {
     q: string,
     countryCode: string,
     key: string,
+    box: Caixa,
+    origin: { lat: number; lng: number } | null,
   ): Promise<GeocodeResult | null> {
-    const viaMapbox = await this.geocodeWithMapbox(q, countryCode);
+    const viaMapbox = await this.geocodeWithMapbox(q, countryCode, box, origin);
     if (viaMapbox) {
       this.writeCache(key, viaMapbox);
       return viaMapbox;
     }
 
-    const viaNominatim = await this.geocodeWithNominatim(q, countryCode);
+    /*
+     * A TRAVA NAO PODE VAZAR PELO PLANO B. Se o recorte fosse so na Mapbox, o
+     * dia em que ela falhar seria o dia em que a busca volta a ser nacional —
+     * e em silencio, porque a resposta continua vindo.
+     */
+    const viaNominatim = await this.geocodeWithNominatim(q, countryCode, box);
     this.writeCache(key, viaNominatim);
     return viaNominatim;
   }
@@ -124,6 +193,8 @@ export class GeocodingProvider {
   private async geocodeWithMapbox(
     query: string,
     countryCode: string,
+    box: Caixa,
+    origin: { lat: number; lng: number } | null,
   ): Promise<GeocodeResult | null> {
     if (!this.mapboxToken) return null;
 
@@ -132,6 +203,10 @@ export class GeocodingProvider {
       `?q=${encodeURIComponent(query)}` +
       `&country=${encodeURIComponent(countryCode)}` +
       `&limit=1&language=pt` +
+      (box
+        ? `&bbox=${box.minLng},${box.minLat},${box.maxLng},${box.maxLat}`
+        : '') +
+      (origin ? `&proximity=${origin.lng},${origin.lat}` : '') +
       `&access_token=${encodeURIComponent(this.mapboxToken)}`;
 
     const controller = new AbortController();
@@ -149,7 +224,15 @@ export class GeocodingProvider {
       const body = (await response.json()) as {
         features?: Array<{
           geometry?: { coordinates?: [number, number] };
-          properties?: { full_address?: string; name?: string };
+          properties?: {
+            full_address?: string;
+            name?: string;
+            context?: {
+              place?: { name?: string };
+              locality?: { name?: string };
+              region?: { name?: string; region_code?: string };
+            };
+          };
         }>;
       };
 
@@ -162,10 +245,20 @@ export class GeocodingProvider {
       const [lng, lat] = coordinates;
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 
+      /*
+       * O MUNICIPIO E `context.place`, e nao `locality`. Na v6 da Mapbox,
+       * `place` e a cidade (Sorocaba) e `locality` e a subdivisao dela
+       * (distrito, vila) — que existe em algumas capitais e nao em Sorocaba.
+       * Ler `locality` primeiro daria "Brooklin" onde a resposta e "Sao
+       * Paulo", e a comparacao por nome recusaria a cidade certa.
+       */
+      const contexto = feature?.properties?.context;
       return {
         lat,
         lng,
         label: feature?.properties?.full_address ?? query,
+        city: contexto?.place?.name ?? null,
+        state: contexto?.region?.region_code ?? contexto?.region?.name ?? null,
       };
     } catch (error) {
       this.logger.debug(
@@ -180,6 +273,7 @@ export class GeocodingProvider {
   private async geocodeWithNominatim(
     query: string,
     countryCode: string,
+    box: Caixa,
   ): Promise<GeocodeResult | null> {
     const base = this.nominatimBase;
     if (!base) {
@@ -199,9 +293,22 @@ export class GeocodingProvider {
       return null;
     }
 
+    /*
+     * `addressdetails=1` DEIXOU DE SER OPCIONAL: sem ele a resposta nao traz
+     * `address.city` nem `address.state`, e a reserva devolveria um ponto sem
+     * cidade — que `classifyAddress` classifica como "incerto" e a tela mostra
+     * marcado. Funcionaria, e seria pior todo dia em que a Mapbox falhasse.
+     *
+     * `bounded=1` so acompanha a `viewbox`: no Nominatim a caixa sozinha e
+     * sugestao, e `bounded` e o que a torna limite. Era exatamente assim que a
+     * outra metade do sistema deixava passar endereco de fora.
+     */
     const url =
-      `${base}/search?format=json&limit=1&addressdetails=0` +
+      `${base}/search?format=json&limit=1&addressdetails=1` +
       `&countrycodes=${encodeURIComponent(countryCode)}` +
+      (box
+        ? `&viewbox=${box.minLng},${box.maxLat},${box.maxLng},${box.minLat}&bounded=1`
+        : '') +
       `&q=${encodeURIComponent(query)}`;
 
     const controller = new AbortController();
@@ -222,6 +329,13 @@ export class GeocodingProvider {
         lat?: string;
         lon?: string;
         display_name?: string;
+        address?: {
+          city?: string;
+          town?: string;
+          village?: string;
+          municipality?: string;
+          state?: string;
+        };
       }>;
       const first = data?.[0];
       if (!first?.lat || !first?.lon) return null;
@@ -230,7 +344,26 @@ export class GeocodingProvider {
       const lng = Number(first.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 
-      return { lat, lng, label: first.display_name ?? query };
+      /*
+       * O OSM NAO TEM UM CAMPO SO PARA MUNICIPIO. Cidade grande vem em `city`,
+       * cidade pequena em `town`, distrito em `village`, e `municipality` e o
+       * termo administrativo que aparece quando os outros faltam. Ler um so
+       * deixaria metade do interior sem cidade — e sem cidade o endereco cai em
+       * "incerto", que e honesto mas inutil quando acontece sempre.
+       */
+      const endereco = first.address;
+      return {
+        lat,
+        lng,
+        label: first.display_name ?? query,
+        city:
+          endereco?.city ??
+          endereco?.town ??
+          endereco?.municipality ??
+          endereco?.village ??
+          null,
+        state: endereco?.state ?? null,
+      };
     } catch (error) {
       this.logger.debug(
         `Nominatim falhou (${error instanceof Error ? error.message : 'erro'})`,

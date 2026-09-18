@@ -5,6 +5,12 @@
  * taxa e se está DENTRO do raio atendido. Sem isso, o pedido não sabe cobrar.
  */
 
+import {
+  EMPTY_SERVICE_AREA,
+  normalizeServiceArea,
+  type ServiceArea,
+} from './service-area';
+
 export interface DeliveryZone {
   maxKm: number;
   feeCents: number;
@@ -12,6 +18,18 @@ export interface DeliveryZone {
 export interface DeliveryConfig {
   maxKm: number;
   zones: DeliveryZone[];
+  /**
+   * A CIDADE QUE ESTA LOJA ATENDE — a regra que prende a busca de endereço.
+   *
+   * Mora aqui, e não numa coluna nova, porque `Branch.deliveryConfig` já é
+   * JSON: a regra entrou sem migração e do lado das outras regras de entrega,
+   * que é onde o dono vai procurar por ela.
+   *
+   * VAZIO SIGNIFICA "AINDA NÃO SEI", e nunca "atendo tudo" — quem filtra
+   * contra lista vazia recusa até a casa em frente à loja. A semântica inteira
+   * está em `service-area.ts`; aqui ela só é carregada e devolvida intacta.
+   */
+  serviceArea: ServiceArea;
 }
 
 export const DEFAULT_DELIVERY_CONFIG: DeliveryConfig = {
@@ -21,6 +39,9 @@ export const DEFAULT_DELIVERY_CONFIG: DeliveryConfig = {
     { maxKm: 6, feeCents: 800 },
     { maxKm: 10, feeCents: 1200 },
   ],
+  // A loja nova nao sabe a cidade dela ate alguem dizer (ou ate o servidor
+  // deduzir do endereco da propria loja). Ate la, nada e recusado.
+  serviceArea: EMPTY_SERVICE_AREA,
 };
 
 export interface FeeResult {
@@ -55,7 +76,13 @@ export function normalizeConfig(raw: unknown): DeliveryConfig {
     Number.isFinite(cfg.maxKm) && (cfg.maxKm as number) > 0
       ? Math.round((cfg.maxKm as number) * 10) / 10
       : finalZones[finalZones.length - 1].maxKm;
-  return { maxKm, zones: finalZones };
+  return {
+    maxKm,
+    zones: finalZones,
+    serviceArea: normalizeServiceArea(
+      (cfg as { serviceArea?: unknown }).serviceArea,
+    ),
+  };
 }
 
 /**

@@ -5,13 +5,34 @@ const PAULISTA_MAPBOX = {
     {
       // GeoJSON e [longitude, latitude] — a ordem inversa da intuicao.
       geometry: { coordinates: [-46.6558, -23.5614] },
-      properties: { full_address: 'Avenida Paulista, 1578, Sao Paulo' },
+      properties: {
+        full_address: 'Avenida Paulista, 1578, Sao Paulo',
+        /*
+         * O CONTEXTO E O QUE DIZ A CIDADE, e a resposta de verdade da Mapbox o
+         * traz. `place` e o municipio; `locality` e a subdivisao dele (aqui,
+         * Bela Vista) e existe so em algumas capitais. Os dois estao no
+         * fixture de proposito: se alguem inverter a ordem de leitura, o
+         * resultado vira "Bela Vista" e o caso abaixo fica vermelho.
+         */
+        context: {
+          place: { name: 'Sao Paulo' },
+          locality: { name: 'Bela Vista' },
+          region: { name: 'Sao Paulo', region_code: 'SP' },
+        },
+      },
     },
   ],
 };
 
 const PAULISTA_NOMINATIM = [
-  { lat: '-23.5610', lon: '-46.6550', display_name: 'Avenida Paulista (OSM)' },
+  {
+    lat: '-23.5610',
+    lon: '-46.6550',
+    display_name: 'Avenida Paulista (OSM)',
+    // `addressdetails=1` e o que traz este bloco. Sem ele a reserva devolveria
+    // um ponto sem cidade, e todo endereco viraria "incerto" na tela.
+    address: { city: 'Sao Paulo', state: 'Sao Paulo' },
+  },
 ];
 
 function ok(body: unknown) {
@@ -65,10 +86,81 @@ describe('geocoding do delivery', () => {
       lat: -23.5614,
       lng: -46.6558,
       label: 'Avenida Paulista, 1578, Sao Paulo',
+      // A CIDADE VEM DO PROVEDOR, e nao do rotulo. E ela e `place`, nao
+      // `locality`: ler a subdivisao daria "Bela Vista" e a comparacao por
+      // nome recusaria a cidade certa.
+      city: 'Sao Paulo',
+      state: 'SP',
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0][0])).toContain('api.mapbox.com');
+  });
+
+  it('sem coordenada da loja NAO recorta nada — e a busca segue como era', async () => {
+    /*
+     * A loja sem ponto marcado nao tem caixa: mandar uma caixa inventada
+     * recusaria o endereco certo. Enquanto ela nao tem coordenada, o
+     * comportamento e o de antes, e quem protege e o filtro por cidade la em
+     * cima (que tambem nao age sem area declarada).
+     */
+    process.env.MAPBOX_TOKEN = 'sk.servidor';
+    const fetchMock = jest.fn().mockResolvedValue(ok(PAULISTA_MAPBOX));
+    const provider = withFetch(fetchMock);
+
+    await provider.geocode('Avenida Paulista 1578');
+
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).not.toContain('bbox=');
+    expect(url).not.toContain('proximity=');
+  });
+
+  it('com a loja marcada, a busca vai RECORTADA — caixa e vies na mesma URL', async () => {
+    process.env.MAPBOX_TOKEN = 'sk.servidor';
+    const fetchMock = jest.fn().mockResolvedValue(ok(PAULISTA_MAPBOX));
+    const provider = withFetch(fetchMock);
+
+    await provider.geocode('Avenida Paulista 1578', {
+      origin: { lat: -23.5015, lng: -47.4526 },
+      boxRadiusKm: 30,
+    });
+
+    const url = String(fetchMock.mock.calls[0][0]);
+    // A caixa e o que FILTRA no provedor; a proximidade so ordena. As duas
+    // juntas porque uma sem a outra deixa metade do problema de pe.
+    expect(url).toContain('bbox=');
+    expect(url).toContain('proximity=-47.4526,-23.5015');
+  });
+
+  it('o recorte entra na CHAVE DE CACHE — senao uma filial le a resposta da outra', async () => {
+    /*
+     * O provider e singleton do Nest e o cache e um Map de instancia. Com a
+     * chave sendo so pais+texto, a filial de Sorocaba e a de Campinas
+     * compartilhavam "Rua das Flores" — e a segunda recebia a coordenada da
+     * primeira. Enquanto a busca era nacional as duas respostas eram iguais e
+     * ninguem via; recortada, a colisao vira endereco errado na entrega.
+     */
+    process.env.MAPBOX_TOKEN = 'sk.servidor';
+    const fetchMock = jest.fn().mockResolvedValue(ok(PAULISTA_MAPBOX));
+    const provider = withFetch(fetchMock);
+
+    await provider.geocode('Rua das Flores 100', {
+      origin: { lat: -23.5015, lng: -47.4526 },
+      boxRadiusKm: 30,
+    });
+    await provider.geocode('Rua das Flores 100', {
+      origin: { lat: -22.9099, lng: -47.0626 },
+      boxRadiusKm: 30,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // E o mesmo recorte continua custando UMA chamada paga.
+    await provider.geocode('Rua das Flores 100', {
+      origin: { lat: -23.5015, lng: -47.4526 },
+      boxRadiusKm: 30,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('cai para o Nominatim quando o Mapbox recusa', async () => {
@@ -84,11 +176,43 @@ describe('geocoding do delivery', () => {
       lat: -23.561,
       lng: -46.655,
       label: 'Avenida Paulista (OSM)',
+      // A reserva tambem diz a cidade. O OSM nao tem um campo so para
+      // municipio: cidade grande vem em `city`, cidade pequena em `town`,
+      // distrito em `village`. Ler um so deixaria metade do interior sem
+      // cidade, e sem cidade todo endereco cairia em "incerto".
+      city: 'Sao Paulo',
+      state: 'Sao Paulo',
     });
 
     expect(String(fetchMock.mock.calls[1][0])).toContain(
       'geo.interno.mawall.app',
     );
+  });
+
+  it('A TRAVA NAO VAZA PELO PLANO B: a reserva tambem vai recortada', async () => {
+    /*
+     * Se o recorte fosse so na Mapbox, o dia em que ela falhasse seria o dia
+     * em que a busca volta a ser nacional — e em silencio, porque a resposta
+     * continua vindo. `bounded=1` e o que transforma a caixa do Nominatim de
+     * sugestao em limite; sem ele, `viewbox` sozinha nao recusa nada.
+     */
+    process.env.MAPBOX_TOKEN = 'sk.servidor';
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(fail(403))
+      .mockResolvedValueOnce(ok(PAULISTA_NOMINATIM));
+    const provider = withFetch(fetchMock);
+
+    await provider.geocode('Avenida Paulista 1578', {
+      origin: { lat: -23.5015, lng: -47.4526 },
+      boxRadiusKm: 30,
+    });
+
+    const url = String(fetchMock.mock.calls[1][0]);
+    expect(url).toContain('viewbox=');
+    expect(url).toContain('bounded=1');
+    // Sem isto a resposta nao traz cidade nenhuma.
+    expect(url).toContain('addressdetails=1');
   });
 
   it('vai direto ao Nominatim quando nao ha token de servidor', async () => {
