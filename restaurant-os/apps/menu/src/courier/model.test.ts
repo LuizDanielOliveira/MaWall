@@ -14,6 +14,7 @@ import {
   paymentLine,
   periodRangeLabel,
   returnLegend,
+  routeCounts,
   routeStops,
   serverNowMs,
   stopStates,
@@ -62,8 +63,36 @@ test("DELIVERED confirmado pelo restaurante tambem e relatada (colapsa)", () => 
 });
 
 test("o pill do cabecalho: em rota conta a rota inteira, inclusive a relatada", () => {
-  assert.deepEqual(headerPill(view), { tone: "neutral", text: "Em rota · 3 paradas" });
+  // A rota inteira continua sendo 3 — a relatada so sai da conta quando o
+  // restaurante baixa. O que o pill DIZ e o recorte que se mexe a cada toque.
   assert.equal(routeStops(view), 3);
+  assert.deepEqual(routeCounts(view), { total: 3, toDeliver: 2, awaiting: 1 });
+  assert.deepEqual(headerPill(view), {
+    tone: "neutral",
+    text: "Em rota · 2 a entregar · 1 aguardando o restaurante",
+  });
+});
+
+test("o pill se mexe a CADA relato: e o elemento mais legivel da tela", () => {
+  const entregou = withStops(view, (stop) =>
+    stop.deliveryId === "del-1042"
+      ? { ...stop, courierReportedDeliveredAt: "2026-09-18T23:06:00.000Z" }
+      : stop,
+  );
+  assert.deepEqual(routeCounts(entregou), { total: 3, toDeliver: 1, awaiting: 2 });
+  assert.equal(
+    headerPill(entregou).text,
+    "Em rota · 1 a entregar · 2 aguardando o restaurante",
+  );
+  // Sem nada relatado, o pill nao inventa a segunda metade.
+  const nenhuma = withStops(view, (stop) => ({ ...stop, courierReportedDeliveredAt: null }));
+  assert.deepEqual(routeCounts(nenhuma), { total: 3, toDeliver: 3, awaiting: 0 });
+  assert.equal(headerPill(nenhuma).text, "Em rota · 3 a entregar");
+  // Tudo relatado e nada baixado: zero a entregar, e a rota inteira esperando.
+  assert.equal(
+    headerPill({ ...allReported, courier: { ...allReported.courier, status: "ON_ROUTE" } }).text,
+    "Em rota · 0 a entregar · 3 aguardando o restaurante",
+  );
 });
 
 test("o pill: voltando quando pode voltar, atrasado vence tudo, na loja e verde", () => {

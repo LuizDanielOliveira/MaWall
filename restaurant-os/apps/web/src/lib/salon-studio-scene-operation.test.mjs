@@ -8,7 +8,7 @@ const { JSDOM } = require('jsdom'), { createRoot } = require('react-dom/client')
 function load(name, overrides = {}) {
   return loadCompiledFixture(new URL(`../components/floor-map/${name}`, import.meta.url), { overrides });
 }
-const lifecycle = await load('studio-renderer-lifecycle.ts'), { studioOperationalTone, studioOperationalStationSignal } = await load('studio-operational-marker.ts');
+const lifecycle = await load('studio-renderer-lifecycle.ts'), { studioOperationalTone, studioOperationalStationSignal, studioStationSignalAnchors } = await load('studio-operational-marker.ts');
 const { StudioTableBadge } = await load('StudioTableBadge.tsx', { './studio-table-badge.css': {} });
 const telemetry = { id: 't1', code: '01', name: 'Mesa da janela', statusLabel: 'Pronto para servir', capacity: 4, partySize: 2, stateKey: 'ready', tone: 'var(--ros-success)', detailLabel: '18 min · R$ 95,00', riskLevel: 'high', riskScore: 73, heat: .8, predictionLabel: 'Atenção ao atendimento', customerName: 'Nome protegido', showCustomer: false };
 const table = { id: 't1', code: '01', status: 'OCCUPIED', sessions: [] };
@@ -74,7 +74,7 @@ test('actual Scene intercepts factory failures outside Fiber boundaries, unmount
     './studio-status': await load('studio-status.ts'),
     '../../lib/retryable-lazy': { retryableLazyComponent: () => noop },
     './studio-webgl-renderer': { createStudioWebGLRenderer: () => { throw new Error('GPU unavailable'); }, createStudioRenderer: () => { throw new Error('must not fall back to SVG'); } },
-    './studio-renderer-lifecycle': lifecycle, './studio-operational-marker': { studioOperationalTone, studioOperationalStationSignal },
+    './studio-renderer-lifecycle': lifecycle, './studio-operational-marker': { studioOperationalTone, studioOperationalStationSignal, studioStationSignalAnchors },
   });
   const room = { id: 'main', width: 800, depth: 600 };
   await React.act(async () => root.render(React.createElement(SalonStudioScene, { document: { objects: [], rooms: [room], brightness: 1 }, room, tables: [], arcade: { trips: [], guests: { tables: {} } }, editing: false, requireWebGL: true, onRendererUnavailable: () => unavailable++, onSelect() {}, onMove() {}, onDragStart() {}, onDragEnd() {}, onSelectStaff() {}, onMoveStaff() {}, fitKey: 0, zoom: 1, grid: false, labels: true })));
@@ -83,16 +83,27 @@ test('actual Scene intercepts factory failures outside Fiber boundaries, unmount
 }));
 
 
-test('imported station IDs and newly added 3D stations reuse the existing aggregate signals', () => {
+test('imported station IDs and newly added 3D stations reuse the existing aggregate signals, while doors stay silent', () => {
   const kitchen = { value: '4', detail: 'Pedidos em preparo' }, cashier = { value: '2', detail: 'Contas aguardando' }, entrance = { value: '8', detail: 'Mesas livres' };
   const imported = { value: '3', detail: 'Fila da cozinha' };
   const byId = new Map([['classic-kitchen', imported]]), byKind = { kitchen, cashier, entrance };
   assert.equal(studioOperationalStationSignal('classic-kitchen', 'kitchen', byId, byKind), imported);
   assert.equal(studioOperationalStationSignal('new-kitchen', 'kitchen', byId, byKind), kitchen);
   assert.equal(studioOperationalStationSignal('new-register', 'cashier', byId, byKind), cashier);
-  assert.equal(studioOperationalStationSignal('new-door', 'door', byId, byKind), entrance);
+  // Era `entrance`. Uma porta nao tem lotacao — o salao tem. Na tela do salao
+  // quem segura esse numero e o KPI de ocupacao: `freeLabel`, montado em
+  // SalonView.tsx:1067 e desenhado ao lado da barra de ocupacao por volta de
+  // SalonView.tsx:2467. A faixa `gmap-area-pulse` de FloorMapCanvas.tsx:4962 e
+  // de OUTRA tela — o mapa classico —, e citar ela aqui mandava quem lesse
+  // procurar o numero numa tela que o operador do salao 3D nem abriu.
+  assert.equal(studioOperationalStationSignal('new-door', 'door', byId, byKind), undefined);
   assert.equal(studioOperationalStationSignal('classic-kitchen', 'chair', byId, byKind), undefined);
   assert.equal(studioOperationalStationSignal('preview-kitchen', 'kitchen'), undefined);
+  // Com a lista da sala na mao, so a ancora daquela familia fala: a segunda
+  // cozinha cala, mesmo tendo um sinal gravado no proprio id.
+  const anchors = new Map([['new-kitchen', 'kitchen']]);
+  assert.equal(studioOperationalStationSignal('new-kitchen', 'kitchen', byId, byKind, anchors), kitchen);
+  assert.equal(studioOperationalStationSignal('classic-kitchen', 'kitchen', byId, byKind, anchors), undefined);
 });
 
 
@@ -107,3 +118,100 @@ test('asynchronous preview factory failures report unavailable without an unhand
   assert.equal(await lifecycle.guardStudioRendererFactory(async () => renderer, () => reports++)({}), renderer);
   assert.equal(reports, 1);
 });
+
+
+/*
+ * A FIACAO DA ANCORA: a regra so vale se a CENA passar a lista da sala.
+ *
+ * `studioStationSignalAnchors` nasceu pura e testada, e a cena continuou
+ * chamando `studioOperationalStationSignal` com QUATRO argumentos — sem o
+ * quinto a funcao cai no modo antigo, em que responde pela FAMILIA, e as
+ * quatro pecas de cozinha da captura do Luiz repetem a mesma frase byte a
+ * byte. Unidade verde, aplicativo igual. Este teste monta a cena de verdade e
+ * olha o que ela pergunta.
+ */
+test('a cena passa as ancoras da sala: a captura do dono para de repetir a mesma frase', async () => domTest(async (dom, root) => {
+  const marcador = await load('studio-operational-marker.ts');
+  const perguntas = [];
+  const espiao = (...args) => { perguntas.push(args); return marcador.studioOperationalStationSignal(...args); };
+  let ancorasDeRotulo = null;
+  const canvas = dom.window.document.createElement('canvas');
+  const estado = {
+    gl: { domElement: canvas }, size: { width: 1200, height: 800 }, invalidate() {},
+    raycaster: { ray: { intersectPlane: () => null } },
+    camera: { zoom: 1, position: { copy: () => ({ add() {} }) }, lookAt() {}, updateProjectionMatrix() {} },
+  };
+  const noop = () => null, modules = {};
+  for (const [module, names] of Object.entries({
+    StudioDecor: ['StudioModel'], StudioContactShadow: ['StudioContactShadow'], StudioArchitecture: ['StudioArchitecture'],
+    SalonStudioFloor: ['StudioFloorSurface'], StudioMaterialLighting: ['StudioMaterialLighting', 'StudioSceneLighting'],
+    StudioTableBadge: ['StudioTableBadge'], StudioArcadeOverlay: ['StudioArcadeOverlay'],
+    StudioStaffAvatar: ['StudioStaffAvatar'], StudioStaffPlacement: ['StudioStaffPlacement'], StudioShadowCache: ['StudioShadowCache'],
+    StudioStationEffects: ['StudioStationEffects'], StudioOccupancyGlow: ['StudioOccupancyGlow'],
+    'salon-staff-model': ['studioStaffRole', 'studioStaffSettings'], 'salon-arcade-model': ['arcadeGuestIndex'],
+  })) modules[`./${module}`] = Object.fromEntries(names.map(name => [name, noop]));
+  const { SalonStudioScene } = await load('SalonStudioScene.tsx', {
+    ...modules,
+    // O Canvas e a biblioteca de superficies deixam os filhos passar: sem isso
+    // a arvore morre antes da camada de rotulos e o teste nao ve nada.
+    '@react-three/fiber': { Canvas: props => props.children, useThree: selector => selector ? selector(estado) : estado },
+    '@react-three/drei': { AdaptiveDpr: noop, Html: noop, OrbitControls: noop },
+    './StudioSurfaceMaterial': { StudioSurfaceLibrary: props => props.children },
+    // A camada nao desenha nada: ela so conta quais rotulos a cena reservou.
+    './StudioLabelLayer': { StudioLabelLayer: props => { ancorasDeRotulo = props.anchors; return null; } },
+    './studio-theme': { useStudioTheme: () => ({ name: 'light', occupancyGlow: 0, glowColor: '#ff6b4a' }) },
+    './studio-status': await load('studio-status.ts'),
+    '../../lib/retryable-lazy': { retryableLazyComponent: () => noop },
+    './studio-webgl-renderer': { createStudioWebGLRenderer: () => ({}) },
+    './studio-renderer-lifecycle': lifecycle,
+    './studio-operational-marker': {
+      studioOperationalTone, studioOperationalStationSignal: espiao,
+      studioStationSignalAnchors: marcador.studioStationSignalAnchors,
+    },
+  });
+  const room = { id: 'main', width: 900, depth: 700 };
+  const peca = (id, kind, width, height, extra = {}) => ({
+    id, tableId: null, type: kind, label: id, x: 200, y: 200, width, height,
+    rotation: 0, zIndex: 0, locked: false, metadata: {},
+    appearance: { kind, roomId: 'main', height: 1.2 }, ...extra,
+  });
+  // A sala exata da captura: quatro moveis de cozinha e a porta de vidro.
+  const objects = [
+    peca('k-pia', 'kitchen', 180, 78), peca('k-geladeira', 'kitchen', 110, 78),
+    peca('k-bancada', 'kitchen', 200, 85), peca('k-pizzaria', 'kitchen', 340, 130),
+    peca('porta-vidro', 'door', 110, 20),
+  ];
+  const stationSignals = {
+    kitchen: { value: '1', detail: '1 em preparo, 0 pronto(s)' },
+    entrance: { value: '28', detail: '28 lugares livres' },
+  };
+  const operational = {
+    objectSignals: new Map(), stationSignals, viewMode: 'operation',
+    telemetry: new Map(), dimmedTableIds: new Set(), pulsingTableIds: new Set(),
+  };
+  await React.act(async () => root.render(React.createElement(SalonStudioScene, {
+    document: { objects, rooms: [room], brightness: 1 }, room, tables: [],
+    arcade: { trips: [], guests: { tables: {} } }, editing: false, operational,
+    onSelect() {}, onMove() {}, onDragStart() {}, onDragEnd() {}, onSelectStaff() {}, onMoveStaff() {},
+    fitKey: 0, zoom: 1, grid: false, labels: true,
+  })));
+
+  // 1. NENHUMA pergunta com quatro argumentos. Este e o defeito de hoje.
+  assert.ok(perguntas.length >= objects.length, `a cena perguntou ${perguntas.length} vezes`);
+  for (const args of perguntas) {
+    assert.equal(args.length, 5, `chamada com ${args.length} argumentos: a lista da sala ficou para tras`);
+    assert.ok(args[4] instanceof Map, 'o quinto argumento precisa ser o mapa de ancoras da sala');
+  }
+  // 2. E o mapa e o da sala: uma ancora por familia, a de maior pegada.
+  assert.deepEqual(Object.fromEntries(perguntas[0][4]), { 'k-pizzaria': 'kitchen' });
+
+  // 3. O efeito no aplicativo: so a cozinha de pizzaria fala, e a porta cala.
+  const falantes = objects.filter(o => marcador.studioOperationalStationSignal(
+    o.id, o.appearance.kind, operational.objectSignals, stationSignals, perguntas[0][4]));
+  assert.deepEqual(falantes.map(o => o.id), ['k-pizzaria']);
+
+  // 4. E a camada de rotulos reserva UM balao, nao quatro: sem isto as tres
+  //    cozinhas caladas ficariam com um balao so de nome — outra poluicao.
+  assert.ok(Array.isArray(ancorasDeRotulo), 'a camada de rotulos nao recebeu as caixas');
+  assert.deepEqual(ancorasDeRotulo.map(a => a.id), ['k-pizzaria']);
+}));

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { parseRunView, type CourierRunView, type CourierStop } from "./api.ts";
 import fixture from "./fixtures/run.json" with { type: "json" };
-import { esc, renderApp, renderGone } from "./render.ts";
+import { esc, focusSelectors, renderApp, renderGone } from "./render.ts";
 import { initialState, reduce, type AppState } from "./state.ts";
 
 /*
@@ -46,7 +46,7 @@ test("Agora: a rota como o desenho — cabecalho, tres abas, tres paradas na ord
   const html = nbsp(renderApp(ready(), env()));
   assert.ok(html.includes("Cantina da Vila · Pinheiros"));
   assert.ok(html.includes("<h1 class=\"crun-hd__name\">João Pedro</h1>"));
-  assert.ok(html.includes("Em rota · 3 paradas"));
+  assert.ok(html.includes("Em rota · 2 a entregar · 1 aguardando o restaurante"));
   assert.ok(html.includes('<nav class="crun-nav" aria-label="Seções do portal">'));
   assert.ok(html.includes('href="#agora" data-tab="agora" aria-current="page"'));
   assert.deepEqual(
@@ -164,7 +164,8 @@ test("o rodape do retorno so existe com canReturn — com hora, legenda e 'Volte
   assert.ok(html.includes('<span class="crun-hero">20:14</span>'));
   assert.ok(html.includes("9 min da última parada (Pinheiros) até a loja"));
   assert.ok(html.includes('data-action="return"'));
-  assert.ok(html.includes("Relatado · o restaurante confirma"));
+  assert.ok(html.includes("Toque quando chegar na loja"));
+  assert.equal(html.includes("Relatado"), false, "sem relato, a palavra 'Relatado' nao existe");
   assert.ok(html.includes("Voltando"));
   assert.ok(html.includes('class="crun-main crun-main--with-foot"'));
 });
@@ -375,4 +376,99 @@ test("acessibilidade: botoes reais com type, icones escondidos, nomes nos contro
   const icons = html.match(/<svg[^>]*>/g) ?? [];
   for (const icon of icons) assert.ok(icon.includes('aria-hidden="true"'), icon);
   assert.ok(html.includes('aria-labelledby="crun-pos-title"'));
+});
+
+
+/*
+ * O QUE O MOTOBOY VE DEPOIS DE CADA TOQUE — os quatro defeitos de 18/09/2026,
+ * quando o dono tocou "Cheguei" em producao e disse, com razao, que "nada
+ * aconteceu". O servidor gravou tudo; a tela e que nao contou nada a ele.
+ */
+
+test("o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relatos", () => {
+  // A parada 1 do fixture ja tem os dois carimbos: chegada 19:49, relato 19:51.
+  const card = reportedCard(renderApp(ready(), env()));
+  assert.ok(
+    card.includes("Cheguei 19:49 · Entreguei 19:51 · o restaurante confirma"),
+    card,
+  );
+  // Baixada pelo operador vira historico, e a regra de PII manda encolher: a
+  // linha do tempo do motoboy sai junto com o endereco.
+  const baixada = withStops(view, (stop) =>
+    stop.deliveryId === "del-1041"
+      ? { ...stop, status: "DELIVERED", deliveredAt: "2026-09-18T22:55:00.000Z" }
+      : stop,
+  );
+  const depois = reportedCard(renderApp(ready(baixada), env()));
+  assert.equal(depois.includes("Cheguei"), false);
+});
+
+test("com a acao em voo o botao tocado diz 'Enviando…' — e so ele", () => {
+  const arrive = renderApp(ready(view, { busy: "arrive:del-1042" }), env());
+  assert.ok(arrive.includes('data-action="arrive" data-id="del-1042" disabled aria-busy="true">Enviando…</button>'));
+  assert.ok(arrive.includes("Entreguei"), "o irmao desabilitado continua com o verbo dele");
+  const deliver = renderApp(ready(view, { busy: "deliver:del-1042" }), env());
+  assert.ok(deliver.includes('data-action="deliver" data-id="del-1042" disabled aria-busy="true">Enviando…</button>'));
+  assert.ok(deliver.includes(">Cheguei</button>"));
+  const voltando: CourierRunView = {
+    ...allReported,
+    run: { ...allReported.run, canReturn: true, returnDueAt: "2026-09-18T23:14:00.000Z" },
+  };
+  const back = renderApp(ready(voltando, { busy: "return" }), env());
+  assert.ok(back.includes('data-action="return" disabled aria-busy="true">Enviando…</button>'));
+  assert.equal(back.includes(">Voltei</button>"), false);
+});
+
+test("o relato que deu certo ganha faixa de sucesso, com role status", () => {
+  const ok = reduce(ready(), {
+    type: "view",
+    view,
+    receivedAt: 2000,
+    success: "Chegada registrada no restaurante.",
+  });
+  const html = renderApp(ok, env());
+  assert.ok(html.includes('class="crun-notice" data-tone="info" role="status"'));
+  assert.ok(html.includes("Chegada registrada no restaurante."));
+  // A leitura de rotina que vem depois nao deixa a faixa presa na tela.
+  const rotina = reduce(ok, { type: "view", view, receivedAt: 3000 });
+  assert.equal(renderApp(rotina, env()).includes("crun-notice"), false);
+});
+
+test("'Cheguei' move a linha de estado no TOPO do cartao, longe do polegar", () => {
+  const arrived = withStops(view, (stop) =>
+    stop.deliveryId === "del-1042" ? { ...stop, arrivedAt: "2026-09-18T23:02:00.000Z", canArrive: false } : stop,
+  );
+  const html = renderApp(ready(arrived), env());
+  assert.ok(html.includes('<span class="crun-stop__state">Na porta desde 20:02</span>'));
+  assert.ok(html.includes('aria-label="Parada 2, Na porta desde 20:02"'));
+  // Antes do toque a mesma linha diz so "A caminho".
+  assert.ok(renderApp(ready(), env()).includes('<span class="crun-stop__state">A caminho</span>'));
+});
+
+test("a lista e uma regiao viva, e cada cartao pode receber o foco", () => {
+  const html = renderApp(ready(), env());
+  assert.ok(html.includes('<div class="crun-stops" aria-live="polite">'));
+  assert.equal(count(html, 'tabindex="-1"'), 3, "os tres cartoes, aberto ou relatado");
+  assert.ok(html.includes('data-stop="del-1042" tabindex="-1"'));
+  // Sem parada nenhuma a regiao continua viva para anunciar a rota que chegar.
+  const vazia: CourierRunView = { ...view, run: { ...view.run, stops: [] } };
+  assert.ok(renderApp(ready(vazia), env()).includes('<div class="crun-stops" aria-live="polite">'));
+});
+
+test("o foco tem plano B: sumindo o controle tocado, ele vai para o cartao", () => {
+  assert.deepEqual(focusSelectors("arrive", "del-1042"), [
+    '[data-action="arrive"]',
+    '[data-tab="arrive"]',
+    '[data-period="arrive"]',
+    '[data-stop="del-1042"]',
+  ]);
+  assert.deepEqual(focusSelectors(null, "del-1042"), ['[data-stop="del-1042"]']);
+  assert.deepEqual(focusSelectors(null, null), []);
+  // Id do SERVIDOR que nao serve de seletor fica de fora em vez de quebrar a
+  // busca inteira.
+  assert.deepEqual(focusSelectors("arrive", 'del"1042'), [
+    '[data-action="arrive"]',
+    '[data-tab="arrive"]',
+    '[data-period="arrive"]',
+  ]);
 });

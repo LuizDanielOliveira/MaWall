@@ -57,6 +57,7 @@ import {
   routeGeometrySignature,
   unwrapBearing,
   vehicleMarkerHtml,
+  vehicleTagKey,
 } from "./geo-sim";
 
 /**
@@ -167,6 +168,19 @@ interface VehicleEntry {
   total: number;
   durationSec: number;
   dispatchedMs: number;
+  /**
+   * Relogio do carimbo que PAROU a moto (`movementStart().haltAt`): "Cheguei",
+   * "Entreguei" ou "Voltei", ditos pelo motoboy e gravados pelo servidor.
+   * `null` = ela ainda esta a caminho e quem manda e o ETA.
+   */
+  haltMs: number | null;
+  /**
+   * A posicao REAL daquele entregador esta no ar: o marcador simulado sai da
+   * tela (o ponto ao vivo ja diz onde a pessoa esta), mas a ENTRADA fica —
+   * source, layer e `fullLine` de pe, porque a rota e o tracado do OSRM e nao
+   * depende de simulacao nenhuma.
+   */
+  live: boolean;
   color: string;
   marker: MarkerHandle;
   baseSourceId: string;
@@ -1339,9 +1353,15 @@ export const MapboxDeliveryMap = memo(
           // --- VEICULO SIMULADO para entregas em rota com geometria real.
           //
           // Com posicao REAL fresca daquele entregador, a simulacao dele
-          // cala: o marcador "ao vivo" acima ja diz onde a pessoa esta.
+          // cala: o marcador "ao vivo" acima ja diz onde a pessoa esta. Mas
+          // so o MARCADOR cala — a entrada continua desejada, e com ela a
+          // rota (source + layer + a linha em `routesCollection`). Tirar a
+          // entrada apagava a rota inteira daquela entrega, e como a frescura
+          // da posicao e reavaliada a cada snapshot, sinal instavel destruia e
+          // recriava source e layer em ciclo.
           const movement = movementStart(d);
-          if (movement && !(d.courierId && liveCourierIds.has(d.courierId))) {
+          const live = Boolean(d.courierId && liveCourierIds.has(d.courierId));
+          if (movement) {
             desiredVehicleIds.add(deliveryId);
             const color = d.courierId
               ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
@@ -1351,20 +1371,45 @@ export const MapboxDeliveryMap = memo(
                 ? courierById.get(d.courierId)?.vehicle
                 : undefined) ?? "MOTO";
             const geometrySignature = `${movement.returning}:${routeGeometrySignature(d)}`;
+            // O cracha da moto parada diz o que o motoboy ja relatou; andando,
+            // diz o rumo de sempre. Chave i18n, nunca texto cru.
+            const stateLabel = t(vehicleTagKey(movement));
+            /*
+             * OS CARIMBOS DO MOTOBOY ENTRAM NA ASSINATURA.
+             *
+             * Sem eles, um snapshot em que SO o relato mudou casava com a
+             * assinatura anterior e caia no `continue` abaixo: a moto so
+             * congelaria no proximo snapshot que mudasse outra coisa. O
+             * conserto passaria no teste e falharia na rua.
+             */
             const vehicleSignature = [
               deliveryId,
               movement.returning ? "return" : "delivery",
               movement.startedAt,
               movement.durationSec,
+              d.arrivedAt ?? "",
+              d.courierReportedDeliveredAt ?? "",
+              d.courierReportedReturnAt ?? "",
               color,
               vehName,
               d.courierName ?? "",
               d.customerName,
               geometrySignature,
+              stateLabel,
               t("delivery.map.tagReturn"),
               t("delivery.map.tagDelivery"),
             ].join(":");
+            const haltMs = movement.haltAt ? Date.parse(movement.haltAt) : null;
             const currentVehicle = vehicles.current.get(deliveryId);
+            // O CICLO DE VIDA DO MARCADOR, separado do da ROTA: trocar de
+            // simulado para ao vivo (e de volta) so esconde ou devolve o
+            // marcador. Fica FORA da assinatura, e antes do `continue`, senao
+            // um snapshot que so muda a frescura da posicao nao chegaria aqui.
+            if (currentVehicle && currentVehicle.live !== live) {
+              currentVehicle.live = live;
+              if (live) currentVehicle.marker.hide();
+              vehiclesChanged = true;
+            }
             if (currentVehicle?.signature === vehicleSignature) continue;
 
             // Somente geometria nova sofre inversao/amostragem/acumulacao. Tema,
@@ -1406,9 +1451,7 @@ export const MapboxDeliveryMap = memo(
               color,
               courierDisplayName,
               movement.returning,
-              movement.returning
-                ? t("delivery.map.tagReturn")
-                : t("delivery.map.tagDelivery"),
+              stateLabel,
             );
             // Conserva o Marker (incluindo foco) e o source quando apenas texto,
             // tema, veiculo ou duracao mudou. Geometria so vai ao worker se mudou.
@@ -1438,10 +1481,13 @@ export const MapboxDeliveryMap = memo(
                 color,
                 durationSec: movement.durationSec,
                 dispatchedMs: Date.parse(movement.startedAt),
+                haltMs,
+                live,
                 lastFrac: -1,
                 lastBearing: Number.NaN,
                 lastPositionMs: 0,
               });
+              if (live) currentVehicle.marker.hide();
               currentVehicle.marker.setHtml(vehicleHtml);
               currentVehicle.marker.setLabel(vehicleLabel);
               routesChanged ||= geometryChanged || colorChanged;
@@ -1513,6 +1559,8 @@ export const MapboxDeliveryMap = memo(
               total,
               durationSec: movement.durationSec,
               dispatchedMs: Date.parse(movement.startedAt),
+              haltMs,
+              live,
               color,
               marker,
               baseSourceId,
@@ -1523,6 +1571,8 @@ export const MapboxDeliveryMap = memo(
               lastPositionMs: 0,
               dimmed,
             });
+            // Nasceu com posicao real no ar: a rota entra, o marcador nao.
+            if (live) marker.hide();
           }
         }
 
@@ -1756,6 +1806,11 @@ export const MapboxDeliveryMap = memo(
               delivery.returnedAt ?? "",
               delivery.dispatchedAt ?? "",
               delivery.deliveredAt ?? "",
+              // Os carimbos do motoboy param a moto: o laco tem de renascer
+              // quando eles chegam, nao so quando o percurso muda.
+              delivery.arrivedAt ?? "",
+              delivery.courierReportedDeliveredAt ?? "",
+              delivery.courierReportedReturnAt ?? "",
               delivery.routeDurationSec ?? "",
               delivery.returnRouteDurationSec ?? "",
               routeGeometrySignature(delivery),
@@ -1796,14 +1851,38 @@ export const MapboxDeliveryMap = memo(
           // Alguem em rota NA TELA: e so isto que mantem o laco vivo.
           let activeVisible = false;
           for (const [id, entry] of animatedVehicles) {
+            // POSICAO REAL no ar: o marcador simulado fica fora da tela e o
+            // trilho volta inteiro ao "por percorrer" — progresso simulado por
+            // cima de uma posicao real seria uma terceira historia. A ROTA
+            // continua desenhada (source e layer nunca sairam).
+            if (entry.live) {
+              entry.marker.hide();
+              if (entry.lastFrac !== -1) {
+                entry.lastFrac = -1;
+                if (map.getLayer(entry.traveledLayerId)) {
+                  map.setPaintProperty(
+                    entry.traveledLayerId,
+                    "line-trim-offset",
+                    [0, 1],
+                  );
+                }
+              }
+              continue;
+            }
             const elapsed = ((now - entry.dispatchedMs) / 1000) * simSpeed;
-            const frac = Math.max(
-              0,
-              Math.min(
-                1,
-                entry.durationSec > 0 ? elapsed / entry.durationSec : 1,
-              ),
-            );
+            // O RELATO DO MOTOBOY MANDA NO ETA: com carimbo ("Cheguei",
+            // "Entreguei", "Voltei") o percurso acabou ali, e a moto para na
+            // porta em vez de rastejar ate o fim do tempo prometido.
+            const frac =
+              entry.haltMs !== null
+                ? 1
+                : Math.max(
+                    0,
+                    Math.min(
+                      1,
+                      entry.durationSec > 0 ? elapsed / entry.durationSec : 1,
+                    ),
+                  );
             if (!Number.isFinite(frac)) continue;
             const moving = frac < 1 && simSpeed > 0 && entry.total > 0;
             const visible =
@@ -1812,12 +1891,15 @@ export const MapboxDeliveryMap = memo(
               routeIntersectsViewport(entry.bounds, viewportBounds.current);
             entry.marker.setMoving(moving && visible && !reduceMotion);
             // PARADO no destino (dado real: chegou e a posicao nao muda
-            // mais). Ha quanto tempo: o relogio simulado de chegada e o
-            // mesmo de `simulationArrived`. Sem movimento, nenhuma classe.
+            // mais). Ha quanto tempo: o carimbo do motoboy quando ele existe
+            // — parada relatada e dado real, nao simulacao —, senao o relogio
+            // simulado de chegada, o mesmo de `simulationArrived`. Sem
+            // movimento, nenhuma classe.
             const arrivalMs =
-              simSpeed > 0
+              entry.haltMs ??
+              (simSpeed > 0
                 ? entry.dispatchedMs + (entry.durationSec * 1000) / simSpeed
-                : Number.NaN;
+                : Number.NaN);
             entry.marker.setParked(
               frac === 1 && !reduceMotion && Number.isFinite(arrivalMs)
                 ? Math.max(0, now - arrivalMs)

@@ -353,11 +353,57 @@ export function routeGeometrySignature(delivery: DeliveryDto): string {
   return signature;
 }
 
+/**
+ * O RELATO DO MOTOBOY PARA A MOTO.
+ *
+ * `haltAt` e a hora em que o percurso ACABOU DE VERDADE, dita pelo servidor a
+ * partir do que a pessoa tocou no portal — nao pelo ETA. Enquanto so existia o
+ * relogio prometido, o motoboy tocava "Cheguei" as 12:20 e "Entreguei" as
+ * 12:26 e a moto continuava rastejando rumo ao pino ate as 12:31, ao lado de
+ * um cartao que ja dizia "entregue": duas historias sobre a mesma moto na
+ * mesma tela.
+ *
+ * Na IDA a moto para no MAIS CEDO entre `arrivedAt` ("Cheguei") e
+ * `courierReportedDeliveredAt` ("Entreguei") — foi ali que ela parou de andar.
+ * O motivo (`haltReason`) e o fato MAIS FORTE que se sabe: quem disse
+ * "Entreguei" espera confirmacao do restaurante, quem so chegou, chegou.
+ * Na VOLTA e `courierReportedReturnAt`.
+ *
+ * A animacao da VOLTA continua nascendo so de `deliveredAt` (o clique do
+ * operador): enquanto ele nao fechou, aquela parada ainda pode mudar, e
+ * desenhar a moto voltando apagaria o unico sinal de que falta acao dele.
+ */
+export type MovementHalt = "arrived" | "reportedDelivered" | "reportedReturn";
+
+/** A etiqueta do cracha da moto PARADA, por motivo. Os dois motores leem daqui. */
+export const MOVEMENT_HALT_TAG_KEY: Record<MovementHalt, string> = {
+  arrived: "delivery.map.tagArrived",
+  reportedDelivered: "delivery.map.tagReportedDelivered",
+  reportedReturn: "delivery.map.tagReportedReturn",
+};
+
+export interface Movement {
+  returning: boolean;
+  startedAt: string;
+  durationSec: number;
+  /** ISO do carimbo que PAROU a moto; `null` = ela ainda esta a caminho. */
+  haltAt: string | null;
+  haltReason: MovementHalt | null;
+}
+
+/** O mais cedo dos dois carimbos (ignora o ausente e o impossivel de ler). */
+function earliestStamp(a: string | null, b: string | null): string | null {
+  const aMs = a ? Date.parse(a) : Number.NaN;
+  const bMs = b ? Date.parse(b) : Number.NaN;
+  if (!Number.isFinite(aMs)) return Number.isFinite(bMs) ? b : null;
+  if (!Number.isFinite(bMs)) return a;
+  return aMs <= bMs ? a : b;
+}
+
 // Uma entrega esta "em movimento simulado" quando ha rota real e um inicio
-// persistido (dispatchedAt na ida, deliveredAt no retorno).
-export function movementStart(
-  delivery: DeliveryDto,
-): { returning: boolean; startedAt: string; durationSec: number } | null {
+// persistido (dispatchedAt na ida, deliveredAt no retorno) — e o movimento
+// termina no relato do motoboy (`haltAt`) quando ele existe, antes do ETA.
+export function movementStart(delivery: DeliveryDto): Movement | null {
   const returning = delivery.status === "DELIVERED" && !delivery.returnedAt;
   if (delivery.status !== "DISPATCHED" && !returning) return null;
   const startedAt = returning ? delivery.deliveredAt : delivery.dispatchedAt;
@@ -370,12 +416,42 @@ export function movementStart(
   const durationSec = returning
     ? (delivery.returnRouteDurationSec ?? delivery.routeDurationSec ?? 600)
     : (delivery.routeDurationSec ?? (delivery.etaMinutes ?? 15) * 60);
-  return { returning, startedAt, durationSec };
+  const reportedDelivered = delivery.courierReportedDeliveredAt ?? null;
+  const arrived = delivery.arrivedAt ?? null;
+  const haltAt = returning
+    ? (delivery.courierReportedReturnAt ?? null)
+    : earliestStamp(arrived, reportedDelivered);
+  const haltReason: MovementHalt | null = returning
+    ? haltAt
+      ? "reportedReturn"
+      : null
+    : reportedDelivered
+      ? "reportedDelivered"
+      : arrived
+        ? "arrived"
+        : null;
+  return { returning, startedAt, durationSec, haltAt, haltReason };
+}
+
+/**
+ * A etiqueta do cracha: o relato quando ele existe, senao o rumo de sempre
+ * ("entrega" indo, "retorno" voltando). Chave i18n — nunca texto cru.
+ */
+export function vehicleTagKey(movement: Movement): string {
+  if (movement.haltReason) return MOVEMENT_HALT_TAG_KEY[movement.haltReason];
+  return movement.returning
+    ? "delivery.map.tagReturn"
+    : "delivery.map.tagDelivery";
 }
 
 // Chegada derivada do MESMO relogio simulado do marcador (server-synced +
 // simSpeed). O motor Mapbox usa isto no lugar do arrivedRef alimentado pelo
 // loop rAF do Leaflet — mesma matematica, mesma historia.
+//
+// NAO le `haltAt`: isto aqui e a leitura do tempo PROMETIDO (o ETA venceu),
+// que tinge o cronometro da linha ativa. O carimbo do motoboy e outra
+// pergunta — "ela ja parou?" — e quem a responde e `movementStart().haltAt`,
+// nos dois motores de mapa.
 export function simulationArrived(
   delivery: DeliveryDto,
   nowMs: number,

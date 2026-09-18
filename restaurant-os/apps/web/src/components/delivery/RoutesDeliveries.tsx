@@ -1896,6 +1896,10 @@ function courierReportText(
 ): string {
   if (report.kind === "reportedDelivered")
     return t("delivery.routes.courierReportedDelivered");
+  if (report.kind === "reportedArrived")
+    return t("delivery.routes.courierReportedArrived", {
+      time: formatTime(report.at),
+    });
   if (report.kind === "returnLate") return t("delivery.routes.returnLate");
   if (report.kind === "reportedReturn")
     return t("delivery.routes.courierReportedReturn");
@@ -3149,14 +3153,30 @@ const ActiveRow = memo(function ActiveRow({
       d.status === "DISPATCHED" ||
       (d.status === "DELIVERED" && !d.returnedAt),
   );
-  const arrived = simulationArrived(d, nowMs, simSpeed);
+  /*
+   * O SELO DE CHEGADA E O CARIMBO DO SERVIDOR, NAO O CRONOMETRO.
+   *
+   * `arrivedAt` so existe quando o motoboy tocou "Cheguei" no portal — o
+   * servidor grava a hora dele com `arrivedLatitude`/`arrivedLongitude`. Era
+   * `simulationArrived` quem acendia este selo, e o entregador simulado chega
+   * SEMPRE na hora: bastava o ETA vencer para o cartao ficar verde e escrever
+   * "chegou ao destino" com o motoboy ainda no transito, ou sem ele ter nem
+   * aberto o link. Era esse verde que fazia o "Cheguei" de verdade parecer
+   * ter funcionado quando nada dele tinha chegado a tela.
+   */
+  const arrived = Boolean(d.arrivedAt);
+  /*
+   * `simulationArrived` continua andando o veiculo no mapa e TINGINDO o
+   * cronometro — e uma leitura do tempo PROMETIDO, nada mais. Sem carimbo ele
+   * so diz que passou do horario previsto; a palavra "chegou" nao e dele.
+   */
+  const etaSpent = simulationArrived(d, nowMs, simSpeed);
   /*
    * O QUE O MOTOBOY JA DISSE, pelo link — e so o que o SERVIDOR mandou.
    *
-   * `simulationArrived` continua andando o veiculo e tingindo o cronometro,
-   * que e uma leitura do tempo PROMETIDO. Ele nunca mais decide PALAVRA: era
-   * ele quem escolhia entre "Confirmar chegada" e "Entregar", entre
-   * "Confirmar retorno" e "Voltando a loja" — e o motoboy simulado chega
+   * A simulacao nunca decide PALAVRA: era ela quem escolhia entre "Confirmar
+   * chegada" e "Entregar", entre "Confirmar retorno" e "Voltando a loja", e
+   * era ela quem escrevia "chegou ao destino" — e o motoboy simulado chega
    * sempre na hora, entao a tela afirmava chegada que ninguem tinha visto.
    * Agora quem fala e o carimbo do servidor, ou ninguem fala.
    */
@@ -3205,8 +3225,10 @@ const ActiveRow = memo(function ActiveRow({
     const remMin = (d.routeDurationSec - elapsedSec) / 60;
     if (simSpeed === 1)
       progress = Math.min(1, Math.max(0, realElapsedSec / d.routeDurationSec));
-    if (arrived || remMin <= 0.2)
+    if (arrived)
       timer = { text: t("delivery.routes.timerArrived"), tone: "arrived" };
+    else if (etaSpent || remMin <= 0.2)
+      timer = { text: t("delivery.routes.timerEtaSpent"), tone: "warn" };
     else if (remMin < 3)
       timer = {
         text: t("delivery.routes.timerEta", {
@@ -3236,7 +3258,11 @@ const ActiveRow = memo(function ActiveRow({
   ) {
     const elapsedSec = ((nowMs - Date.parse(d.deliveredAt)) / 1000) * simSpeed;
     const remMin = (d.returnRouteDurationSec - elapsedSec) / 60;
-    if (arrived || remMin <= 0.2)
+    // O carimbo da VOLTA e `returnedAt`, e este ramo so existe sem ele: aqui
+    // quem conta continua sendo o relogio simulado, nao `arrivedAt` (que e a
+    // chegada AO CLIENTE e sobrevive a baixa — le-lo aqui diria "retornou a
+    // loja" no instante em que a moto saiu da porta do cliente).
+    if (etaSpent || remMin <= 0.2)
       timer = { text: t("delivery.routes.timerReturned"), tone: "arrived" };
     else
       timer = {

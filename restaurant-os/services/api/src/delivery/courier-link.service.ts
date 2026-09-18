@@ -793,6 +793,27 @@ export class CourierLinkService {
    * "Cheguei": grava `arrivedAt` (e o ponto, quando ha posicao conhecida) UMA
    * vez. O toque repetido nao reescreve a hora — e a unica medida nova que a
    * tela produz.
+   *
+   * REPETICAO E CONTRADICAO NAO SAO A MESMA COISA, e um `if` unico as
+   * confundia: quando a parada ja tinha "Entreguei" relatado, o relato caia
+   * fora do bloco, nao gravava, nao chamava `announceCourierReport` e ainda
+   * assim devolvia 200 com a vista. Nada mudava no painel (nao havia evento) e
+   * nada era dito no celular (a resposta era sucesso) — o relato sumia entre
+   * os dois. Agora os dois casos se separam:
+   *
+   *   - `arrivedAt` JA gravado: repeticao legitima (o dedo tocou duas vezes a
+   *     mesma coisa, ou a vista do celular atrasou). Devolve a vista, como
+   *     antes, mesmo que "Entreguei" ja tenha vindo depois.
+   *   - `courierReportedDeliveredAt` gravado SEM chegada: contradicao — a
+   *     parada foi entregue sem nunca ter sido "alcancada", e o servidor nao
+   *     tem onde guardar essa chegada. Recusa com 409 e codigo proprio, o
+   *     mesmo desenho de `reportReturn` com `COURIER_RUN_STOPS_PENDING`.
+   *
+   * O TOQUE DUPLO POR REDE LENTA NAO CHEGA AQUI DUAS VEZES: a chave do portal
+   * e deterministica (`courier.arrived.<deliveryId>`, em
+   * `apps/menu/src/courier/api.ts`) e o kernel de idempotencia responde o
+   * replay relendo a vista, sem reentrar neste metodo. O 409 so aparece para
+   * um "Cheguei" genuinamente fora de ordem.
    */
   async reportArrived(
     run: CourierRunContext,
@@ -800,6 +821,13 @@ export class CourierLinkService {
     now: Date = new Date(),
   ) {
     const delivery = await this.findOwnDelivery(run, deliveryId);
+    if (delivery.arrivedAt === null && delivery.courierReportedDeliveredAt) {
+      throw new ConflictException({
+        code: 'COURIER_RUN_STOP_ALREADY_REPORTED',
+        message:
+          'Esta parada já foi relatada como entregue; "Cheguei" não se aplica mais a ela.',
+      });
+    }
     if (
       delivery.status === 'DISPATCHED' &&
       delivery.arrivedAt === null &&

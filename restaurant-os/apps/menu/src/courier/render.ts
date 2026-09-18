@@ -202,12 +202,19 @@ function renderReportedStop(
       `<p class="crun-stop__addr">${esc(stop.address)}</p>` +
       (stop.neighborhood ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>` : "") +
       `</div>${call}</div>`;
-  const note = (settled ? [stop.neighborhood, mark] : [mark])
+  // A LINHA DO TEMPO DO PROPRIO MOTOBOY. Ate 19/09/2026 o carimbo "Cheguei"
+  // so existia no cartao ABERTO: o toque em "Entreguei" trocava o cartao e
+  // apagava o unico rastro do primeiro toque — o dono leu "Entreguei 12:26" e
+  // concluiu, com razao, que "Cheguei" nao tinha feito nada. Enquanto a
+  // entrega nao e baixada, a nota conta os dois relatos na ordem em que
+  // aconteceram; depois da baixa vale a regra de PII (bairro e mais nada).
+  const arrived = settled ? "" : formatTime(stop.arrivedAt, options);
+  const note = (settled ? [stop.neighborhood, mark] : [arrived ? ct.stop.arrivedShort(arrived) : "", label, mark])
     .filter(Boolean)
     .map((part) => esc(part as string))
     .join(" · ");
   return (
-    `<article class="crun-stop crun-stop--done" data-state="reported" aria-label="${esc(ct.stop.ariaReported(position))}">` +
+    `<article class="crun-stop crun-stop--done" data-state="reported" aria-label="${esc(ct.stop.ariaReported(position))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1">` +
     `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.customerName)}</span>` +
     `<span class="crun-stop__state">${icon(ICON.check)}${esc(label)}</span></div>` +
     body +
@@ -257,6 +264,12 @@ function renderOpenStop(
   const arriveBusy = busy === `arrive:${stop.deliveryId}`;
   const deliverBusy = busy === `deliver:${stop.deliveryId}`;
   const anyBusy = busy !== null;
+  // A RESPOSTA AO "CHEGUEI" NO TOPO DO CARTAO, longe do polegar: o chip do
+  // carimbo nasce debaixo do dedo que acabou de tocar, e quem esta de luva no
+  // sol nao ve movimento nenhum fora da area que a propria mao cobriu. A linha
+  // de estado ja mudava de "A caminho" para "Na porta"; agora ela leva a hora.
+  const arrivedTime = state === "arrived" ? formatTime(stop.arrivedAt, options) : "";
+  const stateText = arrivedTime ? ct.stop.atDoorSince(arrivedTime) : stateLabel(state);
   let actions = "";
   if (isActive) {
     const stamp =
@@ -265,18 +278,18 @@ function renderOpenStop(
         : "";
     const arrive =
       stop.canArrive && stop.arrivedAt === null
-        ? `<button type="button" class="crun-btn" data-action="arrive" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${arriveBusy ? ' aria-busy="true"' : ""}>${ct.stop.arrive}</button>`
+        ? `<button type="button" class="crun-btn" data-action="arrive" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${arriveBusy ? ' aria-busy="true"' : ""}>${arriveBusy ? ct.status.sending : ct.stop.arrive}</button>`
         : "";
     const deliver = stop.canDeliver
-      ? `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}</button>`
+      ? `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`
       : "";
     actions =
       stamp + (arrive || deliver ? `<div class="crun-stop__actions">${arrive}${deliver}</div>` : "");
   }
   return (
-    `<article class="crun-stop" data-state="${state}" aria-label="${esc(ct.stop.ariaOpen(position, stateLabel(state)))}">` +
+    `<article class="crun-stop" data-state="${state}" aria-label="${esc(ct.stop.ariaOpen(position, stateText))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1">` +
     `<div class="crun-stop__meta"><b>${esc(ct.stop.of(position, total))}</b><span>·</span><b>${esc(stop.code)}</b>` +
-    `<span class="crun-stop__state">${esc(stateLabel(state))}</span></div>` +
+    `<span class="crun-stop__state">${esc(stateText)}</span></div>` +
     `<div class="crun-stop__body"><div class="crun-stop__who">` +
     `<h2 class="crun-stop__name">${esc(stop.customerName)}</h2>` +
     `<p class="crun-stop__addr">${esc(stop.address)}</p>` +
@@ -289,21 +302,56 @@ function renderOpenStop(
   );
 }
 
+/**
+ * A LISTA E UMA REGIAO VIVA. Depois de "Cheguei" o proprio botao tocado some
+ * (o servidor devolve `canArrive` falso) e depois de "Entreguei" o cartao
+ * inteiro e trocado: sem `aria-live` o leitor de tela nao tinha o que anunciar
+ * de uma tela que mudou debaixo do dedo. "polite" porque o relato ja esta
+ * gravado — nao ha nada de urgente a interromper.
+ */
 function renderStops(state: AppState, view: CourierRunView, options: FormatOptions): string {
   const stops = view.run.stops;
+  const live = (inner: string) => `<div class="crun-stops" aria-live="polite">${inner}</div>`;
   if (stops.length === 0) {
-    return `<div class="crun-empty"><p>${ct.stop.none}</p><p class="crun-empty__hint">${ct.stop.noneHint}</p></div>`;
+    return live(
+      `<div class="crun-empty"><p>${ct.stop.none}</p><p class="crun-empty__hint">${ct.stop.noneHint}</p></div>`,
+    );
   }
   const states = stopStates(stops);
-  return stops
-    .map((stop, index) => {
-      const position = index + 1;
-      const stopState = states[index] ?? "next";
-      if (stopState === "reported") return renderReportedStop(stop, position, options);
-      if (stopState === "closed") return renderClosedStop(stop, position);
-      return renderOpenStop(stop, stopState, position, stops.length, state.busy, options);
-    })
-    .join("");
+  return live(
+    stops
+      .map((stop, index) => {
+        const position = index + 1;
+        const stopState = states[index] ?? "next";
+        if (stopState === "reported") return renderReportedStop(stop, position, options);
+        if (stopState === "closed") return renderClosedStop(stop, position);
+        return renderOpenStop(stop, stopState, position, stops.length, state.busy, options);
+      })
+      .join(""),
+  );
+}
+
+const SAFE_ATTR = /^[A-Za-z0-9_:.-]+$/;
+
+/**
+ * ONDE O FOCO CAI DEPOIS DO REDESENHO — na ordem em que `app.ts` tenta.
+ *
+ * Primeiro o mesmo controle, enquanto ele existir. Mas o sucesso de "Cheguei"
+ * APAGA justamente o botao que foi tocado, e "Entreguei" troca o cartao aberto
+ * pelo relatado: sem plano B o `querySelector` devolvia `null`, o foco caia no
+ * `body` e o leitor de tela ficava sem ancora. O plano B e o cartao da propria
+ * parada, que continua na tela com `data-stop` e `tabindex="-1"`.
+ *
+ * Valor que nao sirva de seletor (o `deliveryId` e texto do SERVIDOR) fica de
+ * fora em vez de virar um seletor quebrado.
+ */
+export function focusSelectors(key: string | null, stopId: string | null): string[] {
+  const out: string[] = [];
+  if (key && SAFE_ATTR.test(key)) {
+    out.push(`[data-action="${key}"]`, `[data-tab="${key}"]`, `[data-period="${key}"]`);
+  }
+  if (stopId && SAFE_ATTR.test(stopId)) out.push(`[data-stop="${stopId}"]`);
+  return out;
 }
 
 /* ── O retorno: rodapé fixo ──────────────────────────────────────────────── */
@@ -340,9 +388,15 @@ function renderReturn(
   // de sair um POST que o servidor recusaria.
   const button =
     run.canReturn && run.stops.length > 0
-      ? `<button type="button" class="crun-btn crun-btn--primary crun-btn--xl" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${icon(ICON.store, 24)}${ct.ret.back}</button>`
+      ? `<button type="button" class="crun-btn crun-btn--primary crun-btn--xl" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${state.busy === "return" ? ct.status.sending : `${icon(ICON.store, 24)}${ct.ret.back}`}</button>`
       : "";
-  let note: string = ct.ret.reported;
+  // A NOTA DIZ COISA DIFERENTE ANTES E DEPOIS DO TOQUE. Ate 19/09/2026 ela
+  // nascia "Relatado · o restaurante confirma" com o botao "Voltei" ainda
+  // intocado, e depois do toque virava "Relatado as 12:26 · ...": mesma
+  // primeira palavra, so com a hora no meio — como resposta a um toque, era
+  // indistinguivel de nada. Antes do relato ela manda FAZER; a palavra
+  // "Relatado" so aparece quando ha relato.
+  let note: string = ct.ret.notYet;
   if (run.returnedAt) note = ct.ret.confirmed(formatTime(run.returnedAt, options));
   else if (run.courierReportedReturnAt) {
     note = ct.ret.reportedAt(formatTime(run.courierReportedReturnAt, options));

@@ -1,15 +1,9 @@
 import {
   ArrowRight,
-  Banknote,
-  BellRing,
   Check,
-  ChefHat,
-  Droplets,
   Layers3,
-  Lock,
   Maximize2,
   ScanLine,
-  Users,
   X,
   ZoomIn,
   ZoomOut,
@@ -36,6 +30,7 @@ import {
   type FloorCamera,
 } from "./floor-camera";
 import { useFloorCamera } from "./use-floor-camera";
+import { salonStateIcon } from "./salon-view-model";
 
 export type SalonSceneTableGeometry = Readonly<{
   id: string;
@@ -147,19 +142,6 @@ export type SalonFlowTrail = Readonly<{
   fromTableId: string;
   toObjectId: string;
 }>;
-
-/** Ícone do estado operacional — estado nunca é só cor (a11y). */
-const STATE_ICONS: Partial<
-  Record<SalonTableTelemetry["stateKey"], typeof Users>
-> = {
-  occupied: Users,
-  waiting: BellRing,
-  producing: ChefHat,
-  ready: Check,
-  payment: Banknote,
-  cleaning: Droplets,
-  blocked: Lock,
-};
 
 /**
  * Detalhes arquitetônicos por tipo (spec: bar/cozinha/caixa não são cards
@@ -1112,7 +1094,19 @@ export function SalonLiveScene({
                   r={4}
                 />
                 {(() => {
-                  const StateIcon = STATE_ICONS[info.stateKey];
+                  /*
+                   * Icone do estado operacional: estado nunca e so cor (a11y).
+                   * A tabela mora em `salon-view-model` e e a MESMA que a
+                   * maquete 3D le, entao `livre` nao desenha icone em nenhuma
+                   * das duas telas.
+                   *
+                   * SEM ACENTO DE PROPOSITO: check-i18n-adoption.mjs conta
+                   * caractere acentuado em todo .ts/.tsx fora de src/i18n,
+                   * inclusive dentro de comentario, com catraca monotonica por
+                   * arquivo. Escrever "Icone" aqui custa uma letra; afrouxar a
+                   * catraca para caber um comentario custaria a catraca.
+                   */
+                  const StateIcon = salonStateIcon[info.stateKey];
                   return StateIcon ? (
                     <StateIcon
                       className="salon-live-state-icon"

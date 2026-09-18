@@ -5757,6 +5757,18 @@ const enUS: TranslationResource = {
       courierFallback: "Courier",
       tagDelivery: "delivery",
       tagReturn: "return",
+      /*
+       * The bike halted by the courier's own report, and why it halted.
+       *
+       * These three do not describe what the simulation guesses: they
+       * describe the stamp the server wrote when the courier tapped his
+       * link. That is why two of them end in "confirm" — the bike stopped
+       * because he said he was done, and the operator is still the one who
+       * closes it. Without them the badge would print the raw key.
+       */
+      tagArrived: "arrived",
+      tagReportedDelivered: "delivered · confirm",
+      tagReportedReturn: "returned · confirm",
       vehicleEnRouteAria: "{{courier}}, on route to {{customer}}",
       vehicleReturningAria: "{{courier}}, returning to the restaurant",
       /*
@@ -5914,6 +5926,11 @@ const enUS: TranslationResource = {
       timerArrived: "arrived at destination",
       timerEta_one: "arrives in {{count}} min",
       timerEta_other: "arrives in {{count}} min",
+      /* A spent ETA is not an arrival: "arrived at destination" above comes
+         from `arrivedAt`, the stamp the server writes (with lat/lng) when the
+         courier taps "I'm here". With the promised time gone and no stamp,
+         the timer can only say the expected time has passed. */
+      timerEtaSpent: "at the expected time",
       timerReturned: "returned to the store",
       timerReturnEta_one: "back in {{count}} min",
       timerReturnEta_other: "back in {{count}} min",
@@ -5931,9 +5948,14 @@ const enUS: TranslationResource = {
        * The courier's own report (18/09/2026). Every label below comes from a
        * server field: the courier says "delivered" and "back" through the
        * link, the operator still settles the money and still confirms the
-       * return. "Late" exists only when the server says so.
+       * return. "Arrived at the customer" is `arrivedAt`, the stamp behind the
+       * courier's "I'm here" — it asks nothing of the operator, so it loses to
+       * "says delivered" on the same card. "Late" exists only when the server
+       * says so.
        */
       courierReportedDelivered: "Courier says delivered · confirm",
+      courierReportedArrived:
+        "Arrived at the customer {{time}} · courier's report",
       courierReportedReturn: "Courier says they are back · confirm",
       returnLate: "Return overdue, confirm",
       returningDue: "Returning · expected {{time}}",

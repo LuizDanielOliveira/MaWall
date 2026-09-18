@@ -3958,10 +3958,21 @@ export class DeliveryService {
    * para qualquer `delivery.*`. Um nome novo exigiria mudar o front para
    * ganhar exatamente o mesmo efeito.
    *
-   * PAYLOAD SO COM IDENTIFICADORES. `delivery.*` nao tem entrada no mapa de
-   * permissoes do `RealtimeService`, entao cai na sala da FILIAL INTEIRA — todo
-   * mundo conectado recebe. Nome, telefone e endereco do cliente nao podem
-   * viajar aqui; quem tem permissao busca o corpo pela rota autenticada.
+   * QUEM RECEBE: A SALA DE `delivery.view`, NAO A FILIAL INTEIRA.
+   * `RealtimeService.branchEventPermissions` roteia todo `delivery.*` (e
+   * `courier.*`) para a sala de permissao `delivery.view`. Duas consequencias,
+   * e as duas importam:
+   *
+   *   - o payload continua SO COM IDENTIFICADORES. Nome, telefone e endereco
+   *     de cliente nao viajam num evento de socket, nem para quem tem
+   *     permissao: a sala e um filtro grosso (permissao no momento da
+   *     conexao), o corpo vem pela rota autenticada, que checa de novo. Um
+   *     payload rico aqui seria PII atravessando um canal que ninguem reauditou.
+   *   - uma tela SEM `delivery.view` nunca recebe este aviso. Ela nao quebra:
+   *     converge no proximo refetch — mas nao converge NA HORA, e essa e a
+   *     forma de "o painel nao reagiu" que nao deixa rastro em lugar nenhum.
+   *     Quem investigar um aviso que "nao chegou" comeca conferindo a
+   *     permissao de quem estava olhando.
    *
    * A FALHA DO AVISO NAO DERRUBA A TRANSICAO. O efeito ja esta commitado: uma
    * excecao do socket depois disso transformaria uma entrega atribuida com
@@ -3982,8 +3993,13 @@ export class DeliveryService {
       | 'cancel'
       /**
        * O RELATO DO MOTOBOY pelo link (cheguei, entreguei, voltei). Nao e
-       * transicao de status — a Central re-le a entrega e mostra "entregue
-       * pelo motoboy · confirmar" no lugar do timer.
+       * transicao de status: o `status` da entrega nao muda, so um carimbo de
+       * relato nasce. A Central re-le a entrega e ACRESCENTA a frase do relato
+       * ("entregue pelo motoboy · confirmar") ao cartao — ela NAO substitui o
+       * selo do timer, que continua desenhado ao lado dela no mesmo cartao
+       * (`RoutesDeliveries.tsx`: a frase em `rd-row-report`, o selo em
+       * `rd-row-eta`). Quem decide o que o cartao mostra e a Central; o
+       * servidor so avisa que a entrega mudou.
        */
       | 'courier_report',
   ) {

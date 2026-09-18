@@ -14,9 +14,18 @@ export const ct = {
   nav: { label: "Seções do portal", now: "Agora", today: "Hoje", position: "Posição" },
 
   header: {
-    /** `Cantina da Vila · Pinheiros`: nome da filial como a API o manda. */
-    onRoute: (stops: number) =>
-      stops === 1 ? "Em rota · 1 parada" : `Em rota · ${stops} paradas`,
+    /**
+     * `Cantina da Vila · Pinheiros`: nome da filial como a API o manda.
+     *
+     * O PILL CONTA AS DUAS COISAS, porque so uma delas se mexe quando o
+     * motoboy trabalha: "a entregar" cai a cada "Entreguei", e a parada
+     * relatada passa para "aguardando o restaurante" ate a baixa. Contar so
+     * paradas deixava o elemento mais alto da tela imovel a rota inteira.
+     */
+    onRoute: (toDeliver: number, awaiting: number) =>
+      awaiting > 0
+        ? `Em rota · ${toDeliver} a entregar · ${awaiting} aguardando o restaurante`
+        : `Em rota · ${toDeliver} a entregar`,
     returning: "Voltando",
     returnLate: "Retorno atrasado",
     available: "Na loja · disponível",
@@ -44,6 +53,10 @@ export const ct = {
       PAYMENT_METHOD[method] ?? method.toLowerCase().replace(/_/g, " "),
     arrive: "Cheguei",
     arrivedAt: (time: string) => `Cheguei às ${time}`,
+    /** "Na porta desde 20:02": o carimbo da chegada LONGE do dedo, no topo. */
+    atDoorSince: (time: string) => `Na porta desde ${time}`,
+    /** "Cheguei 20:02" na linha de nota da parada ja relatada. */
+    arrivedShort: (time: string) => `Cheguei ${time}`,
     deliver: "Entreguei",
     ariaReported: (position: number) =>
       `Parada ${position}, relatada como entregue`,
@@ -63,7 +76,12 @@ export const ct = {
         ? `${minutes} min da última parada (${neighborhood}) até a loja`
         : `${minutes} min da última parada até a loja`,
     back: "Voltei",
-    reported: "Relatado · o restaurante confirma",
+    /**
+     * ANTES do toque em "Voltei" a nota nao pode dizer "Relatado": era a mesma
+     * primeira palavra do depois, e o toque parecia nao ter feito nada. Aqui
+     * ela diz o que FAZER; a frase do relato so nasce com a hora dele.
+     */
+    notYet: "Toque quando chegar na loja",
     reportedAt: (time: string) => `Relatado às ${time} · o restaurante confirma`,
     confirmed: (time: string) => `Retorno confirmado às ${time}`,
   },
@@ -139,6 +157,18 @@ export const ct = {
     malformed: "Não consegui ler a rota. Tente de novo em instantes.",
     other: "Não deu para concluir agora. Tente de novo.",
     actionFailed: "Não foi registrado. Confira a internet e toque de novo.",
+    /** O rotulo do botao que ja foi tocado enquanto o POST viaja (ate 25 s). */
+    sending: "Enviando…",
+    /*
+     * A RESPOSTA AO TOQUE QUE DEU CERTO. O relato ja esta gravado quando esta
+     * frase aparece — ela nasce da view que o proprio POST devolveu, nunca de
+     * um palpite da tela. "O restaurante confirma" continua sendo a verdade do
+     * "Entreguei" e do "Voltei": relato nao e baixa. E nenhuma delas afirma o
+     * que o PAINEL mostra — esta tela so responde pelo que o servidor gravou.
+     */
+    arriveOk: "Chegada registrada no restaurante.",
+    deliverOk: "Entrega relatada. O restaurante confirma.",
+    returnOk: "Retorno relatado. O restaurante confirma.",
     /**
      * O 409 do "Voltei": o servidor conta as paradas e diz que ainda falta uma.
      * A frase manda olhar para cima, onde a parada pendente esta — e a tela se

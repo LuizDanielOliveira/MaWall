@@ -58,7 +58,16 @@ export type AppState = Readonly<{
 }>;
 
 export type Action =
-  | Readonly<{ type: "view"; view: CourierRunView; receivedAt: number }>
+  | Readonly<{
+      type: "view";
+      view: CourierRunView;
+      receivedAt: number;
+      /**
+       * A frase de SUCESSO do relato que trouxe esta view (`ct.status.*Ok`),
+       * quando ela veio de um toque. Uma leitura de rotina nao traz nenhuma.
+       */
+      success?: string | null;
+    }>
   | Readonly<{
       type: "load-failed";
       kind: CourierRunFailureKind;
@@ -150,9 +159,17 @@ export function reduce(state: AppState, action: Action): AppState {
         receivedAt: action.receivedAt,
         failure: null,
         busy: null,
-        // Uma leitura boa apaga o aviso de "sem conexao"; um aviso de erro de
-        // acao ja foi lido e tambem sai — a tela nova e a resposta.
-        notice: null,
+        /*
+         * Uma leitura boa apaga o aviso de "sem conexao"; um aviso de erro de
+         * acao ja foi lido e tambem sai — a tela nova e a resposta.
+         *
+         * O UNICO AVISO QUE SOBREVIVE A ESTA LINHA e o que NASCE dela: ate
+         * 19/09/2026 o sucesso era o unico desfecho mudo do portal (so o erro
+         * ganhava faixa), porque a view da resposta chegava aqui e zerava o
+         * aviso sem por nada no lugar. Zerar continua certo — o que faltava era
+         * a frase do proprio relato, que vem junto com a view que o provou.
+         */
+        notice: action.success ? { tone: "info", text: action.success } : null,
         goneBranch: {
           name: action.view.branch.name,
           phone: action.view.branch.phone,

@@ -57,6 +57,29 @@ test("acao em voo: busy carrega o id; a resposta do servidor limpa o busy", () =
   assert.equal(after.busy, null);
 });
 
+test("o relato que deu certo poe a frase de sucesso; a leitura seguinte a tira", () => {
+  const ready = reduce(initialState(), { type: "view", view, receivedAt: 1 });
+  const busy = reduce(ready, { type: "busy", id: "arrive:del-1042" });
+  // A view que o POST devolveu vem com a frase do proprio relato: e a unica
+  // resposta visivel de um toque que deu certo.
+  const ok = reduce(busy, {
+    type: "view",
+    view,
+    receivedAt: 2,
+    success: "Chegada registrada no restaurante.",
+  });
+  assert.equal(ok.busy, null);
+  assert.deepEqual(ok.notice, {
+    tone: "info",
+    text: "Chegada registrada no restaurante.",
+  });
+  // A recarga de rotina nao carrega frase nenhuma — e apaga a que ja foi lida.
+  assert.equal(reduce(ok, { type: "view", view, receivedAt: 3 }).notice, null);
+  // E um erro de rede continua apagando o sucesso a favor da verdade nova.
+  const stale = reduce(ok, { type: "load-failed", kind: "network" });
+  assert.equal(stale.notice?.tone, "error");
+});
+
 test("acao que falha: a tela fica como estava, com o aviso certo", () => {
   const ready = reduce(initialState(), { type: "view", view, receivedAt: 1 });
   const busy = reduce(ready, { type: "busy", id: "arrive:del-1042" });
