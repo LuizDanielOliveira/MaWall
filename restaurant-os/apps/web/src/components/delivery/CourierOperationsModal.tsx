@@ -29,6 +29,8 @@ import {
   type DeliveryCourier,
 } from "../../lib/api";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { CourierLinkCard } from "./CourierLinkActions";
+import { useCourierLinkSender } from "./courier-link";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { applyPressOrigin } from "../../ui/press-origin";
 import {
@@ -176,13 +178,23 @@ function CourierVehicleGlyph({ vehicle }: { vehicle: FormState["vehicle"] }) {
 export function CourierOperationsModal({
   token,
   initialTab = "team",
+  initialCourierId = null,
   canManage,
+  canIssueCourierLink = false,
   canViewCashRegisters,
   onClose,
 }: {
   token: string;
   initialTab?: Tab;
+  /**
+   * A ficha que ja nasce aberta. Quem chega aqui pelo "sem telefone" do link
+   * do entregador apontou uma pessoa; cair no formulario vazio faria ele
+   * procurar de novo o nome que acabou de apontar.
+   */
+  initialCourierId?: string | null;
   canManage: boolean;
+  /** `delivery.dispatch` E a capacidade `COURIER_LINK` ligada pelo dono. */
+  canIssueCourierLink?: boolean;
   canViewCashRegisters: boolean;
   onClose: () => void;
 }) {
@@ -191,6 +203,7 @@ export function CourierOperationsModal({
   const [tab, setTab] = useState<Tab>(canManage ? initialTab : "summary");
   const [editing, setEditing] = useState<DeliveryCourier | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
   const [cashRegisterId, setCashRegisterId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -222,6 +235,27 @@ export function CourierOperationsModal({
   });
 
   const invalidate = () => invalidateDeliveryQueries(queryClient);
+  /*
+   * O erro de MANDAR O LINK vai para a mesma faixa que o resto do dialogo usa:
+   * e onde o operador ja esta olhando, e uma recusa muda (capacidade
+   * desligada, entregador desativado) e indistinguivel de "o comando nao
+   * chegou".
+   */
+  const courierLink = useCourierLinkSender({
+    token,
+    onError: (error) =>
+      setMessage(
+        operatorErrorMessage(error, t, t("delivery.courierLink.issueError")),
+      ),
+  });
+  /* A ficha apontada de fora abre assim que a lista chega. */
+  useEffect(() => {
+    if (!initialCourierId || editing) return;
+    const wanted = couriersQuery.data?.find(
+      (courier) => courier.id === initialCourierId,
+    );
+    if (wanted) setEditing(wanted);
+  }, [initialCourierId, couriersQuery.data, editing]);
 
   const saveMut = useMutation({
     mutationFn: (payload: CourierInput & { name: string }) =>
@@ -456,6 +490,7 @@ export function CourierOperationsModal({
                   <label>
                     {t("delivery.couriers.form.phone")}
                     <input
+                      ref={phoneInputRef}
                       inputMode="tel"
                       value={form.phone}
                       onChange={(e) =>
@@ -669,6 +704,22 @@ export function CourierOperationsModal({
                     </div>
                   )}
                 </fieldset>
+
+                {/*
+                  O PORTAL DELE, na ficha dele. Aqui estao o telefone e a
+                  pessoa; e aqui que "mandar", "copiar" e "revogar" fazem
+                  sentido. So com uma ficha aberta: o formulario vazio e um
+                  cadastro novo, e um cadastro novo ainda nao tem link.
+                */}
+                {editing && canIssueCourierLink && (
+                  <CourierLinkCard
+                    token={token}
+                    courier={editing}
+                    sender={courierLink}
+                    canRevoke={canManage}
+                    onRegister={() => phoneInputRef.current?.focus()}
+                  />
+                )}
 
                 {/*
                   DIREITO DO TITULAR ENTREGADOR (LGPD art. 18) — na ficha, que e

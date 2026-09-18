@@ -72,11 +72,31 @@ test("toda mutacao da Central tem onError", () => {
    */
   const mutacoes = tela.match(/useMutation\(\{/g) ?? [];
   const comErro = tela.match(/onError:/g) ?? [];
+  /*
+   * A emissao do link do entregador (18/09/2026) e uma mutacao que mora em
+   * `courier-link.ts` — o MESMO botao serve o dock e a ficha, entao ela nao
+   * podia ser escrita duas vezes. A tela entrega o `onError` dela na chamada
+   * do hook, e por isso o hook conta como mutacao aqui: sem isto, uma emissao
+   * de link que falha calada passaria pelo contador.
+   */
+  const delegadas = tela.match(/useCourierLinkSender\(\{/g) ?? [];
   assert.ok(mutacoes.length >= 7, `so ${mutacoes.length} mutacoes encontradas`);
   assert.equal(
     comErro.length,
-    mutacoes.length,
+    mutacoes.length + delegadas.length,
     `${mutacoes.length} mutacoes e ${comErro.length} onError: alguma volta a falhar calada`,
+  );
+  const linkSender = ler(
+    lib,
+    "..",
+    "components",
+    "delivery",
+    "courier-link.ts",
+  );
+  assert.match(
+    linkSender,
+    /useMutation\(\{[\s\S]*?onError,/,
+    "o hook do link precisa repassar o onError que a tela lhe deu",
   );
 });
 

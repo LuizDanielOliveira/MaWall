@@ -1760,6 +1760,105 @@
   color: var(--ros-text-soft);
 }
 
+/* -------------------------------------------------------------------------- */
+/* SAIU: MANDE O LINK (18/09/2026).                                            */
+/*                                                                            */
+/* A faixa nasce no despacho, sobre o mapa, e some no X ou assim que o link    */
+/* e mandado. Ela reusa o vidro (`.rd-glass`) — nenhum desfoque novo entra na  */
+/* tela — e a borda de cima diz a CATEGORIA (entregador), nunca estado.        */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-link-prompt {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: 1rem;
+  inset-inline-start: var(--rd-gutter, 1.5rem);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+  max-inline-size: calc(100% - 3rem);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-block-start: 3px solid var(--ros-table-payment);
+  border-radius: var(--ros-radius-md);
+}
+
+[data-ui-version="2"] .rd-link-prompt-who {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-link-prompt-close {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-link-prompt-close:hover {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-link-prompt-close:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* O PORTAL NA FICHA: estado do link, copiar e revogar.                        */
+/*                                                                            */
+/* Borda de CIMA porque isto e uma CATEGORIA dentro da ficha (o portal dele),  */
+/* nao um estado da operacao. A folha e propria de proposito: a da privacidade */
+/* (`personal-data.css`) so chega com o pedaco carregado sob demanda.          */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-link-card {
+  display: grid;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-block-start: 3px solid var(--ros-table-payment);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-link-card h3 {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-link-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+}
+
+[data-ui-version="2"] .rd-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+
+/* Revogar e a acao que tira o link do celular de alguem: tom de perigo so
+   no passo CONFIRMADO, nunca no botao que abre a pergunta. */
+[data-ui-version="2"] .rd-link-revoke {
+  border-color: var(--ros-danger);
+  color: var(--ros-danger-strong);
+}
+
 [data-ui-version="2"] .rd-map-retry {
   min-block-size: 2.75rem;
   padding: 0 var(--ros-space-3);
@@ -2139,6 +2238,7 @@
 [data-ui-version="2"] .rd-courier,
 [data-ui-version="2"] .rd-chooser-opt,
 [data-ui-version="2"] .rd-map-tools button.rd-tool,
+[data-ui-version="2"] .rd-link-prompt-close,
 [data-ui-version="2"] .rd-row,
 [data-ui-version="2"] .rd-stats > button.rd-stat,
 [data-ui-version="2"] .rd-btn {
@@ -2151,6 +2251,7 @@
 [data-ui-version="2"] .rd-settlement-method::after,
 [data-ui-version="2"] .rd-settlement-action::after,
 [data-ui-version="2"] .rd-map-retry::after,
+[data-ui-version="2"] .rd-link-prompt-close::after,
 [data-ui-version="2"] .rd-tab::after,
 [data-ui-version="2"] .rd-courier::after,
 [data-ui-version="2"] .rd-chooser-opt::after,
@@ -2181,6 +2282,7 @@
 [data-ui-version="2"] .rd-settlement-method.is-pressed::after,
 [data-ui-version="2"] .rd-settlement-action.is-pressed::after,
 [data-ui-version="2"] .rd-map-retry.is-pressed::after,
+[data-ui-version="2"] .rd-link-prompt-close.is-pressed::after,
 [data-ui-version="2"] .rd-tab.is-pressed::after,
 [data-ui-version="2"] .rd-courier.is-pressed::after,
 [data-ui-version="2"] .rd-chooser-opt.is-pressed::after,
@@ -2559,6 +2661,7 @@
   [data-ui-version="2"] .rd-settlement-method::after,
   [data-ui-version="2"] .rd-settlement-action::after,
   [data-ui-version="2"] .rd-map-retry::after,
+  [data-ui-version="2"] .rd-link-prompt-close::after,
   [data-ui-version="2"] .rd-tab::after,
   [data-ui-version="2"] .rd-courier::after,
   [data-ui-version="2"] .rd-chooser-opt::after,

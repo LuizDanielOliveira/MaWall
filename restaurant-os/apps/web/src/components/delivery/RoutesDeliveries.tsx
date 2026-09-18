@@ -80,7 +80,11 @@ import {
 } from "../../ui/formatters";
 import { CourierOperationsModal } from "./CourierOperationsModal";
 import { IfoodDriverModal } from "./IfoodDriverModal";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import { joinNoticeLines, whatsAppNoticeHref } from "./customer-notice.js";
+import { useCourierLinkSender } from "./courier-link";
+import { CourierLinkSendButton } from "./CourierLinkActions";
 import {
   courierPositionState,
   courierReportRollup,
@@ -176,6 +180,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const [clock] = useState(() => createLiveClock());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [courierModal, setCourierModal] = useState<"team" | "summary" | null>(
+    null,
+  );
+  /**
+   * A ficha que o dialogo abre JA ABERTA — o caminho do "sem telefone".
+   *
+   * Sem telefone nao ha `wa.me` possivel, e o botao passa a dizer isso e a
+   * levar ao cadastro daquela pessoa. Cair no formulario vazio faria o
+   * operador procurar o nome numa lista que ele acabou de apontar.
+   */
+  const [courierModalFocusId, setCourierModalFocusId] = useState<string | null>(
+    null,
+  );
+  /**
+   * O ENTREGADOR QUE ACABOU DE SAIR, para mandar o link na hora.
+   *
+   * Despachar e o momento em que a pessoa poe o capacete: e ali que o link
+   * precisa chegar no celular dela. A faixa nao se impoe — fecha no X, na
+   * proxima saida e quando o link e mandado.
+   */
+  const [dispatchedCourierId, setDispatchedCourierId] = useState<string | null>(
     null,
   );
   const [routePlanningId, setRoutePlanningId] = useState<string | null>(null);
@@ -543,8 +567,20 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       requireCurrentPermission("delivery.dispatch");
       return api.deliveryDispatch(token as string, value.id, value.routeIndex);
     },
-    onSuccess: () => {
+    onSuccess: (_result, value) => {
       setRoutePlanningId(null);
+      /*
+       * O LINK DO ENTREGADOR NASCE AQUI (18/09/2026), e nao no cadastro.
+       *
+       * Quem despacha e quem poe a pessoa na rua; e neste segundo que o
+       * portal dela precisa estar no celular. O id sai do snapshot que
+       * ACABOU de ser despachado — antes da invalidacao, que e quando a
+       * entrega ainda carrega o entregador que a tela mostrou.
+       */
+      const dispatched = data?.deliveries.find(
+        (delivery) => delivery.id === value.id,
+      );
+      setDispatchedCourierId(dispatched?.courierId ?? null);
       void invalidate();
     },
     onError: failed("delivery.routes.dispatchError"),
@@ -587,6 +623,22 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     onSuccess: invalidate,
     onError: failed("delivery.routes.optimizeError"),
+  });
+  /*
+   * O PORTAL DO ENTREGADOR e uma decisao do dono, nao uma parede: a capacidade
+   * `COURIER_LINK` nasce desligada e as tres rotas do link respondem 404 com
+   * ela assim. Oferecer o botao nesse estado seria vender um clique que volta
+   * 404 — e `unavailable` aqui e o servidor DIZENDO que esta off, nunca uma
+   * resposta antiga nem uma falha do mapa de capacidades.
+   */
+  const courierLinkPolicy = releaseCapabilityQueryPolicy(
+    useEffectiveFeatureFlags(),
+    "COURIER_LINK",
+  );
+  const courierLinkOn = courierLinkPolicy === "mount";
+  const courierLink = useCourierLinkSender({
+    token: token as string,
+    onError: failed("delivery.courierLink.issueError"),
   });
   const busy =
     assignMut.isPending ||
@@ -644,6 +696,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   );
   const filteredCourier =
     couriers.find((courier) => courier.id === courierFilter) ?? null;
+  /* Quem acabou de sair, enquanto a faixa de "mandar o link" estiver aberta. */
+  const dispatchedCourier =
+    couriers.find((courier) => courier.id === dispatchedCourierId) ?? null;
   const origin = data?.origin ?? null;
   const deliveryConfig = data?.deliveryConfig;
   const leafletData = useMemo<LeafletMapData | null>(
@@ -909,6 +964,37 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           <p className="rd-map-notice" role="status">
             {reachNotice}
           </p>
+        )}
+        {/* SAIU: o link do portal dele, agora. A faixa some no X, na proxima
+            saida e assim que o WhatsApp abre — ela nao vira mais uma coisa
+            parada na tela. */}
+        {courierLinkOn && canDispatch && dispatchedCourier && (
+          <div className="rd-link-prompt rd-glass" role="status">
+            <span className="rd-link-prompt-who">
+              {t("delivery.courierLink.dispatchedTo", {
+                name: dispatchedCourier.name,
+              })}
+            </span>
+            <CourierLinkSendButton
+              courier={dispatchedCourier}
+              sender={courierLink}
+              onRegister={() => {
+                setCourierModalFocusId(dispatchedCourier.id);
+                setCourierModal("team");
+                setDispatchedCourierId(null);
+              }}
+              canRegister={canManageCouriers}
+            />
+            <button
+              type="button"
+              className="rd-link-prompt-close"
+              aria-label={t("common.dismiss")}
+              onPointerDown={emberPointerDown}
+              onClick={() => setDispatchedCourierId(null)}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
         )}
         {routePlanningId && canDispatch && (
           <RoutePlannerPanel
@@ -1445,9 +1531,14 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         <CourierOperationsModal
           token={token as string}
           initialTab={courierModal}
+          initialCourierId={courierModalFocusId}
           canManage={canManageCouriers}
+          canIssueCourierLink={canDispatch && courierLinkOn}
           canViewCashRegisters={permissions.includes("cash_register.view")}
-          onClose={() => setCourierModal(null)}
+          onClose={() => {
+            setCourierModal(null);
+            setCourierModalFocusId(null);
+          }}
         />
       )}
       {canCallIfoodDriver && ifoodDriverDelivery && (
