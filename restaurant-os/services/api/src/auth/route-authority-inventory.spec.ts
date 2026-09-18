@@ -771,6 +771,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // Todas sobre entrega do proprio entregador da corrida (a de outro recebe o
   // 404 da inexistente). `deliveredAt`/`settledAt` continuam em
   // `POST /delivery/:id/deliver` e `returnedAt` em `POST /delivery/:id/return`.
+  //
+  // RELATO NAO QUER DIZER "SO NO BANCO". `.../arrived` grava `arrivedAt`, e
+  // `ChannelLogisticsReporterService` transforma esse carimbo em
+  // `REPORT_ARRIVED_AT_DESTINATION`: num pedido de canal, tocar "Cheguei"
+  // neste link anonimo faz o restaurante avisar o CANAL EXTERNO (iFood) que o
+  // entregador chegou ao cliente. E o que o canal quer saber — e por isso
+  // fica, declarado, em vez de acontecer calado.
   'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',

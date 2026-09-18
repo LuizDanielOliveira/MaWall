@@ -314,6 +314,19 @@ código, bairro, horários, km e o que o entregador recebe. Nenhuma entrega de
 outro entregador; nenhum cardápio, caixa ou documento. Token inexistente,
 vencido e revogado recebem o mesmo 404.
 
+**Um relato do portal SAI DA CASA — "Cheguei" fala com o canal.** `arrivedAt`,
+gravado por `POST /public/v1/run/:token/stops/:deliveryId/arrived`, é a entrada
+de `REPORT_ARRIVED_AT_DESTINATION` no `ChannelLogisticsReporterService`. Num
+pedido vindo de canal (iFood), tocar **"Cheguei" neste link anônimo faz o
+restaurante avisar o canal externo que o entregador chegou ao cliente** — e o
+canal repassa isso ao aplicativo de quem pediu. Até 18/09/2026 `arrivedAt` só
+nascia dentro da baixa feita por um humano autenticado; a transferência é a
+mesma de antes (operador → canal, na relação comercial já existente) e a
+finalidade é a execução do pedido, mas quem **dispara** passou a ser o portador
+de um link que circula em WhatsApp. Não há dado novo saindo: o canal já conhece
+o pedido, o cliente e o entregador daquela corrida. Nenhum outro relato do
+portal ("Entreguei", "Voltei", posição) sai da casa.
+
 **Retenção e direitos.** Os carimbos novos em `DeliveryOrder` seguem o prazo
 da entrega (730 dias) e não são dado pessoal de cliente; entram no relatório
 de acesso do entregador (`GET /couriers/:id/personal-data`) ao lado de

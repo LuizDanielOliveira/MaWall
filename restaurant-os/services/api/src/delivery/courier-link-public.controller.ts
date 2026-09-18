@@ -74,6 +74,18 @@ const PUBLIC_HEADERS = {
  * `POST /delivery/:id/return`) e nao liberam o entregador. Gravam RELATOS e
  * a posicao. Toda escrita e sobre entrega DO PROPRIO entregador da corrida;
  * a de outro recebe o 404 da inexistente.
+ *
+ * ===== UM RELATO SAI DA CASA: "CHEGUEI" FALA COM O CANAL =====
+ *
+ * "Gravam relatos" nao significa "ficam no banco". `arrivedAt` e a entrada do
+ * `REPORT_ARRIVED_AT_DESTINATION` do `ChannelLogisticsReporterService`: num
+ * pedido vindo de canal (iFood), tocar "Cheguei" neste link anonimo faz o
+ * restaurante avisar o canal externo que o entregador chegou ao cliente — e
+ * dali o aviso segue para o aplicativo de quem pediu. E o comportamento
+ * DESEJADO (a chegada do entregador e exatamente o que o canal quer saber) e
+ * fica declarado aqui porque ate 18/09/2026 `arrivedAt` so nascia dentro da
+ * baixa feita por um humano autenticado. Nenhum outro relato do portal sai da
+ * casa; dinheiro e status do pedido continuam do operador.
  */
 @ApiExcludeController()
 @PublicRoute(
@@ -83,10 +95,17 @@ const PUBLIC_HEADERS = {
     'da linha do token. Escreve apenas relatos (chegada, entrega relatada, ' +
     'retorno relatado, posicao) em entregas do proprio entregador; a baixa e ' +
     'a confirmacao de retorno continuam nas rotas autenticadas do operador. ' +
+    'UM desses relatos sai da casa: "Cheguei" grava arrivedAt, e num pedido ' +
+    'de canal isso faz o restaurante avisar o canal externo (iFood) que o ' +
+    'entregador chegou ao cliente. ' +
     'Teto de 60/min na leitura e menor nas escritas.',
 )
 @RequireReleaseCapability('COURIER_LINK')
 @UseGuards(ReleaseCapabilityGuard, CourierLinkGuard)
+// Os dois guards recusam com 404, e o filtro faz os DOIS corpos serem o mesmo:
+// "portal desligado" e "token ruim" nao podem ser separaveis de fora. O guard
+// de capacidade continua intacto para o resto do sistema.
+@UseFilters(CourierPortalNotFoundFilter)
 @Controller('public/v1/run')
 export class CourierLinkPublicController {
   constructor(
