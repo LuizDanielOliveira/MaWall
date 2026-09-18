@@ -3592,7 +3592,30 @@ export class DeliveryService {
         latitude: geo.lat,
         longitude: geo.lng,
         addressLabel: geo.label,
-        deliveryConfig: { ...config, serviceArea } as Prisma.InputJsonValue,
+        /*
+         * O OBJETO VAI POR EXTENSO, e nao por espalhamento com `as`.
+         *
+         * `Prisma.InputJsonValue` e uma uniao que inclui `string`, e uma
+         * INTERFACE do TypeScript nao casa estruturalmente com ela (interface
+         * nao ganha indice implicito). Forcar com `as` compilava no incremental
+         * e reprovava no build limpo do portao — que foi o que aconteceu aqui.
+         *
+         * Escrever campo a campo custa quatro linhas e diz, sem interpretacao,
+         * exatamente o que e gravado nesta coluna JSON.
+         */
+        deliveryConfig: {
+          maxKm: config.maxKm,
+          zones: config.zones.map((z) => ({
+            maxKm: z.maxKm,
+            feeCents: z.feeCents,
+          })),
+          serviceArea: {
+            cities: serviceArea.cities.map((c) => ({
+              name: c.name,
+              state: c.state,
+            })),
+          },
+        },
       },
     });
     return {
