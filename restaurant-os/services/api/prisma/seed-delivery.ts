@@ -358,7 +358,17 @@ export async function seedDelivery(
           s.status === 'DISPATCHED' || s.status === 'DELIVERED'
             ? minutesAgo(s.dispatchedMinAgo ?? Math.max(1, s.placedMinAgo - 6))
             : null,
+        // OS DOIS CARIMBOS NASCEM JUNTOS, COMO NA BAIXA DE VERDADE.
+        //
+        // Ate aqui a semente gravava so `deliveredAt`, e com isso PRODUZIA a
+        // unica forma que nenhum caminho de producao produz: entregue com
+        // `settledAt` nulo — "dinheiro na rua". Toda base semeada (demo, dev,
+        // homologacao) nascia com duas entregas nesse estado, e nela os
+        // predicados de dinheiro respondiam diferente dos de producao. A
+        // semente descreve uma entrega CONCLUIDA: concluida e recebida.
         deliveredAt:
+          s.status === 'DELIVERED' ? minutesAgo(s.placedMinAgo - 40) : null,
+        settledAt:
           s.status === 'DELIVERED' ? minutesAgo(s.placedMinAgo - 40) : null,
       },
     });

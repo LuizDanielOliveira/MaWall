@@ -379,9 +379,14 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       // Nenhum dinheiro: sem recebimento, sem caixa, sem conta fechada.
       expect(tx.externalPaymentRecord.create).not.toHaveBeenCalled();
       expect(tx.bill.findFirstOrThrow).not.toHaveBeenCalled();
+      // A porta do dinheiro pergunta pelo carimbo do dinheiro: o status diz
+      // que ja saiu da loja, `settledAt: null` diz que ninguem baixou ainda.
       expect(tx.deliveryOrder.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ status: 'DISPATCHED' }),
+          where: expect.objectContaining({
+            status: { in: ['DISPATCHED', 'DELIVERED'] },
+            settledAt: null,
+          }),
           data: expect.objectContaining({ status: 'DELIVERED' }),
         }),
       );

@@ -74,7 +74,12 @@ export async function cancelDeliveryWithin(
   });
   if (!delivery) return null;
   if (delivery.status === 'CANCELLED') return null;
-  if (delivery.settledAt || delivery.status === 'DELIVERED') {
+  // A MESMA PORTA DE DINHEIRO DO CANCELAMENTO DIRETO, e por isso a mesma
+  // pergunta: quem fecha e `settledAt`, sozinho. O disjunto por status saiu
+  // das DUAS copias no mesmo gesto — divergir uma da outra e a patologia que
+  // este arquivo existe para evitar (ver o cabecalho). Hoje o resultado nao
+  // muda: nenhum caminho grava `deliveredAt` sem `settledAt`.
+  if (delivery.settledAt) {
     throw new ConflictException({
       code: 'DELIVERY_ALREADY_SETTLED',
       message:
@@ -114,23 +119,34 @@ export async function applyDeliveryCancellation(
   },
 ): Promise<{ cancelled: boolean; courierReleased: boolean }> {
   /*
-   * CAS pelo status: entre a leitura e esta escrita a entrega pode ter sido
-   * despachada ou baixada por outro tablet. Um update incondicional traria uma
-   * entrega ja entregue de volta para CANCELLED e apagaria a venda. E o CAS
-   * tambem e o que faz o segundo cancelamento contar UMA vez so nos agregados:
-   * o perdedor afeta zero linhas.
+   * CAS pelo status E PELO CARIMBO DO DINHEIRO: entre a leitura e esta escrita
+   * a entrega pode ter sido despachada ou BAIXADA por outro tablet. Um update
+   * incondicional traria uma entrega ja recebida de volta para CANCELLED e
+   * apagaria a venda. E o CAS tambem e o que faz o segundo cancelamento contar
+   * UMA vez so nos agregados: o perdedor afeta zero linhas.
    *
-   * A lista e BRANCA (`IN`) e nao preta (`NOT IN (DELIVERED, CANCELLED)`). Hoje
-   * as duas descrevem o mesmo conjunto — o enum tem cinco valores —, mas um
-   * estado novo no enum amanha entraria automaticamente na lista preta e viraria
-   * cancelavel sem ninguem decidir isso.
+   * QUEM PROTEGE O DINHEIRO AQUI E `settledAt`, e nao a ausencia de DELIVERED
+   * na lista. Este CAS e o lado de ESCRITA do guard la em cima, e os dois tem
+   * de concordar: se o guard passa a deixar cancelar uma entrega marcada como
+   * entregue e sem acerto e este WHERE continuasse excluindo DELIVERED, o
+   * cancelamento morreria em `DELIVERY_CANCEL_RACE` — um erro que manda
+   * recarregar por um estado que nunca vai mudar.
+   *
+   * A lista continua BRANCA (`IN`) e nao preta: um estado novo no enum amanha
+   * entraria sozinho numa lista preta e viraria cancelavel sem ninguem decidir
+   * isso. O que ela exclui e CANCELLED — cancelar de novo tem de afetar zero
+   * linhas.
+   *
+   * Hoje o conjunto e o mesmo de antes: DELIVERED sempre tem `settledAt`
+   * gravado, e os outros tres nunca o tem.
    */
   const cancelled = await tx.deliveryOrder.updateMany({
     where: {
       id: params.deliveryId,
       tenantId: params.tenantId,
       branchId: params.branchId,
-      status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED'] },
+      status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED', 'DELIVERED'] },
+      settledAt: null,
     },
     data: {
       status: 'CANCELLED',

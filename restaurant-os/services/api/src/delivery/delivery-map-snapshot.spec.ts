@@ -145,6 +145,38 @@ function fixture(includeReturned = false, historyCount = 2) {
   };
 }
 
+describe('a fila de acerto pergunta pelo carimbo do dinheiro', () => {
+  /*
+   * A FORMA QUE AINDA NAO EXISTE: entregue, e sem acerto. Nenhum caminho de
+   * producao a grava hoje — o toque do motoboy vai grava-la. Preso ao status
+   * `DISPATCHED`, este contador zeraria no segundo em que ele tocasse em
+   * "entreguei", justamente quando o dinheiro esta mais longe da gaveta.
+   */
+  it('a entrega marcada como entregue e sem baixa CONTA como acerto pendente', async () => {
+    const h = fixture();
+    const naRua = { ...h.awaiting, id: 'na-rua', settledAt: null };
+    h.prisma.deliveryOrder.findMany
+      .mockReset()
+      .mockResolvedValueOnce([...h.current, naRua])
+      .mockResolvedValueOnce([]);
+
+    const data = await h.service.mapSnapshot('tenant', 'branch', false, now);
+
+    // A despachada de sempre MAIS a que o motoboy marcou e nao prestou contas.
+    expect(data.stats.awaitingSettlement).toBe(2);
+    // A volta continua sendo outra pergunta, decidida por `returnedAt`.
+    expect(data.stats.awaitingReturn).toBe(3);
+  });
+
+  it('entregue E baixada continua FORA da fila de acerto', async () => {
+    const h = fixture();
+
+    const data = await h.service.mapSnapshot('tenant', 'branch', false, now);
+
+    expect(data.stats.awaitingSettlement).toBe(1);
+  });
+});
+
 describe('lightweight delivery map reads', () => {
   it('keeps all actionable deliveries across midnight and exact totals without shipping closed history', async () => {
     const h = fixture();
@@ -277,7 +309,15 @@ describe('lightweight delivery map reads', () => {
     h.prisma.deliveryOrder.aggregate.mockResolvedValue({
       _sum: { deliveryFeeCents: 2500 },
     });
-    h.prisma.deliveryOrder.count.mockResolvedValue(2);
+    /*
+     * DUAS CONTAGENS DIFERENTES, e o duble precisa saber distingui-las: o
+     * `summary` conta volta pendente (por `returnedAt`) e acerto pendente (por
+     * `settledAt`). Devolver o mesmo numero para as duas era o que mascarava a
+     * segunda pergunta.
+     */
+    h.prisma.deliveryOrder.count.mockImplementation((args: ReadQuery) =>
+      Promise.resolve(args.where.settledAt === null ? 1 : 2),
+    );
     const summary = await h.service.summary('tenant', 'branch', now);
     const map = await fixture().service.mapSnapshot(
       'tenant',
@@ -295,6 +335,17 @@ describe('lightweight delivery map reads', () => {
         status: 'DELIVERED',
         returnedAt: null,
         OR: [{ courierId: { not: null } }, { deliveredAt: { gte: dayStart } }],
+      },
+    });
+    // ACERTO PENDENTE E PERGUNTA DE DINHEIRO: quem responde e `settledAt`. O
+    // status so delimita quem ja saiu da loja — entrega parada na bancada
+    // tambem esta sem acerto, mas o dinheiro dela nunca foi para a rua.
+    expect(h.prisma.deliveryOrder.count).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant',
+        branchId: 'branch',
+        status: { in: ['DISPATCHED', 'DELIVERED'] },
+        settledAt: null,
       },
     });
     expect(h.prisma.courier.findMany).not.toHaveBeenCalled();

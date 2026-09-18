@@ -158,14 +158,18 @@ function montar(
        * MESMA DISCIPLINA DO DUBLE ACIMA, com os filtros DESTE eixo.
        *
        * Os tres jeitos errados de perguntar, e por que cada um tem de achar
-       * zero: contar toda entrega da conta (a concluida e a cancelada ja
-       * acabaram, e a cancelada ja abriu estorno quando havia o que estornar);
-       * contar entrega sem dinheiro dentro (a de dinheiro na porta, que so vira
-       * receita quando o entregador volta — nao ha centavo de consumidor
-       * capturado nela); e esquecer o `tenantId`, que contaria a plataforma
-       * inteira. `settledAt` entra junto porque baixa e status sao perguntas
-       * separadas: linha baixada nao e dinheiro em voo, mesmo com status
-       * atrasado.
+       * zero: contar a entrega CANCELADA (ela ja acabou e ja abriu estorno
+       * quando havia o que estornar); contar entrega sem dinheiro dentro (a de
+       * dinheiro na porta, que so vira receita quando o entregador volta — nao
+       * ha centavo de consumidor capturado nela); e esquecer o `tenantId`, que
+       * contaria a plataforma inteira.
+       *
+       * QUEM RESPONDE "EM VOO" E `settledAt`, E NAO O STATUS. `DELIVERED` tem
+       * de estar na lista: a marca de ENTREGA nao prova acerto nenhum, e uma
+       * conta paga com a corrida marcada como entregue e sem `settledAt` e
+       * exatamente o dinheiro que este gate existe para nao deixar passar. A
+       * lista continua excluindo `CANCELLED`, e `settledAt: null` continua
+       * sendo o que tira da conta a linha ja baixada.
        */
       count: (args: unknown) => {
         registrar('deliveryOrder', 'count', args);
@@ -175,11 +179,11 @@ function montar(
         const emRota = (
           (where.status as { in?: DeliveryStatus[] })?.in ?? []
         ).slice();
-        const naoTerminou =
+        const naoCancelada =
           emRota.includes(DeliveryStatus.PENDING) &&
           emRota.includes(DeliveryStatus.ASSIGNED) &&
           emRota.includes(DeliveryStatus.DISPATCHED) &&
-          !emRota.includes(DeliveryStatus.DELIVERED) &&
+          emRota.includes(DeliveryStatus.DELIVERED) &&
           !emRota.includes(DeliveryStatus.CANCELLED);
         const semBaixa = where.settledAt === null;
         const contaPaga = where.order as {
@@ -187,7 +191,7 @@ function montar(
         };
         const comDinheiroDentro = contaPaga?.bill?.paidCents?.gt === 0;
         return Promise.resolve(
-          escopada && naoTerminou && semBaixa && comDinheiroDentro
+          escopada && naoCancelada && semBaixa && comDinheiroDentro
             ? (overrides.paidDeliveries ?? 0)
             : 0,
         );
@@ -692,7 +696,7 @@ describe('escada de encerramento — o pedido pago do link: avisa, nao recusa', 
  * para decidir se abre estorno.
  */
 describe('escada de encerramento — a entrega paga na rua: avisa, nao recusa', () => {
-  it('a consulta pergunta pela entrega certa: desta conta, em rota, sem baixa, com a conta paga', async () => {
+  it('a consulta pergunta pela entrega certa: desta conta, nao cancelada, sem baixa, com a conta paga', async () => {
     const { service, chamadas } = montar({ paidDeliveries: 1 });
 
     await service.suspend(comando());
@@ -708,6 +712,9 @@ describe('escada de encerramento — a entrega paga na rua: avisa, nao recusa', 
             DeliveryStatus.PENDING,
             DeliveryStatus.ASSIGNED,
             DeliveryStatus.DISPATCHED,
+            // A marca de ENTREGA nao prova acerto: quem diz "dinheiro em voo"
+            // e `settledAt`, e o status so tira CANCELLED do caminho.
+            DeliveryStatus.DELIVERED,
           ],
         },
         settledAt: null,

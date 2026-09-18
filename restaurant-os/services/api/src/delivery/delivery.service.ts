@@ -697,8 +697,22 @@ export class DeliveryService {
       assigned: deliveryDtos.filter((d) => d.status === 'ASSIGNED').length,
       dispatched: deliveryDtos.filter((d) => d.status === 'DISPATCHED').length,
       deliveredToday: metrics.filter((d) => d.status === 'DELIVERED').length,
-      awaitingSettlement: deliveryDtos.filter((d) => d.status === 'DISPATCHED')
-        .length,
+      // O CONTADOR DE DINHEIRO PERGUNTA PELO CARIMBO DE DINHEIRO.
+      //
+      // Este numero existe para lembrar o operador de RECEBER, entao quem
+      // responde e `settledAt` — o status responde outra pergunta. O status
+      // continua no predicado so para delimitar quem ja saiu da loja: PENDING
+      // e ASSIGNED tambem estao sem acerto, mas o dinheiro delas ainda esta na
+      // gaveta, e conta-las inflaria a fila de acerto com corrida que nem saiu.
+      //
+      // Hoje nenhum caminho grava `deliveredAt` sem `settledAt`, entao
+      // `DELIVERED && !settledAt` e um conjunto vazio e este contador devolve
+      // exatamente o mesmo numero de antes.
+      awaitingSettlement: deliveryDtos.filter(
+        (d) =>
+          (d.status === 'DISPATCHED' || d.status === 'DELIVERED') &&
+          !d.settledAt,
+      ).length,
       awaitingReturn: deliveryDtos.filter(
         (d) => d.status === 'DELIVERED' && !d.returnedAt,
       ).length,
@@ -947,64 +961,87 @@ export class DeliveryService {
         { status: 'DELIVERED', deliveredAt: { gte: startAt } },
       ],
     };
-    const [groups, fees, awaitingReturn, dispatched, returnsDue] =
-      await this.prisma.$transaction(
-        (tx) =>
-          Promise.all([
-            tx.deliveryOrder.groupBy({
-              by: ['status'],
-              where: { ...where, tenantId, branchId },
-              _count: { _all: true },
-              _sum: { totalCents: true },
-            }),
-            tx.deliveryOrder.aggregate({
-              where: {
-                ...where,
-                tenantId,
-                branchId,
-                placedAt: { gte: startAt },
-              },
-              _sum: { deliveryFeeCents: true },
-            }),
-            tx.deliveryOrder.count({
-              where: {
-                tenantId,
-                branchId,
-                status: 'DELIVERED',
-                returnedAt: null,
-                OR: [
-                  { courierId: { not: null } },
-                  { deliveredAt: { gte: startAt } },
-                ],
-              },
-            }),
-            tx.deliveryOrder.findMany({
-              where: { tenantId, branchId, status: 'DISPATCHED' },
-              select: {
-                id: true,
-                dispatchedAt: true,
-                etaMinutes: true,
-                plannedEtaMinutes: true,
-                latitude: true,
-                longitude: true,
-              },
-            }),
-            // Retornos com previsao e sem confirmacao: o atraso e decidido
-            // aqui, pelo relogio do servidor, e nao no banco — a folga de
-            // 10 minutos mora no modulo puro e nao vira SQL.
-            tx.deliveryOrder.findMany({
-              where: {
-                tenantId,
-                branchId,
-                status: { in: ['DISPATCHED', 'DELIVERED'] },
-                returnedAt: null,
-                returnDueAt: { not: null },
-              },
-              select: { status: true, returnDueAt: true, returnedAt: true },
-            }),
-          ]),
-        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-      );
+    const [
+      groups,
+      fees,
+      awaitingReturn,
+      dispatched,
+      returnsDue,
+      awaitingSettlement,
+    ] = await this.prisma.$transaction(
+      (tx) =>
+        Promise.all([
+          tx.deliveryOrder.groupBy({
+            by: ['status'],
+            where: { ...where, tenantId, branchId },
+            _count: { _all: true },
+            _sum: { totalCents: true },
+          }),
+          tx.deliveryOrder.aggregate({
+            where: {
+              ...where,
+              tenantId,
+              branchId,
+              placedAt: { gte: startAt },
+            },
+            _sum: { deliveryFeeCents: true },
+          }),
+          tx.deliveryOrder.count({
+            where: {
+              tenantId,
+              branchId,
+              status: 'DELIVERED',
+              returnedAt: null,
+              OR: [
+                { courierId: { not: null } },
+                { deliveredAt: { gte: startAt } },
+              ],
+            },
+          }),
+          tx.deliveryOrder.findMany({
+            where: { tenantId, branchId, status: 'DISPATCHED' },
+            select: {
+              id: true,
+              dispatchedAt: true,
+              etaMinutes: true,
+              plannedEtaMinutes: true,
+              latitude: true,
+              longitude: true,
+            },
+          }),
+          // Retornos com previsao e sem confirmacao: o atraso e decidido
+          // aqui, pelo relogio do servidor, e nao no banco — a folga de
+          // 10 minutos mora no modulo puro e nao vira SQL.
+          tx.deliveryOrder.findMany({
+            where: {
+              tenantId,
+              branchId,
+              status: { in: ['DISPATCHED', 'DELIVERED'] },
+              returnedAt: null,
+              returnDueAt: { not: null },
+            },
+            select: { status: true, returnDueAt: true, returnedAt: true },
+          }),
+          // ACERTO PENDENTE E CONTA PROPRIA, e nao um recorte do `groupBy`
+          // por status. A pergunta e de DINHEIRO ("quanto falta receber?") e
+          // quem a responde e `settledAt`; o status so delimita quem ja saiu
+          // da loja. Nao pode sair do `groupBy` porque ele agrupa por status
+          // e nao enxerga `settledAt`.
+          //
+          // Identico ao `count('DISPATCHED')` de antes enquanto nenhum
+          // caminho gravar `deliveredAt` sem `settledAt`: todo DISPATCHED
+          // tem `settledAt` nulo e todo DELIVERED tem `settledAt` gravado.
+          tx.deliveryOrder.count({
+            where: {
+              tenantId,
+              branchId,
+              status: { in: ['DISPATCHED', 'DELIVERED'] },
+              settledAt: null,
+            },
+          }),
+        ]),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     const count = (status: DeliveryStatus) =>
       groups.find((group) => group.status === status)?._count._all ?? 0;
     const totalCount = groups.reduce(
@@ -1051,7 +1088,7 @@ export class DeliveryService {
         assigned: count('ASSIGNED'),
         dispatched: count('DISPATCHED'),
         deliveredToday: count('DELIVERED'),
-        awaitingSettlement: count('DISPATCHED'),
+        awaitingSettlement,
         awaitingReturn,
         awaitingReturnLate: (returnsDue ?? []).filter((d) => returnLate(d, now))
           .length,
@@ -1569,8 +1606,16 @@ export class DeliveryService {
           (sum, delivery) => sum + travelledMeters(delivery),
           0,
         ),
+        // A LINHA QUE O DONO ABRE PARA ACERTAR COM O MOTOBOY. Ela ja
+        // perguntava por `settledAt`; o que sobrava era a amarra ao status
+        // DISPATCHED, uma conjuncao que ESTREITA o conjunto e derrubaria dele
+        // justamente a entrega relatada e ainda nao prestada contas. O status
+        // fica apenas para delimitar quem ja saiu da loja.
         awaitingSettlement: own.filter(
-          (delivery) => delivery.status === 'DISPATCHED' && !delivery.settledAt,
+          (delivery) =>
+            (delivery.status === 'DISPATCHED' ||
+              delivery.status === 'DELIVERED') &&
+            !delivery.settledAt,
         ).length,
         awaitingReturn: own.filter(
           (delivery) => delivery.status === 'DELIVERED' && !delivery.returnedAt,
@@ -2505,8 +2550,27 @@ export class DeliveryService {
 
       // O CAS continua sendo a prova de um vencedor, mesmo com as linhas
       // travadas: qualquer caminho novo que ignore o lock ainda perde no WHERE.
+      //
+      // ELE PERGUNTA DUAS COISAS, E AGORA PERGUNTA CADA UMA PELO CAMPO DELA.
+      // "Ja saiu da loja?" e estado, e o status responde. "Ninguem recebeu
+      // ainda?" e DINHEIRO, e quem responde e `settledAt` — ate aqui o status
+      // respondia as duas, porque `DELIVERED` e `settledAt` nasciam no mesmo
+      // instante, logo abaixo. Esta e A PORTA POR ONDE O DINHEIRO ENTRA: se
+      // ela continuasse perguntando so o status, bastaria a marca de entrega
+      // existir sem acerto para o claim afetar zero linhas e o operador levar
+      // 409 "ja foi baixada" sobre dinheiro que nunca entrou.
+      //
+      // Enquanto nenhum caminho gravar `deliveredAt` sem `settledAt`, o
+      // conjunto e o mesmo de `status: 'DISPATCHED'`: DISPATCHED sempre tem
+      // `settledAt` nulo e DELIVERED sempre o tem gravado.
       const claimed = await tx.deliveryOrder.updateMany({
-        where: { id: deliveryId, tenantId, branchId, status: 'DISPATCHED' },
+        where: {
+          id: deliveryId,
+          tenantId,
+          branchId,
+          status: { in: ['DISPATCHED', 'DELIVERED'] },
+          settledAt: null,
+        },
         data: {
           status: 'DELIVERED',
           // PRESERVA a chegada real quando ela existe.
@@ -2766,8 +2830,16 @@ export class DeliveryService {
         where: { id: deliveryId, tenantId, branchId },
         select: { arrivedAt: true },
       });
+      // Mesma porta de dinheiro da baixa normal, mesma separacao: o status
+      // diz que ja saiu da loja, `settledAt` diz que ninguem baixou ainda.
       const claimed = await tx.deliveryOrder.updateMany({
-        where: { id: deliveryId, tenantId, branchId, status: 'DISPATCHED' },
+        where: {
+          id: deliveryId,
+          tenantId,
+          branchId,
+          status: { in: ['DISPATCHED', 'DELIVERED'] },
+          settledAt: null,
+        },
         data: {
           status: 'DELIVERED',
           arrivedAt: delivery.arrivedAt ?? now,
@@ -2832,10 +2904,16 @@ export class DeliveryService {
   ): Promise<never> {
     const current = await tx.deliveryOrder.findFirst({
       where: { id: deliveryId, tenantId, branchId },
-      select: { status: true },
+      select: { settledAt: true },
     });
     if (!current) throw new NotFoundException('Entrega não encontrada');
-    if (current.status === 'DELIVERED') {
+    // "JA FOI BAIXADA" E AFIRMACAO SOBRE DINHEIRO, e quem a sustenta e
+    // `settledAt`. Ler o status aqui responderia "a entrega chegou", que e
+    // outra pergunta: a marca de entrega sem acerto e justamente o caso em
+    // que o operador AINDA PRECISA registrar o dinheiro, e manda-lo embora
+    // com 409 fecharia a unica porta de entrada do recebimento. Hoje as duas
+    // leituras coincidem, porque os dois carimbos nascem juntos.
+    if (current.settledAt) {
       throw new ConflictException({
         code: 'DELIVERY_ALREADY_SETTLED',
         message:
@@ -3095,7 +3173,15 @@ export class DeliveryService {
           refundIntentId: null as string | null,
         };
       }
-      if (delivery.settledAt || delivery.status === 'DELIVERED') {
+      // QUEM DECIDE AQUI E O CARIMBO DO DINHEIRO, SOZINHO. A mensagem fala de
+      // estorno e de recebimento: o que fecha esta porta e dinheiro que ja
+      // entrou, nao mercadoria que ja chegou. O disjunto por status saiu
+      // porque ele recusaria cancelar uma entrega apenas marcada como entregue
+      // e sem acerto — endereco errado, cliente que sumiu, toque por engano —
+      // mentindo sobre um recebimento que nunca existiu e deixando a corrida
+      // presa: sem cancelamento e sem baixa. Hoje o resultado e identico,
+      // porque `DELIVERED` nunca existe sem `settledAt`.
+      if (delivery.settledAt) {
         throw new ConflictException({
           code: 'DELIVERY_ALREADY_SETTLED',
           message:
