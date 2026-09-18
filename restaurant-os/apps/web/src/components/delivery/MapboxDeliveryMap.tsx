@@ -30,10 +30,12 @@ import {
 } from "../../lib/map-viewport";
 import type { ReachabilityFeature } from "./delivery-reachability";
 import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
+import { couriersWithLivePosition } from "./courier-report.js";
 import {
   STATUS_META,
   brl,
   capRoutePoints,
+  courierLiveMarkerHtml,
   cumulative,
   deliveryPalette,
   deliveryPinHtml,
@@ -610,6 +612,15 @@ export const MapboxDeliveryMap = memo(
       const pinMarkers = useRef<Map<string, MarkerHandle>>(new Map());
       const pinSignatures = useRef<Map<string, string>>(new Map());
       const vehicles = useRef<Map<string, VehicleEntry>>(new Map());
+      /**
+       * O ENTREGADOR ONDE ELE ESTA, por id de entregador.
+       *
+       * Marcador estatico: ele so se move quando o servidor manda outra
+       * posicao fresca. O laco de animacao nao o toca — nenhum trabalho novo
+       * por quadro entra no mapa por causa disto.
+       */
+      const liveMarkers = useRef<Map<string, MarkerHandle>>(new Map());
+      const liveSignatures = useRef<Map<string, string>>(new Map());
       /** Ultima fase escrita no tracejado; -1 = em repouso. */
       const routeFlowStep = useRef(-1);
       const lastZonesSignature = useRef("");
@@ -739,6 +750,8 @@ export const MapboxDeliveryMap = memo(
         const mountedPinMarkers = pinMarkers.current;
         const mountedPinSignatures = pinSignatures.current;
         const mountedVehicles = vehicles.current;
+        const mountedLiveMarkers = liveMarkers.current;
+        const mountedLiveSignatures = liveSignatures.current;
         const canvas = document.createElement("div");
         canvas.className = "rd-mbx-canvas";
         host.appendChild(canvas);
@@ -877,6 +890,9 @@ export const MapboxDeliveryMap = memo(
           for (const [, marker] of mountedPinMarkers) marker.destroy();
           mountedPinMarkers.clear();
           mountedPinSignatures.clear();
+          for (const [, marker] of mountedLiveMarkers) marker.destroy();
+          mountedLiveMarkers.clear();
+          mountedLiveSignatures.clear();
           originShape.current?.marker.destroy();
           originShape.current = null;
           lastZonesSignature.current = "";
@@ -1088,6 +1104,64 @@ export const MapboxDeliveryMap = memo(
           };
         }
 
+        // --- ENTREGADORES COM POSICAO REAL FRESCA.
+        //
+        // O servidor so manda `position` quando ela e fresca. Com ela, o
+        // marcador vai para onde a pessoa esta e o veiculo SIMULADO dela nao
+        // e desenhado (abaixo): duas motos suas no mapa, uma no tempo
+        // prometido e outra no ponto real, contariam duas historias.
+        const liveCourierIds = couriersWithLivePosition(couriers);
+        for (const courier of couriers) {
+          const position = courier.position;
+          if (!position) continue;
+          const color =
+            courierColor.get(courier.id) ?? STATUS_META.DISPATCHED.color;
+          const liveLabel = t("delivery.map.tagLive");
+          const signature = [
+            position.lat,
+            position.lng,
+            color,
+            courier.vehicle,
+            courier.name,
+            liveLabel,
+          ].join(":");
+          if (liveSignatures.current.get(courier.id) === signature) continue;
+          const html = courierLiveMarkerHtml(
+            courier.vehicle,
+            color,
+            courier.name,
+            liveLabel,
+          );
+          const label = t("delivery.map.courierLiveAria", {
+            courier: courier.name,
+          });
+          const existing = liveMarkers.current.get(courier.id);
+          if (existing) {
+            existing.setLngLat(position.lng, position.lat);
+            existing.setHtml(html);
+            existing.setLabel(label);
+          } else {
+            liveMarkers.current.set(
+              courier.id,
+              createMarker(gl, map, {
+                lng: position.lng,
+                lat: position.lat,
+                html,
+                anchor: "center",
+                interactive: false,
+                label,
+              }),
+            );
+          }
+          liveSignatures.current.set(courier.id, signature);
+        }
+        for (const [id, marker] of liveMarkers.current) {
+          if (liveCourierIds.has(id)) continue;
+          marker.destroy();
+          liveMarkers.current.delete(id);
+          liveSignatures.current.delete(id);
+        }
+
         const desiredDeliveryIds = new Set<string>();
         const desiredVehicleIds = new Set<string>();
         let routesChanged = !map.getSource(ROUTES_SOURCE);
@@ -1175,9 +1249,12 @@ export const MapboxDeliveryMap = memo(
           pinSignatures.current.set(deliveryId, markerSignature);
           marker.setSelected(deliveryId === selectedIdRef.current);
 
-          // --- VEICULO ao vivo para entregas em rota com geometria real.
+          // --- VEICULO SIMULADO para entregas em rota com geometria real.
+          //
+          // Com posicao REAL fresca daquele entregador, a simulacao dele
+          // cala: o marcador "ao vivo" acima ja diz onde a pessoa esta.
           const movement = movementStart(d);
-          if (movement) {
+          if (movement && !(d.courierId && liveCourierIds.has(d.courierId))) {
             desiredVehicleIds.add(deliveryId);
             const color = d.courierId
               ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
@@ -1411,6 +1488,7 @@ export const MapboxDeliveryMap = memo(
         styleReady,
         styleEpoch,
         deliveries,
+        couriers,
         courierById,
         courierColor,
         zones,

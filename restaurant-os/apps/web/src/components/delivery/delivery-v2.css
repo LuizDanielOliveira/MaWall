@@ -2112,6 +2112,25 @@
   animation: rd-v2-signal 1.9s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
 }
 
+/* -------------------------------------------------------------------------- */
+/* AO VIVO: o marcador da posicao REAL do entregador (18/09/2026).             */
+/*                                                                            */
+/* Ele NAO e um veiculo em movimento — e um ponto. Por isso o sinal, que so    */
+/* corre com `.is-moving`, e liberado aqui pela classe do proprio marcador; e  */
+/* por isso nao ha seta de rumo no desenho. O anel e o `.rd-veh-signal` que ja */
+/* existe: nenhuma animacao nova, e o silencio de `prefers-reduced-motion` que */
+/* ja o zera continua valendo sem uma linha a mais.                            */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-veh.is-live .rd-veh-signal {
+  border-color: var(--ros-success);
+  background: color-mix(in srgb, var(--ros-success) 12%, transparent);
+  animation-play-state: running;
+}
+
+[data-ui-version="2"] .rd-veh.is-live .rd-veh-tag em {
+  color: var(--ros-success);
+}
+
 [data-ui-version="2"] .rd-live-route-halo,
 [data-ui-version="2"] .rd-live-route-traveled,
 [data-ui-version="2"] .rd-route-halo,

@@ -205,6 +205,29 @@ export function vehicleMarkerHtml(
   return `<div class="rd-veh${returning ? " is-returning" : ""}" style="--rd:${color}"><span class="rd-veh-tag"><b>${initials}</b><em>${escapeHtml(stateLabel)}</em></span><i class="rd-veh-signal"></i><svg class="rd-vehicle-art" viewBox="0 0 64 64" aria-hidden="true">${art}<path class="rd-veh-arrow" d="M32 1 25 10h14Z"/></svg></div>`;
 }
 
+/**
+ * O ENTREGADOR ONDE ELE ESTA — nao onde a simulacao o imagina.
+ *
+ * O servidor so manda `position` quando ela e FRESCA (ele mede contra o
+ * proprio relogio); com ela, o veiculo simulado daquela pessoa sai da tela e
+ * este marcador entra. Duas motos suas no mapa, uma no tempo prometido e outra
+ * no ponto real, seriam duas historias sobre a mesma pessoa.
+ *
+ * Sem seta e sem rotacao: a posicao e um ponto, nao um rumo. O anel "ao vivo"
+ * e o mesmo `.rd-veh-signal` que ja existe (e que o movimento reduzido ja
+ * silencia) — nenhuma animacao nova, nenhum desfoque novo.
+ */
+export function courierLiveMarkerHtml(
+  vehicle: string,
+  color: string,
+  courierName: string,
+  liveLabel: string,
+): string {
+  return vehicleMarkerHtml(vehicle, color, courierName, false, liveLabel)
+    .replace('class="rd-veh"', 'class="rd-veh is-live"')
+    .replace('<path class="rd-veh-arrow" d="M32 1 25 10h14Z"/>', "");
+}
+
 export function originMarkerHtml(): string {
   return '<div class="rd-pin rd-pin-origin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5v8.25A1.25 1.25 0 0 1 18.75 20H5.25A1.25 1.25 0 0 1 4 18.75Z"/><path d="M9.5 20v-5.5h5V20"/></svg></div>';
 }

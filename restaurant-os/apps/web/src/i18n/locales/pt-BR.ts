@@ -5992,6 +5992,13 @@ const ptBR = {
       tagReturn: "retorno",
       vehicleEnRouteAria: "{{courier}}, em rota para {{customer}}",
       vehicleReturningAria: "{{courier}}, retornando ao restaurante",
+      /*
+       * A POSIÇÃO REAL, quando ela chega fresca do servidor. O marcador não
+       * tem seta: posição é um ponto, não um rumo — e o veículo simulado
+       * daquele entregador sai do mapa enquanto ela vale.
+       */
+      tagLive: "ao vivo",
+      courierLiveAria: "{{courier}}, posição ao vivo",
       mapboxLoading: "Carregando o mapa…",
       mapboxError:
         "Não foi possível carregar o mapa. Verifique o token público configurado.",

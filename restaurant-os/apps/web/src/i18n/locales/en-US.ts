@@ -5759,6 +5759,13 @@ const enUS: TranslationResource = {
       tagReturn: "return",
       vehicleEnRouteAria: "{{courier}}, on route to {{customer}}",
       vehicleReturningAria: "{{courier}}, returning to the restaurant",
+      /*
+       * The real position, when the server sends a fresh one. No arrow: a
+       * position is a point, not a heading — and that courier's simulated
+       * vehicle leaves the map while it holds.
+       */
+      tagLive: "live",
+      courierLiveAria: "{{courier}}, live position",
       mapboxLoading: "Loading the map…",
       mapboxError:
         "The map could not be loaded. Check the configured public token.",
