@@ -47,13 +47,13 @@
  * px, acima do piso de 3:1 do texto grande) e 8,9:1.
  *
  * MOVIMENTO. Linguagem Brasa: o numero grande rola (`RollingNumber`), os
- * tiquetes chegam em cascata (`ros-cascade`, 60 ms entre eles), o recibo
- * nasce do tiquete tocado (`applyPressOrigin` escreve `--ros-origin-x/y` e a
- * mola escala dali), a folha de receber sobe de DENTRO do rodape na mola de
- * gaveta, a coluna da esquecida respira, a barra "ja entrou / falta" anda ao
- * registrar um pagamento, a brasa acende no toque (`press-ember`) e a troca
- * de pagina e uma transicao de vista. Tudo com guarda de
- * `prefers-reduced-motion` no fim da folha.
+ * tiquetes chegam em cascata (`.bil-queue .bil-row`, 60 ms entre eles), o
+ * recibo nasce do tiquete tocado (`applyPressOrigin` escreve
+ * `--ros-origin-x/y` e a mola escala dali), a folha de receber sobe de
+ * DENTRO do rodape na mola de gaveta, a coluna da esquecida respira, a barra
+ * "ja entrou / falta" anda ao registrar um pagamento, a brasa acende no toque
+ * (`press-ember`) e a troca de pagina e uma transicao de vista. Tudo com
+ * guarda de `prefers-reduced-motion` no fim da folha.
  * ---------------------------------------------------------------------- */
 
 .billing-center {
@@ -207,14 +207,19 @@
 .bil-book-head {
   display: grid;
   gap: 0.375rem;
-  padding: 0 0.25rem 0.375rem;
+  padding: 0 0 0.375rem;
 }
 
+/*
+ * O recuo de 4 px e SO do numero e da contagem (`.book__head` do mockup);
+ * chips, busca e tiquetes fecham no mesmo fio do livro, de ponta a ponta.
+ */
 .bil-due-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.25rem 1rem;
+  padding-inline: 0.25rem;
 }
 
 .bil-due-block {
@@ -225,7 +230,10 @@
 /*
  * O NUMERO E O DO SERVIDOR, INTEIRO (`GET /bills/outstanding`): toda conta
  * viva da filial, sem recorte e sem pagina. Display de 56 px; o "R$" (a
- * primeira palavra que o `RollingNumber` separa) cai para 26 px, apagado.
+ * primeira palavra que o `RollingNumber` separa) cai para 26 px, apagado, a
+ * 6 px do numero (`small{margin-right:6px}` do mockup). O componente poe um
+ * espaco real entre as palavras — a 56 px ele mede uns 12 px — e num
+ * container flex esse espaco nao e pintado: a distancia e so a margem.
  */
 .bil-due {
   display: block;
@@ -238,8 +246,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.bil-due .ros-roll {
+  display: flex;
+  align-items: baseline;
+}
+
 .bil-due .ros-roll-word:not(:last-child) {
-  margin-inline-end: 0.125rem;
+  margin-inline-end: 0.375rem;
   color: var(--ros-text-muted);
   font-size: 1.625rem;
   font-weight: 600;
@@ -444,14 +457,22 @@
  * grade recusa encolher abaixo do conteudo e o `overflow` nunca entra em
  * acao. `scroll-padding` deixa o tiquete focado pelo teclado respirar abaixo
  * do fio, que e pegajoso.
+ *
+ * OS TIQUETES FECHAM NO FIO DO LIVRO, como chips e busca (540 px, o mockup).
+ * Nada de calha reservada (`scrollbar-gutter: stable` roubava 10 px mesmo
+ * sem rolagem); quando a fila rola, a barra toma o seu espaco e so entao. O
+ * anel de selecao (2 px, fora do tiquete) precisa de folga para nao ser
+ * recortado pelo `overflow`: 2 px de padding devolvidos por margem negativa,
+ * de modo que o tiquete mede os 540 px inteiros e o anel vive nos 2 px de
+ * cada lado, fora da medida.
  */
 .bil-list-scroll {
   min-block-size: 0;
+  margin-inline: -0.125rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
   scroll-padding-block: 2rem 0.5rem;
-  padding: 0.125rem 0.25rem 0.5rem 0;
+  padding: 0.125rem 0.125rem 0.5rem;
 }
 
 .bil-queue {
@@ -463,10 +484,6 @@
 .bil-band {
   display: grid;
   gap: 0.1875rem;
-}
-
-.bil-band + .bil-band {
-  margin-block-start: 0.25rem;
 }
 
 /*
@@ -482,9 +499,10 @@
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  margin: 0;
   block-size: 1.375rem;
-  padding: 0 0.25rem;
+  /* Cobre a folga de 2 px do anel de selecao (`.bil-list-scroll`) de cada lado. */
+  margin-inline: -0.125rem;
+  padding: 0 0.375rem;
   background: var(--ros-canvas);
   color: var(--ros-text-muted);
   font-size: var(--ros-text-2xs);
@@ -624,8 +642,7 @@
  * o maior elemento pintado nao espera. Uma cascata por fio recomecaria em
  * cada "Agora"/"Depois". Os quadros sao os de ui/components.css; a regra e
  * desta folha para o movimento reduzido desliga-la AQUI (la o bloco reduzido
- * vem antes da regra normal e perde o empate). A esquecida nao cascateia:
- * ela respira (a regra abaixo vence), como ja era.
+ * vem antes da regra normal e perde o empate).
  */
 .bil-queue .bil-row {
   animation: ros-cascade-in var(--ros-duration-spring) var(--ros-ease-spring)
@@ -641,10 +658,38 @@
  * A ESQUECIDA RESPIRA NA COLUNA: 2,4 s, do tom cheio ao tom diluido e de
  * volta. E defeito, nao estado, e e a unica coisa da fila que se mexe sozinha
  * sob o olho do operador. Pago a mais e o outro defeito, e respira igual.
+ * Esta regra veste o tiquete de defeito onde quer que ele esteja (os atalhos
+ * do recibo vazio incluidos).
  */
 .bil-row[data-reason="forgotten"],
 .bil-row[data-reason="overpaid"] {
   animation: bil-breathe 2.4s var(--ros-ease-standard) infinite;
+}
+
+/*
+ * NA FILA, O DEFEITO CASCATEIA E RESPIRA — as duas coisas, numa lista. Uma
+ * regra so de `animation` apaga a outra: com `.bil-row[data-reason]` sozinha
+ * a esquecida chegava seca enquanto os vizinhos cascateavam, e o pago a mais
+ * que era o PRIMEIRO da fila (o motivo #1 da prioridade, logo o lead na
+ * maioria das telas) herdava `animation-name: ros-cascade-lead` da regra do
+ * lead com a duracao de 2,4 s e o `infinite` da respiracao: quicava para
+ * sempre e nao respirava. Medido na sonda do dist. Aqui a cascata e a
+ * primeira da lista (com o atraso do indice) e a respiracao a segunda (sem
+ * atraso); o lead de defeito pousa e respira. Mesma especificidade da regra
+ * do lead (0,3,0) — por isso vem DEPOIS dela — e (0,4,0) para o lead de
+ * defeito; o bloco reduzido lista as duas formas.
+ */
+.bil-queue .bil-row[data-reason="forgotten"],
+.bil-queue .bil-row[data-reason="overpaid"] {
+  animation:
+    ros-cascade-in var(--ros-duration-spring) var(--ros-ease-spring) both,
+    bil-breathe 2.4s var(--ros-ease-standard) infinite;
+  animation-delay: calc(var(--ros-stagger, 60ms) * var(--ros-cascade-i, 0)), 0s;
+}
+
+.bil-queue .bil-row[data-cascade="lead"][data-reason="forgotten"],
+.bil-queue .bil-row[data-cascade="lead"][data-reason="overpaid"] {
+  animation-name: ros-cascade-lead, bil-breathe;
 }
 
 /* O tiquete inteiro e o controle: um botao, um alvo, sem botao dentro. */
@@ -1291,7 +1336,13 @@
   color: var(--bil-ink);
 }
 
-/* Corpo: itens como recibo a esquerda, pagamentos e ajustes a direita. */
+/*
+ * Corpo: itens como recibo a esquerda, pagamentos e ajustes a direita. Os
+ * 268 px da coluna direita fecham no MESMO fio (26 px do bordo) da barra de
+ * progresso, da legenda e do cabecalho — sem calha reservada para uma barra
+ * de rolagem que em 900 px nao existe; quando o corpo rola, a barra toma o
+ * seu espaco da coluna dos itens (a da direita e fixa) e so entao.
+ */
 .bil-rc-body {
   grid-row: 3;
   display: grid;
@@ -1303,7 +1354,6 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
 
 .bil-rc-items,
@@ -1400,14 +1450,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* O item cancelado fica apagado e riscado; o valor continua legivel. */
+/* O item cancelado fica APAGADO, so isso — sem risco (o mockup nao risca). */
 .bil-it[data-void="true"] .bil-it-n,
 .bil-it[data-void="true"] .bil-it-v {
   color: var(--ros-text-muted);
-}
-
-.bil-it[data-void="true"] .bil-it-n {
-  text-decoration: line-through;
 }
 
 .bil-sum {
@@ -1915,14 +1961,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.625rem;
 }
 
 /*
  * A PILULA: base neutra com borda forte, primario no tom cheio da conta,
  * perigo em vermelho. `min-block-size: 2.75rem` e o piso do repositorio.
  * `.bil-rc-actions .bil-btn` pesa mais que o `.doc-print-btn` que o
- * PrintButton traz consigo, entao "Imprimir" veste a mesma pilula.
+ * PrintButton traz consigo, entao Pre-conta e Conta final vestem a mesma
+ * pilula.
  */
 .bil-btn,
 .bil-rc-actions .bil-btn {
@@ -1987,8 +2034,9 @@
 /* "Receber R$ 32,00": 56 px, raio 12, display de 18 px, ocupa o espaco. */
 .bil-rc-actions .bil-primary {
   flex: 1 1 11rem;
+  gap: 0.625rem;
   min-block-size: 3.5rem;
-  padding: 0 1.25rem;
+  padding: 0 1.75rem;
   border-radius: 0.75rem;
   font-family: var(--ros-font-display);
   font-size: var(--ros-text-lg);
@@ -2525,11 +2573,15 @@
  * o icone de atualizar nao gira, o recibo e a folha chegam prontos, a brasa
  * nao esmaece (acende e apaga sem caminho, como o `.ds-btn`), a barra nao
  * anima a largura, a cascata some — a dos tiquetes (`.bil-queue .bil-row`,
- * desta folha) e a do esqueleto (`.bil-rows.ros-cascade > *`): o bloco
- * reduzido de ui/components.css vem ANTES da regra normal de `.ros-cascade`
- * e perde o empate, entao a tranca e daqui —, o dialogo do Pix chega pronto
- * e a transicao de vista some. `BillingCenter` tambem checa a preferencia
- * antes de abrir a transicao, entao isto e a segunda tranca, nao a unica.
+ * desta folha, nas quatro formas: simples, lead, defeito e lead de defeito,
+ * porque as duas ultimas pesam mais que `.bil-queue .bil-row` e um seletor
+ * mais leve aqui perderia para elas) e a do esqueleto
+ * (`.bil-rows.ros-cascade > *`): o bloco reduzido de ui/components.css vem
+ * ANTES da regra normal de `.ros-cascade` e perde o empate, entao a tranca
+ * e daqui —, o dialogo do Pix chega pronto e a transicao de vista some.
+ * `.bil-detail` nao entra: a classe so carrega as variaveis de tom; quem
+ * anima e `.bil-rc`. `BillingCenter` tambem checa a preferencia antes de
+ * abrir a transicao, entao isto e a segunda tranca, nao a unica.
  */
 @media (prefers-reduced-motion: reduce) {
   .bil-row[data-reason="forgotten"],
@@ -2538,12 +2590,14 @@
   .bil-queue .bil-row[data-cascade="lead"],
   .bil-queue .bil-row,
   .bil-rows.ros-cascade > *,
+  .bil-queue .bil-row[data-reason="forgotten"],
+  .bil-queue .bil-row[data-reason="overpaid"],
+  .bil-queue .bil-row[data-cascade="lead"][data-reason="forgotten"],
+  .bil-queue .bil-row[data-cascade="lead"][data-reason="overpaid"],
   .billing-center .is-spinning,
   .pix-dialog-backdrop,
   .pix-dialog,
   .bil-sheet,
-  .commerce-v2 .bil-detail:not(.is-empty),
-  .commerce-v2 .bil-detail,
   .bil-rc {
     animation: none;
   }

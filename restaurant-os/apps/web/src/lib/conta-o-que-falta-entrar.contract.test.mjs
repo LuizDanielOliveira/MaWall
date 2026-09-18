@@ -588,6 +588,30 @@ test("a coluna de estado e a borda esquerda do proprio tiquete, em 0,25 rem", ()
   assert.doesNotMatch(folha, /\.bil-row::before/);
   assert.match(cartao, /data-reason=\{reason\}/);
   /*
+   * ANEL = MARCA (selecao), COLUNA = ESTADO. O vermelho da marca nao e
+   * estado: so o anel de 2 px do tiquete escolhido, sobre a superficie
+   * elevada e com a sombra — e o atributo que o liga sai do TSX. Apagar o
+   * `box-shadow` deixava a folha em 46/46.
+   */
+  const escolhido = bloco(folha, '.bil-row[data-selected="true"] {');
+  assert.match(escolhido, /0 0 0 2px var\(--ros-brand\)/, "o anel da marca");
+  assert.match(escolhido, /background: var\(--ros-surface-raised\);/);
+  assert.match(escolhido, /var\(--ros-shadow-md\)/);
+  assert.match(cartao, /data-selected=\{selected \? "true" : undefined\}/);
+  /*
+   * O anel vive FORA do tiquete e a fila recorta o que sai dela: a regiao de
+   * rolagem devolve 2 px de folga por margem negativa, para que o tiquete
+   * meca os 540 px do livro e o anel nao seja cortado.
+   */
+  const rolagem = bloco(folha, ".bil-list-scroll {");
+  assert.match(rolagem, /margin-inline: -0\.125rem;/);
+  assert.match(rolagem, /padding: 0\.125rem 0\.125rem 0\.5rem;/);
+  assert.doesNotMatch(
+    rolagem,
+    /scrollbar-gutter: stable/,
+    "a calha reservada roubava 10 px do tiquete mesmo sem rolagem",
+  );
+  /*
    * Atributo emitido sem seletor na folha e promessa que a tela nao cumpre:
    * a faixa vive no fio da fila (BillsList, `data-band` da secao), nao no
    * tiquete.
@@ -669,6 +693,45 @@ test("a esquecida respira na coluna, o atraso respira no tempo, e tudo para sob 
   assert.match(
     bloco(folha, '.bil-row[data-reason="forgotten"],'),
     /animation: bil-breathe 2\.4s var\(--ros-ease-standard\) infinite;/,
+  );
+  /*
+   * NA FILA, O DEFEITO CASCATEIA E RESPIRA — numa lista, as duas. Medido na
+   * sonda do dist: com uma regra so de `animation`, a esquecida chegava seca
+   * (a respiracao apagava a cascata) e o pago a mais que era o PRIMEIRO da
+   * fila herdava `animation-name: ros-cascade-lead` do lead (0,3,0) sobre a
+   * duracao e o `infinite` da respiracao (0,2,0): quicava para sempre e a
+   * coluna nao respirava. A regra do defeito na fila tem a mesma
+   * especificidade da do lead, por isso vem DEPOIS dela; o lead de defeito
+   * tem a sua propria, com os dois nomes.
+   */
+  const defeitoNaFila = bloco(
+    folha,
+    '.bil-queue .bil-row[data-reason="forgotten"],',
+  );
+  assert.match(
+    defeitoNaFila,
+    /animation:\s*ros-cascade-in var\(--ros-duration-spring\) var\(--ros-ease-spring\) both,\s*bil-breathe 2\.4s var\(--ros-ease-standard\) infinite;/,
+  );
+  assert.match(
+    defeitoNaFila,
+    /animation-delay:\s*calc\(var\(--ros-stagger, 60ms\) \* var\(--ros-cascade-i, 0\)\),\s*0s;/,
+  );
+  assert.ok(
+    folha.indexOf('.bil-queue .bil-row[data-reason="forgotten"],') >
+      folha.indexOf('.bil-queue .bil-row[data-cascade="lead"] {'),
+    "mesma especificidade: a regra do defeito na fila precisa vir depois da do lead",
+  );
+  assert.match(
+    bloco(
+      folha,
+      '.bil-queue .bil-row[data-cascade="lead"][data-reason="forgotten"],',
+    ),
+    /\.bil-queue \.bil-row\[data-cascade="lead"\]\[data-reason="overpaid"\] \{\s*animation-name: ros-cascade-lead, bil-breathe;/,
+  );
+  /* As duas formas pesam mais que `.bil-queue .bil-row`: o reduzido lista-as. */
+  assert.match(
+    reduzido(),
+    /\.bil-queue \.bil-row\[data-reason="forgotten"\],\s*\.bil-queue \.bil-row\[data-reason="overpaid"\],\s*\.bil-queue \.bil-row\[data-cascade="lead"\]\[data-reason="forgotten"\],\s*\.bil-queue \.bil-row\[data-cascade="lead"\]\[data-reason="overpaid"\],[\s\S]*?animation: none;/,
   );
   assert.match(
     quadros("bil-breathe"),
@@ -1310,11 +1373,17 @@ test("divisao e ajustes: 44px, e o quinhao selecionado no tom da conta", () => {
     painel,
     /\(sheet === "receive" \|\| sheet === "split"\) && \(\s*<BillSplitPanel/,
   );
-  assert.match(painel, /sheet === "adjust" && \(\s*<>\s*<BillAdjustmentsPanel/);
+  assert.match(
+    painel,
+    /sheet === "adjust" && \(\s*<>\s*\{!canAdjust && \(\s*<p className="bil-rc-hint">\s*\{t\("billing\.detail\.noPermission"\)\}\s*<\/p>\s*\)\}\s*<BillAdjustmentsPanel/,
+  );
   /*
-   * A linha do tempo dos eventos mora NA FOLHA DE AJUSTES (e a auditoria de
-   * quem ajusta), nao na coluna de Pagamentos/Ajustes do recibo, que o
-   * mockup desenha so com pagamentos e ajustes.
+   * A linha do tempo dos eventos mora NA FOLHA DE AJUSTES, nao na coluna de
+   * Pagamentos/Ajustes do recibo, que o mockup desenha so com pagamentos e
+   * ajustes. E ELA E AUDITORIA: quem so recebe (sem desconto nem estorno) a
+   * lia sem permissao nenhuma antes da tela nova, entao as duas portas da
+   * folha ("Desconto", "+ Ajuste") abrem para todo perfil — os formularios
+   * de dentro e que travam por `canDiscount`/`canReverse`, como sempre.
    */
   const folhaDeAjustes = painel.slice(
     painel.indexOf('sheet === "adjust" && ('),
@@ -1322,6 +1391,19 @@ test("divisao e ajustes: 44px, e o quinhao selecionado no tom da conta", () => {
   );
   assert.match(folhaDeAjustes, /<BillTimeline bill=\{bill\} \/>/);
   assert.equal(painel.split("<BillTimeline bill={bill} />").length - 1, 1);
+  assert.doesNotMatch(
+    painel,
+    /disabled=\{!canAdjust/,
+    "a auditoria (BillTimeline) ficou atras de uma permissao de escrita",
+  );
+  assert.equal(
+    painel.split('aria-expanded={sheet === "adjust"}').length - 1,
+    2,
+  );
+  assert.match(
+    folhaDeAjustes,
+    /canDiscount=\{permissions\.canApplyDiscount\}\s*canReverse=\{permissions\.canReversePayment\}/,
+  );
   assert.match(painel, /sheet === "receive" && \(\s*<>\s*<RegisterPaymentForm/);
   assert.match(painel, /<PixChargeButton/);
 });
@@ -1699,6 +1781,19 @@ test("a linha do tempo tem ponto e trilho no tom, e o gatilho tem 44px", () => {
     painel,
     /t\("billing\.payments\.reversedAt", \{\s*time: formatBillTime\(lastReversal\.createdAt\),\s*\}\)/,
   );
+  /*
+   * "20h05", "estornado 20h20", "aberta 19h42": em portugues a hora da
+   * Conta troca o ":" do Intl por "h" — so o separador, so em portugues.
+   */
+  const utilitaria = semComentarios(ler(billing, "billing.utils.ts"));
+  assert.match(
+    utilitaria,
+    /return formatsInPortuguese\(\) \? time\.replace\(["']:["'], ["']h["']\) : time;/,
+  );
+  assert.match(
+    utilitaria,
+    /getActiveFormatting\(\)\.locale\.toLowerCase\(\)\.startsWith\(["']pt["']\)/,
+  );
 });
 
 test("o dialogo do Pix nasce no botao que o abriu, e chega pronto sem movimento", () => {
@@ -1805,10 +1900,9 @@ test("a folha de receber sobe de DENTRO do rodape; no estreito o recibo inteiro 
   const subida = quadros("bil-sheet-in");
   assert.match(subida, /opacity: 0;\s*transform: translateY\(1\.5rem\);/);
   assert.doesNotMatch(subida, /scale\(/);
-  assert.match(
-    reduzido(),
-    /\.commerce-v2 \.bil-detail:not\(\.is-empty\),\s*\.commerce-v2 \.bil-detail,\s*\.bil-rc \{\s*animation: none;/,
-  );
+  assert.match(reduzido(), /\.bil-sheet,\s*\.bil-rc \{\s*animation: none;/);
+  /* Seletor sem regra que o anime e promessa vazia: `.bil-detail` so carrega o tom. */
+  assert.doesNotMatch(reduzido(), /\.commerce-v2 \.bil-detail/);
 });
 
 /* ------------------------- a tela nova (17/09/2026) --------------------- */

@@ -115,7 +115,6 @@
 /* -------------------------------------------------------------------------- */
 
 .rsv-pill,
-.bill-status-pill,
 .order-status-pill,
 .ticket-status-pill {
   display: inline-flex;

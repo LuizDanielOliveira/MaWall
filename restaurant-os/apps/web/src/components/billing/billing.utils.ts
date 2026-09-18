@@ -71,13 +71,6 @@ export function getRemainingCents(bill: Bill) {
   return Math.max(0, bill.totalCents - bill.paidCents);
 }
 
-export function getBillElapsedMinutes(bill: Bill, now = Date.now()) {
-  return Math.max(
-    0,
-    Math.floor((now - new Date(bill.createdAt).getTime()) / 60_000),
-  );
-}
-
 export function getBillTableLabel(t: Translator, bill: Bill) {
   const table = bill.session?.table;
   if (table)
@@ -95,10 +88,6 @@ export function getBillItemsCount(bill: Bill) {
   return (bill.items ?? []).reduce((total, item) => total + item.quantity, 0);
 }
 
-export function getBillPaymentsCount(bill: Bill) {
-  return bill.payments?.length ?? 0;
-}
-
 export function shortBillId(value: string) {
   return value.slice(-6).toUpperCase();
 }
@@ -107,9 +96,24 @@ export function shortSessionId(value: string) {
   return value.slice(-6).toUpperCase();
 }
 
+/**
+ * A HORA DA CONTA ESCREVE-SE "19h42" em portugues ("aberta 19h42", "20h05",
+ * "estornado 20h20" no desenho aprovado); o Intl da "19:42". So o separador
+ * muda, e so quando a filial formata em portugues — em en-US o Intl segue
+ * como esta ("07:42 PM"), onde um "h" nao faria sentido.
+ */
 export function formatBillTime(value?: string | null) {
   if (!value) return '-';
-  return formatTime(value);
+  const time = formatTime(value);
+  return formatsInPortuguese() ? time.replace(':', 'h') : time;
+}
+
+function formatsInPortuguese() {
+  try {
+    return getActiveFormatting().locale.toLowerCase().startsWith('pt');
+  } catch {
+    return false;
+  }
 }
 
 export function formatBillDateTime(value?: string | null) {

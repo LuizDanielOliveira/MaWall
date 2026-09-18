@@ -877,6 +877,14 @@ function BillDetailContent({
     (payment.reversals ?? []).map((reversal) => ({ payment, reversal })),
   );
   const hasAdjustments = bill.discountCents > 0 || reversals.length > 0;
+  /*
+   * A FOLHA DE AJUSTES ABRE PARA QUEM SO LE. Ela carrega a linha do tempo
+   * dos eventos (criada, pedida, pagamento registrado, desconto com hora,
+   * fechada), que e auditoria — e auditoria nao fica atras de permissao de
+   * ESCRITA. O `BillAdjustmentsPanel` ja desabilita cada formulario por
+   * `canDiscount`/`canReverse`, como sempre fez; quem nao ajusta ve a folha
+   * com os campos travados e uma linha dizendo por que.
+   */
   const canAdjust =
     permissions.canApplyDiscount || permissions.canReversePayment;
   const forgottenNote =
@@ -1073,8 +1081,7 @@ function BillDetailContent({
             <button
               type="button"
               className="bil-btn bil-mini"
-              disabled={!canAdjust || Boolean(busyAction)}
-              title={canAdjust ? undefined : t("billing.detail.noPermission")}
+              disabled={Boolean(busyAction)}
               aria-expanded={sheet === "adjust"}
               onPointerDown={emberPointerDown}
               onClick={() => setSheet("adjust")}
@@ -1204,6 +1211,11 @@ function BillDetailContent({
             )}
             {sheet === "adjust" && (
               <>
+                {!canAdjust && (
+                  <p className="bil-rc-hint">
+                    {t("billing.detail.noPermission")}
+                  </p>
+                )}
                 <BillAdjustmentsPanel
                   bill={bill}
                   canDiscount={permissions.canApplyDiscount}
@@ -1402,8 +1414,7 @@ function BillDetailContent({
           <button
             type="button"
             className="bil-btn"
-            disabled={!canAdjust || Boolean(busyAction)}
-            title={canAdjust ? undefined : t("billing.detail.noPermission")}
+            disabled={Boolean(busyAction)}
             aria-expanded={sheet === "adjust"}
             onPointerDown={emberPointerDown}
             onClick={() =>
