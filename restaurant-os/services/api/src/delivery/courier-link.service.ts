@@ -309,7 +309,25 @@ export class CourierLinkService {
       const derived =
         known ?? derivedCourierLinkToken(live.id, keyring.current);
       const renewed = await this.prisma.courierRunToken.updateMany({
-        where: { id: live.id, tenantId: user.tenantId, branchId },
+        where: {
+          id: live.id,
+          tenantId: user.tenantId,
+          branchId,
+          /*
+           * A LINHA PRECISA CONTINUAR VIVA NA HORA DA ESCRITA.
+           *
+           * `liveRun` leu ha alguns milissegundos; entre a leitura e este
+           * update outro operador pode ter revogado o link (celular perdido,
+           * entregador desligado). Sem este predicado a renovacao empurrava
+           * `expiresAt` numa linha REVOGADA sem limpar `revokedAt`: o operador
+           * recebia um link para mandar no WhatsApp e o `CourierLinkGuard`
+           * respondia 404 no primeiro toque. Revogado agora e `count === 0`, e
+           * o caminho de `COURIER_LINK_CHANGED` manda tentar de novo — a
+           * tentativa seguinte nao acha linha viva e EMITE OUTRO token, que e
+           * a decisao que a revogacao pede.
+           */
+          revokedAt: null,
+        },
         data: {
           tokenHash: derived.hash,
           expiresAt,

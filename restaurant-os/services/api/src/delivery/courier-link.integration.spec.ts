@@ -800,6 +800,72 @@ describe('o link do entregador (integracao)', () => {
   );
 
   ti(
+    'reenviar um link REVOGADO entre a leitura e a escrita nao ressuscita o link',
+    async () => {
+      /*
+       * A CORRIDA QUE O `where` DO UPDATE NAO VIA.
+       *
+       * `issue` le a linha viva e depois renova `expiresAt` nela. Entre os
+       * dois passos, outro operador pode revogar (celular perdido, entregador
+       * desligado). Sem `revokedAt: null` no `where`, a renovacao empurrava o
+       * prazo de uma linha REVOGADA sem limpar `revokedAt`: o operador recebia
+       * um link para mandar no WhatsApp e o guard respondia 404 no primeiro
+       * toque do motoboy.
+       *
+       * A corrida e reproduzida no ponto exato: a revogacao entra DEPOIS da
+       * leitura da linha viva e ANTES do update.
+       */
+      const fixture = await seedRun(prisma, tenantId);
+      const { links } = buildServices(prisma);
+      const primeiro = await links.issue(actor(fixture), fixture.courierId);
+      const linha = await prisma.courierRunToken.findFirstOrThrow({
+        where: { tenantId },
+      });
+
+      const original = prisma.courierRunToken.findFirst.bind(
+        prisma.courierRunToken,
+      );
+      const espiao = jest
+        .spyOn(prisma.courierRunToken, 'findFirst')
+        .mockImplementation(async (args: never) => {
+          const viva = await original(args);
+          // O outro operador revoga AGORA, com a leitura na mao.
+          await prisma.courierRunToken.updateMany({
+            where: { id: linha.id, tenantId },
+            data: { revokedAt: new Date(), revokedBy: 'gerente-2' },
+          });
+          return viva;
+        });
+
+      try {
+        await expect(
+          links.issue(actor(fixture), fixture.courierId),
+        ).rejects.toMatchObject({
+          response: { code: 'COURIER_LINK_CHANGED' },
+        });
+      } finally {
+        espiao.mockRestore();
+      }
+
+      // A linha revogada continua revogada, e com o prazo que tinha.
+      const depois = await prisma.courierRunToken.findFirstOrThrow({
+        where: { id: linha.id },
+      });
+      expect(depois.revokedAt).not.toBeNull();
+      expect(depois.expiresAt).toEqual(linha.expiresAt);
+      expect(depois.sentCount).toBe(linha.sentCount);
+      await expect(
+        resolve(buildGuard(prisma), tokenOf(primeiro.href)),
+      ).rejects.toThrow('Link não encontrado');
+
+      // E a tentativa seguinte faz o certo: emite OUTRO token.
+      const novo = await links.issue(actor(fixture), fixture.courierId);
+      expect(novo.href).not.toBe(primeiro.href);
+      expect(novo.sentCount).toBe(1);
+    },
+  );
+
+  ti(
     'a entrega de OUTRO entregador da mesma filial e o 404 da inexistente',
     async () => {
       const fixture = await seedRun(prisma, tenantId);
