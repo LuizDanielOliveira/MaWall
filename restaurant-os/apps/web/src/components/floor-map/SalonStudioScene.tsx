@@ -288,8 +288,12 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
       <StudioTableBadge table={table} label={object.label ?? studioT('operation.table')} selected={selected} editing={editing} status={status} movement={pending?.at(-1)?.kind} telemetry={telemetry} viewMode={viewMode} dimmed={dimmed} eligible={eligible} picking={picking} pulsing={pulsing} tone={tone} onSelect={() => onSelect(object.id)} onOpen={table && onOpenTable ? () => onOpenTable(table.id) : undefined} />
     </Html>}
     {/* O rotulo da estacao some enquanto a camera se move: em movimento ele e
-      ilegivel de qualquer forma, e treze elementos absolutos reposicionados a
-      cada quadro cobram caro justo no momento em que o quadro esta apertado.
+      ilegivel de qualquer forma, e cada elemento absoluto reposicionado a cada
+      quadro cobra caro justo no momento em que o quadro esta apertado. (O
+      numero de treze que este comentario citava era a contagem da captura do
+      dono ANTES da regra de uma ancora por area; com ela a cozinha dele deixou
+      de contribuir com quatro baloes e passou a contribuir com um, entao a
+      contagem nao e mais aquela — e o argumento nao dependia dela.)
       Parado, quem decide se ele cabe e a StudioLabelLayer. */}
     {/* NAO E BOTAO, E LEGENDA. Era um <button> com cursor de mao, aria-label
       "Selecionar {nome}" e pointerEvents auto — e nao selecionava nada: na
@@ -302,13 +306,14 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
       drei, com `pointerEvents: 'none'` no no que ele cria.
       E A LEGENDA CONTINUA SENDO LIDA EM VOZ ALTA. O primeiro conserto marcou
       `aria-hidden` aqui alegando que o nome ja estaria "no aria-label da
-      propria peca da cena": nao esta, e nao pode estar — as pecas do salao sao
+      propria peca da cena". Nao esta, e nao pode estar: as pecas do salao sao
       malhas WebGL pintadas num unico <canvas>, sem no de DOM onde pendurar
-      rotulo; o unico `aria-label` deste arquivo esta no painel de erro. Com o
-      atributo, o nome da estacao e o valor da area sumiam por completo da
-      arvore de acessibilidade da tela 3D de operacao. Texto de <span> ja e
-      lido, nao recebe foco e nao rouba clique: o atributo nunca foi necessario
-      para o objetivo do conserto original. */}
+      rotulo — conferido, nao existe um unico `aria-label` neste arquivo, nem no
+      painel de erro. Com o atributo, o nome da estacao e o valor da area sumiam
+      por completo da arvore de acessibilidade da tela 3D de operacao: uma
+      regressao de leitura que nao foi declarada. Texto de <span> ja e lido, nao
+      recebe foco e nao rouba clique — o atributo nunca foi necessario para o
+      objetivo do conserto original. */}
     {labels && hasStationLabel(object, selected, editing, stationSignal) && !suppressed && !(moving && !selected) && <Html position={[0, stationLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
       <span className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</span>
     </Html>}

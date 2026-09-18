@@ -72,14 +72,17 @@ export function studioOperationalTone(info: SalonTableTelemetry | undefined, mod
  * uma porta nao tem lotacao, o salao tem, e esse numero continua na faixa de
  * sinais do cockpit.
  *
- * ESTADO DA FIACAO, para o comentario nao mentir: a regra da ancora so vale
- * para quem PASSA o mapa de `studioStationSignalAnchors` adiante, no quinto
- * argumento de `studioOperationalStationSignal`. Ate o commit 3e8e2c4e a cena
- * chamava essa funcao com QUATRO argumentos, sem o mapa — e nesse estado as
- * quatro pecas de cozinha da captura do Luiz continuam repetindo a mesma frase
- * byte a byte, e a recepcao continua falando pelo caixa; so a porta calou.
- * Quem ler isto depois: confira `SalonStudioScene.tsx` antes de acreditar que
- * a repeticao acabou.
+ * ESTADO DA FIACAO, porque a regra so vale se alguem a LIGAR: o quinto
+ * argumento de `studioOperationalStationSignal` e o mapa que
+ * `studioStationSignalAnchors` devolve, e sem ele a funcao responde pela
+ * FAMILIA — ou seja, todo movel da familia volta a repetir o agregado. Em
+ * 3e8e2c4e o modulo ja afirmava a regra enquanto a cena ainda chamava com
+ * QUATRO argumentos: as quatro pecas de cozinha da captura do Luiz seguiam
+ * repetindo a mesma frase byte a byte e a recepcao seguia falando pelo caixa,
+ * e so a porta tinha calado. Desde 5b052326 `SalonStudioScene.tsx` monta o
+ * mapa por sala e passa os cinco argumentos nas duas chamadas; e a fiacao, nao
+ * esta funcao, que este comentario descreve — confira la antes de reescrever
+ * este paragrafo.
  */
 export type StationSignalFamily = 'bar' | 'kitchen' | 'cashier';
 const STATION_SIGNAL_FAMILIES: ReadonlySet<string> = new Set<StationSignalFamily>(['bar', 'kitchen', 'cashier']);

@@ -83,6 +83,7 @@ test('o rotulo de estacao e legenda, nao botao — e continua sendo lido em voz 
   assert.ok(rotulo, 'o rotulo de estacao mudou de forma');
   const fonte = rotulo[0];
   assert.ok(!/<button/.test(fonte), 'o rotulo de estacao voltou a fingir que e botao');
+  assert.ok(!/aria-hidden/.test(fonte), 'a legenda voltou a ser apagada do leitor de tela');
   assert.match(fonte, /<span className=/, 'legenda e um span comum: nao recebe foco nem alvo de ponteiro');
   assert.ok(!/pointerEvents: 'auto'/.test(fonte), 'a legenda nao pode roubar o clique da cena');
   assert.ok(!/onClick/.test(fonte), 'clicar na legenda nao faz nada — e nao deve fingir que faz');
@@ -94,13 +95,14 @@ test('o rotulo de estacao e legenda, nao botao — e continua sendo lido em voz 
   // malhas WebGL num unico <canvas>, sem no de DOM. Com o atributo, o nome da
   // estacao e o valor da area sumiam INTEIROS da arvore de acessibilidade da
   // tela 3D de operacao. Quem tira o alvo de ponteiro e o <Html> do drei.
-  assert.ok(!/aria-hidden/.test(fonte), 'a legenda voltou a ser apagada do leitor de tela');
   assert.ok(!/role="presentation"/.test(fonte), 'nem por outro caminho');
   assert.match(fonte, /<strong>\{object\.label\}<\/strong>/, 'o nome da estacao fica legivel');
   assert.match(fonte, /<small className="studio-station-signal">\{stationSignal\.value\} · \{stationSignal\.detail\}<\/small>/, 'e o valor da area junto dele');
   assert.match(fonte, /style=\{\{ pointerEvents: 'none' \}\}/, 'o Html do drei e quem tira o alvo de ponteiro');
-  // O unico aria-label do arquivo continua sendo o do painel de erro.
-  assert.deepEqual(cena.match(/aria-label/g) ?? [], [], 'nao ha aria-label em peca de cena: elas nao tem no de DOM');
+  // E a prova de que o aria-label prometido nunca existiu: o arquivo inteiro
+  // da cena nao tem nenhum, nem no painel de erro. Uma malha WebGL nao tem no
+  // de DOM onde pendurar um.
+  assert.deepEqual(cena.match(/aria-label/g) ?? [], [], 'apareceu um aria-label na cena: o rotulo pode voltar a se esconder atras dele');
 
   // E o motivo: `select` volta sem efeito para qualquer objeto sem `tableId`.
   const operacional = ler('SalonStudioOperational.tsx');
