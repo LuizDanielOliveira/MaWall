@@ -1090,6 +1090,23 @@ const etapas = [
     args: ["./scripts/check-deploy-contract.mjs"],
   },
   {
+    /*
+     * CAPACIDADE NOVA SEM VARIAVEL DECLARADA, 18/09/2026. COURIER_LINK entrou
+     * no catalogo com o Portal do Motoboy. O pre-deploy reprova quando uma
+     * chave do catalogo nao tem valor — e ele roda para os TRES perfis, nao so
+     * para a API. A API recebeu a variavel e voltou; os tres workers e o
+     * consumer nao receberam e ficaram reprovando por mais de seis horas,
+     * rodando a versao do dia anterior, sem ninguem ver.
+     *
+     * Esta etapa e barata (le tres arquivos) e fica junto do contrato de
+     * deploy porque responde a mesma pergunta: o que este merge exige do
+     * ambiente esta escrito em algum lugar que o portao alcanca?
+     */
+    nome: "capacidade de release declarada em todo servico que roda pre-deploy",
+    comando: "node",
+    args: ["./scripts/check-release-capability-inventory.mjs"],
+  },
+  {
     nome: "specs compilam para JavaScript valido",
     comando: "node",
     args: ["./scripts/check-spec-emit.mjs"],
