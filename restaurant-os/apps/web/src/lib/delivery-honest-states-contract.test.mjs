@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { createCourierLinkAttempts } from "../components/delivery/courier-link-attempt.js";
+
 /**
  * ESTADO HONESTO NAS TELAS DE ENTREGA.
  *
@@ -29,6 +31,7 @@ const [
   reportTypes,
   linkSender,
   linkActions,
+  apiClient,
 ] = await Promise.all([
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/delivery/DeliveryLocationCard.tsx"),
@@ -41,6 +44,7 @@ const [
   read("../components/delivery/courier-report.d.ts"),
   read("../components/delivery/courier-link.ts"),
   read("../components/delivery/CourierLinkActions.tsx"),
+  read("./api.ts"),
 ]);
 
 /**
@@ -388,6 +392,103 @@ test("revogar o link do entregador pergunta antes", () => {
   );
   // E o token da sessao e esquecido junto: ele deixou de valer.
   assert.match(linkActions, /sender\.forget\(courier\.id\)/);
+});
+
+/* ==========================================================================
+ * A CHAVE DE IDEMPOTENCIA DAS DUAS ACOES DO LINK
+ *
+ * O inventario de idempotencia promete que "o duplo clique do operador nao
+ * pode contar dois envios nem revogar duas vezes — e a resposta do envio
+ * carrega o link, que uma retentativa perdida de rede precisa receber IGUAL,
+ * nao um segundo". O cliente nao entregava: `apiFetch` carimba chave ALEATORIA
+ * quando quem chama nao traz a sua, e as duas chamadas do link nao traziam.
+ * ======================================================================== */
+
+test("a mesma tentativa do operador carrega a MESMA chave, e so o sucesso a troca", () => {
+  let n = 0;
+  const attempts = createCourierLinkAttempts(() => `n${++n}`);
+  const bruno = "11111111-2222-3333-4444-555555555555";
+
+  // Duplo clique e retentativa depois do timeout: uma intencao, uma chave.
+  const primeiro = attempts.key("issue", bruno);
+  assert.equal(attempts.key("issue", bruno), primeiro);
+  assert.equal(attempts.key("issue", bruno), primeiro);
+  assert.equal(n, 1, "a tentativa aberta sorteou chave de novo");
+  assert.equal(primeiro, `courier.link.issue.${bruno}.n1`);
+
+  // Mandar DE NOVO, de proposito, e outra intencao — e o reenvio conta:
+  // o servidor renova o link por 30 dias e incrementa `sentCount`.
+  attempts.settle("issue", bruno);
+  const segundo = attempts.key("issue", bruno);
+  assert.notEqual(segundo, primeiro);
+
+  // Revogar e outra acao, com tentativa propria, e revogar DE NOVO depois de
+  // emitir outro link precisa revogar de verdade.
+  const revoga = attempts.key("revoke", bruno);
+  assert.equal(revoga, `courier.link.revoke.${bruno}.n3`);
+  assert.notEqual(revoga, segundo);
+  attempts.settle("revoke", bruno);
+  assert.notEqual(attempts.key("revoke", bruno), revoga);
+
+  // Entregadores diferentes nunca compartilham tentativa.
+  const sandra = "99999999-8888-7777-6666-555555555555";
+  assert.notEqual(attempts.key("issue", sandra), attempts.key("issue", bruno));
+
+  // E a chave cabe no alfabeto do kernel (^[A-Za-z0-9._:-]{8,200}$), mesmo
+  // com um id sujo ou gigante: trocar caractere mantem a chave ESTAVEL.
+  for (const chave of [
+    attempts.key("issue", "del/10 42#x"),
+    attempts.key("revoke", "d".repeat(400)),
+  ]) {
+    assert.match(chave, /^[A-Za-z0-9._:-]{8,200}$/);
+  }
+  assert.equal(
+    attempts.key("issue", "del/10 42#x"),
+    "courier.link.issue.del-10-42-x.n6",
+  );
+  assert.throws(() => attempts.key("issue", ""), /without_courier/);
+  assert.throws(() => attempts.key("send", bruno), /unknown_action/);
+});
+
+test("as duas chamadas do link levam a chave da tentativa, nao o sorteio do apiFetch", () => {
+  /*
+   * `apiFetch` so sorteia quando quem chama NAO traz chave (api.ts): sem chave
+   * propria, uma retentativa depois de timeout produzia outro recibo, outro
+   * `sentCount++` e outro `expiresAt` — dois envios contados para um toque.
+   */
+  assert.match(
+    apiClient,
+    /!options\.idempotencyKey\s*\)\s*\{[\s\S]{0,400}?idempotencyKey: randomRequestKey\(\)/,
+    "o sorteio de apiFetch mudou de forma; a justificativa deste contrato caiu",
+  );
+  // Emitir e revogar passam a sua.
+  assert.match(
+    apiClient,
+    /deliveryCourierLinkIssue\([\s\S]{0,400}?idempotencyKey,/,
+  );
+  assert.match(
+    apiClient,
+    /deliveryCourierLinkRevoke\([\s\S]{0,300}?idempotencyKey,/,
+  );
+  // E quem chama e a tela, com o registro de tentativas.
+  assert.match(linkSender, /createCourierLinkAttempts\(\)/);
+  assert.match(linkSender, /attempts\.key\("issue", target\.id\)/);
+  assert.match(linkSender, /attempts\.settle\("issue", target\.id\)/);
+  assert.match(linkActions, /attempts\.key\("revoke", courier\.id\)/);
+  assert.match(linkActions, /attempts\.settle\("revoke", courier\.id\)/);
+  // A tentativa so fecha no SUCESSO: no erro a chave fica, e a retentativa
+  // reexecuta o comando (FAILED e re-executavel no kernel) em vez de virar um
+  // segundo envio.
+  for (const [nome, fonte] of [
+    ["sender", linkSender],
+    ["ficha", linkActions],
+  ]) {
+    assert.doesNotMatch(
+      fonte,
+      /onError:[\s\S]{0,200}?attempts\.settle/,
+      `${nome}: o erro nao pode fechar a tentativa`,
+    );
+  }
 });
 
 test("a posicao ao vivo do mapa vem do servidor, e cala a simulacao dela", async () => {

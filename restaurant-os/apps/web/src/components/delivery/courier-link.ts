@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { api, type CourierLinkIssue } from "../../lib/api";
+import { createCourierLinkAttempts } from "./courier-link-attempt.js";
 import { whatsAppNoticeHref } from "./customer-notice.js";
 
 /**
@@ -42,11 +43,27 @@ export function useCourierLinkSender({
    * mostra o `wa.me` como ancora para o toque seguinte.
    */
   const [blockedId, setBlockedId] = useState<string | null>(null);
+  /**
+   * A TENTATIVA ABERTA DE CADA ENTREGADOR, para a chave de idempotencia.
+   *
+   * Sem chave propria, `apiFetch` sorteia uma nova a cada chamada: o duplo
+   * clique e a retentativa depois de um timeout viravam DOIS comandos — dois
+   * recibos, dois `sentCount++`, dois `expiresAt`. Aqui a chave e da TENTATIVA
+   * (courier-link-attempt.js): ela sobrevive a toda retentativa daquele toque,
+   * e so o SUCESSO a troca, porque mandar de novo de proposito e outra
+   * intencao e o reenvio tem de contar.
+   */
+  const attempts = useRef(createCourierLinkAttempts()).current;
 
   const mutation = useMutation({
     mutationFn: (target: CourierLinkTarget) =>
-      api.deliveryCourierLinkIssue(token, target.id),
+      api.deliveryCourierLinkIssue(
+        token,
+        target.id,
+        attempts.key("issue", target.id),
+      ),
     onSuccess: (data, target) => {
+      attempts.settle("issue", target.id);
       setIssued((current) => ({ ...current, [target.id]: data }));
       const href = whatsAppNoticeHref({
         phone: target.phone,
