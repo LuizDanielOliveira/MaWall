@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { createCourierLinkAttempts } from "../components/delivery/courier-link-attempt.js";
+import {
+  courierReportRollup,
+  courierReportState,
+} from "../components/delivery/courier-report.js";
 
 /**
  * ESTADO HONESTO NAS TELAS DE ENTREGA.
@@ -499,10 +503,23 @@ test("a posicao ao vivo do mapa vem do servidor, e cala a simulacao dela", async
     read("../components/delivery/LeafletDeliveryMap.tsx"),
   ]);
   for (const fonte of motores) {
+    /*
+     * A simulacao daquela pessoa continua calando com posicao real — mas so o
+     * MARCADOR. A entrada do veiculo fica, e com ela a rota: ela e o tracado
+     * do OSRM, dado real, e nada nela depende da simulacao. Tirar a entrada
+     * (era o que o `!` desta condicao fazia) apagava a linha inteira daquela
+     * entrega — e como a frescura da posicao e reavaliada a cada snapshot,
+     * sinal instavel destruia e recriava source e layer em ciclo.
+     */
     assert.match(
       fonte,
+      /const live = Boolean\(d\.courierId && liveCourierIds\.has\(d\.courierId\)\);/,
+      "um motor nao sabe mais quem ja manda posicao real",
+    );
+    assert.doesNotMatch(
+      fonte,
       /!\(d\.courierId && liveCourierIds\.has\(d\.courierId\)\)/,
-      "um motor continua simulando quem ja manda posicao real",
+      "a rota real nao pode sair do mapa junto com o marcador simulado",
     );
     assert.match(fonte, /courierLiveMarkerHtml\(/, "motor sem marcador vivo");
   }
@@ -570,4 +587,162 @@ test("o aviso de falha de carga tem estilo proprio (nao herda o do iFood)", () =
   for (const nome of vars) {
     assert.ok(nome.startsWith("--ros-"), `token legado no bloco: ${nome}`);
   }
+});
+
+/* -------------------------------------------------------------------------- */
+/* O "CHEGUEI" DO MOTOBOY (18/09/2026): o servidor gravava, a tela jogava fora. */
+/* -------------------------------------------------------------------------- */
+
+/** So o cartao EM ROTA, onde o cronometro e o selo de chegada moram. */
+const cartaoAtivo = routes.slice(routes.indexOf("const ActiveRow = memo("));
+
+/** Uma entrega em rota sem nenhum carimbo de relato: o cartao mudo. */
+const emRota = {
+  status: "DISPATCHED",
+  arrivedAt: null,
+  returnedAt: null,
+  returnLate: false,
+  courierReportedDeliveredAt: null,
+  courierReportedReturnAt: null,
+  returnDueAt: null,
+};
+
+test('o "Cheguei" do motoboy vira estado: `arrivedAt` fala, e perde para "entreguei"', () => {
+  /*
+   * O DONO TOCOU "CHEGUEI" E A TELA NAO DISSE NADA. O servidor grava
+   * `arrivedAt` com `arrivedLatitude`/`arrivedLongitude`, emite
+   * `delivery.updated` pos-commit e o painel refaz a consulta — o campo
+   * chegava no DTO e MORRIA ali: `courierReportState` nao o aceitava nem no
+   * `Pick`, e nenhuma tela de entrega o lia uma vez sequer. Byte certo, pixel
+   * nenhum.
+   *
+   * Agora ele tem estado proprio. Vence o silencio e PERDE para "entreguei":
+   * com os dois carimbos, o que o operador precisa ler e o que ainda falta, e
+   * o que falta e a BAIXA (dinheiro, conta) — que continua sendo do operador.
+   */
+  assert.equal(courierReportState(emRota), null, "sem carimbo o cartao e mudo");
+
+  const chegou = courierReportState({
+    ...emRota,
+    arrivedAt: "2026-09-18T17:42:00.000Z",
+  });
+  assert.deepEqual(
+    chegou,
+    {
+      kind: "reportedArrived",
+      tone: "report",
+      at: "2026-09-18T17:42:00.000Z",
+    },
+    '"Cheguei" sozinho precisa virar reportedArrived',
+  );
+
+  assert.deepEqual(
+    courierReportState({
+      ...emRota,
+      arrivedAt: "2026-09-18T17:42:00.000Z",
+      courierReportedDeliveredAt: "2026-09-18T17:45:00.000Z",
+    }),
+    { kind: "reportedDelivered", tone: "report", at: null },
+    '"entreguei" tem de vencer "cheguei" no mesmo cartao',
+  );
+
+  // A ficha do entregador tambem enxerga: fora do ROLLUP_ORDER o estado some.
+  assert.deepEqual(
+    courierReportRollup(
+      [{ ...emRota, courierId: "c1", arrivedAt: "2026-09-18T17:42:00.000Z" }],
+      "c1",
+    ),
+    {
+      kind: "reportedArrived",
+      tone: "report",
+      at: "2026-09-18T17:42:00.000Z",
+    },
+  );
+
+  // O tipo acompanha: sem `arrivedAt` no `Pick` o campo nem chega ao modulo.
+  assert.match(reportTypes, /\| "arrivedAt"/, "o Pick nao aceita arrivedAt");
+  assert.match(reportTypes, /\| "reportedArrived"/);
+
+  /* O MODULO CONTINUA PURO: `at` sobe como CARIMBO CRU e quem formata a hora
+     e a tela. Um `toLocaleTimeString` aqui dentro seria um relogio novo. */
+  assert.doesNotMatch(report, /toLocaleTimeString|Intl\.DateTimeFormat/);
+  assert.match(
+    routes,
+    /t\("delivery\.routes\.courierReportedArrived", \{\s*time: formatTime\(report\.at\),\s*\}\)/,
+    "a tela precisa montar a frase com a hora formatada por ela",
+  );
+  assert.ok(ptBr.includes("courierReportedArrived:"), "pt-BR sem a frase");
+  assert.ok(enUs.includes("courierReportedArrived:"), "en-US sem a frase");
+});
+
+/**
+ * Reproducao fiel do cronometro do cartao em rota (`ActiveRow`,
+ * RoutesDeliveries.tsx). O TSX nao pode ser importado por `node --test`; a
+ * copia e mantida honesta pelas assercoes de texto do teste abaixo.
+ */
+function cronometroDoCartao(d, { etaSpent, remMin }) {
+  const arrived = Boolean(d.arrivedAt);
+  if (arrived) return { text: "delivery.routes.timerArrived", tone: "arrived" };
+  if (etaSpent || remMin <= 0.2)
+    return { text: "delivery.routes.timerEtaSpent", tone: "warn" };
+  if (remMin < 3) return { text: "delivery.routes.timerEta", tone: "warn" };
+  return { text: "delivery.routes.timerEta", tone: "ok" };
+}
+
+test("o selo verde de chegada nasce do carimbo do servidor, nunca do cronometro", () => {
+  /*
+   * ERA ESTE SELO QUE MENTIA. "chegou ao destino" e o cartao verde nasciam de
+   * `simulationArrived` — relogio puro sobre `dispatchedAt + routeDurationSec`
+   * — e o entregador SIMULADO chega sempre na hora: bastava o ETA vencer para
+   * a tela afirmar uma chegada que ninguem tinha medido, com a moto ainda no
+   * transito ou sem o motoboy ter aberto o link. Foi ele que fez o dono
+   * acreditar que o "Cheguei" de verdade tinha funcionado.
+   *
+   * O contrato ja estava escrito 50 linhas acima, no mesmo arquivo: quem fala
+   * e o carimbo do servidor, ou ninguem fala. Faltava o selo obedecer.
+   */
+  const etaVencido = { etaSpent: true, remMin: -2 };
+  assert.deepEqual(
+    cronometroDoCartao(emRota, etaVencido),
+    { text: "delivery.routes.timerEtaSpent", tone: "warn" },
+    "ETA vencido sem carimbo nao pode escrever chegada",
+  );
+  assert.deepEqual(
+    cronometroDoCartao(
+      { ...emRota, arrivedAt: "2026-09-18T17:42:00.000Z" },
+      etaVencido,
+    ),
+    { text: "delivery.routes.timerArrived", tone: "arrived" },
+  );
+  // E sem carimbo, com tempo de sobra, continua sendo o ETA de sempre.
+  assert.deepEqual(cronometroDoCartao(emRota, { etaSpent: false, remMin: 7 }), {
+    text: "delivery.routes.timerEta",
+    tone: "ok",
+  });
+
+  // A copia acima e o cartao de verdade: o selo le o CARIMBO.
+  assert.match(cartaoAtivo, /const arrived = Boolean\(d\.arrivedAt\);/);
+  assert.doesNotMatch(
+    cartaoAtivo,
+    /const arrived = simulationArrived\(/,
+    "o selo voltou a nascer do relogio simulado",
+  );
+  assert.match(
+    cartaoAtivo,
+    /if \(arrived\)\s*timer = \{ text: t\("delivery\.routes\.timerArrived"\), tone: "arrived" \};/,
+  );
+  assert.match(
+    cartaoAtivo,
+    /else if \(etaSpent \|\| remMin <= 0\.2\)\s*timer = \{ text: t\("delivery\.routes\.timerEtaSpent"\), tone: "warn" \};/,
+    "o ETA vencido tinge o cronometro, mas nao escreve chegada",
+  );
+  // O cartao verde (`is-arrived`) e o mesmo fato, nao um segundo.
+  assert.match(cartaoAtivo, /\$\{arrived \? " is-arrived" : ""\}/);
+  // E a simulacao segue existindo, so que sem direito a palavra.
+  assert.match(
+    cartaoAtivo,
+    /const etaSpent = simulationArrived\(d, nowMs, simSpeed\);/,
+  );
+  assert.ok(ptBr.includes("timerEtaSpent:"), "pt-BR sem timerEtaSpent");
+  assert.ok(enUs.includes("timerEtaSpent:"), "en-US sem timerEtaSpent");
 });

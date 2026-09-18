@@ -1,12 +1,21 @@
 import type { DeliveryCourier, DeliveryDto } from "../../lib/api";
 
 export type CourierReportKind =
-  "reportedDelivered" | "returnLate" | "reportedReturn" | "returning";
+  | "reportedDelivered"
+  | "reportedArrived"
+  | "returnLate"
+  | "reportedReturn"
+  | "returning";
 
 export type CourierReportState = {
   kind: CourierReportKind;
   tone: "report" | "danger" | "info";
-  /** `returnDueAt` quando o rotulo mostra "previsto HH:MM"; `null` nos outros. */
+  /**
+   * O CARIMBO CRU que o rotulo vai formatar, nunca uma hora ja formatada:
+   * `returnDueAt` em "previsto HH:MM", `arrivedAt` em "chegou ao cliente
+   * HH:MM"; `null` nos outros. Quem formata e a tela — este modulo e puro e
+   * nao tem relogio.
+   */
   at: string | null;
 };
 
@@ -15,6 +24,7 @@ export function courierReportState(
   delivery: Pick<
     DeliveryDto,
     | "status"
+    | "arrivedAt"
     | "returnedAt"
     | "returnLate"
     | "courierReportedDeliveredAt"

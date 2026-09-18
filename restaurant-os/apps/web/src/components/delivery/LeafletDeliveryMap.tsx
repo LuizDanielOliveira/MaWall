@@ -32,11 +32,13 @@ import {
   escapeHtml,
   framePadding,
   type MapFrame,
+  movementStart,
   originMarkerHtml,
   pointAt,
   routeGeometrySignature,
   unwrapBearing,
   vehicleMarkerHtml,
+  vehicleTagKey,
 } from "./geo-sim";
 
 export interface LeafletDeliveryMapHandle {
@@ -75,6 +77,17 @@ interface Vehicle {
   total: number;
   durationSec: number;
   dispatchedMs: number;
+  /**
+   * Relogio do carimbo que PAROU a moto (`movementStart().haltAt`): "Cheguei",
+   * "Entreguei" ou "Voltei". `null` = ela ainda esta a caminho, e quem manda
+   * e o ETA. O par do `haltMs` do Mapbox.
+   */
+  haltMs: number | null;
+  /**
+   * Posicao REAL daquele entregador no ar: o marcador simulado sai da CAMADA,
+   * as tres polilinhas da rota ficam. O par do `live` do Mapbox.
+   */
+  live: boolean;
   color: string;
   halo: L.Polyline;
   marker: L.Marker;
@@ -165,6 +178,37 @@ function setVehicleParked(vehicle: Vehicle, parkedForMs: number | null) {
     root.style.removeProperty("--rd-parked-for");
   }
   root.classList.toggle("is-parked", nextParked);
+}
+
+/**
+ * AO VIVO (o par do `live` do Mapbox): a posicao REAL daquele entregador
+ * chegou fresca. Sai o MARCADOR simulado — duas motos suas no mapa contariam
+ * duas historias sobre a mesma pessoa —, mas a ROTA fica: ela e o tracado do
+ * OSRM, dado real, e nada nela depende da simulacao. O trilho volta inteiro ao
+ * "por percorrer": desenhar percorrido simulado por cima de uma posicao real
+ * seria a terceira historia.
+ *
+ * O Leaflet recria o elemento do marcador ao devolve-lo a camada, entao as
+ * referencias de DOM (`root`, `element`) sao relidas na volta — sem isso as
+ * classes de movimento passariam a mexer num orfao.
+ */
+function setVehicleLive(layer: L.LayerGroup, vehicle: Vehicle, live: boolean) {
+  if (vehicle.live === live) return;
+  vehicle.live = live;
+  if (live) {
+    setVehicleMoving(vehicle, false);
+    setVehicleParked(vehicle, null);
+    layer.removeLayer(vehicle.marker);
+    vehicle.traveled.setLatLngs([vehicle.pts[0]]);
+    vehicle.remaining.setLatLngs(vehicle.pts);
+    vehicle.lastIdx = -1;
+    vehicle.lastFraction = -1;
+    return;
+  }
+  vehicle.marker.addTo(layer);
+  vehicle.root = vehicle.marker.getElement() ?? null;
+  vehicle.element =
+    vehicle.root?.querySelector<HTMLElement>(".rd-veh") ?? null;
 }
 
 function prefersReducedMotion() {
@@ -265,23 +309,13 @@ export const LeafletDeliveryMap = memo(
       () => new Map(data.couriers.map((courier) => [courier.id, courier])),
       [data.couriers],
     );
+    // A MESMA regra do Mapbox, do MESMO `movementStart`: este motor chegou a
+    // reimplementa-la e as duas copias divergiram — o relato do motoboy so
+    // entrou numa delas.
     const movingSignature = useMemo(
       () =>
         (data?.deliveries ?? [])
-          .filter((delivery) => {
-            const returning =
-              delivery.status === "DELIVERED" && !delivery.returnedAt;
-            const moving = delivery.status === "DISPATCHED" || returning;
-            const startedAt = returning
-              ? delivery.deliveredAt
-              : delivery.dispatchedAt;
-            return (
-              moving &&
-              Boolean(startedAt) &&
-              Array.isArray(delivery.routeGeometry) &&
-              delivery.routeGeometry.length >= 2
-            );
-          })
+          .filter((delivery) => movementStart(delivery) !== null)
           .map((delivery) =>
             [
               delivery.id,
@@ -289,6 +323,11 @@ export const LeafletDeliveryMap = memo(
               delivery.returnedAt ?? "",
               delivery.dispatchedAt ?? "",
               delivery.deliveredAt ?? "",
+              // Os carimbos do motoboy param a moto: o laco tem de renascer
+              // quando eles chegam, nao so quando o percurso muda.
+              delivery.arrivedAt ?? "",
+              delivery.courierReportedDeliveredAt ?? "",
+              delivery.courierReportedReturnAt ?? "",
               delivery.routeDurationSec ?? "",
               delivery.returnRouteDurationSec ?? "",
               routeGeometrySignature(delivery),
@@ -676,18 +715,20 @@ export const LeafletDeliveryMap = memo(
         deliveryMarkerSignatures.current.set(d.id, markerSignature);
         nameInteractiveMarker(marker, markerLabel);
 
-        // Veiculo ao vivo para entregas em rota com geometria real.
-        const returning = d.status === "DELIVERED" && !d.returnedAt;
-        const movementStartedAt = returning ? d.deliveredAt : d.dispatchedAt;
-        if (
-          (d.status === "DISPATCHED" || returning) &&
-          Array.isArray(d.routeGeometry) &&
-          d.routeGeometry.length >= 2 &&
-          movementStartedAt &&
-          // Com posicao REAL fresca daquele entregador a simulacao dele cala:
-          // o marcador "ao vivo" acima ja diz onde a pessoa esta.
-          !(d.courierId && liveCourierIds.has(d.courierId))
-        ) {
+        // Veiculo simulado para entregas em rota com geometria real, pela
+        // MESMA regra do Mapbox (`movementStart`, no geo-sim).
+        //
+        // Com posicao REAL fresca daquele entregador so o MARCADOR cala — o
+        // ponto "ao vivo" acima ja diz onde a pessoa esta. A entrada continua
+        // desejada, e com ela as tres polilinhas: tirar a entrada apagava a
+        // rota inteira daquela entrega, e como a frescura da posicao e
+        // reavaliada a cada snapshot, sinal instavel a destruia e recriava
+        // em ciclo.
+        const movement = movementStart(d);
+        const live = Boolean(d.courierId && liveCourierIds.has(d.courierId));
+        if (movement) {
+          const returning = movement.returning;
+          const movementStartedAt = movement.startedAt;
           desiredVehicleIds.add(d.id);
           const color = d.courierId
             ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
@@ -695,21 +736,40 @@ export const LeafletDeliveryMap = memo(
           const vehName =
             (d.courierId ? couriersById.get(d.courierId)?.vehicle : null) ??
             "MOTO";
-          const durationSec = returning
-            ? (d.returnRouteDurationSec ?? d.routeDurationSec ?? 600)
-            : (d.routeDurationSec ?? (d.etaMinutes ?? 15) * 60);
+          const durationSec = movement.durationSec;
+          const haltMs = movement.haltAt ? Date.parse(movement.haltAt) : null;
+          // O cracha da moto parada diz o que o motoboy ja relatou; andando,
+          // diz o rumo de sempre. Chave i18n, nunca texto cru.
+          const stateLabel = t(vehicleTagKey(movement));
+          /*
+           * OS CARIMBOS DO MOTOBOY ENTRAM NA ASSINATURA.
+           *
+           * Sem eles, um snapshot em que SO o relato mudou casava com a
+           * assinatura anterior e caia no `continue` abaixo: a moto so
+           * congelaria no proximo snapshot que mudasse outra coisa.
+           */
           const vehicleSignature = [
             d.id,
             returning ? "return" : "delivery",
             movementStartedAt,
             durationSec,
+            d.arrivedAt ?? "",
+            d.courierReportedDeliveredAt ?? "",
+            d.courierReportedReturnAt ?? "",
             color,
             vehName,
             d.courierName ?? "",
             d.customerName,
+            stateLabel,
             routeGeometrySignature(d),
           ].join(":");
           const currentVehicle = vehicles.current.get(d.id);
+          // O CICLO DE VIDA DO MARCADOR, separado do da ROTA: trocar de
+          // simulado para ao vivo (e de volta) so tira ou devolve o marcador.
+          // Fica FORA da assinatura, e antes do `continue`, senao um snapshot
+          // que so muda a frescura da posicao nao chegaria aqui — e aqui a
+          // troca de assinatura reconstroi tudo, o que apagaria a rota.
+          if (currentVehicle) setVehicleLive(vlayer, currentVehicle, live);
           if (currentVehicle?.signature === vehicleSignature) continue;
           if (currentVehicle) removeVehicleLayers(vlayer, currentVehicle);
           // Veiculo NOVO na malha (nao a troca de assinatura de um que ja
@@ -722,7 +782,7 @@ export const LeafletDeliveryMap = memo(
             );
           }
 
-          const routePoints = d.routeGeometry.map(
+          const routePoints = (d.routeGeometry ?? []).map(
             ([lng, lat]) => [lat, lng] as [number, number],
           );
           const pts = capRoutePoints(
@@ -771,9 +831,7 @@ export const LeafletDeliveryMap = memo(
                 color,
                 courierDisplayName,
                 returning,
-                returning
-                  ? t("delivery.map.tagReturn")
-                  : t("delivery.map.tagDelivery"),
+                stateLabel,
               ),
               iconSize: [72, 72],
               iconAnchor: [36, 36],
@@ -784,13 +842,15 @@ export const LeafletDeliveryMap = memo(
           }).addTo(vlayer);
           nameInteractiveMarker(marker, vehicleLabel);
           marker.on("click", () => onSelect(d.id));
-          vehicles.current.set(d.id, {
+          const entry: Vehicle = {
             signature: vehicleSignature,
             pts,
             cum,
             total,
             durationSec,
             dispatchedMs: Date.parse(movementStartedAt),
+            haltMs,
+            live: false,
             color,
             halo,
             marker,
@@ -806,7 +866,11 @@ export const LeafletDeliveryMap = memo(
               null,
             root: marker.getElement() ?? null,
             moving: false,
-          });
+          };
+          vehicles.current.set(d.id, entry);
+          // Nasceu (ou renasceu) com posicao real no ar: a rota entra, o
+          // marcador nao.
+          setVehicleLive(vlayer, entry, live);
         }
       }
       prevSnapshotIds.current = { ids: desiredDeliveryIds, showDelivered };
@@ -968,14 +1032,24 @@ export const LeafletDeliveryMap = memo(
         const reduceMotion = motionPreference.matches;
         let moving = false;
         for (const vehicle of loopVehicles.values()) {
+          // POSICAO REAL no ar: o marcador simulado esta fora da camada e o
+          // trilho ja voltou inteiro ao "por percorrer". Nada a animar — e a
+          // rota continua desenhada.
+          if (vehicle.live) continue;
           const elapsed = ((now - vehicle.dispatchedMs) / 1000) * simSpeed;
-          const fraction = Math.max(
-            0,
-            Math.min(
-              1,
-              vehicle.durationSec > 0 ? elapsed / vehicle.durationSec : 1,
-            ),
-          );
+          // O RELATO DO MOTOBOY MANDA NO ETA: com carimbo ("Cheguei",
+          // "Entreguei", "Voltei") o percurso acabou ali, e a moto para na
+          // porta em vez de rastejar ate o fim do tempo prometido.
+          const fraction =
+            vehicle.haltMs !== null
+              ? 1
+              : Math.max(
+                  0,
+                  Math.min(
+                    1,
+                    vehicle.durationSec > 0 ? elapsed / vehicle.durationSec : 1,
+                  ),
+                );
           moving ||= fraction < 1;
           // EM MOVIMENTO: o mesmo criterio do Mapbox (andando, relogio
           // correndo, rota com comprimento), trocado so na transicao.
@@ -983,17 +1057,19 @@ export const LeafletDeliveryMap = memo(
             vehicle,
             fraction < 1 && simSpeed > 0 && vehicle.total > 0 && !reduceMotion,
           );
-          // PARADO no destino (dado real: chegou e a posicao nao muda mais),
-          // pelo mesmo relogio simulado de chegada; sem movimento, sem classe.
+          // PARADO no destino (dado real: chegou e a posicao nao muda mais).
+          // Ha quanto tempo: o carimbo do motoboy quando ele existe — parada
+          // relatada e dado real, nao simulacao —, senao o mesmo relogio
+          // simulado de chegada. Sem movimento, sem classe.
+          const arrivalMs =
+            vehicle.haltMs ??
+            (simSpeed > 0
+              ? vehicle.dispatchedMs + (vehicle.durationSec * 1000) / simSpeed
+              : Number.NaN);
           setVehicleParked(
             vehicle,
-            fraction === 1 && !reduceMotion && simSpeed > 0
-              ? Math.max(
-                  0,
-                  now -
-                    (vehicle.dispatchedMs +
-                      (vehicle.durationSec * 1000) / simSpeed),
-                )
+            fraction === 1 && !reduceMotion && Number.isFinite(arrivalMs)
+              ? Math.max(0, now - arrivalMs)
               : null,
           );
           if (fraction === vehicle.lastFraction) continue;

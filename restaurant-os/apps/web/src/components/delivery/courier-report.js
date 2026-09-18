@@ -15,9 +15,10 @@
  *     atrasados nao pode depender disso. Por isso `returnDueAt` aqui so vira
  *     "previsto HH:MM" — comparar essa data com `Date.now()` seria inventar o
  *     atraso que o servidor ainda nao declarou.
- *  2. AUSENCIA DE CAMPO E AUSENCIA DE ROTULO. Sem `courierReportedDeliveredAt`,
- *     sem `courierReportedReturnAt` e sem `returnDueAt` o cartao continua
- *     exatamente como era: a tela nao tem uma segunda fonte para esses fatos.
+ *  2. AUSENCIA DE CAMPO E AUSENCIA DE ROTULO. Sem `arrivedAt`, sem
+ *     `courierReportedDeliveredAt`, sem `courierReportedReturnAt` e sem
+ *     `returnDueAt` o cartao continua exatamente como era: a tela nao tem uma
+ *     segunda fonte para esses fatos.
  */
 
 /**
@@ -27,6 +28,11 @@
  *
  *  - em rota com "entreguei" do motoboy: falta a BAIXA (dinheiro), e e a unica
  *    coisa que aquele cartao ainda pede;
+ *  - em rota com "cheguei" e SEM "entreguei": `arrivedAt` e o carimbo que o
+ *    servidor grava (com lat/lng) quando o motoboy toca "Cheguei" no portal.
+ *    Ele PERDE para "entreguei" de proposito — quando os dois existem, o que
+ *    o operador precisa ler e o que ainda falta, e o que falta e a baixa. Mas
+ *    VENCE o silencio: sem ele o toque do motoboy nao virava pixel nenhum;
  *  - retorno vencido (`returnLate`, do servidor): e o que a faixa de perigo
  *    mostra. Vence o "motoboy disse que voltou" de proposito — quando os dois
  *    valem, a acao e a mesma (confirmar o retorno) e a frase que o operador
@@ -43,6 +49,11 @@ export function courierReportState(delivery) {
     isStamp(delivery.courierReportedDeliveredAt)
   ) {
     return { kind: "reportedDelivered", tone: "report", at: null };
+  }
+  // "Cheguei" so fala enquanto a entrega esta EM ROTA: depois da baixa o
+  // carimbo continua no DTO, mas o que o cartao pede ja e outro.
+  if (delivery.status === "DISPATCHED" && isStamp(delivery.arrivedAt)) {
+    return { kind: "reportedArrived", tone: "report", at: delivery.arrivedAt };
   }
   if (isStamp(delivery.returnedAt)) return null;
   if (delivery.returnLate === true) {
@@ -62,6 +73,7 @@ const ROLLUP_ORDER = [
   "returnLate",
   "reportedDelivered",
   "reportedReturn",
+  "reportedArrived",
   "returning",
 ];
 

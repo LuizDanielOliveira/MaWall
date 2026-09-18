@@ -6162,6 +6162,16 @@ const ptBR = {
       timerArrived: "chegou ao destino",
       timerEta_one: "chega em {{count}} min",
       timerEta_other: "chega em {{count}} min",
+      /*
+       * O ETA VENCIDO NÃO É UMA CHEGADA.
+       *
+       * "chegou ao destino" acima nasce de `arrivedAt`, o carimbo que o
+       * servidor grava (com lat/lng) quando o motoboy toca "Cheguei". Quando
+       * o tempo prometido acaba e carimbo nenhum chegou, o cronômetro só pode
+       * dizer que passou da hora prevista: a simulação tinge o tom, nunca
+       * afirma que alguém chegou.
+       */
+      timerEtaSpent: "no horário previsto",
       timerReturned: "retornou à loja",
       timerReturnEta_one: "retorno em {{count}} min",
       timerReturnEta_other: "retorno em {{count}} min",
@@ -6185,11 +6195,16 @@ const ptBR = {
        *
        * "Entregue pelo motoboy" é `courierReportedDeliveredAt` com a entrega
        * ainda DISPATCHED: ele disse que entregou, a BAIXA (dinheiro, conta)
-       * continua sendo do operador e é ela que o botão faz. "Previsto" é
+       * continua sendo do operador e é ela que o botão faz. "Chegou ao
+       * cliente" é `arrivedAt`, o carimbo do "Cheguei" no portal — ele não
+       * pede nada do operador, só conta onde a moto está, e por isso perde
+       * para "entregue pelo motoboy" no mesmo cartão. "Previsto" é
        * `returnDueAt`. "Atrasado" só existe com `returnLate`, que o servidor
        * decide no relógio dele — a tela não subtrai datas para inventá-lo.
        */
       courierReportedDelivered: "Entregue pelo motoboy · confirmar",
+      courierReportedArrived:
+        "Chegou ao cliente {{time}} · relatado pelo motoboy",
       courierReportedReturn: "Motoboy disse que voltou · confirmar",
       returnLate: "Retorno atrasado, confirmar",
       returningDue: "Voltando · previsto {{time}}",

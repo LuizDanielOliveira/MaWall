@@ -877,8 +877,9 @@ test("nenhum requestAnimationFrame novo, e o setPaintProperty fora do laco conti
     (mapboxOutsideLoop.match(/map\.setPaintProperty\(/g) ?? []).length,
     2,
   );
-  // Dentro: trim, fase, repouso e repouso na limpeza — cada um guardado.
-  assert.equal((mapboxLoop.match(/map\.setPaintProperty\(/g) ?? []).length, 4);
+  // Dentro: trim, o trim de volta ao inteiro quando a posicao REAL entra no
+  // ar, fase, repouso e repouso na limpeza — cada um guardado.
+  assert.equal((mapboxLoop.match(/map\.setPaintProperty\(/g) ?? []).length, 5);
   assert.match(
     mapboxLoop,
     /frac !== entry\.lastFrac &&\s*map\.getLayer\(entry\.traveledLayerId\)/,
@@ -944,9 +945,18 @@ test("a animacao sutil do mapa e CSS em marcador HTML, com dado real, e para sem
     /entry\.dispatchedMs \+ \(entry\.durationSec \* 1000\) \/ simSpeed/,
   );
   assert.match(mapboxSource, /if \(parked === nextParked\) return;/);
+  /*
+   * A chegada deixou de ser so o ETA: com carimbo do motoboy (`haltMs`) a
+   * parada e DADO REAL e conta desde ele — por isso `simSpeed > 0` saiu da
+   * condicao e entrou no calculo de `arrivalMs`, como no Mapbox.
+   */
   assert.match(
     leafletLoop,
-    /setVehicleParked\(\s*vehicle,\s*fraction === 1 && !reduceMotion && simSpeed > 0/,
+    /setVehicleParked\(\s*vehicle,\s*fraction === 1 && !reduceMotion && Number\.isFinite\(arrivalMs\)/,
+  );
+  assert.match(
+    leafletLoop,
+    /vehicle\.dispatchedMs \+ \(vehicle\.durationSec \* 1000\) \/ simSpeed/,
   );
   assert.match(leafletSource, /if \(vehicle\.parked === nextParked\) return;/);
   assert.doesNotMatch(

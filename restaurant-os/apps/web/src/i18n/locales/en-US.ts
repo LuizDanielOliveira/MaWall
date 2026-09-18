@@ -5914,6 +5914,11 @@ const enUS: TranslationResource = {
       timerArrived: "arrived at destination",
       timerEta_one: "arrives in {{count}} min",
       timerEta_other: "arrives in {{count}} min",
+      /* A spent ETA is not an arrival: "arrived at destination" above comes
+         from `arrivedAt`, the stamp the server writes (with lat/lng) when the
+         courier taps "I'm here". With the promised time gone and no stamp,
+         the timer can only say the expected time has passed. */
+      timerEtaSpent: "at the expected time",
       timerReturned: "returned to the store",
       timerReturnEta_one: "back in {{count}} min",
       timerReturnEta_other: "back in {{count}} min",
@@ -5931,9 +5936,14 @@ const enUS: TranslationResource = {
        * The courier's own report (18/09/2026). Every label below comes from a
        * server field: the courier says "delivered" and "back" through the
        * link, the operator still settles the money and still confirms the
-       * return. "Late" exists only when the server says so.
+       * return. "Arrived at the customer" is `arrivedAt`, the stamp behind the
+       * courier's "I'm here" — it asks nothing of the operator, so it loses to
+       * "says delivered" on the same card. "Late" exists only when the server
+       * says so.
        */
       courierReportedDelivered: "Courier says delivered · confirm",
+      courierReportedArrived:
+        "Arrived at the customer {{time}} · courier's report",
       courierReportedReturn: "Courier says they are back · confirm",
       returnLate: "Return overdue, confirm",
       returningDue: "Returning · expected {{time}}",
