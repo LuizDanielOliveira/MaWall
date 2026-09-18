@@ -132,9 +132,11 @@ test("a tela chama a troca explicita, com motivo e versao", () => {
     tela,
     /api\.deliveryReassign\(\s*token as string,\s*v\.id,\s*\{ courierId: v\.courierId, reason: v\.reason \},\s*v\.version,/,
   );
+  /* A chamada quebra em linhas dentro do cartao (17/09/2026, "o mapa e a
+     tela"): o que se afirma sao os QUATRO argumentos, nesta ordem. */
   assert.match(
     tela,
-    /onReassign\(d\.id, swapCourierId, swapReason\.trim\(\), d\.version\)/,
+    /onReassign\(\s*d\.id,\s*swapCourierId,\s*swapReason\.trim\(\),\s*d\.version,?\s*\)/,
   );
 });
 
@@ -456,11 +458,17 @@ test("o aviso ao cliente diz o que FALTA, nao o total da rota", () => {
 test("o rotulo do dinheiro parado nao diz que ele esta na rua", () => {
   /*
    * O valor e `pendingValueCents`, somado pelo servidor SO sobre entregas
-   * PENDING — as que ainda nao sairam. O rotulo dizia "a caminho", o conjunto
-   * oposto.
+   * PENDING — sem entregador. O rotulo dizia "a caminho", o conjunto oposto;
+   * depois "aguardando saida", que tambem e mais do que o dado: o contador
+   * "pendentes" ao lado conta PENDING + ASSIGNED, e a atribuida NAO entra
+   * nesta soma. O rotulo diz o que o servidor soma.
    */
-  assert.match(ptBR, /statOnTheWay: "aguardando saída"/);
-  assert.match(enUS, /statOnTheWay: "waiting to leave"/);
+  assert.match(ptBR, /statOnTheWay: "aguardando atribuição"/);
+  assert.match(enUS, /statOnTheWay: "awaiting assignment"/);
+  assert.match(
+    servico,
+    /pendingValueCents: deliveryDtos\s*\.filter\(\(d\) => d\.status === 'PENDING'\)/,
+  );
 });
 
 test("a cor do entregador acompanha o tema", () => {
@@ -639,7 +647,11 @@ test("o pino do mapa emite o mesmo sinal de espera, pelo mesmo limite", () => {
   // A legenda so ganha a entrada porque o pino a emite.
   assert.match(tela, /rd-legend-wait/);
   assert.match(tela, /delivery\.routes\.legendLongWait/);
-  assert.match(folha, /\.rd-legend-wait \{\s*background: var\(--ros-danger\);/);
+  /* Na legenda o sinal e um ANEL (como no pino), nao um ponto cheio. */
+  assert.match(
+    folha,
+    /\.rd-legend-wait \{[^}]*box-shadow: 0 0 0 2px var\(--ros-danger\);/,
+  );
 });
 
 test("a regra de espera longa existe na folha, e o aviso de 'nao entrou' sumiu", () => {
@@ -652,14 +664,22 @@ test("a regra de espera longa existe na folha, e o aviso de 'nao entrou' sumiu",
     folha,
     /\.rd-row\[data-waiting="long"\] \{\s*--rd-tone: var\(--ros-danger\);/,
   );
+  /* "O mapa e a tela" (17/09/2026): o cartao nao tem mais ponto; quem
+     respira e a COLUNA de estado de 4px (`::before`), em 1,6 s. */
   assert.match(
     folha,
-    /\.rd-row\[data-waiting="long"\] \.rd-row-dot \{[^}]*animation: rd-wait-breath 3s/,
+    /\.rd-row\[data-waiting="long"\]::before \{[^}]*animation: rd-wait-breath 1\.6s/,
   );
   assert.match(folha, /@keyframes rd-wait-breath/);
+  /* No pino o anel de perigo e um `::after` que respira em ESCALA (1 -> 1,15,
+     1,6 s), para nao brigar com a rotacao da gota. */
   assert.match(
     folha,
-    /\.rd-pin-drop\[data-waiting="long"\] \{[^}]*animation: rd-pin-breath 3s/,
+    /\.rd-pin-drop\[data-waiting="long"\]::after \{[^}]*animation: rd-pin-breath 1\.6s/,
+  );
+  assert.match(
+    folha,
+    /@keyframes rd-pin-breath \{[\s\S]*?transform: scale\(1\.15\)/,
   );
   // Movimento reduzido: a cor fica, a respiracao para — nos dois lugares.
   const reduzido = folha.match(
@@ -668,15 +688,15 @@ test("a regra de espera longa existe na folha, e o aviso de 'nao entrou' sumiu",
   const texto = (reduzido ?? []).join("\n");
   assert.match(
     texto,
-    /\[data-waiting="long"\] \.rd-row-dot \{\s*animation: none;/,
+    /\.rd-row\[data-waiting="long"\]::before \{\s*animation: none;/,
   );
   assert.match(
     texto,
-    /\.rd-pin-drop\[data-waiting="long"\] \{\s*animation: none;/,
+    /\.rd-pin-drop\[data-waiting="long"\]::after \{\s*animation: none;/,
   );
 });
 
-test("os contadores do despacho sao filtros com aria-pressed e 44 px", () => {
+test("os contadores do despacho sao filtros com aria-pressed e 60 px", () => {
   const chip = tela.slice(
     tela.indexOf("function StatFilter("),
     tela.indexOf("function useDeliveryClock("),
@@ -698,9 +718,60 @@ test("os contadores do despacho sao filtros com aria-pressed e 44 px", () => {
       ),
     );
   }
+  /* Controle segmentado de vidro: 60px (3.75rem) de alvo por segmento. */
   assert.match(
     folha,
-    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 2\.75rem;/,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 3\.75rem;/,
+  );
+  /*
+   * "Pendentes" = o que ainda NAO saiu: PENDING + ASSIGNED, duas contagens do
+   * servidor — o MESMO conjunto que a fila de saida lista sob a aba (mockup:
+   * "3 pendentes" sobre pendente, selecionada e atribuida). O contador e a
+   * aba mostram a mesma soma; nenhum conta a pagina.
+   */
+  assert.match(servico, /assigned: count\('ASSIGNED'\)/);
+  assert.match(
+    clienteApi,
+    /pending: number;\s*assigned: number;\s*dispatched: number;/,
+  );
+  assert.match(tela, /value=\{stats\.pending \+ stats\.assigned\}/);
+  assert.match(
+    tela,
+    /count=\{stats \? stats\.pending \+ stats\.assigned : undefined\}/,
+  );
+  assert.doesNotMatch(tela, /value=\{stats\.pending\}/);
+  /*
+   * O numero pressionado (22px, peso 600: exige 4,5:1) fica na variante
+   * FORTE do tom: sobre o tom a 14 % por cima do vidro claro, warning e
+   * success base medem 3,80 e 3,77; as fortes, 4,56 e 5,22.
+   */
+  assert.match(
+    folha,
+    /\.rd-stats > button\.rd-stat\[aria-pressed="true"\] strong \{\s*color: var\(--rd-tone-ink, var\(--rd-tone\)\);/,
+  );
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-stat[data-tone="pending"] {'),
+    /--rd-tone-ink: var\(--ros-warning-strong\);/,
+  );
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-stat[data-tone="delivered"] {'),
+    /--rd-tone-ink: var\(--ros-success-strong\);/,
+  );
+  /* "0 pendentes" e neutro mesmo pressionado (a vista de casa), no contador
+     e na aba: o TSX emite `data-zero` e a folha o consome nos dois. */
+  assert.match(chip, /data-zero=\{value === 0 \? "" : undefined\}/);
+  const aba = tela.slice(
+    tela.indexOf("function QueueTab("),
+    tela.indexOf("function initialsOf("),
+  );
+  assert.match(aba, /data-zero=\{count === 0 \? "" : undefined\}/);
+  assert.match(
+    folha,
+    /> button\.rd-stat\[aria-pressed="true"\]\[data-zero\] \{\s*--rd-tone: var\(--ros-text-soft\);\s*--rd-tone-ink: var\(--ros-text-soft\);/,
+  );
+  assert.match(
+    folha,
+    /\.rd-tab\[aria-pressed="true"\]\[data-zero\] \{\s*--rd-tone: var\(--ros-text-soft\);/,
   );
   // O filtro e uma dimensao a MAIS sobre busca e entregador, nunca no lugar.
   assert.match(
@@ -714,14 +785,44 @@ test("os contadores do despacho sao filtros com aria-pressed e 44 px", () => {
 });
 
 test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
-  assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 2);
-  assert.match(tela, /data-band="pending"/);
-  assert.match(tela, /data-band="active"/);
-  assert.match(folha, /\.rd-band-head i \{\s*flex: 1;/);
   /*
-   * A PREMISSA da contagem: o snapshot do mapa traz TODAS as entregas vivas
-   * da filial numa consulta so. Se um dia ela ganhar `take`, a contagem vira
-   * pagina e o cabecalho passa a mentir — e alguem precisa saber por aqui.
+   * "O mapa e a tela" (17/09/2026), composicao do mockup: a FILA DE SAIDA
+   * (pendentes e atribuidas) vem sem cabecalho; "Em rota" e "Voltando" /
+   * "Entregues" sao um fio com a contagem DO SERVIDOR (`stats` do overview,
+   * o mesmo numero do contador do topo) — nunca a contagem da pagina.
+   */
+  assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 2);
+  assert.match(tela, /data-band="queue"/);
+  assert.match(tela, /data-band="dispatched"/);
+  assert.match(tela, /data-band=\{home \? "returning" : "delivered"\}/);
+  assert.match(tela, /counts: DeliveryOverview\["stats"\] \| undefined;/);
+  assert.match(listas, /bandCount\(dispatched\.length, counts\.dispatched\)/);
+  assert.match(
+    listas,
+    /home \? counts\.awaitingReturn : counts\.deliveredToday/,
+  );
+  assert.doesNotMatch(
+    listas,
+    /bandCount\([a-z]+\.length, [a-z]+All\.length\)/,
+    "contar a pagina no fio e o que o servidor ja conta melhor",
+  );
+  assert.match(tela, /counts=\{stats\}/);
+  assert.match(folha, /\.rd-band-head i \{\s*flex: 1;/);
+  /* "EM ROTA · 2 ————" (mockup): a contagem cola no rotulo e a linha vem
+     por ultimo, preenchendo o resto. */
+  assert.match(
+    listas,
+    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*\{counts && <b>\{bandCount\(dispatched\.length, counts\.dispatched\)\}<\/b>\}\s*<i aria-hidden="true" \/>/,
+  );
+  assert.match(
+    folha,
+    /\.rd-band-head b::before \{\s*content: "·";\s*margin-inline-end: var\(--ros-space-2\);/,
+  );
+  /*
+   * A PREMISSA do "N de M" com filtro: N e o que a pagina mostra do recorte,
+   * e so e verdadeiro porque o snapshot do mapa traz TODAS as entregas vivas
+   * da filial numa consulta so. Se um dia ela ganhar `take`, N vira pagina
+   * — e alguem precisa saber por aqui.
    */
   const snapshot = servico.slice(
     servico.indexOf("private async readMapDeliveries("),
@@ -787,6 +888,27 @@ test("a rota selecionada acende por expressao, nunca por N setPaintProperty", ()
 });
 
 test("a troca de filtro usa transicao de vista, com o nome so durante a troca", () => {
+  /*
+   * "O mapa e a tela" (17/09/2026): a transicao de vista fica com o filtro
+   * por ENTREGADOR (as fichas) — cartoes que permanecem deslizam. A troca de
+   * ABA remonta as faixas (`key` por filtro) e os cartoes chegam em cascata,
+   * 40 ms entre vizinhos, o movimento do mockup; dois movimentos ao mesmo
+   * tempo seria pior que um.
+   */
+  assert.match(
+    tela,
+    /withQueueTransition\(panelRef\.current, \(\) =>\s*setCourierFilter\(/,
+  );
+  assert.doesNotMatch(
+    tela,
+    /withQueueTransition\(panelRef\.current, \(\) => setStatusFilter/,
+  );
+  assert.match(listas, /key=\{`dispatched-\$\{statusFilter\}`\}/);
+  assert.match(listas, /className="rd-list ros-cascade"/);
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-list {'),
+    /--ros-stagger: 40ms;/,
+  );
   assert.match(tela, /panel\.setAttribute\("data-vt", "on"\)/);
   assert.match(tela, /doc\.startViewTransition\(\(\) => flushSync\(update\)\)/);
   assert.match(tela, /prefers-reduced-motion: reduce/);
@@ -938,16 +1060,20 @@ test("flash nao acende marcador fora do DOM, e sair do DOM limpa o burst pendent
   );
 });
 
-test("o entregador carrega o estado e a folha o pinta com 0.25rem no tom", () => {
+test("o entregador carrega o estado e a folha o pinta com um anel de 2px no tom", () => {
   assert.match(
     tela,
     /className="rd-courier"\s*data-status=\{c\.status\}/,
-    "sem `data-status` a borda de inicio do entregador nao tem de onde tirar o tom",
+    "sem `data-status` o anel da ficha do entregador nao tem de onde tirar o tom",
   );
+  /* A ficha (17/09/2026) e um avatar de 44px com anel de 2px no tom do
+     estado — o mesmo `--rd-tone` que a borda de inicio carregava antes. */
   assert.match(
-    bloco(folha, '[data-ui-version="2"] .rd-courier {'),
-    /border-inline-start: 0\.25rem solid var\(--rd-tone\);/,
+    bloco(folha, '[data-ui-version="2"] .rd-courier-av {'),
+    /box-shadow: 0 0 0 2px var\(--rd-tone\);/,
   );
+  /* E a ficha e um FILTRO: pressionada, a fila mostra so aquele entregador. */
+  assert.match(tela, /aria-pressed=\{courierFilter === c\.id\}/);
   for (const estado of ["AVAILABLE", "ON_ROUTE"]) {
     assert.match(
       folha,
@@ -965,7 +1091,10 @@ test("o comentario do relogio diz quem assina: a linha pendente assina", () => {
     /pending rows do not render on clock ticks/,
     "DeliveryRow assina o relogio (useDeliveryClock(clock, true)); o comentario nao pode dizer o contrario",
   );
-  assert.match(telaCrua, /only the map and the header stay out of the tick/);
+  assert.match(
+    telaCrua,
+    /only the map and the dock chrome stay out of the tick/,
+  );
   assert.match(linhaPendente, /useDeliveryClock\(clock, true\)/);
 });
 
@@ -993,7 +1122,7 @@ test("sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero cont
 });
 
 test("o dinheiro parado e leitura: a regra existe e nao tem hover nem pressionado", () => {
-  assert.match(tela, /<div className="rd-stat is-info">/);
+  assert.match(tela, /<div\s+className="rd-stat is-info"/);
   assert.match(
     bloco(folha, '[data-ui-version="2"] .rd-stat.is-info {'),
     /cursor: default;/,
@@ -1028,7 +1157,7 @@ test("o piso de 2.75rem dos botoes de acao vence tudo o que vem depois na folha"
    * ordem decide, e Atribuir/Despachar/Entregue/Retornou saiam a 40px.
    */
   const piso = folha.indexOf(
-    '[data-ui-version="2"] .rd-btn,\n[data-ui-version="2"] .rd-row-actions select,',
+    '[data-ui-version="2"] .rd-btn,\n[data-ui-version="2"] .rd-chooser-opt,',
   );
   assert.notEqual(piso, -1, "o bloco do piso de 2.75rem sumiu");
   const depois = folha.slice(piso);
@@ -1044,7 +1173,7 @@ test("o piso de 2.75rem dos botoes de acao vence tudo o que vem depois na folha"
   };
   let regras = 0;
   for (const [, seletor, corpo] of depois.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/\.rd-btn(?![\w-])|\.rd-row-actions select/.test(seletor)) continue;
+    if (!/\.rd-btn(?![\w-])|\.rd-chooser-opt/.test(seletor)) continue;
     const altura = corpo.match(/min-block-size:\s*([^;]+);/);
     if (!altura) continue;
     regras += 1;
@@ -1129,13 +1258,23 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
     for (const classe of acesa) classesComHandler.add(classe);
     cursor = tela.indexOf(GATILHO, cursor + GATILHO.length);
   }
-  /* 21 em 17/09/2026: 3 contadores-filtro, 2 linhas (pendente e ativa) e
-     16 botoes de acao (`.rd-btn`, inclusive os dois links de aviso). */
+  /* 37 em 17/09/2026 ("o mapa e a tela"): 3 contadores-filtro, 4 abas, 2
+     cartoes (pendente e ativo), as fichas dos entregadores, o seletor em
+     avatares, 5 botoes do trilho e os botoes de acao (`.rd-btn`, inclusive
+     os links de aviso). */
   assert.ok(
-    handlers >= 21,
-    `a tela tinha 21 handlers de brasa; achei ${handlers}`,
+    handlers >= 37,
+    `a tela tinha 37 handlers de brasa; achei ${handlers}`,
   );
-  for (const classe of ["rd-stat", "rd-row", "rd-btn"]) {
+  for (const classe of [
+    "rd-stat",
+    "rd-row",
+    "rd-btn",
+    "rd-tab",
+    "rd-courier",
+    "rd-chooser-opt",
+    "rd-tool",
+  ]) {
     assert.ok(classesComHandler.has(classe), `.${classe} perdeu a brasa`);
   }
 
@@ -1187,23 +1326,37 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
   );
 });
 
-test("os vazios da fila e do mapa tem caixa, tokens e piso de leitura", () => {
-  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 2);
+test("a fila limpa e uma silhueta sem caixa; so o vazio do mapa tem caixa", () => {
+  /* Tres vazios de fila (fila de saida, em rota, entregues), nenhum em caixa. */
+  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 3);
   assert.match(tela, /className="rd-map-empty"/);
   assert.match(
     tokens,
     /--ros-text-sm: 0\.875rem;/,
     "a premissa do piso de 0.85rem",
   );
-  for (const seletor of [
-    '[data-ui-version="2"] .rd-empty {',
-    '[data-ui-version="2"] .rd-map-empty {',
-  ]) {
-    const regra = bloco(folha, seletor);
-    assert.match(regra, /border: 1px dashed var\(--ros-border\);/);
-    assert.match(regra, /font-size: var\(--ros-text-sm\);/);
-    assert.match(regra, /color: var\(--ros-text-muted\);/);
-  }
+  /*
+   * "O mapa e a tela" (17/09/2026): "Nenhuma entrega pendente." numa caixa
+   * saiu. A fila limpa e a silhueta de uma moto em baixo-relevo (SVG inline,
+   * traco em --ros-border-strong) e uma frase curta — sem borda. So o vazio
+   * do MAPA (sem origem) continua na caixa tracejada: ali falta dado.
+   */
+  const fila = bloco(folha, '[data-ui-version="2"] .rd-empty {');
+  assert.doesNotMatch(fila, /border: 1px dashed/);
+  assert.match(fila, /font-size: var\(--ros-text-sm\);/);
+  assert.match(fila, /color: var\(--ros-text-soft\);/);
+  assert.match(tela, /<MotoSilhouette \/>/);
+  assert.match(tela, /className="rd-empty-moto"/);
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-empty-moto {'),
+    /stroke: var\(--ros-border-strong\);/,
+  );
+  assert.match(ptBR, /emptyPending: "Fila limpa — nada esperando saída"/);
+  const mapa = bloco(folha, '[data-ui-version="2"] .rd-map-empty {');
+  assert.match(mapa, /border: 1px dashed var\(--ros-border-strong\);/);
+  assert.match(mapa, /font-size: var\(--ros-text-sm\);/);
+  assert.match(mapa, /color: var\(--ros-text-soft\);/);
+  assert.match(mapa, /background: var\(--ros-glass\);/);
 });
 
 test("o Leaflet emite o mesmo sinal de espera longa que a legenda promete", () => {
@@ -1263,11 +1416,13 @@ test("a faixa de contadores reserva o lugar enquanto o snapshot carrega (CLS)", 
      ocupa a mesma grade com a mesma altura, so enquanto carrega. */
   assert.match(
     tela,
-    /\{!stats && overviewQuery\.isLoading && \(\s*<div className="rd-stats" aria-hidden="true">/,
+    /\{!stats && overviewQuery\.isLoading && \(\s*<div className="rd-stats rd-glass" aria-hidden="true">/,
   );
+  /* 60px (3.75rem): a altura do segmento de vidro; raio zero porque o vidro
+     que os contem ja recorta os cantos. */
   assert.match(
     tela,
-    /<Skeleton key=\{slot\} height="2\.75rem" radius=\{10\} \/>/,
+    /<Skeleton key=\{slot\} height="3\.75rem" radius=\{0\} \/>/,
   );
   assert.match(
     tela,
@@ -1276,7 +1431,7 @@ test("a faixa de contadores reserva o lugar enquanto o snapshot carrega (CLS)", 
   // A altura reservada e a altura real do botao: se um mudar, o outro muda junto.
   assert.match(
     folha,
-    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 2\.75rem;/,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 3\.75rem;/,
   );
 });
 
@@ -1567,4 +1722,179 @@ test("o acerto de contas e superficie plana por token, com o total em mono e o m
   const selo = bloco(folha, ".rd-map-degraded,\n.rd-map-notice {");
   assert.match(selo, /border: 1px dashed var\(--ros-border-strong\);/);
   assert.match(selo, /font-size: var\(--ros-text-sm\);/);
+});
+
+/*
+ * SEGUNDA RODADA DO CORRETOR (18/09/2026) — o que os revisores derrubaram
+ * ao perturbar a folha: o vidro, a coluna de 4px, o movimento novo sob
+ * movimento reduzido, o cartao selecionado de 84px e a barra de progresso.
+ */
+
+test("o vidro e um material: blur de 16px na folha e o token nos DOIS temas", () => {
+  /*
+   * O defeito blocking da rodada 1 foi o vidro sem blur (uma copia
+   * `-webkit-` DEPOIS da padrao fazia o minificador descartar a padrao).
+   * Tirar o blur, ou o token do bloco escuro, passava por todos os portoes.
+   */
+  const vidro = bloco(folha, '[data-ui-version="2"] .rd-glass {');
+  assert.match(
+    vidro,
+    /background: var\(--ros-glass\);[\s\S]*backdrop-filter: blur\(16px\);/,
+  );
+  assert.doesNotMatch(vidro, /-webkit-backdrop-filter/);
+  assert.match(vidro, /border: 1px solid var\(--ros-border\);/);
+  assert.equal(
+    (tokens.match(/^\s*--ros-glass:/gm) ?? []).length,
+    2,
+    "--ros-glass nasce nos dois blocos de tema",
+  );
+  assert.match(tokens, /--ros-glass: rgba\(243, 239, 231, 0\.78\);/);
+  assert.match(tokens, /--ros-glass: rgba\(23, 23, 25, 0\.72\);/);
+  /* Cada vidro da tela leva a classe. */
+  for (const classe of [
+    "rd-stats rd-glass",
+    "rd-panel rd-glass",
+    "rd-map-tools rd-glass",
+    "rd-legend rd-glass",
+  ]) {
+    assert.ok(tela.includes(`className="${classe}"`), `${classe} sem vidro`);
+  }
+});
+
+test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
+  /* O mockup: `.card::before { width:4px; background:var(--tone) }`. */
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-row::before {'),
+    /inline-size: 0\.25rem;\s*background: var\(--rd-tone\);/,
+  );
+  for (const [estado, token] of [
+    ["PENDING", "warning"],
+    ["ASSIGNED", "info"],
+    ["DISPATCHED", "table-payment"],
+    ["DELIVERED", "success"],
+  ]) {
+    assert.match(
+      folha,
+      new RegExp(
+        `\\.rd-row\\[data-status="${estado}"\\] \\{\\s*--rd-tone: var\\(--ros-${token}\\);`,
+      ),
+      `${estado} perdeu o tom ${token}`,
+    );
+  }
+  assert.match(
+    folha,
+    /\.rd-row\[data-waiting="long"\] \{\s*--rd-tone: var\(--ros-danger\);/,
+  );
+  /* O tom tinge codigo e valor, como o mockup pede. */
+  assert.match(folha, /\.rd-row-code \{\s*color: var\(--rd-tone\);/);
+  assert.match(folha, /\.rd-row-ago b \{\s*color: var\(--rd-tone\);/);
+});
+
+test("todo movimento novo para sem movimento: vidros, cascata, coluna, pino", () => {
+  for (const seletor of [
+    '[data-ui-version="2"] .rd-panel,',
+    '[data-ui-version="2"] .rd-stats,',
+    '[data-ui-version="2"] .rd-map-tools,',
+    '[data-ui-version="2"] .rd-map-kind,',
+    '[data-ui-version="2"] .rd-sim,',
+    '[data-ui-version="2"] .rd-legend {',
+  ]) {
+    assert.ok(reduzido.includes(seletor), `${seletor} nao para sem movimento`);
+  }
+  assert.match(
+    reduzido,
+    /\.rd-legend \{\s*animation: none;\s*transition: none;/,
+  );
+  assert.match(
+    reduzido,
+    /\.rd-row\[data-waiting="long"\]::before \{\s*animation: none;/,
+  );
+  assert.match(reduzido, /\.rd-row-prog i,/);
+  /* A cascata e de ui/components.css: o bloco reduzido vem DEPOIS das regras
+     `.ros-cascade > *` (antes vinha antes e perdia por ordem — todos os
+     filhos animavam). */
+  const cascata = ler(lib, "..", "ui", "components.css");
+  const depois = cascata.slice(
+    cascata.indexOf(".ros-cascade > :nth-child(n + 8)"),
+  );
+  assert.match(
+    depois,
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\.ros-cascade > \*,\s*\.ros-cascade > :first-child \{\s*animation: none;/,
+  );
+});
+
+test("o cartao selecionado fica nos 84px do mockup: a segunda linha abre a pedido", () => {
+  /*
+   * Selecionar so poe o anel, a superficie elevada e o botao da marca. As
+   * acoes secundarias (iFood/Avisar/Desistir; Entregar/Retornou/Trocar/
+   * Tirar/Avisar) abrem a segunda linha pelo botao "mais" (44px) — como o
+   * seletor de entregadores, por cima do cartao — e sair da selecao a fecha.
+   */
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-row {'),
+    /min-block-size: 5\.25rem;\s*padding: 0 0\.75rem 0 1rem;/,
+  );
+  assert.equal((tela.match(/\(selected && moreOpen\)/g) ?? []).length, 2);
+  assert.doesNotMatch(tela, /\(selected && secondary\)/);
+  assert.equal(
+    (tela.match(/if \(!selected\) setMoreOpen\(false\);/g) ?? []).length,
+    2,
+  );
+  assert.equal((tela.match(/className="rd-btn rd-btn-more"/g) ?? []).length, 2);
+  assert.match(tela, /aria-expanded=\{moreOpen\}/);
+  assert.match(tela, /aria-label=\{t\("delivery\.routes\.moreActions"\)\}/);
+  assert.match(ptBR, /moreActions: "Mais ações"/);
+  assert.match(enUS, /moreActions: "More actions"/);
+  assert.match(
+    bloco(folha, '[data-ui-version="2"] .rd-btn-more {'),
+    /flex: none;\s*inline-size: 2\.75rem;\s*padding: 0;/,
+  );
+  /* Os handlers continuam os mesmos: nada de logica nova na segunda linha. */
+  for (const handler of [
+    "onClick={() => onDeliver(d.id)}",
+    "onClick={() => onReturn(d.id)}",
+    "onClick={() => onUnassign(d.id)}",
+    "onClick={() => onCallIfoodDriver(d.id)}",
+  ]) {
+    assert.ok(tela.includes(handler), `${handler} sumiu da segunda linha`);
+  }
+});
+
+test("a barra de progresso e do relogio real, e sai sob o acelerador", () => {
+  /*
+   * `dispatchedAt` e `routeDurationSec` sao do servidor; o tempo decorrido e
+   * o do relogio da tela. O acelerador da simulacao (10x/60x) nao vira dado:
+   * com ele ligado a barra nao e renderizada.
+   */
+  assert.match(
+    tela,
+    /const realElapsedSec = \(nowMs - Date\.parse\(d\.dispatchedAt\)\) \/ 1000;/,
+  );
+  assert.match(
+    tela,
+    /if \(simSpeed === 1\)\s*progress = Math\.min\(1, Math\.max\(0, realElapsedSec \/ d\.routeDurationSec\)\);/,
+  );
+  assert.doesNotMatch(tela, /elapsedSec \/ d\.routeDurationSec/);
+  assert.match(
+    tela,
+    /\{progress !== null && \(\s*<span className="rd-row-prog"/,
+  );
+});
+
+test("no estreito a folha fechada para antes do launcher da Sinapse, e o kbd some", () => {
+  const estreito = folha.slice(folha.indexOf("@media (max-width: 760px) {"));
+  assert.match(estreito, /\.rd-triage-search kbd \{\s*display: none;/);
+  assert.match(
+    estreito,
+    /\.rd-page\[data-dock="closed"\] \.rd-panel \{\s*padding-inline-end: calc\(var\(--rd-gutter\) \+ 3\.125rem \+ 0\.5rem\);/,
+  );
+  /* Tablet e estreito: a legenda e UMA linha rolavel, como a pilula do mockup. */
+  const tablet = folha.slice(
+    folha.indexOf("@media (max-width: 1024px) {"),
+    folha.indexOf("@media (max-width: 760px) {"),
+  );
+  assert.match(
+    tablet,
+    /\.rd-map-kind ~ \.rd-legend \{\s*flex-wrap: nowrap;[\s\S]*?overflow-x: auto;\s*scrollbar-width: none;/,
+  );
 });

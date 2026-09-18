@@ -4,9 +4,15 @@
   :root {
     /* Aurora OS identity (design-aurora-os): Space Grotesk display, Hanken
        Grotesk UI/body, JetBrains Mono for tabular/mono. */
-    --ros-font-display: "Space Grotesk Variable", "Space Grotesk", "Arial Rounded MT Bold", system-ui, sans-serif;
-    --ros-font-ui: "Hanken Grotesk Variable", "Hanken Grotesk", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-    --ros-font-mono: "JetBrains Mono Variable", "JetBrains Mono", "SFMono-Regular", "Cascadia Code", Consolas, monospace;
+    --ros-font-display:
+      "Space Grotesk Variable", "Space Grotesk", "Arial Rounded MT Bold",
+      system-ui, sans-serif;
+    --ros-font-ui:
+      "Hanken Grotesk Variable", "Hanken Grotesk", "Segoe UI Variable",
+      "Segoe UI", system-ui, -apple-system, sans-serif;
+    --ros-font-mono:
+      "JetBrains Mono Variable", "JetBrains Mono", "SFMono-Regular",
+      "Cascadia Code", Consolas, monospace;
   }
 
   [data-ui-version="2"] {
@@ -44,7 +50,6 @@
     --ros-color-green-400: #e8663f;
     --ros-color-green-200: #f3c9b9;
     --ros-color-green-100: #f9e3db;
-
 
     /* Semantic colors are intentionally separate from the brand palette. */
     --ros-color-success-700: #1c6244;
@@ -88,6 +93,14 @@
     --ros-border-inverse: rgba(255, 253, 248, 0.18);
     --ros-overlay: rgba(32, 26, 20, 0.55);
     --ros-highlight: rgba(198, 56, 23, 0.14);
+    /*
+     * VIDRO (17/09/2026): o unico material que flutua sobre o mapa de Entregas
+     * (contadores, dock, trilho, legenda, balao do pino). E o canvas do tema
+     * a 78 % (claro) / 72 % (escuro), com blur na folha. Fica em rgba de
+     * proposito: o leitor de contraste do portao so compoe rgb()/rgba(); um
+     * color-mix() aqui cairia para o fundo do ancestral e mediria 1:1.
+     */
+    --ros-glass: rgba(243, 239, 231, 0.78);
 
     --ros-success: var(--ros-color-success-600);
     --ros-success-strong: var(--ros-color-success-700);
@@ -250,17 +263,26 @@
     --ros-sidebar-collapsed: 5.5rem;
 
     /* Depth */
-    --ros-shadow-xs: 0 1px 2px rgba(24, 16, 8, 0.06), 0 1px 3px rgba(24, 16, 8, 0.05);
-    --ros-shadow-sm: 0 10px 26px -14px rgba(24, 16, 8, 0.2), 0 2px 8px -4px rgba(24, 16, 8, 0.1);
-    --ros-shadow-md: 0 18px 48px -20px rgba(24, 16, 8, 0.24), 0 4px 14px -6px rgba(24, 16, 8, 0.12);
-    --ros-shadow-lg: 0 40px 80px -36px rgba(24, 16, 8, 0.34), 0 8px 24px -12px rgba(24, 16, 8, 0.18);
+    --ros-shadow-xs:
+      0 1px 2px rgba(24, 16, 8, 0.06), 0 1px 3px rgba(24, 16, 8, 0.05);
+    --ros-shadow-sm:
+      0 10px 26px -14px rgba(24, 16, 8, 0.2),
+      0 2px 8px -4px rgba(24, 16, 8, 0.1);
+    --ros-shadow-md:
+      0 18px 48px -20px rgba(24, 16, 8, 0.24),
+      0 4px 14px -6px rgba(24, 16, 8, 0.12);
+    --ros-shadow-lg:
+      0 40px 80px -36px rgba(24, 16, 8, 0.34),
+      0 8px 24px -12px rgba(24, 16, 8, 0.18);
     --ros-shadow-brand: 0 16px 36px -14px rgba(198, 56, 23, 0.3);
     --ros-inset-hairline: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
 
     /* Focus = brand (identidade terracotta em ambos os temas). */
     --ros-focus-color: #c63817;
-    --ros-focus-ring: 0 0 0 2px var(--ros-surface), 0 0 0 5px var(--ros-focus-color);
-    --ros-focus-ring-inverse: 0 0 0 2px var(--ros-surface-inverse), 0 0 0 5px #ffa78f;
+    --ros-focus-ring:
+      0 0 0 2px var(--ros-surface), 0 0 0 5px var(--ros-focus-color);
+    --ros-focus-ring-inverse:
+      0 0 0 2px var(--ros-surface-inverse), 0 0 0 5px #ffa78f;
 
     /* Motion */
     --ros-duration-instant: 80ms;
@@ -287,10 +309,62 @@
     --ros-stagger: 36ms;
     /* k 380, c 22, m 0,8 — zeta 0,63, sobressalto de 7,6 % aos 37 % */
     --ros-ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
-    --ros-ease-spring: linear(0, 0.081 4.2%, 0.26 8.3%, 0.47 12.5%, 0.667 16.7%, 0.829 20.8%, 0.947 25%, 1.022 29.2%, 1.062 33.3%, 1.076 37.5%, 1.073 41.7%, 1.061 45.8%, 1.045 50%, 1.029 54.2%, 1.016 58.3%, 1.006 62.5%, 1 66.7%, 0.996 70.8%, 0.994 75%, 0.994 79.2%, 0.995 83.3%, 0.996 87.5%, 0.997 91.7%, 0.998 95.8%, 1);
+    --ros-ease-spring: linear(
+      0,
+      0.081 4.2%,
+      0.26 8.3%,
+      0.47 12.5%,
+      0.667 16.7%,
+      0.829 20.8%,
+      0.947 25%,
+      1.022 29.2%,
+      1.062 33.3%,
+      1.076 37.5%,
+      1.073 41.7%,
+      1.061 45.8%,
+      1.045 50%,
+      1.029 54.2%,
+      1.016 58.3%,
+      1.006 62.5%,
+      1 66.7%,
+      0.996 70.8%,
+      0.994 75%,
+      0.994 79.2%,
+      0.995 83.3%,
+      0.996 87.5%,
+      0.997 91.7%,
+      0.998 95.8%,
+      1
+    );
     /* k 300, c 26, m 1 — zeta 0,75, sobressalto de 2,7 % (gaveta e folha) */
     --ros-ease-drawer: cubic-bezier(0.22, 1.1, 0.36, 1);
-    --ros-ease-drawer: linear(0, 0.059 4.1%, 0.195 8.4%, 0.357 12.5%, 0.516 16.6%, 0.661 20.9%, 0.778 25%, 0.867 29.1%, 0.934 33.4%, 0.978 37.5%, 1.005 41.6%, 1.02 45.9%, 1.026 50%, 1.027 54.1%, 1.025 58.4%, 1.021 62.5%, 1.016 66.6%, 1.012 70.9%, 1.008 75%, 1.005 79.1%, 1.003 83.4%, 1.001 87.5%, 1 91.6%, 1 95.9%, 1);
+    --ros-ease-drawer: linear(
+      0,
+      0.059 4.1%,
+      0.195 8.4%,
+      0.357 12.5%,
+      0.516 16.6%,
+      0.661 20.9%,
+      0.778 25%,
+      0.867 29.1%,
+      0.934 33.4%,
+      0.978 37.5%,
+      1.005 41.6%,
+      1.02 45.9%,
+      1.026 50%,
+      1.027 54.1%,
+      1.025 58.4%,
+      1.021 62.5%,
+      1.016 66.6%,
+      1.012 70.9%,
+      1.008 75%,
+      1.005 79.1%,
+      1.003 83.4%,
+      1.001 87.5%,
+      1 91.6%,
+      1 95.9%,
+      1
+    );
 
     /* Flat color primitives. The historic names remain as compatibility aliases. */
     --ros-gradient-brand: var(--ros-brand-action);
@@ -459,6 +533,7 @@
       --ros-border-inverse: rgba(23, 23, 25, 0.2);
       --ros-overlay: rgba(8, 8, 10, 0.68);
       --ros-highlight: rgba(255, 107, 74, 0.16);
+      --ros-glass: rgba(23, 23, 25, 0.72);
 
       --ros-success: #55d39a;
       --ros-success-strong: #7ce0b1;
@@ -471,6 +546,7 @@
       --ros-danger-soft: rgba(243, 106, 103, 0.16);
       --ros-info: #6ea0d8;
       --ros-info-soft: rgba(110, 160, 216, 0.14);
+      --ros-info-strong: var(--ros-color-info-700);
 
       /* Dourado Aurora (escuro). */
       --ros-gold: #e6b457;
@@ -547,14 +623,20 @@
       --ros-brain-star-dusk: #a9c6ff;
 
       --ros-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-      --ros-shadow-sm: 0 10px 26px -14px rgba(0, 0, 0, 0.5), 0 2px 8px -4px rgba(0, 0, 0, 0.4);
-      --ros-shadow-md: 0 18px 48px -20px rgba(0, 0, 0, 0.55), 0 4px 14px -6px rgba(0, 0, 0, 0.45);
-      --ros-shadow-lg: 0 40px 80px -36px rgba(0, 0, 0, 0.62), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+      --ros-shadow-sm:
+        0 10px 26px -14px rgba(0, 0, 0, 0.5), 0 2px 8px -4px rgba(0, 0, 0, 0.4);
+      --ros-shadow-md:
+        0 18px 48px -20px rgba(0, 0, 0, 0.55),
+        0 4px 14px -6px rgba(0, 0, 0, 0.45);
+      --ros-shadow-lg:
+        0 40px 80px -36px rgba(0, 0, 0, 0.62),
+        0 8px 24px -12px rgba(0, 0, 0, 0.5);
       --ros-shadow-brand: 0 16px 36px -14px rgba(255, 107, 74, 0.22);
       --ros-inset-hairline: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
 
       --ros-focus-color: #ff6b4a;
-      --ros-focus-ring: 0 0 0 2px var(--ros-surface), 0 0 0 5px var(--ros-focus-color);
+      --ros-focus-ring:
+        0 0 0 2px var(--ros-surface), 0 0 0 5px var(--ros-focus-color);
     }
   }
 }

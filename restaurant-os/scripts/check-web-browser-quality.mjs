@@ -7659,8 +7659,11 @@ async function browserInteractionAudit(pathname) {
       failures.push("delivery renders no professional vector vehicle marker");
     }
 
+    // "O mapa e a tela" (17/09/2026): cadastrar e a ficha tracejada
+    // "+ Cadastrar" na base do dock (`.rd-couriers .rd-courier.is-new`), um
+    // botao como qualquer ficha — o texto continua sendo a assinatura.
     const registerCourier = [
-      ...document.querySelectorAll(".rd-couriers .rd-section-head button"),
+      ...document.querySelectorAll(".rd-couriers button"),
     ].find((button) => button.textContent?.includes("Cadastrar"));
     if (!(registerCourier instanceof HTMLElement)) {
       failures.push("delivery exposes no courier registration action");

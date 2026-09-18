@@ -3479,15 +3479,37 @@ const ptBR = {
      */
     hero: {
       title: "Falta entrar",
-      scopeNote_one:
-        "em {{count}} conta viva da filial, sem recorte de período",
-      scopeNote_other:
-        "em {{count}} contas vivas da filial, sem recorte de período",
-      refund: "A devolver {{amount}}",
       unavailable: "Saldo indisponível agora",
       open: "Abertas",
       requested: "Pedidas",
       partial: "Parciais",
+      paid: "Pagas",
+    },
+    /*
+     * A FITA DO CAIXA E O LIVRO (17/09/2026). O caixa fechado e uma fita de
+     * 32 px sob a barra, com a acao no fim; o livro e o numero grande, os
+     * chips, a fila em tiquetes e o rodape em mono. "Turno · operador" do
+     * mockup nao tem chave porque o servidor nao manda turno nem operador.
+     */
+    ribbon: {
+      cashClosed:
+        "Caixa fechado — os pagamentos entram, mas não na conferência de gaveta",
+      openCash: "Abrir caixa →",
+    },
+    book: {
+      liveBills_one: "em <b>{{count}}</b> conta viva",
+      liveBills_other: "em <b>{{count}}</b> contas vivas",
+      groups: {
+        now: "Agora",
+        later: "Depois",
+        done: "Feitas",
+      },
+      empty: {
+        now: "Ninguém esperando dinheiro agora.",
+        later: "Nenhuma conta em consumo.",
+        done: "Nada fechado ainda — a primeira conta recebida do turno aparece aqui.",
+      },
+      range: "{{from}}–{{to}} de {{total}}",
     },
     /*
      * OS DOIS RECORTES. "A receber" nao tem periodo de proposito: era a janela
@@ -3510,13 +3532,18 @@ const ptBR = {
         open: "Em consumo",
         done: "Fechadas e canceladas",
       },
+      /*
+       * O SELO E CURTO porque vem seguido do detalhe real: "Parcial · falta
+       * R$ 32,00", "Conta pedida · 20 min", "Aberta · 41 min · 6 pessoas",
+       * "Esquecida · 4 dias" (bill-badge.ts).
+       */
       reason: {
         overpaid: "Pago a mais",
         requested: "Conta pedida",
-        partial: "Parcialmente paga",
-        forgotten: "Aberta há muito tempo",
-        closing: "Paga, falta fechar",
-        open: "Em consumo",
+        partial: "Parcial",
+        forgotten: "Esquecida",
+        closing: "Paga · falta fechar",
+        open: "Aberta",
         settled: "Encerrada",
       },
       waited: {
@@ -3528,32 +3555,19 @@ const ptBR = {
         days_other: "{{count}} dias",
       },
       toRefund: "a devolver",
+      toRefundAmount: "devolver {{amount}}",
       ofTotal: "de {{total}}",
-      /*
-       * A chamada de acao da linha: uma palavra por motivo, que diz o que
-       * abrir a conta vai permitir fazer. Nao e um segundo botao.
-       */
-      action: {
-        refund: "Devolver",
-        receive: "Receber",
-        resolve: "Resolver",
-        close: "Fechar",
-        view: "Ver conta",
-      },
+      stillDue: "falta {{amount}}",
+      paidInFull: "tudo entrou",
+      /* A conta encerrada nao tem "falta" nem "tudo entrou": e o que ela e. */
+      settledClosed: "recebida",
+      settledCancelled: "cancelada",
+      people_one: "{{count}} pessoa",
+      people_other: "{{count}} pessoas",
     },
     center: {
       restricted: "Acesso restrito",
       restrictedBody: "Seu perfil não pode visualizar contas da filial.",
-      kicker: "Operação financeira externa",
-      title: "Conta e fechamento",
-      liveOn: "Atualização ao vivo",
-      liveOff: "Atualização periódica",
-      cashClosedTitle: "Caixa fechado",
-      cashClosedBody:
-        "Os pagamentos podem ser registrados, mas não entrarão em uma conferência de gaveta aberta.",
-      billsCount_one: "{{count}} conta",
-      billsCount_other: "{{count}} contas",
-      pageOf: "Página {{page}} de {{total}}",
       previous: "Anterior",
       next: "Próxima",
       requestNote: "Conta solicitada pela Central de Conta",
@@ -3570,13 +3584,8 @@ const ptBR = {
         "Pedido cancelado. A conta caiu junto, sem nenhum recebimento.",
     },
     toolbar: {
-      searchPlaceholder: "Mesa, conta, sessão ou pagamento",
+      searchPlaceholder: "Buscar mesa ou código",
       statusAria: "Status da conta",
-      allStatuses: "Todos os status",
-      statusOpen: "Abertas",
-      statusRequested: "Conta solicitada",
-      statusPartial: "Parcialmente pagas",
-      statusPaid: "Pagas",
       statusClosed: "Fechadas",
       statusCancelled: "Canceladas",
       tableAria: "Mesa",
@@ -3585,6 +3594,11 @@ const ptBR = {
       periodToday: "Fechadas hoje (dia da filial)",
       period24h: "Fechadas nas últimas 24h",
       period7d: "Fechadas nos últimos 7 dias",
+      /* Os chips do historico: o grupo diz "periodo de fechamento"; o chip
+         so precisa dizer qual. */
+      periodTodayChip: "Hoje",
+      period24hChip: "24 h",
+      period7dChip: "7 dias",
       sortAria: "Ordenação",
       sortRecent: "Mais recentes",
       sortOldest: "Mais antigas",
@@ -3594,46 +3608,52 @@ const ptBR = {
       sortTable: "Por mesa",
       sortStatus: "Por status",
       refresh: "Atualizar contas",
+      moreFilters: "Mais filtros: mesa, ordenação e atualizar",
     },
     list: {
       loading: "Carregando contas...",
-      emptyTitle: "Nenhuma conta encontrada",
-      emptyBody: "Ajuste os filtros ou aguarde uma nova sessão de mesa.",
     },
-    card: {
-      total: "Total",
-      paid: "Pago",
-      remaining: "Restante",
-      items_one: "{{count}} item",
-      items_other: "{{count}} itens",
-      payments_one: "{{count}} pagamento",
-      payments_other: "{{count}} pagamentos",
-      sessionOpen: "Sessão aberta",
-      sessionClosed: "Sessão encerrada",
-      delivery: "Entrega",
-      takeaway: "Retirada",
-      counter: "Balcão",
-      requestedAtTime: "Pedida {{time}}",
-    },
+    /*
+     * O RECIBO (17/09/2026): cabecalho com o que existe (tipo, hora de
+     * abertura, pessoas, codigo), itens como recibo, pagamentos como linha
+     * do tempo, ajustes, e o rodape fixo com a acao no tom da conta.
+     */
     detail: {
-      loading: "Carregando detalhe...",
-      emptyTitle: "Selecione uma conta",
-      emptyBody: "Itens, pagamentos e ações aparecem aqui.",
+      loading: "Carregando o recibo...",
+      receiptAria: "Recibo de {{label}}",
+      choose: "Escolha uma conta",
+      chooseHint: "Toque num tíquete, ou numa das mais urgentes.",
+      chooseQuiet: "Nenhuma conta viva nesta página.",
+      urgent: "Mais urgentes",
       noPermission: "Seu perfil não tem permissão para esta ação.",
-      closeDetail: "Fechar detalhe",
-      session: "Sessão {{id}}",
-      deliveryOrder: "Pedido para entrega",
-      takeawayOrder: "Pedido para retirada",
-      counterSale: "Venda de balcão",
-      openedAt: "Aberta em {{time}}",
-      requestedAt: "Solicitada em {{time}}",
+      closeDetail: "Fechar recibo",
+      kindTable: "mesa",
+      kindCounter: "balcão",
+      kindDelivery: "entrega",
+      kindTakeaway: "retirada",
+      openedAtTime: "aberta {{time}}",
+      requestedAtTime: "pedida {{time}}",
+      items: "Itens",
+      itemsCount_one: "{{count}} item",
+      itemsCount_other: "{{count}} itens",
       subtotal: "Subtotal",
       service: "Serviço",
       discount: "Desconto",
       total: "Total",
-      paid: "Pago",
-      remaining: "Restante",
-      nextAction: "Próxima ação",
+      paymentsTitle: "Pagamentos",
+      adjustments: "Ajustes",
+      addAdjustment: "Ajuste",
+      discountRow: "Desconto",
+      reversalRow: "Estorno",
+      noAdjustments: "Sem ajustes nesta conta.",
+      receive: "Receber",
+      split: "Dividir",
+      discountAction: "Desconto",
+      sheetReceive: "Receber",
+      sheetSplit: "Dividir a conta",
+      sheetAdjust: "Ajustes",
+      sheetConfirm: "Confirmar",
+      backToReceipt: "Voltar ao recibo",
       requesting: "Solicitando...",
       requestBill: "Pedir conta",
       closeBill: "Fechar conta",
@@ -3646,25 +3666,17 @@ const ptBR = {
         "A mesa será marcada como suja e seguirá para limpeza.",
       cancel: "Cancelar",
       confirm: "Confirmar",
-      billItems: "Itens da conta",
-      entries_one: "{{count}} lançamento",
-      entries_other: "{{count}} lançamentos",
-      payments: "Pagamentos registrados",
-      records_one: "{{count}} registro",
-      records_other: "{{count}} registros",
-      documents: "Documentos",
-      documentsHint: "Imprimir / pré-visualizar",
       preBill: "Pré-conta",
       finalBill: "Conta final",
       receipt: "Recibo",
-      openRelatedTable: "Abrir mesa relacionada",
+      openRelatedTable: "Abrir mesa",
       /*
        * A barra "ja entrou / falta" (17/09/2026): `paidCents` sobre
        * `totalCents` da propria conta, os dois do servidor.
        */
       progressAria: "{{paid}} já entraram de {{total}}",
-      entered: "Já entrou",
-      stillDue: "Falta",
+      entered: "já entrou",
+      stillDue: "falta",
       /*
        * A CONTA ESQUECIDA E A SAIDA DELA. O cancelamento do pedido so e
        * oferecido onde o servidor o tem (conta direta, sem pagamento, nada em
@@ -3688,15 +3700,14 @@ const ptBR = {
     },
     items: {
       empty: "Nenhum item lançado.",
-      unit: "{{amount}} un.",
-      orderRef: "Pedido {{id}}",
       manual: "Item manual",
     },
     payments: {
-      empty: "Nenhum pagamento externo registrado.",
+      empty: "Nenhum pagamento registrado ainda.",
       user: "usuário {{id}}",
-      received: "Recebido {{amount}} · troco {{change}}",
-      reversed: "{{amount}} estornado com lançamento compensatório",
+      change: "troco {{amount}}",
+      reversedAt: "estornado {{time}}",
+      reversedPartAt: "{{amount}} estornado {{time}}",
     },
     split: {
       title: "Dividir conta",
@@ -6006,9 +6017,6 @@ const ptBR = {
       recenterTitle: "Reenquadrar operação",
       recenter: "Centralizar",
       liveRoute: "rota ao vivo",
-      kicker: "Despacho ao vivo",
-      title: "Malha da filial",
-      liveMap: "Mapa vivo",
       liveTraffic: "trânsito ao vivo",
       etaEstimated: "ETA estimado",
       refresh: "Atualizar",
@@ -6020,12 +6028,14 @@ const ptBR = {
        * O ROTULO SEGUE O NUMERO (17/09/2026).
        *
        * Este valor e `pendingValueCents`, e o servidor o soma SO sobre entregas
-       * PENDING — as que ainda NAO sairam. O rotulo dizia "a caminho", que e o
-       * conjunto oposto: o dono lia como dinheiro na rua e era dinheiro parado
-       * na bancada. Um numero de "o que ja saiu" e uma funcionalidade legitima
-       * e separada; o que nao pode e um rotulo afirmar o que o dado nao e.
+       * PENDING — sem entregador. O rotulo dizia "a caminho", que e o conjunto
+       * oposto: o dono lia como dinheiro na rua e era dinheiro parado na
+       * bancada. Depois dizia "aguardando saida", que tambem e mais do que o
+       * dado: o contador "pendentes" ao lado conta PENDING + ASSIGNED (o que
+       * ainda nao saiu), e a atribuida NAO entra nesta soma. O rotulo diz o
+       * que o servidor soma: aguardando atribuicao.
        */
-      statOnTheWay: "aguardando saída",
+      statOnTheWay: "aguardando atribuição",
       intelTitle: "A Sinapse recomenda",
       lateEntry: "Entrega",
       lateOverdue: "atrasou",
@@ -6037,28 +6047,49 @@ const ptBR = {
       couriersTitle: "Entregadores",
       summary: "Resumo",
       register: "Cadastrar",
-      courierOnRoute: "em rota",
-      courierAvailable: "disponível",
-      courierOff: "fora",
-      routeSummary: "{{km}} km / {{minutes}} min · {{stops}} paradas",
       activeCount_one: "{{count}} ativa",
       activeCount_other: "{{count}} ativas",
       optimizeTitle: "Otimizar a rota deste entregador",
       optimize: "Otimizar",
       pendingSection: "Pendentes",
-      emptyPending: "Nenhuma entrega pendente.",
-      activeSection: "Em operação",
+      emptyPending: "Fila limpa — nada esperando saída",
+      /*
+       * O MAPA E A TELA (17/09/2026): os textos do vidro que flutua sobre o
+       * mapa — contadores, dock, abas, fichas dos entregadores. Os tempos
+       * relativos vem da diferenca entre o relogio da tela e o carimbo do
+       * servidor (`placedAt`, `dispatchedAt`), como sempre.
+       */
+      countersAria: "Resumo do dia",
+      dockAria: "Despacho",
+      dockExpand: "Abrir a fila",
+      dockCollapse: "Recolher a fila",
+      tabsAria: "Filtrar a fila por estado",
+      tabDispatched: "Em rota",
+      tabDelivered: "Entregues",
+      couriersOnStreet_one: "{{count}} na rua",
+      couriersOnStreet_other: "{{count}} na rua",
+      couriersAvailable_one: "{{count}} disponível",
+      couriersAvailable_other: "{{count}} disponíveis",
+      courierFilterTitle: "Mostrar só as entregas de {{name}}",
+      courierFilterOptimizeTitle:
+        "Mostrar só as entregas de {{name}} e otimizar a rota",
+      waitedFor_one: "há {{count}} min",
+      waitedFor_other: "há {{count}} min",
+      justNow: "agora",
+      dispatchedAgo_one: "saiu há {{count}} min",
+      dispatchedAgo_other: "saiu há {{count}} min",
+      dispatchCta: "Saiu",
+      returningSection: "Voltando",
       emptyActive: "Nada em rota agora.",
+      emptyDelivered: "Nenhuma entrega baixada hoje ainda.",
       selectDeliveryAria: "Selecionar entrega {{code}} de {{customer}}",
       courierPlaceholder: "Entregador…",
       assign: "Atribuir",
+      moreActions: "Mais ações",
       assignAria: "Escolher entregador para a entrega {{code}}",
       noCourier: "sem entregador",
-      searchPlaceholder: "Buscar por código, cliente ou telefone",
+      searchPlaceholder: "Buscar pedido, cliente ou bairro",
       searchAria: "Buscar entrega",
-      filterCourierAria: "Filtrar por entregador",
-      filterAll: "Todos os entregadores",
-      filterNone: "Sem entregador",
       sortUrgency: "Mais atrasadas",
       sortUrgencyTitle: "Ordenar pelo maior atraso em relação ao prazo",
       emptyFiltered:

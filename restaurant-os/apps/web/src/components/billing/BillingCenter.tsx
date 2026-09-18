@@ -7,8 +7,14 @@ import "../../features/commerce/commerce-v2.css";
  * para tres telas — e esta viaja so no pedaco preguicoso desta.
  */
 import "./billing-v2.css";
-import { Landmark, ShieldAlert } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { Bill, PaymentMethod, RestaurantTable } from "../../lib/api";
@@ -16,6 +22,7 @@ import { api, type BillsQuery } from "../../lib/api";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { useToast } from "../../ui/components";
 import { emberPointerDown } from "../../ui/press-ember";
+import { readRecentPressOrigin } from "../../ui/press-origin";
 import { BillDetailPanel } from "./BillDetailPanel";
 import { BillingHero } from "./BillingHero";
 import { BillingToolbar } from "./BillingToolbar";
@@ -113,6 +120,9 @@ function withQueueTransition(stream: HTMLElement | null, update: () => void) {
  */
 const FAILURE_TOAST_MS = 12_000;
 
+/** Tiquetes por pagina: o `limit` que vai ao servidor e a base do "1–30 de N". */
+const PAGE_SIZE = 30;
+
 const initialFilters: BillingFilters = {
   /*
    * A tela ABRE na fila, nao no historico: a pergunta que a Conta responde e
@@ -134,6 +144,7 @@ export function BillingCenter({
   permissions,
   realtimeActive,
   onOpenTable,
+  onOpenCash,
   onRefreshOperation,
   onRemoteStateChange,
 }: {
@@ -142,6 +153,8 @@ export function BillingCenter({
   permissions: string[];
   realtimeActive: boolean;
   onOpenTable: (tableId: string) => void;
+  /** A fita do caixa fechado leva ao Caixa, onde a gaveta e aberta. */
+  onOpenCash?: () => void;
   onRefreshOperation: () => Promise<void>;
   onRemoteStateChange?: (
     state: ReturnType<typeof deriveRemoteDataState>,
@@ -245,7 +258,7 @@ export function BillingCenter({
       search: deferredSearch || undefined,
       sort: filters.sort,
       page,
-      limit: 30,
+      limit: PAGE_SIZE,
     }),
     [deferredSearch, filters, page, periodRange],
   );
@@ -307,7 +320,6 @@ export function BillingCenter({
 
   const bills = listQuery.data?.data;
   const total = listQuery.data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / 30));
   const billsUpdatedAt = listQuery.dataUpdatedAt;
   const billsArePlaceholder = listQuery.isPlaceholderData;
 
@@ -347,6 +359,33 @@ export function BillingCenter({
   );
   const firstInQueue =
     BILL_BANDS.map((band) => queue[band][0]?.bill.id).find(Boolean) ?? null;
+  /*
+   * As tres contas mais urgentes da PAGINA, na ordem da fila: sao os atalhos
+   * do recibo vazio. E a mesma ordenacao que escolhe a conta inicial, entao
+   * o primeiro atalho e a conta que a tela abriria sozinha. So na FILA: no
+   * historico nao ha "mais urgente" entre contas encerradas, e o recibo
+   * vazio so convida a escolher.
+   */
+  const scope = filters.scope;
+  const urgent = useMemo(
+    () =>
+      scope === "live"
+        ? BILL_BANDS.flatMap((band) => queue[band]).slice(0, 3)
+        : [],
+    [queue, scope],
+  );
+  /*
+   * ORIGEM (Movimento Brasa): o recibo nasce do tiquete tocado. O toque e
+   * lido AQUI, no clique, porque a consulta do detalhe leva mais que os 800 ms
+   * de validade de `readRecentPressOrigin` — quando o recibo monta, o toque
+   * ja teria envelhecido. Sem toque (teclado), o recibo nasce do centro.
+   */
+  const selectOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const selectBill = (billId: string) => {
+    selectOriginRef.current = readRecentPressOrigin();
+    setSelectedBillId(billId);
+    setDetailClosed(false);
+  };
   /**
    * A AUTORIDADE DA CONTA E A LISTA DE CONTAS, E SO ELA.
    *
@@ -449,38 +488,47 @@ export function BillingCenter({
    * distancia da area de trabalho ao topo da janela; `--bil-content-bottom` e
    * o respiro que `.app-content` ja reserva embaixo.
    */
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || typeof ResizeObserver === "undefined") return;
     let frame = 0;
+    /*
+     * A MEDIDA ENTRA ANTES DO PRIMEIRO QUADRO. Medir num `useEffect` + rAF
+     * pintava o palco uma vez com a altura de reserva e outra com a medida
+     * — o rodape do livro descia 250 px entre as duas, e o portao do
+     * navegador media 0,20 de CLS. Aqui a primeira medida e sincrona, num
+     * `useLayoutEffect` que corre de novo quando a lista chega (e o palco
+     * monta); o observador continua cuidando do que muda depois (a fita do
+     * caixa, a barra condensando), esse sim num quadro.
+     */
+    const apply = () => {
+      const workspace = root.querySelector<HTMLElement>(".bil-stage");
+      if (!workspace) return;
+      const top = Math.max(
+        0,
+        Math.ceil(workspace.getBoundingClientRect().top + window.scrollY),
+      );
+      root.style.setProperty("--bil-workspace-top", `${top}px`);
+      const content = root.closest(".app-content");
+      const bottom = content
+        ? Number.parseFloat(window.getComputedStyle(content).paddingBottom) || 0
+        : 16;
+      root.style.setProperty("--bil-content-bottom", `${bottom}px`);
+    };
     const measure = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const workspace = root.querySelector<HTMLElement>(".bil-workspace");
-        if (!workspace) return;
-        const top = Math.max(
-          0,
-          Math.ceil(workspace.getBoundingClientRect().top + window.scrollY),
-        );
-        root.style.setProperty("--bil-workspace-top", `${top}px`);
-        const content = root.closest(".app-content");
-        const bottom = content
-          ? Number.parseFloat(window.getComputedStyle(content).paddingBottom) ||
-            0
-          : 16;
-        root.style.setProperty("--bil-content-bottom", `${bottom}px`);
-      });
+      frame = requestAnimationFrame(apply);
     };
+    apply();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     window.addEventListener("resize", measure);
-    measure();
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", measure);
       cancelAnimationFrame(frame);
     };
-  }, [canView]);
+  }, [canView, billingHasData]);
 
   useEffect(() => {
     setPage(1);
@@ -543,26 +591,25 @@ export function BillingCenter({
     );
   }
 
+  /*
+   * Trocar de recorte e uma decisao do operador, entao AQUI a selecao pode
+   * cair: ele pediu outra lista. O que nunca acontece e a selecao mudar por
+   * conta do relogio (ver o efeito acima).
+   */
+  const applyFilters = (next: Partial<BillingFilters>) => {
+    if (next.scope && next.scope !== filters.scope) {
+      setSelectedBillId(null);
+      setDetailClosed(false);
+    }
+    requestQueueTransition();
+    setFilters((current) => ({ ...current, ...next }));
+  };
+
   return (
     <section
       className="commerce-v2 commerce-v2--billing billing-center"
       ref={rootRef}
     >
-      <header className="billing-center-header">
-        <div>
-          <span>{t("billing.center.kicker")}</span>
-          <h2>{t("billing.center.title")}</h2>
-        </div>
-        <span
-          className={realtimeActive ? "billing-live is-active" : "billing-live"}
-        >
-          <i />
-          {realtimeActive
-            ? t("billing.center.liveOn")
-            : t("billing.center.liveOff")}
-        </span>
-      </header>
-
       <RemoteDataBoundary
         state={billingState}
         updatedAt={billingUpdatedAt}
@@ -571,9 +618,13 @@ export function BillingCenter({
           Promise.all([listQuery.refetch(), outstandingQuery.refetch()])
         }
       >
-        {/* Aviso do caixa: fonte propria. Enquanto nunca respondeu nao afirma
-          nada (o painel principal ja mostra o carregamento da tela); quando
-          falha, diz que falhou e oferece Retry em vez de sumir em silencio. */}
+        {/*
+          A FITA DO CAIXA: 32 px, tinta de aviso a 10 %, a acao no fim. Fonte
+          propria: enquanto nunca respondeu nao afirma nada (o palco ja
+          mostra o carregamento); quando falha, diz que falhou e oferece
+          Retry em vez de sumir em silencio. A condicao de aparecer e a de
+          sempre — a consulta do caixa corrente respondeu `null`.
+        */}
         {canViewCash && cashNoticeState !== "initial-loading" && (
           <RemoteDataBoundary
             state={cashNoticeState}
@@ -583,107 +634,62 @@ export function BillingCenter({
           >
             {currentCashQuery.dataUpdatedAt > 0 &&
               currentCashQuery.data === null && (
-                <div className="billing-cash-warning">
-                  <span>
-                    <ShieldAlert size={17} />
-                  </span>
-                  <div>
-                    <strong>{t("billing.center.cashClosedTitle")}</strong>
-                    <small>{t("billing.center.cashClosedBody")}</small>
-                  </div>
-                  <Landmark size={18} />
+                <div className="bil-ribbon" role="status">
+                  <i aria-hidden="true" />
+                  <span>{t("billing.ribbon.cashClosed")}</span>
+                  {onOpenCash && (
+                    <button
+                      type="button"
+                      className="bil-ribbon-act"
+                      onPointerDown={emberPointerDown}
+                      onClick={onOpenCash}
+                    >
+                      {t("billing.ribbon.openCash")}
+                    </button>
+                  )}
                 </div>
               )}
           </RemoteDataBoundary>
         )}
 
-        <BillingToolbar
-          filters={filters}
-          tables={tables}
-          refreshing={listQuery.isFetching}
-          onChange={(next) => {
-            /*
-             * Trocar de recorte e uma decisao do operador, entao AQUI a
-             * selecao pode cair: ele pediu outra lista. O que nunca acontece e
-             * a selecao mudar por conta do relogio (ver o efeito acima).
-             */
-            if (next.scope && next.scope !== filters.scope) {
-              setSelectedBillId(null);
-              setDetailClosed(false);
-            }
-            requestQueueTransition();
-            setFilters((current) => ({ ...current, ...next }));
-          }}
-          onRefresh={() => void refresh()}
-        />
-
-        <BillingHero
-          outstanding={outstandingQuery.data ?? null}
-          status={filters.status}
-          onPickStatus={(status) => {
-            requestQueueTransition();
-            setFilters((current) => ({ ...current, scope: "live", status }));
-          }}
-        />
-
         {/*
-          A AREA DE TRABALHO PREENCHE O QUE SOBRA DA JANELA; QUEM ROLA E A
-          COLUNA. `.bil-list-scroll` e a regiao de rolagem da lista e o painel
-          de detalhe rola sozinho — o topo continua visivel com trinta contas
-          na pagina (ver o efeito de medida acima e `billing-v2.css`).
+          O PALCO: o livro a esquerda (sem caixa) e o recibo a direita (a
+          unica superficie elevada). Ele preenche o que sobra da janela e
+          quem rola e a fila (`.bil-list-scroll`) e o corpo do recibo — o
+          numero grande e o rodape do recibo ficam sempre a vista (ver o
+          efeito de medida acima e `billing-v2.css`).
         */}
-        <div className="bil-workspace">
-          <div className="bil-list-col">
-            <div className="bil-list-head">
-              <strong>
-                {t("billing.center.billsCount", { count: total })}
-              </strong>
-              <span>
-                {t("billing.center.pageOf", { page, total: totalPages })}
-              </span>
-            </div>
+        <div className="bil-stage">
+          <div className="bil-book">
+            <BillingHero
+              outstanding={outstandingQuery.data ?? null}
+              filters={filters}
+              tables={tables}
+              refreshing={listQuery.isFetching}
+              onChange={applyFilters}
+              onRefresh={() => void refresh()}
+            />
 
             <div className="bil-list-scroll">
               <BillsList
                 queue={queue}
+                scope={filters.scope}
                 selectedBillId={selectedBillId}
                 loading={listQuery.isLoading || queueSource === QUEUE_NOT_YET}
                 streamRef={streamRef}
-                onSelect={(billId) => {
-                  setSelectedBillId(billId);
-                  setDetailClosed(false);
-                }}
+                onSelect={selectBill}
               />
             </div>
 
-            {totalPages > 1 && (
-              <div className="bil-pager">
-                <button
-                  type="button"
-                  className="bil-pager-btn"
-                  disabled={page <= 1}
-                  onPointerDown={emberPointerDown}
-                  onClick={() => {
-                    requestQueueTransition();
-                    setPage((current) => current - 1);
-                  }}
-                >
-                  {t("billing.center.previous")}
-                </button>
-                <button
-                  type="button"
-                  className="bil-pager-btn"
-                  disabled={page >= totalPages}
-                  onPointerDown={emberPointerDown}
-                  onClick={() => {
-                    requestQueueTransition();
-                    setPage((current) => current + 1);
-                  }}
-                >
-                  {t("billing.center.next")}
-                </button>
-              </div>
-            )}
+            <BillingToolbar
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              onPage={(next) => {
+                requestQueueTransition();
+                setPage(next);
+              }}
+            />
           </div>
 
           <RemoteDataBoundary
@@ -697,6 +703,8 @@ export function BillingCenter({
               now={now}
               loading={detailQuery.isLoading}
               busyAction={busyAction}
+              origin={selectOriginRef.current}
+              urgent={urgent}
               permissions={{
                 canCancelOrder:
                   billingAuthorityKnown && billingPermissions.canCancelOrder,
@@ -829,6 +837,7 @@ export function BillingCenter({
                 )
               }
               onOpenTable={onOpenTable}
+              onSelect={selectBill}
               onClose={() => {
                 setSelectedBillId(null);
                 setDetailClosed(true);

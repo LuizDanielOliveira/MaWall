@@ -3,22 +3,24 @@ import type { Bill } from "../../lib/api";
 import { formatBillTime, getBillTimeline } from "./billing.utils";
 
 /*
- * A LINHA DO TEMPO FALA A LINGUA DA FILA. Cada evento carrega `data-tone`
- * (o tom de `getBillTimeline`: neutro, informativo, aviso, sucesso) e a folha
- * da Conta (`billing-v2.css`, escopada a `.bil-detail`) pinta o ponto e o
- * trilho por token: o evento da propria conta (criada) no tom da conta, o
- * pedido de pagamento em aviso, o fechamento em sucesso. As classes genericas
- * `timeline-*` da folha legada, que pintavam com a paleta de 2025, sairam.
+ * A LINHA DO TEMPO DOS EVENTOS, dobrada num `<details>` no pe do recibo.
+ * Cada evento carrega `data-tone` (o tom de `getBillTimeline`: neutro,
+ * informativo, aviso, sucesso) e a folha da Conta (`billing-v2.css`) pinta o
+ * ponto e o trilho por token: o evento da propria conta (criada) no tom da
+ * conta, o pedido de pagamento em aviso, o fechamento em sucesso. Nenhuma
+ * classe da folha legada: `bil-timeline` e so desta tela.
  */
 export function BillTimeline({ bill }: { bill: Bill }) {
   const { t } = useTranslation();
   const entries = getBillTimeline(t, bill);
 
   return (
-    <details className="bill-timeline bil-timeline">
+    <details className="bil-timeline">
       <summary>
-        <strong>{t("billing.timeline.title")}</strong>
-        <span>{t("billing.timeline.events", { count: entries.length })}</span>
+        <span className="bil-eyebrow">{t("billing.timeline.title")}</span>
+        <span className="bil-mono">
+          {t("billing.timeline.events", { count: entries.length })}
+        </span>
       </summary>
       <div>
         {entries.map((entry) => (

@@ -1736,6 +1736,7 @@ export function OperationalDashboard() {
             )}
             realtimeActive={connected}
             onOpenTable={focusTableInFloor}
+            onOpenCash={() => setActiveSection("cash")}
             onRefreshOperation={refreshOperationalData}
             onRemoteStateChange={reportBillingRemoteState}
           />

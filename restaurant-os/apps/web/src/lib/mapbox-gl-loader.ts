@@ -57,7 +57,8 @@ export interface LayerSpec {
 }
 
 export interface CameraOptions {
-  padding?: number;
+  padding?:
+    number | { top: number; right: number; bottom: number; left: number };
   duration?: number;
   animate?: boolean;
   maxZoom?: number;

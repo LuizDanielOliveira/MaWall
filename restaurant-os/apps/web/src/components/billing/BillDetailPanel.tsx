@@ -1,16 +1,26 @@
 import {
-  AlertTriangle,
   ArrowRight,
   Ban,
-  CircleDollarSign,
+  Check,
   CreditCard,
   FileText,
   MapPin,
+  Percent,
+  Plus,
+  Printer,
   ReceiptText,
   RotateCcw,
+  SplitSquareHorizontal,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -22,34 +32,48 @@ import {
   type PaymentChargeStatus,
   type PaymentMethod,
 } from "../../lib/api";
-import { describeWaited } from "../../lib/waited.ts";
 import { Skeleton, SkeletonText, useToast } from "../../ui/components";
 import { emberPointerDown } from "../../ui/press-ember";
+import { applyPressOrigin } from "../../ui/press-origin";
 import { useAuth } from "../../auth/use-auth";
 import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
 import { PrintButton } from "../documents/PrintButton";
-import { paymentMethodLabel } from "../documents/documents.utils";
+import { BillCard } from "./BillCard";
 import { BillItemsList } from "./BillItemsList";
 import { BillAdjustmentsPanel } from "./BillAdjustmentsPanel";
 import { BillSplitPanel, type BillSplitRequest } from "./BillSplitPanel";
 import { BillTimeline } from "./BillTimeline";
 import { PixChargeButton } from "./PixChargeButton";
 import { RegisterPaymentForm } from "./RegisterPaymentForm";
-import { classifyBill } from "./bill-queue";
+import { describeBillBadge } from "./bill-badge";
+import {
+  classifyBill,
+  paymentRequestedAt,
+  type BillQueueEntry,
+} from "./bill-queue";
 import { splitRemainingCents } from "./payment-balances";
 import {
-  formatBillDateTime,
+  formatBillTime,
   formatMoney,
+  getBillItemsCount,
   getBillTableLabel,
   getBillWorkflowState,
-  getPaymentRequestedAt,
   getRemainingCents,
   paymentMethodLabel as billingPaymentMethodLabel,
   shortBillId,
-  shortSessionId,
 } from "./billing.utils";
 
 type Confirmation = "close-bill" | "close-session" | "cancel-order" | null;
+
+/*
+ * A FOLHA QUE SOBE DE DENTRO DO RODAPE. O recibo tem um rodape fixo com a
+ * acao principal; o que a acao abre (receber, dividir, ajustar, confirmar)
+ * nao empilha embaixo — sobe cobrindo o corpo, na mola de gaveta, e volta a
+ * descer quando fecha. Os componentes de dentro sao os MESMOS de antes
+ * (RegisterPaymentForm, BillSplitPanel, BillAdjustmentsPanel, PixChargeButton)
+ * com os mesmos handlers; so o lugar mudou.
+ */
+type SheetMode = "receive" | "split" | "adjust" | "confirm";
 
 /**
  * O TOM DE CADA PAGAMENTO E A ORIGEM DO DINHEIRO, nao a bandeira.
@@ -75,12 +99,29 @@ const METHOD_TONE: Record<PaymentMethod, "cash" | "pix" | "card" | "other"> = {
   PENDING: "other",
 };
 
+function reversedCentsOf(payment: ExternalPaymentRecord) {
+  return (payment.reversals ?? []).reduce(
+    (total, reversal) => total + reversal.amountCents,
+    0,
+  );
+}
+
 /**
- * A lista de pagamentos, com o tom da origem. E o mesmo conteudo de
- * `BillPaymentsList` (mesmas chaves de catalogo, mesmos numeros): o que muda
- * e a casca, que agora fala a lingua da fila.
+ * OS PAGAMENTOS COMO LINHA DO TEMPO: fio vertical, um ponto por pagamento
+ * no tom do metodo, metodo e valor na linha, e a meta ("20h05 · usuario 3F2A
+ * · troco R$ 20,00") embaixo. O pagamento estornado por inteiro fica riscado,
+ * com o ponto vazado e "estornado 20h20" em perigo; o estornado em parte
+ * mostra o liquido e quanto voltou. Sao os mesmos numeros de sempre
+ * (`payment.amountCents`, `reversals[]`, `tenderedCents`, `changeCents`); o
+ * recibo de cada pagamento (PrintButton) continua ao lado da meta.
  */
-function PaymentsList({ payments }: { payments: ExternalPaymentRecord[] }) {
+function PaymentsTimeline({
+  payments,
+  canPrint,
+}: {
+  payments: ExternalPaymentRecord[];
+  canPrint: boolean;
+}) {
   const { t } = useTranslation();
 
   if (payments.length === 0) {
@@ -93,48 +134,78 @@ function PaymentsList({ payments }: { payments: ExternalPaymentRecord[] }) {
   }
 
   return (
-    <ul className="bil-pay-list">
+    <ol className="bil-tl">
       {payments.map((payment) => {
-        const reversedCents = (payment.reversals ?? []).reduce(
-          (total, reversal) => total + reversal.amountCents,
-          0,
-        );
+        const reversedCents = reversedCentsOf(payment);
+        const voided =
+          reversedCents > 0 && reversedCents >= payment.amountCents;
+        const lastReversal = payment.reversals?.at(-1) ?? null;
         return (
-          <li key={payment.id} data-method={METHOD_TONE[payment.method]}>
-            <span className="bil-pay-method">
-              {billingPaymentMethodLabel(t, payment.method)}
-            </span>
-            <span className="bil-pay-meta">
-              {formatBillDateTime(payment.createdAt)} ·{" "}
-              {t("billing.payments.user", {
-                id: shortBillId(payment.createdBy),
-              })}
-              {payment.note ? <small>{payment.note}</small> : null}
-              {(payment.changeCents ?? 0) > 0 ? (
-                <small>
-                  {t("billing.payments.received", {
-                    amount: formatMoney(
-                      payment.tenderedCents ?? payment.amountCents,
-                    ),
-                    change: formatMoney(payment.changeCents ?? 0),
+          <li
+            key={payment.id}
+            className="bil-pay"
+            data-method={METHOD_TONE[payment.method]}
+            data-void={voided ? "true" : undefined}
+          >
+            <div className="bil-pay-row">
+              <span className="bil-pay-m">
+                {billingPaymentMethodLabel(t, payment.method)}
+              </span>
+              <span className="bil-pay-v">
+                {formatMoney(
+                  voided
+                    ? payment.amountCents
+                    : payment.amountCents - reversedCents,
+                )}
+              </span>
+            </div>
+            <div className="bil-pay-meta">
+              <span className="bil-mono">
+                {formatBillTime(payment.createdAt)}
+              </span>
+              <span>
+                {t("billing.payments.user", {
+                  id: shortBillId(payment.createdBy),
+                })}
+              </span>
+              {(payment.changeCents ?? 0) > 0 && (
+                <span>
+                  {t("billing.payments.change", {
+                    amount: formatMoney(payment.changeCents ?? 0),
                   })}
-                </small>
-              ) : null}
-              {reversedCents > 0 ? (
-                <small>
-                  {t("billing.payments.reversed", {
-                    amount: formatMoney(reversedCents),
-                  })}
-                </small>
-              ) : null}
-            </span>
-            <strong className="bil-pay-amount">
-              {formatMoney(payment.amountCents - reversedCents)}
-            </strong>
+                </span>
+              )}
+              {payment.note && <span>{payment.note}</span>}
+              {reversedCents > 0 && lastReversal && (
+                <em>
+                  {voided
+                    ? t("billing.payments.reversedAt", {
+                        time: formatBillTime(lastReversal.createdAt),
+                      })
+                    : t("billing.payments.reversedPartAt", {
+                        amount: formatMoney(reversedCents),
+                        time: formatBillTime(lastReversal.createdAt),
+                      })}
+                </em>
+              )}
+              <PrintButton
+                load={(token) =>
+                  api.documents.paymentReceipt(token, payment.id)
+                }
+                escposPath={`payments/${payment.id}/receipt`}
+                reference={{ type: "payment", id: payment.id }}
+                permission="document.print_bill"
+                enabled={canPrint}
+                label={t("billing.detail.receipt")}
+                icon={<Printer size={12} aria-hidden="true" />}
+                variant="chip"
+                className="bil-pay-receipt"
+              />
+            </div>
           </li>
         );
       })}
-    </ul>
+    </ol>
   );
 }
 
@@ -209,7 +280,7 @@ function nomeDoProvedor(provider: string) {
 }
 
 /**
- * O bloco de devolucao, ao lado do pagamento que ele desfaz.
+ * O bloco de devolucao, ao lado dos pagamentos que ele desfaz.
  *
  * As frases moram nos catalogos (`billing.providerRefund.*`), nos DOIS idiomas:
  * a catraca de i18n reprova texto pt-BR cravado em componente, e aqui ela esta
@@ -299,20 +370,20 @@ function ProviderRefundSection({
   if (cobrancas.length === 0) return null;
 
   return (
-    <section className="bill-detail-section bil-section">
-      <header>
-        <strong>{t("billing.providerRefund.title")}</strong>
-        <span>{t("billing.providerRefund.hint")}</span>
+    <section className="bil-rc-block">
+      <header className="bil-rc-h">
+        <span className="bil-eyebrow">{t("billing.providerRefund.title")}</span>
+        <span className="bil-mono">{t("billing.providerRefund.hint")}</span>
       </header>
 
       {/*
-       * A COBRANCA TEM O MESMO DESENHO DO PAGAMENTO ACIMA (`.bil-pay-list`):
-       * trilho no tom da origem do dinheiro (Pix no extrato, cartao na
-       * adquirente), selo, meta e valor. A devolucao e uma saida de dinheiro
-       * e por isso a confirmacao e vermelha e o botao que confirma e
-       * `is-danger`; o que abre a confirmacao e neutro. Estado, validacoes e
-       * chamada (`devolver`) sao os mesmos de antes; so a casca fala a lingua
-       * da fila.
+       * A COBRANCA TEM O MESMO DESENHO DE UM PAGAMENTO: trilho no tom da
+       * origem do dinheiro (Pix no extrato, cartao na adquirente), selo, meta
+       * e valor. A devolucao e uma saida de dinheiro e por isso a
+       * confirmacao e vermelha e o botao que confirma e `is-danger`; o que
+       * abre a confirmacao e neutro. Estado, validacoes e chamada
+       * (`devolver`) sao os mesmos de antes; so a casca fala a lingua da
+       * fila.
        */}
       <ul className="bil-pay-list">
         {cobrancas.map((charge) => {
@@ -433,6 +504,64 @@ function ProviderRefundSection({
   );
 }
 
+/*
+ * A MARCA EM BAIXO-RELEVO do recibo vazio: o "M" do logo, desenhado em SVG
+ * inline (sem imagem nova), a ~6 % de opacidade pela folha. E decoracao —
+ * `aria-hidden` — e nao texto: um glifo de texto a 6 % seria lido pelo
+ * portao de contraste como texto ilegivel.
+ */
+function BrandMark() {
+  return (
+    <svg className="bil-rc-mark" viewBox="0 0 100 100" aria-hidden="true">
+      <path d="M12 88V12h13l25 38 25-38h13v76H74V40L50 76 26 40v48z" />
+    </svg>
+  );
+}
+
+/*
+ * O RECIBO VAZIO: "Escolha uma conta" em display, a marca em baixo-relevo e
+ * as tres contas mais urgentes da pagina como atalhos — tiquetes de 56 px,
+ * os mesmos da fila. Nunca "Nenhuma conta selecionada" numa caixa.
+ */
+function EmptyReceipt({
+  urgent,
+  onSelect,
+}: {
+  urgent: readonly BillQueueEntry[];
+  onSelect: (billId: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <aside className="bil-detail bil-rc is-empty">
+      <BrandMark />
+      <div className="bil-rc-empty">
+        <h3 className="bil-rc-name">{t("billing.detail.choose")}</h3>
+        <p className="bil-rc-meta">
+          {urgent.length > 0
+            ? t("billing.detail.chooseHint")
+            : t("billing.detail.chooseQuiet")}
+        </p>
+        {urgent.length > 0 && (
+          <>
+            <span className="bil-eyebrow">{t("billing.detail.urgent")}</span>
+            <ul className="bil-rows bil-shortcuts">
+              {urgent.map((entry) => (
+                <BillCard
+                  key={entry.bill.id}
+                  entry={entry}
+                  selected={false}
+                  compact
+                  onSelect={() => onSelect(entry.bill.id)}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}
+
 export function BillDetailPanel(
   props: Parameters<typeof BillDetailContent>[0],
 ) {
@@ -444,6 +573,8 @@ function BillDetailContent({
   now,
   loading,
   busyAction,
+  origin,
+  urgent,
   permissions,
   allowCourtesy = true,
   onRequestPayment,
@@ -455,13 +586,23 @@ function BillDetailContent({
   onCloseSession,
   onCancelOrder,
   onOpenTable,
+  onSelect,
   onClose,
 }: {
   bill: Bill | null;
-  /** O relogio do centro: o motivo e a espera do painel sao os da fila. */
+  /** O relogio do centro: o motivo e a espera do recibo sao os da fila. */
   now: number;
   loading: boolean;
   busyAction: string | null;
+  /**
+   * O ponto do toque no tiquete que escolheu esta conta, lido pelo centro na
+   * hora do toque (a consulta do detalhe leva mais que os 800 ms de validade
+   * do toque). O recibo nasce dali: `applyPressOrigin` escreve
+   * `--ros-origin-x/y` e a folha escala a partir desse ponto, na mola.
+   */
+  origin: { x: number; y: number } | null;
+  /** As contas mais urgentes da pagina, atalhos do recibo vazio. */
+  urgent: readonly BillQueueEntry[];
   permissions: {
     canRequestPayment: boolean;
     canRegisterPayment: boolean;
@@ -499,11 +640,15 @@ function BillDetailContent({
   /** Cancela o PEDIDO da conta direta esquecida (ver `cancelOrderAvailable`). */
   onCancelOrder: (reason: string) => Promise<boolean>;
   onOpenTable: (tableId: string) => void;
+  onSelect: (billId: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { settings } = useBranchSettingsContext();
   const canPrintBill = settings?.printCustomerBill ?? true;
+  const rootRef = useRef<HTMLElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const [sheet, setSheet] = useState<SheetMode | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [selectedSplitId, setSelectedSplitId] = useState<string | null>(null);
@@ -512,54 +657,119 @@ function BillDetailContent({
     [bill, t],
   );
   /*
-   * O painel le a conta pela MESMA regra da fila (`classifyBill`), entao o
-   * tom, o selo e a espera do detalhe sao os da linha que o operador tocou —
-   * e nao uma segunda opiniao sobre a mesma conta.
+   * O recibo le a conta pela MESMA regra da fila (`classifyBill`), entao o
+   * tom, o selo e a espera sao os do tiquete que o operador tocou — e nao
+   * uma segunda opiniao sobre a mesma conta.
    */
   const entry = useMemo(
     () => (bill ? classifyBill(bill, now) : null),
     [bill, now],
   );
+  const primaryAction = workflow?.primaryAction ?? null;
+
+  // ORIGEM (Movimento Brasa): o recibo nasce do tiquete tocado. A origem e
+  // do toque que o abriu e nao muda enquanto este recibo vive.
+  useLayoutEffect(() => {
+    if (rootRef.current) applyPressOrigin(rootRef.current, origin);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /*
+   * A folha aberta ganha o foco (para o teclado e o leitor de tela saberem
+   * que algo cobriu o corpo) e Escape a fecha. Quando a conta muda de estado
+   * por baixo dela — o pagamento entrou e a conta virou PAGA — a folha de
+   * receber/dividir nao tem mais o que mostrar e desce sozinha.
+   *
+   * ESCAPE DENTRO DE UM CAMPO NAO FECHA A FOLHA. Fechar desmonta o
+   * formulario e joga fora valor, observacao e rateio digitados; o Escape
+   * que fecha um <select> nativo de metodo, ou que alguem aperta num input
+   * por habito, nao pode custar isso. Quem esta num campo sai dele primeiro
+   * (o botao "Voltar ao recibo" e a saida explicita); e um Escape que outro
+   * dialogo ja consumiu (`defaultPrevented`) nao e nosso.
+   */
+  useEffect(() => {
+    if (!sheet) return;
+    sheetRef.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target instanceof HTMLInputElement ||
+          target instanceof HTMLSelectElement ||
+          target instanceof HTMLTextAreaElement ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.stopPropagation();
+      closeSheet();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet]);
+
+  useEffect(() => {
+    if (
+      (sheet === "receive" || sheet === "split") &&
+      primaryAction !== "register-payment"
+    ) {
+      setSheet(null);
+    }
+  }, [primaryAction, sheet]);
+
+  function closeSheet() {
+    setSheet(null);
+    setConfirmation(null);
+    setCancelReason("");
+  }
+
+  function openConfirmation(kind: Exclude<Confirmation, null>) {
+    setCancelReason("");
+    setConfirmation(kind);
+    setSheet("confirm");
+  }
 
   if (loading) {
     return (
       <aside
-        className="bill-detail-panel bil-detail"
+        className="bil-detail bil-rc is-loading"
         role="status"
         aria-busy="true"
       >
         <span className="ros-sr-only">{t("billing.detail.loading")}</span>
-        <Skeleton width="42%" height={11} />
-        <Skeleton width="64%" height={20} />
-        <Skeleton height={56} radius={10} />
-        <Skeleton height={120} radius={10} />
-        <SkeletonText lines={3} />
-        <Skeleton height={44} radius={9} />
+        <div className="bil-rc-head">
+          <div className="bil-rc-title">
+            <Skeleton width="40%" height={28} />
+            <Skeleton width="64%" height={12} />
+          </div>
+        </div>
+        <div className="bil-progress">
+          <Skeleton height={4} radius={2} />
+        </div>
+        <div className="bil-rc-body">
+          <SkeletonText lines={5} />
+          <SkeletonText lines={3} />
+        </div>
+        <div className="bil-rc-foot">
+          <Skeleton height={56} radius={12} />
+        </div>
       </aside>
     );
   }
 
   if (!bill || !workflow || !entry) {
-    return (
-      <aside className="bill-detail-panel bil-detail is-empty">
-        <CircleDollarSign size={26} aria-hidden="true" />
-        <strong>{t("billing.detail.emptyTitle")}</strong>
-        <span>{t("billing.detail.emptyBody")}</span>
-      </aside>
-    );
+    return <EmptyReceipt urgent={urgent} onSelect={onSelect} />;
   }
 
   const remaining = getRemainingCents(bill);
-  const waitedParts = describeWaited(entry.waitedMinutes);
-  const waited =
-    waitedParts.unit === "now"
-      ? null
-      : t(`billing.queue.waited.${waitedParts.unit}`, waitedParts);
+  const badge = describeBillBadge(t, entry);
   /*
    * A BARRA "JA ENTROU / FALTA" E DA PROPRIA CONTA: `paidCents` sobre
    * `totalCents`, os dois do servidor. Pago a mais enche a barra e o excesso
    * aparece como "a devolver"; total zero (cortesia integral) nao divide por
-   * zero e fica cheio, porque nada falta.
+   * zero e fica cheio, porque nada falta. A largura transita na folha, entao
+   * a barra ANDA quando um pagamento entra.
    */
   const paidShare =
     bill.totalCents > 0
@@ -575,8 +785,8 @@ function BillDetailContent({
    * decide e responde com a frase de operador, que `runAction` exibe. Conta
    * de MESA nao tem esta saida: cancelar a sessao exige que nenhum pedido
    * tenha sido enviado (table-sessions.service.ts, `cancel`), e uma conta
-   * com valor teve pedido enviado. Para ela o painel diz a verdade: receber,
-   * ou ajustar na secao de ajustes, com motivo e auditoria.
+   * com valor teve pedido enviado. Para ela o rodape diz a verdade: receber,
+   * ou ajustar, com motivo e auditoria.
    */
   const cancelOrderAvailable =
     entry.reason === "forgotten" &&
@@ -610,7 +820,12 @@ function BillDetailContent({
     : splits.length > 0
       ? unallocatedRemaining
       : remaining;
-  const requestedAt = getPaymentRequestedAt(bill);
+  /*
+   * O pedido de conta MAIS RECENTE (bill-queue.ts), o mesmo que o selo
+   * "Conta pedida · N min" ao lado usa: uma conta pedida, retomada e pedida
+   * de novo nao pode dizer "pedida 19:00" junto de "pedida · 2 min".
+   */
+  const requestedAt = paymentRequestedAt(bill);
   const tableId = bill.session?.table?.id ?? bill.session?.tableId;
   const actionPermission =
     workflow.primaryAction === "request-payment"
@@ -625,6 +840,73 @@ function BillDetailContent({
   const blockedReason = !actionPermission
     ? t("billing.detail.noPermission")
     : workflow.blockedReasons[0];
+  /*
+   * O cabecalho diz so o que existe: o tipo (mesa, balcao, entrega,
+   * retirada), a hora de abertura, as pessoas (`session.partySize`, quando
+   * ha), a hora do pedido de conta (quando houve) e o codigo.
+   */
+  const kind = bill.tableSessionId
+    ? t("billing.detail.kindTable")
+    : bill.channel === "DELIVERY"
+      ? t("billing.detail.kindDelivery")
+      : bill.channel === "TAKEAWAY"
+        ? t("billing.detail.kindTakeaway")
+        : t("billing.detail.kindCounter");
+  const covers = bill.session?.partySize ?? 0;
+  const meta: ReactNode[] = [
+    kind,
+    t("billing.detail.openedAtTime", { time: formatBillTime(bill.createdAt) }),
+  ];
+  if (covers > 0) meta.push(t("billing.queue.people", { count: covers }));
+  if (requestedAt) {
+    meta.push(
+      t("billing.detail.requestedAtTime", {
+        time: formatBillTime(requestedAt),
+      }),
+    );
+  }
+  /*
+   * OS AJUSTES, LIDOS DO QUE A CONTA TEM: o desconto (`discountCents`, com a
+   * frase do evento `bill.discount_applied` quando a sessao a guardou) e cada
+   * estorno de cada pagamento (`payments[].reversals[]`: tipo, motivo, valor).
+   */
+  const discountNote = [...(bill.session?.events ?? [])]
+    .reverse()
+    .find((event) => event.type === "bill.discount_applied")?.message;
+  const reversals = (bill.payments ?? []).flatMap((payment) =>
+    (payment.reversals ?? []).map((reversal) => ({ payment, reversal })),
+  );
+  const hasAdjustments = bill.discountCents > 0 || reversals.length > 0;
+  /*
+   * A FOLHA DE AJUSTES ABRE PARA QUEM SO LE. Ela carrega a linha do tempo
+   * dos eventos (criada, pedida, pagamento registrado, desconto com hora,
+   * fechada), que e auditoria — e auditoria nao fica atras de permissao de
+   * ESCRITA. O `BillAdjustmentsPanel` ja desabilita cada formulario por
+   * `canDiscount`/`canReverse`, como sempre fez; quem nao ajusta ve a folha
+   * com os campos travados e uma linha dizendo por que.
+   */
+  const canAdjust =
+    permissions.canApplyDiscount || permissions.canReversePayment;
+  const forgottenNote =
+    entry.reason === "forgotten"
+      ? cancelOrderAvailable
+        ? t("billing.detail.forgotten.cancelBody")
+        : t("billing.detail.forgotten.noExitBody")
+      : null;
+  const hint =
+    blockedReason ??
+    forgottenNote ??
+    (primaryAction === null
+      ? `${workflow.title} · ${workflow.description}`
+      : null);
+  const sheetTitle =
+    sheet === "receive"
+      ? t("billing.detail.sheetReceive")
+      : sheet === "split"
+        ? t("billing.detail.sheetSplit")
+        : sheet === "adjust"
+          ? t("billing.detail.sheetAdjust")
+          : t("billing.detail.sheetConfirm");
 
   async function confirmAction() {
     const success =
@@ -633,75 +915,73 @@ function BillDetailContent({
         : confirmation === "cancel-order"
           ? await onCancelOrder(cancelReason.trim())
           : await onCloseSession();
-    if (success) {
-      setConfirmation(null);
-      setCancelReason("");
-    }
+    if (success) closeSheet();
   }
 
   return (
     <aside
       /*
-       * A chave remonta o painel a cada conta: e assim que a entrada
-       * (`bil-detail-in`, billing-v2.css) corre de novo quando o operador
-       * troca de linha, e que os formularios de dentro nascem limpos para a
-       * conta nova em vez de herdar rascunho da anterior.
+       * A chave remonta o recibo a cada conta: e assim que a entrada
+       * (`bil-rc-in`, billing-v2.css) corre de novo a partir do toque quando
+       * o operador troca de tiquete, e que as folhas de dentro nascem limpas
+       * para a conta nova em vez de herdar rascunho da anterior.
        */
       key={bill.id}
-      className="bill-detail-panel bil-detail"
+      ref={rootRef}
+      className="bil-detail bil-rc"
       data-reason={entry.reason}
-      data-band={entry.band}
+      data-sheet={sheet ?? undefined}
+      aria-label={t("billing.detail.receiptAria", {
+        label: getBillTableLabel(t, bill),
+      })}
     >
-      <header className="bill-detail-header bil-detail-head">
-        <span className="bil-num">{shortBillId(bill.id)}</span>
-        <div className="bil-detail-title">
-          <h3>{getBillTableLabel(t, bill)}</h3>
-          <div className="bil-detail-meta">
-            <span
-              className="bil-pill"
-              data-late={entry.late ? "true" : undefined}
-            >
-              {t(`billing.queue.reason.${entry.reason}`)}
-              {waited ? <b>{waited}</b> : null}
-            </span>
-            {bill.tableSessionId ? (
-              <span>
-                {t("billing.detail.session", {
-                  id: shortSessionId(bill.tableSessionId),
-                })}
-              </span>
-            ) : (
-              <span>
-                {bill.channel === "DELIVERY"
-                  ? t("billing.detail.deliveryOrder")
-                  : bill.channel === "TAKEAWAY"
-                    ? t("billing.detail.takeawayOrder")
-                    : t("billing.detail.counterSale")}
-              </span>
-            )}
-            <span>
-              {t("billing.detail.openedAt", {
-                time: formatBillDateTime(bill.createdAt),
-              })}
-            </span>
-            {requestedAt && (
-              <span>
-                {t("billing.detail.requestedAt", {
-                  time: formatBillDateTime(requestedAt),
-                })}
-              </span>
-            )}
-          </div>
+      <header className="bil-rc-head">
+        <div className="bil-rc-title">
+          <h3 className="bil-rc-name">{getBillTableLabel(t, bill)}</h3>
+          <p className="bil-rc-meta">
+            {meta.map((part, index) => (
+              <span key={index}>{part}</span>
+            ))}
+            <span className="bil-num">#{shortBillId(bill.id)}</span>
+          </p>
         </div>
+        <span className="bil-pill">
+          <i aria-hidden="true" />
+          {badge.label}
+          {badge.details.map((detail) => (
+            <span
+              key={detail}
+              className="bil-wait"
+              data-late={
+                detail === badge.waited && entry.late ? "true" : undefined
+              }
+            >
+              {detail}
+            </span>
+          ))}
+        </span>
+        {tableId && (
+          /* Abrir a mesa e navegacao, nao acao da conta: mora ao lado do fechar. */
+          <button
+            type="button"
+            className="bil-rc-close"
+            title={t("billing.detail.openRelatedTable")}
+            aria-label={t("billing.detail.openRelatedTable")}
+            onPointerDown={emberPointerDown}
+            onClick={() => onOpenTable(tableId)}
+          >
+            <MapPin size={18} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
-          className="bil-detail-close"
+          className="bil-rc-close"
           title={t("billing.detail.closeDetail")}
           aria-label={t("billing.detail.closeDetail")}
           onPointerDown={emberPointerDown}
           onClick={onClose}
         >
-          <X size={17} aria-hidden="true" />
+          <X size={18} aria-hidden="true" />
         </button>
       </header>
 
@@ -720,112 +1000,456 @@ function BillDetailContent({
           <span>
             {t("billing.detail.entered")} <b>{formatMoney(bill.paidCents)}</b>
           </span>
-          <span>
-            {entry.overpaidCents > 0
-              ? t("billing.queue.toRefund")
-              : t("billing.detail.stillDue")}{" "}
-            <b>
-              {formatMoney(
-                entry.overpaidCents > 0 ? entry.overpaidCents : remaining,
+          {bill.status === "CANCELLED" ? (
+            /* Nada "falta" numa conta cancelada; a legenda diz o que ela e. */
+            <span>{t("billing.queue.settledCancelled")}</span>
+          ) : (
+            <span>
+              {entry.overpaidCents > 0
+                ? t("billing.queue.toRefund")
+                : t("billing.detail.stillDue")}{" "}
+              <b>
+                {formatMoney(
+                  entry.overpaidCents > 0 ? entry.overpaidCents : remaining,
+                )}
+              </b>
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="bil-rc-body">
+        <section className="bil-rc-items">
+          <header className="bil-rc-h">
+            <span className="bil-eyebrow">{t("billing.detail.items")}</span>
+            <span className="bil-mono">
+              {t("billing.detail.itemsCount", {
+                count: getBillItemsCount(bill),
+              })}
+            </span>
+          </header>
+          <BillItemsList items={bill.items ?? []} />
+          <dl className="bil-sum">
+            <div>
+              <dt>{t("billing.detail.subtotal")}</dt>
+              <dd>{formatMoney(bill.subtotalCents)}</dd>
+            </div>
+            {bill.serviceFeeCents > 0 && (
+              <div>
+                <dt>{t("billing.detail.service")}</dt>
+                <dd>{formatMoney(bill.serviceFeeCents)}</dd>
+              </div>
+            )}
+            {bill.discountCents > 0 && (
+              <div className="is-discount">
+                <dt>{t("billing.detail.discount")}</dt>
+                <dd>&minus; {formatMoney(bill.discountCents)}</dd>
+              </div>
+            )}
+            <div className="is-total">
+              <dt>{t("billing.detail.total")}</dt>
+              <dd>{formatMoney(bill.totalCents)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="bil-rc-side">
+          <header className="bil-rc-h">
+            <span className="bil-eyebrow">
+              {t("billing.detail.paymentsTitle")}
+            </span>
+            <span className="bil-mono">{formatMoney(bill.paidCents)}</span>
+          </header>
+          <PaymentsTimeline
+            payments={bill.payments ?? []}
+            canPrint={canPrintBill}
+          />
+
+          {/* O estorno integrado vem ANTES do manual de proposito: quando os
+              dois servem, o que devolve o dinheiro de verdade e este. O
+              manual (na folha de ajustes) continua sendo o unico caminho
+              para o dinheiro que entrou por fora. */}
+          <ProviderRefundSection
+            charges={bill.paymentCharges ?? []}
+            canReverse={permissions.canReversePayment}
+          />
+
+          <header className="bil-rc-h">
+            <span className="bil-eyebrow">
+              {t("billing.detail.adjustments")}
+            </span>
+            <button
+              type="button"
+              className="bil-btn bil-mini"
+              disabled={Boolean(busyAction)}
+              aria-expanded={sheet === "adjust"}
+              onPointerDown={emberPointerDown}
+              onClick={() => setSheet("adjust")}
+            >
+              <Plus size={12} aria-hidden="true" />
+              {t("billing.detail.addAdjustment")}
+            </button>
+          </header>
+          {hasAdjustments ? (
+            <ul className="bil-adj">
+              {bill.discountCents > 0 && (
+                <li className="bil-adj-row">
+                  <span className="bil-adj-k">
+                    {t("billing.detail.discountRow")}
+                  </span>
+                  <span className="bil-adj-d">{discountNote ?? ""}</span>
+                  <span className="bil-adj-v is-discount">
+                    &minus; {formatMoney(bill.discountCents)}
+                  </span>
+                </li>
               )}
-            </b>
-          </span>
-        </div>
+              {reversals.map(({ payment, reversal }) => (
+                <li key={reversal.id} className="bil-adj-row">
+                  <span className="bil-adj-k">
+                    {t("billing.detail.reversalRow")}
+                  </span>
+                  <span className="bil-adj-d">
+                    {billingPaymentMethodLabel(t, payment.method)} ·{" "}
+                    {reversal.reason}
+                  </span>
+                  <span className="bil-adj-v">
+                    {formatMoney(reversal.amountCents)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="bil-adj-none">{t("billing.detail.noAdjustments")}</p>
+          )}
+        </section>
       </div>
 
-      <div className="bill-financial-summary bil-sum">
-        <div>
-          <span>{t("billing.detail.subtotal")}</span>
-          <strong>{formatMoney(bill.subtotalCents)}</strong>
+      {sheet && (
+        <div
+          ref={sheetRef}
+          className="bil-sheet"
+          data-tone={confirmation === "cancel-order" ? "danger" : undefined}
+          role="region"
+          aria-label={sheetTitle}
+          tabIndex={-1}
+        >
+          <header className="bil-sheet-head">
+            <strong>{sheetTitle}</strong>
+            <button
+              type="button"
+              className="bil-rc-close"
+              title={t("billing.detail.backToReceipt")}
+              aria-label={t("billing.detail.backToReceipt")}
+              onPointerDown={emberPointerDown}
+              onClick={closeSheet}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </header>
+          <div className="bil-sheet-body">
+            {(sheet === "receive" || sheet === "split") && (
+              <BillSplitPanel
+                items={bill.items ?? []}
+                splits={splits}
+                disabled={!permissions.canSplit}
+                busy={busyAction === "split-bill"}
+                selectedId={selectedSplitId}
+                onSelect={setSelectedSplitId}
+                onCreate={onCreateSplit}
+              />
+            )}
+            {sheet === "receive" && (
+              <>
+                <RegisterPaymentForm
+                  targetId={JSON.stringify([
+                    bill.id,
+                    selectedSplit?.id ?? null,
+                  ])}
+                  targetLabel={[
+                    t("billing.common.billNumber", {
+                      id: shortBillId(bill.id),
+                    }),
+                    selectedSplit?.name,
+                    selectedSplit
+                      ? t("billing.split.group", {
+                          index:
+                            splits.findIndex(
+                              (split) => split.id === selectedSplit.id,
+                            ) + 1,
+                        })
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  remainingCents={paymentRemaining}
+                  disabled={
+                    !permissions.canRegisterPayment || needsSplitSelection
+                  }
+                  busy={busyAction === "register-payment"}
+                  allowCourtesy={allowCourtesy}
+                  allowOverpayment={settings?.allowOverpayment ?? false}
+                  onSubmit={(payment) =>
+                    onRegisterPayment({
+                      ...payment,
+                      ...(selectedSplit
+                        ? { billSplitId: selectedSplit.id }
+                        : {}),
+                    })
+                  }
+                />
+                <div className="bil-pix">
+                  <PixChargeButton
+                    billId={bill.id}
+                    remainingCents={paymentRemaining}
+                    billSplitId={selectedSplit?.id}
+                    disabled={
+                      !permissions.canRegisterPayment || needsSplitSelection
+                    }
+                  />
+                </div>
+              </>
+            )}
+            {sheet === "adjust" && (
+              <>
+                {!canAdjust && (
+                  <p className="bil-rc-hint">
+                    {t("billing.detail.noPermission")}
+                  </p>
+                )}
+                <BillAdjustmentsPanel
+                  bill={bill}
+                  canDiscount={permissions.canApplyDiscount}
+                  canReverse={permissions.canReversePayment}
+                  busy={Boolean(busyAction)}
+                  onDiscount={onApplyDiscount}
+                  onReverse={onReversePayment}
+                />
+                {/*
+                 * A linha do tempo dos eventos (conta criada, pedida,
+                 * desconto aplicado, fechada) mora na folha de ajustes: e a
+                 * auditoria de quem ajusta. O mockup nao a poe na coluna de
+                 * Pagamentos/Ajustes, entao ela nao esta la.
+                 */}
+                <BillTimeline bill={bill} />
+              </>
+            )}
+            {sheet === "confirm" && confirmation && (
+              <div
+                className="billing-confirmation bil-confirm"
+                data-tone={
+                  confirmation === "cancel-order" ? "danger" : undefined
+                }
+              >
+                <strong>
+                  {confirmation === "close-bill"
+                    ? t("billing.detail.confirmCloseBill")
+                    : confirmation === "cancel-order"
+                      ? t("billing.detail.forgotten.confirmTitle", {
+                          label: getBillTableLabel(t, bill),
+                        })
+                      : t("billing.detail.confirmCloseSession", {
+                          table: getBillTableLabel(t, bill),
+                        })}
+                </strong>
+                <span>
+                  {confirmation === "close-bill"
+                    ? t("billing.detail.confirmCloseBillBody")
+                    : confirmation === "cancel-order"
+                      ? t("billing.detail.forgotten.confirmBody")
+                      : t("billing.detail.confirmCloseSessionBody")}
+                </span>
+                {confirmation === "cancel-order" && (
+                  /*
+                   * O motivo e obrigatorio e tem piso de tres caracteres — o
+                   * mesmo `MinLength(3)` de `cancel-order.dto.ts`. Ele viaja
+                   * para o pedido, para cada item, para o evento e para o
+                   * estoque; sem ele o cancelamento nao explica nada a quem
+                   * ler a auditoria.
+                   */
+                  <label className="bil-confirm-reason">
+                    <span>{t("billing.detail.forgotten.reason")}</span>
+                    <input
+                      value={cancelReason}
+                      maxLength={500}
+                      placeholder={t(
+                        "billing.detail.forgotten.reasonPlaceholder",
+                      )}
+                      onChange={(event) => setCancelReason(event.target.value)}
+                    />
+                  </label>
+                )}
+                <div>
+                  <button
+                    type="button"
+                    className="bil-btn"
+                    onPointerDown={emberPointerDown}
+                    onClick={closeSheet}
+                  >
+                    {t("billing.detail.cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      confirmation === "cancel-order"
+                        ? "bil-btn is-danger"
+                        : "bil-btn is-primary"
+                    }
+                    disabled={
+                      Boolean(busyAction) ||
+                      (confirmation === "cancel-order" &&
+                        cancelReason.trim().length < 3)
+                    }
+                    onPointerDown={emberPointerDown}
+                    onClick={() => void confirmAction()}
+                  >
+                    {confirmation === "cancel-order" &&
+                    busyAction === "cancel-order"
+                      ? t("billing.detail.forgotten.cancelling")
+                      : t("billing.detail.confirm")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
-        <div>
-          <span>{t("billing.detail.service")}</span>
-          <strong>{formatMoney(bill.serviceFeeCents)}</strong>
-        </div>
-        <div>
-          <span>{t("billing.detail.discount")}</span>
-          <strong>{formatMoney(bill.discountCents)}</strong>
-        </div>
-        <div>
-          <span>{t("billing.detail.total")}</span>
-          <strong>{formatMoney(bill.totalCents)}</strong>
-        </div>
-        <div>
-          <span>{t("billing.detail.paid")}</span>
-          <strong>{formatMoney(bill.paidCents)}</strong>
-        </div>
-        <div className={remaining > 0 ? "is-pending" : "is-settled"}>
-          <span>{t("billing.detail.remaining")}</span>
-          <strong>{formatMoney(remaining)}</strong>
-        </div>
-      </div>
-
-      <section className="bill-workflow-action bil-next">
-        <div>
-          <span>{t("billing.detail.nextAction")}</span>
-          <strong>{workflow.title}</strong>
-          <p>{blockedReason || workflow.description}</p>
-        </div>
-
-        {workflow.primaryAction === "request-payment" && (
-          <button
-            type="button"
-            className="bil-btn is-primary"
-            disabled={Boolean(blockedReason || busyAction)}
-            onPointerDown={emberPointerDown}
-            onClick={() => void onRequestPayment()}
-          >
-            <ReceiptText size={16} aria-hidden="true" />
-            {busyAction === "request-payment"
-              ? t("billing.detail.requesting")
-              : t("billing.detail.requestBill")}
-          </button>
-        )}
-
-        {workflow.primaryAction === "close-bill" && (
-          <button
-            type="button"
-            className="bil-btn is-primary"
-            disabled={Boolean(blockedReason || busyAction)}
-            onPointerDown={emberPointerDown}
-            onClick={() => setConfirmation("close-bill")}
-          >
-            {t("billing.detail.closeBill")}{" "}
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        )}
-
-        {workflow.primaryAction === "close-session" && (
-          <button
-            type="button"
-            className="bil-btn is-primary"
-            disabled={Boolean(blockedReason || busyAction)}
-            onPointerDown={emberPointerDown}
-            onClick={() => setConfirmation("close-session")}
-          >
-            {t("billing.detail.closeSession")}{" "}
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        )}
-      </section>
+      )}
 
       {/*
-        A CONTA ESQUECIDA GANHA UMA SAIDA, ADICIONAL AO RECEBIMENTO. O
-        formulario de pagamento continua logo abaixo, intacto: cancelar nunca
-        substitui receber. Onde o servidor nao tem saida sem dinheiro (mesa,
-        conta com pagamento), o aviso diz isso em vez de fingir um botao.
-      */}
-      {entry.reason === "forgotten" && (
-        <section className="bil-forgotten" role="note">
-          <AlertTriangle size={16} aria-hidden="true" />
-          <div>
-            <strong>{t("billing.detail.forgotten.title")}</strong>
-            <p>
-              {cancelOrderAvailable
-                ? t("billing.detail.forgotten.cancelBody")
-                : t("billing.detail.forgotten.noExitBody")}
-            </p>
-          </div>
+       * O RODAPE FIXO: uma acao primaria no tom da conta (a do fluxo —
+       * pedir a conta, receber, fechar) e o resto em pilulas: dividir,
+       * desconto, imprimir, abrir a mesa e, so na conta esquecida de balcao,
+       * cancelar o pedido. Tudo o que existe; nada inventado.
+       */}
+      <footer className="bil-rc-foot">
+        {hint && (
+          <p
+            className="bil-rc-hint"
+            data-tone={forgottenNote && !blockedReason ? "danger" : undefined}
+          >
+            {hint}
+          </p>
+        )}
+        <div className="bil-rc-actions">
+          {primaryAction === "request-payment" && (
+            <button
+              type="button"
+              className="bil-btn is-primary bil-primary"
+              disabled={Boolean(blockedReason || busyAction)}
+              onPointerDown={emberPointerDown}
+              onClick={() => void onRequestPayment()}
+            >
+              <ReceiptText size={18} aria-hidden="true" />
+              {busyAction === "request-payment"
+                ? t("billing.detail.requesting")
+                : t("billing.detail.requestBill")}
+            </button>
+          )}
+
+          {primaryAction === "register-payment" && (
+            <button
+              type="button"
+              className="bil-btn is-primary bil-primary"
+              disabled={Boolean(blockedReason || busyAction)}
+              aria-expanded={sheet === "receive"}
+              onPointerDown={emberPointerDown}
+              onClick={() =>
+                setSheet((current) =>
+                  current === "receive" ? null : "receive",
+                )
+              }
+            >
+              <Check size={18} aria-hidden="true" />
+              {t("billing.detail.receive")}
+              <span className="bil-mono">{formatMoney(remaining)}</span>
+            </button>
+          )}
+
+          {primaryAction === "close-bill" && (
+            <button
+              type="button"
+              className="bil-btn is-primary bil-primary"
+              disabled={Boolean(blockedReason || busyAction)}
+              onPointerDown={emberPointerDown}
+              onClick={() => openConfirmation("close-bill")}
+            >
+              {t("billing.detail.closeBill")}
+              <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          )}
+
+          {primaryAction === "close-session" && (
+            <button
+              type="button"
+              className="bil-btn is-primary bil-primary"
+              disabled={Boolean(blockedReason || busyAction)}
+              onPointerDown={emberPointerDown}
+              onClick={() => openConfirmation("close-session")}
+            >
+              {t("billing.detail.closeSession")}
+              <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          )}
+
+          {primaryAction === "register-payment" && (
+            <button
+              type="button"
+              className="bil-btn"
+              disabled={!permissions.canSplit || Boolean(busyAction)}
+              title={
+                permissions.canSplit
+                  ? undefined
+                  : t("billing.detail.noPermission")
+              }
+              aria-expanded={sheet === "split"}
+              onPointerDown={emberPointerDown}
+              onClick={() =>
+                setSheet((current) => (current === "split" ? null : "split"))
+              }
+            >
+              <SplitSquareHorizontal size={16} aria-hidden="true" />
+              {t("billing.detail.split")}
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="bil-btn"
+            disabled={Boolean(busyAction)}
+            aria-expanded={sheet === "adjust"}
+            onPointerDown={emberPointerDown}
+            onClick={() =>
+              setSheet((current) => (current === "adjust" ? null : "adjust"))
+            }
+          >
+            <Percent size={16} aria-hidden="true" />
+            {t("billing.detail.discountAction")}
+          </button>
+
+          {bill.status !== "CANCELLED" && (
+            <PrintButton
+              load={(token) => api.documents.preBill(token, bill.id)}
+              escposPath={`bills/${bill.id}/pre-bill`}
+              reference={{ type: "bill", id: bill.id }}
+              permission="document.print_bill"
+              enabled={canPrintBill}
+              label={t("billing.detail.preBill")}
+              icon={<ReceiptText size={16} aria-hidden="true" />}
+              className="bil-btn"
+            />
+          )}
+          {(bill.status === "PAID" || bill.status === "CLOSED") && (
+            <PrintButton
+              load={(token) => api.documents.finalBill(token, bill.id)}
+              escposPath={`bills/${bill.id}/final-bill`}
+              reference={{ type: "bill", id: bill.id }}
+              permission="document.print_bill"
+              enabled={canPrintBill}
+              label={t("billing.detail.finalBill")}
+              icon={<FileText size={16} aria-hidden="true" />}
+              className="bil-btn"
+            />
+          )}
+
           {cancelOrderAvailable && (
             <button
               type="button"
@@ -837,248 +1461,14 @@ function BillDetailContent({
                   : t("billing.detail.noPermission")
               }
               onPointerDown={emberPointerDown}
-              onClick={() => {
-                setCancelReason("");
-                setConfirmation("cancel-order");
-              }}
+              onClick={() => openConfirmation("cancel-order")}
             >
-              <Ban size={15} aria-hidden="true" />
+              <Ban size={16} aria-hidden="true" />
               {t("billing.detail.forgotten.cancelOrder")}
             </button>
           )}
-        </section>
-      )}
-
-      {workflow.primaryAction === "register-payment" && (
-        <>
-          <BillSplitPanel
-            items={bill.items ?? []}
-            splits={splits}
-            disabled={!permissions.canSplit}
-            busy={busyAction === "split-bill"}
-            selectedId={selectedSplitId}
-            onSelect={setSelectedSplitId}
-            onCreate={onCreateSplit}
-          />
-          <RegisterPaymentForm
-            targetId={JSON.stringify([bill.id, selectedSplit?.id ?? null])}
-            targetLabel={[
-              t("billing.common.billNumber", { id: shortBillId(bill.id) }),
-              selectedSplit?.name,
-              selectedSplit
-                ? t("billing.split.group", {
-                    index:
-                      splits.findIndex(
-                        (split) => split.id === selectedSplit.id,
-                      ) + 1,
-                  })
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            remainingCents={paymentRemaining}
-            disabled={!permissions.canRegisterPayment || needsSplitSelection}
-            busy={busyAction === "register-payment"}
-            allowCourtesy={allowCourtesy}
-            allowOverpayment={settings?.allowOverpayment ?? false}
-            onSubmit={(payment) =>
-              onRegisterPayment({
-                ...payment,
-                ...(selectedSplit ? { billSplitId: selectedSplit.id } : {}),
-              })
-            }
-          />
-          <div className="billing-pix-integrated">
-            <PixChargeButton
-              billId={bill.id}
-              remainingCents={paymentRemaining}
-              billSplitId={selectedSplit?.id}
-              disabled={!permissions.canRegisterPayment || needsSplitSelection}
-            />
-          </div>
-        </>
-      )}
-
-      {confirmation && (
-        <div
-          className="billing-confirmation bil-confirm"
-          data-tone={confirmation === "cancel-order" ? "danger" : undefined}
-        >
-          <strong>
-            {confirmation === "close-bill"
-              ? t("billing.detail.confirmCloseBill")
-              : confirmation === "cancel-order"
-                ? t("billing.detail.forgotten.confirmTitle", {
-                    label: getBillTableLabel(t, bill),
-                  })
-                : t("billing.detail.confirmCloseSession", {
-                    table: getBillTableLabel(t, bill),
-                  })}
-          </strong>
-          <span>
-            {confirmation === "close-bill"
-              ? t("billing.detail.confirmCloseBillBody")
-              : confirmation === "cancel-order"
-                ? t("billing.detail.forgotten.confirmBody")
-                : t("billing.detail.confirmCloseSessionBody")}
-          </span>
-          {confirmation === "cancel-order" && (
-            /*
-             * O motivo e obrigatorio e tem piso de tres caracteres — o mesmo
-             * `MinLength(3)` de `cancel-order.dto.ts`. Ele viaja para o
-             * pedido, para cada item, para o evento e para o estoque; sem
-             * ele o cancelamento nao explica nada a quem ler a auditoria.
-             */
-            <label className="bil-confirm-reason">
-              <span>{t("billing.detail.forgotten.reason")}</span>
-              <input
-                value={cancelReason}
-                maxLength={500}
-                placeholder={t("billing.detail.forgotten.reasonPlaceholder")}
-                onChange={(event) => setCancelReason(event.target.value)}
-              />
-            </label>
-          )}
-          <div>
-            <button
-              type="button"
-              className="bil-btn"
-              onPointerDown={emberPointerDown}
-              onClick={() => {
-                setConfirmation(null);
-                setCancelReason("");
-              }}
-            >
-              {t("billing.detail.cancel")}
-            </button>
-            <button
-              type="button"
-              className={
-                confirmation === "cancel-order"
-                  ? "bil-btn is-danger"
-                  : "bil-btn is-primary"
-              }
-              disabled={
-                Boolean(busyAction) ||
-                (confirmation === "cancel-order" &&
-                  cancelReason.trim().length < 3)
-              }
-              onPointerDown={emberPointerDown}
-              onClick={() => void confirmAction()}
-            >
-              {confirmation === "cancel-order" && busyAction === "cancel-order"
-                ? t("billing.detail.forgotten.cancelling")
-                : t("billing.detail.confirm")}
-            </button>
-          </div>
         </div>
-      )}
-
-      <section className="bill-detail-section bil-section">
-        <header>
-          <strong>{t("billing.detail.billItems")}</strong>
-          <span>
-            {t("billing.detail.entries", { count: bill.items?.length ?? 0 })}
-          </span>
-        </header>
-        <BillItemsList items={bill.items ?? []} />
-      </section>
-
-      <section className="bill-detail-section bil-section">
-        <header>
-          <strong>{t("billing.detail.payments")}</strong>
-          <span>
-            {t("billing.detail.records", { count: bill.payments?.length ?? 0 })}
-          </span>
-        </header>
-        <PaymentsList payments={bill.payments ?? []} />
-      </section>
-
-      {/* O estorno integrado vem ANTES do manual de proposito: quando os dois
-          servem, o que devolve o dinheiro de verdade e este. O de baixo
-          continua sendo o unico caminho para o dinheiro que entrou por fora. */}
-      <ProviderRefundSection
-        charges={bill.paymentCharges ?? []}
-        canReverse={permissions.canReversePayment}
-      />
-
-      <BillAdjustmentsPanel
-        bill={bill}
-        canDiscount={permissions.canApplyDiscount}
-        canReverse={permissions.canReversePayment}
-        busy={Boolean(busyAction)}
-        onDiscount={onApplyDiscount}
-        onReverse={onReversePayment}
-      />
-
-      <section className="bill-detail-section bil-section bill-documents">
-        <header>
-          <strong>{t("billing.detail.documents")}</strong>
-          <span>{t("billing.detail.documentsHint")}</span>
-        </header>
-        <div className="bill-doc-actions">
-          {bill.status !== "CANCELLED" && (
-            <PrintButton
-              load={(token) => api.documents.preBill(token, bill.id)}
-              escposPath={`bills/${bill.id}/pre-bill`}
-              reference={{ type: "bill", id: bill.id }}
-              permission="document.print_bill"
-              enabled={canPrintBill}
-              label={t("billing.detail.preBill")}
-              icon={<ReceiptText size={15} />}
-            />
-          )}
-          {(bill.status === "PAID" || bill.status === "CLOSED") && (
-            <PrintButton
-              load={(token) => api.documents.finalBill(token, bill.id)}
-              escposPath={`bills/${bill.id}/final-bill`}
-              reference={{ type: "bill", id: bill.id }}
-              permission="document.print_bill"
-              enabled={canPrintBill}
-              label={t("billing.detail.finalBill")}
-              variant="primary"
-              icon={<FileText size={15} />}
-            />
-          )}
-        </div>
-        {(bill.payments?.length ?? 0) > 0 && (
-          <ul className="bill-doc-receipts">
-            {bill.payments!.map((payment) => (
-              <li key={payment.id}>
-                <span>
-                  {paymentMethodLabel(payment.method)} ·{" "}
-                  {formatMoney(payment.amountCents)}
-                </span>
-                <PrintButton
-                  load={(token) =>
-                    api.documents.paymentReceipt(token, payment.id)
-                  }
-                  escposPath={`payments/${payment.id}/receipt`}
-                  reference={{ type: "payment", id: payment.id }}
-                  permission="document.print_bill"
-                  enabled={canPrintBill}
-                  label={t("billing.detail.receipt")}
-                  variant="chip"
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <BillTimeline bill={bill} />
-
-      {tableId && (
-        <button
-          type="button"
-          className="bill-open-table bil-btn"
-          onPointerDown={emberPointerDown}
-          onClick={() => onOpenTable(tableId)}
-        >
-          <MapPin size={15} aria-hidden="true" />{" "}
-          {t("billing.detail.openRelatedTable")}
-        </button>
-      )}
+      </footer>
     </aside>
   );
 }

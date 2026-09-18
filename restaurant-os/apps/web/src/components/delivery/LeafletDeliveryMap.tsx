@@ -19,6 +19,8 @@ import {
   deliveryPalette,
   deliveryPinHtml,
   escapeHtml,
+  framePadding,
+  type MapFrame,
   originMarkerHtml,
   pointAt,
   routeGeometrySignature,
@@ -44,6 +46,8 @@ interface Props {
   selectedRouteIndex: number;
   clockOffsetMs: number;
   simSpeed: number;
+  /** A moldura dos vidros, so como padding dos `fitBounds` (ver Mapbox). */
+  frame: MapFrame;
 }
 
 function nameInteractiveMarker(marker: L.Marker, label: string) {
@@ -159,12 +163,30 @@ export const LeafletDeliveryMap = memo(
       selectedRouteIndex,
       clockOffsetMs,
       simSpeed,
+      frame,
     },
     ref,
   ) {
     const { t } = useTranslation();
     const mapRef = useRef<HTMLDivElement | null>(null);
     const mapObj = useRef<L.Map | null>(null);
+    const frameRef = useRef(frame);
+    useEffect(() => {
+      frameRef.current = frame;
+    }, [frame]);
+    // O padding do enquadramento no vocabulario do Leaflet (canto a canto).
+    const fitPadding = (map: L.Map, inner: number) => {
+      const size = map.getSize();
+      const pad = framePadding(
+        frameRef.current,
+        { width: size.x, height: size.y },
+        inner,
+      );
+      return {
+        paddingTopLeft: [pad.left, pad.top] as [number, number],
+        paddingBottomRight: [pad.right, pad.bottom] as [number, number],
+      };
+    };
     const tileRef = useRef<L.TileLayer | null>(null);
     const zoneLayer = useRef<L.LayerGroup | null>(null);
     const staticLayer = useRef<L.LayerGroup | null>(null);
@@ -440,7 +462,9 @@ export const LeafletDeliveryMap = memo(
           (nowMs - Date.parse(d.placedAt)) / 60_000 >=
             PENDING_LONG_WAIT_MINUTES;
         const markerLabel = `${d.code}, ${d.customerName}, ${t(meta.labelKey)}`;
-        const markerTooltip = `${escapeHtml(d.code)} · ${escapeHtml(d.customerName)}<br>${escapeHtml(d.neighborhood ?? d.addressLine)} · ${brl(d.totalCents)}`;
+        // O balao liga o cartao ao pino: codigo em mono (a folha o pinta no tom
+        // de pendente), nome e valor — o mesmo trio do cartao selecionado.
+        const markerTooltip = `<b>${escapeHtml(d.code)}</b>${escapeHtml(d.customerName)} · ${brl(d.totalCents)}`;
         const markerSignature = [
           d.lat,
           d.lng,
@@ -640,7 +664,10 @@ export const LeafletDeliveryMap = memo(
       if (!lastFitSignature.current) {
         lastFitSignature.current = "fitted";
         if (bounds.length > 1)
-          map.fitBounds(L.latLngBounds(bounds).pad(0.18), { animate: false });
+          map.fitBounds(L.latLngBounds(bounds).pad(0.18), {
+            animate: false,
+            ...fitPadding(map, 16),
+          });
         else
           map.setView([data.origin.lat, data.origin.lng], 14, {
             animate: false,
@@ -722,7 +749,11 @@ export const LeafletDeliveryMap = memo(
         const bounds = L.latLngBounds(
           selected.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
         );
-        map.fitBounds(bounds.pad(0.2), { animate: true, duration: 0.45 });
+        map.fitBounds(bounds.pad(0.2), {
+          animate: true,
+          duration: 0.45,
+          ...fitPadding(map, 16),
+        });
       }
     }, [
       routeOptions,
@@ -888,7 +919,11 @@ export const LeafletDeliveryMap = memo(
               (delivery) => [delivery.lat, delivery.lng] as [number, number],
             ),
           ]);
-          map.fitBounds(bounds.pad(0.18), { animate: true, duration: 0.4 });
+          map.fitBounds(bounds.pad(0.18), {
+            animate: true,
+            duration: 0.4,
+            ...fitPadding(map, 16),
+          });
         },
       }),
       [data, showDelivered],
