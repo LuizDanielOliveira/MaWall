@@ -224,6 +224,28 @@ test("Hoje: pagamento como o servidor devolve — modelo, calculado, pendentes e
   assert.ok(html.includes("A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."));
 });
 
+test("Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz", () => {
+  // Filial em Sao Paulo, aparelho em Toquio. Sem o fuso da filial a lista sairia
+  // pelo relogio do celular — e a entrega das 19:52 de SP viraria "amanha".
+  const comFuso: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "America/Sao_Paulo" },
+  };
+  const html = nbsp(
+    renderApp(ready(comFuso, { tab: "hoje" }), { nowPerf: 1000, timeZone: "Asia/Tokyo" }),
+  );
+  assert.ok(html.includes("19:31 → 19:52"));
+  assert.ok(html.includes("<b>#D-1029</b>"), "as quatro entregas de hoje continuam na lista");
+  // Fuso que o navegador nao conhece nao derruba a tela: vale o do aparelho.
+  const torto: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "Nao/Existe" },
+  };
+  const plano = nbsp(renderApp(ready(torto, { tab: "hoje" }), env()));
+  assert.ok(plano.includes('data-phase="ready"'));
+  assert.ok(plano.includes("19:31 → 19:52"));
+});
+
 test("Hoje: 7 dias troca os numeros, a janela e o titulo; sem pendentes nao ha nota", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje", period: "days7" }), env()));
   assert.ok(html.includes('data-period="days7" aria-pressed="true"'));

@@ -18,6 +18,7 @@ import {
   serverNowMs,
   stopStates,
   telHref,
+  timeZoneFor,
 } from "./model.ts";
 
 const SP = { timeZone: "America/Sao_Paulo" };
@@ -138,6 +139,74 @@ test("o historico e recortado por periodo a partir do relogio do servidor", () =
   assert.deepEqual(codes("today"), ["#D-1038", "#D-1035", "#D-1031", "#D-1029"]);
   assert.deepEqual(codes("days7"), ["#D-1038", "#D-1035", "#D-1031", "#D-1029", "#D-0996", "#D-0961"]);
   assert.deepEqual(codes("days30"), ["#D-1038", "#D-1035", "#D-1031", "#D-1029", "#D-0996", "#D-0961", "#D-0842"]);
+});
+
+/*
+ * A MESMA REGUA DO TOTAL — o carimbo e o fuso.
+ *
+ * O servidor conta "hoje" pelo dia CIVIL DA FILIAL sobre `deliveredAt`
+ * (`resolveBranchDateRange({ timeZone: branch.timezone })`). A lista contava
+ * pelo fuso do APARELHO sobre `dispatchedAt`: pedido despachado 23:52 e
+ * entregue 00:07 dava "1 entrega · R$ 8,00" logo acima de "Nenhuma entrega
+ * hoje" — duas respostas na tela em que o entregador confere o que ganhou.
+ */
+test("Hoje conta pela BAIXA: a entrega que atravessa a meia-noite fica no dia em que foi entregue", () => {
+  const virada: CourierRunView = {
+    ...view,
+    serverNow: "2026-09-19T03:15:00.000Z", // 00:15 em Sao Paulo
+    history: [
+      {
+        ...view.history[0]!,
+        code: "#D-1050",
+        dispatchedAt: "2026-09-19T02:52:00.000Z", // 23:52 de ontem
+        deliveredAt: "2026-09-19T03:07:00.000Z", // 00:07 de hoje
+      },
+      {
+        ...view.history[1]!,
+        code: "#D-1049",
+        dispatchedAt: "2026-09-19T02:30:00.000Z", // 23:30 de ontem
+        deliveredAt: "2026-09-19T02:45:00.000Z", // 23:45 de ontem
+      },
+    ],
+  };
+  const now = Date.parse(virada.serverNow);
+  assert.deepEqual(
+    historyFor(virada, "today", now, SP).map((entry) => entry.code),
+    ["#D-1050"],
+    "entra a baixada depois da meia-noite, sai a baixada antes dela",
+  );
+});
+
+test("o fuso da FILIAL manda quando a view o traz; sem ele, o do aparelho", () => {
+  const comFuso: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "America/Sao_Paulo" },
+  };
+  assert.equal(timeZoneFor(comFuso, "UTC"), "America/Sao_Paulo");
+  // API mais antiga, sem o campo: o aparelho continua valendo.
+  assert.equal(timeZoneFor(view, "UTC"), "UTC");
+  assert.equal(timeZoneFor(view), undefined);
+  // Fuso que o navegador nao conhece nao pode derrubar a tela.
+  const torto: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "Nao/Existe" },
+  };
+  assert.equal(timeZoneFor(torto, "UTC"), "UTC");
+});
+
+test("a lista de Hoje segue o fuso da filial, nao o do aparelho", () => {
+  // Filial em Sao Paulo, aparelho em Toquio: 19:52 de 18/09 em SP e 07:52 de
+  // 19/09 em Toquio — pelo relogio do aparelho a entrega seria de "amanha".
+  const comFuso: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "America/Sao_Paulo" },
+  };
+  const now = Date.parse(comFuso.serverNow);
+  const zone = timeZoneFor(comFuso, "Asia/Tokyo");
+  assert.deepEqual(
+    historyFor(comFuso, "today", now, { timeZone: zone }).map((entry) => entry.code),
+    ["#D-1038", "#D-1035", "#D-1031", "#D-1029"],
+  );
 });
 
 test("o dia da entrega: 'hoje' ou dia da semana com numero", () => {

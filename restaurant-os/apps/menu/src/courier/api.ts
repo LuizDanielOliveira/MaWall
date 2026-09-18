@@ -34,6 +34,10 @@
  *     nunca adianta o estado por conta propria.
  *   - `stops[].payment` (decisao do dono, 18/09) pode faltar numa API mais
  *     antiga: `null` e "sem linha de pagamento", nunca erro.
+ *   - `branch.timezone` e o fuso civil da filial. Ele AINDA NAO vem na view (a
+ *     API esta acrescentando); ausente ou nulo, a pagina usa o fuso do
+ *     aparelho. Este e o nome esperado na reconciliacao: `branch.timezone`,
+ *     como no banco e como `resolveBranchDateRange` ja o le no servidor.
  *
  * A VARREDURA DE NULOS (19/09/2026). Campo a campo contra os tipos do servidor
  * (`CourierPortalView`, `CourierPortalStop`, `CourierPortalHistoryItem`,
@@ -137,7 +141,12 @@ export type CourierRun = Readonly<{
 export type CourierRunView = Readonly<{
   serverNow: string;
   courier: Readonly<{ name: string; status: CourierStatus }>;
-  branch: Readonly<{ name: string; phone: string | null }>;
+  /**
+   * `timezone` e o fuso CIVIL da filial (o mesmo `branch.timezone` com que o
+   * servidor fecha o dia em `resolveBranchDateRange`). Uma API mais antiga nao
+   * o manda: `null` significa "use o fuso do aparelho", nunca erro.
+   */
+  branch: Readonly<{ name: string; phone: string | null; timezone: string | null }>;
   run: CourierRun;
   today: CourierTotals;
   period: Readonly<{ days7: CourierTotals; days30: CourierTotals }>;
@@ -413,6 +422,7 @@ export function parseRunView(value: unknown): CourierRunView {
     branch: {
       name: str(branch.name, "branch.name"),
       phone: strOrNull(branch.phone, "branch.phone"),
+      timezone: strOrNull(branch.timezone, "branch.timezone"),
     },
     run: {
       stops: list(run.stops, "run.stops").map((stop, index) =>

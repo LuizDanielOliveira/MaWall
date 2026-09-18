@@ -33,6 +33,7 @@ import {
   serverNowMs,
   stopStates,
   telHref,
+  timeZoneFor,
   totalsFor,
   type FormatOptions,
   type Period,
@@ -45,6 +46,11 @@ import { ct } from "./strings.ts";
 export type RenderEnv = Readonly<{
   /** `performance.now()` de agora — para "Passou N min" e "ha N s". */
   nowPerf: number;
+  /**
+   * O fuso do APARELHO, quando quem monta a pagina quer fixa-lo (os testes e o
+   * portao). Ele e o plano B: se a view declarar o fuso da filial, e o da
+   * filial que escreve as horas e fecha o dia (`timeZoneFor`).
+   */
   timeZone?: string;
 }>;
 
@@ -527,7 +533,11 @@ export function renderApp(state: AppState, env: RenderEnv): string {
     }</div>`;
   }
   const view = state.view;
-  const options: FormatOptions = env.timeZone ? { timeZone: env.timeZone } : {};
+  // UMA REGUA SO PARA A TELA INTEIRA: o fuso da filial quando a view o traz, o
+  // do aparelho quando nao. O total de "Hoje" ja vem fechado no dia civil da
+  // filial; a lista embaixo dele tem de ser lida com o mesmo relogio.
+  const zone = timeZoneFor(view, env.timeZone);
+  const options: FormatOptions = zone ? { timeZone: zone } : {};
   let main = "";
   let foot = "";
   if (state.tab === "agora") {
