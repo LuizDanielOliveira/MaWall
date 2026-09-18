@@ -191,6 +191,8 @@ export const envSchema = z
     DELIVERY_ENABLED: z.enum(['true', 'false']).optional(),
     PUBLIC_COUPON: z.enum(['true', 'false']).optional(),
     PUBLIC_ADDRESS_MAP: z.enum(['true', 'false']).optional(),
+    // O portal do entregador por link. Resolve `false` sem DELIVERY_ENABLED.
+    COURIER_LINK: z.enum(['true', 'false']).optional(),
 
     /*
      * CAPTCHA DO CHECKOUT PÚBLICO — as cinco são opcionais e o captcha fica

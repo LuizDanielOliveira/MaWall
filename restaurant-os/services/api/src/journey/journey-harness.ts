@@ -647,6 +647,7 @@ export function journeyConfigService(databaseUrl: string): ConfigService {
     PUBLIC_CARD_ONLINE: 'false',
     TERMINAL_PAYMENTS: 'false',
     PUBLIC_VOUCHER_ON_DELIVERY: 'false',
+    COURIER_LINK: 'false',
     // Assina o token de cotação de entrega (HMAC) e sala o hash de IP do
     // storefront. Valor cenográfico de teste, nunca uma credencial real.
     PUBLIC_STORE_TOKEN_SECRET: 'journey-test-public-store-secret',

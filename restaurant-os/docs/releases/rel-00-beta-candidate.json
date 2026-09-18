@@ -35,7 +35,8 @@
     "SELF_SERVICE_ONBOARDING": "false",
     "DELIVERY_ENABLED": "true",
     "PUBLIC_COUPON": "false",
-    "PUBLIC_ADDRESS_MAP": "false"
+    "PUBLIC_ADDRESS_MAP": "false",
+    "COURIER_LINK": "false"
   },
   "runtimePrerequisites": {
     "PUBLIC_STORE_ENABLED": "true"

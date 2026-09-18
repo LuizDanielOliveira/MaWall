@@ -15,7 +15,11 @@ import {
 export const REQUIRED_RELEASE_CAPABILITY = 'mawall:required-release-capability';
 
 export type RoutedReleaseCapability =
-  'AI_MODE' | 'DELIVERY_ENABLED' | 'INTEGRATION_WRITES_ENABLED';
+  | 'AI_MODE'
+  | 'DELIVERY_ENABLED'
+  | 'INTEGRATION_WRITES_ENABLED'
+  /** O portal do entregador por link e a emissao do link no painel. */
+  | 'COURIER_LINK';
 
 export type ReleaseCapabilityRequirement = {
   capability: RoutedReleaseCapability;

@@ -51,6 +51,17 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
     scope: 'global',
     safeDefault: false,
   },
+  /*
+   * O PORTAL DO ENTREGADOR POR LINK (18/09/2026).
+   *
+   * A segunda superficie ANONIMA que muda entrega de verdade, depois do
+   * cancelamento pelo cliente: o motoboy abre `/pedir/e/<token>` no celular
+   * e relata "cheguei", "entreguei" e "voltei". Nasce desligada e resolve
+   * `false` sem `DELIVERY_ENABLED` — sem o modulo de entregas nao ha corrida
+   * para relatar. NAO entra na lista de paredes condicionais: nao e parede
+   * de certificacao, e decisao do dono ligar com `COURIER_LINK=true`.
+   */
+  COURIER_LINK: { kind: 'boolean', scope: 'global', safeDefault: false },
 } as const;
 
 export const RELEASE_CAPABILITY_KEYS = Object.freeze(
@@ -76,6 +87,7 @@ export type ReleaseCapabilities = {
   DELIVERY_ENABLED: boolean;
   PUBLIC_COUPON: boolean;
   PUBLIC_ADDRESS_MAP: boolean;
+  COURIER_LINK: boolean;
 };
 
 export type ReleaseCapabilityIssue = {
@@ -376,6 +388,10 @@ export function resolveReleaseCapabilities(
     PUBLIC_COUPON: configuredBoolean(values.PUBLIC_COUPON, false) && storefront,
     PUBLIC_ADDRESS_MAP:
       configuredBoolean(values.PUBLIC_ADDRESS_MAP, false) && publicDelivery,
+    // O portal do entregador depende do modulo de entregas e SO dele: nao
+    // passa pelo storefront (o motoboy nao e cliente da loja publica).
+    COURIER_LINK:
+      configuredBoolean(values.COURIER_LINK, false) && deliveryEnabled,
   };
 
   // REL-00 e o primeiro beta. Em producao, os pacotes da secao 28 nao podem
@@ -418,6 +434,7 @@ export function resolveReleaseCapabilities(
   resolved.PUBLIC_COUPON = resolved.PUBLIC_COUPON && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_ADDRESS_MAP =
     resolved.PUBLIC_ADDRESS_MAP && resolved.PUBLIC_DELIVERY;
+  resolved.COURIER_LINK = resolved.COURIER_LINK && resolved.DELIVERY_ENABLED;
 
   return resolved;
 }
@@ -516,6 +533,9 @@ export function releaseCapabilityIssues(
   if (flags.PUBLIC_ADDRESS_MAP && !flags.PUBLIC_DELIVERY) {
     addIssue(issues, 'PUBLIC_DELIVERY_REQUIRED', 'PUBLIC_ADDRESS_MAP');
   }
+  if (flags.COURIER_LINK && !flags.DELIVERY_ENABLED) {
+    addIssue(issues, 'DELIVERY_ENABLED_REQUIRED', 'COURIER_LINK');
+  }
   if (flags.IFOOD_ENABLED && !flags.INTEGRATION_WRITES_ENABLED) {
     addIssue(issues, 'INTEGRATION_WRITES_REQUIRED', 'IFOOD_ENABLED');
   }
@@ -590,6 +610,7 @@ function requestedReleaseCapabilities(
     DELIVERY_ENABLED: configuredBoolean(values.DELIVERY_ENABLED, false),
     PUBLIC_COUPON: configuredBoolean(values.PUBLIC_COUPON, false),
     PUBLIC_ADDRESS_MAP: configuredBoolean(values.PUBLIC_ADDRESS_MAP, false),
+    COURIER_LINK: configuredBoolean(values.COURIER_LINK, false),
   };
 }
 

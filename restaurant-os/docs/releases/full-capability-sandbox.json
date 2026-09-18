@@ -20,7 +20,8 @@
     "SELF_SERVICE_ONBOARDING": "true",
     "DELIVERY_ENABLED": "true",
     "PUBLIC_COUPON": "true",
-    "PUBLIC_ADDRESS_MAP": "true"
+    "PUBLIC_ADDRESS_MAP": "true",
+    "COURIER_LINK": "true"
   },
   "adapters": {
     "ai": {

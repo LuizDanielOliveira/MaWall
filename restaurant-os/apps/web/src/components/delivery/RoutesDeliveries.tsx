@@ -73,12 +73,23 @@ import { Skeleton } from "../../ui/components/Skeleton";
 import { RollingNumber } from "../../ui/components/RollingNumber";
 import {
   MAX_MONEY_INPUT_CENTS,
+  formatTime,
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
 import { CourierOperationsModal } from "./CourierOperationsModal";
 import { IfoodDriverModal } from "./IfoodDriverModal";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import { joinNoticeLines, whatsAppNoticeHref } from "./customer-notice.js";
+import { useCourierLinkSender } from "./courier-link";
+import { CourierLinkSendButton } from "./CourierLinkActions";
+import {
+  courierPositionState,
+  courierReportRollup,
+  courierReportState,
+  type CourierReportState,
+} from "./courier-report.js";
 import {
   fetchDeliveryReachability,
   sortReachabilityFeatures,
@@ -168,6 +179,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const [clock] = useState(() => createLiveClock());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [courierModal, setCourierModal] = useState<"team" | "summary" | null>(
+    null,
+  );
+  /**
+   * A ficha que o dialogo abre JA ABERTA — o caminho do "sem telefone".
+   *
+   * Sem telefone nao ha `wa.me` possivel, e o botao passa a dizer isso e a
+   * levar ao cadastro daquela pessoa. Cair no formulario vazio faria o
+   * operador procurar o nome numa lista que ele acabou de apontar.
+   */
+  const [courierModalFocusId, setCourierModalFocusId] = useState<string | null>(
+    null,
+  );
+  /**
+   * O ENTREGADOR QUE ACABOU DE SAIR, para mandar o link na hora.
+   *
+   * Despachar e o momento em que a pessoa poe o capacete: e ali que o link
+   * precisa chegar no celular dela. A faixa nao se impoe — fecha no X, na
+   * proxima saida e quando o link e mandado.
+   */
+  const [dispatchedCourierId, setDispatchedCourierId] = useState<string | null>(
     null,
   );
   const [routePlanningId, setRoutePlanningId] = useState<string | null>(null);
@@ -535,8 +566,20 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       requireCurrentPermission("delivery.dispatch");
       return api.deliveryDispatch(token as string, value.id, value.routeIndex);
     },
-    onSuccess: () => {
+    onSuccess: (_result, value) => {
       setRoutePlanningId(null);
+      /*
+       * O LINK DO ENTREGADOR NASCE AQUI (18/09/2026), e nao no cadastro.
+       *
+       * Quem despacha e quem poe a pessoa na rua; e neste segundo que o
+       * portal dela precisa estar no celular. O id sai do snapshot que
+       * ACABOU de ser despachado — antes da invalidacao, que e quando a
+       * entrega ainda carrega o entregador que a tela mostrou.
+       */
+      const dispatched = data?.deliveries.find(
+        (delivery) => delivery.id === value.id,
+      );
+      setDispatchedCourierId(dispatched?.courierId ?? null);
       void invalidate();
     },
     onError: failed("delivery.routes.dispatchError"),
@@ -579,6 +622,22 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     onSuccess: invalidate,
     onError: failed("delivery.routes.optimizeError"),
+  });
+  /*
+   * O PORTAL DO ENTREGADOR e uma decisao do dono, nao uma parede: a capacidade
+   * `COURIER_LINK` nasce desligada e as tres rotas do link respondem 404 com
+   * ela assim. Oferecer o botao nesse estado seria vender um clique que volta
+   * 404 — e `unavailable` aqui e o servidor DIZENDO que esta off, nunca uma
+   * resposta antiga nem uma falha do mapa de capacidades.
+   */
+  const courierLinkPolicy = releaseCapabilityQueryPolicy(
+    useEffectiveFeatureFlags(),
+    "COURIER_LINK",
+  );
+  const courierLinkOn = courierLinkPolicy === "mount";
+  const courierLink = useCourierLinkSender({
+    token: token as string,
+    onError: failed("delivery.courierLink.issueError"),
   });
   const busy =
     assignMut.isPending ||
@@ -636,6 +695,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   );
   const filteredCourier =
     couriers.find((courier) => courier.id === courierFilter) ?? null;
+  /* Quem acabou de sair, enquanto a faixa de "mandar o link" estiver aberta. */
+  const dispatchedCourier =
+    couriers.find((courier) => courier.id === dispatchedCourierId) ?? null;
   const origin = data?.origin ?? null;
   const deliveryConfig = data?.deliveryConfig;
   const leafletData = useMemo<LeafletMapData | null>(
@@ -901,6 +963,37 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           <p className="rd-map-notice" role="status">
             {reachNotice}
           </p>
+        )}
+        {/* SAIU: o link do portal dele, agora. A faixa some no X, na proxima
+            saida e assim que o WhatsApp abre — ela nao vira mais uma coisa
+            parada na tela. */}
+        {courierLinkOn && canDispatch && dispatchedCourier && (
+          <div className="rd-link-prompt rd-glass" role="status">
+            <span className="rd-link-prompt-who">
+              {t("delivery.courierLink.dispatchedTo", {
+                name: dispatchedCourier.name,
+              })}
+            </span>
+            <CourierLinkSendButton
+              courier={dispatchedCourier}
+              sender={courierLink}
+              onRegister={() => {
+                setCourierModalFocusId(dispatchedCourier.id);
+                setCourierModal("team");
+                setDispatchedCourierId(null);
+              }}
+              canRegister={canManageCouriers}
+            />
+            <button
+              type="button"
+              className="rd-link-prompt-close"
+              aria-label={t("common.dismiss")}
+              onPointerDown={emberPointerDown}
+              onClick={() => setDispatchedCourierId(null)}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
         )}
         {routePlanningId && canDispatch && (
           <RoutePlannerPanel
@@ -1228,34 +1321,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           </div>
           <div className="rd-fiches">
             {couriers.map((c) => (
-              <button
+              <CourierFiche
                 key={c.id}
-                type="button"
-                className="rd-courier"
-                data-status={c.status}
-                aria-pressed={courierFilter === c.id}
-                // Quem esta na rua com entregas ativas ganha "Otimizar" ao ser
-                // pressionado: o titulo diz isso antes do toque.
-                title={
+                courier={c}
+                deliveries={allDeliveries}
+                clock={clock}
+                pressed={courierFilter === c.id}
+                optimizable={
                   canDispatch && c.status === "ON_ROUTE" && c.activeCount > 0
-                    ? t("delivery.routes.courierFilterOptimizeTitle", {
-                        name: c.name,
-                      })
-                    : t("delivery.routes.courierFilterTitle", { name: c.name })
                 }
-                onPointerDown={emberPointerDown}
-                onClick={() =>
+                onToggle={() =>
                   withQueueTransition(panelRef.current, () =>
                     setCourierFilter((value) => (value === c.id ? "" : c.id)),
                   )
                 }
-              >
-                <span className="rd-courier-av">
-                  <b>{initialsOf(c.name)}</b>
-                  <i aria-hidden="true" />
-                </span>
-                <span className="rd-courier-nm">{c.name}</span>
-              </button>
+              />
             ))}
             {canManageCouriers && (
               <button
@@ -1450,9 +1530,14 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         <CourierOperationsModal
           token={token as string}
           initialTab={courierModal}
+          initialCourierId={courierModalFocusId}
           canManage={canManageCouriers}
+          canIssueCourierLink={canDispatch && courierLinkOn}
           canViewCashRegisters={permissions.includes("cash_register.view")}
-          onClose={() => setCourierModal(null)}
+          onClose={() => {
+            setCourierModal(null);
+            setCourierModalFocusId(null);
+          }}
         />
       )}
       {canCallIfoodDriver && ifoodDriverDelivery && (
@@ -1702,6 +1787,119 @@ function QueueTab({
       {count != null && <b>{count}</b>}
     </button>
   );
+}
+
+/**
+ * A FICHA DO ENTREGADOR na base do dock — filtro, relato e posicao.
+ *
+ * E FOLHA de proposito: so ela assina o relogio, e so quando ha
+ * `lastPositionAt` sem posicao fresca (o unico texto daqui que envelhece).
+ * Assinar no pai faria a pagina inteira, mapa incluso, repintar a cada tique.
+ *
+ * Tres coisas novas, todas do servidor: o anel "ao vivo" quando `position`
+ * chegou fresca; "ultima posicao ha N min" quando so ha `lastPositionAt` (em
+ * vez de fingir um ponto vivo); e o relato mais urgente das entregas daquela
+ * pessoa, que e o mesmo rotulo dos cartoes.
+ */
+const CourierFiche = memo(function CourierFiche({
+  courier,
+  deliveries,
+  clock,
+  pressed,
+  optimizable,
+  onToggle,
+}: {
+  courier: DeliveryCourier;
+  deliveries: DeliveryDto[];
+  clock: LiveClock;
+  pressed: boolean;
+  optimizable: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const live = Boolean(courier.position);
+  const aging = !live && Boolean(courier.lastPositionAt);
+  const nowMs = useDeliveryClock(clock, aging);
+  const position = courierPositionState(courier, nowMs);
+  const report = courierReportRollup(deliveries, courier.id);
+  const reportText = report ? courierReportText(report, t) : null;
+  const positionText =
+    position && !position.live && position.minutes != null
+      ? t("delivery.routes.courierLastPosition", { count: position.minutes })
+      : null;
+  const filterTitle = optimizable
+    ? t("delivery.routes.courierFilterOptimizeTitle", { name: courier.name })
+    : t("delivery.routes.courierFilterTitle", { name: courier.name });
+  return (
+    <button
+      type="button"
+      className="rd-courier"
+      data-status={courier.status}
+      // Posicao REAL e fresca: o anel "ao vivo" e o mesmo fato que tira o
+      // veiculo simulado do mapa. Sem `position`, nada acende.
+      data-live={position?.live ? "" : undefined}
+      data-report={report?.kind}
+      // A ficha so cresce quando ha o que dizer: sem relato e sem posicao ela
+      // continua sendo o chip de 44px do mockup.
+      data-note={position || reportText ? "" : undefined}
+      aria-pressed={pressed}
+      // Quem esta na rua com entregas ativas ganha "Otimizar" ao ser
+      // pressionado: o titulo diz isso antes do toque. O que o servidor
+      // contou sobre esta pessoa entra no mesmo titulo, sem inventar frase.
+      title={[
+        filterTitle,
+        position?.live
+          ? t("delivery.routes.courierLiveTitle", { name: courier.name })
+          : positionText,
+        reportText,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      onPointerDown={emberPointerDown}
+      onClick={onToggle}
+    >
+      <span className="rd-courier-av">
+        <b>{initialsOf(courier.name)}</b>
+        <i aria-hidden="true" />
+      </span>
+      <span className="rd-courier-body">
+        <span className="rd-courier-nm">{courier.name}</span>
+        {position?.live && (
+          <span className="rd-courier-live">
+            {t("delivery.routes.courierLive")}
+          </span>
+        )}
+        {positionText && (
+          <span className="rd-courier-stale">{positionText}</span>
+        )}
+        {reportText && (
+          <span className="rd-courier-report" data-tone={report?.tone}>
+            {reportText}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+});
+
+/**
+ * O TEXTO DO RELATO DO MOTOBOY — um rotulo por campo do servidor.
+ *
+ * Nenhum ramo aqui olha o relogio: `returnLate` ja chegou decidido pelo
+ * servidor e `returnDueAt` vira hora prevista, nunca "atrasado". A acao que
+ * cada rotulo pede continua sendo a de sempre — a baixa com dinheiro
+ * (`deliveryDeliver`) e a confirmacao do retorno (`deliveryConfirmReturn`).
+ */
+function courierReportText(
+  report: CourierReportState,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  if (report.kind === "reportedDelivered")
+    return t("delivery.routes.courierReportedDelivered");
+  if (report.kind === "returnLate") return t("delivery.routes.returnLate");
+  if (report.kind === "reportedReturn")
+    return t("delivery.routes.courierReportedReturn");
+  return t("delivery.routes.returningDue", { time: formatTime(report.at) });
 }
 
 /** Iniciais do entregador (as mesmas do marcador do mapa, geo-sim.ts). */
@@ -2065,6 +2263,17 @@ const DeliveryLists = memo(function DeliveryLists({
                   home ? counts.awaitingReturn : counts.deliveredToday,
                 )}
               </b>
+            )}
+            {/* O SERVIDOR CONTA O ATRASO, a faixa so repete.
+                `awaitingReturnLate` e quantos passaram do previsto + 10 min
+                sem confirmacao, medido no relogio dele; a tela nunca subtrai
+                datas para chegar a esse numero. */}
+            {home && counts && counts.awaitingReturnLate > 0 && (
+              <em className="rd-band-late">
+                {t("delivery.routes.bandReturnLate", {
+                  count: counts.awaitingReturnLate,
+                })}
+              </em>
             )}
             <i aria-hidden="true" />
           </h3>
@@ -2941,6 +3150,18 @@ const ActiveRow = memo(function ActiveRow({
       (d.status === "DELIVERED" && !d.returnedAt),
   );
   const arrived = simulationArrived(d, nowMs, simSpeed);
+  /*
+   * O QUE O MOTOBOY JA DISSE, pelo link — e so o que o SERVIDOR mandou.
+   *
+   * `simulationArrived` continua andando o veiculo e tingindo o cronometro,
+   * que e uma leitura do tempo PROMETIDO. Ele nunca mais decide PALAVRA: era
+   * ele quem escolhia entre "Confirmar chegada" e "Entregar", entre
+   * "Confirmar retorno" e "Voltando a loja" — e o motoboy simulado chega
+   * sempre na hora, entao a tela afirmava chegada que ninguem tinha visto.
+   * Agora quem fala e o carimbo do servidor, ou ninguem fala.
+   */
+  const report = courierReportState(d);
+  const reportText = report ? courierReportText(report, t) : null;
   const waitedMinutes =
     d.status === "ASSIGNED"
       ? Math.max(0, Math.floor((nowMs - Date.parse(d.placedAt)) / 60_000))
@@ -3002,7 +3223,16 @@ const ActiveRow = memo(function ActiveRow({
     d.status === "DELIVERED" &&
     !d.returnedAt &&
     d.deliveredAt &&
-    d.returnRouteDurationSec
+    d.returnRouteDurationSec &&
+    /*
+     * O CRONOMETRO DA VOLTA CALA QUANDO O SERVIDOR FALA.
+     *
+     * Ele conta `returnRouteDurationSec` desde a baixa e, passado o tempo,
+     * escreve "retornou a loja" — no MESMO cartao em que o servidor acabava
+     * de dizer "Retorno atrasado, confirmar". Duas frases opostas sobre a
+     * mesma moto, e a errada era a que o relogio da tela inventava.
+     */
+    !report
   ) {
     const elapsedSec = ((nowMs - Date.parse(d.deliveredAt)) / 1000) * simSpeed;
     const remMin = (d.returnRouteDurationSec - elapsedSec) / 60;
@@ -3050,6 +3280,9 @@ const ActiveRow = memo(function ActiveRow({
       // Mesmo contrato da fila de pendentes: o estado desce como dado e o
       // tom e decidido na folha.
       data-status={d.status}
+      // O relato do motoboy desce como dado ao lado do estado: a folha decide
+      // o tom (o retorno vencido pinta a coluna esquerda de perigo).
+      data-report={report?.kind}
       style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
@@ -3086,6 +3319,14 @@ const ActiveRow = memo(function ActiveRow({
             </>
           )}
         </span>
+        {/* O relato vira uma frase no cartao, nao um enfeite: ele diz o que
+            AINDA FALTA (a baixa, a confirmacao do retorno) e a acao dele
+            continua na segunda linha, sem mudar de dono. */}
+        {reportText && (
+          <span className="rd-row-report" data-tone={report?.tone}>
+            {reportText}
+          </span>
+        )}
       </div>
       <div
         className="rd-row-actions"
@@ -3229,8 +3470,8 @@ const ActiveRow = memo(function ActiveRow({
                     <span className="rd-btn-av is-solid">
                       <PackageCheck size={16} aria-hidden="true" />
                     </span>
-                    {arrived
-                      ? t("delivery.routes.confirmArrival")
+                    {report?.kind === "reportedDelivered"
+                      ? t("delivery.routes.courierReportedDelivered")
                       : t("delivery.routes.deliver")}
                   </button>
                 )}
@@ -3247,9 +3488,7 @@ const ActiveRow = memo(function ActiveRow({
                       <span className="rd-btn-av is-solid">
                         <RotateCcw size={16} aria-hidden="true" />
                       </span>
-                      {arrived
-                        ? t("delivery.routes.confirmReturn")
-                        : t("delivery.routes.returningToStore")}
+                      {reportText ?? t("delivery.routes.confirmReturn")}
                     </button>
                   )}
                 {canReassign && (

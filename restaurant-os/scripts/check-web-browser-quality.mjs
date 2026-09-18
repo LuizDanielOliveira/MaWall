@@ -2761,6 +2761,16 @@ function authenticatedQualityFixtureScript() {
         addressLabel: "Avenida Paulista, São Paulo",
       },
       couriers: [
+        /*
+         * O PORTAL DO ENTREGADOR POR LINK (18/09/2026) no fixture.
+         *
+         * `position` so chega quando o SERVIDOR a considera fresca; com ela o
+         * mapa troca o veiculo simulado pelo ponto real e a ficha acende o
+         * anel "ao vivo". Sem ela, `lastPositionAt` vira "ultima posicao ha N
+         * min" — e e por isso que Sandra tem so o carimbo: o portao precisa
+         * auditar os DOIS caminhos, e o segundo e o que evita a tela fingir um
+         * ponto vivo em cima de um dado que o servidor recusou como fresco.
+         */
         {
           id: "quality-courier-bike",
           name: "Bruno Entregas",
@@ -2772,6 +2782,10 @@ function authenticatedQualityFixtureScript() {
           isActive: true,
           status: "ON_ROUTE",
           activeCount: 1,
+          linkActive: true,
+          lastSeenAt: "2026-07-14T11:58:00.000Z",
+          lastPositionAt: "2026-07-14T11:59:00.000Z",
+          position: { lat: -23.5661, lng: -46.6512 },
         },
         {
           id: "quality-courier-moto",
@@ -2782,8 +2796,12 @@ function authenticatedQualityFixtureScript() {
           document: null,
           notes: null,
           isActive: true,
-          status: "AVAILABLE",
-          activeCount: 0,
+          status: "ON_ROUTE",
+          activeCount: 1,
+          linkActive: true,
+          lastSeenAt: "2026-07-14T11:30:00.000Z",
+          lastPositionAt: "2026-07-14T11:48:00.000Z",
+          position: null,
         },
       ],
       deliveries: [
@@ -2832,6 +2850,16 @@ function authenticatedQualityFixtureScript() {
           arrivedAt: null,
           settledAt: null,
           returnedAt: null,
+          /*
+           * O MOTOBOY JA DISSE QUE ENTREGOU, pelo link — e a entrega continua
+           * DISPATCHED. E o estado que o cartao passa a nomear: "Entregue pelo
+           * motoboy · confirmar". A BAIXA (dinheiro, conta) continua sendo do
+           * operador: o rotulo mudou, o botao continua chamando a mesma rota.
+           */
+          courierReportedDeliveredAt: "2026-07-14T11:58:00.000Z",
+          courierReportedReturnAt: null,
+          returnDueAt: null,
+          returnLate: false,
           paymentStatus: "PREPAID",
           paymentMethod: "PIX",
           amountReceivedCents: 6840,
@@ -2895,6 +2923,10 @@ function authenticatedQualityFixtureScript() {
           arrivedAt: null,
           settledAt: null,
           returnedAt: null,
+          courierReportedDeliveredAt: null,
+          courierReportedReturnAt: null,
+          returnDueAt: null,
+          returnLate: false,
           paymentStatus: "PENDING",
           paymentMethod: null,
           amountReceivedCents: null,
@@ -2910,6 +2942,64 @@ function authenticatedQualityFixtureScript() {
            */
           bill: { totalCents: 4_250, paidCents: 1_500, remainingCents: 2_750 },
         },
+        /*
+         * UM RETORNO VENCIDO (18/09/2026): entregue, sem `returnedAt`, e com
+         * `returnLate` decidido pelo SERVIDOR — passaram os 10 minutos de
+         * tolerancia depois do `returnDueAt`. E o unico caminho que acende
+         * "Retorno atrasado, confirmar" e a contagem `awaitingReturnLate` na
+         * faixa; ate aqui o fixture nao tinha nenhuma entrega esperando volta,
+         * e o tom de perigo desse estado nunca era medido pelo portao.
+         *
+         * O relogio do fixture esta congelado em 12:00Z: as datas abaixo sao
+         * absolutas, entao o estado nao muda entre a gravacao do tema claro e
+         * a do escuro. A tela NAO recalcula nada disso — ela le `returnLate`.
+         */
+        {
+          id: "quality-delivery-3",
+          version: 5,
+          code: "DEL-1039",
+          customerName: "Rodrigo Salles",
+          phone: null,
+          addressLine: "Rua Haddock Lobo, 220",
+          neighborhood: "Cerqueira César",
+          lat: -23.5571,
+          lng: -46.6612,
+          items: [{ name: "Pedido completo", qty: 1 }],
+          totalCents: 5310,
+          status: "DELIVERED",
+          courierId: "quality-courier-moto",
+          courierName: "Sandra Express",
+          routeSeq: 1,
+          distanceMeters: 2400,
+          etaMinutes: 11,
+          placedAt: "2026-07-14T10:50:00.000Z",
+          minutesOut: null,
+          routeGeometry: null,
+          routeDurationSec: 780,
+          routeSource: "quality-fixture",
+          routeChoiceIndex: 0,
+          routeLabel: "Rota principal",
+          routeCongestion: "LOW",
+          deliveryFeeCents: 600,
+          returnDistanceMeters: null,
+          totalTravelMeters: null,
+          returnRouteDurationSec: 720,
+          arrivedAt: "2026-07-14T11:18:00.000Z",
+          settledAt: "2026-07-14T11:20:00.000Z",
+          returnedAt: null,
+          courierReportedDeliveredAt: "2026-07-14T11:19:00.000Z",
+          courierReportedReturnAt: null,
+          returnDueAt: "2026-07-14T11:32:00.000Z",
+          returnLate: true,
+          paymentStatus: "PAID_AT_DOOR",
+          paymentMethod: "CASH",
+          amountReceivedCents: 5310,
+          changeCents: 0,
+          dispatchedAt: "2026-07-14T11:05:00.000Z",
+          deliveredAt: "2026-07-14T11:20:00.000Z",
+          deadlineAt: "2026-07-14T11:35:00.000Z",
+          bill: { totalCents: 5_310, paidCents: 5_310, remainingCents: 0 },
+        },
       ],
       stats: {
         pending: 0,
@@ -2917,7 +3007,9 @@ function authenticatedQualityFixtureScript() {
         dispatched: 1,
         deliveredToday: 4,
         awaitingSettlement: 0,
-        awaitingReturn: 0,
+        awaitingReturn: 1,
+        /* O servidor conta; a faixa "Voltando" so repete o numero dele. */
+        awaitingReturnLate: 1,
         pendingValueCents: 6840,
         avgTicketCents: 6840,
         feesTodayCents: 3600,
@@ -7878,7 +7970,8 @@ async function browserInteractionAudit(pathname) {
       await settle();
       const lines = document.querySelectorAll(".sell-cart li").length;
       const totalAfter =
-        document.querySelector(".sell-bar-total b")?.textContent?.trim() ?? null;
+        document.querySelector(".sell-bar-total b")?.textContent?.trim() ??
+        null;
       const badge = direct.querySelector(".sell-product-qty");
       const confirmDisabledAfter =
         confirm instanceof HTMLButtonElement ? confirm.disabled : null;
@@ -7917,7 +8010,9 @@ async function browserInteractionAudit(pathname) {
         failures.push("sell total does not follow the bag");
       }
       if (!badge) {
-        failures.push("sell tile shows no quantity badge for what is in the bag");
+        failures.push(
+          "sell tile shows no quantity badge for what is in the bag",
+        );
       }
       if (confirmDisabledBefore !== true || confirmDisabledAfter !== false) {
         failures.push(
@@ -7950,10 +8045,10 @@ async function browserInteractionAudit(pathname) {
       const dialogRect = rect(dialog);
       const contained = Boolean(
         dialogRect &&
-          dialogRect.top >= -1 &&
-          dialogRect.left >= -1 &&
-          dialogRect.right <= window.innerWidth + 1 &&
-          dialogRect.bottom <= window.innerHeight + 1,
+        dialogRect.top >= -1 &&
+        dialogRect.left >= -1 &&
+        dialogRect.right <= window.innerWidth + 1 &&
+        dialogRect.bottom <= window.innerHeight + 1,
       );
       const option = dialog?.querySelector(
         '.modifier-selector input[type="radio"], .modifier-selector input[type="checkbox"]',

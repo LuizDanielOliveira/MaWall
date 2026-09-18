@@ -340,11 +340,13 @@ describe('acesso e portabilidade do entregador', () => {
     const relatorio = await service.exportPersonalData(OPERADOR, TITULAR.id);
 
     /*
-     * O entregador NAO TEM caminho autenticado neste sistema: a ficha dele nao
-     * tem credencial e o link de corrida (`CourierRunToken`) nao tem escritor.
-     * Quem receber este arquivo precisa saber que ele nasceu da mao de um
-     * operador — um relatorio que se apresentasse como auto-servico mentiria
-     * sobre a propria procedencia.
+     * O entregador NAO TEM caminho autenticado para pedir este relatorio: a
+     * ficha dele nao tem credencial, e o link do portal (`CourierRunToken`,
+     * com escritor desde 18/09/2026) e credencial de RELATO da rota, que
+     * circula em WhatsApp — nao serve para exercer direitos do titular. Quem
+     * receber este arquivo precisa saber que ele nasceu da mao de um operador
+     * — um relatorio que se apresentasse como auto-servico mentiria sobre a
+     * propria procedencia.
      */
     expect(relatorio.pedidoOperadoPeloRestaurante.aviso).toContain(
       'caminho autenticado',

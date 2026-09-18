@@ -1,0 +1,1081 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type {
+  CourierPayModel,
+  PaymentMethod,
+  Prisma,
+  PublicOrderPaymentIntent,
+} from '@prisma/client';
+import { resolveBranchDateRange } from '@restaurant-os/money-core';
+import { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
+import { PrismaService } from '../database/prisma.service';
+import { publicStoreTokenKeyring } from '../public-store/public-store-token-keyring';
+import { RealtimeService } from '../realtime/realtime.service';
+import type { CourierRunContext } from './courier-link.guard';
+import {
+  courierPayForDelivery,
+  courierPayTotal,
+  type CourierPayResult,
+} from './courier-pay';
+import {
+  buildCourierRunView,
+  COURIER_LINK_TTL_MS,
+  COURIER_POSITION_FRESH_MS,
+  courierLinkMessage,
+  courierLinkPath,
+  courierPortalOrigin,
+  derivedCourierLinkToken,
+  hashRunToken,
+  readItemLines,
+  readReturnState,
+  returnDueFrom,
+  type CourierReturnState,
+  usableCourierPosition,
+} from './courier-run';
+import { DeliveryService } from './delivery.service';
+import type { DeliveryConfig } from './delivery-zones';
+
+/** Por onde o link foi enviado. `CLOUD_API` e a fase 2 (Meta), ainda sem escritor. */
+export type CourierLinkVia = 'WA_ME' | 'CLOUD_API';
+
+/** Quantas entregas encerradas o portal lista. Agregados usam a janela inteira. */
+const HISTORY_ROWS = 50;
+/** Teto de linhas lidas para os agregados de 30 dias. */
+const PERIOD_ROWS = 1_000;
+const DAY_MS = 24 * 60 * 60 * 1_000;
+
+/**
+ * Origem do app publico em desenvolvimento, quando `PUBLIC_STORE_ORIGIN` esta
+ * vazia: a mesma porta que o painel assume para a loja (`StorefrontPanel`).
+ * Em producao nao ha fallback — origem ausente e erro dito em voz alta.
+ */
+const DEV_PORTAL_ORIGIN = 'http://localhost:5176';
+
+export type CourierPortalPay = {
+  model: CourierPayModel;
+  cents: number;
+  calculadas: number;
+  pendentes: number;
+  motivos: readonly string[];
+};
+
+export type CourierPortalPeriod = {
+  /** Entregas BAIXADAS pelo operador na janela. */
+  delivered: number;
+  /** Entregas que o motoboy relatou e o operador ainda nao baixou. */
+  reported: number;
+  /** Km rodados nas baixadas (ida+volta quando medida; so ida quando nao). */
+  km: number;
+  pay: CourierPortalPay;
+};
+
+/**
+ * COMO O CLIENTE VAI PAGAR, na linguagem de quem esta na porta.
+ *
+ * O vocabulario e o da INTENCAO do pedido publico (`PublicOrderPaymentIntent`)
+ * mais `PREPAID`, que e o `paymentStatus` real da entrega ja paga: sao os
+ * valores que o sistema grava, nao nomes inventados para a tela. `COURTESY`
+ * e cortesia (nada a receber); `UNKNOWN` e a entrega de balcao criada sem
+ * forma de pagamento — o motoboy recebe, mas o sistema nao sabe como.
+ */
+export type CourierStopPaymentMethod =
+  | 'PREPAID'
+  | 'CASH_ON_DELIVERY'
+  | 'CARD_ON_DELIVERY'
+  | 'PIX_ON_DELIVERY'
+  | 'VOUCHER_ON_DELIVERY'
+  | 'COURTESY'
+  | 'UNKNOWN';
+
+export type CourierStopPayment = {
+  method: CourierStopPaymentMethod;
+  /** O troco PROMETIDO ao cliente (dinheiro), congelado no pedido. */
+  changeForCents: number | null;
+  /** Quanto receber na porta: o que falta da conta, ou o total. Pago = null. */
+  totalCents: number | null;
+};
+
+export type CourierPortalStop = {
+  deliveryId: string;
+  code: string;
+  sequence: number | null;
+  status: string;
+  customerName: string;
+  address: string;
+  neighborhood: string | null;
+  phone: string | null;
+  items: Array<{ name: string; quantity: number }>;
+  payment: CourierStopPayment;
+  arrivedAt: string | null;
+  courierReportedDeliveredAt: string | null;
+  deliveredAt: string | null;
+  canArrive: boolean;
+  canDeliver: boolean;
+};
+
+export type CourierPortalHistoryItem = {
+  code: string;
+  neighborhood: string | null;
+  dispatchedAt: string | null;
+  deliveredAt: string | null;
+  km: number;
+  kmIncludesReturn: boolean;
+  payCents: number | null;
+  payReason: string | null;
+};
+
+/**
+ * O QUE O PORTAL MOSTRA. Chaves fixas, em qualquer estado — a tela do celular
+ * nao pode ler `undefined` onde esperava um horario.
+ */
+export type CourierPortalView = {
+  serverNow: string;
+  positionFreshMinutes: number;
+  courier: { name: string; status: string };
+  branch: { name: string; phone: string | null };
+  run: {
+    stops: CourierPortalStop[];
+    remaining: number;
+  } & CourierReturnState;
+  today: CourierPortalPeriod;
+  period: { days7: CourierPortalPeriod; days30: CourierPortalPeriod };
+  history: CourierPortalHistoryItem[];
+};
+
+/** A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco. */
+const HISTORY_SELECT = {
+  id: true,
+  code: true,
+  neighborhood: true,
+  status: true,
+  dispatchedAt: true,
+  deliveredAt: true,
+  courierReportedDeliveredAt: true,
+  distanceMeters: true,
+  plannedLegMeters: true,
+  returnDistanceMeters: true,
+  totalTravelMeters: true,
+  deliveryFeeCents: true,
+} satisfies Prisma.DeliveryOrderSelect;
+
+type HistoryRow = {
+  id: string;
+  code: string;
+  neighborhood: string | null;
+  status: string;
+  dispatchedAt: Date | null;
+  deliveredAt: Date | null;
+  courierReportedDeliveredAt: Date | null;
+  distanceMeters: number | null;
+  plannedLegMeters: number | null;
+  returnDistanceMeters: number | null;
+  totalTravelMeters: number | null;
+  deliveryFeeCents: number | null;
+};
+
+type PayConfig = {
+  payModel: CourierPayModel;
+  payFixedCents: number | null;
+  payPerKmCents: number | null;
+  payPercentBps: number | null;
+  payZoneCents: number[];
+};
+
+/**
+ * O LINK DO ENTREGADOR — emissao no painel e o portal que ele abre.
+ *
+ * Duas metades, e a fronteira entre elas e o ponto deste arquivo:
+ *
+ *   - O PAINEL (autenticado) emite, renova e revoga o link. O token cru so
+ *     existe na resposta da emissao; o banco guarda o hash. Como o token e
+ *     derivado do id da linha com o segredo do ambiente, o segundo envio
+ *     reconstroi o MESMO link — e o que ja esta na conversa do motoboy
+ *     continua valendo.
+ *   - O PORTAL (anonimo, atras do `CourierLinkGuard`) le a corrida e grava
+ *     RELATOS: chegada, entrega relatada, retorno relatado e posicao. Nenhum
+ *     relato escreve `deliveredAt`, `settledAt` nem `returnedAt`, nao muda
+ *     `status` e nao libera o entregador. Dinheiro e disponibilidade
+ *     continuam sendo decisoes do operador, na rota autenticada.
+ *
+ * Toda consulta carrega `tenantId` e `branchId` da corrida resolvida, nunca
+ * da URL; a entrega de outro entregador da mesma filial recebe o mesmo 404 da
+ * entrega inexistente.
+ */
+@Injectable()
+export class CourierLinkService {
+  private readonly logger = new Logger(CourierLinkService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly audit: AuditLogService,
+    private readonly realtime: RealtimeService,
+    private readonly delivery: DeliveryService,
+  ) {}
+
+  // ======================================================================
+  // O PAINEL: emitir, consultar e revogar
+  // ======================================================================
+
+  /**
+   * Garante um link VIVO para o entregador e devolve o que o operador manda.
+   *
+   * Cria a linha se nao ha nenhuma viva (ou se a ultima expirou/foi
+   * revogada); se ha, renova `expiresAt` por mais 30 dias e conta o envio. O
+   * token nao muda enquanto o link estiver vivo. `message` e o texto pronto
+   * para o WhatsApp: filial, paradas em ordem (codigo + bairro) e o link na
+   * ultima linha — sem preco e sem nome de cliente.
+   */
+  async issue(
+    user: JwtPayload,
+    courierId: string,
+    via: CourierLinkVia = 'WA_ME',
+    now: Date = new Date(),
+  ) {
+    const branchId = this.requireBranch(user);
+    const courier = await this.findCourier(user.tenantId, branchId, courierId);
+    if (!courier.isActive) {
+      throw new ConflictException({
+        code: 'COURIER_INACTIVE',
+        message:
+          'Este entregador está desativado. Reative o cadastro antes de mandar o link.',
+      });
+    }
+    const origin = this.portalOrigin();
+    const keyring = this.keyring();
+    const expiresAt = new Date(now.getTime() + COURIER_LINK_TTL_MS);
+
+    const live = await this.liveRun(user.tenantId, branchId, courier.id, now);
+    let runId: string;
+    let token: string;
+    let sentCount: number;
+    if (live) {
+      // O mesmo token de sempre, reconstruido do id. Se NENHUM segredo do
+      // keyring reproduz o hash guardado (segredo rotacionado sem PREVIOUS,
+      // ou linha antiga de token aleatorio), o link precisa trocar — e a
+      // troca e explicita, com o hash novo gravado, nunca um link morto.
+      const known = keyring.verification
+        .map((secret) => derivedCourierLinkToken(live.id, secret))
+        .find((candidate) => candidate.hash === live.tokenHash);
+      const derived =
+        known ?? derivedCourierLinkToken(live.id, keyring.current);
+      const renewed = await this.prisma.courierRunToken.updateMany({
+        where: { id: live.id, tenantId: user.tenantId, branchId },
+        data: {
+          tokenHash: derived.hash,
+          expiresAt,
+          sentAt: now,
+          sentVia: via,
+          sentCount: { increment: 1 },
+        },
+      });
+      if (renewed.count !== 1) {
+        throw new ConflictException({
+          code: 'COURIER_LINK_CHANGED',
+          message: 'O link deste entregador mudou. Tente de novo.',
+        });
+      }
+      runId = live.id;
+      token = derived.token;
+      sentCount = live.sentCount + 1;
+    } else {
+      runId = randomUUID();
+      const derived = derivedCourierLinkToken(runId, keyring.current);
+      await this.prisma.courierRunToken.create({
+        data: {
+          id: runId,
+          tenantId: user.tenantId,
+          branchId,
+          courierId: courier.id,
+          tokenHash: derived.hash,
+          expiresAt,
+          sentAt: now,
+          sentVia: via,
+          sentCount: 1,
+          createdBy: user.sub,
+        },
+      });
+      token = derived.token;
+      sentCount = 1;
+    }
+
+    const [branch, stops] = await Promise.all([
+      this.prisma.branch.findFirst({
+        where: { id: branchId, tenantId: user.tenantId },
+        select: { name: true },
+      }),
+      this.prisma.deliveryOrder.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          courierId: courier.id,
+          status: { in: ['ASSIGNED', 'DISPATCHED'] },
+        },
+        select: { code: true, neighborhood: true, routeSeq: true },
+        orderBy: [{ routeSeq: 'asc' }, { code: 'asc' }],
+      }),
+    ]);
+    const href = `${origin}${courierLinkPath(token)}`;
+    const message = courierLinkMessage({
+      branchName: branch?.name ?? 'Sua loja',
+      courierName: courier.name,
+      stops: stops.map((stop) => ({
+        code: stop.code,
+        neighborhood: stop.neighborhood,
+      })),
+      href,
+    });
+
+    // So identificadores e contagens na trilha: o token e credencial e a
+    // mensagem carrega o link — nenhum dos dois pode ficar em `AuditLog`.
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'courier.link.sent',
+      entity: 'CourierRunToken',
+      entityId: runId,
+      metadata: {
+        courierId: courier.id,
+        sentVia: via,
+        sentCount,
+        expiresAt: expiresAt.toISOString(),
+        stopsCount: stops.length,
+        renewed: live !== null,
+      },
+    });
+
+    return {
+      href,
+      expiresAt: expiresAt.toISOString(),
+      message,
+      sentAt: now.toISOString(),
+      sentVia: via,
+      sentCount,
+    };
+  }
+
+  /** O estado do link, para a ficha do entregador. Nunca o token. */
+  async status(user: JwtPayload, courierId: string, now: Date = new Date()) {
+    const branchId = this.requireBranch(user);
+    const courier = await this.findCourier(user.tenantId, branchId, courierId);
+    const live = await this.liveRun(user.tenantId, branchId, courier.id, now);
+    return {
+      active: live !== null,
+      expiresAt: live?.expiresAt.toISOString() ?? null,
+      sentAt: live?.sentAt?.toISOString() ?? null,
+      sentVia: live?.sentVia ?? null,
+      sentCount: live?.sentCount ?? 0,
+      lastSeenAt: live?.lastSeenAt?.toISOString() ?? null,
+      lastPositionAt: live?.lastPositionAt?.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * Revoga TODO link vivo do entregador. O proximo envio cria outro — com
+   * outro id e, portanto, outro token: o link antigo morre de verdade.
+   */
+  async revoke(user: JwtPayload, courierId: string, now: Date = new Date()) {
+    const branchId = this.requireBranch(user);
+    const courier = await this.findCourier(user.tenantId, branchId, courierId);
+    const revoked = await this.prisma.courierRunToken.updateMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        courierId: courier.id,
+        revokedAt: null,
+      },
+      data: { revokedAt: now, revokedBy: user.sub },
+    });
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'courier.link.revoked',
+      entity: 'Courier',
+      entityId: courier.id,
+      metadata: { revoked: revoked.count },
+    });
+    return { ok: true as const, revoked: revoked.count };
+  }
+
+  // ======================================================================
+  // O PORTAL: ler e relatar
+  // ======================================================================
+
+  /** A vista inteira do portal. Toca `lastSeenAt` — foi aberto agora. */
+  async readRun(
+    run: CourierRunContext,
+    now: Date = new Date(),
+  ): Promise<CourierPortalView> {
+    const [courier, branch, active, closed] = await Promise.all([
+      this.prisma.courier.findFirst({
+        where: {
+          id: run.courierId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
+        select: {
+          name: true,
+          status: true,
+          isActive: true,
+          payModel: true,
+          payFixedCents: true,
+          payPerKmCents: true,
+          payPercentBps: true,
+          payZoneCents: true,
+        },
+      }),
+      this.prisma.branch.findFirst({
+        where: { id: run.branchId, tenantId: run.tenantId },
+        select: {
+          name: true,
+          publicStoreContactPhone: true,
+          latitude: true,
+          longitude: true,
+          deliveryConfig: true,
+          timezone: true,
+          currency: true,
+          locale: true,
+        },
+      }),
+      this.prisma.deliveryOrder.findMany({
+        where: {
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+          OR: [
+            { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
+            { status: 'DELIVERED', returnedAt: null },
+          ],
+        },
+        select: {
+          id: true,
+          orderId: true,
+          code: true,
+          routeSeq: true,
+          customerName: true,
+          phone: true,
+          addressLine: true,
+          neighborhood: true,
+          latitude: true,
+          longitude: true,
+          status: true,
+          items: true,
+          totalCents: true,
+          paymentStatus: true,
+          paymentMethod: true,
+          arrivedAt: true,
+          courierReportedDeliveredAt: true,
+          courierReportedReturnAt: true,
+          returnDueAt: true,
+          deliveredAt: true,
+          returnedAt: true,
+          dispatchedAt: true,
+          distanceMeters: true,
+          plannedLegMeters: true,
+          returnDistanceMeters: true,
+          totalTravelMeters: true,
+          deliveryFeeCents: true,
+          returnRouteDurationSec: true,
+        },
+      }),
+      this.prisma.deliveryOrder.findMany({
+        where: {
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+          status: 'DELIVERED',
+          deliveredAt: { gte: new Date(now.getTime() - 30 * DAY_MS) },
+        },
+        select: HISTORY_SELECT,
+        orderBy: [{ deliveredAt: 'desc' }, { id: 'asc' }],
+        take: PERIOD_ROWS,
+      }),
+    ]);
+    // Entregador apagado ou desativado depois do envio: o link morre com o
+    // mesmo 404 do token inexistente.
+    if (!courier || !courier.isActive || !branch) {
+      throw new NotFoundException('Link não encontrado');
+    }
+
+    await this.prisma.courierRunToken.updateMany({
+      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+      data: { lastSeenAt: now },
+    });
+
+    /*
+     * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco PROMETIDO
+     * e a intencao de pagamento moram no ticket do pedido publico; o que
+     * falta da conta mora na `Bill`. DUAS consultas separadas, escopadas por
+     * tenant+filial, e nenhum `include`: o guard de runtime do Prisma so
+     * inspeciona linhas de topo, e uma linha trazida por travessia passaria
+     * direto — a mesma regra do storefront, aplicada aqui por convencao.
+     */
+    const orderIds = active
+      .map((row) => row.orderId)
+      .filter((value): value is string => value !== null);
+    const [tickets, bills] =
+      orderIds.length === 0
+        ? [[], []]
+        : await Promise.all([
+            this.prisma.publicOrderTicket.findMany({
+              where: {
+                tenantId: run.tenantId,
+                branchId: run.branchId,
+                orderId: { in: orderIds },
+              },
+              select: {
+                orderId: true,
+                paymentIntent: true,
+                cashChangeCents: true,
+              },
+            }),
+            this.prisma.bill.findMany({
+              where: {
+                tenantId: run.tenantId,
+                branchId: run.branchId,
+                orderId: { in: orderIds },
+              },
+              select: { orderId: true, totalCents: true, paidCents: true },
+            }),
+          ]);
+    const ticketByOrder = new Map(tickets.map((row) => [row.orderId, row]));
+    const billByOrder = new Map(bills.map((row) => [row.orderId, row]));
+
+    const view = buildCourierRunView({
+      courierName: courier.name,
+      origin:
+        branch.latitude != null && branch.longitude != null
+          ? { latitude: branch.latitude, longitude: branch.longitude }
+          : null,
+      deliveries: active,
+    });
+    const byId = new Map(active.map((row) => [row.id, row]));
+    const stops: CourierPortalStop[] = view.stops.map((stop) => {
+      const row = byId.get(stop.deliveryId);
+      return {
+        deliveryId: stop.deliveryId,
+        code: stop.code,
+        sequence: stop.sequence,
+        status: stop.status,
+        customerName: stop.customerName,
+        address: stop.addressLine,
+        neighborhood: stop.neighborhood,
+        phone: stop.phone,
+        items: readItemLines(row?.items),
+        payment: stopPayment(
+          row,
+          row?.orderId ? ticketByOrder.get(row.orderId) : undefined,
+          row?.orderId ? billByOrder.get(row.orderId) : undefined,
+        ),
+        arrivedAt: stop.arrivedAt,
+        courierReportedDeliveredAt: stop.courierReportedDeliveredAt,
+        deliveredAt: stop.deliveredAt,
+        canArrive: stop.canArrive,
+        canDeliver: stop.canDeliver,
+      };
+    });
+
+    const payConfig: PayConfig = {
+      payModel: courier.payModel,
+      payFixedCents: courier.payFixedCents,
+      payPerKmCents: courier.payPerKmCents,
+      payPercentBps: courier.payPercentBps,
+      payZoneCents: courier.payZoneCents,
+    };
+    const regionalization = {
+      locale: branch.locale,
+      currency: branch.currency,
+    };
+    const payFor = (row: HistoryRow): CourierPayResult =>
+      courierPayForDelivery(
+        payConfig,
+        {
+          totalTravelMeters: row.totalTravelMeters,
+          outboundMeters: row.distanceMeters ?? row.plannedLegMeters,
+          deliveryFeeCents: row.deliveryFeeCents,
+        },
+        branch.deliveryConfig as DeliveryConfig | null,
+        regionalization,
+      );
+    const localDay = resolveBranchDateRange({ timeZone: branch.timezone, now });
+    // As entregas de hoje ja baixadas mas ainda nao retornadas estao em
+    // `active` E em `closed` (status DELIVERED nos dois): o mapa por id
+    // impede que contem duas vezes.
+    const closedById = new Map(closed.map((row) => [row.id, row]));
+    const period = (since: Date): CourierPortalPeriod => {
+      const delivered = [...closedById.values()].filter(
+        (row) => row.deliveredAt && row.deliveredAt >= since,
+      );
+      const reported = active.filter(
+        (row) =>
+          row.status === 'DISPATCHED' &&
+          row.courierReportedDeliveredAt !== null &&
+          row.courierReportedDeliveredAt >= since,
+      ).length;
+      const meters = delivered.reduce(
+        (sum, row) => sum + travelledMeters(row),
+        0,
+      );
+      const total = courierPayTotal(delivered.map(payFor));
+      return {
+        delivered: delivered.length,
+        reported,
+        km: kilometres(meters),
+        pay: { model: courier.payModel, ...total },
+      };
+    };
+
+    return {
+      serverNow: now.toISOString(),
+      positionFreshMinutes: Math.round(COURIER_POSITION_FRESH_MS / 60_000),
+      courier: { name: courier.name, status: courier.status },
+      branch: { name: branch.name, phone: branch.publicStoreContactPhone },
+      run: {
+        stops,
+        remaining: view.remaining,
+        ...readReturnState(active, now),
+      },
+      today: period(localDay.startAt),
+      period: {
+        days7: period(new Date(now.getTime() - 7 * DAY_MS)),
+        days30: period(new Date(now.getTime() - 30 * DAY_MS)),
+      },
+      history: closed.slice(0, HISTORY_ROWS).map((row) => {
+        const pay = payFor(row);
+        return {
+          code: row.code,
+          neighborhood: row.neighborhood,
+          dispatchedAt: row.dispatchedAt?.toISOString() ?? null,
+          deliveredAt: row.deliveredAt?.toISOString() ?? null,
+          km: kilometres(travelledMeters(row)),
+          kmIncludesReturn:
+            row.totalTravelMeters != null || row.returnDistanceMeters != null,
+          payCents: pay.calculado ? pay.cents : null,
+          payReason: pay.calculado ? null : pay.motivo,
+        };
+      }),
+    };
+  }
+
+  /**
+   * A posicao do motoboy. Fica na LINHA do link (a ultima, nao o rastro) e
+   * avisa a filial para o mapa trocar a simulacao pelo ponto real.
+   */
+  async reportPosition(
+    run: CourierRunContext,
+    input: { lat: unknown; lng: unknown },
+    now: Date = new Date(),
+  ) {
+    const position = usableCourierPosition(input.lat, input.lng);
+    if (!position) {
+      throw new BadRequestException({
+        code: 'COURIER_POSITION_UNUSABLE',
+        message: 'Posição inválida.',
+      });
+    }
+    await this.prisma.courierRunToken.updateMany({
+      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+      data: {
+        lastLatitude: position.latitude,
+        lastLongitude: position.longitude,
+        lastPositionAt: now,
+        lastSeenAt: now,
+      },
+    });
+    this.emit(run, 'courier.position', {
+      courierId: run.courierId,
+      lat: position.latitude,
+      lng: position.longitude,
+      at: now.toISOString(),
+    });
+    return this.readRun(run, now);
+  }
+
+  /**
+   * "Cheguei": grava `arrivedAt` (e o ponto, quando ha posicao conhecida) UMA
+   * vez. O toque repetido nao reescreve a hora — e a unica medida nova que a
+   * tela produz.
+   */
+  async reportArrived(
+    run: CourierRunContext,
+    deliveryId: string,
+    now: Date = new Date(),
+  ) {
+    const delivery = await this.findOwnDelivery(run, deliveryId);
+    if (
+      delivery.status === 'DISPATCHED' &&
+      delivery.arrivedAt === null &&
+      delivery.courierReportedDeliveredAt === null
+    ) {
+      const link = await this.prisma.courierRunToken.findFirst({
+        where: {
+          id: run.runId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
+        select: { lastLatitude: true, lastLongitude: true },
+      });
+      const updated = await this.prisma.deliveryOrder.updateMany({
+        where: {
+          id: delivery.id,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+          status: 'DISPATCHED',
+          arrivedAt: null,
+        },
+        data: {
+          arrivedAt: now,
+          arrivedLatitude: link?.lastLatitude ?? null,
+          arrivedLongitude: link?.lastLongitude ?? null,
+        },
+      });
+      if (updated.count === 1) {
+        await this.touch(run, now);
+        this.delivery.announceCourierReport(
+          run.tenantId,
+          run.branchId,
+          delivery.id,
+        );
+      }
+    }
+    return this.readRun(run, now);
+  }
+
+  /**
+   * "Entreguei": grava `courierReportedDeliveredAt` UMA vez. Se esta era a
+   * ultima parada despachada sem relato, grava tambem `returnDueAt` = agora +
+   * a volta medida no despacho DESTA parada. Nunca toca `deliveredAt`,
+   * `settledAt` nem `status`: a baixa continua sendo do operador.
+   */
+  async reportDelivered(
+    run: CourierRunContext,
+    deliveryId: string,
+    now: Date = new Date(),
+  ) {
+    const delivery = await this.findOwnDelivery(run, deliveryId);
+    if (
+      delivery.status === 'DISPATCHED' &&
+      delivery.courierReportedDeliveredAt === null
+    ) {
+      const updated = await this.prisma.deliveryOrder.updateMany({
+        where: {
+          id: delivery.id,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+          status: 'DISPATCHED',
+          courierReportedDeliveredAt: null,
+        },
+        data: { courierReportedDeliveredAt: now },
+      });
+      if (updated.count === 1) {
+        const stillOut = await this.prisma.deliveryOrder.count({
+          where: {
+            tenantId: run.tenantId,
+            branchId: run.branchId,
+            courierId: run.courierId,
+            status: 'DISPATCHED',
+            courierReportedDeliveredAt: null,
+          },
+        });
+        if (stillOut === 0) {
+          const returnDueAt = returnDueFrom(
+            now,
+            delivery.returnRouteDurationSec,
+          );
+          if (returnDueAt) {
+            await this.prisma.deliveryOrder.updateMany({
+              where: {
+                id: delivery.id,
+                tenantId: run.tenantId,
+                branchId: run.branchId,
+                returnDueAt: null,
+              },
+              data: { returnDueAt },
+            });
+          } else {
+            // Sem a volta medida no despacho nao ha previsao: o operador ve
+            // "sem previsao" em vez de um horario inventado.
+            this.logger.warn(
+              `Ultima parada relatada sem returnRouteDurationSec; returnDueAt fica nulo (delivery=${delivery.id})`,
+            );
+          }
+        }
+        await this.touch(run, now);
+        this.delivery.announceCourierReport(
+          run.tenantId,
+          run.branchId,
+          delivery.id,
+        );
+      }
+    }
+    return this.readRun(run, now);
+  }
+
+  /**
+   * "Voltei": carimba `courierReportedReturnAt` em toda entrega do entregador
+   * ainda sem `returnedAt`. NAO libera o entregador e NAO grava `returnedAt`
+   * — o operador confirma. Com parada despachada sem relato, e contradicao
+   * (voltou com comida na mochila) e a rota recusa com 409.
+   */
+  async reportReturn(run: CourierRunContext, now: Date = new Date()) {
+    // `tenantId`/`branchId` LITERAIS em cada consulta, e nao num objeto
+    // espalhado: o gate de escopo por tenant le o argumento como texto.
+    const unreported = await this.prisma.deliveryOrder.count({
+      where: {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
+        status: 'DISPATCHED',
+        courierReportedDeliveredAt: null,
+      },
+    });
+    if (unreported > 0) {
+      throw new ConflictException({
+        code: 'COURIER_RUN_STOPS_PENDING',
+        message:
+          'Ainda há parada sem "Entreguei". Relate cada entrega antes de dizer que voltou.',
+      });
+    }
+    const stamped = await this.prisma.deliveryOrder.updateMany({
+      where: {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
+        status: { in: ['DISPATCHED', 'DELIVERED'] },
+        returnedAt: null,
+        courierReportedReturnAt: null,
+      },
+      data: { courierReportedReturnAt: now },
+    });
+    if (stamped.count > 0) {
+      await this.touch(run, now);
+      const touched = await this.prisma.deliveryOrder.findMany({
+        where: {
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+          courierReportedReturnAt: now,
+          returnedAt: null,
+        },
+        select: { id: true },
+      });
+      for (const row of touched) {
+        this.delivery.announceCourierReport(run.tenantId, run.branchId, row.id);
+      }
+    }
+    return this.readRun(run, now);
+  }
+
+  // ======================================================================
+  // Apoio
+  // ======================================================================
+
+  /** A linha viva (nao revogada, nao vencida) mais recente do entregador. */
+  private liveRun(
+    tenantId: string,
+    branchId: string,
+    courierId: string,
+    now: Date,
+  ) {
+    return this.prisma.courierRunToken.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        courierId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        tokenHash: true,
+        expiresAt: true,
+        sentAt: true,
+        sentVia: true,
+        sentCount: true,
+        lastSeenAt: true,
+        lastPositionAt: true,
+      },
+    });
+  }
+
+  /** So entregas DO ENTREGADOR e da filial da corrida; o resto e 404. */
+  private async findOwnDelivery(run: CourierRunContext, deliveryId: string) {
+    const delivery = await this.prisma.deliveryOrder.findFirst({
+      where: {
+        id: deliveryId,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
+      },
+      select: {
+        id: true,
+        status: true,
+        arrivedAt: true,
+        courierReportedDeliveredAt: true,
+        returnRouteDurationSec: true,
+      },
+    });
+    if (!delivery) throw new NotFoundException('Entrega não encontrada');
+    return delivery;
+  }
+
+  private async touch(run: CourierRunContext, now: Date) {
+    await this.prisma.courierRunToken.updateMany({
+      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+      data: { lastSeenAt: now },
+    });
+  }
+
+  private async findCourier(tenantId: string, branchId: string, id: string) {
+    const courier = await this.prisma.courier.findFirst({
+      where: { id, tenantId, branchId },
+      select: { id: true, name: true, isActive: true },
+    });
+    if (!courier) throw new NotFoundException('Entregador não encontrado');
+    return courier;
+  }
+
+  private requireBranch(user: JwtPayload): string {
+    if (!user.branchId)
+      throw new BadRequestException('Usuário sem filial ativa');
+    return user.branchId;
+  }
+
+  private portalOrigin(): string {
+    const configured = courierPortalOrigin(
+      this.config.get<string>('PUBLIC_STORE_ORIGIN'),
+    );
+    if (configured) return configured;
+    const production =
+      (this.config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+      'production';
+    if (!production) return DEV_PORTAL_ORIGIN;
+    throw new ServiceUnavailableException({
+      code: 'COURIER_LINK_ORIGIN_REQUIRED',
+      message:
+        'A origem do app público (PUBLIC_STORE_ORIGIN) não está configurada; sem ela não há link para mandar.',
+    });
+  }
+
+  private keyring() {
+    try {
+      return publicStoreTokenKeyring(this.config);
+    } catch {
+      throw new ServiceUnavailableException({
+        code: 'COURIER_LINK_SECRET_REQUIRED',
+        message:
+          'O segredo dos links públicos (PUBLIC_STORE_TOKEN_SECRET) não está configurado.',
+      });
+    }
+  }
+
+  /** A falha do aviso nunca derruba o relato: o refetch da Central cobre. */
+  private emit(run: CourierRunContext, event: string, data: unknown) {
+    try {
+      this.realtime.emitToBranch(run.tenantId, run.branchId, event, data);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Aviso ${event} nao emitido (${detail})`);
+    }
+  }
+}
+
+/**
+ * A forma de pagamento da parada, do que o sistema GRAVOU.
+ *
+ * Ja pago (`paymentStatus === 'PREPAID'`, intencao online ou do parceiro, ou
+ * conta sem saldo) → `PREPAID` e nada a receber. Na porta → a intencao do
+ * ticket quando ha ticket (e o troco prometido, so em dinheiro); sem ticket,
+ * a forma gravada na entrega. `totalCents` e o que FALTA da conta quando ela
+ * existe — o mesmo numero que a baixa cobra sob trava — e o total do pedido
+ * quando nao ha conta. Nada aqui e recalculado: e o que a Central mostra.
+ */
+export function stopPayment(
+  row:
+    | {
+        totalCents: number;
+        paymentStatus: string;
+        paymentMethod: PaymentMethod | null;
+      }
+    | undefined,
+  ticket:
+    | {
+        paymentIntent: PublicOrderPaymentIntent | null;
+        cashChangeCents: number | null;
+      }
+    | undefined,
+  bill: { totalCents: number; paidCents: number } | undefined,
+): CourierStopPayment {
+  if (!row)
+    return { method: 'UNKNOWN', changeForCents: null, totalCents: null };
+  const remaining = bill
+    ? Math.max(0, bill.totalCents - bill.paidCents)
+    : row.totalCents;
+  const paid =
+    row.paymentStatus === 'PREPAID' ||
+    ticket?.paymentIntent === 'PIX_ONLINE' ||
+    ticket?.paymentIntent === 'CARD_ONLINE' ||
+    (bill !== undefined && remaining === 0);
+  if (paid)
+    return { method: 'PREPAID', changeForCents: null, totalCents: null };
+  if (row.paymentMethod === 'COURTESY') {
+    return { method: 'COURTESY', changeForCents: null, totalCents: null };
+  }
+  const method: CourierStopPaymentMethod =
+    ticket?.paymentIntent === 'CASH_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'CARD_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'PIX_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'VOUCHER_ON_DELIVERY'
+      ? ticket.paymentIntent
+      : row.paymentMethod === 'CASH'
+        ? 'CASH_ON_DELIVERY'
+        : row.paymentMethod === 'CREDIT_MACHINE' ||
+            row.paymentMethod === 'DEBIT_MACHINE'
+          ? 'CARD_ON_DELIVERY'
+          : row.paymentMethod === 'PIX_EXTERNAL'
+            ? 'PIX_ON_DELIVERY'
+            : row.paymentMethod === 'VOUCHER'
+              ? 'VOUCHER_ON_DELIVERY'
+              : 'UNKNOWN';
+  return {
+    method,
+    changeForCents:
+      method === 'CASH_ON_DELIVERY' ? (ticket?.cashChangeCents ?? null) : null,
+    totalCents: remaining,
+  };
+}
+
+/** Ida + volta quando medida; so a ida quando a volta ainda nao existe. */
+function travelledMeters(row: {
+  distanceMeters: number | null;
+  plannedLegMeters: number | null;
+  returnDistanceMeters: number | null;
+  totalTravelMeters: number | null;
+}): number {
+  return (
+    row.totalTravelMeters ??
+    (row.distanceMeters ?? row.plannedLegMeters ?? 0) +
+      (row.returnDistanceMeters ?? 0)
+  );
+}
+
+function kilometres(meters: number): number {
+  return Math.round(meters / 100) / 10;
+}
+
+/** Exporta o hash para o spec de integracao semear linhas sem o servico. */
+export const courierLinkHash = hashRunToken;

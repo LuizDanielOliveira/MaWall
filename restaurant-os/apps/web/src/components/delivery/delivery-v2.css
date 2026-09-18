@@ -857,6 +857,60 @@ html:has([data-ui-version="2"] .rd-page) {
   animation: none;
 }
 
+/* -------------------------------------------------------------------------- */
+/* O RELATO DO MOTOBOY no cartao (18/09/2026).                                 */
+/*                                                                            */
+/* A frase mora no corpo do cartao, abaixo do endereco, e diz o que ainda      */
+/* FALTA: a baixa com dinheiro ou a confirmacao do retorno. A coluna esquerda  */
+/* continua sendo o ESTADO — e por isso o retorno vencido (`returnLate`, do    */
+/* servidor) a pinta de perigo e a faz respirar, o mesmo sinal da espera       */
+/* longa. O vermelho da marca nao entra aqui: perigo e estado, nao marca.      */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-row-report {
+  --rd-report: var(--ros-text-soft);
+
+  margin-block-start: 0.1875rem;
+  color: var(--rd-report);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  /* A frase QUEBRA em vez de cortar: no dock de 348px "Entregue pelo motoboy ·
+     confirmar" virava "confir…", e o que sumia era justamente a acao que
+     falta. O cartao cresce as duas linhas; 5,25rem continua sendo o minimo. */
+  line-height: 1.3;
+}
+
+[data-ui-version="2"] .rd-row-report[data-tone="danger"] {
+  --rd-report: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-row-report[data-tone="info"] {
+  --rd-report: var(--ros-info-strong);
+}
+
+[data-ui-version="2"] .rd-row[data-report="returnLate"] {
+  --rd-tone: var(--ros-danger);
+  --rd-tone-ink: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-row[data-report="returnLate"]::before {
+  animation: rd-wait-breath 1.6s var(--ros-ease-standard) infinite;
+}
+
+/* A contagem de retornos vencidos ao lado do fio "Voltando · N". */
+[data-ui-version="2"] .rd-band-late {
+  color: var(--ros-danger-strong);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-band-late::before {
+  content: "·";
+  margin-inline: var(--ros-space-2);
+  color: var(--ros-text-muted);
+}
+
 /* Pilula do Sob Demanda no cartao (REQUESTED nunca e sucesso). */
 [data-ui-version="2"] .rd-row .rd-ifood-pill {
   justify-self: start;
@@ -1216,12 +1270,103 @@ html:has([data-ui-version="2"] .rd-page) {
   display: none;
 }
 
+[data-ui-version="2"] .rd-courier-body {
+  display: grid;
+  justify-items: center;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 [data-ui-version="2"] .rd-courier-nm {
   max-inline-size: 100%;
   overflow: hidden;
   font-size: 0.6875rem;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* -------------------------------------------------------------------------- */
+/* A FICHA COM NOTICIA (18/09/2026): posicao real e relato do motoboy.         */
+/*                                                                            */
+/* Sem noticia a ficha continua sendo o chip de 44px do mockup. Com `position` */
+/* fresca (o servidor so a manda quando e fresca) ela ganha o anel "ao vivo";  */
+/* com `lastPositionAt` sem posicao, diz a idade em vez de fingir ponto vivo;  */
+/* com relato, repete a frase do cartao. Ai ela vira pilula e deita o          */
+/* conteudo, porque a frase nao cabe numa coluna de 3,5rem.                    */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-courier[data-note] {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: auto;
+  max-inline-size: 11.5rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+  border-radius: 1.75rem;
+  background: color-mix(in srgb, var(--rd-tone) 8%, transparent);
+  text-align: start;
+}
+
+[data-ui-version="2"] .rd-courier[data-note] .rd-courier-body {
+  justify-items: start;
+}
+
+[data-ui-version="2"] .rd-courier[data-note] .rd-courier-nm {
+  font-weight: 600;
+}
+
+/* "ao vivo": o MESMO fato que tira o veiculo simulado do mapa. O anel de
+   respiro e um `box-shadow` sobre o anel de estado — nada de desfoque novo. */
+[data-ui-version="2"] .rd-courier-live {
+  color: var(--ros-success-strong);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-courier[data-live] .rd-courier-av {
+  box-shadow:
+    0 0 0 2px var(--rd-tone),
+    0 0 0 5px color-mix(in srgb, var(--ros-success) 32%, transparent);
+  animation: rd-courier-live-ring 2.4s var(--ros-ease-standard) infinite;
+}
+
+[data-ui-version="2"] .rd-courier-stale {
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+  line-height: 1.25;
+}
+
+[data-ui-version="2"] .rd-courier-report {
+  --rd-report: var(--ros-text-soft);
+
+  color: var(--rd-report);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+[data-ui-version="2"] .rd-courier-report[data-tone="danger"] {
+  --rd-report: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-courier-report[data-tone="info"] {
+  --rd-report: var(--ros-info-strong);
+}
+
+@keyframes rd-courier-live-ring {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--rd-tone),
+      0 0 0 5px color-mix(in srgb, var(--ros-success) 32%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--rd-tone),
+      0 0 0 7px color-mix(in srgb, var(--ros-success) 10%, transparent);
+  }
 }
 
 [data-ui-version="2"] .rd-courier:hover {
@@ -1684,6 +1829,105 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text-soft);
 }
 
+/* -------------------------------------------------------------------------- */
+/* SAIU: MANDE O LINK (18/09/2026).                                            */
+/*                                                                            */
+/* A faixa nasce no despacho, sobre o mapa, e some no X ou assim que o link    */
+/* e mandado. Ela reusa o vidro (`.rd-glass`) — nenhum desfoque novo entra na  */
+/* tela — e a borda de cima diz a CATEGORIA (entregador), nunca estado.        */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-link-prompt {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: 1rem;
+  inset-inline-start: var(--rd-gutter, 1.5rem);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+  max-inline-size: calc(100% - 3rem);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-block-start: 3px solid var(--ros-table-payment);
+  border-radius: var(--ros-radius-md);
+}
+
+[data-ui-version="2"] .rd-link-prompt-who {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-link-prompt-close {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-link-prompt-close:hover {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-link-prompt-close:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* O PORTAL NA FICHA: estado do link, copiar e revogar.                        */
+/*                                                                            */
+/* Borda de CIMA porque isto e uma CATEGORIA dentro da ficha (o portal dele),  */
+/* nao um estado da operacao. A folha e propria de proposito: a da privacidade */
+/* (`personal-data.css`) so chega com o pedaco carregado sob demanda.          */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-link-card {
+  display: grid;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-block-start: 3px solid var(--ros-table-payment);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-link-card h3 {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-link-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+}
+
+[data-ui-version="2"] .rd-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+
+/* Revogar e a acao que tira o link do celular de alguem: tom de perigo so
+   no passo CONFIRMADO, nunca no botao que abre a pergunta. */
+[data-ui-version="2"] .rd-link-revoke {
+  border-color: var(--ros-danger);
+  color: var(--ros-danger-strong);
+}
+
 [data-ui-version="2"] .rd-map-retry {
   min-block-size: 2.75rem;
   padding: 0 var(--ros-space-3);
@@ -1966,6 +2210,24 @@ html:has([data-ui-version="2"] .rd-page) {
   animation: rd-v2-signal 1.9s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
 }
 
+/* -------------------------------------------------------------------------- */
+/* AO VIVO: o marcador da posicao REAL do entregador (18/09/2026).             */
+/*                                                                            */
+/* Ele NAO e um veiculo em movimento — e um ponto. Por isso o sinal, que so    */
+/* corre com `.is-moving`, e liberado aqui pela classe do proprio marcador; e  */
+/* por isso nao ha seta de rumo no desenho. O anel e o `.rd-veh-signal` que ja */
+/* existe: nenhuma animacao nova, e o silencio de `prefers-reduced-motion` que */
+/* ja o zera continua valendo sem uma linha a mais.                            */
+/* -------------------------------------------------------------------------- */
+/* O ANEL diz "ao vivo"; a etiqueta continua branca sobre o chip escuro fixo do
+   marcador. Tingir a etiqueta de verde media 3,42:1 sobre esse chip — abaixo
+   dos 4,5:1 — e o portao de navegador reprovou, com razao. */
+[data-ui-version="2"] .rd-veh.is-live .rd-veh-signal {
+  border-color: var(--ros-success);
+  background: color-mix(in srgb, var(--ros-success) 12%, transparent);
+  animation-play-state: running;
+}
+
 [data-ui-version="2"] .rd-live-route-halo,
 [data-ui-version="2"] .rd-live-route-traveled,
 [data-ui-version="2"] .rd-route-halo,
@@ -2121,6 +2383,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-courier,
 [data-ui-version="2"] .rd-chooser-opt,
 [data-ui-version="2"] .rd-map-tools button.rd-tool,
+[data-ui-version="2"] .rd-link-prompt-close,
 [data-ui-version="2"] .rd-row,
 [data-ui-version="2"] .rd-stats > button.rd-stat,
 [data-ui-version="2"] .rd-btn {
@@ -2133,6 +2396,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-settlement-method::after,
 [data-ui-version="2"] .rd-settlement-action::after,
 [data-ui-version="2"] .rd-map-retry::after,
+[data-ui-version="2"] .rd-link-prompt-close::after,
 [data-ui-version="2"] .rd-tab::after,
 [data-ui-version="2"] .rd-courier::after,
 [data-ui-version="2"] .rd-chooser-opt::after,
@@ -2163,6 +2427,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-settlement-method.is-pressed::after,
 [data-ui-version="2"] .rd-settlement-action.is-pressed::after,
 [data-ui-version="2"] .rd-map-retry.is-pressed::after,
+[data-ui-version="2"] .rd-link-prompt-close.is-pressed::after,
 [data-ui-version="2"] .rd-tab.is-pressed::after,
 [data-ui-version="2"] .rd-courier.is-pressed::after,
 [data-ui-version="2"] .rd-chooser-opt.is-pressed::after,
@@ -2523,6 +2788,14 @@ html:has([data-ui-version="2"] .rd-page) {
     animation: none;
   }
 
+  /* O retorno vencido e a posicao ao vivo param junto com o resto: o tom de
+     perigo e o anel continuam la, parados, porque o estado nao depende do
+     movimento para ser lido. */
+  [data-ui-version="2"] .rd-row[data-report="returnLate"]::before,
+  [data-ui-version="2"] .rd-courier[data-live] .rd-courier-av {
+    animation: none;
+  }
+
   [data-ui-version="2"] .rd-legend-line line {
     animation: none;
   }
@@ -2548,6 +2821,7 @@ html:has([data-ui-version="2"] .rd-page) {
   [data-ui-version="2"] .rd-settlement-method::after,
   [data-ui-version="2"] .rd-settlement-action::after,
   [data-ui-version="2"] .rd-map-retry::after,
+  [data-ui-version="2"] .rd-link-prompt-close::after,
   [data-ui-version="2"] .rd-tab::after,
   [data-ui-version="2"] .rd-courier::after,
   [data-ui-version="2"] .rd-chooser-opt::after,

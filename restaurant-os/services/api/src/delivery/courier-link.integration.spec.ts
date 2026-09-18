@@ -1,0 +1,956 @@
+import { randomUUID } from 'node:crypto';
+import type { ExecutionContext } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type {
+  AuditLogService,
+  CreateAuditLogInput,
+} from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
+import { PrismaService } from '../database/prisma.service';
+import type { TenantContextService } from '../database/tenant-context.service';
+import type { RealtimeService } from '../realtime/realtime.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
+import { CourierLinkGuard, type CourierRunRequest } from './courier-link.guard';
+import { CourierLinkService } from './courier-link.service';
+import {
+  COURIER_LINK_TTL_MS,
+  COURIER_RETURN_GRACE_MS,
+  courierLinkPath,
+  hashRunToken,
+} from './courier-run';
+import { DeliveryService } from './delivery.service';
+
+jest.setTimeout(60_000);
+
+const ORIGIN = 'https://pedir.mawall.test';
+/** O contexto de tenant do harness, partilhado com o guard construido a mao. */
+let guardContext: TenantContextService;
+const SEGREDO = 'segredo-de-teste-do-link-do-entregador';
+/** A volta medida no despacho da ULTIMA parada: 10 minutos. */
+const VOLTA_SEC = 600;
+const TOTAL_CENTS = 5_080;
+const TROCO_PARA = 1_920;
+
+/**
+ * O PORTAL DO ENTREGADOR CONTRA O POSTGRES DE VERDADE.
+ *
+ * Os dubles de unidade provam a forma; o que so o banco prova e a FRONTEIRA:
+ * que o token vive so como hash, que o mesmo link volta no reenvio, que os
+ * relatos sao first-write-wins na coluna certa e NUNCA tocam a baixa nem o
+ * retorno do operador, que a entrega de outro entregador da mesma filial e o
+ * mesmo 404 da inexistente, e que a Central le o relato e o atraso pelo
+ * relogio do servidor.
+ */
+describe('o link do entregador (integracao)', () => {
+  let prisma: PrismaService;
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  guardContext = harness.tenantContext;
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    prisma = harness.createPrisma(configService(databaseUrl));
+    await prisma.onModuleInit();
+  });
+
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Courier link tenant',
+        slug: `courier-link-${randomUUID()}`,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
+      await prisma.bill.deleteMany({ where: { tenantId } });
+      await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      await prisma.courierRunToken.deleteMany({ where: { tenantId } });
+      await prisma.courier.deleteMany({ where: { tenantId } });
+      await prisma.order.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.onModuleDestroy();
+  });
+
+  // =======================================================================
+  // O PAINEL: mandar, ver, revogar
+  // =======================================================================
+
+  ti(
+    'manda o link: so o hash no banco, o mesmo link no reenvio, a mensagem sem PII',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links, audit } = buildServices(prisma);
+
+      const first = await links.issue(actor(fixture), fixture.courierId);
+
+      // O href e a origem publica + /pedir/e/<token>; a mensagem termina nele.
+      const token = first.href.slice(`${ORIGIN}${courierLinkPath('')}`.length);
+      expect(first.href).toBe(`${ORIGIN}${courierLinkPath(token)}`);
+      expect(first.message.split('\n').at(-1)).toBe(first.href);
+      expect(first.message).toContain('Cantina Integrada');
+      expect(first.message).toContain(`1. ${fixture.codes[0]} · Centro`);
+      expect(first.message).toContain(`2. ${fixture.codes[1]} · Jardim`);
+      // Sem preco e sem nome de cliente: a mensagem circula fora do sistema.
+      expect(first.message).not.toContain('Cliente');
+      expect(first.message).not.toContain('50,80');
+      expect(first.message).not.toContain('5080');
+      expect(first.sentCount).toBe(1);
+      expect(first.sentVia).toBe('WA_ME');
+
+      // So o hash no banco, com prazo de 30 dias.
+      const rows = await prisma.courierRunToken.findMany({
+        where: { tenantId },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].tokenHash).toBe(hashRunToken(token));
+      expect(JSON.stringify(rows)).not.toContain(token);
+      expect(rows[0].sentCount).toBe(1);
+      expect(rows[0].sentVia).toBe('WA_ME');
+      expect(rows[0].expiresAt.getTime() - rows[0].sentAt!.getTime()).toBe(
+        COURIER_LINK_TTL_MS,
+      );
+
+      // O reenvio devolve o MESMO link, renova o prazo e conta o envio.
+      const later = new Date(Date.now() + 60_000);
+      const second = await links.issue(
+        actor(fixture),
+        fixture.courierId,
+        'WA_ME',
+        later,
+      );
+      expect(second.href).toBe(first.href);
+      expect(second.sentCount).toBe(2);
+      const renewed = await prisma.courierRunToken.findMany({
+        where: { tenantId },
+      });
+      expect(renewed).toHaveLength(1);
+      expect(renewed[0].sentCount).toBe(2);
+      expect(renewed[0].expiresAt.getTime()).toBe(
+        later.getTime() + COURIER_LINK_TTL_MS,
+      );
+
+      // A trilha registra o envio SEM o token nem a mensagem.
+      const trilha = audit.create.mock.calls.map((call) => call[0]);
+      expect(trilha.map((entry) => entry.action)).toEqual([
+        'courier.link.sent',
+        'courier.link.sent',
+      ]);
+      expect(JSON.stringify(trilha)).not.toContain(token);
+
+      const status = await links.status(actor(fixture), fixture.courierId);
+      expect(status).toMatchObject({
+        active: true,
+        sentCount: 2,
+        sentVia: 'WA_ME',
+      });
+      expect(JSON.stringify(status)).not.toContain(token);
+    },
+  );
+
+  ti('revogar mata o link, e o proximo envio e OUTRO token', async () => {
+    const fixture = await seedRun(prisma, tenantId);
+    const { links } = buildServices(prisma);
+    const first = await links.issue(actor(fixture), fixture.courierId);
+
+    const revoked = await links.revoke(actor(fixture), fixture.courierId);
+    expect(revoked).toEqual({ ok: true, revoked: 1 });
+    expect(await links.status(actor(fixture), fixture.courierId)).toMatchObject(
+      { active: false, sentCount: 0, lastSeenAt: null },
+    );
+
+    const guard = buildGuard(prisma);
+    await expect(resolve(guard, tokenOf(first.href))).rejects.toThrow(
+      'Link não encontrado',
+    );
+
+    const again = await links.issue(actor(fixture), fixture.courierId);
+    expect(again.href).not.toBe(first.href);
+    expect(again.sentCount).toBe(1);
+  });
+
+  ti(
+    'entregador de OUTRA filial e 404, e desativado nao recebe link',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links } = buildServices(prisma);
+      await expect(
+        links.issue(
+          { ...actor(fixture), branchId: randomUUID() },
+          fixture.courierId,
+        ),
+      ).rejects.toThrow('Entregador não encontrado');
+
+      await prisma.courier.updateMany({
+        where: { id: fixture.courierId, tenantId },
+        data: { isActive: false },
+      });
+      await expect(
+        links.issue(actor(fixture), fixture.courierId),
+      ).rejects.toThrow(/desativado/);
+    },
+  );
+
+  // =======================================================================
+  // O PORTAL: o guard e a vista
+  // =======================================================================
+
+  ti(
+    'o guard resolve o token do CAMINHO e vincula a corrida; vencido e 404',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const guard = buildGuard(prisma);
+
+      const run = await resolve(guard, tokenOf(issued.href));
+      expect(run).toMatchObject({
+        tenantId,
+        branchId: fixture.branchId,
+        courierId: fixture.courierId,
+      });
+      expect(typeof run.runId).toBe('string');
+
+      await expect(resolve(guard, 'x'.repeat(43))).rejects.toThrow(
+        'Link não encontrado',
+      );
+      await prisma.courierRunToken.updateMany({
+        where: { tenantId },
+        data: { expiresAt: new Date(Date.now() - 1) },
+      });
+      await expect(resolve(guard, tokenOf(issued.href))).rejects.toThrow(
+        'Link não encontrado',
+      );
+    },
+  );
+
+  ti(
+    'a vista mostra as paradas ativas com o minimo do cliente, e o historico sem PII',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const now = new Date();
+
+      const view = await links.readRun(run, now);
+      if (process.env.COURIER_LINK_PRINT_VIEW === '1') {
+        // Modo AJUDANTE, nunca automatico: imprime a vista real para quem vai
+        // codar a tela do portal contra ela. O teste continua afirmando o mesmo.
+        process.stdout.write(`${JSON.stringify(view, null, 2)}\n`);
+      }
+
+      expect(Object.keys(view)).toEqual([
+        'serverNow',
+        'positionFreshMinutes',
+        'courier',
+        'branch',
+        'run',
+        'today',
+        'period',
+        'history',
+      ]);
+      expect(view.serverNow).toBe(now.toISOString());
+      expect(view.positionFreshMinutes).toBe(3);
+      expect(view.courier).toEqual({
+        name: 'Joao da moto',
+        status: 'ON_ROUTE',
+      });
+      expect(view.branch).toEqual({
+        name: 'Cantina Integrada',
+        phone: '+55 11 4000-0000',
+      });
+      // So as duas paradas ativas, na ordem da rota; a de ontem nao esta aqui.
+      expect(view.run.stops.map((stop) => stop.code)).toEqual(
+        fixture.codes.slice(0, 2),
+      );
+      expect(view.run.stops[0]).toEqual({
+        deliveryId: fixture.deliveryIds[0],
+        code: fixture.codes[0],
+        sequence: 1,
+        status: 'DISPATCHED',
+        customerName: 'Cliente Um',
+        address: 'Rua Um, 100',
+        neighborhood: 'Centro',
+        phone: '11999990001',
+        items: [{ name: 'Burger', quantity: 2 }],
+        // Dinheiro na porta, com o troco PROMETIDO no pedido e o total a receber.
+        payment: {
+          method: 'CASH_ON_DELIVERY',
+          changeForCents: TROCO_PARA,
+          totalCents: TOTAL_CENTS,
+        },
+        arrivedAt: null,
+        courierReportedDeliveredAt: null,
+        deliveredAt: null,
+        canArrive: true,
+        canDeliver: true,
+      });
+      // A segunda parada e pre-paga: nada a receber, forma sem valor.
+      expect(view.run.stops[1].payment).toEqual({
+        method: 'PREPAID',
+        changeForCents: null,
+        totalCents: null,
+      });
+      expect(view.run).toMatchObject({
+        remaining: 2,
+        canReturn: false,
+        returnDueAt: null,
+        returnLate: false,
+        returnedAt: null,
+        courierReportedReturnAt: null,
+      });
+      // O historico traz a entrega encerrada de ontem SEM nome, telefone,
+      // endereco ou pagamento — so o trabalho dele.
+      expect(view.history).toHaveLength(1);
+      expect(typeof view.history[0].dispatchedAt).toBe('string');
+      expect(typeof view.history[0].deliveredAt).toBe('string');
+      expect(view.history).toMatchObject([
+        {
+          code: fixture.codes[2],
+          neighborhood: 'Vila',
+          km: 4.2,
+          kmIncludesReturn: true,
+          payCents: 700,
+          payReason: null,
+        },
+      ]);
+      const serialized =
+        JSON.stringify(view.history) + JSON.stringify(view.today);
+      expect(serialized).not.toContain('Cliente Tres');
+      expect(serialized).not.toContain('Rua Tres');
+      expect(serialized).not.toContain('11999990003');
+      expect(serialized).not.toContain('payment');
+      // Hoje nao ha baixa; nos 7 e 30 dias, a de ontem (fixa, R$ 7,00).
+      expect(view.today).toEqual({
+        delivered: 0,
+        reported: 0,
+        km: 0,
+        pay: {
+          model: 'FIXED_PER_DELIVERY',
+          cents: 0,
+          calculadas: 0,
+          pendentes: 0,
+          motivos: [],
+        },
+      });
+      expect(view.period.days7).toEqual({
+        delivered: 1,
+        reported: 0,
+        km: 4.2,
+        pay: {
+          model: 'FIXED_PER_DELIVERY',
+          cents: 700,
+          calculadas: 1,
+          pendentes: 0,
+          motivos: [],
+        },
+      });
+      expect(view.period.days30).toEqual(view.period.days7);
+
+      // Abrir o portal marca o ultimo acesso.
+      const row = await prisma.courierRunToken.findFirstOrThrow({
+        where: { tenantId },
+      });
+      expect(row.lastSeenAt?.toISOString()).toBe(now.toISOString());
+    },
+  );
+
+  // =======================================================================
+  // OS RELATOS: chegada, entrega, retorno — nunca a baixa
+  // =======================================================================
+
+  ti(
+    'cheguei e entreguei sao relatos first-write-wins, e a ultima parada grava o retorno previsto',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links, announce } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const [first, second] = fixture.deliveryIds;
+      const t1 = new Date('2026-09-18T20:00:00.000Z');
+      const t2 = new Date('2026-09-18T20:05:00.000Z');
+      const t3 = new Date('2026-09-18T20:12:00.000Z');
+
+      // Cheguei na primeira, duas vezes: a hora e a da PRIMEIRA.
+      const arrived = await links.reportArrived(run, first, t1);
+      expect(arrived.run.stops[0]).toMatchObject({
+        arrivedAt: t1.toISOString(),
+        canArrive: false,
+        canDeliver: true,
+      });
+      await links.reportArrived(run, first, t2);
+      expect(
+        (await prisma.deliveryOrder.findFirstOrThrow({ where: { id: first } }))
+          .arrivedAt,
+      ).toEqual(t1);
+
+      // Entreguei a primeira: relato gravado, baixa INTACTA, sem retorno previsto
+      // (ainda ha parada na rua).
+      const delivered = await links.reportDelivered(run, first, t2);
+      expect(delivered.run.stops[0]).toMatchObject({
+        courierReportedDeliveredAt: t2.toISOString(),
+        deliveredAt: null,
+        status: 'DISPATCHED',
+        canDeliver: false,
+      });
+      expect(delivered.run).toMatchObject({
+        remaining: 1,
+        canReturn: false,
+        returnDueAt: null,
+      });
+      expect(delivered.today.reported).toBe(1);
+      const afterFirst = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: first },
+      });
+      expect(afterFirst).toMatchObject({
+        status: 'DISPATCHED',
+        courierReportedDeliveredAt: t2,
+        deliveredAt: null,
+        settledAt: null,
+        returnedAt: null,
+        returnDueAt: null,
+        paymentStatus: 'PENDING',
+      });
+
+      // Entreguei a segunda (a ULTIMA): retorno previsto = relato + volta medida.
+      const last = await links.reportDelivered(run, second, t3);
+      expect(last.run).toMatchObject({
+        remaining: 0,
+        canReturn: true,
+        returnDueAt: new Date(t3.getTime() + VOLTA_SEC * 1_000).toISOString(),
+        returnLate: false,
+      });
+      const afterLast = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: second },
+      });
+      expect(afterLast.returnDueAt).toEqual(
+        new Date(t3.getTime() + VOLTA_SEC * 1_000),
+      );
+      expect(afterLast.deliveredAt).toBeNull();
+
+      // Repetir "entreguei" nao move o carimbo nem o retorno previsto.
+      await links.reportDelivered(run, second, new Date(t3.getTime() + 60_000));
+      const again = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: second },
+      });
+      expect(again.courierReportedDeliveredAt).toEqual(t3);
+      expect(again.returnDueAt).toEqual(afterLast.returnDueAt);
+
+      // O entregador continua ON_ROUTE: relato nao libera ninguem.
+      expect(
+        (
+          await prisma.courier.findFirstOrThrow({
+            where: { id: fixture.courierId },
+          })
+        ).status,
+      ).toBe('ON_ROUTE');
+
+      // A Central foi avisada uma vez por relato efetivo, com a transicao nova.
+      expect(announce.mock.calls).toEqual([
+        [tenantId, fixture.branchId, first],
+        [tenantId, fixture.branchId, first],
+        [tenantId, fixture.branchId, second],
+      ]);
+    },
+  );
+
+  ti(
+    'o atraso do retorno e do relogio do servidor: 10 min de folga, e a Central o ve',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links, delivery } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const t = new Date('2026-09-18T20:00:00.000Z');
+      await links.reportDelivered(run, fixture.deliveryIds[0], t);
+      await links.reportDelivered(run, fixture.deliveryIds[1], t);
+      const due = t.getTime() + VOLTA_SEC * 1_000;
+
+      const onTime = await links.readRun(
+        run,
+        new Date(due + COURIER_RETURN_GRACE_MS),
+      );
+      expect(onTime.run.returnLate).toBe(false);
+      const late = await links.readRun(
+        run,
+        new Date(due + COURIER_RETURN_GRACE_MS + 1),
+      );
+      expect(late.run.returnLate).toBe(true);
+
+      // A Central le o mesmo relogio: relato, previsto, atraso e link vivo.
+      const overview = await delivery.overview(
+        tenantId,
+        fixture.branchId,
+        new Date(due + COURIER_RETURN_GRACE_MS + 1),
+      );
+      const stop = overview.deliveries.find(
+        (d) => d.id === fixture.deliveryIds[1],
+      );
+      expect(stop).toMatchObject({
+        status: 'DISPATCHED',
+        courierReportedDeliveredAt: t.toISOString(),
+        returnDueAt: new Date(due).toISOString(),
+        returnLate: true,
+        courierReportedReturnAt: null,
+        deliveredAt: null,
+      });
+      expect(overview.stats.awaitingReturnLate).toBe(1);
+      expect(
+        overview.couriers.find((c) => c.id === fixture.courierId),
+      ).toMatchObject({
+        linkActive: true,
+        position: null,
+      });
+      const summary = await delivery.summary(
+        tenantId,
+        fixture.branchId,
+        new Date(due + COURIER_RETURN_GRACE_MS + 1),
+      );
+      expect(summary.stats.awaitingReturnLate).toBe(1);
+    },
+  );
+
+  ti(
+    'voltei carimba o relato em toda entrega sem retorno e NAO libera o entregador',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const t = new Date('2026-09-18T20:00:00.000Z');
+
+      // Com parada sem relato, "voltei" e contradicao.
+      await expect(links.reportReturn(run, t)).rejects.toThrow(/Entreguei/);
+
+      await links.reportDelivered(run, fixture.deliveryIds[0], t);
+      await links.reportDelivered(run, fixture.deliveryIds[1], t);
+      const back = new Date(t.getTime() + 8 * 60_000);
+      const view = await links.reportReturn(run, back);
+      expect(view.run).toMatchObject({
+        canReturn: false,
+        courierReportedReturnAt: back.toISOString(),
+        returnedAt: null,
+      });
+      const rows = await prisma.deliveryOrder.findMany({
+        where: { tenantId, courierId: fixture.courierId, status: 'DISPATCHED' },
+      });
+      expect(rows.map((row) => row.courierReportedReturnAt)).toEqual([
+        back,
+        back,
+      ]);
+      expect(rows.every((row) => row.returnedAt === null)).toBe(true);
+      expect(
+        (
+          await prisma.courier.findFirstOrThrow({
+            where: { id: fixture.courierId },
+          })
+        ).status,
+      ).toBe('ON_ROUTE');
+
+      // Repetir nao move o carimbo.
+      await links.reportReturn(run, new Date(back.getTime() + 60_000));
+      const again = await prisma.deliveryOrder.findMany({
+        where: { tenantId, courierId: fixture.courierId, status: 'DISPATCHED' },
+      });
+      expect(again.map((row) => row.courierReportedReturnAt)).toEqual([
+        back,
+        back,
+      ]);
+    },
+  );
+
+  ti(
+    'a entrega de OUTRO entregador da mesma filial e o 404 da inexistente',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+
+      for (const id of [fixture.otherDeliveryId, randomUUID()]) {
+        await expect(links.reportArrived(run, id)).rejects.toThrow(
+          'Entrega não encontrada',
+        );
+        await expect(links.reportDelivered(run, id)).rejects.toThrow(
+          'Entrega não encontrada',
+        );
+      }
+      const untouched = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.otherDeliveryId },
+      });
+      expect(untouched.arrivedAt).toBeNull();
+      expect(untouched.courierReportedDeliveredAt).toBeNull();
+      // E a vista nunca lista a parada do outro.
+      const view = await links.readRun(run);
+      expect(view.run.stops.map((stop) => stop.deliveryId)).not.toContain(
+        fixture.otherDeliveryId,
+      );
+    },
+  );
+
+  ti(
+    'a posicao fica na linha do link, avisa a filial e so e "ao vivo" enquanto fresca',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links, delivery, realtime } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const at = new Date('2026-09-18T20:00:00.000Z');
+
+      await expect(
+        links.reportPosition(run, { lat: 0, lng: 0 }, at),
+      ).rejects.toThrow(/inválida/);
+      await links.reportPosition(run, { lat: -23.51, lng: -46.62 }, at);
+      const row = await prisma.courierRunToken.findFirstOrThrow({
+        where: { tenantId },
+      });
+      expect(row).toMatchObject({
+        lastLatitude: -23.51,
+        lastLongitude: -46.62,
+        lastPositionAt: at,
+      });
+      expect(realtime.emitToBranch).toHaveBeenCalledWith(
+        tenantId,
+        fixture.branchId,
+        'courier.position',
+        {
+          courierId: fixture.courierId,
+          lat: -23.51,
+          lng: -46.62,
+          at: at.toISOString(),
+        },
+      );
+
+      const fresh = await delivery.overview(
+        tenantId,
+        fixture.branchId,
+        new Date(at.getTime() + 60_000),
+      );
+      expect(
+        fresh.couriers.find((c) => c.id === fixture.courierId),
+      ).toMatchObject({
+        linkActive: true,
+        lastPositionAt: at.toISOString(),
+        position: { lat: -23.51, lng: -46.62 },
+      });
+      const stale = await delivery.overview(
+        tenantId,
+        fixture.branchId,
+        new Date(at.getTime() + 10 * 60_000),
+      );
+      expect(
+        stale.couriers.find((c) => c.id === fixture.courierId),
+      ).toMatchObject({
+        lastPositionAt: at.toISOString(),
+        position: null,
+      });
+    },
+  );
+});
+
+// ===========================================================================
+// Apoio
+// ===========================================================================
+
+type Fixture = {
+  tenantId: string;
+  branchId: string;
+  courierId: string;
+  /** Duas paradas despachadas, em ordem de rota, e a de ontem encerrada. */
+  deliveryIds: [string, string];
+  codes: [string, string, string];
+  /** Uma entrega de OUTRO entregador da mesma filial. */
+  otherDeliveryId: string;
+};
+
+function actor(fixture: Fixture): JwtPayload {
+  return {
+    sub: 'operador-integration',
+    tenantId: fixture.tenantId,
+    branchId: fixture.branchId,
+    email: 'operador@mawall.invalid',
+    authVersion: 1,
+  };
+}
+
+function tokenOf(href: string) {
+  return href.slice(href.lastIndexOf('/') + 1);
+}
+
+function buildGuard(prisma: PrismaService) {
+  // O contexto de tenant REAL do harness: o guard precisa entrar por escopo
+  // de sistema e depois vincular a corrida, exatamente como em producao.
+  return new CourierLinkGuard(prisma, guardContext);
+}
+
+async function resolve(guard: CourierLinkGuard, token: string) {
+  const request = { params: { token } } as unknown as CourierRunRequest;
+  const context = {
+    switchToHttp: () => ({ getRequest: () => request }),
+  } as unknown as ExecutionContext;
+  await guard.canActivate(context);
+  return request.courierRun!;
+}
+
+function buildServices(prisma: PrismaService) {
+  const audit = {
+    create: jest
+      .fn<Promise<undefined>, [CreateAuditLogInput]>()
+      .mockResolvedValue(undefined),
+    createWithin: jest
+      .fn<Promise<undefined>, [unknown, CreateAuditLogInput]>()
+      .mockResolvedValue(undefined),
+  };
+  const realtime = {
+    emitToBranch: jest.fn(),
+    emitToSession: jest.fn(),
+  };
+  const delivery = new DeliveryService(
+    prisma,
+    { hasLiveTraffic: false, publicMapboxToken: null } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    audit as unknown as AuditLogService,
+    realtime as unknown as RealtimeService,
+    {} as never,
+  );
+  const announce = jest.spyOn(delivery, 'announceCourierReport');
+  const links = new CourierLinkService(
+    prisma,
+    configService(process.env.DATABASE_URL ?? '', {
+      PUBLIC_STORE_ORIGIN: `https://storefront.up.railway.test, ${ORIGIN}`,
+      PUBLIC_STORE_TOKEN_SECRET: SEGREDO,
+    }),
+    audit as unknown as AuditLogService,
+    realtime as unknown as RealtimeService,
+    delivery,
+  );
+  return { links, delivery, audit, realtime, announce };
+}
+
+async function seedRun(
+  prisma: PrismaService,
+  tenantId: string,
+): Promise<Fixture> {
+  const branchId = randomUUID();
+  const courierId = randomUUID();
+  const otherCourierId = randomUUID();
+  const ids: [string, string] = [randomUUID(), randomUUID()];
+  const yesterdayId = randomUUID();
+  const otherDeliveryId = randomUUID();
+  const orderIds = [randomUUID(), randomUUID()];
+  const codes: [string, string, string] = [
+    `#D-${randomUUID().slice(0, 4)}`,
+    `#D-${randomUUID().slice(0, 4)}`,
+    `#D-${randomUUID().slice(0, 4)}`,
+  ];
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1_000);
+
+  await prisma.branch.create({
+    data: {
+      id: branchId,
+      tenantId,
+      name: 'Cantina Integrada',
+      slug: `courier-link-branch-${randomUUID()}`,
+      latitude: -23.55,
+      longitude: -46.63,
+      publicStoreContactPhone: '+55 11 4000-0000',
+    },
+  });
+  await prisma.courier.create({
+    data: {
+      id: courierId,
+      tenantId,
+      branchId,
+      name: 'Joao da moto',
+      phone: '11988880000',
+      status: 'ON_ROUTE',
+      isActive: true,
+      payModel: 'FIXED_PER_DELIVERY',
+      payFixedCents: 700,
+    },
+  });
+  await prisma.courier.create({
+    data: {
+      id: otherCourierId,
+      tenantId,
+      branchId,
+      name: 'Outro entregador',
+      status: 'ON_ROUTE',
+      isActive: true,
+    },
+  });
+  for (const orderId of orderIds) {
+    await prisma.order.create({
+      data: {
+        id: orderId,
+        tenantId,
+        branchId,
+        code: `DLV-${randomUUID().slice(0, 8)}`,
+        channel: 'DELIVERY',
+        status: 'READY',
+        createdBy: 'integration-actor',
+        subtotalCents: TOTAL_CENTS,
+        totalCents: TOTAL_CENTS,
+      },
+    });
+  }
+  // A primeira parada nasceu no link publico, em dinheiro com troco prometido.
+  await prisma.publicOrderTicket.create({
+    data: {
+      tenantId,
+      branchId,
+      orderId: orderIds[0],
+      clientRequestId: randomUUID(),
+      trackingTokenHash: hashRunToken(randomUUID()),
+      channel: 'DELIVERY',
+      status: 'ACCEPTED',
+      customerName: 'Cliente Um',
+      customerPhone: '11999990001',
+      paymentIntent: 'CASH_ON_DELIVERY',
+      cashTenderedCents: TOTAL_CENTS + TROCO_PARA,
+      cashChangeCents: TROCO_PARA,
+      itemsSnapshot: [],
+      subtotalCents: TOTAL_CENTS,
+      totalCents: TOTAL_CENTS,
+      menuEtag: 'etag',
+      expiresAt: new Date(Date.now() + 60 * 60_000),
+      sourceIpHash: 'hash',
+    },
+  });
+  const dispatched = (
+    id: string,
+    orderId: string | null,
+    seq: number,
+    customer: [string, string, string, string],
+    extra: Record<string, unknown> = {},
+  ) => ({
+    id,
+    tenantId,
+    branchId,
+    orderId,
+    code: codes[seq - 1],
+    customerName: customer[0],
+    phone: customer[1],
+    addressLine: customer[2],
+    neighborhood: customer[3],
+    latitude: -23.52,
+    longitude: -46.63,
+    items: [{ name: 'Burger', qty: 2, priceCents: 2_540 }],
+    totalCents: TOTAL_CENTS,
+    deliveryFeeCents: 890,
+    status: 'DISPATCHED' as const,
+    courierId,
+    routeSeq: seq,
+    distanceMeters: 2_100,
+    returnDistanceMeters: 2_100,
+    totalTravelMeters: 4_200,
+    returnRouteDurationSec: VOLTA_SEC,
+    dispatchedAt: new Date(),
+    ...extra,
+  });
+  await prisma.deliveryOrder.create({
+    data: dispatched(ids[0], orderIds[0], 1, [
+      'Cliente Um',
+      '11999990001',
+      'Rua Um, 100',
+      'Centro',
+    ]),
+  });
+  await prisma.deliveryOrder.create({
+    data: dispatched(
+      ids[1],
+      orderIds[1],
+      2,
+      ['Cliente Dois', '11999990002', 'Rua Dois, 200', 'Jardim'],
+      { paymentStatus: 'PREPAID' },
+    ),
+  });
+  // A de ontem: baixada e retornada — vai para o historico.
+  await prisma.deliveryOrder.create({
+    data: {
+      ...dispatched(yesterdayId, null, 3, [
+        'Cliente Tres',
+        '11999990003',
+        'Rua Tres, 300',
+        'Vila',
+      ]),
+      status: 'DELIVERED',
+      routeSeq: null,
+      dispatchedAt: new Date(yesterday.getTime() - 30 * 60_000),
+      deliveredAt: yesterday,
+      settledAt: yesterday,
+      returnedAt: new Date(yesterday.getTime() + 20 * 60_000),
+      paymentStatus: 'PAID_AT_DOOR',
+      paymentMethod: 'CASH',
+    },
+  });
+  // A de outro entregador, na mesma filial.
+  await prisma.deliveryOrder.create({
+    data: {
+      ...dispatched(otherDeliveryId, null, 1, [
+        'Cliente Alheio',
+        '11999990009',
+        'Rua Nove, 900',
+        'Centro',
+      ]),
+      code: `#D-${randomUUID().slice(0, 4)}`,
+      courierId: otherCourierId,
+    },
+  });
+
+  return {
+    tenantId,
+    branchId,
+    courierId,
+    deliveryIds: ids,
+    codes,
+    otherDeliveryId,
+  };
+}
+
+function configService(
+  databaseUrl: string,
+  extra: Record<string, unknown> = {},
+): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      if (key === 'DATABASE_POOL_SIZE') return 2;
+      if (key === 'NODE_ENV') return 'test';
+      if (key in extra) return extra[key];
+      return fallback;
+    }),
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}

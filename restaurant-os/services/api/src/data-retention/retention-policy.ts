@@ -761,7 +761,7 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     partitionStrategy: 'MONTHLY_CANDIDATE',
     containsPotentialPersonalData: true,
     rationale:
-      'Ultima posicao conhecida do entregador (lastLatitude/lastLongitude) — dado pessoal de FUNCIONARIO, nao de cliente. O proprio link vive 16 horas (COURIER_RUN_TTL_MS); 30 dias cobrem a investigacao de um turno contestado e nada alem disso.',
+      'Ultima posicao conhecida do entregador (lastLatitude/lastLongitude) — dado pessoal de FUNCIONARIO, nao de cliente. O link vive 30 dias (COURIER_LINK_TTL_MS) e e renovado a cada envio, entao a linha viva e recriada pelo uso; os 30 dias por createdAt apagam a linha parada — o link que ninguem reenviou — e cobrem a investigacao de um turno contestado.',
   },
   {
     /*
@@ -1195,7 +1195,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     subject: 'COURIER',
     fields: ['lastLatitude', 'lastLongitude', 'tokenHash'],
     retentionKey: 'courier-run-token',
-    note: 'Art. 7 V (contrato de trabalho/prestacao). 30 dias. Tabela sem escritor hoje: o prazo nasce ARMADO.',
+    note: 'Art. 7 V (contrato de trabalho/prestacao). 30 dias. Escrita desde 18/09/2026 pelo portal do entregador (CourierLinkService): o prazo, armado antes do primeiro byte, passou a rodar sobre dado real.',
   },
   {
     model: 'Reservation',

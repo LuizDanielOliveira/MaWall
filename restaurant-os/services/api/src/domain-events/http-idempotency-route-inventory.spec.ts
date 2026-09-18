@@ -271,11 +271,32 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // construcao (IDEMPOTENCY_DEFAULT_OFF_CAPABILITY_ENABLED) e o catalogo nunca
   // chegava ao parceiro. `domain` e nao `http` porque todas chamam o provedor
   // inline: nenhuma pode segurar a transacao do recibo esperando a rede.
-  total: 278,
-  required: 229,
-  explicitSkip: 49,
+  // +6 em `total`, +5 em `required` e +1 em `explicitSkip` (18/09/2026): o
+  // PORTAL DO ENTREGADOR POR LINK.
+  //
+  // REQUIRED (+5):
+  //  - `POST /delivery/couriers/:id/link` e `.../link/revoke`, no painel,
+  //    herdam o recibo `http` do `@RequireTransactionalMutations('delivery')`
+  //    da classe. O duplo clique do operador nao pode contar dois envios nem
+  //    revogar duas vezes — e a resposta do envio carrega o link, que uma
+  //    retentativa perdida de rede precisa receber IGUAL, nao um segundo.
+  //  - `POST /public/v1/run/:token/stops/:deliveryId/arrived`, `.../delivered`
+  //    e `POST /public/v1/run/:token/return`, no portal ANONIMO, entram como
+  //    `domain` pela mesma razao do cancelamento pelo cliente no storefront:
+  //    nao ha `user`, entao o controller abre o kernel com o tenant DA
+  //    CORRIDA (`runCriticalPublicCommand`). O recibo guarda so `{ ok: true }`
+  //    — a vista do portal carrega nome, endereco e telefone de cliente, e
+  //    isso nao pode ficar no journal — e o replay RELE o estado atual, que e
+  //    o que a tela quer: o carimbo e first-write-wins por construcao, e o
+  //    `returnLate` anda com o relogio do servidor.
+  //
+  // EXPLICIT SKIP (+1): `POST /public/v1/run/:token/position`, justificado
+  // na entrada de `APPROVED_EXPLICIT_SKIPS`.
+  total: 284,
+  required: 234,
+  explicitSkip: 50,
   legacy: 0,
-  sha256: '8cf69573925a00ddfb8536bf338df47beaa9ada6bef845f2ceae97d78ab0eff7',
+  sha256: '6b7e442b90eca279fff9f8d199d74df1eb2011c782601eeaec3800ee08e51073',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -366,6 +387,12 @@ const APPROVED_EXPLICIT_SKIPS = {
   // processo e responde 204 SEM CORPO. Um recibo HTTP gravaria journal por
   // medida de desempenho para congelar e devolver uma resposta vazia.
   'POST /public/v1/rum': 'READ_ONLY_POST',
+  // A posicao do entregador, a cada 30 s enquanto o portal esta aberto.
+  // READ_ONLY_POST pela mesma leitura do batimento da impressao: grava a
+  // ULTIMA posicao na linha do link (nao e estado de dominio) e repetir e o
+  // proposito da rota — um recibo devolveria a vista da primeira batida em
+  // todas as seguintes. Quem protege contra abuso e o throttle (30/min).
+  'POST /public/v1/run/:token/position': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/quote': 'READ_ONLY_POST',
   'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',
@@ -426,6 +453,14 @@ const CRITICAL_COMMAND_ROUTES = {
   // e a trava da comanda por esse tempo — em toda cobranca, na hora do rush.
   'POST /payments/bills/:billId/terminal-charges':
     'payment.terminal-charge.create',
+  // Os relatos do portal do entregador (18/09/2026): sem `user`, o controller
+  // abre o kernel com o tenant da corrida, como o cancelamento pelo cliente.
+  // O recibo guarda `{ ok: true }` e o replay rele a vista — ver a nota em
+  // EXPECTED_UNSAFE_INVENTORY.
+  'POST /public/v1/run/:token/return': 'courier-run.return',
+  'POST /public/v1/run/:token/stops/:deliveryId/arrived': 'courier-run.arrived',
+  'POST /public/v1/run/:token/stops/:deliveryId/delivered':
+    'courier-run.delivered',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
   'POST /stock-movements/adjustment': 'stock.adjustment',

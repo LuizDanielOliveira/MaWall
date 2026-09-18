@@ -12,6 +12,7 @@ import {
   DeliveryAccountBlockedException,
   DeliveryAccountGate,
 } from './delivery-account-gate';
+import type { CourierLinkService } from './courier-link.service';
 import { DeliveryController } from './delivery.controller';
 import type { DeliveryService } from './delivery.service';
 
@@ -365,6 +366,22 @@ const INVOCACOES: Invocacao[] = [
     metodo: 'optimize',
     chamar: (c) => Promise.resolve(c.optimize(USER, 'c1')),
   },
+  // O link do entregador (18/09/2026): tres rotas que TERMINAM trabalho
+  // (mandar, ver e revogar a credencial do motoboy) e por isso nao passam
+  // pelo portao — conta cortada nao pode deixar o motoboy sem o link da
+  // rota que ja esta na rua.
+  {
+    metodo: 'issueCourierLink',
+    chamar: (c) => Promise.resolve(c.issueCourierLink(USER, 'c1', {})),
+  },
+  {
+    metodo: 'courierLinkStatus',
+    chamar: (c) => Promise.resolve(c.courierLinkStatus(USER, 'c1')),
+  },
+  {
+    metodo: 'revokeCourierLink',
+    chamar: (c) => Promise.resolve(c.revokeCourierLink(USER, 'c1')),
+  },
 ];
 
 /**
@@ -405,7 +422,17 @@ function servicoFalso() {
     confirmReturn: metodo('confirmReturn'),
     optimizeCourierRoute: metodo('optimizeCourierRoute'),
   };
-  return { service: service as unknown as DeliveryService, chamadas };
+  // O servico do link, na mesma lente: contado, nunca julgado pelo valor.
+  const links = {
+    issue: metodo('issueCourierLink'),
+    status: metodo('courierLinkStatus'),
+    revoke: metodo('revokeCourierLink'),
+  };
+  return {
+    service: service as unknown as DeliveryService,
+    links: links as unknown as CourierLinkService,
+    chamadas,
+  };
 }
 
 /** Um portao que recusa TUDO — a lente que revela quem ele alcanca. */
@@ -431,8 +458,12 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   it.each(['create', 'quote', 'searchAddress'] as const)(
     '%s recusa ANTES de tocar o DeliveryService',
     async (metodo) => {
-      const { service, chamadas } = servicoFalso();
-      const controller = new DeliveryController(service, portaoQueRecusaTudo());
+      const { service, links, chamadas } = servicoFalso();
+      const controller = new DeliveryController(
+        service,
+        portaoQueRecusaTudo(),
+        links,
+      );
       const invocacao = INVOCACOES.find((i) => i.metodo === metodo);
 
       await expect(invocacao?.chamar(controller)).rejects.toBeInstanceOf(
@@ -443,9 +474,9 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   );
 
   it('as tres rotas nomeiam a operacao que estavam comecando', async () => {
-    const { service } = servicoFalso();
+    const { service, links } = servicoFalso();
     const { gate, assertCanStartDelivery } = portaoQueAceitaTudo();
-    const controller = new DeliveryController(service, gate);
+    const controller = new DeliveryController(service, gate, links);
 
     for (const metodo of ['create', 'quote', 'searchAddress'] as const) {
       await INVOCACOES.find((i) => i.metodo === metodo)?.chamar(controller);
@@ -468,8 +499,12 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    */
   it('nenhuma outra rota e alcancada pela recusa, nem mesmo com o portao fechado', async () => {
     const comPortao = new Set(['create', 'quote', 'searchAddress']);
-    const { service, chamadas } = servicoFalso();
-    const controller = new DeliveryController(service, portaoQueRecusaTudo());
+    const { service, links, chamadas } = servicoFalso();
+    const controller = new DeliveryController(
+      service,
+      portaoQueRecusaTudo(),
+      links,
+    );
 
     for (const invocacao of INVOCACOES) {
       if (comPortao.has(invocacao.metodo)) continue;
@@ -489,8 +524,12 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    * tambem.
    */
   it('o portao cobre exatamente as rotas de `delivery.create`, nem mais nem menos', async () => {
-    const { service } = servicoFalso();
-    const controller = new DeliveryController(service, portaoQueRecusaTudo());
+    const { service, links } = servicoFalso();
+    const controller = new DeliveryController(
+      service,
+      portaoQueRecusaTudo(),
+      links,
+    );
 
     const recusadas: string[] = [];
     for (const invocacao of INVOCACOES) {
@@ -527,7 +566,9 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       (nome) =>
         nome !== 'constructor' &&
         nome !== 'branch' &&
-        nome !== 'deliveryVersion',
+        nome !== 'deliveryVersion' &&
+        // Ajudante privado do link do entregador, nao rota.
+        nome !== 'courierLinks',
     );
     expect(rotas.filter((nome) => !cobertas.has(nome))).toEqual([]);
   });

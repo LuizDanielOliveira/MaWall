@@ -107,6 +107,9 @@ function fixture(includeReturned = false, historyCount = 2) {
         { id: 'courier', name: 'Ana', status: 'BUSY', isActive: true },
       ]),
     },
+    // O link do entregador (18/09/2026): a lista de entregadores do overview
+    // passou a carregar `linkActive`/`position`; sem link vivo, tudo fechado.
+    courierRunToken: { findMany: readMock<unknown[]>([]) },
     deliveryOrder: {
       findMany: readMock<unknown[]>([])
         .mockResolvedValueOnce(current)
@@ -162,11 +165,21 @@ describe('lightweight delivery map reads', () => {
       deliveredToday: 3,
       awaitingSettlement: 1,
       awaitingReturn: 2,
+      // Sem `returnDueAt` gravado nao ha atraso: o relogio so acusa quem
+      // teve previsao (relato da ultima parada + volta medida).
+      awaitingReturnLate: 0,
       pendingValueCents: 2500,
       avgTicketCents: 2500,
       feesTodayCents: 2500,
     });
     expect(data.couriers[0].activeCount).toBe(3);
+    // Sem link vivo o painel nao inventa posicao nem "visto por ultimo".
+    expect(data.couriers[0]).toMatchObject({
+      linkActive: false,
+      lastSeenAt: null,
+      lastPositionAt: null,
+      position: null,
+    });
     expect(
       data.intel.zoneStats.reduce((sum, zone) => sum + zone.count, 0),
     ).toBe(5);

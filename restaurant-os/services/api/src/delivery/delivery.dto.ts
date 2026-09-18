@@ -463,6 +463,37 @@ export class UpdateCourierStatusDto {
   status!: CourierStatus;
 }
 
+/**
+ * Por onde o operador vai mandar o link do entregador. `WA_ME` e o unico
+ * caminho hoje (o painel abre o WhatsApp com a mensagem pronta); `CLOUD_API`
+ * e a fase 2 e ainda nao tem escritor — aceita-lo aqui manteria o contrato
+ * estavel quando a Meta entrar.
+ */
+export class IssueCourierLinkDto {
+  @IsOptional()
+  @IsIn(['WA_ME', 'CLOUD_API'])
+  via?: 'WA_ME' | 'CLOUD_API';
+}
+
+/**
+ * A posicao que o portal do entregador manda a cada 30 s. Sem limite de casas
+ * decimais pelo mesmo motivo do pino do mapa: o navegador devolve o float
+ * inteiro do GPS, e recusa-lo derrubaria o unico ponto real da tela.
+ */
+export class CourierPositionDto {
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat!: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng!: number;
+}
+
 export class CourierSummaryQueryDto {
   @IsOptional()
   @IsDateString()

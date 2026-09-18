@@ -1,0 +1,219 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Headers,
+  HttpCode,
+  Optional,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../config/release-capability.guard';
+import { runCriticalPublicCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { CourierLinkGuard, type CourierRunContext } from './courier-link.guard';
+import {
+  CourierLinkService,
+  type CourierPortalView,
+} from './courier-link.service';
+import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
+import { CourierPositionDto } from './delivery.dto';
+
+/**
+ * Os recibos dos relatos. `domain` porque o handler abre o kernel com o
+ * tenant DA CORRIDA (nao ha `user`): e o mesmo desenho do cancelamento pelo
+ * cliente no storefront. O recibo guarda so `{ ok: true }` — a vista do
+ * portal carrega nome, endereco e telefone de cliente, e isso nao pode
+ * ficar no journal de idempotencia; o replay RELE o estado atual, que e o
+ * que a tela quer de qualquer jeito.
+ */
+const COURIER_RUN_IDEMPOTENCY = {
+  arrived: { scope: 'courier-run.arrived' },
+  delivered: { scope: 'courier-run.delivered' },
+  return: { scope: 'courier-run.return' },
+} as const;
+
+const PUBLIC_HEADERS = {
+  cache: ['Cache-Control', 'no-store'],
+  robots: ['X-Robots-Tag', 'noindex, nofollow, noarchive'],
+  referrer: ['Referrer-Policy', 'no-referrer'],
+} as const;
+
+/**
+ * O PORTAL DO ENTREGADOR — a fronteira anonima do motoboy.
+ *
+ * Cinco rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
+ * inventario. O `@PublicRoute` libera do `JwtAuthGuard` global; quem toma o
+ * lugar dele e a dupla de guards, NESSA ordem:
+ *
+ *   1. `ReleaseCapabilityGuard` com `COURIER_LINK`: desligada, a rota some
+ *      (404) antes de o token ser lido.
+ *   2. `CourierLinkGuard`: token do CAMINHO, hash em tempo constante, linha
+ *      viva, tenant+filial vinculados a partir da linha. Inexistente,
+ *      vencido e revogado recebem o mesmo 404.
+ *
+ * O token nunca sai em query string (o proxy redige query nos logs, mas o
+ * caminho tambem e credencial — por isso `no-store`, `noindex` e
+ * `no-referrer` em toda resposta). O corpo nunca carrega o token de volta.
+ *
+ * O QUE ESTAS ROTAS NAO FAZEM, e e o que as torna aceitaveis como anonimas:
+ * nao baixam entrega (`deliveredAt`/`settledAt` sao de `POST /delivery/:id/
+ * deliver`, com dinheiro e conta), nao confirmam retorno (`returnedAt` e de
+ * `POST /delivery/:id/return`) e nao liberam o entregador. Gravam RELATOS e
+ * a posicao. Toda escrita e sobre entrega DO PROPRIO entregador da corrida;
+ * a de outro recebe o 404 da inexistente.
+ */
+@ApiExcludeController()
+@PublicRoute(
+  'Portal do entregador, que nao possui conta no sistema. Autorizada pelo ' +
+    'CourierLinkGuard: token opaco de 32 bytes no caminho, so o hash no banco, ' +
+    'conferido em tempo constante, com prazo e revogacao; tenant e filial vem ' +
+    'da linha do token. Escreve apenas relatos (chegada, entrega relatada, ' +
+    'retorno relatado, posicao) em entregas do proprio entregador; a baixa e ' +
+    'a confirmacao de retorno continuam nas rotas autenticadas do operador. ' +
+    'Teto de 60/min na leitura e menor nas escritas.',
+)
+@RequireReleaseCapability('COURIER_LINK')
+@UseGuards(ReleaseCapabilityGuard, CourierLinkGuard)
+@Controller('public/v1/run')
+export class CourierLinkPublicController {
+  constructor(
+    private readonly links: CourierLinkService,
+    @Optional() private readonly idempotency?: IdempotencyService,
+  ) {}
+
+  /** A vista inteira: rota atual, hoje, periodo e historico sem PII. */
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @Get(':token')
+  read(
+    @CurrentCourierRun() run: CourierRunContext,
+  ): Promise<CourierPortalView> {
+    return this.links.readRun(run);
+  }
+
+  /**
+   * A posicao, a cada 30 s enquanto a pagina esta aberta. READ_ONLY_POST pela
+   * mesma leitura do batimento da impressao: grava a ULTIMA posicao na linha
+   * do link e nao toca estado de dominio; repetir e o proposito da rota, e um
+   * recibo devolveria a vista da primeira batida em todas as seguintes.
+   */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @SkipHttpIdempotency({
+    reason: 'READ_ONLY_POST',
+    justification:
+      'Telemetria de posicao do entregador: grava a ultima posicao na linha do link e nao toca estado de dominio. Repetir e o proposito.',
+  })
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/position')
+  position(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Body() body: CourierPositionDto,
+  ): Promise<CourierPortalView> {
+    return this.links.reportPosition(run, body);
+  }
+
+  /** "Cheguei" numa parada. Idempotente por construcao e por recibo. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.arrived)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/stops/:deliveryId/arrived')
+  arrived(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('deliveryId') deliveryId: string,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalView> {
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.arrived,
+      key,
+      { deliveryId },
+      () => this.links.reportArrived(run, deliveryId),
+    );
+  }
+
+  /** "Entreguei" numa parada: relato, nunca a baixa. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.delivered)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/stops/:deliveryId/delivered')
+  delivered(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('deliveryId') deliveryId: string,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalView> {
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.delivered,
+      key,
+      { deliveryId },
+      () => this.links.reportDelivered(run, deliveryId),
+    );
+  }
+
+  /** "Voltei": relato em toda entrega sem retorno confirmado. Nao libera. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.return)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/return')
+  returned(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalView> {
+    return this.command(run, COURIER_RUN_IDEMPOTENCY.return, key, {}, () =>
+      this.links.reportReturn(run),
+    );
+  }
+
+  /**
+   * O recibo fecha sobre `{ ok: true }` e o replay RELE a vista: o journal
+   * nunca guarda nome, telefone ou endereco de cliente, e a segunda resposta
+   * traz o estado de agora (o `returnLate` anda com o relogio).
+   */
+  private command(
+    run: CourierRunContext,
+    policy: { scope: string },
+    key: string | undefined,
+    request: Record<string, unknown>,
+    handler: () => Promise<CourierPortalView>,
+  ) {
+    return runCriticalPublicCommand<CourierPortalView>(
+      this.idempotency,
+      { tenantId: run.tenantId, branchId: run.branchId },
+      {
+        scope: policy.scope,
+        key,
+        request: { ...request, courierId: run.courierId },
+        resourceType: 'CourierRunToken',
+        resourceId: run.runId,
+        serializeResult: () => ({ ok: true }),
+        replayResult: () => this.links.readRun(run),
+        handler,
+      },
+    );
+  }
+}

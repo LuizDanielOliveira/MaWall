@@ -17,15 +17,31 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-const [courier, location, newDelivery, ptBr, enUs, deliveryCss] =
-  await Promise.all([
-    read("../components/delivery/CourierOperationsModal.tsx"),
-    read("../components/delivery/DeliveryLocationCard.tsx"),
-    read("../components/delivery/NewDeliveryModal.tsx"),
-    read("../i18n/locales/pt-BR.ts"),
-    read("../i18n/locales/en-US.ts"),
-    read("../components/delivery/delivery-v2.css"),
-  ]);
+const [
+  courier,
+  location,
+  newDelivery,
+  ptBr,
+  enUs,
+  deliveryCss,
+  routes,
+  report,
+  reportTypes,
+  linkSender,
+  linkActions,
+] = await Promise.all([
+  read("../components/delivery/CourierOperationsModal.tsx"),
+  read("../components/delivery/DeliveryLocationCard.tsx"),
+  read("../components/delivery/NewDeliveryModal.tsx"),
+  read("../i18n/locales/pt-BR.ts"),
+  read("../i18n/locales/en-US.ts"),
+  read("../components/delivery/delivery-v2.css"),
+  read("../components/delivery/RoutesDeliveries.tsx"),
+  read("../components/delivery/courier-report.js"),
+  read("../components/delivery/courier-report.d.ts"),
+  read("../components/delivery/courier-link.ts"),
+  read("../components/delivery/CourierLinkActions.tsx"),
+]);
 
 /**
  * Reproducao fiel de `parsePercentInput` (CourierOperationsModal.tsx). O
@@ -181,6 +197,205 @@ test("toda chave nova de entrega existe nos DOIS catalogos", () => {
       catalogo,
       /loadError: "[^"]*",\s*countUnknown: "[^"]*",/,
       `${nome}: equipe de entregadores sem loadError`,
+    );
+  }
+});
+
+/* ==========================================================================
+ * O RELATO DO MOTOBOY PELO LINK (18/09/2026)
+ *
+ * O portal do entregador deixa ele dizer "entreguei" e "voltei". Isso e
+ * RELATO, e relato nao e baixa: a tela pode MOSTRAR o que ele disse, nunca
+ * fechar dinheiro por ele. E o link e credencial: nao aparece na tela sem ter
+ * sido emitido, e nao e revogado sem pergunta.
+ * ======================================================================== */
+
+test("o relato do motoboy nunca substitui a baixa que registra dinheiro", () => {
+  /*
+   * "Entregue pelo motoboy · confirmar" e um ROTULO. A acao embaixo dele
+   * continua sendo `onDeliver`, que abre o acerto e chama
+   * `api.deliveryDeliver` — a baixa que exige conta e registra o dinheiro.
+   * Se um dia o rotulo virar atalho, esta assercao cai.
+   */
+  const botaoBaixa = routes.slice(
+    routes.indexOf('{canDeliver && d.status === "DISPATCHED" && ('),
+    routes.indexOf("{canConfirmReturn &&"),
+  );
+  assert.ok(botaoBaixa.length > 0, "o botao da baixa sumiu do cartao");
+  assert.match(botaoBaixa, /onClick=\{\(\) => onDeliver\(d\.id\)\}/);
+  assert.match(
+    botaoBaixa,
+    /report\?\.kind === "reportedDelivered"\s*\?\s*t\("delivery\.routes\.courierReportedDelivered"\)/,
+  );
+  assert.match(
+    routes,
+    /api\.deliveryDeliver\(token as string, value\.id, value\.body\)/,
+  );
+  assert.doesNotMatch(
+    routes,
+    /courierReportedDeliveredAt[\s\S]{0,400}?deliveryDeliver/,
+    "o relato do motoboy nao pode disparar a baixa",
+  );
+  // E a confirmacao do retorno continua sendo a rota de sempre.
+  assert.match(routes, /api\.deliveryConfirmReturn\(token as string, id\)/);
+});
+
+test("'atrasado' so existe quando o servidor diz, nunca por conta do relogio", () => {
+  /*
+   * `returnLate` chega decidido (`now > returnDueAt + 10 min && !returnedAt`,
+   * relogio do servidor) e `awaitingReturnLate` ja vem contado. O tablet do
+   * balcao pode estar com a hora errada; a fila de retornos vencidos nao pode
+   * depender disso. `returnDueAt` so vira hora prevista.
+   */
+  assert.match(report, /delivery\.returnLate === true/);
+  assert.match(report, /kind: "returnLate", tone: "danger"/);
+  /* Sem os comentarios: o arquivo EXPLICA `Date.now()` para dizer por que nao
+     o usa, e a explicacao nao pode reprovar a regra que ela descreve. */
+  const codigoDoRelato = report
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .filter((linha) => !linha.trimStart().startsWith("//"))
+    .join("\n");
+  assert.doesNotMatch(
+    codigoDoRelato,
+    /Date\.parse\([a-zA-Z]+\.returnDueAt\)/,
+    "comparar returnDueAt com o relogio local inventa o atraso",
+  );
+  assert.doesNotMatch(
+    codigoDoRelato,
+    /Date\.now\(\)/,
+    "o modulo do relato nao tem relogio proprio",
+  );
+  assert.match(
+    routes,
+    /counts\.awaitingReturnLate > 0 && \(/,
+    "a faixa conta o atraso do servidor, nao o da pagina",
+  );
+  assert.doesNotMatch(
+    routes,
+    /returnDueAt[^\n]*Date\.(now|parse)/,
+    "a tela nao subtrai datas para decidir atraso",
+  );
+  // O rotulo previsto usa a hora do carimbo, e so.
+  assert.match(
+    routes,
+    /t\("delivery\.routes\.returningDue", \{ time: formatTime\(report\.at\) \}\)/,
+  );
+});
+
+test("o link do entregador nao aparece na tela sem ter sido emitido", () => {
+  /*
+   * O token cru sai de UMA resposta so: a de mandar. O estado do link (`GET`)
+   * e a revogacao nunca o carregam — entao "Copiar link" so pode existir com
+   * um `issue` desta sessao na mao, e a tela nunca monta uma URL de portal.
+   */
+  assert.match(linkActions, /\{issue && \(/, "copiar link sem issue na mao");
+  assert.match(linkActions, /navigator\.clipboard\.writeText\(issue\.href\)/);
+  assert.match(linkActions, /if \(!issue\) return;/);
+  for (const [nome, fonte] of [
+    ["RoutesDeliveries", routes],
+    ["CourierLinkActions", linkActions],
+    ["courier-link", linkSender],
+    ["CourierOperationsModal", courier],
+  ]) {
+    assert.doesNotMatch(
+      fonte,
+      /\/pedir\/e\//,
+      `${nome} monta o caminho do portal em vez de usar o href emitido`,
+    );
+  }
+  // A mensagem do WhatsApp e a do SERVIDOR, verbatim.
+  assert.match(linkSender, /message: data\.message/);
+  assert.match(linkSender, /whatsAppNoticeHref\(\{\s*phone: target\.phone,/);
+});
+
+test("revogar o link do entregador pergunta antes", () => {
+  /*
+   * Revogar invalida o link que esta no celular do motoboy AGORA: ele para de
+   * relatar no meio da rota ate receber outro. Um toque sem pergunta faria
+   * isso em silencio.
+   */
+  assert.match(linkActions, /const \[asking, setAsking\] = useState\(false\)/);
+  assert.match(
+    linkActions,
+    /onClick=\{\(\) => \{\s*setNote\(null\);\s*setAsking\(true\);/,
+  );
+  assert.match(
+    linkActions,
+    /\{t\("delivery\.courierLink\.revokeAsk", \{ name: courier\.name \}\)\}/,
+  );
+  assert.match(linkActions, /onClick=\{\(\) => revokeMut\.mutate\(\)\}/);
+  assert.match(linkActions, /t\("delivery\.courierLink\.revokeCancel"\)/);
+  assert.doesNotMatch(
+    linkActions,
+    /t\("delivery\.courierLink\.revoke"\)\}\s*<\/button>[\s\S]{0,200}?revokeMut\.mutate/,
+    "o botao que abre a pergunta nao pode revogar direto",
+  );
+  // E o token da sessao e esquecido junto: ele deixou de valer.
+  assert.match(linkActions, /sender\.forget\(courier\.id\)/);
+});
+
+test("a posicao ao vivo do mapa vem do servidor, e cala a simulacao dela", async () => {
+  assert.match(report, /export function couriersWithLivePosition/);
+  assert.match(reportTypes, /export function couriersWithLivePosition/);
+  const motores = await Promise.all([
+    read("../components/delivery/MapboxDeliveryMap.tsx"),
+    read("../components/delivery/LeafletDeliveryMap.tsx"),
+  ]);
+  for (const fonte of motores) {
+    assert.match(
+      fonte,
+      /!\(d\.courierId && liveCourierIds\.has\(d\.courierId\)\)/,
+      "um motor continua simulando quem ja manda posicao real",
+    );
+    assert.match(fonte, /courierLiveMarkerHtml\(/, "motor sem marcador vivo");
+  }
+  // Sem posicao fresca nada acende: a ficha diz a IDADE da ultima.
+  assert.match(
+    routes,
+    /t\("delivery\.routes\.courierLastPosition", \{ count: position\.minutes \}\)/,
+  );
+  assert.match(routes, /data-live=\{position\?\.live \? "" : undefined\}/);
+});
+
+test("toda chave nova do relato e do link existe nos DOIS catalogos", () => {
+  const novas = [
+    "courierReportedDelivered:",
+    "courierReportedReturn:",
+    "returnLate:",
+    "returningDue:",
+    "bandReturnLate_one:",
+    "courierLive:",
+    "courierLastPosition_one:",
+    "tagLive:",
+    "courierLiveAria:",
+    "revokeAsk:",
+    "revokeConfirm:",
+    "revokeCancel:",
+    "neverSent:",
+    "neverSeen:",
+  ];
+  for (const chave of novas) {
+    assert.ok(ptBr.includes(chave), `pt-BR sem ${chave}`);
+    assert.ok(enUs.includes(chave), `en-US sem ${chave}`);
+  }
+  /*
+   * A simulacao deixou de escolher palavra: as duas chaves que so ela usava
+   * sairam dos catalogos em vez de ficarem como texto orfao. "Confirmar
+   * chegada" e "Voltando a loja" eram decididas por `simulationArrived`, e o
+   * entregador simulado chega sempre na hora.
+   */
+  for (const [nome, catalogo] of [
+    ["pt-BR", ptBr],
+    ["en-US", enUs],
+  ]) {
+    assert.ok(
+      !catalogo.includes("confirmArrival:"),
+      `${nome}: "confirmar chegada" era decidido pela simulacao`,
+    );
+    assert.ok(
+      !catalogo.includes("returningToStore:"),
+      `${nome}: "voltando a loja" era decidido pela simulacao`,
     );
   }
 });

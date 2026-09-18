@@ -168,6 +168,10 @@ export const BETA_PROFILE = Object.freeze({
   DELIVERY_ENABLED: "true",
   PUBLIC_COUPON: "false",
   PUBLIC_ADDRESS_MAP: "false",
+  // O portal do entregador por link (18/09/2026). Nasce desligado no beta:
+  // ligar e decisao do dono (`COURIER_LINK=true` na Railway), nao parede de
+  // certificacao — por isso NAO esta em BETA_BLOCKED_CONDITIONAL_CAPABILITIES.
+  COURIER_LINK: "false",
 });
 
 export const BETA_BRANCH_CAPABILITIES = Object.freeze({
@@ -195,6 +199,7 @@ export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
   DELIVERY_ENABLED: "true",
   PUBLIC_COUPON: "true",
   PUBLIC_ADDRESS_MAP: "true",
+  COURIER_LINK: "true",
 });
 
 export const FULL_CAPABILITY_REQUIRED_ADAPTERS = Object.freeze([

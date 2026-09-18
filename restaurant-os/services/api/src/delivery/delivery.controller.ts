@@ -10,6 +10,7 @@ import {
   Query,
   HttpException,
   HttpStatus,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
@@ -23,6 +24,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { CourierLinkService } from './courier-link.service';
 import {
   DeliveryAccountGate,
   OPEN_DELIVERY_ACCOUNT_GATE,
@@ -41,6 +43,7 @@ import {
   DeliveryConfigDto,
   DeliveryMapSnapshotQueryDto,
   DispatchDeliveryDto,
+  IssueCourierLinkDto,
   ReassignDeliveryDto,
   UpdateCourierDto,
   UpdateCourierStatusDto,
@@ -80,6 +83,15 @@ export class DeliveryController {
      * menos argumentos — um spec, nunca producao.
      */
     private readonly account: DeliveryAccountGate = OPEN_DELIVERY_ACCOUNT_GATE,
+    /*
+     * O LINK DO ENTREGADOR. Servico proprio, e nao mais tres metodos no
+     * `DeliveryService`, porque ele tem dois lados (o painel emite; o portal
+     * anonimo le e relata) e o segundo lado precisa de um guard e um
+     * controller que o `DeliveryService` nao deve conhecer. Mesmo contrato
+     * de construcao do portao acima: o Nest injeta o real, o default so
+     * alcanca quem constroi este controller a mao.
+     */
+    private readonly links?: CourierLinkService,
   ) {}
 
   @RequirePermissions('delivery.view')
@@ -187,6 +199,45 @@ export class DeliveryController {
     @Body() body: UpdateCourierStatusDto,
   ) {
     return this.delivery.updateCourierStatus(user, id, body.status);
+  }
+
+  /*
+   * O LINK DO ENTREGADOR (18/09/2026) — tres rotas, tres autoridades, e a
+   * capacidade `COURIER_LINK` no METODO: ela vence o `DELIVERY_ENABLED` da
+   * classe e resolve `false` sem ele, entao o portal desligado faz estas
+   * tres sumirem (404) sem tocar nas outras vinte.
+   *
+   *   - MANDAR e `delivery.dispatch`: quem despacha e quem poe o motoboy na
+   *     rua com o link na mao. Renova o mesmo link se ele esta vivo.
+   *   - VER o estado e `delivery.view`, como a ficha.
+   *   - REVOGAR e `delivery.courier.manage`: e a mesma autoridade de
+   *     desativar a pessoa — o link e a credencial dela.
+   *
+   * O token cru sai SO na resposta de MANDAR, dentro de `href` e `message`.
+   */
+  @RequirePermissions('delivery.dispatch')
+  @RequireReleaseCapability('COURIER_LINK')
+  @Post('couriers/:id/link')
+  issueCourierLink(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: IssueCourierLinkDto,
+  ) {
+    return this.courierLinks().issue(user, id, body.via ?? 'WA_ME');
+  }
+
+  @RequirePermissions('delivery.view')
+  @RequireReleaseCapability('COURIER_LINK')
+  @Get('couriers/:id/link')
+  courierLinkStatus(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.courierLinks().status(user, id);
+  }
+
+  @RequirePermissions('delivery.courier.manage')
+  @RequireReleaseCapability('COURIER_LINK')
+  @Post('couriers/:id/link/revoke')
+  revokeCourierLink(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.courierLinks().revoke(user, id);
   }
 
   @RequirePermissions('delivery.config.manage')
@@ -458,6 +509,14 @@ export class DeliveryController {
     if (!user.branchId)
       throw new BadRequestException('Usuário sem filial ativa');
     return user.branchId;
+  }
+
+  /** Falha alto se alguem construiu o controller sem o servico do link. */
+  private courierLinks(): CourierLinkService {
+    if (!this.links) {
+      throw new ServiceUnavailableException('Link do entregador indisponível');
+    }
+    return this.links;
   }
 
   private deliveryVersion(

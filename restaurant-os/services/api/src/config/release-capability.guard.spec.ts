@@ -77,6 +77,34 @@ describe('ReleaseCapabilityGuard', () => {
     ).toThrow('Recurso indisponivel');
   });
 
+  // O portal do entregador por link (18/09/2026): a env decide, como no
+  // modulo de entregas — mas so COM o modulo de entregas ligado, porque sem
+  // corrida nao ha o que relatar. Sem a env, a rota some (404).
+  it('COURIER_LINK abre so com DELIVERY_ENABLED e fecha sem a env', () => {
+    expect(
+      guard(
+        { capability: 'COURIER_LINK' },
+        {
+          NODE_ENV: 'production',
+          DELIVERY_ENABLED: 'true',
+          COURIER_LINK: 'true',
+        },
+      ).canActivate(context),
+    ).toBe(true);
+    expect(() =>
+      guard(
+        { capability: 'COURIER_LINK' },
+        { NODE_ENV: 'production', COURIER_LINK: 'true' },
+      ).canActivate(context),
+    ).toThrow('Recurso indisponivel');
+    expect(() =>
+      guard(
+        { capability: 'COURIER_LINK' },
+        { NODE_ENV: 'production', DELIVERY_ENABLED: 'true' },
+      ).canActivate(context),
+    ).toThrow('Recurso indisponivel');
+  });
+
   it('AI read-only deterministico abre a rota de leitura em producao', () => {
     expect(
       guard(
