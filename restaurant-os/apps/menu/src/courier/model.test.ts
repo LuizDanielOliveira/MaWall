@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseRunView, type CourierRunView, type CourierStop } from "./api.ts";
+import {
+  parseRunView,
+  type CourierPay,
+  type CourierRunView,
+  type CourierStop,
+} from "./api.ts";
+import semValor from "./fixtures/run-sem-valor.json" with { type: "json" };
 import fixture from "./fixtures/run.json" with { type: "json" };
 import {
   formatKm,
@@ -11,6 +17,7 @@ import {
   historyDayLabel,
   historyFor,
   lateMinutes,
+  payBlock,
   paymentLine,
   periodRangeLabel,
   returnLegend,
@@ -301,4 +308,59 @@ test("tel: a partir do telefone como o servidor o manda", () => {
   assert.equal(telHref("5511987651042"), "tel:+5511987651042");
   assert.equal(telHref(null), null);
   assert.equal(telHref("12"), null);
+});
+
+/*
+ * O HEROI DE "SEU PAGAMENTO" E O ESTADO DO TOTAL.
+ *
+ * A lista de entregas, tres linhas abaixo do heroi, sempre escolheu entre a
+ * frase "sem valor" e o valor formatado. O heroi imprimia moeda sem
+ * condicional — e por isso um entregador recem-cadastrado, que so tem o estado
+ * `nada`, abria o portal e lia "R$ 0,00" em 2,5rem. Aqui o heroi passa a
+ * obedecer a mesma regra da lista dele.
+ */
+const pagamento = (pay: CourierPay) => payBlock(pay);
+
+test("nada calculado: o heroi vira FRASE — nenhuma moeda, e a legenda conta as que esperam", () => {
+  const bloco = pagamento(parseRunView(semValor).today.pay);
+  assert.equal(bloco.kind, "reason");
+  assert.equal(bloco.hero, "Ainda sem valor");
+  assert.equal(/R\$/.test(bloco.hero), false, "moeda nenhuma sai do heroi");
+  assert.equal(bloco.legend, "3 entregas esperando valor");
+  // Sem modelo definido o kicker nao repete vocabulario de cadastro.
+  assert.equal(bloco.kicker, "Seu pagamento");
+});
+
+test("parcial: o valor sai, mas o kicker diz 'ate agora' e a legenda diz quantas faltam", () => {
+  const bloco = pagamento(view.today.pay);
+  assert.equal(bloco.kind, "money");
+  assert.equal(nbsp(bloco.hero), "R$ 56,52");
+  assert.equal(bloco.kicker, "Seu pagamento até agora · por km rodado");
+  assert.equal(bloco.legend, "6 entregas com valor · 1 ainda sem");
+});
+
+test("completo: o total do periodo sai inteiro; zero entrega vale zero de verdade", () => {
+  const completo = pagamento({
+    model: "PER_KM",
+    estado: "completo",
+    cents: 5652,
+    calculadas: 7,
+    pendentes: 0,
+    motivos: [],
+  });
+  assert.equal(completo.kind, "money");
+  assert.equal(nbsp(completo.hero), "R$ 56,52");
+  assert.equal(completo.kicker, "Seu pagamento · por km rodado");
+  assert.equal(completo.legend, "7 entregas com valor");
+  // Periodo SEM nenhuma entrega: o zero aqui e uma conta que o servidor fez.
+  const vazio = pagamento({
+    model: "PER_KM",
+    estado: "completo",
+    cents: 0,
+    calculadas: 0,
+    pendentes: 0,
+    motivos: [],
+  });
+  assert.equal(nbsp(vazio.hero), "R$ 0,00");
+  assert.equal(vazio.legend, "Nenhuma entrega neste período.");
 });

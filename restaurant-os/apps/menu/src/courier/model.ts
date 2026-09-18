@@ -13,6 +13,7 @@
 
 import type {
   CourierHistoryEntry,
+  CourierPay,
   CourierRunView,
   CourierStop,
   CourierStopPayment,
@@ -234,6 +235,62 @@ export function totalsFor(view: CourierRunView, period: Period): CourierTotals {
   if (period === "days7") return view.period.days7;
   if (period === "days30") return view.period.days30;
   return view.today;
+}
+
+/**
+ * O QUE O HEROI DE "SEU PAGAMENTO" MOSTRA — e, antes disso, SE ele mostra
+ * dinheiro.
+ *
+ * O heroi imprimia `formatMoney(pay.cents)` sem condicional nenhuma. Com o
+ * modelo de pagamento nao definido — o estado PADRAO de todo entregador
+ * recem-cadastrado — o servidor nunca mandou centavos: mandou "nao sei
+ * calcular, e o motivo e este". A tela lia o campo mesmo assim e escrevia
+ * "R$ 0,00" em 2,5rem, que e a primeira coisa que o motoboy ve ao abrir a aba.
+ *
+ * Tres linhas abaixo, a lista de entregas ja fazia o certo: escolhia entre a
+ * frase "sem valor" e o valor formatado. Esta funcao e o heroi aprendendo com
+ * a propria lista dele.
+ *
+ * `kind: "reason"` e a garantia que viaja ate o HTML (`data-pay`): naquele
+ * estado nao ha centavos no tipo, nao ha `formatMoney` na saida, e um teste
+ * de fiacao le exatamente isso no HTML renderizado.
+ */
+export type PayBlock = Readonly<{
+  kicker: string;
+  /** `money` imprime moeda; `reason` imprime frase, e NUNCA moeda. */
+  kind: "money" | "reason";
+  hero: string;
+  legend: string;
+}>;
+
+export function payBlock(pay: CourierPay): PayBlock {
+  const model = ct.today.payModel(pay.model);
+  if (pay.estado === "nada") {
+    return {
+      kicker: ct.today.payKicker(model),
+      kind: "reason",
+      hero: ct.today.payNone,
+      legend: ct.today.payNoneLegend(pay.pendentes),
+    };
+  }
+  if (pay.estado === "parcial") {
+    // `centsCalculados` NAO e o total do periodo, e o kicker diz isso junto do
+    // numero — apresentar parcial como fechado e o mesmo defeito em escala.
+    return {
+      kicker: ct.today.payKickerPartial(model),
+      kind: "money",
+      hero: formatMoney(pay.centsCalculados),
+      legend: ct.today.payLegend(pay.calculadas, pay.pendentes),
+    };
+  }
+  // `completo` e o unico estado com total do periodo. Periodo sem entrega
+  // nenhuma cai aqui com zero — e esse zero e verdade, entao ele se imprime.
+  return {
+    kicker: ct.today.payKicker(model),
+    kind: "money",
+    hero: formatMoney(pay.cents),
+    legend: pay.calculadas === 0 ? ct.today.empty : ct.today.payLegend(pay.calculadas, 0),
+  };
 }
 
 /**

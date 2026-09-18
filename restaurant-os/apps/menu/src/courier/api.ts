@@ -99,13 +99,61 @@ export type CourierStop = Readonly<{
   payment: CourierStopPayment | null;
 }>;
 
-export type CourierPay = Readonly<{
-  model: string;
-  cents: number;
-  calculadas: number;
-  pendentes: number;
-  motivos: readonly string[];
+/**
+ * POR QUE O MOTIVO CHEGA COMO OBJETO.
+ *
+ * `codigo` e o nome estavel do problema (`PAY_MODEL_UNSET`, `ZONE_WITHOUT_AMOUNT`);
+ * `motivo` e a frase pt-BR que o servidor ja escreveu, e e ela que esta tela
+ * imprime — este portal nao tem catalogo de traducao. `faixa` so vem em
+ * `ZONE_WITHOUT_AMOUNT`, e por isso e nulavel aqui.
+ */
+export type CourierPayReason = Readonly<{
+  codigo: string;
+  motivo: string;
+  faixa: number | null;
 }>;
+
+/**
+ * O PAGAMENTO DO PERIODO, DISCRIMINADO — e o `CourierPayTotal` do servidor com
+ * o modelo junto.
+ *
+ * ESTE TIPO EXISTE PARA QUE A TELA NAO CONSIGA LER CENTAVOS QUE NAO EXISTEM.
+ * A forma antiga era `{ cents: number, calculadas, pendentes, motivos }`
+ * sempre, e foi assim que o heroi de "SEU PAGAMENTO" imprimiu "R$ 0,00" em
+ * fonte gigante para um entregador que tinha entregado tres vezes e nao tinha
+ * modelo de pagamento cadastrado. O servidor nunca disse zero: ele disse "nao
+ * sei calcular, e o motivo e este". Quem inventou o zero foi esta tela.
+ *
+ * - `nada`: nenhuma entrega deu valor. NAO EXISTE campo de centavos.
+ * - `parcial`: uma parte deu valor. O campo se chama `centsCalculados` e NAO e
+ *   o total do periodo — so faz sentido dito junto com `pendentes`.
+ * - `completo`: so aqui existe `cents`, e so aqui ele e o total. Periodo sem
+ *   nenhuma entrega cai aqui com zero, que e um zero de verdade.
+ */
+export type CourierPay =
+  | Readonly<{
+      model: string;
+      estado: "nada";
+      calculadas: 0;
+      pendentes: number;
+      motivos: readonly CourierPayReason[];
+    }>
+  | Readonly<{
+      model: string;
+      estado: "parcial";
+      centsCalculados: number;
+      calculadas: number;
+      pendentes: number;
+      motivos: readonly CourierPayReason[];
+    }>
+  | Readonly<{
+      model: string;
+      estado: "completo";
+      cents: number;
+      calculadas: number;
+      pendentes: 0;
+      motivos: readonly CourierPayReason[];
+    }>;
 
 export type CourierTotals = Readonly<{
   delivered: number;
@@ -360,17 +408,58 @@ function parseStop(value: unknown, field: string): CourierStop {
   };
 }
 
-function parsePay(value: unknown, field: string): CourierPay {
+function parseReason(value: unknown, field: string): CourierPayReason {
   if (!isRecord(value)) throw new TypeError(`${field}: object`);
   return {
-    model: str(value.model, `${field}.model`),
-    cents: num(value.cents, `${field}.cents`),
-    calculadas: num(value.calculadas, `${field}.calculadas`),
-    pendentes: num(value.pendentes, `${field}.pendentes`),
-    motivos: list(value.motivos, `${field}.motivos`).map((motivo, index) =>
-      str(motivo, `${field}.motivos[${index}]`),
-    ),
+    codigo: str(value.codigo, `${field}.codigo`),
+    motivo: str(value.motivo, `${field}.motivo`),
+    faixa:
+      value.faixa === null || value.faixa === undefined
+        ? null
+        : num(value.faixa, `${field}.faixa`),
   };
+}
+
+/**
+ * O `estado` decide QUAIS campos existem, e o parser le so os do estado que
+ * chegou. Um estado que esta tela nao conhece derruba a view como `malformed`
+ * ("Nao consegui ler a rota") — que e a saida honesta: a alternativa seria
+ * escolher um campo de dinheiro no escuro, que e exatamente o defeito que este
+ * tipo veio fechar.
+ */
+function parsePay(value: unknown, field: string): CourierPay {
+  if (!isRecord(value)) throw new TypeError(`${field}: object`);
+  const model = str(value.model, `${field}.model`);
+  const estado = str(value.estado, `${field}.estado`);
+  const pendentes = num(value.pendentes, `${field}.pendentes`);
+  const calculadas = num(value.calculadas, `${field}.calculadas`);
+  const motivos = list(value.motivos, `${field}.motivos`).map((motivo, index) =>
+    parseReason(motivo, `${field}.motivos[${index}]`),
+  );
+  if (estado === "nada") {
+    return { model, estado, calculadas: 0, pendentes, motivos };
+  }
+  if (estado === "parcial") {
+    return {
+      model,
+      estado,
+      centsCalculados: num(value.centsCalculados, `${field}.centsCalculados`),
+      calculadas,
+      pendentes,
+      motivos,
+    };
+  }
+  if (estado === "completo") {
+    return {
+      model,
+      estado,
+      cents: num(value.cents, `${field}.cents`),
+      calculadas,
+      pendentes: 0,
+      motivos,
+    };
+  }
+  throw new TypeError(`${field}.estado: nada | parcial | completo`);
 }
 
 function parseTotals(value: unknown, field: string): CourierTotals {
