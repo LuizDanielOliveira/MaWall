@@ -212,21 +212,23 @@ test("toda chave nova de entrega existe nos DOIS catalogos", () => {
 
 test("o relato do motoboy nunca substitui a baixa que registra dinheiro", () => {
   /*
-   * "Entregue pelo motoboy · confirmar" e um ROTULO. A acao embaixo dele
-   * continua sendo `onDeliver`, que abre o acerto e chama
-   * `api.deliveryDeliver` — a baixa que exige conta e registra o dinheiro.
-   * Se um dia o rotulo virar atalho, esta assercao cai.
+   * "Entregue pelo motoboy · confirmar" e uma FRASE DE ESTADO, e ela mora na
+   * LINHA DE ESTADO do cartao — uma vez so. A acao logo abaixo continua sendo
+   * `onDeliver`, que abre o acerto e chama `api.deliveryDeliver` — a baixa que
+   * exige conta e registra o dinheiro. Se um dia a frase virar atalho, esta
+   * assercao cai.
    */
+  assert.match(
+    routes,
+    /<span className="rd-row-report" data-tone=\{report\?\.tone\}>\s*\{reportText\}/,
+    "a frase do relato saiu da linha de estado do cartao",
+  );
   const botaoBaixa = routes.slice(
     routes.indexOf('{canDeliver && d.status === "DISPATCHED" && ('),
     routes.indexOf("{canConfirmReturn &&"),
   );
   assert.ok(botaoBaixa.length > 0, "o botao da baixa sumiu do cartao");
   assert.match(botaoBaixa, /onClick=\{\(\) => onDeliver\(d\.id\)\}/);
-  assert.match(
-    botaoBaixa,
-    /report\?\.kind === "reportedDelivered"\s*\?\s*t\("delivery\.routes\.courierReportedDelivered"\)/,
-  );
   assert.match(
     routes,
     /api\.deliveryDeliver\(token as string, value\.id, value\.body\)/,
@@ -238,6 +240,59 @@ test("o relato do motoboy nunca substitui a baixa que registra dinheiro", () => 
   );
   // E a confirmacao do retorno continua sendo a rota de sempre.
   assert.match(routes, /api\.deliveryConfirmReturn\(token as string, id\)/);
+});
+
+test("o botao de acao do cartao tem VERBO FIXO: a frase do relato nunca e rotulo dele", () => {
+  /*
+   * A FRASE APARECIA DUAS VEZES NO MESMO CARTAO, e a segunda vez estragava o
+   * botao. Um cartao despachado com relato lia "Entregue pelo motoboy ·
+   * confirmar" na linha de estado E no botao logo abaixo. No ramo da volta era
+   * pior: o botao que CONFIRMA O RETORNO passava a se chamar "Voltando ·
+   * previsto 14:32" — um ESTADO, nao uma acao, ao lado de uma operacao que
+   * registra dinheiro. Quem le um botao le o que ele FAZ.
+   *
+   * O estado fica na linha de estado; o botao volta ao verbo fixo que ja
+   * existia — `delivery.routes.deliver` e `delivery.routes.confirmReturn`.
+   */
+  const inicioBaixa = routes.indexOf(
+    '{canDeliver && d.status === "DISPATCHED" && (',
+  );
+  const inicioRetorno = routes.indexOf("{canConfirmReturn &&");
+  const fimRetorno = routes.indexOf("{canReassign && (", inicioRetorno);
+  assert.ok(inicioBaixa > 0 && inicioRetorno > inicioBaixa);
+  assert.ok(fimRetorno > inicioRetorno, "o ramo do retorno mudou de forma");
+  const botoes = [
+    ["baixa", routes.slice(inicioBaixa, inicioRetorno), "deliver"],
+    ["retorno", routes.slice(inicioRetorno, fimRetorno), "confirmReturn"],
+  ];
+  for (const [nome, trecho, chave] of botoes) {
+    assert.match(
+      trecho,
+      new RegExp(`\\{t\\("delivery\\.routes\\.${chave}"\\)\\}`),
+      `o botao da ${nome} perdeu o verbo fixo delivery.routes.${chave}`,
+    );
+    assert.doesNotMatch(
+      trecho,
+      /reportText/,
+      `o botao da ${nome} usa a frase do relato como rotulo`,
+    );
+    assert.doesNotMatch(
+      trecho,
+      /report\?\.kind/,
+      `o rotulo do botao da ${nome} depende do relato`,
+    );
+    for (const frase of [
+      "courierReportedDelivered",
+      "courierReportedReturn",
+      "returnLate",
+      "returningDue",
+    ]) {
+      assert.ok(
+        !trecho.includes(frase),
+        `o botao da ${nome} usa ${frase} como rotulo`,
+      );
+    }
+  }
 });
 
 test("'atrasado' so existe quando o servidor diz, nunca por conta do relogio", () => {

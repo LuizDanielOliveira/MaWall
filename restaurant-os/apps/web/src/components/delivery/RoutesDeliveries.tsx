@@ -3321,7 +3321,14 @@ const ActiveRow = memo(function ActiveRow({
         </span>
         {/* O relato vira uma frase no cartao, nao um enfeite: ele diz o que
             AINDA FALTA (a baixa, a confirmacao do retorno) e a acao dele
-            continua na segunda linha, sem mudar de dono. */}
+            continua na segunda linha, sem mudar de dono.
+
+            E ELE APARECE AQUI UMA VEZ SO. A frase ja foi tambem rotulo do
+            botao logo abaixo: o cartao dizia "Entregue pelo motoboy ·
+            confirmar" duas vezes, e no ramo da volta o botao que CONFIRMA O
+            RETORNO passava a se chamar "Voltando · previsto 14:32" — um
+            estado, nao uma acao, ao lado de uma operacao que registra
+            dinheiro. Botao tem VERBO, e o verbo nao muda com o relato. */}
         {reportText && (
           <span className="rd-row-report" data-tone={report?.tone}>
             {reportText}
@@ -3470,9 +3477,7 @@ const ActiveRow = memo(function ActiveRow({
                     <span className="rd-btn-av is-solid">
                       <PackageCheck size={16} aria-hidden="true" />
                     </span>
-                    {report?.kind === "reportedDelivered"
-                      ? t("delivery.routes.courierReportedDelivered")
-                      : t("delivery.routes.deliver")}
+                    {t("delivery.routes.deliver")}
                   </button>
                 )}
                 {canConfirmReturn &&
@@ -3488,7 +3493,7 @@ const ActiveRow = memo(function ActiveRow({
                       <span className="rd-btn-av is-solid">
                         <RotateCcw size={16} aria-hidden="true" />
                       </span>
-                      {reportText ?? t("delivery.routes.confirmReturn")}
+                      {t("delivery.routes.confirmReturn")}
                     </button>
                   )}
                 {canReassign && (
