@@ -56,6 +56,20 @@ export interface DistanceMeasurement {
    * uma mentira.
    */
   estimated: boolean;
+  /**
+   * O TRACADO DA RUA, `[lng, lat][]` — `null` no caminho degradado.
+   *
+   * Ele ja vinha na MESMA resposta que deu a distancia e era descartado aqui
+   * dentro. Quem quisesse desenhar a rota no mapa tinha de pedir ao
+   * roteirizador de novo, e o roteirizador e pago por chamada: o traçado
+   * atravessar de graca e a diferenca entre a lupa de rotas existir e custar
+   * o dobro.
+   *
+   * `null` no degradado NAO e "sem dados", e a verdade: em linha reta nao ha
+   * rua nenhuma a desenhar, e ligar dois pinos com um risco reto seria dizer
+   * ao dono que o motoboy corta quarteirao.
+   */
+  geometry: [number, number][] | null;
 }
 
 /**
@@ -88,6 +102,9 @@ export async function measureRouteDistance(
       distanceMeters: route.distanceMeters,
       etaMinutes: Math.max(1, Math.round(route.durationSec / 60)),
       estimated: false,
+      // O traçado so viaja quando e de rua. A mesma condicao que autoriza
+      // `estimated: false` autoriza o desenho: os dois descrevem o mesmo fato.
+      geometry: Array.isArray(route.geometry) ? route.geometry : null,
     };
   }
 
@@ -95,5 +112,6 @@ export async function measureRouteDistance(
     distanceMeters: Math.round(haversineMeters(origin, destination)),
     etaMinutes: null,
     estimated: true,
+    geometry: null,
   };
 }

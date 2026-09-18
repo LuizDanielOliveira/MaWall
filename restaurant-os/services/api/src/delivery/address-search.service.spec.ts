@@ -212,16 +212,36 @@ describe('AddressSearchService', () => {
  * estava digitado errado. O dado mais confiavel da linha estava sendo ignorado
  * porque a busca so tratava a frase INTEIRA como CEP.
  */
+/**
+ * A RESERVA SO EXISTE COM INSTANCIA PROPRIA (18/09/2026).
+ *
+ * Ate esta data, `NOMINATIM_URL` ausente apontava para
+ * `https://nominatim.openstreetmap.org` — e este servico roda a cada TECLA
+ * que o operador digita no balcao. O endereco residencial de um cliente
+ * identificavel saia para um servidor de terceiro, sem contrato e sem base
+ * legal declarada. O arquivo irmao (`geocoding-provider.ts`) ja fechava essa
+ * porta desde 29/08; este ficou para tras.
+ *
+ * Por isso os dois casos de degradacao passam a DECLARAR a instancia propria:
+ * eles provam a reserva, e a reserva agora exige a variavel. O terceiro caso,
+ * novo, prova a porta fechada — e e ele que faz o vazamento nao voltar.
+ */
+const NOMINATIM_PROPRIO = 'https://nominatim.interno.mawall';
+
 describe('degradacao sem token pago', () => {
   const originalToken = process.env.MAPBOX_TOKEN;
+  const originalNominatim = process.env.NOMINATIM_URL;
 
   beforeEach(() => {
     delete process.env.MAPBOX_TOKEN;
+    process.env.NOMINATIM_URL = NOMINATIM_PROPRIO;
     resetPostalCodeCache();
   });
 
   afterEach(() => {
     if (originalToken) process.env.MAPBOX_TOKEN = originalToken;
+    if (originalNominatim) process.env.NOMINATIM_URL = originalNominatim;
+    else delete process.env.NOMINATIM_URL;
     jest.restoreAllMocks();
   });
 
@@ -262,16 +282,55 @@ describe('degradacao sem token pago', () => {
     expect(calls.some((url) => url.includes('api.mapbox.com'))).toBe(false);
   });
 
-  it('cai no Nominatim em texto livre em vez de devolver lista vazia', async () => {
-    global.fetch = jest.fn(async () =>
-      ok([
-        {
-          lat: '-23.55',
-          lon: '-46.63',
-          display_name: 'Avenida Paulista, São Paulo',
-        },
-      ]),
-    );
+  it('cai no Nominatim em texto livre em vez de devolver lista vazia', () => {
+    /*
+     * As chamadas sao capturadas TIPADAS por closure, e nao lidas de
+     * `mock.calls` — que devolve `any` e faz cada acesso do teste consumir o
+     * orcamento de lint compartilhado da API.
+     */
+    const chamadas: string[] = [];
+    global.fetch = jest.fn((input: unknown) => {
+      chamadas.push(String(input));
+      return Promise.resolve(
+        ok([
+          {
+            lat: '-23.55',
+            lon: '-46.63',
+            display_name: 'Avenida Paulista, São Paulo',
+          },
+        ]),
+      );
+    });
+
+    const service = new AddressSearchService();
+    return service
+      .search('Avenida Paulista', { lat: -23.56, lng: -46.65 })
+      .then((candidates) => {
+        expect(candidates).toHaveLength(1);
+        expect(candidates[0].fullLabel).toContain('Paulista');
+        // E ela foi a instancia PROPRIA, nunca o servidor publico do OSM.
+        expect(chamadas.length).toBeGreaterThan(0);
+        expect(chamadas.every((url) => url.startsWith(NOMINATIM_PROPRIO))).toBe(
+          true,
+        );
+      });
+  });
+
+  it('SEM instancia propria o endereco nao sai: zero chamadas, lista vazia', async () => {
+    delete process.env.NOMINATIM_URL;
+    const chamadas: string[] = [];
+    global.fetch = jest.fn((input: unknown) => {
+      chamadas.push(String(input));
+      return Promise.resolve(
+        ok([
+          {
+            lat: '-23.55',
+            lon: '-46.63',
+            display_name: 'nao devia chegar aqui',
+          },
+        ]),
+      );
+    });
 
     const service = new AddressSearchService();
     const candidates = await service.search('Avenida Paulista', {
@@ -279,8 +338,17 @@ describe('degradacao sem token pago', () => {
       lng: -46.65,
     });
 
-    expect(candidates).toHaveLength(1);
-    expect(candidates[0].fullLabel).toContain('Paulista');
+    /*
+     * A PORTA FECHADA, e nao uma excecao: o chamador ja trata "nao achei" —
+     * e o caso normal dele. Uma excecao nova viraria erro na tela do operador
+     * para dizer "a reserva esta desligada", que nao e problema dele.
+     *
+     * Fechar custa uma segunda chance de achar o endereco, e so isso: o plano
+     * B so entra quando o Mapbox JA falhou. Quem perde essa chance ve a tela
+     * dizer que nao achou, o que e recuperavel. Um vazamento nao e.
+     */
+    expect(candidates).toEqual([]);
+    expect(chamadas).toEqual([]);
   });
 });
 

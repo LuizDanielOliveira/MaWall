@@ -260,6 +260,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    */
   const searchRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
+    let quadroDoFoco: number | null = null;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey)
         return;
@@ -274,10 +275,32 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       )
         return;
       event.preventDefault();
-      searchRef.current?.focus();
+      /*
+       * O FOCO SAI DE DENTRO DO EVENTO (18/09/2026).
+       *
+       * Focar o campo DURANTE o `keydown` faz a insercao do caractere ser
+       * avaliada contra o elemento recem-focado, e o `preventDefault()` acima
+       * — registrado quando o alvo ainda era outro — nao a impede em todos os
+       * motores. Era metade da foto do dono: a barra virava texto DENTRO da
+       * busca, a consulta virava "/", nada casava, e a fila de sete entregas
+       * sumia atras de "Nenhuma entrega com esse filtro".
+       *
+       * No quadro seguinte o evento ja acabou e nao ha caractere nenhum para
+       * pousar. O atraso e imperceptivel para um foco, e e o mesmo
+       * `requestAnimationFrame` que a casca ja usa para focar o main na troca
+       * de secao.
+       */
+      quadroDoFoco = window.requestAnimationFrame(() => {
+        searchRef.current?.focus();
+      });
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      // Desmontar com um quadro pendente focaria um campo que ja saiu da
+      // arvore — e roubaria o foco de quem herdou a tela.
+      if (quadroDoFoco !== null) window.cancelAnimationFrame(quadroDoFoco);
+    };
   }, []);
   /*
    * A troca de aba REMONTA as faixas (key por filtro em DeliveryLists) e os
