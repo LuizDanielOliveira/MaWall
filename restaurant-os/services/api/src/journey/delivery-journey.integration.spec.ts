@@ -61,6 +61,8 @@ const SUBTOTAL_CENTS =
 const TOTAL_CENTS = SUBTOTAL_CENTS + JOURNEY_ROUTE.feeCents; // 5_400
 const TENDERED_CENTS = 10_000;
 const CHANGE_CENTS = TENDERED_CENTS - TOTAL_CENTS; // 4_600
+/** Diaria a parte: aqui a jornada so prova o fixo POR ENTREGA, em centavos. */
+const COURIER_PAY_CENTS = 700;
 const EXPECTED_DRAWER_CENTS = JOURNEY_CASH.openingCents + TOTAL_CENTS; // 15_400
 
 const EXPECTED_CMV_CENTS =
@@ -480,9 +482,22 @@ describe('G2 §9.6 — jornada DELIVERY do link público (efeito no banco + jour
         ),
       ).rejects.toThrow('Só despacha entrega atribuída');
 
+      /*
+       * O ENTREGADOR DA JORNADA NASCE COM REGUA DE PAGAMENTO.
+       *
+       * Ele nascia sem modelo definido, e a jornada seguia afirmando que o
+       * periodo estava saudavel — com uma entrega concluida que ninguem sabia
+       * quanto pagar. O acerto so fecha quando as duas pontas fecham: o que a
+       * loja recebeu do cliente E o que a loja deve a quem entregou.
+       */
       const courier = await world.services.delivery.createCourier(
         world.actors.gerente.payload,
-        { name: 'Entregador da Jornada', vehicle: 'MOTO' },
+        {
+          name: 'Entregador da Jornada',
+          vehicle: 'MOTO',
+          payModel: 'FIXED_PER_DELIVERY',
+          payFixedCents: COURIER_PAY_CENTS,
+        },
       );
       journey.courierId = courier.id;
       await world.services.delivery.assign(
@@ -851,6 +866,19 @@ describe('G2 §9.6 — jornada DELIVERY do link público (efeito no banco + jour
         reconciliationDifferenceCents: 0,
       });
       expect(courierSummary.insight.status).toBe('HEALTHY');
+      /*
+       * QUANTO PAGAR AO ENTREGADOR, fechado. `estado: 'completo'` e a unica
+       * forma em que existe `cents`: com qualquer entrega sem valor calculado o
+       * total nem sequer oferece o campo, justamente para nenhuma tela poder
+       * imprimir "R$ 0,00" no lugar de "nao sei".
+       */
+      expect(courierSummary.totals.pay).toEqual({
+        estado: 'completo',
+        cents: COURIER_PAY_CENTS,
+        calculadas: 1,
+        pendentes: 0,
+        motivos: [],
+      });
       const courierRow = courierSummary.rows.find(
         (row) => row.courier.id === journey.courierId,
       );

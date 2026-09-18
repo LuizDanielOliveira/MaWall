@@ -12,12 +12,10 @@ import { DeliveryService } from './delivery.service';
  *
  * ESTE ARQUIVO E TESTE DE FIACAO, e nao de formula. A formula ja tem prova em
  * `courier-pay.spec.ts`, e uma funcao pura testada nao prova que alguem a
- * chamou: e exatamente assim que uma peca escrita por uma frente e consumida
- * por outra nasce desligada. Aqui o servico REAL e chamado, e cada assercao
- * falha se o chamador deixar de chamar ou chamar errado.
+ * chamou: e assim que uma peca escrita por uma frente e consumida por outra
+ * nasce desligada. Aqui o servico REAL e chamado, e cada assercao falha se o
+ * chamador deixar de chamar ou chamar errado.
  */
-
-type AnyRecord = Record<string, any>;
 
 const TENANT = 'tenant-1';
 const BRANCH = 'branch-1';
@@ -30,7 +28,27 @@ const PRAZO = new Date('2026-09-18T17:30:00.000Z');
 const COM_REGUA = 'courier-com-regua';
 const SEM_REGUA = 'courier-sem-regua';
 
-const entregador = (id: string, patch: AnyRecord = {}): AnyRecord => ({
+type Entregador = {
+  id: string;
+  name: string;
+  vehicle: string;
+  plate: string | null;
+  isActive: boolean;
+  status: string;
+  phone: string | null;
+  document: string | null;
+  notes: string | null;
+  payModel: CourierPayModel;
+  payFixedCents: number | null;
+  payPerKmCents: number | null;
+  payPercentBps: number | null;
+  payZoneCents: number[];
+};
+
+const entregador = (
+  id: string,
+  patch: Partial<Entregador> = {},
+): Entregador => ({
   id,
   name: id,
   vehicle: 'MOTO',
@@ -48,8 +66,13 @@ const entregador = (id: string, patch: AnyRecord = {}): AnyRecord => ({
   ...patch,
 });
 
+const COM_REGUA_FIXA = entregador(COM_REGUA, {
+  payModel: CourierPayModel.FIXED_PER_DELIVERY,
+  payFixedCents: 700,
+});
+
 /** Entrega CONCLUIDA e com retorno confirmado: nada mais pendente nela. */
-const entrega = (id: string, courierId: string): AnyRecord => ({
+const entrega = (id: string, courierId: string) => ({
   id,
   code: id,
   courierId,
@@ -78,7 +101,7 @@ const entrega = (id: string, courierId: string): AnyRecord => ({
 });
 
 /** Recebimento que casa com a venda: sem ele a Sinapse cai no ramo do caixa. */
-const recebimento = (deliveryId: string, courierId: string): AnyRecord => ({
+const recebimento = (deliveryId: string, courierId: string) => ({
   id: `pay-${deliveryId}`,
   amountCents: 5000,
   tenderedCents: 5000,
@@ -89,7 +112,15 @@ const recebimento = (deliveryId: string, courierId: string): AnyRecord => ({
   bill: { order: { delivery: { id: deliveryId, courierId } } },
 });
 
-function buildService(prisma: AnyRecord) {
+type PrismaFalso = {
+  branch: { findFirst: jest.Mock };
+  courier: { findMany: jest.Mock };
+  deliveryOrder: { findMany: jest.Mock };
+  externalPaymentRecord: { findMany: jest.Mock };
+  courierRunToken: { findMany: jest.Mock };
+};
+
+function buildService(prisma: PrismaFalso) {
   return new DeliveryService(
     prisma as never,
     { hasLiveTraffic: false, publicMapboxToken: null } as never,
@@ -102,24 +133,10 @@ function buildService(prisma: AnyRecord) {
   );
 }
 
-/**
- * Metade das entregas com regua, metade sem — o caso PARCIAL, que e o que mais
- * engana: um numero que parece fechado cobrindo o que ninguem sabe pagar.
- */
-function prismaDoPeriodo() {
-  const couriers = [
-    entregador(COM_REGUA, {
-      payModel: CourierPayModel.FIXED_PER_DELIVERY,
-      payFixedCents: 700,
-    }),
-    entregador(SEM_REGUA),
-  ];
-  const deliveries = [
-    entrega('d1', COM_REGUA),
-    entrega('d2', COM_REGUA),
-    entrega('d3', SEM_REGUA),
-    entrega('d4', SEM_REGUA),
-  ];
+function prismaFalso(
+  couriers: readonly Entregador[],
+  deliveries: readonly ReturnType<typeof entrega>[],
+): PrismaFalso {
   return {
     branch: {
       findFirst: jest.fn().mockResolvedValue({
@@ -133,28 +150,50 @@ function prismaDoPeriodo() {
         locale: 'pt-BR',
       }),
     },
-    courier: { findMany: jest.fn().mockResolvedValue(couriers) },
-    deliveryOrder: { findMany: jest.fn().mockResolvedValue(deliveries) },
+    courier: { findMany: jest.fn().mockResolvedValue([...couriers]) },
+    deliveryOrder: { findMany: jest.fn().mockResolvedValue([...deliveries]) },
     externalPaymentRecord: {
       findMany: jest
         .fn()
         .mockResolvedValue(
-          deliveries.map((d) => recebimento(d.id, d.courierId)),
+          deliveries.map((linha) => recebimento(linha.id, linha.courierId)),
         ),
     },
     courierRunToken: { findMany: jest.fn().mockResolvedValue([]) },
-  } as AnyRecord;
+  };
 }
+
+/**
+ * Metade das entregas com regua, metade sem — o caso PARCIAL, que e o que mais
+ * engana: um numero que parece fechado cobrindo o que ninguem sabe pagar.
+ */
+const periodoParcial = (): PrismaFalso =>
+  prismaFalso(
+    [COM_REGUA_FIXA, entregador(SEM_REGUA)],
+    [
+      entrega('d1', COM_REGUA),
+      entrega('d2', COM_REGUA),
+      entrega('d3', SEM_REGUA),
+      entrega('d4', SEM_REGUA),
+    ],
+  );
+
+/** Todo mundo com regua: o unico caso em que o periodo fecha de verdade. */
+const periodoFechado = (quantas: number): PrismaFalso =>
+  prismaFalso(
+    [COM_REGUA_FIXA],
+    Array.from({ length: quantas }, (_, i) => entrega(`d${i + 1}`, COM_REGUA)),
+  );
 
 describe('o acerto do periodo carrega o pagamento', () => {
   it('os totais tem pagamento, somando as MESMAS linhas dos entregadores', async () => {
-    const service = buildService(prismaDoPeriodo());
+    const service = buildService(periodoParcial());
 
     const resumo = await service.courierSummary(TENANT, BRANCH, {}, AGORA);
 
     /*
      * A FIACAO. Se `courierSummary` parar de somar as linhas de pagamento no
-     * bloco de totais, esta linha morre — e era assim que o objeto vivia:
+     * bloco de totais, esta assercao morre — e era assim que o objeto vivia:
      * venda, caixa e km somados, e nenhum numero sobre quanto pagar.
      */
     expect(resumo.totals.pay).toMatchObject({
@@ -163,7 +202,7 @@ describe('o acerto do periodo carrega o pagamento', () => {
       calculadas: 2,
       pendentes: 2,
     });
-    // E as mesmas linhas das duas pontas: o total do periodo nao pode discordar
+    // As MESMAS linhas nas duas pontas: o total do periodo nao pode discordar
     // da soma dos entregadores sobre o mesmo dia.
     expect(resumo.totals.pay.calculadas).toBe(
       resumo.rows.reduce((soma, row) => soma + row.pay.calculadas, 0),
@@ -173,36 +212,23 @@ describe('o acerto do periodo carrega o pagamento', () => {
     );
   });
 
-  it('total parcial NAO se chama cents — nao ha total do periodo a mostrar', () => {
-    return buildService(prismaDoPeriodo())
-      .courierSummary(TENANT, BRANCH, {}, AGORA)
-      .then((resumo) => {
-        expect(resumo.totals.pay).not.toHaveProperty('cents');
-        expect(resumo.totals.pay.motivos[0]).toMatchObject({
-          codigo: 'PAY_MODEL_UNSET',
-        });
-      });
+  it('total parcial NAO se chama cents — nao ha total do periodo a mostrar', async () => {
+    const resumo = await buildService(periodoParcial()).courierSummary(
+      TENANT,
+      BRANCH,
+      {},
+      AGORA,
+    );
+
+    expect(resumo.totals.pay).not.toHaveProperty('cents');
+    // O motivo chega como codigo, e nao como frase pronta em portugues.
+    expect(resumo.totals.pay.motivos[0]).toMatchObject({
+      codigo: 'PAY_MODEL_UNSET',
+    });
   });
 
   it('sem pendencia alguma, o periodo fecha e SO entao existe cents', async () => {
-    const prisma = prismaDoPeriodo();
-    prisma.courier.findMany = jest.fn().mockResolvedValue([
-      entregador(COM_REGUA, {
-        payModel: CourierPayModel.FIXED_PER_DELIVERY,
-        payFixedCents: 700,
-      }),
-    ]);
-    prisma.deliveryOrder.findMany = jest
-      .fn()
-      .mockResolvedValue([entrega('d1', COM_REGUA), entrega('d2', COM_REGUA)]);
-    prisma.externalPaymentRecord.findMany = jest
-      .fn()
-      .mockResolvedValue([
-        recebimento('d1', COM_REGUA),
-        recebimento('d2', COM_REGUA),
-      ]);
-
-    const resumo = await buildService(prisma).courierSummary(
+    const resumo = await buildService(periodoFechado(2)).courierSummary(
       TENANT,
       BRANCH,
       {},
@@ -219,7 +245,7 @@ describe('o acerto do periodo carrega o pagamento', () => {
 
 describe('a Sinapse nao diz que esta tudo certo com entrega sem valor', () => {
   it('quadro sem atraso e sem diferenca de caixa vira ATENCAO, nao verde', async () => {
-    const resumo = await buildService(prismaDoPeriodo()).courierSummary(
+    const resumo = await buildService(periodoParcial()).courierSummary(
       TENANT,
       BRANCH,
       {},
@@ -237,21 +263,7 @@ describe('a Sinapse nao diz que esta tudo certo com entrega sem valor', () => {
   });
 
   it('resolvida a pendencia, o verde volta — o degrau novo nao e permanente', async () => {
-    const prisma = prismaDoPeriodo();
-    prisma.courier.findMany = jest.fn().mockResolvedValue([
-      entregador(COM_REGUA, {
-        payModel: CourierPayModel.FIXED_PER_DELIVERY,
-        payFixedCents: 700,
-      }),
-    ]);
-    prisma.deliveryOrder.findMany = jest
-      .fn()
-      .mockResolvedValue([entrega('d1', COM_REGUA)]);
-    prisma.externalPaymentRecord.findMany = jest
-      .fn()
-      .mockResolvedValue([recebimento('d1', COM_REGUA)]);
-
-    const resumo = await buildService(prisma).courierSummary(
+    const resumo = await buildService(periodoFechado(1)).courierSummary(
       TENANT,
       BRANCH,
       {},
@@ -265,7 +277,7 @@ describe('a Sinapse nao diz que esta tudo certo com entrega sem valor', () => {
   });
 
   it('a frase sai de CODIGO mais numeros, nao de texto pronto do servidor', async () => {
-    const resumo = await buildService(prismaDoPeriodo()).courierSummary(
+    const resumo = await buildService(periodoParcial()).courierSummary(
       TENANT,
       BRANCH,
       {},
@@ -275,15 +287,13 @@ describe('a Sinapse nao diz que esta tudo certo com entrega sem valor', () => {
     // Sem `code` e `data` a tela so pode imprimir a frase que o servidor
     // montou — e frase montada no servidor nao entra em catalogo nenhum.
     expect(typeof resumo.insight.code).toBe('string');
-    expect(Object.values(resumo.insight.data).every((v) => v !== undefined))
-      .toBe(true);
+    expect(Object.values(resumo.insight.data)).not.toContain(undefined);
   });
 });
 
 describe('a lista de despacho enxerga quem esta sem regua', () => {
   it('expoe o booleano, e nao a configuracao de dinheiro', async () => {
-    const prisma = prismaDoPeriodo();
-    prisma.deliveryOrder.findMany = jest.fn().mockResolvedValue([]);
+    const prisma = prismaFalso([COM_REGUA_FIXA, entregador(SEM_REGUA)], []);
 
     const vista = await buildService(prisma).overview(TENANT, BRANCH, AGORA);
 

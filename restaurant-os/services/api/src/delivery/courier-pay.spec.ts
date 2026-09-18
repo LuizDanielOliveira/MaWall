@@ -366,9 +366,21 @@ describe('pagamento do entregador', () => {
       });
       const total = courierPayTotal([
         // Faixa 2 e faixa 3 sem valor: duas pendencias DIFERENTES.
-        courierPayForDelivery(porFaixa, entrega({ totalTravelMeters: 5000 }), FAIXAS),
-        courierPayForDelivery(porFaixa, entrega({ totalTravelMeters: 9000 }), FAIXAS),
-        courierPayForDelivery(porFaixa, entrega({ totalTravelMeters: 9500 }), FAIXAS),
+        courierPayForDelivery(
+          porFaixa,
+          entrega({ totalTravelMeters: 5000 }),
+          FAIXAS,
+        ),
+        courierPayForDelivery(
+          porFaixa,
+          entrega({ totalTravelMeters: 9000 }),
+          FAIXAS,
+        ),
+        courierPayForDelivery(
+          porFaixa,
+          entrega({ totalTravelMeters: 9500 }),
+          FAIXAS,
+        ),
       ]);
       expect(total.motivos.map((m) => m.faixa)).toEqual([2, 3]);
     });
