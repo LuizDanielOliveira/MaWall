@@ -243,6 +243,29 @@ test("a linha de pagamento segue a decisao do dono, caso a caso", () => {
   assert.equal(paymentLine(null), null);
 });
 
+/*
+ * O VOCABULARIO QUE O SERVIDOR DE FATO GRAVA (`CourierStopPaymentMethod`).
+ *
+ * O dicionario conhecia `CASH`, `PIX`, `CARD` — nomes que esta rota nunca
+ * manda. O enum do portal e outro, e o mais comum de todos, o dinheiro na
+ * porta, caia no plano B e chegava ao motoboy como "cash on delivery".
+ */
+test("os metodos do enum do portal chegam em portugues, nao em ingles cru", () => {
+  const method = (name: string, totalCents: number | null = 8490) =>
+    paymentLine({ method: name, totalCents, changeForCents: null })!.method;
+  assert.equal(method("CASH_ON_DELIVERY"), "Dinheiro");
+  assert.equal(method("CARD_ON_DELIVERY"), "Cartão na entrega");
+  assert.equal(method("PIX_ON_DELIVERY"), "Pix na entrega");
+  assert.equal(method("VOUCHER_ON_DELIVERY"), "Vale na entrega");
+  assert.equal(method("UNKNOWN"), "Forma não informada");
+  // Ja pago e cortesia chegam sem valor: a frase e a de "nada a receber".
+  assert.equal(method("PREPAID", null), "Já pago");
+  assert.equal(method("COURTESY", null), "Já pago");
+  // Cortesia COM valor a receber e contradicao do servidor; a tela diz o nome
+  // que ele mandou, traduzido, em vez de fingir que sabe o que fazer.
+  assert.equal(method("COURTESY"), "Cortesia");
+});
+
 test("tel: a partir do telefone como o servidor o manda", () => {
   assert.equal(telHref("(11) 98765-1042"), "tel:+5511987651042");
   assert.equal(telHref("+55 11 3815-2040"), "tel:+551138152040");
