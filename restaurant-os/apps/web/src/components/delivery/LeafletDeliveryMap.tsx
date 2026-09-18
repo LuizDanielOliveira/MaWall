@@ -314,6 +314,8 @@ export const LeafletDeliveryMap = memo(
       const mountedVehicles = vehicles.current;
       const mountedDeliveryMarkers = deliveryMarkers.current;
       const mountedDeliveryMarkerSignatures = deliveryMarkerSignatures.current;
+      const mountedLiveMarkers = liveMarkers.current;
+      const mountedLiveSignatures = liveSignatures.current;
       const map = L.map(mapRef.current, {
         center: [originLat, originLng],
         zoom: 13,
@@ -366,6 +368,20 @@ export const LeafletDeliveryMap = memo(
         cameraMoving.current = false;
         busy.clear();
         if (busyFlag.current === busy) busyFlag.current = null;
+        /*
+         * O MARCADOR AO VIVO SAI DA CAMADA E DO REGISTRO JUNTO COM O MAPA.
+         *
+         * Este effect depende de `[originLat, originLng]`: quando o dono
+         * corrige o pino da loja (`POST /delivery/location`), o mapa e
+         * destruido e recriado. Se a assinatura sobrevivesse, o reconcile leria
+         * a mesma e daria `continue` — o marcador nunca nasceria no mapa novo e
+         * `setLatLng`/`setIcon` passariam a mexer num orfao. Pior: o id
+         * continuaria em `couriersWithLivePosition`, que SUPRIME o veiculo
+         * simulado daquela pessoa. O entregador sumiria da tela — sem ponto ao
+         * vivo e sem moto — ate o componente desmontar. O Mapbox ja limpava os
+         * dois (`mountedLiveMarkers`/`mountedLiveSignatures`); aqui faltava.
+         */
+        for (const [, marker] of mountedLiveMarkers) marker.remove();
         map.remove();
         mapObj.current = null;
         tileRef.current = null;
@@ -379,6 +395,8 @@ export const LeafletDeliveryMap = memo(
         mountedVehicles.clear();
         mountedDeliveryMarkers.clear();
         mountedDeliveryMarkerSignatures.clear();
+        mountedLiveMarkers.clear();
+        mountedLiveSignatures.clear();
         lastFitSignature.current = "";
         prevSnapshotIds.current = null;
       };

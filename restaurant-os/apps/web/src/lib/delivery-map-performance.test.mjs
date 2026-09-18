@@ -135,6 +135,70 @@ const miniMapSource = await readFile(
   "utf8",
 );
 
+test("nenhum registro do Leaflet sobrevive ao remount do mapa — nem o do entregador ao vivo", () => {
+  /*
+   * O DONO CORRIGE O PINO DA LOJA e o entregador SOME DO MAPA.
+   *
+   * `POST /delivery/location` troca `origin`, e o effect de montagem depende de
+   * `[originLat, originLng]`: o mapa e destruido e recriado. Todo registro que
+   * a limpeza esquecer atravessa o remount cheio de objetos presos ao mapa
+   * MORTO. Com `liveSignatures` sobrevivente, o reconcile le a mesma assinatura
+   * e da `continue` — o marcador nunca nasce no mapa novo, e `setLatLng`/
+   * `setIcon` passam a mexer num orfao. Ao mesmo tempo
+   * `couriersWithLivePosition` continua devolvendo aquele id, e por causa dele
+   * o veiculo simulado daquela pessoa tambem nao e desenhado: nem ponto ao
+   * vivo, nem moto, ate o componente desmontar.
+   *
+   * A assercao nao lista os registros a mao: ela DESCOBRE todo
+   * `useRef<Map<...>>` do arquivo e cobra limpeza de cada um. Um registro novo
+   * que esqueca a limpeza cai aqui no dia em que for escrito.
+   */
+  const efeito = leafletSource.slice(
+    leafletSource.indexOf("const mountedZoneShapes = zoneShapes.current;"),
+    leafletSource.indexOf("}, [originLat, originLng]);"),
+  );
+  assert.ok(
+    efeito.length > 0,
+    "o effect de montagem do Leaflet mudou de forma",
+  );
+  assert.match(efeito, /map\.remove\(\);/);
+
+  const registros = [
+    ...leafletSource.matchAll(
+      /const (\w+) = useRef<Map<[^>]*>>\(new Map\(\)\)/g,
+    ),
+  ].map((m) => m[1]);
+  assert.ok(
+    registros.includes("liveMarkers") && registros.includes("liveSignatures"),
+    "o marcador ao vivo deixou de ser um registro do Leaflet",
+  );
+  assert.ok(
+    registros.length >= 6,
+    `registros encontrados: ${registros.length}`,
+  );
+  for (const nome of registros) {
+    const preso = `mounted${nome[0].toUpperCase()}${nome.slice(1)}`;
+    assert.ok(
+      efeito.includes(`const ${preso} = ${nome}.current;`),
+      `a limpeza nao prende ${nome} (esperado ${preso})`,
+    );
+    assert.ok(
+      efeito.includes(`${preso}.clear();`),
+      `${nome} sobrevive ao remount do mapa: falta ${preso}.clear()`,
+    );
+  }
+  // E o marcador vivo sai da CAMADA antes de o registro ser esvaziado — o
+  // Mapbox ja faz isso (`marker.destroy()`), e a assimetria era o sinal.
+  assert.match(
+    efeito,
+    /for \(const \[, marker\] of mountedLiveMarkers\) marker\.remove\(\);/,
+  );
+  assert.match(
+    mapboxSource,
+    /for \(const \[, marker\] of mountedLiveMarkers\) marker\.destroy\(\);/,
+  );
+});
+
 test("mapbox vehicle animation is paint-only: no geometry rewrite, no DOM query per frame", () => {
   // A linha percorrida anima trocando so a paint property line-trim-offset.
   assert.match(
