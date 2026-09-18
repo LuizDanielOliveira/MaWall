@@ -4,6 +4,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -166,6 +167,8 @@ export type IdempotencyCommandContext = { id: string };
 
 @Injectable()
 export class IdempotencyService {
+  private readonly logger = new Logger(IdempotencyService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async run<TResult>(
@@ -571,11 +574,39 @@ export class IdempotencyService {
         execution = null;
 
         if (attempt.outcome === 'RESULT') {
-          await Promise.allSettled(
-            attempt.afterCommit.map((operation) =>
-              Promise.resolve(operation()),
-            ),
+          /*
+           * OS EFEITOS DE DEPOIS DO COMMIT — e por que cada falha vira log.
+           *
+           * Aqui moram os avisos de socket que `deferAfterCommit` adiou. Eles
+           * rodam FORA do `try/catch` de quem os pediu (o emissor ja retornou
+           * quando a transacao fechou), entao este e o unico lugar que ve o
+           * que deu errado. Enquanto o resultado do `allSettled` era
+           * descartado, uma falha de emissao nao deixava rastro nenhum: em
+           * producao era impossivel distinguir "o evento saiu e a tela
+           * ignorou" de "o evento nunca saiu".
+           *
+           * O `async` no wrapper nao e enfeite: sem ele, um efeito que
+           * lancasse SINCRONAMENTE escapava do proprio `map`, antes de o
+           * `allSettled` existir, e transformava um comando JA COMMITADO em
+           * erro na tela de quem agiu. Agora as duas formas de falhar viram a
+           * mesma rejeicao observavel.
+           *
+           * O comando continua bem-sucedido: o efeito esta gravado, e quem
+           * perdeu o aviso converge no proximo refetch.
+           */
+          const settled = await Promise.allSettled(
+            attempt.afterCommit.map(async (operation) => operation()),
           );
+          for (const outcome of settled) {
+            if (outcome.status !== 'rejected') continue;
+            const detail =
+              outcome.reason instanceof Error
+                ? outcome.reason.message
+                : String(outcome.reason);
+            this.logger.warn(
+              `Efeito pos-commit falhou scope=${journalScope} key=${normalized.key} erro=${detail}`,
+            );
+          }
           return attempt.result;
         }
         if (Date.now() >= waitDeadline) {

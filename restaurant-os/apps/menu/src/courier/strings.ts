@@ -163,9 +163,10 @@ export const ct = {
      * A RESPOSTA AO TOQUE QUE DEU CERTO. O relato ja esta gravado quando esta
      * frase aparece — ela nasce da view que o proprio POST devolveu, nunca de
      * um palpite da tela. "O restaurante confirma" continua sendo a verdade do
-     * "Entreguei" e do "Voltei": relato nao e baixa.
+     * "Entreguei" e do "Voltei": relato nao e baixa. E nenhuma delas afirma o
+     * que o PAINEL mostra — esta tela so responde pelo que o servidor gravou.
      */
-    arriveOk: "Chegada registrada. O restaurante já está vendo.",
+    arriveOk: "Chegada registrada no restaurante.",
     deliverOk: "Entrega relatada. O restaurante confirma.",
     returnOk: "Retorno relatado. O restaurante confirma.",
     /**

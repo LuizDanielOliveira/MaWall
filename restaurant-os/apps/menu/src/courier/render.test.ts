@@ -424,11 +424,11 @@ test("o relato que deu certo ganha faixa de sucesso, com role status", () => {
     type: "view",
     view,
     receivedAt: 2000,
-    success: "Chegada registrada. O restaurante já está vendo.",
+    success: "Chegada registrada no restaurante.",
   });
   const html = renderApp(ok, env());
   assert.ok(html.includes('class="crun-notice" data-tone="info" role="status"'));
-  assert.ok(html.includes("Chegada registrada. O restaurante já está vendo."));
+  assert.ok(html.includes("Chegada registrada no restaurante."));
   // A leitura de rotina que vem depois nao deixa a faixa presa na tela.
   const rotina = reduce(ok, { type: "view", view, receivedAt: 3000 });
   assert.equal(renderApp(rotina, env()).includes("crun-notice"), false);

@@ -66,12 +66,12 @@ test("o relato que deu certo poe a frase de sucesso; a leitura seguinte a tira",
     type: "view",
     view,
     receivedAt: 2,
-    success: "Chegada registrada. O restaurante já está vendo.",
+    success: "Chegada registrada no restaurante.",
   });
   assert.equal(ok.busy, null);
   assert.deepEqual(ok.notice, {
     tone: "info",
-    text: "Chegada registrada. O restaurante já está vendo.",
+    text: "Chegada registrada no restaurante.",
   });
   // A recarga de rotina nao carrega frase nenhuma — e apaga a que ja foi lida.
   assert.equal(reduce(ok, { type: "view", view, receivedAt: 3 }).notice, null);

@@ -5990,6 +5990,18 @@ const ptBR = {
       courierFallback: "Entregador",
       tagDelivery: "entrega",
       tagReturn: "retorno",
+      /*
+       * A MOTO PARADA POR RELATO DO MOTOBOY, e o motivo de ela estar parada.
+       *
+       * Estas três não descrevem o que a simulação acha: descrevem o carimbo
+       * que o servidor gravou quando o motoboy tocou no link dele. Por isso
+       * duas delas terminam em "confirmar" — a moto parou porque ele disse
+       * que terminou, e quem fecha continua sendo o operador. Sem elas o
+       * crachá mostraria a própria chave na tela.
+       */
+      tagArrived: "chegou",
+      tagReportedDelivered: "entregue · confirmar",
+      tagReportedReturn: "voltou · confirmar",
       vehicleEnRouteAria: "{{courier}}, em rota para {{customer}}",
       vehicleReturningAria: "{{courier}}, retornando ao restaurante",
       /*

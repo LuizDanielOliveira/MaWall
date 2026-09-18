@@ -547,6 +547,18 @@ test("toda chave nova do relato e do link existe nos DOIS catalogos", () => {
     "revokeCancel:",
     "neverSent:",
     "neverSeen:",
+    /*
+     * Os tres rotulos do cracha da moto PARADA por relato do motoboy. Eles
+     * nao viajam como texto: geo-sim.ts devolve a CHAVE em
+     * MOVEMENT_HALT_TAG_KEY e os dois motores chamam t() com ela. Uma chave
+     * que nao exista no catalogo nao deixa nada vermelho — ela simplesmente
+     * aparece crua no mapa do dono, e foi assim que as tres nasceram
+     * faltando: a frente que escreveu o motor nao era dona do catalogo.
+     * Este contrato e o que impede a proxima chave de chegar sozinha.
+     */
+    "tagArrived:",
+    "tagReportedDelivered:",
+    "tagReportedReturn:",
   ];
   for (const chave of novas) {
     assert.ok(ptBr.includes(chave), `pt-BR sem ${chave}`);

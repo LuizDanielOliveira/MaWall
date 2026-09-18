@@ -1,4 +1,3 @@
-  if (stopId && SAFE_ATTR.test(stopId)) out.push(`[data-stop="${stopId}"]`);
 /**
  * A TELA COMO TEXTO — `renderApp(state) -> HTML`.
  *
@@ -351,6 +350,7 @@ export function focusSelectors(key: string | null, stopId: string | null): strin
   if (key && SAFE_ATTR.test(key)) {
     out.push(`[data-action="${key}"]`, `[data-tab="${key}"]`, `[data-period="${key}"]`);
   }
+  if (stopId && SAFE_ATTR.test(stopId)) out.push(`[data-stop="${stopId}"]`);
   return out;
 }
 

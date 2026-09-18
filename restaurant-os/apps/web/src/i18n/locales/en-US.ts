@@ -5757,6 +5757,18 @@ const enUS: TranslationResource = {
       courierFallback: "Courier",
       tagDelivery: "delivery",
       tagReturn: "return",
+      /*
+       * The bike halted by the courier's own report, and why it halted.
+       *
+       * These three do not describe what the simulation guesses: they
+       * describe the stamp the server wrote when the courier tapped his
+       * link. That is why two of them end in "confirm" — the bike stopped
+       * because he said he was done, and the operator is still the one who
+       * closes it. Without them the badge would print the raw key.
+       */
+      tagArrived: "arrived",
+      tagReportedDelivered: "delivered · confirm",
+      tagReportedReturn: "returned · confirm",
       vehicleEnRouteAria: "{{courier}}, on route to {{customer}}",
       vehicleReturningAria: "{{courier}}, returning to the restaurant",
       /*
