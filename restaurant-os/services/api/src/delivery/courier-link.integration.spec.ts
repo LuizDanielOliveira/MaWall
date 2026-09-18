@@ -365,8 +365,15 @@ describe('o link do entregador (integracao)', () => {
         delivered: 0,
         reported: 0,
         km: 0,
+        /*
+         * `estado: 'completo'` com zero entrega e zero centavos e a VERDADE:
+         * nada foi entregue, entao nada e devido, e o sistema sabe esse numero.
+         * O estado so some do lado de `cents` quando ha entrega SEM valor
+         * calculado — e era ali que o portal imprimia "R$ 0,00".
+         */
         pay: {
           model: 'FIXED_PER_DELIVERY',
+          estado: 'completo',
           cents: 0,
           calculadas: 0,
           pendentes: 0,
@@ -379,6 +386,7 @@ describe('o link do entregador (integracao)', () => {
         km: 4.2,
         pay: {
           model: 'FIXED_PER_DELIVERY',
+          estado: 'completo',
           cents: 700,
           calculadas: 1,
           pendentes: 0,

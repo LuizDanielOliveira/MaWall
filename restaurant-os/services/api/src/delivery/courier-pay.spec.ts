@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CourierPayModel } from '@prisma/client';
 import {
+  courierPayConfigured,
   courierPayForDelivery,
   courierPayTotal,
   type CourierPayConfig,
@@ -255,31 +256,163 @@ describe('pagamento do entregador', () => {
     });
   });
 
+  /*
+   * O TOTAL DO TURNO E DISCRIMINADO, e estes testes existem porque a versao
+   * anterior deles AFIRMAVA O DEFEITO: `expect(total.cents).toBe(0)` junto com
+   * `expect(total.calculadas).toBe(0)` codificava como esperado exatamente o
+   * "R$ 0,00" que o dono viu no painel e o motoboy viu no portal. O teste
+   * protegia o defeito em vez de pega-lo; a assercao foi reescrita para a forma
+   * nova, nao removida.
+   */
   describe('total do turno', () => {
-    it('separa o que calculou do que ficou pendente', () => {
-      const fixo = config({
-        payModel: CourierPayModel.FIXED_PER_DELIVERY,
-        payFixedCents: 700,
-      });
+    const fixo = config({
+      payModel: CourierPayModel.FIXED_PER_DELIVERY,
+      payFixedCents: 700,
+    });
+
+    it('parcial: separa o que calculou do que ficou pendente, e NAO se chama cents', () => {
       const total = courierPayTotal([
         courierPayForDelivery(fixo, entrega({})),
         courierPayForDelivery(fixo, entrega({})),
         courierPayForDelivery(semPagamento, entrega({})),
       ]);
 
-      expect(total).toMatchObject({ cents: 1400, calculadas: 2, pendentes: 1 });
+      expect(total).toMatchObject({
+        estado: 'parcial',
+        centsCalculados: 1400,
+        calculadas: 2,
+        pendentes: 1,
+      });
+      // O nome do campo e a guarda: um total parcial apresentado como total do
+      // periodo seria o mesmo defeito em escala maior.
+      expect(total).not.toHaveProperty('cents');
       // O motivo viaja junto: um total sozinho esconderia a decisao humana.
       expect(total.motivos).toHaveLength(1);
     });
 
-    it('nao repete o mesmo motivo varias vezes', () => {
+    it('nada calculado NAO tem centavos para ler — nem zero', () => {
       const total = courierPayTotal([
         courierPayForDelivery(semPagamento, entrega({})),
         courierPayForDelivery(semPagamento, entrega({})),
       ]);
+
       expect(total.motivos).toHaveLength(1);
-      expect(total.cents).toBe(0);
-      expect(total.calculadas).toBe(0);
+      expect(total).toMatchObject({
+        estado: 'nada',
+        calculadas: 0,
+        pendentes: 2,
+      });
+      /*
+       * AS DUAS ASSERCOES QUE ERAM `toBe(0)`. Nao ha campo de centavos neste
+       * estado, e e isso que impede a tela de imprimir "R$ 0,00" em cima de
+       * duas entregas que ninguem sabe quanto valem.
+       */
+      expect(total).not.toHaveProperty('cents');
+      expect(total).not.toHaveProperty('centsCalculados');
+      expect(total.motivos[0].codigo).toBe('PAY_MODEL_UNSET');
+    });
+
+    it('completo: so quando nada ficou pendente existe total do periodo', () => {
+      const total = courierPayTotal([
+        courierPayForDelivery(fixo, entrega({})),
+        courierPayForDelivery(fixo, entrega({})),
+      ]);
+
+      expect(total).toMatchObject({
+        estado: 'completo',
+        cents: 1400,
+        calculadas: 2,
+        pendentes: 0,
+      });
+      expect(total.motivos).toHaveLength(0);
+    });
+
+    it('turno sem entrega nenhuma fecha em zero, porque zero e a verdade', () => {
+      // Zero ENTREGA vale zero de verdade; o sistema sabe esse numero. E o
+      // caso diferente de "nao sei quanto vale", que e o estado `nada`.
+      expect(courierPayTotal([])).toMatchObject({
+        estado: 'completo',
+        cents: 0,
+        calculadas: 0,
+        pendentes: 0,
+      });
+    });
+
+    it('o motivo carrega CODIGO e numero, alem da frase pt-BR', () => {
+      const total = courierPayTotal([
+        courierPayForDelivery(
+          config({
+            payModel: CourierPayModel.PER_ZONE,
+            payZoneCents: [400, 600],
+          }),
+          entrega({ totalTravelMeters: 9000 }),
+          FAIXAS,
+        ),
+      ]);
+
+      // O codigo e o numero sao o que o painel traduz; a frase pt-BR e o que o
+      // portal do motoboy, que nao tem catalogo, mostra sem traduzir.
+      expect(total.motivos[0]).toMatchObject({
+        codigo: 'ZONE_WITHOUT_AMOUNT',
+        faixa: 3,
+      });
+      expect(total.motivos[0].motivo).toContain('faixa 3');
+    });
+
+    it('dedup e por codigo e faixa, nao por frase', () => {
+      const porFaixa = config({
+        payModel: CourierPayModel.PER_ZONE,
+        payZoneCents: [400],
+      });
+      const total = courierPayTotal([
+        // Faixa 2 e faixa 3 sem valor: duas pendencias DIFERENTES.
+        courierPayForDelivery(porFaixa, entrega({ totalTravelMeters: 5000 }), FAIXAS),
+        courierPayForDelivery(porFaixa, entrega({ totalTravelMeters: 9000 }), FAIXAS),
+        courierPayForDelivery(porFaixa, entrega({ totalTravelMeters: 9500 }), FAIXAS),
+      ]);
+      expect(total.motivos.map((m) => m.faixa)).toEqual([2, 3]);
+    });
+  });
+
+  /*
+   * O BOOLEANO QUE A TELA DE DESPACHO LE. Ele responde "da para pagar esta
+   * pessoa?" sem entregar a configuracao de dinheiro para uma tela que so
+   * precisa marcar quem esta sem regua.
+   */
+  describe('tem regua de pagamento', () => {
+    it('sem modelo definido, nao tem', () => {
+      expect(courierPayConfigured(semPagamento)).toBe(false);
+    });
+
+    it('modelo escolhido com o valor em branco TAMBEM nao tem', () => {
+      const emBranco = [
+        CourierPayModel.FIXED_PER_DELIVERY,
+        CourierPayModel.PER_KM,
+        CourierPayModel.PERCENT_OF_FEE,
+        CourierPayModel.PER_ZONE,
+      ] as const;
+      for (const payModel of emBranco) {
+        expect(courierPayConfigured(config({ payModel }))).toBe(false);
+      }
+    });
+
+    it('modelo escolhido com valor preenchido tem', () => {
+      expect(
+        courierPayConfigured(
+          config({
+            payModel: CourierPayModel.PER_KM,
+            payPerKmCents: 150,
+          }),
+        ),
+      ).toBe(true);
+      expect(
+        courierPayConfigured(
+          config({
+            payModel: CourierPayModel.PER_ZONE,
+            payZoneCents: [400],
+          }),
+        ),
+      ).toBe(true);
     });
   });
 });

@@ -40,7 +40,12 @@ import {
 } from '../core-ai/routing/route-optimizer';
 import { lateDeliveries } from '../core-ai/routing/delivery-intel';
 import { DeliveryMapIntel } from './delivery-map-intel';
-import { courierPayForDelivery, courierPayTotal } from './courier-pay';
+import {
+  courierPayConfigured,
+  courierPayForDelivery,
+  courierPayTotal,
+  type CourierPayResult,
+} from './courier-pay';
 import { positionIsFresh, returnIsLate } from './courier-run';
 import { measureRouteDistance } from './delivery-distance.service';
 import { computeDeliveryPromise } from './delivery-promise';
@@ -770,6 +775,23 @@ export class DeliveryService {
         isActive: c.isActive,
         status: c.status,
         activeCount: activeByCourier.get(c.id) ?? 0,
+        /*
+         * DA PARA PAGAR ESTA PESSOA? Um booleano, e so ele.
+         *
+         * A tela de despacho apagava o modelo de pagamento inteiro, entao nao
+         * tinha como marcar quem esta sem regua — e o operador so descobria no
+         * acerto, depois de a pessoa ja ter rodado o dia. O valor por km, o
+         * percentual e a tabela de faixas continuam FORA daqui: para marcar um
+         * aviso na lista de despacho ninguem precisa da configuracao de
+         * dinheiro de ninguem.
+         */
+        payConfigured: courierPayConfigured({
+          payModel: c.payModel,
+          payFixedCents: c.payFixedCents,
+          payPerKmCents: c.payPerKmCents,
+          payPercentBps: c.payPercentBps,
+          payZoneCents: c.payZoneCents,
+        }),
         // O link do entregador e a posicao REAL dele, quando fresca. O mapa
         // troca a simulacao pelo ponto real so com `position` presente.
         ...(linkStates.get(c.id) ?? NO_COURIER_LINK),
@@ -1440,6 +1462,12 @@ export class DeliveryService {
       now,
     );
 
+    /*
+     * TODAS as linhas de pagamento do periodo, de todos os entregadores. E o
+     * mesmo array que alimenta cada `row.pay`: uma conta so, uma verdade so.
+     */
+    const linhasDePagamento: CourierPayResult[] = [];
+
     const rows = couriers.map((courier) => {
       const own = deliveries.filter(
         (delivery) => delivery.courierId === courier.id,
@@ -1583,24 +1611,29 @@ export class DeliveryService {
             payPercentBps: courier.payPercentBps,
             payZoneCents: courier.payZoneCents,
           };
-          const total = courierPayTotal(
-            delivered.map((delivery) =>
-              courierPayForDelivery(
-                config,
-                {
-                  totalTravelMeters: delivery.totalTravelMeters,
-                  // Mesma regra do relatorio: cobrada quando existe, planejada
-                  // quando nao. Ler so `distanceMeters` deixaria de pagar o km
-                  // do pedido de canal, que nunca teve cotacao previa.
-                  outboundMeters: outboundDistance(delivery).meters,
-                  deliveryFeeCents: delivery.deliveryFeeCents,
-                },
-                faixasDaFilial as never,
-                regionalization,
-              ),
+          const linhas = delivered.map((delivery) =>
+            courierPayForDelivery(
+              config,
+              {
+                totalTravelMeters: delivery.totalTravelMeters,
+                // Mesma regra do relatorio: cobrada quando existe, planejada
+                // quando nao. Ler so `distanceMeters` deixaria de pagar o km
+                // do pedido de canal, que nunca teve cotacao previa.
+                outboundMeters: outboundDistance(delivery).meters,
+                deliveryFeeCents: delivery.deliveryFeeCents,
+              },
+              faixasDaFilial as never,
+              regionalization,
             ),
           );
-          return { model: courier.payModel, ...total };
+          /*
+           * AS MESMAS LINHAS somam o total do periodo, logo abaixo. Somar de
+           * novo a partir dos totais por entregador daria duas contas que
+           * divergem na primeira mudanca aqui — e a que o dono le seria a
+           * errada.
+           */
+          linhasDePagamento.push(...linhas);
+          return { model: courier.payModel, ...courierPayTotal(linhas) };
         })(),
         deliveries: delivered.map((delivery) => {
           const ownPayments = paymentsByDelivery.get(delivery.id) ?? [];
@@ -1681,10 +1714,49 @@ export class DeliveryService {
       (sum, row) => sum + row.awaitingReturn,
       0,
     );
+    /*
+     * QUANTO PAGAR NO PERIODO INTEIRO — a pergunta que o dono faz quando abre
+     * este relatorio, e que este objeto nao respondia.
+     *
+     * O total sai discriminado (`nada` / `parcial` / `completo`): somar so o
+     * que deu certo e apresentar como total do periodo seria o mesmo defeito do
+     * "R$ 0,00", em escala maior — um numero com cara de fechado cobrindo as
+     * entregas que ninguem sabe quanto valem.
+     */
+    const pay = courierPayTotal(linhasDePagamento);
+    const couriersComPagamentoPendente = rows.filter(
+      (row) => row.pay.pendentes > 0,
+    ).length;
+
+    /*
+     * A ESCADA DA SINAPSE, E POR QUE ELA GANHOU UM DEGRAU.
+     *
+     * Ela olhava diferenca de caixa, retorno pendente e atraso. Nenhum desses
+     * olha pagamento — entao um quadro com tudo zerado e DUAS entregas sem
+     * saber quanto pagar caia no ramo saudavel, em verde. Verde e uma
+     * afirmacao: "esta tudo certo". Com pendencia de pagamento em qualquer
+     * linha, nao esta, e o degrau novo fica logo acima do saudavel para nao
+     * esconder os avisos que ja existiam.
+     *
+     * `code` e `data` SAO O CONTRATO: a tela monta a frase com `t()` a partir
+     * deles. `title`, `message` e `evidence` em portugues continuam aqui como
+     * caminho legado — texto pronto vindo do servidor nunca entra no catalogo e
+     * nunca troca de idioma, e sai quando as telas passarem a montar pelo
+     * codigo.
+     */
     const insight =
       reconciliationDifferenceCents > 0
         ? {
             status: 'ATTENTION' as const,
+            code: 'RECONCILIATION_DIFFERENCE' as const,
+            data: {
+              differenceCents: reconciliationDifferenceCents,
+              delivered: rows.reduce((sum, row) => sum + row.delivered, 0),
+              receivedCents: rows.reduce(
+                (sum, row) => sum + row.receivedCents,
+                0,
+              ),
+            },
             title: 'Sinapse encontrou valor ainda não conciliado',
             message: `Há ${formatMoney(reconciliationDifferenceCents, regionalization)} entre vendas entregues e recebimentos vinculados ao período. Revise baixas, pré-pagamentos e caixa.`,
             evidence: [
@@ -1698,6 +1770,8 @@ export class DeliveryService {
         : awaitingReturn > 0
           ? {
               status: 'ATTENTION' as const,
+              code: 'AWAITING_RETURN' as const,
+              data: { awaitingReturn },
               title: 'Sinapse aguarda retorno operacional',
               message: `${awaitingReturn} entrega(s) já foram baixadas, mas o retorno à loja ainda não foi confirmado. A quilometragem do turno permanece provisória.`,
               evidence: [
@@ -1708,6 +1782,8 @@ export class DeliveryService {
           : !worstDelay
             ? {
                 status: 'INSUFFICIENT_EVIDENCE' as const,
+                code: 'NO_EVIDENCE' as const,
+                data: {},
                 title: 'Sinapse aguardando evidência',
                 message:
                   'Ainda não há entregas concluídas neste período para comparar desempenho.',
@@ -1716,6 +1792,14 @@ export class DeliveryService {
             : worstDelay.lateCount > 0
               ? {
                   status: 'ATTENTION' as const,
+                  code: 'LATE_CONCENTRATION' as const,
+                  data: {
+                    courierName: worstDelay.courier.name,
+                    lateCount: worstDelay.lateCount,
+                    delivered: worstDelay.delivered,
+                    onTimeRate: worstDelay.onTimeRate ?? 0,
+                    averageMinutes: worstDelay.averageDeliveryMinutes ?? 0,
+                  },
                   title: 'Sinapse detectou concentração de atrasos',
                   message: `${worstDelay.courier.name} concentrou ${worstDelay.lateCount} atraso(s). Revise sequência, raio e carga antes da próxima saída.`,
                   evidence: [
@@ -1724,16 +1808,38 @@ export class DeliveryService {
                     `${worstDelay.averageDeliveryMinutes ?? 0} min de tempo médio`,
                   ],
                 }
-              : {
-                  status: 'HEALTHY' as const,
-                  title: 'Sinapse confirma operação no prazo',
-                  message:
-                    'As entregas observadas no período foram concluídas dentro do ETA registrado.',
-                  evidence: [
-                    `${observed.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) analisada(s)`,
-                    '0 atrasos observados',
-                  ],
-                };
+              : pay.pendentes > 0
+                ? {
+                    status: 'ATTENTION' as const,
+                    code: 'PAY_PENDING' as const,
+                    data: {
+                      pendingDeliveries: pay.pendentes,
+                      couriers: couriersComPagamentoPendente,
+                    },
+                    title: 'Sinapse encontrou entrega sem valor de entregador',
+                    message: `${pay.pendentes} entrega(s) concluída(s) ainda não têm quanto pagar ao entregador. O acerto do período fica incompleto até isso ser resolvido.`,
+                    evidence: [
+                      `${pay.pendentes} entrega(s) sem valor`,
+                      `${couriersComPagamentoPendente} entregador(es) afetado(s)`,
+                    ],
+                  }
+                : {
+                    status: 'HEALTHY' as const,
+                    code: 'ON_TIME' as const,
+                    data: {
+                      delivered: observed.reduce(
+                        (sum, row) => sum + row.delivered,
+                        0,
+                      ),
+                    },
+                    title: 'Sinapse confirma operação no prazo',
+                    message:
+                      'As entregas observadas no período foram concluídas dentro do ETA registrado.',
+                    evidence: [
+                      `${observed.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) analisada(s)`,
+                      '0 atrasos observados',
+                    ],
+                  };
 
     return {
       source,
@@ -1782,6 +1888,12 @@ export class DeliveryService {
           (sum, row) => sum + row.reconciliationDifferenceCents,
           0,
         ),
+        /*
+         * O TOTAL A PAGAR DO PERIODO. Os cartoes falavam de venda, caixa e km e
+         * nenhum respondia "quanto eu pago". A parte incompleta viaja junto de
+         * proposito: sem ela este numero pareceria fechado.
+         */
+        pay,
       },
       insight,
       rows,
