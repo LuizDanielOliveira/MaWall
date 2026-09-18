@@ -313,12 +313,15 @@ describe('retention policy', () => {
     expect(delivery?.extraPredicate).toContain('"deliveryOrderId" = t."id"');
   });
 
-  it('arma o prazo das tabelas que ainda nao tem escritor', () => {
-    // `CourierRunToken` e `DeliveryProofPhoto` nao tem accessor Prisma nenhum
-    // no repositorio inteiro (medido em 29/08/2026): sao tabelas MORTAS
-    // desenhadas para guardar posicao de entregador e foto da porta do
-    // cliente. A decisao foi declarar prazo em vez de derrubar a tabela — o
-    // dia em que alguem ligar a funcionalidade, o prazo ja existe.
+  it('mantem armado o prazo curto da posicao do entregador e da foto da porta', () => {
+    // Em 29/08/2026 `CourierRunToken` e `DeliveryProofPhoto` nao tinham
+    // accessor Prisma nenhum: eram tabelas desenhadas e nunca ligadas, e a
+    // decisao foi declarar o prazo em vez de derrubar a tabela. O dia previsto
+    // chegou para a primeira em 18/09/2026 — o portal do entregador
+    // (`CourierLinkService`) passou a escrever posicao e link — e o prazo ja
+    // estava la. A foto da porta continua sem escritor. Este caso e a
+    // catraca que impede os dois prazos de afrouxarem quando a funcionalidade
+    // liga.
     for (const key of ['courier-run-token', 'delivery-proof-photo']) {
       const resource = RETENTION_RESOURCES.find((item) => item.key === key);
       expect(resource?.disposition).toBe('DELETE');

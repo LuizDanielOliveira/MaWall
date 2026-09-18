@@ -203,7 +203,7 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
     disposition: 'DELETE',
     fields: ['lastLatitude', 'lastLongitude', 'tokenHash'],
     rationale:
-      'Ultima posicao conhecida do entregador e o segredo do link de rota. O link vive dezesseis horas; numa conta encerrada ele nao serve para nada e continua sendo rastro de localizacao de um trabalhador.',
+      'Ultima posicao conhecida do entregador e o segredo do link do portal. O link vive trinta dias e e renovado a cada envio; numa conta encerrada ele nao serve para nada e continua sendo rastro de localizacao de um trabalhador — e uma credencial viva para os enderecos dos clientes daquela conta.',
   },
   {
     model: 'Reservation',

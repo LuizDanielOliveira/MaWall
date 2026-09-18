@@ -274,10 +274,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // rota do cliente: `view` opera a lista na tela, a exportacao produz um
   // documento que sai do sistema.
   //
-  // NAO EXISTE `me` AQUI, e a ausencia e medida: o entregador nao tem
-  // credencial neste sistema (a ficha nao tem senha e o link de corrida,
-  // `CourierRunToken`, ainda nao tem escritor em `src`). Este e o caminho
-  // OPERADO PELO RESTAURANTE, e a trilha registra quem executou.
+  // NAO EXISTE `me` AQUI, e a ausencia continua sendo decisao: a ficha do
+  // entregador nao tem senha, e o link de corrida (`CourierRunToken`, com
+  // escritor desde 18/09/2026 — `CourierLinkService`) e uma credencial de
+  // RELATO da rota, nao de exercicio de direitos do titular: circula em
+  // WhatsApp e vive 30 dias, e um documento com tudo o que o sistema sabe da
+  // pessoa nao pode sair por ele. Este e o caminho OPERADO PELO RESTAURANTE,
+  // e a trilha registra quem executou.
   'GET /couriers/:id/personal-data | delivery.courier.manage',
   'GET /customers | customer.view',
   'GET /customers/:id | customer.view',
