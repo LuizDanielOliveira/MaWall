@@ -1,3 +1,14 @@
+import type { LucideIcon } from "lucide-react";
+import {
+  Banknote,
+  BellRing,
+  ChefHat,
+  Droplets,
+  HandPlatter,
+  Lock,
+  TriangleAlert,
+  Users,
+} from "lucide-react";
 import type { TFunction } from "i18next";
 import type { RestaurantTable, TableStatus } from "../../lib/api";
 import type {
@@ -11,11 +22,17 @@ import type {
 import type { SalonTableTelemetry } from "./SalonLiveScene";
 
 /**
- * Modelo puro da tela do salao: modos, focos, filtros, rotulos e paletas por
- * estado. Saiu de `SalonView.tsx` em 06/09/2026 (divida da varredura de
- * 03/09: "um arquivo de 4.703 linhas segura o salao inteiro"), byte a byte,
- * sem React e sem comportamento novo — o componente continua dono do estado;
- * aqui so vive o que qualquer tela poderia reler.
+ * Modelo da tela do salao: modos, focos, filtros, rotulos, paletas e DESENHO
+ * por estado. Saiu de `SalonView.tsx` em 06/09/2026 (divida da varredura de
+ * 03/09: "um arquivo de 4.703 linhas segura o salao inteiro"), byte a byte, e
+ * sem comportamento novo — o componente continua dono do estado; aqui so vive
+ * o que qualquer tela poderia reler.
+ *
+ * Nao ha componente nem estado aqui, mas ha React: `salonStateIcon` guarda
+ * REFERENCIAS de componente de icone (nunca markup), porque as tres metades da
+ * identidade de um estado — cor (`stateToneVar`), rotulo (`statusLabelOf`) e
+ * desenho (`salonStateIcon`) — so ficam alinhadas entre a planta 2D e a
+ * maquete 3D se morarem juntas.
  */
 
 /** Uma linha do salao como `SalonView` a deriva de cada mesa. */
@@ -99,6 +116,81 @@ export const stateToneVar: Record<SalonTableTelemetry["stateKey"], string> = {
   blocked: "var(--status-blocked)",
   attention: "var(--status-attention)",
 };
+
+/**
+ * O DESENHO DE CADA ESTADO — a mesma tabela para a planta 2D e para a 3D.
+ *
+ * Antes cada tela tinha a sua, e elas discordavam. O caso caro era o 3D dar o
+ * MESMO `Check` a `free` e a `ready`, em dois verdes separados por 1,24:1 num
+ * chip de 21 px: na captura do dono sete das oito mesas desenhavam o mesmo
+ * sinal, e um salao tranquilo virava a mesma imagem que um salao em panico.
+ * `waiting`, `payment` e `cleaning` tambem divergiam entre as duas telas.
+ *
+ *  - `free` NAO tem desenho. Livre e a AUSENCIA de estado — e assim que a
+ *    planta 2D ja fazia, e e o que faz o resto do salao saltar aos olhos.
+ *  - `ready` tem desenho PROPRIO (bandeja na mao, o gesto de servir): prato
+ *    pronto esfriando no passe nao pode parecer mesa vazia.
+ *
+ * Cor continua vindo do sistema (`stateToneVar`) e o rotulo de
+ * `statusLabelOf`: aqui mora so o desenho. Estado nunca e so cor, e nunca e o
+ * mesmo desenho em dois estados.
+ */
+export const salonStateIcon: Record<
+  SalonTableTelemetry["stateKey"],
+  LucideIcon | null
+> = {
+  free: null,
+  occupied: Users,
+  waiting: BellRing,
+  producing: ChefHat,
+  ready: HandPlatter,
+  payment: Banknote,
+  cleaning: Droplets,
+  blocked: Lock,
+  attention: TriangleAlert,
+};
+
+/**
+ * Sem telemetria (editor, previa, mesa ainda sem sessao) o status cru do
+ * servidor precisa cair no MESMO estado desenhado — senao a maquete voltaria a
+ * ter uma segunda tabela de icones, que foi exatamente o defeito.
+ */
+export const tableStatusStateKey: Record<
+  TableStatus,
+  SalonTableTelemetry["stateKey"]
+> = {
+  AVAILABLE: "free",
+  OCCUPIED: "occupied",
+  WAITING_SERVICE: "waiting",
+  ORDER_IN_PROGRESS: "producing",
+  WAITING_PAYMENT: "payment",
+  DIRTY: "cleaning",
+  BLOCKED: "blocked",
+};
+
+/**
+ * ARRASTAR A CAMERA NAO TROCA A MESA SELECIONADA.
+ *
+ * A selecao acontecia no APERTAR, sem limiar: qualquer arrasto que comecasse
+ * em cima de um movel trocava a mesa selecionada antes de a mao andar um
+ * pixel — e a selecao e o que arma a transferencia e a fusao de comandas.
+ * Agora o apertar so anota onde o dedo pousou; quem seleciona e o soltar, e so
+ * se o ponteiro andou menos que esta folga. O clique unico continua sendo
+ * SELECIONAR (abrir a mesa e o duplo clique).
+ *
+ * 7 px e a folga classica de toque: menor que o tremor de um dedo num tablet,
+ * e muito menor que o menor arrasto util de camera.
+ */
+export const SALON_TAP_SLOP_PX = 7;
+
+export function salonPointerWasTap(
+  start: { x: number; y: number } | null,
+  end: { x: number; y: number },
+  slop: number = SALON_TAP_SLOP_PX,
+): boolean {
+  if (!start) return false;
+  return Math.hypot(end.x - start.x, end.y - start.y) <= slop;
+}
 
 export const priorityDotColor: Record<FloorPriority, string> = {
   high: "var(--ros-danger)",

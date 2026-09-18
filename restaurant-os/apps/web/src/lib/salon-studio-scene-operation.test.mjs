@@ -83,16 +83,23 @@ test('actual Scene intercepts factory failures outside Fiber boundaries, unmount
 }));
 
 
-test('imported station IDs and newly added 3D stations reuse the existing aggregate signals', () => {
+test('imported station IDs and newly added 3D stations reuse the existing aggregate signals, while doors stay silent', () => {
   const kitchen = { value: '4', detail: 'Pedidos em preparo' }, cashier = { value: '2', detail: 'Contas aguardando' }, entrance = { value: '8', detail: 'Mesas livres' };
   const imported = { value: '3', detail: 'Fila da cozinha' };
   const byId = new Map([['classic-kitchen', imported]]), byKind = { kitchen, cashier, entrance };
   assert.equal(studioOperationalStationSignal('classic-kitchen', 'kitchen', byId, byKind), imported);
   assert.equal(studioOperationalStationSignal('new-kitchen', 'kitchen', byId, byKind), kitchen);
   assert.equal(studioOperationalStationSignal('new-register', 'cashier', byId, byKind), cashier);
-  assert.equal(studioOperationalStationSignal('new-door', 'door', byId, byKind), entrance);
+  // Era `entrance`. Uma porta nao tem lotacao — o salao tem —, e esse numero
+  // continua na faixa de sinais do cockpit, onde ele significa alguma coisa.
+  assert.equal(studioOperationalStationSignal('new-door', 'door', byId, byKind), undefined);
   assert.equal(studioOperationalStationSignal('classic-kitchen', 'chair', byId, byKind), undefined);
   assert.equal(studioOperationalStationSignal('preview-kitchen', 'kitchen'), undefined);
+  // Com a lista da sala na mao, so a ancora daquela familia fala: a segunda
+  // cozinha cala, mesmo tendo um sinal gravado no proprio id.
+  const anchors = new Map([['new-kitchen', 'kitchen']]);
+  assert.equal(studioOperationalStationSignal('new-kitchen', 'kitchen', byId, byKind, anchors), kitchen);
+  assert.equal(studioOperationalStationSignal('classic-kitchen', 'kitchen', byId, byKind, anchors), undefined);
 });
 
 

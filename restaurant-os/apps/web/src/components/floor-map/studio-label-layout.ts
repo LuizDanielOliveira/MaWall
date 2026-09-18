@@ -72,12 +72,27 @@ export function hiddenLabelIds(boxes: readonly LabelBox[]): Set<string> {
  * Largura estimada de um rotulo em pixels. Medir o elemento real custaria um
  * layout sincrono por rotulo a cada recalculo; para decidir sobreposicao a
  * estimativa basta, e erra para MAIS — o que so torna a regra mais cautelosa.
+ *
+ * O teto acompanha o CSS, e nao o contrario. `.studio-object-label` desenha
+ * ate 170px de <strong> + 150px de <small> + a moldura (9px de padding de cada
+ * lado, 1px de borda, 7px de gap do flex e 2px de margem do <small>): perto de
+ * 340px. Enquanto o teto aqui era 260px a camada aprovava como "sem conflito"
+ * dois rotulos compridos que na tela se cobriam — ela reintroduzia em silencio
+ * o problema que foi escrita para resolver, justo nos rotulos que mais pesam.
+ *
+ * Os dois textos tem metricas diferentes e por isso contam separado: o nome
+ * sai num <strong> de 12px peso 650, o detalhe num <small> de 10px regular.
+ * Uma media unica inflava o detalhe e encolhia o nome ao mesmo tempo.
  */
-export function estimateLabelWidth(name: string, detail = '', max = 260) {
-  const AVERAGE_GLYPH = 6.6;
-  const PADDING = 26;
-  const text = detail ? `${name}  ${detail}` : name;
-  return Math.min(max, Math.max(46, Math.round(text.length * AVERAGE_GLYPH) + PADDING));
+const NAME_GLYPH = 6.9;
+const DETAIL_GLYPH = 5.6;
+/** Padding horizontal (9px x2) mais a borda (1px x2). */
+const LABEL_CHROME = 20;
+/** So existe quando ha detalhe: o gap do flex mais a margem do <small>. */
+const DETAIL_GAP = 9;
+export function estimateLabelWidth(name: string, detail = '', max = 340) {
+  const text = name.length * NAME_GLYPH + (detail ? detail.length * DETAIL_GLYPH + DETAIL_GAP : 0);
+  return Math.min(max, Math.max(46, Math.round(text) + LABEL_CHROME));
 }
 
 /**
@@ -94,7 +109,17 @@ export type LabelAnchorAppearance = { kind: string; height: number; variant?: st
 export const tableLabelLift = (appearance: LabelAnchorAppearance) =>
   Math.max(1.12, appearance.height + .48);
 
-export const stationLabelLift = (appearance: LabelAnchorAppearance) =>
-  !appearance.variant && (appearance.kind === 'bar' || appearance.kind === 'kitchen')
-    ? appearance.height * 2.5
-    : appearance.height + .3;
+/**
+ * O rotulo da estacao nasce logo acima do TOPO REAL do movel.
+ *
+ * Ate 09/2026 um bar ou uma cozinha SEM variante multiplicava a altura por
+ * 2.5. A cozinha de pizzaria tem 1,82 m, entao o rotulo dela nascia a 4,55 m
+ * do chao; numa projecao isometrica um ponto tao alto atravessa o salao e
+ * pousa em cima de outra mesa — foi assim que "Cozinha de pizzaria" foi parar
+ * sobre as mesas 02 e 04. Nenhuma camada de anti-colisao conserta isso: quem
+ * estava errada era a ORIGEM, nao a disputa por espaco.
+ *
+ * Uma conta so para toda familia tambem impede que trocar a variante no
+ * inspetor mova o rotulo do mesmo movel.
+ */
+export const stationLabelLift = (appearance: LabelAnchorAppearance) => appearance.height + .3;

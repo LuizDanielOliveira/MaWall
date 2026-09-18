@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const aqui = dirname(fileURLToPath(import.meta.url));
 const fonte = join(aqui, "..", "components", "floor-map", "studio-label-layout.ts");
 const ts = createRequire(import.meta.url)("typescript");
-const { hiddenLabelIds } = await import(
+const { hiddenLabelIds, estimateLabelWidth, stationLabelLift, tableLabelLift } = await import(
   "data:text/javascript;base64," +
     Buffer.from(
       ts.transpileModule(readFileSync(fonte, "utf8"), {
@@ -130,4 +130,85 @@ test("quem desenha e quem mede usam o mesmo criterio de 'tem rotulo'", () => {
   // `hasStationLabel` nos dois lados: se a ancora existisse sem rotulo, a
   // camada reservaria espaco para um fantasma e esconderia um rotulo real.
   assert.equal((cena.match(/hasStationLabel\(/g) ?? []).length, 3, "a definicao e os dois usos");
+});
+
+/*
+ * O ROTULO DA ESTACAO PARA DE VOAR.
+ *
+ * A cozinha de pizzaria tem 1,82 m. Enquanto a conta era `height * 2.5`, o
+ * rotulo nascia a 4,55 m do chao — e numa projecao isometrica um ponto a 4,55 m
+ * atravessa o salao e pousa em cima das mesas 02 e 04. Nenhuma camada de
+ * anti-colisao conserta isso, porque a ORIGEM ja esta no lugar errado.
+ */
+const pizzaria = { kind: "kitchen", height: 1.82 };
+
+test("o rotulo pousa no topo do movel, nao no ceu", () => {
+  assert.equal(stationLabelLift(pizzaria), 2.12);
+  assert.ok(
+    stationLabelLift(pizzaria) < pizzaria.height + 1,
+    "acima do topo, e a uma folga que cabe na sala",
+  );
+});
+
+test("a mesma conta para todo movel: nenhuma familia voa mais que a outra", () => {
+  // Antes, `bar` e `kitchen` SEM variante usavam uma formula propria; a peca
+  // com variante usava outra. Duas contas sobre o mesmo movel e um rotulo que
+  // muda de lugar quando o dono troca a variante no inspetor.
+  for (const height of [0.8, 1, 1.12, 1.82, 2.2]) {
+    const esperado = height + 0.3;
+    for (const kind of ["bar", "kitchen", "cashier", "door"]) {
+      assert.equal(stationLabelLift({ kind, height }), esperado, `${kind} @ ${height}`);
+      assert.equal(stationLabelLift({ kind, height, variant: "kitchen-pizzeria" }), esperado);
+    }
+  }
+});
+
+test("a mesa continua com o seu piso de 1,12 m: a conta dela nao foi alterada", () => {
+  assert.equal(tableLabelLift({ kind: "table", height: 0.5 }), 1.12, "o piso segura a mesa baixa");
+  assert.equal(tableLabelLift({ kind: "table", height: 0.76 }), 1.24, "a mesa padrao passa do piso");
+  assert.equal(tableLabelLift({ kind: "table", height: 1.4 }), 1.88);
+});
+
+/*
+ * A LARGURA ESTIMADA PARA DE MENTIR.
+ *
+ * O teto de 260px aprovava como "sem conflito" dois rotulos que o CSS desenha
+ * com ate ~340px (170px de nome + 150px de detalhe + a moldura). Ou seja: a
+ * camada reintroduzia em silencio, justo nos rotulos mais compridos, o
+ * problema que ela foi escrita para resolver.
+ */
+const NOME_LONGO = "Cozinha de pizzaria";
+const DETALHE_LONGO = "1 · 1 em preparo, 0 pronto(s)";
+
+test("o rotulo da captura do dono nao cabe mais em 260px", () => {
+  const largura = estimateLabelWidth(NOME_LONGO, DETALHE_LONGO);
+  assert.ok(largura > 260, `estimou ${largura}px, e o CSS desenha bem mais que 260`);
+  assert.ok(largura <= 340, `estimou ${largura}px, acima do que o CSS consegue desenhar`);
+});
+
+test("o teto acompanha o CSS: ~340px, nao 260", () => {
+  assert.equal(estimateLabelWidth("x".repeat(400), "y".repeat(400)), 340);
+});
+
+test("nome e detalhe tem metricas diferentes: <strong> de 12px e <small> de 10px", () => {
+  // Trocar 10 glifos do nome por 10 glifos do detalhe precisa ENCOLHER a
+  // estimativa; com um unico peso de glifo os dois davam o mesmo numero.
+  const nomeGordo = estimateLabelWidth("A".repeat(20), "B".repeat(10));
+  const detalheGordo = estimateLabelWidth("A".repeat(10), "B".repeat(20));
+  assert.ok(nomeGordo > detalheGordo, `${nomeGordo} precisa ser maior que ${detalheGordo}`);
+});
+
+test("sem detalhe nao se paga o espaco entre nome e detalhe", () => {
+  assert.ok(estimateLabelWidth("Balcao", "") < estimateLabelWidth("Balcao", "0"));
+});
+
+test("piso de 46px: um rotulo de uma letra ainda ocupa area", () => {
+  assert.equal(estimateLabelWidth("A"), 46);
+  assert.equal(estimateLabelWidth(""), 46);
+});
+
+test("a estimativa erra para MAIS: esconder demais e mais seguro que cobrir a cena", () => {
+  // 19 glifos de nome no CSS real dao ~131px; a conta nao pode ficar ABAIXO
+  // disso, ou a camada aprovaria uma sobreposicao que o operador enxerga.
+  assert.ok(estimateLabelWidth(NOME_LONGO) >= NOME_LONGO.length * 6.6);
 });

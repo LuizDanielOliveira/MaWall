@@ -7,7 +7,7 @@ import { AdaptiveDpr, Html, OrbitControls } from '@react-three/drei';
 import { StudioLabelLayer } from './StudioLabelLayer';
 import { useStudioLabelVisibility, type StudioLabelAnchor } from './studio-label-context';
 import { estimateLabelWidth, stationLabelLift, tableLabelLift } from './studio-label-layout';
-import { Group, MOUSE, OrthographicCamera, Plane, Vector2, Vector3 } from 'three';
+import { Group, MOUSE, OrthographicCamera, Plane, TOUCH, Vector2, Vector3 } from 'three';
 import type { RestaurantTable } from '../../lib/api';
 import type { SalonStudioSceneContext } from './SalonView';
 import type { SalonSceneObjectSignal, SalonTableTelemetry } from './SalonLiveScene';
@@ -29,6 +29,8 @@ import type { SalonArcade, ArcadeTrip } from './useSalonArcade';
 import { createStudioWebGLRenderer, type StudioRendererDefaults } from './studio-webgl-renderer';
 import { STUDIO_OCCUPIED_STATUS, STUDIO_STATUS } from './studio-status';
 import { StudioOccupancyGlow } from './StudioOccupancyGlow';
+import { studioRadialFalloff } from './studio-radial-falloff';
+import { salonPointerWasTap } from './salon-view-model';
 import { useStudioTheme, type StudioTheme } from './studio-theme';
 import { retryableLazyComponent } from '../../lib/retryable-lazy';
 import { guardStudioRendererFactory, observeStudioContextLoss } from './studio-renderer-lifecycle';
@@ -49,6 +51,23 @@ export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
  * espaco para um rotulo que nao existe (e vice-versa).
  */
 const STATION_LABEL_KINDS = new Set(['bar', 'kitchen', 'cashier']);
+
+/**
+ * A SALA NUNCA VIRA DE COSTAS.
+ *
+ * O salao tem duas paredes: a do fundo (z ~ 0) e a da esquerda (x ~ 0). A
+ * camera nasce em (+x, +z) olhando para a esquina delas, entao as duas ficam
+ * ATRAS do salao. Meia volta punha as duas na frente de tudo e nao havia nada
+ * na tela dizendo como voltar. O azimute do OrbitControls e atan2(x, z) do
+ * deslocamento da camera: preso ao primeiro quadrante, x e z nunca trocam de
+ * sinal e nenhuma parede pode passar na frente. A faixa e de 72 graus — mais
+ * do que o suficiente para olhar por tras de uma coluna — e o angulo de
+ * nascimento, atan2(13, 17) ~ 0,65 rad, cai no meio dela.
+ *
+ * Isto resolve o mesmo sintoma que "desenhar as quatro paredes" resolveria,
+ * sem uma unica malha nova.
+ */
+const AZIMUTH_MIN = .18, AZIMUTH_MAX = Math.PI / 2 - .18;
 function hasStationLabel(object: StudioObject, selected: boolean, editing: boolean, stationSignal?: SalonSceneObjectSignal) {
   if (object.appearance.kind === 'table') return false;
   return selected || (!editing && (!!stationSignal || STATION_LABEL_KINDS.has(object.appearance.kind)));
@@ -138,12 +157,15 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
   useTranslation();
   const group = useRef<Group>(null);
   const drag = useRef<{ pointer: number; point: Vector3; x: number; y: number; moved: boolean; element: Element | null } | null>(null);
+  // Onde o dedo pousou. Quem seleciona e o SOLTAR (ver `salonPointerWasTap`).
+  const press = useRef<{ pointer: number; x: number; y: number } | null>(null);
   const { raycaster, invalidate, gl } = useThree();
   const { suppressed, moving } = useStudioLabelVisibility(object.id);
   const w = object.width / 100, d = object.height / 100, appearance = object.appearance;
   const status = table ? STUDIO_STATUS[table.status] : undefined;
   const floorPlane = useMemo(() => new Plane(new Vector3(0, 1, 0), 0), []);
   const finishDrag = useCallback(() => {
+    press.current = null;
     const active = drag.current;
     if (!active) return;
     drag.current = null;
@@ -161,7 +183,11 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
   useEffect(() => { if (!editing || object.locked) finishDrag(); }, [editing, object.locked, finishDrag]);
   function down(event: ThreeEvent<PointerEvent>) {
     if (event.button !== 0) return;
-    event.stopPropagation(); onSelect(object.id);
+    // O APERTAR SO ANOTA ONDE O DEDO POUSOU. Selecionar aqui trocava a mesa
+    // ativa em qualquer arrasto de camera que comecasse em cima de um movel —
+    // e a selecao e o que arma a transferencia e a fusao de comandas.
+    event.stopPropagation();
+    press.current = { pointer: event.pointerId, x: event.nativeEvent.clientX, y: event.nativeEvent.clientY };
     if (!editing || object.locked) return;
     const hit = raycaster.ray.intersectPlane(floorPlane, new Vector3()); if (!hit) return;
     onDragStart(); setDragging(true);
@@ -177,6 +203,12 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
     drag.current.moved = true; onMove(object.id, x, y); invalidate();
   }
   function up(event: ThreeEvent<PointerEvent>) {
+    const started = press.current;
+    press.current = null;
+    // Clique unico continua sendo SELECIONAR; abrir a mesa e o duplo clique.
+    if (started && started.pointer === event.pointerId && salonPointerWasTap(started, { x: event.nativeEvent.clientX, y: event.nativeEvent.clientY })) {
+      event.stopPropagation(); onSelect(object.id);
+    }
     if (!drag.current) return; event.stopPropagation();
     finishDrag();
   }
@@ -187,7 +219,7 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
   const staff = studioStaffSettings(appearance);
   const tone = studioOperationalTone(telemetry, viewMode, status?.color);
   const haloTone = selected ? studioMaterialTokens.selectedHalo : eligible ? studioMaterialTokens.eligibleHalo : tone;
-  const haloOpacity = dimmed ? .16 : selected || eligible ? .95 : .7;
+  const haloOpacity = dimmed ? .18 : selected || eligible ? 1 : .9;
   const heat = Number.isFinite(telemetry?.heat) ? Math.min(1, Math.max(0, telemetry!.heat)) : 0;
   const haloWidth = w + (appearance.kind === 'table' ? .8 : .2), haloDepth = d + (appearance.kind === 'table' ? .8 : .2);
   // Ocupacao vira luz no tema escuro. `occupancyGlow` e zero no claro, entao
@@ -195,7 +227,7 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
   const glow = table && appearance.kind === 'table' && !editing && STUDIO_OCCUPIED_STATUS.has(table.status)
     ? theme.occupancyGlow * (dimmed ? .3 : 1) * (.62 + Math.min(4, occupiedSeats) / 4 * .38)
     : 0;
-  return <group ref={group} position={[object.x / 100, (appearance.elevation ?? 0) + (appearance.kind === 'area' ? .025 : .015), object.y / 100]} rotation={[0, -object.rotation * Math.PI / 180, 0]} onPointerDown={down} onPointerMove={editing ? move : undefined} onPointerUp={editing ? up : undefined} onDoubleClick={table && onOpenTable && !editing && !picking ? event => { event.stopPropagation(); onOpenTable(table.id); } : undefined}>
+  return <group ref={group} position={[object.x / 100, (appearance.elevation ?? 0) + (appearance.kind === 'area' ? .025 : .015), object.y / 100]} rotation={[0, -object.rotation * Math.PI / 180, 0]} onPointerDown={down} onPointerMove={editing ? move : undefined} onPointerUp={up} onDoubleClick={table && onOpenTable && !editing && !picking ? event => { event.stopPropagation(); onOpenTable(table.id); } : undefined}>
     {glow > 0 && <StudioOccupancyGlow width={w * 1.2 + 2} depth={d * 1.2 + 2} color={theme.glowColor} opacity={glow} />}
     {!appearance.elevation && !['area', 'rug', 'wall', 'door', 'window', 'art', 'pendant'].includes(appearance.kind) && <StudioContactShadow width={w + (appearance.kind === 'table' ? 1.0 : .5)} depth={d + (appearance.kind === 'table' ? 1.0 : .5)} opacity={appearance.kind === 'table' ? .43 : .48} />}
     {appearance.kind === 'area' ? <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w, d]} /><meshStandardMaterial color={appearance.color} roughness={.8} /></mesh>
@@ -206,9 +238,20 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
       <StudioStaffAvatar role={staffRole} seed={`${appearance.kind}:${object.label ?? appearance.variant ?? 'mawall'}`} uniform={staff.uniform} animated={!editing && staff.animated} />
     </StudioStaffPlacement>}
     {staffRole && <StudioStationEffects appearance={appearance} width={w} depth={d} enabled={!editing && staff.animated} />}
+    {/* O ANEL NO CHAO E O MELHOR CANAL DA CENA: nao cobre ninguem, nao some,
+      cresce com o zoom e custa zero DOM. Estava apagado por tres motivos
+      somados — 6% de espessura, opacidade .7, e sem `toneMapped:false`, que
+      fazia a cor de estado passar pelo mapeamento de tons da cena e chegar ao
+      olho dessaturada e escurecida. O anel agora tem 12% de espessura, e o
+      colchao chapado (uma caixa de 12 triangulos com alfa constante) virou um
+      PLANO com o mesmo degrade radial que a sombra de contato e a poca de luz
+      ja compartilham: mesmo numero de malhas, mesmo numero de chamadas de
+      desenho, menos triangulos e nenhuma textura nova (`studioRadialFalloff`
+      e uma so para o salao inteiro). O projetor SVG da previa ignora mapa de
+      textura, e ali o halo continua chapado como era antes — e previa. */}
     {(selected || (!editing && status)) && <group>
-      <mesh position={[0, .022, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[haloWidth / 2, haloDepth / 2, 1]}><ringGeometry args={[.94, 1, 48]} /><meshBasicMaterial color={haloTone} transparent opacity={haloOpacity} depthWrite={false} /></mesh>
-      <mesh position={[0, .015, 0]} scale={[haloWidth, .015, haloDepth]}><boxGeometry /><meshBasicMaterial color={haloTone} transparent opacity={dimmed ? .025 : viewMode === 'heatmap' ? .1 + heat * .2 : .11} depthWrite={false} /></mesh>
+      <mesh position={[0, .022, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[haloWidth / 2, haloDepth / 2, 1]}><ringGeometry args={[.88, 1, 48]} /><meshBasicMaterial color={haloTone} transparent opacity={haloOpacity} depthWrite={false} toneMapped={false} /></mesh>
+      <mesh position={[0, .015, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[haloWidth, haloDepth, 1]}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={studioRadialFalloff()} color={haloTone} transparent opacity={dimmed ? .05 : viewMode === 'heatmap' ? .16 + heat * .3 : .2} depthWrite={false} toneMapped={false} /></mesh>
       {selected && editing && [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,z]) => <mesh key={`${x}${z}`} position={[x * haloWidth / 2, .08, z * haloDepth / 2]}><boxGeometry args={[.09,.025,.09]} /><meshBasicMaterial color={studioMaterialTokens.resizeHandle} /></mesh>)}
     </group>}
     {labels && appearance.kind === 'table' && !suppressed && <Html position={[0, tableLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={selected ? [34, 32] : [30, 5]}>
@@ -218,8 +261,17 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
       ilegivel de qualquer forma, e treze elementos absolutos reposicionados a
       cada quadro cobram caro justo no momento em que o quadro esta apertado.
       Parado, quem decide se ele cabe e a StudioLabelLayer. */}
+    {/* NAO E BOTAO, E LEGENDA. Era um <button> com cursor de mao, aria-label
+      "Selecionar {nome}" e pointerEvents auto — e nao selecionava nada: na
+      operacao, `SalonStudioOperational.select` volta sem efeito para tudo que
+      nao tem `tableId`, e uma estacao nao tem. No EDITOR a selecao de objeto
+      existe, mas ali `hasStationLabel` so devolve `true` quando a peca JA esta
+      selecionada, entao o clique tambem nao mudava nada. Nos dois lados ele so
+      roubava o clique da cena que esta atras dele. Vira legenda: sem foco, sem
+      alvo de ponteiro, e `aria-hidden` porque o nome da estacao ja esta no
+      aria-label da propria peca da cena. */}
     {labels && hasStationLabel(object, selected, editing, stationSignal) && !suppressed && !(moving && !selected) && <Html position={[0, stationLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
-      <button type="button" onClick={e => { e.stopPropagation(); onSelect(object.id); }} style={{ pointerEvents: 'auto' }} className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`} aria-label={studioT('operation.selectObject', { name: object.label ?? '' })}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</button>
+      <span aria-hidden="true" className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</span>
     </Html>}
   </group>;
 });
@@ -306,7 +358,13 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
     {roomObjects.map((object) => <SceneObject key={object.id} object={object} table={object.tableId ? tableMap.get(object.tableId) : undefined} selected={props.selectedId === object.id} editing={props.editing} occupancy={object.tableId ? props.arcade.guests.tables[object.tableId] : undefined} pending={object.tableId ? tripsByTable.get(object.tableId) : undefined} labels={props.labels && (!focus || object.id === focus.id)} stationSignal={studioOperationalStationSignal(object.id, object.appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals)} telemetry={object.tableId ? props.operational?.telemetry.get(object.tableId) : undefined} viewMode={props.operational?.viewMode} dimmed={object.tableId ? props.operational?.dimmedTableIds.has(object.tableId) : undefined} eligible={object.tableId ? props.operational?.eligibleTableIds?.has(object.tableId) : undefined} picking={!!props.operational?.eligibleTableIds} pulsing={object.tableId ? props.operational?.pulsingTableIds.has(object.tableId) : undefined} theme={theme} onOpenTable={props.operational?.onOpenTable} asset={props.assets?.find((asset) => asset.id === object.appearance.assetId)} staffSelected={props.staffSelectedId === object.id} onSelectStaff={props.onSelectStaff} onMoveStaff={props.onMoveStaff} onSelect={props.onSelect} onMove={props.onMove} onDragStart={props.onDragStart} onDragEnd={props.onDragEnd} setDragging={setDragging} />)}
     </StudioLabelLayer>
     {!props.editing && <StudioArcadeOverlay trips={props.arcade.trips.filter(trip => trip.roomId === props.room.id)} finish={props.arcade.finishTrip} />}
-    <OrbitControls key={`${props.room.id}-${props.fitKey}-${focus?.id ?? 'room'}`} makeDefault regress enabled={!dragging} target={cameraTarget} enableDamping={false} minPolarAngle={.3} maxPolarAngle={1.3} minZoom={8} maxZoom={220} mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }} />
+    {/* UM DEDO DESLOCA. O padrao do three da ONE a rotacao, e era por isso que
+      arrastar o salao num tablet o fazia girar: no mouse o botao esquerdo ja
+      era PAN, mas o toque nunca acompanhou. Agora os dois lados dizem a mesma
+      coisa — um ponteiro desloca, dois giram e aproximam.
+      `enableDamping` continua falso de proposito: sob `frameloop="demand"` a
+      inercia obrigaria quadros continuos depois de a mao ja ter parado. */}
+    <OrbitControls key={`${props.room.id}-${props.fitKey}-${focus?.id ?? 'room'}`} makeDefault regress enabled={!dragging} target={cameraTarget} enableDamping={false} minPolarAngle={.3} maxPolarAngle={1.3} minAzimuthAngle={AZIMUTH_MIN} maxAzimuthAngle={AZIMUTH_MAX} minZoom={8} maxZoom={220} mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }} touches={{ ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE }} />
     </StudioSurfaceLibrary>
   </Canvas></SceneBoundary>;
 });
