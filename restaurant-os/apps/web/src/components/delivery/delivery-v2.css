@@ -40,7 +40,15 @@
   block-size: calc(
     100dvh - var(--ros-shell-topbar-h, 78px) - var(--ros-shell-banner-h, 0px)
   );
-  min-block-size: 36rem;
+  /* Dentro da casca de operacoes quem manda e operations-v2.css
+     (`.app-main[data-active-section="delivery"] .rd-page`: `flex: 1`,
+     `block-size: auto`, `min-block-size: 0`) — a pagina recebe exatamente a
+     area que sobrou, e e ali que o dock se ancora. `block-size` e este piso
+     sao o FALLBACK fora dela, e o piso nunca passa da area util de uma
+     janela de 640px (562px): um piso maior que a janela empurraria o pe do
+     dock, e as fichas com ele, para fora da tela. 25rem cobre o dock inteiro
+     (busca, abas, fichas) com a fila a zero. */
+  min-block-size: 25rem;
   margin: calc(-1 * var(--ros-shell-content-pad, 2rem));
   overflow: hidden;
   border: 0;
@@ -48,6 +56,16 @@
   background: var(--ros-canvas);
   color: var(--ros-text);
   box-shadow: none;
+}
+
+/* A CALHA DA BARRA DE ROLAGEM NAO EXISTE NESTA ROTA. A casca reserva
+   `scrollbar-gutter: stable` no `html` (styles.css) para a pagina nao pular
+   ~15px quando a barra aparece; aqui a pagina e a janela e nao rola, e a
+   calha reservada era uma faixa de ~12px no extremo direito, fora do mapa
+   (medido: html 1428px numa janela de 1440px). So esta rota, so quando a
+   pagina de Entregas esta montada; as outras telas seguem com a calha. */
+html:has([data-ui-version="2"] .rd-page) {
+  scrollbar-gutter: auto;
 }
 
 [data-ui-version="2"] .rd-map-wrap {
@@ -76,12 +94,16 @@
   text-underline-offset: 2px;
 }
 
-/* O zoom do Leaflet sai do ombro do dock e vai para o rodape, entre o dock
-   e a legenda. */
+/* O zoom do Leaflet sai do ombro do dock e vai para a direita, sob o trilho
+   de ferramentas (quatro botoes de 3.5rem a partir de 1rem) — a mesma
+   posicao do tablet. No rodape ele dividia a linha com a legenda, e em
+   1366px a legenda quebra em duas linhas e cobria o botao de menos. (O
+   seletor de estilo e do Mapbox; o zoom, do Leaflet: nunca coexistem.) */
 [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
-  inset-block-start: auto;
-  inset-block-end: calc(var(--rd-gutter) + 2.25rem + 0.75rem);
-  inset-inline-start: calc(var(--rd-gutter) + var(--rd-dock-w) + 0.75rem);
+  inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem);
+  inset-block-end: auto;
+  inset-inline-start: auto;
+  inset-inline-end: var(--rd-gutter);
 }
 
 [data-ui-version="2"] .rd-map .leaflet-bar {
@@ -324,6 +346,15 @@
   flex-direction: column;
   gap: 0;
   inline-size: var(--rd-dock-w);
+  /* O PE DO DOCK NUNCA SAI DA JANELA. O dock esta ancorado ao pe da pagina;
+     se a pagina ficar mais alta que a area visivel (casca com barra nao
+     descontada, janela curta), o teto abaixo segura o pe do dock — com a
+     calha — dentro da janela, e a fila (`.rd-dock-scroll`, min 0) e quem
+     encolhe: busca, abas e fichas nunca saem do vidro. */
+  max-block-size: calc(
+    100dvh - var(--ros-shell-topbar-h, 78px) - var(--ros-shell-banner-h, 0px) -
+      1rem - var(--rd-counters-h) - 1rem - var(--rd-gutter)
+  );
   padding: 0.875rem;
   overflow: hidden;
   border-radius: 1rem;
@@ -2197,6 +2228,9 @@
     column-gap: 0.5rem;
     inline-size: auto;
     block-size: var(--rd-sheet-h);
+    /* A folha calcula a propria altura (88px / 70dvh): o teto do dock de
+       mesa nao se aplica. */
+    max-block-size: none;
     padding: 0 var(--rd-gutter);
     border-radius: 1rem 1rem 0 0;
     border-block-end: 0;
