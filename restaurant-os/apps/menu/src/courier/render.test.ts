@@ -55,16 +55,46 @@ test("Agora: a rota como o desenho — cabecalho, tres abas, tres paradas na ord
   );
 });
 
-test("a parada relatada colapsa numa linha: 'Entreguei 19:51 · o restaurante confirma'", () => {
+/*
+ * A PARADA RELATADA AINDA E UMA PARADA.
+ *
+ * Ele toca "Entreguei" de luva, no sol, andando — e as vezes no cartao errado.
+ * Esconder endereco e telefone ali tirava do mapa mental dele exatamente para
+ * onde ele tem de ir, e o unico desfecho que a Central oferece para aquele
+ * cartao e a baixa com dinheiro: nao ha como desfazer. Enquanto o operador nao
+ * baixa (`deliveredAt === null`) a parada continua ATIVA — endereco, bairro e
+ * "Ligar" ficam. Botao nenhum, e a marca do relato continua na cara do cartao.
+ */
+const reportedCard = (html: string) =>
+  html.slice(html.indexOf('data-state="reported"'), html.indexOf('data-state="active"'));
+
+test("relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tambem", () => {
   const html = renderApp(ready(), env());
   assert.ok(html.includes('data-state="reported" aria-label="Parada 1, relatada como entregue"'));
-  assert.ok(html.includes("Entreguei 19:51"));
-  assert.ok(html.includes("Vila Madalena · o restaurante confirma"));
-  // Relatada nao mostra endereco, telefone, itens nem botao.
-  const reported = html.slice(html.indexOf('data-state="reported"'), html.indexOf('data-state="active"'));
-  assert.equal(reported.includes("Rua Aspicuelta"), false);
-  assert.equal(reported.includes("tel:"), false);
-  assert.equal(reported.includes("<button"), false);
+  const card = reportedCard(html);
+  assert.ok(card.includes("Entreguei 19:51"));
+  assert.ok(card.includes("o restaurante confirma"));
+  assert.ok(card.includes("Rua Aspicuelta, 88 · apto 31"), "para onde ir continua na tela");
+  assert.ok(card.includes("Vila Madalena"));
+  assert.ok(card.includes('href="tel:+5511998761041" aria-label="Ligar para Marina Lopes"'));
+  // Sem botao: relatar de novo nao existe, e a baixa e do operador.
+  assert.equal(card.includes("<button"), false);
+  assert.equal(card.includes("crun-stop__items"), false, "a conferencia da sacola ja passou");
+  assert.equal(card.includes("crun-stop__pay"), false, "o pagamento tambem");
+});
+
+test("baixada pelo operador, a parada vira historico: sem endereco e sem telefone", () => {
+  const baixada = withStops(view, (stop) =>
+    stop.deliveryId === "del-1041"
+      ? { ...stop, status: "DELIVERED", deliveredAt: "2026-09-18T22:55:00.000Z" }
+      : stop,
+  );
+  const card = reportedCard(renderApp(ready(baixada), env()));
+  assert.ok(card.includes("Entregue 19:51"));
+  assert.ok(card.includes("Vila Madalena · confirmada pelo restaurante"));
+  assert.equal(card.includes("Rua Aspicuelta"), false);
+  assert.equal(card.includes("tel:"), false);
+  assert.equal(card.includes("<button"), false);
 });
 
 test("Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver", () => {
