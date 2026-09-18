@@ -6203,7 +6203,6 @@ textarea:focus-visible {
   gap: 8px;
   padding: 11px;
   border: 1px solid var(--border);
-  border-left: 4px solid transparent;
   border-radius: 7px;
   background: var(--bg-soft);
   color: var(--text);
@@ -6216,19 +6215,16 @@ textarea:focus-visible {
 }
 
 .order-card.is-selected {
-  border-left-color: var(--accent);
   background: var(--surface);
   box-shadow: 0 2px 8px rgba(31, 28, 24, 0.06);
 }
 
 .order-card.is-late {
   border-color: rgba(168, 105, 24, 0.34);
-  border-left-color: var(--warning);
 }
 
 .order-card.is-critical {
   border-color: rgba(163, 58, 49, 0.38);
-  border-left-color: var(--danger);
 }
 
 .order-card-topline,
@@ -6372,7 +6368,6 @@ textarea:focus-visible {
 
 .order-card.is-acceptance-overdue {
   border-color: rgba(163, 58, 49, 0.38);
-  border-left-color: var(--danger);
 }
 
 .orders-pagination {
