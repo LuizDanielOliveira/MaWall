@@ -10,7 +10,10 @@
 /* COR: borda ESQUERDA = ESTADO. Um tom por item, escolhido pelo `data-*` que  */
 /* o TSX emite, guardado em `--rd-tone` e propagado (coluna, codigo, valor,    */
 /* botao). O vermelho da marca NAO e estado: so o anel de selecao e o botao   */
-/* do cartao selecionado. Nada de hex fora de tokens.css.                     */
+/* do cartao selecionado. Hex cru so em duas excecoes, ambas mais abaixo: a   */
+/* marca do iFood (`#ea1d2c`, exigida pelo channel-shipping-contract) e a     */
+/* etiqueta legada do veiculo (`.rd-veh-tag`, herdada da base). O resto e     */
+/* token de tokens.css.                                                       */
 /*                                                                            */
 /* MOTOR: o mapa muda de moldura, nao de motor. As regras dos marcadores       */
 /* (`.rd-pin-*`, `.rd-veh-*`, `.rd-mbx-*`, `.rd-lf-*`) continuam mais abaixo,  */
@@ -198,16 +201,24 @@
   border-inline-start: 0;
 }
 
+/* `--rd-tone` tinge fundo e sublinha; `--rd-tone-ink` (a variante FORTE) e
+   a tinta do numero pressionado: sobre o tom a 14 % por cima do vidro
+   claro, warning e success base medem 3,80 e 3,77 — as fortes, 4,56 e
+   5,22; em rota nao tem forte e o tom base mede 4,93 (claro) e 5,60
+   (escuro). */
 [data-ui-version="2"] .rd-stat[data-tone="pending"] {
   --rd-tone: var(--ros-warning);
+  --rd-tone-ink: var(--ros-warning-strong);
 }
 
 [data-ui-version="2"] .rd-stat[data-tone="dispatched"] {
   --rd-tone: var(--ros-table-payment);
+  --rd-tone-ink: var(--ros-table-payment);
 }
 
 [data-ui-version="2"] .rd-stat[data-tone="delivered"] {
   --rd-tone: var(--ros-success);
+  --rd-tone-ink: var(--ros-success-strong);
 }
 
 [data-ui-version="2"] .rd-stat strong {
@@ -268,11 +279,21 @@
 }
 
 [data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] strong {
-  color: var(--rd-tone);
+  color: var(--rd-tone-ink, var(--rd-tone));
 }
 
 [data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] > span {
   color: var(--ros-text);
+}
+
+/* "0 pendentes" e neutro mesmo pressionado (a vista de casa nasce
+   pressionada): sublinha, fundo e numero em tinta suave — nenhum ambar
+   sobre um zero. */
+[data-ui-version="2"]
+  .rd-stats
+  > button.rd-stat[aria-pressed="true"][data-zero] {
+  --rd-tone: var(--ros-text-soft);
+  --rd-tone-ink: var(--ros-text-soft);
 }
 
 /* Dinheiro parado: leitura em ouro, sem hover nem pressionado. */
@@ -436,6 +457,11 @@
   color: var(--ros-text-inverse);
 }
 
+/* Aba pressionada com zero: neutra, como o contador. */
+[data-ui-version="2"] .rd-tab[aria-pressed="true"][data-zero] {
+  --rd-tone: var(--ros-text-soft);
+}
+
 /* O ordenar-por-atraso e uma aba so de icone, no fim da fileira. */
 [data-ui-version="2"] .rd-tab-sort {
   --rd-tone: var(--ros-danger);
@@ -516,6 +542,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* "Em rota · 2": a contagem cola no rotulo (mockup) e a linha preenche o
+   resto. O ponto e decorativo. */
+[data-ui-version="2"] .rd-band-head b::before {
+  content: "·";
+  margin-inline-end: var(--ros-space-2);
+  font-family: var(--ros-font-ui);
+  font-weight: 600;
+}
+
 /* -------------------------------------------------------------------------- */
 /* 5. O CARTAO DA FILA — 84px, coluna esquerda de 4px = ESTADO                  */
 /*                                                                            */
@@ -535,8 +570,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0 0.75rem;
-  /* 84px fechado (mockup): o conteudo centra na altura; so o cartao
-     selecionado cresce, com a segunda linha de acoes. */
+  /* 84px fechado (mockup), selecionado inclusive: o conteudo centra na
+     altura e o cartao so cresce quando o operador abre a segunda linha
+     (botao "mais", seletor de entregador, motivo). */
   min-block-size: 5.25rem;
   padding: 0 0.75rem 0 1rem;
   border: 0;
@@ -713,8 +749,9 @@
   transition: inline-size var(--ros-duration-context) var(--ros-ease-standard);
 }
 
-/* Segunda linha do cartao (selecionado ou em decisao): acoes secundarias,
-   seletor de entregador e motivo. */
+/* Segunda linha do cartao, aberta a pedido (botao "mais" do selecionado,
+   Atribuir, Trocar, Desistir): acoes secundarias, seletor de entregador e
+   motivo. */
 [data-ui-version="2"] .rd-row-more {
   flex: 1 0 100%;
   display: flex;
@@ -873,6 +910,21 @@
 [data-ui-version="2"] .rd-btn-notice {
   border-color: var(--ros-success-strong);
   color: var(--ros-success-strong);
+}
+
+/* "Mais acoes" do cartao selecionado: 44px redondo a direita do principal;
+   abre a segunda linha (`.rd-row-more`) sem crescer o cartao fechado. */
+[data-ui-version="2"] .rd-btn-more {
+  flex: none;
+  inline-size: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ros-text-soft);
+}
+
+[data-ui-version="2"] .rd-btn-more[aria-expanded="true"] {
+  border-color: var(--ros-brand);
+  color: var(--ros-text);
 }
 
 /* Seletor de entregador em avatares, por cima do cartao. */
@@ -1800,7 +1852,7 @@
 }
 
 [data-ui-version="2"] .rd-vehicle-art {
-  filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 5px 5px rgba(17, 32, 25, 0.3));
 }
 
 [data-ui-version="2"] .rd-veh-tag {
@@ -2010,7 +2062,8 @@
   /* No tablet o rodape direito e curto demais para legenda E pilulas: as
      pilulas de estilo/velocidade sobem para baixo do trilho (canto superior
      direito) e a legenda fica com o rodape, da borda do dock ate o botao da
-     Sinapse, quebrando linha quando precisa. Nenhum vidro tapa outro. */
+     Sinapse — a pilula de UMA linha do mockup, rolavel quando aperta (a
+     mesma lingua do estreito). Nenhum vidro tapa outro. */
   [data-ui-version="2"] .rd-map-kind,
   [data-ui-version="2"] .rd-sim {
     inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem);
@@ -2029,15 +2082,23 @@
 
   [data-ui-version="2"] .rd-legend,
   [data-ui-version="2"] .rd-map-kind ~ .rd-legend {
+    flex-wrap: nowrap;
     max-inline-size: calc(
       100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 4.375rem
     );
+    padding-block: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
-  /* O zoom do Leaflet sai do rodape (a legenda pode ter mais de uma linha)
-     e vai para o alto, sob o trilho e a pilula de velocidade — nunca ao
-     lado dos contadores, que no tablet chegam quase ao trilho. (O seletor
-     de estilo e do Mapbox; o zoom, do Leaflet: nunca coexistem.) */
+  [data-ui-version="2"] .rd-legend::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* O zoom do Leaflet sai do rodape (que e da legenda) e vai para o alto,
+     sob o trilho e a pilula de velocidade — nunca ao lado dos contadores,
+     que no tablet chegam quase ao trilho. (O seletor de estilo e do
+     Mapbox; o zoom, do Leaflet: nunca coexistem.) */
   [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
     inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem + 2.75rem + 0.5rem);
     inset-block-end: auto;
@@ -2206,6 +2267,18 @@
     margin: 0;
   }
 
+  /* Nao ha teclado para "/" no estreito. */
+  [data-ui-version="2"] .rd-triage-search kbd {
+    display: none;
+  }
+
+  /* O launcher da Sinapse (50px, fixo a 16px da borda direita e 84px do
+     rodape) cai sobre o canto direito da folha fechada: a linha "aba |
+     busca" para antes dele. */
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel {
+    padding-inline-end: calc(var(--rd-gutter) + 3.125rem + 0.5rem);
+  }
+
   [data-ui-version="2"] .rd-dock-scroll {
     grid-area: scroll;
   }
@@ -2254,19 +2327,12 @@
     inset-inline-end: var(--rd-gutter);
   }
 
-  /* Uma linha so, rolavel: as pilulas acima contam com os 36px dela. */
+  /* A mesma linha rolavel do tablet, agora de borda a borda: as pilulas
+     acima contam com os 36px dela. */
   [data-ui-version="2"] .rd-legend {
     inset-block-end: calc(var(--rd-sheet-h) + 0.75rem + 2.75rem + 0.5rem);
     inset-inline: var(--rd-gutter);
-    flex-wrap: nowrap;
     max-inline-size: none;
-    padding-block: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  [data-ui-version="2"] .rd-legend::-webkit-scrollbar {
-    display: none;
   }
 
   [data-ui-version="2"] .rd-map-notice {

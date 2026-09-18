@@ -5792,9 +5792,11 @@ const enUS: TranslationResource = {
       statDeliveredToday: "delivered today",
       /*
        * The label follows the number: this is `pendingValueCents`, which the
-       * server sums over PENDING deliveries only — the ones that have NOT left.
+       * server sums over PENDING deliveries only — no courier yet. The
+       * "pending" counter beside it counts PENDING + ASSIGNED (not yet out),
+       * and the assigned one is NOT in this sum.
        */
-      statOnTheWay: "waiting to leave",
+      statOnTheWay: "awaiting assignment",
       intelTitle: "Sinapse recommends",
       lateEntry: "Delivery",
       lateOverdue: "is late by",
@@ -5838,6 +5840,7 @@ const enUS: TranslationResource = {
       selectDeliveryAria: "Select delivery {{code}} for {{customer}}",
       courierPlaceholder: "Courier…",
       assign: "Assign",
+      moreActions: "More actions",
       assignAria: "Pick a courier for delivery {{code}}",
       noCourier: "no courier",
       searchPlaceholder: "Search order, customer or neighborhood",

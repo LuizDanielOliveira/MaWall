@@ -38,6 +38,7 @@ import {
   Layers3,
   LocateFixed,
   MessageCircle,
+  MoreHorizontal,
   Navigation,
   PackageCheck,
   RefreshCw,
@@ -937,8 +938,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           role="group"
           aria-label={t("delivery.routes.countersAria")}
         >
+          {/* "Pendentes" = o que ainda NAO saiu: PENDING + ASSIGNED, duas
+              contagens do servidor (`stats.pending`, `stats.assigned`) — o
+              MESMO conjunto que a fila de saida lista sob a aba (mockup:
+              "3 pendentes" sobre a pendente, a selecionada e a atribuida).
+              Nunca a contagem da pagina. */}
           <StatFilter
-            value={stats.pending}
+            value={stats.pending + stats.assigned}
             label={t("delivery.routes.statPending")}
             title={t("delivery.routes.statFilterTitle")}
             tone="pending"
@@ -962,9 +968,11 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             onClick={() => toggleStatusFilter("DELIVERED")}
           />
           {/* Dinheiro parado na bancada (`pendingValueCents`, somado pelo
-              servidor SO sobre pendentes) continua sendo leitura, nao filtro:
-              nao existe "lista das entregas que somam este valor" que a
-              busca ja nao mostre — e o conjunto e o dos pendentes. */}
+              servidor SO sobre PENDING — sem entregador) continua sendo
+              leitura, nao filtro. O rotulo diz o que o servidor soma
+              ("aguardando atribuicao"): "Pendentes" acima conta tambem as
+              atribuidas, e um "aguardando saida" ao lado afirmaria a soma
+              das tres. */}
           <div
             className="rd-stat is-info"
             data-zero={stats.pendingValueCents === 0 ? "" : undefined}
@@ -1018,7 +1026,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           <QueueTab
             tone="pending"
             label={t("delivery.routes.pendingSection")}
-            count={stats?.pending}
+            count={stats ? stats.pending + stats.assigned : undefined}
             active={statusFilter === "PENDING"}
             onClick={() => toggleStatusFilter("PENDING")}
           />
@@ -1657,7 +1665,8 @@ function StatFilter({
 /**
  * Uma aba do dock: o MESMO filtro do contador correspondente (o estado e um
  * so, `statusFilter`), com a contagem do servidor ao lado e o tom do estado.
- * Pressionada, inverte (fundo no tom, tinta invertida).
+ * Pressionada, inverte (fundo no tom, tinta invertida); com contagem zero
+ * fica neutra (`data-zero`), como o contador.
  */
 function QueueTab({
   tone,
@@ -1677,6 +1686,7 @@ function QueueTab({
       type="button"
       className="rd-tab"
       data-tone={tone}
+      data-zero={count === 0 ? "" : undefined}
       aria-pressed={active}
       onPointerDown={emberPointerDown}
       onClick={onClick}
@@ -2013,8 +2023,8 @@ const DeliveryLists = memo(function DeliveryLists({
         >
           <h3 className="rd-band-head">
             <span>{t("delivery.routes.tabDispatched")}</span>
-            <i aria-hidden="true" />
             {counts && <b>{bandCount(dispatched.length, counts.dispatched)}</b>}
+            <i aria-hidden="true" />
           </h3>
           {dispatched.map(activeRow)}
           {dispatched.length === 0 && (
@@ -2041,7 +2051,6 @@ const DeliveryLists = memo(function DeliveryLists({
                 ? t("delivery.routes.returningSection")
                 : t("delivery.routes.tabDelivered")}
             </span>
-            <i aria-hidden="true" />
             {counts && (
               <b>
                 {bandCount(
@@ -2050,6 +2059,7 @@ const DeliveryLists = memo(function DeliveryLists({
                 )}
               </b>
             )}
+            <i aria-hidden="true" />
           </h3>
           {done.map(activeRow)}
           {done.length === 0 && (
@@ -2329,7 +2339,18 @@ const DeliveryRow = memo(function DeliveryRow({
     setGiveReason("");
   };
   const secondary = canCancel || canCallIfoodDriver || Boolean(noticeHref);
-  const showMore = choosing || giving || (selected && secondary);
+  /*
+   * O cartao selecionado continua nos 84px do mockup (anel, superficie
+   * elevada, botao da marca). As acoes secundarias (iFood, Avisar, Desistir)
+   * so abrem a segunda linha quando o operador pede, pelo botao "mais"
+   * (44px) a direita do principal — como o seletor de entregadores, que
+   * tambem abre por cima do cartao. Sair da selecao fecha a linha.
+   */
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (!selected) setMoreOpen(false);
+  }, [selected]);
+  const showMore = choosing || giving || (selected && moreOpen);
   return (
     <article
       className={`rd-row${selected ? " is-sel" : ""}`}
@@ -2422,6 +2443,23 @@ const DeliveryRow = memo(function DeliveryRow({
             </button>
           )}
         </span>
+        {selected && secondary && (
+          <button
+            type="button"
+            className="rd-btn rd-btn-more"
+            onPointerDown={emberPointerDown}
+            aria-expanded={moreOpen}
+            aria-label={t("delivery.routes.moreActions")}
+            title={t("delivery.routes.moreActions")}
+            onClick={() => {
+              setMoreOpen((value) => !value);
+              setChoosing(false);
+              closeGive();
+            }}
+          >
+            <MoreHorizontal size={16} aria-hidden="true" />
+          </button>
+        )}
         {showMore && (
           <div className="rd-row-more">
             {canAssign && choosing && (
@@ -2925,19 +2963,20 @@ const ActiveRow = memo(function ActiveRow({
     null;
   /**
    * A LINHA DE PROGRESSO (2px) so existe com dado real: `dispatchedAt` e
-   * `routeDurationSec` vem do servidor (OSRM, congelado no despacho), e a
-   * fracao e a MESMA que posiciona o veiculo no mapa e alimenta o
-   * cronometro — nunca GPS, nunca um numero proprio. Como o cronometro e o
-   * veiculo, ela segue a VELOCIDADE DA SIMULACAO (`simSpeed`): a 10x/60x
-   * mostra o percurso simulado, nao o relogio de parede — e uma so historia
-   * nos tres lugares. Decisao do dono se a barra deve ignorar o acelerador.
+   * `routeDurationSec` vem do servidor (OSRM, congelado no despacho) e o
+   * tempo decorrido e o do relogio da tela (`nowMs`) — nunca GPS, nunca o
+   * acelerador. Com a simulacao acelerada (10x/60x) a barra SAI: o relogio
+   * simulado nao vira dado, e uma barra no tempo real ao lado de um
+   * cronometro acelerado contaria duas historias no mesmo cartao.
    */
   let progress: number | null = null;
   let outMinutes: number | null = null;
   if (d.status === "DISPATCHED" && d.dispatchedAt && d.routeDurationSec) {
-    const elapsedSec = ((nowMs - Date.parse(d.dispatchedAt)) / 1000) * simSpeed;
+    const realElapsedSec = (nowMs - Date.parse(d.dispatchedAt)) / 1000;
+    const elapsedSec = realElapsedSec * simSpeed;
     const remMin = (d.routeDurationSec - elapsedSec) / 60;
-    progress = Math.min(1, Math.max(0, elapsedSec / d.routeDurationSec));
+    if (simSpeed === 1)
+      progress = Math.min(1, Math.max(0, realElapsedSec / d.routeDurationSec));
     if (arrived || remMin <= 0.2)
       timer = { text: t("delivery.routes.timerArrived"), tone: "arrived" };
     else if (remMin < 3)
@@ -2980,9 +3019,10 @@ const ActiveRow = memo(function ActiveRow({
   }
   const initials = d.courierName ? initialsOf(d.courierName) : null;
   /*
-   * O cartao fechado mede 84px (mockup): em rota mostra avatar, ETA e "saiu
-   * ha N min"; ENTREGAR e RETORNOU vivem na segunda linha do cartao
-   * selecionado, junto de Trocar/Tirar/Avisar — os mesmos handlers.
+   * O cartao mede 84px tambem selecionado (mockup): em rota mostra avatar,
+   * ETA e "saiu ha N min"; ENTREGAR e RETORNOU vivem na segunda linha, que o
+   * botao "mais" (44px) do cartao selecionado abre a pedido, junto de
+   * Trocar/Tirar/Avisar — os mesmos handlers. Sair da selecao fecha a linha.
    */
   const primary =
     (canDeliver && d.status === "DISPATCHED") ||
@@ -2992,7 +3032,11 @@ const ActiveRow = memo(function ActiveRow({
     Boolean(noticeHref) ||
     (canAssign && d.status === "ASSIGNED") ||
     primary;
-  const showMore = swapping || (selected && secondary);
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (!selected) setMoreOpen(false);
+  }, [selected]);
+  const showMore = swapping || (selected && moreOpen);
   return (
     <article
       className={`rd-row${selected ? " is-sel" : ""}${arrived ? " is-arrived" : ""}`}
@@ -3090,6 +3134,22 @@ const ActiveRow = memo(function ActiveRow({
             </button>
           )}
         </span>
+        {selected && secondary && (
+          <button
+            type="button"
+            className="rd-btn rd-btn-more"
+            onPointerDown={emberPointerDown}
+            aria-expanded={moreOpen}
+            aria-label={t("delivery.routes.moreActions")}
+            title={t("delivery.routes.moreActions")}
+            onClick={() => {
+              setMoreOpen((value) => !value);
+              closeSwap();
+            }}
+          >
+            <MoreHorizontal size={16} aria-hidden="true" />
+          </button>
+        )}
         {showMore && (
           <div className="rd-row-more">
             {canReassign && swapping && (

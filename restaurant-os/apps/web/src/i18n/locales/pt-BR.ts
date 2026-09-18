@@ -6028,12 +6028,14 @@ const ptBR = {
        * O ROTULO SEGUE O NUMERO (17/09/2026).
        *
        * Este valor e `pendingValueCents`, e o servidor o soma SO sobre entregas
-       * PENDING — as que ainda NAO sairam. O rotulo dizia "a caminho", que e o
-       * conjunto oposto: o dono lia como dinheiro na rua e era dinheiro parado
-       * na bancada. Um numero de "o que ja saiu" e uma funcionalidade legitima
-       * e separada; o que nao pode e um rotulo afirmar o que o dado nao e.
+       * PENDING — sem entregador. O rotulo dizia "a caminho", que e o conjunto
+       * oposto: o dono lia como dinheiro na rua e era dinheiro parado na
+       * bancada. Depois dizia "aguardando saida", que tambem e mais do que o
+       * dado: o contador "pendentes" ao lado conta PENDING + ASSIGNED (o que
+       * ainda nao saiu), e a atribuida NAO entra nesta soma. O rotulo diz o
+       * que o servidor soma: aguardando atribuicao.
        */
-      statOnTheWay: "aguardando saída",
+      statOnTheWay: "aguardando atribuição",
       intelTitle: "A Sinapse recomenda",
       lateEntry: "Entrega",
       lateOverdue: "atrasou",
@@ -6083,6 +6085,7 @@ const ptBR = {
       selectDeliveryAria: "Selecionar entrega {{code}} de {{customer}}",
       courierPlaceholder: "Entregador…",
       assign: "Atribuir",
+      moreActions: "Mais ações",
       assignAria: "Escolher entregador para a entrega {{code}}",
       noCourier: "sem entregador",
       searchPlaceholder: "Buscar pedido, cliente ou bairro",

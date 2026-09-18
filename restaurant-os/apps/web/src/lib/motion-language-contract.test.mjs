@@ -151,6 +151,14 @@ test("chegada em fila: o primeiro so pousa, os demais esmaecem, teto no oitavo",
   assert.doesNotMatch(lead, /opacity/, "o primeiro filho carrega o LCP: nunca nasce invisivel");
   assert.match(components, /\.ros-cascade > :nth-child\(n \+ 8\) \{ --ros-cascade-i: 7; \}/);
   assert.match(components, /animation-delay: calc\(var\(--ros-stagger, 36ms\) \* var\(--ros-cascade-i, 0\)\)/);
+  // Sem movimento, TODOS os filhos param — e o bloco reduzido precisa vir
+  // DEPOIS de `.ros-cascade > *`, senao perde por ordem (medido em 17/09/2026:
+  // com o bloco antes, todos os filhos ainda animavam).
+  const cascataReduzida = components.slice(components.indexOf(".ros-cascade > :nth-child(n + 8)"));
+  assert.match(
+    cascataReduzida,
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\.ros-cascade > \*,\s*\.ros-cascade > :first-child \{\s*animation: none;/,
+  );
   for (const [screen, root] of [
     ["features/overview/OverviewSection.tsx", 'className="ros-overview-root ros-cascade"'],
     ["components/sell/SellCenter.tsx", 'className="sell-page ros-cascade"'],
