@@ -1448,17 +1448,30 @@ function authenticatedQualityFixtureScript() {
    * nem contraste de linha atrasada. A tela podia quebrar inteira sem mover um
    * unico byte da assinatura.
    *
-   * Os instantes sao RELATIVOS ao relogio de verdade, pela mesma razao que os
-   * da sessao logo acima: uma data cravada envelhece e, aqui, envelhecer muda
-   * a CLASSIFICACAO — toda conta viraria "esquecida" (corte de 12 h) e as
-   * faixas "pagas" e "em consumo" ficariam vazias.
+   * Os instantes sao RELATIVOS, pela mesma razao que os da sessao logo acima:
+   * uma data cravada envelhece e, aqui, envelhecer muda a CLASSIFICACAO — toda
+   * conta viraria "esquecida" (corte de 12 h) e as faixas "pagas" e "em
+   * consumo" ficariam vazias.
+   *
+   * RELATIVOS AO RELOGIO DA PAGINA, NAO AO DO NODE (18/09/2026).
+   *
+   * Este `Date.now()` era o relogio de PAREDE do Node, e o portao congela o
+   * relogio da pagina no literal `now`. A Conta lia os onze carimbos daqui como
+   * ~66 dias NO FUTURO, e `minutesSince` em
+   * apps/web/src/components/billing/bill-queue.ts grampeia com `Math.max(0, …)`:
+   * TODA conta do portao marcava 0 minuto. Nem `LATE_WAIT_MINUTES` (25) nem
+   * `FORGOTTEN_BILL_MINUTES` (12 h) eram exercitados — exatamente as duas regras
+   * que os deslocamentos abaixo existem para exercitar. Mesmo defeito da sessao
+   * de mesa, na tela ao lado.
    *
    * Os deslocamentos sao fixos para o texto renderizado ser deterministico:
    * 31 min passa dos 25 e pinta atraso; 4.200 min viram "2 dias" e exercitam o
    * plural; os demais ficam com dois digitos.
+   *
+   * Guardado por scripts/tests/web-browser-quality-fixture-clock.test.mjs.
    */
   const billCreatedAt = (minutes) =>
-    new Date(Date.now() - minutes * 60_000).toISOString();
+    new Date(Date.parse(now) - minutes * 60_000).toISOString();
   const billTable = (id, code) => ({
     id: `quality-table-${id}`,
     code,
@@ -1643,7 +1656,10 @@ function authenticatedQualityFixtureScript() {
     owedCents: 36_700,
     overpaidCents: 500,
     counts: { open: 2, paymentRequested: 1, partiallyPaid: 2 },
-    measuredAt: new Date().toISOString(),
+    // `new Date()` aqui era o relogio de parede do Node — o saldo dizia ter sido
+    // medido ~66 dias depois do instante em que a pagina acha que esta, e mudava
+    // a cada execucao. O instante da medicao e o `now` do fixture.
+    measuredAt: now,
   };
   const operationalTables = [
     ["quality-table-1", "01", "AVAILABLE", null],

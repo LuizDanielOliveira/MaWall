@@ -21,15 +21,24 @@ import { authenticatedQualityFixtureScript } from "../check-web-browser-quality.
  * apps/web/src/features/operations/table-urgency.ts) deixou de ser exercitada —
  * nenhuma sessao tinha idade nenhuma para classificar.
  *
- * Este teste guarda o carimbo que o portao MEDE: o `openedAt` das sessoes
- * abertas. Ele precisa cair no PASSADO do relogio congelado, dentro da faixa
- * documentada, e nao pode se mexer quando o relogio de parede do Node anda.
+ * Este teste guarda os carimbos que o portao MEDE — o `openedAt` das sessoes
+ * abertas e os instantes das contas. Eles precisam cair no PASSADO do relogio
+ * congelado, dentro das faixas documentadas, e nao podem se mexer quando o
+ * relogio de parede do Node anda.
+ *
+ * NAO e uma regra de "nenhum carimbo no futuro": o fixture tem instantes
+ * legitimamente futuros (um `periodEnd` de 2026-08-01, um agendamento de
+ * 2026-07-22, um `expiresAt` de 12:00:30). O assunto aqui e o subconjunto de
+ * onde o aplicativo conta tempo DECORRIDO, e so esse.
  */
 
 const PAGE_FROZEN_NOW = "2026-07-14T12:00:00.000Z";
 const FORGOTTEN_SESSION_MINUTES = 12 * 60;
 /** `sessionOpenedAt(index)` = 23 + index*11 min, nos indices 1, 2, 3, 5 e 6. */
 const EXPECTED_ELAPSED_MINUTES = [34, 45, 56, 78, 89];
+/** Cortes da fila da Conta (apps/web/src/components/billing/bill-queue.ts). */
+const LATE_WAIT_MINUTES = 25;
+const FORGOTTEN_BILL_MINUTES = 12 * 60;
 
 function fixtureContext(pathname) {
   const context = createContext({
@@ -57,6 +66,38 @@ function tablesFromFixture() {
 
 function openSessions(tables) {
   return tables.flatMap((table) => table.sessions ?? []);
+}
+
+/**
+ * Todo instante de tempo decorrido que a tela da Conta le: os carimbos da conta
+ * em si, os da sessao que a carrega, os dos eventos da linha do tempo, e o
+ * `measuredAt` do saldo do topo.
+ */
+async function billingStamps() {
+  const context = fixtureContext("/app/billing");
+  const list = await (await context.fetch("/api/bills")).json();
+  const outstanding = await (
+    await context.fetch("/api/bills/outstanding")
+  ).json();
+  const bills = Array.isArray(list) ? list : (list.data ?? []);
+  const stamps = [];
+  const push = (label, value) => {
+    if (typeof value === "string") stamps.push({ label, value });
+  };
+  push("outstanding.measuredAt", outstanding?.measuredAt);
+  for (const bill of bills) {
+    push(`${bill.id}.createdAt`, bill.createdAt);
+    push(`${bill.id}.updatedAt`, bill.updatedAt);
+    push(`${bill.id}.session.openedAt`, bill.session?.openedAt);
+    push(`${bill.id}.session.closedAt`, bill.session?.closedAt);
+    for (const event of bill.session?.events ?? []) {
+      push(`${bill.id}.event[${event.type}].createdAt`, event.createdAt);
+    }
+    for (const payment of bill.payments ?? []) {
+      push(`${bill.id}.payment.createdAt`, payment.createdAt);
+    }
+  }
+  return { bills, stamps };
 }
 
 test("nenhum carimbo de sessao do fixture do portao e posterior ao relogio congelado da pagina", async () => {
@@ -112,6 +153,47 @@ test("a regra das 12 h continua exercitada: toda sessao aberta e 'em atendimento
   }
 });
 
+test("nenhum carimbo da fila da Conta e posterior ao relogio congelado da pagina", async () => {
+  const frozen = Date.parse(PAGE_FROZEN_NOW);
+  const { bills, stamps } = await billingStamps();
+  assert.ok(bills.length > 0, "o fixture da Conta ficou sem contas");
+  assert.ok(stamps.length >= 12, `poucos carimbos lidos: ${stamps.length}`);
+  for (const { label, value } of stamps) {
+    const at = Date.parse(value);
+    assert.ok(Number.isFinite(at), `${label} nao e um instante: ${value}`);
+    assert.ok(
+      at <= frozen,
+      `${label} nasce ${((at - frozen) / 60_000).toFixed(1)} min NO FUTURO do ` +
+        `relogio congelado da pagina (${value} > ${PAGE_FROZEN_NOW}): ` +
+        "`minutesSince` grampeia em 0 e a fila da Conta perde a espera.",
+    );
+  }
+});
+
+test("a fila da Conta exercita os dois cortes: os 25 min de atraso e as 12 h de esquecida", async () => {
+  const frozen = Date.parse(PAGE_FROZEN_NOW);
+  const { bills } = await billingStamps();
+  const waited = bills.map(
+    (bill) => (frozen - Date.parse(bill.createdAt)) / 60_000,
+  );
+  assert.ok(
+    waited.some((minutes) => minutes > LATE_WAIT_MINUTES),
+    `nenhuma conta passa dos ${LATE_WAIT_MINUTES} min que pintam atraso: ` +
+      JSON.stringify(waited),
+  );
+  assert.ok(
+    waited.some((minutes) => minutes >= FORGOTTEN_BILL_MINUTES),
+    `nenhuma conta passa das 12 h que a separam de "esquecida": ` +
+      JSON.stringify(waited),
+  );
+  assert.ok(
+    waited.some(
+      (minutes) => minutes > 0 && minutes < FORGOTTEN_BILL_MINUTES,
+    ),
+    "todas as contas caem em 'esquecida': a faixa em consumo ficou vazia",
+  );
+});
+
 test("a mesa que lidera a faixa 'Em atendimento' tem detalhe de sessao e pre-conta no fixture", async () => {
   const frozen = Date.parse(PAGE_FROZEN_NOW);
   const context = fixtureContext("/app/tables");
@@ -165,13 +247,17 @@ test("a mesa que lidera a faixa 'Em atendimento' tem detalhe de sessao e pre-con
   );
 });
 
-test("o carimbo de sessao nao anda quando o relogio de parede do Node anda", async () => {
+test("nenhum carimbo de tempo decorrido anda quando o relogio de parede do Node anda", async () => {
   const realNow = Date.now;
   const readAt = async (wallClockMs) => {
     Date.now = () => wallClockMs;
     try {
       const sessions = openSessions(await tablesFromFixture());
-      return sessions.map((session) => session.openedAt);
+      const { stamps } = await billingStamps();
+      return [
+        ...sessions.map((session) => session.openedAt),
+        ...stamps.map(({ label, value }) => `${label}=${value}`),
+      ];
     } finally {
       Date.now = realNow;
     }
@@ -181,6 +267,6 @@ test("o carimbo de sessao nao anda quando o relogio de parede do Node anda", asy
   assert.deepEqual(
     today,
     muchLater,
-    "o fixture ainda le o relogio de parede do Node para carimbar a sessao",
+    "o fixture ainda le o relogio de parede do Node para carimbar tempo decorrido",
   );
 });
