@@ -7,6 +7,20 @@ import {
   runTokenMatches,
   usableCourierPosition,
   COURIER_POSITION_FRESH_MS,
+  COURIER_LINK_PATH_PREFIX,
+  COURIER_LINK_TOKEN_PATTERN,
+  COURIER_LINK_TTL_MS,
+  COURIER_RETURN_GRACE_MINUTES,
+  COURIER_RETURN_GRACE_MS,
+  courierLinkMessage,
+  courierLinkPath,
+  courierPortalOrigin,
+  derivedCourierLinkToken,
+  randomCourierLinkToken,
+  readItemLines,
+  readReturnState,
+  returnDueFrom,
+  returnIsLate,
 } from './courier-run';
 
 /**
@@ -238,5 +252,250 @@ describe('posicao reportada', () => {
       ),
     ).toBe(false);
     expect(positionIsFresh(null, NOW)).toBe(false);
+  });
+});
+
+// ===========================================================================
+// O LINK DO ENTREGADOR (18/09/2026): prazo, folga do retorno, token derivado,
+// caminho, origem e a mensagem do WhatsApp.
+// ===========================================================================
+
+describe('o link do entregador', () => {
+  it('vive 30 dias, e a folga do retorno e de 10 minutos', () => {
+    // Decisoes do dono, cravadas: o link e UM por entregador e vive na
+    // conversa de WhatsApp; a folga e a mesma para quem le a tela e para
+    // quem esta na rua.
+    expect(COURIER_LINK_TTL_MS).toBe(30 * 24 * 60 * 60 * 1_000);
+    expect(COURIER_RETURN_GRACE_MINUTES).toBe(10);
+    expect(COURIER_RETURN_GRACE_MS).toBe(10 * 60_000);
+  });
+
+  it('o token derivado e reproduzivel do id com o segredo, e nunca sai em claro', () => {
+    const a = derivedCourierLinkToken('run-1', 'segredo-a');
+    const b = derivedCourierLinkToken('run-1', 'segredo-a');
+    expect(a.token).toBe(b.token);
+    expect(a.hash).toBe(hashRunToken(a.token));
+    expect(a.hash).not.toContain(a.token);
+    expect(COURIER_LINK_TOKEN_PATTERN.test(a.token)).toBe(true);
+    // Outro segredo ou outro id: outro link. O mesmo segredo nunca produz o
+    // mesmo token para dois entregadores.
+    expect(derivedCourierLinkToken('run-1', 'segredo-b').token).not.toBe(
+      a.token,
+    );
+    expect(derivedCourierLinkToken('run-2', 'segredo-a').token).not.toBe(
+      a.token,
+    );
+    expect(runTokenMatches(a.token, a.hash)).toBe(true);
+  });
+
+  it('o token aleatorio tem a mesma forma e tambem so vive como hash', () => {
+    const { token, hash } = randomCourierLinkToken();
+    expect(COURIER_LINK_TOKEN_PATTERN.test(token)).toBe(true);
+    expect(runTokenMatches(token, hash)).toBe(true);
+  });
+
+  it('o caminho do portal e /pedir/e/<token>, e nunca colide com uma loja', () => {
+    // A gramatica de slug da loja exige tres ou mais caracteres; `e` tem um.
+    expect(COURIER_LINK_PATH_PREFIX).toBe('/pedir/e/');
+    expect(courierLinkPath('abc')).toBe('/pedir/e/abc');
+    expect(
+      /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])(\/.*)?$/.test(
+        '/pedir/e/abc',
+      ),
+    ).toBe(false);
+  });
+
+  it('a origem do link e a ULTIMA de PUBLIC_STORE_ORIGIN, sem caminho, sem lixo', () => {
+    expect(
+      courierPortalOrigin(
+        'https://storefront-production.up.railway.app, https://pedir.mawall.com.br',
+      ),
+    ).toBe('https://pedir.mawall.com.br');
+    expect(courierPortalOrigin('https://pedir.mawall.com.br/')).toBe(
+      'https://pedir.mawall.com.br',
+    );
+    // Origem torta nao vira link: caminho, query, credencial e esquema errado
+    // caem fora, e a lista vazia devolve null em vez de inventar um host.
+    expect(courierPortalOrigin('https://pedir.mawall.com.br/pedir')).toBeNull();
+    expect(courierPortalOrigin('ftp://pedir.mawall.com.br')).toBeNull();
+    expect(
+      courierPortalOrigin('https://user:pw@pedir.mawall.com.br'),
+    ).toBeNull();
+    expect(courierPortalOrigin('')).toBeNull();
+    expect(courierPortalOrigin(undefined)).toBeNull();
+  });
+
+  it('a mensagem tem a filial, as paradas em ordem (codigo + bairro) e o link na ULTIMA linha', () => {
+    const message = courierLinkMessage({
+      branchName: 'Cantina do Ze',
+      courierName: 'Jo',
+      stops: [
+        { code: '#D-1042', neighborhood: 'Centro' },
+        { code: '#D-1043', neighborhood: null },
+      ],
+      href: 'https://pedir.mawall.com.br/pedir/e/tok',
+    });
+    const lines = message.split('\n');
+    expect(lines[0]).toContain('Cantina do Ze');
+    expect(lines[1]).toBe('1. #D-1042 · Centro');
+    expect(lines[2]).toBe('2. #D-1043');
+    expect(lines[lines.length - 1]).toBe(
+      'https://pedir.mawall.com.br/pedir/e/tok',
+    );
+  });
+
+  it('a mensagem sem parada diz isso, e continua com o link', () => {
+    const message = courierLinkMessage({
+      branchName: 'Cantina',
+      courierName: 'Jo',
+      stops: [],
+      href: 'https://x.test/pedir/e/tok',
+    });
+    expect(message).toContain('Nenhuma parada em rota agora.');
+    expect(message.endsWith('https://x.test/pedir/e/tok')).toBe(true);
+  });
+});
+
+describe('o relato do entregador', () => {
+  it('itens em pares nome/quantidade, sem preco, quantidade minima 1', () => {
+    expect(
+      readItemLines([
+        { name: 'Burger', qty: 2, priceCents: 5000 },
+        { name: 'Coca', quantity: 0, unitPriceCents: 600 },
+        { name: 'Agua' },
+      ]),
+    ).toEqual([
+      { name: 'Burger', quantity: 2 },
+      { name: 'Coca', quantity: 1 },
+      { name: 'Agua', quantity: 1 },
+    ]);
+  });
+
+  it('depois de "entreguei" a parada nao aceita nem chegar nem entregar de novo', () => {
+    const view = buildCourierRunView({
+      courierName: 'Jo',
+      origin: null,
+      deliveries: [
+        delivery({
+          id: 'relatada',
+          courierReportedDeliveredAt: new Date('2026-08-17T17:55:00Z'),
+        }),
+        delivery({ id: 'aberta', code: '#D-2', routeSeq: 2 }),
+      ],
+    });
+    const [relatada, aberta] = view.stops;
+    expect(relatada.courierReportedDeliveredAt).toBe(
+      '2026-08-17T17:55:00.000Z',
+    );
+    expect(relatada.canArrive).toBe(false);
+    expect(relatada.canDeliver).toBe(false);
+    expect(aberta.canDeliver).toBe(true);
+    // A relatada saiu da conta de "paradas abertas": a tela grande do celular
+    // mostra o que ainda falta, nao o que ele ja disse que fez.
+    expect(view.remaining).toBe(1);
+  });
+
+  it('o retorno previsto e relato + volta medida; sem medida nao ha previsao', () => {
+    const at = new Date('2026-08-17T18:00:00Z');
+    expect(returnDueFrom(at, 600)?.toISOString()).toBe(
+      '2026-08-17T18:10:00.000Z',
+    );
+    expect(returnDueFrom(at, null)).toBeNull();
+    expect(returnDueFrom(at, -1)).toBeNull();
+    expect(returnDueFrom(at, Number.NaN)).toBeNull();
+  });
+
+  it('o atraso vem SO do relogio do servidor, com 10 minutos de folga', () => {
+    const due = new Date('2026-08-17T18:00:00Z');
+    const at = (offsetMs: number) => new Date(due.getTime() + offsetMs);
+    expect(returnIsLate({ returnDueAt: due, returnedAt: null }, at(0))).toBe(
+      false,
+    );
+    expect(
+      returnIsLate(
+        { returnDueAt: due, returnedAt: null },
+        at(COURIER_RETURN_GRACE_MS),
+      ),
+    ).toBe(false);
+    expect(
+      returnIsLate(
+        { returnDueAt: due, returnedAt: null },
+        at(COURIER_RETURN_GRACE_MS + 1),
+      ),
+    ).toBe(true);
+    // Retorno confirmado nunca esta atrasado; sem previsao tambem nao.
+    expect(
+      returnIsLate({ returnDueAt: due, returnedAt: at(60_000) }, at(3_600_000)),
+    ).toBe(false);
+    expect(
+      returnIsLate({ returnDueAt: null, returnedAt: null }, at(3_600_000)),
+    ).toBe(false);
+  });
+
+  it('"voltei" so fica disponivel com toda parada despachada relatada, e uma vez', () => {
+    const row = (
+      overrides: Partial<Parameters<typeof readReturnState>[0][number]> = {},
+    ) => ({
+      status: 'DISPATCHED',
+      courierReportedDeliveredAt: null,
+      returnDueAt: null,
+      returnedAt: null,
+      courierReportedReturnAt: null,
+      ...overrides,
+    });
+    // Parada sem relato: voltar seria contradicao (comida na mochila).
+    expect(readReturnState([row()], NOW).canReturn).toBe(false);
+    // Todas relatadas: pode dizer que voltou.
+    const relatada = row({ courierReportedDeliveredAt: NOW, returnDueAt: NOW });
+    expect(readReturnState([relatada], NOW)).toMatchObject({
+      canReturn: true,
+      returnDueAt: NOW.toISOString(),
+      returnLate: false,
+      courierReportedReturnAt: null,
+    });
+    // Ja disse que voltou: o botao fecha, o carimbo aparece.
+    expect(
+      readReturnState([{ ...relatada, courierReportedReturnAt: NOW }], NOW),
+    ).toMatchObject({
+      canReturn: false,
+      courierReportedReturnAt: NOW.toISOString(),
+    });
+    // Baixada pelo operador e ainda sem retorno: continua esperando a volta.
+    expect(
+      readReturnState([row({ status: 'DELIVERED', returnDueAt: NOW })], NOW),
+    ).toMatchObject({ canReturn: true });
+    // Ainda na loja (ASSIGNED): nao ha volta a esperar.
+    expect(readReturnState([row({ status: 'ASSIGNED' })], NOW)).toMatchObject({
+      canReturn: false,
+      returnDueAt: null,
+    });
+    // Sem parada nenhuma: nada a voltar.
+    expect(readReturnState([], NOW)).toMatchObject({ canReturn: false });
+  });
+
+  it('o retorno atrasado aparece na vista, e o previsto e o da ULTIMA parada', () => {
+    const early = new Date(NOW.getTime() - 20 * 60_000);
+    const late = new Date(NOW.getTime() - 11 * 60_000);
+    const state = readReturnState(
+      [
+        {
+          status: 'DISPATCHED',
+          courierReportedDeliveredAt: early,
+          returnDueAt: early,
+          returnedAt: null,
+          courierReportedReturnAt: null,
+        },
+        {
+          status: 'DISPATCHED',
+          courierReportedDeliveredAt: late,
+          returnDueAt: late,
+          returnedAt: null,
+          courierReportedReturnAt: null,
+        },
+      ],
+      NOW,
+    );
+    expect(state.returnDueAt).toBe(late.toISOString());
+    expect(state.returnLate).toBe(true);
   });
 });
