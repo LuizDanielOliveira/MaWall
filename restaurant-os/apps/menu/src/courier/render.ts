@@ -1,0 +1,529 @@
+/**
+ * A TELA COMO TEXTO — `renderApp(state) -> HTML`.
+ *
+ * Funcoes puras que devolvem strings: sem framework, sem DOM, sem estado
+ * escondido. `app.ts` poe o resultado em `innerHTML` quando ele muda, e os
+ * testes leem o HTML como texto — a mesma estrategia dos testes de comportamento
+ * da loja (`renderToStaticMarkup`), so que sem React, porque este bundle nao
+ * pode pagar por ele.
+ *
+ * TUDO O QUE VEM DO SERVIDOR PASSA POR `esc()`. Nome de cliente, endereco e
+ * item sao texto digitado por gente; a pagina carrega uma credencial no
+ * caminho, e um `<script>` que escapasse daqui teria o token na mao.
+ *
+ * O desenho aprovado e a fonte: cada bloco abaixo corresponde a um artboard
+ * (Agora, Voltei, Atrasado, Hoje, Posicao, Vencido). A regra visual que vale em
+ * tudo: BORDA ESQUERDA = ESTADO (`data-state` -> `--tone`); o vermelho da marca
+ * so no botao principal e no traco do titulo.
+ */
+
+import type { CourierRunView, CourierStop } from "./api.ts";
+import {
+  formatKm,
+  formatMoney,
+  formatTime,
+  headerPill,
+  historyDayLabel,
+  historyFor,
+  lateMinutes,
+  paymentLine,
+  periodRangeLabel,
+  returnLegend,
+  secondsSince,
+  serverNowMs,
+  stopStates,
+  telHref,
+  totalsFor,
+  type FormatOptions,
+  type Period,
+  type StopState,
+} from "./model.ts";
+import type { AppState, Tab } from "./state.ts";
+import { failureMessage } from "./state.ts";
+import { ct } from "./strings.ts";
+
+export type RenderEnv = Readonly<{
+  /** `performance.now()` de agora — para "Passou N min" e "ha N s". */
+  nowPerf: number;
+  timeZone?: string;
+}>;
+
+export function esc(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/* ── Ícones: viewBox 24, traço 1,75, pontas redondas, `currentColor` ─────── */
+
+function icon(paths: readonly string[], size = 18): string {
+  return (
+    `<svg class="crun-ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" ` +
+    `stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+    paths.map((d) => `<path d="${d}"/>`).join("") +
+    `</svg>`
+  );
+}
+
+const ICON = {
+  check: ["M5 12.5l5 5L19.5 7"],
+  phone: [
+    "M5 4h3.5l1.5 4-2 1.2a11 11 0 0 0 6.8 6.8L16 14l4 1.5V19a1.5 1.5 0 0 1-1.6 1.5A16 16 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z",
+  ],
+  store: [
+    "M4 10.5 5.5 5h13L20 10.5",
+    "M4 10.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0",
+    "M5.5 12.5V20h13v-7.5",
+    "M10 20v-5h4v5",
+  ],
+  info: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 11v5", "M12 8v.01"],
+  alert: ["M12 4.5l9.2 15.5H2.8z", "M12 10.5v4", "M12 17.5v.01"],
+  target: [
+    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+    "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
+    "M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22",
+  ],
+  eye: [
+    "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z",
+    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  ],
+  pin: [
+    "M12 21.5s-7-6.4-7-11.3A7 7 0 0 1 19 10.2c0 4.9-7 11.3-7 11.3z",
+    "M12 12.7a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z",
+  ],
+  clock: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7.5v5l3 2"],
+  cash: [
+    "M4.5 6h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z",
+    "M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+    "M6 12h.01M18 12h.01",
+  ],
+  linkOff: [
+    "M10.5 13.5a4 4 0 0 0 5.6 0l2.9-2.9a4 4 0 0 0-5.6-5.6l-1.2 1.2",
+    "M13.5 10.5a4 4 0 0 0-5.6 0L5 13.4a4 4 0 0 0 5.6 5.6l1.2-1.2",
+    "M4 4l16 16",
+  ],
+  close: ["M6 6l12 12", "M18 6L6 18"],
+} as const;
+
+/* ── Cabeçalho e navegação ───────────────────────────────────────────────── */
+
+function renderHeader(view: CourierRunView): string {
+  const pill = headerPill(view);
+  const tone = pill.tone === "neutral" ? "" : ` crun-pill--${pill.tone}`;
+  return (
+    `<header class="crun-hd">` +
+    `<p class="crun-hd__store">${esc(view.branch.name)}</p>` +
+    `<div class="crun-hd__row">` +
+    `<h1 class="crun-hd__name">${esc(view.courier.name)}</h1>` +
+    `<span class="crun-pill${tone}"><i class="crun-dot" aria-hidden="true"></i>${esc(pill.text)}</span>` +
+    `</div></header>`
+  );
+}
+
+function renderNav(tab: Tab): string {
+  const link = (id: Tab, label: string) =>
+    `<a href="#${id}" data-tab="${id}"${tab === id ? ' aria-current="page"' : ""}>${label}</a>`;
+  return (
+    `<nav class="crun-nav" aria-label="${ct.nav.label}">` +
+    link("agora", ct.nav.now) +
+    link("hoje", ct.nav.today) +
+    link("posicao", ct.nav.position) +
+    `</nav>`
+  );
+}
+
+function renderNotice(state: AppState): string {
+  if (!state.notice) return "";
+  const role = state.notice.tone === "error" ? "alert" : "status";
+  return (
+    `<div class="crun-notice" data-tone="${state.notice.tone}" role="${role}">` +
+    icon(state.notice.tone === "error" ? ICON.alert : ICON.info) +
+    `<span>${esc(state.notice.text)}</span>` +
+    `<button type="button" class="crun-notice__close" data-action="dismiss" aria-label="${ct.status.dismiss}">${icon(ICON.close, 20)}</button>` +
+    `</div>`
+  );
+}
+
+/* ── Agora: as paradas ───────────────────────────────────────────────────── */
+
+function stateLabel(state: StopState): string {
+  switch (state) {
+    case "arrived":
+      return ct.stop.atDoor;
+    case "active":
+      return ct.stop.onTheWay;
+    case "closed":
+      return ct.stop.closed;
+    default:
+      return ct.stop.next;
+  }
+}
+
+function renderReportedStop(
+  stop: CourierStop,
+  position: number,
+  options: FormatOptions,
+): string {
+  const confirmed = stop.deliveredAt !== null;
+  const when = formatTime(stop.courierReportedDeliveredAt ?? stop.deliveredAt, options);
+  const label = confirmed ? ct.stop.confirmed(when) : ct.stop.reported(when);
+  const note = [
+    stop.neighborhood,
+    confirmed ? ct.stop.restaurantConfirmed : ct.stop.restaurantConfirms,
+  ]
+    .filter(Boolean)
+    .map((part) => esc(part as string))
+    .join(" · ");
+  return (
+    `<article class="crun-stop crun-stop--done" data-state="reported" aria-label="${esc(ct.stop.ariaReported(position))}">` +
+    `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.customerName)}</span>` +
+    `<span class="crun-stop__state">${icon(ICON.check)}${esc(label)}</span></div>` +
+    `<p class="crun-stop__note">${note}</p>` +
+    `</article>`
+  );
+}
+
+function renderClosedStop(stop: CourierStop, position: number): string {
+  return (
+    `<article class="crun-stop crun-stop--done" data-state="closed" aria-label="${esc(ct.stop.ariaOpen(position, ct.stop.closed))}">` +
+    `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.code)}</span>` +
+    `<span class="crun-stop__state">${esc(ct.stop.closed)}</span></div>` +
+    `</article>`
+  );
+}
+
+function renderPayment(stop: CourierStop): string {
+  const line = paymentLine(stop.payment);
+  if (!line) return "";
+  const parts = [`<b>${esc(line.method)}</b>`, ...line.details.map(esc)];
+  return (
+    `<p class="crun-stop__pay" aria-label="${ct.stop.payment}">${icon(ICON.cash)}` +
+    `<span>${parts.join(" · ")}</span></p>`
+  );
+}
+
+function renderOpenStop(
+  stop: CourierStop,
+  state: StopState,
+  position: number,
+  total: number,
+  busy: string | null,
+  options: FormatOptions,
+): string {
+  const tel = telHref(stop.phone);
+  const items = stop.items
+    .map((item) =>
+      esc(item.quantity > 1 ? `${item.quantity}x ${item.name}` : item.name),
+    )
+    .map((text) => `<li>${text}</li>`)
+    .join("");
+  const call = tel
+    ? `<a class="crun-call" href="${esc(tel)}" aria-label="${esc(ct.stop.callTo(stop.customerName))}">${icon(ICON.phone, 20)}${ct.stop.call}</a>`
+    : "";
+  const isActive = state === "active" || state === "arrived";
+  const arriveBusy = busy === `arrive:${stop.deliveryId}`;
+  const deliverBusy = busy === `deliver:${stop.deliveryId}`;
+  const anyBusy = busy !== null;
+  let actions = "";
+  if (isActive) {
+    const stamp =
+      stop.arrivedAt !== null
+        ? `<div class="crun-stop__done">${icon(ICON.check)}${esc(ct.stop.arrivedAt(formatTime(stop.arrivedAt, options)))}</div>`
+        : "";
+    const arrive =
+      stop.canArrive && stop.arrivedAt === null
+        ? `<button type="button" class="crun-btn" data-action="arrive" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${arriveBusy ? ' aria-busy="true"' : ""}>${ct.stop.arrive}</button>`
+        : "";
+    const deliver = stop.canDeliver
+      ? `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}</button>`
+      : "";
+    actions =
+      stamp + (arrive || deliver ? `<div class="crun-stop__actions">${arrive}${deliver}</div>` : "");
+  }
+  return (
+    `<article class="crun-stop" data-state="${state}" aria-label="${esc(ct.stop.ariaOpen(position, stateLabel(state)))}">` +
+    `<div class="crun-stop__meta"><b>${esc(ct.stop.of(position, total))}</b><span>·</span><b>${esc(stop.code)}</b>` +
+    `<span class="crun-stop__state">${esc(stateLabel(state))}</span></div>` +
+    `<div class="crun-stop__body"><div class="crun-stop__who">` +
+    `<h2 class="crun-stop__name">${esc(stop.customerName)}</h2>` +
+    `<p class="crun-stop__addr">${esc(stop.address)}</p>` +
+    (stop.neighborhood ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>` : "") +
+    `</div>${call}</div>` +
+    (items ? `<ul class="crun-stop__items" aria-label="${ct.stop.items}">${items}</ul>` : "") +
+    renderPayment(stop) +
+    actions +
+    `</article>`
+  );
+}
+
+function renderStops(state: AppState, view: CourierRunView, options: FormatOptions): string {
+  const stops = view.run.stops;
+  if (stops.length === 0) {
+    return `<div class="crun-empty"><p>${ct.stop.none}</p><p class="crun-empty__hint">${ct.stop.noneHint}</p></div>`;
+  }
+  const states = stopStates(stops);
+  return stops
+    .map((stop, index) => {
+      const position = index + 1;
+      const stopState = states[index] ?? "next";
+      if (stopState === "reported") return renderReportedStop(stop, position, options);
+      if (stopState === "closed") return renderClosedStop(stop, position);
+      return renderOpenStop(stop, stopState, position, stops.length, state.busy, options);
+    })
+    .join("");
+}
+
+/* ── O retorno: rodapé fixo ──────────────────────────────────────────────── */
+
+function renderReturn(
+  state: AppState,
+  view: CourierRunView,
+  env: RenderEnv,
+  options: FormatOptions,
+): string {
+  const run = view.run;
+  if (!run.canReturn && !run.courierReportedReturnAt && !run.returnedAt) return "";
+  const late = run.returnLate;
+  const due = formatTime(run.returnDueAt, options);
+  const serverMs = serverNowMs(view, state.receivedAt, env.nowPerf);
+  let head = "";
+  if (late) {
+    head =
+      `<span class="crun-kicker">${esc(due ? ct.ret.kickerAt(due) : ct.ret.kicker)}</span>` +
+      `<span class="crun-hero crun-hero--txt">${esc(ct.ret.late(lateMinutes(view, serverMs)))}</span>` +
+      `<span class="crun-legend">${ct.ret.lateLegend}</span>`;
+  } else if (due) {
+    const legend = returnLegend(view);
+    head =
+      `<span class="crun-kicker">${ct.ret.kicker}</span>` +
+      `<span class="crun-hero">${esc(due)}</span>` +
+      (legend
+        ? `<span class="crun-legend">${esc(ct.ret.legend(legend.minutes, legend.neighborhood))}</span>`
+        : "");
+  }
+  const busy = state.busy !== null;
+  const button = run.canReturn
+    ? `<button type="button" class="crun-btn crun-btn--primary crun-btn--xl" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${icon(ICON.store, 24)}${ct.ret.back}</button>`
+    : "";
+  let note: string = ct.ret.reported;
+  if (run.returnedAt) note = ct.ret.confirmed(formatTime(run.returnedAt, options));
+  else if (run.courierReportedReturnAt) {
+    note = ct.ret.reportedAt(formatTime(run.courierReportedReturnAt, options));
+  }
+  return (
+    `<div class="crun-foot"><section class="crun-ret" data-state="${late ? "late" : "return"}"${late ? ' aria-live="polite"' : ""}>` +
+    head +
+    button +
+    `<p class="crun-ret__note">${icon(ICON.info)}${esc(note)}</p>` +
+    `</section></div>`
+  );
+}
+
+/* ── Hoje / Período ──────────────────────────────────────────────────────── */
+
+function renderPeriodSwitch(period: Period): string {
+  const button = (id: Period, label: string) =>
+    `<button type="button" data-period="${id}" aria-pressed="${period === id}">${label}</button>`;
+  return (
+    `<div class="crun-period" role="group" aria-label="${ct.today.periodLabel}">` +
+    button("today", ct.today.today) +
+    button("days7", ct.today.days7) +
+    button("days30", ct.today.days30) +
+    `</div>`
+  );
+}
+
+function renderTotals(
+  state: AppState,
+  view: CourierRunView,
+  env: RenderEnv,
+  options: FormatOptions,
+): string {
+  const totals = totalsFor(view, state.period);
+  const serverMs = serverNowMs(view, state.receivedAt, env.nowPerf);
+  const plus =
+    state.period === "today"
+      ? totals.reported > 0
+        ? ct.today.reportedNow(totals.reported)
+        : ""
+      : periodRangeLabel(state.period, serverMs, options);
+  const pay = totals.pay;
+  const note =
+    pay.pendentes > 0
+      ? `<div class="crun-note"><b>${icon(ICON.alert)}${esc(ct.today.pendingTitle(pay.pendentes))}</b>` +
+        pay.motivos.map((motivo) => `<p>${esc(motivo)}</p>`).join("") +
+        `</div>`
+      : "";
+  return (
+    `<section class="crun-card crun-stats">` +
+    `<div class="crun-stats__grid">` +
+    `<div><span class="crun-big">${totals.delivered}</span><span class="crun-lbl">${ct.today.delivered}</span></div>` +
+    `<div><span class="crun-big">${esc(formatKm(totals.km))}</span><span class="crun-lbl">${ct.today.km}</span></div>` +
+    `</div>` +
+    (plus ? `<p class="crun-stats__plus">${esc(plus)}</p>` : "") +
+    `<div class="crun-pay">` +
+    `<span class="crun-kicker">${esc(ct.today.payKicker(ct.today.payModel(pay.model)))}</span>` +
+    `<span class="crun-hero crun-hero--pay">${esc(formatMoney(pay.cents))}</span>` +
+    `<span class="crun-legend">${esc(ct.today.payLegend(pay.calculadas, pay.pendentes))}</span>` +
+    `</div>` +
+    note +
+    `</section>`
+  );
+}
+
+function renderHistory(
+  state: AppState,
+  view: CourierRunView,
+  env: RenderEnv,
+  options: FormatOptions,
+): string {
+  const serverMs = serverNowMs(view, state.receivedAt, env.nowPerf);
+  const entries = historyFor(view, state.period, serverMs, options);
+  const title =
+    state.period === "today"
+      ? ct.today.sectionToday
+      : state.period === "days7"
+        ? ct.today.section7
+        : ct.today.section30;
+  const rows = entries
+    .map((entry) => {
+      const pending = entry.payCents === null;
+      const day =
+        state.period === "today" ? "" : historyDayLabel(entry, serverMs, options);
+      const left = [entry.neighborhood, day].filter(Boolean).map((part) => esc(part as string)).join(" · ");
+      const times = `${formatTime(entry.dispatchedAt, options)} → ${formatTime(entry.deliveredAt, options) || "—"}`;
+      return (
+        `<li${pending ? ' data-pay="pending"' : ""}>` +
+        `<div class="crun-hist__l"><b>${esc(entry.code)}</b>${left ? `<span>${left}</span>` : ""}</div>` +
+        `<div class="crun-hist__m">${esc(times)}</div>` +
+        `<div class="crun-hist__r"><b>${pending ? ct.today.noValue : esc(formatMoney(entry.payCents ?? 0))}</b>` +
+        `<span>${entry.km > 0 ? esc(formatKm(entry.km)) : ct.today.noKm}</span></div>` +
+        `</li>`
+      );
+    })
+    .join("");
+  return (
+    `<h2 class="crun-sect">${title}<span>${ct.today.sectionHint}</span></h2>` +
+    (rows
+      ? `<ul class="crun-hist">${rows}</ul>`
+      : `<p class="crun-empty__hint crun-hist__empty">${ct.today.empty}</p>`)
+  );
+}
+
+/* ── Posição ─────────────────────────────────────────────────────────────── */
+
+function positionPill(state: AppState, env: RenderEnv): string {
+  const { consent, status, lastSentAt } = state.position;
+  if (!consent) return `<p class="crun-pill crun-pill--wide">${ct.position.off}</p>`;
+  switch (status) {
+    case "sent": {
+      const seconds = lastSentAt === null ? 0 : secondsSince(lastSentAt, env.nowPerf);
+      return `<p class="crun-pill crun-pill--ok crun-pill--wide"><i class="crun-dot crun-dot--live" aria-hidden="true"></i><span data-live-seconds="${lastSentAt ?? ""}">${esc(ct.position.sending(seconds))}</span></p>`;
+    }
+    case "locating":
+      return `<p class="crun-pill crun-pill--wide">${ct.position.locating}</p>`;
+    case "denied":
+      return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.denied}</p>`;
+    case "unsupported":
+      return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.unsupported}</p>`;
+    case "failed":
+      return `<p class="crun-pill crun-pill--warn crun-pill--wide">${ct.position.failed}</p>`;
+    default:
+      return `<p class="crun-pill crun-pill--wide">${ct.position.waiting}</p>`;
+  }
+}
+
+function renderPosition(state: AppState, view: CourierRunView, env: RenderEnv): string {
+  const on = state.position.consent;
+  const fact = (paths: readonly string[], title: string, text: string) =>
+    `<li>${icon(paths, 20)}<div><b>${title}</b><span>${esc(text)}</span></div></li>`;
+  return (
+    `<section class="crun-card crun-pos">` +
+    `<div class="crun-pos__head"><h2 class="crun-pos__title" id="crun-pos-title">${ct.position.title}</h2>` +
+    `<button type="button" class="crun-switch" role="switch" aria-checked="${on}" aria-labelledby="crun-pos-title" data-action="toggle-position"><i aria-hidden="true"></i></button></div>` +
+    `<p class="crun-pos__sub">${ct.position.sub}</p>` +
+    positionPill(state, env) +
+    `<ul class="crun-facts">` +
+    fact(ICON.target, ct.position.whatTitle, ct.position.what) +
+    fact(ICON.eye, ct.position.whoTitle, ct.position.who(view.branch.name, view.positionFreshMinutes)) +
+    fact(ICON.pin, ct.position.keptTitle, ct.position.kept) +
+    fact(ICON.clock, ct.position.stopsTitle, ct.position.stops) +
+    `</ul></section>` +
+    `<p class="crun-fine">${icon(ICON.info)}<span>${ct.position.fine}</span></p>`
+  );
+}
+
+/* ── Vencido, carregando, falhou ─────────────────────────────────────────── */
+
+export function renderGone(state: AppState): string {
+  const branch = state.goneBranch;
+  const tel = branch ? telHref(branch.phone) : null;
+  const call =
+    branch && tel
+      ? `<a class="crun-btn crun-btn--primary crun-btn--xl" href="${esc(tel)}">${icon(ICON.phone, 24)}${esc(ct.gone.call(branch.name))}</a>` +
+        `<p class="crun-gone__phone">${esc(branch.phone ?? "")}</p>` +
+        `<p class="crun-fine">${icon(ICON.info)}<span>${ct.gone.cached}</span></p>`
+      : `<p class="crun-fine">${icon(ICON.info)}<span>${ct.gone.noPhone}</span></p>`;
+  return (
+    `<main class="crun-gone">` +
+    `<div class="crun-gone__ic">${icon(ICON.linkOff, 34)}</div>` +
+    `<h1>${ct.gone.title}</h1>` +
+    `<p>${ct.gone.body}</p>` +
+    call +
+    `</main>`
+  );
+}
+
+function renderLoading(): string {
+  return `<main class="crun-main"><p class="crun-loading" role="status" aria-live="polite">${ct.status.loading}</p></main>`;
+}
+
+function renderFailed(state: AppState): string {
+  const message = failureMessage(state.failure ?? "other");
+  return (
+    `<main class="crun-main"><div class="crun-fail" role="alert">` +
+    `<p>${esc(message)}</p>` +
+    `<button type="button" class="crun-btn" data-action="retry"${state.busy === "retry" ? " disabled" : ""}>${ct.status.retry}</button>` +
+    `</div></main>`
+  );
+}
+
+/* ── A página ────────────────────────────────────────────────────────────── */
+
+export function renderApp(state: AppState, env: RenderEnv): string {
+  if (state.phase === "gone") return `<div class="crun" data-phase="gone">${renderGone(state)}</div>`;
+  if (state.phase === "loading" || !state.view) {
+    return `<div class="crun" data-phase="${state.phase}">${
+      state.phase === "failed" ? renderFailed(state) : renderLoading()
+    }</div>`;
+  }
+  const view = state.view;
+  const options: FormatOptions = env.timeZone ? { timeZone: env.timeZone } : {};
+  let main = "";
+  let foot = "";
+  if (state.tab === "agora") {
+    foot = renderReturn(state, view, env, options);
+    main = `<main class="crun-main${foot ? " crun-main--with-foot" : ""}">${renderStops(state, view, options)}</main>`;
+  } else if (state.tab === "hoje") {
+    main =
+      `<main class="crun-main">` +
+      renderPeriodSwitch(state.period) +
+      renderTotals(state, view, env, options) +
+      renderHistory(state, view, env, options) +
+      `</main>`;
+  } else {
+    main = `<main class="crun-main">${renderPosition(state, view, env)}</main>`;
+  }
+  return (
+    `<div class="crun" data-phase="ready" data-tab="${state.tab}">` +
+    renderHeader(view) +
+    renderNav(state.tab) +
+    renderNotice(state) +
+    main +
+    foot +
+    `</div>`
+  );
+}
