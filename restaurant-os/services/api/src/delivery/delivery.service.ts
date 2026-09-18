@@ -85,6 +85,29 @@ import type {
 const ACTIVE_STATUSES: DeliveryStatus[] = ['PENDING', 'ASSIGNED', 'DISPATCHED'];
 
 /**
+ * TUDO O QUE UM ENTREGADOR RELATOU NESTA ENTREGA, zerado de uma vez.
+ *
+ * Sao carimbos de UMA PESSOA, e nao da entrega: quem chegou na porta, quem
+ * disse "entreguei", quem disse "voltei", o prazo da volta DELE e o ponto de
+ * onde ele disse que chegou. Quando a entrega troca de dono — ou volta para a
+ * fila e sai de novo para a rua — eles nao podem viajar junto: o painel
+ * mostraria "Entregue pelo motoboy · confirmar" ao lado do botao que registra
+ * dinheiro, numa entrega que acabou de sair, e o portal do novo entregador
+ * abriria a parada ja relatada, sem botao nenhum.
+ *
+ * `deliveredAt`, `settledAt` e `returnedAt` NAO estao aqui de proposito: sao
+ * do operador, e uma entrega baixada nao volta para a rua.
+ */
+const COURIER_REPORT_RESET = {
+  arrivedAt: null,
+  arrivedLatitude: null,
+  arrivedLongitude: null,
+  courierReportedDeliveredAt: null,
+  courierReportedReturnAt: null,
+  returnDueAt: null,
+} as const satisfies Prisma.DeliveryOrderUpdateInput;
+
+/**
  * Comando de dinheiro: o journal da baixa nunca expira, como o de pagamento da
  * conta. Uma chave que some é uma resposta que pode ser reexecutada.
  */
@@ -2134,6 +2157,13 @@ export class DeliveryService {
       data: {
         status: 'DISPATCHED',
         dispatchedAt: new Date(),
+        // A ENTREGA SAI LIMPA. Hoje isto e no-op — `unassign` ja zera os
+        // carimbos e nenhum outro caminho leva DISPATCHED de volta a ASSIGNED
+        // —, e e de proposito que esteja nos DOIS lugares: quem sair para a rua
+        // com relato de outra pessoa nasce mentindo no painel e no portal, e o
+        // proximo caminho que devolver uma entrega para a fila nao vai lembrar
+        // desta lista.
+        ...COURIER_REPORT_RESET,
         version: { increment: 1 },
         ...routeData,
       },
@@ -3069,6 +3099,15 @@ export class DeliveryService {
    * A GEOMETRIA JA CALCULADA FICA. Origem e destino nao mudaram; recalcular
    * rota a cada troca de entregador so gastaria cota do roteirizador para
    * chegar ao mesmo desenho.
+   *
+   * O RELATO DO ENTREGADOR ANTERIOR NAO FICA (18/09/2026). Geometria descreve
+   * a RUA; `arrivedAt`, `courierReportedDeliveredAt`, `courierReportedReturnAt`,
+   * `returnDueAt` e o ponto da chegada descrevem UMA PESSOA que nao esta mais
+   * nesta entrega. Deixa-los era o bug: o motoboy relata "Entreguei" por
+   * engano, o operador o tira e redespacha para outro, e o painel mostra
+   * "Entregue pelo motoboy · confirmar" numa entrega que acabou de sair — ao
+   * lado do botao que registra dinheiro — enquanto no portal do segundo a
+   * parada nasce relatada, sem botao nenhum para tocar.
    */
   async unassign(
     tenantId: string,
@@ -3097,6 +3136,8 @@ export class DeliveryService {
           assignedAt: null,
           dispatchedAt: null,
           routeSeq: null,
+          // O que o entregador anterior relatou sai com ele.
+          ...COURIER_REPORT_RESET,
           version: { increment: 1 },
         },
       });
