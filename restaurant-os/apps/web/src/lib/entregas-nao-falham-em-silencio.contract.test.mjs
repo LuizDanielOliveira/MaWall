@@ -1730,26 +1730,37 @@ test("o acerto de contas e superficie plana por token, com o total em mono e o m
  * movimento reduzido, o cartao selecionado de 84px e a barra de progresso.
  */
 
-test("o vidro e um material: blur de 16px na folha e o token nos DOIS temas", () => {
+test("o vidro e um material: blur de 10px na folha e o token nos DOIS temas", () => {
   /*
    * O defeito blocking da rodada 1 foi o vidro sem blur (uma copia
    * `-webkit-` DEPOIS da padrao fazia o minificador descartar a padrao).
    * Tirar o blur, ou o token do bloco escuro, passava por todos os portoes.
+   *
+   * 18/09/2026 (desempenho): o raio caiu de 16px para 10px e o tom subiu
+   * (claro 0,78 -> 0,84; escuro 0,72 -> 0,80) porque o blur DESLIGA enquanto
+   * o mapa se mexe (`data-map-busy`, delivery-map-performance.test.mjs) e o
+   * texto apagado precisa ler sobre o vidro sem blur. As tres verdades novas
+   * ficam presas aqui; voltar a 16px ou aos tons antigos reprova.
    */
   const vidro = bloco(folha, '[data-ui-version="2"] .rd-glass {');
   assert.match(
     vidro,
-    /background: var\(--ros-glass\);[\s\S]*backdrop-filter: blur\(16px\);/,
+    /background: var\(--ros-glass\);[\s\S]*backdrop-filter: blur\(10px\);/,
   );
   assert.doesNotMatch(vidro, /-webkit-backdrop-filter/);
   assert.match(vidro, /border: 1px solid var\(--ros-border\);/);
+  assert.doesNotMatch(
+    folha,
+    /blur\(1[1-9]px\)|blur\([2-9]\d px\)|blur\(16px\)/,
+    "nenhum vidro desta folha volta a borrar acima de 10px",
+  );
   assert.equal(
     (tokens.match(/^\s*--ros-glass:/gm) ?? []).length,
     2,
     "--ros-glass nasce nos dois blocos de tema",
   );
-  assert.match(tokens, /--ros-glass: rgba\(243, 239, 231, 0\.78\);/);
-  assert.match(tokens, /--ros-glass: rgba\(23, 23, 25, 0\.72\);/);
+  assert.match(tokens, /--ros-glass: rgba\(243, 239, 231, 0\.84\);/);
+  assert.match(tokens, /--ros-glass: rgba\(23, 23, 25, 0\.8\);/);
   /* Cada vidro da tela leva a classe. */
   for (const classe of [
     "rd-stats rd-glass",

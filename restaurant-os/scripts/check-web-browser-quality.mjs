@@ -7659,6 +7659,68 @@ async function browserInteractionAudit(pathname) {
       failures.push("delivery renders no professional vector vehicle marker");
     }
 
+    /*
+     * O DOCK NUNCA CORTA AS FICHAS; A ROTA NAO INVADE A CALHA (18/09/2026).
+     *
+     * Duas capturas do dono em producao: as fichas dos entregadores (44px)
+     * cortadas ao meio na base do dock, e uma faixa de ~12px no extremo
+     * direito da janela fora do mapa — a calha que `scrollbar-gutter: stable`
+     * reserva no `html` para as outras telas (medido: html de 1428px numa
+     * janela de 1440). Aqui se mede o retangulo, nao a folha: cada ficha
+     * inteira dentro do dock e dentro da janela, e o `html` da largura da
+     * janela, em todo viewport e nos dois temas.
+     */
+    const dock = document.querySelector(".rd-panel");
+    const fiches = [...document.querySelectorAll(".rd-panel .rd-courier")];
+    const dockBox = dock?.getBoundingClientRect();
+    const clippedFiches = dockBox
+      ? fiches.filter((fiche) => {
+          const box = fiche.getBoundingClientRect();
+          return (
+            box.top < dockBox.top - 0.5 ||
+            box.bottom > dockBox.bottom + 0.5 ||
+            box.left < dockBox.left - 0.5 ||
+            box.right > dockBox.right + 0.5 ||
+            box.bottom > window.innerHeight + 0.5
+          );
+        })
+      : fiches;
+    result.checks.push({
+      name: "delivery-dock-fiches",
+      fiches: fiches.length,
+      clipped: clippedFiches.length,
+      dockBottom: dockBox ? Math.round(dockBox.bottom) : null,
+      viewportHeight: window.innerHeight,
+    });
+    if (!dockBox) failures.push("delivery renders no dispatch dock");
+    if (fiches.length === 0)
+      failures.push("delivery dock renders no courier fiche");
+    if (clippedFiches.length > 0) {
+      failures.push(
+        `delivery dock clips ${clippedFiches.length} of ${fiches.length} courier fiche(s)`,
+      );
+    }
+    const rootWidth = document.documentElement.getBoundingClientRect().width;
+    const pageBox = document.querySelector(".rd-page")?.getBoundingClientRect();
+    const rightBand = Math.round(window.innerWidth - rootWidth);
+    result.checks.push({
+      name: "delivery-map-right-band",
+      innerWidth: window.innerWidth,
+      rootWidth: Math.round(rootWidth),
+      pageRight: pageBox ? Math.round(pageBox.right) : null,
+      rightBand,
+    });
+    if (rightBand > 0) {
+      failures.push(
+        `delivery page leaves a ${rightBand}px band at the right of the window (scrollbar gutter)`,
+      );
+    }
+    if (pageBox && Math.round(pageBox.right) < window.innerWidth) {
+      failures.push(
+        `delivery map ends at ${Math.round(pageBox.right)}px in a ${window.innerWidth}px window`,
+      );
+    }
+
     // "O mapa e a tela" (17/09/2026): cadastrar e a ficha tracejada
     // "+ Cadastrar" na base do dock (`.rd-couriers .rd-courier.is-new`), um
     // botao como qualquer ficha — o texto continua sendo a assinatura.

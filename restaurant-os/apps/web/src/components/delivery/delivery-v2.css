@@ -7,6 +7,13 @@
 /* ferramentas, o seletor de estilo e a legenda. Dois niveis de superficie no  */
 /* total — vidro e cartao (`--ros-surface`) — e o resto e espaco.             */
 /*                                                                            */
+/* VIDRO SEM CUSTO ENQUANTO O MAPA SE MEXE (18/09/2026): o blur de um vidro   */
+/* sobre um canvas que repinta e reborrado a cada quadro do mapa. Enquanto a  */
+/* raiz carrega `data-map-busy` (arraste/zoom da camera, ou o laco de rotas   */
+/* repintando — lib/map-busy.ts), todo `backdrop-filter` desta folha vira      */
+/* `none`; o mapa parado devolve o vidro com uma transicao curta. O raio e de  */
+/* 10px (era 16px) e o tom do vidro subiu de opacidade para ler sem blur.     */
+/*                                                                            */
 /* COR: borda ESQUERDA = ESTADO. Um tom por item, escolhido pelo `data-*` que  */
 /* o TSX emite, guardado em `--rd-tone` e propagado (coluna, codigo, valor,    */
 /* botao). O vermelho da marca NAO e estado: so o anel de selecao e o botao   */
@@ -40,7 +47,15 @@
   block-size: calc(
     100dvh - var(--ros-shell-topbar-h, 78px) - var(--ros-shell-banner-h, 0px)
   );
-  min-block-size: 36rem;
+  /* Dentro da casca de operacoes quem manda e operations-v2.css
+     (`.app-main[data-active-section="delivery"] .rd-page`: `flex: 1`,
+     `block-size: auto`, `min-block-size: 0`) — a pagina recebe exatamente a
+     area que sobrou, e e ali que o dock se ancora. `block-size` e este piso
+     sao o FALLBACK fora dela, e o piso nunca passa da area util de uma
+     janela de 640px (562px): um piso maior que a janela empurraria o pe do
+     dock, e as fichas com ele, para fora da tela. 25rem cobre o dock inteiro
+     (busca, abas, fichas) com a fila a zero. */
+  min-block-size: 25rem;
   margin: calc(-1 * var(--ros-shell-content-pad, 2rem));
   overflow: hidden;
   border: 0;
@@ -48,6 +63,16 @@
   background: var(--ros-canvas);
   color: var(--ros-text);
   box-shadow: none;
+}
+
+/* A CALHA DA BARRA DE ROLAGEM NAO EXISTE NESTA ROTA. A casca reserva
+   `scrollbar-gutter: stable` no `html` (styles.css) para a pagina nao pular
+   ~15px quando a barra aparece; aqui a pagina e a janela e nao rola, e a
+   calha reservada era uma faixa de ~12px no extremo direito, fora do mapa
+   (medido: html 1428px numa janela de 1440px). So esta rota, so quando a
+   pagina de Entregas esta montada; as outras telas seguem com a calha. */
+html:has([data-ui-version="2"] .rd-page) {
+  scrollbar-gutter: auto;
 }
 
 [data-ui-version="2"] .rd-map-wrap {
@@ -76,12 +101,16 @@
   text-underline-offset: 2px;
 }
 
-/* O zoom do Leaflet sai do ombro do dock e vai para o rodape, entre o dock
-   e a legenda. */
+/* O zoom do Leaflet sai do ombro do dock e vai para a direita, sob o trilho
+   de ferramentas (quatro botoes de 3.5rem a partir de 1rem) — a mesma
+   posicao do tablet. No rodape ele dividia a linha com a legenda, e em
+   1366px a legenda quebra em duas linhas e cobria o botao de menos. (O
+   seletor de estilo e do Mapbox; o zoom, do Leaflet: nunca coexistem.) */
 [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
-  inset-block-start: auto;
-  inset-block-end: calc(var(--rd-gutter) + 2.25rem + 0.75rem);
-  inset-inline-start: calc(var(--rd-gutter) + var(--rd-dock-w) + 0.75rem);
+  inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem);
+  inset-block-end: auto;
+  inset-inline-start: auto;
+  inset-inline-end: var(--rd-gutter);
 }
 
 [data-ui-version="2"] .rd-map .leaflet-bar {
@@ -89,7 +118,7 @@
   border-radius: 0.75rem;
   background: var(--ros-glass);
   box-shadow: var(--ros-shadow-md);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 [data-ui-version="2"] .rd-map .leaflet-bar a {
@@ -113,8 +142,38 @@
   box-shadow: var(--ros-shadow-md);
   /* So a declaracao padrao: o build emite o prefixo -webkit- sozinho, e uma
      copia prefixada DEPOIS dela fazia o minificador descartar a padrao —
-     o Chrome ficava sem vidro. */
-  backdrop-filter: blur(16px);
+     o Chrome ficava sem vidro. 10px: metade do custo de 16px por quadro, e
+     o olho nao distingue acima disso sobre um mapa. */
+  backdrop-filter: blur(10px);
+  /* O vidro volta suave quando o mapa para (o bloco de movimento reduzido,
+     no fim da folha, zera esta transicao). */
+  transition: backdrop-filter var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+/* MAPA OCUPADO = VIDRO SEM BLUR. `data-map-busy` na raiz (lib/map-busy.ts)
+   entre `movestart` e `moveend`/`idle` e enquanto o laco de rotas repinta.
+   Toda superficie com `backdrop-filter` desta folha entra aqui: sem isto o
+   compositor reborra cada uma a cada quadro do WebGL. */
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-glass,
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-map .leaflet-bar,
+[data-ui-version="2"] .rd-page[data-map-busy] .leaflet-tooltip,
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-map-empty,
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-route-planner,
+.rd-page[data-map-busy] .rd-map-degraded,
+.rd-page[data-map-busy] .rd-map-notice,
+.rd-page[data-map-busy] .rd-mbx-tip {
+  backdrop-filter: none;
+}
+
+/* So os vidros cujo CONTEUDO muda (a fila rola e re-renderiza a cada
+   segundo; os contadores rolam numeros) ganham contencao de pintura e a
+   promocao de camada: o blur ligando e desligando nao re-rasteriza o dock
+   inteiro, e um cartao repintado nao invalida o mapa por baixo. Os vidros
+   pequenos e estaticos ficam sem `will-change` — memoria de GPU de graca. */
+[data-ui-version="2"] .rd-panel,
+[data-ui-version="2"] .rd-stats {
+  contain: paint;
+  will-change: backdrop-filter;
 }
 
 /* Rotulo pequeno em caixa alta: 10px, .12em. Tinta `soft` (nao `muted`) de
@@ -324,6 +383,15 @@
   flex-direction: column;
   gap: 0;
   inline-size: var(--rd-dock-w);
+  /* O PE DO DOCK NUNCA SAI DA JANELA. O dock esta ancorado ao pe da pagina;
+     se a pagina ficar mais alta que a area visivel (casca com barra nao
+     descontada, janela curta), o teto abaixo segura o pe do dock — com a
+     calha — dentro da janela, e a fila (`.rd-dock-scroll`, min 0) e quem
+     encolhe: busca, abas e fichas nunca saem do vidro. */
+  max-block-size: calc(
+    100dvh - var(--ros-shell-topbar-h, 78px) - var(--ros-shell-banner-h, 0px) -
+      1rem - var(--rd-counters-h) - 1rem - var(--rd-gutter)
+  );
   padding: 0.875rem;
   overflow: hidden;
   border-radius: 1rem;
@@ -1338,7 +1406,7 @@
   line-height: 1.45;
   text-align: center;
   transform: translate(-50%, -50%);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1597,7 +1665,7 @@
   font-size: var(--ros-text-sm);
   font-weight: 700;
   line-height: 1.45;
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 .rd-map-degraded {
@@ -1659,7 +1727,12 @@
   color: var(--ros-text);
   font-size: 0.75rem;
   box-shadow: var(--ros-shadow-md);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
+  /* Nasce do pino, na mola do sistema (par do `.rd-mbx-tip`). O Leaflet
+     posiciona por `transform` inline e escreve `opacity` inline: os
+     keyframes so tocam `scale` e partem de opacidade zero. */
+  transform-origin: 50% 100%;
+  animation: rd-tip-in var(--ros-duration-spring) var(--ros-ease-spring) both;
 }
 
 [data-ui-version="2"] .rd-page .leaflet-tooltip b {
@@ -1690,7 +1763,7 @@
   background: var(--ros-glass);
   color: var(--ros-text);
   box-shadow: var(--ros-shadow-lg);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 [data-ui-version="2"] .rd-route-planner::before {
@@ -1818,6 +1891,26 @@
   stroke-width: 1.8;
 }
 
+/* RADAR DA CASA: um anel muito suave, um pulso a cada 4 s (escala 1 -> 1,6,
+   opacidade 0,18 -> 0), so `transform`/`opacity` — roda no compositor, nunca
+   repinta o WebGL. `::before` porque o `::after` e o anel de despacho
+   (`is-dispatch-ping`). Pausa enquanto a camera se mexe: o arraste ja
+   ocupa o compositor. */
+[data-ui-version="2"] .rd-pin-origin::before {
+  content: "";
+  position: absolute;
+  inset: -0.2rem;
+  border: 2px solid var(--ros-brand);
+  border-radius: var(--ros-radius-pill);
+  opacity: 0;
+  pointer-events: none;
+  animation: rd-origin-radar 4s var(--ros-ease-standard) infinite;
+}
+
+[data-ui-version="2"] .rd-page[data-map-busy~="camera"] .rd-pin-origin::before {
+  animation-play-state: paused;
+}
+
 [data-ui-version="2"] .rd-pin-drop {
   position: relative;
   border-color: var(--ros-canvas);
@@ -1855,6 +1948,10 @@
 
 [data-ui-version="2"] .rd-vehicle-art {
   filter: drop-shadow(0 5px 5px rgba(17, 32, 25, 0.3));
+  /* O rumo (`--bearing`, escrito a <= 4 Hz pelo laco) e SUAVIZADO aqui, nao
+     por quadro em JS: 400 ms de mola no `rotate()`. O rumo e continuo
+     (unwrapBearing) para a virada de 359 -> 1 nao girar ao contrario. */
+  transition: transform 400ms var(--ros-ease-standard);
 }
 
 [data-ui-version="2"] .rd-veh-tag {
@@ -1877,9 +1974,14 @@
   filter: none;
 }
 
+/* O fluxo do tracejado (SVG do Leaflet) anda em DEGRAUS: `steps(12)` em
+   1,5 s e um degrau a cada 125 ms — 8 por segundo, a MESMA cadencia do laco
+   (MAP_LOOP_STEP_MS) —, 3px por degrau num periodo de 18px. `linear` mudava
+   o `stroke-dashoffset` a 60 Hz e repintava o SVG inteiro — e reborrava os
+   vidros — sessenta vezes por segundo. */
 [data-ui-version="2"] .rd-live-route-remaining,
 [data-ui-version="2"] .rd-route-flow {
-  animation: rd-v2-route-flow 1.35s linear infinite;
+  animation: rd-v2-route-flow 1.5s steps(12) infinite;
   filter: none;
 }
 
@@ -1949,6 +2051,30 @@
   from {
     opacity: 0;
     transform: translateY(-0.5rem);
+  }
+}
+
+/* O radar da casa: pulso de 1,6 s e descanso ate fechar os 4 s. */
+@keyframes rd-origin-radar {
+  0% {
+    opacity: 0.18;
+    transform: scale(1);
+  }
+  40%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+/* O balao da entrega selecionada nasce do pino, na mola do sistema. So
+   `scale`/`opacity` (propriedades individuais): o Leaflet posiciona o
+   tooltip por `transform` inline e o Mapbox centra o balao por `transform`
+   — nenhum dos dois e tocado. */
+@keyframes rd-tip-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
   }
 }
 
@@ -2197,6 +2323,9 @@
     column-gap: 0.5rem;
     inline-size: auto;
     block-size: var(--rd-sheet-h);
+    /* A folha calcula a propria altura (88px / 70dvh): o teto do dock de
+       mesa nao se aplica. */
+    max-block-size: none;
     padding: 0 var(--rd-gutter);
     border-radius: 1rem 1rem 0 0;
     border-block-end: 0;
@@ -2395,6 +2524,18 @@
   }
 
   [data-ui-version="2"] .rd-legend-line line {
+    animation: none;
+  }
+
+  /* O vidro volta sem transicao; a casa nao pulsa; o rumo do veiculo vira
+     seco; o balao aparece pronto. */
+  [data-ui-version="2"] .rd-glass,
+  [data-ui-version="2"] .rd-vehicle-art {
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-pin-origin::before,
+  [data-ui-version="2"] .rd-page .leaflet-tooltip {
     animation: none;
   }
 
@@ -2876,6 +3017,34 @@
     both;
 }
 
+/*
+ * 6. PARADO NA PORTA (18/09/2026): o veiculo chegou (dado real: `frac` = 1,
+ *    a posicao nao muda mais) e ninguem deu baixa. O halo respira devagar,
+ *    6 s por ciclo, so `transform`/`opacity`. O MINUTO de espera e
+ *    `animation-delay`, nao timer: o laco escreve `is-parked` e
+ *    `--rd-parked-for` (ha quanto tempo ja esta parado) UMA vez, e a folha
+ *    desconta — quem ja esta ha dois minutos respira de imediato. A classe
+ *    sai quando o veiculo volta a andar (o retorno e um percurso novo).
+ */
+.rd-lf-marker.is-parked .rd-veh::before,
+.rd-mbx-marker.is-parked .rd-veh::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0.35rem;
+  width: auto;
+  height: auto;
+  border: 2px solid color-mix(in srgb, var(--rd) 55%, transparent);
+  border-radius: var(--ros-radius-pill);
+  opacity: 0;
+  box-shadow: none;
+  filter: none;
+  transform-origin: center;
+  transition: none;
+  animation: rd-veh-parked 6s var(--ros-ease-standard) infinite;
+  animation-delay: calc(60s - var(--rd-parked-for, 0s));
+}
+
 @keyframes rd-veh-halo {
   from {
     transform: scale(0.8);
@@ -2932,6 +3101,18 @@
   }
 }
 
+@keyframes rd-veh-parked {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.6;
+  }
+}
+
 /* Segunda tranca do movimento reduzido (a primeira e o JS, que nem poe as
    classes): o estado continua legivel pela cor e pelo contorno. */
 @media (prefers-reduced-motion: reduce) {
@@ -2940,8 +3121,14 @@
   .rd-lf-marker.is-dispatch-ping .rd-pin-origin::after,
   .rd-mbx-marker.is-moving .rd-veh::before,
   .rd-mbx-marker.is-arrived-burst .rd-veh::after,
-  .rd-mbx-marker.is-dispatch-ping .rd-pin-origin::after {
+  .rd-mbx-marker.is-dispatch-ping .rd-pin-origin::after,
+  .rd-lf-marker.is-parked .rd-veh::before,
+  .rd-mbx-marker.is-parked .rd-veh::before {
     content: none;
+  }
+
+  .rd-mbx-tip {
+    animation: none;
   }
 
   .rd-lf-marker.is-new .rd-pin-drop,
@@ -2971,8 +3158,12 @@
   text-align: start;
   pointer-events: none;
   transform: translateX(-50%);
+  /* Nasce do pino (origem no pe do balao), na mola do sistema, ao virar
+     `display: block` (hover, foco ou `is-open` do selecionado). */
+  transform-origin: 50% 100%;
   box-shadow: var(--ros-shadow-md);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
+  animation: rd-tip-in var(--ros-duration-spring) var(--ros-ease-spring) both;
 }
 
 .rd-mbx-tip b {

@@ -246,7 +246,11 @@ test("map container beats the mapbox stylesheet in the cascade", async () => {
 test("mapbox uses demand-driven movement and never takes the camera during overview updates", () => {
   assert.match(mapboxSource, /createMapAnimationLoop/);
   assert.match(mapboxSource, /frac === 1 && entry\.lastFrac === 1/);
-  assert.match(mapboxSource, /active \|\|= moving/);
+  // 18/09/2026: so quem esta EM ROTA NA TELA mantem o laco vivo (era
+  // `active ||= moving`, que somava quem andava fora da tela e deixava o laco
+  // sondando a 1 Hz sem nada para desenhar).
+  assert.match(mapboxSource, /activeVisible \|\|= moving/);
+  assert.doesNotMatch(mapboxSource, /\bactive \|\|= moving/);
   assert.match(mapboxSource, /surfaceVisible/);
   assert.match(mapboxSource, /styleEpoch,\s*vehicleEpoch,\s*movingSignature/);
   assert.match(mapboxSource, /clockOffsetMs,\s*simSpeed/);
@@ -268,4 +272,716 @@ test("static route strokes are shared and viewport reconciliation preserves keyb
   assert.match(mapboxSource, /id === selectedIdRef\.current/);
   assert.match(mapboxSource, /map\.off\("move", scheduleViewportRefresh\)/);
   assert.match(mapboxSource, /JSON\.stringify\(feature\.geometry\)/);
+});
+
+/*
+ * ============================================================================
+ * DESEMPENHO POR CONSTRUCAO (18/09/2026) — "melhorar MUITO o desempenho do
+ * mapa, nao pode travar".
+ *
+ * O Mapbox so roda em producao (nao ha token no ambiente); o que se prova
+ * aqui e a CONSTRUCAO, nao a medida. Cada asserção abaixo reprova sozinha se
+ * a regra cair — a perturbacao mental de cada uma:
+ *
+ *  1. `data-map-busy`: apagar o atributo do modulo, tirar um dos cinco
+ *     eventos de camera da lista, acordar o laco a cada `idle` (segundo
+ *     laco), ou esquecer o `set("routes", false)` na limpeza — cada um
+ *     derruba uma asserção diferente. Um vidro NOVO com blur fora do bloco
+ *     `[data-map-busy]` reprova pela varredura de regras.
+ *  2. Raio: qualquer `blur(11px..99px)` na folha reprova; 16px reprova.
+ *  3. Cadencia: `MAP_LOOP_STEP_MS` != 125, `getDelayMs` devolvendo 0 (rAF a
+ *     60 Hz), a fase do tracejado com a constante antiga de 90 ms, ou a
+ *     posicao sem o passo de 250 ms — tudo reprova; a prova de runtime roda o
+ *     laco de verdade com um scheduler falso e conta timers, nao quadros.
+ *  4. Pausas: tirar `document.visibilityState` de `surfaceVisible`, o
+ *     `!cameraMoving.current` do `wake`, o `document.hidden ||
+ *     cameraMoving.current` do Leaflet, ou o `return activeVisible` (laco que
+ *     nao para sem rota visivel) reprova.
+ *  5. rAF: um `requestAnimationFrame(` a mais em qualquer dos quatro
+ *     arquivos reprova (os dois de sempre por motor, zero nos modulos).
+ *  6. `setPaintProperty` fora do laco: 2 em d36bf295 (cor do percorrido no
+ *     reconcile, esmaecer na selecao); 3 reprova. Dentro do laco cada
+ *     escrita e guardada por comparacao (trim so com delta, fase so quando
+ *     muda).
+ *  7. Vidro legivel sem blur: o contraste do `--ros-text-soft` sobre o vidro
+ *     composto sobre o pior pixel do mapa e CALCULADO aqui (>= 4,5:1); baixar
+ *     o tom do vidro de volta a 0,72/0,78 reprova.
+ *  8. Animacao sutil: cada regra nova e CSS (`animation`/`transition`) em
+ *     marcador HTML; os keyframes so tocam `transform`/`opacity`/`scale`;
+ *     o bloco de movimento reduzido desliga cada uma; tirar qualquer um
+ *     reprova. O "parado" e dado real (relogio de chegada) e classe trocada
+ *     na transicao — um `setTimeout` para isso reprova.
+ *  9. Dock e calha: piso da pagina maior que a area util de 640px reprova;
+ *     a fila sem `min-block-size: 0`/`overflow-y: auto` reprova; as fichas
+ *     com `flex` que encolhe reprova; a calha sem a regra `html:has(...)`
+ *     reprova; tirar o `scrollbar-gutter: stable` da casca reprova.
+ * ============================================================================
+ */
+import ts from "typescript";
+
+const css = await readFile(
+  new URL("../components/delivery/delivery-v2.css", import.meta.url),
+  "utf8",
+);
+const tokensCss = await readFile(
+  new URL("../design-system/v2/tokens.css", import.meta.url),
+  "utf8",
+);
+const shellCss = await readFile(
+  new URL("../styles.css", import.meta.url),
+  "utf8",
+);
+const geoSimSource = await readFile(
+  new URL("../components/delivery/geo-sim.ts", import.meta.url),
+  "utf8",
+);
+const busySource = await readFile(
+  new URL("./map-busy.ts", import.meta.url),
+  "utf8",
+);
+const animationSource = await readFile(
+  new URL("./map-animation.ts", import.meta.url),
+  "utf8",
+);
+
+async function importTs(sourceText) {
+  const { outputText } = ts.transpileModule(sourceText, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ES2022,
+    },
+  });
+  return import(
+    `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
+  );
+}
+
+const { createMapBusyFlag, mapBusyTarget, MAP_BUSY_ATTRIBUTE } =
+  await importTs(busySource);
+const { createMapAnimationLoop, MAP_LOOP_STEP_MS, MAP_POSITION_STEP_MS } =
+  await importTs(animationSource);
+// geo-sim importa o formatador de moeda (../../ui/formatters): so o helper
+// puro do rumo e transpilado, sem a arvore de dependencias.
+const { unwrapBearing } = await importTs(
+  geoSimSource.slice(
+    geoSimSource.indexOf("export function unwrapBearing("),
+    geoSimSource.indexOf("export function pointAt("),
+  ),
+);
+
+/** O bloco de uma regra pela linha exata do seletor (como no contrato de Entregas). */
+function cssBlock(sheet, selectorLine) {
+  const start = sheet.indexOf(selectorLine);
+  assert.notEqual(start, -1, `regra ausente: ${selectorLine}`);
+  return sheet.slice(start, sheet.indexOf("}", start) + 1);
+}
+
+/** Um bloco INTEIRO (chaves aninhadas: @keyframes) pela linha exata do seletor. */
+function cssRule(sheet, selectorLine) {
+  const start = sheet.indexOf(selectorLine);
+  assert.notEqual(start, -1, `regra ausente: ${selectorLine}`);
+  let depth = 0;
+  for (let index = start; index < sheet.length; index += 1) {
+    if (sheet[index] === "{") depth += 1;
+    else if (sheet[index] === "}") {
+      depth -= 1;
+      if (depth === 0) return sheet.slice(start, index + 1);
+    }
+  }
+  assert.fail(`bloco sem fim: ${selectorLine}`);
+}
+
+/** Os corpos de todos os `@media (prefers-reduced-motion: reduce)` da folha. */
+function reducedMotionBlocks(sheet) {
+  const marker = "@media (prefers-reduced-motion: reduce) {";
+  const bodies = [];
+  let from = sheet.indexOf(marker);
+  while (from !== -1) {
+    let depth = 0;
+    let index = from + marker.length - 1;
+    for (; index < sheet.length; index += 1) {
+      if (sheet[index] === "{") depth += 1;
+      else if (sheet[index] === "}") {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+    bodies.push(sheet.slice(from + marker.length, index));
+    from = sheet.indexOf(marker, index);
+  }
+  assert.ok(bodies.length > 0, "a folha nao tem bloco de movimento reduzido");
+  return bodies.join("\n");
+}
+
+const mapboxLoopStart = mapboxSource.indexOf("const renderVehicles = () =>");
+const mapboxLoopEnd = mapboxSource.indexOf(
+  "useImperativeHandle(",
+  mapboxLoopStart,
+);
+const mapboxLoop = mapboxSource.slice(mapboxLoopStart, mapboxLoopEnd);
+const mapboxOutsideLoop =
+  mapboxSource.slice(0, mapboxLoopStart) + mapboxSource.slice(mapboxLoopEnd);
+const leafletLoopStart = leafletSource.indexOf("const renderVehicles = () =>");
+const leafletLoop = leafletSource.slice(
+  leafletLoopStart,
+  leafletSource.indexOf("useImperativeHandle(", leafletLoopStart),
+);
+
+function fakeElement() {
+  const attributes = new Map();
+  let writes = 0;
+  return {
+    attributes,
+    get writes() {
+      return writes;
+    },
+    setAttribute(name, value) {
+      writes += 1;
+      attributes.set(name, value);
+    },
+    removeAttribute(name) {
+      writes += 1;
+      attributes.delete(name);
+    },
+    getAttribute(name) {
+      return attributes.get(name) ?? null;
+    },
+  };
+}
+
+test("o mapa ocupado desliga o vidro: data-map-busy nasce dos eventos certos, nos dois motores", () => {
+  assert.equal(MAP_BUSY_ATTRIBUTE, "data-map-busy");
+  // Runtime do modulo: razoes independentes, valor ordenado, escrita so na
+  // transicao, atributo removido (nao vazio) quando nada ocupa o mapa.
+  const page = fakeElement();
+  const busy = createMapBusyFlag(page);
+  busy.set("camera", true);
+  assert.equal(page.getAttribute("data-map-busy"), "camera");
+  busy.set("camera", true);
+  assert.equal(page.writes, 1, "repetir a mesma razao nao toca o DOM");
+  busy.set("routes", true);
+  assert.equal(page.getAttribute("data-map-busy"), "camera routes");
+  busy.set("camera", false);
+  assert.equal(page.getAttribute("data-map-busy"), "routes");
+  assert.equal(busy.has("routes"), true);
+  busy.set("routes", false);
+  assert.equal(page.attributes.has("data-map-busy"), false);
+  assert.equal(page.writes, 4);
+  busy.set("camera", true);
+  busy.set("routes", true);
+  busy.clear();
+  assert.equal(page.attributes.has("data-map-busy"), false);
+  busy.clear();
+  assert.equal(page.writes, 7, "limpar o que ja esta limpo nao escreve");
+  assert.doesNotThrow(() => createMapBusyFlag(null).set("camera", true));
+  // A raiz e `.rd-page`; sem ela, o proprio host.
+  const root = { id: "page" };
+  const host = {
+    closest: (selector) => (selector === ".rd-page" ? root : null),
+  };
+  assert.equal(mapBusyTarget(host), root);
+  const orphan = { closest: () => null };
+  assert.equal(mapBusyTarget(orphan), orphan);
+  assert.equal(mapBusyTarget(null), null);
+
+  // Mapbox: os cinco eventos de camera, so a TRANSICAO escreve, `idle` e
+  // "parado" por definicao, e a camera suspende/acorda o laco.
+  assert.match(
+    mapboxSource,
+    /const CAMERA_EVENTS = \[\s*"movestart",\s*"moveend",\s*"zoomstart",\s*"zoomend",\s*"idle",\s*\] as const;/,
+  );
+  assert.match(
+    mapboxSource,
+    /for \(const type of CAMERA_EVENTS\) map\.on\(type, syncCamera\);/,
+  );
+  assert.match(
+    mapboxSource,
+    /for \(const type of CAMERA_EVENTS\) map\.off\(type, syncCamera\);/,
+  );
+  assert.match(
+    mapboxSource,
+    /const moving = type === "idle" \? false : map\.isMoving\(\);/,
+  );
+  assert.match(mapboxSource, /if \(cameraMoving\.current === moving\) return;/);
+  assert.match(mapboxSource, /busy\.set\("camera", moving\);/);
+  assert.match(
+    mapboxSource,
+    /if \(moving\) animationLoop\.current\?\.suspend\(\);\s*else animationLoop\.current\?\.wake\(\);/,
+  );
+  assert.match(
+    mapboxSource,
+    /createMapBusyFlag\(mapBusyTarget\(hostRef\.current\)\)/,
+  );
+  assert.match(mapboxSource, /busy\.clear\(\);/);
+  // O laco marca `routes` ao andar e solta ao parar e na limpeza.
+  assert.match(
+    mapboxLoop,
+    /busyFlag\.current\?\.set\("routes", activeVisible && !reduceMotion\);/,
+  );
+  assert.match(mapboxLoop, /busyFlag\.current\?\.set\("routes", false\);/);
+
+  // Leaflet: paridade — movestart/zoomstart ligam, moveend desliga e retoma.
+  assert.match(
+    leafletSource,
+    /createMapBusyFlag\(mapBusyTarget\(mapRef\.current\)\)/,
+  );
+  assert.match(
+    leafletSource,
+    /map\.on\("movestart", cameraStart\);\s*map\.on\("zoomstart", cameraStart\);\s*map\.on\("moveend", cameraEnd\);/,
+  );
+  assert.match(leafletSource, /busy\.set\("camera", true\);/);
+  assert.match(
+    leafletSource,
+    /busy\.set\("camera", false\);\s*resumeMotion\.current\?\.\(\);/,
+  );
+  assert.match(
+    leafletLoop,
+    /busyFlag\.current\?\.set\("routes", moving && !reduceMotion\);/,
+  );
+  assert.match(leafletLoop, /busyFlag\.current\?\.set\("routes", false\);/);
+
+  // A folha: sob `[data-map-busy]` TODA superficie com blur perde o blur.
+  const busyBlock = cssBlock(
+    css,
+    '[data-ui-version="2"] .rd-page[data-map-busy] .rd-glass,',
+  );
+  assert.match(busyBlock, /backdrop-filter: none;/);
+  const blurRules = [
+    ...css.matchAll(/([^{}]+)\{([^{}]*backdrop-filter:\s*blur\([^{}]*)\}/g),
+  ].map(([, selector]) => selector.trim().split(",").pop().trim());
+  assert.ok(
+    blurRules.length >= 7,
+    `a folha tem ${blurRules.length} vidros com blur`,
+  );
+  for (const selector of blurRules) {
+    const surface = selector.split(/\s+/).pop();
+    assert.ok(
+      busyBlock.includes(
+        `[data-map-busy] ${selector.replace(/^\[data-ui-version="2"\]\s*/, "").replace(/^\.rd-page\s+/, "")}`,
+      ) ||
+        busyBlock.includes(`[data-map-busy] ${surface}`) ||
+        busyBlock.includes(`[data-map-busy] .rd-map ${surface}`),
+      `vidro com blur fora do bloco ocupado: ${selector}`,
+    );
+  }
+  // O vidro volta com transicao curta, e o movimento reduzido a zera.
+  const glass = cssBlock(css, '[data-ui-version="2"] .rd-glass {');
+  assert.match(
+    glass,
+    /transition: backdrop-filter var\(--ros-duration-fast\) var\(--ros-ease-standard\);/,
+  );
+  assert.match(
+    reducedMotionBlocks(css),
+    /\[data-ui-version="2"\] \.rd-glass,\s*\[data-ui-version="2"\] \.rd-vehicle-art \{\s*transition: none;/,
+  );
+  // Contencao e promocao so nos vidros que mudam de conteudo.
+  const contained = cssBlock(
+    css,
+    '[data-ui-version="2"] .rd-panel,\n[data-ui-version="2"] .rd-stats {',
+  );
+  assert.match(contained, /contain: paint;\s*will-change: backdrop-filter;/);
+  assert.equal(
+    (css.match(/will-change:/g) ?? []).length,
+    3,
+    "will-change so nos dois vidros vivos e no marcador em movimento (x2 motores)",
+  );
+});
+
+test("o raio do vidro e 10px e o texto apagado le sobre o vidro sem blur nos dois temas", () => {
+  const radii = [...css.matchAll(/backdrop-filter:\s*blur\((\d+)px\)/g)].map(
+    ([, px]) => Number(px),
+  );
+  assert.ok(radii.length >= 7);
+  assert.deepEqual([...new Set(radii)], [10]);
+  // Contraste calculado (WCAG): texto `soft` composto sobre o vidro composto
+  // sobre o pior pixel do mapa (branco no escuro, preto no claro).
+  const rgba = (text) => {
+    const match = text.match(
+      /rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\s*\)/,
+    );
+    assert.ok(match, `cor ilegivel: ${text}`);
+    return {
+      rgb: [Number(match[1]), Number(match[2]), Number(match[3])],
+      alpha: match[4] === undefined ? 1 : Number(match[4]),
+    };
+  };
+  const luminance = ([r, g, b]) => {
+    const channel = (value) => {
+      const c = value / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  };
+  const contrast = (a, b) => {
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+  };
+  const over = ({ rgb, alpha }, backdrop) =>
+    rgb.map((value, i) => value * alpha + backdrop[i] * (1 - alpha));
+  const lightBlock = tokensCss.slice(
+    0,
+    tokensCss.indexOf('[data-theme="dark"]'),
+  );
+  const darkBlock = tokensCss.slice(tokensCss.indexOf('[data-theme="dark"]'));
+  const readToken = (block, name) =>
+    block.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
+  for (const [theme, block, worstPixels] of [
+    [
+      "claro",
+      lightBlock,
+      [
+        [0, 0, 0],
+        [40, 40, 40],
+        [90, 90, 90],
+      ],
+    ],
+    [
+      "escuro",
+      darkBlock,
+      [
+        [255, 255, 255],
+        [235, 235, 230],
+        [190, 190, 190],
+      ],
+    ],
+  ]) {
+    const glass = rgba(readToken(block, "--ros-glass"));
+    const softToken = readToken(block, "--ros-text-soft");
+    const softName =
+      softToken.match(/var\((--ros-[a-z0-9-]+)\)/)?.[1] ?? softToken;
+    const soft = rgba(readToken(block, softName));
+    for (const pixel of worstPixels) {
+      const backdrop = over(glass, pixel);
+      const ratio = contrast(over(soft, backdrop), backdrop);
+      assert.ok(
+        ratio >= 4.5,
+        `${theme}: texto apagado sobre vidro sem blur mede ${ratio.toFixed(2)}:1`,
+      );
+    }
+  }
+});
+
+test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz; a velocidade da simulacao nao a acelera", () => {
+  assert.equal(MAP_LOOP_STEP_MS, 125);
+  assert.equal(MAP_POSITION_STEP_MS, 250);
+  assert.ok(MAP_POSITION_STEP_MS >= 2 * MAP_LOOP_STEP_MS);
+  // Mapbox: o laco pede a constante, nunca 0 (que seria rAF a 60 Hz).
+  assert.match(mapboxLoop, /getDelayMs: \(\) => MAP_LOOP_STEP_MS,/);
+  assert.doesNotMatch(mapboxLoop, /getDelayMs: \(\) =>[^\n]*(?:\? 0|simSpeed)/);
+  assert.doesNotMatch(mapboxSource, /ROUTE_FLOW_STEP_MS/);
+  assert.match(
+    mapboxLoop,
+    /Math\.floor\(now \/ MAP_LOOP_STEP_MS\) % ROUTE_FLOW_STEPS\.length/,
+  );
+  assert.match(
+    mapboxLoop,
+    /const now = Date\.now\(\) \+ clockOffsetRef\.current;/,
+  );
+  assert.match(
+    mapboxLoop,
+    /now - entry\.lastPositionMs >= MAP_POSITION_STEP_MS/,
+  );
+  assert.match(mapboxLoop, /entry\.lastPositionMs = now;/);
+  // Runtime: o laco de verdade, com um scheduler falso — so timers de 125 ms,
+  // nenhum quadro; um segundo simulado = 8 passos.
+  let nextId = 0;
+  const frames = new Map();
+  const timers = new Map();
+  let renders = 0;
+  const loop = createMapAnimationLoop({
+    render: () => {
+      renders += 1;
+      return true;
+    },
+    requestFrame: (callback) => {
+      frames.set(++nextId, callback);
+      return nextId;
+    },
+    cancelFrame: (id) => frames.delete(id),
+    setTimer: (callback, delayMs) => {
+      timers.set(++nextId, { callback, delayMs });
+      return nextId;
+    },
+    clearTimer: (id) => timers.delete(id),
+    reducedMotion: false,
+    getDelayMs: () => MAP_LOOP_STEP_MS,
+  });
+  loop.wake();
+  assert.equal(frames.size, 0, "nenhum requestAnimationFrame");
+  let elapsed = 0;
+  while (elapsed < 1_000) {
+    const [id, { callback, delayMs }] = [...timers][0];
+    assert.equal(delayMs, MAP_LOOP_STEP_MS);
+    timers.delete(id);
+    elapsed += delayMs;
+    callback();
+  }
+  assert.equal(renders, 1 + 8, "um segundo = 8 passos (mais o do wake)");
+  assert.equal(frames.size, 0);
+  loop.dispose();
+  assert.equal(timers.size, 0);
+  // Leaflet: a mesma cadencia no rAF de sempre (gated), e a posicao a 4 Hz.
+  assert.match(leafletSource, /timestamp - lastFrameAt >= MAP_LOOP_STEP_MS/);
+  assert.match(
+    leafletLoop,
+    /now - vehicle\.lastPositionMs < MAP_POSITION_STEP_MS/,
+  );
+  assert.match(leafletLoop, /vehicle\.lastPositionMs = now;/);
+  // A velocidade da simulacao so multiplica o tempo decorrido.
+  for (const engine of [mapboxLoop, leafletLoop]) {
+    assert.match(engine, /\/ 1000\) \* simSpeed/);
+    assert.doesNotMatch(
+      engine,
+      /STEP_MS\s*[/*]\s*simSpeed|simSpeed\s*[/*]\s*MAP_/,
+    );
+  }
+});
+
+test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera se mexe", () => {
+  // Mapbox: o laco so continua com alguem EM ROTA NA TELA...
+  assert.match(mapboxLoop, /let activeVisible = false;/);
+  assert.match(
+    mapboxLoop,
+    /if \(!visible\) \{\s*entry\.marker\.hide\(\);\s*continue;\s*\}\s*activeVisible \|\|= moving;/,
+  );
+  assert.match(mapboxLoop, /return activeVisible;/);
+  assert.doesNotMatch(mapboxLoop, /return active;/);
+  // ...o tracejado tambem so escorre com alguem na tela...
+  assert.match(
+    mapboxLoop,
+    /activeVisible &&\s*!reduceMotion &&\s*map\.getLayer\(ROUTES_REMAINING\)/,
+  );
+  // ...a camera acorda-o (moveend/resize) e nunca no meio do arraste...
+  assert.match(
+    mapboxSource,
+    /if \(!animationHasFrames\.current && !cameraMoving\.current\)\s*animationLoop\.current\?\.wake\(\);/,
+  );
+  assert.match(mapboxSource, /if \(!cameraMoving\.current\) loop\.wake\(\);/);
+  // ...e a aba oculta derruba a superficie (o effect do laco nem monta).
+  assert.match(
+    mapboxSource,
+    /setSurfaceVisible\(\s*document\.visibilityState === "visible" &&/,
+  );
+  assert.match(
+    mapboxSource,
+    /if \(!map \|\| !styleReady \|\| !movingSignature \|\| !surfaceVisible\) return;/,
+  );
+  // Leaflet: oculto ou camera em transicao = nenhum render; moveend retoma.
+  assert.match(
+    leafletSource,
+    /if \(document\.hidden \|\| cameraMoving\.current\) return;/,
+  );
+  assert.match(
+    leafletSource,
+    /if \(document\.hidden \|\| cameraMoving\.current \|\| !renderVehicles\(\)\)\s*return;/,
+  );
+  assert.match(leafletSource, /resumeMotion\.current = syncMotion;/);
+  assert.match(
+    leafletSource,
+    /document\.addEventListener\("visibilitychange", syncMotion\)/,
+  );
+});
+
+test("nenhum requestAnimationFrame novo, e o setPaintProperty fora do laco continua em 2 (d36bf295)", () => {
+  assert.equal(
+    (mapboxSource.match(/requestAnimationFrame\(/g) ?? []).length,
+    2,
+  );
+  assert.equal(
+    (leafletSource.match(/requestAnimationFrame\(/g) ?? []).length,
+    2,
+  );
+  assert.equal(
+    (leafletSource.match(/window\.requestAnimationFrame\(tick\)/g) ?? [])
+      .length,
+    2,
+  );
+  for (const [name, text] of [
+    ["map-busy.ts", busySource],
+    ["map-animation.ts", animationSource],
+    ["geo-sim.ts", geoSimSource],
+  ]) {
+    assert.doesNotMatch(
+      text,
+      /requestAnimationFrame|setInterval\(/,
+      `${name} agenda quadro`,
+    );
+  }
+  assert.equal((mapboxSource.match(/createMapAnimationLoop/g) ?? []).length, 3);
+  // Fora do laco: a cor do percorrido no reconcile e o esmaecer na selecao.
+  assert.equal(
+    (mapboxOutsideLoop.match(/map\.setPaintProperty\(/g) ?? []).length,
+    2,
+  );
+  // Dentro: trim, fase, repouso e repouso na limpeza — cada um guardado.
+  assert.equal((mapboxLoop.match(/map\.setPaintProperty\(/g) ?? []).length, 4);
+  assert.match(
+    mapboxLoop,
+    /frac !== entry\.lastFrac &&\s*map\.getLayer\(entry\.traveledLayerId\)/,
+  );
+  assert.match(mapboxLoop, /if \(step !== routeFlowStep\.current\) \{/);
+  assert.match(mapboxLoop, /\} else if \(routeFlowStep\.current !== -1\) \{/);
+  assert.doesNotMatch(mapboxLoop, /setData\(|querySelector|style\.setProperty/);
+});
+
+test("a animacao sutil do mapa e CSS em marcador HTML, com dado real, e para sem movimento", () => {
+  const reduced = reducedMotionBlocks(css);
+  // ORIGEM: radar de 4 s, so transform/opacity, pausado enquanto a camera anda.
+  const radar = cssBlock(css, '[data-ui-version="2"] .rd-pin-origin::before {');
+  assert.match(
+    radar,
+    /animation: rd-origin-radar 4s var\(--ros-ease-standard\) infinite;/,
+  );
+  const radarFrames = cssRule(css, "@keyframes rd-origin-radar {");
+  assert.match(radarFrames, /opacity: 0\.18;\s*transform: scale\(1\);/);
+  assert.match(radarFrames, /opacity: 0;\s*transform: scale\(1\.6\);/);
+  assert.match(
+    css,
+    /\.rd-page\[data-map-busy~="camera"\] \.rd-pin-origin::before \{\s*animation-play-state: paused;/,
+  );
+  assert.match(
+    reduced,
+    /\.rd-pin-origin::before,\s*\[data-ui-version="2"\] \.rd-page \.leaflet-tooltip \{\s*animation: none;/,
+  );
+  // VEICULO: o rumo e suavizado por transicao de 400 ms, com angulo continuo.
+  const art = cssBlock(css, '[data-ui-version="2"] .rd-vehicle-art {');
+  assert.match(art, /transition: transform 400ms var\(--ros-ease-standard\);/);
+  assert.match(mapboxLoop, /unwrapBearing\(entry\.lastBearing, brg\)/);
+  assert.match(leafletLoop, /unwrapBearing\(vehicle\.lastBearing, brg\)/);
+  assert.equal(unwrapBearing(359, 1), 361);
+  assert.equal(unwrapBearing(1, 359), -1);
+  assert.equal(unwrapBearing(Number.NaN, 90), 90);
+  assert.equal(unwrapBearing(350, 10), 370);
+  assert.equal(Math.abs(unwrapBearing(0, 180)), 180);
+  // PARADO NA PORTA: classe trocada na transicao, pelo relogio real de
+  // chegada; o minuto e animation-delay; halo de 6 s so transform/opacity.
+  const parked = cssBlock(
+    css,
+    ".rd-lf-marker.is-parked .rd-veh::before,\n.rd-mbx-marker.is-parked .rd-veh::before {",
+  );
+  assert.match(
+    parked,
+    /animation: rd-veh-parked 6s var\(--ros-ease-standard\) infinite;/,
+  );
+  assert.match(
+    parked,
+    /animation-delay: calc\(60s - var\(--rd-parked-for, 0s\)\);/,
+  );
+  assert.match(
+    cssRule(css, "@keyframes rd-veh-parked {"),
+    /transform: scale\(1\.12\);\s*opacity: 0\.6;/,
+  );
+  assert.match(
+    mapboxLoop,
+    /entry\.marker\.setParked\(\s*frac === 1 && !reduceMotion && Number\.isFinite\(arrivalMs\)/,
+  );
+  assert.match(
+    mapboxLoop,
+    /entry\.dispatchedMs \+ \(entry\.durationSec \* 1000\) \/ simSpeed/,
+  );
+  assert.match(mapboxSource, /if \(parked === nextParked\) return;/);
+  assert.match(
+    leafletLoop,
+    /setVehicleParked\(\s*vehicle,\s*fraction === 1 && !reduceMotion && simSpeed > 0/,
+  );
+  assert.match(leafletSource, /if \(vehicle\.parked === nextParked\) return;/);
+  assert.doesNotMatch(
+    mapboxSource + leafletSource,
+    /setTimeout\([^)]*[Pp]arked/,
+  );
+  assert.match(
+    reduced,
+    /\.rd-lf-marker\.is-parked \.rd-veh::before,\s*\.rd-mbx-marker\.is-parked \.rd-veh::before \{\s*content: none;/,
+  );
+  // BALAO: nasce do pino na mola do sistema, nos dois motores.
+  for (const selectorLine of [
+    // A regra principal (coluna 0): o bloco de movimento reduzido tambem tem `.rd-mbx-tip {`, indentado, antes dela.
+    "\n.rd-mbx-tip {",
+    '[data-ui-version="2"] .rd-page .leaflet-tooltip {',
+  ]) {
+    const tip = cssBlock(css, selectorLine);
+    assert.match(tip, /transform-origin: 50% 100%;/);
+    assert.match(
+      tip,
+      /animation: rd-tip-in var\(--ros-duration-spring\) var\(--ros-ease-spring\) both;/,
+    );
+  }
+  assert.match(
+    cssRule(css, "@keyframes rd-tip-in {"),
+    /opacity: 0;\s*scale: 0\.85;/,
+  );
+  assert.match(reduced, /\.rd-mbx-tip \{\s*animation: none;/);
+  // Todo keyframe novo so toca o compositor.
+  for (const name of ["rd-origin-radar", "rd-veh-parked", "rd-tip-in"]) {
+    const body = cssRule(css, `@keyframes ${name} {`);
+    const properties = [...body.matchAll(/^\s*([a-z-]+):/gm)].map(
+      ([, property]) => property,
+    );
+    assert.ok(properties.length > 0);
+    assert.deepEqual(
+      [...new Set(properties)].sort(),
+      [...new Set(properties)]
+        .filter((p) => ["opacity", "transform", "scale"].includes(p))
+        .sort(),
+      `${name} anima fora do compositor`,
+    );
+  }
+  // O tracejado do Leaflet anda em degraus de 125 ms, nao a 60 Hz.
+  const flow = cssBlock(
+    css,
+    '[data-ui-version="2"] .rd-live-route-remaining,\n[data-ui-version="2"] .rd-route-flow {',
+  );
+  const stepped = flow.match(
+    /animation: rd-v2-route-flow ([\d.]+)s steps\((\d+)\) infinite;/,
+  );
+  assert.ok(stepped, "o fluxo do tracejado precisa de steps()");
+  assert.ok(
+    (Number(stepped[1]) * 1000) / Number(stepped[2]) >= MAP_LOOP_STEP_MS,
+  );
+});
+
+test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da barra de rolagem", () => {
+  const page = cssBlock(css, '[data-ui-version="2"] .rd-page {');
+  const floor = page.match(/min-block-size: ([\d.]+)rem;/);
+  assert.ok(floor, "a pagina precisa de um piso");
+  // Janela de 640px com a barra de 78px: 562px uteis. O piso cabe.
+  assert.ok(
+    Number(floor[1]) * 16 <= 640 - 78,
+    `piso de ${floor[1]}rem passa da janela de 640px`,
+  );
+  const queue = cssBlock(css, '[data-ui-version="2"] .rd-dock-scroll {');
+  assert.match(queue, /flex: 1 1 auto;\s*min-block-size: 0;/);
+  assert.match(queue, /overflow-y: auto;/);
+  const couriers = cssBlock(css, '[data-ui-version="2"] .rd-couriers {');
+  assert.match(couriers, /flex: none;/);
+  assert.match(couriers, /margin: auto 0 0;/);
+  const dock = cssBlock(css, '[data-ui-version="2"] .rd-panel {');
+  assert.match(dock, /inset-block-end: var\(--rd-gutter\);/);
+  assert.match(dock, /overflow: hidden;/);
+  // O pe do dock nunca sai da janela, mesmo com a pagina mais alta que a
+  // area visivel: teto pela janela menos barra, banner, contadores e calha.
+  assert.match(
+    dock,
+    /max-block-size: calc\(\s*100dvh - var\(--ros-shell-topbar-h, 78px\) - var\(--ros-shell-banner-h, 0px\) -\s*1rem - var\(--rd-counters-h\) - 1rem - var\(--rd-gutter\)\s*\);/,
+  );
+  // A folha inferior do celular calcula a propria altura: o teto nao vale la.
+  assert.match(
+    css.slice(css.indexOf("@media (max-width: 760px)")),
+    /\.rd-panel \{[^}]*block-size: var\(--rd-sheet-h\);[^}]*max-block-size: none;/,
+  );
+  // A calha: fora nesta rota, mantida na casca.
+  assert.match(
+    css,
+    /html:has\(\[data-ui-version="2"\] \.rd-page\) \{\s*scrollbar-gutter: auto;\s*\}/,
+  );
+  assert.doesNotMatch(
+    css,
+    /^html\s*\{/m,
+    "a folha de Entregas nao restiliza o html sem condicao",
+  );
+  const shellHtml = shellCss.slice(
+    shellCss.indexOf("\nhtml {"),
+    shellCss.indexOf("}", shellCss.indexOf("\nhtml {")),
+  );
+  assert.match(shellHtml, /scrollbar-gutter: stable;/);
 });

@@ -10,6 +10,15 @@ import { useTranslation } from "react-i18next";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { DeliveryOverview, DeliveryRouteOption } from "../../lib/api";
+import {
+  MAP_LOOP_STEP_MS,
+  MAP_POSITION_STEP_MS,
+} from "../../lib/map-animation";
+import {
+  createMapBusyFlag,
+  mapBusyTarget,
+  type MapBusyFlag,
+} from "../../lib/map-busy";
 import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
 import {
   STATUS_META,
@@ -24,6 +33,7 @@ import {
   originMarkerHtml,
   pointAt,
   routeGeometrySignature,
+  unwrapBearing,
   vehicleMarkerHtml,
 } from "./geo-sim";
 
@@ -70,6 +80,12 @@ interface Vehicle {
   remaining: L.Polyline;
   lastIdx: number;
   lastFraction: number;
+  /** Rumo continuo (unwrapBearing) da ultima escrita; NaN antes da primeira. */
+  lastBearing: number;
+  /** Relogio da ultima escrita de posicao no marcador (<= 4 Hz). */
+  lastPositionMs: number;
+  /** Parado no destino (classe `is-parked`, trocada so na transicao). */
+  parked: boolean;
   element: HTMLElement | null;
   /** A raiz do marcador (o `leaflet-marker-icon`): e nela que as classes de
    *  movimento entram, como na raiz `rd-mbx-marker` do Mapbox. */
@@ -126,6 +142,29 @@ function setVehicleMoving(vehicle: Vehicle, nextMoving: boolean) {
   vehicle.root?.classList.toggle("is-moving", nextMoving);
 }
 
+/**
+ * PARADO no destino (o par de `setParked` do Mapbox): a classe entra UMA vez
+ * com ha quanto tempo esta parado em `--rd-parked-for`; a folha desconta isso
+ * do minuto de espera (`animation-delay`) e poe o halo a respirar devagar.
+ * `null` tira a classe. Nenhum timer.
+ */
+function setVehicleParked(vehicle: Vehicle, parkedForMs: number | null) {
+  const nextParked = parkedForMs !== null;
+  if (vehicle.parked === nextParked) return;
+  vehicle.parked = nextParked;
+  const root = vehicle.root;
+  if (!root) return;
+  if (parkedForMs !== null) {
+    root.style.setProperty(
+      "--rd-parked-for",
+      `${Math.max(0, Math.round(parkedForMs))}ms`,
+    );
+  } else {
+    root.style.removeProperty("--rd-parked-for");
+  }
+  root.classList.toggle("is-parked", nextParked);
+}
+
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -170,6 +209,14 @@ export const LeafletDeliveryMap = memo(
     const { t } = useTranslation();
     const mapRef = useRef<HTMLDivElement | null>(null);
     const mapObj = useRef<L.Map | null>(null);
+    /**
+     * Camera em transicao (movestart -> moveend): o laco de rotas nao
+     * renderiza e o vidro fica sem blur (`data-map-busy`, lib/map-busy.ts).
+     * `moveend` retoma pelo `resumeMotion` que o laco publica.
+     */
+    const cameraMoving = useRef(false);
+    const busyFlag = useRef<MapBusyFlag | null>(null);
+    const resumeMotion = useRef<(() => void) | null>(null);
     const frameRef = useRef(frame);
     useEffect(() => {
       frameRef.current = frame;
@@ -281,10 +328,35 @@ export const LeafletDeliveryMap = memo(
           ? null
           : new ResizeObserver(() => map.invalidateSize());
       resizeObserver?.observe(mapRef.current);
+      // A CAMERA OCUPA O MAPA (paridade com o Mapbox): `movestart`/`zoomstart`
+      // ligam a razao `camera` de `data-map-busy` e pausam o laco; `moveend`
+      // (o Leaflet fecha todo zoom com um `moveend`) desliga e retoma.
+      const busy = createMapBusyFlag(mapBusyTarget(mapRef.current));
+      busyFlag.current = busy;
+      const cameraStart = () => {
+        if (cameraMoving.current) return;
+        cameraMoving.current = true;
+        busy.set("camera", true);
+      };
+      const cameraEnd = () => {
+        if (!cameraMoving.current) return;
+        cameraMoving.current = false;
+        busy.set("camera", false);
+        resumeMotion.current?.();
+      };
+      map.on("movestart", cameraStart);
+      map.on("zoomstart", cameraStart);
+      map.on("moveend", cameraEnd);
 
       return () => {
         window.clearTimeout(invalidateTimer);
         resizeObserver?.disconnect();
+        map.off("movestart", cameraStart);
+        map.off("zoomstart", cameraStart);
+        map.off("moveend", cameraEnd);
+        cameraMoving.current = false;
+        busy.clear();
+        if (busyFlag.current === busy) busyFlag.current = null;
         map.remove();
         mapObj.current = null;
         tileRef.current = null;
@@ -637,6 +709,9 @@ export const LeafletDeliveryMap = memo(
             remaining,
             lastIdx: -1,
             lastFraction: -1,
+            lastBearing: Number.NaN,
+            lastPositionMs: 0,
+            parked: false,
             element:
               marker.getElement()?.querySelector<HTMLElement>(".rd-veh") ??
               null,
@@ -786,8 +861,10 @@ export const LeafletDeliveryMap = memo(
       }
     }, [selectedId, routePlanningId, originLat, originLng]);
 
-    // Atualiza movimento a 10 fps no fallback. Ao terminar, nenhum rAF continua
-    // acordando; voltar a aba/sincronizar relogio ou trocar velocidade recalcula.
+    // Atualiza movimento a 8 fps no fallback (MAP_LOOP_STEP_MS, a mesma
+    // cadencia do Mapbox; a posicao do marcador a 4 Hz). Ao terminar, nenhum
+    // rAF continua acordando; voltar a aba, sincronizar relogio ou trocar
+    // velocidade recalcula; entre `movestart` e `moveend` nada e renderizado.
     useEffect(() => {
       if (!movingSignature) return;
       const loopVehicles = vehicles.current;
@@ -817,14 +894,42 @@ export const LeafletDeliveryMap = memo(
             vehicle,
             fraction < 1 && simSpeed > 0 && vehicle.total > 0 && !reduceMotion,
           );
+          // PARADO no destino (dado real: chegou e a posicao nao muda mais),
+          // pelo mesmo relogio simulado de chegada; sem movimento, sem classe.
+          setVehicleParked(
+            vehicle,
+            fraction === 1 && !reduceMotion && simSpeed > 0
+              ? Math.max(
+                  0,
+                  now -
+                    (vehicle.dispatchedMs +
+                      (vehicle.durationSec * 1000) / simSpeed),
+                )
+              : null,
+          );
           if (fraction === vehicle.lastFraction) continue;
+          // A posicao (DOM + SVG) anda a <= 4 Hz; a primeira escrita desta
+          // vida do laco e a chegada nao esperam.
+          if (
+            fraction < 1 &&
+            vehicle.lastFraction >= 0 &&
+            now - vehicle.lastPositionMs < MAP_POSITION_STEP_MS
+          )
+            continue;
+          vehicle.lastPositionMs = now;
           const { pos, idx, brg } = pointAt(
             vehicle.pts,
             vehicle.cum,
             fraction * vehicle.total,
           );
           vehicle.marker.setLatLng(pos);
-          vehicle.element?.style.setProperty("--bearing", `${brg}deg`);
+          // Rumo continuo: a folha suaviza a rotacao (transition 400 ms) e a
+          // virada de 359 para 1 grau nao gira ao contrario.
+          const bearing = unwrapBearing(vehicle.lastBearing, brg);
+          if (!(Math.abs(bearing - vehicle.lastBearing) < 0.5)) {
+            vehicle.lastBearing = bearing;
+            vehicle.element?.style.setProperty("--bearing", `${bearing}deg`);
+          }
           if (idx !== vehicle.lastIdx || fraction >= 1) {
             vehicle.traveled.setLatLngs([
               ...vehicle.pts.slice(0, idx + 1),
@@ -846,12 +951,17 @@ export const LeafletDeliveryMap = memo(
           }
           vehicle.lastFraction = fraction;
         }
+        // O laco vivo repinta o SVG a cada passo: vidro sem blur ate parar.
+        // Sob movimento reduzido o passo e de 1 s — nao vale tirar o vidro.
+        busyFlag.current?.set("routes", moving && !reduceMotion);
         return moving;
       };
       const tick = (timestamp: number) => {
         frame = 0;
-        if (document.hidden) return;
-        if (timestamp - lastFrameAt >= 100) {
+        // Aba oculta ou camera em transicao: o laco dorme; `visibilitychange`
+        // e `moveend` (resumeMotion) o acordam.
+        if (document.hidden || cameraMoving.current) return;
+        if (timestamp - lastFrameAt >= MAP_LOOP_STEP_MS) {
           if (!renderVehicles()) return;
           lastFrameAt = timestamp;
         }
@@ -868,7 +978,8 @@ export const LeafletDeliveryMap = memo(
         if (reducedTimer) window.clearTimeout(reducedTimer);
         frame = 0;
         reducedTimer = 0;
-        if (document.hidden || !renderVehicles()) return;
+        if (document.hidden || cameraMoving.current || !renderVehicles())
+          return;
         if (motionPreference.matches) {
           reducedTimer = window.setTimeout(reducedTick, 1_000);
         } else {
@@ -876,13 +987,16 @@ export const LeafletDeliveryMap = memo(
         }
       };
       syncMotion();
+      resumeMotion.current = syncMotion;
       motionPreference.addEventListener("change", syncMotion);
       document.addEventListener("visibilitychange", syncMotion);
       return () => {
+        if (resumeMotion.current === syncMotion) resumeMotion.current = null;
         motionPreference.removeEventListener("change", syncMotion);
         document.removeEventListener("visibilitychange", syncMotion);
         if (frame) window.cancelAnimationFrame(frame);
         if (reducedTimer) window.clearTimeout(reducedTimer);
+        busyFlag.current?.set("routes", false);
         // O laco morre: nenhum halo fica aceso num veiculo que ninguem move.
         for (const vehicle of loopVehicles.values())
           setVehicleMoving(vehicle, false);
