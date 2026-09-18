@@ -1408,24 +1408,35 @@ function authenticatedQualityFixtureScript() {
     _count: { users: 8, branches: 2 },
   };
   /*
-   * A SESSAO ABERTA E RELATIVA AO RELOGIO DE VERDADE (17/09/2026).
+   * A SESSAO ABERTA E RELATIVA AO RELOGIO DA PAGINA (18/09/2026).
    *
-   * Ate aqui ela nascia com uma data CRAVADA (`2026-07-14T09:12Z`) enquanto o
+   * Duas correcoes moram aqui, e a segunda desfez a primeira pela metade.
+   *
+   * (1) A sessao nascia com uma data CRAVADA (`2026-07-14T09:12Z`) enquanto o
    * aplicativo conta o tempo pelo relogio do navegador. No dia em que a data
    * foi escrita a diferenca era pequena; dois meses depois toda sessao do
    * fixture tinha 1.500 horas de aberta, e a fila do salao — que separa "mesa
    * em atendimento" de "sessao que ninguem fechou" em 12 h — classificava as
-   * CINCO como esquecidas. A faixa "Em atendimento" ficou vazia, a sonda que
-   * procurava um sujeito nela caiu no descarte por posicao e abriu a mesa
-   * errada: tres assercoes de trabalho falharam a quase uma hora de execucao,
-   * apontando para a tela em vez de para o fixture.
+   * CINCO como esquecidas.
    *
-   * Os deslocamentos sao fixos (34 a 89 min) para o texto renderizado ter
-   * sempre dois digitos: o fixture continua deterministico no que o portao
-   * mede, sem mentir sobre ha quanto tempo a sessao existe.
+   * (2) O conserto trocou a data cravada por `Date.now()`, que aqui e o relogio
+   * de PAREDE do Node — e o portao CONGELA o relogio da PAGINA no literal `now`
+   * logo acima (`2026-07-14T12:00:00.000Z`, o mesmo `qualityNow` de
+   * `installDeterministicVisualMode`). Sao dois relogios diferentes: 66 dias
+   * depois, as cinco sessoes nasciam NO FUTURO da pagina, o app calculava
+   * decorrido negativo e escrevia o piso. O portao fotografava toda mesa
+   * ocupada como "< 1 min" no Mapa do Salao e "agora" em Mesas, e a regra das
+   * 12 h voltou a nao ser exercitada por ninguem — o defeito que (1) existia
+   * para corrigir, so que agora silencioso, porque a foto ficava estavel.
+   *
+   * O ancoramento certo e o mesmo de todos os outros carimbos do fixture:
+   * `Date.parse(now)`. Os deslocamentos sao fixos (34 a 89 min) para o texto
+   * renderizado ter sempre dois digitos.
+   *
+   * Guardado por scripts/tests/web-browser-quality-fixture-clock.test.mjs.
    */
   const sessionOpenedAt = (index) =>
-    new Date(Date.now() - (23 + index * 11) * 60_000).toISOString();
+    new Date(Date.parse(now) - (23 + index * 11) * 60_000).toISOString();
 
   /*
    * A CONTA PRECISA DE CONTAS (17/09/2026).
