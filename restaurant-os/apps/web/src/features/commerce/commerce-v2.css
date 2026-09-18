@@ -428,13 +428,26 @@
  * escapa do canto arredondado e vaza por cima do vizinho, numa tela que nem
  * estava sendo redesenhada.
  */
+/* UMA COLUNA DE ESTADO SO, E ELA E A FAIXA (18/09/2026).
+ *
+ * Este cartao tinha DUAS arestas de estado empilhadas na mesma beira
+ * esquerda: a faixa de 4px que `orders-v3.css` desenha como TRILHA DA GRADE
+ * (`.order-row-edge`, pintada por `data-state`), e mais uma borda de 4px
+ * aqui, reservada em `transparent` so para receber cor de estado logo
+ * abaixo. Oito pixels de beirada para dizer duas vezes a mesma coisa — e,
+ * no caso da selecao, para dizer uma coisa que estado nao e.
+ *
+ * A prova de que a borda de 4px e a intrusa esta no proprio desenho novo:
+ * `.order-row-edge` tem `border-start-start-radius: 11px`, que so fecha com
+ * o raio de 12px do cartao quando a borda mede 1px. Com 4px, a curva nunca
+ * encaixou.
+ */
 .commerce-v2 :where(.order-card) {
   position: relative;
   gap: 0.8rem;
   padding: 1rem;
   overflow: hidden;
   border: 1px solid var(--ros-border);
-  border-inline-start: 0.25rem solid transparent;
   border-radius: var(--ros-radius-md);
   background: var(--ros-canvas-soft);
   color: var(--ros-text);
@@ -455,23 +468,31 @@
   }
 }
 
+/* SELECAO NAO E ESTADO DO PEDIDO. Ela dizia "estou selecionado" pintando a
+   beira esquerda de `--ros-brand-action` (#c63817, o vermelho da marca) —
+   no lugar exato onde a faixa diz "novo / em preparo / pronto / atrasado".
+   O pedido escolhido passava a parecer um pedido em outro estado, e o
+   vermelho da marca virava estado, que a casa proibe.
+   Quem diz "selecionado" e o anel INTERNO de `orders-v3.css:312`, que ja
+   existia e nao disputa beira com ninguem. */
 .commerce-v2 :where(.order-card).is-selected {
   border-color: color-mix(in srgb, var(--ros-brand) 42%, transparent);
-  border-inline-start-color: var(--ros-brand-action);
   background: var(--ros-brand-soft);
   box-shadow:
     0 0 0 0.2rem var(--ros-highlight),
     var(--ros-shadow-sm);
 }
 
+/* ATRASADO E CRITICO CONTINUAM DIZENDO O QUE DIZEM — no CONTORNO, que e o
+   sinal deles, e nao na coluna de estado, que e da faixa. Nao sao redundantes
+   com `data-state`: "critico" nao e "atrasado", e os dois convivem com
+   qualquer estado da faixa. Apagar a cor aqui apagaria informacao. */
 .commerce-v2 :where(.order-card).is-late {
   border-color: color-mix(in srgb, var(--ros-warning) 34%, transparent);
-  border-inline-start-color: var(--ros-warning);
 }
 
 .commerce-v2 .order-card.is-critical {
   border-color: color-mix(in srgb, var(--ros-danger) 38%, transparent);
-  border-inline-start-color: var(--ros-danger);
 }
 
 .commerce-v2 :where(.order-card-topline) > div > strong {
