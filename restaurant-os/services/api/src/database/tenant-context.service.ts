@@ -39,6 +39,13 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     'AuthService.resolveIdentity',
   ],
   'partner-credential-resolution': ['PartnerApiKeyGuard.canActivate'],
+  /*
+   * O LINK DO ENTREGADOR e resolvido pelo hash do token ANTES de o tenant
+   * ser conhecido — o mesmo desenho da credencial da Partner API. O `select`
+   * traz so as chaves de escopo e o estado do link; tudo o que vem depois
+   * roda vinculado ao tenant da linha (`bindCourierRunTenant`).
+   */
+  'courier-link-resolution': ['CourierLinkGuard.canActivate'],
   'identity-action': [
     'IdentityActionService.requestPasswordReset',
     'IdentityActionService.complete',
@@ -518,6 +525,18 @@ export class TenantContextService {
    */
   bindPartnerApiTenant(tenantId: string, branchId: string | null) {
     this.bindTenantScope({ tenantId, branchId, source: 'partner-api' });
+  }
+
+  /**
+   * Vincula o tenant DA LINHA DO TOKEN do entregador (nunca um valor vindo da
+   * URL). Espelho de `bindPartnerApiTenant` para o portal do motoboy: a
+   * credencial e o token opaco no caminho, resolvido pelo `CourierLinkGuard`,
+   * e a filial da corrida e a filial gravada na linha. A policy trata a fonte
+   * como estrita, igual ao storefront, porque quem apresenta o token e um
+   * visitante anonimo.
+   */
+  bindCourierRunTenant(tenantId: string, branchId: string) {
+    this.bindTenantScope({ tenantId, branchId, source: 'courier-run' });
   }
 
   private bindTenantScope(input: {

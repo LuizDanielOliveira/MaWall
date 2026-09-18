@@ -5,6 +5,12 @@ export type TenantGuardAction = 'observe' | 'enforce';
 export type TenantContextSource =
   | 'http-jwt'
   | 'public-store'
+  /**
+   * O portal do entregador por link: o tenant vem da LINHA do token que o
+   * motoboy apresentou, nunca da URL. Estrito como `public-store`, e pelo
+   * mesmo motivo — a credencial e apresentada por um visitante anonimo.
+   */
+  | 'courier-run'
   | 'partner-api'
   | 'provider-webhook'
   | 'kafka'
@@ -236,7 +242,7 @@ export class TenantGuardPolicy {
       throw new Error('TENANT_GUARD_SCOPE_IDENTIFIER_INVALID');
     }
 
-    if (input.source === 'public-store') {
+    if (input.source === 'public-store' || input.source === 'courier-run') {
       return this.selection('enforce', input.source, 'public-forced');
     }
     if (this.mode === 'enforce') {
