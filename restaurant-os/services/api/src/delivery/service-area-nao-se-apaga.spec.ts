@@ -20,16 +20,31 @@ import { DeliveryService } from './delivery.service';
  * o teste tambem.
  */
 
-type Qualquer = Record<string, any>;
+/**
+ * O que a escrita do Prisma carrega, TIPADO.
+ *
+ * Ler `escritas[0].data.deliveryConfig.serviceArea` a partir de `any` conta
+ * como divida no orcamento de lint da API — e dizer a forma custa cinco
+ * linhas e ainda faz o teste falhar na compilacao se alguem mudar o que e
+ * gravado.
+ */
+interface EscritaDoBranch {
+  data: {
+    deliveryConfig: {
+      maxKm: number;
+      zones: Array<{ maxKm: number; feeCents: number }>;
+      serviceArea: { cities: Array<{ name: string; state: string }> };
+    };
+  };
+}
 
 function montar(deliveryConfigAtual: unknown) {
-  const escritas: Qualquer[] = [];
+  const escritas: EscritaDoBranch[] = [];
   const prisma = {
     branch: {
-      findFirst: () =>
-        Promise.resolve({ deliveryConfig: deliveryConfigAtual } as Qualquer),
-      update: (args: Qualquer) => {
-        escritas.push(args);
+      findFirst: () => Promise.resolve({ deliveryConfig: deliveryConfigAtual }),
+      update: (args: unknown) => {
+        escritas.push(args as EscritaDoBranch);
         return Promise.resolve({});
       },
     },
