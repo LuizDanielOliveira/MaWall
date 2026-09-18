@@ -2,8 +2,8 @@
  * A CORRIDA do entregador — modulo PURO.
  *
  * O motoboy abre um link no celular dele, ve as paradas na ordem e toca em
- * "cheguei" e "entreguei". Este arquivo decide o que ele PODE ver e fazer; a
- * rede, o banco e o parceiro ficam no servico.
+ * "cheguei", "entreguei" e, no fim, "voltei". Este arquivo decide o que ele
+ * PODE ver e fazer; a rede, o banco e o parceiro ficam no servico.
  *
  * Tres regras organizam o modulo, e as tres existem porque esta e a unica rota
  * ANONIMA que muda entrega de verdade:
@@ -12,26 +12,64 @@
  *    corrida ve as entregas DAQUELE entregador e nada mais — sem cardapio, sem
  *    caixa, sem outro motoboy. O token expira, e pode ser revogado.
  * 2. **O que o motoboy ve do cliente e o minimo para entregar.** Nome, endereco
- *    e telefone; nunca o valor do pedido, nunca o historico, nunca o documento.
- *    Um link que vaza nao pode virar lista de clientes.
- * 3. **Nada retrocede.** "Entreguei" nao volta para "cheguei", e entrega ja
- *    encerrada ignora toque repetido — o polegar do motoboy no bolso nao pode
- *    reabrir uma entrega fechada.
+ *    e telefone das paradas ATIVAS; nunca o valor do pedido, nunca o documento.
+ *    Entrega encerrada vira historico SEM nome, telefone ou endereco. Um link
+ *    que vaza nao pode virar lista de clientes.
+ * 3. **Nada retrocede, e relato nao e baixa.** "Entreguei" nao volta para
+ *    "cheguei", entrega ja encerrada ignora toque repetido, e o que o motoboy
+ *    relata (`courierReportedDeliveredAt`, `courierReportedReturnAt`) nunca
+ *    escreve `deliveredAt`, `settledAt` nem `returnedAt` — esses tres sao do
+ *    operador, porque registram dinheiro e liberam gente.
  */
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-/** Tempo de vida do link. Um turno longo cabe; uma semana nao. */
-export const COURIER_RUN_TTL_MS = 16 * 60 * 60 * 1_000;
+/**
+ * Tempo de vida do LINK do entregador: 30 dias.
+ *
+ * Ate 18/09/2026 valia `COURIER_RUN_TTL_MS` de 16 horas — um link de turno.
+ * A decisao do dono mudou o objeto: o link e UM por entregador, personalizado,
+ * e vive na conversa de WhatsApp dele. Um link que morresse a cada turno
+ * obrigaria o operador a mandar outro todo dia e deixaria a conversa cheia de
+ * enderecos mortos. Cada ENVIO renova o prazo por mais 30 dias sem trocar o
+ * token; quem sai da equipe e revogado, e revogacao vence prazo.
+ */
+export const COURIER_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
+
+/**
+ * Folga do retorno previsto antes de a tela pedir confirmacao: 10 minutos.
+ *
+ * `returnDueAt` e o relato da ultima parada + a volta medida no despacho. Dez
+ * minutos alem disso sem `returnedAt` e o sinal de que ninguem confirmou —
+ * e o sistema PEDE confirmacao em vez de assumir que ele voltou. Constante no
+ * codigo, e nao por filial: a folga e a mesma para quem le a tela e para quem
+ * esta na rua, e um numero configuravel aqui viraria duas verdades.
+ */
+export const COURIER_RETURN_GRACE_MINUTES = 10;
+export const COURIER_RETURN_GRACE_MS = COURIER_RETURN_GRACE_MINUTES * 60_000;
 
 /**
  * Idade maxima de uma posicao para a tela chamar de "ao vivo".
  *
  * Acima disto o ponto no mapa vira mentira: o motoboy pode ter perdido sinal,
  * fechado o navegador ou acabado o turno. A tela precisa dizer "ha 12 min",
- * nunca desenhar um ponto parado como se fosse atual.
+ * nunca desenhar um ponto parado como se fosse atual. Tres minutos porque o
+ * portal envia a cada 30 s enquanto aberto: seis envios perdidos seguidos e a
+ * diferenca entre "sinal ruim no elevador" e "fechou a pagina".
  */
 export const COURIER_POSITION_FRESH_MS = 3 * 60 * 1_000;
+
+/**
+ * Caminho do portal no app publico (`apps/menu`, host pedir.mawall.com.br).
+ *
+ * `/pedir/e/<token>`: o prefixo `/pedir/` e o mesmo da loja; `e` (entregador)
+ * tem UMA letra de proposito — a gramatica de slug da loja exige tres ou mais
+ * caracteres, entao este segmento nunca colide com o nome de um restaurante.
+ */
+export const COURIER_LINK_PATH_PREFIX = '/pedir/e/';
+
+/** Forma do token no caminho: 32 bytes em base64url, sem folga para lixo. */
+export const COURIER_LINK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 /**
  * Estados de entrega que o link do entregador enxerga como ABERTOS.
@@ -86,6 +124,71 @@ export function runTokenMatches(candidate: string, storedHash: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/**
+ * O TOKEN DERIVADO DO ID DA LINHA — para o link poder ser REENVIADO.
+ *
+ * So o hash vai para o banco; o token cru sai UMA vez, na resposta ao
+ * operador. Se ele fosse aleatorio, o segundo envio nao teria como repetir o
+ * link (o servidor nao o conhece) e teria de trocar o token — matando o que ja
+ * esta na conversa do motoboy. Derivar por HMAC do id da linha com o segredo
+ * do ambiente resolve os dois lados: o servidor reconstroi o mesmo token a
+ * cada envio, e quem vaza o banco continua sem o segredo. E o mesmo desenho do
+ * token de acompanhamento do pedido (`derivedTrackingToken`).
+ *
+ * O dominio da mensagem (`courier-link:`) separa este HMAC do de tracking:
+ * o mesmo segredo nunca produz o mesmo token para dois usos diferentes.
+ */
+export function derivedCourierLinkToken(runId: string, secret: string) {
+  const token = createHmac('sha256', secret)
+    .update(`courier-link:${runId}`)
+    .digest('base64url');
+  return { token, hash: hashRunToken(token) };
+}
+
+/** Token aleatorio: so para specs e para o caso sem segredo, que nao reenvia. */
+export function randomCourierLinkToken() {
+  const token = randomBytes(32).toString('base64url');
+  return { token, hash: hashRunToken(token) };
+}
+
+/** `/pedir/e/<token>` — o caminho do portal, sem origem. */
+export function courierLinkPath(token: string) {
+  return `${COURIER_LINK_PATH_PREFIX}${token}`;
+}
+
+/**
+ * A ORIGEM PUBLICA que entra no link: a ultima de `PUBLIC_STORE_ORIGIN`.
+ *
+ * A API nao tem uma variavel "dominio da loja"; o que ela tem e a lista de
+ * origens do app publico que recebem CORS (`PUBLIC_STORE_ORIGIN`, separada por
+ * virgula). O runbook do dominio proprio acrescenta o dominio novo no FIM da
+ * lista e depois remove o antigo — entao a ultima entrada e o endereco que o
+ * dono quer ver na conversa de WhatsApp. Sem origem configurada nao ha link
+ * absoluto, e o servico diz isso em vez de inventar um host.
+ */
+export function courierPortalOrigin(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const origins = raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map(normalizeOrigin)
+    .filter((entry): entry is string => entry !== null);
+  return origins.length > 0 ? origins[origins.length - 1] : null;
+}
+
+function normalizeOrigin(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (url.username || url.password || url.search || url.hash) return null;
+    if (url.pathname !== '/' && url.pathname !== '') return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 /** Uma parada da corrida, como o celular do motoboy a ve. */
 export type CourierStop = {
   deliveryId: string;
@@ -101,6 +204,10 @@ export type CourierStop = {
   status: string;
   /** Hora real da chegada, quando ele ja tocou em "cheguei". */
   arrivedAt: string | null;
+  /** Hora em que ELE disse que entregou. Relato; a baixa e do operador. */
+  courierReportedDeliveredAt: string | null;
+  /** A baixa do operador, quando ja aconteceu. */
+  deliveredAt: string | null;
   /** O que o motoboy pode fazer AGORA nesta parada. */
   canArrive: boolean;
   canDeliver: boolean;
@@ -129,6 +236,9 @@ export type DeliveryRow = {
   longitude: number;
   status: string;
   arrivedAt: Date | null;
+  /** Opcionais para as linhas antigas: ausente vale como "nao relatado". */
+  courierReportedDeliveredAt?: Date | null;
+  deliveredAt?: Date | null;
   items: unknown;
 };
 
@@ -151,34 +261,45 @@ export function buildCourierRunView(input: {
       const r = right.routeSeq ?? Number.MAX_SAFE_INTEGER;
       return l - r || left.code.localeCompare(right.code);
     })
-    .map((delivery) => ({
-      deliveryId: delivery.id,
-      code: delivery.code,
-      sequence: delivery.routeSeq,
-      customerName: delivery.customerName,
-      phone: delivery.phone,
-      addressLine: delivery.addressLine,
-      neighborhood: delivery.neighborhood,
-      latitude: delivery.latitude,
-      longitude: delivery.longitude,
-      status: delivery.status,
-      arrivedAt: delivery.arrivedAt?.toISOString() ?? null,
-      // Quem ja chegou nao chega de novo. O toque repetido no bolso
-      // reescreveria a hora da chegada e apagaria o tempo de porta — a unica
-      // medida nova que esta tela produz. Entregar continua liberado depois de
-      // chegar: e a sequencia normal.
-      canArrive:
-        delivery.status === 'DISPATCHED' && delivery.arrivedAt === null,
-      canDeliver: delivery.status === 'DISPATCHED',
-      items: readItemNames(delivery.items),
-    }));
+    .map((delivery) => {
+      const reported = delivery.courierReportedDeliveredAt ?? null;
+      return {
+        deliveryId: delivery.id,
+        code: delivery.code,
+        sequence: delivery.routeSeq,
+        customerName: delivery.customerName,
+        phone: delivery.phone,
+        addressLine: delivery.addressLine,
+        neighborhood: delivery.neighborhood,
+        latitude: delivery.latitude,
+        longitude: delivery.longitude,
+        status: delivery.status,
+        arrivedAt: delivery.arrivedAt?.toISOString() ?? null,
+        courierReportedDeliveredAt: reported?.toISOString() ?? null,
+        deliveredAt: delivery.deliveredAt?.toISOString() ?? null,
+        // Quem ja chegou nao chega de novo. O toque repetido no bolso
+        // reescreveria a hora da chegada e apagaria o tempo de porta — a unica
+        // medida nova que esta tela produz. Entregar continua liberado depois
+        // de chegar: e a sequencia normal. Depois de RELATAR a entrega, nem
+        // chegar nem entregar de novo: nada retrocede.
+        canArrive:
+          delivery.status === 'DISPATCHED' &&
+          delivery.arrivedAt === null &&
+          reported === null,
+        canDeliver: delivery.status === 'DISPATCHED' && reported === null,
+        items: readItemNames(delivery.items),
+      };
+    });
 
   return {
     courierName: input.courierName,
     origin: input.origin,
     stops,
-    remaining: stops.filter((stop) => OPEN_DELIVERY_STATUS.has(stop.status))
-      .length,
+    remaining: stops.filter(
+      (stop) =>
+        OPEN_DELIVERY_STATUS.has(stop.status) &&
+        stop.courierReportedDeliveredAt === null,
+    ).length,
   };
 }
 
@@ -190,17 +311,29 @@ export function buildCourierRunView(input: {
  * protecao contra payload absurdo usada no resto do sistema.
  */
 export function readItemNames(raw: unknown): string[] {
+  return readItemLines(raw).map((line) =>
+    line.quantity > 1 ? `${line.quantity}x ${line.name}` : line.name,
+  );
+}
+
+/** A mesma leitura, em pares `{ name, quantity }` para a tela do portal. */
+export function readItemLines(
+  raw: unknown,
+): Array<{ name: string; quantity: number }> {
   if (!Array.isArray(raw)) return [];
-  const names: string[] = [];
+  const lines: Array<{ name: string; quantity: number }> = [];
   for (const entry of raw.slice(0, 20)) {
     if (!entry || typeof entry !== 'object') continue;
     const record = entry as Record<string, unknown>;
     const name = typeof record.name === 'string' ? record.name.trim() : '';
     if (!name) continue;
     const qty = Number(record.qty ?? record.quantity);
-    names.push(Number.isSafeInteger(qty) && qty > 1 ? `${qty}x ${name}` : name);
+    lines.push({
+      name,
+      quantity: Number.isSafeInteger(qty) && qty > 0 ? qty : 1,
+    });
   }
-  return names;
+  return lines;
 }
 
 /**
@@ -232,4 +365,135 @@ export function positionIsFresh(
 ) {
   if (!positionAt) return false;
   return now.getTime() - positionAt.getTime() <= COURIER_POSITION_FRESH_MS;
+}
+
+/**
+ * O retorno esta ATRASADO?
+ *
+ * So do relogio do servidor, e so sobre o que foi gravado: previsto
+ * (`returnDueAt`) + 10 minutos de folga, sem `returnedAt`. Sem previsao nao ha
+ * atraso — a tela nao pode acusar quem nunca teve prazo.
+ */
+export function returnIsLate(
+  input: { returnDueAt: Date | null; returnedAt: Date | null },
+  now: Date = new Date(),
+) {
+  if (!input.returnDueAt || input.returnedAt) return false;
+  return (
+    now.getTime() > input.returnDueAt.getTime() + COURIER_RETURN_GRACE_MS
+  );
+}
+
+/**
+ * O retorno previsto, quando a ULTIMA parada ativa foi relatada.
+ *
+ * `reportedAt` e o relato dessa parada; `returnRouteDurationSec` e a volta
+ * medida no despacho DELA. Sem a medida nao ha previsao: devolver `null` e
+ * a resposta honesta — o operador ve "sem previsao" em vez de um horario que
+ * ninguem mediu.
+ */
+export function returnDueFrom(
+  reportedAt: Date,
+  returnRouteDurationSec: number | null,
+): Date | null {
+  if (
+    returnRouteDurationSec == null ||
+    !Number.isFinite(returnRouteDurationSec) ||
+    returnRouteDurationSec < 0
+  ) {
+    return null;
+  }
+  return new Date(reportedAt.getTime() + returnRouteDurationSec * 1_000);
+}
+
+/** O que o portal mostra sobre a volta para a loja. */
+export type CourierReturnState = {
+  /** Todas as paradas ativas relatadas e ainda ha retorno a confirmar. */
+  canReturn: boolean;
+  returnDueAt: string | null;
+  returnLate: boolean;
+  /** A confirmacao do OPERADOR, quando ja aconteceu para toda a corrida. */
+  returnedAt: string | null;
+  /** O relato do motoboy ("voltei"), quando ja aconteceu. */
+  courierReportedReturnAt: string | null;
+};
+
+export type ReturnRow = {
+  status: string;
+  courierReportedDeliveredAt: Date | null;
+  returnDueAt: Date | null;
+  returnedAt: Date | null;
+  courierReportedReturnAt: Date | null;
+};
+
+/**
+ * Le a volta a partir das entregas da corrida (as que ainda nao voltaram).
+ *
+ * `canReturn` exige que NENHUMA parada despachada esteja sem relato: "voltei"
+ * com comida na mochila e contradicao, e a tela nao oferece o botao. Depois
+ * de relatado, `canReturn` fecha — o toque repetido nao carimba de novo.
+ */
+export function readReturnState(
+  rows: readonly ReturnRow[],
+  now: Date = new Date(),
+): CourierReturnState {
+  const pending = rows.filter((row) => row.returnedAt === null);
+  const unreported = pending.filter(
+    (row) => row.status === 'DISPATCHED' && !row.courierReportedDeliveredAt,
+  );
+  const due = pending
+    .map((row) => row.returnDueAt)
+    .filter((value): value is Date => value !== null)
+    .sort((left, right) => right.getTime() - left.getTime())[0];
+  const reported = pending
+    .map((row) => row.courierReportedReturnAt)
+    .filter((value): value is Date => value !== null)
+    .sort((left, right) => left.getTime() - right.getTime())[0];
+  const returned =
+    rows.length > 0 && pending.length === 0
+      ? rows
+          .map((row) => row.returnedAt)
+          .filter((value): value is Date => value !== null)
+          .sort((left, right) => right.getTime() - left.getTime())[0]
+      : undefined;
+  return {
+    canReturn: pending.length > 0 && unreported.length === 0 && !reported,
+    returnDueAt: due?.toISOString() ?? null,
+    returnLate: returnIsLate(
+      { returnDueAt: due ?? null, returnedAt: null },
+      now,
+    ),
+    returnedAt: returned?.toISOString() ?? null,
+    courierReportedReturnAt: reported?.toISOString() ?? null,
+  };
+}
+
+/**
+ * A MENSAGEM DO WHATSAPP, pronta para o operador mandar.
+ *
+ * Nome da filial, paradas em ordem (codigo curto + bairro) e o link na
+ * ULTIMA linha, para o WhatsApp destacar. Sem preco e sem nome de cliente:
+ * a mensagem circula fora do sistema, e o que o motoboy precisa para
+ * reconhecer a rota e o codigo e o bairro — o resto esta atras do link.
+ */
+export function courierLinkMessage(input: {
+  branchName: string;
+  courierName: string;
+  stops: ReadonlyArray<{ code: string; neighborhood: string | null }>;
+  href: string;
+}): string {
+  const lines = [
+    `${input.branchName} — rota de ${input.courierName.trim() || 'hoje'}`,
+  ];
+  if (input.stops.length === 0) {
+    lines.push('Nenhuma parada em rota agora.');
+  } else {
+    input.stops.forEach((stop, index) => {
+      const bairro = stop.neighborhood?.trim();
+      lines.push(`${index + 1}. ${stop.code}${bairro ? ` · ${bairro}` : ''}`);
+    });
+  }
+  lines.push('Abra seu portal para ver as paradas e confirmar as entregas:');
+  lines.push(input.href);
+  return lines.join('\n');
 }
