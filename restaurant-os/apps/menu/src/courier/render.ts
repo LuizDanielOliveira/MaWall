@@ -417,6 +417,15 @@ function renderHistory(
 
 function positionPill(state: AppState, env: RenderEnv): string {
   const { consent, status, lastSentAt } = state.position;
+  // Permissao negada e navegador sem geolocalizacao desligam o interruptor
+  // (app.ts) — e a frase que explica POR QUE ele desligou tem de sobreviver
+  // a isso, senao o entregador le "desligado" e liga de novo para nada.
+  if (status === "denied") {
+    return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.denied}</p>`;
+  }
+  if (status === "unsupported") {
+    return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.unsupported}</p>`;
+  }
   if (!consent) return `<p class="crun-pill crun-pill--wide">${ct.position.off}</p>`;
   switch (status) {
     case "sent": {
@@ -425,10 +434,6 @@ function positionPill(state: AppState, env: RenderEnv): string {
     }
     case "locating":
       return `<p class="crun-pill crun-pill--wide">${ct.position.locating}</p>`;
-    case "denied":
-      return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.denied}</p>`;
-    case "unsupported":
-      return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.unsupported}</p>`;
     case "failed":
       return `<p class="crun-pill crun-pill--warn crun-pill--wide">${ct.position.failed}</p>`;
     default:

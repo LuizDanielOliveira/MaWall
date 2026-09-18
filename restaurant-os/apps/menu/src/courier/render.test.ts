@@ -230,12 +230,16 @@ test("Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servido
 });
 
 test("Posicao: cada situacao tem a frase honesta", () => {
-  const at = (status: AppState["position"]["status"]) =>
-    renderApp(ready(view, { tab: "posicao", position: { consent: true, status, lastSentAt: null } }), env());
-  assert.ok(at("denied").includes("não deu permissão de localização"));
-  assert.ok(at("unsupported").includes("Este navegador não compartilha localização."));
+  const at = (status: AppState["position"]["status"], consent = true) =>
+    renderApp(ready(view, { tab: "posicao", position: { consent, status, lastSentAt: null } }), env());
   assert.ok(at("failed").includes("Tentando de novo em 30 s."));
   assert.ok(at("locating").includes("Localizando o aparelho…"));
+  // Negada e sem suporte DESLIGAM o interruptor (app.ts): a frase que explica
+  // por que ele desligou tem de aparecer com o interruptor desligado.
+  const denied = at("denied", false);
+  assert.ok(denied.includes('role="switch" aria-checked="false"'));
+  assert.ok(denied.includes("não deu permissão de localização"));
+  assert.ok(at("unsupported", false).includes("Este navegador não compartilha localização."));
 });
 
 test("Vencido: pede outro link e liga para a filial do cache local — sem cache, sem telefone", () => {
