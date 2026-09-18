@@ -73,12 +73,20 @@ import { Skeleton } from "../../ui/components/Skeleton";
 import { RollingNumber } from "../../ui/components/RollingNumber";
 import {
   MAX_MONEY_INPUT_CENTS,
+  formatDateTime,
+  formatTime,
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
 import { CourierOperationsModal } from "./CourierOperationsModal";
 import { IfoodDriverModal } from "./IfoodDriverModal";
 import { joinNoticeLines, whatsAppNoticeHref } from "./customer-notice.js";
+import {
+  courierPositionState,
+  courierReportRollup,
+  courierReportState,
+  type CourierReportState,
+} from "./courier-report.js";
 import {
   fetchDeliveryReachability,
   sortReachabilityFeatures,
@@ -1228,34 +1236,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           </div>
           <div className="rd-fiches">
             {couriers.map((c) => (
-              <button
+              <CourierFiche
                 key={c.id}
-                type="button"
-                className="rd-courier"
-                data-status={c.status}
-                aria-pressed={courierFilter === c.id}
-                // Quem esta na rua com entregas ativas ganha "Otimizar" ao ser
-                // pressionado: o titulo diz isso antes do toque.
-                title={
+                courier={c}
+                deliveries={allDeliveries}
+                clock={clock}
+                pressed={courierFilter === c.id}
+                optimizable={
                   canDispatch && c.status === "ON_ROUTE" && c.activeCount > 0
-                    ? t("delivery.routes.courierFilterOptimizeTitle", {
-                        name: c.name,
-                      })
-                    : t("delivery.routes.courierFilterTitle", { name: c.name })
                 }
-                onPointerDown={emberPointerDown}
-                onClick={() =>
+                onToggle={() =>
                   withQueueTransition(panelRef.current, () =>
                     setCourierFilter((value) => (value === c.id ? "" : c.id)),
                   )
                 }
-              >
-                <span className="rd-courier-av">
-                  <b>{initialsOf(c.name)}</b>
-                  <i aria-hidden="true" />
-                </span>
-                <span className="rd-courier-nm">{c.name}</span>
-              </button>
+              />
             ))}
             {canManageCouriers && (
               <button
@@ -1704,6 +1699,119 @@ function QueueTab({
   );
 }
 
+/**
+ * A FICHA DO ENTREGADOR na base do dock — filtro, relato e posicao.
+ *
+ * E FOLHA de proposito: so ela assina o relogio, e so quando ha
+ * `lastPositionAt` sem posicao fresca (o unico texto daqui que envelhece).
+ * Assinar no pai faria a pagina inteira, mapa incluso, repintar a cada tique.
+ *
+ * Tres coisas novas, todas do servidor: o anel "ao vivo" quando `position`
+ * chegou fresca; "ultima posicao ha N min" quando so ha `lastPositionAt` (em
+ * vez de fingir um ponto vivo); e o relato mais urgente das entregas daquela
+ * pessoa, que e o mesmo rotulo dos cartoes.
+ */
+const CourierFiche = memo(function CourierFiche({
+  courier,
+  deliveries,
+  clock,
+  pressed,
+  optimizable,
+  onToggle,
+}: {
+  courier: DeliveryCourier;
+  deliveries: DeliveryDto[];
+  clock: LiveClock;
+  pressed: boolean;
+  optimizable: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const live = Boolean(courier.position);
+  const aging = !live && Boolean(courier.lastPositionAt);
+  const nowMs = useDeliveryClock(clock, aging);
+  const position = courierPositionState(courier, nowMs);
+  const report = courierReportRollup(deliveries, courier.id);
+  const reportText = report ? courierReportText(report, t) : null;
+  const positionText =
+    position && !position.live && position.minutes != null
+      ? t("delivery.routes.courierLastPosition", { count: position.minutes })
+      : null;
+  const filterTitle = optimizable
+    ? t("delivery.routes.courierFilterOptimizeTitle", { name: courier.name })
+    : t("delivery.routes.courierFilterTitle", { name: courier.name });
+  return (
+    <button
+      type="button"
+      className="rd-courier"
+      data-status={courier.status}
+      // Posicao REAL e fresca: o anel "ao vivo" e o mesmo fato que tira o
+      // veiculo simulado do mapa. Sem `position`, nada acende.
+      data-live={position?.live ? "" : undefined}
+      data-report={report?.kind}
+      // A ficha so cresce quando ha o que dizer: sem relato e sem posicao ela
+      // continua sendo o chip de 44px do mockup.
+      data-note={position || reportText ? "" : undefined}
+      aria-pressed={pressed}
+      // Quem esta na rua com entregas ativas ganha "Otimizar" ao ser
+      // pressionado: o titulo diz isso antes do toque. O que o servidor
+      // contou sobre esta pessoa entra no mesmo titulo, sem inventar frase.
+      title={[
+        filterTitle,
+        position?.live
+          ? t("delivery.routes.courierLiveTitle", { name: courier.name })
+          : positionText,
+        reportText,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      onPointerDown={emberPointerDown}
+      onClick={onToggle}
+    >
+      <span className="rd-courier-av">
+        <b>{initialsOf(courier.name)}</b>
+        <i aria-hidden="true" />
+      </span>
+      <span className="rd-courier-body">
+        <span className="rd-courier-nm">{courier.name}</span>
+        {position?.live && (
+          <span className="rd-courier-live">
+            {t("delivery.routes.courierLive")}
+          </span>
+        )}
+        {positionText && (
+          <span className="rd-courier-stale">{positionText}</span>
+        )}
+        {reportText && (
+          <span className="rd-courier-report" data-tone={report?.tone}>
+            {reportText}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+});
+
+/**
+ * O TEXTO DO RELATO DO MOTOBOY — um rotulo por campo do servidor.
+ *
+ * Nenhum ramo aqui olha o relogio: `returnLate` ja chegou decidido pelo
+ * servidor e `returnDueAt` vira hora prevista, nunca "atrasado". A acao que
+ * cada rotulo pede continua sendo a de sempre — a baixa com dinheiro
+ * (`deliveryDeliver`) e a confirmacao do retorno (`deliveryConfirmReturn`).
+ */
+function courierReportText(
+  report: CourierReportState,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  if (report.kind === "reportedDelivered")
+    return t("delivery.routes.courierReportedDelivered");
+  if (report.kind === "returnLate") return t("delivery.routes.returnLate");
+  if (report.kind === "reportedReturn")
+    return t("delivery.routes.courierReportedReturn");
+  return t("delivery.routes.returningDue", { time: formatTime(report.at) });
+}
+
 /** Iniciais do entregador (as mesmas do marcador do mapa, geo-sim.ts). */
 function initialsOf(name: string): string {
   const letters = name
@@ -2065,6 +2173,17 @@ const DeliveryLists = memo(function DeliveryLists({
                   home ? counts.awaitingReturn : counts.deliveredToday,
                 )}
               </b>
+            )}
+            {/* O SERVIDOR CONTA O ATRASO, a faixa so repete.
+                `awaitingReturnLate` e quantos passaram do previsto + 10 min
+                sem confirmacao, medido no relogio dele; a tela nunca subtrai
+                datas para chegar a esse numero. */}
+            {home && counts && counts.awaitingReturnLate > 0 && (
+              <em className="rd-band-late">
+                {t("delivery.routes.bandReturnLate", {
+                  count: counts.awaitingReturnLate,
+                })}
+              </em>
             )}
             <i aria-hidden="true" />
           </h3>
@@ -2941,6 +3060,18 @@ const ActiveRow = memo(function ActiveRow({
       (d.status === "DELIVERED" && !d.returnedAt),
   );
   const arrived = simulationArrived(d, nowMs, simSpeed);
+  /*
+   * O QUE O MOTOBOY JA DISSE, pelo link — e so o que o SERVIDOR mandou.
+   *
+   * `simulationArrived` continua andando o veiculo e tingindo o cronometro,
+   * que e uma leitura do tempo PROMETIDO. Ele nunca mais decide PALAVRA: era
+   * ele quem escolhia entre "Confirmar chegada" e "Entregar", entre
+   * "Confirmar retorno" e "Voltando a loja" — e o motoboy simulado chega
+   * sempre na hora, entao a tela afirmava chegada que ninguem tinha visto.
+   * Agora quem fala e o carimbo do servidor, ou ninguem fala.
+   */
+  const report = courierReportState(d);
+  const reportText = report ? courierReportText(report, t) : null;
   const waitedMinutes =
     d.status === "ASSIGNED"
       ? Math.max(0, Math.floor((nowMs - Date.parse(d.placedAt)) / 60_000))
@@ -3050,6 +3181,9 @@ const ActiveRow = memo(function ActiveRow({
       // Mesmo contrato da fila de pendentes: o estado desce como dado e o
       // tom e decidido na folha.
       data-status={d.status}
+      // O relato do motoboy desce como dado ao lado do estado: a folha decide
+      // o tom (o retorno vencido pinta a coluna esquerda de perigo).
+      data-report={report?.kind}
       style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
@@ -3086,6 +3220,14 @@ const ActiveRow = memo(function ActiveRow({
             </>
           )}
         </span>
+        {/* O relato vira uma frase no cartao, nao um enfeite: ele diz o que
+            AINDA FALTA (a baixa, a confirmacao do retorno) e a acao dele
+            continua na segunda linha, sem mudar de dono. */}
+        {reportText && (
+          <span className="rd-row-report" data-tone={report?.tone}>
+            {reportText}
+          </span>
+        )}
       </div>
       <div
         className="rd-row-actions"
@@ -3229,8 +3371,8 @@ const ActiveRow = memo(function ActiveRow({
                     <span className="rd-btn-av is-solid">
                       <PackageCheck size={16} aria-hidden="true" />
                     </span>
-                    {arrived
-                      ? t("delivery.routes.confirmArrival")
+                    {report?.kind === "reportedDelivered"
+                      ? t("delivery.routes.courierReportedDelivered")
                       : t("delivery.routes.deliver")}
                   </button>
                 )}
@@ -3247,9 +3389,7 @@ const ActiveRow = memo(function ActiveRow({
                       <span className="rd-btn-av is-solid">
                         <RotateCcw size={16} aria-hidden="true" />
                       </span>
-                      {arrived
-                        ? t("delivery.routes.confirmReturn")
-                        : t("delivery.routes.returningToStore")}
+                      {reportText ?? t("delivery.routes.confirmReturn")}
                     </button>
                   )}
                 {canReassign && (

@@ -6170,10 +6170,70 @@ const ptBR = {
       bandCountFiltered: "{{shown}} de {{total}}",
       statFilterTitle: "Filtrar a lista por este estado",
       chooseRoute: "Escolher rota",
-      confirmArrival: "Confirmar chegada",
       deliver: "Entregar",
       confirmReturn: "Confirmar retorno",
-      returningToStore: "Voltando à loja",
+      /*
+       * O RELATO DO MOTOBOY (18/09/2026) — todo rótulo abaixo nasce de um
+       * campo do servidor, nunca de simulação e nunca do relógio do tablet.
+       *
+       * "Entregue pelo motoboy" é `courierReportedDeliveredAt` com a entrega
+       * ainda DISPATCHED: ele disse que entregou, a BAIXA (dinheiro, conta)
+       * continua sendo do operador e é ela que o botão faz. "Previsto" é
+       * `returnDueAt`. "Atrasado" só existe com `returnLate`, que o servidor
+       * decide no relógio dele — a tela não subtrai datas para inventá-lo.
+       */
+      courierReportedDelivered: "Entregue pelo motoboy · confirmar",
+      courierReportedReturn: "Motoboy disse que voltou · confirmar",
+      returnLate: "Retorno atrasado, confirmar",
+      returningDue: "Voltando · previsto {{time}}",
+      bandReturnLate_one: "{{count}} atrasado",
+      bandReturnLate_other: "{{count}} atrasados",
+      courierLive: "ao vivo",
+      courierLiveTitle: "{{name}} está compartilhando a posição pelo portal",
+      courierLastPosition_one: "última posição há {{count}} min",
+      courierLastPosition_other: "última posição há {{count}} min",
+    },
+    /*
+     * O PORTAL DO ENTREGADOR POR LINK (18/09/2026).
+     *
+     * O sistema não envia nada: monta o texto que o servidor preparou e abre o
+     * WhatsApp DO OPERADOR. O link é a credencial do entregador — por isso
+     * revogar pede confirmação, e por isso "Copiar link" só existe depois de
+     * mandar (o token cru só sai na resposta de mandar).
+     */
+    courierLink: {
+      title: "Portal do entregador",
+      send: "Mandar pelo WhatsApp",
+      sendTitle:
+        "Abre o WhatsApp deste aparelho com o link do portal e a mensagem pronta. Nada é enviado sozinho.",
+      sending: "Gerando o link…",
+      sendAgain: "Mandar de novo pelo WhatsApp",
+      dispatchedTo: "{{name}} saiu com esta entrega.",
+      noPhone: "Sem telefone — cadastrar",
+      noPhoneTitle:
+        "{{name}} não tem telefone no cadastro. Abra a ficha para cadastrar e mandar o link.",
+      blocked: "O navegador bloqueou a janela do WhatsApp.",
+      openWhatsApp: "Abrir o WhatsApp",
+      issueError: "Não foi possível gerar o link deste entregador.",
+      active: "Link ativo até {{date}}",
+      inactive: "Sem link ativo",
+      lastSeen: "Último acesso {{when}}",
+      neverSeen: "Ainda não abriu o portal",
+      sentCount_one: "enviado {{count}} vez",
+      sentCount_other: "enviado {{count}} vezes",
+      neverSent: "nunca enviado",
+      copy: "Copiar link",
+      copied: "Link copiado.",
+      copyError: "Não foi possível copiar. Mande de novo pelo WhatsApp.",
+      revoke: "Revogar e gerar outro",
+      revokeAsk:
+        "Revogar invalida o link que está no celular de {{name}}. Ele só volta a relatar depois de receber outro.",
+      revokeConfirm: "Revogar mesmo assim",
+      revokeCancel: "Manter o link",
+      revoked: "Link revogado. Mande outro pelo WhatsApp.",
+      revokeError: "Não foi possível revogar o link.",
+      statusLoading: "Lendo o estado do link…",
+      statusError: "Não foi possível ler o estado do link.",
     },
     planner: {
       aria: "Escolher rota da entrega",

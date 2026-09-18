@@ -1061,9 +1061,14 @@ test("flash nao acende marcador fora do DOM, e sair do DOM limpa o burst pendent
 });
 
 test("o entregador carrega o estado e a folha o pinta com um anel de 2px no tom", () => {
+  /*
+   * A ficha virou FOLHA (18/09/2026, `CourierFiche`): so ela assina o relogio,
+   * e so quando ha `lastPositionAt` sem posicao fresca para envelhecer. O
+   * `data-status` continua sendo o mesmo dado, agora vindo da prop.
+   */
   assert.match(
     tela,
-    /className="rd-courier"\s*data-status=\{c\.status\}/,
+    /className="rd-courier"\s*data-status=\{courier\.status\}/,
     "sem `data-status` o anel da ficha do entregador nao tem de onde tirar o tom",
   );
   /* A ficha (17/09/2026) e um avatar de 44px com anel de 2px no tom do
@@ -1072,8 +1077,10 @@ test("o entregador carrega o estado e a folha o pinta com um anel de 2px no tom"
     bloco(folha, '[data-ui-version="2"] .rd-courier-av {'),
     /box-shadow: 0 0 0 2px var\(--rd-tone\);/,
   );
-  /* E a ficha e um FILTRO: pressionada, a fila mostra so aquele entregador. */
-  assert.match(tela, /aria-pressed=\{courierFilter === c\.id\}/);
+  /* E a ficha e um FILTRO: pressionada, a fila mostra so aquele entregador.
+     Quem compara os ids e o dock; a folha recebe a resposta pronta. */
+  assert.match(tela, /pressed=\{courierFilter === c\.id\}/);
+  assert.match(tela, /aria-pressed=\{pressed\}/);
   for (const estado of ["AVAILABLE", "ON_ROUTE"]) {
     assert.match(
       folha,

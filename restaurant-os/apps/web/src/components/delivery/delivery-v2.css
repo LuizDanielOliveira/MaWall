@@ -789,6 +789,59 @@
   animation: none;
 }
 
+/* -------------------------------------------------------------------------- */
+/* O RELATO DO MOTOBOY no cartao (18/09/2026).                                 */
+/*                                                                            */
+/* A frase mora no corpo do cartao, abaixo do endereco, e diz o que ainda      */
+/* FALTA: a baixa com dinheiro ou a confirmacao do retorno. A coluna esquerda  */
+/* continua sendo o ESTADO — e por isso o retorno vencido (`returnLate`, do    */
+/* servidor) a pinta de perigo e a faz respirar, o mesmo sinal da espera       */
+/* longa. O vermelho da marca nao entra aqui: perigo e estado, nao marca.      */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-row-report {
+  --rd-report: var(--ros-text-soft);
+
+  margin-block-start: 0.1875rem;
+  color: var(--rd-report);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-ui-version="2"] .rd-row-report[data-tone="danger"] {
+  --rd-report: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-row-report[data-tone="info"] {
+  --rd-report: var(--ros-info-strong);
+}
+
+[data-ui-version="2"] .rd-row[data-report="returnLate"] {
+  --rd-tone: var(--ros-danger);
+  --rd-tone-ink: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-row[data-report="returnLate"]::before {
+  animation: rd-wait-breath 1.6s var(--ros-ease-standard) infinite;
+}
+
+/* A contagem de retornos vencidos ao lado do fio "Voltando · N". */
+[data-ui-version="2"] .rd-band-late {
+  color: var(--ros-danger-strong);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-band-late::before {
+  content: "·";
+  margin-inline: var(--ros-space-2);
+  color: var(--ros-text-muted);
+}
+
 /* Pilula do Sob Demanda no cartao (REQUESTED nunca e sucesso). */
 [data-ui-version="2"] .rd-row .rd-ifood-pill {
   justify-self: start;
@@ -1148,12 +1201,103 @@
   display: none;
 }
 
+[data-ui-version="2"] .rd-courier-body {
+  display: grid;
+  justify-items: center;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 [data-ui-version="2"] .rd-courier-nm {
   max-inline-size: 100%;
   overflow: hidden;
   font-size: 0.6875rem;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* -------------------------------------------------------------------------- */
+/* A FICHA COM NOTICIA (18/09/2026): posicao real e relato do motoboy.         */
+/*                                                                            */
+/* Sem noticia a ficha continua sendo o chip de 44px do mockup. Com `position` */
+/* fresca (o servidor so a manda quando e fresca) ela ganha o anel "ao vivo";  */
+/* com `lastPositionAt` sem posicao, diz a idade em vez de fingir ponto vivo;  */
+/* com relato, repete a frase do cartao. Ai ela vira pilula e deita o          */
+/* conteudo, porque a frase nao cabe numa coluna de 3,5rem.                    */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-courier[data-note] {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: auto;
+  max-inline-size: 11.5rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+  border-radius: 1.75rem;
+  background: color-mix(in srgb, var(--rd-tone) 8%, transparent);
+  text-align: start;
+}
+
+[data-ui-version="2"] .rd-courier[data-note] .rd-courier-body {
+  justify-items: start;
+}
+
+[data-ui-version="2"] .rd-courier[data-note] .rd-courier-nm {
+  font-weight: 600;
+}
+
+/* "ao vivo": o MESMO fato que tira o veiculo simulado do mapa. O anel de
+   respiro e um `box-shadow` sobre o anel de estado — nada de desfoque novo. */
+[data-ui-version="2"] .rd-courier-live {
+  color: var(--ros-success-strong);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-courier[data-live] .rd-courier-av {
+  box-shadow:
+    0 0 0 2px var(--rd-tone),
+    0 0 0 5px color-mix(in srgb, var(--ros-success) 32%, transparent);
+  animation: rd-courier-live-ring 2.4s var(--ros-ease-standard) infinite;
+}
+
+[data-ui-version="2"] .rd-courier-stale {
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+  line-height: 1.25;
+}
+
+[data-ui-version="2"] .rd-courier-report {
+  --rd-report: var(--ros-text-soft);
+
+  color: var(--rd-report);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+[data-ui-version="2"] .rd-courier-report[data-tone="danger"] {
+  --rd-report: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-courier-report[data-tone="info"] {
+  --rd-report: var(--ros-info-strong);
+}
+
+@keyframes rd-courier-live-ring {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--rd-tone),
+      0 0 0 5px color-mix(in srgb, var(--ros-success) 32%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--rd-tone),
+      0 0 0 7px color-mix(in srgb, var(--ros-success) 10%, transparent);
+  }
 }
 
 [data-ui-version="2"] .rd-courier:hover {
@@ -2391,6 +2535,14 @@
   }
 
   [data-ui-version="2"] .rd-row[data-waiting="long"]::before {
+    animation: none;
+  }
+
+  /* O retorno vencido e a posicao ao vivo param junto com o resto: o tom de
+     perigo e o anel continuam la, parados, porque o estado nao depende do
+     movimento para ser lido. */
+  [data-ui-version="2"] .rd-row[data-report="returnLate"]::before,
+  [data-ui-version="2"] .rd-courier[data-live] .rd-courier-av {
     animation: none;
   }
 
