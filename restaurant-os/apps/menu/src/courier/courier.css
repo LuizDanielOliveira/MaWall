@@ -127,11 +127,25 @@
     border-radius: var(--store-radius-pill);
     background: var(--store-brand);
   }
+  /* O NOME DA LOJA DESCIA UMA LETRA POR LINHA (foto do dono, 18/09/2026).
+
+     A linha tem dois filhos: o nome e a pilula de estado. O nome tem
+     `min-width: 0` e `overflow-wrap: anywhere` — piso de largura ZERO e
+     quebra em qualquer caractere. A pilula tem `white-space: nowrap` e piso
+     automatico, ou seja, ela e o texto INTEIRO numa linha so e nunca encolhe.
+     Numa linha flex sem `wrap`, todo o espaco negativo cai em quem PODE
+     encolher: o nome ia a zero e virava uma coluna de letras.
+
+     `flex-wrap` e o conserto ESTRUTURAL: quando os dois nao cabem, a pilula
+     desce para a linha de baixo inteira em vez de espremer o nome contra a
+     parede. Vale para qualquer tamanho de texto — e por isso ele sobrevive a
+     pilula mudar de frase amanha. */
   .crun-hd__row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.75rem 0.5rem;
     margin-top: 0.125rem;
   }
   .crun-hd__name {
@@ -140,20 +154,31 @@
     font-weight: 700;
     letter-spacing: var(--store-track-tight);
     line-height: var(--store-lh-display);
-    min-width: 0;
-    overflow-wrap: anywhere;
+    /* CINTO DE SEGURANCA, e nao a regra. Com o `flex-wrap` acima o nome ja
+       ganha a linha inteira; este piso garante que ele nunca fique menor que
+       uma palavra media, mesmo se alguem puser um terceiro filho na linha.
+       `break-word` quebra ENTRE palavras e so parte uma palavra que sozinha
+       nao cabe — `anywhere` partia no meio de qualquer uma. */
+    min-inline-size: 8ch;
+    overflow-wrap: break-word;
   }
   .crun-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.4375rem;
+    /* A PILULA PASSA A CEDER. Ela era o item que nunca encolhia, e era por
+       isso que o vizinho pagava a conta inteira. Com `min-width: 0` ela pode
+       ceder, e com `white-space: normal` ela quebra entre as proprias
+       palavras — que e o que uma frase de ~50 caracteres deve fazer num
+       celular, em vez de empurrar o nome da loja para fora da tela. */
+    min-inline-size: 0;
     min-height: 2rem;
     padding: 0.1875rem 0.75rem;
     border-radius: var(--store-radius-pill);
     background: var(--store-chip);
     color: var(--store-text);
     font-weight: 700;
-    white-space: nowrap;
+    white-space: normal;
   }
   .crun-pill--wide {
     white-space: normal;
@@ -318,18 +343,23 @@
     flex: 1;
     min-width: 0;
   }
+  /* MESMA CADEIA DO CABECALHO, mesmo conserto: `.crun-stop__who` tem
+     `min-width: 0` e o vizinho `.crun-call` e `flex: none`. `anywhere`
+     partia o nome do cliente e o endereco no meio de uma palavra; `break-word`
+     quebra entre palavras e so parte a que sozinha nao cabe — que e o caso
+     raro de verdade (um nome de rua enorme), nao a regra. */
   .crun-stop__name {
     font-family: var(--store-font-display);
     font-size: var(--store-text-item);
     font-weight: 700;
     letter-spacing: var(--store-track-tight);
     line-height: var(--store-lh-title);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .crun-stop__addr {
     margin-top: 0.25rem;
     line-height: 1.35;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .crun-stop__hood {
     margin-top: 0.125rem;
@@ -695,7 +725,9 @@
     display: block;
     color: var(--store-text-muted);
     font-weight: 600;
-    overflow-wrap: anywhere;
+    /* O historico tem endereco longo, e ele tambem nao parte no meio da
+       palavra: a mesma regra do cabecalho e do cartao de parada. */
+    overflow-wrap: break-word;
   }
   .crun-hist__m {
     font-family: var(--store-font-display);
