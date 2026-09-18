@@ -51,27 +51,27 @@ export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
  * espaco para um rotulo que nao existe (e vice-versa).
  */
 const STATION_LABEL_KINDS = new Set(['bar', 'kitchen', 'cashier']);
+function hasStationLabel(object: StudioObject, selected: boolean, editing: boolean, stationSignal?: SalonSceneObjectSignal) {
+  if (object.appearance.kind === 'table') return false;
+  return selected || (!editing && (!!stationSignal || STATION_LABEL_KINDS.has(object.appearance.kind)));
+}
 
 /**
  * A SALA NUNCA VIRA DE COSTAS.
  *
  * O salao tem duas paredes: a do fundo (z ~ 0) e a da esquerda (x ~ 0). A
  * camera nasce em (+x, +z) olhando para a esquina delas, entao as duas ficam
- * ATRAS do salao. Meia volta punha as duas na frente de tudo e nao havia nada
+ * ATRAS do salao. Meia volta punha as duas na frente de tudo, e nao havia nada
  * na tela dizendo como voltar. O azimute do OrbitControls e atan2(x, z) do
- * deslocamento da camera: preso ao primeiro quadrante, x e z nunca trocam de
- * sinal e nenhuma parede pode passar na frente. A faixa e de 72 graus — mais
- * do que o suficiente para olhar por tras de uma coluna — e o angulo de
- * nascimento, atan2(13, 17) ~ 0,65 rad, cai no meio dela.
+ * deslocamento da camera: preso DENTRO do primeiro quadrante, x e z nunca
+ * trocam de sinal e nenhuma parede pode passar na frente. Sobram quase 70
+ * graus de giro — mais do que o suficiente para olhar por tras de uma coluna —
+ * e o angulo de nascimento, atan2(13, 17) ~ 0,65 rad, cai dentro da faixa.
  *
  * Isto resolve o mesmo sintoma que "desenhar as quatro paredes" resolveria,
  * sem uma unica malha nova.
  */
 const AZIMUTH_MIN = .18, AZIMUTH_MAX = Math.PI / 2 - .18;
-function hasStationLabel(object: StudioObject, selected: boolean, editing: boolean, stationSignal?: SalonSceneObjectSignal) {
-  if (object.appearance.kind === 'table') return false;
-  return selected || (!editing && (!!stationSignal || STATION_LABEL_KINDS.has(object.appearance.kind)));
-}
 
 type SceneProps = {
   document: StudioDocument; room: StudioRoom; editing: boolean; selectedId: string | null;
@@ -191,6 +191,12 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
     if (!editing || object.locked) return;
     const hit = raycaster.ray.intersectPlane(floorPlane, new Vector3()); if (!hit) return;
     onDragStart(); setDragging(true);
+    // No EDITOR o apertar JA e o comeco de uma edicao: a peca que a mao pegou
+    // precisa aparecer no inspetor e com as alcas enquanto se move. Nao ha
+    // camera a arrastar por cima dela — este ramo so roda com a peca destravada
+    // e em edicao. Na operacao (e sobre peca travada) a funcao ja voltou acima,
+    // e quem seleciona e o soltar.
+    onSelect(object.id);
     const target = event.target as unknown as Element;
     (target as Element & { setPointerCapture?: (id: number) => void }).setPointerCapture?.(event.pointerId);
     drag.current = { pointer: event.pointerId, point: hit.clone(), x: object.x, y: object.y, moved: false, element: target };
