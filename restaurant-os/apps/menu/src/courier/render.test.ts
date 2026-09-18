@@ -1,0 +1,311 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { parseRunView, type CourierRunView, type CourierStop } from "./api.ts";
+import fixture from "./fixtures/run.json" with { type: "json" };
+import { esc, renderApp, renderGone } from "./render.ts";
+import { initialState, reduce, type AppState } from "./state.ts";
+
+/*
+ * O CONTRATO DA VIEW, lido no HTML como texto — a mesma estrategia dos testes
+ * de comportamento da loja. O que se prende aqui e o que o dono pediu por
+ * escrito: sem preco de item, historico sem nome/telefone/endereco, botoes so
+ * na parada ativa e so quando o servidor os libera, e a tela "Vencido" com o
+ * telefone do cache local.
+ */
+
+const SP = "America/Sao_Paulo";
+const view: CourierRunView = parseRunView(fixture);
+const env = (nowPerf = 1000) => ({ nowPerf, timeZone: SP });
+const nbsp = (text: string) => text.replace(/ /g, " ");
+
+function ready(
+  base: CourierRunView = view,
+  patch: Partial<AppState> = {},
+): AppState {
+  return { ...reduce(initialState(), { type: "view", view: base, receivedAt: 1000 }), ...patch };
+}
+
+function withStops(base: CourierRunView, mutate: (stop: CourierStop, index: number) => CourierStop): CourierRunView {
+  return { ...base, run: { ...base.run, stops: base.run.stops.map(mutate) } };
+}
+
+const allReported = withStops(view, (stop, index) => ({
+  ...stop,
+  courierReportedDeliveredAt: ["2026-09-18T22:51:00.000Z", "2026-09-18T23:01:00.000Z", "2026-09-18T23:05:00.000Z"][index] ?? null,
+  canArrive: false,
+  canDeliver: false,
+}));
+
+const count = (html: string, needle: string | RegExp) =>
+  typeof needle === "string" ? html.split(needle).length - 1 : (html.match(needle) ?? []).length;
+
+const PII = ["Marina Lopes", "Rafael Guimarães", "Dona Cleusa", "Rua Harmonia", "Rua dos Pinheiros", "Rua Aspicuelta", "99876-1041", "98765-1042", "97654-1045"];
+
+test("Agora: a rota como o desenho — cabecalho, tres abas, tres paradas na ordem", () => {
+  const html = nbsp(renderApp(ready(), env()));
+  assert.ok(html.includes("Cantina da Vila · Pinheiros"));
+  assert.ok(html.includes("<h1 class=\"crun-hd__name\">João Pedro</h1>"));
+  assert.ok(html.includes("Em rota · 3 paradas"));
+  assert.ok(html.includes('<nav class="crun-nav" aria-label="Seções do portal">'));
+  assert.ok(html.includes('href="#agora" data-tab="agora" aria-current="page"'));
+  assert.deepEqual(
+    [...html.matchAll(/class="crun-stop[^"]*" data-state="([a-z]+)"/g)].map((match) => match[1]),
+    ["reported", "active", "next"],
+  );
+});
+
+test("a parada relatada colapsa numa linha: 'Entreguei 19:51 · o restaurante confirma'", () => {
+  const html = renderApp(ready(), env());
+  assert.ok(html.includes('data-state="reported" aria-label="Parada 1, relatada como entregue"'));
+  assert.ok(html.includes("Entreguei 19:51"));
+  assert.ok(html.includes("Vila Madalena · o restaurante confirma"));
+  // Relatada nao mostra endereco, telefone, itens nem botao.
+  const reported = html.slice(html.indexOf('data-state="reported"'), html.indexOf('data-state="active"'));
+  assert.equal(reported.includes("Rua Aspicuelta"), false);
+  assert.equal(reported.includes("tel:"), false);
+  assert.equal(reported.includes("<button"), false);
+});
+
+test("Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver", () => {
+  const html = renderApp(ready(), env());
+  assert.equal(count(html, 'data-action="arrive"'), 1);
+  assert.equal(count(html, 'data-action="deliver"'), 1);
+  assert.ok(html.includes('data-action="deliver" data-id="del-1042"'));
+  // A proxima (del-1045) tem canDeliver false no fixture e nao ganha botao;
+  // e mesmo que o servidor liberasse, o desenho so age na ativa.
+  const liberada = withStops(view, (stop) => (stop.deliveryId === "del-1045" ? { ...stop, canArrive: true, canDeliver: true } : stop));
+  const html2 = renderApp(ready(liberada), env());
+  assert.equal(count(html2, 'data-action="deliver"'), 1);
+  assert.equal(html2.includes('data-id="del-1045"'), false);
+  // canDeliver false na ativa: sem Entreguei.
+  const semEntrega = withStops(view, (stop) => (stop.deliveryId === "del-1042" ? { ...stop, canDeliver: false } : stop));
+  assert.equal(count(renderApp(ready(semEntrega), env()), 'data-action="deliver"'), 0);
+});
+
+test("depois de 'Cheguei' o botao vira o carimbo e sobra so 'Entreguei'", () => {
+  const arrived = withStops(view, (stop) =>
+    stop.deliveryId === "del-1042" ? { ...stop, arrivedAt: "2026-09-18T23:02:00.000Z", canArrive: false } : stop,
+  );
+  const html = renderApp(ready(arrived), env());
+  assert.ok(html.includes('data-state="arrived"'));
+  assert.ok(html.includes("Na porta"));
+  assert.ok(html.includes("Cheguei às 20:02"));
+  assert.equal(count(html, 'data-action="arrive"'), 0);
+  assert.equal(count(html, 'data-action="deliver"'), 1);
+});
+
+test("com a acao em voo os botoes ficam desabilitados e a parada NAO muda", () => {
+  const html = renderApp(ready(view, { busy: "deliver:del-1042" }), env());
+  assert.ok(html.includes('data-action="deliver" data-id="del-1042" disabled aria-busy="true"'));
+  assert.ok(html.includes('data-action="arrive" data-id="del-1042" disabled'));
+  assert.ok(html.includes('data-state="active"'), "sem estado otimista: continua 'a caminho'");
+});
+
+test("itens sem preco; o unico valor no cartao e a linha de pagamento na porta", () => {
+  const html = nbsp(renderApp(ready(), env()));
+  const items = html.match(/<ul class="crun-stop__items"[^>]*>.*?<\/ul>/g) ?? [];
+  assert.equal(items.length, 2, "duas paradas abertas com itens");
+  for (const list of items) assert.equal(list.includes("R$"), false);
+  assert.ok(html.includes("<li>2x Marmita P</li><li>Guaraná 2 L</li><li>Farofa</li>"));
+  assert.ok(html.includes("<b>Dinheiro</b> · R$ 84,90 · troco para R$ 100,00"));
+  assert.ok(html.includes("<b>Cartão na entrega</b> · R$ 62,30"));
+  // A relatada (ja pago) nao mostra linha nenhuma.
+  assert.equal(html.includes("Já pago"), false);
+});
+
+test("'Ligar' e um tel: real com o nome do cliente; sem telefone o botao some", () => {
+  const html = renderApp(ready(), env());
+  assert.ok(html.includes('href="tel:+5511987651042" aria-label="Ligar para Rafael Guimarães"'));
+  const semTelefone = withStops(view, (stop) => ({ ...stop, phone: null }));
+  assert.equal(renderApp(ready(semTelefone), env()).includes("tel:"), false);
+});
+
+test("o rodape do retorno so existe com canReturn — com hora, legenda e 'Voltei'", () => {
+  assert.equal(renderApp(ready(), env()).includes("crun-foot"), false);
+  const due: CourierRunView = {
+    ...allReported,
+    serverNow: "2026-09-18T23:09:00.000Z",
+    run: { ...allReported.run, canReturn: true, returnDueAt: "2026-09-18T23:14:00.000Z" },
+  };
+  const html = renderApp(ready(due), env());
+  assert.ok(html.includes('<section class="crun-ret" data-state="return">'));
+  assert.ok(html.includes("Volta prevista"));
+  assert.ok(html.includes('<span class="crun-hero">20:14</span>'));
+  assert.ok(html.includes("9 min da última parada (Pinheiros) até a loja"));
+  assert.ok(html.includes('data-action="return"'));
+  assert.ok(html.includes("Relatado · o restaurante confirma"));
+  assert.ok(html.includes("Voltando"));
+  assert.ok(html.includes('class="crun-main crun-main--with-foot"'));
+});
+
+test("sem parada nenhuma nao ha Voltei para mandar — o botao some", () => {
+  const vazia: CourierRunView = {
+    ...view,
+    run: { ...view.run, stops: [], canReturn: true, returnDueAt: "2026-09-18T23:14:00.000Z" },
+  };
+  const html = renderApp(ready(vazia), env());
+  assert.ok(html.includes("crun-ret"), "o cartao do retorno continua dizendo a hora");
+  assert.equal(html.includes('data-action="return"'), false);
+});
+
+test("atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo decorrido", () => {
+  const late: CourierRunView = {
+    ...allReported,
+    serverNow: "2026-09-18T23:26:00.000Z",
+    run: { ...allReported.run, canReturn: true, returnDueAt: "2026-09-18T23:14:00.000Z", returnLate: true },
+  };
+  const html = renderApp(ready(late), env(1000));
+  assert.ok(html.includes('data-state="late" aria-live="polite"'));
+  assert.ok(html.includes("Retorno atrasado"));
+  assert.ok(html.includes("Volta prevista 20:14"));
+  assert.ok(html.includes("Passou 12 min do previsto"));
+  assert.ok(html.includes("O restaurante está esperando sua confirmação."));
+  // Dois minutos depois sem nova leitura: o numero anda com o relogio do servidor.
+  assert.ok(renderApp(ready(late), env(1000 + 2 * 60_000)).includes("Passou 14 min do previsto"));
+});
+
+test("depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno", () => {
+  const reported: CourierRunView = {
+    ...allReported,
+    run: { ...allReported.run, canReturn: false, courierReportedReturnAt: "2026-09-18T23:12:00.000Z" },
+  };
+  const html = renderApp(ready(reported), env());
+  assert.ok(html.includes("Relatado às 20:12 · o restaurante confirma"));
+  assert.equal(html.includes('data-action="return"'), false);
+  // O estado fica na caixa: e por ele que o portao confirma, de fora, que o
+  // POST do retorno foi aceito.
+  assert.ok(html.includes('<section class="crun-ret" data-state="reported">'));
+  const confirmed: CourierRunView = {
+    ...reported,
+    run: { ...reported.run, returnedAt: "2026-09-18T23:15:00.000Z" },
+  };
+  const depois = renderApp(ready(confirmed), env());
+  assert.ok(depois.includes("Retorno confirmado às 20:15"));
+  assert.ok(depois.includes('data-state="confirmed"'));
+});
+
+test("Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor", () => {
+  const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
+  for (const secret of PII) assert.equal(html.includes(secret), false, `${secret} vazou para Hoje`);
+  assert.equal(html.includes("Dinheiro"), false, "pagamento na porta nao entra no historico");
+  assert.ok(html.includes("<b>#D-1038</b><span>Pinheiros</span>"));
+  assert.ok(html.includes("19:31 → 19:52"));
+  assert.ok(html.includes("<b>R$ 7,38</b><span>4,1 km</span>"));
+  assert.ok(html.includes('<li data-pay="pending">'));
+  assert.ok(html.includes("<b>sem valor</b><span>— km</span>"));
+  assert.ok(html.includes("Entregas de hoje<span>saiu → entregue</span>"));
+});
+
+test("Hoje: pagamento como o servidor devolve — modelo, calculado, pendentes e MOTIVO", () => {
+  const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
+  assert.ok(html.includes('<span class="crun-big">7</span><span class="crun-lbl">entregas confirmadas</span>'));
+  assert.ok(html.includes('<span class="crun-big">31,4 km</span><span class="crun-lbl">rodados</span>'));
+  assert.ok(html.includes("+3 relatadas agora · entram quando o restaurante confirmar"));
+  assert.ok(html.includes("Seu pagamento · por km rodado"));
+  assert.ok(html.includes("R$ 56,52"));
+  assert.ok(html.includes("6 entregas calculadas · 1 sem valor"));
+  assert.ok(html.includes("1 entrega sem valor ainda"));
+  assert.ok(html.includes("A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."));
+});
+
+test("Hoje: 7 dias troca os numeros, a janela e o titulo; sem pendentes nao ha nota", () => {
+  const html = nbsp(renderApp(ready(view, { tab: "hoje", period: "days7" }), env()));
+  assert.ok(html.includes('data-period="days7" aria-pressed="true"'));
+  assert.ok(html.includes('<span class="crun-big">41</span>'));
+  assert.ok(html.includes("176,9 km"));
+  assert.ok(html.includes("12 a 18 de setembro"));
+  assert.ok(html.includes("R$ 318,42"));
+  assert.ok(html.includes("Últimos 7 dias"));
+  assert.ok(html.includes("Vila Madalena · qua 16"));
+  const semPendentes: CourierRunView = {
+    ...view,
+    today: { ...view.today, pay: { ...view.today.pay, pendentes: 0, motivos: [] } },
+  };
+  assert.equal(renderApp(ready(semPendentes, { tab: "hoje" }), env()).includes("crun-note"), false);
+});
+
+test("Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servidor", () => {
+  const off = renderApp(ready(view, { tab: "posicao" }), env());
+  assert.ok(off.includes('role="switch" aria-checked="false"'));
+  assert.ok(off.includes("Desligado · o restaurante não vê onde você está."));
+  assert.ok(off.includes("Só a latitude e a longitude do aparelho, a cada 30 s."));
+  assert.ok(off.includes("Cantina da Vila · Pinheiros, no mapa de entregas — e só enquanto a posição tiver menos de 3 min."));
+  assert.ok(off.includes("A última posição e a hora dela. O trajeto não é gravado."));
+  assert.ok(off.includes("Ao fechar esta página, ao desligar aqui ou quando o link vencer."));
+  assert.ok(off.includes("O restaurante também vê a hora em que você abriu este link pela última vez"));
+
+  const on = renderApp(
+    ready(view, { tab: "posicao", position: { consent: true, status: "sent", lastSentAt: 1000 } }),
+    env(13_000),
+  );
+  assert.ok(on.includes('role="switch" aria-checked="true"'));
+  assert.ok(on.includes("Enviando · última posição há 12 s"));
+  assert.ok(on.includes('class="crun-dot crun-dot--live"'));
+});
+
+test("Posicao: cada situacao tem a frase honesta", () => {
+  const at = (status: AppState["position"]["status"], consent = true) =>
+    renderApp(ready(view, { tab: "posicao", position: { consent, status, lastSentAt: null } }), env());
+  assert.ok(at("failed").includes("Tentando de novo em 30 s."));
+  assert.ok(at("locating").includes("Localizando o aparelho…"));
+  // Negada e sem suporte DESLIGAM o interruptor (app.ts): a frase que explica
+  // por que ele desligou tem de aparecer com o interruptor desligado.
+  const denied = at("denied", false);
+  assert.ok(denied.includes('role="switch" aria-checked="false"'));
+  assert.ok(denied.includes("não deu permissão de localização"));
+  assert.ok(at("unsupported", false).includes("Este navegador não compartilha localização."));
+});
+
+test("Vencido: pede outro link e liga para a filial do cache local — sem cache, sem telefone", () => {
+  const gone = reduce(ready(), { type: "gone" });
+  const html = renderApp(gone, env());
+  assert.ok(html.includes('data-phase="gone"'));
+  assert.ok(html.includes("Este link não vale mais"));
+  assert.ok(html.includes("Ele venceu ou o restaurante gerou outro. Peça um link novo — ele chega pelo WhatsApp, como este."));
+  assert.ok(html.includes('href="tel:+551138152040"'));
+  assert.ok(html.includes("Ligar para Cantina da Vila · Pinheiros"));
+  assert.ok(html.includes("(11) 3815-2040"));
+  assert.ok(html.includes("Telefone guardado neste aparelho da última vez que o link abriu."));
+  for (const secret of PII) assert.equal(html.includes(secret), false);
+
+  const semCache = renderGone(initialState());
+  assert.equal(semCache.includes("tel:"), false);
+  assert.ok(semCache.includes("Peça outro link pelo WhatsApp que mandou este."));
+});
+
+test("falha na primeira leitura: frase por tipo e botao de tentar de novo", () => {
+  const rate = reduce(initialState(), { type: "load-failed", kind: "rate" });
+  const html = renderApp(rate, env());
+  assert.ok(html.includes("Muitas tentativas. Espere um minuto e tente de novo."));
+  assert.ok(html.includes('data-action="retry"'));
+  const loading = renderApp(initialState(), env());
+  assert.ok(loading.includes('role="status" aria-live="polite">Carregando sua rota…'));
+});
+
+test("aviso de rede sobre a tela viva, com botao para fechar", () => {
+  const stale = reduce(ready(), { type: "load-failed", kind: "network" });
+  const html = renderApp(stale, env());
+  assert.ok(html.includes('class="crun-notice" data-tone="error" role="alert"'));
+  assert.ok(html.includes("Sem conexão agora — mostrando a última leitura."));
+  assert.ok(html.includes('data-action="dismiss" aria-label="Fechar aviso"'));
+  assert.ok(html.includes("Rafael Guimarães"), "a rota continua na tela");
+});
+
+test("texto do servidor nunca vira markup", () => {
+  const hostile = withStops(view, (stop) => ({ ...stop, customerName: '<script>alert("x")</script>' }));
+  const html = renderApp(ready(hostile), env());
+  assert.equal(html.includes("<script>"), false);
+  assert.ok(html.includes("&lt;script&gt;"));
+  assert.equal(esc(`"'&<>`), "&quot;&#39;&amp;&lt;&gt;");
+});
+
+test("acessibilidade: botoes reais com type, icones escondidos, nomes nos controles", () => {
+  const html = renderApp(ready(view, { tab: "posicao" }), env());
+  const buttons = html.match(/<button[^>]*>/g) ?? [];
+  assert.ok(buttons.length > 0);
+  for (const button of buttons) assert.ok(button.includes('type="button"'), button);
+  const icons = html.match(/<svg[^>]*>/g) ?? [];
+  for (const icon of icons) assert.ok(icon.includes('aria-hidden="true"'), icon);
+  assert.ok(html.includes('aria-labelledby="crun-pos-title"'));
+});

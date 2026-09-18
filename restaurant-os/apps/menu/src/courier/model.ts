@@ -1,0 +1,284 @@
+/**
+ * O que a tela DERIVA da view — e nada que ela invente.
+ *
+ * Modulo puro, sem DOM: cada regra aqui e provavel em `node --test`. A view
+ * do servidor e a unica fonte; este arquivo so responde perguntas como "qual e
+ * a parada ativa?", "quanto passou do previsto?" e "como escrever 31,4 km?".
+ *
+ * O RELOGIO E O DO SERVIDOR. `serverNow` vem em toda resposta, e a pagina
+ * conta o tempo decorrido desde a chegada dela com `performance.now()` — nunca
+ * com o relogio do celular, que pode estar errado em minutos. `returnLate`
+ * ja vem decidido do servidor; a conta local so escreve "Passou N min".
+ */
+
+import type {
+  CourierHistoryEntry,
+  CourierRunView,
+  CourierStop,
+  CourierStopPayment,
+  CourierTotals,
+} from "./api.ts";
+import { ct } from "./strings.ts";
+
+export type StopState = "reported" | "arrived" | "active" | "next" | "closed";
+
+export type Period = "today" | "days7" | "days30";
+
+export const PERIODS: readonly Period[] = ["today", "days7", "days30"];
+
+/** Estados em que a entrega ainda esta ABERTA para o entregador. */
+const OPEN_STATUS = new Set(["DISPATCHED", "ASSIGNED"]);
+
+export function isReported(stop: CourierStop): boolean {
+  return stop.courierReportedDeliveredAt !== null || stop.status === "DELIVERED";
+}
+
+export function isOpen(stop: CourierStop): boolean {
+  return !isReported(stop) && OPEN_STATUS.has(stop.status);
+}
+
+/**
+ * O estado de cada parada, na ordem em que o servidor as mandou.
+ *
+ * A ativa e a PRIMEIRA aberta: quem ja chegou na porta continua sendo a ativa
+ * (com o carimbo), a seguinte e "proxima". Relatada colapsa. Um status que a
+ * tela nao conhece (cancelada, por exemplo) fica "encerrada" — sem botao,
+ * sem endereco.
+ */
+export function stopStates(stops: readonly CourierStop[]): StopState[] {
+  let activeFound = false;
+  return stops.map((stop) => {
+    if (isReported(stop)) return "reported";
+    if (!OPEN_STATUS.has(stop.status)) return "closed";
+    if (activeFound) return "next";
+    activeFound = true;
+    return stop.arrivedAt !== null ? "arrived" : "active";
+  });
+}
+
+/**
+ * As paradas da ROTA ATUAL: tudo o que o servidor ainda tem como despachado,
+ * relatado ou nao — e o `remaining` de `courier-run.ts`. Uma parada relatada
+ * continua na conta ate o restaurante confirmar, e o pill do cabecalho diz
+ * "3 paradas" com uma delas ja relatada, como no desenho.
+ */
+export function routeStops(view: CourierRunView): number {
+  return view.run.stops.filter((stop) => OPEN_STATUS.has(stop.status)).length;
+}
+
+export type HeaderPill = Readonly<{
+  tone: "neutral" | "ok" | "late";
+  text: string;
+}>;
+
+export function headerPill(view: CourierRunView): HeaderPill {
+  if (view.run.returnLate) return { tone: "late", text: ct.header.returnLate };
+  if (view.run.canReturn) return { tone: "neutral", text: ct.header.returning };
+  const status = view.courier.status;
+  if (status === "ON_ROUTE") {
+    return { tone: "neutral", text: ct.header.onRoute(routeStops(view)) };
+  }
+  if (status === "AVAILABLE") return { tone: "ok", text: ct.header.available };
+  if (status === "OFFLINE") return { tone: "neutral", text: ct.header.offline };
+  return { tone: "neutral", text: status };
+}
+
+/**
+ * O relogio do servidor, andando desde a chegada da resposta.
+ *
+ * `receivedAt` e `performance.now()` no instante em que a view chegou; `nowPerf`
+ * e o `performance.now()` de agora. A diferenca e o tempo que a resposta
+ * envelheceu — monotonico, imune ao relogio do aparelho.
+ */
+export function serverNowMs(
+  view: Pick<CourierRunView, "serverNow">,
+  receivedAt: number,
+  nowPerf: number,
+): number {
+  const base = Date.parse(view.serverNow);
+  if (!Number.isFinite(base)) return Number.NaN;
+  return base + Math.max(0, nowPerf - receivedAt);
+}
+
+/** Minutos alem do previsto. Zero quando o servidor nao declarou atraso. */
+export function lateMinutes(view: CourierRunView, serverMs: number): number {
+  if (!view.run.returnLate || !view.run.returnDueAt) return 0;
+  const due = Date.parse(view.run.returnDueAt);
+  if (!Number.isFinite(due) || !Number.isFinite(serverMs)) return 0;
+  return Math.max(0, Math.floor((serverMs - due) / 60_000));
+}
+
+/**
+ * "9 min da ultima parada (Pinheiros) ate a loja": a distancia entre o relato
+ * da ultima parada e a volta prevista, que e exatamente como o servidor grava
+ * `returnDueAt`. `null` quando nao ha como derivar sem inventar.
+ */
+export function returnLegend(
+  view: CourierRunView,
+): Readonly<{ minutes: number; neighborhood: string | null }> | null {
+  if (!view.run.returnDueAt) return null;
+  const due = Date.parse(view.run.returnDueAt);
+  if (!Number.isFinite(due)) return null;
+  const reported = view.run.stops
+    .map((stop) => ({
+      at: Date.parse(stop.courierReportedDeliveredAt ?? stop.deliveredAt ?? ""),
+      neighborhood: stop.neighborhood,
+    }))
+    .filter((entry) => Number.isFinite(entry.at))
+    .sort((left, right) => right.at - left.at)[0];
+  if (!reported) return null;
+  const minutes = Math.round((due - reported.at) / 60_000);
+  if (minutes < 0) return null;
+  return { minutes, neighborhood: reported.neighborhood };
+}
+
+/* ── Formatação ──────────────────────────────────────────────────────────── */
+
+export type FormatOptions = Readonly<{ timeZone?: string }>;
+
+export function formatTime(iso: string | null, options: FormatOptions = {}): string {
+  if (!iso) return "";
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return "";
+  return new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    ...(options.timeZone ? { timeZone: options.timeZone } : {}),
+  }).format(at);
+}
+
+export function formatKm(km: number): string {
+  return `${new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(km)} km`;
+}
+
+export function formatMoney(cents: number): string {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(cents / 100);
+}
+
+/** Segundos inteiros, nunca negativos, para "ha 12 s". */
+export function secondsSince(fromPerf: number, nowPerf: number): number {
+  return Math.max(0, Math.floor((nowPerf - fromPerf) / 1000));
+}
+
+/* ── Hoje / Período ──────────────────────────────────────────────────────── */
+
+export function totalsFor(view: CourierRunView, period: Period): CourierTotals {
+  if (period === "days7") return view.period.days7;
+  if (period === "days30") return view.period.days30;
+  return view.today;
+}
+
+function dayKey(ms: number, options: FormatOptions): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...(options.timeZone ? { timeZone: options.timeZone } : {}),
+  }).format(ms);
+}
+
+/**
+ * O recorte do historico por periodo, medido a partir do relogio do servidor.
+ * "Hoje" e o dia CIVIL do aparelho (o entregador le a hora local); 7 e 30 dias
+ * sao janelas moveis contadas em horas.
+ */
+export function historyFor(
+  view: CourierRunView,
+  period: Period,
+  serverMs: number,
+  options: FormatOptions = {},
+): CourierHistoryEntry[] {
+  const entries = [...view.history].sort(
+    (left, right) => Date.parse(right.dispatchedAt) - Date.parse(left.dispatchedAt),
+  );
+  if (!Number.isFinite(serverMs)) return entries;
+  if (period === "today") {
+    const today = dayKey(serverMs, options);
+    return entries.filter(
+      (entry) => dayKey(Date.parse(entry.dispatchedAt), options) === today,
+    );
+  }
+  const windowMs = (period === "days7" ? 7 : 30) * 24 * 60 * 60 * 1000;
+  return entries.filter((entry) => {
+    const at = Date.parse(entry.dispatchedAt);
+    return Number.isFinite(at) && at >= serverMs - windowMs && at <= serverMs;
+  });
+}
+
+/** "hoje" ou "ter 16": o dia da entrega, so quando o periodo cruza dias. */
+export function historyDayLabel(
+  entry: CourierHistoryEntry,
+  serverMs: number,
+  options: FormatOptions = {},
+): string {
+  const at = Date.parse(entry.dispatchedAt);
+  if (!Number.isFinite(at)) return "";
+  if (dayKey(at, options) === dayKey(serverMs, options)) return ct.today.dayToday;
+  return new Intl.DateTimeFormat("pt-BR", {
+    weekday: "short",
+    day: "numeric",
+    ...(options.timeZone ? { timeZone: options.timeZone } : {}),
+  })
+    .format(at)
+    .replace(/\.,?/g, "")
+    .replace(/,/g, "");
+}
+
+/** "12 a 18 de setembro" — a janela dos ultimos N dias, no relogio do servidor. */
+export function periodRangeLabel(
+  period: Period,
+  serverMs: number,
+  options: FormatOptions = {},
+): string {
+  if (period === "today" || !Number.isFinite(serverMs)) return "";
+  const days = period === "days7" ? 7 : 30;
+  const start = serverMs - (days - 1) * 24 * 60 * 60 * 1000;
+  const zone = options.timeZone ? { timeZone: options.timeZone } : {};
+  const day = new Intl.DateTimeFormat("pt-BR", { day: "numeric", ...zone });
+  const month = new Intl.DateTimeFormat("pt-BR", { month: "long", ...zone });
+  const startMonth = month.format(start);
+  const endMonth = month.format(serverMs);
+  if (startMonth === endMonth) {
+    return `${day.format(start)} a ${day.format(serverMs)} de ${endMonth}`;
+  }
+  return `${day.format(start)} de ${startMonth} a ${day.format(serverMs)} de ${endMonth}`;
+}
+
+/**
+ * A linha de pagamento da parada: "Dinheiro · R$ 84,90 · troco para R$ 100,00".
+ *
+ * `totalCents` nulo e "ja pago" — decisao do dono: o valor so aparece quando
+ * o motoboy vai receber na porta. Troco so faz sentido com valor e em
+ * dinheiro; sem `changeForCents` a frase para no valor.
+ */
+export function paymentLine(
+  payment: CourierStopPayment | null,
+): Readonly<{ method: string; details: readonly string[] }> | null {
+  if (!payment) return null;
+  if (payment.totalCents === null) return { method: ct.stop.paid, details: [] };
+  const details = [formatMoney(payment.totalCents)];
+  if (payment.changeForCents !== null && payment.changeForCents > payment.totalCents) {
+    details.push(ct.stop.changeFor(formatMoney(payment.changeForCents)));
+  }
+  return { method: ct.stop.paymentMethod(payment.method), details };
+}
+
+/** `tel:` a partir do que o servidor mandou; `null` quando nao ha numero. */
+export function telHref(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  if (phone.trim().startsWith("+")) return `tel:+${digits}`;
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
+    return `tel:+${digits}`;
+  }
+  if (digits.length === 10 || digits.length === 11) return `tel:+55${digits}`;
+  return `tel:${digits}`;
+}

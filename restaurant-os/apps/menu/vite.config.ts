@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 // @ts-expect-error -- modulo .mjs sem tipos: as regras do <head> vivem fora
@@ -252,6 +252,7 @@ function headHintsPlugin(apiUrl: string): Plugin {
 function buildIdentityPlugin(
   service: string,
   stamp: ReturnType<typeof buildIdentityStamp>,
+  { emitManifest = true }: { emitManifest?: boolean } = {},
 ): Plugin {
   return {
     name: 'build-identity',
@@ -265,6 +266,7 @@ function buildIdentityPlugin(
       );
     },
     generateBundle() {
+      if (!emitManifest) return;
       this.emitFile({
         type: 'asset',
         fileName: 'version.json',
@@ -416,7 +418,119 @@ function buildCsp(env: Record<string, string>): string {
   ].join('; ');
 }
 
-export default defineConfig(({ mode }) => {
+/**
+ * A CSP DO PORTAL DO MOTOBOY — mais fechada que a da loja, e separada dela.
+ *
+ * `courier.html` e outro documento (`/pedir/e/<token>`), com outro bundle e
+ * outra superficie de ataque: a URL carrega a credencial do entregador, e a
+ * pagina renderiza nome e endereco de cliente. Nada do que a loja precisa
+ * liberar existe aqui — nao ha provedor de pagamento, nao ha iframe, nao ha
+ * estilo inline (a cor de accent da filial nao entra no portal), nao ha
+ * imagem de fora. Entao `default-src 'none'` e cada diretiva abre so o que o
+ * portal usa: o proprio bundle, a propria folha, as fontes self-hosted (com
+ * `data:` pelo mesmo motivo da loja: o Vite embute o subset pequeno) e a API,
+ * pela MESMA resolucao de origem de `connectSources` — a variavel e uma so,
+ * entao a permissao nao tem como divergir do destino.
+ *
+ * `serve.mjs` reconhece a politica da loja pelo `script-src` dela para costurar
+ * o nonce do antifraude; esta nao casa com aquele texto, e por isso o portal
+ * sai sem a tag do provedor — que e o certo: nao ha cartao aqui.
+ */
+function buildCourierCsp(env: Record<string, string>): string {
+  const api = new Set<string>(["'self'"]);
+  if (env.VITE_API_URL) {
+    try {
+      api.add(new URL(env.VITE_API_URL).origin);
+    } catch {
+      /* valor relativo ou invalido — 'self' cobre */
+    }
+  }
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    `connect-src ${[...api].join(' ')}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "object-src 'none'",
+    "frame-src 'none'",
+  ].join('; ');
+}
+
+/** O documento do portal do motoboy, ao lado do `index.html` da loja. */
+const COURIER_DOCUMENT = 'courier.html';
+
+/** A rota do portal, a mesma que `serve.mjs` e `src/courier/main.ts` leem. */
+const COURIER_ROUTE = /^\/pedir\/e\/[A-Za-z0-9_-]{16,128}\/?(?:[?#]|$)/;
+
+function courierDevRoutePlugin(): Plugin {
+  return {
+    name: 'menu-courier-dev-route',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        if (request.url && COURIER_ROUTE.test(request.url)) {
+          request.url = `/${COURIER_DOCUMENT}`;
+        }
+        next();
+      });
+    },
+  };
+}
+
+/**
+ * O CARIMBO DO PORTAL E O DA LOJA. O build do portal roda depois do da loja,
+ * no mesmo `dist`; se `version.json` ja esta la com a mesma impressao de
+ * configuracao, o `courier.html` recebe o MESMO `builtAt` e o mesmo commit —
+ * um artefato, uma identidade. Sem manifesto (build do portal sozinho) o
+ * carimbo nasce aqui, como o da loja nasceria.
+ */
+function reuseIdentityStamp(
+  configFingerprint: string,
+): ReturnType<typeof buildIdentityStamp> {
+  const manifestPath = fileURLToPath(
+    new URL('./dist/version.json', import.meta.url),
+  );
+  if (existsSync(manifestPath)) {
+    try {
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+        service?: unknown;
+        commit?: unknown;
+        builtAt?: unknown;
+        configFingerprint?: unknown;
+      };
+      if (
+        manifest.service === 'restaurant-os-menu' &&
+        manifest.configFingerprint === configFingerprint &&
+        typeof manifest.builtAt === 'string' &&
+        (manifest.commit === null || typeof manifest.commit === 'string')
+      ) {
+        return {
+          commit: manifest.commit as string | null,
+          builtAt: manifest.builtAt,
+          configFingerprint,
+        };
+      }
+    } catch {
+      /* manifesto ilegivel: carimbo novo, como num build isolado */
+    }
+  }
+  return buildIdentityStamp(configFingerprint);
+}
+
+/** Qual documento este build produz: a loja ou o Portal do Motoboy. */
+export type MenuDocument = 'store' | 'courier';
+
+/**
+ * A fabrica das duas configuracoes. `vite.config.ts` (este arquivo) exporta a
+ * da loja; `vite.courier.config.ts` pede a do portal. Tudo o que decide
+ * comportamento publico (perfil hermetico, CSP, carimbo, dicas do <head>) e
+ * UM codigo para as duas, e so o documento de entrada e a politica mudam.
+ */
+export function menuViteConfig(document: MenuDocument) {
+  return defineConfig(({ mode }) => {
   const hermetic = loadHermeticPublicProfile();
   // Fora do candidato, o prefixo vazio mantem o comportamento de dev/Railway.
   // No candidato, o perfil explicito e a unica fonte publica.
@@ -425,6 +539,7 @@ export default defineConfig(({ mode }) => {
   // build parcialmente correto para salvar.
   assertPublicMapboxToken(env);
   const csp = buildCsp(env);
+  const courierCsp = buildCourierCsp(env);
   const configFingerprint = publicConfigFingerprint(
     publicConfigInputs(env, MENU_PUBLIC_CONFIG_KEYS, csp),
   );
@@ -436,7 +551,10 @@ export default defineConfig(({ mode }) => {
       throw new Error('HERMETIC_VITE_MENU_FINGERPRINT_MISMATCH');
     }
   }
-  const stamp = buildIdentityStamp(configFingerprint);
+  const stamp =
+    document === 'courier'
+      ? reuseIdentityStamp(configFingerprint)
+      : buildIdentityStamp(configFingerprint);
   const explicitPublicDefines = hermetic
     ? Object.fromEntries(
         MENU_PUBLIC_CONFIG_KEYS.map((key) => [
@@ -458,18 +576,54 @@ export default defineConfig(({ mode }) => {
       react(),
       {
         name: 'menu-csp',
-        transformIndexHtml(html) {
+        transformIndexHtml(html, context) {
+          // Dois documentos, duas politicas: a loja e o portal do motoboy
+          // (ver `buildCourierCsp`). O nome do arquivo decide qual entra.
+          const policy = context.filename.endsWith(COURIER_DOCUMENT)
+            ? courierCsp
+            : csp;
           return html.replace(
             '<!--CSP-->',
-            `<meta http-equiv="Content-Security-Policy" content="${csp}" />`,
+            `<meta http-equiv="Content-Security-Policy" content="${policy}" />`,
           );
         },
       },
-      buildIdentityPlugin('restaurant-os-menu', stamp),
+      // O manifesto `version.json` e da LOJA: o portal repete o carimbo nas
+      // metas do proprio HTML e nao reescreve o arquivo.
+      buildIdentityPlugin('restaurant-os-menu', stamp, {
+        emitManifest: document === 'store',
+      }),
       headHintsPlugin(env.VITE_API_URL ?? ''),
+      // No `vite dev`, `/pedir/e/<token>` cai no fallback de SPA e abre a
+      // loja; em producao quem serve `courier.html` nessa rota e `serve.mjs`.
+      // Este middleware faz o dev se comportar como a producao.
+      courierDevRoutePlugin(),
     ],
     build: {
       target: 'es2022',
+      /*
+       * O PORTAL DO MOTOBOY E OUTRO BUILD (18/09/2026). `courier.html` nao
+       * entra como segunda entrada deste: com duas entradas o Rolldown extrai
+       * o que elas compartilham (polyfill de modulepreload, `http-contract`,
+       * tokens e fontes) para chunks comuns, e o `index.html` da loja passa a
+       * pre-carregar um JS a mais e a ligar duas folhas em vez de uma — o
+       * caminho critico do cardapio muda por causa de uma pagina que o cliente
+       * nunca abre. O portal e construido DEPOIS, pelo `vite.courier.config.ts`
+       * (esta mesma fabrica, com `document: 'courier'`), no mesmo `dist`, sem
+       * apagar nada: o artefato da loja sai byte a byte igual ao de antes.
+       */
+      emptyOutDir: document === 'store',
+      ...(document === 'courier'
+        ? {
+            rolldownOptions: {
+              input: {
+                courier: fileURLToPath(
+                  new URL(`./${COURIER_DOCUMENT}`, import.meta.url),
+                ),
+              },
+            },
+          }
+        : {}),
       /*
        * CSS DIVIDIDO POR CHUNK (PERF-003, auditoria de 02/09/2026).
        *
@@ -518,4 +672,7 @@ export default defineConfig(({ mode }) => {
       },
     },
   };
-});
+  });
+}
+
+export default menuViteConfig('store');

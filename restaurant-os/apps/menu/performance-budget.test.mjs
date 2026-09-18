@@ -170,8 +170,12 @@ test("toda folha emitida tem quem a carregue", (context) => {
   const sheets = files.filter((file) => extname(file) === ".css");
   assert.ok(sheets.length > 0, "nenhuma folha no dist — o build mudou de forma");
 
+  // Os documentos: `index.html` (a loja) e `courier.html` (o Portal do
+  // Motoboy, construido a parte — ver `vite.courier.config.ts`). Cada um
+  // liga a propria folha; um HTML novo sem folha ligada apareceria aqui como
+  // folha orfa, que e o defeito que este teste existe para pegar.
   const carriers = files
-    .filter((file) => extname(file) === ".js" || file.endsWith("index.html"))
+    .filter((file) => extname(file) === ".js" || extname(file) === ".html")
     .map((file) => readFileSync(file, "utf8"));
 
   for (const sheet of sheets) {

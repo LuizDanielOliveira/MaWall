@@ -174,6 +174,55 @@ const TRACKING_PATH =
   /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])\/p\/[^/]+\/?$/;
 
 /**
+ * O PORTAL DO MOTOBOY — `/pedir/e/<token>`, outro documento no mesmo servidor.
+ *
+ * O caminho nao colide com loja nenhuma: um slug tem no minimo tres
+ * caracteres (`STORE_PATH`, e a mesma regra em `src/state/steps.ts`), entao
+ * `e` nunca e uma loja. O token e opaco, `[A-Za-z0-9_-]` de 16 a 128 — o
+ * mesmo formato do token de acompanhamento — e preserva a caixa: e a
+ * credencial do entregador, e ela viaja SO no caminho.
+ *
+ * O documento e `courier.html`, construido por `vite.courier.config.ts` ao
+ * lado do `index.html` da loja. Ele NAO e alcancavel pelo proprio nome: um
+ * `GET /courier.html` responde 404, porque a unica URL do portal e a que
+ * carrega o token, e um documento solto com o titulo do portal nao tem nada
+ * a mostrar nem motivo para existir num indice.
+ */
+export const COURIER_PATH = /^\/pedir\/e\/([A-Za-z0-9_-]{16,128})\/?$/;
+const COURIER_DOCUMENT = 'courier.html';
+
+/**
+ * Os cabecalhos do portal — os mesmos do comprovante com token, mais o que a
+ * rota exige por carregar credencial E dado de cliente:
+ *
+ *   Cache-Control: no-store ...... o HTML nao fica em cache nenhum (ja e a
+ *                                  regra de todo `.html`, repetida aqui para
+ *                                  a rota nao depender da extensao do arquivo);
+ *   X-Robots-Tag: noindex ........ o mesmo que a meta do documento diz;
+ *   Referrer-Policy: no-referrer . o caminho com o token nunca sai daqui;
+ *   Permissions-Policy ........... geolocalizacao liberada na propria origem
+ *                                  — e o "Compartilhar minha posicao" do
+ *                                  entregador. A origem inteira ja a libera
+ *                                  (`SECURITY_HEADERS`: o cliente marca o
+ *                                  pino da entrega com ela); a rota declara
+ *                                  a sua explicitamente para nao herdar por
+ *                                  acidente uma mudanca da politica da loja.
+ *
+ * Sem `Link: canonical`: nao ha pagina publica equivalente para apontar, e um
+ * canonical para a loja diria ao robo que o portal e uma copia do cardapio.
+ */
+export function courierHeaders(pathname) {
+  if (!COURIER_PATH.test(pathname)) return {};
+  return {
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow, noarchive',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy':
+      'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)',
+  };
+}
+
+/**
  * A URL canonica de uma loja, num lugar so.
  *
  * TRES caminhos a produzem — a injecao de identidade, o endurecimento do
@@ -989,7 +1038,9 @@ export function createSpaServer(distribution = DIST) {
     const responseSecurityHeaders = {
       ...SECURITY_HEADERS,
       ...trackingHeaders(pathname),
+      ...courierHeaders(pathname),
     };
+    const courierRoute = COURIER_PATH.test(pathname);
 
     // O healthcheck do storefront prova o artefato DESTE servico. Consultar a
     // home aprovava qualquer HTML generico; consultar a API acoplaria o deploy
@@ -1012,8 +1063,18 @@ export function createSpaServer(distribution = DIST) {
       return;
     }
 
+    // O documento do portal so existe na rota com token (ver `COURIER_PATH`).
+    if (pathname === `/${COURIER_DOCUMENT}`) {
+      response.writeHead(404, responseSecurityHeaders).end();
+      return;
+    }
+
     const servedPathname =
-      pathname === VERSION_ALIAS_PATH ? VERSION_MANIFEST_PATH : pathname;
+      pathname === VERSION_ALIAS_PATH
+        ? VERSION_MANIFEST_PATH
+        : courierRoute
+          ? `/${COURIER_DOCUMENT}`
+          : pathname;
     const requested = resolveRequestPath(servedPathname, distribution);
     if (!requested) {
       response.writeHead(400, responseSecurityHeaders).end();
@@ -1026,8 +1087,11 @@ export function createSpaServer(distribution = DIST) {
       // Fallback do SPA: qualquer rota desconhecida entrega o index e deixa o
       // roteamento no cliente. Assets ausentes NÃO caem aqui — devolver HTML
       // com content-type de JS quebraria o carregamento de chunk em silêncio.
+      // O portal do motoboy tambem nao: um `dist` construido sem
+      // `courier.html` responde 404 na rota dele em vez de abrir a loja com o
+      // token do entregador na barra de endereco.
       if (!metadata?.isFile()) {
-        if (extname(servedPathname)) {
+        if (extname(servedPathname) || courierRoute) {
           response.writeHead(404, responseSecurityHeaders).end();
           return;
         }
@@ -1054,7 +1118,11 @@ export function createSpaServer(distribution = DIST) {
       // injetar depois entregaria um corpo com tamanho declarado errado. O
       // endurecimento do tracking vem DEPOIS da identidade, para valer também
       // sobre o canonical que ela injeta.
-      if (extension === '.html') {
+      // O portal do motoboy NAO passa pela esteira da loja: nao ha identidade
+      // de slug a injetar, nao ha canonical a endurecer e a politica dele nao
+      // tem o provedor de pagamento (as tres funcoes devolveriam o HTML
+      // intocado — pular e dizer isso em vez de contar com a coincidencia).
+      if (extension === '.html' && !courierRoute) {
         // O perfil de dispositivo entra POR ULTIMO: ele reescreve o
         // `script-src` da politica, e fazer isso antes da identidade da loja
         // deixaria a injecao de meta tags operando sobre um HTML que ja mudou

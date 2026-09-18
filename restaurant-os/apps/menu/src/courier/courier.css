@@ -1,0 +1,882 @@
+/*
+ * O PORTAL DO MOTOBOY — a folha do desenho aprovado, escrita SOBRE os tokens
+ * da loja (`shop-tokens.css`). Nenhuma cor, fonte, raio ou sombra e inventada
+ * aqui: o portal parece a loja publica porque veste exatamente o mesmo sistema.
+ *
+ * As mesmas tres regras que `css-cascade.test.mjs` impoe as folhas da loja
+ * valem aqui, e `courier-css.test.ts` as mede nesta folha:
+ *   1. a folha inteira mora numa camada (`screens`), declarada em shop-tokens;
+ *   2. nenhum `font-size` literal — so papeis da escala (`--store-text-*`) e
+ *      grafismos (`--store-glyph-*`);
+ *   3. nenhum `!important`.
+ *
+ * BORDA ESQUERDA = ESTADO. Cada cartao de parada e o cartao do retorno levam
+ * `data-state`, e o estado vira UMA variavel (`--tone`) que pinta a borda de
+ * 5px e o selo. O vermelho da marca NAO e estado: aparece so no botao
+ * principal ("Entreguei", "Voltei", "Ligar para a filial") e no traco do
+ * titulo. Verde = relatado/ligado; ambar = na porta e "sem valor"; perigo =
+ * retorno atrasado.
+ *
+ * TONS SUAVES DE ESTADO. A loja publica so o suave de sucesso e de marca; o
+ * ambar e o perigo suaves sao calculados daqui (14%/12% do tom sobre a
+ * superficie no claro, 16% no escuro) e escritos como HEX SOLIDO, e nao com
+ * `color-mix`, porque a sonda de contraste do portao le `rgb()` e um fundo
+ * que ela nao consegue ler e um fundo que ela nao mede.
+ *   claro: ambar #8a5a00 sobre #f0e8db = 5,48:1 · perigo #a3231f sobre #f4e5e4 = 6,0:1
+ *   escuro: ambar #f0c26b sobre #41392f = 7,0:1 · perigo #ff9d94 sobre #443436 = 6,3:1
+ */
+@layer screens {
+  :root {
+    --crun-warning-soft: #f0e8db;
+    --crun-danger-soft: #f4e5e4;
+    /* Espaco que o rodape fixo do retorno reserva no fim da lista. */
+    --crun-foot-space: 23rem;
+    --crun-max-width: 30rem;
+  }
+  :root[data-theme='dark'] {
+    --crun-warning-soft: #41392f;
+    --crun-danger-soft: #443436;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme='auto'] {
+      --crun-warning-soft: #41392f;
+      --crun-danger-soft: #443436;
+    }
+  }
+
+  html {
+    background: var(--store-bg);
+  }
+  body {
+    margin: 0;
+    background: var(--store-bg);
+    color: var(--store-text);
+    font-family: var(--store-font-ui);
+    font-size: var(--store-text-body);
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* O reset do portal em `:where()`: especificidade zero, para nenhuma
+     classe de componente (`.crun-btn`, `.crun-sect`, `.crun-hist`) precisar
+     escalar para vencer o proprio reset. */
+  :where(.crun) *,
+  :where(.crun) *::before,
+  :where(.crun) *::after {
+    box-sizing: border-box;
+  }
+  :where(.crun) button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  :where(.crun) button:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+  :where(.crun) a {
+    color: inherit;
+    text-decoration: none;
+  }
+  :where(.crun) p,
+  :where(.crun) h1,
+  :where(.crun) h2,
+  :where(.crun) ul {
+    margin: 0;
+  }
+  :where(.crun) ul {
+    padding: 0;
+    list-style: none;
+  }
+  .crun :focus-visible {
+    outline: 3px solid var(--store-brand);
+    outline-offset: 2px;
+  }
+  .crun-ic {
+    display: block;
+    flex: none;
+  }
+
+  .crun {
+    max-width: var(--crun-max-width);
+    margin: 0 auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* ── cabecalho: filial em cima, nome do entregador e o estado DELE ──── */
+  .crun-hd {
+    padding: 0.25rem 1rem 0.75rem;
+  }
+  .crun-hd__store {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    color: var(--store-text-muted);
+  }
+  .crun-hd__store::before {
+    content: '';
+    width: 4px;
+    height: 1em;
+    border-radius: var(--store-radius-pill);
+    background: var(--store-brand);
+  }
+  .crun-hd__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.125rem;
+  }
+  .crun-hd__name {
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-title);
+    font-weight: 700;
+    letter-spacing: var(--store-track-tight);
+    line-height: var(--store-lh-display);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .crun-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    min-height: 2rem;
+    padding: 0.1875rem 0.75rem;
+    border-radius: var(--store-radius-pill);
+    background: var(--store-chip);
+    color: var(--store-text);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .crun-pill--wide {
+    white-space: normal;
+    align-self: flex-start;
+    margin-top: 0.75rem;
+  }
+  .crun-pill--ok {
+    background: var(--store-success-soft);
+    color: var(--store-success);
+  }
+  .crun-pill--late {
+    background: var(--crun-danger-soft);
+    color: var(--store-danger);
+  }
+  .crun-pill--warn {
+    background: var(--crun-warning-soft);
+    color: var(--store-warning);
+  }
+  .crun-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: currentColor;
+    flex: none;
+  }
+
+  /* ── navegacao: o segmented da loja (trilho --field, polegar em superficie) ── */
+  .crun-nav {
+    display: flex;
+    margin: 0 1rem 0.75rem;
+    padding: 0.25rem;
+    border-radius: 0.875rem;
+    background: var(--store-field);
+  }
+  .crun-nav a {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    min-height: 3rem;
+    border-radius: 0.6875rem;
+    font-weight: 600;
+    color: var(--store-text-muted);
+  }
+  .crun-nav a[aria-current] {
+    background: var(--store-surface);
+    color: var(--store-text);
+    font-weight: 700;
+    box-shadow: var(--store-shadow-sm);
+  }
+
+  /* ── aviso (erro de rede, 429): por cima do conteudo, nunca no lugar dele ── */
+  .crun-notice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 1rem 0.75rem;
+    padding: 0.5rem 0.25rem 0.5rem 0.875rem;
+    min-height: 3.5rem;
+    border-radius: var(--store-radius-sm);
+    border-left: 3px solid var(--store-text-muted);
+    background: var(--store-chip);
+    color: var(--store-text);
+    font-weight: 600;
+  }
+  .crun-notice[data-tone='error'] {
+    border-left-color: var(--store-danger);
+    background: var(--crun-danger-soft);
+  }
+  .crun-notice[data-tone='error'] .crun-ic {
+    color: var(--store-danger);
+  }
+  .crun-notice > span {
+    flex: 1;
+    min-width: 0;
+  }
+  .crun-notice__close {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--store-radius-pill);
+    color: var(--store-text-muted);
+  }
+
+  .crun-main {
+    padding-bottom: 1.5rem;
+  }
+  .crun-main--with-foot {
+    padding-bottom: var(--crun-foot-space);
+  }
+
+  /* ── PARADA: cartao da loja. Borda ESQUERDA = ESTADO, um tom por data-state ── */
+  .crun-stop {
+    position: relative;
+    margin: 0 1rem 0.5rem;
+    padding: 0.75rem 1rem 1rem 1.25rem;
+    border-radius: var(--store-radius-lg);
+    background: var(--store-surface);
+    box-shadow: var(--store-shadow-sm);
+    overflow: hidden;
+    --tone: var(--store-border-ui);
+    --tone-ink: var(--store-text-muted);
+  }
+  .crun-stop::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 5px;
+    background: var(--tone);
+  }
+  .crun-stop[data-state='next'],
+  .crun-stop[data-state='closed'] {
+    --tone: var(--store-border-ui);
+    --tone-ink: var(--store-text-muted);
+  }
+  .crun-stop[data-state='active'] {
+    --tone: var(--store-text);
+    --tone-ink: var(--store-text);
+    background: var(--store-surface-raised);
+    box-shadow: var(--store-shadow-md);
+  }
+  .crun-stop[data-state='arrived'] {
+    --tone: var(--store-warning);
+    --tone-ink: var(--store-warning);
+    background: var(--store-surface-raised);
+    box-shadow: var(--store-shadow-md);
+  }
+  .crun-stop[data-state='reported'] {
+    --tone: var(--store-success);
+    --tone-ink: var(--store-success);
+  }
+  .crun-stop__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    color: var(--store-text-muted);
+  }
+  .crun-stop__meta b {
+    font-family: var(--store-font-display);
+    font-weight: 600;
+    color: var(--store-text);
+  }
+  .crun-stop__state {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    color: var(--tone-ink);
+    font-weight: 700;
+    text-align: right;
+  }
+  .crun-stop__body {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    margin-top: 0.375rem;
+  }
+  .crun-stop__who {
+    flex: 1;
+    min-width: 0;
+  }
+  .crun-stop__name {
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-item);
+    font-weight: 700;
+    letter-spacing: var(--store-track-tight);
+    line-height: var(--store-lh-title);
+    overflow-wrap: anywhere;
+  }
+  .crun-stop__addr {
+    margin-top: 0.25rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .crun-stop__hood {
+    margin-top: 0.125rem;
+    font-weight: 600;
+    color: var(--store-text-muted);
+  }
+  .crun-call {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 3.5rem;
+    padding: 0 1rem;
+    border-radius: 0.875rem;
+    border: 1px solid var(--store-border-ui);
+    background: var(--store-surface);
+    color: var(--store-text);
+    font-weight: 700;
+  }
+  .crun-stop__items {
+    margin-top: 0.625rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+  .crun-stop__items li {
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--store-radius-pill);
+    background: var(--store-chip);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .crun-stop__pay {
+    margin-top: 0.625rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: var(--store-radius-sm);
+    background: var(--store-chip);
+    line-height: 1.35;
+  }
+  .crun-stop__pay b {
+    font-weight: 700;
+  }
+  .crun-stop__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.875rem;
+  }
+  .crun-stop__done {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.875rem;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    border-radius: var(--store-radius-sm);
+    background: var(--crun-warning-soft);
+    color: var(--store-warning);
+    font-weight: 700;
+  }
+  .crun-stop--done .crun-stop__meta {
+    color: var(--store-text);
+  }
+  .crun-stop--done .crun-stop__meta > span {
+    font-weight: 700;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .crun-stop__note {
+    margin-top: 0.25rem;
+    color: var(--store-text-muted);
+  }
+
+  /* ── botoes: a familia .shop-btn da loja, com o piso de 56px do motoboy ── */
+  .crun-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 3.5rem;
+    padding: 0 1rem;
+    border-radius: var(--store-radius-md);
+    border: 1px solid var(--store-border-ui);
+    background: var(--store-surface);
+    color: var(--store-text);
+    font-family: var(--store-font-ui);
+    font-size: var(--store-text-item);
+    font-weight: 700;
+    text-align: center;
+  }
+  .crun-btn--primary {
+    min-height: 3.75rem;
+    border-color: transparent;
+    border-radius: 1.125rem;
+    background: var(--store-brand);
+    color: var(--store-brand-contrast);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    box-shadow: 0 14px 32px var(--store-brand-ring);
+  }
+  .crun-btn--xl {
+    min-height: 4.25rem;
+    font-size: var(--store-text-title);
+  }
+
+  /* ── RETORNO: cartao fixo no rodape (o gesto do trkfooter da loja) ────── */
+  .crun-foot {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: var(--crun-max-width);
+    margin: 0 auto;
+    padding: 1.75rem 1rem calc(1.125rem + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, transparent, var(--store-bg) 26%);
+    pointer-events: none;
+  }
+  .crun-ret {
+    position: relative;
+    overflow: hidden;
+    padding: 1rem 1rem 1rem 1.25rem;
+    border-radius: var(--store-radius-lg);
+    background: var(--store-surface-raised);
+    box-shadow: var(--store-shadow-md);
+    pointer-events: auto;
+    --tone: var(--store-text);
+    --tone-ink: var(--store-text);
+  }
+  .crun-ret::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 5px;
+    background: var(--tone);
+  }
+  .crun-ret[data-state='late'] {
+    --tone: var(--store-danger);
+    --tone-ink: var(--store-danger);
+  }
+  .crun-kicker {
+    display: block;
+    font-weight: 800;
+    letter-spacing: var(--store-track-label);
+    text-transform: uppercase;
+    color: var(--store-text-faint);
+  }
+  .crun-hero {
+    display: block;
+    margin-top: 0.25rem;
+    font-family: var(--store-font-display);
+    font-size: var(--store-glyph-clock);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--tone-ink, var(--store-text));
+  }
+  .crun-hero--txt {
+    font-size: var(--store-text-display);
+    letter-spacing: var(--store-track-tight);
+    line-height: 1.1;
+  }
+  .crun-hero--pay {
+    font-size: var(--store-glyph-hero);
+    letter-spacing: -0.03em;
+  }
+  .crun-legend {
+    display: block;
+    margin-top: 0.5rem;
+    font-weight: 600;
+    color: var(--store-text-muted);
+  }
+  .crun-ret .crun-btn {
+    margin-top: 0.875rem;
+  }
+  .crun-ret__note {
+    margin-top: 0.625rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--store-text-muted);
+    font-weight: 600;
+  }
+  .crun-ret[data-state='late'] .crun-ret__note {
+    color: var(--store-danger);
+  }
+  .crun-ret[data-state='late'] .crun-legend {
+    color: var(--store-text);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .crun-ret[data-state='late']::before {
+      animation: crun-respira 2.4s ease-in-out infinite;
+    }
+    .crun-dot--live {
+      animation: crun-pulso 1.8s ease-in-out infinite;
+    }
+  }
+  @keyframes crun-respira {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @keyframes crun-pulso {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 40%, transparent);
+    }
+    60% {
+      box-shadow: 0 0 0 7px transparent;
+    }
+  }
+
+  /* ── HOJE / PERIODO ───────────────────────────────────────────────────── */
+  .crun-period {
+    display: flex;
+    margin: 0 1rem 0.75rem;
+    padding: 0.25rem;
+    border-radius: 0.875rem;
+    background: var(--store-field);
+  }
+  .crun-period button {
+    flex: 1;
+    min-height: 2.75rem;
+    border-radius: 0.6875rem;
+    font-weight: 600;
+    color: var(--store-text-muted);
+  }
+  .crun-period button[aria-pressed='true'] {
+    background: var(--store-surface);
+    color: var(--store-text);
+    font-weight: 700;
+    box-shadow: var(--store-shadow-sm);
+  }
+  .crun-card {
+    margin: 0 1rem 0.5rem;
+    padding: 1rem;
+    border-radius: var(--store-radius-lg);
+    background: var(--store-surface);
+    box-shadow: var(--store-shadow-sm);
+  }
+  .crun-stats__grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+  .crun-big {
+    display: block;
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-display);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .crun-lbl {
+    display: block;
+    margin-top: 0.25rem;
+    font-weight: 600;
+    color: var(--store-text-muted);
+  }
+  .crun-stats__plus {
+    margin-top: 0.625rem;
+    color: var(--store-text-muted);
+  }
+  .crun-pay {
+    margin-top: 0.875rem;
+    padding-top: 0.875rem;
+    border-top: 1px solid var(--store-border-strong);
+  }
+  .crun-note {
+    position: relative;
+    margin-top: 0.75rem;
+    padding: 0.625rem 0.75rem 0.625rem 0.875rem;
+    border-radius: var(--store-radius-sm);
+    border-left: 3px solid var(--store-warning);
+    background: var(--crun-warning-soft);
+    color: var(--store-text);
+  }
+  .crun-note b {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    color: var(--store-warning);
+  }
+  .crun-note p {
+    margin-top: 0.125rem;
+    color: var(--store-text-muted);
+  }
+  .crun-sect {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0.75rem 1rem 0.375rem;
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-item);
+    font-weight: 700;
+    letter-spacing: var(--store-track-tight);
+  }
+  .crun-sect span {
+    font-family: var(--store-font-ui);
+    font-size: var(--store-text-body);
+    font-weight: 600;
+    color: var(--store-text-muted);
+    letter-spacing: 0;
+  }
+  .crun-hist {
+    margin: 0 1rem;
+    border-radius: var(--store-radius-lg);
+    background: var(--store-surface);
+    box-shadow: var(--store-shadow-sm);
+    overflow: hidden;
+  }
+  .crun-hist li {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.875rem;
+    padding: 0.5rem 1rem;
+    border-top: 1px solid var(--store-border);
+  }
+  .crun-hist li:first-child {
+    border-top: 0;
+  }
+  .crun-hist__l {
+    min-width: 0;
+  }
+  .crun-hist__l b {
+    display: block;
+    font-family: var(--store-font-display);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .crun-hist__l span {
+    display: block;
+    color: var(--store-text-muted);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .crun-hist__m {
+    font-family: var(--store-font-display);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--store-text-muted);
+    white-space: nowrap;
+  }
+  .crun-hist__r {
+    text-align: right;
+  }
+  .crun-hist__r b {
+    display: block;
+    font-family: var(--store-font-display);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .crun-hist__r span {
+    display: block;
+    color: var(--store-text-muted);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .crun-hist li[data-pay='pending'] .crun-hist__r b {
+    color: var(--store-warning);
+  }
+  .crun-hist__empty {
+    margin: 0 1rem;
+  }
+
+  /* ── POSICAO ──────────────────────────────────────────────────────────── */
+  .crun-pos {
+    display: flex;
+    flex-direction: column;
+  }
+  .crun-pos__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .crun-pos__title {
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-item);
+    font-weight: 700;
+    letter-spacing: var(--store-track-tight);
+    line-height: var(--store-lh-title);
+  }
+  .crun-pos__sub {
+    margin-top: 0.25rem;
+    color: var(--store-text-muted);
+    font-weight: 600;
+  }
+  /* O interruptor do desenho tem 64x36; o alvo de toque e o botao inteiro,
+     64x56 — o trilho e desenhado no meio dele. */
+  .crun-switch {
+    flex: none;
+    position: relative;
+    width: 4rem;
+    height: 3.5rem;
+    border-radius: var(--store-radius-pill);
+  }
+  .crun-switch::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.625rem;
+    width: 4rem;
+    height: 2.25rem;
+    border-radius: var(--store-radius-pill);
+    background: var(--store-border-ui);
+  }
+  .crun-switch i {
+    position: absolute;
+    top: 0.8125rem;
+    left: 0.1875rem;
+    width: 1.875rem;
+    height: 1.875rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  }
+  .crun-switch[aria-checked='true']::before {
+    background: var(--store-success);
+  }
+  .crun-switch[aria-checked='true'] i {
+    left: 1.9375rem;
+  }
+  .crun-facts {
+    margin-top: 0.875rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+  .crun-facts li {
+    display: grid;
+    grid-template-columns: 1.5rem 1fr;
+    gap: 0.625rem;
+    align-items: start;
+    line-height: 1.4;
+  }
+  .crun-facts li .crun-ic {
+    margin-top: 0.125rem;
+    color: var(--store-text-muted);
+  }
+  .crun-facts b {
+    display: block;
+    color: var(--store-text);
+  }
+  .crun-facts span {
+    color: var(--store-text-muted);
+  }
+  .crun-fine {
+    margin: 0.75rem 1.25rem 0;
+    color: var(--store-text-muted);
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+  }
+  .crun-fine .crun-ic {
+    margin-top: 0.1875rem;
+    color: var(--store-text-faint);
+  }
+
+  /* ── LINK VENCIDO ─────────────────────────────────────────────────────── */
+  .crun-gone {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 1.5rem 3.75rem;
+    text-align: center;
+  }
+  .crun-gone__ic {
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--store-field);
+    color: var(--store-text-muted);
+    margin-bottom: 1.125rem;
+  }
+  .crun-gone h1 {
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-title);
+    font-weight: 700;
+    letter-spacing: var(--store-track-tight);
+    line-height: var(--store-lh-display);
+  }
+  .crun-gone p {
+    margin-top: 0.625rem;
+    color: var(--store-text-muted);
+    font-weight: 500;
+    max-width: 20rem;
+  }
+  .crun-gone .crun-btn {
+    margin-top: 1.375rem;
+  }
+  .crun-gone .crun-gone__phone {
+    margin-top: 0.625rem;
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-title);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--store-text);
+  }
+  .crun-gone .crun-fine {
+    margin: 1.125rem 0 0;
+    text-align: left;
+  }
+
+  /* ── carregando, vazio, falhou ────────────────────────────────────────── */
+  .crun-loading,
+  .crun-empty,
+  .crun-fail {
+    margin: 1.5rem 1rem;
+    text-align: center;
+    color: var(--store-text-muted);
+    font-weight: 600;
+  }
+  .crun-empty__hint {
+    margin-top: 0.375rem;
+    color: var(--store-text-muted);
+    font-weight: 500;
+  }
+  .crun-fail {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    color: var(--store-text);
+  }
+}
