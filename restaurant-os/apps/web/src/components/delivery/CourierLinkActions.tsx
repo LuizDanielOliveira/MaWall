@@ -12,6 +12,8 @@ import {
   courierLinkWhatsAppHref,
   type useCourierLinkSender,
 } from "./courier-link";
+import { courierPayReady } from "./courier-pay-view.js";
+import type { DeliveryCourier } from "../../lib/api";
 
 type Sender = ReturnType<typeof useCourierLinkSender>;
 
@@ -125,6 +127,11 @@ export function CourierLinkSendButton({
  * "REVOGAR E GERAR OUTRO" PERGUNTA ANTES. Revogar invalida o link que o
  * motoboy tem no celular agora: ele para de conseguir relatar no meio da rota
  * ate receber outro. Um toque sem pergunta faria isso em silencio.
+ *
+ * E O CARTAO DIZ SE DA PARA PAGAR ESTA PESSOA, pelo mesmo precedente do "sem
+ * telefone" logo acima: mandar o portal para quem ainda nao tem regua de
+ * pagamento poe alguem na rua sem valor combinado. A permissao continua — a
+ * ausencia do aviso e que nao.
  */
 export function CourierLinkCard({
   token,
@@ -132,12 +139,25 @@ export function CourierLinkCard({
   sender,
   canRevoke,
   onRegister,
+  onRegisterPay,
 }: {
   token: string;
-  courier: { id: string; name: string; phone: string | null };
+  courier: { id: string; name: string; phone: string | null } & Partial<
+    Pick<
+      DeliveryCourier,
+      | "payConfigured"
+      | "payModel"
+      | "payFixedCents"
+      | "payPerKmCents"
+      | "payPercentBps"
+      | "payZoneCents"
+    >
+  >;
   sender: Sender;
   canRevoke: boolean;
   onRegister: () => void;
+  /** Leva ao bloco de pagamento da MESMA ficha; ausente, o aviso so informa. */
+  onRegisterPay?: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -224,6 +244,22 @@ export function CourierLinkCard({
       {note && (
         <p className="rd-link-note" role="status">
           {note}
+        </p>
+      )}
+      {courierPayReady(courier) === false && (
+        <p className="rd-link-note rd-pay-chip">
+          {t("delivery.couriers.pay.missing")}
+          {onRegisterPay && (
+            <button
+              type="button"
+              className="rd-btn rd-btn-notice"
+              onPointerDown={emberPointerDown}
+              onClick={onRegisterPay}
+            >
+              <UserPlus size={13} aria-hidden="true" />{" "}
+              {t("delivery.couriers.pay.fixAction")}
+            </button>
+          )}
         </p>
       )}
       {asking ? (

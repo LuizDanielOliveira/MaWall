@@ -418,19 +418,41 @@ test("o pagamento do entregador chega a uma tela", () => {
     "delivery",
     "CourierOperationsModal.tsx",
   );
+  /*
+   * ESTE TESTE AFIRMAVA O DEFEITO SEGUINTE (reescrito em 18/09/2026).
+   *
+   * Ele cobrava `{money(row.pay.cents)}` — a chamada do formatador de moeda
+   * sem uma unica condicional — e cobrava o motivo dentro de um atributo
+   * `title`. Com o entregador sem regua de pagamento o servidor devolve um
+   * total no estado `nada`, que nem sequer TEM campo de centavos: `row.pay.
+   * cents` era `undefined` e a celula imprimia "R$ 0,00" na mesma linha em
+   * que "R$ 0,00 diferenca" quer dizer "tudo bateu". O teste guardava o
+   * defeito em vez de pega-lo.
+   *
+   * A assercao continua existindo, apontada para a verdade nova: a coluna
+   * existe, e o valor passa pela porta que trata o caso sem numero. A prova
+   * completa vive em `dinheiro-do-entregador-nao-vira-zero.contract.test.mjs`.
+   */
   assert.match(
     clienteApi,
-    /pay: \{\s*model: CourierPayModel;\s*cents: number;\s*calculadas: number;\s*pendentes: number;\s*motivos: string\[\];\s*\};/,
+    /pay: \{ model: CourierPayModel \} & CourierPayTotal;/,
   );
-  assert.match(modal, /\{money\(row\.pay\.cents\)\}/);
   assert.match(modal, /delivery\.couriers\.summary\.colPay/);
+  assert.match(modal, /<CourierPayAmount\s+pay=\{row\.pay\}/);
+  assert.doesNotMatch(
+    modal,
+    /money\(row\.pay\.cents\)/,
+    "a celula voltou a imprimir moeda sobre um total que pode nao ter centavos",
+  );
   /*
-   * `pendentes` e `motivos` aparecem junto com o total: um numero sozinho
+   * `pendentes` e `motivos` continuam ao lado do valor: um numero sozinho
    * pareceria fechado, e a parte que precisa de decisao humana — "duas
    * entregas sem valor porque falta a regua" — e justamente a que sumiria.
+   * Agora eles sao TEXTO na tela; `title` nao abre no toque, e este painel
+   * roda em tablet.
    */
-  assert.match(modal, /row\.pay\.pendentes > 0/);
-  assert.match(modal, /title=\{row\.pay\.motivos\.join\(" · "\)\}/);
+  assert.match(modal, /view\.pendentes > 0/);
+  assert.doesNotMatch(modal, /title=\{row\.pay\.motivos\.join\(" · "\)\}/);
 });
 
 test("'atrasou' mede a promessa, e a folga so decide quem aparece", () => {

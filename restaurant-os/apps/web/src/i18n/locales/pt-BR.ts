@@ -6346,6 +6346,34 @@ const ptBR = {
         zonesHint:
           "Um valor por faixa, na mesma ordem das faixas de entrega da filial.",
         zone: "Faixa {{numero}}",
+        /*
+         * A PENDENCIA, NO SINGULAR, REUSADA EM QUATRO LUGARES: o cartao da
+         * equipe, o seletor de despacho, o cartao do link e a mensagem de
+         * sucesso. Quatro frases diferentes para o mesmo fato fariam o dono
+         * achar que sao quatro problemas.
+         */
+        missing: "Sem regra de pagamento",
+        fixAction: "Definir pagamento",
+        /* Valor que NAO e o total do periodo: parte das entregas ficou sem
+           calculo, e o rotulo diz isso ao lado do numero. */
+        partial: "Parcial",
+        /*
+         * OS MOTIVOS, POR CODIGO. O servidor manda a frase pt-BR pronta para
+         * quem nao tem catalogo (o portal do entregador); o painel tem
+         * catalogo, entao monta a frase daqui e traduz. `faixa` viaja separado
+         * do texto justamente por isso.
+         */
+        reasons: {
+          PAY_MODEL_UNSET: "Forma de pagamento não definida",
+          MISSING_FIXED_AMOUNT: "Falta o valor fixo por entrega",
+          MISSING_PER_KM_AMOUNT: "Falta o valor por quilômetro",
+          MISSING_ZONE_AMOUNTS: "Falta o valor de cada faixa",
+          MISSING_PERCENT: "Falta o percentual da taxa",
+          DISTANCE_NOT_MEASURED: "Rota ainda não medida",
+          BRANCH_ZONES_MISSING: "Faixas da filial não configuradas",
+          ZONE_WITHOUT_AMOUNT: "Faixa {{faixa}} sem valor",
+          DELIVERY_WITHOUT_FEE: "Entrega sem taxa registrada",
+        },
       },
       description: "Operação de última milha",
       title: "Entregadores",
@@ -6356,6 +6384,10 @@ const ptBR = {
       messages: {
         updated: "Cadastro atualizado.",
         created: "Entregador cadastrado.",
+        /* Cadastrar sem regua e decisao legitima do dono; repetir a mensagem
+           de sucesso de um cadastro completo e que escondia a pendencia. */
+        savedNoPay:
+          "Salvo — mas falta definir como esta pessoa é paga. Sem isso o acerto do período não calcula.",
         saveError: "Não foi possível salvar.",
         updateError: "Não foi possível atualizar.",
         statusError: "Não foi possível alterar o status.",

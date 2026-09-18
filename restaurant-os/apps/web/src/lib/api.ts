@@ -5605,6 +5605,17 @@ export type DeliveryCourier = {
   payPerKmCents?: number | null;
   payPercentBps?: number | null;
   payZoneCents?: number[];
+  /**
+   * DA PARA PAGAR ESTA PESSOA? Um booleano, e so ele.
+   *
+   * Vem de `/delivery/overview` e `/delivery/map-snapshot`, onde a tela de
+   * despacho precisa marcar quem ainda nao tem regua — e para isso ninguem
+   * precisa do valor por km, do percentual ou da tabela de faixas de ninguem:
+   * nenhum valor de dinheiro viaja junto. Opcional porque a lista crua de
+   * `/delivery/couriers` nao o carrega (ela carrega a configuracao inteira, e
+   * `courierPayReady` decide por ela).
+   */
+  payConfigured?: boolean;
 } & Partial<CourierLinkState>;
 
 /**
@@ -5662,6 +5673,82 @@ export type CourierPayFields = {
   payZoneCents?: number[];
 };
 
+/**
+ * POR QUE O MOTIVO VIAJA COMO CODIGO E COMO FRASE AO MESMO TEMPO.
+ *
+ * O painel tem catalogo e monta a frase com `t()` a partir do `codigo` — frase
+ * pronta em portugues vinda do servidor nunca entra no catalogo e nunca troca
+ * de idioma. O portal do entregador NAO tem catalogo, entao a frase pt-BR
+ * continua no mesmo objeto. `faixa` so existe em `ZONE_WITHOUT_AMOUNT`: e o
+ * numero que a frase precisa, separado do texto para a tela poder monta-la no
+ * idioma dela.
+ */
+export type CourierPayReasonCode =
+  | "PAY_MODEL_UNSET"
+  | "MISSING_FIXED_AMOUNT"
+  | "MISSING_PER_KM_AMOUNT"
+  | "MISSING_ZONE_AMOUNTS"
+  | "MISSING_PERCENT"
+  | "DISTANCE_NOT_MEASURED"
+  | "BRANCH_ZONES_MISSING"
+  | "ZONE_WITHOUT_AMOUNT"
+  | "DELIVERY_WITHOUT_FEE";
+
+export type CourierPayReason = {
+  codigo: CourierPayReasonCode;
+  /** Frase pt-BR pronta, para quem consome sem catalogo de traducao. */
+  motivo: string;
+  /** Numero da faixa, base 1. So em `ZONE_WITHOUT_AMOUNT`. */
+  faixa?: number;
+};
+
+/**
+ * O TOTAL DE UM TURNO, DISCRIMINADO — e o tipo que impede a proxima tela de
+ * repetir o "R$ 0,00".
+ *
+ * Duas telas diferentes, em dois aplicativos diferentes, leram `cents` de um
+ * turno em que NADA foi calculado e imprimiram "R$ 0,00" em fonte grande. O
+ * servidor nunca disse zero: com o entregador sem regua de pagamento ele
+ * devolve `calculado: false` com o motivo por escrito, porque zero "parece um
+ * valor" e ninguem questiona um valor. Enquanto o TIPO permitir ler centavos
+ * sem tratar o caso "nada calculado", cada tela nova repete o mesmo erro.
+ *
+ * Por isso os tres estados, e por isso o do meio tem OUTRO NOME de campo:
+ *
+ * - `nada`: nao existe campo de centavos. Nao ha numero a apresentar — ha
+ *   motivos a resolver.
+ * - `parcial`: `centsCalculados`, e nao `cents`, de proposito. NAO e o total do
+ *   periodo; apresentar sozinho seria o mesmo defeito em escala maior. Vai
+ *   sempre acompanhado de `pendentes`.
+ * - `completo`: o unico com `cents`, e o unico que e o total do periodo. Turno
+ *   com ZERO entrega cai aqui com zero — esse zero e verdade.
+ *
+ * `calculadas`, `pendentes` e `motivos` viajam nos tres. Os motivos ja vem
+ * deduplicados por codigo + faixa: duas entregas paradas pela mesma causa sao
+ * um problema, nao dois.
+ */
+export type CourierPayTotal =
+  | {
+      estado: "nada";
+      calculadas: 0;
+      pendentes: number;
+      motivos: CourierPayReason[];
+    }
+  | {
+      estado: "parcial";
+      centsCalculados: number;
+      calculadas: number;
+      pendentes: number;
+      motivos: CourierPayReason[];
+    }
+  | {
+      estado: "completo";
+      cents: number;
+      calculadas: number;
+      pendentes: 0;
+      motivos: CourierPayReason[];
+    };
+
 export type CourierInput = {
   name?: string;
   phone?: string;
@@ -5695,6 +5782,13 @@ export type CourierSummary = {
     /** Retornos com previsao vencida ha mais de 10 min, sem confirmacao. */
     awaitingReturnLate: number;
     reconciliationDifferenceCents: number;
+    /*
+     * O TOTAL A PAGAR DO PERIODO — a pergunta que o dono faz quando abre este
+     * relatorio, e que os dez cartoes de venda, caixa e km nao respondiam. Sai
+     * discriminado porque somar so o que deu certo e apresentar como total do
+     * periodo e o mesmo defeito do "R$ 0,00" numa escala maior.
+     */
+    pay: CourierPayTotal;
   };
   insight: {
     status: "INSUFFICIENT_EVIDENCE" | "ATTENTION" | "HEALTHY";
@@ -5731,29 +5825,19 @@ export type CourierSummary = {
     /**
      * QUANTO PAGAR A ESTA PESSOA pelas entregas concluidas no periodo.
      *
-     * O servidor SEMPRE calculou e SEMPRE mandou isto — `courierSummary`
-     * devolve `rows` verbatim, sem DTO e sem serializer — e este tipo e que
-     * nao declarava a chave. Nenhuma tela lia, entao o dono configurava a
-     * regua de pagamento no formulario e nunca via o resultado: contava
-     * entregas, somava km na mao e multiplicava pela regua que tinha digitado.
-     * A planilha que a funcionalidade dizia eliminar.
+     * DISCRIMINADO (`CourierPayTotal`): so o estado `completo` tem `cents`, e
+     * so ele e o total do periodo. Enquanto este tipo dizia `cents: number`
+     * sempre, a celula chamava o formatador de moeda sem uma unica condicional
+     * e imprimia "R$ 0,00" para um entregador que o servidor tinha declarado
+     * incalculavel — na mesma linha em que "R$ 0,00 diferenca" quer dizer
+     * "tudo bateu".
      *
-     * `pendentes` e `motivos` viajam junto com o total DE PROPOSITO, e por isso
-     * a tela mostra os tres: um numero sozinho pareceria completo, e a parte
-     * que precisa de decisao humana — "duas entregas sem valor porque falta X"
-     * — e justamente a que sumiria.
-     *
-     * LIMITE: `motivos` sao frases do servidor, em portugues. Sao copy de
-     * operador (o modulo puro as escreve para aparecer no lugar do valor), mas
-     * nao passam pelo catalogo, entao nao traduzem.
+     * `model` continua aqui porque a tela marca a pessoa sem regua de
+     * pagamento; os motivos agora sao OBJETO, com `codigo` para o painel
+     * montar a frase no catalogo e `motivo` em pt-BR para quem nao tem
+     * catalogo.
      */
-    pay: {
-      model: CourierPayModel;
-      cents: number;
-      calculadas: number;
-      pendentes: number;
-      motivos: string[];
-    };
+    pay: { model: CourierPayModel } & CourierPayTotal;
     deliveries: Array<{
       id: string;
       code: string;
