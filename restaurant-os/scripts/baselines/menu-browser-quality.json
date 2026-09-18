@@ -50,6 +50,17 @@
       "delta": 1,
       "interaction": "tap: Aceitar o aviso de privacidade",
       "rationale": "O aceite do aviso de privacidade e requisito explicito do checkout existente: o envio e recusado sem ele, entao o passo precisa aparecer na contagem. A decisao original 3feeb1eb9, de 03/09/2026, mediu beta e pagamento online e deixou explicitamente congelados os quatro percursos de entrega sem esse passo. Reconciliados em 14/09/2026 a partir da matriz completa do SHA dd3d8891f9f4714837009a7de1a9411b39e2e5a6: a comparacao das interacoes prova que somente o aceite de privacidade faltava nas quatro entradas. Esta atualizacao autorizada inclui somente esse passo e sua evidencia; todos os demais contadores e limites permanecem iguais."
+    },
+    {
+      "id": "courier-idempotency-key-2026-09-18",
+      "entries": [
+        "mobile:courier-portal",
+        "mobile:courier-portal-dark"
+      ],
+      "metric": "steps",
+      "delta": 2,
+      "interaction": "tap: Entreguei (ultima parada) + tap: Voltei",
+      "rationale": "A API fechou exigindo `Idempotency-Key` nos TRES relatos do portal (arrived, delivered, return) e respondendo 400 sem ela. O percurso media so os dois primeiros e parava com a rota aberta, entao a chave do RETORNO — a unica que nasce da ultima parada da rota — nunca era exercida por um navegador. Os dois passos novos fecham a rota e relatam o retorno, e o dublê passou a RECUSAR qualquer relato sem chave valida, como o kernel: medido em 18/09/2026, a mesma pagina sem o cabecalho reprova este percurso (o toque em Cheguei recebe 400 e a parada nao muda). Nenhum outro contador destas entradas mudou: zero controle morto, zero coberto, zero alvo pequeno, zero contraste reprovado, zero erro de runtime, nos dois temas."
     }
   ],
   "entries": {
@@ -573,7 +584,7 @@
     },
     "mobile:courier-portal": {
       "numbers": {
-        "steps": 5,
+        "steps": 7,
         "typedFields": 0,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -594,6 +605,8 @@
         "interactions": [
           "tap: Cheguei (parada ativa)",
           "tap: Entreguei (parada ativa)",
+          "tap: Entreguei (ultima parada)",
+          "tap: Voltei",
           "tap: Aba Hoje",
           "tap: Periodo: 7 dias",
           "tap: Aba Posicao"
@@ -602,7 +615,7 @@
     },
     "mobile:courier-portal-dark": {
       "numbers": {
-        "steps": 5,
+        "steps": 7,
         "typedFields": 0,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -623,6 +636,8 @@
         "interactions": [
           "tap: Cheguei (parada ativa)",
           "tap: Entreguei (parada ativa)",
+          "tap: Entreguei (ultima parada)",
+          "tap: Voltei",
           "tap: Aba Hoje",
           "tap: Periodo: 7 dias",
           "tap: Aba Posicao"

@@ -243,6 +243,26 @@ async function driveCourierPortal(session) {
   // A parada seguinte vira a ativa quando a view devolvida chega.
   await session.waitFor('.crun-stop:nth-of-type(3)[data-state="active"]');
   await session.probe("portal: agora (parada relatada)");
+  /*
+   * FECHAR A ROTA E RELATAR O RETORNO — os dois passos que provam a TERCEIRA
+   * chave de idempotencia, a do "Voltei", que nasce da ULTIMA parada da rota
+   * (`idempotencyKeyFor`, `apps/menu/src/courier/api.ts`).
+   *
+   * Sem eles o percurso media so duas das tres escritas, e foi assim que um
+   * 400 do kernel por `Idempotency-Key` ausente atravessou este portao: o
+   * dublê aceitava qualquer POST. Agora ele EXIGE a chave, e o retorno so
+   * chega ao cartao relatado se a pagina mandou a dela.
+   */
+  await session.tap('.crun-stop[data-state="active"] [data-action="deliver"]', {
+    label: "Entreguei (ultima parada)",
+  });
+  await session.waitFor(".crun-ret");
+  await session.probe("portal: rota fechada (volta prevista)");
+  await session.tap('[data-action="return"]', { label: "Voltei" });
+  // `data-state="reported"` so aparece com `courierReportedReturnAt` na view
+  // devolvida: e a prova de que o POST do retorno foi aceito.
+  await session.waitFor('.crun-ret[data-state="reported"]');
+  await session.probe("portal: retorno relatado");
   await session.tap('.crun-nav [data-tab="hoje"]', { label: "Aba Hoje" });
   await session.waitFor(".crun-stats");
   await session.tap('[data-period="days7"]', { label: "Periodo: 7 dias" });
@@ -3498,6 +3518,7 @@ function createSession({ cdp, viewport, journey }) {
         network: globalThis.__menuGate?.calls ?? {},
         longTimers: globalThis.__menuGate?.longTimers ?? [],
         clockOffsetMs: globalThis.__menuGate?.clockOffsetMs ?? 0,
+        courierKeys: globalThis.__menuGate?.courierKeys ?? [],
         shadowAccepted: Boolean(globalThis.__menuGate?.shadowAccepted),
         cspViolations: globalThis.__menuGate?.cspViolations ?? [],
         provider: {
@@ -3604,6 +3625,11 @@ function createSession({ cdp, viewport, journey }) {
         reachChecks,
         neutralizedLongTimers: runtime.longTimers,
         clockOffsetMs: runtime.clockOffsetMs,
+        // So o portal do motoboy escreve aqui; nos percursos da loja a lista
+        // fica vazia e nao entra no relatorio.
+        ...(runtime.courierKeys?.length
+          ? { courierIdempotencyKeys: runtime.courierKeys }
+          : {}),
         runtimeErrors: runtime.errors,
         cspViolations: runtime.cspViolations,
         provider: providerDouble
@@ -4126,6 +4152,12 @@ function deterministicEnvironment(config, rules) {
     /** As posicoes que o portal mandou (so lat/lng, como o contrato pede). */
     courierPositions: [],
     /**
+     * As chaves de idempotencia que cada relato trouxe, na ordem. E a
+     * evidencia de que a pagina manda a chave que o kernel exige — e de que
+     * ela e DETERMINISTICA, porque repete entre tentativas do mesmo alvo.
+     */
+    courierKeys: [],
+    /**
      * A CSP RECUSOU ALGUMA COISA? Esta lista e o instrumento que faltava.
      *
      * `securitypolicyviolation` e o UNICO sinal que o navegador emite quando
@@ -4475,6 +4507,41 @@ function deterministicEnvironment(config, rules) {
         .slice(1);
       if (method === "POST") {
         const now = new Date(Date.now()).toISOString();
+        /*
+         * A CHAVE DE IDEMPOTENCIA E OBRIGATORIA NOS TRES RELATOS — e este
+         * dublê recusa sem ela, exatamente como o kernel da API.
+         *
+         * Ate 18/09/2026 ele aceitava qualquer POST, e foi essa
+         * permissividade que deixou passar uma pagina que nao mandava chave
+         * nenhuma: verde aqui, 400 em producao nos tres botoes que o motoboy
+         * usa. Um dublê mais permissivo que o servidor nao e conservador — ele
+         * mede um backend que nao existe.
+         *
+         * A posicao NAO entra: o kernel a trata como leitura.
+         */
+        const headers = init.headers ?? {};
+        const idempotencyKey =
+          typeof headers.get === "function"
+            ? headers.get("idempotency-key")
+            : (Object.entries(headers).find(
+                ([name]) => name.toLowerCase() === "idempotency-key",
+              )?.[1] ?? null);
+        if (action[0] === "stops" || action[0] === "return") {
+          if (!/^[A-Za-z0-9._:-]{8,200}$/.test(String(idempotencyKey ?? ""))) {
+            return json(
+              {
+                code: "IDEMPOTENCY_KEY_REQUIRED",
+                message:
+                  "os relatos do portal exigem Idempotency-Key (8-200 de [A-Za-z0-9._:-])",
+              },
+              400,
+            );
+          }
+          gate.courierKeys.push({
+            action: action[0] === "return" ? "return" : action[2],
+            key: String(idempotencyKey),
+          });
+        }
         if (action[0] === "stops") {
           const stop = run.run.stops.find(
             (candidate) => candidate.deliveryId === action[1],
