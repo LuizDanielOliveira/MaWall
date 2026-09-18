@@ -940,62 +940,70 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         ) : (
           <div className="rd-map" />
         )}
-        {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
-            saber que esta vendo o mapa simples antes de decidir por ele — e a
-            volta ao motor completo e este botao, nunca um refetch por baixo. */}
-        {mapboxFailed && (
-          <p className="rd-map-degraded" role="status">
-            <TriangleAlert size={13} aria-hidden="true" />{" "}
-            {t("delivery.routes.mapDegraded")}{" "}
-            <button
-              type="button"
-              className="rd-map-retry"
-              onPointerDown={emberPointerDown}
-              onClick={() => setMapboxFailed(false)}
-            >
-              {t("delivery.routes.mapRetry")}
-            </button>
-          </p>
-        )}
-        {/* F13(b): a camada foi pedida e nao esta desenhando — a tela DIZ o
-            motivo. Selo silencioso vira "a cobertura mudou" na cabeca de quem
-            recusa o pedido de borda. */}
-        {reachNotice && (
-          <p className="rd-map-notice" role="status">
-            {reachNotice}
-          </p>
-        )}
-        {/* SAIU: o link do portal dele, agora. A faixa some no X, na proxima
-            saida e assim que o WhatsApp abre — ela nao vira mais uma coisa
-            parada na tela. */}
-        {courierLinkOn && canDispatch && dispatchedCourier && (
-          <div className="rd-link-prompt rd-glass" role="status">
-            <span className="rd-link-prompt-who">
-              {t("delivery.courierLink.dispatchedTo", {
-                name: dispatchedCourier.name,
-              })}
-            </span>
-            <CourierLinkSendButton
-              courier={dispatchedCourier}
-              sender={courierLink}
-              onRegister={() => {
-                setCourierModalFocusId(dispatchedCourier.id);
-                setCourierModal("team");
-                setDispatchedCourierId(null);
-              }}
-              canRegister={canManageCouriers}
-            />
-            <button
-              type="button"
-              className="rd-link-prompt-close"
-              aria-label={t("common.dismiss")}
-              onPointerDown={emberPointerDown}
-              onClick={() => setDispatchedCourierId(null)}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-        )}
+        {/* O DEGRAU DE CIMA DO MAPA (18/09/2026).
+            No largo estes dois avisos moram em cantos opostos e este involucro
+            some (`display: contents`). No estreito nao ha cantos: os dois
+            disputam a MESMA faixa debaixo dos contadores, e aqui eles viram
+            uma pilha de verdade — um embaixo do outro, sem numero magico de
+            altura, porque quem empilha e o fluxo, nao um `calc`. */}
+        <div className="rd-map-top">
+          {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
+              saber que esta vendo o mapa simples antes de decidir por ele — e a
+              volta ao motor completo e este botao, nunca um refetch por baixo. */}
+          {mapboxFailed && (
+            <p className="rd-map-degraded" role="status">
+              <TriangleAlert size={13} aria-hidden="true" />{" "}
+              {t("delivery.routes.mapDegraded")}{" "}
+              <button
+                type="button"
+                className="rd-map-retry"
+                onPointerDown={emberPointerDown}
+                onClick={() => setMapboxFailed(false)}
+              >
+                {t("delivery.routes.mapRetry")}
+              </button>
+            </p>
+          )}
+          {/* F13(b): a camada foi pedida e nao esta desenhando — a tela DIZ o
+              motivo. Selo silencioso vira "a cobertura mudou" na cabeca de quem
+              recusa o pedido de borda. */}
+          {reachNotice && (
+            <p className="rd-map-notice" role="status">
+              {reachNotice}
+            </p>
+          )}
+          {/* SAIU: o link do portal dele, agora. A faixa some no X, na proxima
+              saida e assim que o WhatsApp abre — ela nao vira mais uma coisa
+              parada na tela. */}
+          {courierLinkOn && canDispatch && dispatchedCourier && (
+            <div className="rd-link-prompt rd-glass" role="status">
+              <span className="rd-link-prompt-who">
+                {t("delivery.courierLink.dispatchedTo", {
+                  name: dispatchedCourier.name,
+                })}
+              </span>
+              <CourierLinkSendButton
+                courier={dispatchedCourier}
+                sender={courierLink}
+                onRegister={() => {
+                  setCourierModalFocusId(dispatchedCourier.id);
+                  setCourierModal("team");
+                  setDispatchedCourierId(null);
+                }}
+                canRegister={canManageCouriers}
+              />
+              <button
+                type="button"
+                className="rd-link-prompt-close"
+                aria-label={t("common.dismiss")}
+                onPointerDown={emberPointerDown}
+                onClick={() => setDispatchedCourierId(null)}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
         {routePlanningId && canDispatch && (
           <RoutePlannerPanel
             delivery={planningDelivery}
@@ -2506,6 +2514,40 @@ const CourierChooser = memo(function CourierChooser({
   );
 });
 
+/**
+ * O CLIQUE SO PARA NO QUE E BOTAO.
+ *
+ * FOTO DO DONO, 18/09/2026: "eu fico clicando no card e nada muda, ele tem q
+ * esperar ou clicar varias vezes". Nao era espera nem transicao — nao ha
+ * `await` nem view transition nesse caminho. Era o evento sendo ENGOLIDO.
+ *
+ * `.rd-row-actions` tinha `stopPropagation` no CONTEINER, e o conteiner tem
+ * `display: contents` (delivery-v2.css): ele nao desenha caixa nenhuma, mas
+ * continua no caminho do evento. Dentro dele mora texto PURO — "saiu ha 17
+ * min · R$ 48,00", o avatar do entregador, o cronometro — ou seja, o canto
+ * direito do cartao, exatamente onde o olho pousa. Clicar ali nao selecionava
+ * nada, e quem clica tres vezes sem resposta conclui, com razao, que a tela
+ * esta lenta.
+ *
+ * A INTENCAO ORIGINAL CONTINUA VALENDO: apertar "Atribuir" nao pode acender a
+ * brasa do botao E a da linha. Por isso a parada nao sumiu, ficou CONDICIONAL:
+ * o evento para quando nasce de algo interativo, e passa quando nasce de
+ * texto. `closest` sobe a arvore, entao o icone dentro do botao tambem conta
+ * como botao.
+ */
+function paraSoNoBotao(event: {
+  target: EventTarget | null;
+  stopPropagation: () => void;
+}) {
+  const alvo = event.target;
+  if (
+    alvo instanceof Element &&
+    alvo.closest('button, a, input, select, textarea, [role="button"]')
+  ) {
+    event.stopPropagation();
+  }
+}
+
 const DeliveryRow = memo(function DeliveryRow({
   d,
   selected,
@@ -2641,10 +2683,11 @@ const DeliveryRow = memo(function DeliveryRow({
       </div>
       <div
         className="rd-row-actions"
-        // O clique ja nao sobe (abaixo); o pointerdown tambem nao, senao
-        // apertar "Atribuir" acenderia a brasa do botao E a da linha.
-        onClick={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
+        // Para SO no que e botao: apertar "Atribuir" nao pode acender a brasa
+        // do botao E a da linha, mas clicar no relogio ou no valor — texto
+        // puro, no canto onde o olho pousa — tem de selecionar o cartao.
+        onClick={paraSoNoBotao}
+        onPointerDown={paraSoNoBotao}
       >
         <span className="rd-row-side">
           <span
@@ -2676,7 +2719,14 @@ const DeliveryRow = memo(function DeliveryRow({
             </button>
           )}
         </span>
-        {selected && secondary && (
+        {/* O "..." NAO ESPERA SELECAO. Ate aqui ele so nascia depois de o
+            operador acertar a metade ESQUERDA do cartao — a metade que nao
+            era engolida —, entao o caminho obrigatorio ate qualquer acao era
+            clique, o botao NASCE, clique de novo. Quem mirava o lado direito
+            clicava tres vezes e nao via nada aparecer. Agora ele existe
+            sempre que ha o que mostrar, e abri-lo SELECIONA o cartao: abrir o
+            menu de um pedido e trabalhar naquele pedido. */}
+        {secondary && (
           <button
             type="button"
             className="rd-btn rd-btn-more"
@@ -2685,6 +2735,7 @@ const DeliveryRow = memo(function DeliveryRow({
             aria-label={t("delivery.routes.moreActions")}
             title={t("delivery.routes.moreActions")}
             onClick={() => {
+              onSelect(d.id);
               setMoreOpen((value) => !value);
               setChoosing(false);
               closeGive();
@@ -3376,10 +3427,11 @@ const ActiveRow = memo(function ActiveRow({
       </div>
       <div
         className="rd-row-actions"
-        // O clique ja nao sobe (abaixo); o pointerdown tambem nao, senao
-        // apertar "Atribuir" acenderia a brasa do botao E a da linha.
-        onClick={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
+        // Para SO no que e botao: apertar "Atribuir" nao pode acender a brasa
+        // do botao E a da linha, mas clicar no relogio ou no valor — texto
+        // puro, no canto onde o olho pousa — tem de selecionar o cartao.
+        onClick={paraSoNoBotao}
+        onPointerDown={paraSoNoBotao}
       >
         <span className="rd-row-side">
           {d.status === "DISPATCHED" && initials && (
@@ -3428,7 +3480,14 @@ const ActiveRow = memo(function ActiveRow({
             </button>
           )}
         </span>
-        {selected && secondary && (
+        {/* O "..." NAO ESPERA SELECAO. Ate aqui ele so nascia depois de o
+            operador acertar a metade ESQUERDA do cartao — a metade que nao
+            era engolida —, entao o caminho obrigatorio ate qualquer acao era
+            clique, o botao NASCE, clique de novo. Quem mirava o lado direito
+            clicava tres vezes e nao via nada aparecer. Agora ele existe
+            sempre que ha o que mostrar, e abri-lo SELECIONA o cartao: abrir o
+            menu de um pedido e trabalhar naquele pedido. */}
+        {secondary && (
           <button
             type="button"
             className="rd-btn rd-btn-more"
@@ -3437,6 +3496,7 @@ const ActiveRow = memo(function ActiveRow({
             aria-label={t("delivery.routes.moreActions")}
             title={t("delivery.routes.moreActions")}
             onClick={() => {
+              onSelect(d.id);
               setMoreOpen((value) => !value);
               closeSwap();
             }}

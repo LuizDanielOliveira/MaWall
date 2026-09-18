@@ -1799,6 +1799,19 @@ html:has([data-ui-version="2"] .rd-page) {
 /* -------------------------------------------------------------------------- */
 /* 12. SELOS HONESTOS sobre o mapa (motor degradado, camada pedida e ausente)   */
 /* -------------------------------------------------------------------------- */
+
+/* O DEGRAU DE CIMA DO MAPA (18/09/2026).
+   No largo, o selo do alcance mora no rodape direito e a faixa do link no
+   alto a esquerda: cantos opostos, cada um com o proprio `position:
+   absolute`. O involucro entao NAO GERA CAIXA — `display: contents` — e a
+   arvore de layout fica exatamente como era antes dele existir.
+   No estreito nao ha cantos livres (a folha come o rodape), os dois caem no
+   mesmo degrau debaixo dos contadores, e la o involucro vira a pilha: veja
+   o bloco de 760px. */
+.rd-map-top {
+  display: contents;
+}
+
 .rd-map-degraded,
 .rd-map-notice {
   position: absolute;
@@ -1846,13 +1859,26 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-link-prompt {
   position: absolute;
   z-index: 4;
-  inset-block-start: 1rem;
-  inset-inline-start: var(--rd-gutter, 1.5rem);
+  /* A FAIXA COBRIA OS QUATRO CONTADORES DO DIA (foto do dono, 18/09/2026).
+     Ela nascia em `1rem` — o MESMO topo e a MESMA esquerda de `.rd-stats` —
+     com z-index 4 contra o 3 dos contadores. Resultado: no instante do
+     despacho, "pendentes / em rota / entregues hoje / aguardando atribuicao"
+     sumiam atras dela, e o dono so via "AGUARDANDO ATRIBUICAO" espiando pela
+     beirada.
+     Agora ela desce para DEBAIXO dos contadores, na mesma conta que a doca e
+     o aviso do mapa ja usam (`--rd-counters-h`), e comeca depois da doca —
+     senao trocaria um encobrimento por outro. */
+  inset-block-start: calc(1rem + var(--rd-counters-h) + 0.75rem);
+  inset-inline-start: calc(
+    var(--rd-gutter, 1.5rem) + var(--rd-dock-w) + 0.75rem
+  );
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ros-space-2);
-  max-inline-size: calc(100% - 3rem);
+  max-inline-size: calc(
+    100% - var(--rd-gutter, 1.5rem) * 2 - var(--rd-dock-w) - 0.75rem
+  );
   padding: var(--ros-space-2) var(--ros-space-3);
   border-block-start: 3px solid var(--ros-table-payment);
   border-radius: var(--ros-radius-md);
@@ -2738,10 +2764,38 @@ html:has([data-ui-version="2"] .rd-page) {
     max-inline-size: none;
   }
 
-  [data-ui-version="2"] .rd-map-notice {
-    inset-block-end: auto;
+  /* O DEGRAU DE CIMA: selo do alcance e faixa do link, um embaixo do outro.
+     Os dois disputavam a MESMA faixa aqui (o selo por regra propria, a faixa
+     por herdar o recuo da doca, que no estreito nem existe — a doca e folha
+     inferior). Agora o involucro e quem se posiciona, os dois voltam ao
+     fluxo e o `gap` empilha: sem `calc` de altura, sem numero magico, e um
+     selo de tres linhas empurra a faixa sozinho. */
+  [data-ui-version="2"] .rd-map-top {
+    position: absolute;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
     inset-block-start: calc(var(--rd-counters-h) + 1.5rem);
     inset-inline: var(--rd-gutter);
+  }
+
+  /* Involucro sem nenhum dos dois avisos nao reserva lugar nem intercepta
+     toque sobre o mapa. */
+  [data-ui-version="2"] .rd-map-top:empty {
+    display: none;
+  }
+
+  [data-ui-version="2"] .rd-map-top > .rd-map-degraded,
+  [data-ui-version="2"] .rd-map-top > .rd-map-notice,
+  [data-ui-version="2"] .rd-map-top > .rd-link-prompt {
+    position: static;
+    inset: auto;
+    max-inline-size: 100%;
+    /* O selo do motor degradado se centrava com `left: 50%` + translate; na
+       pilha ele e uma linha como as outras e o desvio sobraria. */
+    transform: none;
   }
 
   [data-ui-version="2"] .rd-route-planner {

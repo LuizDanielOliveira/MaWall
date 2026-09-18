@@ -1367,11 +1367,33 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
   ]) {
     assert.ok(casca.includes(decl), `a casca da brasa perdeu \`${decl}\``);
   }
-  /* Apertar um botao da linha acende o botao, nao a linha inteira. */
+  /*
+   * APERTAR UM BOTAO DA LINHA ACENDE O BOTAO, NAO A LINHA INTEIRA — E CLICAR
+   * NO TEXTO AO LADO DELE SELECIONA O CARTAO.
+   *
+   * Ate 18/09/2026 esta regra era uma parada INCONDICIONAL no conteiner
+   * (`onPointerDown={(e) => e.stopPropagation()}`), e `.rd-row-actions` tem
+   * `display: contents`: ele nao desenha caixa nenhuma, mas continua no
+   * caminho do evento. Dentro dele mora texto PURO — "saiu ha 17 min ·
+   * R$ 48,00", o avatar, o cronometro —, ou seja, o canto direito do cartao.
+   * Relato do dono: "eu fico clicando no card e nada muda". A intencao
+   * continua valendo inteira; o que mudou foi a parada virar CONDICIONAL
+   * (`paraSoNoBotao`, que pergunta ao `closest` se o alvo e interativo).
+   * Por isso as duas familias de linha seguem contadas, agora nos dois
+   * eventos, e a forma antiga fica proibida por nome.
+   */
+  assert.equal((tela.match(/onClick=\{paraSoNoBotao\}/g) ?? []).length, 2);
   assert.equal(
-    (tela.match(/onPointerDown=\{\(e\) => e\.stopPropagation\(\)\}/g) ?? [])
-      .length,
+    (tela.match(/onPointerDown=\{paraSoNoBotao\}/g) ?? []).length,
     2,
+  );
+  /* So os dois eventos de SELECAO. O fundo do dialogo de acerto para o
+     `mousedown` que fecharia a janela, e isso e outra coisa: la nao ha
+     cartao por baixo para selecionar. */
+  assert.doesNotMatch(
+    tela,
+    /on(?:Click|PointerDown)=\{\((?:e|event)\) => (?:e|event)\.stopPropagation\(\)\}/,
+    "parada incondicional de volta ao conteiner: o clique no texto morre",
   );
 });
 

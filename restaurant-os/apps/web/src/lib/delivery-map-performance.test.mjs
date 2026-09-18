@@ -113,7 +113,16 @@ test("Leaflet is lazy, initial fit cannot repeat on polling, and rows remain key
   assert.match(leafletSource, /window\.clearTimeout\(invalidateTimer\)/);
   assert.match(leafletSource, /resizeObserver\?\.disconnect\(\)/);
   assert.match(leafletSource, /\[originLat, originLng\]/);
-  assert.equal(source.match(/role="button"/g)?.length, 2);
+  /*
+   * SO O ATRIBUTO JSX CONTA. Desde 18/09/2026 a tela tambem carrega
+   * `role="button"` DENTRO de um seletor CSS (`paraSoNoBotao` pergunta ao
+   * `closest` se o alvo do clique e interativo). Aquilo nao e uma linha
+   * operavel pelo teclado; contar a ocorrencia crua transformaria um
+   * guarda de clique em "apareceu uma terceira linha". O `[` antes marca
+   * o seletor, e e por ele que as duas familias de linha seguem sendo
+   * duas.
+   */
+  assert.equal(source.match(/(?<!\[)role="button"/g)?.length, 2);
   assert.equal(source.match(/tabIndex=\{0\}/g)?.length, 2);
   assert.equal(
     source.match(/event\.key === "Enter" \|\| event\.key === " "/g)?.length,
