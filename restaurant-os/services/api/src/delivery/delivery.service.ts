@@ -3852,10 +3852,55 @@ export class DeliveryService {
     branchId: string,
     raw: unknown,
   ): Promise<DeliveryConfig> {
-    const cfg = normalizeConfig(raw);
+    /*
+     * SALVAR AS FAIXAS NAO PODE APAGAR A CIDADE ATENDIDA.
+     *
+     * Este metodo gravava `normalizeConfig(raw)` INTEIRO por cima, e isso era
+     * inofensivo enquanto a configuracao so tinha `maxKm` e `zones`. Com a
+     * area atendida morando no mesmo JSON (PR #284), virou apagamento
+     * silencioso: `DeliveryConfigDto` (delivery.dto.ts) tem so os dois campos
+     * antigos, a tela manda o objeto literal `{ maxKm, zones }`, e o campo
+     * ausente vira `{ cities: [] }` na normalizacao. Resultado: o dono marca o
+     * endereco da loja, a area nasce, ele abre Configuracoes > Entrega, salva
+     * as faixas — e a busca volta a ser nacional sem nenhuma mensagem.
+     *
+     * E o TypeScript nao teria como avisar: o campo nao existe no DTO nem no
+     * tipo do cliente, entao nao ha o que checar. Por isso a defesa e aqui, na
+     * escrita, e nao na borda.
+     *
+     * A REGRA: o que chega manda, e o que NAO chega e preservado. Quem um dia
+     * quiser mudar a cidade atendida vai mandar `serviceArea` de proposito, e
+     * ai ela troca.
+     */
+    const atual = await this.prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
+      select: { deliveryConfig: true },
+    });
+    const anterior = normalizeConfig(atual?.deliveryConfig);
+    const recebido = normalizeConfig(raw);
+    const cfg: DeliveryConfig = {
+      ...recebido,
+      serviceArea: hasServiceArea(recebido.serviceArea)
+        ? recebido.serviceArea
+        : anterior.serviceArea,
+    };
     await this.prisma.branch.update({
       where: { id: branchId },
-      data: { deliveryConfig: cfg as unknown as Prisma.InputJsonValue },
+      data: {
+        deliveryConfig: {
+          maxKm: cfg.maxKm,
+          zones: cfg.zones.map((z) => ({
+            maxKm: z.maxKm,
+            feeCents: z.feeCents,
+          })),
+          serviceArea: {
+            cities: cfg.serviceArea.cities.map((c) => ({
+              name: c.name,
+              state: c.state,
+            })),
+          },
+        },
+      },
     });
     return cfg;
   }
