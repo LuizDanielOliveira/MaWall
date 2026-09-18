@@ -7970,8 +7970,7 @@ async function browserInteractionAudit(pathname) {
       await settle();
       const lines = document.querySelectorAll(".sell-cart li").length;
       const totalAfter =
-        document.querySelector(".sell-bar-total b")?.textContent?.trim() ??
-        null;
+        document.querySelector(".sell-bar-total b")?.textContent?.trim() ?? null;
       const badge = direct.querySelector(".sell-product-qty");
       const confirmDisabledAfter =
         confirm instanceof HTMLButtonElement ? confirm.disabled : null;
@@ -8010,9 +8009,7 @@ async function browserInteractionAudit(pathname) {
         failures.push("sell total does not follow the bag");
       }
       if (!badge) {
-        failures.push(
-          "sell tile shows no quantity badge for what is in the bag",
-        );
+        failures.push("sell tile shows no quantity badge for what is in the bag");
       }
       if (confirmDisabledBefore !== true || confirmDisabledAfter !== false) {
         failures.push(
@@ -8045,10 +8042,10 @@ async function browserInteractionAudit(pathname) {
       const dialogRect = rect(dialog);
       const contained = Boolean(
         dialogRect &&
-        dialogRect.top >= -1 &&
-        dialogRect.left >= -1 &&
-        dialogRect.right <= window.innerWidth + 1 &&
-        dialogRect.bottom <= window.innerHeight + 1,
+          dialogRect.top >= -1 &&
+          dialogRect.left >= -1 &&
+          dialogRect.right <= window.innerWidth + 1 &&
+          dialogRect.bottom <= window.innerHeight + 1,
       );
       const option = dialog?.querySelector(
         '.modifier-selector input[type="radio"], .modifier-selector input[type="checkbox"]',

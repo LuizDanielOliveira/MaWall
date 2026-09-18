@@ -9315,15 +9315,25 @@ export const api = {
    * `wa.me/<fone>?text=`; e a UNICA resposta em que o token cru sai. O estado
    * e a revogacao nunca o carregam. As tres respondem 404 com `COURIER_LINK`
    * desligada.
+   *
+   * AS DUAS ESCRITAS EXIGEM A CHAVE DE QUEM CHAMA. Sem ela, `apiFetch` sorteia
+   * uma nova a cada chamada e uma retentativa depois de timeout vira um
+   * SEGUNDO comando: outro recibo, outro `sentCount++`, outro `expiresAt` — e
+   * o operador que tocou uma vez conta dois envios. A chave vem de
+   * `createCourierLinkAttempts` (courier-link-attempt.js): ela e da TENTATIVA,
+   * entao toda retentativa daquele toque recebe o MESMO link de volta, e o
+   * reenvio deliberado, que e outra intencao, continua contando.
    */
   deliveryCourierLinkIssue(
     token: string,
     courierId: string,
+    idempotencyKey: string,
     body: { via?: "WA_ME" | "CLOUD_API" } = {},
   ) {
     return apiFetch<CourierLinkIssue>(`/delivery/couriers/${courierId}/link`, {
       token,
       method: "POST",
+      idempotencyKey,
       body,
     });
   },
@@ -9337,10 +9347,14 @@ export const api = {
       signal: options.signal,
     });
   },
-  deliveryCourierLinkRevoke(token: string, courierId: string) {
+  deliveryCourierLinkRevoke(
+    token: string,
+    courierId: string,
+    idempotencyKey: string,
+  ) {
     return apiFetch<{ ok: true; revoked: number }>(
       `/delivery/couriers/${courierId}/link/revoke`,
-      { token, method: "POST", body: {} },
+      { token, method: "POST", idempotencyKey, body: {} },
     );
   },
   deliveryOptimize(token: string, courierId: string) {

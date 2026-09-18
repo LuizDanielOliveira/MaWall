@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { createCourierLinkAttempts } from "../components/delivery/courier-link-attempt.js";
+
 /**
  * ESTADO HONESTO NAS TELAS DE ENTREGA.
  *
@@ -29,6 +31,7 @@ const [
   reportTypes,
   linkSender,
   linkActions,
+  apiClient,
 ] = await Promise.all([
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/delivery/DeliveryLocationCard.tsx"),
@@ -41,6 +44,7 @@ const [
   read("../components/delivery/courier-report.d.ts"),
   read("../components/delivery/courier-link.ts"),
   read("../components/delivery/CourierLinkActions.tsx"),
+  read("./api.ts"),
 ]);
 
 /**
@@ -212,21 +216,23 @@ test("toda chave nova de entrega existe nos DOIS catalogos", () => {
 
 test("o relato do motoboy nunca substitui a baixa que registra dinheiro", () => {
   /*
-   * "Entregue pelo motoboy · confirmar" e um ROTULO. A acao embaixo dele
-   * continua sendo `onDeliver`, que abre o acerto e chama
-   * `api.deliveryDeliver` — a baixa que exige conta e registra o dinheiro.
-   * Se um dia o rotulo virar atalho, esta assercao cai.
+   * "Entregue pelo motoboy · confirmar" e uma FRASE DE ESTADO, e ela mora na
+   * LINHA DE ESTADO do cartao — uma vez so. A acao logo abaixo continua sendo
+   * `onDeliver`, que abre o acerto e chama `api.deliveryDeliver` — a baixa que
+   * exige conta e registra o dinheiro. Se um dia a frase virar atalho, esta
+   * assercao cai.
    */
+  assert.match(
+    routes,
+    /<span className="rd-row-report" data-tone=\{report\?\.tone\}>\s*\{reportText\}/,
+    "a frase do relato saiu da linha de estado do cartao",
+  );
   const botaoBaixa = routes.slice(
     routes.indexOf('{canDeliver && d.status === "DISPATCHED" && ('),
     routes.indexOf("{canConfirmReturn &&"),
   );
   assert.ok(botaoBaixa.length > 0, "o botao da baixa sumiu do cartao");
   assert.match(botaoBaixa, /onClick=\{\(\) => onDeliver\(d\.id\)\}/);
-  assert.match(
-    botaoBaixa,
-    /report\?\.kind === "reportedDelivered"\s*\?\s*t\("delivery\.routes\.courierReportedDelivered"\)/,
-  );
   assert.match(
     routes,
     /api\.deliveryDeliver\(token as string, value\.id, value\.body\)/,
@@ -238,6 +244,59 @@ test("o relato do motoboy nunca substitui a baixa que registra dinheiro", () => 
   );
   // E a confirmacao do retorno continua sendo a rota de sempre.
   assert.match(routes, /api\.deliveryConfirmReturn\(token as string, id\)/);
+});
+
+test("o botao de acao do cartao tem VERBO FIXO: a frase do relato nunca e rotulo dele", () => {
+  /*
+   * A FRASE APARECIA DUAS VEZES NO MESMO CARTAO, e a segunda vez estragava o
+   * botao. Um cartao despachado com relato lia "Entregue pelo motoboy ·
+   * confirmar" na linha de estado E no botao logo abaixo. No ramo da volta era
+   * pior: o botao que CONFIRMA O RETORNO passava a se chamar "Voltando ·
+   * previsto 14:32" — um ESTADO, nao uma acao, ao lado de uma operacao que
+   * registra dinheiro. Quem le um botao le o que ele FAZ.
+   *
+   * O estado fica na linha de estado; o botao volta ao verbo fixo que ja
+   * existia — `delivery.routes.deliver` e `delivery.routes.confirmReturn`.
+   */
+  const inicioBaixa = routes.indexOf(
+    '{canDeliver && d.status === "DISPATCHED" && (',
+  );
+  const inicioRetorno = routes.indexOf("{canConfirmReturn &&");
+  const fimRetorno = routes.indexOf("{canReassign && (", inicioRetorno);
+  assert.ok(inicioBaixa > 0 && inicioRetorno > inicioBaixa);
+  assert.ok(fimRetorno > inicioRetorno, "o ramo do retorno mudou de forma");
+  const botoes = [
+    ["baixa", routes.slice(inicioBaixa, inicioRetorno), "deliver"],
+    ["retorno", routes.slice(inicioRetorno, fimRetorno), "confirmReturn"],
+  ];
+  for (const [nome, trecho, chave] of botoes) {
+    assert.match(
+      trecho,
+      new RegExp(`\\{t\\("delivery\\.routes\\.${chave}"\\)\\}`),
+      `o botao da ${nome} perdeu o verbo fixo delivery.routes.${chave}`,
+    );
+    assert.doesNotMatch(
+      trecho,
+      /reportText/,
+      `o botao da ${nome} usa a frase do relato como rotulo`,
+    );
+    assert.doesNotMatch(
+      trecho,
+      /report\?\.kind/,
+      `o rotulo do botao da ${nome} depende do relato`,
+    );
+    for (const frase of [
+      "courierReportedDelivered",
+      "courierReportedReturn",
+      "returnLate",
+      "returningDue",
+    ]) {
+      assert.ok(
+        !trecho.includes(frase),
+        `o botao da ${nome} usa ${frase} como rotulo`,
+      );
+    }
+  }
 });
 
 test("'atrasado' so existe quando o servidor diz, nunca por conta do relogio", () => {
@@ -333,6 +392,103 @@ test("revogar o link do entregador pergunta antes", () => {
   );
   // E o token da sessao e esquecido junto: ele deixou de valer.
   assert.match(linkActions, /sender\.forget\(courier\.id\)/);
+});
+
+/* ==========================================================================
+ * A CHAVE DE IDEMPOTENCIA DAS DUAS ACOES DO LINK
+ *
+ * O inventario de idempotencia promete que "o duplo clique do operador nao
+ * pode contar dois envios nem revogar duas vezes — e a resposta do envio
+ * carrega o link, que uma retentativa perdida de rede precisa receber IGUAL,
+ * nao um segundo". O cliente nao entregava: `apiFetch` carimba chave ALEATORIA
+ * quando quem chama nao traz a sua, e as duas chamadas do link nao traziam.
+ * ======================================================================== */
+
+test("a mesma tentativa do operador carrega a MESMA chave, e so o sucesso a troca", () => {
+  let n = 0;
+  const attempts = createCourierLinkAttempts(() => `n${++n}`);
+  const bruno = "11111111-2222-3333-4444-555555555555";
+
+  // Duplo clique e retentativa depois do timeout: uma intencao, uma chave.
+  const primeiro = attempts.key("issue", bruno);
+  assert.equal(attempts.key("issue", bruno), primeiro);
+  assert.equal(attempts.key("issue", bruno), primeiro);
+  assert.equal(n, 1, "a tentativa aberta sorteou chave de novo");
+  assert.equal(primeiro, `courier.link.issue.${bruno}.n1`);
+
+  // Mandar DE NOVO, de proposito, e outra intencao — e o reenvio conta:
+  // o servidor renova o link por 30 dias e incrementa `sentCount`.
+  attempts.settle("issue", bruno);
+  const segundo = attempts.key("issue", bruno);
+  assert.notEqual(segundo, primeiro);
+
+  // Revogar e outra acao, com tentativa propria, e revogar DE NOVO depois de
+  // emitir outro link precisa revogar de verdade.
+  const revoga = attempts.key("revoke", bruno);
+  assert.equal(revoga, `courier.link.revoke.${bruno}.n3`);
+  assert.notEqual(revoga, segundo);
+  attempts.settle("revoke", bruno);
+  assert.notEqual(attempts.key("revoke", bruno), revoga);
+
+  // Entregadores diferentes nunca compartilham tentativa.
+  const sandra = "99999999-8888-7777-6666-555555555555";
+  assert.notEqual(attempts.key("issue", sandra), attempts.key("issue", bruno));
+
+  // E a chave cabe no alfabeto do kernel (^[A-Za-z0-9._:-]{8,200}$), mesmo
+  // com um id sujo ou gigante: trocar caractere mantem a chave ESTAVEL.
+  for (const chave of [
+    attempts.key("issue", "del/10 42#x"),
+    attempts.key("revoke", "d".repeat(400)),
+  ]) {
+    assert.match(chave, /^[A-Za-z0-9._:-]{8,200}$/);
+  }
+  assert.equal(
+    attempts.key("issue", "del/10 42#x"),
+    "courier.link.issue.del-10-42-x.n6",
+  );
+  assert.throws(() => attempts.key("issue", ""), /without_courier/);
+  assert.throws(() => attempts.key("send", bruno), /unknown_action/);
+});
+
+test("as duas chamadas do link levam a chave da tentativa, nao o sorteio do apiFetch", () => {
+  /*
+   * `apiFetch` so sorteia quando quem chama NAO traz chave (api.ts): sem chave
+   * propria, uma retentativa depois de timeout produzia outro recibo, outro
+   * `sentCount++` e outro `expiresAt` — dois envios contados para um toque.
+   */
+  assert.match(
+    apiClient,
+    /!options\.idempotencyKey\s*\)\s*\{[\s\S]{0,400}?idempotencyKey: randomRequestKey\(\)/,
+    "o sorteio de apiFetch mudou de forma; a justificativa deste contrato caiu",
+  );
+  // Emitir e revogar passam a sua.
+  assert.match(
+    apiClient,
+    /deliveryCourierLinkIssue\([\s\S]{0,400}?idempotencyKey,/,
+  );
+  assert.match(
+    apiClient,
+    /deliveryCourierLinkRevoke\([\s\S]{0,300}?idempotencyKey,/,
+  );
+  // E quem chama e a tela, com o registro de tentativas.
+  assert.match(linkSender, /createCourierLinkAttempts\(\)/);
+  assert.match(linkSender, /attempts\.key\("issue", target\.id\)/);
+  assert.match(linkSender, /attempts\.settle\("issue", target\.id\)/);
+  assert.match(linkActions, /attempts\.key\("revoke", courier\.id\)/);
+  assert.match(linkActions, /attempts\.settle\("revoke", courier\.id\)/);
+  // A tentativa so fecha no SUCESSO: no erro a chave fica, e a retentativa
+  // reexecuta o comando (FAILED e re-executavel no kernel) em vez de virar um
+  // segundo envio.
+  for (const [nome, fonte] of [
+    ["sender", linkSender],
+    ["ficha", linkActions],
+  ]) {
+    assert.doesNotMatch(
+      fonte,
+      /onError:[\s\S]{0,200}?attempts\.settle/,
+      `${nome}: o erro nao pode fechar a tentativa`,
+    );
+  }
 });
 
 test("a posicao ao vivo do mapa vem do servidor, e cala a simulacao dela", async () => {

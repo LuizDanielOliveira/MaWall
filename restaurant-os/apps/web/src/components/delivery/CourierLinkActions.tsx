@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Copy, MessageCircle, UserPlus } from "lucide-react";
@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { emberPointerDown } from "../../ui/press-ember";
 import { formatAge, formatDateTime } from "../../ui/formatters";
+import { createCourierLinkAttempts } from "./courier-link-attempt.js";
 import { normalizeWhatsAppPhone } from "./customer-notice.js";
 import {
   courierLinkWhatsAppHref,
@@ -143,6 +144,17 @@ export function CourierLinkCard({
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const issue = sender.issued[courier.id];
+  /**
+   * A TENTATIVA ABERTA DE REVOGAR, para a chave de idempotencia.
+   *
+   * Revogar duas vezes pelo mesmo toque (duplo clique, retentativa depois de
+   * timeout) tem de ser UMA revogacao. Mas a chave nao pode ser fixa por
+   * entregador: revogar, mandar outro link e revogar de novo precisa revogar o
+   * SEGUNDO link — com chave fixa o servidor devolveria o recibo da primeira
+   * revogacao e deixaria o link vivo no celular do motoboy enquanto a ficha
+   * diz "revogado". Por isso a chave e da TENTATIVA, e so o sucesso a troca.
+   */
+  const attempts = useRef(createCourierLinkAttempts()).current;
 
   const statusQuery = useQuery({
     queryKey: ["delivery", "couriers", "link", courier.id],
@@ -150,8 +162,14 @@ export function CourierLinkCard({
       api.deliveryCourierLinkStatus(token, courier.id, { signal }),
   });
   const revokeMut = useMutation({
-    mutationFn: () => api.deliveryCourierLinkRevoke(token, courier.id),
+    mutationFn: () =>
+      api.deliveryCourierLinkRevoke(
+        token,
+        courier.id,
+        attempts.key("revoke", courier.id),
+      ),
     onSuccess: async () => {
+      attempts.settle("revoke", courier.id);
       setAsking(false);
       setNote(t("delivery.courierLink.revoked"));
       sender.forget(courier.id);
