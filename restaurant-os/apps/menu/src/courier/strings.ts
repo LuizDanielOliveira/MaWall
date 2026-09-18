@@ -97,14 +97,43 @@ export const ct = {
       n === 1
         ? "+1 relatada agora · entra quando o restaurante confirmar"
         : `+${n} relatadas agora · entram quando o restaurante confirmar`,
-    payKicker: (model: string) => `Seu pagamento · ${model}`,
+    /*
+     * O BLOCO DE PAGAMENTO FALA COM O MOTOBOY, NAO COM O SISTEMA.
+     *
+     * "entregas calculadas" era o verbo do servidor, nao o dele: quem esta na
+     * rua quer saber quais entregas TEM VALOR e quais ainda nao tem. E quando
+     * NENHUMA tem, nao existe moeda a imprimir — o heroi vira frase, porque
+     * "R$ 0,00" em fonte gigante e uma afirmacao que o servidor nunca fez.
+     */
+    payKicker: (model: string) => (model ? `Seu pagamento · ${model}` : "Seu pagamento"),
+    /**
+     * "ate agora" vive no KICKER, colado no numero. A legenda de baixo ja diz
+     * quantas faltam, mas quem le um heroi de 2,5rem no sol le o heroi e a
+     * linha grudada nele — e um total parcial anunciado como total do periodo
+     * e a mesma mentira do zero, so que maior.
+     */
+    payKickerPartial: (model: string) =>
+      model ? `Seu pagamento até agora · ${model}` : "Seu pagamento até agora",
+    /** O heroi quando NADA foi calculado: frase, nunca moeda. */
+    payNone: "Ainda sem valor",
+    payNoneLegend: (pendentes: number) =>
+      pendentes === 1
+        ? "1 entrega esperando valor"
+        : `${pendentes} entregas esperando valor`,
     payLegend: (calculadas: number, pendentes: number) => {
       const calc =
-        calculadas === 1 ? "1 entrega calculada" : `${calculadas} entregas calculadas`;
-      return pendentes > 0 ? `${calc} · ${pendentes} sem valor` : calc;
+        calculadas === 1 ? "1 entrega com valor" : `${calculadas} entregas com valor`;
+      return pendentes > 0 ? `${calc} · ${pendentes} ainda sem` : calc;
     },
     pendingTitle: (n: number) =>
-      n === 1 ? "1 entrega sem valor ainda" : `${n} entregas sem valor ainda`,
+      n === 1 ? "1 entrega ainda sem valor" : `${n} entregas ainda sem valor`,
+    /**
+     * QUEM RESOLVE. Sem esta linha o motoboy le o motivo do servidor ("Forma
+     * de pagamento nao definida para este entregador") e procura um botao que
+     * nao existe — ou pior, acha que errou alguma coisa. Nao promete prazo:
+     * o servidor nao sabe quando o restaurante vai acertar.
+     */
+    pendingWho: "Quem fecha esse valor é o restaurante. Não é erro seu, e não há nada para fazer por aqui.",
     payModel: (model: string) => PAY_MODEL[model] ?? model.toLowerCase().replace(/_/g, " "),
     sectionToday: "Entregas de hoje",
     section7: "Últimos 7 dias",
@@ -211,10 +240,16 @@ const PAYMENT_METHOD: Record<string, string> = {
   UNKNOWN: "Forma não informada",
 };
 
+/**
+ * `UNSET` e VAZIO de proposito: "sem modelo definido" e vocabulario de
+ * cadastro, e o kicker que o recebia dizia "Seu pagamento · sem modelo
+ * definido" para quem so queria saber quanto ia receber. Sem modelo, o kicker
+ * e so "Seu pagamento" e o motivo aparece embaixo, por extenso.
+ */
 const PAY_MODEL: Record<string, string> = {
   PER_KM: "por km rodado",
   FIXED_PER_DELIVERY: "por entrega",
   PER_ZONE: "por faixa de distância",
-  PERCENT_OF_FEE: "percentual da taxa",
-  UNSET: "sem modelo definido",
+  PERCENT_OF_FEE: "percentual da taxa de entrega",
+  UNSET: "",
 };

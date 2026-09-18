@@ -19,6 +19,7 @@ import {
   STOPS_PENDING_CODE,
 } from "./api.ts";
 import fixture from "./fixtures/run.json" with { type: "json" };
+import semValor from "./fixtures/run-sem-valor.json" with { type: "json" };
 
 /*
  * O CONTRATO DO PORTAL, do lado de quem chama.
@@ -69,7 +70,64 @@ test("a fixture do desenho satisfaz o contrato inteiro", () => {
   assert.equal(view.run.stops[1]?.payment?.changeForCents, 10000);
   assert.equal(view.run.stops[0]?.payment?.totalCents, null);
   assert.equal(view.today.pay.motivos.length, 1);
+  assert.equal(view.today.pay.motivos[0]?.codigo, "DISTANCE_NOT_MEASURED");
+  assert.equal(view.today.pay.motivos[0]?.faixa, null);
   assert.equal(view.positionFreshMinutes, 3);
+});
+
+/*
+ * O TIPO QUE FECHA A PORTA POR ONDE O "R$ 0,00" ENTROU.
+ *
+ * O total do periodo chegava como `{ cents: number, ... }` em todo estado, e a
+ * tela lia `cents` de um periodo em que NADA foi calculado. Agora o `estado`
+ * diz quais campos existem: em `nada` NAO HA campo de centavos nenhum, nem
+ * `cents` nem `centsCalculados` — nao ha numero para a tela ler nem por engano.
+ */
+test("o total do periodo chega discriminado: 'nada' nao tem campo de centavos", () => {
+  const view = parseRunView(semValor);
+  const pay = view.today.pay;
+  assert.equal(pay.estado, "nada");
+  assert.equal(pay.calculadas, 0);
+  assert.equal(pay.pendentes, 3);
+  assert.equal("cents" in pay, false, "'nada' nao pode trazer cents");
+  assert.equal("centsCalculados" in pay, false, "nem centsCalculados");
+  assert.equal(pay.motivos[0]?.codigo, "PAY_MODEL_UNSET");
+  assert.equal(
+    pay.motivos[0]?.motivo,
+    "Forma de pagamento não definida para este entregador.",
+  );
+});
+
+test("'parcial' traz centsCalculados e NAO traz cents; 'completo' e o contrario", () => {
+  const parcial = parseRunView(fixture).today.pay;
+  assert.equal(parcial.estado, "parcial");
+  assert.equal("cents" in parcial, false, "parcial nao e total do periodo");
+  assert.equal(parcial.estado === "parcial" && parcial.centsCalculados, 5652);
+  const completo = parseRunView({
+    ...fixture,
+    today: {
+      ...fixture.today,
+      pay: {
+        model: "PER_KM",
+        estado: "completo",
+        cents: 5652,
+        calculadas: 7,
+        pendentes: 0,
+        motivos: [],
+      },
+    },
+  }).today.pay;
+  assert.equal(completo.estado, "completo");
+  assert.equal("centsCalculados" in completo, false);
+  assert.equal(completo.estado === "completo" && completo.cents, 5652);
+});
+
+test("estado desconhecido derruba a view, em vez de escolher um campo de dinheiro no escuro", () => {
+  const torto = {
+    ...fixture,
+    today: { ...fixture.today, pay: { ...fixture.today.pay, estado: "quase" } },
+  };
+  assert.throws(() => parseRunView(torto), /today\.pay\.estado: nada \| parcial \| completo/);
 });
 
 test("o token so viaja no caminho: nunca em query, cabecalho ou corpo", async () => {

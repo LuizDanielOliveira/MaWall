@@ -26,6 +26,7 @@ import {
   historyDayLabel,
   historyFor,
   lateMinutes,
+  payBlock,
   paymentLine,
   periodRangeLabel,
   returnLegend,
@@ -454,10 +455,15 @@ function renderTotals(
         : ""
       : periodRangeLabel(state.period, serverMs, options);
   const pay = totals.pay;
+  const block = payBlock(pay);
+  // Os motivos chegam como OBJETO (`codigo` + frase pt-BR pronta): este portal
+  // nao tem catalogo de traducao, entao a frase que o servidor escreveu e a
+  // que aparece. `pendingWho` fecha a nota dizendo de quem e a acao.
   const note =
     pay.pendentes > 0
       ? `<div class="crun-note"><b>${icon(ICON.alert)}${esc(ct.today.pendingTitle(pay.pendentes))}</b>` +
-        pay.motivos.map((motivo) => `<p>${esc(motivo)}</p>`).join("") +
+        pay.motivos.map((motivo) => `<p>${esc(motivo.motivo)}</p>`).join("") +
+        `<p>${esc(ct.today.pendingWho)}</p>` +
         `</div>`
       : "";
   return (
@@ -467,10 +473,12 @@ function renderTotals(
     `<div><span class="crun-big">${esc(formatKm(totals.km))}</span><span class="crun-lbl">${ct.today.km}</span></div>` +
     `</div>` +
     (plus ? `<p class="crun-stats__plus">${esc(plus)}</p>` : "") +
-    `<div class="crun-pay">` +
-    `<span class="crun-kicker">${esc(ct.today.payKicker(ct.today.payModel(pay.model)))}</span>` +
-    `<span class="crun-hero crun-hero--pay">${esc(formatMoney(pay.cents))}</span>` +
-    `<span class="crun-legend">${esc(ct.today.payLegend(pay.calculadas, pay.pendentes))}</span>` +
+    // `data-pay` e o estado da caixa lido de fora: "reason" significa que
+    // NENHUMA moeda foi impressa aqui, porque o servidor nao mandou centavos.
+    `<div class="crun-pay" data-pay="${block.kind}">` +
+    `<span class="crun-kicker">${esc(block.kicker)}</span>` +
+    `<span class="crun-hero crun-hero--${block.kind === "money" ? "pay" : "txt"}">${esc(block.hero)}</span>` +
+    `<span class="crun-legend">${esc(block.legend)}</span>` +
     `</div>` +
     note +
     `</section>`

@@ -94,9 +94,16 @@ test("o ramo PERCENT_OF_FEE aborta o submit em vez de omitir o campo", () => {
     /function parsePercentInput\(texto: string\): PercentParse \{[\s\S]*?if \(limpo === ""\) return \{ ok: false, code: "EMPTY" \};[\s\S]*?if \(!Number\.isFinite\(valor\)\) return \{ ok: false, code: "FORMAT" \};[\s\S]*?if \(valor < 0 \|\| valor > 100\) return \{ ok: false, code: "RANGE" \};/,
     "a copia exercitada acima precisa espelhar o parser do componente",
   );
+  /*
+   * `setMessage` virou `aviso` em 18/09/2026: toda mensagem passa pelo mesmo
+   * ponto porque a faixa de aviso ganhou uma ACAO opcional ("definir
+   * pagamento"), e uma acao sobrevivendo a mensagem seguinte apontaria para a
+   * pendencia errada. A assercao continua sendo a mesma — o early-return — so
+   * que escrita com o nome novo.
+   */
   assert.match(
     courier,
-    /form\.payModel === "PERCENT_OF_FEE"\) \{\s*if \(!percentResult\.ok\) \{\s*setMessage\(t\(percentErrorKey\(percentResult\.code\)\)\);\s*return;\s*\}\s*pagamento\.payPercentBps = percentResult\.bps;/,
+    /form\.payModel === "PERCENT_OF_FEE"\) \{\s*if \(!percentResult\.ok\) \{\s*aviso\(t\(percentErrorKey\(percentResult\.code\)\)\);\s*return;\s*\}\s*pagamento\.payPercentBps = percentResult\.bps;/,
     "sem o early-return o submit segue e o servidor confirma o valor velho",
   );
   // Espelha os ramos FIXED/PER_KM: erro visivel no proprio campo.

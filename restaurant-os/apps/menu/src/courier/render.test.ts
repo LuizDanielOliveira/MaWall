@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parseRunView, type CourierRunView, type CourierStop } from "./api.ts";
+import semValor from "./fixtures/run-sem-valor.json" with { type: "json" };
 import fixture from "./fixtures/run.json" with { type: "json" };
 import { esc, focusSelectors, renderApp, renderGone } from "./render.ts";
 import { initialState, reduce, type AppState } from "./state.ts";
@@ -243,16 +244,75 @@ test("uma linha do historico sem hora de saida nao derruba a tela", () => {
   assert.ok(hoje.includes("<b>#D-1035</b>"), "as outras entregas continuam listadas");
 });
 
-test("Hoje: pagamento como o servidor devolve — modelo, calculado, pendentes e MOTIVO", () => {
+test("Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
   assert.ok(html.includes('<span class="crun-big">7</span><span class="crun-lbl">entregas confirmadas</span>'));
   assert.ok(html.includes('<span class="crun-big">31,4 km</span><span class="crun-lbl">rodados</span>'));
   assert.ok(html.includes("+3 relatadas agora · entram quando o restaurante confirmar"));
-  assert.ok(html.includes("Seu pagamento · por km rodado"));
+  // `centsCalculados` NAO e o total do periodo, e o kicker colado no numero
+  // diz isso: sem "até agora" o heroi anuncia como fechado um valor que ainda
+  // tem entrega de fora.
+  assert.ok(html.includes("Seu pagamento até agora · por km rodado"));
+  assert.ok(html.includes('data-pay="money"'));
   assert.ok(html.includes("R$ 56,52"));
-  assert.ok(html.includes("6 entregas calculadas · 1 sem valor"));
-  assert.ok(html.includes("1 entrega sem valor ainda"));
+  assert.ok(html.includes("6 entregas com valor · 1 ainda sem"));
+  assert.ok(html.includes("1 entrega ainda sem valor"));
   assert.ok(html.includes("A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."));
+  assert.ok(html.includes("Quem fecha esse valor é o restaurante."));
+});
+
+/*
+ * O TESTE DE FIACAO DO HEROI — e o defeito que o dono fotografou.
+ *
+ * Entregador recem-cadastrado, tres entregas concluidas, modelo de pagamento
+ * nao definido: o servidor devolve `estado: 'nada'`, sem campo de centavos
+ * nenhum, e com o motivo por extenso. O heroi imprimia `formatMoney(pay.cents)`
+ * sem condicional e a tela abria em "R$ 0,00" — o primeiro numero que a pessoa
+ * ve, e um numero que o servidor nunca disse.
+ *
+ * Este teste le o HTML RENDERIZADO, nao a funcao pura: se o render voltar a
+ * chamar o formatador de moeda neste estado — ou deixar de chamar `payBlock` —
+ * o "R$" reaparece aqui e o teste cai. Funcao pura testada e nunca chamada e
+ * exatamente o modo de falhar que este arquivo existe para pegar.
+ */
+test("Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de quem e a acao", () => {
+  const nada = parseRunView(semValor);
+  const html = nbsp(renderApp(ready(nada, { tab: "hoje" }), env()));
+  assert.equal(
+    html.includes("R$"),
+    false,
+    "nenhuma moeda pode sair nesta tela: o servidor nao mandou centavos",
+  );
+  assert.ok(html.includes('<div class="crun-pay" data-pay="reason">'));
+  assert.ok(html.includes('<span class="crun-hero crun-hero--txt">Ainda sem valor</span>'));
+  assert.ok(html.includes("Seu pagamento</span>"), "sem modelo, o kicker nao diz 'sem modelo definido'");
+  assert.ok(html.includes("3 entregas esperando valor"));
+  // A nota repete a conta e traz a frase do servidor, mais quem resolve.
+  assert.ok(html.includes("3 entregas ainda sem valor"));
+  assert.ok(html.includes("Forma de pagamento não definida para este entregador."));
+  assert.ok(html.includes("Quem fecha esse valor é o restaurante. Não é erro seu, e não há nada para fazer por aqui."));
+  // As tres entregas continuam na lista, cada uma dizendo "sem valor".
+  assert.equal(count(html, "<b>sem valor</b>"), 3);
+  assert.ok(html.includes('<span class="crun-big">3</span><span class="crun-lbl">entregas confirmadas</span>'));
+});
+
+test("Hoje: periodo fechado imprime o total; periodo sem entrega nenhuma imprime R$ 0,00", () => {
+  const completo = (cents: number, calculadas: number): CourierRunView => ({
+    ...view,
+    today: {
+      ...view.today,
+      pay: { model: "PER_KM", estado: "completo", cents, calculadas, pendentes: 0, motivos: [] },
+    },
+  });
+  const fechado = nbsp(renderApp(ready(completo(5652, 7), { tab: "hoje" }), env()));
+  assert.ok(fechado.includes("Seu pagamento · por km rodado"));
+  assert.ok(fechado.includes("R$ 56,52"));
+  assert.ok(fechado.includes("7 entregas com valor"));
+  assert.equal(fechado.includes("crun-note"), false, "sem pendente nao ha nota");
+  // Zero entrega vale zero DE VERDADE — este e o unico zero que se imprime.
+  const vazio = nbsp(renderApp(ready(completo(0, 0), { tab: "hoje" }), env()));
+  assert.ok(vazio.includes("R$ 0,00"));
+  assert.ok(vazio.includes("Nenhuma entrega neste período."));
 });
 
 test("Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz", () => {
@@ -277,7 +337,7 @@ test("Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz", () =
   assert.ok(plano.includes("19:31 → 19:52"));
 });
 
-test("Hoje: 7 dias troca os numeros, a janela e o titulo; sem pendentes nao ha nota", () => {
+test("Hoje: 7 dias troca os numeros, a janela e o titulo", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje", period: "days7" }), env()));
   assert.ok(html.includes('data-period="days7" aria-pressed="true"'));
   assert.ok(html.includes('<span class="crun-big">41</span>'));
@@ -286,11 +346,6 @@ test("Hoje: 7 dias troca os numeros, a janela e o titulo; sem pendentes nao ha n
   assert.ok(html.includes("R$ 318,42"));
   assert.ok(html.includes("Últimos 7 dias"));
   assert.ok(html.includes("Vila Madalena · qua 16"));
-  const semPendentes: CourierRunView = {
-    ...view,
-    today: { ...view.today, pay: { ...view.today.pay, pendentes: 0, motivos: [] } },
-  };
-  assert.equal(renderApp(ready(semPendentes, { tab: "hoje" }), env()).includes("crun-note"), false);
 });
 
 test("Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servidor", () => {

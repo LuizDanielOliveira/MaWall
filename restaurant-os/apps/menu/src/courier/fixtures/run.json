@@ -75,11 +75,12 @@
     "km": 31.4,
     "pay": {
       "model": "PER_KM",
-      "cents": 5652,
+      "estado": "parcial",
+      "centsCalculados": 5652,
       "calculadas": 6,
       "pendentes": 1,
       "motivos": [
-        "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."
+        { "codigo": "DISTANCE_NOT_MEASURED", "motivo": "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada." }
       ]
     }
   },
@@ -90,11 +91,12 @@
       "km": 176.9,
       "pay": {
         "model": "PER_KM",
-        "cents": 31842,
+        "estado": "parcial",
+        "centsCalculados": 31842,
         "calculadas": 39,
         "pendentes": 2,
         "motivos": [
-          "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."
+          { "codigo": "DISTANCE_NOT_MEASURED", "motivo": "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada." }
         ]
       }
     },
@@ -104,11 +106,12 @@
       "km": 702.3,
       "pay": {
         "model": "PER_KM",
-        "cents": 126414,
+        "estado": "parcial",
+        "centsCalculados": 126414,
         "calculadas": 158,
         "pendentes": 5,
         "motivos": [
-          "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."
+          { "codigo": "DISTANCE_NOT_MEASURED", "motivo": "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada." }
         ]
       }
     }

@@ -26,10 +26,18 @@ import {
   type CourierInput,
   type CourierPayFields,
   type CourierPayModel,
+  type CourierPayReason,
+  type CourierPayTotal,
   type DeliveryCourier,
 } from "../../lib/api";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { CourierLinkCard } from "./CourierLinkActions";
+import {
+  courierPayFixable,
+  courierPayReady,
+  courierPayReasonKey,
+  courierPayView,
+} from "./courier-pay-view.js";
 import { useCourierLinkSender } from "./courier-link";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { applyPressOrigin } from "../../ui/press-origin";
@@ -44,10 +52,17 @@ import {
 /**
  * Direito do titular ENTREGADOR, atras de uma fronteira lazy.
  *
- * `RoutesDeliveries` e o maior chunk do painel e opera a menos de 3 KiB do teto
- * de 70 KiB do gate de pacote: qualquer tela nova importada estaticamente aqui
- * reprovaria o portao. Sob demanda, ela custa bytes so para quem abre a ficha
- * de um entregador.
+ * O COMENTARIO ANTERIOR AQUI ESTAVA ERRADO, e comentario que mente e defeito.
+ * Ele dizia que `RoutesDeliveries` era "o maior chunk do painel" e operava a
+ * menos de 3 KiB do teto de 70 KiB. Medido em 18/09/2026 pelo proprio
+ * `pnpm check:web:bundle`: o chunk desta rota tem 32,65 KiB gzip, e quem ocupa
+ * a linha "largest lazy route" e o catalogo nucleo pt-BR, com 69,32 KiB de
+ * 70 — a folga do teto pertence ao TEXTO, nao a este arquivo.
+ *
+ * A fronteira lazy continua valendo, pelo motivo certo: o orcamento apertado
+ * desta rota e o de TRANSFERENCIA (delivery em 354,03 KiB de 400), e ninguem
+ * que abre a central de entregas precisa baixar a tela de direitos do titular
+ * antes de abrir a ficha de um entregador.
  */
 const CourierPrivacyActions = retryableLazyComponent(() =>
   import("../privacy/PersonalDataActions").then((module) => ({
@@ -175,6 +190,99 @@ function CourierVehicleGlyph({ vehicle }: { vehicle: FormState["vehicle"] }) {
   );
 }
 
+type Traduzir = (key: string, values?: Record<string, unknown>) => string;
+
+/**
+ * A FRASE DO MOTIVO, no idioma do painel.
+ *
+ * O servidor manda `codigo` E `motivo`. A frase pt-BR pronta existe para quem
+ * NAO tem catalogo — o portal do entregador. Aqui ha catalogo, entao a frase
+ * sai dele pelo codigo e traduz junto com o resto da tela. `motivo.motivo` e o
+ * ultimo recurso, para um codigo que o servidor ganhou e o catalogo ainda nao:
+ * melhor a frase em portugues do que a chave crua no lugar do valor a pagar.
+ */
+function motivoTexto(t: Traduzir, motivo: CourierPayReason): string {
+  const chave = courierPayReasonKey(motivo.codigo);
+  return chave ? t(chave, { faixa: motivo.faixa }) : motivo.motivo;
+}
+
+/**
+ * "A PAGAR" — E O QUE A CELULA IMPRIME QUANDO NAO HA VALOR A IMPRIMIR.
+ *
+ * O defeito que este componente existe para nao repetir: a celula chamava o
+ * MESMO formatador de moeda das vendas, sem nenhuma condicional, sobre um
+ * objeto que no estado `nada` nem sequer TEM campo de centavos. Saia "R$ 0,00"
+ * — na mesma linha em que "R$ 0,00 diferenca" quer dizer "tudo bateu" e
+ * "R$ 0,00 a pagar" queria dizer "ninguem sabe". Dois zeros identicos com
+ * sentidos opostos.
+ *
+ * `courierPayView` e a unica porta: ela devolve `cents: null` quando nao ha
+ * numero, e daqui para baixo nao existe caminho que chegue ao formatador sem
+ * passar por essa guarda. Com parte calculada e parte pendente o valor sai
+ * marcado como PARCIAL, nunca como total fechado.
+ *
+ * O MOTIVO E TEXTO, e nao `title`. Balaozinho de mouse nao abre no toque, e
+ * este painel roda em tablet — o motoboy, que nao pode consertar nada, ja lia
+ * a explicacao inteira na tela dele; o dono, o unico que resolve, nao lia.
+ */
+function CourierPayAmount({
+  pay,
+  onFix,
+}: {
+  pay: CourierPayTotal;
+  onFix?: () => void;
+}) {
+  const { t } = useTranslation();
+  const view = courierPayView(pay);
+  if (!view) return null;
+  const frase = view.motivos
+    .map((motivo) => motivoTexto(t, motivo))
+    .join(" · ");
+  return (
+    <>
+      {view.cents == null ? (
+        <span className="rd-pay-unknown">{frase}</span>
+      ) : (
+        <span className="rd-pay-amount">
+          {money(view.cents)}
+          {view.estado === "parcial" && (
+            <b className="rd-pay-partial">
+              {t("delivery.couriers.pay.partial")}
+            </b>
+          )}
+        </span>
+      )}
+      {view.pendentes > 0 ? (
+        <small className="rd-pay-pending">
+          {t("delivery.couriers.summary.payPending", {
+            count: view.pendentes,
+          })}
+        </small>
+      ) : (
+        <small>
+          {t("delivery.couriers.summary.payCounted", {
+            count: view.calculadas,
+          })}
+        </small>
+      )}
+      {view.cents != null && frase !== "" && (
+        <small className="rd-pay-reasons">{frase}</small>
+      )}
+      {/*
+        A ACAO SO APARECE PARA O MOTIVO QUE ELA RESOLVE. Rota nao medida e
+        filial sem faixas tambem param o calculo, mas nao se consertam na ficha
+        da pessoa — um botao que abre um formulario que nao muda nada e pior
+        que nenhum botao.
+      */}
+      {onFix && courierPayFixable(view.motivos) && (
+        <button type="button" className="rd-pay-fix" onClick={onFix}>
+          {t("delivery.couriers.pay.fixAction")}
+        </button>
+      )}
+    </>
+  );
+}
+
 export function CourierOperationsModal({
   token,
   initialTab = "team",
@@ -206,6 +314,25 @@ export function CourierOperationsModal({
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const [cashRegisterId, setCashRegisterId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  /*
+   * A FICHA QUE A MENSAGEM APONTA, quando ela aponta alguma.
+   *
+   * Toda mensagem nova apaga a acao da anterior: um "definir pagamento"
+   * sobrevivendo a um erro de status levaria o operador a uma pendencia que
+   * nao e a que ele acabou de ler.
+   */
+  const [payFixId, setPayFixId] = useState<string | null>(null);
+  const aviso = (texto: string | null, fixId: string | null = null) => {
+    setMessage(texto);
+    setPayFixId(fixId);
+  };
+  /*
+   * O PEDIDO DE "ME LEVE AO PAGAMENTO". O aviso nao serve de nada se o dono
+   * precisar procurar de novo, no meio do formulario, o bloco que ele acabou
+   * de ser avisado que esta vazio.
+   */
+  const payModelRef = useRef<HTMLSelectElement>(null);
+  const [payFocus, setPayFocus] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
   useDialogLifecycle(dialogRef, onClose);
   // ORIGEM (Movimento Brasa): antes do primeiro quadro, o dialogo descobre
@@ -244,7 +371,7 @@ export function CourierOperationsModal({
   const courierLink = useCourierLinkSender({
     token,
     onError: (error) =>
-      setMessage(
+      aviso(
         operatorErrorMessage(error, t, t("delivery.courierLink.issueError")),
       ),
   });
@@ -262,18 +389,32 @@ export function CourierOperationsModal({
       editing
         ? api.deliveryUpdateCourier(token, editing.id, payload)
         : api.deliveryCreateCourier(token, payload),
-    onSuccess: async () => {
-      setMessage(
-        editing
-          ? t("delivery.couriers.messages.updated")
-          : t("delivery.couriers.messages.created"),
+    /*
+     * O CADASTRO SEM REGUA DE PAGAMENTO CONTINUA PERMITIDO — e decisao
+     * legitima do dono, que as vezes so tem o nome e o telefone da pessoa na
+     * hora. O que nao pode e sair daqui com a MESMA frase de um cadastro
+     * completo: era o primeiro dos oito avisos que o sistema tinha para dar e
+     * nao deu, e a pendencia so aparecia semanas depois, no acerto.
+     *
+     * Quem responde "tem regua?" e o SERVIDOR, pelo cadastro que ele acabou de
+     * gravar — nao o formulario que ainda esta na tela.
+     */
+    onSuccess: async (saved) => {
+      const semRegua = courierPayReady(saved) === false;
+      aviso(
+        semRegua
+          ? t("delivery.couriers.messages.savedNoPay")
+          : editing
+            ? t("delivery.couriers.messages.updated")
+            : t("delivery.couriers.messages.created"),
+        semRegua ? saved.id : null,
       );
       setEditing(null);
       setForm(emptyForm);
       await invalidate();
     },
     onError: (error) =>
-      setMessage(
+      aviso(
         operatorErrorMessage(
           error,
           t,
@@ -286,7 +427,7 @@ export function CourierOperationsModal({
       api.deliveryUpdateCourier(token, id, body),
     onSuccess: invalidate,
     onError: (error) =>
-      setMessage(
+      aviso(
         operatorErrorMessage(
           error,
           t,
@@ -304,7 +445,7 @@ export function CourierOperationsModal({
     }) => api.deliveryUpdateCourierStatus(token, id, status),
     onSuccess: invalidate,
     onError: (error) =>
-      setMessage(
+      aviso(
         operatorErrorMessage(
           error,
           t,
@@ -332,6 +473,34 @@ export function CourierOperationsModal({
       payZones: (editing.payZoneCents ?? []).map(centavosParaTexto),
     });
   }, [editing]);
+
+  /*
+   * ABRE A FICHA DAQUELA PESSOA, NA ABA DE CADASTRO, NO BLOCO DE PAGAMENTO.
+   *
+   * O aviso "2 entregas sem valor" nao resolve nada sozinho: quem le esta na
+   * aba de resumo, e o campo que falta esta noutra aba, dentro de um
+   * formulario com onze campos. `setTab`, `setEditing` e `setPayFocus` caem no
+   * mesmo lote de render, e o efeito abaixo encontra o campo ja montado.
+   */
+  const openPaySetup = (courierId: string | null) => {
+    const alvo = courierId
+      ? (couriersQuery.data?.find((courier) => courier.id === courierId) ??
+        null)
+      : null;
+    setTab("team");
+    if (alvo) setEditing(alvo);
+    setPayFocus(true);
+  };
+  useEffect(() => {
+    if (!payFocus) return;
+    const campo = payModelRef.current;
+    if (!campo) return;
+    // Rolar E focar: rolar sozinho deixa a pessoa olhando o campo certo sem o
+    // cursor nele, e focar sozinho move a tela sem dizer para onde.
+    campo.scrollIntoView({ block: "center", behavior: "smooth" });
+    campo.focus();
+    setPayFocus(false);
+  }, [payFocus]);
 
   const sessions = useMemo(() => cashQuery.data?.data ?? [], [cashQuery.data]);
   const summary = summaryQuery.data;
@@ -364,26 +533,26 @@ export function CourierOperationsModal({
     const pagamento: CourierPayFields = { payModel: form.payModel };
     if (form.payModel === "FIXED_PER_DELIVERY") {
       if (!fixedResult.ok) {
-        setMessage(t(moneyInputErrorKey(fixedResult.code)));
+        aviso(t(moneyInputErrorKey(fixedResult.code)));
         return;
       }
       pagamento.payFixedCents = fixedResult.cents;
     } else if (form.payModel === "PER_KM") {
       if (!perKmResult.ok) {
-        setMessage(t(moneyInputErrorKey(perKmResult.code)));
+        aviso(t(moneyInputErrorKey(perKmResult.code)));
         return;
       }
       pagamento.payPerKmCents = perKmResult.cents;
     } else if (form.payModel === "PERCENT_OF_FEE") {
       if (!percentResult.ok) {
-        setMessage(t(percentErrorKey(percentResult.code)));
+        aviso(t(percentErrorKey(percentResult.code)));
         return;
       }
       pagamento.payPercentBps = percentResult.bps;
     } else if (form.payModel === "PER_ZONE") {
       const invalidZone = zoneResults.find((result) => !result.ok);
       if (invalidZone && !invalidZone.ok) {
-        setMessage(t(moneyInputErrorKey(invalidZone.code)));
+        aviso(t(moneyInputErrorKey(invalidZone.code)));
         return;
       }
       pagamento.payZoneCents = zoneResults.map((result) => {
@@ -463,6 +632,15 @@ export function CourierOperationsModal({
           {message && (
             <div className="rd-modal-message" role="status">
               {message}
+              {payFixId && canManage && (
+                <button
+                  type="button"
+                  className="rd-modal-message-fix"
+                  onClick={() => openPaySetup(payFixId)}
+                >
+                  {t("delivery.couriers.pay.fixAction")}
+                </button>
+              )}
             </div>
           )}
 
@@ -572,6 +750,7 @@ export function CourierOperationsModal({
                   <label>
                     {t("delivery.couriers.pay.model")}
                     <select
+                      ref={payModelRef}
                       value={form.payModel}
                       onChange={(e) =>
                         setForm({
@@ -718,6 +897,7 @@ export function CourierOperationsModal({
                     sender={courierLink}
                     canRevoke={canManage}
                     onRegister={() => phoneInputRef.current?.focus()}
+                    onRegisterPay={() => setPayFocus(true)}
                   />
                 )}
 
@@ -851,6 +1031,21 @@ export function CourierOperationsModal({
                               ? t("delivery.couriers.team.onRoute")
                               : t("delivery.couriers.team.offline")}
                       </span>
+                      {/*
+                        QUEM AINDA NAO TEM COMO SER PAGO. Borda de CIMA porque
+                        isto e CATEGORIA — a borda esquerda desta tela ja e
+                        estado (disponivel, em rota, offline), e o vermelho da
+                        marca nao e estado nenhum.
+
+                        `courierPayReady` devolve `null` quando o servidor nao
+                        mandou a configuracao: ai nao aparece chip nenhum, em
+                        vez de acusar de pendente quem so nao foi consultado.
+                      */}
+                      {courierPayReady(courier) === false && (
+                        <em className="rd-pay-chip">
+                          {t("delivery.couriers.pay.missing")}
+                        </em>
+                      )}
                     </div>
                     <div className="rd-team-actions">
                       <button
@@ -966,6 +1161,24 @@ export function CourierOperationsModal({
                       <p>{summary.insight.message}</p>
                       <small>{summary.insight.evidence.join(" · ")}</small>
                     </div>
+                  </div>
+                  {/*
+                    QUANTO EU PAGO NO PERIODO — a pergunta que o dono faz
+                    quando abre este relatorio, e a unica que os dez cartoes
+                    abaixo nao respondiam. Eles falam de venda, caixa e km.
+
+                    E DE PROPOSITO QUE ELE NAO E O DECIMO PRIMEIRO CARTAO. Dez
+                    retangulos com a mesma borda, o mesmo raio e o mesmo peso
+                    ja achatam a leitura: quando tudo tem a mesma enfase, nada
+                    tem. Este e o unico numero da tela que vira dinheiro saindo
+                    do caixa para uma pessoa — ele fica numa faixa propria,
+                    antes da grade, e a parte incompleta vem declarada ao lado
+                    sempre, porque o total do periodo so existe quando nao
+                    sobrou entrega sem valor.
+                  */}
+                  <div className="rd-summary-pay">
+                    <span>{t("delivery.couriers.summary.colPay")}</span>
+                    <CourierPayAmount pay={summary.totals.pay} />
                   </div>
                   <div className="rd-summary-kpis">
                     <div>
@@ -1135,31 +1348,22 @@ export function CourierOperationsModal({
                             {/*
                               O VALOR, E O QUE FALTA PARA ELE ESTAR COMPLETO.
 
-                              `pendentes` e `motivos` aparecem ao lado do total
-                              porque um numero sozinho pareceria fechado. Se
-                              duas entregas ficaram sem valor porque falta a
-                              regua do entregador ou porque a rota ainda nao foi
-                              medida, e isso que precisa de decisao humana — e
-                              era exatamente essa parte que sumiria.
+                              Quem decide se ha numero a imprimir e
+                              `CourierPayAmount`, que le o total pela unica
+                              porta que trata o estado sem centavos. A celula
+                              nao chama o formatador de moeda: era exatamente
+                              essa chamada sem condicional que imprimia
+                              "R$ 0,00" para um entregador sem regua.
                             */}
                             <td>
-                              {money(row.pay.cents)}
-                              {row.pay.pendentes > 0 ? (
-                                <small
-                                  className="rd-pay-pending"
-                                  title={row.pay.motivos.join(" · ")}
-                                >
-                                  {t("delivery.couriers.summary.payPending", {
-                                    count: row.pay.pendentes,
-                                  })}
-                                </small>
-                              ) : (
-                                <small>
-                                  {t("delivery.couriers.summary.payCounted", {
-                                    count: row.pay.calculadas,
-                                  })}
-                                </small>
-                              )}
+                              <CourierPayAmount
+                                pay={row.pay}
+                                onFix={
+                                  canManage
+                                    ? () => openPaySetup(row.courier.id)
+                                    : undefined
+                                }
+                              />
                             </td>
                             <td>
                               {row.awaitingSettlement + row.awaitingReturn}

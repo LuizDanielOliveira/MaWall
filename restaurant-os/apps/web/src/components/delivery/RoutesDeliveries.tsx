@@ -124,6 +124,7 @@ const LeafletDeliveryMap = lazy(() =>
   })),
 );
 import "./delivery-v2.css";
+import { courierPayReady } from "./courier-pay-view.js";
 
 /**
  * ROTAS & ENTREGAS — "O MAPA E A TELA" (17/09/2026).
@@ -2477,6 +2478,18 @@ const CourierChooser = memo(function CourierChooser({
         <small>
           {t("delivery.routes.activeCount", { count: c.activeCount })}
         </small>
+      )}
+      {/*
+        DESPACHAR SEM SABER QUANTO PAGAR. O overview manda `payConfigured` (e
+        so ele: nenhum valor de dinheiro viaja para esta tela), entao a marca
+        aparece ANTES de a pessoa sair — ate aqui o sistema so descobria a
+        falta no acerto, depois de ela ja ter rodado o dia inteiro.
+
+        Ela NAO desabilita o botao: despachar quem ainda nao tem regua e
+        decisao legitima de quem esta no balcao com o pedido pronto.
+      */}
+      {courierPayReady(c) === false && (
+        <em className="rd-pay-chip">{t("delivery.couriers.pay.missing")}</em>
       )}
     </button>
   );

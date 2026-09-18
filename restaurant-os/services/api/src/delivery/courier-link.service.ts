@@ -25,6 +25,7 @@ import {
   courierPayForDelivery,
   courierPayTotal,
   type CourierPayResult,
+  type CourierPayTotal,
 } from './courier-pay';
 import {
   buildCourierRunView,
@@ -69,13 +70,20 @@ const RETURN_CONFIRMED_WINDOW_MS = 2 * 60 * 60 * 1_000;
  */
 const DEV_PORTAL_ORIGIN = 'http://localhost:5176';
 
-export type CourierPortalPay = {
-  model: CourierPayModel;
-  cents: number;
-  calculadas: number;
-  pendentes: number;
-  motivos: readonly string[];
-};
+/**
+ * O QUE O MOTOBOY GANHOU NA JANELA — com o modelo, e discriminado.
+ *
+ * O tipo era `{ cents: number, ... }` sempre, e o portal leu `cents` de um
+ * turno em que NADA tinha valor calculado: "SEU PAGAMENTO R$ 0,00" em fonte
+ * gigante para uma pessoa que trabalhou tres entregas. Agora o total vem de
+ * `CourierPayTotal`, que so tem `cents` quando nada ficou pendente — o portal
+ * nao consegue mais imprimir um numero que o servidor nunca disse.
+ *
+ * O motivo viaja como objeto (`codigo` + frase pt-BR): o portal nao tem
+ * catalogo de traducao e mostra `motivo` direto, enquanto o painel da loja
+ * monta a frase pelo `codigo`.
+ */
+export type CourierPortalPay = { model: CourierPayModel } & CourierPayTotal;
 
 export type CourierPortalPeriod = {
   /** Entregas BAIXADAS pelo operador na janela. */

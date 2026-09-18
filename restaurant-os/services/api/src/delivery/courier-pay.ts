@@ -55,13 +55,51 @@ export type DeliveryPayInput = Readonly<{
   deliveryFeeCents: number | null;
 }>;
 
+/**
+ * POR QUE O MOTIVO VIAJA COMO CODIGO E COMO FRASE AO MESMO TEMPO.
+ *
+ * O painel da loja tem catalogo de traducao e monta a frase com `t()` a partir
+ * do codigo — frase pronta em portugues vinda do servidor nunca entra no
+ * catalogo e nunca troca de idioma. O portal do motoboy NAO tem catalogo (o
+ * dicionario dele e congelado e nao conhece estes casos), entao a frase pt-BR
+ * continua no mesmo objeto, ao lado do codigo.
+ *
+ * `faixa` existe so em `ZONE_WITHOUT_AMOUNT`: e o numero que a frase precisa
+ * ("a faixa 3 nao tem valor"), e mandar o numero separado do texto e o que
+ * permite a tela montar a frase no idioma dela.
+ */
+export type CourierPayReasonCode =
+  | 'PAY_MODEL_UNSET'
+  | 'MISSING_FIXED_AMOUNT'
+  | 'MISSING_PER_KM_AMOUNT'
+  | 'MISSING_ZONE_AMOUNTS'
+  | 'MISSING_PERCENT'
+  | 'DISTANCE_NOT_MEASURED'
+  | 'BRANCH_ZONES_MISSING'
+  | 'ZONE_WITHOUT_AMOUNT'
+  | 'DELIVERY_WITHOUT_FEE';
+
+export type CourierPayReason = Readonly<{
+  codigo: CourierPayReasonCode;
+  /** Frase pt-BR pronta, para quem consome sem catalogo de traducao. */
+  motivo: string;
+  /** Numero da faixa, base 1. So em `ZONE_WITHOUT_AMOUNT`. */
+  faixa?: number;
+}>;
+
 export type CourierPayResult =
   | Readonly<{ calculado: true; cents: number; base: string }>
-  | Readonly<{ calculado: false; motivo: string }>;
+  | (Readonly<{ calculado: false }> & CourierPayReason);
 
-const naoCalculado = (motivo: string): CourierPayResult => ({
+const naoCalculado = (
+  codigo: CourierPayReasonCode,
+  motivo: string,
+  faixa?: number,
+): CourierPayResult => ({
   calculado: false,
+  codigo,
   motivo,
+  ...(faixa == null ? {} : { faixa }),
 });
 
 /** Metros → km com uma casa, para a conta não depender de metro isolado. */
@@ -78,13 +116,17 @@ export function courierPayForDelivery(
   switch (courier.payModel) {
     case CourierPayModel.UNSET:
       return naoCalculado(
+        'PAY_MODEL_UNSET',
         'Forma de pagamento não definida para este entregador.',
       );
 
     case CourierPayModel.FIXED_PER_DELIVERY: {
       const valor = courier.payFixedCents;
       if (valor == null) {
-        return naoCalculado('Falta informar o valor fixo por entrega.');
+        return naoCalculado(
+          'MISSING_FIXED_AMOUNT',
+          'Falta informar o valor fixo por entrega.',
+        );
       }
       return { calculado: true, cents: valor, base: 'fixo por entrega' };
     }
@@ -92,11 +134,15 @@ export function courierPayForDelivery(
     case CourierPayModel.PER_KM: {
       const porKm = courier.payPerKmCents;
       if (porKm == null) {
-        return naoCalculado('Falta informar o valor por quilômetro.');
+        return naoCalculado(
+          'MISSING_PER_KM_AMOUNT',
+          'Falta informar o valor por quilômetro.',
+        );
       }
       const metros = delivery.totalTravelMeters ?? delivery.outboundMeters;
       if (metros == null) {
         return naoCalculado(
+          'DISTANCE_NOT_MEASURED',
           'A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada.',
         );
       }
@@ -110,16 +156,21 @@ export function courierPayForDelivery(
 
     case CourierPayModel.PER_ZONE: {
       if (courier.payZoneCents.length === 0) {
-        return naoCalculado('Falta informar o valor de cada faixa.');
+        return naoCalculado(
+          'MISSING_ZONE_AMOUNTS',
+          'Falta informar o valor de cada faixa.',
+        );
       }
       const metros = delivery.totalTravelMeters ?? delivery.outboundMeters;
       if (metros == null) {
         return naoCalculado(
+          'DISTANCE_NOT_MEASURED',
           'A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada.',
         );
       }
       if (!branchConfig) {
         return naoCalculado(
+          'BRANCH_ZONES_MISSING',
           'As faixas de distância da filial não estão configuradas.',
         );
       }
@@ -137,7 +188,9 @@ export function courierPayForDelivery(
       const valor = courier.payZoneCents[indice];
       if (valor == null) {
         return naoCalculado(
+          'ZONE_WITHOUT_AMOUNT',
           `A faixa ${indice + 1} não tem valor definido para este entregador.`,
+          indice + 1,
         );
       }
       return {
@@ -150,11 +203,15 @@ export function courierPayForDelivery(
     case CourierPayModel.PERCENT_OF_FEE: {
       const bps = courier.payPercentBps;
       if (bps == null) {
-        return naoCalculado('Falta informar o percentual da taxa.');
+        return naoCalculado(
+          'MISSING_PERCENT',
+          'Falta informar o percentual da taxa.',
+        );
       }
       const taxa = delivery.deliveryFeeCents;
       if (taxa == null) {
         return naoCalculado(
+          'DELIVERY_WITHOUT_FEE',
           'Esta entrega não tem taxa registrada — não há percentual a aplicar.',
         );
       }
@@ -170,40 +227,116 @@ export function courierPayForDelivery(
 }
 
 /**
- * Soma de um turno inteiro. Separa o que foi calculado do que não foi, em vez
- * de somar só o possível e apresentar um total que parece completo.
+ * O TOTAL DE UM TURNO, DISCRIMINADO — nenhum consumidor le centavos sem antes
+ * tratar o caso em que nao ha centavos para ler.
  *
- * Quem olha o acerto precisa ver as duas coisas juntas: "R$ 84,00 em 7
- * entregas, e 2 entregas sem valor porque falta X". Um total sozinho esconde
- * exatamente a parte que precisa de decisão humana.
+ * O valor POR ENTREGA ja era discriminado (`calculado: true | false`) e por
+ * isso nenhuma tela mostrou zero para uma entrega sozinha. O total do turno
+ * devolvia `{ cents: number, ... }` sempre, e duas telas diferentes — o painel
+ * da loja e o portal do motoboy — leram `cents` de um turno em que NADA foi
+ * calculado e imprimiram "R$ 0,00" em fonte grande. Enquanto o tipo permitir
+ * essa leitura, a terceira tela repete o erro.
+ *
+ * SAO TRES ESTADOS, e o do meio e o que mais engana:
+ *
+ * - `nada`: nenhuma entrega deu valor. Nao existe campo de centavos. Nao ha
+ *   numero a apresentar — ha motivos a resolver.
+ * - `parcial`: uma parte deu valor e outra nao. O campo se chama
+ *   `centsCalculados`, e NAO `cents`, de proposito: apresentar um total parcial
+ *   como total do periodo e o mesmo defeito em escala maior, e um nome
+ *   diferente obriga a tela a decidir o que fazer com a parte que falta.
+ * - `completo`: nada ficou pendente. So aqui existe `cents`, e so aqui ele e o
+ *   total do periodo. Turno sem nenhuma entrega cai aqui com zero: zero
+ *   entregas concluidas valem zero de verdade, e isso o sistema sabe.
+ *
+ * `calculadas`, `pendentes` e `motivos` viajam nos tres estados porque e com
+ * eles que a tela diz "R$ 84,00 em 7 entregas, e 2 sem valor porque falta X".
  */
+export type CourierPayTotal =
+  | Readonly<{
+      estado: 'nada';
+      calculadas: 0;
+      pendentes: number;
+      motivos: readonly CourierPayReason[];
+    }>
+  | Readonly<{
+      estado: 'parcial';
+      centsCalculados: number;
+      calculadas: number;
+      pendentes: number;
+      motivos: readonly CourierPayReason[];
+    }>
+  | Readonly<{
+      estado: 'completo';
+      cents: number;
+      calculadas: number;
+      pendentes: 0;
+      motivos: readonly CourierPayReason[];
+    }>;
+
 export function courierPayTotal(
   resultados: readonly CourierPayResult[],
-): Readonly<{
-  cents: number;
-  calculadas: number;
-  pendentes: number;
-  motivos: readonly string[];
-}> {
+): CourierPayTotal {
   let cents = 0;
   let calculadas = 0;
-  const motivos = new Set<string>();
+  /*
+   * Deduplicacao pela CHAVE do motivo (codigo + faixa), nao pela frase. Duas
+   * entregas paradas pela mesma faixa sem valor sao um problema, nao dois.
+   */
+  const motivos = new Map<string, CourierPayReason>();
 
   for (const resultado of resultados) {
     if (resultado.calculado) {
       cents = checkedAddCents([cents, resultado.cents]);
       calculadas += 1;
     } else {
-      motivos.add(resultado.motivo);
+      const { codigo, motivo, faixa } = resultado;
+      motivos.set(`${codigo}:${faixa ?? ''}`, { codigo, motivo, faixa });
     }
   }
 
+  const pendentes = resultados.length - calculadas;
+  const lista = [...motivos.values()];
+
+  if (pendentes === 0) {
+    return { estado: 'completo', cents, calculadas, pendentes: 0, motivos: [] };
+  }
+  if (calculadas === 0) {
+    return { estado: 'nada', calculadas: 0, pendentes, motivos: lista };
+  }
   return {
-    cents,
+    estado: 'parcial',
+    centsCalculados: cents,
     calculadas,
-    pendentes: resultados.length - calculadas,
-    motivos: [...motivos],
+    pendentes,
+    motivos: lista,
   };
+}
+
+/**
+ * TEM REGUA DE PAGAMENTO? Um booleano, e so.
+ *
+ * A tela de despacho precisa marcar quem ainda nao tem como ser pago, e para
+ * isso nao precisa — nem deve — receber o valor por km, o percentual ou a
+ * tabela de faixas de ninguem. Responde a pergunta sem vazar a configuracao.
+ *
+ * "Ter regua" nao e so ter o modelo escolhido: modelo escolhido com o valor em
+ * branco tambem nao paga entrega nenhuma, e e exatamente o estado em que o
+ * cadastro fica quando alguem sai do formulario no meio.
+ */
+export function courierPayConfigured(courier: CourierPayConfig): boolean {
+  switch (courier.payModel) {
+    case CourierPayModel.UNSET:
+      return false;
+    case CourierPayModel.FIXED_PER_DELIVERY:
+      return courier.payFixedCents != null;
+    case CourierPayModel.PER_KM:
+      return courier.payPerKmCents != null;
+    case CourierPayModel.PER_ZONE:
+      return courier.payZoneCents.length > 0;
+    case CourierPayModel.PERCENT_OF_FEE:
+      return courier.payPercentBps != null;
+  }
 }
 
 function formatDecimal(value: number, locale?: string): string {

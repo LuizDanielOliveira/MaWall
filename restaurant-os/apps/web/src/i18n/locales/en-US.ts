@@ -6079,6 +6079,20 @@ const enUS: TranslationResource = {
         zonesHint:
           "One amount per band, in the same order as the branch delivery bands.",
         zone: "Band {{numero}}",
+        missing: "No pay rule",
+        fixAction: "Set up pay",
+        partial: "Partial",
+        reasons: {
+          PAY_MODEL_UNSET: "Payment model not defined",
+          MISSING_FIXED_AMOUNT: "Missing the fixed amount per delivery",
+          MISSING_PER_KM_AMOUNT: "Missing the amount per kilometre",
+          MISSING_ZONE_AMOUNTS: "Missing the amount for each band",
+          MISSING_PERCENT: "Missing the percentage of the fee",
+          DISTANCE_NOT_MEASURED: "Route not measured yet",
+          BRANCH_ZONES_MISSING: "Branch distance bands not configured",
+          ZONE_WITHOUT_AMOUNT: "Band {{faixa}} has no amount",
+          DELIVERY_WITHOUT_FEE: "Delivery with no fee recorded",
+        },
       },
       description: "Last-mile operations",
       title: "Couriers",
@@ -6089,6 +6103,8 @@ const enUS: TranslationResource = {
       messages: {
         updated: "Record updated.",
         created: "Courier registered.",
+        savedNoPay:
+          "Saved — but this person has no pay rule yet. Without it the period settlement cannot be calculated.",
         saveError: "Could not save.",
         updateError: "Could not update.",
         statusError: "Could not change the status.",

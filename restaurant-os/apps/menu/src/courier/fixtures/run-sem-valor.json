@@ -1,0 +1,90 @@
+{
+  "serverNow": "2026-09-18T22:58:00.000Z",
+  "courier": { "name": "Cleiton Alves", "status": "AVAILABLE" },
+  "branch": { "name": "Cantina da Vila · Pinheiros", "phone": "(11) 3815-2040" },
+  "run": {
+    "stops": [],
+    "canReturn": false,
+    "returnDueAt": null,
+    "returnLate": false,
+    "returnedAt": "2026-09-18T22:55:00.000Z",
+    "courierReportedReturnAt": "2026-09-18T22:54:00.000Z"
+  },
+  "today": {
+    "delivered": 3,
+    "reported": 0,
+    "km": 9.6,
+    "pay": {
+      "model": "UNSET",
+      "estado": "nada",
+      "calculadas": 0,
+      "pendentes": 3,
+      "motivos": [
+        { "codigo": "PAY_MODEL_UNSET", "motivo": "Forma de pagamento não definida para este entregador." }
+      ]
+    }
+  },
+  "period": {
+    "days7": {
+      "delivered": 3,
+      "reported": 0,
+      "km": 9.6,
+      "pay": {
+        "model": "UNSET",
+        "estado": "nada",
+        "calculadas": 0,
+        "pendentes": 3,
+        "motivos": [
+          { "codigo": "PAY_MODEL_UNSET", "motivo": "Forma de pagamento não definida para este entregador." }
+        ]
+      }
+    },
+    "days30": {
+      "delivered": 3,
+      "reported": 0,
+      "km": 9.6,
+      "pay": {
+        "model": "UNSET",
+        "estado": "nada",
+        "calculadas": 0,
+        "pendentes": 3,
+        "motivos": [
+          { "codigo": "PAY_MODEL_UNSET", "motivo": "Forma de pagamento não definida para este entregador." }
+        ]
+      }
+    }
+  },
+  "history": [
+    {
+      "code": "#D-2071",
+      "neighborhood": "Pinheiros",
+      "dispatchedAt": "2026-09-18T22:31:00.000Z",
+      "deliveredAt": "2026-09-18T22:52:00.000Z",
+      "km": 4.1,
+      "kmIncludesReturn": true,
+      "payCents": null,
+      "payReason": "Forma de pagamento não definida para este entregador."
+    },
+    {
+      "code": "#D-2068",
+      "neighborhood": "Vila Madalena",
+      "dispatchedAt": "2026-09-18T21:58:00.000Z",
+      "deliveredAt": "2026-09-18T22:20:00.000Z",
+      "km": 3.6,
+      "kmIncludesReturn": true,
+      "payCents": null,
+      "payReason": "Forma de pagamento não definida para este entregador."
+    },
+    {
+      "code": "#D-2064",
+      "neighborhood": "Pinheiros",
+      "dispatchedAt": "2026-09-18T20:50:00.000Z",
+      "deliveredAt": "2026-09-18T21:06:00.000Z",
+      "km": 1.9,
+      "kmIncludesReturn": true,
+      "payCents": null,
+      "payReason": "Forma de pagamento não definida para este entregador."
+    }
+  ],
+  "positionFreshMinutes": 3
+}

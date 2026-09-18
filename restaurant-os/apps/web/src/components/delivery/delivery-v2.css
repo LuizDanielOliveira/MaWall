@@ -4145,3 +4145,148 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
 }
+
+/* -------------------------------------------------------------------------- */
+/* "A PAGAR": o valor que existe, o que NAO existe, e a pendencia de regua.    */
+/*                                                                            */
+/* A celula imprimia o zero com o MESMO formatador das vendas. Na mesma linha, */
+/* "R$ 0,00 diferenca" quer dizer "tudo bateu" — dois zeros identicos com      */
+/* sentidos opostos. Aqui o valor e o nao-valor tem desenhos diferentes.       */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-pay-amount {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sem numero: o motivo ocupa o lugar do valor, com o tom do aviso e SEM a
+   fonte tabular de dinheiro — a coluna nao pode parecer ter um numero. */
+[data-ui-version="2"] .rd-pay-unknown {
+  display: block;
+  max-inline-size: 22ch;
+  color: var(--ros-warning);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+/* PARCIAL nao e um total. O rotulo anda colado no numero para nao existir um
+   quadro em que o valor apareca sozinho, com cara de fechado. */
+[data-ui-version="2"] .rd-pay-partial {
+  margin-inline-start: var(--ros-space-1);
+  color: var(--ros-warning);
+  font-size: 0.5625rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-pay-pending {
+  color: var(--ros-warning);
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-pay-reasons {
+  max-inline-size: 22ch;
+  color: var(--ros-text-soft);
+  white-space: normal;
+}
+
+/* A acao mora ao lado do motivo: ler "falta a forma de pagamento" e ter de
+   procurar onde se resolve isso e o mesmo aviso sem saida. */
+[data-ui-version="2"] .rd-pay-fix,
+[data-ui-version="2"] .rd-modal-message-fix {
+  display: inline-flex;
+  align-items: center;
+  margin-block-start: var(--ros-space-1);
+  min-block-size: 2.75rem;
+  padding-inline: var(--ros-space-2);
+  border: 1px solid var(--ros-warning);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-modal-message-fix {
+  margin-inline-start: var(--ros-space-2);
+  margin-block-start: 0;
+}
+
+[data-ui-version="2"] .rd-pay-fix:focus-visible,
+[data-ui-version="2"] .rd-modal-message-fix:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/*
+ * O CHIP DE "SEM REGRA DE PAGAMENTO".
+ *
+ * Borda de CIMA porque isto e CATEGORIA — uma pendencia de cadastro, a mesma
+ * em qualquer status. A borda ESQUERDA desta tela ja e ESTADO (disponivel, em
+ * rota, atrasada), e o vermelho da marca nao e estado nenhum: usar qualquer um
+ * dos dois aqui faria o operador ler uma coisa achando que e outra.
+ */
+[data-ui-version="2"] .rd-pay-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* O chip abraca o proprio texto: dentro da coluna flex do cartao da equipe
+     e da grade do cartao do link, `stretch` o esticaria de ponta a ponta e a
+     borda de cima viraria um risco atravessando o cartao inteiro. */
+  align-self: flex-start;
+  justify-self: start;
+  gap: var(--ros-space-2);
+  margin-block-start: var(--ros-space-1);
+  padding: 2px var(--ros-space-2);
+  border-block-start: 3px solid var(--ros-warning);
+  border-radius: 0 0 var(--ros-radius-sm) var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-warning);
+  font-size: 0.5625rem;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/*
+ * O TOTAL A PAGAR DO PERIODO — faixa, e nao o decimo primeiro cartao.
+ *
+ * Dez retangulos identicos ja achatam a leitura da grade abaixo. Este e o
+ * unico numero da tela que vira dinheiro saindo do caixa para uma pessoa;
+ * ele ganha largura inteira, borda de cima da marca e nenhuma sombra nova.
+ */
+[data-ui-version="2"] .rd-summary-pay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ros-space-2) var(--ros-space-3);
+  margin-block-end: var(--ros-space-3);
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-block-start: 3px solid var(--ros-brand);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-summary-pay > span {
+  color: var(--ros-text-soft);
+  font-size: 0.59375rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-summary-pay .rd-pay-amount {
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+
+[data-ui-version="2"] .rd-summary-pay small {
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+}
