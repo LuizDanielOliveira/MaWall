@@ -3223,7 +3223,16 @@ const ActiveRow = memo(function ActiveRow({
     d.status === "DELIVERED" &&
     !d.returnedAt &&
     d.deliveredAt &&
-    d.returnRouteDurationSec
+    d.returnRouteDurationSec &&
+    /*
+     * O CRONOMETRO DA VOLTA CALA QUANDO O SERVIDOR FALA.
+     *
+     * Ele conta `returnRouteDurationSec` desde a baixa e, passado o tempo,
+     * escreve "retornou a loja" — no MESMO cartao em que o servidor acabava
+     * de dizer "Retorno atrasado, confirmar". Duas frases opostas sobre a
+     * mesma moto, e a errada era a que o relogio da tela inventava.
+     */
+    !report
   ) {
     const elapsedSec = ((nowMs - Date.parse(d.deliveredAt)) / 1000) * simSpeed;
     const remMin = (d.returnRouteDurationSec - elapsedSec) / 60;
