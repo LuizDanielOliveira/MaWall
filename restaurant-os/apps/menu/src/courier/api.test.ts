@@ -347,6 +347,42 @@ test("campos a mais sao ignorados: o contrato pode crescer sem quebrar a tela", 
   assert.equal("novidade" in view, false);
 });
 
+/*
+ * A POSICAO E A UNICA ROTA QUE PODE RESPONDER DE DUAS FORMAS.
+ *
+ * Devolver a view inteira a cada batida custava ~3 000 calculos de pagamento,
+ * duas vezes por minuto por entregador; a API esta trocando isso por uma
+ * confirmacao barata. A pagina tem de aceitar as duas SEM erro na tela: a
+ * posicao foi gravada, e a recarga de 60 s traz o estado.
+ */
+test("a posicao aceita a view inteira e tambem a confirmacao barata", async () => {
+  const fix = { lat: -23.556, lng: -46.69 };
+
+  const comView = fetcherOf(() => ok());
+  const view = await sendPosition(TOKEN, fix, comView);
+  assert.equal(view?.run.stops.length, 3, "veio view, a tela usa");
+
+  const barata = fetcherOf(() =>
+    ok({ ok: true, serverNow: "2026-09-18T23:00:00.000Z" }),
+  );
+  assert.equal(await sendPosition(TOKEN, fix, barata), null);
+
+  const semCorpo = fetcherOf(() => new Response(null, { status: 204 }));
+  assert.equal(await sendPosition(TOKEN, fix, semCorpo), null);
+});
+
+test("o corpo torto da posicao nao e erro; o dos relatos continua sendo", async () => {
+  const fix = { lat: -23.556, lng: -46.69 };
+  const torto = fetcherOf(() => ok({ qualquer: "coisa" }));
+  assert.equal(await sendPosition(TOKEN, fix, torto), null);
+  // O mesmo corpo num relato continua derrubando a resposta: la a tela DEPENDE
+  // da view devolvida para mudar a parada.
+  assert.equal(
+    (await failureOf(reportDelivered(TOKEN, "del-1042", torto))).kind,
+    "malformed",
+  );
+});
+
 test("runPath codifica o token e o token tem o formato da rota", () => {
   assert.equal(runPath(TOKEN), `/run/${TOKEN}`);
   assert.equal(runPath("a b", "/return"), "/run/a%20b/return");
