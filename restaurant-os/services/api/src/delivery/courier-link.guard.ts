@@ -102,7 +102,18 @@ export class CourierLinkGuard implements CanActivate {
   }
 }
 
+/**
+ * O UNICO texto que o portal do entregador diz quando nao abre.
+ *
+ * Exportado porque "nao abre" tem mais de uma causa e nenhuma delas pode ser
+ * distinguida de fora: token inexistente, vencido, revogado, entregador
+ * desativado — e a capacidade `COURIER_LINK` desligada, que ate 18/09/2026
+ * respondia "Recurso indisponivel" e entregava, de graca, a diferenca entre
+ * "este portal esta desligado" e "este token nao vale".
+ */
+export const COURIER_LINK_NOT_FOUND_MESSAGE = 'Link não encontrado';
+
 /** Um 404 so, com o mesmo texto para todo motivo. */
 function notFound() {
-  return new NotFoundException('Link não encontrado');
+  return new NotFoundException(COURIER_LINK_NOT_FOUND_MESSAGE);
 }

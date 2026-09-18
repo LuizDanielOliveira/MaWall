@@ -1,6 +1,8 @@
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { APP_GUARD } from '@nestjs/core';
+import { ProviderCommandType } from '@prisma/client';
 import { AppModule } from '../app.module';
+import { dueTransitions } from '../integrations/channel-logistics-reporter.service';
 import {
   collectModuleRoutes,
   unwrapModule,
@@ -173,6 +175,15 @@ const EXPECTED_PUBLIC_ROUTES = [
   // entregas do próprio entregador; nenhuma escreve `deliveredAt`, `settledAt`
   // nem `returnedAt`, muda `status` ou libera o entregador. A baixa (dinheiro,
   // conta) e a confirmação de retorno continuam nas rotas autenticadas.
+  //
+  // UM RELATO SAI DA CASA, e está escrito porque não era óbvio: "Cheguei"
+  // grava `arrivedAt`, e `ChannelLogisticsReporterService` transforma esse
+  // carimbo em `REPORT_ARRIVED_AT_DESTINATION`. Num pedido de canal, tocar
+  // "Cheguei" neste link anônimo faz o restaurante AVISAR O CANAL EXTERNO
+  // (iFood) que o entregador chegou ao cliente — e o cliente vê isso no app
+  // do canal. Até 18/09/2026 `arrivedAt` só nascia dentro da baixa feita por
+  // um humano autenticado; a escrita externa é desejada (a chegada é
+  // exatamente o que o canal quer saber), mas deixa de ser silenciosa.
   'GET /public/v1/run/:token',
   'POST /public/v1/run/:token/position',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived',
@@ -288,6 +299,47 @@ describe('contrato de autenticação das rotas', () => {
     for (const route of writes) {
       expect(evidence.test(route.publicReason)).toBe(true);
     }
+  });
+
+  /*
+   * 18/09/2026 — O RELATO ANÔNIMO QUE SAI DA CASA.
+   *
+   * O motivo do portal dizia "escreve apenas relatos", e a frase era lida como
+   * "fica no banco". Não fica: `arrivedAt` é a entrada de
+   * `REPORT_ARRIVED_AT_DESTINATION`, então "Cheguei" num pedido de canal faz o
+   * restaurante avisar o iFood que o entregador chegou ao cliente. É o que o
+   * canal quer saber — e é justamente por ser desejado que precisa estar
+   * escrito, em vez de acontecer calado atrás de um link que circula no
+   * WhatsApp.
+   *
+   * O caso prende os DOIS lados: o texto e a ponte que o torna verdadeiro. Se
+   * o relatório do canal deixar de existir, este caso manda apagar o aviso;
+   * se o aviso for apagado enquanto a ponte existe, ele reprova.
+   */
+  it('declara que o "Cheguei" do portal pode avisar o canal externo', () => {
+    const portal = publicRoutes.filter((route) =>
+      route.route.includes('/public/v1/run/:token'),
+    );
+    expect(portal.length).toBeGreaterThan(0);
+
+    for (const route of portal) {
+      expect(route.publicReason).toMatch(/canal externo/i);
+      expect(route.publicReason).toMatch(/ifood/i);
+      expect(route.publicReason).toMatch(/chegou ao cliente/i);
+    }
+
+    // A ponte existe mesmo: o carimbo do portal vira comando para o parceiro.
+    const since = new Date('2026-09-18T20:00:00.000Z');
+    expect(
+      dueTransitions(
+        {
+          assignedAt: null,
+          dispatchedAt: null,
+          arrivedAt: new Date(since.getTime() + 60_000),
+        },
+        since,
+      ),
+    ).toContain(ProviderCommandType.REPORT_ARRIVED_AT_DESTINATION);
   });
 });
 

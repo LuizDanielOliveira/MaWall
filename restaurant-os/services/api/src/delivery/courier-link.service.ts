@@ -52,6 +52,15 @@ const HISTORY_ROWS = 50;
 /** Teto de linhas lidas para os agregados de 30 dias. */
 const PERIOD_ROWS = 1_000;
 const DAY_MS = 24 * 60 * 60 * 1_000;
+/**
+ * Por quanto tempo a vista ainda conta que a loja confirmou o retorno.
+ *
+ * Sem esta janela `run.returnedAt` era codigo morto: a consulta de paradas so
+ * traz `DELIVERED` com `returnedAt` nulo, entao o campo nascia nulo e morria
+ * nulo — o motoboy nunca lia que a loja fechou a volta dele. Duas horas
+ * cobrem o fim do turno sem transformar a tela num historico de retornos.
+ */
+const RETURN_CONFIRMED_WINDOW_MS = 2 * 60 * 60 * 1_000;
 
 /**
  * Origem do app publico em desenvolvimento, quando `PUBLIC_STORE_ORIGIN` esta
@@ -141,7 +150,14 @@ export type CourierPortalView = {
   serverNow: string;
   positionFreshMinutes: number;
   courier: { name: string; status: string };
-  branch: { name: string; phone: string | null };
+  /**
+   * `timezone` e o fuso IANA da FILIAL, e nao uma decoracao: o total de "Hoje"
+   * e somado pelo dia civil dela (`resolveBranchDateRange`), e sem mandar o
+   * fuso junto a tela filtra a lista pelo relogio do APARELHO — um pedido
+   * despachado 23:52 e entregue 00:07 vira "1 entrega · R$ 8,00" logo acima de
+   * "Nenhuma entrega hoje", na tela em que o motoboy confere o que ganhou.
+   */
+  branch: { name: string; phone: string | null; timezone: string };
   run: {
     stops: CourierPortalStop[];
     remaining: number;
@@ -151,7 +167,25 @@ export type CourierPortalView = {
   history: CourierPortalHistoryItem[];
 };
 
-/** A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco. */
+/**
+ * O RECIBO DA BATIDA DE POSICAO — de proposito, nao a vista.
+ *
+ * `serverNow` vai junto porque o relogio que decide "atrasado" e o do
+ * servidor: a tela acerta o dela sem precisar remontar a corrida inteira.
+ */
+export type CourierPositionReceipt = {
+  ok: true;
+  serverNow: string;
+};
+
+/**
+ * A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco.
+ *
+ * Os tres carimbos da volta entram aqui (18/09/2026) para que a vista possa
+ * dizer "retorno confirmado as HH:MM" sem uma sexta consulta: a linha ja e
+ * lida para o historico e para os agregados, e carimbo de volta nao e dado de
+ * cliente — e o trabalho do proprio entregador.
+ */
 const HISTORY_SELECT = {
   id: true,
   code: true,
@@ -160,6 +194,9 @@ const HISTORY_SELECT = {
   dispatchedAt: true,
   deliveredAt: true,
   courierReportedDeliveredAt: true,
+  courierReportedReturnAt: true,
+  returnDueAt: true,
+  returnedAt: true,
   distanceMeters: true,
   plannedLegMeters: true,
   returnDistanceMeters: true,
@@ -175,6 +212,9 @@ type HistoryRow = {
   dispatchedAt: Date | null;
   deliveredAt: Date | null;
   courierReportedDeliveredAt: Date | null;
+  courierReportedReturnAt: Date | null;
+  returnDueAt: Date | null;
+  returnedAt: Date | null;
   distanceMeters: number | null;
   plannedLegMeters: number | null;
   returnDistanceMeters: number | null;
@@ -269,7 +309,25 @@ export class CourierLinkService {
       const derived =
         known ?? derivedCourierLinkToken(live.id, keyring.current);
       const renewed = await this.prisma.courierRunToken.updateMany({
-        where: { id: live.id, tenantId: user.tenantId, branchId },
+        where: {
+          id: live.id,
+          tenantId: user.tenantId,
+          branchId,
+          /*
+           * A LINHA PRECISA CONTINUAR VIVA NA HORA DA ESCRITA.
+           *
+           * `liveRun` leu ha alguns milissegundos; entre a leitura e este
+           * update outro operador pode ter revogado o link (celular perdido,
+           * entregador desligado). Sem este predicado a renovacao empurrava
+           * `expiresAt` numa linha REVOGADA sem limpar `revokedAt`: o operador
+           * recebia um link para mandar no WhatsApp e o `CourierLinkGuard`
+           * respondia 404 no primeiro toque. Revogado agora e `count === 0`, e
+           * o caminho de `COURIER_LINK_CHANGED` manda tentar de novo — a
+           * tentativa seguinte nao acha linha viva e EMITE OUTRO token, que e
+           * a decisao que a revogacao pede.
+           */
+          revokedAt: null,
+        },
         data: {
           tokenHash: derived.hash,
           expiresAt,
@@ -636,15 +694,34 @@ export class CourierLinkService {
       };
     };
 
+    /*
+     * O QUE A LOJA JA FECHOU, nas ultimas duas horas.
+     *
+     * A consulta de paradas (`active`) so traz `DELIVERED` com `returnedAt`
+     * nulo — por construcao, a confirmacao do operador nunca chegava a vista.
+     * Estas linhas ja vieram em `closed`: filtra-las custa zero consulta e
+     * nenhuma PII a mais (`HISTORY_SELECT` nao tem nome, telefone nem
+     * endereco), e so alimentam `readReturnState`, nunca as paradas.
+     */
+    const justReturned = closed.filter(
+      (row) =>
+        row.returnedAt !== null &&
+        row.returnedAt.getTime() >= now.getTime() - RETURN_CONFIRMED_WINDOW_MS,
+    );
+
     return {
       serverNow: now.toISOString(),
       positionFreshMinutes: Math.round(COURIER_POSITION_FRESH_MS / 60_000),
       courier: { name: courier.name, status: courier.status },
-      branch: { name: branch.name, phone: branch.publicStoreContactPhone },
+      branch: {
+        name: branch.name,
+        phone: branch.publicStoreContactPhone,
+        timezone: branch.timezone,
+      },
       run: {
         stops,
         remaining: view.remaining,
-        ...readReturnState(active, now),
+        ...readReturnState([...active, ...justReturned], now),
       },
       today: period(localDay.startAt),
       period: {
@@ -671,12 +748,22 @@ export class CourierLinkService {
   /**
    * A posicao do motoboy. Fica na LINHA do link (a ultima, nao o rastro) e
    * avisa a filial para o mapa trocar a simulacao pelo ponto real.
+   *
+   * ===== POR QUE ESTA ROTA NAO DEVOLVE A VISTA (18/09/2026) =====
+   *
+   * A batida chega DUAS VEZES POR MINUTO enquanto a pagina do motoboy esta
+   * aberta, por entregador. Devolver a vista fazia cada batida disparar
+   * `readRun`: seis consultas, tres periodos sobre ate mil linhas com calculo
+   * de remuneracao POR LINHA e mais cinquenta do historico — perto de tres mil
+   * calculos de pagamento para gravar duas coordenadas. A tela ja recarrega a
+   * vista no seu proprio ritmo; o que ela precisa desta resposta e so o
+   * relogio do servidor, que e quem decide "atrasado".
    */
   async reportPosition(
     run: CourierRunContext,
     input: { lat: unknown; lng: unknown },
     now: Date = new Date(),
-  ) {
+  ): Promise<CourierPositionReceipt> {
     const position = usableCourierPosition(input.lat, input.lng);
     if (!position) {
       throw new BadRequestException({
@@ -699,7 +786,7 @@ export class CourierLinkService {
       lng: position.longitude,
       at: now.toISOString(),
     });
-    return this.readRun(run, now);
+    return { ok: true, serverNow: now.toISOString() };
   }
 
   /**
