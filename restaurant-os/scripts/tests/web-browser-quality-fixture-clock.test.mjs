@@ -31,13 +31,13 @@ const FORGOTTEN_SESSION_MINUTES = 12 * 60;
 /** `sessionOpenedAt(index)` = 23 + index*11 min, nos indices 1, 2, 3, 5 e 6. */
 const EXPECTED_ELAPSED_MINUTES = [34, 45, 56, 78, 89];
 
-function tablesFromFixture() {
+function fixtureContext(pathname) {
   const context = createContext({
     URL,
     Response,
     location: {
-      pathname: "/app/tables",
-      href: "http://quality.invalid/app/tables",
+      pathname,
+      href: `http://quality.invalid${pathname}`,
       origin: "http://quality.invalid",
       hash: "",
     },
@@ -46,7 +46,13 @@ function tablesFromFixture() {
     },
   });
   runInContext(authenticatedQualityFixtureScript(), context);
-  return context.fetch("/api/tables").then((response) => response.json());
+  return context;
+}
+
+function tablesFromFixture() {
+  return fixtureContext("/app/tables")
+    .fetch("/api/tables")
+    .then((response) => response.json());
 }
 
 function openSessions(tables) {
@@ -104,6 +110,59 @@ test("a regra das 12 h continua exercitada: toda sessao aberta e 'em atendimento
         '"sessao esquecida"',
     );
   }
+});
+
+test("a mesa que lidera a faixa 'Em atendimento' tem detalhe de sessao e pre-conta no fixture", async () => {
+  const frozen = Date.parse(PAGE_FROZEN_NOW);
+  const context = fixtureContext("/app/tables");
+  const tables = await (await context.fetch("/api/tables")).json();
+  /*
+   * A mesma ordenacao de `buildTableQueue`: a faixa "Em atendimento" e quem tem
+   * sessao aberta sem chamado nem conta pedida, e ela ordena por espera
+   * DECRESCENTE. A sonda do portao abre a PRIMEIRA linha — se o fixture nao
+   * servir o detalhe dela, a aba Conta abre sem `bill.id` e a pre-conta some.
+   */
+  const inService = tables
+    .filter(
+      (table) =>
+        table.sessions?.length &&
+        !["WAITING_PAYMENT", "WAITING_SERVICE", "DIRTY", "BLOCKED"].includes(
+          table.status,
+        ),
+    )
+    .sort(
+      (left, right) =>
+        Date.parse(left.sessions[0].openedAt) -
+        Date.parse(right.sessions[0].openedAt),
+    );
+  assert.ok(inService.length > 0, "a faixa 'Em atendimento' ficou vazia");
+  const lead = inService[0];
+  const session = lead.sessions[0];
+  assert.ok(
+    (frozen - Date.parse(session.openedAt)) / 60_000 > 0,
+    "a mesa que lidera a faixa nasce no futuro da pagina",
+  );
+  const detail = await context.fetch(`/api/table-sessions/${session.id}`);
+  assert.equal(
+    detail.status,
+    200,
+    `o fixture nao serve o detalhe de ${session.id}, a sessao que lidera a faixa`,
+  );
+  const body = await detail.json();
+  assert.equal(body.bill?.id, session.bill.id, "o modal abriria sem conta");
+  assert.equal(
+    body.bill.totalCents,
+    session.bill.totalCents,
+    "a lista e o modal contam totais diferentes da mesma mesa",
+  );
+  const preBill = await context.fetch(
+    `/api/documents/bills/${body.bill.id}/pre-bill`,
+  );
+  assert.equal(
+    preBill.status,
+    200,
+    `sem /api/documents/bills/${body.bill.id}/pre-bill a previa nunca abre`,
+  );
 });
 
 test("o carimbo de sessao nao anda quando o relogio de parede do Node anda", async () => {

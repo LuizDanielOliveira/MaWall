@@ -2017,6 +2017,61 @@ function authenticatedQualityFixtureScript() {
     ],
     events: [],
   };
+  /*
+   * A MESA QUE LIDERA A FILA TAMBEM PRECISA DE LASTRO (18/09/2026).
+   *
+   * A sonda de `/app/tables` abre a PRIMEIRA linha da faixa "Em atendimento"
+   * (`.tbl-row[data-band="service"]`), e `compareQueueEntries` ordena a faixa
+   * por tempo de espera DECRESCENTE. Enquanto o fixture carimbava as sessoes
+   * com o relogio de parede do Node, `minutesSince` grampeava as cinco em 0
+   * minuto: empate, desempate pelo codigo da mesa, e quem liderava era sempre a
+   * 02 — a unica mesa com detalhe de sessao servido aqui.
+   *
+   * Com o relogio certo a fila passou a ordenar de verdade e quem lidera e a
+   * mesa 07 (89 min). `/api/table-sessions/quality-session-7` nao existia, caia
+   * no 503 `QUALITY_FIXTURE_NOT_IMPLEMENTED`, a aba Conta abria sem `bill.id` e
+   * o botao "Pre-conta" nunca era renderizado: seis recortes x dois temas
+   * reprovavam em `nested-document-preview exposes no dialog trigger`.
+   *
+   * A correcao NAO e ensinar a sonda a nomear a mesa 02 — isso mataria a
+   * cobertura de "quem lidera a fila", que e o que ela existe para exercitar.
+   * E dar lastro a mesa que lidera.
+   *
+   * Derivado de `occupiedSession` por espalhamento para as duas nunca
+   * divergirem de forma, e ancorado em `sessionOpenedAt(6)` e no total que
+   * `operationalTables` calcula para o indice 6 (2480 + 6 * 1370 = 10.700), para
+   * a lista e o modal nunca contarem numeros diferentes da mesma mesa.
+   */
+  const leadSession = {
+    ...occupiedSession,
+    id: "quality-session-7",
+    tableId: "quality-table-7",
+    customerId: null,
+    partySize: 5,
+    openedAt: sessionOpenedAt(6),
+    createdAt: sessionOpenedAt(6),
+    table: operationalTables[6],
+    customer: null,
+    bill: {
+      ...occupiedSession.bill,
+      id: "quality-bill-7",
+      tableSessionId: "quality-session-7",
+      orderId: "quality-order-7",
+      subtotalCents: 9_727,
+      serviceFeeCents: 973,
+      totalCents: 10_700,
+      createdAt: sessionOpenedAt(6),
+    },
+    orders: [
+      {
+        ...occupiedSession.orders[0],
+        id: "quality-order-7",
+        tableSessionId: "quality-session-7",
+        code: "A-107",
+        createdAt: sessionOpenedAt(6),
+      },
+    ],
+  };
   const waiterScenarios = [
     { code: "01", status: "DIRTY" },
     { code: "02", status: "AVAILABLE" },
@@ -2707,7 +2762,31 @@ function authenticatedQualityFixtureScript() {
       },
       footer: ["Documento operacional de qualidade"],
     },
+    // A mesa que LIDERA a faixa "Em atendimento" e a que a sonda abre; ver o
+    // comentario de `leadSession`. Sem estes dois a pre-conta dela nao existe.
+    "/api/documents/bills/quality-bill-7/pre-bill": {
+      type: "CUSTOMER_PRE_BILL",
+      title: "Pre-conta da mesa 07",
+      issuedAt: now,
+      layout: "thermal-80mm",
+      branch: {
+        name: "Restaurante Qualidade",
+        timezone: "America/Sao_Paulo",
+        currency: "BRL",
+      },
+      data: {
+        table: "Mesa 07",
+        openedAt: leadSession.openedAt,
+        items: [],
+        subtotalCents: 9_727,
+        serviceFeeCents: 973,
+        discountCents: 0,
+        totalCents: 10_700,
+      },
+      footer: ["Documento operacional de qualidade"],
+    },
     "/api/table-sessions/quality-session-2": occupiedSession,
+    "/api/table-sessions/quality-session-7": leadSession,
     "/api/kitchen-stations": [],
     "/api/ingredients": { data: [], total: 0, page: 1, limit: 50 },
     "/api/stock-movements": { data: [], total: 0, page: 1, limit: 50 },
