@@ -139,6 +139,16 @@ test("o rodape do retorno so existe com canReturn — com hora, legenda e 'Volte
   assert.ok(html.includes('class="crun-main crun-main--with-foot"'));
 });
 
+test("sem parada nenhuma nao ha Voltei para mandar — o botao some", () => {
+  const vazia: CourierRunView = {
+    ...view,
+    run: { ...view.run, stops: [], canReturn: true, returnDueAt: "2026-09-18T23:14:00.000Z" },
+  };
+  const html = renderApp(ready(vazia), env());
+  assert.ok(html.includes("crun-ret"), "o cartao do retorno continua dizendo a hora");
+  assert.equal(html.includes('data-action="return"'), false);
+});
+
 test("atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo decorrido", () => {
   const late: CourierRunView = {
     ...allReported,
@@ -163,11 +173,16 @@ test("depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno",
   const html = renderApp(ready(reported), env());
   assert.ok(html.includes("Relatado às 20:12 · o restaurante confirma"));
   assert.equal(html.includes('data-action="return"'), false);
+  // O estado fica na caixa: e por ele que o portao confirma, de fora, que o
+  // POST do retorno foi aceito.
+  assert.ok(html.includes('<section class="crun-ret" data-state="reported">'));
   const confirmed: CourierRunView = {
     ...reported,
     run: { ...reported.run, returnedAt: "2026-09-18T23:15:00.000Z" },
   };
-  assert.ok(renderApp(ready(confirmed), env()).includes("Retorno confirmado às 20:15"));
+  const depois = renderApp(ready(confirmed), env());
+  assert.ok(depois.includes("Retorno confirmado às 20:15"));
+  assert.ok(depois.includes('data-state="confirmed"'));
 });
 
 test("Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor", () => {

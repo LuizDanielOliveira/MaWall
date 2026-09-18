@@ -19,6 +19,17 @@ import type { PositionStatus } from "./state.ts";
 
 export type GeoFix = Readonly<{ lat: number; lng: number }>;
 
+/**
+ * O que aconteceu com uma posicao entregue ao servidor.
+ *
+ *   sent ........ gravada: a tela pode dizer "ultima posicao ha N s";
+ *   discarded ... o servidor recusou a coordenada (`COURIER_POSITION_UNUSABLE`).
+ *                 Nao e erro de rede nem culpa do motoboy, e nao ha nada que
+ *                 ele possa fazer — o ritmo continua e a tela fica calada, em
+ *                 vez de acusar uma falha que nao existe.
+ */
+export type PositionOutcome = "sent" | "discarded";
+
 export type GeolocationLike = Readonly<{
   getCurrentPosition(
     onFix: (position: { coords: { latitude: number; longitude: number } }) => void,
@@ -29,7 +40,7 @@ export type GeolocationLike = Readonly<{
 
 export type PositionSharerDeps = Readonly<{
   geolocation: GeolocationLike | null;
-  send: (fix: GeoFix) => Promise<void>;
+  send: (fix: GeoFix) => Promise<PositionOutcome>;
   onStatus: (status: PositionStatus, at?: number) => void;
   now: () => number;
   setInterval: (handler: () => void, ms: number) => unknown;
@@ -73,8 +84,13 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
             lat: position.coords.latitude,
             lng: position.coords.longitude,
           })
-          .then(() => {
-            if (active) deps.onStatus("sent", deps.now());
+          .then((outcome) => {
+            // Descartada nao vira "enviada": dizer "ultima posicao ha 3 s"
+            // sobre uma coordenada que o servidor jogou fora seria a tela
+            // afirmando o que o mapa do restaurante nao mostra.
+            if (active && outcome !== "discarded") {
+              deps.onStatus("sent", deps.now());
+            }
           })
           .catch(() => {
             if (active) deps.onStatus("failed");

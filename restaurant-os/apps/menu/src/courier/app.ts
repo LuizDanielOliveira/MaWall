@@ -27,7 +27,11 @@ import {
   sendPosition,
   type CourierRunView,
 } from "./api.ts";
-import { createPositionSharer, type GeolocationLike } from "./position.ts";
+import {
+  createPositionSharer,
+  type GeolocationLike,
+  type PositionOutcome,
+} from "./position.ts";
 import { renderApp } from "./render.ts";
 import {
   initialState,
@@ -141,10 +145,25 @@ export function mountCourierApp(
     now,
     setInterval: (handler, ms) => setInterval(handler, ms),
     clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
-    send: (fix) => api.sendPosition(token, fix).then(accept, (error) => {
-      if (error instanceof CourierRunError && error.kind === "gone") gone();
-      throw error;
-    }),
+    send: (fix): Promise<PositionOutcome> =>
+      api.sendPosition(token, fix).then(
+        (view) => {
+          accept(view);
+          return "sent" as const;
+        },
+        (error) => {
+          if (error instanceof CourierRunError) {
+            if (error.kind === "gone") {
+              gone();
+              throw error;
+            }
+            // Coordenada que o servidor nao usa: some sem alarde. O ritmo
+            // continua, e a proxima leitura pode ser boa.
+            if (error.kind === "unusable") return "discarded" as const;
+          }
+          throw error;
+        },
+      ),
     onStatus: (status, at) => {
       if (status === "denied" || status === "unsupported") {
         // Sem como compartilhar, o interruptor volta a desligado — a frase
@@ -204,8 +223,21 @@ export function mountCourierApp(
     } catch (error) {
       if (destroyed) return;
       if (error instanceof CourierRunError) {
-        if (error.kind === "gone") gone();
-        else dispatch({ type: "action-failed", kind: error.kind, retryAfterSeconds: error.retryAfterSeconds });
+        if (error.kind === "gone") {
+          gone();
+        } else {
+          dispatch({
+            type: "action-failed",
+            kind: error.kind,
+            retryAfterSeconds: error.retryAfterSeconds,
+            code: error.code,
+          });
+          // CONFLITO E DESACORDO SOBRE O ESTADO, e quem tem razao e o
+          // servidor: o "Voltei" so e recusado quando ele conta uma parada sem
+          // relato que esta tela nao mostrava. Reler e a unica resposta que
+          // encerra o desacordo em vez de deixar o motoboy tocando de novo.
+          if (error.kind === "conflict") void load();
+        }
       } else {
         dispatch({ type: "action-failed", kind: "other" });
       }
@@ -234,9 +266,16 @@ export function mountCourierApp(
       case "deliver":
         void act(`deliver:${id}`, () => api.reportDelivered(token, id));
         return;
-      case "return":
-        void act("return", () => api.reportReturn(token));
+      case "return": {
+        // A chave do retorno nasce da ULTIMA parada da rota (ver
+        // `idempotencyKeyFor`). Sem parada nao ha rota para encerrar — e o
+        // botao nem existe nesse caso.
+        const stops = state.view?.run.stops ?? [];
+        const last = stops[stops.length - 1];
+        if (!last) return;
+        void act("return", () => api.reportReturn(token, last.deliveryId));
         return;
+      }
       case "retry":
         dispatch({ type: "busy", id: "retry" });
         void load().finally(() => {

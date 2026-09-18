@@ -305,16 +305,35 @@ function renderReturn(
         : "");
   }
   const busy = state.busy !== null;
-  const button = run.canReturn
-    ? `<button type="button" class="crun-btn crun-btn--primary crun-btn--xl" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${icon(ICON.store, 24)}${ct.ret.back}</button>`
-    : "";
+  // Sem parada nenhuma nao ha rota para encerrar — e nao ha alvo para a chave
+  // de idempotencia do relato (ver `idempotencyKeyFor`). O botao some em vez
+  // de sair um POST que o servidor recusaria.
+  const button =
+    run.canReturn && run.stops.length > 0
+      ? `<button type="button" class="crun-btn crun-btn--primary crun-btn--xl" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${icon(ICON.store, 24)}${ct.ret.back}</button>`
+      : "";
   let note: string = ct.ret.reported;
   if (run.returnedAt) note = ct.ret.confirmed(formatTime(run.returnedAt, options));
   else if (run.courierReportedReturnAt) {
     note = ct.ret.reportedAt(formatTime(run.courierReportedReturnAt, options));
   }
+  /*
+   * O ESTADO DO RETORNO NA PROPRIA CAIXA: perigo quando o servidor declarou
+   * atraso (e o tom de perigo vence tudo, como no desenho), confirmado quando
+   * o operador confirmou, relatado quando o motoboy ja tocou "Voltei", e
+   * "return" enquanto ele ainda tem o botao. Nenhum tom novo entra por isso —
+   * so `late` pinta. O estado e o que deixa a tela auditavel de fora: e por
+   * `data-state="reported"` que o portao sabe que o POST do retorno foi aceito.
+   */
+  const retState = late
+    ? "late"
+    : run.returnedAt
+      ? "confirmed"
+      : run.courierReportedReturnAt
+        ? "reported"
+        : "return";
   return (
-    `<div class="crun-foot"><section class="crun-ret" data-state="${late ? "late" : "return"}"${late ? ' aria-live="polite"' : ""}>` +
+    `<div class="crun-foot"><section class="crun-ret" data-state="${retState}"${late ? ' aria-live="polite"' : ""}>` +
     head +
     button +
     `<p class="crun-ret__note">${icon(ICON.info)}${esc(note)}</p>` +

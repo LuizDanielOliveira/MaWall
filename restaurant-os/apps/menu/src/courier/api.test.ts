@@ -6,13 +6,17 @@ import { fileURLToPath } from "node:url";
 import {
   CourierRunError,
   fetchRun,
+  idempotencyKeyFor,
+  IDEMPOTENCY_KEY_PATTERN,
   parseRunView,
+  POSITION_UNUSABLE_CODE,
   reportArrived,
   reportDelivered,
   reportReturn,
   RUN_TOKEN_PATTERN,
   runPath,
   sendPosition,
+  STOPS_PENDING_CODE,
 } from "./api.ts";
 import fixture from "./fixtures/run.json" with { type: "json" };
 
@@ -28,6 +32,15 @@ import fixture from "./fixtures/run.json" with { type: "json" };
 const TOKEN = "3fV9kQzR8wL2aB7cD9eF1gH3jK5mN7pQ9rS1tU3vW5xY7zA";
 
 type Call = { url: string; init: RequestInit };
+
+/** O cabecalho como a pagina o manda — nome sem caixa, como no HTTP. */
+function headerOf(call: Call, name: string): string | null {
+  const headers = (call.init.headers ?? {}) as Record<string, string>;
+  const found = Object.entries(headers).find(
+    ([key]) => key.toLowerCase() === name,
+  );
+  return found ? String(found[1]) : null;
+}
 
 function fetcherOf(
   respond: (call: Call) => Response | Promise<Response>,
@@ -81,7 +94,7 @@ test("toda chamada e no-store, sem credencial e pede JSON", async () => {
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
   await reportDelivered(TOKEN, "del-1042", { fetcher });
-  await reportReturn(TOKEN, { fetcher });
+  await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.5, lng: -46.6 }, { fetcher });
   assert.equal(calls.length, 5);
   for (const call of calls) {
@@ -99,7 +112,7 @@ test("as cinco rotas: metodo, sufixo e corpo exatos", async () => {
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
   await reportDelivered(TOKEN, "del-1045", { fetcher });
-  await reportReturn(TOKEN, { fetcher });
+  await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
   const seen = calls.map((call) => [
     call.init.method,
@@ -116,6 +129,118 @@ test("as cinco rotas: metodo, sufixo e corpo exatos", async () => {
   // A posicao manda SO latitude e longitude — nada de precisao, altitude ou
   // velocidade, que o contrato nao pede e o servidor nao guarda.
   assert.deepEqual(Object.keys(JSON.parse(String(calls[4]?.init.body))), ["lat", "lng"]);
+});
+
+test("os TRES relatos mandam Idempotency-Key; a posicao nao manda nenhuma", async () => {
+  const { fetcher, calls } = fetcherOf(() => ok());
+  await fetchRun(TOKEN, { fetcher });
+  await reportArrived(TOKEN, "del-1042", { fetcher });
+  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportReturn(TOKEN, "del-1045", { fetcher });
+  await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
+  const keys = calls.map((call) => headerOf(call, "idempotency-key"));
+  assert.deepEqual(keys, [
+    // O GET nao escreve nada.
+    null,
+    "courier.arrived.del-1042",
+    "courier.delivered.del-1042",
+    "courier.return.del-1045",
+    // A posicao e leitura para o kernel: chave aqui pediria um registro por
+    // posicao a cada 30 s.
+    null,
+  ]);
+  for (const key of keys.filter((value) => value !== null)) {
+    assert.ok(
+      IDEMPOTENCY_KEY_PATTERN.test(key),
+      `${key} nao cabe no formato que o kernel aceita`,
+    );
+  }
+});
+
+test("a chave e ESTAVEL: duas chamadas iguais produzem a mesma, e o toque duplo vira uma escrita", async () => {
+  const { fetcher, calls } = fetcherOf(() => ok());
+  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportArrived(TOKEN, "del-1042", { fetcher });
+  await reportArrived(TOKEN, "del-1042", { fetcher });
+  await reportReturn(TOKEN, "del-1045", { fetcher });
+  await reportReturn(TOKEN, "del-1045", { fetcher });
+  const keys = calls.map((call) => headerOf(call, "idempotency-key"));
+  assert.equal(keys[0], keys[1]);
+  assert.equal(keys[2], keys[3]);
+  assert.equal(keys[4], keys[5]);
+  // E a chave nao depende de relogio nem de sorteio: a mesma intencao,
+  // reconstruida do zero, da a mesma chave.
+  assert.equal(keys[0], idempotencyKeyFor("delivered", "del-1042"));
+});
+
+test("a chave distingue acao e alvo — e NUNCA carrega o token", () => {
+  const distintas = new Set([
+    idempotencyKeyFor("arrived", "del-1042"),
+    idempotencyKeyFor("delivered", "del-1042"),
+    idempotencyKeyFor("return", "del-1042"),
+    idempotencyKeyFor("arrived", "del-1045"),
+  ]);
+  assert.equal(distintas.size, 4);
+  for (const key of distintas) {
+    assert.equal(key.includes(TOKEN), false, "a chave vai em cabecalho, e cabecalho vira log");
+    assert.ok(IDEMPOTENCY_KEY_PATTERN.test(key));
+  }
+});
+
+test("a chave cabe no formato mesmo com id estranho ou enorme, e recusa alvo vazio", () => {
+  const sujo = idempotencyKeyFor("delivered", "del/10 42#x");
+  assert.equal(sujo, "courier.delivered.del-10-42-x");
+  assert.ok(IDEMPOTENCY_KEY_PATTERN.test(sujo));
+  const gigante = idempotencyKeyFor("arrived", "d".repeat(400));
+  assert.ok(IDEMPOTENCY_KEY_PATTERN.test(gigante));
+  assert.ok(gigante.length <= 200);
+  // Determinismo tambem no caso torto: duas vezes, a mesma chave.
+  assert.equal(gigante, idempotencyKeyFor("arrived", "d".repeat(400)));
+  assert.throws(() => idempotencyKeyFor("return", ""), /without_target/);
+});
+
+test("409 COURIER_RUN_STOPS_PENDING no Voltei vira conflito COM o codigo", async () => {
+  const { fetcher } = fetcherOf(
+    () =>
+      new Response(JSON.stringify({ code: STOPS_PENDING_CODE, message: "x" }), {
+        status: 409,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  const error = await failureOf(reportReturn(TOKEN, "del-1045", { fetcher }));
+  assert.equal(error.kind, "conflict");
+  assert.equal(error.code, STOPS_PENDING_CODE);
+});
+
+test("400 COURIER_POSITION_UNUSABLE e descarte, nao falha de rede", async () => {
+  const { fetcher } = fetcherOf(
+    () =>
+      new Response(JSON.stringify({ code: POSITION_UNUSABLE_CODE }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  const error = await failureOf(
+    sendPosition(TOKEN, { lat: 999, lng: 999 }, { fetcher }),
+  );
+  assert.equal(error.kind, "unusable");
+  // Um 400 sem codigo conhecido continua sendo uma falha comum.
+  const outro = fetcherOf(() => new Response("", { status: 400 }));
+  assert.equal((await failureOf(fetchRun(TOKEN, outro))).kind, "other");
+});
+
+test("um `code` fora do formato do servidor e ignorado, nunca adotado", async () => {
+  const { fetcher } = fetcherOf(
+    () =>
+      new Response(JSON.stringify({ code: "<script>alert(1)</script>" }), {
+        status: 409,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  const error = await failureOf(reportReturn(TOKEN, "del-1045", { fetcher }));
+  assert.equal(error.kind, "conflict");
+  assert.equal(error.code, null);
 });
 
 test("toda POST devolve a view, e e ela que a tela renderiza", async () => {

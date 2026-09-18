@@ -68,6 +68,24 @@ test("acao que falha: a tela fica como estava, com o aviso certo", () => {
   assert.equal(rate.notice?.text, "Muitas tentativas. Espere um minuto e tente de novo.");
 });
 
+test("409 de parada pendente no Voltei diz o que falta; outro conflito nao inventa motivo", () => {
+  const ready = reduce(initialState(), { type: "view", view, receivedAt: 1 });
+  const busy = reduce(ready, { type: "busy", id: "return" });
+  const pending = reduce(busy, {
+    type: "action-failed",
+    kind: "conflict",
+    code: "COURIER_RUN_STOPS_PENDING",
+  });
+  assert.equal(
+    pending.notice?.text,
+    "Ainda falta relatar uma entrega. Confira as paradas acima.",
+  );
+  assert.equal(pending.busy, null);
+  assert.equal(pending.view, view, "a rota continua na tela");
+  const outro = reduce(busy, { type: "action-failed", kind: "conflict", code: null });
+  assert.equal(outro.notice?.text, "Isso mudou no restaurante. Atualizei a tela.");
+});
+
 test("desligar a posicao zera o estado dela; ligar nao envia nada por si", () => {
   const on = reduce(initialState(), { type: "position-consent", consent: true });
   assert.equal(on.position.status, "off", "ligar so registra a escolha; quem envia e o app, e so visivel");

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createPositionSharer, POSITION_INTERVAL_MS, type GeoFix, type PositionSharerDeps } from "./position.ts";
+import {
+  createPositionSharer,
+  POSITION_INTERVAL_MS,
+  type GeoFix,
+  type PositionOutcome,
+  type PositionSharerDeps,
+} from "./position.ts";
 import type { PositionStatus } from "./state.ts";
 
 /*
@@ -26,6 +32,7 @@ function harness(
     geolocation?: PositionSharerDeps["geolocation"];
     fail?: boolean;
     deny?: boolean;
+    discard?: boolean;
   } = {},
 ): Harness {
   const sent: GeoFix[] = [];
@@ -47,9 +54,10 @@ function harness(
         });
   const sharer = createPositionSharer({
     geolocation,
-    send: async (fix) => {
+    send: async (fix): Promise<PositionOutcome> => {
       if (options.fail) throw new Error("rede");
       sent.push(fix);
+      return options.discard ? "discarded" : "sent";
     },
     onStatus: (status) => statuses.push(status),
     now: () => state.now,
@@ -110,6 +118,7 @@ test("stop() cancela o ritmo, avisa 'off' e descarta uma leitura que chegue depo
       },
     },
   });
+
   h.sharer.start();
   h.sharer.stop();
   assert.equal(h.cleared, 1);
@@ -143,6 +152,15 @@ test("sem geolocalizacao no navegador: 'unsupported', sem agendar nada", () => {
   assert.equal(h.intervals.length, 0);
 });
 
+test("posicao descartada pelo servidor nao vira 'enviada' nem alarme — o ritmo segue", async () => {
+  const h = harness({ discard: true });
+  h.sharer.start();
+  await h.settle();
+  assert.deepEqual(h.sent, [{ lat: -23.556, lng: -46.69 }], "a tentativa acontece");
+  assert.deepEqual(h.statuses, ["locating"], "nenhum 'sent' e nenhum 'failed'");
+  assert.equal(h.sharer.running(), true);
+});
+
 test("envio que falha vira 'failed' e o ritmo continua para a proxima tentativa", async () => {
   const h = harness({ fail: true });
   h.sharer.start();
@@ -162,9 +180,9 @@ test("um envio em voo nao deixa o seguinte sair por cima", async () => {
       },
     },
     send: (fix) =>
-      new Promise<void>((resolve) => {
+      new Promise<PositionOutcome>((resolve) => {
         sent.push(fix);
-        release = resolve;
+        release = () => resolve("sent");
       }),
     onStatus: () => {},
     now: () => 0,

@@ -11,7 +11,11 @@
  * com um aviso por cima.
  */
 
-import type { CourierRunFailureKind, CourierRunView } from "./api.ts";
+import {
+  STOPS_PENDING_CODE,
+  type CourierRunFailureKind,
+  type CourierRunView,
+} from "./api.ts";
 import type { Period } from "./model.ts";
 import { ct } from "./strings.ts";
 
@@ -68,6 +72,8 @@ export type Action =
       type: "action-failed";
       kind: CourierRunFailureKind;
       retryAfterSeconds?: number | null;
+      /** O `code` que o servidor declarou, quando declarou um. */
+      code?: string | null;
     }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
@@ -105,11 +111,22 @@ export function isTab(value: string | null | undefined): value is Tab {
 /** A frase de cada falha — honesta, curta, e com o que fazer. */
 export function failureMessage(
   kind: CourierRunFailureKind,
-  options: Readonly<{ stale?: boolean }> = {},
+  options: Readonly<{ stale?: boolean; code?: string | null }> = {},
 ): string {
   switch (kind) {
     case "rate":
       return ct.status.rate;
+    case "conflict":
+      // O unico conflito que o servidor nomeia hoje e a parada pendente. Um
+      // conflito novo cai na frase generica em vez de virar uma frase
+      // inventada sobre um estado que esta tela nao conhece.
+      return options.code === STOPS_PENDING_CODE
+        ? ct.status.returnPending
+        : ct.status.conflict;
+    case "unusable":
+      // O servidor descartou a posicao. Nao ha o que dizer ao motoboy: ele
+      // nao pode consertar a coordenada do aparelho dele.
+      return ct.status.other;
     case "network":
       return options.stale ? ct.status.networkStale : ct.status.network;
     case "unavailable":
@@ -187,7 +204,7 @@ export function reduce(state: AppState, action: Action): AppState {
           text:
             action.kind === "network" || action.kind === "other"
               ? ct.status.actionFailed
-              : failureMessage(action.kind),
+              : failureMessage(action.kind, { code: action.code ?? null }),
         },
       };
     case "notice":

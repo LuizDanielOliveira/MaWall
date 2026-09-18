@@ -17,6 +17,11 @@
  *   3. SEM COOKIE, SEM CREDENCIAL. A pagina e anonima; o token e a unica
  *      chave. `credentials: "omit"` vale mesmo que loja e API um dia dividam a
  *      origem.
+ *   4. TODO RELATO LEVA UMA CHAVE DE IDEMPOTENCIA DETERMINISTICA. O kernel da
+ *      API EXIGE `Idempotency-Key` nos tres POSTs de relato e responde 400 sem
+ *      ela. A chave nasce da ACAO e do ALVO (`idempotencyKeyFor`), nunca de um
+ *      sorteio: o dedo que toca duas vezes, a rede que repete e o F5 seguido do
+ *      mesmo toque produzem a MESMA chave, e o servidor grava uma vez so.
  *
  * O que se ASSUME alem do contrato combinado (registrado para a reconciliacao):
  *   - `sequence` e `number | null`, como em `courier-run.ts` (rota ainda nao
@@ -139,20 +144,48 @@ export type CourierRunView = Readonly<{
 export type CourierRunFailureKind =
   | "gone"
   | "rate"
+  | "conflict"
+  | "unusable"
   | "network"
   | "unavailable"
   | "malformed"
   | "other";
 
+/** O 409 do "Voltei" quando ainda ha parada sem relato de entrega. */
+export const STOPS_PENDING_CODE = "COURIER_RUN_STOPS_PENDING";
+/** O 400 da posicao que o servidor nao consegue usar (coordenada impossivel). */
+export const POSITION_UNUSABLE_CODE = "COURIER_POSITION_UNUSABLE";
+
+/**
+ * O CODIGO QUE O SERVIDOR DECLAROU, quando ele declara um — e so ele.
+ *
+ * Mesma disciplina de `src/api.ts` (`serverDeclaredCode`), pelo mesmo motivo:
+ * esta rota e publica e anonima, e o valor acaba governando a frase da tela.
+ * Um `code` sem alfabeto e sem teto seria um canal para empurrar bytes
+ * arbitrarios para dentro da pagina por cima de uma resposta de erro.
+ */
+function serverDeclaredCode(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object" || !("code" in payload)) {
+    return null;
+  }
+  const code = (payload as { code?: unknown }).code;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]{2,63}$/.test(code)
+    ? code
+    : null;
+}
+
 export class CourierRunError extends Error {
   readonly kind: CourierRunFailureKind;
   readonly status: number;
   readonly retryAfterSeconds: number | null;
+  /** O `code` do corpo, quando o servidor declarou um no formato dele. */
+  readonly code: string | null;
 
   constructor(
     kind: CourierRunFailureKind,
     status: number,
     retryAfterSeconds: number | null = null,
+    code: string | null = null,
   ) {
     // A mensagem e o codigo de transporte, nunca o caminho nem o token.
     super(`courier_run_${kind}`);
@@ -160,6 +193,7 @@ export class CourierRunError extends Error {
     this.kind = kind;
     this.status = status;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.code = code;
   }
 }
 
@@ -180,6 +214,41 @@ export const RUN_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 /** `/run/<token>` mais o sufixo da acao. Token codificado por disciplina. */
 export function runPath(token: string, suffix = ""): string {
   return `/run/${encodeURIComponent(token)}${suffix}`;
+}
+
+/** O que o kernel aceita como chave: 8 a 200 de `[A-Za-z0-9._:-]`. */
+export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,200}$/;
+
+/** Os tres relatos que exigem chave. A posicao NAO — o kernel a le como leitura. */
+export type ReportAction = "arrived" | "delivered" | "return";
+
+/**
+ * A CHAVE DE IDEMPOTENCIA DE UM RELATO — determinada pela ACAO e pelo ALVO.
+ *
+ * Nada de sorteio e nada de relogio: a mesma intencao tem de produzir a mesma
+ * chave em toda tentativa. O motoboy toca "Entreguei" com luva, no sol, andando
+ * — o toque duplo e a regra, nao a excecao; a rede dele cai no meio do POST e o
+ * navegador repete; ele da F5 e toca de novo sem saber se pegou. Nos tres casos
+ * o servidor precisa ver UMA escrita.
+ *
+ * O ALVO E A ENTREGA, nunca o token: a chave viaja em cabecalho e pode acabar
+ * num log de proxy, e o token e a credencial inteira do entregador. O retorno
+ * usa a ULTIMA parada da rota como alvo — e o que distingue o "Voltei" desta
+ * rota do "Voltei" da rota seguinte, que tem outra ultima parada.
+ */
+export function idempotencyKeyFor(
+  action: ReportAction,
+  deliveryId: string,
+): string {
+  // O id vem do banco do servidor (uuid), mas quem constroi a chave e esta
+  // pagina: um caractere fora do alfabeto viraria 400 no kernel, e trocar em
+  // vez de recusar mantem a chave DETERMINISTICA, que e a propriedade que
+  // importa. O teto deixa espaco para o prefixo dentro dos 200.
+  const target = deliveryId.replace(/[^A-Za-z0-9._:-]/g, "-").slice(0, 160);
+  if (target === "") {
+    throw new TypeError("courier_idempotency_key_without_target");
+  }
+  return `courier.${action}.${target}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -368,20 +437,32 @@ function toCourierError(error: unknown): CourierRunError {
   if (!(error instanceof HttpRequestFailure)) {
     return new CourierRunError("other", 0);
   }
-  if (error.status === 404) return new CourierRunError("gone", 404);
+  const code = serverDeclaredCode(error.payload);
+  if (error.status === 404) return new CourierRunError("gone", 404, null, code);
   if (error.status === 429) {
-    return new CourierRunError("rate", 429, error.retryAfterSeconds);
+    return new CourierRunError("rate", 429, error.retryAfterSeconds, code);
+  }
+  // 409: o servidor sabe algo que esta tela ainda nao sabia — hoje, so o
+  // "Voltei" com parada pendente. O `code` decide a frase; a tela nunca
+  // inventa o motivo de um conflito.
+  if (error.status === 409) {
+    return new CourierRunError("conflict", 409, null, code);
+  }
+  // A posicao que o servidor nao consegue usar nao e falha da pagina nem da
+  // rede: e um descarte. Ela tem tipo proprio para a tela poder ficar calada.
+  if (error.status === 400 && code === POSITION_UNUSABLE_CODE) {
+    return new CourierRunError("unusable", 400, null, code);
   }
   if (error.kind === "network" || error.kind === "timeout") {
-    return new CourierRunError("network", 0);
+    return new CourierRunError("network", 0, null, code);
   }
   if (error.kind === "unavailable") {
-    return new CourierRunError("unavailable", error.status);
+    return new CourierRunError("unavailable", error.status, null, code);
   }
   if (error.kind === "malformed") {
-    return new CourierRunError("malformed", error.status);
+    return new CourierRunError("malformed", error.status, null, code);
   }
-  return new CourierRunError("other", error.status);
+  return new CourierRunError("other", error.status, null, code);
 }
 
 async function request(
@@ -389,6 +470,7 @@ async function request(
   init: RequestInit,
   timeoutMs: number,
   deps: CourierRunClientDeps,
+  idempotencyKey: string | null = null,
 ): Promise<CourierRunView> {
   try {
     return await fetchJson<CourierRunView>(
@@ -400,6 +482,12 @@ async function request(
           ...(init.body === undefined
             ? {}
             : { "content-type": "application/json" }),
+          // Minusculo e de proposito: cabecalho HTTP nao tem caixa, e um nome
+          // so em todo o modulo deixa o dublê do portao e os testes lerem o
+          // que a pagina de fato manda.
+          ...(idempotencyKey === null
+            ? {}
+            : { "idempotency-key": idempotencyKey }),
         },
         credentials: "omit",
         cache: "no-store",
@@ -430,6 +518,7 @@ export function reportArrived(
     { method: "POST" },
     ENDPOINT_TIMEOUT_MS.command,
     deps,
+    idempotencyKeyFor("arrived", deliveryId),
   );
 }
 
@@ -444,12 +533,20 @@ export function reportDelivered(
     { method: "POST" },
     ENDPOINT_TIMEOUT_MS.command,
     deps,
+    idempotencyKeyFor("delivered", deliveryId),
   );
 }
 
-/** `POST /run/:token/return` — "Voltei" (relato; o operador confirma). */
+/**
+ * `POST /run/:token/return` — "Voltei" (relato; o operador confirma).
+ *
+ * `lastDeliveryId` e a ULTIMA parada da rota, e existe so para a chave: sem
+ * parada nenhuma nao ha rota para encerrar, e por isso nao ha "Voltei" para
+ * mandar (a tela nem desenha o botao).
+ */
 export function reportReturn(
   token: string,
+  lastDeliveryId: string,
   deps: CourierRunClientDeps = {},
 ): Promise<CourierRunView> {
   return request(
@@ -457,10 +554,16 @@ export function reportReturn(
     { method: "POST" },
     ENDPOINT_TIMEOUT_MS.command,
     deps,
+    idempotencyKeyFor("return", lastDeliveryId),
   );
 }
 
-/** `POST /run/:token/position` — so latitude e longitude. */
+/**
+ * `POST /run/:token/position` — so latitude e longitude, e SEM chave de
+ * idempotencia: o kernel trata a posicao como leitura (ela sobrescreve a
+ * ultima, nao acumula), e mandar uma chave aqui seria pedir ao servidor que
+ * guardasse um registro por posicao a cada 30 s.
+ */
 export function sendPosition(
   token: string,
   position: Readonly<{ lat: number; lng: number }>,

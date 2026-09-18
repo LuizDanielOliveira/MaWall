@@ -139,6 +139,13 @@ export const ct = {
     malformed: "Não consegui ler a rota. Tente de novo em instantes.",
     other: "Não deu para concluir agora. Tente de novo.",
     actionFailed: "Não foi registrado. Confira a internet e toque de novo.",
+    /**
+     * O 409 do "Voltei": o servidor conta as paradas e diz que ainda falta uma.
+     * A frase manda olhar para cima, onde a parada pendente esta — e a tela se
+     * atualiza sozinha logo em seguida, com a verdade do servidor.
+     */
+    returnPending: "Ainda falta relatar uma entrega. Confira as paradas acima.",
+    conflict: "Isso mudou no restaurante. Atualizei a tela.",
     dismiss: "Fechar aviso",
   },
 } as const;
