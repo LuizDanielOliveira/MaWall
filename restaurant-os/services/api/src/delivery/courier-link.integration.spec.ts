@@ -726,6 +726,66 @@ describe('o link do entregador (integracao)', () => {
   );
 
   ti(
+    'a confirmacao do operador chega ao portal: "retorno confirmado" deixa de ser codigo morto',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links, delivery } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      // `confirmReturn` carimba o relogio do SERVIDOR (e do operador que ele
+      // e), entao os relatos ficam ancorados no relogio real: meia hora atras.
+      const t = new Date(Date.now() - 30 * 60_000);
+      for (const id of fixture.deliveryIds) {
+        await links.reportDelivered(run, id, t);
+      }
+      await links.reportReturn(run, new Date(t.getTime() + 8 * 60_000));
+
+      // O OPERADOR baixa e confirma o retorno das DUAS.
+      await prisma.deliveryOrder.updateMany({
+        where: { id: { in: [...fixture.deliveryIds] }, tenantId },
+        data: {
+          status: 'DELIVERED',
+          deliveredAt: t,
+          settledAt: t,
+          paymentStatus: 'PAID_AT_DOOR',
+          paymentMethod: 'CASH',
+        },
+      });
+      for (const id of fixture.deliveryIds) {
+        await delivery.confirmReturn(tenantId, fixture.branchId, id, {});
+      }
+      const confirmadas = await prisma.deliveryOrder.findMany({
+        where: { id: { in: [...fixture.deliveryIds] }, tenantId },
+        select: { returnedAt: true },
+      });
+      const ultima = confirmadas
+        .map((row) => row.returnedAt!.getTime())
+        .sort((esquerda, direita) => direita - esquerda)[0];
+
+      // A consulta de paradas so traz DELIVERED com `returnedAt` nulo: sem a
+      // janela das 2 horas o campo nascia nulo e morria nulo, e o motoboy
+      // nunca lia que a loja tinha fechado a volta dele.
+      const view = await links.readRun(run, new Date(ultima + 60_000));
+      expect(view.run.returnedAt).toBe(new Date(ultima).toISOString());
+      expect(view.run).toMatchObject({
+        canReturn: false,
+        returnLate: false,
+        stops: [],
+      });
+      // E nada de PII a mais: o que voltou entra so pelos carimbos da volta.
+      expect(JSON.stringify(view.run)).not.toContain('Cliente Um');
+      expect(JSON.stringify(view.run)).not.toContain('Rua Um');
+
+      // Passadas as 2 horas, a tela para de falar da volta que ja acabou.
+      const depois = await links.readRun(
+        run,
+        new Date(ultima + 3 * 60 * 60_000),
+      );
+      expect(depois.run.returnedAt).toBeNull();
+    },
+  );
+
+  ti(
     'a entrega de OUTRO entregador da mesma filial e o 404 da inexistente',
     async () => {
       const fixture = await seedRun(prisma, tenantId);

@@ -52,6 +52,15 @@ const HISTORY_ROWS = 50;
 /** Teto de linhas lidas para os agregados de 30 dias. */
 const PERIOD_ROWS = 1_000;
 const DAY_MS = 24 * 60 * 60 * 1_000;
+/**
+ * Por quanto tempo a vista ainda conta que a loja confirmou o retorno.
+ *
+ * Sem esta janela `run.returnedAt` era codigo morto: a consulta de paradas so
+ * traz `DELIVERED` com `returnedAt` nulo, entao o campo nascia nulo e morria
+ * nulo — o motoboy nunca lia que a loja fechou a volta dele. Duas horas
+ * cobrem o fim do turno sem transformar a tela num historico de retornos.
+ */
+const RETURN_CONFIRMED_WINDOW_MS = 2 * 60 * 60 * 1_000;
 
 /**
  * Origem do app publico em desenvolvimento, quando `PUBLIC_STORE_ORIGIN` esta
@@ -160,6 +169,9 @@ const HISTORY_SELECT = {
   dispatchedAt: true,
   deliveredAt: true,
   courierReportedDeliveredAt: true,
+  courierReportedReturnAt: true,
+  returnDueAt: true,
+  returnedAt: true,
   distanceMeters: true,
   plannedLegMeters: true,
   returnDistanceMeters: true,
@@ -175,6 +187,9 @@ type HistoryRow = {
   dispatchedAt: Date | null;
   deliveredAt: Date | null;
   courierReportedDeliveredAt: Date | null;
+  courierReportedReturnAt: Date | null;
+  returnDueAt: Date | null;
+  returnedAt: Date | null;
   distanceMeters: number | null;
   plannedLegMeters: number | null;
   returnDistanceMeters: number | null;
@@ -636,6 +651,21 @@ export class CourierLinkService {
       };
     };
 
+    /*
+     * O QUE A LOJA JA FECHOU, nas ultimas duas horas.
+     *
+     * A consulta de paradas (`active`) so traz `DELIVERED` com `returnedAt`
+     * nulo — por construcao, a confirmacao do operador nunca chegava a vista.
+     * Estas linhas ja vieram em `closed`: filtra-las custa zero consulta e
+     * nenhuma PII a mais (`HISTORY_SELECT` nao tem nome, telefone nem
+     * endereco), e so alimentam `readReturnState`, nunca as paradas.
+     */
+    const justReturned = closed.filter(
+      (row) =>
+        row.returnedAt !== null &&
+        row.returnedAt.getTime() >= now.getTime() - RETURN_CONFIRMED_WINDOW_MS,
+    );
+
     return {
       serverNow: now.toISOString(),
       positionFreshMinutes: Math.round(COURIER_POSITION_FRESH_MS / 60_000),
@@ -644,7 +674,7 @@ export class CourierLinkService {
       run: {
         stops,
         remaining: view.remaining,
-        ...readReturnState(active, now),
+        ...readReturnState([...active, ...justReturned], now),
       },
       today: period(localDay.startAt),
       period: {
