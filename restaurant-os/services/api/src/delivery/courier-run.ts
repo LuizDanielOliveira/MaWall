@@ -22,7 +22,12 @@
  *    operador, porque registram dinheiro e liberam gente.
  */
 
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 
 /**
  * Tempo de vida do LINK do entregador: 30 dias.
@@ -379,9 +384,7 @@ export function returnIsLate(
   now: Date = new Date(),
 ) {
   if (!input.returnDueAt || input.returnedAt) return false;
-  return (
-    now.getTime() > input.returnDueAt.getTime() + COURIER_RETURN_GRACE_MS
-  );
+  return now.getTime() > input.returnDueAt.getTime() + COURIER_RETURN_GRACE_MS;
 }
 
 /**
@@ -437,7 +440,14 @@ export function readReturnState(
   rows: readonly ReturnRow[],
   now: Date = new Date(),
 ): CourierReturnState {
-  const pending = rows.filter((row) => row.returnedAt === null);
+  // So o que ja SAIU da loja espera uma volta: despachada, ou baixada pelo
+  // operador e ainda sem retorno. A entrega ainda na bancada (ASSIGNED) nao
+  // entra — ninguem volta de onde nao foi.
+  const pending = rows.filter(
+    (row) =>
+      row.returnedAt === null &&
+      (row.status === 'DISPATCHED' || row.status === 'DELIVERED'),
+  );
   const unreported = pending.filter(
     (row) => row.status === 'DISPATCHED' && !row.courierReportedDeliveredAt,
   );

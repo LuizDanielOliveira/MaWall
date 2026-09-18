@@ -8,7 +8,12 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CourierPayModel, Prisma } from '@prisma/client';
+import type {
+  CourierPayModel,
+  PaymentMethod,
+  Prisma,
+  PublicOrderPaymentIntent,
+} from '@prisma/client';
 import { resolveBranchDateRange } from '@restaurant-os/money-core';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
@@ -73,6 +78,32 @@ export type CourierPortalPeriod = {
   pay: CourierPortalPay;
 };
 
+/**
+ * COMO O CLIENTE VAI PAGAR, na linguagem de quem esta na porta.
+ *
+ * O vocabulario e o da INTENCAO do pedido publico (`PublicOrderPaymentIntent`)
+ * mais `PREPAID`, que e o `paymentStatus` real da entrega ja paga: sao os
+ * valores que o sistema grava, nao nomes inventados para a tela. `COURTESY`
+ * e cortesia (nada a receber); `UNKNOWN` e a entrega de balcao criada sem
+ * forma de pagamento — o motoboy recebe, mas o sistema nao sabe como.
+ */
+export type CourierStopPaymentMethod =
+  | 'PREPAID'
+  | 'CASH_ON_DELIVERY'
+  | 'CARD_ON_DELIVERY'
+  | 'PIX_ON_DELIVERY'
+  | 'VOUCHER_ON_DELIVERY'
+  | 'COURTESY'
+  | 'UNKNOWN';
+
+export type CourierStopPayment = {
+  method: CourierStopPaymentMethod;
+  /** O troco PROMETIDO ao cliente (dinheiro), congelado no pedido. */
+  changeForCents: number | null;
+  /** Quanto receber na porta: o que falta da conta, ou o total. Pago = null. */
+  totalCents: number | null;
+};
+
 export type CourierPortalStop = {
   deliveryId: string;
   code: string;
@@ -83,6 +114,7 @@ export type CourierPortalStop = {
   neighborhood: string | null;
   phone: string | null;
   items: Array<{ name: string; quantity: number }>;
+  payment: CourierStopPayment;
   arrivedAt: string | null;
   courierReportedDeliveredAt: string | null;
   deliveredAt: string | null;
@@ -117,33 +149,6 @@ export type CourierPortalView = {
   today: CourierPortalPeriod;
   period: { days7: CourierPortalPeriod; days30: CourierPortalPeriod };
   history: CourierPortalHistoryItem[];
-};
-
-type PortalDeliveryRow = {
-  id: string;
-  code: string;
-  routeSeq: number | null;
-  customerName: string;
-  phone: string | null;
-  addressLine: string;
-  neighborhood: string | null;
-  latitude: number;
-  longitude: number;
-  status: string;
-  items: Prisma.JsonValue;
-  arrivedAt: Date | null;
-  courierReportedDeliveredAt: Date | null;
-  courierReportedReturnAt: Date | null;
-  returnDueAt: Date | null;
-  deliveredAt: Date | null;
-  returnedAt: Date | null;
-  dispatchedAt: Date | null;
-  distanceMeters: number | null;
-  plannedLegMeters: number | null;
-  returnDistanceMeters: number | null;
-  totalTravelMeters: number | null;
-  deliveryFeeCents: number | null;
-  returnRouteDurationSec: number | null;
 };
 
 /** A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco. */
@@ -261,7 +266,8 @@ export class CourierLinkService {
       const known = keyring.verification
         .map((secret) => derivedCourierLinkToken(live.id, secret))
         .find((candidate) => candidate.hash === live.tokenHash);
-      const derived = known ?? derivedCourierLinkToken(live.id, keyring.current);
+      const derived =
+        known ?? derivedCourierLinkToken(live.id, keyring.current);
       const renewed = await this.prisma.courierRunToken.updateMany({
         where: { id: live.id, tenantId: user.tenantId, branchId },
         data: {
@@ -413,7 +419,11 @@ export class CourierLinkService {
   ): Promise<CourierPortalView> {
     const [courier, branch, active, closed] = await Promise.all([
       this.prisma.courier.findFirst({
-        where: { id: run.courierId, tenantId: run.tenantId, branchId: run.branchId },
+        where: {
+          id: run.courierId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
         select: {
           name: true,
           status: true,
@@ -450,6 +460,7 @@ export class CourierLinkService {
         },
         select: {
           id: true,
+          orderId: true,
           code: true,
           routeSeq: true,
           customerName: true,
@@ -460,6 +471,9 @@ export class CourierLinkService {
           longitude: true,
           status: true,
           items: true,
+          totalCents: true,
+          paymentStatus: true,
+          paymentMethod: true,
           arrivedAt: true,
           courierReportedDeliveredAt: true,
           courierReportedReturnAt: true,
@@ -499,6 +513,45 @@ export class CourierLinkService {
       data: { lastSeenAt: now },
     });
 
+    /*
+     * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco PROMETIDO
+     * e a intencao de pagamento moram no ticket do pedido publico; o que
+     * falta da conta mora na `Bill`. DUAS consultas separadas, escopadas por
+     * tenant+filial, e nenhum `include`: o guard de runtime do Prisma so
+     * inspeciona linhas de topo, e uma linha trazida por travessia passaria
+     * direto — a mesma regra do storefront, aplicada aqui por convencao.
+     */
+    const orderIds = active
+      .map((row) => row.orderId)
+      .filter((value): value is string => value !== null);
+    const [tickets, bills] =
+      orderIds.length === 0
+        ? [[], []]
+        : await Promise.all([
+            this.prisma.publicOrderTicket.findMany({
+              where: {
+                tenantId: run.tenantId,
+                branchId: run.branchId,
+                orderId: { in: orderIds },
+              },
+              select: {
+                orderId: true,
+                paymentIntent: true,
+                cashChangeCents: true,
+              },
+            }),
+            this.prisma.bill.findMany({
+              where: {
+                tenantId: run.tenantId,
+                branchId: run.branchId,
+                orderId: { in: orderIds },
+              },
+              select: { orderId: true, totalCents: true, paidCents: true },
+            }),
+          ]);
+    const ticketByOrder = new Map(tickets.map((row) => [row.orderId, row]));
+    const billByOrder = new Map(bills.map((row) => [row.orderId, row]));
+
     const view = buildCourierRunView({
       courierName: courier.name,
       origin:
@@ -508,22 +561,30 @@ export class CourierLinkService {
       deliveries: active,
     });
     const byId = new Map(active.map((row) => [row.id, row]));
-    const stops: CourierPortalStop[] = view.stops.map((stop) => ({
-      deliveryId: stop.deliveryId,
-      code: stop.code,
-      sequence: stop.sequence,
-      status: stop.status,
-      customerName: stop.customerName,
-      address: stop.addressLine,
-      neighborhood: stop.neighborhood,
-      phone: stop.phone,
-      items: readItemLines(byId.get(stop.deliveryId)?.items),
-      arrivedAt: stop.arrivedAt,
-      courierReportedDeliveredAt: stop.courierReportedDeliveredAt,
-      deliveredAt: stop.deliveredAt,
-      canArrive: stop.canArrive,
-      canDeliver: stop.canDeliver,
-    }));
+    const stops: CourierPortalStop[] = view.stops.map((stop) => {
+      const row = byId.get(stop.deliveryId);
+      return {
+        deliveryId: stop.deliveryId,
+        code: stop.code,
+        sequence: stop.sequence,
+        status: stop.status,
+        customerName: stop.customerName,
+        address: stop.addressLine,
+        neighborhood: stop.neighborhood,
+        phone: stop.phone,
+        items: readItemLines(row?.items),
+        payment: stopPayment(
+          row,
+          row?.orderId ? ticketByOrder.get(row.orderId) : undefined,
+          row?.orderId ? billByOrder.get(row.orderId) : undefined,
+        ),
+        arrivedAt: stop.arrivedAt,
+        courierReportedDeliveredAt: stop.courierReportedDeliveredAt,
+        deliveredAt: stop.deliveredAt,
+        canArrive: stop.canArrive,
+        canDeliver: stop.canDeliver,
+      };
+    });
 
     const payConfig: PayConfig = {
       payModel: courier.payModel,
@@ -532,7 +593,10 @@ export class CourierLinkService {
       payPercentBps: courier.payPercentBps,
       payZoneCents: courier.payZoneCents,
     };
-    const regionalization = { locale: branch.locale, currency: branch.currency };
+    const regionalization = {
+      locale: branch.locale,
+      currency: branch.currency,
+    };
     const payFor = (row: HistoryRow): CourierPayResult =>
       courierPayForDelivery(
         payConfig,
@@ -655,7 +719,11 @@ export class CourierLinkService {
       delivery.courierReportedDeliveredAt === null
     ) {
       const link = await this.prisma.courierRunToken.findFirst({
-        where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+        where: {
+          id: run.runId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
         select: { lastLatitude: true, lastLongitude: true },
       });
       const updated = await this.prisma.deliveryOrder.updateMany({
@@ -723,7 +791,10 @@ export class CourierLinkService {
           },
         });
         if (stillOut === 0) {
-          const returnDueAt = returnDueFrom(now, delivery.returnRouteDurationSec);
+          const returnDueAt = returnDueFrom(
+            now,
+            delivery.returnRouteDurationSec,
+          );
           if (returnDueAt) {
             await this.prisma.deliveryOrder.updateMany({
               where: {
@@ -760,14 +831,13 @@ export class CourierLinkService {
    * (voltou com comida na mochila) e a rota recusa com 409.
    */
   async reportReturn(run: CourierRunContext, now: Date = new Date()) {
-    const scope = {
-      tenantId: run.tenantId,
-      branchId: run.branchId,
-      courierId: run.courierId,
-    };
+    // `tenantId`/`branchId` LITERAIS em cada consulta, e nao num objeto
+    // espalhado: o gate de escopo por tenant le o argumento como texto.
     const unreported = await this.prisma.deliveryOrder.count({
       where: {
-        ...scope,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
         status: 'DISPATCHED',
         courierReportedDeliveredAt: null,
       },
@@ -781,7 +851,9 @@ export class CourierLinkService {
     }
     const stamped = await this.prisma.deliveryOrder.updateMany({
       where: {
-        ...scope,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
         status: { in: ['DISPATCHED', 'DELIVERED'] },
         returnedAt: null,
         courierReportedReturnAt: null,
@@ -791,7 +863,13 @@ export class CourierLinkService {
     if (stamped.count > 0) {
       await this.touch(run, now);
       const touched = await this.prisma.deliveryOrder.findMany({
-        where: { ...scope, courierReportedReturnAt: now, returnedAt: null },
+        where: {
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+          courierReportedReturnAt: now,
+          returnedAt: null,
+        },
         select: { id: true },
       });
       for (const row of touched) {
@@ -914,6 +992,71 @@ export class CourierLinkService {
       this.logger.warn(`Aviso ${event} nao emitido (${detail})`);
     }
   }
+}
+
+/**
+ * A forma de pagamento da parada, do que o sistema GRAVOU.
+ *
+ * Ja pago (`paymentStatus === 'PREPAID'`, intencao online ou do parceiro, ou
+ * conta sem saldo) → `PREPAID` e nada a receber. Na porta → a intencao do
+ * ticket quando ha ticket (e o troco prometido, so em dinheiro); sem ticket,
+ * a forma gravada na entrega. `totalCents` e o que FALTA da conta quando ela
+ * existe — o mesmo numero que a baixa cobra sob trava — e o total do pedido
+ * quando nao ha conta. Nada aqui e recalculado: e o que a Central mostra.
+ */
+export function stopPayment(
+  row:
+    | {
+        totalCents: number;
+        paymentStatus: string;
+        paymentMethod: PaymentMethod | null;
+      }
+    | undefined,
+  ticket:
+    | {
+        paymentIntent: PublicOrderPaymentIntent | null;
+        cashChangeCents: number | null;
+      }
+    | undefined,
+  bill: { totalCents: number; paidCents: number } | undefined,
+): CourierStopPayment {
+  if (!row)
+    return { method: 'UNKNOWN', changeForCents: null, totalCents: null };
+  const remaining = bill
+    ? Math.max(0, bill.totalCents - bill.paidCents)
+    : row.totalCents;
+  const paid =
+    row.paymentStatus === 'PREPAID' ||
+    ticket?.paymentIntent === 'PIX_ONLINE' ||
+    ticket?.paymentIntent === 'CARD_ONLINE' ||
+    (bill !== undefined && remaining === 0);
+  if (paid)
+    return { method: 'PREPAID', changeForCents: null, totalCents: null };
+  if (row.paymentMethod === 'COURTESY') {
+    return { method: 'COURTESY', changeForCents: null, totalCents: null };
+  }
+  const method: CourierStopPaymentMethod =
+    ticket?.paymentIntent === 'CASH_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'CARD_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'PIX_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'VOUCHER_ON_DELIVERY'
+      ? ticket.paymentIntent
+      : row.paymentMethod === 'CASH'
+        ? 'CASH_ON_DELIVERY'
+        : row.paymentMethod === 'CREDIT_MACHINE' ||
+            row.paymentMethod === 'DEBIT_MACHINE'
+          ? 'CARD_ON_DELIVERY'
+          : row.paymentMethod === 'PIX_EXTERNAL'
+            ? 'PIX_ON_DELIVERY'
+            : row.paymentMethod === 'VOUCHER'
+              ? 'VOUCHER_ON_DELIVERY'
+              : 'UNKNOWN';
+  return {
+    method,
+    changeForCents:
+      method === 'CASH_ON_DELIVERY' ? (ticket?.cashChangeCents ?? null) : null,
+    totalCents: remaining,
+  };
 }
 
 /** Ida + volta quando medida; so a ida quando a volta ainda nao existe. */

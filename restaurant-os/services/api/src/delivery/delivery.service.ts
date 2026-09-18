@@ -3963,7 +3963,11 @@ export class DeliveryService {
    * nome de evento obrigaria o front a aprender um evento novo para ganhar
    * exatamente a mesma invalidacao.
    */
-  announceCourierReport(tenantId: string, branchId: string, deliveryId: string) {
+  announceCourierReport(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+  ) {
     this.announce(tenantId, branchId, deliveryId, 'courier_report');
   }
 

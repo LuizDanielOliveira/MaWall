@@ -98,7 +98,9 @@ export class CourierLinkPublicController {
   @Header(...PUBLIC_HEADERS.robots)
   @Header(...PUBLIC_HEADERS.referrer)
   @Get(':token')
-  read(@CurrentCourierRun() run: CourierRunContext): Promise<CourierPortalView> {
+  read(
+    @CurrentCourierRun() run: CourierRunContext,
+  ): Promise<CourierPortalView> {
     return this.links.readRun(run);
   }
 
@@ -139,8 +141,12 @@ export class CourierLinkPublicController {
     @Param('deliveryId') deliveryId: string,
     @Headers('idempotency-key') key?: string,
   ): Promise<CourierPortalView> {
-    return this.command(run, COURIER_RUN_IDEMPOTENCY.arrived, key, { deliveryId }, () =>
-      this.links.reportArrived(run, deliveryId),
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.arrived,
+      key,
+      { deliveryId },
+      () => this.links.reportArrived(run, deliveryId),
     );
   }
 
