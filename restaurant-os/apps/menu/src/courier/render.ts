@@ -33,6 +33,7 @@ import {
   serverNowMs,
   stopStates,
   telHref,
+  timeZoneFor,
   totalsFor,
   type FormatOptions,
   type Period,
@@ -45,6 +46,11 @@ import { ct } from "./strings.ts";
 export type RenderEnv = Readonly<{
   /** `performance.now()` de agora — para "Passou N min" e "ha N s". */
   nowPerf: number;
+  /**
+   * O fuso do APARELHO, quando quem monta a pagina quer fixa-lo (os testes e o
+   * portao). Ele e o plano B: se a view declarar o fuso da filial, e o da
+   * filial que escreve as horas e fecha o dia (`timeZoneFor`).
+   */
   timeZone?: string;
 }>;
 
@@ -162,18 +168,41 @@ function stateLabel(state: StopState): string {
   }
 }
 
+/**
+ * A PARADA RELATADA — e ela ainda e uma PARADA enquanto o operador nao baixa.
+ *
+ * O toque em "Entreguei" acontece de luva, no sol, andando: as vezes no cartao
+ * errado. Ate 19/09/2026 o cartao relatado escondia endereco e telefone na
+ * hora, e o motoboy perdia justamente o para-onde-ir de uma entrega que ele
+ * ainda tem na mochila — sem desfazer possivel, porque o unico desfecho que a
+ * Central oferece para aquele cartao e a baixa com dinheiro.
+ *
+ * Agora ele so colapsa quando a entrega foi BAIXADA (`deliveredAt`, ou o
+ * status `DELIVERED` que o operador grava): ai e historico, e a regra de PII
+ * manda esconder. Antes disso, endereco, bairro e "Ligar" ficam. Botao nenhum
+ * nos dois casos — relatar de novo nao existe, e a baixa nao e dele.
+ */
 function renderReportedStop(
   stop: CourierStop,
   position: number,
   options: FormatOptions,
 ): string {
   const confirmed = stop.deliveredAt !== null;
+  const settled = confirmed || stop.status === "DELIVERED";
   const when = formatTime(stop.courierReportedDeliveredAt ?? stop.deliveredAt, options);
   const label = confirmed ? ct.stop.confirmed(when) : ct.stop.reported(when);
-  const note = [
-    stop.neighborhood,
-    confirmed ? ct.stop.restaurantConfirmed : ct.stop.restaurantConfirms,
-  ]
+  const mark = settled ? ct.stop.restaurantConfirmed : ct.stop.restaurantConfirms;
+  const tel = settled ? null : telHref(stop.phone);
+  const call = tel
+    ? `<a class="crun-call" href="${esc(tel)}" aria-label="${esc(ct.stop.callTo(stop.customerName))}">${icon(ICON.phone, 20)}${ct.stop.call}</a>`
+    : "";
+  const body = settled
+    ? ""
+    : `<div class="crun-stop__body"><div class="crun-stop__who">` +
+      `<p class="crun-stop__addr">${esc(stop.address)}</p>` +
+      (stop.neighborhood ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>` : "") +
+      `</div>${call}</div>`;
+  const note = (settled ? [stop.neighborhood, mark] : [mark])
     .filter(Boolean)
     .map((part) => esc(part as string))
     .join(" · ");
@@ -181,6 +210,7 @@ function renderReportedStop(
     `<article class="crun-stop crun-stop--done" data-state="reported" aria-label="${esc(ct.stop.ariaReported(position))}">` +
     `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.customerName)}</span>` +
     `<span class="crun-stop__state">${icon(ICON.check)}${esc(label)}</span></div>` +
+    body +
     `<p class="crun-stop__note">${note}</p>` +
     `</article>`
   );
@@ -413,7 +443,9 @@ function renderHistory(
       const day =
         state.period === "today" ? "" : historyDayLabel(entry, serverMs, options);
       const left = [entry.neighborhood, day].filter(Boolean).map((part) => esc(part as string)).join(" · ");
-      const times = `${formatTime(entry.dispatchedAt, options)} → ${formatTime(entry.deliveredAt, options) || "—"}`;
+      // Travessao dos DOIS lados: `dispatchedAt` e `deliveredAt` sao nulaveis
+      // no servidor, e uma hora que falta e dita, nunca fingida.
+      const times = `${formatTime(entry.dispatchedAt, options) || "—"} → ${formatTime(entry.deliveredAt, options) || "—"}`;
       return (
         `<li${pending ? ' data-pay="pending"' : ""}>` +
         `<div class="crun-hist__l"><b>${esc(entry.code)}</b>${left ? `<span>${left}</span>` : ""}</div>` +
@@ -525,7 +557,11 @@ export function renderApp(state: AppState, env: RenderEnv): string {
     }</div>`;
   }
   const view = state.view;
-  const options: FormatOptions = env.timeZone ? { timeZone: env.timeZone } : {};
+  // UMA REGUA SO PARA A TELA INTEIRA: o fuso da filial quando a view o traz, o
+  // do aparelho quando nao. O total de "Hoje" ja vem fechado no dia civil da
+  // filial; a lista embaixo dele tem de ser lida com o mesmo relogio.
+  const zone = timeZoneFor(view, env.timeZone);
+  const options: FormatOptions = zone ? { timeZone: zone } : {};
   let main = "";
   let foot = "";
   if (state.tab === "agora") {

@@ -55,16 +55,46 @@ test("Agora: a rota como o desenho — cabecalho, tres abas, tres paradas na ord
   );
 });
 
-test("a parada relatada colapsa numa linha: 'Entreguei 19:51 · o restaurante confirma'", () => {
+/*
+ * A PARADA RELATADA AINDA E UMA PARADA.
+ *
+ * Ele toca "Entreguei" de luva, no sol, andando — e as vezes no cartao errado.
+ * Esconder endereco e telefone ali tirava do mapa mental dele exatamente para
+ * onde ele tem de ir, e o unico desfecho que a Central oferece para aquele
+ * cartao e a baixa com dinheiro: nao ha como desfazer. Enquanto o operador nao
+ * baixa (`deliveredAt === null`) a parada continua ATIVA — endereco, bairro e
+ * "Ligar" ficam. Botao nenhum, e a marca do relato continua na cara do cartao.
+ */
+const reportedCard = (html: string) =>
+  html.slice(html.indexOf('data-state="reported"'), html.indexOf('data-state="active"'));
+
+test("relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tambem", () => {
   const html = renderApp(ready(), env());
   assert.ok(html.includes('data-state="reported" aria-label="Parada 1, relatada como entregue"'));
-  assert.ok(html.includes("Entreguei 19:51"));
-  assert.ok(html.includes("Vila Madalena · o restaurante confirma"));
-  // Relatada nao mostra endereco, telefone, itens nem botao.
-  const reported = html.slice(html.indexOf('data-state="reported"'), html.indexOf('data-state="active"'));
-  assert.equal(reported.includes("Rua Aspicuelta"), false);
-  assert.equal(reported.includes("tel:"), false);
-  assert.equal(reported.includes("<button"), false);
+  const card = reportedCard(html);
+  assert.ok(card.includes("Entreguei 19:51"));
+  assert.ok(card.includes("o restaurante confirma"));
+  assert.ok(card.includes("Rua Aspicuelta, 88 · apto 31"), "para onde ir continua na tela");
+  assert.ok(card.includes("Vila Madalena"));
+  assert.ok(card.includes('href="tel:+5511998761041" aria-label="Ligar para Marina Lopes"'));
+  // Sem botao: relatar de novo nao existe, e a baixa e do operador.
+  assert.equal(card.includes("<button"), false);
+  assert.equal(card.includes("crun-stop__items"), false, "a conferencia da sacola ja passou");
+  assert.equal(card.includes("crun-stop__pay"), false, "o pagamento tambem");
+});
+
+test("baixada pelo operador, a parada vira historico: sem endereco e sem telefone", () => {
+  const baixada = withStops(view, (stop) =>
+    stop.deliveryId === "del-1041"
+      ? { ...stop, status: "DELIVERED", deliveredAt: "2026-09-18T22:55:00.000Z" }
+      : stop,
+  );
+  const card = reportedCard(renderApp(ready(baixada), env()));
+  assert.ok(card.includes("Entregue 19:51"));
+  assert.ok(card.includes("Vila Madalena · confirmada pelo restaurante"));
+  assert.equal(card.includes("Rua Aspicuelta"), false);
+  assert.equal(card.includes("tel:"), false);
+  assert.equal(card.includes("<button"), false);
 });
 
 test("Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver", () => {
@@ -197,6 +227,21 @@ test("Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor", () => 
   assert.ok(html.includes("Entregas de hoje<span>saiu → entregue</span>"));
 });
 
+test("uma linha do historico sem hora de saida nao derruba a tela", () => {
+  // `dispatchedAt` e NULAVEL no servidor (`CourierPortalHistoryItem`): uma
+  // linha assim em trinta dias nao pode apagar a rota nem a aba "Hoje".
+  const semSaida: CourierRunView = {
+    ...view,
+    history: [{ ...view.history[0]!, dispatchedAt: null }, ...view.history.slice(1)],
+  };
+  const agora = renderApp(ready(semSaida), env());
+  assert.ok(agora.includes('data-phase="ready"'));
+  assert.ok(agora.includes("Rafael Guimarães"), "as paradas continuam na tela");
+  const hoje = nbsp(renderApp(ready(semSaida, { tab: "hoje" }), env()));
+  assert.ok(hoje.includes('<span class="crun-big">7</span>'), "os totais continuam");
+  assert.ok(hoje.includes("<b>#D-1035</b>"), "as outras entregas continuam listadas");
+});
+
 test("Hoje: pagamento como o servidor devolve — modelo, calculado, pendentes e MOTIVO", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
   assert.ok(html.includes('<span class="crun-big">7</span><span class="crun-lbl">entregas confirmadas</span>'));
@@ -207,6 +252,28 @@ test("Hoje: pagamento como o servidor devolve — modelo, calculado, pendentes e
   assert.ok(html.includes("6 entregas calculadas · 1 sem valor"));
   assert.ok(html.includes("1 entrega sem valor ainda"));
   assert.ok(html.includes("A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada."));
+});
+
+test("Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz", () => {
+  // Filial em Sao Paulo, aparelho em Toquio. Sem o fuso da filial a lista sairia
+  // pelo relogio do celular — e a entrega das 19:52 de SP viraria "amanha".
+  const comFuso: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "America/Sao_Paulo" },
+  };
+  const html = nbsp(
+    renderApp(ready(comFuso, { tab: "hoje" }), { nowPerf: 1000, timeZone: "Asia/Tokyo" }),
+  );
+  assert.ok(html.includes("19:31 → 19:52"));
+  assert.ok(html.includes("<b>#D-1029</b>"), "as quatro entregas de hoje continuam na lista");
+  // Fuso que o navegador nao conhece nao derruba a tela: vale o do aparelho.
+  const torto: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "Nao/Existe" },
+  };
+  const plano = nbsp(renderApp(ready(torto, { tab: "hoje" }), env()));
+  assert.ok(plano.includes('data-phase="ready"'));
+  assert.ok(plano.includes("19:31 → 19:52"));
 });
 
 test("Hoje: 7 dias troca os numeros, a janela e o titulo; sem pendentes nao ha nota", () => {

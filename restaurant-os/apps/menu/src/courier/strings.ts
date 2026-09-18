@@ -153,9 +153,21 @@ export const ct = {
 /**
  * Os metodos que a tela conhece; o resto sai como o servidor escreveu, em
  * minusculas, para nunca esconder uma forma nova atras de um rotulo errado.
+ *
+ * O VOCABULARIO DESTA ROTA e o de `CourierStopPaymentMethod`
+ * (`courier-link.service.ts`): `PREPAID`, `CASH_ON_DELIVERY`,
+ * `CARD_ON_DELIVERY`, `PIX_ON_DELIVERY`, `VOUCHER_ON_DELIVERY`, `COURTESY` e
+ * `UNKNOWN`. Faltava justamente o mais comum: dinheiro na porta chegava ao
+ * motoboy como "cash on delivery". Os nomes curtos (`CASH`, `PIX`, `CARD`)
+ * ficam para uma API mais antiga que ainda os mande.
+ *
+ * `UNKNOWN` e a entrega de balcao criada sem forma de pagamento: o motoboy
+ * recebe, mas o sistema nao sabe como — e a tela diz isso, em vez de inventar
+ * uma forma.
  */
 const PAYMENT_METHOD: Record<string, string> = {
   CASH: "Dinheiro",
+  CASH_ON_DELIVERY: "Dinheiro",
   PIX: "Pix na entrega",
   PIX_ON_DELIVERY: "Pix na entrega",
   CARD: "Cartão na entrega",
@@ -164,6 +176,9 @@ const PAYMENT_METHOD: Record<string, string> = {
   VOUCHER_ON_DELIVERY: "Vale na entrega",
   PAID_ONLINE: "Já pago",
   ONLINE: "Já pago",
+  PREPAID: "Já pago",
+  COURTESY: "Cortesia",
+  UNKNOWN: "Forma não informada",
 };
 
 const PAY_MODEL: Record<string, string> = {

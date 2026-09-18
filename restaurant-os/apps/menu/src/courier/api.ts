@@ -30,10 +30,25 @@
  *   - `history` cobre a janela de 30 dias; "Hoje" e "7 dias" sao recortes que
  *     a pagina faz sobre ele com `serverNow`.
  *   - `today`, `period.days7` e `period.days30` tem a MESMA forma.
- *   - Toda POST responde a mesma view do GET — a tela renderiza o que voltou e
- *     nunca adianta o estado por conta propria.
+ *   - Os TRES RELATOS respondem a mesma view do GET — a tela renderiza o que
+ *     voltou e nunca adianta o estado por conta propria. A POSICAO e a
+ *     excecao: ela pode responder a view ou uma confirmacao barata
+ *     (`{ ok: true, serverNow }`, 204), e a pagina aceita as duas.
  *   - `stops[].payment` (decisao do dono, 18/09) pode faltar numa API mais
  *     antiga: `null` e "sem linha de pagamento", nunca erro.
+ *   - `branch.timezone` e o fuso civil da filial. Ele AINDA NAO vem na view (a
+ *     API esta acrescentando); ausente ou nulo, a pagina usa o fuso do
+ *     aparelho. Este e o nome esperado na reconciliacao: `branch.timezone`,
+ *     como no banco e como `resolveBranchDateRange` ja o le no servidor.
+ *
+ * A VARREDURA DE NULOS (19/09/2026). Campo a campo contra os tipos do servidor
+ * (`CourierPortalView`, `CourierPortalStop`, `CourierPortalHistoryItem`,
+ * `CourierPortalPeriod`, `CourierReturnState`): todo campo que o servidor
+ * declara nulavel e lido aqui com `strOrNull`/`num`-ou-nulo. O unico que exigia
+ * `string` de um campo NULAVEL era `history[].dispatchedAt` — e como este
+ * parser e o schema de TODA resposta, uma linha assim virava `malformed` e
+ * apagava a rota inteira da tela. Qualquer campo novo entra por esta mesma
+ * regra: se o servidor pode mandar nulo, o parser aceita nulo.
  */
 
 import {
@@ -102,7 +117,13 @@ export type CourierTotals = Readonly<{
 export type CourierHistoryEntry = Readonly<{
   code: string;
   neighborhood: string | null;
-  dispatchedAt: string;
+  /**
+   * NULAVEL, como o servidor declara (`CourierPortalHistoryItem`): a coluna
+   * aceita nulo e `unassign` a zera numa entrega que ja pode ter sido
+   * despachada. Uma linha assim em trinta dias nao pode derrubar a view
+   * inteira — a tela imprime travessao onde nao ha hora de saida.
+   */
+  dispatchedAt: string | null;
   deliveredAt: string | null;
   km: number;
   kmIncludesReturn: boolean;
@@ -122,7 +143,12 @@ export type CourierRun = Readonly<{
 export type CourierRunView = Readonly<{
   serverNow: string;
   courier: Readonly<{ name: string; status: CourierStatus }>;
-  branch: Readonly<{ name: string; phone: string | null }>;
+  /**
+   * `timezone` e o fuso CIVIL da filial (o mesmo `branch.timezone` com que o
+   * servidor fecha o dia em `resolveBranchDateRange`). Uma API mais antiga nao
+   * o manda: `null` significa "use o fuso do aparelho", nunca erro.
+   */
+  branch: Readonly<{ name: string; phone: string | null; timezone: string | null }>;
   run: CourierRun;
   today: CourierTotals;
   period: Readonly<{ days7: CourierTotals; days30: CourierTotals }>;
@@ -362,7 +388,7 @@ function parseHistory(value: unknown, field: string): CourierHistoryEntry {
   return {
     code: str(value.code, `${field}.code`),
     neighborhood: strOrNull(value.neighborhood, `${field}.neighborhood`),
-    dispatchedAt: str(value.dispatchedAt, `${field}.dispatchedAt`),
+    dispatchedAt: strOrNull(value.dispatchedAt, `${field}.dispatchedAt`),
     deliveredAt: strOrNull(value.deliveredAt, `${field}.deliveredAt`),
     km: num(value.km, `${field}.km`),
     kmIncludesReturn: bool(value.kmIncludesReturn, `${field}.kmIncludesReturn`),
@@ -398,6 +424,7 @@ export function parseRunView(value: unknown): CourierRunView {
     branch: {
       name: str(branch.name, "branch.name"),
       phone: strOrNull(branch.phone, "branch.phone"),
+      timezone: strOrNull(branch.timezone, "branch.timezone"),
     },
     run: {
       stops: list(run.stops, "run.stops").map((stop, index) =>
@@ -465,6 +492,27 @@ function toCourierError(error: unknown): CourierRunError {
   return new CourierRunError("other", error.status, null, code);
 }
 
+function requestInit(
+  init: RequestInit,
+  idempotencyKey: string | null,
+): RequestInit {
+  return {
+    ...init,
+    headers: {
+      accept: "application/json",
+      ...(init.body === undefined
+        ? {}
+        : { "content-type": "application/json" }),
+      // Minusculo e de proposito: cabecalho HTTP nao tem caixa, e um nome
+      // so em todo o modulo deixa o dublê do portao e os testes lerem o
+      // que a pagina de fato manda.
+      ...(idempotencyKey === null ? {} : { "idempotency-key": idempotencyKey }),
+    },
+    credentials: "omit",
+    cache: "no-store",
+  };
+}
+
 async function request(
   path: string,
   init: RequestInit,
@@ -475,27 +523,45 @@ async function request(
   try {
     return await fetchJson<CourierRunView>(
       `${BASE}${path}`,
-      {
-        ...init,
-        headers: {
-          accept: "application/json",
-          ...(init.body === undefined
-            ? {}
-            : { "content-type": "application/json" }),
-          // Minusculo e de proposito: cabecalho HTTP nao tem caixa, e um nome
-          // so em todo o modulo deixa o dublê do portao e os testes lerem o
-          // que a pagina de fato manda.
-          ...(idempotencyKey === null
-            ? {}
-            : { "idempotency-key": idempotencyKey }),
-        },
-        credentials: "omit",
-        cache: "no-store",
-      },
+      requestInit(init, idempotencyKey),
       { timeoutMs, schema: runViewSchema, fetcher: deps.fetcher },
     );
   } catch (error) {
     throw toCourierError(error);
+  }
+}
+
+/**
+ * A resposta CRUA, sem schema — para a rota cuja resposta o servidor tem o
+ * direito de encolher. Os erros continuam virando `CourierRunError`.
+ */
+async function requestRaw(
+  path: string,
+  init: RequestInit,
+  timeoutMs: number,
+  deps: CourierRunClientDeps,
+): Promise<unknown> {
+  try {
+    return await fetchJson<unknown>(
+      `${BASE}${path}`,
+      requestInit(init, null),
+      { timeoutMs, fetcher: deps.fetcher },
+    );
+  } catch (error) {
+    throw toCourierError(error);
+  }
+}
+
+/**
+ * A view, quando o corpo for uma view inteira; `null` quando for qualquer
+ * outra coisa. NAO e erro: e a resposta barata de uma rota que nao promete
+ * mais a view (ver `sendPosition`).
+ */
+export function runViewOrNull(payload: unknown): CourierRunView | null {
+  try {
+    return parseRunView(payload);
+  } catch {
+    return null;
   }
 }
 
@@ -563,13 +629,21 @@ export function reportReturn(
  * idempotencia: o kernel trata a posicao como leitura (ela sobrescreve a
  * ultima, nao acumula), e mandar uma chave aqui seria pedir ao servidor que
  * guardasse um registro por posicao a cada 30 s.
+ *
+ * A UNICA ROTA QUE PODE RESPONDER DE DUAS FORMAS. Devolver a view inteira aqui
+ * custava ~3 000 calculos de pagamento por batida, duas vezes por minuto por
+ * entregador, e a API esta trocando isso por uma resposta barata
+ * (`{ ok: true, serverNow }` ou 204). As duas servem: view valida, a tela usa;
+ * qualquer outro corpo, `null` — e a pagina apenas segue, porque a recarga de
+ * 60 s traz o estado. Nada disso vira erro na tela: uma posicao gravada nao e
+ * uma leitura de rota falhada.
  */
-export function sendPosition(
+export async function sendPosition(
   token: string,
   position: Readonly<{ lat: number; lng: number }>,
   deps: CourierRunClientDeps = {},
-): Promise<CourierRunView> {
-  return request(
+): Promise<CourierRunView | null> {
+  const payload = await requestRaw(
     runPath(token, "/position"),
     {
       method: "POST",
@@ -578,4 +652,5 @@ export function sendPosition(
     ENDPOINT_TIMEOUT_MS.command,
     deps,
   );
+  return runViewOrNull(payload);
 }

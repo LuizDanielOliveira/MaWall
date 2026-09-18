@@ -18,6 +18,7 @@ import {
   serverNowMs,
   stopStates,
   telHref,
+  timeZoneFor,
 } from "./model.ts";
 
 const SP = { timeZone: "America/Sao_Paulo" };
@@ -140,6 +141,74 @@ test("o historico e recortado por periodo a partir do relogio do servidor", () =
   assert.deepEqual(codes("days30"), ["#D-1038", "#D-1035", "#D-1031", "#D-1029", "#D-0996", "#D-0961", "#D-0842"]);
 });
 
+/*
+ * A MESMA REGUA DO TOTAL — o carimbo e o fuso.
+ *
+ * O servidor conta "hoje" pelo dia CIVIL DA FILIAL sobre `deliveredAt`
+ * (`resolveBranchDateRange({ timeZone: branch.timezone })`). A lista contava
+ * pelo fuso do APARELHO sobre `dispatchedAt`: pedido despachado 23:52 e
+ * entregue 00:07 dava "1 entrega · R$ 8,00" logo acima de "Nenhuma entrega
+ * hoje" — duas respostas na tela em que o entregador confere o que ganhou.
+ */
+test("Hoje conta pela BAIXA: a entrega que atravessa a meia-noite fica no dia em que foi entregue", () => {
+  const virada: CourierRunView = {
+    ...view,
+    serverNow: "2026-09-19T03:15:00.000Z", // 00:15 em Sao Paulo
+    history: [
+      {
+        ...view.history[0]!,
+        code: "#D-1050",
+        dispatchedAt: "2026-09-19T02:52:00.000Z", // 23:52 de ontem
+        deliveredAt: "2026-09-19T03:07:00.000Z", // 00:07 de hoje
+      },
+      {
+        ...view.history[1]!,
+        code: "#D-1049",
+        dispatchedAt: "2026-09-19T02:30:00.000Z", // 23:30 de ontem
+        deliveredAt: "2026-09-19T02:45:00.000Z", // 23:45 de ontem
+      },
+    ],
+  };
+  const now = Date.parse(virada.serverNow);
+  assert.deepEqual(
+    historyFor(virada, "today", now, SP).map((entry) => entry.code),
+    ["#D-1050"],
+    "entra a baixada depois da meia-noite, sai a baixada antes dela",
+  );
+});
+
+test("o fuso da FILIAL manda quando a view o traz; sem ele, o do aparelho", () => {
+  const comFuso: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "America/Sao_Paulo" },
+  };
+  assert.equal(timeZoneFor(comFuso, "UTC"), "America/Sao_Paulo");
+  // API mais antiga, sem o campo: o aparelho continua valendo.
+  assert.equal(timeZoneFor(view, "UTC"), "UTC");
+  assert.equal(timeZoneFor(view), undefined);
+  // Fuso que o navegador nao conhece nao pode derrubar a tela.
+  const torto: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "Nao/Existe" },
+  };
+  assert.equal(timeZoneFor(torto, "UTC"), "UTC");
+});
+
+test("a lista de Hoje segue o fuso da filial, nao o do aparelho", () => {
+  // Filial em Sao Paulo, aparelho em Toquio: 19:52 de 18/09 em SP e 07:52 de
+  // 19/09 em Toquio — pelo relogio do aparelho a entrega seria de "amanha".
+  const comFuso: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, timezone: "America/Sao_Paulo" },
+  };
+  const now = Date.parse(comFuso.serverNow);
+  const zone = timeZoneFor(comFuso, "Asia/Tokyo");
+  assert.deepEqual(
+    historyFor(comFuso, "today", now, { timeZone: zone }).map((entry) => entry.code),
+    ["#D-1038", "#D-1035", "#D-1031", "#D-1029"],
+  );
+});
+
 test("o dia da entrega: 'hoje' ou dia da semana com numero", () => {
   const now = Date.parse(view.serverNow);
   assert.equal(historyDayLabel(view.history[0]!, now, SP), "hoje");
@@ -172,6 +241,29 @@ test("a linha de pagamento segue a decisao do dono, caso a caso", () => {
   // Troco menor que o total nao e troco: a frase para no valor.
   assert.deepEqual(line("CASH", 8490, 5000)!.details.map(nbsp), ["R$ 84,90"]);
   assert.equal(paymentLine(null), null);
+});
+
+/*
+ * O VOCABULARIO QUE O SERVIDOR DE FATO GRAVA (`CourierStopPaymentMethod`).
+ *
+ * O dicionario conhecia `CASH`, `PIX`, `CARD` — nomes que esta rota nunca
+ * manda. O enum do portal e outro, e o mais comum de todos, o dinheiro na
+ * porta, caia no plano B e chegava ao motoboy como "cash on delivery".
+ */
+test("os metodos do enum do portal chegam em portugues, nao em ingles cru", () => {
+  const method = (name: string, totalCents: number | null = 8490) =>
+    paymentLine({ method: name, totalCents, changeForCents: null })!.method;
+  assert.equal(method("CASH_ON_DELIVERY"), "Dinheiro");
+  assert.equal(method("CARD_ON_DELIVERY"), "Cartão na entrega");
+  assert.equal(method("PIX_ON_DELIVERY"), "Pix na entrega");
+  assert.equal(method("VOUCHER_ON_DELIVERY"), "Vale na entrega");
+  assert.equal(method("UNKNOWN"), "Forma não informada");
+  // Ja pago e cortesia chegam sem valor: a frase e a de "nada a receber".
+  assert.equal(method("PREPAID", null), "Já pago");
+  assert.equal(method("COURTESY", null), "Já pago");
+  // Cortesia COM valor a receber e contradicao do servidor; a tela diz o nome
+  // que ele mandou, traduzido, em vez de fingir que sabe o que fazer.
+  assert.equal(method("COURTESY"), "Cortesia");
 });
 
 test("tel: a partir do telefone como o servidor o manda", () => {

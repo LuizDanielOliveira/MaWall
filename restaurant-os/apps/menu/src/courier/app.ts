@@ -148,7 +148,11 @@ export function mountCourierApp(
     send: (fix): Promise<PositionOutcome> =>
       api.sendPosition(token, fix).then(
         (view) => {
-          accept(view);
+          // A posicao pode responder a view inteira ou so uma confirmacao
+          // barata (ver `sendPosition`). Veio view, a tela se atualiza de
+          // graca; nao veio, a posicao foi gravada do mesmo jeito e a recarga
+          // de 60 s traz o estado.
+          if (view) accept(view);
           return "sent" as const;
         },
         (error) => {

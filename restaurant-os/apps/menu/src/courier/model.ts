@@ -136,6 +136,42 @@ export function returnLegend(
 
 export type FormatOptions = Readonly<{ timeZone?: string }>;
 
+/** Fusos ja conferidos — `Intl` lanca em nome desconhecido, e so uma vez basta. */
+const usableZones = new Map<string, boolean>();
+
+function usableZone(zone: string): boolean {
+  const known = usableZones.get(zone);
+  if (known !== undefined) return known;
+  let usable = false;
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+    usable = true;
+  } catch {
+    usable = false;
+  }
+  usableZones.set(zone, usable);
+  return usable;
+}
+
+/**
+ * A REGUA DO DIA — o fuso da FILIAL quando a view o traz, o do aparelho quando
+ * nao traz.
+ *
+ * O servidor fecha "hoje" no dia civil da filial (`resolveBranchDateRange`),
+ * e e esse total que aparece em cima da lista. Ler a lista pelo fuso do
+ * APARELHO fazia a tela se contradizer sozinha para quem trabalha na virada da
+ * meia-noite ou com o celular noutro fuso. Um nome de fuso que este navegador
+ * nao conhece cai no plano B em vez de derrubar a pagina.
+ */
+export function timeZoneFor(
+  view: Pick<CourierRunView, "branch">,
+  deviceZone?: string,
+): string | undefined {
+  const declared = view.branch.timezone;
+  if (declared && usableZone(declared)) return declared;
+  return deviceZone;
+}
+
 export function formatTime(iso: string | null, options: FormatOptions = {}): string {
   if (!iso) return "";
   const at = Date.parse(iso);
@@ -175,6 +211,20 @@ export function totalsFor(view: CourierRunView, period: Period): CourierTotals {
   return view.today;
 }
 
+/**
+ * O CARIMBO DE UMA LINHA DO HISTORICO, em milissegundos — ou `NaN`.
+ *
+ * `deliveredAt` primeiro, porque e por ele que o SERVIDOR conta o total que
+ * aparece em cima desta lista: uma entrega despachada 23:52 e baixada 00:07 e
+ * do dia da BAIXA nas duas contas, e nao mais uma no total e outra na lista.
+ * Sem baixa (nada a contar ainda), a saida responde. `dispatchedAt` e nulavel
+ * no servidor, e `Intl` lanca em `NaN`: sem este guarda, uma unica linha sem
+ * hora de saida derrubava a aba "Hoje" inteira.
+ */
+function entryMs(entry: CourierHistoryEntry): number {
+  return Date.parse(entry.deliveredAt ?? entry.dispatchedAt ?? "");
+}
+
 function dayKey(ms: number, options: FormatOptions): string {
   return new Intl.DateTimeFormat("en-CA", {
     year: "numeric",
@@ -185,9 +235,12 @@ function dayKey(ms: number, options: FormatOptions): string {
 }
 
 /**
- * O recorte do historico por periodo, medido a partir do relogio do servidor.
- * "Hoje" e o dia CIVIL do aparelho (o entregador le a hora local); 7 e 30 dias
- * sao janelas moveis contadas em horas.
+ * O recorte do historico por periodo, medido a partir do relogio do servidor e
+ * pelo MESMO carimbo do total (`deliveredAt ?? dispatchedAt`).
+ *
+ * "Hoje" e o dia civil do fuso que `options` trouxer — o da FILIAL quando a
+ * view o declara (`timeZoneFor`), o do aparelho quando nao. 7 e 30 dias sao
+ * janelas moveis contadas em horas, como no servidor.
  */
 export function historyFor(
   view: CourierRunView,
@@ -195,30 +248,39 @@ export function historyFor(
   serverMs: number,
   options: FormatOptions = {},
 ): CourierHistoryEntry[] {
-  const entries = [...view.history].sort(
-    (left, right) => Date.parse(right.dispatchedAt) - Date.parse(left.dispatchedAt),
-  );
+  const entries = [...view.history].sort((left, right) => {
+    const l = entryMs(left);
+    const r = entryMs(right);
+    // Linha sem carimbo legivel vai para o fim, nunca para o topo.
+    if (!Number.isFinite(l)) return Number.isFinite(r) ? 1 : 0;
+    if (!Number.isFinite(r)) return -1;
+    return r - l;
+  });
   if (!Number.isFinite(serverMs)) return entries;
   if (period === "today") {
     const today = dayKey(serverMs, options);
-    return entries.filter(
-      (entry) => dayKey(Date.parse(entry.dispatchedAt), options) === today,
-    );
+    return entries.filter((entry) => {
+      const at = entryMs(entry);
+      return Number.isFinite(at) && dayKey(at, options) === today;
+    });
   }
   const windowMs = (period === "days7" ? 7 : 30) * 24 * 60 * 60 * 1000;
   return entries.filter((entry) => {
-    const at = Date.parse(entry.dispatchedAt);
+    const at = entryMs(entry);
     return Number.isFinite(at) && at >= serverMs - windowMs && at <= serverMs;
   });
 }
 
-/** "hoje" ou "ter 16": o dia da entrega, so quando o periodo cruza dias. */
+/**
+ * "hoje" ou "ter 16": o dia da entrega, so quando o periodo cruza dias — pelo
+ * mesmo carimbo que decidiu o recorte, para rotulo e balde nunca discordarem.
+ */
 export function historyDayLabel(
   entry: CourierHistoryEntry,
   serverMs: number,
   options: FormatOptions = {},
 ): string {
-  const at = Date.parse(entry.dispatchedAt);
+  const at = entryMs(entry);
   if (!Number.isFinite(at)) return "";
   if (dayKey(at, options) === dayKey(serverMs, options)) return ct.today.dayToday;
   return new Intl.DateTimeFormat("pt-BR", {
