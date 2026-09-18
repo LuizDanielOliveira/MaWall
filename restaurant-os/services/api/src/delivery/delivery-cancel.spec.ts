@@ -177,11 +177,16 @@ describe('cancelar a corrida', () => {
     );
 
     const escrita = h.escritasDaEntrega[0];
+    // O CAS do cancelamento pergunta pelo carimbo do DINHEIRO: `settledAt`
+    // nulo e o que autoriza, e a lista branca so tira CANCELLED do caminho.
+    // `DELIVERED` entrou nela porque a marca de entrega nao prova acerto — e
+    // o guard la em cima ja passa a deixar cancelar entrega sem acerto.
     expect(escrita.where).toMatchObject({
       id: DELIVERY_ID,
       tenantId: TENANT,
       branchId: BRANCH,
-      status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED'] },
+      status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED', 'DELIVERED'] },
+      settledAt: null,
     });
     expect(escrita.data).toMatchObject({
       status: 'CANCELLED',

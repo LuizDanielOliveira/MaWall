@@ -1249,12 +1249,20 @@ export class TenantLifecycleService {
        * quando ha dinheiro e nao ha journal. Reusar o sinal deles e o que
        * impede duas verdades sobre o que e uma entrega paga.
        *
-       * "AINDA NAO ENTREGUE" SAO DUAS CONDICOES, e nao uma. O status fora de
-       * `DELIVERED`/`CANCELLED` diz que a corrida nao terminou; `settledAt` diz
-       * que ninguem deu baixa. Sao perguntas separadas no mesmo lugar onde o
-       * cancelamento ja as separa (`if (delivery.settledAt || delivery.status
-       * === 'DELIVERED')`), e uma linha baixada com status atrasado nao pode
-       * contar como dinheiro em voo.
+       * "DINHEIRO AINDA EM VOO" QUEM RESPONDE E `settledAt`, e nao o status.
+       * A pergunta deste bloqueio e de DINHEIRO: existe valor de cliente que
+       * ninguem conferiu? Quem carimba essa conferencia e `settledAt`. O
+       * status entra so para tirar da conta a corrida CANCELADA — cancelada
+       * nao tem dinheiro em voo, tem estorno com caminho proprio.
+       *
+       * Por isso `DELIVERED` esta na lista branca: a marca de ENTREGA nao
+       * prova acerto nenhum, e uma entrega paga, marcada como entregue e sem
+       * `settledAt` e exatamente o dinheiro que este gate existe para nao
+       * deixar passar. A lista continua branca (`IN`) e nao preta para que um
+       * estado novo no enum amanha nao entre sozinho.
+       *
+       * Hoje o conjunto e o mesmo de antes: `DELIVERED` nunca existe sem
+       * `settledAt`, entao a linha nova nunca casa.
        *
        * O filtro por relacao nao afrouxa escopo: as linhas ja estao presas ao
        * `tenantId` no topo, e `order`/`bill` sao 1-para-1 a partir delas.
@@ -1267,6 +1275,7 @@ export class TenantLifecycleService {
               DeliveryStatus.PENDING,
               DeliveryStatus.ASSIGNED,
               DeliveryStatus.DISPATCHED,
+              DeliveryStatus.DELIVERED,
             ],
           },
           settledAt: null,

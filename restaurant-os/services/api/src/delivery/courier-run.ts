@@ -19,7 +19,9 @@
  *    "cheguei", entrega ja encerrada ignora toque repetido, e o que o motoboy
  *    relata (`courierReportedDeliveredAt`, `courierReportedReturnAt`) nunca
  *    escreve `deliveredAt`, `settledAt` nem `returnedAt` — esses tres sao do
- *    operador, porque registram dinheiro e liberam gente.
+ *    operador. `settledAt` e o que registra DINHEIRO conferido, `returnedAt` e
+ *    o que libera gente, e `deliveredAt` e a marca da entrega em si; hoje os
+ *    dois primeiros nascem no mesmo instante, na baixa.
  */
 
 import {
@@ -211,7 +213,11 @@ export type CourierStop = {
   arrivedAt: string | null;
   /** Hora em que ELE disse que entregou. Relato; a baixa e do operador. */
   courierReportedDeliveredAt: string | null;
-  /** A baixa do operador, quando ja aconteceu. */
+  /**
+   * A MARCA DE ENTREGA da corrida, quando ja existe. Nao e o acerto: quem diz
+   * que o dinheiro foi conferido e `DeliveryOrder.settledAt`, que esta tela
+   * nao mostra. Hoje os dois nascem juntos, na baixa do operador.
+   */
   deliveredAt: string | null;
   /** O que o motoboy pode fazer AGORA nesta parada. */
   canArrive: boolean;
