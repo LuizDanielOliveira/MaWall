@@ -177,6 +177,49 @@ export class PublicGeocodingService {
     address: BrazilianAddress,
     number: string,
   ): Promise<PrecisionCandidate | null> {
+    /*
+     * DUAS PERGUNTAS, E A SEGUNDA E A QUE MANTEM A LOJA DE PE (19/09/2026).
+     *
+     * A PRIMEIRA e `types=address`: so casa, com numero. E o que se quer.
+     *
+     * O QUE ELA CUSTAVA. Quando a Mapbox nao tem aquela casa — e no Brasil ela
+     * frequentemente nao tem, principalmente em rua nova e em bairro que
+     * cresceu depois do ultimo levantamento —, `types=address` nao devolve uma
+     * resposta pior: nao devolve resposta NENHUMA, `features: []`. Dali para
+     * baixo nao sobrava nada: sem coordenada, `pickCoordinate` devolve nulo e
+     * `DeliveryQuoteService` responde 503 `DELIVERY_LOCATION_UNAVAILABLE`. A
+     * tela dizia "tente calcular novamente" e o cliente tentava, oito vezes,
+     * contra um resultado que nunca ia mudar. A loja inteira virava parede por
+     * endereco — medido em producao em 19/09/2026, com a conta da Mapbox
+     * saudavel e o token valido: 70 consultas no periodo, teto de 100 mil.
+     *
+     * A SEGUNDA pergunta remove `types=address` e aceita `street` e `postcode`.
+     * Ela nao inventa precisao: o ponto volta rotulado pelo que ele e, e
+     * `estimateMeters` ja rebaixa qualquer coisa acima de 800 m para
+     * `CEP_CENTROID`. Um quarteirao serve para CALCULAR A TAXA e nao serve para
+     * achar a porta — e e exatamente isso que `isPreciseEnough` marca e que a
+     * tela transforma em "confirme o ponto da entrega" com o mapa e o pino.
+     * O caminho degradado que o docblock desta classe promete desde sempre
+     * ("centro de CEP + pino") passa a EXISTIR.
+     *
+     * `place` e `region` ficam de FORA de proposito. Eles respondem "Sorocaba"
+     * e "Sao Paulo" — o centro da cidade a quilometros da casa — e virariam uma
+     * taxa cobrada de um ponto onde ninguem mora. Entre nao saber e afirmar um
+     * numero errado sobre dinheiro, esta base escolhe nao saber.
+     *
+     * O CUSTO, medido: uma chamada a mais SO quando a primeira volta vazia.
+     */
+    const preciso = await this.askMapbox(address, number, 'address');
+    if (preciso) return preciso;
+    return this.askMapbox(address, number, 'address,street,postcode');
+  }
+
+  /** Uma pergunta a Mapbox, com o recorte de `types` que o chamador decidiu. */
+  private async askMapbox(
+    address: BrazilianAddress,
+    number: string,
+    types: string,
+  ): Promise<PrecisionCandidate | null> {
     const token = this.token;
     if (!token) return null;
 
@@ -189,20 +232,37 @@ export class PublicGeocodingService {
     url.searchParams.set('region', address.state);
     url.searchParams.set('postcode', address.postalCode);
     url.searchParams.set('country', 'br');
-    url.searchParams.set('types', 'address');
+    url.searchParams.set('types', types);
     url.searchParams.set('limit', '1');
     url.searchParams.set('access_token', token);
 
     const controller = new AbortController();
-    // Sem retry: uma segunda tentativa dobra a espera do cliente para recuperar
-    // o caso em que o provedor ja esta com problema. O caminho degradado
-    // (centro de CEP + pino) e mais rapido e mais honesto.
+    // Sem retry DA MESMA pergunta: repetir identico dobra a espera do cliente
+    // para recuperar o caso em que o provedor ja esta com problema. A segunda
+    // pergunta de `forward` e outra coisa — ela muda o recorte, e por isso vale
+    // a pena.
     const timer = setTimeout(() => controller.abort(), GEOCODER_TIMEOUT_MS);
 
     try {
       const response = await fetch(url, { signal: controller.signal });
       if (!response.ok) {
-        this.logger.debug(`Geocoder respondeu ${response.status}`);
+        /*
+         * WARN, E NAO DEBUG — e este nivel e metade do conserto de hoje.
+         *
+         * Em 19/09/2026 a loja parou de localizar endereco e ninguem conseguiu
+         * ler POR QUE: a unica linha que sabia a resposta saia em `debug`, que
+         * producao nao emite. O diagnostico virou adivinhacao. Uma recusa do
+         * geocoder e um fato operacional — ela derruba venda — e tem de
+         * aparecer no log da loja.
+         *
+         * O ENDERECO DO CLIENTE NAO ENTRA AQUI. Nem rua, nem numero, nem CEP:
+         * o log diz o que o provedor respondeu e com que recorte, e nada sobre
+         * quem perguntou. O motivo e o mesmo que tirou o Nominatim publico
+         * desta cadeia em 29/08.
+         */
+        this.logger.warn(
+          `Geocoder recusou (HTTP ${response.status}, types=${types})`,
+        );
         return null;
       }
 
@@ -211,6 +271,10 @@ export class PublicGeocodingService {
       const latitude = feature?.coordinates?.latitude;
       const longitude = feature?.coordinates?.longitude;
       if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+        // Resposta VAZIA e diferente de resposta com erro, e a diferenca
+        // importa para quem vai ler o log amanha: esta e a que o recorte
+        // `types=address` produzia o dia inteiro sem ninguem ver.
+        this.logger.warn(`Geocoder sem resultado (types=${types})`);
         return null;
       }
 
@@ -236,7 +300,9 @@ export class PublicGeocodingService {
       // coordenada do geocoder". Quem decide o que fazer com isso e o
       // chamador, que ainda tem o pino e o GPS na mao.
       const detail = error instanceof Error ? error.message : String(error);
-      this.logger.debug(`Geocoder indisponivel (${detail})`);
+      // WARN pelo mesmo motivo do bloco acima: timeout de geocoder derruba
+      // venda, e em `debug` ninguem descobre isso a tempo.
+      this.logger.warn(`Geocoder indisponivel (${detail}, types=${types})`);
       return null;
     } finally {
       clearTimeout(timer);
