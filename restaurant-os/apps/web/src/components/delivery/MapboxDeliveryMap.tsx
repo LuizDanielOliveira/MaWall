@@ -58,8 +58,6 @@ import {
   pointAt,
   RUN_LINE_MAX_POINTS,
   routeGeometrySignature,
-  type DeliveryRun,
-  type RunStop,
   simTargetMarkerHtml,
   unwrapBearing,
   vehicleMarkerHtml,
