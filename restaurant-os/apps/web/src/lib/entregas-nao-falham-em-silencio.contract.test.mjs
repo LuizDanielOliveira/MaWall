@@ -867,9 +867,21 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
   assert.match(folha, /\.rd-band-head i \{\s*flex: 1;/);
   /* "EM ROTA · 2 ————" (mockup): a contagem cola no rotulo e a linha vem
      por ultimo, preenchendo o resto. */
+  /* O FIO GANHOU UM SEGUNDO NUMERO (19/09/2026): quantas MOTOS a faixa
+     desenhou. Ele entra ENTRE a contagem do servidor e a linha — a contagem
+     continua colada no rotulo e a linha continua por ultimo, preenchendo o
+     resto. E ele e da FAIXA (`runBands.onRoute`), nunca do snapshot: contar
+     corridas que esta faixa nao desenhou seria o mesmo erro de contar a
+     pagina no lugar do servidor, de cabeca para baixo. */
   assert.match(
     listas,
-    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*\{counts && <b>\{bandCount\(dispatched\.length, counts\.dispatched\)\}<\/b>\}\s*<i aria-hidden="true" \/>/,
+    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*\{counts && <b>\{bandCount\(dispatched\.length, counts\.dispatched\)\}<\/b>\}\s*\{bandRuns\(runBands\.onRoute, dispatched\.length\)\}\s*<i aria-hidden="true" \/>/,
+  );
+  /* E ele so fala quando tem o que dizer: sete entregas em sete motos nao
+     ganham "· 7 motos" ao lado de "· 7". */
+  assert.match(
+    listas,
+    /clusters\.length > 0 && clusters\.length < rows \?/,
   );
   assert.match(
     folha,
@@ -2056,9 +2068,24 @@ test("a barra de progresso e do relogio real, e sai sob o acelerador", () => {
   );
   assert.match(
     tela,
-    /if \(simSpeed === 1\)\s*progress = Math\.min\(1, Math\.max\(0, realElapsedSec \/ d\.routeDurationSec\)\);/,
+    /if \(simSpeed === 1\)\s*progress = Math\.min\(1, Math\.max\(0, realElapsedSec \/ countdownSec\)\);/,
   );
-  assert.doesNotMatch(tela, /elapsedSec \/ d\.routeDurationSec/);
+  /* `elapsedSec` e o relogio ACELERADO; so `realElapsedSec` pode dividir. */
+  assert.doesNotMatch(tela, /[^l]elapsedSec \/ countdownSec/);
+  /*
+   * O DENOMINADOR DEIXOU DE SER A PERNA na parada encadeada (19/09/2026).
+   *
+   * `routeDurationSec` mede a perna (parada anterior -> esta) e `dispatchedAt`
+   * marca a saida da LOJA: na parada 2 a barra enchia — e o cronometro vencia
+   * — com a moto ainda na primeira casa. `promisedFromStoreSec` e o
+   * `etaMinutes` cumulativo, o MESMO tempo contra o qual `simulationArrived`
+   * ja media. Na primeira parada e na entrega solta nada muda: `countdownSec`
+   * cai em `d.routeDurationSec`.
+   */
+  assert.match(
+    tela,
+    /const countdownSec =\s*\(runStop && runStop\.index > 1 \? promisedFromStoreSec\(d\) : null\) \?\?\s*d\.routeDurationSec;/,
+  );
   assert.match(
     tela,
     /\{progress !== null && \(\s*<span className="rd-row-prog"/,
