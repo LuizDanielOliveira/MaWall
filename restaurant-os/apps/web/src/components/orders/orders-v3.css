@@ -223,7 +223,18 @@
 .orders-center .orders-group {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  /* O GRUPO SE SEPARA POR FIO, NAO POR CAIXA — a lingua da Conta.
+     `.commerce-v2 .cash-exceptions-head` faz exatamente isto: 0,6rem de
+     respiro e um filete de 1px em CIMA. Borda de cima e CATEGORIA na
+     gramatica da casa, e o grupo E a categoria. A borda ESQUERDA desta tela
+     ja pertence ao ESTADO de cada linha (`.order-row-edge`, 4px), e um
+     trilho vertical de grupo correria paralelo a uma cor que significa
+     outra coisa: duas barras verticais e nenhuma gramatica para separa-las.
+     O `gap: 0.375rem` que estava aqui nao sumiu — mudou de dono e virou
+     `padding-block-start` em `.orders-group-rows`. A soma renderizada e a
+     mesma. */
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--ros-border);
 }
 
 /*
@@ -251,17 +262,35 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.25rem 0.625rem;
-  border: 1px solid var(--ros-border);
-  border-radius: 10px;
+  /* BANDA, NAO CAIXA. O cabecalho era um objeto fechado (`border: 1px solid`
+     mais `border-radius: 10px`): no pico do jantar sao tres a cinco molduras
+     empilhadas na coluna, e o 10px nao rimava com raio nenhum da casa
+     (--ros-radius-sm 0.75rem / md 1rem / lg 1.5rem). A Conta resolve o MESMO
+     problema — dizer onde as linhas comecam enquanto a rolagem corre — com
+     um fio so, embaixo.
+     O FIO NAO FURA A OPACIDADE que o comentario acima defende: ele e a borda
+     DESTA caixa, pintada junto com ela. Nao ha pseudo-elemento, nao ha
+     `z-index` e nao ha cor translucida.
+     `padding-inline: 0` poe o rotulo na beira da COLUNA, alinhado com
+     `.orders-list-heading` e `.orders-list-compass`, que ja tem recuo
+     inicial zero. Ele nao alinha com o texto das linhas, que comeca 16px
+     adentro (4px de coluna de estado mais 12px do corpo) — e nao deve:
+     quem encabeca uma lista fica fora dela. */
+  padding-block: 0.4rem;
+  padding-inline: 0;
+  border-block-end: 1px solid var(--ros-border);
   background: var(--ros-surface);
   color: var(--ros-text-muted);
 }
 
 /* "Decidir agora" e o unico grupo com fundo proprio: ele tem prazo correndo. */
 .orders-center .orders-group-head[data-tone="info"] {
-  border-color: transparent;
-  background-color: var(--ros-surface);
+  /* Sem `border-color: transparent`: ele existia para esconder QUATRO bordas
+     quando o cabecalho era caixa. Sobrou uma, e ela e o FIO — esconde-la
+     apagaria a separacao justamente no grupo que tem prazo correndo.
+     E sem a segunda copia de `background-color: var(--ros-surface)`: a
+     regra-base ja a declara, e o que distingue este grupo e o `box-shadow`
+     interno e a tinta, nao um fundo repetido. */
   box-shadow: inset 0 0 0 100vmax var(--ros-info-soft);
   color: var(--ros-info-strong);
 }
@@ -309,6 +338,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
+  /* O ar que o `gap` do grupo carregava, agora por dentro: o fio do cabecalho
+     encosta no bloco de linhas e os dois rolam como uma peca so. */
+  padding-block-start: 0.375rem;
 }
 
 /* ==========================================================================

@@ -6180,11 +6180,9 @@ textarea:focus-visible {
 }
 
 .orders-list-state {
-  min-height: 260px;
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 6px;
   padding: 24px;
   color: var(--muted);
   text-align: center;
@@ -6260,51 +6258,6 @@ textarea:focus-visible {
   font-weight: 750;
 }
 
-.order-status-pill {
-  min-height: 24px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-soft);
-  font-size: 0.5625rem;
-  font-weight: 900;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.order-status-pill.status-draft {
-  color: #5f594f;
-}
-
-.order-status-pill.status-sent {
-  color: var(--info);
-  border-color: rgba(45, 111, 149, 0.2);
-  background: var(--info-soft);
-}
-
-.order-status-pill.status-in_preparation,
-.order-status-pill.status-partially_ready {
-  color: var(--warning);
-  border-color: rgba(168, 105, 24, 0.22);
-  background: var(--warning-soft);
-}
-
-.order-status-pill.status-ready,
-.order-status-pill.status-delivered {
-  color: var(--success);
-  border-color: rgba(38, 114, 74, 0.2);
-  background: var(--success-soft);
-}
-
-.order-status-pill.status-cancelled {
-  color: var(--danger);
-  border-color: rgba(163, 58, 49, 0.2);
-  background: var(--danger-soft);
-}
-
 .order-card-meta {
   flex-wrap: wrap;
   color: var(--text-soft);
@@ -6368,29 +6321,6 @@ textarea:focus-visible {
 
 .order-card.is-acceptance-overdue {
   border-color: rgba(163, 58, 49, 0.38);
-}
-
-.orders-pagination {
-  display: flex;
-  justify-content: flex-end;
-  gap: 7px;
-  padding: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.orders-pagination button {
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--bg-soft);
-  font-size: 0.6875rem;
-  font-weight: 800;
-}
-
-.orders-pagination button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .order-detail-panel {
