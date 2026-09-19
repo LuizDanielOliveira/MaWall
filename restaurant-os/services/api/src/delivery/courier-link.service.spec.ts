@@ -17,7 +17,42 @@ const entrega = (overrides: Partial<Linha> = {}): Linha => ({
 });
 
 describe('a forma de pagamento da parada', () => {
-  it('dinheiro na porta leva o troco prometido e o total a receber', () => {
+  it('dinheiro na porta leva A NOTA que o cliente vai dar, e o total a receber', () => {
+    /*
+     * "TROCO PARA R$ 70,00" — o numero e a NOTA, nao o troco.
+     *
+     * Este caso afirmava `changeForCents: 1_920`, o troco calculado. Era a
+     * verdade do campo errado: o Portal do Motoboy sempre leu `changeForCents`
+     * como o valor que o cliente VAI ENTREGAR, e so imprime a linha quando ele
+     * e MAIOR que o total. R$ 19,20 e menor que R$ 50,80, entao a linha era
+     * engolida em silencio e o motoboy chegava na porta sem saber que
+     * precisava de troco.
+     *
+     * A asserção nao afrouxou: ela ganhou a comparacao que faltava, e e ela
+     * que prova o conserto — o numero que desce tem de ser maior que o total,
+     * senao a tela continua muda.
+     */
+    const parada = stopPayment(
+      entrega({ paymentMethod: 'CASH' }),
+      {
+        paymentIntent: 'CASH_ON_DELIVERY',
+        cashTenderedCents: 7_000,
+        cashChangeCents: 1_920,
+      },
+      undefined,
+    );
+    expect(parada).toEqual({
+      method: 'CASH_ON_DELIVERY',
+      changeForCents: 7_000,
+      totalCents: 5_080,
+    });
+    expect(parada.changeForCents!).toBeGreaterThan(parada.totalCents!);
+  });
+
+  it('sem a nota gravada, a tela fica sem a linha — nunca com um numero inventado', () => {
+    // Ticket antigo (ou chamador que ainda nao traz o campo): o portal nao
+    // imprime "troco para", que e exatamente o comportamento de antes. O que
+    // nao pode acontecer e cair de volta no troco e mentir.
     expect(
       stopPayment(
         entrega({ paymentMethod: 'CASH' }),
@@ -26,7 +61,7 @@ describe('a forma de pagamento da parada', () => {
       ),
     ).toEqual({
       method: 'CASH_ON_DELIVERY',
-      changeForCents: 1_920,
+      changeForCents: null,
       totalCents: 5_080,
     });
   });

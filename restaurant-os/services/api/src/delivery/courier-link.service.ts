@@ -627,6 +627,12 @@ export class CourierLinkService {
               select: {
                 orderId: true,
                 paymentIntent: true,
+                // O QUE O CLIENTE VAI ESTENDER NA MAO, e nao o troco.
+                //
+                // `cashChangeCents` continua vindo porque e o numero que a
+                // loja usa; quem fala com o motoboy e `cashTenderedCents`.
+                // Ver a nota de `changeForCents` em `stopPayment`.
+                cashTenderedCents: true,
                 cashChangeCents: true,
               },
             }),
@@ -1255,6 +1261,7 @@ export function stopPayment(
   ticket:
     | {
         paymentIntent: PublicOrderPaymentIntent | null;
+        cashTenderedCents?: number | null;
         cashChangeCents: number | null;
       }
     | undefined,
@@ -1293,8 +1300,33 @@ export function stopPayment(
               : 'UNKNOWN';
   return {
     method,
+    /*
+     * "TROCO PARA R$ 100,00" — O VALOR E A NOTA, NAO O TROCO.
+     *
+     * Este campo estava sendo preenchido com `cashChangeCents`, que e o troco
+     * CALCULADO (`tendered - total`, em `payment-intent.ts`). O Portal do
+     * Motoboy sempre leu este campo como o valor que o cliente VAI ENTREGAR —
+     * esta escrito no proprio contrato dele (`strings.ts`: "`changeFor` e o
+     * valor que o cliente vai entregar, nao o troco em si") e fixado no teste
+     * (`model.test.ts`: total 8490 com `changeForCents` 10000 imprime "troco
+     * para R$ 100,00").
+     *
+     * O efeito de mandar o numero errado nao era uma frase errada na tela: era
+     * frase NENHUMA. O portal so imprime a linha quando o valor e MAIOR que o
+     * total (`model.ts`, `paymentLine`), e o troco real quase nunca e — conta
+     * de R$ 84,90 com nota de R$ 100 da troco de R$ 15,10, que e menor. A
+     * guarda engolia a linha em silencio e o motoboy chegava na porta sem
+     * saber que precisava de troco para cem.
+     *
+     * `cashTenderedCents` e o numero que o cliente digitou, gravado no ticket
+     * desde o pedido. O campo opcional mantem compatibilidade com qualquer
+     * chamador que ainda nao o traga; nesse caso a linha continua ausente, que
+     * e o comportamento de hoje — nunca um numero inventado.
+     */
     changeForCents:
-      method === 'CASH_ON_DELIVERY' ? (ticket?.cashChangeCents ?? null) : null,
+      method === 'CASH_ON_DELIVERY'
+        ? (ticket?.cashTenderedCents ?? null)
+        : null,
     totalCents: remaining,
   };
 }
