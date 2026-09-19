@@ -4639,9 +4639,17 @@ export class DeliveryService {
       | 'return'
       | 'cancel'
       /**
-       * O RELATO DO MOTOBOY pelo link (cheguei, entreguei, voltei). Nao e
-       * transicao de status: o `status` da entrega nao muda, so um carimbo de
-       * relato nasce. A Central re-le a entrega e ACRESCENTA a frase do relato
+       * O RELATO DO MOTOBOY pelo link (cheguei, entreguei, voltei).
+       *
+       * "Cheguei" e "Voltei" sao so carimbo. "ENTREGUEI" MUDA O STATUS para
+       * `DELIVERED` desde 19/09/2026 — sem `settledAt`, porque o dinheiro
+       * ainda esta com ele. Ate ali este doc dizia "o `status` da entrega nao
+       * muda", e deixar a frase de pe seria pior que nao ter comentario: o
+       * proximo leitor confiaria nela para decidir se precisa reagir.
+       *
+       * O payload segue com identificadores e nada mais, e e por isso que a
+       * mudanca de status nao pediu evento novo: a Central re-le a entrega e
+       * ACRESCENTA a frase do relato
        * ("entregue pelo motoboy · confirmar") ao cartao — ela NAO substitui o
        * selo do timer, que continua desenhado ao lado dela no mesmo cartao
        * (`RoutesDeliveries.tsx`: a frase em `rd-row-report`, o selo em
