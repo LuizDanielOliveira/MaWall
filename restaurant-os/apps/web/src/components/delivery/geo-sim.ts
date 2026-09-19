@@ -33,6 +33,26 @@ export type DeliveryPalette = {
 
 let paletteCache: { theme: string; value: DeliveryPalette } | null = null;
 
+/*
+ * UM TOKEN, UM FALLBACK — e ate 19/09/2026 isso nao era verdade aqui.
+ *
+ * Estes hex nao pintam nada quando ha documento: `tone()` le o valor
+ * computado da variavel e so cai neles quando nao HA `document` (renderizacao
+ * fora do navegador). Sao rede de seguranca, nao paleta.
+ *
+ * O problema era outro: `--ros-info` aparecia com DOIS fallbacks diferentes no
+ * mesmo arquivo (`#2458b8` no estado e na cor do entregador, `#2563eb` na rota
+ * selecionada). Mesmo token, duas cores de reserva — quem lesse o codigo nao
+ * saberia qual e a verdadeira, e a rede de seguranca mudava de cor conforme o
+ * consumidor. Agora cada token tem UMA reserva, declarada uma vez, e repetir a
+ * chamada nao repete o literal.
+ */
+const RESERVA = {
+  info: "#2458b8",
+  warning: "#8a5a00",
+  tablePayment: "#6941a5",
+} as const;
+
 export function deliveryPalette(): DeliveryPalette {
   const theme =
     typeof document === "undefined"
@@ -41,18 +61,18 @@ export function deliveryPalette(): DeliveryPalette {
   if (paletteCache?.theme === theme) return paletteCache.value;
   const value: DeliveryPalette = {
     status: {
-      PENDING: tone("--ros-warning", "#8a5a00"),
-      ASSIGNED: tone("--ros-info", "#2458b8"),
-      DISPATCHED: tone("--ros-table-payment", "#6941a5"),
+      PENDING: tone("--ros-warning", RESERVA.warning),
+      ASSIGNED: tone("--ros-info", RESERVA.info),
+      DISPATCHED: tone("--ros-table-payment", RESERVA.tablePayment),
       DELIVERED: tone("--ros-success", "#137a47"),
       CANCELLED: tone("--ros-text-muted", "#59636f"),
     },
     couriers: [
-      tone("--ros-info", "#2458b8"),
+      tone("--ros-info", RESERVA.info),
       tone("--ros-danger", "#b91c5c"),
       tone("--ros-table-progress", "#0e7490"),
-      tone("--ros-warning", "#8a5a00"),
-      tone("--ros-table-payment", "#6941a5"),
+      tone("--ros-warning", RESERVA.warning),
+      tone("--ros-table-payment", RESERVA.tablePayment),
     ],
     zones: [
       tone("--ros-table-available", "#22c55e"),
@@ -60,7 +80,7 @@ export function deliveryPalette(): DeliveryPalette {
       tone("--ros-attention", "#f97316"),
       tone("--ros-danger", "#ef4444"),
     ],
-    routeSelected: tone("--ros-info", "#2563eb"),
+    routeSelected: tone("--ros-info", RESERVA.info),
     routeAlternative: tone("--ros-text-muted", "#64748b"),
     /*
      * O ENSAIO TEM COR PROPRIA, e ela nasceu de um defeito fotografado.
