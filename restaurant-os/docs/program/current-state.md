@@ -1,17 +1,17 @@
 # Estado atual do programa — derivado
 
 > Projeção conservadora do Git para
-> `codex/link-publico-experiencia-20260914@e4a24c5f`, gerada por
+> `codex/link-publico-experiencia-20260914@51aafd86`, gerada por
 > `scripts/project-program-truth.mjs`. Não há fonte do Control Plane v4
 > disponível ou versionada; nenhum estado antigo é promovido sem prova atual no
 > SHA exato.
 
 ```yaml
-baseline_sha: e4a24c5ff18f9178388e3e2f9c027c43a588c9e8
-baseline_short: e4a24c5f
-generated_at: 2026-09-17
-derived_digest: bedb89758dcf02e2
-supersedes_sha: 7bcfba7f676468c630698be93ee2777192b29507
+baseline_sha: 51aafd869fb6561eed3c268365cd1ad56526cadd
+baseline_short: 51aafd86
+generated_at: 2026-09-19
+derived_digest: 287a4687d804d752
+supersedes_sha: e4a24c5ff18f9178388e3e2f9c027c43a588c9e8
 control_plane_version: UNVERIFIED
 control_plane_generation: UNAVAILABLE_NOT_VERSIONED
 live_ledger_events: UNVERIFIED
@@ -25,14 +25,14 @@ legacy_claimed_blockers_open: 18
 
 ## 0. Ancoragem e supersessão
 
-- **Candidato reancorado:** `e4a24c5ff18f9178388e3e2f9c027c43a588c9e8`
+- **Candidato reancorado:** `51aafd869fb6561eed3c268365cd1ad56526cadd`
 - **Branch:** `codex/link-publico-experiencia-20260914`
-- **Data do commit alvo:** 2026-09-17
-- **Projetor:** `node scripts/project-program-truth.mjs --sha=e4a24c5ff18f9178388e3e2f9c027c43a588c9e8`
+- **Data do commit alvo:** 2026-09-19
+- **Projetor:** `node scripts/project-program-truth.mjs --sha=51aafd869fb6561eed3c268365cd1ad56526cadd`
 - **Gate de merge:** `BLOCKED_CI_EXACT_SHA`
 - **Gate público:** `NO_GO`
 
-Esta projeção substitui a ancorada em `7bcfba7f`, 47 commits atrás na mesma
+Esta projeção substitui a ancorada em `e4a24c5f`, 30 commits atrás na mesma
 linha de história.
 
 Os commits que contêm esta projeção ficam à frente do candidato técnico: um
@@ -43,22 +43,22 @@ novo no HEAD final da projeção antes do merge.
 
 | Prova                | Resultado                                    | SHA        |   Δ | Evidência                                                                                |
 | -------------------- | -------------------------------------------- | ---------- | --: | ---------------------------------------------------------------------------------------- |
-| CI exact-main        | `failure`                                    | `7bbdf62f` | 200 | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) |
-| Chromium exact-main  | `skipped`; nenhum shard ou artifact same-SHA | `7bbdf62f` | 200 | jobs de build, shards e agregação foram pulados no run `33523702806`                     |
-| Segurança exact-main | somente `Portable Semgrep SAST` comprovado   | `7bbdf62f` | 200 | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811) |
+| CI exact-main        | `failure`                                    | `7bbdf62f` | 230 | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) |
+| Chromium exact-main  | `skipped`; nenhum shard ou artifact same-SHA | `7bbdf62f` | 230 | jobs de build, shards e agregação foram pulados no run `33523702806`                     |
+| Segurança exact-main | somente `Portable Semgrep SAST` comprovado   | `7bbdf62f` | 230 | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811) |
 
 No run de segurança, CodeQL, SBOM, ZAP e as demais lanes separadas ficaram
 `skipped`; o `success` do workflow não as transforma em provas.
 
-Δ é `git rev-list --count <sha>..e4a24c5f`: zero significa prova same-SHA;
+Δ é `git rev-list --count <sha>..51aafd86`: zero significa prova same-SHA;
 qualquer outro valor é evidência de outro SHA, ainda que de árvore equivalente,
 e não substitui a prova do candidato.
 
 ## 2. Control plane indisponível e legado não promovido
 
 Não foi encontrada fonte v4 disponível ou versionada. O pacote v3 existe apenas
-fora do repositório, sem `.git`, e continua ancorado em `c1ccaabd`, 414 commits
-atrás de `e4a24c5f`. Seu `MANIFEST.sha256` valida 105 entradas, mas foram
+fora do repositório, sem `.git`, e continua ancorado em `c1ccaabd`, 444 commits
+atrás de `51aafd86`. Seu `MANIFEST.sha256` valida 105 entradas, mas foram
 observados 1.422 arquivos; logo ele não autentica o pacote inteiro nem permite
 projetar o estado atual de forma determinística. O validador do control plane
 (`validators/validate.py`) também não está versionado: sua saída é `UNVERIFIED`
@@ -74,7 +74,7 @@ prova do candidato. Este projetor as copia do source; não as verifica.
 
 ## 3. Provas antigas e distância real
 
-O snapshot operacional legado `c1ccaabd` está 414 commits atrás de `e4a24c5f`.
+O snapshot operacional legado `c1ccaabd` está 444 commits atrás de `51aafd86`.
 Cada linha abaixo é uma prova de outro SHA; o estado conservador é sempre
 `UNPROVEN` até existir prova same-SHA registrada em `evidence`.
 
@@ -82,27 +82,27 @@ Cada linha abaixo é uma prova de outro SHA; o estado conservador é sempre
 
 | Capability                  | Prova legado | SHA        |   Δ | Estado conservador |
 | --------------------------- | ------------ | ---------- | --: | ------------------ |
-| `MNY-SEED-001`              | ACCEPTED     | `c1ccaabd` | 414 | UNPROVEN           |
-| `PAY-DLV-SETTLE-001`        | ACCEPTED     | `c1ccaabd` | 414 | UNPROVEN           |
-| `INV-DLV-CLOSE-HOOK-001`    | ACCEPTED     | `c1ccaabd` | 414 | UNPROVEN           |
-| `PAY-WALLET-001`            | ACCEPTED     | `c1ccaabd` | 414 | UNPROVEN           |
-| `ORD-PUBLIC-CAS-001`        | ACCEPTED     | `c1ccaabd` | 414 | UNPROVEN           |
-| `INV-NEGATIVE-001`          | ACCEPTED     | `c1ccaabd` | 414 | UNPROVEN           |
-| `RBAC-STREET-001`           | ACCEPTED     | `c1ccaabd` | 414 | UNPROVEN           |
-| `PAY-FINANCIAL-FLOOR-001`   | ACCEPTED     | `c1ccaabd` | 414 | UNPROVEN           |
-| `TEN-GUARD-001`             | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `OPS-ALERT-001`             | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `OPS-BACKUP-001`            | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `REL-SHA-001`               | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `REL-ROLLBACK-001`          | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `CI-COVERAGE-001`           | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `SEC-MAPBOX-001`            | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `INT-KERNEL-001`            | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `SEC-VAULT-001`             | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `QA-PROVIDER-001`           | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `OFF-SYNC-001`              | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `INT-CURSOR-001`            | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
-| `INT-PROVIDER-MANIFEST-001` | CI_PROVEN    | `c1ccaabd` | 414 | UNPROVEN           |
+| `MNY-SEED-001`              | ACCEPTED     | `c1ccaabd` | 444 | UNPROVEN           |
+| `PAY-DLV-SETTLE-001`        | ACCEPTED     | `c1ccaabd` | 444 | UNPROVEN           |
+| `INV-DLV-CLOSE-HOOK-001`    | ACCEPTED     | `c1ccaabd` | 444 | UNPROVEN           |
+| `PAY-WALLET-001`            | ACCEPTED     | `c1ccaabd` | 444 | UNPROVEN           |
+| `ORD-PUBLIC-CAS-001`        | ACCEPTED     | `c1ccaabd` | 444 | UNPROVEN           |
+| `INV-NEGATIVE-001`          | ACCEPTED     | `c1ccaabd` | 444 | UNPROVEN           |
+| `RBAC-STREET-001`           | ACCEPTED     | `c1ccaabd` | 444 | UNPROVEN           |
+| `PAY-FINANCIAL-FLOOR-001`   | ACCEPTED     | `c1ccaabd` | 444 | UNPROVEN           |
+| `TEN-GUARD-001`             | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `OPS-ALERT-001`             | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `OPS-BACKUP-001`            | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `REL-SHA-001`               | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `REL-ROLLBACK-001`          | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `CI-COVERAGE-001`           | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `SEC-MAPBOX-001`            | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `INT-KERNEL-001`            | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `SEC-VAULT-001`             | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `QA-PROVIDER-001`           | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `OFF-SYNC-001`              | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `INT-CURSOR-001`            | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
+| `INT-PROVIDER-MANIFEST-001` | CI_PROVEN    | `c1ccaabd` | 444 | UNPROVEN           |
 
 <!-- stale-table:end -->
 
