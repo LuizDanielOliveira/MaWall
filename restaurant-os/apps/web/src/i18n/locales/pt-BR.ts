@@ -6405,6 +6405,10 @@ const ptBR = {
         plate: "Placa",
         document: "Documento",
         notes: "Observações",
+        photo: "Foto (link)",
+        photoHint: "https://… link direto da imagem",
+        photoBroken:
+          "Não consegui carregar essa imagem. Confira se o link abre a foto direto no navegador.",
         cancel: "Cancelar",
         saveChanges: "Salvar alterações",
         register: "Cadastrar",

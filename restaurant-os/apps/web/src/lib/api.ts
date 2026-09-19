@@ -5597,6 +5597,15 @@ export type DeliveryCourier = {
   plate: string | null;
   document: string | null;
   notes: string | null;
+  /**
+   * A FOTO DA PESSOA, por link (19/09/2026).
+   *
+   * `null` e o caso normal, nao uma falha: a ficha cai nas iniciais, que e o
+   * que ela sempre mostrou. Somente `https://` chega aqui — a API recusa o
+   * resto, porque a CSP do painel so admite `https:` em `img-src` e um link
+   * `http://` sumiria em silencio na tela.
+   */
+  photoUrl?: string | null;
   isActive: boolean;
   status: "AVAILABLE" | "ON_ROUTE" | "OFFLINE";
   activeCount: number;
@@ -5756,6 +5765,11 @@ export type CourierInput = {
   plate?: string;
   document?: string;
   notes?: string;
+  /**
+   * O link da foto. String vazia APAGA a foto gravada — e a unica forma de o
+   * dono tirar um link que quebrou; omitir o campo mantem o que estava.
+   */
+  photoUrl?: string;
   isActive?: boolean;
 } & CourierPayFields;
 export type CourierSummary = {
