@@ -165,3 +165,113 @@ test("o foco do teclado tambem cabe na faixa", () => {
           `${preciso}px: quem navega por Tab veria o proprio foco cortado.`,
       );
 });
+
+/* ==========================================================================
+   O SEGUNDO RECORTE — o que este contrato deixou passar em 17/09/2026.
+   ========================================================================== */
+
+/**
+ * ESTE ARQUIVO MEDIU O RECORTE DE FORA E ESQUECEU O DE DENTRO.
+ *
+ * Os casos acima provam que a FAIXA (`.rd-fiches`, que rola com
+ * `overflow-y: auto`) reserva espaco para o maior anel. Eles passaram verdes
+ * desde 17/09 — e o dono continuou vendo o icone cortado, e disse isso com
+ * todas as letras: "e o icone ainda nao deu certo".
+ *
+ * O motivo esta escrito no comentario do caso do foco, logo acima, como uma
+ * observacao de passagem: "a ficha nao tem padding". Era o defeito inteiro.
+ * A ficha (`.rd-courier`) recebe `overflow: hidden` da regra da Brasa — ela
+ * precisa disso para conter o circulo do toque — e o avatar encostava no topo
+ * dela. O anel morria ali, UM NIVEL ANTES de chegar na faixa. Dar respiro a
+ * faixa nunca ia resolver: o corte acontecia dentro.
+ *
+ * A licao que este caso prende: quando um elemento RECORTA e o filho dele
+ * PINTA FORA DA PROPRIA CAIXA, quem tem de reservar e o recortador mais
+ * proximo — e todos os recortadores acima dele.
+ */
+
+/**
+ * Corpos das regras cujo seletor TERMINA em `.rd-courier` — a ficha em si,
+ * nunca `.rd-courier-av`, `.rd-courier-nm` nem a lista da Brasa.
+ */
+function corposDaFicha() {
+  const saida = [];
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  let m;
+  while ((m = re.exec(css))) {
+    if (m[1].trim().replace(/\s+/g, " ").endsWith(".rd-courier")) {
+      saida.push(m[2]);
+    }
+  }
+  return saida;
+}
+
+/** Padding declarado na ficha, em px por lado. */
+function reservaDaFicha() {
+  const saida = [];
+  for (const corpo of corposDaFicha()) {
+    const m = /padding:\s*([^;]+);/.exec(corpo);
+    if (!m) continue;
+    const partes = m[1]
+      .trim()
+      .split(/\s+/)
+      .map((v) =>
+        v.endsWith("rem") ? Number.parseFloat(v) * 16 : Number.parseFloat(v),
+      );
+    const [a, b = a, c = a, d = b] = partes;
+    saida.push({ topo: a, direita: b, baixo: c, esquerda: d });
+  }
+  return saida;
+}
+
+test("a ficha RECORTA, entao a ficha tambem reserva o anel", () => {
+  // Se a ficha deixasse de recortar, este caso nao teria objeto — e a brasa
+  // escaparia dela. Os dois fatos andam juntos.
+  const recorta = corpos(".rd-courier,").some((corpo) =>
+    /overflow:\s*hidden/.test(corpo),
+  );
+  assert.ok(
+    recorta,
+    "a ficha deixou de recortar: ou a Brasa vaza, ou este contrato perdeu o alvo",
+  );
+
+  const anel = Math.max(...aneisDoAvatar());
+  const reservas = reservaDaFicha();
+  assert.ok(
+    reservas.length > 0,
+    "a ficha voltou a nao ter padding: e exatamente o defeito de 17/09, " +
+      "em que a faixa reservava espaco e a ficha cortava o anel por dentro",
+  );
+  for (const reserva of reservas) {
+    for (const [lado, valor] of Object.entries(reserva)) {
+      assert.ok(
+        valor >= anel,
+        `a ficha reserva ${valor}px em "${lado}" e o avatar pinta ate ` +
+          `${anel}px fora da caixa dele. Com \`overflow: hidden\` na propria ` +
+          "ficha, isso e o icone do entregador cortado — a foto do dono, de " +
+          "novo. Aumente o padding de .rd-courier e compense na largura, " +
+          "para o conteudo continuar com a mesma medida.",
+      );
+    }
+  }
+});
+
+test("o conteudo da ficha nao encolheu para pagar o respiro", () => {
+  /*
+   * O respiro tem de vir de FORA. Se ele viesse de dentro (padding sem
+   * crescer a largura, com `box-sizing: border-box`), o nome do entregador
+   * perderia 14px e o corte sairia do anel e entraria no texto — trocar um
+   * defeito por outro nao e conserto.
+   */
+  const corpo = corposDaFicha()[0] ?? "";
+  const largura = /inline-size:\s*([\d.]+)rem;/.exec(corpo);
+  const padding = /padding:\s*([\d.]+)rem;/.exec(corpo);
+  assert.ok(largura && padding, "nao achei largura e padding da ficha");
+  const conteudo =
+    Number(largura[1]) * 16 - Number(padding[1]) * 16 * 2;
+  assert.ok(
+    conteudo >= 56,
+    `a ficha deixa ${conteudo}px para o conteudo; antes do respiro eram 56px. ` +
+      "O nome do entregador perderia espaco para o anel caber.",
+  );
+});
