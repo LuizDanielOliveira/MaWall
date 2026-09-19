@@ -476,10 +476,19 @@ describe('o link do entregador (integracao)', () => {
       const afterFirst = await prisma.deliveryOrder.findFirstOrThrow({
         where: { id: first },
       });
+      /*
+       * A LINHA DO BANCO, e nao so a vista — e e aqui que a regra do #295 fica
+       * provada onde importa: o relato do motoboy grava `deliveredAt` e
+       * `DELIVERED` na coluna.
+       *
+       * O QUE CONTINUA INTACTO E O DINHEIRO: `settledAt` nulo e
+       * `paymentStatus: PENDING`. Entregar nao e receber. Quem fecha o bolso e
+       * a baixa do operador, e essa fronteira e a razao de este caso existir.
+       */
       expect(afterFirst).toMatchObject({
-        status: 'DISPATCHED',
+        status: 'DELIVERED',
         courierReportedDeliveredAt: t2,
-        deliveredAt: null,
+        deliveredAt: t2,
         settledAt: null,
         returnedAt: null,
         returnDueAt: null,
@@ -634,10 +643,13 @@ describe('o link do entregador (integracao)', () => {
         ).status,
       ).toBe('ON_ROUTE');
 
-      // Repetir nao move o carimbo.
+      // Repetir nao move o carimbo. Mesmos ids da corrida: o filtro por
+      // `DISPATCHED` devolvia lista VAZIA desde o #295, e `toEqual([])` contra
+      // vazio passaria por acidente em vez de provar o first-write-wins.
       await links.reportReturn(run, new Date(back.getTime() + 60_000));
       const again = await prisma.deliveryOrder.findMany({
-        where: { tenantId, courierId: fixture.courierId, status: 'DISPATCHED' },
+        where: { tenantId, id: { in: fixture.deliveryIds.slice(0, 2) } },
+        orderBy: { routeSeq: 'asc' },
       });
       expect(again.map((row) => row.courierReportedReturnAt)).toEqual([
         back,
