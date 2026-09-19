@@ -62,6 +62,19 @@
      para a propria linha e o problema deixa de existir. */
   --rd-stats-w: 30rem;
   --rd-tool-w: 4.875rem;
+  /* A REGUA DE ACAO DA DOCA — a Cozinha tem `--kds-action-h` desde a rodada
+     dos alvos de toque; Entregas nao tinha, e o resultado foi medido: dentro
+     do MESMO cartao convivem cinco alturas que nao conversam — 44px nos dois
+     botoes (vindos de uma lista generica, nao da regra deles), 34px no selo
+     de ETA quebrado, 29px no carimbo, 28px no avatar. Os dois 44 se encontram
+     por coincidencia de numeros escritos a mao em blocos separados por 900
+     linhas, nao por regra.
+
+     `--rd-action-w` e a largura que a coluna direita PINTA (o pill, medido em
+     84px na linha de base do portao), e nao a que ela reservava. */
+  --rd-action-h: 2.75rem;
+  --rd-action-h-sm: 1.75rem;
+  --rd-action-w: 5.25rem;
   --rd-sheet-h: 5.5rem;
   --rd-tone: var(--ros-text-muted);
 
@@ -235,7 +248,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-map-kind button,
 [data-ui-version="2"] .rd-sim button,
 [data-ui-version="2"] .rd-dock-handle {
-  min-block-size: 2.75rem;
+  min-block-size: var(--rd-action-h);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -971,7 +984,38 @@ html:has([data-ui-version="2"] .rd-page) {
   min-inline-size: 0;
 }
 
+/* A LINHA DE IDENTIDADE: codigo (largura do proprio texto, nunca encolhe) e
+   NOME do entregador (fica com o que sobra, e e ele quem ganha a reticencia).
+   O ponto separador vem do `::before` do nome, para nao existir quando o nome
+   nao existe — concatenar " · " na string era o que criava o campo unico. */
+[data-ui-version="2"] .rd-row-ident {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-row-courier-name {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--rd-tone);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  /* Reticencia, e nunca quebra dentro da palavra: um nome decepado no meio da
+     letra e o defeito que o dono fotografou. */
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-row-courier-name::before {
+  content: "·";
+  margin-inline-end: 0.25rem;
+  color: var(--ros-text-muted);
+}
+
 [data-ui-version="2"] .rd-row-code {
+  flex: none;
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
   font-size: 0.6875rem;
@@ -1024,16 +1068,38 @@ html:has([data-ui-version="2"] .rd-page) {
  *
  * O teto de 120px e medido: cabe o pill `.rd-btn-act` com avatar de 2rem, e
  * devolve ~136px ao texto no largo e ~96px no tablet. */
+/* A COLUNA DIREITA ROUBAVA 36px DO NOME, e a conta e simples (19/09/2026).
+
+   `flex: none` faz a base ser o `max-content` do filho mais largo, e o
+   `max-content` do carimbo e a frase INTEIRA sem quebra ("saiu ha 17 min ·
+   R$ 12,60", ~150px) — `max-content` ignora oportunidades de quebra mesmo com
+   `overflow-wrap: break-word`. Como 150 > 120, o teto de 7.5rem PRENDIA a
+   coluna em exatamente 120px, sempre. Mas o que ela PINTA e o pill de 84px
+   (medido na linha de base do portao: `rect4 {width: 84, height: 44}`).
+
+   Eram 36px de espaco morto a direita, e 36px e exatamente o que faltava ao
+   nome do entregador na coluna da esquerda — o "nome quebrando letra por
+   letra" da captura. Agora a coluna mede o que pinta, e os 36px voltam para
+   quem tem texto de gente. */
 [data-ui-version="2"] .rd-row-side {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 0.375rem;
+  inline-size: var(--rd-action-w);
   max-inline-size: 7.5rem;
 }
 
 [data-ui-version="2"] .rd-row-ago {
+  /* A REGUA PEQUENA: o carimbo e o selo de ETA passam a ocupar a mesma faixa
+     do avatar (28px), em vez de cada um medir o que a fonte deu (29px e 17px,
+     ou 34px quando o selo quebra). E dai que vinha o par 84/92 que a linha de
+     base do portao mede na MESMA lista: 8px de diferenca entre cartoes
+     vizinhos, que o olho le como "coisas com tamanhos diferentes". */
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--rd-action-h-sm);
   color: var(--ros-text-muted);
   font-size: 0.6875rem;
   /* QUEBRA, NAO TRUNCA. Dentro do teto acima o carimbo passa a ocupar duas
@@ -1317,7 +1383,11 @@ html:has([data-ui-version="2"] .rd-page) {
    abre a segunda linha (`.rd-row-more`) sem crescer o cartao fechado. */
 [data-ui-version="2"] .rd-btn-more {
   flex: none;
-  inline-size: 2.75rem;
+  /* Circulo: a largura e a MESMA regua da altura, e as duas leem o token. Os
+     dois 44px se encontravam por coincidencia de numeros escritos a mao em
+     blocos separados por 900 linhas. */
+  inline-size: var(--rd-action-h);
+  block-size: var(--rd-action-h);
   padding: 0;
   border-radius: 50%;
   color: var(--ros-text-soft);

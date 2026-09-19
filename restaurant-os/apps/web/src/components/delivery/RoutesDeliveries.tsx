@@ -4096,12 +4096,28 @@ const ActiveRow = memo(function ActiveRow({
       }}
     >
       <div className="rd-row-main">
-        <span className="rd-row-code">
-          {d.code}
-          {d.routeSeq != null ? ` · ${d.routeSeq}` : ""}
-          {d.status === "ASSIGNED" && d.courierName
-            ? ` · ${d.courierName}`
-            : ""}
+        {/*
+          DOIS IRMAOS, E NAO UMA STRING SO — a ordem de corte estava invertida
+          (19/09/2026).
+
+          Os tres campos eram concatenados num unico `<span>` com o NOME por
+          ultimo, e `.rd-row-code` trunca com reticencia. Como o elemento era
+          um so, a reticencia caia sempre no fim: o codigo ("D-E23FB5", que o
+          operador nunca digita) e a sequencia da rota ("1") ficavam intactos,
+          e o NOME da pessoa — o unico campo legivel por gente — virava
+          "teste …". Cortava-se o que importa para preservar o que nao importa.
+
+          Separados, a reticencia continua existindo e passa a comer o campo
+          certo, e so quando o nome de fato nao couber.
+        */}
+        <span className="rd-row-ident">
+          <span className="rd-row-code">
+            {d.code}
+            {d.routeSeq != null ? ` · ${d.routeSeq}` : ""}
+          </span>
+          {d.status === "ASSIGNED" && d.courierName && (
+            <span className="rd-row-courier-name">{d.courierName}</span>
+          )}
         </span>
         <strong className="rd-row-who">{d.customerName}</strong>
         <span className="rd-row-where">

@@ -224,7 +224,13 @@ test("o campo de motivo respeita o piso de toque da Central", () => {
     folha.indexOf('[data-ui-version="2"] .rd-swap-reason {'),
   );
   assert.match(bloco, /\.rd-swap-reason,/);
-  assert.match(bloco, /min-block-size: 2\.75rem;/);
+  // O piso passou a ler `--rd-action-h` (19/09/2026): a doca ganhou a regua
+  // que a Cozinha tem desde a rodada dos alvos de toque. O teste cobra a
+  // FONTE aqui e o VALOR logo abaixo — o piso de 44px continua cobrado.
+  assert.match(bloco, /min-block-size: var\(--rd-action-h\);/);
+  const regua = folha.match(/--rd-action-h: ([\d.]+)rem;/);
+  assert.ok(regua, "a doca perdeu a regua de acao");
+  assert.ok(Number(regua[1]) * 16 >= 44);
 });
 
 test("os dois catalogos dizem o que falhou, nos dois idiomas", () => {
@@ -1237,12 +1243,19 @@ test("o piso de 2.75rem dos botoes de acao vence tudo o que vem depois na folha"
   const depois = folha.slice(piso);
   assert.match(
     bloco(depois, '[data-ui-version="2"] .rd-btn,'),
-    /min-block-size: 2\.75rem;/,
+    /min-block-size: var\(--rd-action-h\);/,
   );
+  /* `var(--rd-action-h)` resolve para o valor declarado em `.rd-page`, e e ele
+     que o piso passa a valer. Resolver aqui em vez de aceitar a string mantem
+     o teste medindo PIXEL, e nao texto: trocar o token por um menor continua
+     reprovando. */
+  const reguaDeAcao = folha.match(/--rd-action-h: ([\d.]+rem);/);
+  assert.ok(reguaDeAcao, "a doca perdeu a regua de acao");
   const emRem = (valor) => {
-    const numero = Number.parseFloat(valor);
-    if (valor.endsWith("rem")) return numero;
-    if (valor.endsWith("px")) return numero / 16;
+    const bruto = valor === "var(--rd-action-h)" ? reguaDeAcao[1] : valor;
+    const numero = Number.parseFloat(bruto);
+    if (bruto.endsWith("rem")) return numero;
+    if (bruto.endsWith("px")) return numero / 16;
     assert.fail(`min-block-size em unidade inesperada: ${valor}`);
   };
   let regras = 0;
@@ -1912,7 +1925,19 @@ test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
     /\.rd-row\[data-waiting="long"\] \{\s*--rd-tone: var\(--ros-danger\);/,
   );
   /* O tom tinge codigo e valor, como o mockup pede. */
-  assert.match(folha, /\.rd-row-code \{\s*color: var\(--rd-tone\);/);
+  /* `flex: none` entrou na frente em 19/09/2026, quando o codigo e o nome do
+     entregador deixaram de ser uma string so: o codigo nao encolhe, e quem
+     recebe a reticencia passou a ser o nome — o unico campo legivel por
+     gente, e o que a reticencia comia antes. */
+  assert.match(
+    folha,
+    /\.rd-row-code \{\s*flex: none;\s*color: var\(--rd-tone\);/,
+  );
+  assert.match(
+    folha,
+    /\.rd-row-courier-name \{[^}]*text-overflow: ellipsis;/,
+    "o nome do entregador perdeu a reticencia propria",
+  );
   assert.match(folha, /\.rd-row-ago b \{\s*color: var\(--rd-tone\);/);
 });
 
@@ -1971,9 +1996,12 @@ test("o cartao selecionado fica nos 84px do mockup: a segunda linha abre a pedid
   assert.match(tela, /aria-label=\{t\("delivery\.routes\.moreActions"\)\}/);
   assert.match(ptBR, /moreActions: "Mais ações"/);
   assert.match(enUS, /moreActions: "More actions"/);
+  /* O circulo le a MESMA regua nas duas dimensoes. Antes eram dois `2.75rem`
+     escritos a mao em blocos separados por 900 linhas, que se encontravam por
+     coincidencia de numeros. */
   assert.match(
     bloco(folha, '[data-ui-version="2"] .rd-btn-more {'),
-    /flex: none;\s*inline-size: 2\.75rem;\s*padding: 0;/,
+    /inline-size: var\(--rd-action-h\);\s*block-size: var\(--rd-action-h\);\s*padding: 0;/,
   );
   /* Os handlers continuam os mesmos: nada de logica nova na segunda linha. */
   for (const handler of [
