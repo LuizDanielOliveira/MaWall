@@ -48,6 +48,7 @@ import {
   ReassignDeliveryDto,
   UpdateCourierDto,
   UpdateCourierStatusDto,
+  WaiveDeliveryCodeDto,
 } from './delivery.dto';
 
 /**
@@ -425,6 +426,36 @@ export class DeliveryController {
     @Body() body: CancelDeliveryDto,
   ) {
     return this.delivery.cancelDelivery(
+      user.tenantId,
+      this.branch(user),
+      id,
+      body,
+      user.sub,
+    );
+  }
+
+  /**
+   * LIBERAR A ENTREGA SEM O CODIGO DA PORTA — a saida da entrega presa na rua.
+   *
+   * Permissao PROPRIA (`delivery.code.waive`), e nao `delivery.cancel` logo
+   * acima: cancelar MATA a entrega e perde a venda; liberar deixa ela SEGUIR
+   * sem a prova de que o motoboy chegou. Sao decisoes de sinais opostos, e
+   * quem pode uma nao necessariamente pode a outra — reusar a chave do
+   * cancelamento faria a unica saida honesta custar a autoridade de jogar a
+   * venda fora.
+   *
+   * O CORPO NAO TEM CODIGO NENHUM, so o motivo: conferir e o caminho do
+   * motoboy, pelo portal dele. Aqui se declara que a conferencia nao vai
+   * acontecer, e quem declara assina.
+   */
+  @RequirePermissions('delivery.code.waive')
+  @Post(':id/code/waive')
+  waiveCode(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: WaiveDeliveryCodeDto,
+  ) {
+    return this.delivery.waiveDeliveryCode(
       user.tenantId,
       this.branch(user),
       id,

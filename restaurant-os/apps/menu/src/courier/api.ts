@@ -2,7 +2,7 @@
  * O CONTRATO DO PORTAL DO MOTOBOY — num modulo so.
  *
  * Tudo o que a pagina `/pedir/e/<token>` sabe sobre a API mora aqui: a forma
- * da resposta (`CourierRunView`), as cinco rotas, a origem e a maneira de
+ * da resposta (`CourierRunView`), as seis rotas, a origem e a maneira de
  * buscar. A API e construida em paralelo por outra frente contra ESTE mesmo
  * desenho; qualquer diferenca entre as duas pontas se reconcilia aqui, e em
  * nenhum outro arquivo.
@@ -22,6 +22,11 @@
  *      ela. A chave nasce da ACAO e do ALVO (`idempotencyKeyFor`), nunca de um
  *      sorteio: o dedo que toca duas vezes, a rede que repete e o F5 seguido do
  *      mesmo toque produzem a MESMA chave, e o servidor grava uma vez so.
+ *      A POSICAO e o CODIGO DA PORTA nao sao relatos e nao levam chave: a
+ *      primeira o kernel le como leitura, e o segundo PRECISA que errar seja
+ *      so errar — com chave deterministica, o primeiro digito errado voltaria
+ *      como 409 de idempotencia e prenderia a entrega (ver
+ *      `verifyDeliveryCode`).
  *
  * O que se ASSUME alem do contrato combinado (registrado para a reconciliacao):
  *   - `sequence` e `number | null`, como em `courier-run.ts` (rota ainda nao
@@ -257,6 +262,25 @@ export const STOPS_PENDING_CODE = "COURIER_RUN_STOPS_PENDING";
 /** O 400 da posicao que o servidor nao consegue usar (coordenada impossivel). */
 export const POSITION_UNUSABLE_CODE = "COURIER_POSITION_UNUSABLE";
 
+/*
+ * OS QUATRO DESFECHOS DO CODIGO DA PORTA — e eles sao QUATRO porque o motoboy
+ * precisa de quatro respostas diferentes, na porta, com o cliente olhando.
+ *
+ *   WRONG .... 400: digitou errado, e ainda pode tentar. O servidor conta
+ *              quantas faltam em `restantes` (ver `serverDeclaredRestantes`).
+ *   RETRY .... 409: o servidor nao conseguiu COBRAR a tentativa e por isso
+ *              recusou — falha fechada. Nada foi gasto; tocar de novo resolve.
+ *   LOCKED ... 409: as tentativas acabaram. Aqui a tela NAO pode dizer "tente
+ *              de novo": seria mentira, e ele ficaria tentando na calcada.
+ *   REQUIRED . 409 do "Entreguei": a guarda do servidor barrou um relato sem
+ *              codigo conferido. E a rede de seguranca de uma tela velha ou
+ *              contornada; com o campo desenhado ele nao deveria aparecer.
+ */
+export const DELIVERY_CODE_WRONG = "DELIVERY_CODE_WRONG";
+export const DELIVERY_CODE_RETRY = "DELIVERY_CODE_RETRY";
+export const DELIVERY_CODE_LOCKED = "DELIVERY_CODE_LOCKED";
+export const DELIVERY_CODE_REQUIRED = "DELIVERY_CODE_REQUIRED";
+
 /**
  * O CODIGO QUE O SERVIDOR DECLAROU, quando ele declara um — e so ele.
  *
@@ -275,18 +299,43 @@ function serverDeclaredCode(payload: unknown): string | null {
     : null;
 }
 
+/**
+ * QUANTAS TENTATIVAS AINDA RESTAM — quando o servidor as CONTA, e so entao.
+ *
+ * Mesma disciplina de `serverDeclaredCode`, e pela mesma razao: o numero
+ * governa uma frase na tela de quem esta na porta. Aqui ele tem ainda um
+ * segundo dono — a honestidade: ausente, torto ou fora da faixa vira `null`, e
+ * a frase sai SEM contagem em vez de sair com um numero inventado. Dizer "resta
+ * 1 tentativa" quando o servidor nao disse nada e a mesma falta do "R$ 0,00".
+ */
+function serverDeclaredRestantes(payload: unknown): number | null {
+  if (!payload || typeof payload !== "object" || !("restantes" in payload)) {
+    return null;
+  }
+  const value = (payload as { restantes?: unknown }).restantes;
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 99
+    ? value
+    : null;
+}
+
 export class CourierRunError extends Error {
   readonly kind: CourierRunFailureKind;
   readonly status: number;
   readonly retryAfterSeconds: number | null;
   /** O `code` do corpo, quando o servidor declarou um no formato dele. */
   readonly code: string | null;
+  /** Tentativas restantes do codigo da porta, quando o servidor as contou. */
+  readonly restantes: number | null;
 
   constructor(
     kind: CourierRunFailureKind,
     status: number,
     retryAfterSeconds: number | null = null,
     code: string | null = null,
+    restantes: number | null = null,
   ) {
     // A mensagem e o codigo de transporte, nunca o caminho nem o token.
     super(`courier_run_${kind}`);
@@ -295,6 +344,7 @@ export class CourierRunError extends Error {
     this.status = status;
     this.retryAfterSeconds = retryAfterSeconds;
     this.code = code;
+    this.restantes = restantes;
   }
 }
 
@@ -615,11 +665,18 @@ function toCourierError(error: unknown): CourierRunError {
   if (error.status === 429) {
     return new CourierRunError("rate", 429, error.retryAfterSeconds, code);
   }
-  // 409: o servidor sabe algo que esta tela ainda nao sabia — hoje, so o
-  // "Voltei" com parada pendente. O `code` decide a frase; a tela nunca
-  // inventa o motivo de um conflito.
+  // 409: o servidor sabe algo que esta tela ainda nao sabia — o "Voltei" com
+  // parada pendente, e o codigo da porta travado ou com a tentativa nao
+  // cobrada. O `code` decide a frase; a tela nunca inventa o motivo de um
+  // conflito.
   if (error.status === 409) {
-    return new CourierRunError("conflict", 409, null, code);
+    return new CourierRunError(
+      "conflict",
+      409,
+      null,
+      code,
+      serverDeclaredRestantes(error.payload),
+    );
   }
   // A posicao que o servidor nao consegue usar nao e falha da pagina nem da
   // rede: e um descarte. Ela tem tipo proprio para a tela poder ficar calada.
@@ -635,7 +692,16 @@ function toCourierError(error: unknown): CourierRunError {
   if (error.kind === "malformed") {
     return new CourierRunError("malformed", error.status, null, code);
   }
-  return new CourierRunError("other", error.status, null, code);
+  // O 400 do codigo errado cai AQUI (`kindForHttpStatus` chama 400 de
+  // "validation", que este modulo nao distingue): o que o diferencia de
+  // qualquer outro 400 e o `code`, e com ele vem a contagem das tentativas.
+  return new CourierRunError(
+    "other",
+    error.status,
+    null,
+    code,
+    serverDeclaredRestantes(error.payload),
+  );
 }
 
 function requestInit(
@@ -750,6 +816,39 @@ export function reportDelivered(
     ENDPOINT_TIMEOUT_MS.command,
     deps,
     idempotencyKeyFor("delivered", deliveryId),
+  );
+}
+
+/**
+ * `POST /run/:token/stops/:deliveryId/code` — o codigo que o cliente dita na
+ * porta. A UNICA escrita do Portal SEM chave de idempotencia, e a ausencia
+ * dela e o ponto inteiro da rota.
+ *
+ * O controlador (`courier-link-public.controller.ts:233-246`) nao declara
+ * `@RequireIdempotency` aqui de proposito: uma chave deterministica
+ * (`courier.code.<id>`) faria o kernel recusar a SEGUNDA tentativa com 409 de
+ * "mesma chave, corpo diferente" — ou seja, o primeiro digito errado
+ * prenderia a entrega legitima na calcada. Mandar a chave assim mesmo, "por
+ * disciplina", reintroduziria exatamente esse defeito; por isso este e o unico
+ * `request` de escrita deste modulo que passa `null` por chave.
+ *
+ * A RESPOSTA E A VIEW INTEIRA: conferido o codigo, `requiresCode` daquela
+ * parada vira `false` e a tela troca o campo pelo botao "Entreguei" sem
+ * precisar saber por que. O valor digitado viaja no corpo e morre ali — ele
+ * nao vai para `localStorage`, nem para aviso, nem para rotulo: e o segredo
+ * que a porta prova, e quem o guarda e o servidor.
+ */
+export function verifyDeliveryCode(
+  token: string,
+  deliveryId: string,
+  code: string,
+  deps: CourierRunClientDeps = {},
+): Promise<CourierRunView> {
+  return request(
+    runPath(token, `/stops/${encodeURIComponent(deliveryId)}/code`),
+    { method: "POST", body: JSON.stringify({ code }) },
+    ENDPOINT_TIMEOUT_MS.command,
+    deps,
   );
 }
 

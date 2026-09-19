@@ -80,6 +80,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import {
+  MAX_TENTATIVAS,
   decidirCodigoDaPorta,
   sortearCodigoDaPorta,
 } from './delivery-door-code';
@@ -99,6 +100,7 @@ import type {
   ConfirmCourierReturnDto,
   CreateCourierDto,
   UpdateCourierDto,
+  WaiveDeliveryCodeDto,
 } from './delivery.dto';
 
 const ACTIVE_STATUSES: DeliveryStatus[] = ['PENDING', 'ASSIGNED', 'DISPATCHED'];
@@ -258,6 +260,31 @@ export interface DeliveryDto {
     paidCents: number;
     remainingCents: number;
   } | null;
+  /**
+   * O CODIGO DA PORTA VISTO DO PAINEL — tres campos, e NENHUM deles e o codigo.
+   *
+   * O operador precisa SABER que aquela entrega espera um numero: sem isto ele
+   * atende o telefone do motoboy travado na porta sem entender por que o
+   * "Entreguei" dele nao passa, e a unica saida (liberar, com motivo escrito)
+   * fica escondida atras de um botao que a tela nao tem motivo para desenhar.
+   *
+   * O VALOR DO CODIGO NAO SAI DAQUI, e isso nao e descuido de projecao: quem le
+   * o codigo e o CLIENTE, no rastreio publico, e o motoboy o recebe da boca
+   * dele na porta. Um codigo no painel viraria um codigo ditado por telefone —
+   * e ai ele nao prova mais nada, porque ninguem precisou estar na porta para
+   * ouvi-lo. `requiresCode` responde a unica pergunta que a tela tem.
+   *
+   * `codeReason` e POR QUE aquela entrega exige (`VALOR_ALTO`,
+   * `VALOR_DESCONHECIDO`), para a tela poder dizer em vez de calar.
+   *
+   * `codeAttemptsLeft` e quantos erros o motoboy ainda pode cometer. Zero quer
+   * dizer "so a loja resolve agora"; `null` quer dizer que NAO HA codigo
+   * pendente — e nao "cinco tentativas". Onde nao ha contador, o servidor nao
+   * inventa um cheio.
+   */
+  requiresCode: boolean;
+  codeReason: string | null;
+  codeAttemptsLeft: number | null;
 }
 
 interface DeliveryRow {
@@ -301,6 +328,22 @@ interface DeliveryRow {
   courierReportedDeliveredAt?: Date | null;
   courierReportedReturnAt?: Date | null;
   returnDueAt?: Date | null;
+  /**
+   * O CODIGO DA PORTA, e ele MORRE NESTA LINHA.
+   *
+   * Ele entra na projecao porque "existe codigo pendente?" so se responde
+   * olhando a coluna, e sai dela como o booleano `requiresCode` — o mesmo
+   * caminho que o Portal do Motoboy ja faz com a mesma coluna
+   * (`courier-link.service.ts`: a linha traz o codigo, a parada desce um
+   * booleano). NENHUM mapeamento abaixo copia este campo para o DTO, e o
+   * mapeador e explicito campo a campo de proposito: nao ha `...d` que possa
+   * carrega-lo para fora por descuido.
+   */
+  deliveryCode?: string | null;
+  deliveryCodeReason?: string | null;
+  deliveryCodeAttempts?: number;
+  deliveryCodeVerifiedAt?: Date | null;
+  deliveryCodeWaivedAt?: Date | null;
   paymentStatus: string;
   paymentMethod: PaymentMethod | null;
   amountReceivedCents: number | null;
@@ -352,6 +395,18 @@ const MAP_DELIVERY_SELECT = {
   courierReportedDeliveredAt: true,
   courierReportedReturnAt: true,
   returnDueAt: true,
+  /*
+   * O CODIGO DA PORTA ENTRA NA CONSULTA E NAO SAI NA RESPOSTA.
+   *
+   * O painel precisa do ESTADO (exige? por que? quantas tentativas sobraram?),
+   * e o estado so se le olhando as colunas. O valor e reduzido a um booleano no
+   * mapeador logo abaixo e nunca alcanca o DTO — ver `requiresCode` la.
+   */
+  deliveryCode: true,
+  deliveryCodeReason: true,
+  deliveryCodeAttempts: true,
+  deliveryCodeVerifiedAt: true,
+  deliveryCodeWaivedAt: true,
   paymentStatus: true,
   paymentMethod: true,
   amountReceivedCents: true,
@@ -404,6 +459,31 @@ const NO_COURIER_LINK: CourierLinkState = Object.freeze({
   lastPositionAt: null,
   position: null,
 });
+
+/**
+ * HA CODIGO PENDENTE NESTA ENTREGA?
+ *
+ * As tres condicoes, na ordem: existe codigo (nulo quer dizer "nao exige"),
+ * ninguem conferiu ainda, e a loja nao liberou. E o MESMO predicado que o
+ * Portal do Motoboy usa para marcar a parada e que `reportDelivered` cobra
+ * antes de deixar o "Entreguei" passar — escrito uma vez aqui porque painel e
+ * portal discordando sobre a mesma entrega e um defeito que so se descobre com
+ * o motoboy parado na porta.
+ *
+ * Campo AUSENTE conta como nulo de proposito: linha de projecao antiga, que
+ * nasceu antes desta coluna, nunca exigiu codigo nenhum.
+ */
+function codigoPendente(d: {
+  deliveryCode?: string | null;
+  deliveryCodeVerifiedAt?: Date | null;
+  deliveryCodeWaivedAt?: Date | null;
+}): boolean {
+  return (
+    (d.deliveryCode ?? null) !== null &&
+    (d.deliveryCodeVerifiedAt ?? null) === null &&
+    (d.deliveryCodeWaivedAt ?? null) === null
+  );
+}
 
 /**
  * Atraso de retorno pelo relogio do SERVIDOR, so para entrega que ainda nao
@@ -704,6 +784,21 @@ export class DeliveryService {
                   d.order.bill.totalCents - d.order.bill.paidCents,
                 ),
               }
+            : null,
+          /*
+           * AQUI O CODIGO VIRA UM BOOLEANO E ACABA. O predicado e o MESMO do
+           * Portal do Motoboy e o mesmo que o "Entreguei" cobra no servidor —
+           * ha codigo, ninguem conferiu, a loja nao liberou. Tres leituras da
+           * mesma verdade nao podem discordar: painel dizendo "exige" com o
+           * portal deixando passar seria um defeito que so aparece na porta.
+           */
+          requiresCode: codigoPendente(d),
+          // Vazio quando nao ha codigo pendente: o motivo de uma exigencia que
+          // ja foi cumprida nao e informacao, e escrever `VALOR_ALTO` num
+          // cartao ja conferido faria a tela avisar do que nao existe mais.
+          codeReason: codigoPendente(d) ? (d.deliveryCodeReason ?? null) : null,
+          codeAttemptsLeft: codigoPendente(d)
+            ? Math.max(0, MAX_TENTATIVAS - (d.deliveryCodeAttempts ?? 0))
             : null,
         };
       },
@@ -3498,6 +3593,148 @@ export class DeliveryService {
   }
 
   /**
+   * A LIBERACAO DE EMERGENCIA: a loja deixa a entrega SEGUIR sem a prova.
+   *
+   * POR QUE ELA EXISTE. O codigo da porta e sorteado no despacho e lido pelo
+   * CLIENTE no link publico do pedido. Quando o cliente nao consegue chegar
+   * ate ele — celular sem bateria, sem internet, o pedido foi feito por outra
+   * pessoa que nao esta no apartamento — ou quando o motoboy estoura as
+   * `MAX_TENTATIVAS` digitando errado de luva, o "Entreguei" dele para de
+   * passar e a entrega fica PRESA NA RUA: sem baixa, sem retorno, com a
+   * comida na garupa e o cliente na porta. Sem esta porta, a unica saida seria
+   * cancelar — jogar fora uma venda que ja aconteceu — ou inventar um jeito de
+   * o codigo ceder sozinho, que e o mesmo que nao ter codigo.
+   *
+   * LIBERAR TEM DONO, HORA E MOTIVO. Os tres campos andam juntos porque o ato
+   * e exatamente "assumo que esta entrega passou sem prova": sem autor a
+   * decisao nao tem responsavel, e sem motivo escrito ela nao se explica para
+   * quem abrir a trilha meses depois. E o mesmo desenho do cancelamento, e por
+   * isso o DTO e o mesmo molde.
+   *
+   * O CAS E UNICO E ELE E O PONTO INTEIRO. `deliveryCodeWaivedAt: null` no
+   * `where` faz duas liberacoes simultaneas — dois tablets, o gerente e o
+   * atendente, o mesmo minuto — resolverem em UMA escrita. A segunda afeta
+   * zero linhas e vira 409, em vez de reescrever autor, hora e motivo por cima
+   * de quem decidiu primeiro. Quem assumiu a entrega foi o primeiro; a trilha
+   * precisa dizer o nome dele, nao o do ultimo que clicou.
+   *
+   * O CAS NAO OLHA O `status`, e isso e deliberado. A pergunta aqui e "ha
+   * codigo pendente?", e ela se responde nas colunas do codigo — as MESMAS
+   * tres que o portal do motoboy consulta antes de deixar o "Entreguei"
+   * passar. Um guard de status aqui seria uma SEGUNDA verdade sobre a mesma
+   * pergunta, livre para discordar da primeira; e quem paga a discordancia e o
+   * motoboy parado na porta com uma liberacao que o servidor nao honra.
+   *
+   * O VALOR DO CODIGO NAO APARECE EM LUGAR NENHUM DESTE METODO: nem na leitura
+   * (o `select` abaixo nao o pede), nem na metadata da trilha, nem no log. Ele
+   * e segredo da porta; quem libera declara que a conferencia NAO vai
+   * acontecer, e para isso nao precisa saber qual era o numero.
+   */
+  async waiveDeliveryCode(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    input: WaiveDeliveryCodeDto,
+    actorId?: string,
+  ) {
+    const reason = input.reason.trim();
+    /*
+     * MOTIVO EM BRANCO NAO E MOTIVO, e o DTO sozinho nao fecha esta porta:
+     * `@MinLength(3)` conta CARACTERES, e espaco e caractere — "   " passa
+     * pela validacao e chega aqui como "" depois do `trim`. Gravar isso seria
+     * uma liberacao sem explicacao com aparencia de liberacao explicada, que e
+     * pior do que recusar o clique.
+     */
+    if (reason.length < 3) {
+      throw new BadRequestException(
+        'Escreva por que esta entrega vai seguir sem o código da porta.',
+      );
+    }
+    /*
+     * A LEITURA NAO PEDE `deliveryCode`. Ela existe para duas coisas: separar
+     * "entrega que nao existe" (404) de "entrega sem codigo pendente" (409), e
+     * dar a trilha o estado de ANTES — em que status a entrega estava, por que
+     * ela exigia codigo e quantas tentativas o motoboy ja tinha gasto. Nenhum
+     * desses tres e o numero, e e por isso que ele nao esta no `select`: o que
+     * a consulta nao traz nao pode vazar para o log de ninguem.
+     */
+    const delivery = await this.prisma.deliveryOrder.findFirst({
+      where: { id: deliveryId, tenantId, branchId },
+      select: {
+        status: true,
+        courierId: true,
+        deliveryCodeReason: true,
+        deliveryCodeAttempts: true,
+      },
+    });
+    if (!delivery) throw new NotFoundException('Entrega não encontrada');
+
+    const waivedAt = new Date();
+    const liberada = await this.prisma.deliveryOrder.updateMany({
+      where: {
+        id: deliveryId,
+        tenantId,
+        branchId,
+        // Ha codigo, ninguem conferiu, ninguem liberou. O terceiro e o CAS.
+        deliveryCode: { not: null },
+        deliveryCodeVerifiedAt: null,
+        deliveryCodeWaivedAt: null,
+      },
+      data: {
+        deliveryCodeWaivedAt: waivedAt,
+        // `?? null` porque a coluna aceita, mas a rota sempre tem gente do
+        // outro lado: ela passa por JWT e por `delivery.code.waive`. O nulo
+        // alcanca so quem chamar este metodo de dentro do servidor.
+        deliveryCodeWaivedBy: actorId ?? null,
+        deliveryCodeWaiveReason: reason,
+        version: { increment: 1 },
+      },
+    });
+    if (liberada.count === 0) {
+      /*
+       * UMA MENSAGEM PARA TRES CAMINHOS, e de proposito: ja liberada, ja
+       * conferida, ou nunca exigiu. Do ponto de vista de quem clicou o
+       * resultado e o mesmo — nao ha nada para liberar — e detalhar qual dos
+       * tres e contaria, para quem so tem o id da entrega, se aquela corrida
+       * tinha codigo e se ele ja foi acertado.
+       */
+      throw new ConflictException({
+        code: 'DELIVERY_CODE_NOT_PENDING',
+        message:
+          'Esta entrega não tem código pendente: ela já foi liberada, o entregador já acertou o código, ou ela nunca exigiu um. Recarregue a Central de Rotas.',
+      });
+    }
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      userId: actorId,
+      action: 'delivery.code_waived',
+      entity: 'DeliveryOrder',
+      entityId: deliveryId,
+      metadata: {
+        // QUEM, QUANDO e POR QUE. `userId` e a hora da linha da trilha
+        // respondem os dois primeiros; o motivo escrito e o unico que so uma
+        // pessoa sabe. O NUMERO DO CODIGO NAO ENTRA AQUI — a trilha e lida por
+        // mais gente do que a porta, e um codigo gravado nela sobrevive a
+        // entrega que ele deveria provar.
+        reason,
+        previousStatus: delivery.status,
+        courierId: delivery.courierId,
+        codeReason: delivery.deliveryCodeReason,
+        attemptsUsed: delivery.deliveryCodeAttempts,
+      },
+    });
+    this.announce(tenantId, branchId, deliveryId, 'code_waived');
+    return {
+      ok: true as const,
+      deliveryId,
+      waivedAt: waivedAt.toISOString(),
+      reason,
+    };
+  }
+
+  /**
    * TIRAR O ENTREGADOR — rota irma do cancelamento.
    *
    * Nao da para reaproveitar `assign` com nulo: `AssignDeliveryDto.courierId` e
@@ -4722,7 +4959,18 @@ export class DeliveryService {
        * `rd-row-eta`). Quem decide o que o cartao mostra e a Central; o
        * servidor so avisa que a entrega mudou.
        */
-      | 'courier_report',
+      | 'courier_report'
+      /**
+       * A LOJA LIBEROU a entrega sem o codigo da porta (19/09/2026).
+       *
+       * Transicao propria e nao um `courier_report` emprestado: quem mexeu foi
+       * o operador, no painel, e a Central precisa poder distinguir o aviso que
+       * nasce de um toque do motoboy do que nasce de uma decisao da casa. O
+       * payload continua so com identificadores — a tela re-le a entrega e
+       * descobre que `requiresCode` virou falso; o codigo nunca viajou por
+       * aqui e nao passa a viajar agora.
+       */
+      | 'code_waived',
   ) {
     try {
       this.realtime.emitToBranch(tenantId, branchId, 'delivery.updated', {

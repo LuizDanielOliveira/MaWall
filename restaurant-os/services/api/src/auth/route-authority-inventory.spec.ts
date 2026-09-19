@@ -652,6 +652,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /delivery | delivery.create | ReleaseCapabilityGuard',
   'POST /delivery/:id/assign | delivery.assign | ReleaseCapabilityGuard',
   'POST /delivery/:id/cancel | delivery.cancel | ReleaseCapabilityGuard',
+  // 19/09/2026 — liberar a entrega SEM o codigo da porta tem chave propria e
+  // nao herda de `delivery.cancel`: cancelar mata a entrega, liberar deixa ela
+  // seguir sem a prova de que o motoboy chegou.
+  'POST /delivery/:id/code/waive | delivery.code.waive | ReleaseCapabilityGuard',
   'POST /delivery/:id/deliver | delivery.deliver | ReleaseCapabilityGuard',
   'POST /delivery/:id/dispatch | delivery.dispatch | ReleaseCapabilityGuard',
   'POST /delivery/:id/reassign | delivery.assign | ReleaseCapabilityGuard',

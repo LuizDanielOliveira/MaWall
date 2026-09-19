@@ -135,6 +135,20 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
     name: 'Cancelar entrega',
     module: 'delivery',
   },
+  // Liberar a entrega SEM o codigo da porta (19/09/2026). Chave PROPRIA, e nao
+  // `delivery.cancel`, porque as duas decisoes tem sinais opostos: cancelar
+  // MATA a entrega — a mercadoria volta e a venda se perde —, enquanto liberar
+  // deixa ela SEGUIR sem a prova de que o motoboy chegou na porta certa. Quem
+  // pode desistir de uma venda nao necessariamente pode dispensar a prova, e
+  // quem dispensa a prova (o atendente que esta no telefone com o cliente sem
+  // bateria) nao precisa poder perder a venda. Reusar `delivery.cancel` aqui
+  // faria a unica saida da entrega presa na rua custar a autoridade de jogar a
+  // venda fora — e o operador escolheria a porta errada por nao ter a certa.
+  {
+    key: 'delivery.code.waive',
+    name: 'Liberar entrega sem o código da porta',
+    module: 'delivery',
+  },
   {
     key: 'delivery.config.manage',
     name: 'Gerenciar configuração do delivery',

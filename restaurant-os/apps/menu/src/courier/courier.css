@@ -453,6 +453,82 @@
     color: var(--store-text-muted);
   }
 
+  /* ── O CODIGO DA PORTA: o campo que ocupa o lugar do "Entreguei" ───────
+     Nem borda esquerda nem borda de cima: o cartao ja declarou o estado da
+     parada, e este bloco NAO e um estado novo nem uma categoria — e o mesmo
+     gesto de chip da linha de pagamento, uma superficie dentro do cartao.
+     O campo e o "Conferir" repetem o piso de 56px dos botoes do motoboy, bem
+     acima dos 44 px que um dedo de luva exige, e a linha quebra em vez de
+     espremer o campo quando a frase do botao cresce. */
+  .crun-code {
+    display: block;
+    margin-top: 0.875rem;
+    padding: 0.875rem;
+    border-radius: var(--store-radius-md);
+    background: var(--store-chip);
+  }
+  .crun-code__title {
+    font-weight: 800;
+    letter-spacing: var(--store-track-label);
+    text-transform: uppercase;
+    color: var(--store-text-faint);
+  }
+  .crun-code__hint {
+    margin-top: 0.25rem;
+    color: var(--store-text-muted);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .crun-code__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.625rem;
+  }
+  /* Seis digitos ditados na porta: numeral tabular e espacado, no maior papel
+     de texto da escala — le-se de relance, ao sol, sem conferir letra a letra. */
+  .crun-code__field {
+    flex: 1 1 9rem;
+    min-inline-size: 0;
+    min-height: 3.5rem;
+    padding: 0 0.875rem;
+    border-radius: var(--store-radius-md);
+    border: 1px solid var(--store-border-ui);
+    background: var(--store-surface);
+    color: var(--store-text);
+    font-family: var(--store-font-ui);
+    font-size: var(--store-text-title);
+    font-weight: 700;
+    letter-spacing: 0.3em;
+    font-variant-numeric: tabular-nums;
+    touch-action: manipulation;
+  }
+  .crun-code__field:disabled {
+    opacity: 0.6;
+  }
+  .crun-code__go {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 8.5rem;
+  }
+  .crun-code__err {
+    margin-top: 0.625rem;
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: var(--store-radius-sm);
+    background: var(--crun-danger-soft);
+    color: var(--store-danger);
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  /* A faixa existe SEMPRE no HTML (o `aria-describedby` do campo aponta para
+     ela); sem recusa nenhuma ela nao ocupa espaco. */
+  .crun-code__err:empty {
+    display: none;
+  }
+
   /* ── botoes: a familia .shop-btn da loja, com o piso de 56px do motoboy ── */
   .crun-btn {
     display: inline-flex;
