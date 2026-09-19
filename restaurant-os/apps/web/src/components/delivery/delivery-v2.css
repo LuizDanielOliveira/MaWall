@@ -442,6 +442,9 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text);
   font: inherit;
   font-size: 0.8125rem;
+  /* No estreito o texto de ajuda era cortado no meio da palavra: o operador
+     lia "Buscar pedido, cl" e nao ficava sabendo que a busca acha bairro. */
+  text-overflow: ellipsis;
 }
 
 [data-ui-version="2"] .rd-triage-search input::placeholder {
@@ -469,12 +472,25 @@ html:has([data-ui-version="2"] .rd-page) {
 
 /* Abas: os mesmos tres filtros dos contadores, no tom do estado. A ativa
    inverte (fundo no tom, tinta invertida). 44px: piso do repositorio. */
+/* AS ABAS ROLAM EM VEZ DE SEREM CORTADAS.
+ *
+ * A fileira nao quebrava, nao rolava e nao reticenciava: ela simplesmente
+ * passava da doca e era decepada pelo `overflow: hidden` do painel. No
+ * tablet (doca de 340px) o ultimo item — o botao de ordenar pelo maior
+ * atraso, um alvo de 44px — ficava pela metade. A folha do estreito
+ * (<=760px) ja resolvia isso; a do largo e a do tablet, nao. */
 [data-ui-version="2"] .rd-tabs {
   flex: none;
   display: flex;
   align-items: center;
   gap: 0.375rem;
   margin: 0.75rem 0 0.625rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-ui-version="2"] .rd-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 [data-ui-version="2"] .rd-tab {
@@ -493,6 +509,9 @@ html:has([data-ui-version="2"] .rd-page) {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  /* Sem isto a aba encolhe em vez de rolar, e `nowrap` a faz vazar o proprio
+     fundo: o rotulo sai por cima da pilula vizinha. */
+  flex: none;
   transition:
     background-color var(--ros-duration-fast) var(--ros-ease-standard),
     color var(--ros-duration-fast) var(--ros-ease-standard),
@@ -724,6 +743,11 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-row-main {
   flex: 1 1 0;
   display: grid;
+  /* Grade sem trilha declarada usa `auto`, que cresce com o filho mais largo:
+     a frase do relato do motoboy saia da coluna e pintava por cima do
+     cronometro e do valor. `minmax(0, 1fr)` prende a coluna a largura do
+     cartao e devolve o corte a quem sabe reticenciar. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   min-inline-size: 0;
 }
@@ -769,18 +793,39 @@ html:has([data-ui-version="2"] .rd-page) {
   display: contents;
 }
 
+/* A COLUNA DIREITA PARA DE COMER O NOME DO CLIENTE.
+ *
+ * `.rd-row-side` tem `flex: none` — ela NUNCA cede — e o carimbo dentro dela
+ * era `nowrap`, entao a largura da coluna era a da frase inteira ("saiu ha 17
+ * min · R$ 1.234,56", ~159px). Quem pagava a conta era o unico irmao que
+ * pode encolher: `.rd-row-main`, onde moram o nome e o endereco. No tablet
+ * (doca de 340px) sobravam ~57px para o texto — QUALQUER nome de cliente era
+ * cortado, e o codigo da entrega atribuida, que carrega o nome do entregador,
+ * nunca cabia.
+ *
+ * O teto de 120px e medido: cabe o pill `.rd-btn-act` com avatar de 2rem, e
+ * devolve ~136px ao texto no largo e ~96px no tablet. */
 [data-ui-version="2"] .rd-row-side {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 0.375rem;
+  max-inline-size: 7.5rem;
 }
 
 [data-ui-version="2"] .rd-row-ago {
   color: var(--ros-text-muted);
   font-size: 0.6875rem;
-  white-space: nowrap;
+  /* QUEBRA, NAO TRUNCA. Dentro do teto acima o carimbo passa a ocupar duas
+     linhas de 11px ("saiu ha 17 min" / "R$ 1.234,56") e cabe folgado no piso
+     de 5.25rem do cartao. Reticencia aqui seria pior que no nome: o nome
+     ainda vive no `aria-label` da linha, e "R$ 1.2…" nao vive em lugar
+     nenhum — dinheiro truncado nao tem recurso.
+     `break-word`, nunca `anywhere`: quebrar dentro do numero e o mesmo
+     defeito que o dono viu no link do motoboy. */
+  overflow-wrap: break-word;
+  text-align: end;
 }
 
 [data-ui-version="2"] .rd-row-ago b {
@@ -1087,7 +1132,15 @@ html:has([data-ui-version="2"] .rd-page) {
   font: inherit;
   font-size: 0.75rem;
   font-weight: 600;
-  white-space: nowrap;
+  /* O NOME DO ENTREGADOR CABE, NAO E DECEPADO.
+     Com `nowrap` a pilula estourava a largura do cartao e o `overflow:
+     hidden` da Brasa cortava o fim a faca — sem reticencia e sem rolagem,
+     levando junto a etiqueta que avisa quem ainda nao tem regua de
+     pagamento. O conteiner ja envolve (`.rd-chooser` e `flex-wrap: wrap`),
+     entao a pilula so precisava de licenca para ocupar duas linhas. */
+  white-space: normal;
+  text-align: start;
+  max-inline-size: 100%;
   cursor: pointer;
   transition:
     border-color var(--ros-duration-fast) var(--ros-ease-standard),
@@ -1217,10 +1270,13 @@ html:has([data-ui-version="2"] .rd-page) {
      respiro "ao vivo" e 7 px no pico da pulsacao —, e o foco do teclado
      desenha mais 4 px. Tudo isso passa pelo recorte do `overflow-y`, e era
      ele que cortava o icone do entregador em cima (foto do dono, 18/09).
-     A margem devolve os 6 px que o padding tomou em cima e embaixo, e o
-     teto sobe os mesmos 12 px: a faixa ocupa exatamente o espaco de antes e
-     continua mostrando duas fileiras inteiras. */
-  max-block-size: 10.5rem;
+     A margem devolve os 6 px que o padding tomou em cima e embaixo.
+     ATUALIZADO EM 18/09: o respiro daqui nunca bastou sozinho, porque a
+     PROPRIA ficha recortava o anel (ver `.rd-courier`). Com a ficha agora em
+     70px de largura e 7px de folga, ela mede ~80px de altura, e o teto sobe
+     para caber as MESMAS duas fileiras inteiras: 2 x 80 + 8 de vao + 16 de
+     padding = 184px. */
+  max-block-size: 11.75rem;
   margin: 0.125rem -0.5rem -0.375rem;
   padding: 0.5rem;
   overflow-y: auto;
@@ -1228,6 +1284,22 @@ html:has([data-ui-version="2"] .rd-page) {
   scrollbar-width: thin;
 }
 
+/* A FICHA CABE O QUE ELA PINTA (18/09/2026, decisao do dono).
+ *
+ * O avatar de 44px desenha o estado como `box-shadow` POR FORA dele: 2px de
+ * anel, 5px de respiro "ao vivo", 7px no pico da pulsacao. A ficha media
+ * 56px com `padding: 0` — o avatar encostava no topo — e recebe
+ * `overflow: hidden` da regra da Brasa (secao 17), para conter o circulo do
+ * toque. Resultado: a ficha cortava o proprio filho, reto no topo. E a foto
+ * do dono, e ela SOBREVIVEU ao conserto de 17/09: naquele dia eu dei respiro
+ * a FAIXA (`.rd-fiches`), que e o recorte de FORA, e nao percebi que havia um
+ * segundo recorte um nivel adentro.
+ *
+ * Agora a caixa da ficha contem tudo o que a ficha desenha: 70px com 7px de
+ * folga nos quatro lados deixam o conteudo nos mesmos 56px de antes — o nome
+ * nao perde um pixel — e o anel, ate no pico, morre dentro do recorte.
+ * Custo aceito pelo dono: quatro fichas por fileira em vez de cinco.
+ */
 [data-ui-version="2"] .rd-courier {
   --rd-tone: var(--ros-border-strong);
 
@@ -1236,8 +1308,8 @@ html:has([data-ui-version="2"] .rd-page) {
   flex-direction: column;
   align-items: center;
   gap: 0.375rem;
-  inline-size: 3.5rem;
-  padding: 0;
+  inline-size: 4.375rem;
+  padding: 0.4375rem;
   border: 0;
   border-radius: 0.75rem;
   background: transparent;
@@ -1265,6 +1337,10 @@ html:has([data-ui-version="2"] .rd-page) {
   position: relative;
   display: grid;
   place-items: center;
+  /* Dentro de um flex em linha (a pilula do seletor, a ficha com noticia) o
+     avatar sem `flex: none` encolhia com o texto: 44px viravam ~34px, o
+     circulo virava elipse e o anel de estado desalinhava. */
+  flex: none;
   inline-size: 2.75rem;
   block-size: 2.75rem;
   border-radius: 50%;
@@ -2547,7 +2623,8 @@ html:has([data-ui-version="2"] .rd-page) {
     inset-inline-end: var(--rd-gutter);
   }
 
-  /* Dock de 340px: cinco fichas de 56px cabem com 6px de vao. */
+  /* Dock de 340px: quatro fichas de 70px cabem com 6px de vao
+     (4 x 70 + 3 x 6 = 298, contra 312 uteis). */
   [data-ui-version="2"] .rd-fiches {
     gap: 0.5rem 0.375rem;
   }
