@@ -25,6 +25,7 @@ export function courierReportState(
     DeliveryDto,
     | "status"
     | "arrivedAt"
+    | "settledAt"
     | "returnedAt"
     | "returnLate"
     | "courierReportedDeliveredAt"

@@ -1162,10 +1162,26 @@ test("sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero cont
     tela,
     /function localDayStartMs\(\): number \{\s*const day = new Date\(\);\s*day\.setHours\(0, 0, 0, 0\);\s*return day\.getTime\(\);/,
   );
+  /*
+   * O RAMO DE FORA DO FILTRO GANHOU O DINHEIRO (19/09/2026).
+   *
+   * Ele era `!delivery.returnedAt` e isso bastava enquanto DELIVERED
+   * implicava dinheiro recebido. Desde que o toque do motoboy marca a
+   * entrega, sem `settledAt` a entrega que ele acabou de tocar cairia na
+   * faixa "Voltando" — o painel afirmando que ele esta voltando de uma
+   * entrega cujo dinheiro ele ainda tem no bolso, na faixa onde o operador
+   * procura quem ja acertou. O ramo do FILTRO nao muda: "entregues hoje"
+   * conta pelo relogio da porta, que e o que a frase quer dizer.
+   */
   assert.match(
     listas,
-    /statusFilter === "DELIVERED"\s*\? delivery\.deliveredAt !== null &&\s*Date\.parse\(delivery\.deliveredAt\) >= localDayStartMs\(\)\s*: !delivery\.returnedAt/,
-    "sob DELIVERED, `deliveredAt` no dia civil local do navegador (o do balcao); fora dele, so quem nao voltou",
+    /statusFilter === "DELIVERED"\s*\? delivery\.deliveredAt !== null &&\s*Date\.parse\(delivery\.deliveredAt\) >= localDayStartMs\(\)/,
+    "sob DELIVERED, `deliveredAt` no dia civil local do navegador (o do balcao)",
+  );
+  assert.match(
+    listas,
+    /!delivery\.returnedAt && delivery\.settledAt !== null\)/,
+    "fora do filtro, so quem nao voltou E ja teve o dinheiro conferido",
   );
   assert.match(telaCrua, /o navegador que abre esta tela e o do balcao/);
 });

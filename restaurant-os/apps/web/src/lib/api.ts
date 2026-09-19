@@ -5862,6 +5862,14 @@ export type CourierSummary = {
     returnDistanceMeters: number;
     totalDistanceMeters: number;
     awaitingSettlement: number;
+    /**
+     * QUANTO ESTA NA RUA, em centavos — o valor das entregas ja entregues e
+     * ainda nao baixadas. Existe porque, desde que o toque do motoboy marca a
+     * entrega, `delivered` conta pelo relogio da PORTA e `grossCents` soma
+     * pelo relogio da GAVETA: sem este campo os dois numeros deixariam de
+     * casar na tela e nada explicaria a diferenca.
+     */
+    awaitingSettlementCents: number;
     awaitingReturn: number;
     awaitingReturnLate: number;
     reconciliationDifferenceCents: number;

@@ -6228,6 +6228,7 @@ const enUS: TranslationResource = {
         lates_one: "{{count}} delay",
         lates_other: "{{count}} delays",
         pendingBreakdown: "{{settlement}} settlement · {{returns}} return",
+        pendingMoney: "{{amount}} still out",
       },
       ledger: {
         title: "Delivery ledger",

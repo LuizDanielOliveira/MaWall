@@ -2757,13 +2757,29 @@ model DeliveryOrder {
   /// As coordenadas sao novas porque hora sem lugar nao prova chegada.
   arrivedLatitude        Float?
   arrivedLongitude       Float?
-  /// O QUE O ENTREGADOR RELATA PELO LINK (18/09/2026) — relato, nunca baixa.
+  /// O QUE O ENTREGADOR RELATA PELO LINK — e o que o relato dele DECIDE.
   ///
-  /// "Entreguei" no portal grava `courierReportedDeliveredAt`; `deliveredAt`
-  /// e `settledAt` continuam sendo a baixa do OPERADOR (`POST /deliver`), que
-  /// registra dinheiro e exige conta. "Voltei" grava `courierReportedReturnAt`;
-  /// `returnedAt` continua sendo a confirmacao do operador. Nenhum dos dois
-  /// relatos muda `status` nem libera o entregador.
+  /// REESCRITO EM 19/09/2026, quando "Entreguei" virou a entrega. A versao
+  /// anterior dizia "relato, nunca baixa" e que nenhum relato mudava `status`.
+  /// Isso deixou de ser verdade e a frase ficou perigosa: quem lesse o schema
+  /// concluiria que `DELIVERED` implica `settledAt`, que e exatamente a
+  /// premissa que a mudanca derruba.
+  ///
+  /// "Entreguei" grava `status: DELIVERED` e `deliveredAt` — o relogio da
+  /// PORTA, a hora em que a comida chegou na mao do cliente — e mantem
+  /// `courierReportedDeliveredAt` como AUDITORIA: e o unico campo que
+  /// distingue "entregue porque o motoboy disse" de "entregue porque o
+  /// operador baixou". `settledAt` continua EXCLUSIVO da baixa do operador
+  /// (`POST /deliver`), que registra dinheiro e exige conta.
+  ///
+  /// Logo existe, e e legitimo, o estado `status = DELIVERED` com
+  /// `settledAt = null`: entregue, dinheiro ainda na rua. Todo predicado de
+  /// DINHEIRO pergunta por `settledAt`; o `status` so delimita quem ja saiu
+  /// da loja.
+  ///
+  /// "Voltei" continua sendo so relato: grava `courierReportedReturnAt`,
+  /// `returnedAt` continua sendo a confirmacao do operador, e ele nao muda
+  /// `status` nem libera o entregador.
   ///
   /// `returnDueAt` e o retorno PREVISTO: gravado quando a ULTIMA parada ativa
   /// do entregador e relatada, como relato + `returnRouteDurationSec` daquela

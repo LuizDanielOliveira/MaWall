@@ -348,7 +348,22 @@ describe('tirar o entregador', () => {
     );
 
     const escrita = h.escritasDaEntrega[0];
-    expect(escrita.where.status).toEqual({ in: ['ASSIGNED', 'DISPATCHED'] });
+    /*
+     * O CAS DEIXOU DE SER UMA LISTA BRANCA DE STATUS (19/09/2026).
+     *
+     * Ele era `status: { in: ['ASSIGNED','DISPATCHED'] }` e isso bastava
+     * enquanto DELIVERED implicava dinheiro recebido. Desde que o toque do
+     * motoboy marca a entrega, existe DELIVERED sem acerto — e e justamente
+     * essa a entrega que precisa desta saida (o toque por engano). A asserção
+     * nao afrouxou: ela passou a exigir os DOIS ramos, e o segundo carrega o
+     * `settledAt: null` que impede uma entrega ja baixada de voltar para a
+     * fila e reabrir a porta do recebimento em dobro.
+     */
+    expect(escrita.where.status).toBeUndefined();
+    expect(escrita.where.OR).toEqual([
+      { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
+      { status: 'DELIVERED', settledAt: null },
+    ]);
     expect(escrita.data).toEqual({
       status: 'PENDING',
       courierId: null,
@@ -361,6 +376,12 @@ describe('tirar o entregador', () => {
       courierReportedDeliveredAt: null,
       courierReportedReturnAt: null,
       returnDueAt: null,
+      // O RELOGIO DA PORTA SAI COM A PESSOA que o gravou. Desde que o toque
+      // do motoboy marca a entrega, deixa-lo aqui faria a entrega voltar para
+      // a fila carregando uma hora de entrega — e o acerto do entregador, que
+      // conta e PAGA por `deliveredAt`, contaria e pagaria uma entrega que
+      // ninguem fez.
+      deliveredAt: null,
       version: { increment: 1 },
     });
     // Origem e destino nao mudaram: recalcular rota so gastaria cota paga.
@@ -398,12 +419,17 @@ describe('tirar o entregador', () => {
       'courierReportedDeliveredAt',
       'courierReportedReturnAt',
       'returnDueAt',
+      // ENTROU EM 19/09/2026, quando "Entreguei" virou a entrega: o relogio
+      // da porta tambem passou a nascer do relato, e relato que sai com a
+      // pessoa leva o relogio dele junto.
+      'deliveredAt',
     ]) {
       expect(escrita.data).toHaveProperty(campo, null);
     }
-    // A baixa e do OPERADOR e nunca e desfeita por aqui: uma entrega baixada
-    // nao volta para a rua, e apagar estes tres seria apagar dinheiro.
-    expect(escrita.data).not.toHaveProperty('deliveredAt');
+    // O DINHEIRO E DO OPERADOR e nunca e desfeito por aqui: uma entrega
+    // baixada nao volta para a rua, e apagar estes dois seria apagar dinheiro.
+    // O guarda que sustenta isso esta no CAS (`settledAt: null` no ramo
+    // DELIVERED), provado no caso acima.
     expect(escrita.data).not.toHaveProperty('settledAt');
     expect(escrita.data).not.toHaveProperty('returnedAt');
   });
@@ -413,7 +439,11 @@ describe('tirar o entregador', () => {
 
     await expect(
       h.service.unassign(TENANT, BRANCH, DELIVERY_ID),
-    ).rejects.toThrow(/atribuída ou despachada/);
+      // A FRASE MUDOU PORQUE O CONJUNTO ACEITO MUDOU: entrou a entrega
+      // marcada como entregue e ainda sem acerto.
+    ).rejects.toThrow(
+      /atribuída, despachada ou marcada como entregue sem acerto/,
+    );
 
     expect(h.updateManyEntrega).not.toHaveBeenCalled();
   });

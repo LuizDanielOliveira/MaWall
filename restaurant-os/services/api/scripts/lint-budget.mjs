@@ -115,7 +115,11 @@ const tetosDeliberados = new Set([
 const ruleBudgets = Object.freeze({
   '@typescript-eslint/no-unsafe-argument': 113,
   '@typescript-eslint/no-unsafe-member-access': 245,
-  '@typescript-eslint/require-await': 300,
+  // 300 -> 299 em 19/09/2026. O portao vinha dizendo "abaixo do teto — abaixe
+  // o teto" e ninguem abaixava: uma vaga livre que o proximo `async` sem
+  // `await` ocuparia sem reprovar ninguem. A folga NAO e desta frente — medi
+  // com as fontes da `main` no lugar e a contagem ja dava 299 la.
+  '@typescript-eslint/require-await': 299,
   '@typescript-eslint/no-unsafe-assignment': 167,
   // 32 -> 30 em 29/08/2026: os dois `where: AnyRecord` do dublê de Prisma em
   // catalog-publication.service.spec.ts ganharam FORMA, e `where.X.in.includes`

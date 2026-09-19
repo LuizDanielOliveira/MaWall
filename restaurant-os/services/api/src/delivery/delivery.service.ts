@@ -109,8 +109,18 @@ const ACTIVE_STATUSES: DeliveryStatus[] = ['PENDING', 'ASSIGNED', 'DISPATCHED'];
  * dinheiro, numa entrega que acabou de sair, e o portal do novo entregador
  * abriria a parada ja relatada, sem botao nenhum.
  *
- * `deliveredAt`, `settledAt` e `returnedAt` NAO estao aqui de proposito: sao
- * do operador, e uma entrega baixada nao volta para a rua.
+ * `deliveredAt` ENTROU NESTA LISTA EM 19/09/2026, quando o toque do motoboy
+ * passou a ser a entrega. Ate ali ele era so do operador e ficava de fora com
+ * razao: uma entrega baixada nao volta para a rua. Agora ele tambem nasce do
+ * relato — e um relato que sai com a pessoa tem de levar o relogio dele junto.
+ * Sem isso, a entrega tocada por engano voltaria para a fila carregando uma
+ * hora de entrega, e o acerto do entregador (que conta e PAGA por
+ * `deliveredAt`) contaria e pagaria uma entrega que ninguem fez.
+ *
+ * `settledAt` e `returnedAt` continuam fora, e por um motivo que nao mudou:
+ * dinheiro que entrou nao sai por troca de entregador. A guarda que garante a
+ * coerencia esta nos dois chamadores — nenhum deles aceita uma entrega com
+ * `settledAt`, entao nenhum deles chega aqui com `deliveredAt` pago.
  */
 const COURIER_REPORT_RESET = {
   arrivedAt: null,
@@ -119,6 +129,7 @@ const COURIER_REPORT_RESET = {
   courierReportedDeliveredAt: null,
   courierReportedReturnAt: null,
   returnDueAt: null,
+  deliveredAt: null,
 } as const satisfies Prisma.DeliveryOrderUpdateInput;
 
 /**
@@ -523,6 +534,17 @@ export class DeliveryService {
                     status: 'DELIVERED',
                     deliveredAt: { gte: localDay.startAt },
                   },
+                  // O QUE NAO FOI ACERTADO NAO SAI DA TELA NA VIRADA DO DIA.
+                  //
+                  // Com o toque do motoboy, a entrega tocada as 23h55 e nao
+                  // baixada vira DELIVERED com `deliveredAt` de ONTEM: a
+                  // meia-noite ela cairia fora do recorte do dia civil e
+                  // sumiria daqui, enquanto o contador `awaitingSettlement`
+                  // — que nao tem recorte de data — continuaria dizendo "1
+                  // acerto pendente". O operador leria o aviso e nao teria a
+                  // linha para clicar; o dinheiro ficaria na rua sem porta de
+                  // entrada. Dinheiro pendente fica na tela ate entrar.
+                  { status: 'DELIVERED', settledAt: null },
                 ],
               },
               // Legacy overview retains its complete response contract.
@@ -704,7 +726,17 @@ export class DeliveryService {
     const stats = {
       pending: deliveryDtos.filter((d) => d.status === 'PENDING').length,
       assigned: deliveryDtos.filter((d) => d.status === 'ASSIGNED').length,
-      dispatched: deliveryDtos.filter((d) => d.status === 'DISPATCHED').length,
+      // EM ROTA E "NA RUA COM DINHEIRO NAO RECEBIDO", e nao um status.
+      //
+      // Este numero pinta a faixa "Em rota" do painel, e desde que o toque do
+      // motoboy marca a entrega o status sozinho deixaria de fora justamente a
+      // linha que precisa de acao. Servidor e tela leem a MESMA regra: se
+      // divergirem, a faixa mostra "N de M" com N maior que M.
+      dispatched: deliveryDtos.filter(
+        (d) =>
+          d.status === 'DISPATCHED' ||
+          (d.status === 'DELIVERED' && !d.settledAt),
+      ).length,
       deliveredToday: metrics.filter((d) => d.status === 'DELIVERED').length,
       // O CONTADOR DE DINHEIRO PERGUNTA PELO CARIMBO DE DINHEIRO.
       //
@@ -722,8 +754,11 @@ export class DeliveryService {
           (d.status === 'DISPATCHED' || d.status === 'DELIVERED') &&
           !d.settledAt,
       ).length,
+      // VOLTANDO E DEPOIS DA GAVETA, pela mesma razao: o que o motoboy marcou
+      // e ninguem recebeu nao esta voltando, esta esperando para ser recebido
+      // — e ja tem contador proprio em `awaitingSettlement`, logo acima.
       awaitingReturn: deliveryDtos.filter(
-        (d) => d.status === 'DELIVERED' && !d.returnedAt,
+        (d) => d.status === 'DELIVERED' && d.settledAt && !d.returnedAt,
       ).length,
       // Retornos ATRASADOS pelo relogio do servidor: previsto + 10 min sem
       // confirmacao. Conta os dois estados sem `returnedAt` — relatado pelo
@@ -1413,10 +1448,20 @@ export class DeliveryService {
           tenantId,
           branchId,
           courierId: { not: null },
+          // `settledAt` ENTRA NESTA BUSCA PORQUE ELE PODE SER O UNICO CARIMBO
+          // DENTRO DA JANELA.
+          //
+          // Enquanto `deliveredAt` e `settledAt` nasciam no mesmo instante,
+          // procurar por um achava o outro. Com o toque do motoboy marcando a
+          // entrega, os dois se separam: uma entrega tocada as 23h55 e baixada
+          // as 00h10 tem TODOS os outros carimbos no dia anterior. Sem esta
+          // linha ela nao seria nem lida — e o dinheiro dela sumiria do
+          // relatorio do dia em que entrou na gaveta, sem deixar rastro.
           OR: [
             { assignedAt: inRange },
             { dispatchedAt: inRange },
             { deliveredAt: inRange },
+            { settledAt: inRange },
           ],
         },
         select: {
@@ -1529,11 +1574,49 @@ export class DeliveryService {
       const own = deliveries.filter(
         (delivery) => delivery.courierId === courier.id,
       );
+      /*
+       * DUAS COORTES, PORQUE ESTA TELA FAZ DUAS PERGUNTAS DIFERENTES.
+       *
+       * Ate 19/09/2026 uma coorte so respondia as duas, e isso funcionava por
+       * ACIDENTE: `deliveredAt` e `settledAt` nasciam no mesmo instante, no
+       * mesmo objeto `data`, nas duas baixas. Com o toque do motoboy os dois
+       * relogios se separam de verdade — a porta as 23h55, a gaveta as 00h10 —
+       * e uma coorte so passa a responder errado uma das perguntas, sempre.
+       *
+       * `delivered` e a coorte da PORTA. Ela responde "o que esta pessoa fez
+       * no periodo": quantas entregou, quanto tempo levou, se cumpriu o prazo,
+       * quantos km rodou, e QUANTO RECEBE por isso. O trabalho dela aconteceu
+       * na hora em que ela tocou, e e nessa hora que ele conta.
+       *
+       * `acertadas` e a coorte da GAVETA. Ela responde "quanto dinheiro desta
+       * pessoa passou pelo caixa no periodo": bruto, taxas, e — a mais
+       * importante — a DIFERENCA DE CONCILIACAO. Essa tem de sair daqui
+       * obrigatoriamente, porque o outro lado da subtracao sao os
+       * `ExternalPaymentRecord`, que ja sao janelados por `createdAt`, o
+       * instante da baixa. Subtrair recebimento-da-gaveta de bruto-da-porta
+       * produziria, TODA NOITE, uma diferenca fantasma nos dois dias: sobra no
+       * dia da porta, falta no dia da gaveta. E essa diferenca nao e um numero
+       * qualquer — ela acusa alguem de estar com dinheiro no bolso, e dispara
+       * o insight "Ha R$ X entre vendas entregues e recebimentos". Acusar um
+       * motoboy honesto por causa de um relogio e o pior defeito que esta tela
+       * pode ter.
+       *
+       * O que caiu entre as duas — entregue e ainda nao acertado — nao some e
+       * nao vira diferenca: ele aparece com nome e VALOR proprios em
+       * `awaitingSettlement` / `awaitingSettlementCents`, que e a fila, nao a
+       * divergencia.
+       */
       const delivered = own.filter(
         (delivery) =>
           delivery.deliveredAt &&
           delivery.deliveredAt >= from &&
           delivery.deliveredAt <= to,
+      );
+      const acertadas = own.filter(
+        (delivery) =>
+          delivery.settledAt &&
+          delivery.settledAt >= from &&
+          delivery.settledAt <= to,
       );
       const durations = delivered
         .filter((delivery) => delivery.dispatchedAt)
@@ -1590,11 +1673,14 @@ export class DeliveryService {
             delivery.dispatchedAt <= to,
         ).length,
         delivered: delivered.length,
-        grossCents: delivered.reduce(
+        // BRUTO E TAXA SAO DINHEIRO, entao saem da coorte da gaveta. Somar o
+        // bruto da PORTA contra o recebido da GAVETA e a subtracao que produz
+        // a diferenca fantasma.
+        grossCents: acertadas.reduce(
           (sum, delivery) => sum + delivery.totalCents,
           0,
         ),
-        deliveryFeesCents: delivered.reduce(
+        deliveryFeesCents: acertadas.reduce(
           (sum, delivery) => sum + (delivery.deliveryFeeCents ?? 0),
           0,
         ),
@@ -1637,13 +1723,36 @@ export class DeliveryService {
               delivery.status === 'DELIVERED') &&
             !delivery.settledAt,
         ).length,
+        /*
+         * QUANTO ESTA NA RUA, EM REAIS — e nao so quantas entregas.
+         *
+         * Este campo nasce junto com a separacao das duas coortes, e existe
+         * para que a tela nao precise de aritmetica de cabeca. Com o toque do
+         * motoboy, "entregues" (a porta) e "bruto" (a gaveta) deixam de casar
+         * numero a numero, e sem este valor o dono veria 12 entregas ao lado
+         * de um bruto de 11 e nao teria como saber onde foi parar a decima
+         * segunda. Agora tem: ela esta aqui, com nome e valor.
+         *
+         * Conta pelo `totalCents`, o mesmo campo do bruto, para que
+         * `grossCents + awaitingSettlementCents` seja uma soma que fecha.
+         */
+        awaitingSettlementCents: own
+          .filter(
+            (delivery) =>
+              (delivery.status === 'DISPATCHED' ||
+                delivery.status === 'DELIVERED') &&
+              !delivery.settledAt,
+          )
+          .reduce((sum, delivery) => sum + delivery.totalCents, 0),
         awaitingReturn: own.filter(
           (delivery) => delivery.status === 'DELIVERED' && !delivery.returnedAt,
         ).length,
         awaitingReturnLate: own.filter((delivery) => returnLate(delivery, now))
           .length,
+        // A DIFERENCA E DOS DOIS LADOS DA GAVETA. Ver a nota das duas coortes
+        // acima: e esta subtracao, e so ela, que acusa alguem.
         reconciliationDifferenceCents:
-          delivered.reduce((sum, delivery) => sum + delivery.totalCents, 0) -
+          acertadas.reduce((sum, delivery) => sum + delivery.totalCents, 0) -
           payment.totalCents,
         averageDeliveryMinutes: durations.length
           ? Math.round(
@@ -2603,8 +2712,24 @@ export class DeliveryService {
           // ORDEM no parceiro — `dueTransitions` dispara
           // REPORT_ARRIVED_AT_DESTINATION por este campo, e reescreve-lo aqui
           // faria o iFood receber "cheguei" DEPOIS de "entreguei".
-          arrivedAt: delivery.arrivedAt ?? now,
-          deliveredAt: now,
+          //
+          // E, quando nem a chegada foi relatada mas a ENTREGA foi, a porta
+          // ainda tem hora: quem disse "entreguei" estava la. `deliveredAt` e
+          // um limite superior honesto para `arrivedAt`, e infinitamente
+          // melhor que `now` — que e a hora em que o operador abriu a gaveta,
+          // as vezes uma hora depois, e faria o tempo de porta nascer negativo.
+          arrivedAt: delivery.arrivedAt ?? delivery.deliveredAt ?? now,
+          // PRESERVA O RELOGIO DA PORTA, pelo mesmo motivo da chegada.
+          //
+          // Quando o motoboy tocou "Entreguei", a entrega tem hora — a dele, na
+          // porta do cliente. Esta baixa e o momento do DINHEIRO, que pode
+          // acontecer muito depois, quando ele volta e o operador conta o que
+          // veio. Sobrescrever aqui apagaria a unica hora real de entrega que o
+          // sistema tem e devolveria a mentira antiga, em que toda entrega
+          // parece ter acontecido no instante em que o caixa foi conferido:
+          // o tempo medio de entrega inflaria pela espera da volta, e a
+          // pontualidade reprovaria motoboy que chegou no prazo.
+          deliveredAt: delivery.deliveredAt ?? now,
           settledAt: now,
           version: { increment: 1 },
         },
@@ -2848,10 +2973,16 @@ export class DeliveryService {
         throw new NotFoundException('Entrega não encontrada');
       const delivery = await tx.deliveryOrder.findFirstOrThrow({
         where: { id: deliveryId, tenantId, branchId },
-        select: { arrivedAt: true },
+        select: { arrivedAt: true, deliveredAt: true },
       });
       // Mesma porta de dinheiro da baixa normal, mesma separacao: o status
       // diz que ja saiu da loja, `settledAt` diz que ninguem baixou ainda.
+      //
+      // E os mesmos dois relogios preservados, pelos mesmos motivos escritos
+      // na baixa normal: a chegada real do motoboy e a hora em que ele disse
+      // "entreguei". Esta copia existe porque o pedido pago no aplicativo nao
+      // abre conta aqui e nao passa pela baixa normal — mas a verdade sobre
+      // QUANDO a comida chegou na porta e a mesma nos dois caminhos.
       const claimed = await tx.deliveryOrder.updateMany({
         where: {
           id: deliveryId,
@@ -2862,8 +2993,8 @@ export class DeliveryService {
         },
         data: {
           status: 'DELIVERED',
-          arrivedAt: delivery.arrivedAt ?? now,
-          deliveredAt: now,
+          arrivedAt: delivery.arrivedAt ?? delivery.deliveredAt ?? now,
+          deliveredAt: delivery.deliveredAt ?? now,
           settledAt: now,
           version: { increment: 1 },
         },
@@ -3334,9 +3465,32 @@ export class DeliveryService {
     actorId?: string,
   ) {
     const delivery = await this.find(tenantId, branchId, deliveryId);
-    if (delivery.status !== 'ASSIGNED' && delivery.status !== 'DISPATCHED') {
+    /*
+     * A ENTREGA RELATADA E A QUE MAIS PRECISA DESTA SAIDA.
+     *
+     * O roteiro descrito logo acima — "o motoboy relata Entreguei por engano,
+     * o operador o tira e redespacha para outro" — deixou de caber na lista
+     * branca no dia em que o toque virou a entrega: aquela entrega nao esta
+     * mais em DISPATCHED, esta em DELIVERED sem acerto. Se o guard continuasse
+     * so com os dois status antigos, ele recusaria com 400 exatamente o caso
+     * que ele foi escrito para atender, e a entrega ficaria presa naquele
+     * nome: sem tirar, sem redespachar, e com duas unicas saidas erradas —
+     * baixar dinheiro que nunca entrou, ou cancelar um pedido que existe.
+     *
+     * `settledAt` nulo e a linha que nao se cruza. Dinheiro que entrou nao
+     * volta para a fila.
+     */
+    const relatadaSemAcerto =
+      delivery.status === 'DELIVERED' && !delivery.settledAt;
+    if (
+      delivery.status !== 'ASSIGNED' &&
+      delivery.status !== 'DISPATCHED' &&
+      !relatadaSemAcerto
+    ) {
       throw new BadRequestException(
-        'Só dá para tirar o entregador de uma entrega atribuída ou despachada',
+        delivery.status === 'DELIVERED'
+          ? 'Esta entrega já foi baixada: o dinheiro entrou e ela não volta para a fila'
+          : 'Só dá para tirar o entregador de uma entrega atribuída, despachada ou marcada como entregue sem acerto',
       );
     }
 
@@ -3346,7 +3500,15 @@ export class DeliveryService {
           id: deliveryId,
           tenantId,
           branchId,
-          status: { in: ['ASSIGNED', 'DISPATCHED'] },
+          // O CAS repete a regra do guard em vez de confiar nele: entre a
+          // leitura e esta escrita a baixa pode ter acontecido, e e aqui que
+          // ela tem de perder. `settledAt: null` no ramo DELIVERED e o que
+          // impede a entrega baixada de voltar para PENDING e reabrir a porta
+          // do recebimento em dobro.
+          OR: [
+            { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
+            { status: 'DELIVERED', settledAt: null },
+          ],
         },
         data: {
           status: 'PENDING',
@@ -4477,9 +4639,17 @@ export class DeliveryService {
       | 'return'
       | 'cancel'
       /**
-       * O RELATO DO MOTOBOY pelo link (cheguei, entreguei, voltei). Nao e
-       * transicao de status: o `status` da entrega nao muda, so um carimbo de
-       * relato nasce. A Central re-le a entrega e ACRESCENTA a frase do relato
+       * O RELATO DO MOTOBOY pelo link (cheguei, entreguei, voltei).
+       *
+       * "Cheguei" e "Voltei" sao so carimbo. "ENTREGUEI" MUDA O STATUS para
+       * `DELIVERED` desde 19/09/2026 — sem `settledAt`, porque o dinheiro
+       * ainda esta com ele. Ate ali este doc dizia "o `status` da entrega nao
+       * muda", e deixar a frase de pe seria pior que nao ter comentario: o
+       * proximo leitor confiaria nela para decidir se precisa reagir.
+       *
+       * O payload segue com identificadores e nada mais, e e por isso que a
+       * mudanca de status nao pediu evento novo: a Central re-le a entrega e
+       * ACRESCENTA a frase do relato
        * ("entregue pelo motoboy · confirmar") ao cartao — ela NAO substitui o
        * selo do timer, que continua desenhado ao lado dela no mesmo cartao
        * (`RoutesDeliveries.tsx`: a frase em `rd-row-report`, o selo em

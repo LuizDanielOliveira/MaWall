@@ -2254,8 +2254,23 @@ const DeliveryLists = memo(function DeliveryLists({
       ),
     [deliveries],
   );
+  /*
+   * "EM ROTA" PASSOU A SER UMA PERGUNTA DE DINHEIRO (19/09/2026).
+   *
+   * Desde que o toque do motoboy marca a entrega, amarrar esta faixa a
+   * `DISPATCHED` tiraria dela, no segundo do toque, justamente a entrega cujo
+   * dinheiro esta na rua: quem filtrasse "Em rota" para varrer o que esta na
+   * rua nao acharia mais a unica linha que precisa de acao. Enquanto o
+   * operador nao recebeu, a entrega esta em rota — e e nesta faixa que mora o
+   * botao da baixa.
+   */
   const dispatchedAll = useMemo(
-    () => deliveries.filter((delivery) => delivery.status === "DISPATCHED"),
+    () =>
+      deliveries.filter(
+        (delivery) =>
+          delivery.status === "DISPATCHED" ||
+          (delivery.status === "DELIVERED" && !delivery.settledAt),
+      ),
     [deliveries],
   );
   const doneAll = useMemo(
@@ -2270,7 +2285,12 @@ const DeliveryLists = memo(function DeliveryLists({
           (statusFilter === "DELIVERED"
             ? delivery.deliveredAt !== null &&
               Date.parse(delivery.deliveredAt) >= localDayStartMs()
-            : !delivery.returnedAt),
+            : // "VOLTANDO" E DEPOIS DA GAVETA. Sem `settledAt` a entrega que o
+              // motoboy acabou de tocar cairia aqui, e o painel afirmaria que
+              // ele esta voltando de uma entrega cujo dinheiro ele ainda tem
+              // no bolso — na faixa onde o operador procura quem ja acertou.
+              // Ela fica em "Em rota" ate a baixa, com o botao dela.
+              !delivery.returnedAt && delivery.settledAt !== null),
       ),
     [deliveries, statusFilter],
   );
@@ -3776,6 +3796,11 @@ const ActiveRow = memo(function ActiveRow({
       };
   } else if (
     d.status === "DELIVERED" &&
+    // A VOLTA SO E CONTADA DEPOIS QUE O DINHEIRO ENTROU. `deliveredAt` agora e
+    // o relogio da porta: sem esta condicao o cronometro nasceria no toque do
+    // motoboy e, passado o tempo medido, o cartao escreveria "retornou a loja"
+    // sobre uma entrega que o operador nem recebeu.
+    d.settledAt &&
     !d.returnedAt &&
     d.deliveredAt &&
     d.returnRouteDurationSec &&
@@ -3820,9 +3845,26 @@ const ActiveRow = memo(function ActiveRow({
    * botao "mais" (44px) do cartao selecionado abre a pedido, junto de
    * Trocar/Tirar/Avisar — os mesmos handlers. Sair da selecao fecha a linha.
    */
+  /*
+   * OS DOIS BOTOES TROCARAM DE PERGUNTA, e e por isso que os dois mudaram.
+   *
+   * A baixa vale enquanto o dinheiro nao entrou — inclusive, e principalmente,
+   * na entrega que o motoboy ja marcou. O retorno so vale DEPOIS da baixa,
+   * porque o servidor recusa antes disso (`confirmReturn` exige
+   * `status DELIVERED && settledAt`): oferecer o clique antes era vender uma
+   * acao que volta erro, e com a baixa sumida ele seria o unico botao do
+   * cartao — o que o operador ia apertar.
+   */
+  const podeBaixar =
+    canDeliver &&
+    (d.status === "DISPATCHED" || d.status === "DELIVERED") &&
+    !d.settledAt;
   const primary =
-    (canDeliver && d.status === "DISPATCHED") ||
-    (canConfirmReturn && d.status === "DELIVERED" && !d.returnedAt);
+    podeBaixar ||
+    (canConfirmReturn &&
+      d.status === "DELIVERED" &&
+      Boolean(d.settledAt) &&
+      !d.returnedAt);
   const secondary =
     canReassign ||
     Boolean(noticeHref) ||
@@ -3903,7 +3945,9 @@ const ActiveRow = memo(function ActiveRow({
         onPointerDown={paraSoNoBotao}
       >
         <span className="rd-row-side">
-          {d.status === "DISPATCHED" && initials && (
+          {(d.status === "DISPATCHED" ||
+            (d.status === "DELIVERED" && !d.settledAt)) &&
+            initials && (
             <span className="rd-row-courier" title={d.courierName ?? undefined}>
               <span className="rd-courier-av is-sm" aria-hidden="true">
                 {initials}
@@ -4034,7 +4078,7 @@ const ActiveRow = memo(function ActiveRow({
             )}
             {!swapping && (
               <>
-                {canDeliver && d.status === "DISPATCHED" && (
+                {podeBaixar && (
                   <button
                     type="button"
                     className="rd-btn rd-btn-act"
@@ -4050,6 +4094,7 @@ const ActiveRow = memo(function ActiveRow({
                 )}
                 {canConfirmReturn &&
                   d.status === "DELIVERED" &&
+                  d.settledAt &&
                   !d.returnedAt && (
                     <button
                       type="button"

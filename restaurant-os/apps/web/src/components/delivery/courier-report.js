@@ -44,8 +44,20 @@
  */
 export function courierReportState(delivery) {
   if (delivery === null || typeof delivery !== "object") return null;
+  /*
+   * "ENTREGUE PELO MOTOBOY · CONFIRMAR" — a pergunta e de DINHEIRO.
+   *
+   * Ate 19/09/2026 bastava `DISPATCHED`, porque o toque do motoboy nao mexia
+   * no status. Desde que ele marca a entrega, amarrar esta frase a `DISPATCHED`
+   * a faria sumir EXATAMENTE quando ela passa a ser verdade — o relato do
+   * motoboy voltaria a ser byte certo e pixel nenhum, que e o defeito que este
+   * modulo foi escrito para consertar. Quem responde "ainda falta o operador
+   * receber" e `settledAt`; o status fica so para nao falar de entrega que nem
+   * saiu da loja.
+   */
   if (
-    delivery.status === "DISPATCHED" &&
+    (delivery.status === "DISPATCHED" || delivery.status === "DELIVERED") &&
+    !isStamp(delivery.settledAt) &&
     isStamp(delivery.courierReportedDeliveredAt)
   ) {
     return { kind: "reportedDelivered", tone: "report", at: null };

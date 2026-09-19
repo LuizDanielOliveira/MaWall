@@ -30,6 +30,21 @@ export const PERIODS: readonly Period[] = ["today", "days7", "days30"];
 /** Estados em que a entrega ainda esta ABERTA para o entregador. */
 const OPEN_STATUS = new Set(["DISPATCHED", "ASSIGNED"]);
 
+/**
+ * Estados que ainda contam como ROTA — abertos mais o relatado.
+ *
+ * Existe desde 19/09/2026, quando o toque do motoboy passou a gravar
+ * `DELIVERED`: a partir dali `OPEN_STATUS` deixou de responder "ainda esta na
+ * rota?", porque toda parada relatada sai dele. Sem esta segunda lista,
+ * `awaiting` ficaria estruturalmente em ZERO e a segunda metade do pill do
+ * cabecalho — "2 a entregar · 1 aguardando o restaurante" — viraria codigo
+ * morto, contradizendo o docblock de `routeStops` logo abaixo.
+ *
+ * Incluir `DELIVERED` aqui e seguro porque o servidor so manda em `run.stops`
+ * o `DELIVERED` com `returnedAt` nulo: se chegou na lista, ainda esta na rota.
+ */
+const ON_ROUTE_STATUS = new Set(["DISPATCHED", "ASSIGNED", "DELIVERED"]);
+
 export function isReported(stop: CourierStop): boolean {
   return stop.courierReportedDeliveredAt !== null || stop.status === "DELIVERED";
 }
@@ -70,7 +85,7 @@ export function stopStates(stops: readonly CourierStop[]): StopState[] {
  * movem, e o pill diz as duas (`ct.header.onRoute`).
  */
 export function routeStops(view: CourierRunView): number {
-  return view.run.stops.filter((stop) => OPEN_STATUS.has(stop.status)).length;
+  return view.run.stops.filter((stop) => ON_ROUTE_STATUS.has(stop.status)).length;
 }
 
 export type RouteCounts = Readonly<{
@@ -83,7 +98,9 @@ export type RouteCounts = Readonly<{
 }>;
 
 export function routeCounts(view: CourierRunView): RouteCounts {
-  const onRoute = view.run.stops.filter((stop) => OPEN_STATUS.has(stop.status));
+  const onRoute = view.run.stops.filter((stop) =>
+    ON_ROUTE_STATUS.has(stop.status),
+  );
   const toDeliver = onRoute.filter((stop) => !isReported(stop)).length;
   return { total: onRoute.length, toDeliver, awaiting: onRoute.length - toDeliver };
 }
