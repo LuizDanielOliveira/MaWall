@@ -760,11 +760,20 @@ test("os contadores do despacho sao filtros com aria-pressed e 60 px", () => {
       ),
     );
   }
-  /* Controle segmentado de vidro: 60px (3.75rem) de alvo por segmento. */
+  /* Controle segmentado de vidro: o alvo por segmento e `--rd-counters-h`,
+     52px desde 19/09/2026 (era 60px escritos a mao aqui). O que este assert
+     guarda mudou de natureza junto: antes ele amarrava um NUMERO, agora
+     amarra a FONTE — a faixa, a doca, o aviso do topo e o selo do mapa leem
+     todos a mesma variavel, e um numero solto neste bloco os fazia andar
+     separados. O piso de toque continua cobrado pelo portao de alvos. */
   assert.match(
     folha,
-    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 3\.75rem;/,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: var\(--rd-counters-h\);/,
   );
+  /* E o token nao pode cair abaixo de 44px: o alvo nasce dele. */
+  const alturaContadores = folha.match(/--rd-counters-h: ([\d.]+)rem;/);
+  assert.ok(alturaContadores, "a faixa precisa declarar --rd-counters-h");
+  assert.ok(Number(alturaContadores[1]) * 16 >= 44);
   /*
    * "Pendentes" = o que ainda NAO saiu: PENDING + ASSIGNED, duas contagens do
    * servidor — o MESMO conjunto que a fila de saida lista sob a aba (mockup:
@@ -1505,20 +1514,26 @@ test("a faixa de contadores reserva o lugar enquanto o snapshot carrega (CLS)", 
     tela,
     /\{!stats && overviewQuery\.isLoading && \(\s*<div className="rd-stats rd-glass" aria-hidden="true">/,
   );
-  /* 60px (3.75rem): a altura do segmento de vidro; raio zero porque o vidro
-     que os contem ja recorta os cantos. */
+  /* A altura do segmento de vidro, pela MESMA variavel que o botao real le;
+     raio zero porque o vidro que os contem ja recorta os cantos. */
   assert.match(
     tela,
-    /<Skeleton key=\{slot\} height="3\.75rem" radius=\{0\} \/>/,
+    /<Skeleton key=\{slot\} height="var\(--rd-counters-h\)" radius=\{0\} \/>/,
   );
+  /* E QUATRO celulas, nao tres: o esqueleto reservava o lugar de tres
+     contadores contra os quatro do estado final, entao a faixa ganhava um
+     bloco e saltava quando o dado chegava — o oposto do que ele existe para
+     fazer, e invisivel para o teste de CLS porque o salto e horizontal. */
+  assert.match(tela, /\{\[0, 1, 2, 3\]\.map\(\(slot\) => \(/);
   assert.match(
     tela,
     /import \{ Skeleton \} from "\.\.\/\.\.\/ui\/components\/Skeleton";/,
   );
-  // A altura reservada e a altura real do botao: se um mudar, o outro muda junto.
+  // A altura reservada e a altura real do botao: agora as duas leem a MESMA
+  // variavel, entao nao ha mais dois numeros para manter iguais a mao.
   assert.match(
     folha,
-    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 3\.75rem;/,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: var\(--rd-counters-h\);/,
   );
 });
 

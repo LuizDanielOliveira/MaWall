@@ -1170,8 +1170,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           pousar sem mover nada. */}
       {!stats && overviewQuery.isLoading && (
         <div className="rd-stats rd-glass" aria-hidden="true">
-          {[0, 1, 2].map((slot) => (
-            <Skeleton key={slot} height="3.75rem" radius={0} />
+          {/*
+            QUATRO celulas, nao tres. O esqueleto reservava o lugar de tres
+            contadores e o estado final tem quatro: quando o dado chegava, a
+            faixa GANHAVA um bloco e saltava — exatamente o contrario do que
+            este bloco existe para fazer. E a altura vem do mesmo token que o
+            botao real le, entao as duas nao podem mais andar separadas.
+          */}
+          {[0, 1, 2, 3].map((slot) => (
+            <Skeleton key={slot} height="var(--rd-counters-h)" radius={0} />
           ))}
         </div>
       )}
@@ -1553,7 +1560,14 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 
       {/* FERRAMENTAS DO MAPA: trilho de vidro no canto superior direito com o
           que o mapa JA faz — entregues, zonas, alcance (so no motor Mapbox),
-          centralizar e atualizar. */}
+          centralizar e atualizar.
+
+          ICONE DE 16, e nao de 18, desde 19/09/2026. O botao caiu de 56px
+          para 44px (`--rd-tool-h`) e 18px de icone dentro de 44px era o que
+          travava o encolhimento: 16 + 4 de vao + ~11 do rotulo = 31px, e
+          sobram ~6px em cima e embaixo. O `padding` continua zero — o alvo
+          de toque nasce do `min-block-size`, entao nada precisou crescer
+          para o botao seguir acima dos 44px que o portao cobra. */}
       <nav
         className="rd-map-tools rd-glass"
         aria-label={t("delivery.routes.mapLayersAria")}
@@ -1567,9 +1581,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           title={t("delivery.routes.toggleDeliveredTitle")}
         >
           {showDelivered ? (
-            <Eye size={18} aria-hidden="true" />
+            <Eye size={16} aria-hidden="true" />
           ) : (
-            <EyeOff size={18} aria-hidden="true" />
+            <EyeOff size={16} aria-hidden="true" />
           )}
           <span>{t("delivery.routes.deliveredToggle")}</span>
         </button>
@@ -1581,7 +1595,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           onClick={() => setShowZones((value) => !value)}
           title={t("delivery.routes.toggleZonesTitle")}
         >
-          <Layers3 size={18} aria-hidden="true" />
+          <Layers3 size={16} aria-hidden="true" />
           <span>{t("delivery.routes.zonesToggle")}</span>
         </button>
         {/* F13(b): alcance REAL pela rua, nao circulo de raio fixo. So
@@ -1595,7 +1609,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             onClick={() => setShowReach((value) => !value)}
             title={t("delivery.routes.reachToggleTitle")}
           >
-            <Timer size={18} aria-hidden="true" />
+            <Timer size={16} aria-hidden="true" />
             <span>{t("delivery.routes.reachToggle")}</span>
           </button>
         )}
@@ -1606,7 +1620,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           onClick={recenterMap}
           title={t("delivery.routes.recenterTitle")}
         >
-          <LocateFixed size={18} aria-hidden="true" />
+          <LocateFixed size={16} aria-hidden="true" />
           <span>{t("delivery.routes.recenter")}</span>
         </button>
         <button
@@ -1617,7 +1631,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           disabled={overviewQuery.isFetching}
           title={t("delivery.routes.refresh")}
         >
-          <RefreshCw size={18} aria-hidden="true" />
+          <RefreshCw size={16} aria-hidden="true" />
           <span>{t("delivery.routes.refresh")}</span>
         </button>
       </nav>

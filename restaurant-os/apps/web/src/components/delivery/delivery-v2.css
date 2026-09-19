@@ -37,7 +37,17 @@
 [data-ui-version="2"] .rd-page {
   --rd-gutter: 1.5rem;
   --rd-dock-w: 23.75rem;
-  --rd-counters-h: 3.75rem;
+  /* 52px. Era 60px ate 19/09/2026: o dono pediu a faixa e o trilho "menores,
+     claro ainda visivel", e a altura era onde havia folga — 52px continua
+     acima do piso de toque de 44px, e nenhum padding precisou crescer porque
+     o alvo aqui nasce de `min-block-size`, nao de padding. */
+  --rd-counters-h: 3.25rem;
+  /* 44px, a altura do botao do TRILHO (era 56px, escrita a mao em seis
+     lugares). Ela existe como token porque NAO mora so na regra do botao: a
+     posicao do zoom do Leaflet e das pilulas de estilo/velocidade e
+     `1rem + N * <esta altura> + 0.75rem`, e encolher o botao sem mexer nos
+     cinco calc deixaria um buraco de 12px por botao entre o trilho e eles. */
+  --rd-tool-h: 2.75rem;
   --rd-sheet-h: 5.5rem;
   --rd-tone: var(--ros-text-muted);
 
@@ -102,12 +112,12 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 /* O zoom do Leaflet sai do ombro do dock e vai para a direita, sob o trilho
-   de ferramentas (quatro botoes de 3.5rem a partir de 1rem) — a mesma
+   de ferramentas (quatro botoes de --rd-tool-h a partir de 1rem) — a mesma
    posicao do tablet. No rodape ele dividia a linha com a legenda, e em
    1366px a legenda quebra em duas linhas e cobria o botao de menos. (O
    seletor de estilo e do Mapbox; o zoom, do Leaflet: nunca coexistem.) */
 [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
-  inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem);
+  inset-block-start: calc(1rem + 4 * var(--rd-tool-h) + 0.75rem);
   inset-block-end: auto;
   inset-inline-start: auto;
   inset-inline-end: var(--rd-gutter);
@@ -235,7 +245,7 @@ html:has([data-ui-version="2"] .rd-page) {
 
 /* O esqueleto (so enquanto carrega) ocupa a mesma largura de um segmento. */
 [data-ui-version="2"] .rd-stats[aria-hidden="true"] > * {
-  inline-size: 7.375rem;
+  inline-size: 6.25rem;
 }
 
 [data-ui-version="2"] .rd-stat {
@@ -245,9 +255,9 @@ html:has([data-ui-version="2"] .rd-page) {
   flex-direction: column;
   justify-content: center;
   gap: 0.125rem;
-  min-inline-size: 7.375rem;
+  min-inline-size: 6.25rem;
   min-block-size: var(--rd-counters-h);
-  padding: 0 1rem;
+  padding: 0 0.75rem;
   border: 0;
   border-inline-start: 1px solid var(--ros-border);
   border-radius: 0;
@@ -285,7 +295,9 @@ html:has([data-ui-version="2"] .rd-page) {
   overflow: visible;
   color: var(--ros-text);
   font-family: var(--ros-font-mono);
-  font-size: 1.375rem;
+  /* 18px, o MESMO do dinheiro em `.rd-stat.is-info strong`: os quatro
+     numeros da faixa passam a ter um tamanho so. Era 22px. */
+  font-size: 1.125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -300,19 +312,32 @@ html:has([data-ui-version="2"] .rd-page) {
   font-size: inherit;
 }
 
-/* So o rotulo (filho direto) e pequeno e em caixa alta. */
+/* So o rotulo (filho direto) e pequeno e em caixa alta.
+
+   ELE PODE QUEBRAR EM DUAS LINHAS, e e isso que impede o corte no meio da
+   palavra que o dono fotografou ("AGUARDA...", "R$ 12,6"). Quebra em ESPACO,
+   nunca dentro da palavra: `overflow-wrap: anywhere` ou `word-break:
+   break-all` partiriam "ATRIBUICAO" ao meio, que e trocar um defeito por
+   outro. "AGUARDANDO ATRIBUICAO" tem um espaco; e por ele que ela quebra. */
 [data-ui-version="2"] .rd-stat > span {
   color: var(--ros-text-soft);
-  font-size: 0.625rem;
+  font-size: 0.5625rem;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
+  line-height: 1.15;
   text-transform: uppercase;
+  text-wrap: balance;
 }
 
-/* O contador-filtro: 60px de alvo, mola no toque, tom quando pressionado
-   (sublinha de 3px e fundo do tom a 14 %). "0 pendentes" fica neutro. */
+/* O contador-filtro: o alvo e `--rd-counters-h` (52px), mola no toque, tom
+   quando pressionado (sublinha de 3px e fundo do tom a 14 %). "0 pendentes"
+   fica neutro.
+
+   A ALTURA VEM DO TOKEN e nao mais de um `3.75rem` escrito a mao aqui: a
+   mesma variavel ja era lida pela doca, pelo aviso do topo e pelo selo do
+   mapa, e um numero solto neste bloco fazia os quatro andarem separados. */
 [data-ui-version="2"] .rd-stats > button.rd-stat {
-  min-block-size: 3.75rem;
+  min-block-size: var(--rd-counters-h);
   cursor: pointer;
   transition:
     background-color var(--ros-duration-fast) var(--ros-ease-standard),
@@ -1726,8 +1751,14 @@ html:has([data-ui-version="2"] .rd-page) {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
+  /* A LARGURA NAO ENCOLHE, e o motivo esta escrito para o proximo: 4.875rem
+     (78px) com `padding: 0` foi dimensionada para caber "CENTRALIZAR" —
+     11 caracteres a 9px com 0.06em de espacamento dao ~77px. Um pixel a
+     menos, ou uma fonte maior, e a palavra bate no `overflow: hidden` do
+     trilho e e cortada. O "menor" que o dono pediu saiu da ALTURA, que
+     tinha folga; a largura nao tinha. */
   inline-size: 4.875rem;
-  min-block-size: 3.5rem;
+  min-block-size: var(--rd-tool-h);
   padding: 0;
   border: 0;
   border-block-start: 1px solid var(--ros-border);
@@ -2699,17 +2730,19 @@ html:has([data-ui-version="2"] .rd-page) {
      mesma lingua do estreito). Nenhum vidro tapa outro. */
   [data-ui-version="2"] .rd-map-kind,
   [data-ui-version="2"] .rd-sim {
-    inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem);
+    inset-block-start: calc(1rem + 4 * var(--rd-tool-h) + 0.75rem);
     inset-block-end: auto;
     inset-inline-end: var(--rd-gutter);
   }
 
   [data-ui-version="2"] .rd-map-kind {
-    inset-block-start: calc(1rem + 5 * 3.5rem + 0.75rem);
+    inset-block-start: calc(1rem + 5 * var(--rd-tool-h) + 0.75rem);
   }
 
   [data-ui-version="2"] .rd-map-kind ~ .rd-sim {
-    inset-block-start: calc(1rem + 5 * 3.5rem + 0.75rem + 2.75rem + 0.5rem);
+    inset-block-start: calc(
+      1rem + 5 * var(--rd-tool-h) + 0.75rem + 2.75rem + 0.5rem
+    );
     inset-block-end: auto;
   }
 
@@ -2733,7 +2766,9 @@ html:has([data-ui-version="2"] .rd-page) {
      que no tablet chegam quase ao trilho. (O seletor de estilo e do
      Mapbox; o zoom, do Leaflet: nunca coexistem.) */
   [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
-    inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem + 2.75rem + 0.5rem);
+    inset-block-start: calc(
+      1rem + 4 * var(--rd-tool-h) + 0.75rem + 2.75rem + 0.5rem
+    );
     inset-block-end: auto;
     inset-inline-start: auto;
     inset-inline-end: var(--rd-gutter);
@@ -2760,15 +2795,41 @@ html:has([data-ui-version="2"] .rd-page) {
     min-block-size: 0;
   }
 
+  /* O CORTE NO MEIO DA PALAVRA NASCIA AQUI (medido em 19/09/2026).
+
+     `inset-inline` e o atalho que escreve start E end. Com as duas bordas
+     presas, a faixa deixava de encaixar no conteudo e virava largura fixa da
+     pagina; abaixo de ~535px de caixa util o flex-shrink esmagava o terceiro
+     e o quarto bloco, e o `overflow: hidden` da brasa cortava a seco, sem
+     reticencias. Em 390px sobravam 85px de 173 no rotulo ("AGUARDA") e 85px
+     de 127 no dinheiro ("R$ 12,6") — as duas strings exatas da captura.
+
+     Com `inset-inline-start` + `max-inline-size`, a faixa volta a encaixar no
+     conteudo: nada encolhe, nada corta, e ela so rola quando o conteudo
+     passa mesmo da largura util — que e o unico caso em que rolar e honesto.
+     A mascara na borda direita e o aviso de que ha mais: sem ela, rolagem
+     sem barra le como caixa cortada, e foi assim que o dono leu. */
   [data-ui-version="2"] .rd-stats {
     inset-block-start: 0.75rem;
-    inset-inline: var(--rd-gutter);
+    inset-inline-start: var(--rd-gutter);
+    inset-inline-end: auto;
+    max-inline-size: calc(100% - var(--rd-gutter) * 2);
     overflow-x: auto;
-    scrollbar-width: none;
-  }
+    /* A BARRA VOLTA A APARECER, fina e na cor da borda.
 
-  [data-ui-version="2"] .rd-stats::-webkit-scrollbar {
-    display: none;
+       Ela era escondida (`scrollbar-width: none` mais a regra de
+       `::-webkit-scrollbar`), e esconder a barra apagava a unica pista de que
+       havia mais a direita: o resultado nao lia "role para ver o resto", lia
+       "a caixa esta cortada" — e foi assim que o dono leu.
+
+       A primeira ideia foi uma mascara de borda em `linear-gradient`, e o
+       contrato visual a recusou, com razao: esta folha nao tem gradiente
+       nenhum, e abrir excecao para um enfeite seria afrouxar a regra pelo
+       motivo mais fraco que existe. A barra do proprio sistema faz o mesmo
+       trabalho, e so aparece quando ha mesmo transbordo — que, com o
+       `max-inline-size` acima, passou a ser raro. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--ros-border) transparent;
   }
 
   [data-ui-version="2"] .rd-stat {
@@ -2792,8 +2853,13 @@ html:has([data-ui-version="2"] .rd-page) {
     inset-inline-end: var(--rd-gutter);
   }
 
+  /* O `white-space: nowrap` SAIU daqui (19/09/2026). Ele era a segunda
+     metade do corte: sem quebra, o rotulo esmagado nao tinha para onde ir e
+     era decepado. Agora ele quebra em duas linhas no espaco, e a altura
+     continua cabendo em `--rd-counters-h` (52px: numero 18px + 2 linhas de
+     ~10px + o vao). */
   [data-ui-version="2"] .rd-stat > span {
-    white-space: nowrap;
+    white-space: normal;
   }
 
   [data-ui-version="2"] .rd-map-kind,
