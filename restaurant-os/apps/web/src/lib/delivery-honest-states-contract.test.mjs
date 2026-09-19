@@ -239,11 +239,28 @@ test("o relato do motoboy nunca substitui a baixa que registra dinheiro", () => 
     "a frase do relato saiu da linha de estado do cartao",
   );
   const botaoBaixa = routes.slice(
-    routes.indexOf('{canDeliver && d.status === "DISPATCHED" && ('),
+    // A ANCORA MUDOU DE FORMA, NAO DE SENTIDO: o guarda da baixa virou
+    // `podeBaixar`, uma expressao com nome proprio, porque passou a perguntar
+    // pelo dinheiro e nao mais so pelo status. O que este teste prende — que o
+    // botao existe e chama `onDeliver` — e o mesmo.
+    routes.indexOf("{podeBaixar && ("),
     routes.indexOf("{canConfirmReturn &&"),
   );
   assert.ok(botaoBaixa.length > 0, "o botao da baixa sumiu do cartao");
   assert.match(botaoBaixa, /onClick=\{\(\) => onDeliver\(d\.id\)\}/);
+  /*
+   * O QUE A ANCORA ANTIGA AFIRMAVA DE GRACA, e agora e dito em voz alta.
+   *
+   * Enquanto a condicao morava no `&&` do JSX, apontar para ela ja provava
+   * qual era. Agora que ela tem nome, o nome sozinho nao prova nada: um
+   * `podeBaixar` que esquecesse `!d.settledAt` deixaria o botao da baixa
+   * aparecer numa entrega ja paga, e este arquivo continuaria verde.
+   */
+  assert.match(
+    routes,
+    /const podeBaixar =\s*canDeliver &&\s*\(d\.status === "DISPATCHED" \|\| d\.status === "DELIVERED"\) &&\s*!d\.settledAt;/,
+    "o guarda da baixa deixou de exigir permissao, os dois estados ou o dinheiro em aberto",
+  );
   assert.match(
     routes,
     /api\.deliveryDeliver\(token as string, value\.id, value\.body\)/,
@@ -269,9 +286,7 @@ test("o botao de acao do cartao tem VERBO FIXO: a frase do relato nunca e rotulo
    * O estado fica na linha de estado; o botao volta ao verbo fixo que ja
    * existia — `delivery.routes.deliver` e `delivery.routes.confirmReturn`.
    */
-  const inicioBaixa = routes.indexOf(
-    '{canDeliver && d.status === "DISPATCHED" && (',
-  );
+  const inicioBaixa = routes.indexOf("{podeBaixar && (");
   const inicioRetorno = routes.indexOf("{canConfirmReturn &&");
   const fimRetorno = routes.indexOf("{canReassign && (", inicioRetorno);
   assert.ok(inicioBaixa > 0 && inicioRetorno > inicioBaixa);

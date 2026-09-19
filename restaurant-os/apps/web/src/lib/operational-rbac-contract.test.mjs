@@ -103,8 +103,29 @@ test("delivery commands are rendered only behind their granular permissions", ()
   }
   assert.match(deliverySource, /canAssign &&/);
   assert.match(deliverySource, /canDispatch && d\.status === "ASSIGNED"/);
-  assert.match(deliverySource, /canDeliver && d\.status === "DISPATCHED"/);
-  assert.match(deliverySource, /canConfirmReturn && d\.status === "DELIVERED"/);
+  /*
+   * A BAIXA E O RETORNO DEIXARAM DE SER GUARDAS DE UMA LINHA (19/09/2026).
+   *
+   * Eram `canDeliver && d.status === "DISPATCHED"` e o irmao do retorno,
+   * escritos inteiros no `&&` do JSX. Com o toque do motoboy marcando a
+   * entrega, os dois ganharam a pergunta do DINHEIRO e viraram expressoes de
+   * varias linhas — a da baixa com nome proprio, `podeBaixar`.
+   *
+   * O que este contrato protege nao mudou: a acao so existe atras da
+   * permissao. E ele passou a proteger MAIS do que protegia, porque agora
+   * afirma a ORDEM da conjuncao (permissao primeiro) e o guarda de dinheiro
+   * que antes nem existia — e afirma, separado, que o botao renderizado e
+   * mesmo o que esta atras dela.
+   */
+  assert.match(
+    deliverySource,
+    /const podeBaixar =\s*canDeliver &&\s*\(d\.status === "DISPATCHED" \|\| d\.status === "DELIVERED"\) &&\s*!d\.settledAt;/,
+  );
+  assert.match(deliverySource, /\{podeBaixar && \(/);
+  assert.match(
+    deliverySource,
+    /canConfirmReturn &&\s*d\.status === "DELIVERED" &&\s*d\.settledAt &&\s*!d\.returnedAt/,
+  );
   assert.match(courierSource, /tab === ["']team["']\s*&&\s*canManage/);
   assert.match(orderIntakeSource, /canOpenDelivery &&/);
   assert.match(
