@@ -441,7 +441,9 @@ describe('tirar o entregador', () => {
       h.service.unassign(TENANT, BRANCH, DELIVERY_ID),
       // A FRASE MUDOU PORQUE O CONJUNTO ACEITO MUDOU: entrou a entrega
       // marcada como entregue e ainda sem acerto.
-    ).rejects.toThrow(/atribuída, despachada ou marcada como entregue sem acerto/);
+    ).rejects.toThrow(
+      /atribuída, despachada ou marcada como entregue sem acerto/,
+    );
 
     expect(h.updateManyEntrega).not.toHaveBeenCalled();
   });

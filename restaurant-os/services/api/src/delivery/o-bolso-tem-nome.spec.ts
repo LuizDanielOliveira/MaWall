@@ -115,7 +115,7 @@ function cenarioToque(options: {
 describe('o toque do motoboy E a entrega', () => {
   it('grava o relogio da PORTA e nao encosta no relogio da gaveta', async () => {
     const { service, run, escritas } = cenarioToque({});
-    await service.reportDelivered(run as never, DELIVERY_ID, PORTA);
+    await service.reportDelivered(run, DELIVERY_ID, PORTA);
 
     const claim = escritas[0];
     expect(claim.where).toMatchObject({
@@ -147,7 +147,7 @@ describe('o toque do motoboy E a entrega', () => {
     // nascer AGORA, e nao na baixa: o varredor do parceiro so reporta o que
     // foi carimbado nos ultimos 15 minutos.
     const sem = cenarioToque({});
-    await sem.service.reportDelivered(sem.run as never, DELIVERY_ID, PORTA);
+    await sem.service.reportDelivered(sem.run, DELIVERY_ID, PORTA);
     expect(sem.escritas[0].data).toMatchObject({ arrivedAt: PORTA });
 
     // Com "Cheguei" as 02h49: o TEMPO DE PORTA (chegou -> entregou) e a unica
@@ -161,7 +161,7 @@ describe('o toque do motoboy E a entrega', () => {
         returnRouteDurationSec: null,
       },
     });
-    await com.service.reportDelivered(com.run as never, DELIVERY_ID, PORTA);
+    await com.service.reportDelivered(com.run, DELIVERY_ID, PORTA);
     expect(com.escritas[0].data).toMatchObject({
       arrivedAt: chegou,
       deliveredAt: PORTA,
@@ -172,7 +172,7 @@ describe('o toque do motoboy E a entrega', () => {
     // O operador baixou no mesmo instante: o CAS principal, que exige
     // DISPATCHED, afeta zero linhas.
     const { service, run, escritas } = cenarioToque({ claim: 0 });
-    await service.reportDelivered(run as never, DELIVERY_ID, PORTA);
+    await service.reportDelivered(run, DELIVERY_ID, PORTA);
 
     const auditoria = escritas[1];
     expect(auditoria.where).toMatchObject({
