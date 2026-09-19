@@ -188,6 +188,21 @@ const EXPECTED_PUBLIC_ROUTES = [
   'POST /public/v1/run/:token/position',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered',
+  /*
+   * 19/09/2026 — o codigo da porta. Rota anonima NOVA, e por isso ela esta
+   * aqui com a justificativa ao lado, como o contrato exige.
+   *
+   * Ela nao expoe nada: recebe seis digitos e responde a MESMA vista que o
+   * `GET :token` ja devolve. Quem tem o token ja ve a corrida inteira; o que
+   * esta rota acrescenta e a chance de PROVAR o codigo — e a prova e cobrada
+   * por um contador por entrega que falha fechado, nao pelo teto por origem.
+   *
+   * E ela existe separada do "Entreguei" por um motivo de kernel, nao de
+   * arrumacao: o toque de entrega usa chave de idempotencia deterministica, e
+   * o kernel recusa a mesma chave com corpo diferente — um digito errado
+   * prenderia a entrega legitima num 409 de idempotencia.
+   */
+  'POST /public/v1/run/:token/stops/:deliveryId/code',
   'POST /public/v1/run/:token/return',
   // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
   // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde

@@ -30,7 +30,7 @@ import {
 } from './courier-link.service';
 import { CourierPortalNotFoundFilter } from './courier-portal-not-found.filter';
 import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
-import { CourierPositionDto } from './delivery.dto';
+import { CourierDeliveryCodeDto, CourierPositionDto } from './delivery.dto';
 
 /**
  * Os recibos dos relatos. `domain` porque o handler abre o kernel com o
@@ -205,6 +205,44 @@ export class CourierLinkPublicController {
       { deliveryId },
       () => this.links.reportDelivered(run, deliveryId),
     );
+  }
+
+  /**
+   * O CODIGO DA PORTA — a UNICA rota do Portal sem chave de idempotencia, e a
+   * ausencia dela e o ponto inteiro.
+   *
+   * O codigo NAO PODE viajar no corpo do "Entreguei": aquele toque passa pelo
+   * kernel de idempotencia com chave deterministica do proprio celular, e o
+   * kernel recusa a mesma chave com corpo diferente. Um digito errado
+   * prenderia a entrega legitima — a segunda tentativa levaria 409 de
+   * idempotencia em vez de "codigo errado, tente de novo". Numa rota sem chave
+   * deterministica, errar e so errar.
+   *
+   * O TETO E MAIS APERTADO que o das outras (10 contra 20 por minuto): aqui o
+   * que se repete e uma tentativa de adivinhar seis digitos. Ele nao e a
+   * protecao principal — o `CheckoutAttemptGuard` desta casa ja documenta que
+   * rotacao de IP derrota teto por origem —, e por isso o contador de verdade
+   * e POR ENTREGA e mora no banco, falhando FECHADO.
+   *
+   * A RESPOSTA E A VISTA INTEIRA, e nao um `{ ok }`: conferido o codigo,
+   * `requiresCode` daquela parada vira `false` e a tela troca o campo pelo
+   * botao "Entreguei" sem precisar saber por que. Errado ou esgotado, o
+   * servico lanca — e a mensagem ja vem pronta para a tela, com quantas
+   * tentativas restam.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/stops/:deliveryId/code')
+  async code(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('deliveryId') deliveryId: string,
+    @Body() body: CourierDeliveryCodeDto,
+  ): Promise<CourierPortalView> {
+    await this.links.verifyDeliveryCode(run, deliveryId, body.code);
+    return this.links.readRun(run);
   }
 
   /** "Voltei": relato em toda entrega sem retorno confirmado. Nao libera. */

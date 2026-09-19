@@ -104,6 +104,20 @@ export type CourierStop = Readonly<{
   settled: boolean;
   canArrive: boolean;
   canDeliver: boolean;
+  /**
+   * ESTA PARADA PEDE O CODIGO DA PORTA ANTES DO "ENTREGUEI"?
+   *
+   * O CODIGO NUNCA VIAJA ATE AQUI — so este booleano. `CourierStop` desce
+   * inteiro como JSON: mandar o numero junto seria entrega-lo a quem ele
+   * deveria provar, e qualquer entregador leria os codigos de todas as
+   * paradas dele antes de tocar qualquer campainha.
+   *
+   * Ausente numa API anterior a esta frente: `false`, e a tela desenha o
+   * botao como sempre desenhou. E ele vira `false` sozinho quando o motoboy
+   * acerta ou quando a loja libera — a tela troca o campo pelo botao sem
+   * precisar saber por que.
+   */
+  requiresCode: boolean;
   /** Ausente numa API mais antiga: a tela simplesmente nao escreve a linha. */
   payment: CourierStopPayment | null;
 }>;
@@ -205,7 +219,11 @@ export type CourierRunView = Readonly<{
    * servidor fecha o dia em `resolveBranchDateRange`). Uma API mais antiga nao
    * o manda: `null` significa "use o fuso do aparelho", nunca erro.
    */
-  branch: Readonly<{ name: string; phone: string | null; timezone: string | null }>;
+  branch: Readonly<{
+    name: string;
+    phone: string | null;
+    timezone: string | null;
+  }>;
   run: CourierRun;
   today: CourierTotals;
   period: Readonly<{ days7: CourierTotals; days30: CourierTotals }>;
@@ -372,7 +390,10 @@ function parseItem(value: unknown, field: string): CourierStopItem {
   return { name: str(value.name, `${field}.name`), quantity };
 }
 
-function parsePayment(value: unknown, field: string): CourierStopPayment | null {
+function parsePayment(
+  value: unknown,
+  field: string,
+): CourierStopPayment | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) throw new TypeError(`${field}: object`);
   return {
@@ -427,6 +448,16 @@ function parseStop(value: unknown, field: string): CourierStop {
         : bool(value.settled, `${field}.settled`),
     canArrive: bool(value.canArrive, `${field}.canArrive`),
     canDeliver: bool(value.canDeliver, `${field}.canDeliver`),
+    /*
+     * Ausente = `false`, pela mesma razao de `settled`: exigir o campo
+     * derrubaria a tela inteira do motoboy no meio de um deploy, e "esta
+     * parada nao pede codigo" e a verdade historica de toda entrega criada
+     * antes desta frente.
+     */
+    requiresCode:
+      value.requiresCode === undefined
+        ? false
+        : bool(value.requiresCode, `${field}.requiresCode`),
     payment: parsePayment(value.payment, `${field}.payment`),
   };
 }
@@ -559,7 +590,10 @@ export function parseRunView(value: unknown): CourierRunView {
     history: list(value.history, "history").map((entry, index) =>
       parseHistory(entry, `history[${index}]`),
     ),
-    positionFreshMinutes: num(value.positionFreshMinutes, "positionFreshMinutes"),
+    positionFreshMinutes: num(
+      value.positionFreshMinutes,
+      "positionFreshMinutes",
+    ),
   };
 }
 
@@ -654,11 +688,10 @@ async function requestRaw(
   deps: CourierRunClientDeps,
 ): Promise<unknown> {
   try {
-    return await fetchJson<unknown>(
-      `${BASE}${path}`,
-      requestInit(init, null),
-      { timeoutMs, fetcher: deps.fetcher },
-    );
+    return await fetchJson<unknown>(`${BASE}${path}`, requestInit(init, null), {
+      timeoutMs,
+      fetcher: deps.fetcher,
+    });
   } catch (error) {
     throw toCourierError(error);
   }
@@ -682,7 +715,12 @@ export function fetchRun(
   token: string,
   deps: CourierRunClientDeps = {},
 ): Promise<CourierRunView> {
-  return request(runPath(token), { method: "GET" }, ENDPOINT_TIMEOUT_MS.read, deps);
+  return request(
+    runPath(token),
+    { method: "GET" },
+    ENDPOINT_TIMEOUT_MS.read,
+    deps,
+  );
 }
 
 /** `POST /run/:token/stops/:deliveryId/arrived` — "Cheguei". */
