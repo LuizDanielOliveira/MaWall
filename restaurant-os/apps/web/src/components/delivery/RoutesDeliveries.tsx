@@ -3354,6 +3354,30 @@ const DeliveryRow = memo(function DeliveryRow({
             </>
           )}
         </span>
+        {/*
+          A FRASE FICA DO LADO DA FRASE, E O NUMERO DO LADO DO NUMERO
+          (19/09/2026).
+
+          O carimbo era "saiu ha 17 min · R$ 12,60" — uma FRASE — dentro da
+          coluna direita, que mede o botao (84px). Toda frase de 150px numa
+          coluna de 84 quebra, e a captura do dono mostrou o pior caso:
+          "teste Canalle" partido, "R$ 20,00" grudado nele e o separador "·"
+          sozinho numa terceira linha.
+
+          Encolher a fonte so adiaria. O que estava errado era o LUGAR: a
+          coluna direita e a coluna dos alinhados (avatar, selo, botao), e a
+          coluna esquerda e a das frases, onde ha ~200px. O tempo foi para a
+          esquerda, embaixo do endereco; o dinheiro ficou a direita, sozinho,
+          onde o olho do operador ja o procura.
+        */}
+        <span
+          className="rd-row-ago"
+          title={t("delivery.routes.pendingFor", { count: waitedMinutes })}
+        >
+          {waitedMinutes >= 1
+            ? t("delivery.routes.waitedFor", { count: waitedMinutes })
+            : t("delivery.routes.justNow")}
+        </span>
         {/* Pilula do Sob Demanda: REQUESTED e "procurando", nunca "resolvido".
             So aparece quando ha estado conhecido — ausencia de dado nao vira
             pilula fantasma. */}
@@ -3372,14 +3396,7 @@ const DeliveryRow = memo(function DeliveryRow({
         onPointerDown={paraSoNoBotao}
       >
         <span className="rd-row-side">
-          <span
-            className="rd-row-ago"
-            title={t("delivery.routes.pendingFor", { count: waitedMinutes })}
-          >
-            {waitedMinutes >= 1
-              ? t("delivery.routes.waitedFor", { count: waitedMinutes })
-              : t("delivery.routes.justNow")}
-            {" · "}
+          <span className="rd-row-money">
             <b>{brl(d.totalCents)}</b>
           </span>
           {canAssign && (
@@ -4129,6 +4146,33 @@ const ActiveRow = memo(function ActiveRow({
             </>
           )}
         </span>
+        {/*
+          O TEMPO E UMA FRASE, e frase mora na coluna das frases.
+
+          Ele vinha grudado no dinheiro na coluna direita ("teste Canalle ·
+          R$ 20,00"), que mede 84px — a largura do botao. A captura do dono
+          mostrou as tres linhas em que isso quebrava. Aqui ele tem ~200px e
+          cabe inteiro; o dinheiro ficou sozinho a direita, onde o olho do
+          operador ja o procura.
+        */}
+        <span
+          className="rd-row-ago"
+          title={
+            waitedMinutes != null
+              ? t("delivery.routes.pendingFor", { count: waitedMinutes })
+              : undefined
+          }
+        >
+          {outMinutes != null
+            ? t("delivery.routes.dispatchedAgo", { count: outMinutes })
+            : waitedMinutes != null
+              ? waitedMinutes >= 1
+                ? t("delivery.routes.waitedFor", { count: waitedMinutes })
+                : t("delivery.routes.justNow")
+              : timer
+                ? timer.text
+                : (d.courierName ?? t("delivery.routes.noCourier"))}
+        </span>
         {/* O relato vira uma frase no cartao, nao um enfeite: ele diz o que
             AINDA FALTA (a baixa, a confirmacao do retorno) e a acao dele
             continua na segunda linha, sem mudar de dono.
@@ -4171,24 +4215,7 @@ const ActiveRow = memo(function ActiveRow({
                 )}
               </span>
             )}
-          <span
-            className="rd-row-ago"
-            title={
-              waitedMinutes != null
-                ? t("delivery.routes.pendingFor", { count: waitedMinutes })
-                : undefined
-            }
-          >
-            {outMinutes != null
-              ? t("delivery.routes.dispatchedAgo", { count: outMinutes })
-              : waitedMinutes != null
-                ? waitedMinutes >= 1
-                  ? t("delivery.routes.waitedFor", { count: waitedMinutes })
-                  : t("delivery.routes.justNow")
-                : timer
-                  ? timer.text
-                  : (d.courierName ?? t("delivery.routes.noCourier"))}
-            {" · "}
+          <span className="rd-row-money">
             <b>{brl(d.totalCents)}</b>
           </span>
           {canDispatch && d.status === "ASSIGNED" && (

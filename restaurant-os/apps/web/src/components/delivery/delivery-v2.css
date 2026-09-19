@@ -506,7 +506,17 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-glass);
   backdrop-filter: blur(10px);
   box-shadow: var(--ros-shadow-sm);
-  transition: inline-size var(--ros-duration-standard) var(--ros-ease-standard);
+  /* FECHANDO: rapido e sem mola. `--ros-ease-exit` e a curva de saida da
+     casa; uma mola no fechamento faria a pilula quicar para dentro, que le
+     como engasgo e nao como fechamento.
+
+     (Aqui morava `--ros-duration-standard`, um token que NAO EXISTE nesta
+     casa — as duracoes sao instant/fast/base/context/story/press/spring/
+     drawer. Uma variavel indefinida invalida a declaracao `transition`
+     INTEIRA, entao nao havia animacao nenhuma: a Ilha pulava de 44px para
+     416px num quadro so. O dono viu e escreveu "eu passo o mouse nele e so
+     fica aberto".) */
+  transition: inline-size var(--ros-duration-fast) var(--ros-ease-exit);
 }
 
 /* AS TRES PERNAS DA ABERTURA, e nenhuma delas sozinha basta:
@@ -526,17 +536,26 @@ html:has([data-ui-version="2"] .rd-page) {
    (`onFocus`/`onBlur` sao delegados), e `.is-open` ja existia.
    O molde vem do `.rd-mbx-tip` desta mesma folha e do trilho do cardapio; nao
    ha padrao sexto sendo inventado aqui. */
+/* ABRINDO: a MOLA do Movimento Brasa, que e a lingua da casa para tudo que
+   abre ou confirma (`docs/movimento-brasa.md`: k 380, c 22, m 0,8 — zeta
+   0,63, sobressalto de 7,6 % aos 37 %). A Ilha passa um fio alem da largura
+   final e volta, que e o gesto do dynamic island. */
 [data-ui-version="2"] .rd-island:hover .rd-triage-search,
 [data-ui-version="2"] .rd-island.is-open .rd-triage-search {
   inline-size: 26rem;
+  transition: inline-size var(--ros-duration-spring) var(--ros-ease-spring);
 }
 
 /* O campo so existe com a Ilha aberta: fechada, ele teria largura zero e o
    cursor ainda pousaria nele pelo clique no circulo. */
+/* O TEXTO SOME PRIMEIRO E APARECE DEPOIS, e a assimetria e o ponto: ao
+   FECHAR ele precisa sumir antes de a caixa encolher, senao e recortado pelo
+   `overflow: hidden` no meio da palavra; ao ABRIR ele espera a caixa ter
+   largura (`delay`), senao nasce espremido e escorre para fora. */
 [data-ui-version="2"] .rd-island .rd-triage-search input,
 [data-ui-version="2"] .rd-island .rd-triage-search kbd {
   opacity: 0;
-  transition: opacity var(--ros-duration-fast) var(--ros-ease-standard);
+  transition: opacity var(--ros-duration-instant) var(--ros-ease-exit);
 }
 
 [data-ui-version="2"] .rd-island:hover .rd-triage-search input,
@@ -544,6 +563,8 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-island.is-open .rd-triage-search input,
 [data-ui-version="2"] .rd-island.is-open .rd-triage-search kbd {
   opacity: 1;
+  transition: opacity var(--ros-duration-fast) var(--ros-ease-enter)
+    var(--ros-duration-fast);
 }
 
 /* Quem pediu menos movimento recebe a Ilha ABERTA de uma vez, nunca pela
@@ -559,6 +580,10 @@ html:has([data-ui-version="2"] .rd-page) {
 
 /* OS RESULTADOS: lista de vidro logo abaixo da pilula, alinhada com ela. */
 [data-ui-version="2"] .rd-island-found {
+  /* A lista entra com a MESMA mola da pilula: ela e a segunda metade do
+     mesmo gesto, e aparecer seca embaixo de uma pilula que veio com mola le
+     como duas coisas diferentes acontecendo. */
+  animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
   inline-size: 26rem;
   max-inline-size: 100%;
   max-block-size: 18rem;
@@ -1091,31 +1116,46 @@ html:has([data-ui-version="2"] .rd-page) {
   max-inline-size: 7.5rem;
 }
 
+/* O TEMPO — UMA FRASE, NA COLUNA DAS FRASES (19/09/2026).
+
+   Ele morava na coluna DIREITA, grudado no dinheiro: "saiu ha 17 min ·
+   R$ 12,60". Aquela coluna mede o botao (84px), e toda frase de ~150px nela
+   quebra. A captura do dono mostrou o pior caso — "teste Canalle" partido,
+   "R$ 20,00" grudado nele e o separador "·" sozinho numa terceira linha.
+
+   Encolher a fonte so adiaria o problema. O que estava errado era o LUGAR.
+   Agora ele fica embaixo do endereco, com ~200px, e cabe numa linha so. */
 [data-ui-version="2"] .rd-row-ago {
-  /* A REGUA PEQUENA: o carimbo e o selo de ETA passam a ocupar a mesma faixa
-     do avatar (28px), em vez de cada um medir o que a fonte deu (29px e 17px,
-     ou 34px quando o selo quebra). E dai que vinha o par 84/92 que a linha de
-     base do portao mede na MESMA lista: 8px de diferenca entre cartoes
-     vizinhos, que o olho le como "coisas com tamanhos diferentes". */
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--rd-action-h-sm);
+  display: block;
+  margin-block-start: 0.125rem;
   color: var(--ros-text-muted);
   font-size: 0.6875rem;
-  /* QUEBRA, NAO TRUNCA. Dentro do teto acima o carimbo passa a ocupar duas
-     linhas de 11px ("saiu ha 17 min" / "R$ 1.234,56") e cabe folgado no piso
-     de 5.25rem do cartao. Reticencia aqui seria pior que no nome: o nome
-     ainda vive no `aria-label` da linha, e "R$ 1.2…" nao vive em lugar
-     nenhum — dinheiro truncado nao tem recurso.
-     `break-word`, nunca `anywhere`: quebrar dentro do numero e o mesmo
-     defeito que o dono viu no link do motoboy. */
+  /* `break-word`, nunca `anywhere`: quebrar dentro da palavra e o mesmo
+     defeito que o dono fotografou no nome do entregador. */
   overflow-wrap: break-word;
-  text-align: end;
 }
 
-[data-ui-version="2"] .rd-row-ago b {
+/* O DINHEIRO — UM NUMERO, NA COLUNA DOS ALINHADOS.
+
+   Sozinho na coluna direita, na mesma faixa do avatar, alinhado com o botao
+   logo abaixo. `nowrap` e seguro aqui porque nao ha mais frase para empurrar
+   nada: "R$ 1.234,56" sao 11 glifos mono a 11px = 73px, dentro dos 84.
+   Reticencia seria pior que no nome — o nome ainda vive no `aria-label` da
+   linha, e "R$ 1.2…" nao vive em lugar nenhum: dinheiro truncado nao tem
+   recurso. */
+[data-ui-version="2"] .rd-row-money {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  inline-size: 100%;
+  min-block-size: var(--rd-action-h-sm);
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-row-money b {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

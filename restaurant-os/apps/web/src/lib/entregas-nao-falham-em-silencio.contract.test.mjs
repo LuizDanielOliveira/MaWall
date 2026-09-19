@@ -1938,7 +1938,17 @@ test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
     /\.rd-row-courier-name \{[^}]*text-overflow: ellipsis;/,
     "o nome do entregador perdeu a reticencia propria",
   );
-  assert.match(folha, /\.rd-row-ago b \{\s*color: var\(--rd-tone\);/);
+  /* O VALOR MUDOU DE COLUNA em 19/09/2026, e o tom foi junto.
+
+     O carimbo era uma FRASE com o dinheiro dentro ("saiu ha 17 min ·
+     R$ 12,60") na coluna direita, que mede o botao (84px). Frase de 150px em
+     84 quebra, e a captura do dono mostrou o pior caso: nome partido,
+     dinheiro grudado nele e o separador sozinho numa terceira linha. O tempo
+     foi para a coluna das frases; o dinheiro ficou sozinho na dos alinhados.
+     O que este assert guarda continua sendo o mesmo: o tom tinge o VALOR. */
+  assert.match(folha, /\.rd-row-money b \{\s*color: var\(--rd-tone\);/);
+  /* E o tempo nao pode voltar a carregar dinheiro dentro dele. */
+  assert.doesNotMatch(tela, /className="rd-row-ago"[\s\S]{0,400}?brl\(d\.totalCents\)/);
 });
 
 test("todo movimento novo para sem movimento: vidros, cascata, coluna, pino", () => {
