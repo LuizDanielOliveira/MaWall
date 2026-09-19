@@ -57,6 +57,34 @@ export type BranchCache = Readonly<{ name: string; phone: string | null }>;
 export type CodeDraft = Readonly<{ stopId: string; value: string }> | null;
 
 /**
+ * SEIS DIGITOS — e o TETO DO CAMPO, que nao e seis.
+ *
+ * A tela do cliente mostra o codigo com espaco no meio ("482 915", ver
+ * `DoneScreen.tsx`): dois blocos de tres se ditam na porta sem erro, um de
+ * seis nao. O motoboy copia o que le. Com `maxlength="6"` o navegador cortava
+ * esse texto em SEIS CARACTERES — "482 91" — e o POST subia com cinco digitos
+ * uteis: o servidor recusava por tamanho e COBRAVA UMA DAS CINCO TENTATIVAS
+ * dele, na calcada, por um defeito desta tela.
+ *
+ * O servidor foi escrito de proposito para nao ter esse defeito
+ * (`normalizarCodigoDigitado`, em `delivery-door-code.ts`: tira tudo o que
+ * nao e digito porque "recusar por causa deles seria culpar a pessoa por um
+ * defeito da tela"). Entao a tela passa a aceitar o que o servidor aceita.
+ *
+ * O teto deixa de ser o validador e vira so um freio contra texto colado por
+ * engano — cabe o espaco, o hifen e o ponto que a mao de luva mete no meio.
+ * Quem garante os seis e a funcao abaixo, o gemeo daquela do servidor, com o
+ * corte no fim para que um setimo digito continue impossivel, como era antes.
+ */
+export const CODE_DIGITS = 6;
+export const CODE_FIELD_MAXLENGTH = 12;
+
+/** O que ele digitou, reduzido ao que o servidor vai comparar. */
+export function normalizarCodigoDigitado(bruto: string): string {
+  return bruto.replace(/\D/g, "").slice(0, CODE_DIGITS);
+}
+
+/**
  * A RECUSA DO CODIGO, PRESA A PARADA que a recebeu.
  *
  * `locked` e o fim da linha (`DELIVERY_CODE_LOCKED`, ou o errado que zerou a
@@ -121,6 +149,7 @@ export type Action =
     }>
   | Readonly<{ type: "code-draft"; stopId: string; value: string }>
   | Readonly<{ type: "code-blank"; stopId: string }>
+  | Readonly<{ type: "code-busy"; stopId: string }>
   | Readonly<{
       type: "code-failed";
       stopId: string;
@@ -366,6 +395,23 @@ export function reduce(state: AppState, action: Action): AppState {
       return {
         ...state,
         codeError: { stopId: action.stopId, text: ct.code.empty, locked: false },
+      };
+    case "code-busy":
+      /*
+       * O ENTER NAO PODE SER MUDO.
+       *
+       * O botao "Conferir" fica `disabled` enquanto ha acao em voo, mas o
+       * Enter do teclado numerico dispara o `submit` do formulario assim
+       * mesmo. Ate 19/09/2026 o caminho ocupado era um `return` calado: ele
+       * digitava os seis digitos durante o "Cheguei" (que leva ate 25 s),
+       * apertava Enter e NADA acontecia — nem faixa, nem aviso, nem o teclado
+       * fechando. Nesta casa nada falha em silencio, entao o ocupado responde
+       * com a frase curta do que fazer. Nao trava nada (`locked: false`): o
+       * envio anterior termina sozinho e o campo continua dele.
+       */
+      return {
+        ...state,
+        codeError: { stopId: action.stopId, text: ct.code.busy, locked: false },
       };
     case "code-failed": {
       const message = codeMessage(

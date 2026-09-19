@@ -2091,21 +2091,31 @@ test("a rota de liberar existe com permissao PROPRIA, e o cliente a chama", () =
   );
   assert.match(
     clienteApi,
-    /deliveryCodeWaive\(\s*token: string,\s*id: string,\s*reason: string,\s*version: number,\s*\)/,
+    /deliveryCodeWaive\(token: string, id: string, reason: string\)/,
     "sem funcao no cliente, a rota do servidor e uma porta sem maçaneta",
   );
   assert.match(clienteApi, /`\/delivery\/\$\{id\}\/code\/waive`/);
   /*
-   * A CHAVE DE IDEMPOTENCIA E ESTAVEL, e e para isso que serve a `version`.
-   * O CAS do servidor recusa a SEGUNDA liberacao com 409
-   * `DELIVERY_CODE_NOT_PENDING`; com a chave sorteada de `apiFetch`, uma
-   * retentativa depois de timeout voltaria como conflito e o operador leria
-   * "esta entrega nao tem codigo pendente" sobre a propria liberacao.
+   * A CHAVE DE IDEMPOTENCIA E SORTEADA POR ENVIO (19/09/2026), como a do
+   * cancelamento. Ja foi estavel, amarrada a `(id, version)`, para que a
+   * retentativa de um timeout voltasse com a primeira resposta em vez do 409
+   * `DELIVERY_CODE_NOT_PENDING` do CAS. So que o kernel fecha a impressao
+   * digital sobre o CORPO (`idempotency.service.ts`) e o corpo daqui e um
+   * MOTIVO ESCRITO A MAO: quem liberava com "Cliente sem bateria", perdia a
+   * resposta num timeout de gateway e reabria a tela — a `version` nao mudou,
+   * porque nada voltou para muda-la — para escrever "sem bateria" mandava a
+   * MESMA chave com corpo DIFERENTE e levava `CONFLICT_FINGERPRINT`, um
+   * conflito que nao explica nada a ninguem, com a entrega travada na rua.
+   * Sorteada, a segunda chamada volta como o 409 NOMEADO, que a tela sabe
+   * dizer. Este contrato guarda a ausencia: uma chave estavel aqui e a
+   * volta do conflito mudo.
    */
-  assert.match(
-    clienteApi,
-    /idempotencyKey: `delivery-code-waive:\$\{id\}:\$\{version\}`/,
-    "a retentativa do MESMO toque precisa levar a MESMA chave",
+  const waive = /deliveryCodeWaive\([\s\S]*?\n  \},/.exec(clienteApi)?.[0];
+  assert.ok(waive, "a funcao de liberar sumiu do cliente");
+  assert.doesNotMatch(
+    waive,
+    /idempotencyKey/,
+    "chave estavel aqui devolve CONFLICT_FINGERPRINT quando o operador reescreve o motivo na retentativa",
   );
   assert.match(
     servico,
@@ -2131,8 +2141,8 @@ test("a tela pede `delivery.code.waive` e nao engole a recusa", () => {
   );
   assert.match(
     mutacao,
-    /onError: failed\("delivery\.routes\.codeWaiveError"\)/,
-    "toda mutacao desta tela tem onError — foi o que esta familia de contratos fechou",
+    /onError: \(error: unknown\) => \{\s*failed\("delivery\.routes\.codeWaiveError"\)\(error\);\s*void invalidate\(\);/,
+    "toda mutacao desta tela tem onError — e esta ainda refresca a linha, porque o 409 mais provavel e `DELIVERY_CODE_NOT_PENDING` e a entrega ja nao espera codigo",
   );
   assert.match(mutacao, /onSuccess: invalidate/);
   /* Sem a permissao nao ha botao morto: a acao NAO nasce. */
@@ -2175,8 +2185,8 @@ test("liberar exige motivo, no mesmo campo e no mesmo minimo do cancelamento", (
   );
   assert.match(
     tela,
-    /onWaiveCode\(d\.id, waiveReason\.trim\(\), d\.version\)/,
-    "a versao que a tela VIU e a que amarra a chave de idempotencia",
+    /onWaiveCode\(d\.id, waiveReason\.trim\(\)\)/,
+    "o motivo aparado e tudo que sobe: a `version` saiu junto com a chave estavel",
   );
 });
 

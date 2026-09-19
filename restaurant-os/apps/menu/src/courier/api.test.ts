@@ -8,6 +8,7 @@ import {
   DELIVERY_CODE_LOCKED,
   DELIVERY_CODE_WRONG,
   fetchRun,
+  freshIdempotencyKey,
   idempotencyKeyFor,
   IDEMPOTENCY_KEY_PATTERN,
   parseRunView,
@@ -197,7 +198,7 @@ test("as seis rotas: metodo, sufixo e corpo exatos", async () => {
   assert.deepEqual(Object.keys(JSON.parse(String(calls[4]?.init.body))), ["lat", "lng"]);
 });
 
-test("os TRES relatos mandam Idempotency-Key; posicao e codigo nao mandam nenhuma", async () => {
+test("os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
@@ -206,7 +207,7 @@ test("os TRES relatos mandam Idempotency-Key; posicao e codigo nao mandam nenhum
   await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
   await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
   const keys = calls.map((call) => headerOf(call, "idempotency-key"));
-  assert.deepEqual(keys, [
+  assert.deepEqual(keys.slice(0, 5), [
     // O GET nao escreve nada.
     null,
     "courier.arrived.del-1042",
@@ -215,11 +216,14 @@ test("os TRES relatos mandam Idempotency-Key; posicao e codigo nao mandam nenhum
     // A posicao e leitura para o kernel: chave aqui pediria um registro por
     // posicao a cada 30 s.
     null,
-    // O codigo da porta precisa que errar seja SO errar: com chave
-    // deterministica, a segunda tentativa viraria 409 de idempotencia e o
-    // primeiro digito errado prenderia a entrega legitima.
-    null,
   ]);
+  // O codigo da porta MANDA chave — o kernel recusa toda mutacao sem ela —,
+  // so que sorteada: ela nao pode ser prevista a partir da acao e do alvo,
+  // porque uma chave deterministica congelaria o primeiro digito errado no
+  // recibo e prenderia a entrega.
+  assert.notEqual(keys[5], null);
+  assert.ok(String(keys[5]).startsWith("courier.code."));
+  assert.notEqual(keys[5], idempotencyKeyFor("delivered", "del-1045"));
   for (const key of keys.filter((value) => value !== null)) {
     assert.ok(
       IDEMPOTENCY_KEY_PATTERN.test(key),
@@ -472,16 +476,19 @@ test("CONTRATO: a origem da API e a MESMA expressao de src/api.ts, letra a letra
 });
 
 /*
- * O CODIGO DA PORTA — a rota, e o que ela NAO manda.
+ * O CODIGO DA PORTA — a rota, e a chave que ela manda.
  *
- * A ausencia da chave de idempotencia e o contrato, nao um esquecimento: o
- * controlador nao declara `@RequireIdempotency` nesta rota porque uma chave
- * deterministica faria o kernel recusar a SEGUNDA tentativa com 409 de "mesma
- * chave, corpo diferente" — o primeiro digito errado prenderia a entrega
- * legitima na calcada. Este caso existe para que ninguem "conserte" a falta da
- * chave por simetria com os tres relatos.
+ * ATE 19/09/2026 ESTE CASO PRENDIA O CONTRARIO: que a rota ia SEM chave,
+ * "porque o controlador nao declara `@RequireIdempotency`". O controlador de
+ * fato nao declarava — e por isso a rota respondia 500
+ * `IDEMPOTENCY_POLICY_MISSING` em producao, ja que o interceptor do kernel e
+ * global e recusa toda mutacao sem politica. O caso carimbava o defeito.
+ *
+ * Agora a rota tem recibo, e o que este caso prende e o que de fato protege a
+ * entrega: a chave vai, e e SORTEADA A CADA ENVIO. Uma chave deterministica
+ * faria o recibo devolver o primeiro digito errado para sempre.
  */
-test("o codigo vai em rota propria, com o corpo {code} e SEM chave de idempotencia", async () => {
+test("o codigo vai em rota propria, com o corpo {code} e chave NOVA a cada envio", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
   await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
   const call = calls[0];
@@ -494,10 +501,35 @@ test("o codigo vai em rota propria, com o corpo {code} e SEM chave de idempotenc
     "/api/public/v1/run/T/stops/del-1045/code",
   );
   assert.equal(call?.init.body, JSON.stringify({ code: "482915" }));
-  assert.equal(headerOf(call!, "idempotency-key"), null);
+  const primeira = headerOf(call!, "idempotency-key");
+  assert.ok(
+    primeira && IDEMPOTENCY_KEY_PATTERN.test(primeira),
+    "o codigo tem de mandar uma chave que o kernel aceite",
+  );
   // O token continua so no caminho, e o corpo leva o codigo e nada mais.
   assert.deepEqual(Object.keys(JSON.parse(String(call?.init.body))), ["code"]);
   assert.equal(String(call?.init.body).includes(TOKEN), false);
+  // E a chave nunca carrega o codigo digitado: ela viaja em cabecalho, e
+  // cabecalho vira log de proxy.
+  assert.equal(primeira.includes("482915"), false);
+  assert.equal(primeira.includes(TOKEN), false);
+
+  // DOIS ENVIOS, DUAS CHAVES. E o que faz o segundo "Conferir" ser um comando
+  // novo em vez do replay eterno da primeira recusa.
+  await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
+  const segunda = headerOf(calls[1]!, "idempotency-key");
+  assert.notEqual(segunda, primeira);
+});
+
+test("a chave do codigo nao e previsivel a partir da entrega", () => {
+  const chaves = new Set(
+    Array.from({ length: 50 }, () => freshIdempotencyKey()),
+  );
+  assert.equal(chaves.size, 50, "chave repetida vira replay da recusa anterior");
+  for (const chave of chaves) {
+    assert.ok(IDEMPOTENCY_KEY_PATTERN.test(chave));
+    assert.ok(chave.startsWith("courier.code."));
+  }
 });
 
 test("400 DELIVERY_CODE_WRONG traz o codigo do servidor E as tentativas restantes", async () => {

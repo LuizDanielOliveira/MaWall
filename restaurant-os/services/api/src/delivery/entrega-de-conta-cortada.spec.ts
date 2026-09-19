@@ -38,18 +38,24 @@ import type { DeliveryService } from './delivery.service';
  *      neutralizado para sempre devolver `null`) ...................... 5 falham
  *   3. Sem a chamada ao `PosCoreGate` (o eixo comercial) .............. 3 falham
  *
- * O QUE NAO FICA VERMELHO EM NENHUM DOS TRES E O PONTO DA SUITE. As VINTE rotas
- * que TERMINAM entrega — atribuir, reatribuir, tirar entregador, despachar, dar
- * baixa, cancelar, confirmar retorno, otimizar rota e toda leitura e
- * configuracao — seguem verdes sob as tres mutacoes, e e isso que prova que a
- * recusa nao alcanca quem ela nao deve alcancar. Se caissem junto, seriam eco
- * da mesma linha em vez de prova.
+ * O QUE NAO FICA VERMELHO EM NENHUM DOS TRES E O PONTO DA SUITE. As VINTE E
+ * SEIS rotas que TERMINAM entrega — atribuir, reatribuir, tirar entregador,
+ * despachar, dar baixa, cancelar, liberar sem o codigo da porta, confirmar
+ * retorno, otimizar rota, o link do entregador e toda leitura e configuracao —
+ * seguem verdes sob as tres mutacoes, e e isso que prova que a recusa nao
+ * alcanca quem ela nao deve alcancar. Se caissem junto, seriam eco da mesma
+ * linha em vez de prova.
+ *
+ * O NUMERO ESCRITO AQUI ERA "VINTE" e a tabela ja tinha vinte e seis: ele
+ * envelheceu calado em cada frente que somou uma rota (o link do entregador, a
+ * liberacao do codigo). Agora ele e uma ASSERCAO no controle negativo la
+ * embaixo — prosa que conta coisa precisa some do lugar onde ela muda.
  *
  * O risco nao e teorico e esta escrito no repositorio:
  * `TenantLifecycleService.liveWorkWarnings` avisa a quem vai cortar uma conta
  * que "existe entrega ja PAGA que ainda nao chegou na porta (...) aqui NAO ha
  * rede automatica: nenhum processo conclui, cancela ou estorna entrega
- * sozinho". Fechar aquelas vinte rotas congelaria dinheiro de consumidor para
+ * sozinho". Fechar aquelas vinte e seis rotas congelaria dinheiro de consumidor para
  * sempre — e a conta em `BILLING_BLOCKED`, ao contrario da suspensa, mantem
  * toda sessao viva justamente para que alguem ainda possa termina-las.
  */
@@ -503,7 +509,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   /**
    * O CONTROLE NEGATIVO, e ele e o coracao desta suite.
    *
-   * Com um portao que recusa TUDO, as vinte rotas que TERMINAM entrega
+   * Com um portao que recusa TUDO, as vinte e seis rotas que TERMINAM entrega
    * continuam chegando ao servico. Elas nao dependem da assinatura porque
    * terminar nunca dependeu — e porque, sem elas, uma entrega ja paga ficaria
    * congelada sem ninguem para conclui-la, cancela-la ou estorna-la.
@@ -522,6 +528,11 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       await expect(invocacao.chamar(controller)).resolves.toBeDefined();
     }
 
+    // O NUMERO QUE O CABECALHO PROMETE, preso aqui. Sem esta linha a contagem
+    // so vivia na prosa, e prosa nao quebra quando alguem soma uma rota: o
+    // cabecalho dizia "vinte" com a tabela ja em vinte e seis. Quem somar a
+    // proxima vai ver esta assercao vermelha e subir para corrigir a frase.
+    expect(INVOCACOES.length - comPortao.size).toBe(26);
     expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
   });
 

@@ -81,6 +81,7 @@ import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import {
   MAX_TENTATIVAS,
+  codigoPendente,
   decidirCodigoDaPorta,
   sortearCodigoDaPorta,
 } from './delivery-door-code';
@@ -137,6 +138,31 @@ const COURIER_REPORT_RESET = {
   courierReportedReturnAt: null,
   returnDueAt: null,
   deliveredAt: null,
+  /*
+   * O ESTADO DO CODIGO DA PORTA ENTROU NESTA LISTA EM 19/09/2026, e ele e o
+   * caso mais feio que ela ja teve.
+   *
+   * O codigo e da CORRIDA, nao da entrega: ele nasce no despacho, com aquele
+   * entregador, para aquela saida. `unassign` devolvia a entrega para PENDING
+   * limpando os relatos e DEIXANDO as colunas do codigo intactas — entao a
+   * entrega reatribuida saia para a rua ja com `deliveryCodeAttempts` em 5, e
+   * o novo motoboy abria o Portal e lia "as tentativas acabaram" antes de dar
+   * a partida na moto, num codigo que nem era dele. Nao ha como ele sair
+   * daquela tela sozinho: a unica porta seria a liberacao da loja, gastando a
+   * saida de emergencia por causa de um carimbo que devia ter saido junto com
+   * o entregador anterior.
+   *
+   * Nao ha regressao no despacho: ele reescreve `deliveryCode` e
+   * `deliveryCodeReason` logo depois deste espalhamento, com a decisao recem
+   * tomada, e as outras cinco ele ja zerava na mao.
+   */
+  deliveryCode: null,
+  deliveryCodeReason: null,
+  deliveryCodeAttempts: 0,
+  deliveryCodeVerifiedAt: null,
+  deliveryCodeWaivedAt: null,
+  deliveryCodeWaivedBy: null,
+  deliveryCodeWaiveReason: null,
 } as const satisfies Prisma.DeliveryOrderUpdateInput;
 
 /**
@@ -459,31 +485,6 @@ const NO_COURIER_LINK: CourierLinkState = Object.freeze({
   lastPositionAt: null,
   position: null,
 });
-
-/**
- * HA CODIGO PENDENTE NESTA ENTREGA?
- *
- * As tres condicoes, na ordem: existe codigo (nulo quer dizer "nao exige"),
- * ninguem conferiu ainda, e a loja nao liberou. E o MESMO predicado que o
- * Portal do Motoboy usa para marcar a parada e que `reportDelivered` cobra
- * antes de deixar o "Entreguei" passar — escrito uma vez aqui porque painel e
- * portal discordando sobre a mesma entrega e um defeito que so se descobre com
- * o motoboy parado na porta.
- *
- * Campo AUSENTE conta como nulo de proposito: linha de projecao antiga, que
- * nasceu antes desta coluna, nunca exigiu codigo nenhum.
- */
-function codigoPendente(d: {
-  deliveryCode?: string | null;
-  deliveryCodeVerifiedAt?: Date | null;
-  deliveryCodeWaivedAt?: Date | null;
-}): boolean {
-  return (
-    (d.deliveryCode ?? null) !== null &&
-    (d.deliveryCodeVerifiedAt ?? null) === null &&
-    (d.deliveryCodeWaivedAt ?? null) === null
-  );
-}
 
 /**
  * Atraso de retorno pelo relogio do SERVIDOR, so para entrega que ainda nao
@@ -2586,6 +2587,20 @@ export class DeliveryService {
     const codigo = decidirCodigoDaPorta({
       totalCents: naPorta.totalCents,
       temLastro: Boolean(ticketDoCodigo || contaDoCodigo),
+      /*
+       * O TICKET E A UNICA SUPERFICIE DO CODIGO, e por isso ele — e nao a
+       * conta — responde esta pergunta.
+       *
+       * O numero sorteado aqui so alcanca uma pessoa por um caminho: a tela
+       * publica de acompanhamento (`public-order-tracking.ts`), servida por
+       * `GET /s/:loja/t/:token`, que existe so onde existe `PublicOrderTicket`.
+       * Um pedido de telefone digitado no PDV tem `Bill` e NAO tem ticket:
+       * sorteie um codigo para ele e ninguem no mundo sabe o numero — o
+       * operador nao ve (este modulo nunca traz o valor para fora), o cliente
+       * nao tem link, e o motoboy queima as cinco tentativas na porta.
+       * Ver a guarda zero em `decidirCodigoDaPorta`.
+       */
+      clientePodeLer: Boolean(ticketDoCodigo),
     });
 
     const dispatched = await this.prisma.deliveryOrder.updateMany({
@@ -2601,16 +2616,13 @@ export class DeliveryService {
         // desta lista.
         ...COURIER_REPORT_RESET,
         // O codigo sai do sorteio ja decidido. Quando a regra nao exige, os
-        // dois campos ficam NULOS de proposito: nulo quer dizer "nao exige", e
-        // um redespacho depois de `unassign` apaga o codigo da corrida
-        // anterior junto com o resto do relato.
+        // dois campos ficam NULOS de proposito: nulo quer dizer "nao exige".
+        // As outras cinco colunas do codigo (tentativas, conferencia,
+        // liberacao, autor e motivo) chegam zeradas no `COURIER_REPORT_RESET`
+        // logo acima — elas saem com o entregador anterior, como todo o resto
+        // do relato dele.
         deliveryCode: codigo.exige ? sortearCodigoDaPorta() : null,
         deliveryCodeReason: codigo.motivo,
-        deliveryCodeAttempts: 0,
-        deliveryCodeVerifiedAt: null,
-        deliveryCodeWaivedAt: null,
-        deliveryCodeWaivedBy: null,
-        deliveryCodeWaiveReason: null,
         version: { increment: 1 },
         ...routeData,
       },
@@ -2835,6 +2847,47 @@ export class DeliveryService {
         throw new ConflictException({
           code: 'DELIVERY_BILL_CHANGED',
           message: 'A conta da entrega mudou. Recarregue antes de baixar.',
+        });
+      }
+
+      /*
+       * O CODIGO DA PORTA VALE TAMBEM AQUI — e esta e a porta que ele nao
+       * cobrava.
+       *
+       * Havia DUAS portas para terminar a mesma entrega, com atrito
+       * diferente. O "Entreguei" do motoboy consulta as colunas do codigo e
+       * recusa com `DELIVERY_CODE_REQUIRED`; esta baixa nao olhava NENHUMA
+       * delas e fechava com `DELIVERED` + `settledAt` com o codigo pendente,
+       * sem motivo escrito e sem autor. O operador que clica "Baixar" —
+       * cinquenta vezes por noite, sem mais nada em mente — passava por cima
+       * da prova, e em dezembro nao havia uma linha dizendo por que aquela
+       * entrega passou sem ela. Entre duas portas, a operacao escolhe sempre
+       * a mais facil; se a mais facil e a que nao deixa rastro, a prova morre
+       * sozinha, sem ninguem decidir mata-la.
+       *
+       * ENTAO A PORTA E UMA SO, e ela deixa rastro. A recusa NOMEIA a saida:
+       * quem precisa mesmo terminar (cliente sem bateria, tentativas
+       * estouradas) usa "Liberar sem o código", que grava autor, hora e
+       * motivo. Nao ha menos caminhos do que antes — ha o mesmo caminho, com
+       * a assinatura de quem assumiu.
+       *
+       * A LEITURA E A TRAVADA, nao a do preflight: entre uma e outra o
+       * motoboy pode ter acertado o codigo, e recusar uma entrega ja provada
+       * seria mandar o operador recarregar a toa.
+       *
+       * O VALOR DO CODIGO NAO ENTRA NA MENSAGEM. Quem baixa no balcao nao
+       * precisa saber o numero para decidir — precisa saber que ele nao foi
+       * conferido.
+       *
+       * A OUTRA SAIDA DESTE METODO, `settlePartnerPaidDelivery`, nao precisa
+       * da mesma guarda: pedido de parceiro nao abre `PublicOrderTicket`,
+       * entao ele nunca recebe codigo no despacho (ver `clientePodeLer` la).
+       */
+      if (codigoPendente(delivery)) {
+        throw new ConflictException({
+          code: 'DELIVERY_CODE_REQUIRED',
+          message:
+            'Esta entrega ainda espera o código da porta: o entregador não confirmou com o cliente. Se ela precisa seguir assim mesmo, use "Liberar sem o código" e escreva o motivo.',
         });
       }
 

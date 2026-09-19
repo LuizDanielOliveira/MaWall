@@ -49,6 +49,7 @@ import {
 } from './courier-stop-payment';
 import {
   codigoConfere,
+  codigoPendente,
   MAX_TENTATIVAS,
   normalizarCodigoDigitado,
 } from './delivery-door-code';
@@ -688,10 +689,10 @@ export class CourierLinkService {
         courierReportedDeliveredAt: stop.courierReportedDeliveredAt,
         deliveredAt: stop.deliveredAt,
         settled: row?.settledAt != null,
-        requiresCode:
-          row?.deliveryCode != null &&
-          row.deliveryCodeVerifiedAt === null &&
-          row.deliveryCodeWaivedAt === null,
+        // A MESMA frase do painel e da baixa, importada em vez de repetida:
+        // tres copias da mesma pergunta sao tres chances de discordarem, e
+        // quem paga a discordancia e o motoboy parado na porta.
+        requiresCode: row ? codigoPendente(row) : false,
         canArrive: stop.canArrive,
         canDeliver: stop.canDeliver,
       };
@@ -941,7 +942,15 @@ export class CourierLinkService {
    * recusa a mesma chave com corpo diferente. Um digito errado prenderia a
    * entrega: a segunda tentativa levaria 409 de idempotencia em vez de "codigo
    * errado, tente de novo", e o codigo trancaria justamente a entrega
-   * legitima. Aqui nao ha chave deterministica, entao errar e so errar.
+   * legitima. A rota propria tem recibo como as irmas (o interceptor global
+   * exige politica em toda mutacao), so que com chave SORTEADA a cada envio:
+   * cada "Conferir" e um comando novo, e errar volta a ser so errar.
+   *
+   * ESTE METODO LANCA, e quem chama e que decide o que fazer com a excecao. O
+   * controlador do portal NAO deixa a recusa subir de dentro da transacao do
+   * kernel — se deixasse, o rollback levaria junto o `deliveryCodeAttempts`
+   * que a linha abaixo acabou de cobrar, e o contador nunca sairia de zero.
+   * Ver `CourierCodeRefusal` em `courier-link-public.controller.ts`.
    *
    * O CONTADOR E POR ENTREGA E FALHA FECHADO. O limite de 20/min do Throttler
    * e por ORIGEM, e o proprio `CheckoutAttemptGuard` desta casa documenta que
@@ -1090,14 +1099,13 @@ export class CourierLinkService {
      * entrega-lo a quem ele deveria provar. A tela pode ser contornada; esta
      * linha nao.
      *
-     * Tres coisas dispensam: nunca ter exigido (`deliveryCode` nulo), ja ter
-     * conferido, ou a loja ter liberado com motivo escrito.
+     * Quatro coisas dispensam, e sao as mesmas de `codigoPendente`: nunca ter
+     * exigido (`deliveryCode` nulo), ja ter conferido, a loja ter liberado com
+     * motivo escrito, ou a entrega ja ter sido baixada — neste ultimo caso o
+     * dinheiro ja entrou, e cobrar prova de uma corrida encerrada seria
+     * prender o motoboy numa tela sem saida.
      */
-    if (
-      delivery.deliveryCode !== null &&
-      delivery.deliveryCodeVerifiedAt === null &&
-      delivery.deliveryCodeWaivedAt === null
-    ) {
+    if (codigoPendente(delivery)) {
       throw new ConflictException({
         code: 'DELIVERY_CODE_REQUIRED',
         message: 'Confirme o código de entrega com o cliente antes.',
@@ -1331,6 +1339,9 @@ export class CourierLinkService {
         deliveryCodeAttempts: true,
         deliveryCodeVerifiedAt: true,
         deliveryCodeWaivedAt: true,
+        // `codigoPendente` pergunta tambem se a entrega ja foi baixada, entao
+        // a coluna vem junto na mesma leitura.
+        settledAt: true,
       },
     });
     if (!delivery) throw new NotFoundException('Entrega não encontrada');

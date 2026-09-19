@@ -10,7 +10,15 @@ import {
   type CourierRunView,
 } from "./api.ts";
 import fixture from "./fixtures/run.json" with { type: "json" };
-import { failureMessage, initialState, isTab, reduce } from "./state.ts";
+import {
+  CODE_DIGITS,
+  CODE_FIELD_MAXLENGTH,
+  failureMessage,
+  initialState,
+  isTab,
+  normalizarCodigoDigitado,
+  reduce,
+} from "./state.ts";
 
 const view = parseRunView(fixture);
 
@@ -251,6 +259,53 @@ test("campo vazio nem chega a sair: o aviso e da tela, e nenhuma tentativa e gas
     text: "Digite os 6 dígitos antes de conferir.",
     locked: false,
   });
+});
+
+test("o codigo como o cliente o le chega inteiro: o espaco sai, os seis ficam", () => {
+  /*
+   * A tela do cliente formata "482 915" e ele cola o que le. O gemeo desta
+   * funcao no servidor (`normalizarCodigoDigitado`, em `delivery-door-code.ts`)
+   * tira o que nao e digito de proposito, "porque recusar por causa deles
+   * seria culpar a pessoa por um defeito da tela" — entao a tela aceita
+   * exatamente o que o servidor aceita, e nenhuma das cinco tentativas e
+   * gasta com um corte do navegador.
+   */
+  assert.equal(normalizarCodigoDigitado("482 915"), "482915");
+  assert.equal(normalizarCodigoDigitado("482-915"), "482915");
+  assert.equal(normalizarCodigoDigitado(" 482.915 "), "482915");
+  assert.equal(normalizarCodigoDigitado("482915"), "482915");
+  // Um setimo digito continua impossivel, como era com o teto de seis: o
+  // corte no fim e que faz o teto maior do campo nao virar um POST de sete.
+  assert.equal(normalizarCodigoDigitado("4829155"), "482915");
+  assert.equal(normalizarCodigoDigitado("abc"), "", "sem digito nao ha o que mandar");
+  assert.equal(CODE_DIGITS, 6);
+  // E o teto do campo cabe o codigo formatado da tela do cliente.
+  assert.ok(CODE_FIELD_MAXLENGTH >= "482 915".length);
+});
+
+test("Enter com o portal ocupado responde: o caminho ocupado nao e mudo", () => {
+  /*
+   * O botao "Conferir" fica apagado enquanto ha acao em voo, mas o Enter do
+   * teclado numerico manda o formulario do mesmo jeito. Ate 19/09/2026 o
+   * ocupado era um `return` calado: ele digitava durante o "Cheguei" (ate
+   * 25 s), apertava Enter e a tela nao dizia NADA.
+   */
+  const ocupado = comCodigo([
+    { type: "busy", id: "arrive:del-1042" },
+    { type: "code-draft", stopId: "del-1042", value: "482915" },
+    { type: "code-busy", stopId: "del-1042" },
+  ]);
+  assert.deepEqual(ocupado.codeError, {
+    stopId: "del-1042",
+    text: "Ainda estou enviando o toque anterior. Espere e toque em “Conferir”.",
+    locked: false,
+  });
+  // O aviso nao trava nada e nao come o que ele digitou: o envio anterior
+  // termina sozinho e o campo continua dele.
+  assert.equal(ocupado.busy, "arrive:del-1042");
+  assert.deepEqual(ocupado.codeDraft, { stopId: "del-1042", value: "482915" });
+  // E o valor digitado nao vai parar em aviso de pagina nenhum.
+  assert.equal(ocupado.notice, null);
 });
 
 test("a view que nao pede mais codigo apaga rascunho e recusa daquela parada", () => {

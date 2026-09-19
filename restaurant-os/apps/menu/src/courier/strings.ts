@@ -87,6 +87,13 @@ export const ct = {
     checking: "Conferindo…",
     /** Campo vazio: a tela nem chega a mandar. */
     empty: "Digite os 6 dígitos antes de conferir.",
+    /**
+     * ENTER COM O PORTAL OCUPADO. O botao "Conferir" fica apagado enquanto ha
+     * um toque em voo, mas o Enter do teclado numerico manda o formulario do
+     * mesmo jeito — e ate 19/09/2026 esse caminho voltava calado. A frase diz
+     * o que esta acontecendo e o que fazer; nao acusa ninguem de nada.
+     */
+    busy: "Ainda estou enviando o toque anterior. Espere e toque em “Conferir”.",
     /** 400 DELIVERY_CODE_WRONG sem contagem: o servidor nao disse quantas faltam. */
     wrong: "Código errado. Confira com o cliente.",
     /**
@@ -105,6 +112,15 @@ export const ct = {
      * ficaria tentando na calcada. A saida e a loja, e a frase e so isso.
      */
     locked: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+    /**
+     * TRAVADO E SEM O TELEFONE DA FILIAL NA VIEW.
+     *
+     * A frase acima manda ligar para a loja, e a tela agora desenha o botao
+     * com o numero dela. Quando a view nao trouxe telefone nenhum, a tela DIZ
+     * QUE NAO SABE em vez de mandar ligar para um numero que ela nao tem — e
+     * aponta o unico caminho que sobra, o mesmo por onde o link chegou.
+     */
+    lockedNoPhone: "Não tenho o telefone da loja aqui. Peça pelo WhatsApp que mandou o link.",
     /** 409 DELIVERY_CODE_REQUIRED no "Entreguei": a guarda do servidor. */
     required: "Esta entrega pede o código do cliente antes do “Entreguei”.",
     /** A view voltou sem `requiresCode`: o botao nasceu, e ele precisa ve-lo. */

@@ -4548,7 +4548,8 @@ function deterministicEnvironment(config, rules) {
 
     if (path.startsWith("/public/v1/run/")) {
       /*
-       * O PORTAL DO MOTOBOY: `GET run/:token` e as quatro POSTs, todas
+       * O PORTAL DO MOTOBOY: `GET run/:token` e as CINCO POSTs (chegada,
+       * entrega relatada, codigo da porta, retorno e posicao), todas
        * devolvendo a view inteira — a tela renderiza o que volta, sem estado
        * otimista, e e isso que o dublê precisa reproduzir. Regras copiadas do
        * contrato (`apps/menu/src/courier/api.ts`): "Cheguei" grava
@@ -4569,7 +4570,7 @@ function deterministicEnvironment(config, rules) {
       if (method === "POST") {
         const now = new Date(Date.now()).toISOString();
         /*
-         * A CHAVE DE IDEMPOTENCIA E OBRIGATORIA NOS TRES RELATOS — e este
+         * A CHAVE DE IDEMPOTENCIA E OBRIGATORIA EM TODA ESCRITA — e este
          * dublê recusa sem ela, exatamente como o kernel da API.
          *
          * Ate 18/09/2026 ele aceitava qualquer POST, e foi essa
@@ -4588,31 +4589,40 @@ function deterministicEnvironment(config, rules) {
                 ([name]) => name.toLowerCase() === "idempotency-key",
               )?.[1] ?? null);
         /*
-         * A EXCECAO DO CODIGO DA PORTA — e ela vem do SERVIDOR, nao de uma
-         * conveniencia deste arquivo.
+         * O CODIGO DA PORTA EXIGE CHAVE COMO AS IRMAS — e a historia deste
+         * bloco e a razao de ele estar escrito assim.
          *
-         * Ate 19/09/2026 a regra aqui era "primeiro segmento `stops` ou
-         * `return` exige chave", e ela era generica demais: o `POST
-         * :token/stops/:deliveryId/code` e o UNICO POST do portal que o
-         * controlador real NAO decora com `@RequireIdempotency`
-         * (`courier-link-public.controller.ts:233-246`), e de proposito — uma
-         * chave deterministica faria o kernel recusar a SEGUNDA tentativa com
-         * 409 de "mesma chave, corpo diferente", e o primeiro digito errado
-         * prenderia a entrega legitima na calcada. Com a regra generica, o
-         * dublê respondia 400 IDEMPOTENCY_KEY_REQUIRED a uma pagina CERTA:
-         * media um backend que nao existe, que e o defeito que o proprio
-         * comentario acima diz ter consertado, so que na direcao oposta.
+         * Entre 19/09/2026 e o conserto, a regra daqui ISENTAVA `/code` da
+         * chave e ainda RECUSAVA com 400 a pagina que mandasse uma. O
+         * argumento parecia bom (chave deterministica prenderia a entrega no
+         * primeiro digito errado), mas ele descrevia o CLIENTE, nao o
+         * servidor: o controlador nao declarava politica nenhuma, e como o
+         * interceptor do kernel e global, aquela rota respondia 500
+         * IDEMPOTENCY_POLICY_MISSING a QUALQUER chamada, com ou sem chave.
+         *
+         * O dublê ficou entao mais permissivo que o kernel num lado e mais
+         * severo no outro, e carimbou verde um contrato invertido: o portao
+         * aprovava exatamente a pagina que 500 em producao. UM DUBLE NUNCA
+         * PODE APROVAR O QUE O KERNEL RECUSA — quando ele e o unico portao
+         * automatizado de uma frente, o que ele mede vira a verdade da frente,
+         * e uma verdade inventada aqui so aparece na calcada, com a comida na
+         * mao do motoboy.
+         *
+         * Agora `/code` tem `@RequireIdempotency` como `arrived`, `delivered`
+         * e `return`, com a chave SORTEADA a cada envio (a pagina a sorteia em
+         * `freshIdempotencyKey`), e a regra volta a ser a simples: toda
+         * escrita do portal exige chave. A posicao continua fora — o kernel a
+         * le como leitura.
          */
-        const relatoComChave =
-          (action[0] === "stops" && action[2] !== "code") ||
-          action[0] === "return";
-        if (relatoComChave) {
+        const escritaComChave =
+          action[0] === "stops" || action[0] === "return";
+        if (escritaComChave) {
           if (!/^[A-Za-z0-9._:-]{8,200}$/.test(String(idempotencyKey ?? ""))) {
             return json(
               {
                 code: "IDEMPOTENCY_KEY_REQUIRED",
                 message:
-                  "os relatos do portal exigem Idempotency-Key (8-200 de [A-Za-z0-9._:-])",
+                  "as escritas do portal exigem Idempotency-Key (8-200 de [A-Za-z0-9._:-])",
               },
               400,
             );
@@ -4621,19 +4631,6 @@ function deterministicEnvironment(config, rules) {
             action: action[0] === "return" ? "return" : action[2],
             key: String(idempotencyKey),
           });
-        }
-        // A contrapartida da excecao: o codigo NAO PODE levar chave. Se a
-        // pagina passar a mandar uma, o portao reprova aqui em vez de deixar
-        // passar a mudanca que trava a entrega no primeiro digito errado.
-        if (action[0] === "stops" && action[2] === "code" && idempotencyKey) {
-          return json(
-            {
-              code: "IDEMPOTENCY_KEY_FORBIDDEN",
-              message:
-                "a rota do codigo da porta nao aceita Idempotency-Key: com ela, errar o digito prende a entrega",
-            },
-            400,
-          );
         }
         if (action[0] === "stops") {
           const stop = run.run.stops.find(

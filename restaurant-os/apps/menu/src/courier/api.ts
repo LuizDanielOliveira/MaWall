@@ -17,16 +17,19 @@
  *   3. SEM COOKIE, SEM CREDENCIAL. A pagina e anonima; o token e a unica
  *      chave. `credentials: "omit"` vale mesmo que loja e API um dia dividam a
  *      origem.
- *   4. TODO RELATO LEVA UMA CHAVE DE IDEMPOTENCIA DETERMINISTICA. O kernel da
- *      API EXIGE `Idempotency-Key` nos tres POSTs de relato e responde 400 sem
- *      ela. A chave nasce da ACAO e do ALVO (`idempotencyKeyFor`), nunca de um
- *      sorteio: o dedo que toca duas vezes, a rede que repete e o F5 seguido do
- *      mesmo toque produzem a MESMA chave, e o servidor grava uma vez so.
- *      A POSICAO e o CODIGO DA PORTA nao sao relatos e nao levam chave: a
- *      primeira o kernel le como leitura, e o segundo PRECISA que errar seja
- *      so errar — com chave deterministica, o primeiro digito errado voltaria
- *      como 409 de idempotencia e prenderia a entrega (ver
- *      `verifyDeliveryCode`).
+ *   4. TODA ESCRITA LEVA CHAVE DE IDEMPOTENCIA — E SAO DE DOIS TIPOS. O kernel
+ *      da API EXIGE `Idempotency-Key` em toda mutacao: sem politica declarada
+ *      a rota responde 500, e sem a chave, 400.
+ *      Nos TRES RELATOS a chave nasce da ACAO e do ALVO (`idempotencyKeyFor`),
+ *      nunca de um sorteio: o dedo que toca duas vezes, a rede que repete e o
+ *      F5 seguido do mesmo toque produzem a MESMA chave, e o servidor grava
+ *      uma vez so.
+ *      No CODIGO DA PORTA ela e SORTEADA a cada envio (`freshIdempotencyKey`),
+ *      e tem de ser: chave deterministica faria o recibo guardar o primeiro
+ *      digito errado e devolve-lo para sempre, prendendo a entrega. Cada
+ *      "Conferir" e um comando proprio; o recibo existe para a retentativa do
+ *      MESMO envio (ver `verifyDeliveryCode`).
+ *      A POSICAO e a unica sem chave nenhuma: o kernel a le como leitura.
  *
  * O que se ASSUME alem do contrato combinado (registrado para a reconciliacao):
  *   - `sequence` e `number | null`, como em `courier-run.ts` (rota ainda nao
@@ -370,7 +373,11 @@ export function runPath(token: string, suffix = ""): string {
 /** O que o kernel aceita como chave: 8 a 200 de `[A-Za-z0-9._:-]`. */
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,200}$/;
 
-/** Os tres relatos que exigem chave. A posicao NAO — o kernel a le como leitura. */
+/**
+ * Os tres relatos, e so eles, tem chave DETERMINISTICA. O codigo da porta tem
+ * chave sorteada (`freshIdempotencyKey`) e a posicao nao tem nenhuma — o
+ * kernel a le como leitura.
+ */
 export type ReportAction = "arrived" | "delivered" | "return";
 
 /**
@@ -400,6 +407,40 @@ export function idempotencyKeyFor(
     throw new TypeError("courier_idempotency_key_without_target");
   }
   return `courier.${action}.${target}`;
+}
+
+/**
+ * A CHAVE DO CODIGO DA PORTA — sorteada, uma POR ENVIO.
+ *
+ * A rota do codigo exige `Idempotency-Key` como as outras (o kernel da API
+ * recusa QUALQUER mutacao sem politica), mas ela e a unica em que a chave nao
+ * pode nascer da acao e do alvo. Uma chave deterministica por entrega faria o
+ * recibo guardar a resposta do PRIMEIRO digito errado e devolve-la para
+ * sempre: a entrega ficaria presa na calcada com "codigo errado" eterno.
+ *
+ * Chave nova por envio faz cada "Conferir" ser um comando proprio. O que o
+ * recibo cobre — e e para isso que ele existe — e a RETENTATIVA HTTP do mesmo
+ * envio: a rede caiu depois de o servidor cobrar a tentativa, o navegador
+ * repete, e o servidor devolve o mesmo desfecho sem gastar uma segunda das
+ * cinco tentativas.
+ *
+ * O SORTEIO E DE `crypto`, e o fallback NAO LANCA. Uma chave fraca colide num
+ * universo de 2^128; uma excecao aqui devolveria a entrega ao estado que esta
+ * mudanca conserta — o campo do codigo sem saida. `getRandomValues` (e nao
+ * `randomUUID`) porque ele vale tambem fora de contexto seguro.
+ */
+export function freshIdempotencyKey(): string {
+  const aleatorio = globalThis.crypto?.getRandomValues
+    ? [...globalThis.crypto.getRandomValues(new Uint8Array(16))]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("")
+    : // Sem `crypto` no aparelho: tempo mais dois sorteios fracos. Vale menos
+      // que 128 bits e esta escrito aqui que vale — o que nao pode e o motoboy
+      // ficar sem conferir o codigo porque o navegador dele e velho.
+      `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}${Math.random()
+        .toString(36)
+        .slice(2, 12)}`;
+  return `courier.code.${aleatorio}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -821,16 +862,24 @@ export function reportDelivered(
 
 /**
  * `POST /run/:token/stops/:deliveryId/code` — o codigo que o cliente dita na
- * porta. A UNICA escrita do Portal SEM chave de idempotencia, e a ausencia
- * dela e o ponto inteiro da rota.
+ * porta. A UNICA escrita do Portal cuja chave de idempotencia e SORTEADA, e o
+ * sorteio e o ponto inteiro.
  *
- * O controlador (`courier-link-public.controller.ts:233-246`) nao declara
- * `@RequireIdempotency` aqui de proposito: uma chave deterministica
- * (`courier.code.<id>`) faria o kernel recusar a SEGUNDA tentativa com 409 de
- * "mesma chave, corpo diferente" — ou seja, o primeiro digito errado
- * prenderia a entrega legitima na calcada. Mandar a chave assim mesmo, "por
- * disciplina", reintroduziria exatamente esse defeito; por isso este e o unico
- * `request` de escrita deste modulo que passa `null` por chave.
+ * ATE 19/09/2026 ESTE COMENTARIO DIZIA O CONTRARIO: que a rota ia sem chave
+ * "como a rota real exige". Era falso, e o mais caro tipo de falso — virou
+ * contrato escrito em tres arquivos. O controlador nao tinha politica de
+ * idempotencia nenhuma, e como o interceptor do kernel e GLOBAL, toda mutacao
+ * sem politica leva 500 `IDEMPOTENCY_POLICY_MISSING`. Ou seja: o campo do
+ * codigo nunca funcionou. O motoboy digitava certo e levava 500, com a comida
+ * na mao e a entrega presa na rua.
+ *
+ * Agora a rota tem recibo como as irmas, so que com chave NOVA A CADA ENVIO
+ * (`freshIdempotencyKey`). Uma chave deterministica (`courier.code.<id>`)
+ * faria o recibo congelar o PRIMEIRO digito errado e devolve-lo para sempre —
+ * o mesmo defeito, por outro caminho. Com chave nova, cada "Conferir" e um
+ * comando proprio e errar volta a ser so errar; o que o recibo cobre e a
+ * retentativa HTTP do MESMO envio, que assim nao gasta uma segunda das cinco
+ * tentativas.
  *
  * A RESPOSTA E A VIEW INTEIRA: conferido o codigo, `requiresCode` daquela
  * parada vira `false` e a tela troca o campo pelo botao "Entreguei" sem
@@ -849,6 +898,7 @@ export function verifyDeliveryCode(
     { method: "POST", body: JSON.stringify({ code }) },
     ENDPOINT_TIMEOUT_MS.command,
     deps,
+    freshIdempotencyKey(),
   );
 }
 

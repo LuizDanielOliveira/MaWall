@@ -5,6 +5,7 @@ import {
   Header,
   Headers,
   HttpCode,
+  HttpException,
   Optional,
   Param,
   Post,
@@ -39,12 +40,75 @@ import { CourierDeliveryCodeDto, CourierPositionDto } from './delivery.dto';
  * portal carrega nome, endereco e telefone de cliente, e isso nao pode
  * ficar no journal de idempotencia; o replay RELE o estado atual, que e o
  * que a tela quer de qualquer jeito.
+ *
+ * `code` entrou em 19/09/2026 e e o unico cujo recibo pode guardar uma
+ * RECUSA em vez de `{ ok: true }` — o porque esta em `CourierCodeRefusal`
+ * logo abaixo. O que ele NUNCA guarda, nem no recibo nem no fingerprint, e o
+ * codigo digitado.
  */
 const COURIER_RUN_IDEMPOTENCY = {
   arrived: { scope: 'courier-run.arrived' },
   delivered: { scope: 'courier-run.delivered' },
+  code: { scope: 'courier-run.code' },
   return: { scope: 'courier-run.return' },
 } as const;
+
+/**
+ * OS CODIGOS DE RECUSA DO CODIGO DA PORTA QUE VIRAM RECIBO.
+ *
+ * Sao os dois desfechos em que o servico JA DECIDIU: o digito errado (que ja
+ * cobrou a tentativa no banco) e a trava depois da quinta. Eles nao sao falha
+ * de infraestrutura — sao a resposta do comando —, e por isso o recibo os
+ * guarda em vez de deixar a excecao subir de dentro da transacao do kernel.
+ *
+ * Qualquer OUTRA excecao (404 de entrega alheia, `DELIVERY_CODE_RETRY` do CAS
+ * que nao conseguiu cobrar, queda de banco) continua subindo: nao houve
+ * desfecho para guardar, a transacao volta atras e a retentativa reexecuta.
+ */
+const COURIER_CODE_REFUSALS = new Set([
+  'DELIVERY_CODE_WRONG',
+  'DELIVERY_CODE_LOCKED',
+]);
+
+/**
+ * A RECUSA DENTRO DO RECIBO — o unico jeito de a tentativa ficar cobrada.
+ *
+ * O kernel roda o handler DENTRO da transacao dele. Se o handler lancar, a
+ * transacao volta atras e leva junto o `deliveryCodeAttempts` que o servico
+ * acabou de incrementar: o contador que segura quem adivinha seis digitos
+ * nunca sairia de zero. Entao o handler NAO lanca — ele devolve a recusa, o
+ * kernel commita (tentativa cobrada + recibo gravado) e quem lanca e o
+ * controlador, ja do lado de fora. A retentativa HTTP do MESMO envio rele o
+ * recibo e recebe a MESMA recusa sem gastar uma segunda das cinco tentativas.
+ */
+type CourierCodeRefusal = {
+  refused: { status: number; body: Record<string, unknown> };
+};
+
+function isCourierCodeRefusal(value: unknown): value is CourierCodeRefusal {
+  if (typeof value !== 'object' || value === null) return false;
+  const refused = (value as CourierCodeRefusal).refused;
+  return (
+    typeof refused === 'object' &&
+    refused !== null &&
+    typeof refused.status === 'number'
+  );
+}
+
+/** A excecao do servico virando recibo — so os dois desfechos de cima. */
+function asCourierCodeRefusal(error: unknown): CourierCodeRefusal | null {
+  if (!(error instanceof HttpException)) return null;
+  const body = error.getResponse();
+  if (typeof body !== 'object' || body === null) return null;
+  const code = (body as { code?: unknown }).code;
+  if (typeof code !== 'string' || !COURIER_CODE_REFUSALS.has(code)) return null;
+  return {
+    refused: {
+      status: error.getStatus(),
+      body: body as Record<string, unknown>,
+    },
+  };
+}
 
 const PUBLIC_HEADERS = {
   cache: ['Cache-Control', 'no-store'],
@@ -55,7 +119,7 @@ const PUBLIC_HEADERS = {
 /**
  * O PORTAL DO ENTREGADOR — a fronteira anonima do motoboy.
  *
- * Cinco rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
+ * Seis rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
  * inventario. O `@PublicRoute` libera do `JwtAuthGuard` global; quem toma o
  * lugar dele e a dupla de guards, NESSA ordem:
  *
@@ -208,15 +272,34 @@ export class CourierLinkPublicController {
   }
 
   /**
-   * O CODIGO DA PORTA — a UNICA rota do Portal sem chave de idempotencia, e a
-   * ausencia dela e o ponto inteiro.
+   * O CODIGO DA PORTA — com recibo, como as irmas, e com CHAVE NOVA A CADA
+   * ENVIO.
    *
-   * O codigo NAO PODE viajar no corpo do "Entreguei": aquele toque passa pelo
-   * kernel de idempotencia com chave deterministica do proprio celular, e o
-   * kernel recusa a mesma chave com corpo diferente. Um digito errado
-   * prenderia a entrega legitima — a segunda tentativa levaria 409 de
-   * idempotencia em vez de "codigo errado, tente de novo". Numa rota sem chave
-   * deterministica, errar e so errar.
+   * ATE 19/09/2026 ESTA ROTA NAO DECLARAVA POLITICA NENHUMA, e isso nao era
+   * uma escolha de desenho: o `HttpIdempotencyInterceptor` e GLOBAL e responde
+   * 500 `IDEMPOTENCY_POLICY_MISSING` a todo metodo inseguro sem politica. O
+   * campo do codigo nunca funcionou — o motoboy digitava certo e levava 500,
+   * com a entrega presa na rua. O comentario que estava aqui explicava por que
+   * a rota era "a unica sem chave"; ele descrevia um desenho que o kernel
+   * nunca deixou existir.
+   *
+   * O codigo continua NAO viajando no corpo do "Entreguei": aquele toque usa
+   * chave DETERMINISTICA do proprio celular (`courier.delivered.<id>`), e o
+   * kernel recusa a mesma chave com corpo diferente — um digito errado
+   * prenderia a entrega legitima num 409 de idempotencia.
+   *
+   * E POR ISSO A CHAVE DAQUI E SORTEADA A CADA ENVIO (ver `verifyDeliveryCode`
+   * em `apps/menu/src/courier/api.ts`). Chave deterministica por entrega faria
+   * o recibo guardar o desfecho do PRIMEIRO digito errado e devolve-lo para
+   * sempre, prendendo a entrega do mesmo jeito. Chave nova por envio faz cada
+   * "Conferir" ser um comando proprio; o que o recibo cobre e a RETENTATIVA
+   * HTTP do mesmo envio, que assim nao gasta uma segunda das cinco tentativas.
+   *
+   * O VALOR DIGITADO NAO ENTRA NO `request` DO KERNEL — e isso e deliberado.
+   * O fingerprint do comando e um sha256 do payload; com o codigo dentro dele,
+   * o journal guardaria um hash de seis digitos sob tenant, filial e entrega
+   * conhecidos, que se quebra offline em segundos. O fingerprint fecha sobre
+   * `{ deliveryId, courierId }`, e o codigo morre no servico que o confere.
    *
    * O TETO E MAIS APERTADO que o das outras (10 contra 20 por minuto): aqui o
    * que se repete e uma tentativa de adivinhar seis digitos. Ele nao e a
@@ -231,18 +314,36 @@ export class CourierLinkPublicController {
    * tentativas restam.
    */
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.code)
   @Header(...PUBLIC_HEADERS.cache)
   @Header(...PUBLIC_HEADERS.robots)
   @Header(...PUBLIC_HEADERS.referrer)
   @HttpCode(200)
   @Post(':token/stops/:deliveryId/code')
-  async code(
+  code(
     @CurrentCourierRun() run: CourierRunContext,
     @Param('deliveryId') deliveryId: string,
     @Body() body: CourierDeliveryCodeDto,
+    @Headers('idempotency-key') key?: string,
   ): Promise<CourierPortalView> {
-    await this.links.verifyDeliveryCode(run, deliveryId, body.code);
-    return this.links.readRun(run);
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.code,
+      key,
+      { deliveryId },
+      async () => {
+        try {
+          await this.links.verifyDeliveryCode(run, deliveryId, body.code);
+        } catch (error) {
+          // A recusa NAO sobe daqui: subindo, ela levaria a transacao do
+          // kernel — e com ela a tentativa que o servico acabou de cobrar.
+          const refusal = asCourierCodeRefusal(error);
+          if (!refusal) throw error;
+          return refusal;
+        }
+        return this.links.readRun(run);
+      },
+    );
   }
 
   /** "Voltei": relato em toda entrega sem retorno confirmado. Nao libera. */
@@ -266,15 +367,24 @@ export class CourierLinkPublicController {
    * O recibo fecha sobre `{ ok: true }` e o replay RELE a vista: o journal
    * nunca guarda nome, telefone ou endereco de cliente, e a segunda resposta
    * traz o estado de agora (o `returnLate` anda com o relogio).
+   *
+   * A EXCECAO E A RECUSA DO CODIGO DA PORTA, e ela tambem vira recibo. Nem
+   * `serializeResult` nem `replayResult` podem LANCAR: os dois rodam dentro da
+   * transacao do kernel, e um throw ali desfaria a tentativa ja cobrada (no
+   * caminho de replay ele viraria um 503 de "recibo invalido"). Entao a recusa
+   * viaja como VALOR ate aqui fora, e so entao volta a ser excecao — a mesma,
+   * letra por letra, no primeiro envio e em toda retentativa dele.
    */
-  private command(
+  private async command(
     run: CourierRunContext,
     policy: { scope: string },
     key: string | undefined,
     request: Record<string, unknown>,
-    handler: () => Promise<CourierPortalView>,
-  ) {
-    return runCriticalPublicCommand<CourierPortalView>(
+    handler: () => Promise<CourierPortalView | CourierCodeRefusal>,
+  ): Promise<CourierPortalView> {
+    const outcome = await runCriticalPublicCommand<
+      CourierPortalView | CourierCodeRefusal
+    >(
       this.idempotency,
       { tenantId: run.tenantId, branchId: run.branchId },
       {
@@ -283,10 +393,16 @@ export class CourierLinkPublicController {
         request: { ...request, courierId: run.courierId },
         resourceType: 'CourierRunToken',
         resourceId: run.runId,
-        serializeResult: () => ({ ok: true }),
-        replayResult: () => this.links.readRun(run),
+        serializeResult: (result) =>
+          isCourierCodeRefusal(result) ? result : { ok: true },
+        replayResult: (stored) =>
+          isCourierCodeRefusal(stored) ? stored : this.links.readRun(run),
         handler,
       },
     );
+    if (isCourierCodeRefusal(outcome)) {
+      throw new HttpException(outcome.refused.body, outcome.refused.status);
+    }
+    return outcome;
   }
 }

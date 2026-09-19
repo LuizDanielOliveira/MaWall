@@ -39,6 +39,7 @@ import { focusSelectors, renderApp } from "./render.ts";
 import {
   initialState,
   isTab,
+  normalizarCodigoDigitado,
   reduce,
   type Action,
   type AppState,
@@ -323,7 +324,21 @@ export function mountCourierApp(
    * ter tempo de ler.
    */
   async function verifyCode(stopId: string, typed: string): Promise<void> {
-    if (state.busy !== null || destroyed) return;
+    if (destroyed) return;
+    /*
+     * OCUPADO NAO E MUDO.
+     *
+     * O "Conferir" fica apagado enquanto ha acao em voo, mas o Enter do
+     * teclado numerico manda o formulario do mesmo jeito: ele digitava os seis
+     * digitos durante o "Cheguei" (ate 25 s na classe "command"), apertava
+     * Enter e a tela nao dizia NADA — nem faixa, nem aviso. Aqui a saida
+     * ocupada passa a responder na faixa da propria parada, que e onde o olho
+     * dele ja esta. Nada falha em silencio nesta casa.
+     */
+    if (state.busy !== null) {
+      dispatch({ type: "code-busy", stopId });
+      return;
+    }
     dispatch({ type: "busy", id: `code:${stopId}` });
     try {
       // A view devolvida ja vem com `requiresCode` falso naquela parada: e ela
@@ -410,10 +425,26 @@ export function mountCourierApp(
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
     if (target.getAttribute("data-action") !== "code") return;
+    /*
+     * O QUE ELE COLOU VIRA DIGITO AQUI, NO PROPRIO CAMPO.
+     *
+     * A tela do cliente mostra "482 915" e ele cola o texto como o le. O teto
+     * do campo e maior que seis de proposito (ver `CODE_FIELD_MAXLENGTH`), so
+     * para o navegador nao cortar essa colagem em "482 91"; quem tira o espaco
+     * e esta linha. Escrever de volta no campo importa: o campo tem de mostrar
+     * exatamente os digitos que vao subir no POST, e nao um texto que ja nao e
+     * o que sera mandado. O cursor vai para o fim, que e de onde a mao dele
+     * continua — sao seis digitos, nao ha meio de palavra para respeitar.
+     */
+    const limpo = normalizarCodigoDigitado(target.value);
+    if (target.value !== limpo) {
+      target.value = limpo;
+      target.setSelectionRange(limpo.length, limpo.length);
+    }
     quietly({
       type: "code-draft",
       stopId: target.getAttribute("data-id") ?? "",
-      value: target.value,
+      value: limpo,
     });
   };
 
@@ -435,7 +466,10 @@ export function mountCourierApp(
     event.preventDefault();
     const stopId = form.getAttribute("data-id") ?? "";
     const field = form.querySelector<HTMLInputElement>('input[data-action="code"]');
-    const typed = (field?.value ?? "").trim();
+    // O preenchimento automatico chega ao campo sem passar por `input`, entao
+    // a limpeza dos separadores se repete aqui: o que sobe e sempre o que o
+    // servidor vai comparar, e nao o texto formatado da tela do cliente.
+    const typed = normalizarCodigoDigitado(field?.value ?? "");
     quietly({ type: "code-draft", stopId, value: typed });
     if (typed === "") {
       dispatch({ type: "code-blank", stopId });

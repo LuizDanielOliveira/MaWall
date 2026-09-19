@@ -1,6 +1,7 @@
 import {
   codigoConfere,
   codigoParaLer,
+  codigoPendente,
   decidirCodigoDaPorta,
   LIMITE_NA_PORTA_CENTS,
   normalizarCodigoDigitado,
@@ -16,9 +17,14 @@ import {
  * em dinheiro exige".
  */
 
+/**
+ * O caso comum: pedido da loja publica, com ticket (logo, com tela onde o
+ * cliente le o numero) e com conta por tras do valor.
+ */
 const comLastro = (totalCents: number | null) => ({
   totalCents,
   temLastro: true,
+  clientePodeLer: true,
 });
 
 describe('quando o codigo da porta e exigido', () => {
@@ -61,13 +67,21 @@ describe('quando o codigo da porta e exigido', () => {
      * gravada. Em todos eles `stopPayment` devolve um numero AFIRMADO que
      * nenhuma conta nem ticket sustenta.
      */
-    expect(decidirCodigoDaPorta({ totalCents: 3_000, temLastro: false })).toEqual(
-      { exige: true, motivo: 'VALOR_DESCONHECIDO' },
-    );
+    expect(
+      decidirCodigoDaPorta({
+        totalCents: 3_000,
+        temLastro: false,
+        clientePodeLer: true,
+      }),
+    ).toEqual({ exige: true, motivo: 'VALOR_DESCONHECIDO' });
     // A ignorancia vence o valor nos DOIS sentidos: nem o numero baixo
     // dispensa, nem o alto muda o motivo que a tela vai mostrar.
     expect(
-      decidirCodigoDaPorta({ totalCents: 90_000, temLastro: false }).motivo,
+      decidirCodigoDaPorta({
+        totalCents: 90_000,
+        temLastro: false,
+        clientePodeLer: true,
+      }).motivo,
     ).toBe('VALOR_DESCONHECIDO');
   });
 
@@ -75,8 +89,91 @@ describe('quando o codigo da porta e exigido', () => {
     // `null` e uma afirmacao ("nao ha o que receber"), nao uma duvida: pedido
     // pago no aplicativo e cortesia. Exigir codigo aqui seria atrito puro.
     expect(
-      decidirCodigoDaPorta({ totalCents: null, temLastro: false }),
+      decidirCodigoDaPorta({
+        totalCents: null,
+        temLastro: false,
+        clientePodeLer: true,
+      }),
     ).toEqual({ exige: false, motivo: null });
+  });
+});
+
+describe('quem nao tem onde ler nao recebe codigo', () => {
+  /**
+   * O CASO DO PEDIDO DE TELEFONE, que e o motivo desta guarda existir.
+   *
+   * R$ 150,00 em dinheiro, digitado no PDV: tem `Bill` (logo, lastro) e NAO
+   * tem `PublicOrderTicket` (logo, nao ha `GET /s/:loja/t/:token`, nao ha tela
+   * de acompanhamento, nao ha numero para o cliente ler). Pelo valor a regra
+   * exigiria; sem superficie ela nao pode. Um codigo que ninguem no mundo
+   * conhece nao e prova, e armadilha: o motoboy queima as cinco tentativas na
+   * porta e a entrega so sai pela liberacao de emergencia.
+   */
+  it('pedido acima de R$ 100,00 sem ticket NAO recebe codigo', () => {
+    expect(
+      decidirCodigoDaPorta({
+        totalCents: 15_000,
+        temLastro: true,
+        clientePodeLer: false,
+      }),
+    ).toEqual({ exige: false, motivo: null });
+  });
+
+  it('nem mesmo sem lastro, que e a exigencia mais forte da regra', () => {
+    /*
+     * A GUARDA E A ZERO, e este caso prova a ordem. "Nao sei quanto vou
+     * receber" exigiria codigo por ignorancia — mas exigir prova de quem nao
+     * pode prova-la e PIOR do que nao exigir: a ignorancia continua, e agora
+     * a entrega tambem esta presa.
+     */
+    expect(
+      decidirCodigoDaPorta({
+        totalCents: 3_000,
+        temLastro: false,
+        clientePodeLer: false,
+      }),
+    ).toEqual({ exige: false, motivo: null });
+  });
+});
+
+describe('ha codigo pendente nesta entrega?', () => {
+  const PENDENTE = {
+    deliveryCode: '482915',
+    deliveryCodeVerifiedAt: null,
+    deliveryCodeWaivedAt: null,
+    settledAt: null,
+  };
+
+  it('pendente e: existe, ninguem conferiu, ninguem liberou, nao foi baixada', () => {
+    expect(codigoPendente(PENDENTE)).toBe(true);
+    // Nunca exigiu.
+    expect(codigoPendente({ ...PENDENTE, deliveryCode: null })).toBe(false);
+    // O motoboy acertou na porta.
+    expect(
+      codigoPendente({ ...PENDENTE, deliveryCodeVerifiedAt: new Date() }),
+    ).toBe(false);
+    // A loja liberou, com motivo escrito.
+    expect(
+      codigoPendente({ ...PENDENTE, deliveryCodeWaivedAt: new Date() }),
+    ).toBe(false);
+  });
+
+  it('a entrega ja baixada nao espera mais nada — o selo ambar apaga', () => {
+    /*
+     * NADA ZERA AS COLUNAS DO CODIGO NA BAIXA, e nem deve: elas sao o registro
+     * do que aconteceu naquela porta. Sem esta quarta condicao, a faixa
+     * "Entregues" do painel — que desenha o mesmo cartao das ativas — ficava
+     * com "espera o codigo" para sempre numa entrega ja acertada, com o
+     * dinheiro ja no caixa.
+     */
+    expect(codigoPendente({ ...PENDENTE, settledAt: new Date() })).toBe(false);
+  });
+
+  it('coluna ausente conta como nula: linha de projecao antiga nao exige nada', () => {
+    expect(codigoPendente({})).toBe(false);
+    // Ausencia de `settledAt` numa linha com codigo continua sendo pendente:
+    // "nao sei se baixou" nao pode apagar uma exigencia viva.
+    expect(codigoPendente({ deliveryCode: '482915' })).toBe(true);
   });
 });
 

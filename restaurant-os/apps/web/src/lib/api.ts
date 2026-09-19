@@ -9439,27 +9439,34 @@ export const api = {
    * motoboy chegou". Quem pode uma nao necessariamente pode a outra, entao a
    * tela cobra `delivery.code.waive` e nunca `delivery.cancel`.
    *
-   * A CHAVE DE IDEMPOTENCIA E ESTAVEL, e e para isso que serve a `version`.
-   * `apiFetch` sorteia uma chave nova em todo metodo inseguro, e para o
-   * cancelamento isso basta. Aqui nao: o CAS do servidor recusa a SEGUNDA
-   * liberacao com 409 `DELIVERY_CODE_NOT_PENDING`, entao uma retentativa depois
-   * de timeout — mesmo toque, mesma intencao — voltaria como conflito e o
-   * operador leria "nao tem codigo pendente" sobre uma liberacao que deu certo.
-   * Amarrada a `(id, version)`, a retentativa daquele toque carrega a MESMA
-   * chave e o servidor devolve a primeira resposta; a liberacao de uma linha
-   * que mudou desde entao e outra intencao, e ganha outra chave.
+   * A CHAVE DE IDEMPOTENCIA E SORTEADA POR ENVIO, igual ao cancelamento logo
+   * acima: `apiFetch` sorteia uma chave nova em todo metodo inseguro e esta
+   * rota nao pede excecao.
+   *
+   * ELA JA FOI ESTAVEL (`delivery-code-waive:${id}:${version}`, ate 19/09/2026)
+   * para que a retentativa de um timeout voltasse com a primeira resposta em
+   * vez de um 409. So que o kernel de idempotencia fecha a impressao digital
+   * sobre o CORPO (`idempotency.service.ts`) e devolve `CONFLICT_FINGERPRINT`
+   * quando a mesma chave volta com corpo diferente — e o corpo daqui e um
+   * MOTIVO ESCRITO A MAO. O operador libera com "Cliente sem bateria", a
+   * resposta se perde num timeout de gateway (o servidor ja gravou), ele reabre
+   * a tela — a `version` nao mudou, porque nada voltou para mudar — escreve
+   * "sem bateria" e toca de novo: mesma chave, corpo diferente, conflito de
+   * impressao digital. A entrega segue travada na rua e a tela mostra um erro
+   * que nao explica nada a ninguem.
+   *
+   * Com a chave sorteada, esse segundo toque chega ao CAS do servidor e volta
+   * como 409 `DELIVERY_CODE_NOT_PENDING` — um erro NOMEADO, que a tela sabe
+   * traduzir para "esta entrega ja foi liberada". Um conflito mudo virou uma
+   * frase verdadeira; e o preco, repetir uma liberacao que ja deu certo, e o
+   * mesmo preco que o cancelamento paga ha muito tempo.
    *
    * O CODIGO NAO ENTRA NESTE CORPO, so o motivo: conferir e o caminho do
    * motoboy, pelo portal dele. Aqui se declara que a conferencia NAO vai
    * acontecer, e quem declara assina — por isso o motivo e obrigatorio, de 3 a
    * 200 caracteres, o mesmo piso do cancelamento.
    */
-  deliveryCodeWaive(
-    token: string,
-    id: string,
-    reason: string,
-    version: number,
-  ) {
+  deliveryCodeWaive(token: string, id: string, reason: string) {
     return apiFetch<{
       ok: true;
       deliveryId: string;
@@ -9468,7 +9475,6 @@ export const api = {
     }>(`/delivery/${id}/code/waive`, {
       token,
       method: "POST",
-      idempotencyKey: `delivery-code-waive:${id}:${version}`,
       body: { reason },
     });
   },

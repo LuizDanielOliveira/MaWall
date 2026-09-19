@@ -740,21 +740,34 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * tentativas acabam, esta e a unica porta — e ela e um ATO REGISTRADO, com
    * dono, hora e motivo, nao um codigo que cede sozinho.
    *
-   * A VERSAO VAI JUNTO, e nao e enfeite: ela amarra a chave de idempotencia ao
-   * estado que a tela VIU (`api.deliveryCodeWaive` explica). Sem isso, a
-   * retentativa de um toque que deu certo voltaria como 409 e o operador leria
-   * "esta entrega nao tem codigo pendente" sobre a propria liberacao.
+   * A VERSAO NAO VAI MAIS JUNTO (19/09/2026). Ela existia so para amarrar uma
+   * chave de idempotencia estavel, e essa chave machucava mais do que curava:
+   * o kernel fecha a impressao digital sobre o CORPO, e o corpo daqui e um
+   * motivo escrito a mao. Quem liberava com "Cliente sem bateria", perdia a
+   * resposta num timeout e voltava escrevendo "sem bateria" mandava a mesma
+   * chave com corpo diferente e recebia um conflito mudo, com a entrega ainda
+   * travada na rua. `api.deliveryCodeWaive` conta a historia inteira.
    *
    * O CODIGO NAO PASSA POR AQUI. Quem libera nao digita o numero, nao o le e
    * nao precisa dele: declara que a conferencia nao vai acontecer, e assina.
    */
   const waiveCodeMut = useMutation({
-    mutationFn: (v: { id: string; reason: string; version: number }) => {
+    mutationFn: (v: { id: string; reason: string }) => {
       requireCurrentPermission("delivery.code.waive");
-      return api.deliveryCodeWaive(token as string, v.id, v.reason, v.version);
+      return api.deliveryCodeWaive(token as string, v.id, v.reason);
     },
     onSuccess: invalidate,
-    onError: failed("delivery.routes.codeWaiveError"),
+    /*
+     * A RECUSA TAMBEM VAI BUSCAR A VERDADE. O 409 mais provavel agora e
+     * `DELIVERY_CODE_NOT_PENDING` — alguem ja liberou, ou o motoboy acertou o
+     * numero enquanto o modal estava aberto. Avisar e so metade: sem
+     * invalidar, a linha continuaria mostrando "espera codigo" e o botao de
+     * liberar continuaria aceso sobre uma entrega que nao espera mais nada.
+     */
+    onError: (error: unknown) => {
+      failed("delivery.routes.codeWaiveError")(error);
+      void invalidate();
+    },
   });
   const dispatchMut = useMutation({
     mutationFn: (value: { id: string; routeIndex: number }) => {
@@ -1133,8 +1146,8 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * tela que o operador assina com o nome, e as duas pedem motivo escrito.
    */
   const waiveCode = useCallback(
-    (id: string, reason: string, version: number) => {
-      waiveCodeMut.mutate({ id, reason, version });
+    (id: string, reason: string) => {
+      waiveCodeMut.mutate({ id, reason });
     },
     [waiveCodeMut],
   );
@@ -2482,7 +2495,7 @@ interface DeliveryListsProps {
   onSelect: (id: string) => void;
   onAssign: (id: string, courierId: string) => void;
   onCancel: (id: string, reason: string) => void;
-  onWaiveCode: (id: string, reason: string, version: number) => void;
+  onWaiveCode: (id: string, reason: string) => void;
   onReassign: (
     id: string,
     courierId: string,
@@ -3974,7 +3987,7 @@ const ActiveRow = memo(function ActiveRow({
   /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
   noticeHref: string | null;
   onSelect: (id: string) => void;
-  onWaiveCode: (id: string, reason: string, version: number) => void;
+  onWaiveCode: (id: string, reason: string) => void;
   onReassign: (
     id: string,
     courierId: string,
@@ -4512,7 +4525,7 @@ const ActiveRow = memo(function ActiveRow({
                   disabled={busy || !waiveReady}
                   onClick={() => {
                     if (!waiveReady) return;
-                    onWaiveCode(d.id, waiveReason.trim(), d.version);
+                    onWaiveCode(d.id, waiveReason.trim());
                     closeWaive();
                   }}
                 >

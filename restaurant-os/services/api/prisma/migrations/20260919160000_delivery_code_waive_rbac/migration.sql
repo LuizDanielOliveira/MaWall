@@ -34,22 +34,37 @@ ON CONFLICT ("key") DO UPDATE SET
   "module" = EXCLUDED."module",
   "updatedAt" = CURRENT_TIMESTAMP;
 
--- OS MESMOS CARGOS QUE CARREGAM `delivery.cancel` NA FABRICA, e so eles.
+-- OS MESMOS CARGOS QUE CARREGAM `delivery.cancel` NA FABRICA, mais o `admin`
+-- legado dos bancos antigos.
 --
 -- Em `SEED_ROLES` (`src/auth/rbac-catalog.ts`) `delivery.cancel` chega a
 -- `owner` e a `manager`, que sao montados a partir do catalogo inteiro; a
 -- lista explicita do `waiter` nao a inclui — e nao inclui esta tambem. Espelhar
--- esse conjunto e a decisao, escrita aqui como duas chaves literais em vez de
+-- esse conjunto e a decisao, escrita aqui como tres chaves literais em vez de
 -- um JOIN derivado da concessao atual de `delivery.cancel`: um JOIN daria a
 -- chave a quem o dono tivesse concedido cancelamento por conta propria, o que
 -- e justamente a inferencia que a separacao existe para impedir.
 --
--- `admin` NAO ENTRA, ao contrario das duas migracoes de delivery anteriores
--- (`20260713180000`, `20260801090000`). Ele nao e cargo de fabrica: nao existe
--- em `SEED_ROLES`, so sobrevive como chave legada em bancos antigos. O pedido
--- foi espelhar EXATAMENTE o conjunto da fabrica, e conceder autoridade a menos
--- e o erro recuperavel — o dono liga a chave para qualquer cargo em um clique
--- na tela de Cargos; conceder a mais so se descobre depois que alguem usou.
+-- `admin` ENTRA, e o molde sao as duas migracoes de delivery anteriores
+-- (`20260713180000:30`, `20260801090000:179`), que semearam exatamente
+-- ('owner', 'admin', 'manager'). Ele nao e cargo de fabrica — nao existe em
+-- `SEED_ROLES`, so sobrevive como chave legada em bancos antigos —, e por isso
+-- uma versao anterior desta migracao o deixou de fora, apostando que "conceder
+-- a menos e o erro recuperavel".
+--
+-- NAO E RECUPERAVEL, E ERA ISSO QUE ESTAVA ESCRITO ERRADO AQUI. O comentario
+-- prometia que "o dono liga a chave na tela de Cargos em um clique", mas
+-- `roles.service.ts` (`PROTECTED_ROLE_KEYS = ['owner', 'admin']`, usado em
+-- `update` e em `setPermissions`) RECUSA alterar as permissoes dos cargos
+-- `owner` e `admin`. Num tenant antigo cujo cargo operacional e `admin` a tela
+-- nao tem esse clique: a chave nao existe e nao ha como liga-la. A entrega que
+-- estourasse as cinco tentativas ficaria presa na rua sem saida nenhuma pela
+-- interface — e a saida de emergencia e justamente o que esta chave destranca.
+--
+-- Entre dar autoridade a mais a um cargo que ja carrega `delivery.cancel`
+-- (matar a venda inteira) nos mesmos bancos legados, e deixar comida na garupa
+-- sem porta de saida, a escolha e a primeira. Quem pode cancelar a entrega ja
+-- pode causar dano maior do que libera-la com motivo escrito.
 INSERT INTO "RolePermission" ("id", "roleId", "permissionId", "createdAt")
 SELECT
   md5(r."id" || ':' || p."id"),
@@ -58,5 +73,5 @@ SELECT
   CURRENT_TIMESTAMP
 FROM "Role" r
 JOIN "Permission" p ON p."key" = 'delivery.code.waive'
-WHERE r."key" IN ('owner', 'manager')
+WHERE r."key" IN ('owner', 'admin', 'manager')
 ON CONFLICT ("roleId", "permissionId") DO NOTHING;

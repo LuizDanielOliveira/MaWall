@@ -382,6 +382,30 @@ describe('tirar o entregador', () => {
       // conta e PAGA por `deliveredAt`, contaria e pagaria uma entrega que
       // ninguem fez.
       deliveredAt: null,
+      /*
+       * O ESTADO DO CODIGO DA PORTA TAMBEM SAI COM O ENTREGADOR (19/09/2026).
+       *
+       * O codigo e da CORRIDA, nao da entrega: ele e sorteado no despacho,
+       * para aquela saida, com aquela pessoa. Enquanto estas sete colunas
+       * ficavam de fora do reset, a entrega reatribuida nascia com
+       * `deliveryCodeAttempts` em 5 e o novo motoboy lia "as tentativas
+       * acabaram" antes de dar a partida na moto — num codigo que nem era
+       * dele, e sem saida pela tela: a unica porta seria gastar a liberacao
+       * de emergencia da loja.
+       *
+       * Nada afrouxou aqui: a assercao continua sendo `toEqual` sobre o
+       * objeto INTEIRO, e por isso ela e que denuncia quem somar ou tirar uma
+       * coluna do reset sem pensar. O despacho reescreve `deliveryCode` e
+       * `deliveryCodeReason` com a decisao recem tomada logo depois de
+       * espalhar este reset, entao nao ha corrida perdendo codigo.
+       */
+      deliveryCode: null,
+      deliveryCodeReason: null,
+      deliveryCodeAttempts: 0,
+      deliveryCodeVerifiedAt: null,
+      deliveryCodeWaivedAt: null,
+      deliveryCodeWaivedBy: null,
+      deliveryCodeWaiveReason: null,
       version: { increment: 1 },
     });
     // Origem e destino nao mudaram: recalcular rota so gastaria cota paga.
