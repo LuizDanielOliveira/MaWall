@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { emberPointerDown } from "../../ui/press-ember";
 import { RefreshCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { OrderOrigin, OrderStatus, RestaurantTable } from "../../lib/api";
@@ -23,12 +24,22 @@ import { orderStatusLabel } from "./orders.utils";
  * procurar mesa num pedido do iFood nao e uma pergunta que exista.
  */
 
-const ORIGINS: Array<{ value: "ALL" | OrderOrigin; key: string }> = [
-  { value: "ALL", key: "orders.toolbar.originAll" },
-  { value: "IFOOD", key: "orders.origin.ifood" },
-  { value: "PUBLIC_LINK", key: "orders.origin.storefront" },
-  { value: "INTERNAL", key: "orders.origin.house" },
-];
+/*
+ * O `tone` E O MESMO VOCABULARIO DE TRES PALAVRAS que o selo da origem ja
+ * emite na linha do pedido (`OrderOriginBadge`): ifood | link | house. Repetir
+ * o vocabulario, em vez de inventar um segundo, e o que faz o segmento aceso
+ * e o selo da linha terem a MESMA cor — sem isso, o dono veria o filtro de um
+ * tom e os pedidos que ele trouxe de outro.
+ * "Todos" fica sem tom de proposito: ele nao e um canal, e a ausencia de
+ * recorte.
+ */
+const ORIGINS: Array<{ value: "ALL" | OrderOrigin; key: string; tone?: string }> =
+  [
+    { value: "ALL", key: "orders.toolbar.originAll" },
+    { value: "IFOOD", key: "orders.origin.ifood", tone: "ifood" },
+    { value: "PUBLIC_LINK", key: "orders.origin.storefront", tone: "link" },
+    { value: "INTERNAL", key: "orders.origin.house", tone: "house" },
+  ];
 
 /** Quantos pedidos ATIVOS ha por origem. `null` = ainda nao medido. */
 export type OrdersOriginCounts = Partial<
@@ -175,7 +186,9 @@ export function OrdersToolbar({
               key={origin.value}
               type="button"
               className="orders-origin-option"
+              data-origin={origin.tone}
               aria-pressed={filters.origin === origin.value}
+              onPointerDown={emberPointerDown}
               onClick={() =>
                 onChange({ origin: origin.value as OrdersFilters["origin"] })
               }

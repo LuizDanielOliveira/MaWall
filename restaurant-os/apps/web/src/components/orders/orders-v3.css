@@ -67,23 +67,39 @@
 }
 
 .orders-center .orders-chip[data-tone="info"] {
+  --ord-tone: var(--ros-info-strong);
   background: var(--ros-info-soft);
   color: var(--ros-info-strong);
 }
 
 .orders-center .orders-chip[data-tone="danger"] {
+  --ord-tone: var(--ros-danger-strong);
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
 }
 
 .orders-center .orders-chip[data-tone="success"] {
+  --ord-tone: var(--ros-success-strong);
   background: var(--ros-success-soft);
   color: var(--ros-success-strong);
 }
 
-/* Ativo = recorte em vigor. O anel e INTERNO: nenhum pai clipado o corta. */
+/* O CHIP ZERADO TAMBEM PRECISA DE TOM, embora nao precise de cor.
+   `OrdersMetrics.tsx` manda `neutral` quando a contagem e zero, e a folha
+   nunca teve regra para esse valor: o chip caia no cinza da regra base, que e
+   justamente o que se queria. Sem declarar o par, porem, o anel de "recorte em
+   vigor" de um chip zerado ficaria sem tom e voltaria ao vermelho da marca. */
+.orders-center .orders-chip[data-tone="neutral"] {
+  --ord-tone: var(--ros-text-muted);
+}
+
+/* Ativo = recorte em vigor. O anel e INTERNO: nenhum pai clipado o corta.
+   E ele acende no TOM DO PROPRIO CHIP: um chip de atrasados em vigor tem
+   anel vermelho porque fala de atraso, nao porque a marca e vermelha. O
+   fallback e a borda forte, nunca o vermelho da marca — nesta casa a marca
+   nao e estado. */
 .orders-center .orders-chip[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px var(--ros-brand);
+  box-shadow: inset 0 0 0 2px var(--ord-tone, var(--ros-border-strong));
 }
 
 .orders-center .orders-chip:focus-visible {
@@ -124,10 +140,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* O SEGMENTADO DE ORIGEM ACENDE NA COR DO CANAL, nao na da marca.
+   O par fundo-claro + tinta-escura e o mesmo que o selo da origem ja usa na
+   linha, e e o que foi MEDIDO em AA; o ponto solido do canal (o vermelho do
+   iFood, por exemplo) reprova a 4,46:1 e por isso sobrevive so no ponto de
+   8px, nunca como fundo de texto. "Todos" fica sem atributo e sem cor: ele
+   nao e um canal, e a ausencia de recorte. */
 .orders-center .orders-origin-option[aria-pressed="true"] {
-  background: var(--ros-brand-soft);
-  color: var(--ros-brand-strong);
-  box-shadow: inset 0 0 0 1px var(--ros-brand);
+  background: var(--ros-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong);
+}
+
+.orders-center .orders-origin-option[data-origin="ifood"][aria-pressed="true"] {
+  background: var(--ros-origin-ifood-bg);
+  color: var(--ros-origin-ifood-ink);
+  box-shadow: inset 0 0 0 1px var(--ros-origin-ifood-ink);
+}
+
+.orders-center .orders-origin-option[data-origin="link"][aria-pressed="true"] {
+  background: var(--ros-origin-link-bg);
+  color: var(--ros-origin-link-ink);
+  box-shadow: inset 0 0 0 1px var(--ros-origin-link-ink);
+}
+
+.orders-center .orders-origin-option[data-origin="house"][aria-pressed="true"] {
+  background: var(--ros-origin-house-bg);
+  color: var(--ros-origin-house-ink);
+  box-shadow: inset 0 0 0 1px var(--ros-origin-house-ink);
 }
 
 .orders-center .orders-origin-option:focus-visible,
@@ -141,7 +180,7 @@
 }
 
 .orders-center .orders-filters-button {
-  min-block-size: 2.25rem;
+  min-block-size: 2.75rem;
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
@@ -201,14 +240,21 @@
      operador le duas linhas sobrepostas exatamente no momento em que precisa
      saber em que grupo esta. O tom do grupo entra como sombra INTERNA sobre
      esta base opaca, porque a folha nao pode usar gradiente. */
-  background-color: var(--ros-surface);
+  /* A DECLARACAO QUE O COMENTARIO ACIMA DEFENDE ESTAVA MORTA.
+     Ela era `background-color: var(--ros-surface)` na linha de cima e, sete
+     linhas abaixo, na MESMA regra, um `background:` abreviado a reescrevia
+     para `--ros-canvas-soft` — o abreviado zera todas as partes do fundo,
+     inclusive a cor. O comentario explicava por que o cabecalho precisa ser
+     OPACO (ele gruda no topo enquanto as linhas passam por baixo) e a linha
+     que garantia isso nunca chegou a valer um pixel.
+     Agora ha um fundo so, e ele e o opaco que o comentario pede. */
   display: flex;
   align-items: center;
   gap: 0.5rem;
   padding: 0.25rem 0.625rem;
   border: 1px solid var(--ros-border);
   border-radius: 10px;
-  background: var(--ros-canvas-soft);
+  background: var(--ros-surface);
   color: var(--ros-text-muted);
 }
 
@@ -281,37 +327,82 @@
   text-align: start;
 }
 
+/* UM TOM POR LINHA, DECLARADO UMA VEZ SO.
+   Ate aqui cada consumidor do estado escolhia a propria cor: a faixa em cinco
+   regras, a brasa do toque em outra, a pilula em outra. Quando o tom de
+   "atrasado" muda, quem esquece de uma das copias produz uma linha que diz
+   duas coisas ao mesmo tempo.
+   Agora o estado declara o PAR na raiz da linha e todo mundo consome. E um
+   PAR, nao um trio: a Conta tem tambem um tom de preenchimento porque o
+   recibo tem um botao cheio; a linha de Pedidos nao tem palavra de acao
+   nenhuma, entao um terceiro tom nasceria sem consumidor.
+   Os seis valores abaixo sao os de hoje, byte a byte — este bloco nao muda um
+   pixel, ele so da nome ao que ja acontecia. */
+.orders-center .order-row {
+  --ord-tone: var(--ros-border-strong);
+  --ord-ink: var(--ros-text-muted);
+}
+
+.orders-center .order-row[data-state="new"] {
+  --ord-tone: var(--ros-info);
+  --ord-ink: var(--ros-info-strong);
+}
+
+.orders-center .order-row[data-state="prep"] {
+  --ord-tone: var(--ros-warning);
+  --ord-ink: var(--ros-warning-strong);
+}
+
+.orders-center .order-row[data-state="ready"] {
+  --ord-tone: var(--ros-success);
+  --ord-ink: var(--ros-success-strong);
+}
+
+.orders-center .order-row[data-state="late"] {
+  --ord-tone: var(--ros-danger);
+  --ord-ink: var(--ros-danger-strong);
+}
+
+.orders-center .order-row[data-state="done"] {
+  --ord-tone: var(--ros-color-ivory-300);
+  --ord-ink: var(--ros-text-muted);
+}
+
 .orders-center .order-row-edge {
   border-start-start-radius: 11px;
   border-end-start-radius: 11px;
-  background: var(--ros-border-strong);
+  /* O fallback guarda o caso de a faixa ser usada fora de uma linha com
+     estado: sem ele, um `--ord-tone` ausente apagaria a faixa inteira. */
+  background: var(--ord-tone, var(--ros-border-strong));
 }
 
-.orders-center .order-row[data-state="new"] .order-row-edge {
-  background: var(--ros-info);
-}
-
-.orders-center .order-row[data-state="prep"] .order-row-edge {
-  background: var(--ros-warning);
-}
-
-.orders-center .order-row[data-state="ready"] .order-row-edge {
-  background: var(--ros-success);
-}
-
-.orders-center .order-row[data-state="late"] .order-row-edge {
-  background: var(--ros-danger);
-}
-
+/* OS CINCO SELETORES CONTINUAM ESCRITOS, e isso nao e redundancia.
+   `uma-coluna-de-estado-so.contract.test.mjs` procura esta linha por estado,
+   nome por nome: e assim que ele prova que a faixa CONTINUA sendo pintada por
+   `data-state` e nunca por classe de selecao. Se os cinco sumissem, a folha
+   passaria a pintar a faixa por heranca e o contrato perderia o que ele
+   existe para vigiar — a prova viraria "nao achei nada", que e diferente de
+   "esta certo". O corpo e um so porque o tom agora vem do par. */
+.orders-center .order-row[data-state="new"] .order-row-edge,
+.orders-center .order-row[data-state="prep"] .order-row-edge,
+.orders-center .order-row[data-state="ready"] .order-row-edge,
+.orders-center .order-row[data-state="late"] .order-row-edge,
 .orders-center .order-row[data-state="done"] .order-row-edge {
-  background: var(--ros-color-ivory-300);
+  background: var(--ord-tone);
 }
 
 /* Selecao com anel INTERNO: desenhado por dentro, nenhum pai clipado o corta
    e ele nao empurra layout. */
+/* O PEDIDO ABERTO: uma superficie levantada e UM anel. O fundo tingido de
+   marca somava uma segunda afirmacao de cor sobre uma linha que ja diz o
+   estado pela faixa — e tingia de vermelho um pedido que podia estar pronto.
+   Este anel e o UNICO lugar da lista onde o vermelho da marca aparece, e ele
+   diz "voce esta olhando este", que e foco e nao estado. */
 .orders-center .order-row[data-selected="true"] {
-  background: var(--ros-brand-soft);
-  box-shadow: inset 0 0 0 2px var(--ros-brand);
+  background: var(--ros-surface-raised);
+  box-shadow:
+    inset 0 0 0 2px var(--ros-brand),
+    var(--ros-shadow-md);
 }
 
 .orders-center .order-row-body {
@@ -450,9 +541,15 @@
   color: var(--ros-danger-strong);
 }
 
+/* O TOM "brand" VEM DO SERVIDOR e continua vindo: quatro testes afirmam esse
+   valor para o iFood de retirada e de consumo no local, e mudar a string em
+   `orders-next-action.ts` quebraria os quatro sem ganhar nada. O que muda e
+   so a TINTA: o remapeamento cabe inteiro aqui. Dourado porque e o canal
+   externo que exige atencao, e nao porque a marca e vermelha. */
 .orders-center .order-next-chip[data-tone="brand"] {
-  background: var(--ros-brand-soft);
-  color: var(--ros-brand-strong);
+  --ord-tone: var(--ros-gold-ink);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
 }
 
 .orders-center .order-row-clock {
@@ -818,7 +915,12 @@
   gap: var(--ros-space-1) var(--ros-space-4);
 }
 
+/* OUTRO QUE SANGRA EM VEZ DE ENGORDAR: sao links de texto dentro do detalhe
+   ("ver no parceiro", "copiar codigo"). Como botao eles tem 28px; como AREA
+   DE TOQUE precisam de 44. O pseudo estende meio rem para fora sem mover uma
+   palavra de lugar. */
 .orders-center .order-detail-links button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.3125rem;
@@ -832,6 +934,12 @@
   font-weight: 650;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.orders-center .order-detail-links button::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
 }
 
 .orders-center .order-detail-links button:focus-visible {
@@ -1962,6 +2070,121 @@
  * nao acelerado. O estado final continua legivel: selo NOVO, borda, palavra e
  * prazo sao estaticos.
  */
+
+/* ==========================================================================
+   O MOVIMENTO — peso no dedo, brasa no toque, uma labareda por evento real
+   ==========================================================================
+   O dono elogiou a Conta com uma palavra: "animada!". O que ele viu nao e
+   uma tela que se mexe sozinha — e uma tela que RESPONDE. Tres camadas, em
+   ordem de quanto cada uma afirma:
+
+   1. PESO. Tocar afunda a superficie um fio. Quanto menor o alvo, mais fundo
+      ele afunda — a escala DIZ o tamanho do que foi tocado, e por isso a
+      linha inteira quase nao se move e o botao de atualizar afunda o dobro.
+   2. BRASA. Um circulo desfocado acende sob o dedo, no ponto exato do toque,
+      NO TOM DA PROPRIA LINHA: a brasa de um pedido atrasado e vermelha
+      porque ele esta atrasado, nao porque a casa e vermelha.
+   3. LABAREDA. A faixa de estado acende UMA vez quando o pedido de fato
+      muda de estado. Uma vez, nunca em laco: a respiracao infinita da Conta
+      dispara tambem por montagem, e aqui montagem acontece a cada chegada de
+      pagina — piscaria a lista inteira sem nada ter acontecido.
+
+   Peso e brasa entram por TRANSICAO, e isso nao e detalhe de escrita: o
+   contrato de movimento desta tela exige que toda regra com `animation:`
+   carregue `[data-operational-change]` no seletor, porque animacao aqui e
+   reservada a mudanca de estado REAL. Transicao responde ao dedo e nao
+   afirma nada sobre o pedido. */
+
+.orders-center .order-row,
+.orders-center .orders-chip,
+.orders-center .orders-origin-option,
+.orders-center .orders-filters-button,
+.orders-center .orders-group-toggle {
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-spring),
+    background-color var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.orders-center .order-row:active {
+  transform: scale(0.995);
+}
+
+.orders-center .orders-chip:active,
+.orders-center .orders-origin-option:active,
+.orders-center .orders-filters-button:active,
+.orders-center .orders-group-toggle:active {
+  transform: scale(0.97);
+}
+
+/* A LINHA PRECISA DE CONTEXTO DE EMPILHAMENTO PROPRIO.
+   `isolation: isolate` existe uma vez so nesta tela, na RAIZ `.commerce-v2` —
+   nao no cartao. Sem ele aqui, um pseudo de `z-index: -1` pintaria atras do
+   FUNDO da propria linha e a brasa seria invisivel. Com ele, a brasa fica
+   onde a Conta a colocou: por cima do fundo e por baixo das palavras. */
+.orders-center .order-row {
+  isolation: isolate;
+}
+
+.orders-center .order-row::after,
+.orders-center .orders-chip::after,
+.orders-center .orders-origin-option::after,
+.orders-center .orders-filters-button::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: var(--ros-press-x, 50%);
+  top: var(--ros-press-y, 50%);
+  inline-size: 8rem;
+  block-size: 8rem;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--ord-tone, var(--ros-brand)) 30%,
+    transparent
+  );
+  filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 500ms var(--ros-ease-standard);
+}
+
+/* Os chips e o segmentado sao pequenos e nao tem `position` proprio: sem
+   isto a brasa deles se ancoraria no primeiro pai posicionado, que e a barra
+   inteira. */
+.orders-center .orders-chip,
+.orders-center .orders-origin-option,
+.orders-center .orders-filters-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.orders-center .order-row.is-pressed::after,
+.orders-center .orders-chip.is-pressed::after,
+.orders-center .orders-origin-option.is-pressed::after,
+.orders-center .orders-filters-button.is-pressed::after {
+  opacity: 1;
+  transition: none;
+}
+
+/* A LABAREDA: o estado mudou DE VERDADE, e a faixa diz isso uma vez. O
+   seletor carrega `[data-operational-change]` porque o contrato desta tela
+   exige — e porque e verdade: sem mudanca de estado, nada acende. */
+@keyframes orders-edge-ember {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.orders-center .order-row[data-operational-change] .order-row-edge {
+  animation: orders-edge-ember var(--ros-duration-spring)
+    var(--ros-ease-spring) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .orders-center .order-row[data-operational-change] {
     animation: none;
@@ -1971,9 +2194,39 @@
     display: none;
   }
 
+  /* A labareda para. O seletor carrega o atributo porque o contrato le o
+     SELETOR, nunca o corpo — `animation: none` sem ele reprovaria. */
+  .orders-center .order-row[data-operational-change] .order-row-edge {
+    animation: none;
+  }
+
+  /* A brasa SOME, e nao "apaga rapido". Duracao encurtada ainda desenha o
+     circulo por um quadro; quem pediu menos movimento nao quer um flash. */
+  .orders-center .order-row.is-pressed::after,
+  .orders-center .orders-chip.is-pressed::after,
+  .orders-center .orders-origin-option.is-pressed::after,
+  .orders-center .orders-filters-button.is-pressed::after,
+  .orders-center .order-row::after,
+  .orders-center .orders-chip::after,
+  .orders-center .orders-origin-option::after,
+  .orders-center .orders-filters-button::after {
+    display: none;
+  }
+
   .orders-center .order-row,
-  .orders-center .orders-chip {
-    transition-duration: 0.01ms;
+  .orders-center .orders-chip,
+  .orders-center .orders-origin-option,
+  .orders-center .orders-filters-button,
+  .orders-center .orders-group-toggle {
+    transition: none;
+  }
+
+  .orders-center .order-row:active,
+  .orders-center .orders-chip:active,
+  .orders-center .orders-origin-option:active,
+  .orders-center .orders-filters-button:active,
+  .orders-center .orders-group-toggle:active {
+    transform: none;
   }
 }
 

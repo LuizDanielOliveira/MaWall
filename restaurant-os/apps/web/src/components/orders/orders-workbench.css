@@ -49,7 +49,7 @@
   flex: 0 1 auto;
 }
 .orders-workbench .orders-origin-option {
-  min-block-size: 36px;
+  min-block-size: 2.75rem;
   padding-inline: 11px;
 }
 .orders-workbench .orders-toolbar-actions {
@@ -59,14 +59,14 @@
   margin-inline-start: auto;
 }
 .orders-workbench .orders-new-delivery {
-  min-block-size: 40px;
+  min-block-size: 2.75rem;
   padding-inline: 14px;
   border-radius: 9px;
   white-space: nowrap;
 }
 .orders-workbench .orders-refresh-button {
-  flex: 0 0 36px;
-  min-block-size: 36px;
+  flex: 0 0 2.75rem;
+  min-block-size: 2.75rem;
 }
 
 .orders-workbench :is(.orders-tools, .sfi__pause-options) {
@@ -76,7 +76,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-block-size: 36px;
+  min-block-size: 2.75rem;
   padding-inline: 9px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -138,7 +138,15 @@
   align-items: center;
   gap: 6px;
 }
+/* AQUI A CAIXA NAO CRESCE: ELA SANGRA.
+   Estes sao os chips do recorte em vigor, e a escala pequena deles e o que
+   diz "isto e um resumo do filtro, nao um botao de acao". Engorda-los para
+   44px mudaria a hierarquia da barra inteira. Em vez disso, um pseudo
+   invisivel estende a AREA DE TOQUE meio rem para fora em todos os lados —
+   o dedo ganha 44px e o olho continua lendo 27. E a receita que a tela de
+   Conta ja usa nos alvos pequenos dela. */
 .orders-workbench .orders-active-filters button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -156,6 +164,12 @@
   border-color: transparent;
   background: transparent;
   color: var(--op-accent);
+}
+
+.orders-workbench .orders-active-filters button::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
 }
 
 .orders-workbench .orders-channel-rail {
@@ -218,11 +232,14 @@
 .orders-workbench .orders-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  /* 8px, nao 5: com os chips em 44px, cinco pixels de folga deixariam duas
+     areas de toque VIZINHAS se tocando — o dedo do operador acertaria o chip
+     errado justamente no aperto. */
+  gap: 8px;
   margin: 0;
 }
 .orders-workbench .orders-chip {
-  min-block-size: 29px;
+  min-block-size: 2.75rem;
   padding: 4px 8px;
   border-radius: 7px;
   font-size: 0.75rem;
