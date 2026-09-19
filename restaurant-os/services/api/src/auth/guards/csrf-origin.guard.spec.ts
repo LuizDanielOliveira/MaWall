@@ -340,4 +340,106 @@ describe('CsrfOriginGuard', () => {
       ),
     ).toThrow('Token CSRF invalido ou ausente.');
   });
+
+  /**
+   * O 403 DESTE GUARD PRECISA SER DISTINGUIVEL DE FALTA DE CARGO.
+   *
+   * 19/09/2026: a cozinha parou lendo "Voce nao tem permissao para executar
+   * esta acao". Nao era cargo — o cookie CSRF tinha ficado para tras depois de
+   * remover o segundo fator. Como este guard so olha metodo inseguro, a fila
+   * (GET) seguiu pintando e todo "Marcar pronto" (PATCH) morreu em 403; o
+   * frontend traduz 403 sem codigo para a frase de permissao, e a caca foi
+   * para `RolePermission` enquanto a saida era sair e entrar de novo.
+   *
+   * Sem `code` no corpo, cliente nenhum consegue separar "seu cargo nao
+   * alcanca isto" (nada a fazer no aparelho) de "sua sessao ficou velha"
+   * (resolve em dois toques). Cada caso abaixo prende o seu.
+   */
+  describe('recusa de transporte se identifica por codigo', () => {
+    /** O corpo que o Nest serializa, que e o que o cliente le. */
+    function refusalBody(run: () => unknown) {
+      try {
+        run();
+      } catch (error) {
+        return (error as { getResponse(): unknown }).getResponse() as {
+          statusCode?: number;
+          code?: string;
+          message?: string;
+        };
+      }
+      throw new Error('esperava recusa, e o guard deixou passar');
+    }
+
+    const casos: ReadonlyArray<{
+      nome: string;
+      code: string;
+      overrides: Record<string, unknown>;
+    }> = [
+      {
+        nome: 'cookie CSRF ausente ou velho (o caso de 19/09)',
+        code: 'CSRF_TOKEN_INVALID',
+        overrides: { cookies: { access_token: 'sessao', csrf_token: 'a' } },
+      },
+      {
+        nome: 'sessao por cookie sem Origin',
+        code: 'ORIGIN_REQUIRED_COOKIE_SESSION',
+        overrides: {
+          headers: { origin: undefined },
+          cookies: { access_token: 'sessao' },
+        },
+      },
+      {
+        nome: 'mutacao sem Origin e sem transporte assinado',
+        code: 'ORIGIN_REQUIRED_UNSIGNED_MUTATION',
+        overrides: { headers: { origin: undefined } },
+      },
+      {
+        nome: 'origem desconhecida',
+        code: 'ORIGIN_NOT_TRUSTED',
+        overrides: { headers: { origin: 'https://invasor.example.com' } },
+      },
+      {
+        nome: 'contexto cross-site',
+        code: 'CROSS_SITE_BLOCKED',
+        overrides: {
+          headers: { 'sec-fetch-site': 'cross-site' },
+          cookies: { access_token: 'sessao', csrf_token: 'a' },
+        },
+      },
+    ];
+
+    it.each(casos)('$nome -> $code', ({ code, overrides }) => {
+      const body = refusalBody(() => guard().canActivate(context(overrides)));
+
+      expect(body.statusCode).toBe(403);
+      expect(body.code).toBe(code);
+      // A frase continua existindo: o codigo e para a maquina, a frase e o
+      // diagnostico de quem le o log.
+      expect(typeof body.message).toBe('string');
+      expect(body.message).not.toHaveLength(0);
+    });
+
+    it('nao repete codigo entre recusas distintas', () => {
+      const codes = casos.map((caso) => caso.code);
+
+      expect(new Set(codes).size).toBe(codes.length);
+    });
+
+    /**
+     * A CONTRAPROVA. Se o `code` aparecesse em toda recusa 403 do sistema, o
+     * cliente voltaria a nao conseguir separar — e a frase de permissao
+     * sumiria justamente de onde ela e VERDADE. Falta de cargo nao passa por
+     * aqui: quem a recusa e o `PermissionGuard`, com 403 sem `code`.
+     */
+    it('deixa passar a requisicao legitima, que e quem chega ao PermissionGuard', () => {
+      expect(() =>
+        guard().canActivate(
+          context({
+            cookies: { access_token: 'sessao', csrf_token: 'mesmo' },
+            headers: { 'x-csrf-token': 'mesmo' },
+          }),
+        ),
+      ).not.toThrow();
+    });
+  });
 });

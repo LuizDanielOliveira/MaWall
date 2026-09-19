@@ -364,7 +364,22 @@ export function getProductionErrorMessage(t: Translator, error: unknown) {
   // Por status e transporte, nao por substring da frase do servidor.
   if (error instanceof ApiError) {
     if (error.status === 401) return t("kds.board.sessionExpired");
-    if (error.status === 403) return t("kds.errors.permission");
+    // NEM TODO 403 E CARGO. O `CsrfOriginGuard` (global, antes do
+    // `JwtAuthGuard`) recusa por TRANSPORTE — cookie CSRF velho, Origin
+    // ausente, contexto cross-site — e usa o mesmo 403. Em 19/09/2026 isso
+    // parou a cozinha: remover o segundo fator deixou o cookie CSRF para tras,
+    // a fila (GET) seguiu pintando, todo "Marcar pronto" (PATCH) morreu em 403,
+    // e esta linha jurou que era permissao. A caca foi para `RolePermission`
+    // enquanto a saida era sair e entrar de novo.
+    //
+    // Recusa com `code` estruturado vai para o tradutor geral, que tem a frase
+    // certa e o que fazer; 403 SEM codigo continua sendo falta de autoridade,
+    // que e o unico caso em que "voce nao tem permissao" e verdade.
+    if (error.status === 403) {
+      return serverErrorCode(error) !== undefined
+        ? operatorErrorMessage(error, t, t("kds.errors.permission"))
+        : t("kds.errors.permission");
+    }
     if (error.status === 404) return t("kds.errors.notFound");
     // O passe tentou concluir pedido de canal (toque de antes da regra, fila
     // offline): o motivo proprio, e nao o generico "o ticket mudou".
