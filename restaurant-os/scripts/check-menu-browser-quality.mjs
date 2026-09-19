@@ -924,6 +924,7 @@ async function main() {
         pub03,
         closedCardLayouts,
       };
+      const freshness = await artifactFreshness();
       await writeReport({
         status: "failed",
         gate: "menu-browser-quality",
@@ -931,15 +932,35 @@ async function main() {
         profile: PROFILE_LABEL,
         browser: browserVersion.Browser,
         artifact: relative(root, distribution).replaceAll("\\", "/"),
-        artifactFreshness: await artifactFreshness(),
+        artifactFreshness: freshness,
         baseline: baseline.summary,
         performanceRatchet: vitals.summary,
         failures,
         evidence,
       });
+      /*
+       * O AVISO DE ARTEFATO VELHO SOBE JUNTO COM A FALHA — e nao so no
+       * relatorio em disco.
+       *
+       * Ele ja era calculado e gravado, mas quem le uma reprovacao le o
+       * TERMINAL, e ali a unica pista que importava ficava de fora. Em
+       * 19/09/2026 isto custou uma investigacao inteira: o percurso do codigo
+       * da porta reprovou por nao achar o campo, e a causa era um `dist` tres
+       * horas mais velho que o fonte. Caca-se o defeito no lugar errado
+       * enquanto a resposta estava calculada e calada.
+       *
+       * Continua sem REPROVAR por estar velho (editar sem reconstruir a cada
+       * salvar e o normal), mas agora ele fala na hora em que doi.
+       */
       throw new Error(
         [
           "MENU_BROWSER_QUALITY_FAILED",
+          ...(freshness.stale
+            ? [
+                `AVISO: o artefato medido e ${freshness.staleByMinutes} min MAIS VELHO que o fonte.`,
+                "       Reconstrua antes de acreditar nesta falha: pnpm --filter @restaurant-os/menu build",
+              ]
+            : []),
           ...failures.map((failure) => `- ${failure}`),
           `EVIDENCE:${JSON.stringify(evidence)}`,
         ].join("\n"),
