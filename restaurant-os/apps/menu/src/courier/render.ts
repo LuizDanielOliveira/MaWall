@@ -178,18 +178,27 @@ function stateLabel(state: StopState): string {
  * ainda tem na mochila — sem desfazer possivel, porque o unico desfecho que a
  * Central oferece para aquele cartao e a baixa com dinheiro.
  *
- * Agora ele so colapsa quando a entrega foi BAIXADA (`deliveredAt`, ou o
- * status `DELIVERED` que o operador grava): ai e historico, e a regra de PII
- * manda esconder. Antes disso, endereco, bairro e "Ligar" ficam. Botao nenhum
- * nos dois casos — relatar de novo nao existe, e a baixa nao e dele.
+ * Agora ele so colapsa quando o RESTAURANTE conferiu (`stop.settled`): ai e
+ * historico, e a regra de PII manda esconder. Antes disso, endereco, bairro e
+ * "Ligar" ficam. Botao nenhum nos dois casos — relatar de novo nao existe, e a
+ * baixa nao e dele.
+ *
+ * A FONTE DESSE BOOLEANO MUDOU EM 19/09/2026, e so ela. Ate ali bastava
+ * `deliveredAt`/`DELIVERED`, porque so a baixa do operador os produzia. Desde
+ * que o toque do motoboy marca a entrega, essa deducao passaria a colapsar o
+ * cartao no segundo em que ELE tocou — ressuscitando, letra por letra, o
+ * defeito que este docblock diz ter consertado — e ainda escreveria
+ * "confirmada pelo restaurante" sobre dinheiro que esta no bolso de quem esta
+ * lendo a tela. Quem responde "o restaurante conferiu" e `settledAt`, e ele
+ * chega pronto do servidor em `stop.settled`.
  */
 function renderReportedStop(
   stop: CourierStop,
   position: number,
   options: FormatOptions,
 ): string {
-  const confirmed = stop.deliveredAt !== null;
-  const settled = confirmed || stop.status === "DELIVERED";
+  const settled = stop.settled;
+  const confirmed = settled;
   const when = formatTime(stop.courierReportedDeliveredAt ?? stop.deliveredAt, options);
   const label = confirmed ? ct.stop.confirmed(when) : ct.stop.reported(when);
   const mark = settled ? ct.stop.restaurantConfirmed : ct.stop.restaurantConfirms;

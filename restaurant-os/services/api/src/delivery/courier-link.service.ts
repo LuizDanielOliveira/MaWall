@@ -135,6 +135,18 @@ export type CourierPortalStop = {
   arrivedAt: string | null;
   courierReportedDeliveredAt: string | null;
   deliveredAt: string | null;
+  /**
+   * O RESTAURANTE JA CONFERIU ESTA PARADA? — a unica fonte disso e `settledAt`.
+   *
+   * Ate 19/09/2026 o portal deduzia isso de `deliveredAt`/`status`, e estava
+   * certo: so a baixa do operador produzia os dois. Com o toque do motoboy
+   * marcando a entrega, essa deducao passaria a dizer "confirmada pelo
+   * restaurante" no segundo em que o PROPRIO MOTOBOY tocou, com o dinheiro
+   * ainda no bolso dele, na rua — e, junto, colapsaria o cartao, escondendo o
+   * endereco de uma entrega que pode estar na mochila por causa de um toque
+   * errado. O booleano vem do servidor porque so ele tem o campo.
+   */
+  settled: boolean;
   canArrive: boolean;
   canDeliver: boolean;
 };
@@ -545,6 +557,10 @@ export class CourierLinkService {
           courierReportedReturnAt: true,
           returnDueAt: true,
           deliveredAt: true,
+          // O CARIMBO QUE SEPARA "EU AVISEI" DE "A LOJA CONFERIU". Depois que
+          // o toque passou a marcar a entrega, o status nao consegue mais
+          // fazer essa distincao sozinho: os dois lados estao em DELIVERED.
+          settledAt: true,
           returnedAt: true,
           dispatchedAt: true,
           distanceMeters: true,
@@ -561,6 +577,14 @@ export class CourierLinkService {
           branchId: run.branchId,
           courierId: run.courierId,
           status: 'DELIVERED',
+          // "FECHADO" QUER DIZER QUE A LOJA CONFERIU, e quem responde isso e
+          // `settledAt`. Antes do toque do motoboy o status bastava, porque so
+          // a baixa do operador produzia DELIVERED. Agora o proprio entregador
+          // produz esse status, e sem esta linha o portal passaria a contar
+          // como fechada — e a EXIBIR VALOR A RECEBER por — uma corrida que a
+          // loja ainda nao conferiu. Numero de dinheiro que nasce do proprio
+          // bolso de quem vai receber e briga marcada no fim do dia.
+          settledAt: { not: null },
           deliveredAt: { gte: new Date(now.getTime() - 30 * DAY_MS) },
         },
         select: HISTORY_SELECT,
@@ -647,6 +671,7 @@ export class CourierLinkService {
         arrivedAt: stop.arrivedAt,
         courierReportedDeliveredAt: stop.courierReportedDeliveredAt,
         deliveredAt: stop.deliveredAt,
+        settled: row?.settledAt != null,
         canArrive: stop.canArrive,
         canDeliver: stop.canDeliver,
       };
@@ -683,9 +708,20 @@ export class CourierLinkService {
       const delivered = [...closedById.values()].filter(
         (row) => row.deliveredAt && row.deliveredAt >= since,
       );
+      /*
+       * "EU AVISEI E A LOJA AINDA NAO CONFERIU" — e essa pergunta e de
+       * ACERTO, nao de status.
+       *
+       * Este contador existe exatamente para o estado que o toque do motoboy
+       * cria. Enquanto ele perguntava por `DISPATCHED`, a resposta virou zero
+       * permanente no mesmo commit em que o toque passou a gravar `DELIVERED`:
+       * a conjuncao nunca mais casaria, sem erro nenhum, e o numero que o
+       * entregador le no proprio bolso para saber o que esta pendente com a
+       * loja sumiria em silencio.
+       */
       const reported = active.filter(
         (row) =>
-          row.status === 'DISPATCHED' &&
+          row.settledAt === null &&
           row.courierReportedDeliveredAt !== null &&
           row.courierReportedDeliveredAt >= since,
       ).length;
@@ -877,10 +913,32 @@ export class CourierLinkService {
   }
 
   /**
-   * "Entreguei": grava `courierReportedDeliveredAt` UMA vez. Se esta era a
-   * ultima parada despachada sem relato, grava tambem `returnDueAt` = agora +
-   * a volta medida no despacho DESTA parada. Nunca toca `deliveredAt`,
-   * `settledAt` nem `status`: a baixa continua sendo do operador.
+   * "ENTREGUEI" E A ENTREGA. Quem esta na porta e ele.
+   *
+   * Ate 19/09/2026 este toque so deixava um bilhete: gravava
+   * `courierReportedDeliveredAt` e ia embora, com o `status` ainda em
+   * `DISPATCHED` e `deliveredAt` nulo. Quem marcava a entrega como entregue
+   * era o OPERADOR, no painel — e o painel continuava pedindo "confirmar
+   * entrega" para uma entrega que ja tinha acontecido, na casa do cliente, do
+   * outro lado da cidade. O dono viu isso e escreveu a frase que virou esta
+   * mudanca: "no mapa ainda aparece para eu confirmar entrega LA NO CLIENTE!
+   * nao pode ser assim".
+   *
+   * Entao o toque passa a gravar `status: DELIVERED` e `deliveredAt` com o
+   * relogio DELE, o da porta. `courierReportedDeliveredAt` continua sendo
+   * gravado, agora como AUDITORIA: e o unico campo que distingue "entregue
+   * porque o motoboy disse" de "entregue porque o operador baixou", e e por
+   * ele que o retorno e previsto.
+   *
+   * O QUE ESTE TOQUE NAO FAZ, E ESSA E A LINHA INTEIRA: ele nao grava
+   * `settledAt`. O dinheiro nao entrou — ele esta no bolso do motoboy, na rua.
+   * O estado que nasce aqui (`DELIVERED` com `settledAt` nulo) e exatamente o
+   * "entregue, dinheiro na rua" que `dinheiro-nao-e-status.spec.ts` ja exercita
+   * desde a etapa anterior, e a porta do dinheiro
+   * (`status IN (DISPATCHED, DELIVERED) AND settledAt IS NULL`) ja o aceita.
+   *
+   * Se esta era a ultima parada despachada sem relato, grava tambem
+   * `returnDueAt` = agora + a volta medida no despacho DESTA parada.
    */
   async reportDelivered(
     run: CourierRunContext,
@@ -901,9 +959,68 @@ export class CourierLinkService {
           status: 'DISPATCHED',
           courierReportedDeliveredAt: null,
         },
-        data: { courierReportedDeliveredAt: now },
+        data: {
+          status: 'DELIVERED',
+          deliveredAt: now,
+          /*
+           * QUEM DIZ "ENTREGUEI" ESTAVA NA PORTA — e o iFood precisa saber
+           * disso DENTRO DA JANELA.
+           *
+           * `arrivedAt` era gravado pela baixa quando o motoboy nao tocava
+           * "Cheguei", e a baixa era o instante do relato. Agora ela pode
+           * acontecer uma hora depois, quando ele volta. O varredor de
+           * transicoes do parceiro so reporta o que carimbou nos ultimos 15
+           * minutos (`REPORT_WINDOW_MS`), entao carimbar a chegada la na
+           * frente faria o `REPORT_ARRIVED_AT_DESTINATION` nascer velho e
+           * nunca sair — o cliente do iFood deixaria de ver "o entregador
+           * chegou".
+           *
+           * `?? ` preserva a chegada de verdade quando ele tocou "Cheguei":
+           * o TEMPO DE PORTA (chegou -> entregou) continua sendo medida real,
+           * e a ordem no parceiro continua chegada antes de entrega.
+           */
+          arrivedAt: delivery.arrivedAt ?? now,
+          courierReportedDeliveredAt: now,
+          // A VERSAO SOBE PORQUE O ESTADO MUDOU. `confirmReturn` trava por
+          // `version`, e uma entrega que muda de estado sem mexer nela
+          // deixaria uma leitura velha do painel ganhar uma corrida que
+          // deveria perder.
+          version: { increment: 1 },
+        },
       });
-      if (updated.count === 1) {
+      /*
+       * O EMPATE: O OPERADOR BAIXOU NO MESMO INSTANTE EM QUE ELE TOCOU.
+       *
+       * O CAS acima exige `status: 'DISPATCHED'`, entao se a baixa chegou
+       * primeiro ele afeta zero linhas — e, ate aqui, o toque do motoboy seria
+       * engolido em silencio. Custaria duas coisas reais: a AUDITORIA (nunca
+       * mais daria para saber que ele avisou) e a PREVISAO DE VOLTA, que so
+       * nasce do relato dele.
+       *
+       * Entao a segunda escrita grava so o bilhete, e de proposito nao toca
+       * `deliveredAt`: a hora de entrega ja foi decidida pela baixa, e
+       * reescreve-la agora criaria uma entrega com hora de porta DEPOIS da
+       * hora do dinheiro. O CAS e igualmente estreito — `settledAt` nao nulo e
+       * o bilhete ainda vazio —, entao ele nao pode roubar o caso normal.
+       */
+      const registrado =
+        updated.count === 1
+          ? true
+          : (
+              await this.prisma.deliveryOrder.updateMany({
+                where: {
+                  id: delivery.id,
+                  tenantId: run.tenantId,
+                  branchId: run.branchId,
+                  courierId: run.courierId,
+                  status: 'DELIVERED',
+                  settledAt: { not: null },
+                  courierReportedDeliveredAt: null,
+                },
+                data: { courierReportedDeliveredAt: now },
+              })
+            ).count === 1;
+      if (registrado) {
         const stillOut = await this.prisma.deliveryOrder.count({
           where: {
             tenantId: run.tenantId,

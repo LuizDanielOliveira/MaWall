@@ -1440,6 +1440,23 @@ export function CourierOperationsModal({
                                   },
                                 )}
                               </small>
+                              {/*
+                                O VALOR QUE ESTA NA RUA, e nao so a contagem.
+                                Desde que o toque do motoboy marca a entrega,
+                                "entregues" conta pelo relogio da porta e o
+                                bruto soma pelo da gaveta: a entrega tocada e
+                                ainda nao baixada aparece numa coluna e nao na
+                                outra. Esta linha e a explicacao da diferenca,
+                                com valor — sem ela o dono faria a conta de
+                                cabeca ou desconfiaria do numero.
+                              */}
+                              {row.awaitingSettlementCents > 0 ? (
+                                <small>
+                                  {t("delivery.couriers.summary.pendingMoney", {
+                                    amount: money(row.awaitingSettlementCents),
+                                  })}
+                                </small>
+                              ) : null}
                             </td>
                           </tr>
                         ))}

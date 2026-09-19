@@ -93,6 +93,15 @@ export type CourierStop = Readonly<{
   /** O RELATO do motoboy. A baixa (`deliveredAt`) continua sendo do operador. */
   courierReportedDeliveredAt: string | null;
   deliveredAt: string | null;
+  /**
+   * O RESTAURANTE CONFERIU. Vem do servidor, que e quem tem `settledAt`.
+   *
+   * A tela nao pode mais deduzir isso de `deliveredAt`/`status`: desde que o
+   * toque do motoboy marca a entrega, os dois ficam preenchidos pelo relato
+   * DELE. Deduzir seria a tela afirmar "confirmada pelo restaurante" sobre
+   * dinheiro que ainda esta no bolso de quem esta lendo a tela.
+   */
+  settled: boolean;
   canArrive: boolean;
   canDeliver: boolean;
   /** Ausente numa API mais antiga: a tela simplesmente nao escreve a linha. */
@@ -402,6 +411,20 @@ function parseStop(value: unknown, field: string): CourierStop {
       `${field}.courierReportedDeliveredAt`,
     ),
     deliveredAt: strOrNull(value.deliveredAt, `${field}.deliveredAt`),
+    /*
+     * A COMPATIBILIDADE MORA AQUI, num lugar so.
+     *
+     * Painel e Portal sobem em servicos diferentes da Railway, entao existe
+     * uma janela em que este app novo fala com uma API antiga. Nela o campo
+     * nao vem — e, nessa API antiga, a deducao velha esta CERTA, porque so a
+     * baixa do operador produzia `deliveredAt`/`DELIVERED`. Cair para ela e o
+     * comportamento exato de antes; exigir o campo derrubaria a tela inteira
+     * do motoboy no meio de um deploy.
+     */
+    settled:
+      value.settled === undefined
+        ? value.deliveredAt != null || value.status === "DELIVERED"
+        : bool(value.settled, `${field}.settled`),
     canArrive: bool(value.canArrive, `${field}.canArrive`),
     canDeliver: bool(value.canDeliver, `${field}.canDeliver`),
     payment: parsePayment(value.payment, `${field}.payment`),

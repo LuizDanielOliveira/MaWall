@@ -6531,6 +6531,7 @@ const ptBR = {
         lates_one: "{{count}} atraso",
         lates_other: "{{count}} atrasos",
         pendingBreakdown: "{{settlement}} baixa · {{returns}} retorno",
+        pendingMoney: "{{amount}} na rua",
       },
       ledger: {
         title: "Livro de entregas",

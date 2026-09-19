@@ -87,7 +87,17 @@ test("relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tam
 test("baixada pelo operador, a parada vira historico: sem endereco e sem telefone", () => {
   const baixada = withStops(view, (stop) =>
     stop.deliveryId === "del-1041"
-      ? { ...stop, status: "DELIVERED", deliveredAt: "2026-09-18T22:55:00.000Z" }
+      ? {
+          ...stop,
+          status: "DELIVERED",
+          deliveredAt: "2026-09-18T22:55:00.000Z",
+          // `settled` E O QUE DIZ "O RESTAURANTE CONFERIU", desde 19/09/2026.
+          // Antes o par status+deliveredAt bastava, porque so a baixa do
+          // operador os produzia; agora o toque do motoboy tambem produz os
+          // dois, e so este campo separa os dois fatos. A asserção nao mudou:
+          // mudou o que e preciso montar para que ela seja verdade.
+          settled: true,
+        }
       : stop,
   );
   const card = reportedCard(renderApp(ready(baixada), env()));
@@ -96,6 +106,38 @@ test("baixada pelo operador, a parada vira historico: sem endereco e sem telefon
   assert.equal(card.includes("Rua Aspicuelta"), false);
   assert.equal(card.includes("tel:"), false);
   assert.equal(card.includes("<button"), false);
+});
+
+/*
+ * A PROVA DA ETAPA "O BOLSO TEM NOME" (19/09/2026).
+ *
+ * Desde que o toque do motoboy marca a entrega, a parada relatada chega na
+ * tela dele com `status: "DELIVERED"` e `deliveredAt` preenchidos — o estado
+ * que, ate ontem, SO a baixa do operador produzia. Se a tela continuasse
+ * deduzindo "o restaurante conferiu" desses dois campos, ela colapsaria o
+ * cartao no segundo do toque e escreveria "confirmada pelo restaurante" sobre
+ * dinheiro que ainda esta no bolso de quem esta lendo. Este caso roda VERMELHO
+ * contra a deducao antiga e e o unico que o fixture nao cobre, porque o
+ * fixture nasceu num mundo onde esse estado nao existia.
+ */
+test("o toque do motoboy marca a entrega e NAO diz que o restaurante conferiu", () => {
+  const tocada = withStops(view, (stop) =>
+    stop.deliveryId === "del-1041"
+      ? {
+          ...stop,
+          status: "DELIVERED",
+          deliveredAt: "2026-09-18T22:51:00.000Z",
+          settled: false,
+        }
+      : stop,
+  );
+  const card = reportedCard(renderApp(ready(tocada), env()));
+  assert.ok(card.includes("o restaurante confirma"), card);
+  assert.equal(card.includes("confirmada pelo restaurante"), false);
+  // E o para-onde-ir continua na tela: a comida pode estar na mochila.
+  assert.ok(card.includes("Rua Aspicuelta, 88 · apto 31"));
+  assert.ok(card.includes('href="tel:+5511998761041"'));
+  assert.ok(card.includes("Cheguei 19:49"));
 });
 
 test("Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver", () => {
@@ -451,7 +493,17 @@ test("o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relat
   // linha do tempo do motoboy sai junto com o endereco.
   const baixada = withStops(view, (stop) =>
     stop.deliveryId === "del-1041"
-      ? { ...stop, status: "DELIVERED", deliveredAt: "2026-09-18T22:55:00.000Z" }
+      ? {
+          ...stop,
+          status: "DELIVERED",
+          deliveredAt: "2026-09-18T22:55:00.000Z",
+          // `settled` E O QUE DIZ "O RESTAURANTE CONFERIU", desde 19/09/2026.
+          // Antes o par status+deliveredAt bastava, porque so a baixa do
+          // operador os produzia; agora o toque do motoboy tambem produz os
+          // dois, e so este campo separa os dois fatos. A asserção nao mudou:
+          // mudou o que e preciso montar para que ela seja verdade.
+          settled: true,
+        }
       : stop,
   );
   const depois = reportedCard(renderApp(ready(baixada), env()));
