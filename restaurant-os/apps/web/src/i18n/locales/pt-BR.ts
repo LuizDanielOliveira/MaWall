@@ -6231,9 +6231,9 @@ const ptBR = {
       reachUnavailable:
         "Alcance real indisponível: o servidor está sem chave de roteirização.",
       reachNoEngine: "Alcance real só aparece no mapa completo.",
-      timerArrived: "chegou ao destino",
-      timerEta_one: "chega em {{count}} min",
-      timerEta_other: "chega em {{count}} min",
+      timerArrived: "chegou",
+      timerEta_one: "em {{count}} min",
+      timerEta_other: "em {{count}} min",
       /*
        * O ETA VENCIDO NÃO É UMA CHEGADA.
        *
@@ -6243,10 +6243,10 @@ const ptBR = {
        * dizer que passou da hora prevista: a simulação tinge o tom, nunca
        * afirma que alguém chegou.
        */
-      timerEtaSpent: "no horário previsto",
-      timerReturned: "retornou à loja",
-      timerReturnEta_one: "retorno em {{count}} min",
-      timerReturnEta_other: "retorno em {{count}} min",
+      timerEtaSpent: "passou da hora",
+      timerReturned: "voltou",
+      timerReturnEta_one: "volta em {{count}} min",
+      timerReturnEta_other: "volta em {{count}} min",
       /*
        * A ESPERA DA PENDENTE E MEDIDA DE `placedAt` — dado real do servidor.
        * O relogio simulado do ETA nunca produz atraso (o entregador simulado

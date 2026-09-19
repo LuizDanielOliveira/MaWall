@@ -4751,12 +4751,22 @@ const ActiveRow = memo(function ActiveRow({
                 <span className="rd-courier-av is-sm" aria-hidden="true">
                   {initials}
                 </span>
-                {timer && (
-                  <b className="rd-row-eta" data-eta={timer.tone}>
-                    {timer.text}
-                  </b>
-                )}
               </span>
+            )}
+          {/* O CRONOMETRO SAIU DE DENTRO DO AVATAR (19/09/2026).
+              Ao lado do avatar sobravam ~60px e "em 6 min" precisa de 62:
+              a frase quebrava em duas linhas ou era decepada. Como IRMAO
+              ele recebe a coluna inteira (`--rd-action-w`), e o `title` do
+              `.rd-row-courier` volta a dizer SO o nome de quem esta na rua
+              — antes ele cobria o cronometro junto, e passar o mouse no
+              tempo mostrava o nome. */}
+          {runStop == null &&
+            (d.status === "DISPATCHED" ||
+              (d.status === "DELIVERED" && !d.settledAt)) &&
+            timer && (
+              <b className="rd-row-eta" data-eta={timer.tone}>
+                {timer.text}
+              </b>
             )}
           <span className="rd-row-money">
             <b>{brl(d.totalCents)}</b>

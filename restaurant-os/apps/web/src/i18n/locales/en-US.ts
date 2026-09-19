@@ -5961,17 +5961,17 @@ const enUS: TranslationResource = {
       reachUnavailable:
         "Real reach unavailable: the server has no routing key.",
       reachNoEngine: "Real reach only shows on the full map.",
-      timerArrived: "arrived at destination",
-      timerEta_one: "arrives in {{count}} min",
-      timerEta_other: "arrives in {{count}} min",
+      timerArrived: "arrived",
+      timerEta_one: "in {{count}} min",
+      timerEta_other: "in {{count}} min",
       /* A spent ETA is not an arrival: "arrived at destination" above comes
          from `arrivedAt`, the stamp the server writes (with lat/lng) when the
          courier taps "I'm here". With the promised time gone and no stamp,
          the timer can only say the expected time has passed. */
-      timerEtaSpent: "at the expected time",
-      timerReturned: "returned to the store",
-      timerReturnEta_one: "back in {{count}} min",
-      timerReturnEta_other: "back in {{count}} min",
+      timerEtaSpent: "past due",
+      timerReturned: "back",
+      timerReturnEta_one: "back in {{count}}m",
+      timerReturnEta_other: "back in {{count}}m",
       /* Measured from `placedAt` (server data); the simulated ETA clock never
          runs late, so this is the only honest wait a parked delivery has. */
       pendingFor_one: "pending for {{count}} min",
