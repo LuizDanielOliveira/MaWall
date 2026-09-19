@@ -105,12 +105,7 @@ describe('a tentativa errada fica cobrada', () => {
     );
 
     await expect(
-      ctrl.code(
-        corrida,
-        'd1',
-        { code: '111111' } as never,
-        'courier.code.aaaa1111',
-      ),
+      ctrl.code(corrida, 'd1', { code: '111111' }, 'courier.code.aaaa1111'),
     ).rejects.toMatchObject({ status: 400 });
 
     // O QUE ESTE TESTE PROTEGE: commit, nao rollback. Se o handler voltar a
@@ -131,12 +126,7 @@ describe('a tentativa errada fica cobrada', () => {
     );
 
     await expect(
-      ctrl.code(
-        corrida,
-        'd1',
-        { code: '111111' } as never,
-        'courier.code.aaaa1111',
-      ),
+      ctrl.code(corrida, 'd1', { code: '111111' }, 'courier.code.aaaa1111'),
     ).rejects.toMatchObject({ status: 409 });
     expect(estado.commits).toBe(1);
     expect(estado.rollbacks).toBe(0);
@@ -153,12 +143,7 @@ describe('a tentativa errada fica cobrada', () => {
     );
 
     const envio = () =>
-      ctrl.code(
-        corrida,
-        'd1',
-        { code: '111111' } as never,
-        'courier.code.mesma0001',
-      );
+      ctrl.code(corrida, 'd1', { code: '111111' }, 'courier.code.mesma0001');
 
     await expect(envio()).rejects.toMatchObject({ status: 400 });
     await expect(envio()).rejects.toMatchObject({ status: 400 });
@@ -180,12 +165,7 @@ describe('a tentativa errada fica cobrada', () => {
     );
 
     await expect(
-      ctrl.code(
-        corrida,
-        'd1',
-        { code: '111111' } as never,
-        'courier.code.aaaa1111',
-      ),
+      ctrl.code(corrida, 'd1', { code: '111111' }, 'courier.code.aaaa1111'),
     ).rejects.toMatchObject({ status: 404 });
     expect(estado.rollbacks).toBe(1);
     expect(estado.commits).toBe(0);
@@ -203,7 +183,7 @@ describe('a tentativa errada fica cobrada', () => {
     const vista = await ctrl.code(
       corrida,
       'd1',
-      { code: '482915' } as never,
+      { code: '482915' },
       'courier.code.aaaa1111',
     );
     expect(vista).toMatchObject({ corrida: 'vista inteira' });
