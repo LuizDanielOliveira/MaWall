@@ -46,8 +46,27 @@ import { Prisma } from '@prisma/client';
  * `delivery.service.ts` seria a patologia que o cabecalho deste arquivo
  * descreve: dois caminhos que divergem na primeira correcao feita so num.
  *
- * O QUE NAO ESTA NA LISTA, e de proposito: `distanceMeters`. Ela e a distancia
- * COBRADA do cliente, congelada, e nao tem nada a ver com a perna.
+ * O QUE NAO ESTA NA LISTA, e de proposito, sao as TRES colunas de dinheiro:
+ * `distanceMeters`, `returnDistanceMeters` e `totalTravelMeters`.
+ *
+ * `distanceMeters` e a distancia COBRADA do cliente, congelada na cotacao, e
+ * nao tem nada a ver com a perna.
+ *
+ * AS OUTRAS DUAS SAO QUILOMETRO RODADO, E APAGA-LAS TIRA DINHEIRO DE QUEM
+ * RODOU (19/09/2026). A coorte que paga o entregador — `delivered`, em
+ * `courierSummary` — e recortada por `deliveredAt`, NAO por status: uma
+ * entrega que o motoboy levou ate a porta e que a casa cancelou depois
+ * (devolucao de mercadoria, estorno) continua com `deliveredAt` carimbado e
+ * com o `courierId` dele, e continua contando os km dela no acerto — porque
+ * ele rodou. `applyDeliveryCancellation` passa por essa linha, e com as duas
+ * colunas na lista o cancelamento zerava a viagem: o painel do acerto somava
+ * menos quilometro do que o motoboy fez, e ninguem no mundo teria como
+ * descobrir por que.
+ *
+ * Elas tambem nao ficam velhas: desde 19/09/2026 o despacho escreve as duas
+ * em TODA parada — a medicao na ultima, ZERO nas do meio —, entao uma linha
+ * que volta para a fila e sai de novo comeca da verdade nova, sem herdar a da
+ * corrida anterior.
  */
 export const ROUTE_LEG_RESET = {
   // `Prisma.DbNull` e nao `null`: coluna Json nao aceita `null` de JS aqui.
@@ -63,9 +82,9 @@ export const ROUTE_LEG_RESET = {
   // Cumulativos desde a loja DAQUELA corrida. Fora dela nao significam nada.
   plannedEtaMinutes: null,
   etaMinutes: null,
-  returnDistanceMeters: null,
+  // O RELOGIO da volta sai; os METROS dela ficam (ver o docblock). Um e
+  // promessa de corrida, o outro e trabalho feito.
   returnRouteDurationSec: null,
-  totalTravelMeters: null,
 } as const satisfies Prisma.DeliveryOrderUpdateInput;
 
 export type CancelDeliveryScope = {

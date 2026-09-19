@@ -2731,8 +2731,24 @@ export class DeliveryService {
      * `routeOptions`, que mede loja->endereco; nao ha escolha humana nenhuma
      * sobre o trecho casa 1 -> casa 2, e aplicar o mesmo indice ali pegaria
      * "a terceira alternativa" de uma rota que ele nunca viu.
+     *
+     * E A ESCOLHA E DE UM ENDERECO, NAO DA CORRIDA (19/09/2026). `routeOptions`
+     * so responde por UMA entrega — a do clique —, e mede loja -> a casa DELA.
+     * A perna 1, desde o encadeamento, e loja -> PRIMEIRA PARADA DA FILA, que
+     * nem sempre e a do clique: quem clica na linha da parada 2 e escolhe "a
+     * segunda alternativa" estaria mandando essa alternativa para o trecho ate
+     * a casa do cliente 1, um caminho que o operador nao viu e sobre o qual
+     * nao opinou. A escolha so vale quando a entrega clicada E a parada 1; nos
+     * outros casos ela e IGNORADA em silencio no traco e DECLARADA na
+     * auditoria, com `routeIndexRequested`, para ninguem descobrir depois que
+     * o clique nao valeu.
      */
-    const primeira = pernas[0][routeIndex] ?? pernas[0][0];
+    const indiceDoClique = embarcam.findIndex(
+      (parada) => parada.id === deliveryId,
+    );
+    const escolhaVale = indiceDoClique === 0;
+    const primeira =
+      (escolhaVale ? pernas[0][routeIndex] : pernas[0][0]) ?? pernas[0][0];
     if (!primeira) {
       throw new BadRequestException(
         'Nenhuma rota disponível para esta entrega',
@@ -2839,13 +2855,40 @@ export class DeliveryService {
           ? { distanceMeters: idaDaLoja }
           : {};
       /*
-       * A VOLTA E GRAVADA SO NA ULTIMA PARADA. Parada do meio nao tem retorno,
-       * e escrever um ali afirmaria uma viagem que ninguem faz — e o
-       * `courier-pay` somaria essa viagem como quilometro rodado. Nulo aqui
-       * quer dizer "esta parada nao e o fim da corrida", e `courier-pay` ja
-       * trata `totalTravelMeters` nulo caindo para a ida, subestimando, que e o
-       * lado seguro de errar; o acerto final e de `confirmReturn`, que nao muda
-       * uma linha nesta frente.
+       * A VOLTA E MEDIDA SO NA ULTIMA PARADA — E A PARADA DO MEIO DIZ ISSO
+       * COM UM ZERO, NAO COM UM NULO (19/09/2026).
+       *
+       * A parada do meio nao tem retorno: dela o motoboy vai para a proxima
+       * casa. Escrever uma volta ali afirmaria uma viagem que ninguem faz.
+       *
+       * O QUE O NULO CUSTAVA, e por isso ele saiu. `confirmReturn` resolve a
+       * volta por `input.actualReturnMeters ?? returnDistanceMeters ??
+       * distanceMeters ?? 0`. Numa coluna NULA o `??` ATRAVESSA e pousa em
+       * `distanceMeters` — a ida cobrada —, e o operador que confere a volta
+       * de uma parada do meio grava um retorno FANTASMA do tamanho da ida e um
+       * `totalTravelMeters` de ida em dobro. Corrida loja -> A (5.000 m) ->
+       * B (1.000 m) -> loja (6.000 m): 12.000 m rodados viram 10.000 m so em A
+       * mais a conta de B. O motoboy recebe por uma volta que nao existiu, e e
+       * dinheiro de verdade saindo do caixa do Luiz.
+       *
+       * ZERO NAO ATRAVESSA: `0 ?? x` e `0`. E o zero tambem e a verdade — a
+       * volta desta parada mede zero metro. O nulo continua querendo dizer
+       * "nao sei", e fica so onde ninguem mediu: as linhas nascidas antes
+       * desta frente, onde a queda para `distanceMeters` e o acerto certo
+       * (entrega sozinha, o motoboy foi e voltou).
+       *
+       * `totalTravelMeters` fica NULO na parada do meio de proposito, e
+       * EXPLICITO: `travelledMeters` entao soma ida + 0 e acerta sozinho se a
+       * ida cobrada for corrigida depois. Explicito porque a linha pode chegar
+       * aqui carregando o total de uma corrida ANTERIOR (foi despachada, saiu
+       * da corrida, voltou para a fila): sem esta escrita o total velho
+       * sobreviveria e o entregador novo receberia a quilometragem do antigo.
+       *
+       * O PRECO, escrito porque e real: se a ULTIMA parada sair da corrida
+       * depois do despacho (cancelada, ou o entregador retirado), a que virou
+       * ultima continua com zero e a volta dela nao entra na conta —
+       * subestima. E o lado seguro de errar, e a saida existe e e do operador:
+       * `actualReturnMeters` no fecho do retorno.
        *
        * Quando o roteirizador nao devolve a volta, `returnGeometry` fica NULA
        * (nao ha tracado para inventar) e a distancia cai para a ida da loja —
@@ -2853,7 +2896,7 @@ export class DeliveryService {
        */
       const retorno = ultima
         ? {
-            ...(volta ? { returnGeometry: volta.geometry } : {}),
+            returnGeometry: volta ? volta.geometry : Prisma.DbNull,
             returnDistanceMeters: volta?.distanceMeters ?? idaDaLoja,
             returnRouteDurationSec: volta?.durationSec ?? perna.durationSec,
             totalTravelMeters:
@@ -2862,7 +2905,12 @@ export class DeliveryService {
                 : (parada.distanceMeters ?? idaDaLoja ?? 0) +
                   (volta?.distanceMeters ?? idaDaLoja ?? 0),
           }
-        : {};
+        : {
+            returnGeometry: Prisma.DbNull,
+            returnDistanceMeters: 0,
+            returnRouteDurationSec: null,
+            totalTravelMeters: null,
+          };
       const codigo = codigos[indice];
       return {
         id: parada.id,
@@ -2963,7 +3011,14 @@ export class DeliveryService {
           runStopIndex: escritas.indexOf(escrita) + 1,
           runStopCount: escritas.length,
           skippedDeliveryIds: skipped.map((item) => item.id),
-          routeIndex: escrita.id === deliveryId ? routeIndex : 0,
+          // O QUE FOI PEDIDO e O QUE VALEU, separados. `routeIndex` e a
+          // alternativa que a perna 1 REALMENTE usou; `routeIndexRequested` e
+          // o que o operador clicou. Os dois divergem quando a entrega do
+          // clique nao era a parada 1 — e e essa divergencia que o log tem de
+          // contar, senao a escolha some sem deixar rastro.
+          routeIndex: escolhaVale && escrita.id === deliveryId ? routeIndex : 0,
+          routeIndexRequested: routeIndex,
+          routeIndexApplied: escolhaVale,
           routeSource: escrita.legSource,
           // O que o provedor MEDIU agora, e nao o que ficou na coluna: quando a
           // entrega ja tinha distancia cobrada, a coluna nao foi tocada, e um
@@ -3702,6 +3757,28 @@ export class DeliveryService {
         });
       }
 
+      /*
+       * A VOLTA, NA ORDEM DE QUEM SABE MAIS.
+       *
+       * 1. `actualReturnMeters` — o operador mediu e digitou. Ninguem discute
+       *    com quem estava la; e tambem a saida para a corrida que encolheu
+       *    depois do despacho (a ultima parada foi cancelada e outra virou a
+       *    ultima carregando o zero).
+       * 2. `returnDistanceMeters` — o que o despacho gravou. Desde 19/09/2026
+       *    ele grava em TODA parada: a medicao do roteirizador na ultima, e
+       *    ZERO nas do meio. O zero nao atravessa o `??`, e e ele que impede o
+       *    retorno fantasma — ver o bloco `retorno` em `dispatch`.
+       * 3. `distanceMeters` — a ida cobrada, espelhada como volta. So alcanca
+       *    LINHA VELHA, de antes daquela data, e ali ela acerta: entrega
+       *    sozinha, o motoboy foi e voltou pelo mesmo caminho.
+       * 4. Zero — nao ha nada em que se apoiar, e inventar seria pior.
+       *
+       * `totalTravelMeters` usa a MESMA base do despacho: a ida COBRADA. O
+       * despacho preenche `distanceMeters` quando ela nasceu nula, entao os
+       * dois sites somam sobre o mesmo numero; o `?? 0` aqui e para a linha que
+       * nunca passou por um despacho com medicao — subestima, que e o lado
+       * seguro de errar com o dinheiro de outra pessoa.
+       */
       const returnMeters =
         input.actualReturnMeters ??
         delivery.returnDistanceMeters ??
@@ -4257,10 +4334,21 @@ export class DeliveryService {
      *
      * DEPOIS DO COMMIT, e nao dentro dele: a entrega precisa ja estar fora da
      * lista do entregador quando a otimizacao ler o banco.
+     *
+     * E DEPOIS DA AUDITORIA, com a falha VIRANDO AVISO (19/09/2026). A ordem
+     * antiga colocava a re-otimizacao na frente do `audit.create`, e ela pode
+     * lancar por motivo que nao e desta operacao — `optimizeCourierRoute`
+     * comeca exigindo coordenada na filial e responde 400 sem ela. O retirar ja
+     * tinha COMMITADO: a excecao so apagava o registro de auditoria, matava o
+     * aviso de tempo real e devolvia erro ao operador por um fato que
+     * aconteceu. Ele recarregava, via a entrega ja na fila, e nao tinha como
+     * saber se o clique valeu.
+     *
+     * A fila com um vao em `routeSeq` nao e um estado perdido: `dispatch`
+     * reotimiza como primeira coisa que faz, e `assign` tambem. O que NAO se
+     * recupera e o registro de quem tirou o entregador — por isso ele vem
+     * primeiro.
      */
-    if (delivery.courierId) {
-      await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
-    }
     await this.audit.create({
       tenantId,
       branchId,
@@ -4275,6 +4363,16 @@ export class DeliveryService {
       },
     });
     this.announce(tenantId, branchId, deliveryId, 'unassign');
+    if (delivery.courierId) {
+      try {
+        await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
+      } catch (error) {
+        const detalhe = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Fila do entregador ${delivery.courierId} nao reotimizada apos o retirar de ${deliveryId} (${detalhe})`,
+        );
+      }
+    }
     return {
       ok: true as const,
       deliveryId,
@@ -4471,8 +4569,25 @@ export class DeliveryService {
      * A NUMERACAO DA FILA COMECA DEPOIS DE QUEM JA SAIU. Nenhuma linha
      * DISPATCHED entra neste laco: o `update` so alcanca `route.legs`, que
      * vem de `naFila`.
+     *
+     * "DEPOIS" E O MAIOR NUMERO DELES, E NAO QUANTOS SAO (19/09/2026).
+     * `routeSeq` de quem ja saiu nao e uma faixa continua: o despacho parcial
+     * deixa vao de proposito — sai a parada 1 e a 3, a 2 fica na bancada porque
+     * o pedido dela nao ficou pronto (`skipped`) — e quem cancela ou e retirado
+     * abre outro. Contar as linhas daria base 2 com a parada 3 na rua, e a
+     * primeira da fila nasceria com `routeSeq` 3, EMPATADA com ela. O empate
+     * nao e cosmetico: a ordenacao da corrida e `routeSeq` e o id desempata,
+     * entao a fila poderia se intrometer no meio de quem ja esta na rua, e a
+     * proxima cadeia de pernas sairia da casa errada.
+     *
+     * O `Math.max` com a contagem segura o caso das sequencias nulas: linha
+     * DISPATCHED sem `routeSeq` (legado) vale por uma posicao, e nao por zero.
      */
-    const jaNaRuaCount = jaNaRua.length;
+    const ultimoNaRua = jaNaRua.reduce(
+      (maior, parada) => Math.max(maior, parada.routeSeq ?? 0),
+      0,
+    );
+    const jaNaRuaCount = Math.max(jaNaRua.length, ultimoNaRua);
     await this.prisma.$transaction(async (tx) => {
       for (const [index, leg] of route.legs.entries()) {
         await tx.deliveryOrder.update({

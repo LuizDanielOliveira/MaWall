@@ -1,4 +1,4 @@
-import { DeliveryStatus } from '@prisma/client';
+import { DeliveryStatus, Prisma } from '@prisma/client';
 import { DeliveryService } from './delivery.service';
 
 /**
@@ -373,11 +373,25 @@ describe('o despacho mede sem sobrescrever o que foi cobrado', () => {
     expect(segunda.etaMinutes).toBe(17);
     expect(segunda.plannedEtaMinutes).toBe(17);
 
-    // A VOLTA E DA ULTIMA PARADA, E SO DELA. A parada do meio nao volta para a
-    // loja: dela o motoboy vai para a proxima casa.
-    expect(primeira).not.toHaveProperty('returnGeometry');
-    expect(primeira).not.toHaveProperty('returnDistanceMeters');
-    expect(primeira).not.toHaveProperty('totalTravelMeters');
+    /*
+     * A VOLTA E DA ULTIMA PARADA, E SO DELA — E A DO MEIO DIZ ISSO COM UM
+     * ZERO, NAO COM UM SILENCIO (19/09/2026).
+     *
+     * Esta asserção pedia AUSENCIA das tres colunas, e a ausencia era o
+     * defeito. Coluna nao escrita fica NULA, e `confirmReturn` resolve a
+     * volta por `... ?? returnDistanceMeters ?? distanceMeters ?? 0`: no nulo
+     * o `??` ATRAVESSA e pousa na ida cobrada. O operador que conferia a
+     * volta de uma parada do meio gravava um retorno do tamanho da ida — uma
+     * viagem que ninguem fez, paga ao motoboy.
+     *
+     * A asserção nao afrouxou: ela deixou de medir ausencia e passou a medir
+     * VALOR, que e mais forte. `0` afirma "minha volta mede zero metro";
+     * `null` em `totalTravelMeters` deixa `travelledMeters` somar ida + 0 e
+     * acertar sozinho se a ida cobrada for corrigida depois.
+     */
+    expect(primeira.returnDistanceMeters).toBe(0);
+    expect(primeira.totalTravelMeters).toBeNull();
+    expect(primeira.returnGeometry).toBe(Prisma.DbNull);
     expect(segunda.returnDistanceMeters).toBe(VOLTA);
     // O tracado da volta guardado por inteiro: inverter `routeGeometry` da
     // ultima parada mandaria a moto de volta para a casa do cliente ANTERIOR.

@@ -359,3 +359,56 @@ test("os dois motores leem a corrida do geo-sim, e nenhum inverte geometria", ()
   assert.match(leaflet, /const casing = L\.polyline\(runPts, \{/);
   assert.match(leaflet, /const flow = L\.polyline\(runPts, \{/);
 });
+
+test("(e) o TRACO da corrida nao depende de a moto ser calculavel", () => {
+  /*
+   * A LINHA E DA CORRIDA; A MOTO E DA PARADA DA VEZ.
+   *
+   * No Leaflet o arremate e o tracejado nasciam DENTRO do bloco do veiculo, e
+   * o veiculo so existe quando `movementStart` devolve movimento — e ela so
+   * devolve para a parada da vez (`stop.lead`), porque uma corrida tem UMA
+   * moto. Resultado: bastava a parada da vez nao ter movimento calculavel
+   * para a corrida INTEIRA ficar sem linha nenhuma no mapa, com as outras
+   * paradas ainda na rua.
+   *
+   * E o gatilho nao e caso de laboratorio: `legDurationSec` recusa delta
+   * <= 0, e `etaMinutes` e INTEIRO em minutos. Duas casas no mesmo
+   * quarteirao caem no mesmo minuto cumulativo, a perna da segunda mede zero,
+   * e a moto some — junto com o caminho de todo mundo.
+   */
+  const [p1, p2] = corrida(
+    { status: "DELIVERED", deliveredAt: new Date(T0 + 9 * MIN).toISOString() },
+    // Mesmo minuto cumulativo da primeira: a perna da segunda vira delta 0.
+    { etaMinutes: 10, routeDurationSec: null },
+  );
+  const plano = planRuns([p1, p2], LOJA);
+  const corridaUnica = plano.runs[0];
+  const lider = plano.byDelivery.get("d-2").stop;
+
+  // A parada da vez e a d-2 (a d-1 ja foi entregue) e ela NAO tem movimento.
+  assert.equal(lider.lead, true);
+  assert.equal(lider.legDurationSec, null);
+  assert.equal(movementStart(p2, lider), null);
+  // E mesmo assim a corrida TEM caminho para desenhar.
+  assert.ok(corridaUnica.path.length >= 2);
+
+  // Por isso o desenho da corrida nasce ANTES — e fora — do bloco do veiculo.
+  const inicioDaCorrida = leaflet.indexOf("for (const run of runPlan.runs) {");
+  const criacaoDoArremate = leaflet.indexOf("const casing = L.polyline(runPts");
+  const criacaoDoFluxo = leaflet.indexOf("const flow = L.polyline(runPts");
+  const blocoDoVeiculo = leaflet.indexOf("if (movement && placed) {");
+  assert.ok(inicioDaCorrida > 0, "a passada por corrida sumiu do Leaflet");
+  assert.ok(blocoDoVeiculo > 0, "o bloco do veiculo sumiu do Leaflet");
+  assert.ok(
+    criacaoDoArremate > inicioDaCorrida && criacaoDoArremate < blocoDoVeiculo,
+    "o arremate voltou para dentro do bloco do veiculo",
+  );
+  assert.ok(
+    criacaoDoFluxo > inicioDaCorrida && criacaoDoFluxo < blocoDoVeiculo,
+    "o tracejado voltou para dentro do bloco do veiculo",
+  );
+  // E a linha morre com a CORRIDA, nao com o veiculo: sem esta poda propria,
+  // o traco de uma corrida encerrada ficaria no mapa para sempre.
+  assert.match(leaflet, /removeRunLines\(vlayer, lines\);/);
+  assert.match(leaflet, /runLines\.current\.delete\(id\);/);
+});
