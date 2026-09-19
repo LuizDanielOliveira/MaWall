@@ -80,6 +80,11 @@ import { AuditLogService } from '../audit/audit.service';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import {
+  decidirCodigoDaPorta,
+  sortearCodigoDaPorta,
+} from './delivery-door-code';
+import { stopPayment } from './courier-stop-payment';
+import {
   applyDeliveryCancellation,
   cancelDeliveryWithin,
   releaseCourierIfIdle,
@@ -2438,6 +2443,56 @@ export class DeliveryService {
     // `DISPATCHED` depois de `DELIVERED` — regressao de estado terminal que
     // rearma o claim de `completeDelivery` e reabre a porta do recebimento
     // duplicado que aquele claim existe para fechar.
+    /*
+     * O CODIGO DA PORTA NASCE AQUI, E CONGELADO AQUI (19/09/2026).
+     *
+     * POR QUE NO DESPACHO. O "quanto receber na porta" e recalculado a cada
+     * leitura do Portal do Motoboy, sobre a conta daquele instante — se o
+     * cliente pagar R$ 60 de uma conta de R$ 130 enquanto a moto esta na rua,
+     * o numero cai de R$ 130 para R$ 70 entre dois refreshes. Uma exigencia
+     * que aparece e some sozinha e pior que exigencia nenhuma: o motoboy
+     * aprende a ignora-la. O despacho e o momento mais cedo em que a entrega
+     * esta na rua, ja tem escrita propria e ja e protegido por CAS.
+     *
+     * O PRECO DISSO, escrito porque e real: a foto pode envelhecer. Pedido que
+     * for pago online depois do despacho continua pedindo codigo na porta. A
+     * saida existe e e auditada — a liberacao da loja, com motivo escrito —,
+     * e ela e melhor que uma regra que oscila.
+     *
+     * `temLastro` e a pergunta que `stopPayment` nao faz: ha conta ou ticket
+     * sustentando o numero? Sem nenhum dos dois o valor e uma afirmacao sem
+     * prova, e a decisao do dono foi proteger onde o sistema esta cego.
+     */
+    const [ticketDoCodigo, contaDoCodigo] = delivery.orderId
+      ? await Promise.all([
+          this.prisma.publicOrderTicket.findFirst({
+            where: { tenantId, branchId, orderId: delivery.orderId },
+            select: {
+              paymentIntent: true,
+              cashTenderedCents: true,
+              cashChangeCents: true,
+            },
+          }),
+          this.prisma.bill.findFirst({
+            where: { tenantId, branchId, orderId: delivery.orderId },
+            select: { totalCents: true, paidCents: true },
+          }),
+        ])
+      : [null, null];
+    const naPorta = stopPayment(
+      {
+        totalCents: delivery.totalCents,
+        paymentStatus: delivery.paymentStatus,
+        paymentMethod: delivery.paymentMethod,
+      },
+      ticketDoCodigo ?? undefined,
+      contaDoCodigo ?? undefined,
+    );
+    const codigo = decidirCodigoDaPorta({
+      totalCents: naPorta.totalCents,
+      temLastro: Boolean(ticketDoCodigo || contaDoCodigo),
+    });
+
     const dispatched = await this.prisma.deliveryOrder.updateMany({
       where: { id: deliveryId, tenantId, branchId, status: 'ASSIGNED' },
       data: {
@@ -2450,6 +2505,17 @@ export class DeliveryService {
         // proximo caminho que devolver uma entrega para a fila nao vai lembrar
         // desta lista.
         ...COURIER_REPORT_RESET,
+        // O codigo sai do sorteio ja decidido. Quando a regra nao exige, os
+        // dois campos ficam NULOS de proposito: nulo quer dizer "nao exige", e
+        // um redespacho depois de `unassign` apaga o codigo da corrida
+        // anterior junto com o resto do relato.
+        deliveryCode: codigo.exige ? sortearCodigoDaPorta() : null,
+        deliveryCodeReason: codigo.motivo,
+        deliveryCodeAttempts: 0,
+        deliveryCodeVerifiedAt: null,
+        deliveryCodeWaivedAt: null,
+        deliveryCodeWaivedBy: null,
+        deliveryCodeWaiveReason: null,
         version: { increment: 1 },
         ...routeData,
       },

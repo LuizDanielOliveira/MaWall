@@ -42,8 +42,26 @@ import {
   type CourierReturnState,
   usableCourierPosition,
 } from './courier-run';
+import {
+  stopPayment,
+  type CourierStopPayment,
+  type CourierStopPaymentMethod,
+} from './courier-stop-payment';
+import {
+  codigoConfere,
+  MAX_TENTATIVAS,
+  normalizarCodigoDigitado,
+} from './delivery-door-code';
 import { DeliveryService } from './delivery.service';
 import type { DeliveryConfig } from './delivery-zones';
+
+/*
+ * `stopPayment` e os dois tipos dela moram em `courier-stop-payment.ts` desde
+ * 19/09/2026, porque o despacho tambem passou a precisar da conta. Ficam
+ * reexportados aqui para nao quebrar quem ja lia deste arquivo.
+ */
+export { stopPayment };
+export type { CourierStopPayment, CourierStopPaymentMethod };
 
 /** Por onde o link foi enviado. `CLOUD_API` e a fase 2 (Meta), ainda sem escritor. */
 export type CourierLinkVia = 'WA_ME' | 'CLOUD_API';
@@ -95,32 +113,6 @@ export type CourierPortalPeriod = {
   pay: CourierPortalPay;
 };
 
-/**
- * COMO O CLIENTE VAI PAGAR, na linguagem de quem esta na porta.
- *
- * O vocabulario e o da INTENCAO do pedido publico (`PublicOrderPaymentIntent`)
- * mais `PREPAID`, que e o `paymentStatus` real da entrega ja paga: sao os
- * valores que o sistema grava, nao nomes inventados para a tela. `COURTESY`
- * e cortesia (nada a receber); `UNKNOWN` e a entrega de balcao criada sem
- * forma de pagamento — o motoboy recebe, mas o sistema nao sabe como.
- */
-export type CourierStopPaymentMethod =
-  | 'PREPAID'
-  | 'CASH_ON_DELIVERY'
-  | 'CARD_ON_DELIVERY'
-  | 'PIX_ON_DELIVERY'
-  | 'VOUCHER_ON_DELIVERY'
-  | 'COURTESY'
-  | 'UNKNOWN';
-
-export type CourierStopPayment = {
-  method: CourierStopPaymentMethod;
-  /** O troco PROMETIDO ao cliente (dinheiro), congelado no pedido. */
-  changeForCents: number | null;
-  /** Quanto receber na porta: o que falta da conta, ou o total. Pago = null. */
-  totalCents: number | null;
-};
-
 export type CourierPortalStop = {
   deliveryId: string;
   code: string;
@@ -147,6 +139,19 @@ export type CourierPortalStop = {
    * errado. O booleano vem do servidor porque so ele tem o campo.
    */
   settled: boolean;
+  /**
+   * ESTA PARADA AINDA PRECISA DO CODIGO DA PORTA?
+   *
+   * UM BOOLEANO, E NUNCA O CODIGO. Este objeto desce inteiro como JSON para o
+   * celular do entregador: um `deliveryCode` aqui seria lido por ele antes de
+   * tocar qualquer campainha, e o codigo deixaria de provar presenca — que e a
+   * unica coisa que ele existe para provar. A comparacao mora no servidor,
+   * em `verifyDeliveryCode`, e a guarda do toque em `reportDelivered`.
+   *
+   * Vira `false` sozinho quando o motoboy acerta ou quando a loja libera:
+   * a tela troca o campo pelo botao sem precisar saber por que.
+   */
+  requiresCode: boolean;
   canArrive: boolean;
   canDeliver: boolean;
 };
@@ -557,6 +562,11 @@ export class CourierLinkService {
           courierReportedReturnAt: true,
           returnDueAt: true,
           deliveredAt: true,
+          // O ESTADO DO CODIGO DA PORTA — nunca o codigo em si. Ver a nota de
+          // `requiresCode` em `CourierPortalStop`.
+          deliveryCode: true,
+          deliveryCodeVerifiedAt: true,
+          deliveryCodeWaivedAt: true,
           // O CARIMBO QUE SEPARA "EU AVISEI" DE "A LOJA CONFERIU". Depois que
           // o toque passou a marcar a entrega, o status nao consegue mais
           // fazer essa distincao sozinho: os dois lados estao em DELIVERED.
@@ -678,6 +688,10 @@ export class CourierLinkService {
         courierReportedDeliveredAt: stop.courierReportedDeliveredAt,
         deliveredAt: stop.deliveredAt,
         settled: row?.settledAt != null,
+        requiresCode:
+          row?.deliveryCode != null &&
+          row.deliveryCodeVerifiedAt === null &&
+          row.deliveryCodeWaivedAt === null,
         canArrive: stop.canArrive,
         canDeliver: stop.canDeliver,
       };
@@ -919,6 +933,122 @@ export class CourierLinkService {
   }
 
   /**
+   * O MOTOBOY DIGITA O CODIGO QUE O CLIENTE LEU NA PORTA.
+   *
+   * ROTA PROPRIA, E ISSO NAO E ARRUMACAO: o codigo NAO PODE viajar no corpo do
+   * "Entreguei". Aquele toque passa pelo kernel de idempotencia com uma chave
+   * deterministica do proprio celular (`courier.delivered.<id>`), e o kernel
+   * recusa a mesma chave com corpo diferente. Um digito errado prenderia a
+   * entrega: a segunda tentativa levaria 409 de idempotencia em vez de "codigo
+   * errado, tente de novo", e o codigo trancaria justamente a entrega
+   * legitima. Aqui nao ha chave deterministica, entao errar e so errar.
+   *
+   * O CONTADOR E POR ENTREGA E FALHA FECHADO. O limite de 20/min do Throttler
+   * e por ORIGEM, e o proprio `CheckoutAttemptGuard` desta casa documenta que
+   * rotacao de IP o derrota: contra seis digitos ele nao e protecao. O CAS
+   * incrementa a tentativa ANTES de responder, na mesma escrita que a consome,
+   * e quando ele afeta zero linhas a resposta e recusa — nunca "deixa passar
+   * porque o banco nao respondeu".
+   */
+  async verifyDeliveryCode(
+    run: CourierRunContext,
+    deliveryId: string,
+    codigoDigitado: string,
+    now: Date = new Date(),
+  ) {
+    const delivery = await this.findOwnDelivery(run, deliveryId);
+
+    // Ja liberada pela loja, ja conferida, ou nunca exigiu: a tela nao deveria
+    // ter chegado aqui, e responder "ok" e mais honesto que inventar um erro.
+    if (
+      delivery.deliveryCode === null ||
+      delivery.deliveryCodeVerifiedAt !== null ||
+      delivery.deliveryCodeWaivedAt !== null
+    ) {
+      return { ok: true as const, restantes: MAX_TENTATIVAS };
+    }
+
+    if (delivery.deliveryCodeAttempts >= MAX_TENTATIVAS) {
+      throw new ConflictException({
+        code: 'DELIVERY_CODE_LOCKED',
+        message:
+          'As tentativas acabaram. Peça para a loja liberar esta entrega.',
+      });
+    }
+
+    const digitado = normalizarCodigoDigitado(codigoDigitado);
+    if (codigoConfere(digitado, delivery.deliveryCode)) {
+      const aceito = await this.prisma.deliveryOrder.updateMany({
+        where: {
+          id: delivery.id,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+          deliveryCodeVerifiedAt: null,
+        },
+        data: { deliveryCodeVerifiedAt: now },
+      });
+      // Perder esta corrida significa que outro toque ja conferiu o MESMO
+      // codigo no mesmo instante: o resultado e o mesmo, e recusar seria
+      // inventar um erro onde houve sucesso.
+      if (aceito.count === 0 && delivery.deliveryCodeVerifiedAt === null) {
+        this.logger.warn(
+          `Codigo conferido em corrida dupla (delivery=${delivery.id})`,
+        );
+      }
+      this.delivery.announceCourierReport(
+        run.tenantId,
+        run.branchId,
+        delivery.id,
+      );
+      return { ok: true as const, restantes: MAX_TENTATIVAS };
+    }
+
+    /*
+     * A TENTATIVA E COBRADA NO BANCO, com o valor lido no WHERE.
+     *
+     * `increment` sozinho nao segura duas tentativas simultaneas de um mesmo
+     * codigo errado? Segura — o incremento e atomico. O que o WHERE com o
+     * valor lido acrescenta e a recusa de gravar sobre uma linha que mudou
+     * entre a leitura e a escrita: se outra tentativa ja passou, esta conta
+     * como a proxima, nunca como a mesma.
+     */
+    const cobrada = await this.prisma.deliveryOrder.updateMany({
+      where: {
+        id: delivery.id,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
+        deliveryCodeAttempts: delivery.deliveryCodeAttempts,
+        deliveryCodeVerifiedAt: null,
+      },
+      data: { deliveryCodeAttempts: { increment: 1 } },
+    });
+    if (cobrada.count !== 1) {
+      // FALHA FECHADA: nao consegui cobrar a tentativa, entao nao deixo
+      // tentar. O contrario seria tentativa de graca para quem esta
+      // adivinhando, que e exatamente o que o contador existe para impedir.
+      throw new ConflictException({
+        code: 'DELIVERY_CODE_RETRY',
+        message: 'Não deu para registrar a tentativa. Tente de novo.',
+      });
+    }
+    const restantes = Math.max(
+      0,
+      MAX_TENTATIVAS - (delivery.deliveryCodeAttempts + 1),
+    );
+    await this.touch(run, now);
+    throw new BadRequestException({
+      code: 'DELIVERY_CODE_WRONG',
+      message:
+        restantes > 0
+          ? 'Código errado. Confira com o cliente.'
+          : 'As tentativas acabaram. Peça para a loja liberar esta entrega.',
+      restantes,
+    });
+  }
+
+  /**
    * "ENTREGUEI" E A ENTREGA. Quem esta na porta e ele.
    *
    * Ate 19/09/2026 este toque so deixava um bilhete: gravava
@@ -952,6 +1082,27 @@ export class CourierLinkService {
     now: Date = new Date(),
   ) {
     const delivery = await this.findOwnDelivery(run, deliveryId);
+    /*
+     * A GUARDA DO CODIGO, E ELA VEM ANTES DE TUDO.
+     *
+     * Aqui, e nao na tela: o Portal recebe apenas um booleano dizendo que
+     * aquela parada exige codigo, porque mandar o codigo para o celular seria
+     * entrega-lo a quem ele deveria provar. A tela pode ser contornada; esta
+     * linha nao.
+     *
+     * Tres coisas dispensam: nunca ter exigido (`deliveryCode` nulo), ja ter
+     * conferido, ou a loja ter liberado com motivo escrito.
+     */
+    if (
+      delivery.deliveryCode !== null &&
+      delivery.deliveryCodeVerifiedAt === null &&
+      delivery.deliveryCodeWaivedAt === null
+    ) {
+      throw new ConflictException({
+        code: 'DELIVERY_CODE_REQUIRED',
+        message: 'Confirme o código de entrega com o cliente antes.',
+      });
+    }
     if (
       delivery.status === 'DISPATCHED' &&
       delivery.courierReportedDeliveredAt === null
@@ -1173,6 +1324,13 @@ export class CourierLinkService {
         arrivedAt: true,
         courierReportedDeliveredAt: true,
         returnRouteDurationSec: true,
+        // O ESTADO DO CODIGO DA PORTA. A guarda do toque precisa dele na mesma
+        // leitura que ja acontece: uma consulta a mais aqui seria paga em toda
+        // entrega, inclusive nas que nao exigem codigo nenhum.
+        deliveryCode: true,
+        deliveryCodeAttempts: true,
+        deliveryCodeVerifiedAt: true,
+        deliveryCodeWaivedAt: true,
       },
     });
     if (!delivery) throw new NotFoundException('Entrega não encontrada');
@@ -1240,96 +1398,6 @@ export class CourierLinkService {
   }
 }
 
-/**
- * A forma de pagamento da parada, do que o sistema GRAVOU.
- *
- * Ja pago (`paymentStatus === 'PREPAID'`, intencao online ou do parceiro, ou
- * conta sem saldo) → `PREPAID` e nada a receber. Na porta → a intencao do
- * ticket quando ha ticket (e o troco prometido, so em dinheiro); sem ticket,
- * a forma gravada na entrega. `totalCents` e o que FALTA da conta quando ela
- * existe — o mesmo numero que a baixa cobra sob trava — e o total do pedido
- * quando nao ha conta. Nada aqui e recalculado: e o que a Central mostra.
- */
-export function stopPayment(
-  row:
-    | {
-        totalCents: number;
-        paymentStatus: string;
-        paymentMethod: PaymentMethod | null;
-      }
-    | undefined,
-  ticket:
-    | {
-        paymentIntent: PublicOrderPaymentIntent | null;
-        cashTenderedCents?: number | null;
-        cashChangeCents: number | null;
-      }
-    | undefined,
-  bill: { totalCents: number; paidCents: number } | undefined,
-): CourierStopPayment {
-  if (!row)
-    return { method: 'UNKNOWN', changeForCents: null, totalCents: null };
-  const remaining = bill
-    ? Math.max(0, bill.totalCents - bill.paidCents)
-    : row.totalCents;
-  const paid =
-    row.paymentStatus === 'PREPAID' ||
-    ticket?.paymentIntent === 'PIX_ONLINE' ||
-    ticket?.paymentIntent === 'CARD_ONLINE' ||
-    (bill !== undefined && remaining === 0);
-  if (paid)
-    return { method: 'PREPAID', changeForCents: null, totalCents: null };
-  if (row.paymentMethod === 'COURTESY') {
-    return { method: 'COURTESY', changeForCents: null, totalCents: null };
-  }
-  const method: CourierStopPaymentMethod =
-    ticket?.paymentIntent === 'CASH_ON_DELIVERY' ||
-    ticket?.paymentIntent === 'CARD_ON_DELIVERY' ||
-    ticket?.paymentIntent === 'PIX_ON_DELIVERY' ||
-    ticket?.paymentIntent === 'VOUCHER_ON_DELIVERY'
-      ? ticket.paymentIntent
-      : row.paymentMethod === 'CASH'
-        ? 'CASH_ON_DELIVERY'
-        : row.paymentMethod === 'CREDIT_MACHINE' ||
-            row.paymentMethod === 'DEBIT_MACHINE'
-          ? 'CARD_ON_DELIVERY'
-          : row.paymentMethod === 'PIX_EXTERNAL'
-            ? 'PIX_ON_DELIVERY'
-            : row.paymentMethod === 'VOUCHER'
-              ? 'VOUCHER_ON_DELIVERY'
-              : 'UNKNOWN';
-  return {
-    method,
-    /*
-     * "TROCO PARA R$ 100,00" — O VALOR E A NOTA, NAO O TROCO.
-     *
-     * Este campo estava sendo preenchido com `cashChangeCents`, que e o troco
-     * CALCULADO (`tendered - total`, em `payment-intent.ts`). O Portal do
-     * Motoboy sempre leu este campo como o valor que o cliente VAI ENTREGAR —
-     * esta escrito no proprio contrato dele (`strings.ts`: "`changeFor` e o
-     * valor que o cliente vai entregar, nao o troco em si") e fixado no teste
-     * (`model.test.ts`: total 8490 com `changeForCents` 10000 imprime "troco
-     * para R$ 100,00").
-     *
-     * O efeito de mandar o numero errado nao era uma frase errada na tela: era
-     * frase NENHUMA. O portal so imprime a linha quando o valor e MAIOR que o
-     * total (`model.ts`, `paymentLine`), e o troco real quase nunca e — conta
-     * de R$ 84,90 com nota de R$ 100 da troco de R$ 15,10, que e menor. A
-     * guarda engolia a linha em silencio e o motoboy chegava na porta sem
-     * saber que precisava de troco para cem.
-     *
-     * `cashTenderedCents` e o numero que o cliente digitou, gravado no ticket
-     * desde o pedido. O campo opcional mantem compatibilidade com qualquer
-     * chamador que ainda nao o traga; nesse caso a linha continua ausente, que
-     * e o comportamento de hoje — nunca um numero inventado.
-     */
-    changeForCents:
-      method === 'CASH_ON_DELIVERY'
-        ? (ticket?.cashTenderedCents ?? null)
-        : null,
-    totalCents: remaining,
-  };
-}
 
 /** Ida + volta quando medida; so a ida quando a volta ainda nao existe. */
 function travelledMeters(row: {
