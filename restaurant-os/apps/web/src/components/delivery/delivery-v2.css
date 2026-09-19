@@ -452,8 +452,18 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text-soft);
 }
 
+/* UM ANEL SO, E O PAR ESTAVA PARTIDO EM DUAS FOLHAS.
+   O dono fotografou a pilula com dois aneis: um colado no campo e outro em
+   volta dela. O de fora e o `:focus-within` logo abaixo, que e o certo — ele
+   diz que o CAMPO INTEIRO esta em foco. O de dentro vinha de
+   `design-system/v2/foundations.css`, que da a TODO campo focado um
+   `box-shadow: var(--ros-focus-ring)`. Esta regra ja matava o `outline` do
+   input e esquecia o `box-shadow`, e nenhuma das duas folhas parecia errada
+   sozinha — foi por isso que o contrato `o-foco-e-um-anel-so`, que le um
+   elemento por vez, deixou passar. */
 [data-ui-version="2"] .rd-triage-search input:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 
 [data-ui-version="2"] .rd-triage-search:focus-within {

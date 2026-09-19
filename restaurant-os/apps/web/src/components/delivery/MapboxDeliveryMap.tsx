@@ -281,6 +281,7 @@ const PREVIEW_FLOW = "rd-preview-flow";
    podem existir ao mesmo tempo (o dono abre o ensaio com um planner aberto) e
    compartilhar a fonte faria um apagar o outro. */
 const SIM_SOURCE = "rd-sim";
+const SIM_HALO = "rd-sim-halo";
 const SIM_LINE = "rd-sim-line";
 /*
  * SELECIONAR UMA ROTA ACENDE ELA E ESMAECE AS OUTRAS.
@@ -1738,7 +1739,7 @@ export const MapboxDeliveryMap = memo(
         simMarker.current = createMarker(gl, map, {
           lng: simRoute.lng,
           lat: simRoute.lat,
-          html: simTargetMarkerHtml(deliveryPalette().routeAlternative),
+          html: simTargetMarkerHtml(deliveryPalette().routeSimulated),
           anchor: "center",
           interactive: false,
         });
@@ -2276,8 +2277,14 @@ function ensureSimLayers(map: MapboxMap): void {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
+  /* HALO POR BAIXO, LINHA POR CIMA — duas camadas, e a conta ja foi paga.
+     O tracejado sozinho compete com os nomes de rua; o halo abre espaco para
+     ele e faz o ensaio ler tambem no satelite, onde o fundo e foto. Sao duas
+     camadas estaticas, escritas uma vez por ensaio: nao entram no laco. */
+  const tomDoEnsaio = deliveryPalette().routeSimulated;
+  map.addLayer(lineLayer(SIM_HALO, SIM_SOURCE, tomDoEnsaio, 11, 0.22));
   map.addLayer(
-    lineLayer(SIM_LINE, SIM_SOURCE, deliveryPalette().routeAlternative, 4, 0.9, {
+    lineLayer(SIM_LINE, SIM_SOURCE, tomDoEnsaio, 4, 0.95, {
       dash: [0.9, 1.6],
     }),
   );

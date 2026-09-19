@@ -312,17 +312,31 @@
     --tone: var(--store-success);
     --tone-ink: var(--store-success);
   }
+  /* A LINHA DO "ENTREGUE" GANHA O MESMO CONSERTO DO CABECALHO — e ate hoje
+     nao tinha. O #286 poS `flex-wrap: wrap` em `.crun-hd__row` e escreveu,
+     doze linhas abaixo daqui, um comentario dizendo "MESMA CADEIA DO
+     CABECALHO, mesmo conserto". Aquele comentario fala do CORPO do cartao
+     (`.crun-stop__who`), nao desta linha. Esta aqui — a que carrega o nome do
+     cliente A ESQUERDA e o selo de estado ("Entreguei 02:18") A DIREITA —
+     ficou com a estrutura antiga: flex de uma linha so, com um `b` que nao
+     cede porque `min-width` nasce `auto`.
+     No celular, com nome comprido e o selo no estado entregue, o espaco
+     negativo caia todo no nome. Com `wrap` o selo desce inteiro em vez de
+     espremer o vizinho, e com o piso zero o nome pode encurtar antes disso. */
   .crun-stop__meta {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.25rem 0.5rem;
     font-weight: 600;
     color: var(--store-text-muted);
   }
   .crun-stop__meta b {
+    min-width: 0;
     font-family: var(--store-font-display);
     font-weight: 600;
     color: var(--store-text);
+    overflow-wrap: break-word;
   }
   .crun-stop__state {
     margin-left: auto;

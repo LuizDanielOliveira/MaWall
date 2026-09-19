@@ -27,9 +27,31 @@ export type DeliveryPalette = {
   zones: string[];
   routeSelected: string;
   routeAlternative: string;
+  /** O ENSAIO. Ver o comentario na atribuicao, em `deliveryPalette`. */
+  routeSimulated: string;
 };
 
 let paletteCache: { theme: string; value: DeliveryPalette } | null = null;
+
+/*
+ * UM TOKEN, UM FALLBACK — e ate 19/09/2026 isso nao era verdade aqui.
+ *
+ * Estes hex nao pintam nada quando ha documento: `tone()` le o valor
+ * computado da variavel e so cai neles quando nao HA `document` (renderizacao
+ * fora do navegador). Sao rede de seguranca, nao paleta.
+ *
+ * O problema era outro: `--ros-info` aparecia com DOIS fallbacks diferentes no
+ * mesmo arquivo (`#2458b8` no estado e na cor do entregador, `#2563eb` na rota
+ * selecionada). Mesmo token, duas cores de reserva — quem lesse o codigo nao
+ * saberia qual e a verdadeira, e a rede de seguranca mudava de cor conforme o
+ * consumidor. Agora cada token tem UMA reserva, declarada uma vez, e repetir a
+ * chamada nao repete o literal.
+ */
+const RESERVA = {
+  info: "#2458b8",
+  warning: "#8a5a00",
+  tablePayment: "#6941a5",
+} as const;
 
 export function deliveryPalette(): DeliveryPalette {
   const theme =
@@ -39,18 +61,18 @@ export function deliveryPalette(): DeliveryPalette {
   if (paletteCache?.theme === theme) return paletteCache.value;
   const value: DeliveryPalette = {
     status: {
-      PENDING: tone("--ros-warning", "#8a5a00"),
-      ASSIGNED: tone("--ros-info", "#2458b8"),
-      DISPATCHED: tone("--ros-table-payment", "#6941a5"),
+      PENDING: tone("--ros-warning", RESERVA.warning),
+      ASSIGNED: tone("--ros-info", RESERVA.info),
+      DISPATCHED: tone("--ros-table-payment", RESERVA.tablePayment),
       DELIVERED: tone("--ros-success", "#137a47"),
       CANCELLED: tone("--ros-text-muted", "#59636f"),
     },
     couriers: [
-      tone("--ros-info", "#2458b8"),
+      tone("--ros-info", RESERVA.info),
       tone("--ros-danger", "#b91c5c"),
       tone("--ros-table-progress", "#0e7490"),
-      tone("--ros-warning", "#8a5a00"),
-      tone("--ros-table-payment", "#6941a5"),
+      tone("--ros-warning", RESERVA.warning),
+      tone("--ros-table-payment", RESERVA.tablePayment),
     ],
     zones: [
       tone("--ros-table-available", "#22c55e"),
@@ -58,8 +80,28 @@ export function deliveryPalette(): DeliveryPalette {
       tone("--ros-attention", "#f97316"),
       tone("--ros-danger", "#ef4444"),
     ],
-    routeSelected: tone("--ros-info", "#2563eb"),
+    routeSelected: tone("--ros-info", RESERVA.info),
     routeAlternative: tone("--ros-text-muted", "#64748b"),
+    /*
+     * O ENSAIO TEM COR PROPRIA, e ela nasceu de um defeito fotografado.
+     *
+     * Ate 19/09/2026 a rota ensaiada e o pino do destino eram desenhados com
+     * `routeAlternative`, que e `--ros-text-muted` — a MESMA familia da cor dos
+     * ROTULOS do mapa. Um tracejado de 4px nessa cor sobre o mapa escuro nao
+     * some: ele se CAMUFLA entre os nomes de rua. O dono simulou uma rota, viu
+     * os numeros certos no painel ("7,8 km, medido pelas ruas") e escreveu:
+     * "nao apareceu a rua, nem nada! apenas seu zoom no lugar dela, mas nao da
+     * nem para achar ela". A geometria chegou e foi desenhada; ninguem
+     * conseguia ver.
+     *
+     * `--ros-gold` e o acento editorial da casa, declarado como distinto do
+     * warning, e e o UNICO tom forte que esta paleta ainda nao usava: os
+     * estados gastam warning/info/table-payment/success, os entregadores
+     * gastam info/danger/table-progress/warning/table-payment, e as zonas
+     * gastam table-available/table-occupied/attention/danger. Gold nao disputa
+     * com nenhum deles, e no tema escuro (#e6b457) ele acende contra o mapa.
+     */
+    routeSimulated: tone("--ros-gold", "#c8890c"),
   };
   paletteCache = { theme, value };
   return value;

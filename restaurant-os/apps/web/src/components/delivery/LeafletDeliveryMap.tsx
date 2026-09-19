@@ -1023,7 +1023,7 @@ export const LeafletDeliveryMap = memo(
       L.marker([simRoute.lat, simRoute.lng], {
         icon: L.divIcon({
           className: "rd-mk",
-          html: simTargetMarkerHtml(deliveryPalette().routeAlternative),
+          html: simTargetMarkerHtml(deliveryPalette().routeSimulated),
           iconSize: [20, 20],
           iconAnchor: [10, 10],
         }),
@@ -1036,11 +1036,24 @@ export const LeafletDeliveryMap = memo(
       const pontos = simRoute.geometry.map(
         ([lng, lat]) => [lat, lng] as [number, number],
       );
+      /* HALO POR BAIXO, LINHA POR CIMA. O tracejado sozinho compete com os
+         nomes de rua do mapa; o halo escuro e largo abre espaco para ele e faz
+         o ensaio ler tambem no satelite, onde o fundo e foto. */
+      const tomDoEnsaio = deliveryPalette().routeSimulated;
       L.polyline(pontos, {
         renderer: previewRenderer.current ?? undefined,
-        color: deliveryPalette().routeAlternative,
+        color: tomDoEnsaio,
+        weight: 11,
+        opacity: 0.22,
+        lineCap: "round",
+        interactive: false,
+        className: "rd-sim-route-halo",
+      }).addTo(layer);
+      L.polyline(pontos, {
+        renderer: previewRenderer.current ?? undefined,
+        color: tomDoEnsaio,
         weight: 4,
-        opacity: 0.9,
+        opacity: 0.95,
         dashArray: "3 6",
         lineCap: "round",
         interactive: false,

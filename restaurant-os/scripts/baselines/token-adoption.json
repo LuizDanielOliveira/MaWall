@@ -61,7 +61,7 @@
     },
     "components/delivery": {
       "legacyVarRefs": 0,
-      "tsxHexLiterals": 16
+      "tsxHexLiterals": 13
     },
     "components/documents": {
       "legacyVarRefs": 0,
