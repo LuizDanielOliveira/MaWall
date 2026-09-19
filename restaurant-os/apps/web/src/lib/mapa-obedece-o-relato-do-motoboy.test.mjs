@@ -43,7 +43,8 @@ const geoSim = await importarTs(
     "const formatCurrency = (cents) => String(cents);",
   ),
 );
-const { movementStart, vehicleTagKey, MOVEMENT_HALT_TAG_KEY } = geoSim;
+const { movementStart, planRuns, vehicleTagKey, MOVEMENT_HALT_TAG_KEY } =
+  geoSim;
 
 /** Recorta do arquivo real o trecho entre dois marcadores (fim incluso). */
 function trecho(fonte, inicio, fim) {
@@ -72,6 +73,18 @@ const ROTA = [
   [-46.64, -23.56],
   [-46.65, -23.57],
 ];
+/*
+ * A VOLTA TEM LINHA PROPRIA desde 19/09/2026. `routeGeometry` virou a PERNA
+ * (parada anterior -> esta parada), e o inverso de uma perna nao e o caminho
+ * de casa: e o caminho da casa do cliente ANTERIOR. Por isso a fixture do
+ * retorno carrega `returnGeometry`, e por isso existe o caso sem ela.
+ */
+const VOLTA = [
+  [-46.65, -23.57],
+  [-46.64, -23.555],
+  [-46.63, -23.55],
+];
+const LOJA = { lat: -23.55, lng: -46.63 };
 
 function entrega(over = {}) {
   return {
@@ -84,14 +97,24 @@ function entrega(over = {}) {
     courierReportedDeliveredAt: null,
     courierReportedReturnAt: null,
     routeGeometry: ROTA,
+    returnGeometry: null,
     routeDurationSec: 900,
     returnRouteDurationSec: null,
+    routeSeq: 1,
+    lat: -23.57,
+    lng: -46.65,
     etaMinutes: 15,
     courierId: "c-1",
     courierName: "Ana Paula",
     customerName: "Dona Rita",
     ...over,
   };
+}
+
+/** A parada desta entrega dentro da corrida REAL montada pelo geo-sim. */
+function paradaDe(...entregas) {
+  const plano = planRuns(entregas, LOJA);
+  return (id) => plano.byDelivery.get(id) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -128,18 +151,44 @@ test("movementStart devolve o carimbo que parou a moto, e nao so o ETA", () => {
   assert.equal(ambos.haltAt, chegou);
   assert.equal(ambos.haltReason, "reportedDelivered");
 
-  // Na VOLTA quem para a moto e "Voltei".
+  // Na VOLTA quem para a moto e "Voltei" — e a volta so existe com a LINHA
+  // da volta (`returnGeometry`), que e o que o servidor manda na ultima
+  // parada da corrida.
   const voltou = new Date(T0 + 20 * MIN).toISOString();
+  const voltando = {
+    status: "DELIVERED",
+    deliveredAt: new Date(T0 + 12 * MIN).toISOString(),
+    returnGeometry: VOLTA,
+    returnRouteDurationSec: 600,
+  };
   const naVolta = movementStart(
-    entrega({
-      status: "DELIVERED",
-      deliveredAt: new Date(T0 + 12 * MIN).toISOString(),
-      courierReportedReturnAt: voltou,
-    }),
+    entrega({ ...voltando, courierReportedReturnAt: voltou }),
   );
   assert.equal(naVolta.returning, true);
   assert.equal(naVolta.haltAt, voltou);
   assert.equal(naVolta.haltReason, "reportedReturn");
+  assert.equal(naVolta.durationSec, 600);
+
+  /*
+   * REANCORADO em 19/09/2026 — SEM `returnGeometry` NAO HA VOLTA.
+   *
+   * Antes daqui os dois motores invertiam a geometria da entrega para animar
+   * o retorno (`routePoints.reverse()`). Com pernas isso manda a moto para a
+   * casa do cliente ANTERIOR: o inverso de "p1 -> p2" e "p2 -> p1", e nao o
+   * caminho da loja. Sem a linha da volta o sistema DIZ que nao sabe — nao
+   * ha moto voltando — e a baixa continua visivel no painel.
+   */
+  const semLinhaDeVolta = movementStart(
+    entrega({
+      status: "DELIVERED",
+      deliveredAt: new Date(T0 + 12 * MIN).toISOString(),
+    }),
+  );
+  assert.equal(
+    semLinhaDeVolta,
+    null,
+    "a volta voltou a nascer da geometria da entrega invertida",
+  );
 
   /*
    * A animacao da VOLTA continua nascendo SO de `deliveredAt`, o clique do
@@ -278,11 +327,14 @@ test("a assinatura do veiculo muda quando SO o carimbo do relato muda", () => {
     "d",
     "geometrySignature",
     "stateLabel",
+    "placed",
     "t",
     `${trecho(mapbox, "const vehicleSignature = [", '].join(":");')}\nreturn vehicleSignature;`,
   );
   const assinaturaLeaflet = new Function(
     "d",
+    "placed",
+    "path",
     "returning",
     "movementStartedAt",
     "durationSec",
@@ -295,9 +347,12 @@ test("a assinatura do veiculo muda quando SO o carimbo do relato muda", () => {
   const geometria = () => "-46.63,-23.55;-46.64,-23.56;-46.65,-23.57";
 
   const assinar = (d) => {
-    const movement = movementStart(d);
+    const placed = paradaDe(d)(d.id);
+    assert.notEqual(placed, null, "a entrega saiu da corrida");
+    const movement = movementStart(d, placed.stop);
     assert.notEqual(movement, null);
     const stateLabel = t(vehicleTagKey(movement));
+    const path = movement.returning ? placed.stop.returnLeg : placed.stop.leg;
     return [
       assinaturaMapbox(
         d.id,
@@ -307,10 +362,13 @@ test("a assinatura do veiculo muda quando SO o carimbo do relato muda", () => {
         d,
         `${movement.returning}:${geometria(d)}`,
         stateLabel,
+        placed,
         t,
       ),
       assinaturaLeaflet(
         d,
+        placed,
+        path,
         movement.returning,
         movement.startedAt,
         movement.durationSec,
@@ -337,10 +395,13 @@ test("a assinatura do veiculo muda quando SO o carimbo do relato muda", () => {
   assert.notEqual(lfBase, lfChegou, 'Leaflet ignora o "Cheguei"');
   assert.notEqual(lfChegou, lfEntregou, 'Leaflet ignora o "Entreguei"');
 
-  // Na volta, o mesmo: so o "Voltei" muda entre os dois snapshots.
+  // Na volta, o mesmo: so o "Voltei" muda entre os dois snapshots. A volta
+  // so existe com `returnGeometry` — ver o contrato la em cima.
   const voltando = {
     status: "DELIVERED",
     deliveredAt: new Date(T0 + 12 * MIN).toISOString(),
+    returnGeometry: VOLTA,
+    returnRouteDurationSec: 600,
   };
   const [mbxVolta, lfVolta] = assinar(entrega(voltando));
   const [mbxVoltou, lfVoltou] = assinar(
@@ -361,16 +422,19 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
   const comLive = entrega();
   const liveCourierIds = new Set([comLive.courierId]);
 
+  const runPlan = planRuns([comLive], LOJA);
   const portaoMapbox = new Function(
     "movementStart",
+    "runPlan",
     "liveCourierIds",
     "d",
     "deliveryId",
     "desiredVehicleIds",
-    `${trecho(mapbox, "const movement = movementStart(d);", "desiredVehicleIds.add(deliveryId);")}\n}\nreturn desiredVehicleIds;`,
+    `${trecho(mapbox, "const placed = runPlan.byDelivery.get(deliveryId) ?? null;", "desiredVehicleIds.add(deliveryId);")}\n}\nreturn desiredVehicleIds;`,
   );
   const desejadosMapbox = portaoMapbox(
     movementStart,
+    runPlan,
     liveCourierIds,
     comLive,
     comLive.id,
@@ -383,13 +447,15 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
 
   const portaoLeaflet = new Function(
     "movementStart",
+    "runPlan",
     "liveCourierIds",
     "d",
     "desiredVehicleIds",
-    `${trecho(leaflet, "const movement = movementStart(d);", "desiredVehicleIds.add(d.id);")}\n}\nreturn desiredVehicleIds;`,
+    `${trecho(leaflet, "const placed = runPlan.byDelivery.get(d.id) ?? null;", "desiredVehicleIds.add(d.id);")}\n}\nreturn desiredVehicleIds;`,
   );
   const desejadosLeaflet = portaoLeaflet(
     movementStart,
+    runPlan,
     liveCourierIds,
     comLive,
     new Set(),

@@ -32,8 +32,11 @@ import {
   escapeHtml,
   framePadding,
   type MapFrame,
+  movementPath,
   movementStart,
   originMarkerHtml,
+  planRuns,
+  RUN_LINE_MAX_POINTS,
   simTargetMarkerHtml,
   pointAt,
   routeGeometrySignature,
@@ -100,10 +103,6 @@ interface Vehicle {
    */
   live: boolean;
   color: string;
-  /** Arremate ESCURO por baixo (o basemap do Leaflet e sempre claro). */
-  casing: L.Polyline;
-  /** O tracejado que anda: camada propria desde 19/09 (ver o desenho). */
-  flow: L.Polyline;
   marker: L.Marker;
   traveled: L.Polyline;
   remaining: L.Polyline;
@@ -238,12 +237,41 @@ interface OriginShape {
   marker: L.Marker;
 }
 
+interface RunLines {
+  signature: string;
+  /** Arremate ESCURO por baixo (o basemap do Leaflet e sempre claro). */
+  casing: L.Polyline;
+  /** O tracejado que anda: camada propria desde 19/09 (ver o desenho). */
+  flow: L.Polyline;
+}
+
 function removeVehicleLayers(layer: L.LayerGroup, vehicle: Vehicle) {
-  layer.removeLayer(vehicle.casing);
   layer.removeLayer(vehicle.remaining);
-  layer.removeLayer(vehicle.flow);
   layer.removeLayer(vehicle.traveled);
   layer.removeLayer(vehicle.marker);
+}
+
+/**
+ * O TRACO DA CORRIDA — arremate e fluxo —, que e da CORRIDA e nao da moto.
+ *
+ * POR QUE ELE TEM CICLO DE VIDA PROPRIO (19/09/2026). Ate aqui as duas linhas
+ * nasciam dentro do bloco do veiculo, e o veiculo so existe quando
+ * `movementStart` devolve movimento para a parada da VEZ (`stop.lead`) — uma
+ * corrida tem UMA moto. Bastava a parada da vez nao ter movimento calculavel
+ * para a corrida INTEIRA ficar sem linha nenhuma no mapa, com as outras
+ * paradas ainda na rua.
+ *
+ * E isso nao e caso de laboratorio: `movementStart` devolve nulo sempre que a
+ * duracao da perna nao da para calcular — e `legDurationSec` recusa delta
+ * <= 0, que e o que acontece quando duas casas proximas caem no MESMO minuto
+ * de ETA cumulativo (o campo e inteiro, em minutos). Duas entregas no mesmo
+ * quarteirao apagavam o caminho da corrida toda.
+ *
+ * A moto continua sendo da parada da vez. O CAMINHO e de todo mundo.
+ */
+function removeRunLines(layer: L.LayerGroup, lines: RunLines) {
+  layer.removeLayer(lines.casing);
+  layer.removeLayer(lines.flow);
 }
 
 // Separate lazy chunk: Leaflet and its CSS are downloaded only if this engine
@@ -303,6 +331,8 @@ export const LeafletDeliveryMap = memo(
     const simLayer = useRef<L.LayerGroup | null>(null);
     const previewRenderer = useRef<L.SVG | null>(null);
     const vehicles = useRef<Map<string, Vehicle>>(new Map());
+    /** Uma entrada por CORRIDA (`run.id`), viva enquanto a corrida existir. */
+    const runLines = useRef<Map<string, RunLines>>(new Map());
     const deliveryMarkers = useRef<Map<string, L.Marker>>(new Map());
     const deliveryMarkerSignatures = useRef<Map<string, string>>(new Map());
     const zoneShapes = useRef<Map<string, ZoneShape>>(new Map());
@@ -325,16 +355,37 @@ export const LeafletDeliveryMap = memo(
       () => new Map(data.couriers.map((courier) => [courier.id, courier])),
       [data.couriers],
     );
+    /*
+     * AS CORRIDAS DO INSTANTANEO — o MESMO `planRuns` do Mapbox.
+     *
+     * Este motor ja reimplementou uma regra do outro uma vez (o relato do
+     * motoboy) e as duas copias divergiram. A corrida nao repete o erro: quem
+     * decide qual parada carrega a moto, quando ela parte e por onde a linha
+     * passa e o geo-sim, para os dois.
+     */
+    const runPlan = useMemo(
+      () => planRuns(data?.deliveries ?? [], data?.origin ?? null),
+      [data?.deliveries, data?.origin],
+    );
     // A MESMA regra do Mapbox, do MESMO `movementStart`: este motor chegou a
     // reimplementa-la e as duas copias divergiram — o relato do motoboy so
     // entrou numa delas.
     const movingSignature = useMemo(
       () =>
         (data?.deliveries ?? [])
-          .filter((delivery) => movementStart(delivery) !== null)
+          .filter(
+            (delivery) =>
+              movementStart(
+                delivery,
+                runPlan.byDelivery.get(delivery.id)?.stop ?? null,
+              ) !== null,
+          )
           .map((delivery) =>
             [
               delivery.id,
+              // A corrida manda no relogio da moto: quando a parada da vez
+              // troca, o laco tem de renascer.
+              runPlan.byDelivery.get(delivery.id)?.run.signature ?? "",
               delivery.status,
               delivery.returnedAt ?? "",
               delivery.dispatchedAt ?? "",
@@ -351,7 +402,7 @@ export const LeafletDeliveryMap = memo(
           )
           .sort()
           .join("|"),
-      [data?.deliveries],
+      [data?.deliveries, runPlan],
     );
 
     // Init do mapa (uma vez). O tile-layer e gerido por outro effect (troca de estilo).
@@ -367,6 +418,7 @@ export const LeafletDeliveryMap = memo(
         return;
       const mountedZoneShapes = zoneShapes.current;
       const mountedVehicles = vehicles.current;
+      const mountedRunLines = runLines.current;
       const mountedDeliveryMarkers = deliveryMarkers.current;
       const mountedDeliveryMarkerSignatures = deliveryMarkerSignatures.current;
       const mountedLiveMarkers = liveMarkers.current;
@@ -450,6 +502,7 @@ export const LeafletDeliveryMap = memo(
         mountedZoneShapes.clear();
         originShape.current = null;
         mountedVehicles.clear();
+        mountedRunLines.clear();
         mountedDeliveryMarkers.clear();
         mountedDeliveryMarkerSignatures.clear();
         mountedLiveMarkers.clear();
@@ -655,6 +708,76 @@ export const LeafletDeliveryMap = memo(
 
       const desiredDeliveryIds = new Set<string>();
       const desiredVehicleIds = new Set<string>();
+      const desiredRunIds = new Set<string>();
+      // As corridas cujo tracejado precisa subir de novo (ver `elevarFluxo`).
+      const fluxosParaSubir = new Set<string>();
+
+      /*
+       * O TRACO DA CORRIDA VEM PRIMEIRO, E VEM SOZINHO. Ver `removeRunLines`
+       * para o porque de ele ter deixado de morar dentro do veiculo.
+       *
+       * Primeiro tambem no sentido do desenho: quem nasce antes fica por
+       * baixo no SVG do Leaflet, e e ai que o arremate escuro tem de ficar —
+       * sob o nucleo colorido da perna que a moto esta andando.
+       */
+      for (const run of runPlan.runs) {
+        if (run.path.length < 2) continue;
+        desiredRunIds.add(run.id);
+        const existente = runLines.current.get(run.id);
+        if (existente?.signature === run.signature) continue;
+        if (existente) removeRunLines(vlayer, existente);
+        const runPts = capRoutePoints(
+          run.path.map(([lng, lat]) => [lat, lng] as [number, number]),
+          RUN_LINE_MAX_POINTS,
+        );
+        /*
+         * O DE BAIXO NAO E DA COR DA ROTA (19/09/2026).
+         *
+         * AQUI O BASEMAP E SEMPRE CLARO. O tile do Leaflet e o CartoDB
+         * Voyager (ver o effect do `tileLayer`), um mapa claro que NAO muda
+         * com o tema da casa — e essa e a diferenca que explica o defeito
+         * medido: a paleta (`deliveryPalette`) le tokens `--ros-*`, que
+         * CLAREIAM no tema escuro, e pinta essas cores claras sobre um mapa
+         * branco. Medido em 19/09: a rota alternativa do planejador chega a
+         * 1,01:1 no escuro — invisibilidade literal, nao figura de linguagem.
+         *
+         * Por isso o arremate daqui e ESCURO SEMPRE, e nao segue o tema como
+         * o do Mapbox: la o basemap acompanha o tema, aqui nao. Duas regras
+         * diferentes porque sao dois fundos diferentes — uma regra so seria
+         * mais curta e estaria errada na metade dos casos.
+         *
+         * `rgb()` e nao hex porque a catraca de adocao de tokens conta
+         * literais `#rrggbb` em TSX e o teto de `components/delivery` e 13,
+         * fechado. Token CSS nao serve: ele seguiria o tema, que e exatamente
+         * o que nao pode acontecer contra um mapa fixo.
+         */
+        const casing = L.polyline(runPts, {
+          color: "rgb(24, 21, 19)",
+          weight: 9,
+          opacity: 0.45,
+          lineCap: "round",
+          interactive: false,
+          className: "rd-live-route-casing",
+        }).addTo(vlayer);
+        // O FLUXO: o unico trabalho que o tracejado sempre teve — dizer que a
+        // rota esta VIVA. Fino, escuro, por cima do nucleo — e e por isso que
+        // ele precisa SUBIR depois que o nucleo da perna nascer.
+        const flow = L.polyline(runPts, {
+          color: "rgb(24, 21, 19)",
+          weight: 2,
+          opacity: 0.6,
+          dashArray: "7 11",
+          lineCap: "round",
+          interactive: false,
+          className: "rd-live-route-flow",
+        }).addTo(vlayer);
+        runLines.current.set(run.id, {
+          signature: run.signature,
+          casing,
+          flow,
+        });
+        fluxosParaSubir.add(run.id);
+      }
 
       for (const d of data.deliveries) {
         if (d.status === "DELIVERED" && d.returnedAt && !showDelivered)
@@ -742,9 +865,10 @@ export const LeafletDeliveryMap = memo(
         // rota inteira daquela entrega, e como a frescura da posicao e
         // reavaliada a cada snapshot, sinal instavel a destruia e recriava
         // em ciclo.
-        const movement = movementStart(d);
+        const placed = runPlan.byDelivery.get(d.id) ?? null;
+        const movement = placed ? movementStart(d, placed.stop) : null;
         const live = Boolean(d.courierId && liveCourierIds.has(d.courierId));
-        if (movement) {
+        if (movement && placed) {
           const returning = movement.returning;
           const movementStartedAt = movement.startedAt;
           desiredVehicleIds.add(d.id);
@@ -766,8 +890,14 @@ export const LeafletDeliveryMap = memo(
            * assinatura anterior e caia no `continue` abaixo: a moto so
            * congelaria no proximo snapshot que mudasse outra coisa.
            */
+          // A PERNA EM RISCO RETO nasce da parada ANTERIOR, e a corrida
+          // inteira entra na assinatura: quando a parada da vez troca ou a
+          // ordem muda, o movimento de ontem nao pode ser reusado.
+          const path = movementPath(movement, placed.stop);
           const vehicleSignature = [
             d.id,
+            placed.run.signature,
+            placed.stop.legStraight ? `reta:${path[0]?.join(",") ?? ""}` : "",
             returning ? "return" : "delivery",
             movementStartedAt,
             durationSec,
@@ -800,64 +930,37 @@ export const LeafletDeliveryMap = memo(
             );
           }
 
-          const routePoints = (d.routeGeometry ?? []).map(
-            ([lng, lat]) => [lat, lng] as [number, number],
-          );
+          /*
+           * NADA DE INVERTER. Ate 19/09/2026 a volta era a geometria da
+           * entrega ao contrario. Com pernas, o inverso da ultima perna e
+           * "p2 -> p1" — o caminho da casa do cliente ANTERIOR, nao o da
+           * loja. A volta tem linha propria agora, e sem ela nao ha volta.
+           */
           const pts = capRoutePoints(
-            returning ? routePoints.reverse() : routePoints,
+            path.map(([lng, lat]) => [lat, lng] as [number, number]),
           );
           const { cum, total } = cumulative(pts);
           /*
-           * TRES TRACOS, E O DE BAIXO NAO E DA COR DA ROTA (19/09/2026).
+           * O TRACO E DA CORRIDA, A COR E DA PERNA.
            *
-           * AQUI O BASEMAP E SEMPRE CLARO. O tile do Leaflet e o CartoDB
-           * Voyager (ver o effect do `tileLayer`), um mapa claro que NAO muda
-           * com o tema da casa — e essa e a diferenca que explica o defeito
-           * medido: a paleta (`deliveryPalette`) le tokens `--ros-*`, que
-           * CLAREIAM no tema escuro, e pinta essas cores claras sobre um mapa
-           * branco. Medido em 19/09: a rota alternativa do planejador chega a
-           * 1,01:1 no escuro — invisibilidade literal, nao figura de
-           * linguagem.
-           *
-           * Por isso o arremate daqui e ESCURO SEMPRE, e nao segue o tema
-           * como o do Mapbox: la o basemap acompanha o tema, aqui nao. Duas
-           * regras diferentes porque sao dois fundos diferentes — uma regra so
-           * seria mais curta e estaria errada na metade dos casos.
-           *
-           * `rgb()` e nao hex porque a catraca de adocao de tokens conta
-           * literais `#rrggbb` em TSX e o teto de `components/delivery` e 13,
-           * fechado. Token CSS nao serve: ele seguiria o tema, que e
-           * exatamente o que nao pode acontecer contra um mapa fixo.
+           * O arremate e o tracejado desenham o caminho INTEIRO encadeado
+           * (loja -> p1 -> p2, e -> loja quando a volta esta no ar), e por
+           * isso nasceram LA EM CIMA, na passada das corridas: eles nao
+           * dependem de haver moto calculavel nesta parada. O nucleo colorido
+           * e o trilho percorrido continuam sendo da PERNA que a moto esta
+           * andando — eles sao o progresso dela, e progresso de uma moto so se
+           * conta numa perna de cada vez.
            */
-          const casing = L.polyline(pts, {
-            color: "rgb(24, 21, 19)",
-            weight: 9,
-            opacity: 0.45,
-            lineCap: "round",
-            interactive: false,
-            className: "rd-live-route-casing",
-          }).addTo(vlayer);
+          fluxosParaSubir.add(placed.run.id);
           // O NUCLEO, SOLIDO. O tracejado tirava 61% da tinta e derrubava a
-          // rota para 1,29:1; ele nao sumiu, mudou de camada (abaixo).
+          // rota para 1,29:1; ele nao sumiu, mudou de camada (o fluxo da
+          // corrida, que sobe por cima no fim da passada).
           const remaining = L.polyline(pts, {
             color,
             weight: 4.5,
             opacity: 0.9,
             lineCap: "round",
             className: "rd-live-route-remaining",
-          }).addTo(vlayer);
-          // O FLUXO: o unico trabalho que o tracejado sempre teve — dizer que
-          // a rota esta VIVA. Fino, escuro, por cima do nucleo: le como marca
-          // andando pela linha, e nao como a linha inteira piscando. E a
-          // animacao do CSS (`rd-v2-route-flow`) mudou de alvo junto.
-          const flow = L.polyline(pts, {
-            color: "rgb(24, 21, 19)",
-            weight: 2,
-            opacity: 0.6,
-            dashArray: "7 11",
-            lineCap: "round",
-            interactive: false,
-            className: "rd-live-route-flow",
           }).addTo(vlayer);
           const traveled = L.polyline([pts[0]], {
             color,
@@ -906,8 +1009,6 @@ export const LeafletDeliveryMap = memo(
             haltMs,
             live: false,
             color,
-            casing,
-            flow,
             marker,
             traveled,
             remaining,
@@ -941,6 +1042,23 @@ export const LeafletDeliveryMap = memo(
         removeVehicleLayers(vlayer, vehicle);
         vehicles.current.delete(id);
       }
+      for (const [id, lines] of runLines.current) {
+        if (desiredRunIds.has(id)) continue;
+        removeRunLines(vlayer, lines);
+        runLines.current.delete(id);
+      }
+      /*
+       * O TRACEJADO SOBE POR ULTIMO, e so nas corridas que mudaram.
+       *
+       * Ele e o unico traco que tem de ficar ACIMA do nucleo da perna, e o
+       * nucleo nasce depois dele (o arremate precisa estar embaixo, entao a
+       * corrida inteira nasce antes do veiculo). `bringToFront` e a ordem do
+       * SVG do Leaflet: chamar em todo snapshot remexeria o DOM a cada pulso
+       * por nada, entao so sobe quem nasceu ou renasceu neste.
+       */
+      for (const id of fluxosParaSubir) {
+        runLines.current.get(id)?.flow.bringToFront();
+      }
 
       // Background updates leave the camera with the operator. Only the
       // initial fit and explicit selection/planning/recenter may move it.
@@ -958,6 +1076,7 @@ export const LeafletDeliveryMap = memo(
       }
     }, [
       data,
+      runPlan,
       courierColor,
       couriersById,
       showDelivered,

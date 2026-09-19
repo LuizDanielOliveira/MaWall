@@ -79,12 +79,43 @@ describe('a distancia cobrada e a de planejamento sao campos diferentes', () => 
       delivery.indexOf('async routeOptions('),
     );
     expect(despacho).toContain('this.routing.routes(');
-    // A medicao real da ida sempre vai para a coluna de planejamento...
-    expect(despacho).toMatch(/plannedLegMeters:\s*route\.distanceMeters/);
-    // ...e a coluna do que foi cobrado so e tocada sob a condicao de estar
-    // nula. E esta condicao que impede o pedido do link de perder a prova do
-    // preco um clique depois da atribuicao.
-    expect(despacho).toMatch(/delivery\.distanceMeters == null/);
+    /*
+     * ESTAS DUAS ASSERCOES ERAM FOTOGRAFIA DE NOME (19/09/2026).
+     *
+     * Elas casavam `route.distanceMeters` e `delivery.distanceMeters == null`
+     * — e o docblock deste arquivo, dez linhas acima, jura que as assercoes
+     * sao "pela INVARIANTE, e nao pelo nome da variavel". Quando o despacho
+     * passou a ENCADEAR as pernas, `route` virou `perna` e `delivery` virou
+     * `parada`: a regra nao mudou uma virgula, e o teste ficou vermelho pelo
+     * motivo errado. Um teste que reprova em renomeacao e aprova quando
+     * alguem reintroduz o defeito por outro caminho nao esta guardando nada.
+     *
+     * Agora sao TRES perguntas sobre a forma, e nenhuma sobre o nome — e
+     * juntas elas pegam mais do que as duas antigas pegavam.
+     */
+    // (a) A medicao do roteirizador sempre vai para a coluna de planejamento.
+    expect(despacho).toMatch(/plannedLegMeters:\s*\w+\.distanceMeters/);
+    /*
+     * (b) O PAYLOAD DA ESCRITA NAO TOCA NA COLUNA COBRADA, NUNCA. Ele so
+     * espalha um objeto montado sob condicao — e e por isso que nao existe
+     * caminho no despacho que sobrescreva a prova do preco. Esta e a
+     * assercao que a versao antiga NAO fazia: ela conferia que existia uma
+     * guarda em algum lugar, nao que a escrita direta tinha sumido.
+     */
+    const payload = despacho.slice(
+      despacho.indexOf('data: {'),
+      despacho.indexOf('} satisfies Prisma.DeliveryOrderUpdateInput'),
+    );
+    expect(payload).toContain('routeGeometry:');
+    expect(payload).not.toMatch(/(?<![A-Za-z])distanceMeters:/);
+    /*
+     * (c) E a coluna cobrada so e escrita LOGO DEPOIS de uma pergunta sobre
+     * ela estar nula. E esta condicao que impede o pedido do link de perder a
+     * prova do preco um clique depois da atribuicao.
+     */
+    expect(despacho).toMatch(
+      /\w+\.distanceMeters == null[\s\S]{0,240}\{\s*distanceMeters:/,
+    );
   });
 
   it('o aceite copia a distancia da cotacao para a corrida', () => {

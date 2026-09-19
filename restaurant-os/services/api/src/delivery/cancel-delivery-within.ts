@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 /**
  * CANCELAR A CORRIDA DE DENTRO DA TRANSACAO DE QUEM CANCELOU O PEDIDO.
@@ -28,6 +28,64 @@ import type { Prisma } from '@prisma/client';
  * chamador — so ele sabe quando o fato passou a existir para os outros tablets.
  * Use `DeliveryService.announceDeliveryUpdated` logo apos commitar.
  */
+
+/**
+ * A PERNA MORRE COM A PARADA — as colunas que uma entrega fora da corrida nao
+ * pode continuar carregando.
+ *
+ * POR QUE ISTO EXISTE (19/09/2026). Desde que o despacho passou a ENCADEAR as
+ * pernas, `routeGeometry` deixou de ser "a ida da loja ate esta casa" e virou
+ * "o trecho que vem da parada anterior". Tirar uma parada do meio da corrida
+ * sem limpar isso deixa a cadeia com um BURACO: a linha guardada continua
+ * saindo de um endereco que nao esta mais na ida, o mapa desenha um caminho
+ * que ninguem faz, e o ETA cumulativo continua contando um trecho que sumiu.
+ *
+ * POR QUE MORA AQUI, ao lado do cancelamento. `applyDeliveryCancellation` e o
+ * UNICO ponto por onde passam os dois caminhos de cancelamento (o direto e a
+ * propagacao do pedido), e `unassign` importa daqui. Uma segunda copia em
+ * `delivery.service.ts` seria a patologia que o cabecalho deste arquivo
+ * descreve: dois caminhos que divergem na primeira correcao feita so num.
+ *
+ * O QUE NAO ESTA NA LISTA, e de proposito, sao as TRES colunas de dinheiro:
+ * `distanceMeters`, `returnDistanceMeters` e `totalTravelMeters`.
+ *
+ * `distanceMeters` e a distancia COBRADA do cliente, congelada na cotacao, e
+ * nao tem nada a ver com a perna.
+ *
+ * AS OUTRAS DUAS SAO QUILOMETRO RODADO, E APAGA-LAS TIRA DINHEIRO DE QUEM
+ * RODOU (19/09/2026). A coorte que paga o entregador — `delivered`, em
+ * `courierSummary` — e recortada por `deliveredAt`, NAO por status: uma
+ * entrega que o motoboy levou ate a porta e que a casa cancelou depois
+ * (devolucao de mercadoria, estorno) continua com `deliveredAt` carimbado e
+ * com o `courierId` dele, e continua contando os km dela no acerto — porque
+ * ele rodou. `applyDeliveryCancellation` passa por essa linha, e com as duas
+ * colunas na lista o cancelamento zerava a viagem: o painel do acerto somava
+ * menos quilometro do que o motoboy fez, e ninguem no mundo teria como
+ * descobrir por que.
+ *
+ * Elas tambem nao ficam velhas: desde 19/09/2026 o despacho escreve as duas
+ * em TODA parada — a medicao na ultima, ZERO nas do meio —, entao uma linha
+ * que volta para a fila e sai de novo comeca da verdade nova, sem herdar a da
+ * corrida anterior.
+ */
+export const ROUTE_LEG_RESET = {
+  // `Prisma.DbNull` e nao `null`: coluna Json nao aceita `null` de JS aqui.
+  routeGeometry: Prisma.DbNull,
+  returnGeometry: Prisma.DbNull,
+  routeDurationSec: null,
+  routeSource: null,
+  routeChoiceIndex: null,
+  routeLabel: null,
+  routeCongestion: null,
+  routeComputedAt: null,
+  plannedLegMeters: null,
+  // Cumulativos desde a loja DAQUELA corrida. Fora dela nao significam nada.
+  plannedEtaMinutes: null,
+  etaMinutes: null,
+  // O RELOGIO da volta sai; os METROS dela ficam (ver o docblock). Um e
+  // promessa de corrida, o outro e trabalho feito.
+  returnRouteDurationSec: null,
+} as const satisfies Prisma.DeliveryOrderUpdateInput;
 
 export type CancelDeliveryScope = {
   tenantId: string;
@@ -153,6 +211,10 @@ export async function applyDeliveryCancellation(
       cancelledAt: params.cancelledAt,
       cancelledById: params.cancelledById,
       cancelReason: params.reason,
+      // A parada cancelada sai da cadeia, e a perna dela sai junto — senao a
+      // corrida fica com um buraco no meio e o mapa continua desenhando um
+      // trecho que ninguem vai fazer. Ver `ROUTE_LEG_RESET`.
+      ...ROUTE_LEG_RESET,
       version: { increment: 1 },
     },
   });

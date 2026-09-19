@@ -234,9 +234,39 @@ describe('distancia cobrada x distancia de planejamento', () => {
       expect(solta.status).toBe('PENDING');
       expect(solta.courierId).toBeNull();
       expect(solta.dispatchedAt).toBeNull();
-      // A geometria continua: origem e destino nao mudaram.
-      expect(solta.routeGeometry).not.toBeNull();
+      /*
+       * A GEOMETRIA SAI COM A PARADA (19/09/2026) — e esta linha dizia o
+       * contrario, com razao, ate o dia em que o despacho passou a ENCADEAR.
+       *
+       * "Origem e destino nao mudaram" valia enquanto `routeGeometry` era a
+       * ida da loja ate esta casa. Hoje ela e a PERNA: o trecho que vem da
+       * parada ANTERIOR da corrida. Uma entrega que volta para a fila
+       * carregando essa linha volta carregando um caminho que nao e dela — o
+       * mapa desenharia a moto saindo da casa de outro cliente — e um ETA
+       * cumulativo de uma corrida que ela nao integra mais. Ver
+       * `ROUTE_LEG_RESET`.
+       */
+      expect(solta.routeGeometry).toBeNull();
+      expect(solta.plannedEtaMinutes).toBeNull();
+      /*
+       * O QUE NAO SAI, COM BANCO DE VERDADE ATRAS: as TRES colunas de
+       * dinheiro.
+       *
+       * `distanceMeters` e a prova do preco que o cliente pagou. As outras
+       * duas sao QUILOMETRO RODADO, e a coorte que paga o entregador e
+       * recortada por `deliveredAt`, nao por status — apaga-las no reset
+       * tirava do acerto uma viagem que aconteceu.
+       *
+       * OS NUMEROS SAO EXATOS DE PROPOSITO. Uma corrida de uma parada e a
+       * ultima parada dela, entao o despacho mediu a volta (o dublê devolve o
+       * mesmo trecho para toda chamada) e somou o total sobre a ida COBRADA:
+       * 4.200 + 5.100. `not.toBeNull()` aqui nao provaria nada — coluna de
+       * linha do Prisma nunca some —, e e justamente esse tipo de asserção
+       * frouxa que deixou uma suite inteira apodrecer por dois PRs.
+       */
       expect(solta.distanceMeters).toBe(COBRADA);
+      expect(solta.returnDistanceMeters).toBe(MEDIDA_NO_DESPACHO);
+      expect(solta.totalTravelMeters).toBe(COBRADA + MEDIDA_NO_DESPACHO);
 
       const overview = await delivery.overview(
         fixture.tenantId,

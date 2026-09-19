@@ -90,6 +90,7 @@ import {
   applyDeliveryCancellation,
   cancelDeliveryWithin,
   releaseCourierIfIdle,
+  ROUTE_LEG_RESET,
   type CancelDeliveryOutcome,
   type CancelDeliveryReason,
   type CancelDeliveryScope,
@@ -224,8 +225,26 @@ export interface DeliveryDto {
    */
   promisedAt: string | null;
   minutesOut: number | null;
-  /** Rota de rua real (OSRM) origem→endereço — [[lng,lat], …]. Só p/ DISPATCHED. */
+  /**
+   * A PERNA que chega nesta parada — [[lng,lat], …]. Só p/ DISPATCHED.
+   *
+   * ERA "origem→endereço", e mudou em 19/09/2026 junto com o despacho por
+   * corrida: a parada 1 continua vindo da FILIAL, a parada k vem da parada
+   * k-1. Desenhadas na ordem de `routeSeq`, as pernas formam UMA linha
+   * contínua — que é o que o dono pediu quando viu duas linhas azuis
+   * separadas saindo da loja para o mesmo motoboy.
+   */
   routeGeometry: [number, number][] | null;
+  /**
+   * O traçado da VOLTA (última parada → filial). Só a ÚLTIMA parada da corrida
+   * carrega; nas outras vem `null`, e null aqui quer dizer "esta parada não é
+   * o fim da corrida", não "não foi medida".
+   *
+   * POR QUE NÃO SE INVERTE `routeGeometry` PARA ANIMAR A VOLTA: o traçado
+   * desta parada vem da parada ANTERIOR, então invertê-lo mandaria a moto de
+   * volta para a casa do cliente anterior.
+   */
+  returnGeometry: [number, number][] | null;
   routeDurationSec: number | null;
   routeSource: string | null;
   routeChoiceIndex: number | null;
@@ -338,6 +357,7 @@ interface DeliveryRow {
   dispatchedAt: Date | null;
   deliveredAt: Date | null;
   routeGeometry: Prisma.JsonValue;
+  returnGeometry: Prisma.JsonValue;
   routeDurationSec: number | null;
   routeSource: string | null;
   routeChoiceIndex: number | null;
@@ -669,18 +689,29 @@ export class DeliveryService {
           ? Math.round((now.getTime() - d.dispatchedAt.getTime()) / 60_000)
           : null;
         const storedGeometry = d.routeGeometry as [number, number][] | null;
-        const routeGeometry =
+        const naRua =
           d.status === 'DISPATCHED' ||
-          (d.status === 'DELIVERED' && !d.returnedAt)
-            ? storedGeometry?.length
-              ? thinGeometry(storedGeometry)
-              : origin
-                ? ([
-                    [origin.lng, origin.lat],
-                    [d.longitude, d.latitude],
-                  ] as [number, number][])
-                : null
-            : null;
+          (d.status === 'DELIVERED' && !d.returnedAt);
+        /*
+         * A VOLTA SO APARECE SE FOI MEDIDA. Sem fallback de linha reta aqui,
+         * de proposito: a ida tem um (origem e destino sao conhecidos), mas a
+         * volta de uma parada do MEIO nao existe — desenhar uma reta ali seria
+         * afirmar uma viagem que ninguem faz. Onde o sistema nao sabe, ele diz
+         * que nao sabe.
+         */
+        const storedReturn = d.returnGeometry as [number, number][] | null;
+        const returnGeometry =
+          naRua && storedReturn?.length ? thinGeometry(storedReturn) : null;
+        const routeGeometry = naRua
+          ? storedGeometry?.length
+            ? thinGeometry(storedGeometry)
+            : origin
+              ? ([
+                  [origin.lng, origin.lat],
+                  [d.longitude, d.latitude],
+                ] as [number, number][])
+              : null
+          : null;
         // O ETA do despacho manda; antes dele, o do planejamento (que respeita
         // a ordem das paradas do entregador); por ultimo, a linha reta. O termo
         // do meio existe porque o otimizador deixou de escrever em `etaMinutes`
@@ -730,6 +761,7 @@ export class DeliveryService {
           promisedAt: d.promisedAt?.toISOString() ?? null,
           minutesOut,
           routeGeometry,
+          returnGeometry,
           routeDurationSec:
             d.status === 'DISPATCHED'
               ? (d.routeDurationSec ?? (etaMinutes ? etaMinutes * 60 : null))
@@ -1001,7 +1033,11 @@ export class DeliveryService {
                 },
               ],
             },
-            select: { ...MAP_DELIVERY_SELECT, routeGeometry: true },
+            select: {
+              ...MAP_DELIVERY_SELECT,
+              routeGeometry: true,
+              returnGeometry: true,
+            },
             orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
           }),
           includeReturned
@@ -1026,11 +1062,17 @@ export class DeliveryService {
     if (!includeReturned) {
       return { deliveries: current, history };
     }
-    const returned = history as Array<Omit<DeliveryRow, 'routeGeometry'>>;
+    const returned = history as Array<
+      Omit<DeliveryRow, 'routeGeometry' | 'returnGeometry'>
+    >;
     return {
       deliveries: [
         ...current,
-        ...returned.map((d) => ({ ...d, routeGeometry: null })),
+        ...returned.map((d) => ({
+          ...d,
+          routeGeometry: null,
+          returnGeometry: null,
+        })),
       ].sort(
         (a, b) =>
           a.placedAt.getTime() - b.placedAt.getTime() ||
@@ -2433,6 +2475,41 @@ export class DeliveryService {
     return { ...optimized, ...outcome };
   }
 
+  /**
+   * DESPACHO POR CORRIDA — o motoboy sai UMA VEZ, com tudo o que esta pronto.
+   *
+   * O DONO MANDOU PRINT: o mesmo entregador aparecia com DUAS linhas azuis
+   * SEPARADAS saindo da loja, uma para cada casa, as duas marcadas "EM ROTA -
+   * 2 DE 2". A frase dele foi "ainda esta com duas indo em duas ao mesmo
+   * tempo". O mapa nao estava errado sobre o banco: era o banco que dizia
+   * isso. Este metodo media `filial -> ESTA entrega` e gravava a linha em
+   * `routeGeometry`; despachar duas entregas gravava duas idas da loja, e
+   * nenhuma delas era o caminho que a moto faz.
+   *
+   * O QUE MUDA AQUI, e so aqui: as pernas passam a ser ENCADEADAS. Perna 1 =
+   * filial -> parada 1; perna k = parada k-1 -> parada k. O encadeamento JA
+   * existia no banco (`routeSeq`, gravado por `optimizeCourierRoute`) e o
+   * portal do motoboy JA lia uma corrida so (`courier-run.ts`). Quem nao sabia
+   * disso era o despacho.
+   *
+   * A ORDEM E LIDA, NAO INVENTADA. `optimizeCourierRoute` roda antes para a
+   * fila estar fresca, e ela ja tem a regra que importa aqui: quem esta
+   * DISPATCHED nao e renumerado (ver `a-rota-de-quem-ja-saiu-nao-muda.spec.ts`).
+   * Sem essa regra, encadear seria mudar a rota debaixo de uma moto que ja
+   * esta na rua.
+   *
+   * COMIDA NO FORNO NAO DERRUBA A CORRIDA — decisao do dono. A entrega do
+   * CLIQUE precisa estar pronta (e ela que autoriza a saida); as outras
+   * paradas que ainda nao sairam do forno ficam ASSIGNED e voltam NOMEADAS em
+   * `skipped`, para o operador ver quem ficou em vez de descobrir depois. Um
+   * despacho que recusasse a corrida inteira por causa de um pedido atrasado
+   * seria o sistema segurando tres entregas prontas na bancada.
+   *
+   * O DINHEIRO NAO MUDA. `distanceMeters` continua congelada quando existe e,
+   * quando e nula, e preenchida com MEDICAO PROPRIA LOJA->CASA — nunca com a
+   * perna. A perna da segunda parada sai da primeira casa, e cobrar por ela
+   * seria cobrar o cliente 2 pelo trecho que o cliente 1 ja gerou.
+   */
   async dispatch(
     tenantId: string,
     branchId: string,
@@ -2447,8 +2524,10 @@ export class DeliveryService {
       );
     }
 
-    // "Saiu para entrega": traça a ROTA DE RUA REAL (OSRM) origem→endereço e
-    // grava a geometria + duração — é a base do timer/animação ao vivo.
+    // A ENTREGA DO CLIQUE E A QUE AUTORIZA A SAIDA: o guard do pedido PRONTO
+    // continua sendo dela, inteiro, como sempre foi. As outras paradas passam
+    // pela mesma pergunta mais abaixo, mas com outra consequencia — elas ficam,
+    // a corrida sai.
     if (delivery.orderId) {
       const order = await this.prisma.order.findFirst({
         where: { id: delivery.orderId, tenantId, branchId },
@@ -2476,69 +2555,208 @@ export class DeliveryService {
      * Duas rotas do PROPRIO arquivo (`routeOptions` e `optimizeCourierRoute`)
      * ja recusam esse caso com esta mesma frase; o despacho era a excecao que
      * passava, e era justamente a acao que manda gente para a rua.
+     *
+     * CONTINUA ANTES DE QUALQUER CHAMADA AO ROTEIRIZADOR, e agora isso vale
+     * ainda mais: uma corrida de quatro paradas gastaria cinco chamadas de
+     * cota para descobrir que nao havia origem.
      */
     if (branch?.latitude == null || branch?.longitude == null) {
       throw new BadRequestException('Filial sem coordenadas de origem');
     }
     const origin = { lat: branch.latitude, lng: branch.longitude };
-    const destination = { lat: delivery.latitude, lng: delivery.longitude };
-    const [routes, returnRoutes] = await Promise.all([
-      this.routing.routes(origin, destination),
-      this.routing.routes(destination, origin),
+
+    /*
+     * A ORDEM FRESCA VEM PRIMEIRO. `optimizeCourierRoute` e quem sabe encaixar
+     * uma entrega atribuida ha dez segundos na fila deste entregador; despachar
+     * sobre uma `routeSeq` velha encadearia as pernas na ordem de ontem.
+     */
+    if (delivery.courierId) {
+      await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
+    }
+
+    /*
+     * A CORRIDA E O CONJUNTO ASSIGNED DESTE ENTREGADOR, na ordem da fila.
+     *
+     * ASSIGNED quer dizer "a comida esta na loja e e dele": e exatamente o que
+     * cabe na bolsa desta ida. Quem ja esta DISPATCHED e a ida ANTERIOR — foi
+     * despachado com a propria cadeia e nao se mexe mais nele (a regra de
+     * `a-rota-de-quem-ja-saiu-nao-muda.spec.ts`).
+     *
+     * `routeSeq` manda e o id desempata: a MESMA regra de `buildCourierRunView`
+     * (`courier-run.ts`). Duas verdades sobre "qual e a proxima parada" seriam
+     * o mesmo defeito por outro caminho.
+     */
+    const corrida = delivery.courierId
+      ? await this.prisma.deliveryOrder.findMany({
+          where: {
+            tenantId,
+            branchId,
+            courierId: delivery.courierId,
+            status: 'ASSIGNED',
+          },
+          orderBy: [{ routeSeq: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            code: true,
+            customerName: true,
+            orderId: true,
+            latitude: true,
+            longitude: true,
+            distanceMeters: true,
+            totalCents: true,
+            paymentStatus: true,
+            paymentMethod: true,
+            routeSeq: true,
+          },
+        })
+      : [];
+    /*
+     * ENTREGA SEM ENTREGADOR NA COLUNA nao deveria existir em ASSIGNED, mas se
+     * existir ela ainda pode sair: vira uma corrida de uma parada so, com a
+     * mesma cadeia trivial de antes. Inventar um entregador aqui seria pior.
+     */
+    const paradas =
+      corrida.length > 0
+        ? corrida
+        : [
+            {
+              id: delivery.id,
+              code: delivery.code,
+              customerName: delivery.customerName,
+              orderId: delivery.orderId,
+              latitude: delivery.latitude,
+              longitude: delivery.longitude,
+              distanceMeters: delivery.distanceMeters,
+              totalCents: delivery.totalCents,
+              paymentStatus: delivery.paymentStatus,
+              paymentMethod: delivery.paymentMethod,
+              routeSeq: delivery.routeSeq,
+            },
+          ];
+    if (!paradas.some((parada) => parada.id === deliveryId)) {
+      // A entrega do clique saiu da fila entre a leitura e agora (outro tablet
+      // tirou o entregador, cancelou ou despachou). Recarregar e a saida.
+      throw new ConflictException(
+        'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
+      );
+    }
+
+    /*
+     * O FORNO DECIDE QUEM EMBARCA, E NAO QUEM CANCELA A IDA.
+     *
+     * A pergunta e a mesma do guard la em cima; a consequencia e outra. A
+     * entrega do clique ja respondeu — nao se pergunta duas vezes. Parada sem
+     * pedido vinculado (balcao, telefone) nao tem forno para esperar. Pedido
+     * que nao aparece na consulta segue a MESMA leniencia do guard (`order &&`):
+     * quem nao existe nao segura ninguem.
+     */
+    const pedidosDaCorrida = paradas
+      .map((parada) => parada.orderId)
+      .filter(
+        (orderId): orderId is string =>
+          typeof orderId === 'string' && orderId !== delivery.orderId,
+      );
+    const statusDoPedido = new Map<string, string>(
+      pedidosDaCorrida.length > 0
+        ? (
+            await this.prisma.order.findMany({
+              where: { id: { in: pedidosDaCorrida }, tenantId, branchId },
+              select: { id: true, status: true },
+            })
+          ).map((pedido) => [pedido.id, pedido.status as string])
+        : [],
+    );
+    const prontaParaSair = (parada: (typeof paradas)[number]) => {
+      if (parada.id === deliveryId) return true;
+      if (!parada.orderId) return true;
+      const status = statusDoPedido.get(parada.orderId);
+      if (status === undefined) return true;
+      return status === 'READY' || status === 'DELIVERED';
+    };
+    const embarcam = paradas.filter(prontaParaSair);
+    const skipped = paradas
+      .filter((parada) => !prontaParaSair(parada))
+      .map((parada) => ({
+        id: parada.id,
+        // NOMEADO de proposito: "uma entrega ficou" nao e informacao. O
+        // operador precisa saber QUAL sacola continua na bancada.
+        code: parada.code,
+        customerName: parada.customerName,
+        orderStatus: parada.orderId
+          ? (statusDoPedido.get(parada.orderId) ?? null)
+          : null,
+        reason: 'ORDER_NOT_READY' as const,
+      }));
+
+    const pontos = embarcam.map((parada) => ({
+      lat: parada.latitude,
+      lng: parada.longitude,
+    }));
+    /*
+     * TODAS AS MEDICOES NUMA RODADA SO.
+     *
+     *  - `pernas[i]`: perna i da cadeia. i = 0 sai da FILIAL; i > 0 sai da
+     *    parada anterior. E isto que faz a moto ter UMA linha continua.
+     *  - `retornoRotas`: a volta, medida UMA vez, da ULTIMA parada. Parada do
+     *    meio nao tem volta — dela ele vai para a proxima casa.
+     *  - `idasDaLoja`: a medicao LOJA->CASA de quem ainda nao tem distancia
+     *    cobrada. E propria, e nunca a perna: a perna da segunda parada sai da
+     *    casa do cliente anterior, e cobrar por ela cobraria do cliente 2 um
+     *    trecho que o cliente 1 gerou. Quem ja tem `distanceMeters` nao gasta
+     *    chamada nenhuma, e a parada 1 reaproveita a propria perna (que E
+     *    loja->casa).
+     */
+    const [pernas, retornoRotas, idasDaLoja] = await Promise.all([
+      Promise.all(
+        pontos.map((ponto, indice) =>
+          this.routing.routes(
+            indice === 0 ? origin : pontos[indice - 1],
+            ponto,
+          ),
+        ),
+      ),
+      this.routing.routes(pontos[pontos.length - 1], origin),
+      Promise.all(
+        embarcam.map((parada, indice) =>
+          parada.distanceMeters == null && indice > 0
+            ? this.routing.routes(origin, pontos[indice])
+            : Promise.resolve(null),
+        ),
+      ),
     ]);
-    const route = routes[routeIndex] ?? routes[0];
-    const returnRoute = returnRoutes[0];
-    if (!route)
+
+    /*
+     * `routeIndex` E A ESCOLHA DE ROTA ALTERNATIVA DO PLANEJADOR, e ela so
+     * existe para a PERNA 1. O operador escolheu entre as opcoes de
+     * `routeOptions`, que mede loja->endereco; nao ha escolha humana nenhuma
+     * sobre o trecho casa 1 -> casa 2, e aplicar o mesmo indice ali pegaria
+     * "a terceira alternativa" de uma rota que ele nunca viu.
+     *
+     * E A ESCOLHA E DE UM ENDERECO, NAO DA CORRIDA (19/09/2026). `routeOptions`
+     * so responde por UMA entrega — a do clique —, e mede loja -> a casa DELA.
+     * A perna 1, desde o encadeamento, e loja -> PRIMEIRA PARADA DA FILA, que
+     * nem sempre e a do clique: quem clica na linha da parada 2 e escolhe "a
+     * segunda alternativa" estaria mandando essa alternativa para o trecho ate
+     * a casa do cliente 1, um caminho que o operador nao viu e sobre o qual
+     * nao opinou. A escolha so vale quando a entrega clicada E a parada 1; nos
+     * outros casos ela e IGNORADA em silencio no traco e DECLARADA na
+     * auditoria, com `routeIndexRequested`, para ninguem descobrir depois que
+     * o clique nao valeu.
+     */
+    const indiceDoClique = embarcam.findIndex(
+      (parada) => parada.id === deliveryId,
+    );
+    const escolhaVale = indiceDoClique === 0;
+    const primeira =
+      (escolhaVale ? pernas[0][routeIndex] : pernas[0][0]) ?? pernas[0][0];
+    if (!primeira) {
       throw new BadRequestException(
         'Nenhuma rota disponível para esta entrega',
       );
-    const routeData: Prisma.DeliveryOrderUpdateInput = {
-      routeGeometry: route.geometry,
-      routeDurationSec: route.durationSec,
-      /*
-       * A MEDICAO REAL DA IDA VAI PARA A COLUNA DE PLANEJAMENTO — sempre.
-       *
-       * Com `distanceMeters` travado apos a criacao, este numero (a rota de rua
-       * que o provedor acabou de medir) nao teria coluna nenhuma, e o pedido do
-       * link nunca teria ida medida. `plannedLegMeters` e onde ele mora, e e o
-       * que `courierSummary` soma quando nao ha distancia cobrada.
-       */
-      plannedLegMeters: route.distanceMeters,
-      plannedEtaMinutes: Math.max(1, Math.round(route.durationSec / 60)),
-      /*
-       * `distanceMeters` SO QUANDO ESTA NULA.
-       *
-       * Ela e a distancia COBRADA, congelada na criacao — para o pedido do link
-       * publico e a prova do que o cliente pagou. Sobrescrever aqui destruia
-       * essa prova um clique depois do `assign`, e o efeito so aparecia na
-       * conferencia de taxa, meses adiante, como diferenca em toda entrega
-       * despachada. Nula significa pedido que nasceu sem cotacao previa
-       * (balcao de filial sem coordenada na epoca, canal do parceiro): ai o
-       * despacho e a primeira e unica medicao que existe, e ele preenche.
-       */
-      ...(delivery.distanceMeters == null
-        ? { distanceMeters: route.distanceMeters }
-        : {}),
-      routeSource: route.source,
-      routeChoiceIndex: route.index,
-      routeLabel: route.label,
-      routeCongestion: route.congestion,
-      routeComputedAt: new Date(),
-      etaMinutes: Math.max(1, Math.round(route.durationSec / 60)),
-      returnDistanceMeters: returnRoute?.distanceMeters ?? route.distanceMeters,
-      returnRouteDurationSec: returnRoute?.durationSec ?? route.durationSec,
-      totalTravelMeters:
-        route.distanceMeters +
-        (returnRoute?.distanceMeters ?? route.distanceMeters),
-    };
+    }
+    const volta = retornoRotas[0] ?? null;
+    const agora = new Date();
 
-    // O DESPACHO TAMBEM E UMA REIVINDICACAO, porque ele ARMA o predicado da
-    // baixa. Entre o guard de status la em cima e esta escrita houve ate duas
-    // chamadas HTTP de roteirizacao (segundos): nesse intervalo a entrega pode
-    // ter sido baixada. Um update incondicional aqui devolveria a entrega para
-    // `DISPATCHED` depois de `DELIVERED` — regressao de estado terminal que
-    // rearma o claim de `completeDelivery` e reabre a porta do recebimento
-    // duplicado que aquele claim existe para fechar.
     /*
      * O CODIGO DA PORTA NASCE AQUI, E CONGELADO AQUI (19/09/2026).
      *
@@ -2555,112 +2773,279 @@ export class DeliveryService {
      * saida existe e e auditada — a liberacao da loja, com motivo escrito —,
      * e ela e melhor que uma regra que oscila.
      *
+     * AGORA E UMA DECISAO POR PARADA, e tem de ser: cada casa tem a propria
+     * conta e o proprio ticket. Uma decisao so para a corrida exigiria codigo
+     * na casa de R$ 30 porque a outra parada era de R$ 300.
+     *
      * `temLastro` e a pergunta que `stopPayment` nao faz: ha conta ou ticket
      * sustentando o numero? Sem nenhum dos dois o valor e uma afirmacao sem
      * prova, e a decisao do dono foi proteger onde o sistema esta cego.
      */
-    const [ticketDoCodigo, contaDoCodigo] = delivery.orderId
-      ? await Promise.all([
-          this.prisma.publicOrderTicket.findFirst({
-            where: { tenantId, branchId, orderId: delivery.orderId },
-            select: {
-              paymentIntent: true,
-              cashTenderedCents: true,
-              cashChangeCents: true,
-            },
-          }),
-          this.prisma.bill.findFirst({
-            where: { tenantId, branchId, orderId: delivery.orderId },
-            select: { totalCents: true, paidCents: true },
-          }),
-        ])
-      : [null, null];
-    const naPorta = stopPayment(
-      {
-        totalCents: delivery.totalCents,
-        paymentStatus: delivery.paymentStatus,
-        paymentMethod: delivery.paymentMethod,
-      },
-      ticketDoCodigo ?? undefined,
-      contaDoCodigo ?? undefined,
+    const codigos = await Promise.all(
+      embarcam.map(async (parada) => {
+        const [ticketDoCodigo, contaDoCodigo] = parada.orderId
+          ? await Promise.all([
+              this.prisma.publicOrderTicket.findFirst({
+                where: { tenantId, branchId, orderId: parada.orderId },
+                select: {
+                  paymentIntent: true,
+                  cashTenderedCents: true,
+                  cashChangeCents: true,
+                },
+              }),
+              this.prisma.bill.findFirst({
+                where: { tenantId, branchId, orderId: parada.orderId },
+                select: { totalCents: true, paidCents: true },
+              }),
+            ])
+          : [null, null];
+        const naPorta = stopPayment(
+          {
+            totalCents: parada.totalCents,
+            paymentStatus: parada.paymentStatus,
+            paymentMethod: parada.paymentMethod,
+          },
+          ticketDoCodigo ?? undefined,
+          contaDoCodigo ?? undefined,
+        );
+        return decidirCodigoDaPorta({
+          totalCents: naPorta.totalCents,
+          temLastro: Boolean(ticketDoCodigo || contaDoCodigo),
+          /*
+           * O TICKET E A UNICA SUPERFICIE DO CODIGO, e por isso ele — e nao a
+           * conta — responde esta pergunta. O numero sorteado aqui so alcanca
+           * uma pessoa pela tela publica de acompanhamento, que existe so onde
+           * existe `PublicOrderTicket`. Ver a guarda zero em
+           * `decidirCodigoDaPorta`.
+           */
+          clientePodeLer: Boolean(ticketDoCodigo),
+        });
+      }),
     );
-    const codigo = decidirCodigoDaPorta({
-      totalCents: naPorta.totalCents,
-      temLastro: Boolean(ticketDoCodigo || contaDoCodigo),
+
+    /*
+     * O RELOGIO E CUMULATIVO DESDE A LOJA, e o docblock de `etaMinutes` no
+     * schema foi reescrito para dizer isso. Todo leitor do campo mede
+     * `dispatchedAt + etaMinutes`, e `dispatchedAt` e o instante em que a moto
+     * saiu — o MESMO para as paradas desta ida. Gravar a perna isolada faria a
+     * segunda casa prometer como se a moto teleportasse da loja ate la.
+     * A duracao da perna sozinha continua em `routeDurationSec`, que e o que
+     * anima o tracado.
+     */
+    let acumuladoSec = 0;
+    const escritas = embarcam.map((parada, indice) => {
+      const perna = indice === 0 ? primeira : pernas[indice][0];
+      acumuladoSec += perna.durationSec;
+      const etaCumulativo = Math.max(1, Math.round(acumuladoSec / 60));
+      const ultima = indice === embarcam.length - 1;
+      const idaDaLoja =
+        indice === 0
+          ? primeira.distanceMeters
+          : (idasDaLoja[indice]?.[0]?.distanceMeters ?? null);
       /*
-       * O TICKET E A UNICA SUPERFICIE DO CODIGO, e por isso ele — e nao a
-       * conta — responde esta pergunta.
-       *
-       * O numero sorteado aqui so alcanca uma pessoa por um caminho: a tela
-       * publica de acompanhamento (`public-order-tracking.ts`), servida por
-       * `GET /s/:loja/t/:token`, que existe so onde existe `PublicOrderTicket`.
-       * Um pedido de telefone digitado no PDV tem `Bill` e NAO tem ticket:
-       * sorteie um codigo para ele e ninguem no mundo sabe o numero — o
-       * operador nao ve (este modulo nunca traz o valor para fora), o cliente
-       * nao tem link, e o motoboy queima as cinco tentativas na porta.
-       * Ver a guarda zero em `decidirCodigoDaPorta`.
+       * `distanceMeters` SO QUANDO ESTA NULA, e sempre com a medicao propria
+       * loja->casa. Ela e a distancia COBRADA, congelada na criacao — para o
+       * pedido do link publico e a prova do que o cliente pagou. Nula significa
+       * pedido que nasceu sem cotacao previa (balcao de filial sem coordenada
+       * na epoca, canal do parceiro): ai o despacho e a primeira e unica
+       * medicao que existe, e ele preenche.
        */
-      clientePodeLer: Boolean(ticketDoCodigo),
+      const cobradaAgora =
+        parada.distanceMeters == null && idaDaLoja != null
+          ? { distanceMeters: idaDaLoja }
+          : {};
+      /*
+       * A VOLTA E MEDIDA SO NA ULTIMA PARADA — E A PARADA DO MEIO DIZ ISSO
+       * COM UM ZERO, NAO COM UM NULO (19/09/2026).
+       *
+       * A parada do meio nao tem retorno: dela o motoboy vai para a proxima
+       * casa. Escrever uma volta ali afirmaria uma viagem que ninguem faz.
+       *
+       * O QUE O NULO CUSTAVA, e por isso ele saiu. `confirmReturn` resolve a
+       * volta por `input.actualReturnMeters ?? returnDistanceMeters ??
+       * distanceMeters ?? 0`. Numa coluna NULA o `??` ATRAVESSA e pousa em
+       * `distanceMeters` — a ida cobrada —, e o operador que confere a volta
+       * de uma parada do meio grava um retorno FANTASMA do tamanho da ida e um
+       * `totalTravelMeters` de ida em dobro. Corrida loja -> A (5.000 m) ->
+       * B (1.000 m) -> loja (6.000 m): 12.000 m rodados viram 10.000 m so em A
+       * mais a conta de B. O motoboy recebe por uma volta que nao existiu, e e
+       * dinheiro de verdade saindo do caixa do Luiz.
+       *
+       * ZERO NAO ATRAVESSA: `0 ?? x` e `0`. E o zero tambem e a verdade — a
+       * volta desta parada mede zero metro. O nulo continua querendo dizer
+       * "nao sei", e fica so onde ninguem mediu: as linhas nascidas antes
+       * desta frente, onde a queda para `distanceMeters` e o acerto certo
+       * (entrega sozinha, o motoboy foi e voltou).
+       *
+       * `totalTravelMeters` fica NULO na parada do meio de proposito, e
+       * EXPLICITO: `travelledMeters` entao soma ida + 0 e acerta sozinho se a
+       * ida cobrada for corrigida depois. Explicito porque a linha pode chegar
+       * aqui carregando o total de uma corrida ANTERIOR (foi despachada, saiu
+       * da corrida, voltou para a fila): sem esta escrita o total velho
+       * sobreviveria e o entregador novo receberia a quilometragem do antigo.
+       *
+       * O PRECO, escrito porque e real: se a ULTIMA parada sair da corrida
+       * depois do despacho (cancelada, ou o entregador retirado), a que virou
+       * ultima continua com zero e a volta dela nao entra na conta —
+       * subestima. E o lado seguro de errar, e a saida existe e e do operador:
+       * `actualReturnMeters` no fecho do retorno.
+       *
+       * Quando o roteirizador nao devolve a volta, `returnGeometry` fica NULA
+       * (nao ha tracado para inventar) e a distancia cai para a ida da loja —
+       * a MESMA queda que `confirmReturn` ja faz.
+       */
+      const retorno = ultima
+        ? {
+            returnGeometry: volta ? volta.geometry : Prisma.DbNull,
+            returnDistanceMeters: volta?.distanceMeters ?? idaDaLoja,
+            returnRouteDurationSec: volta?.durationSec ?? perna.durationSec,
+            totalTravelMeters:
+              (parada.distanceMeters ?? idaDaLoja) == null
+                ? null
+                : (parada.distanceMeters ?? idaDaLoja ?? 0) +
+                  (volta?.distanceMeters ?? idaDaLoja ?? 0),
+          }
+        : {
+            returnGeometry: Prisma.DbNull,
+            returnDistanceMeters: 0,
+            returnRouteDurationSec: null,
+            totalTravelMeters: null,
+          };
+      const codigo = codigos[indice];
+      return {
+        id: parada.id,
+        code: parada.code,
+        customerName: parada.customerName,
+        routeSeq: parada.routeSeq,
+        etaMinutes: etaCumulativo,
+        legMeters: perna.distanceMeters,
+        legSource: perna.source,
+        outboundMeters: idaDaLoja,
+        chargedDistanceKept: parada.distanceMeters,
+        data: {
+          status: 'DISPATCHED' as const,
+          dispatchedAt: agora,
+          // A ENTREGA SAI LIMPA. Hoje isto e no-op — `unassign` ja zera os
+          // carimbos e nenhum outro caminho leva DISPATCHED de volta a ASSIGNED
+          // —, e e de proposito que esteja nos DOIS lugares: quem sair para a
+          // rua com relato de outra pessoa nasce mentindo no painel e no
+          // portal, e o proximo caminho que devolver uma entrega para a fila
+          // nao vai lembrar desta lista.
+          ...COURIER_REPORT_RESET,
+          // O codigo sai do sorteio ja decidido. Quando a regra nao exige, os
+          // dois campos ficam NULOS de proposito: nulo quer dizer "nao exige".
+          deliveryCode: codigo.exige ? sortearCodigoDaPorta() : null,
+          deliveryCodeReason: codigo.motivo,
+          version: { increment: 1 },
+          // A PERNA, e nao a ida da loja: e ela que desenha a linha continua.
+          routeGeometry: perna.geometry,
+          routeDurationSec: perna.durationSec,
+          plannedLegMeters: perna.distanceMeters,
+          plannedEtaMinutes: etaCumulativo,
+          etaMinutes: etaCumulativo,
+          ...cobradaAgora,
+          routeSource: perna.source,
+          routeChoiceIndex: perna.index,
+          routeLabel: perna.label,
+          routeCongestion: perna.congestion,
+          routeComputedAt: agora,
+          ...retorno,
+        } satisfies Prisma.DeliveryOrderUpdateInput,
+      };
     });
 
-    const dispatched = await this.prisma.deliveryOrder.updateMany({
-      where: { id: deliveryId, tenantId, branchId, status: 'ASSIGNED' },
-      data: {
-        status: 'DISPATCHED',
-        dispatchedAt: new Date(),
-        // A ENTREGA SAI LIMPA. Hoje isto e no-op — `unassign` ja zera os
-        // carimbos e nenhum outro caminho leva DISPATCHED de volta a ASSIGNED
-        // —, e e de proposito que esteja nos DOIS lugares: quem sair para a rua
-        // com relato de outra pessoa nasce mentindo no painel e no portal, e o
-        // proximo caminho que devolver uma entrega para a fila nao vai lembrar
-        // desta lista.
-        ...COURIER_REPORT_RESET,
-        // O codigo sai do sorteio ja decidido. Quando a regra nao exige, os
-        // dois campos ficam NULOS de proposito: nulo quer dizer "nao exige".
-        // As outras cinco colunas do codigo (tentativas, conferencia,
-        // liberacao, autor e motivo) chegam zeradas no `COURIER_REPORT_RESET`
-        // logo acima — elas saem com o entregador anterior, como todo o resto
-        // do relato dele.
-        deliveryCode: codigo.exige ? sortearCodigoDaPorta() : null,
-        deliveryCodeReason: codigo.motivo,
-        version: { increment: 1 },
-        ...routeData,
-      },
+    /*
+     * FORMA DE CALLBACK, E NAO ARRAY. `$transaction([...])` e INCOMPATIVEL com
+     * a transacao ambiente que a idempotencia abre em volta de toda mutacao
+     * HTTP — o proxy do `PrismaService` lanca
+     * `IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK` quando o argumento nao
+     * e funcao. Ver o comentario longo em `optimizeCourierRoute`: foi esse
+     * mesmo erro que virou "clico em atribuir e nao acontece nada".
+     *
+     * A CORRIDA SAI INTEIRA OU NAO SAI. Se uma parada perder o CAS no meio, a
+     * transacao cai com ela: meia cadeia gravada deixaria a perna 3 saindo de
+     * uma casa que nao esta mais na ida.
+     *
+     * O DESPACHO TAMBEM E UMA REIVINDICACAO, porque ele ARMA o predicado da
+     * baixa. Entre o guard de status la em cima e esta escrita houve chamadas
+     * HTTP de roteirizacao (segundos): nesse intervalo a entrega pode ter sido
+     * baixada. Um update incondicional aqui devolveria a entrega para
+     * `DISPATCHED` depois de `DELIVERED` — regressao de estado terminal que
+     * rearma o claim de `completeDelivery` e reabre a porta do recebimento
+     * duplicado que aquele claim existe para fechar.
+     */
+    await this.prisma.$transaction(async (tx) => {
+      for (const escrita of escritas) {
+        const gravada = await tx.deliveryOrder.updateMany({
+          where: { id: escrita.id, tenantId, branchId, status: 'ASSIGNED' },
+          data: escrita.data,
+        });
+        if (gravada.count !== 1) {
+          throw new ConflictException(
+            'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
+          );
+        }
+      }
+      if (delivery.courierId) {
+        await tx.courier.update({
+          where: { id: delivery.courierId },
+          data: { status: 'ON_ROUTE' },
+        });
+      }
     });
-    if (dispatched.count !== 1) {
-      throw new ConflictException(
-        'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
-      );
-    }
-    if (delivery.courierId) {
-      await this.prisma.courier.update({
-        where: { id: delivery.courierId },
-        data: { status: 'ON_ROUTE' },
+
+    for (const escrita of escritas) {
+      await this.audit.create({
+        tenantId,
+        branchId,
+        userId: actorId,
+        action: 'delivery.dispatched',
+        entity: 'DeliveryOrder',
+        entityId: escrita.id,
+        metadata: {
+          courierId: delivery.courierId,
+          // A CORRIDA INTEIRA no log de cada parada: sem isto, tres linhas de
+          // auditoria no mesmo segundo nao contam que foram UMA ida so.
+          runDeliveryIds: escritas.map((item) => item.id),
+          runTriggeredBy: deliveryId,
+          runStopIndex: escritas.indexOf(escrita) + 1,
+          runStopCount: escritas.length,
+          skippedDeliveryIds: skipped.map((item) => item.id),
+          // O QUE FOI PEDIDO e O QUE VALEU, separados. `routeIndex` e a
+          // alternativa que a perna 1 REALMENTE usou; `routeIndexRequested` e
+          // o que o operador clicou. Os dois divergem quando a entrega do
+          // clique nao era a parada 1 — e e essa divergencia que o log tem de
+          // contar, senao a escolha some sem deixar rastro.
+          routeIndex: escolhaVale && escrita.id === deliveryId ? routeIndex : 0,
+          routeIndexRequested: routeIndex,
+          routeIndexApplied: escolhaVale,
+          routeSource: escrita.legSource,
+          // O que o provedor MEDIU agora, e nao o que ficou na coluna: quando a
+          // entrega ja tinha distancia cobrada, a coluna nao foi tocada, e um
+          // log que so contasse a escrita esconderia a medicao do despacho.
+          legMeters: escrita.legMeters,
+          outboundMeters: escrita.outboundMeters,
+          chargedDistanceKept: escrita.chargedDistanceKept,
+          etaMinutesCumulative: escrita.etaMinutes,
+        },
       });
+      this.announce(tenantId, branchId, escrita.id, 'dispatch');
     }
-    await this.audit.create({
-      tenantId,
-      branchId,
-      userId: actorId,
-      action: 'delivery.dispatched',
-      entity: 'DeliveryOrder',
-      entityId: deliveryId,
-      metadata: {
-        courierId: delivery.courierId,
-        routeIndex: route.index ?? routeIndex,
-        routeSource: route.source,
-        routeLabel: route.label,
-        // O que o provedor MEDIU agora, e nao o que ficou na coluna: quando a
-        // entrega ja tinha distancia cobrada, a coluna nao foi tocada, e um log
-        // que so contasse a escrita esconderia a medicao do despacho.
-        outboundMeters: route.distanceMeters,
-        chargedDistanceKept: delivery.distanceMeters,
-        returnMeters: returnRoute?.distanceMeters ?? route.distanceMeters,
-        totalTravelMeters: routeData.totalTravelMeters ?? null,
-      },
-    });
-    this.announce(tenantId, branchId, deliveryId, 'dispatch');
-    return { ok: true };
+
+    return {
+      ok: true as const,
+      deliveryId,
+      courierId: delivery.courierId,
+      stops: escritas.map((escrita) => ({
+        id: escrita.id,
+        code: escrita.code,
+        customerName: escrita.customerName,
+        routeSeq: escrita.routeSeq,
+        etaMinutes: escrita.etaMinutes,
+        legMeters: escrita.legMeters,
+      })),
+      skipped,
+    };
   }
 
   async routeOptions(tenantId: string, branchId: string, deliveryId: string) {
@@ -3372,6 +3757,28 @@ export class DeliveryService {
         });
       }
 
+      /*
+       * A VOLTA, NA ORDEM DE QUEM SABE MAIS.
+       *
+       * 1. `actualReturnMeters` — o operador mediu e digitou. Ninguem discute
+       *    com quem estava la; e tambem a saida para a corrida que encolheu
+       *    depois do despacho (a ultima parada foi cancelada e outra virou a
+       *    ultima carregando o zero).
+       * 2. `returnDistanceMeters` — o que o despacho gravou. Desde 19/09/2026
+       *    ele grava em TODA parada: a medicao do roteirizador na ultima, e
+       *    ZERO nas do meio. O zero nao atravessa o `??`, e e ele que impede o
+       *    retorno fantasma — ver o bloco `retorno` em `dispatch`.
+       * 3. `distanceMeters` — a ida cobrada, espelhada como volta. So alcanca
+       *    LINHA VELHA, de antes daquela data, e ali ela acerta: entrega
+       *    sozinha, o motoboy foi e voltou pelo mesmo caminho.
+       * 4. Zero — nao ha nada em que se apoiar, e inventar seria pior.
+       *
+       * `totalTravelMeters` usa a MESMA base do despacho: a ida COBRADA. O
+       * despacho preenche `distanceMeters` quando ela nasceu nula, entao os
+       * dois sites somam sobre o mesmo numero; o `?? 0` aqui e para a linha que
+       * nunca passou por um despacho com medicao — subestima, que e o lado
+       * seguro de errar com o dinheiro de outra pessoa.
+       */
       const returnMeters =
         input.actualReturnMeters ??
         delivery.returnDistanceMeters ??
@@ -3534,6 +3941,7 @@ export class DeliveryService {
           replayed: true,
           cancelledAt: delivery.cancelledAt,
           courierReleased: false,
+          courierId: delivery.courierId,
           bill,
           refundIntentId: null as string | null,
         };
@@ -3626,11 +4034,28 @@ export class DeliveryService {
         replayed: false,
         cancelledAt: requestedAt,
         courierReleased: applied.courierReleased,
+        courierId: delivery.courierId,
         bill,
         refundIntentId,
       };
     });
     if (!outcome.replayed) {
+      /*
+       * A CADEIA E REFEITA PARA QUEM FICOU, pelo mesmo motivo de `unassign`: a
+       * parada cancelada saiu do meio da fila e `routeSeq` ficou com um vao.
+       * `applyDeliveryCancellation` ja limpou a perna dela (`ROUTE_LEG_RESET`);
+       * aqui a fila que sobrou e renumerada, depois do commit.
+       *
+       * O QUE ISTO NAO ALCANCA, e esta escrito porque e verdade: a parada
+       * cancelada que JA ESTAVA NA RUA. `optimizeCourierRoute` nao toca em
+       * DISPATCHED de proposito (a rota de quem ja saiu nao muda debaixo da
+       * moto), entao a proxima parada daquela ida continua com a perna que
+       * saia do endereco cancelado. Redesenhar a cadeia com o motoboy no meio
+       * do caminho seria trocar a rota dele por telefone.
+       */
+      if (outcome.courierId) {
+        await this.optimizeCourierRoute(tenantId, branchId, outcome.courierId);
+      }
       this.announce(tenantId, branchId, deliveryId, 'cancel');
     }
     return {
@@ -3874,6 +4299,12 @@ export class DeliveryService {
           routeSeq: null,
           // O que o entregador anterior relatou sai com ele.
           ...COURIER_REPORT_RESET,
+          // E A PERNA SAI COM A PARADA. Desde que as pernas sao encadeadas, o
+          // `routeGeometry` desta linha e o trecho que vinha da parada
+          // ANTERIOR daquele entregador; deixa-lo aqui faria a entrega voltar
+          // para a fila carregando um caminho que nao e dela, e o ETA
+          // cumulativo de uma corrida que ela nao integra mais.
+          ...ROUTE_LEG_RESET,
           version: { increment: 1 },
         },
       });
@@ -3894,6 +4325,30 @@ export class DeliveryService {
       return { courierReleased };
     });
 
+    /*
+     * A CADEIA E REFEITA PARA QUEM FICOU. Tirar uma parada renumera a fila do
+     * entregador; sem esta chamada, `routeSeq` continuaria com um vao no meio e
+     * o proximo despacho encadearia as pernas na ordem antiga. Quem ja esta na
+     * rua nao e tocado — essa e a regra de `optimizeCourierRoute`, e ela e o
+     * que torna seguro re-otimizar aqui.
+     *
+     * DEPOIS DO COMMIT, e nao dentro dele: a entrega precisa ja estar fora da
+     * lista do entregador quando a otimizacao ler o banco.
+     *
+     * E DEPOIS DA AUDITORIA, com a falha VIRANDO AVISO (19/09/2026). A ordem
+     * antiga colocava a re-otimizacao na frente do `audit.create`, e ela pode
+     * lancar por motivo que nao e desta operacao — `optimizeCourierRoute`
+     * comeca exigindo coordenada na filial e responde 400 sem ela. O retirar ja
+     * tinha COMMITADO: a excecao so apagava o registro de auditoria, matava o
+     * aviso de tempo real e devolvia erro ao operador por um fato que
+     * aconteceu. Ele recarregava, via a entrega ja na fila, e nao tinha como
+     * saber se o clique valeu.
+     *
+     * A fila com um vao em `routeSeq` nao e um estado perdido: `dispatch`
+     * reotimiza como primeira coisa que faz, e `assign` tambem. O que NAO se
+     * recupera e o registro de quem tirou o entregador — por isso ele vem
+     * primeiro.
+     */
     await this.audit.create({
       tenantId,
       branchId,
@@ -3908,6 +4363,16 @@ export class DeliveryService {
       },
     });
     this.announce(tenantId, branchId, deliveryId, 'unassign');
+    if (delivery.courierId) {
+      try {
+        await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
+      } catch (error) {
+        const detalhe = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Fila do entregador ${delivery.courierId} nao reotimizada apos o retirar de ${deliveryId} (${detalhe})`,
+        );
+      }
+    }
     return {
       ok: true as const,
       deliveryId,
@@ -4104,8 +4569,25 @@ export class DeliveryService {
      * A NUMERACAO DA FILA COMECA DEPOIS DE QUEM JA SAIU. Nenhuma linha
      * DISPATCHED entra neste laco: o `update` so alcanca `route.legs`, que
      * vem de `naFila`.
+     *
+     * "DEPOIS" E O MAIOR NUMERO DELES, E NAO QUANTOS SAO (19/09/2026).
+     * `routeSeq` de quem ja saiu nao e uma faixa continua: o despacho parcial
+     * deixa vao de proposito — sai a parada 1 e a 3, a 2 fica na bancada porque
+     * o pedido dela nao ficou pronto (`skipped`) — e quem cancela ou e retirado
+     * abre outro. Contar as linhas daria base 2 com a parada 3 na rua, e a
+     * primeira da fila nasceria com `routeSeq` 3, EMPATADA com ela. O empate
+     * nao e cosmetico: a ordenacao da corrida e `routeSeq` e o id desempata,
+     * entao a fila poderia se intrometer no meio de quem ja esta na rua, e a
+     * proxima cadeia de pernas sairia da casa errada.
+     *
+     * O `Math.max` com a contagem segura o caso das sequencias nulas: linha
+     * DISPATCHED sem `routeSeq` (legado) vale por uma posicao, e nao por zero.
      */
-    const jaNaRuaCount = jaNaRua.length;
+    const ultimoNaRua = jaNaRua.reduce(
+      (maior, parada) => Math.max(maior, parada.routeSeq ?? 0),
+      0,
+    );
+    const jaNaRuaCount = Math.max(jaNaRua.length, ultimoNaRua);
     await this.prisma.$transaction(async (tx) => {
       for (const [index, leg] of route.legs.entries()) {
         await tx.deliveryOrder.update({

@@ -74,8 +74,18 @@ function cenarioCancelamento(options: {
   const base: AnyRecord = {
     deliveryOrder: {
       findFirst: jest.fn().mockResolvedValue(delivery),
+      // A FILA DO ENTREGADOR, vazia. `cancelDelivery` re-otimiza o entregador
+      // afetado depois do commit (19/09/2026): com as pernas encadeadas, uma
+      // parada cancelada no meio deixa `routeSeq` com um vao, e vao vira
+      // buraco na cadeia da proxima ida.
+      findMany: jest.fn().mockResolvedValue([]),
       updateMany,
       count: jest.fn().mockResolvedValue(0),
+    },
+    branch: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ latitude: -23.55, longitude: -46.63 }),
     },
     courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     channelDriverRequest: { findFirst: jest.fn().mockResolvedValue(null) },

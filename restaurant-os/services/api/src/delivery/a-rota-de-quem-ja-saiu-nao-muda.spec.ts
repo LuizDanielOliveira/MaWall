@@ -114,6 +114,39 @@ describe('a rota de quem ja saiu nao muda', () => {
     expect(sequencias).toEqual([3, 4]);
   });
 
+  it('a fila comeca depois do MAIOR numero da rua, e nao depois da contagem', async () => {
+    /*
+     * O VAO E NORMAL, E ELE QUEBRAVA A CONTA.
+     *
+     * A numeracao usava `jaNaRua.length`, que so vale enquanto quem esta na
+     * rua ocupa uma faixa continua. Nao ocupa: o despacho parcial deixa vao de
+     * proposito — sai a parada 1 e a 3, a 2 fica na bancada porque o pedido
+     * dela nao ficou pronto —, e quem cancela ou e retirado abre outro.
+     *
+     * Com duas na rua em 1 e 3, contar daria base 2 e a primeira da fila
+     * nasceria com `routeSeq` 3, EMPATADA com quem ja esta a caminho. A ordem
+     * da corrida e `routeSeq` com o id desempatando, entao o empate deixa a
+     * fila se intrometer no meio de quem ja saiu — e a proxima cadeia de
+     * pernas sai da casa errada.
+     */
+    const { prisma, updates } = prismaCom([
+      naRua('r1', 1, -23.51, -47.41),
+      naRua('r3', 3, -23.52, -47.42),
+      naLoja('f1', -23.53, -47.43),
+      naLoja('f2', -23.54, -47.44),
+    ]);
+
+    await servico(prisma).optimizeCourierRoute(TENANT, BRANCH, COURIER);
+
+    const sequencias = updates
+      .map((escrita) => escrita.data.routeSeq)
+      .sort((a, b) => a - b);
+    expect(sequencias).toEqual([4, 5]);
+    // Dito de outro jeito, que e o que importa: nenhum numero da fila cai em
+    // cima de um numero que ja esta na rua.
+    expect(sequencias).not.toContain(3);
+  });
+
   it('corrida inteira sem fila: ninguem e reescrito, e a ordem devolvida e a que ja existia', async () => {
     const { prisma, updates } = prismaCom([
       naRua('segunda', 2, -23.52, -47.42),
@@ -167,6 +200,23 @@ describe('a rota de quem ja saiu nao muda', () => {
     // primeiro mandaria o motoboy para o lugar errado antes das paradas que
     // ja estavam planejadas.
     expect(rota.order).toEqual(['com-sequencia', 'sem-sequencia', 'na-fila']);
-    expect(updates.map((e) => e.data.routeSeq)).toEqual([3]);
+    /*
+     * ESTE NUMERO ERA 3, E O 3 ERA O DEFEITO (19/09/2026).
+     *
+     * `com-sequencia` esta NA RUA com `routeSeq` 5. A numeracao antiga contava
+     * as linhas — duas na rua, base 2 — e dava 3 para a fila: um numero MENOR
+     * que o de quem ja esta a caminho. Como a corrida e ordenada por
+     * `routeSeq`, a entrega que ainda esta na loja passava na frente da que o
+     * motoboy ja esta indo buscar, e a proxima cadeia de pernas sairia da casa
+     * errada. A asserção antiga nao era uma prova: era o defeito escrito.
+     *
+     * Agora a base e o MAIOR numero da rua, entao a fila comeca em 6.
+     */
+    expect(updates.map((e) => e.data.routeSeq)).toEqual([6]);
+    // E a regra, dita sem depender do numero: nada da fila nasce a frente de
+    // quem ja saiu.
+    for (const escrita of updates) {
+      expect(escrita.data.routeSeq).toBeGreaterThan(5);
+    }
   });
 });

@@ -1,0 +1,33 @@
+-- A VOLTA TEM TRACADO PROPRIO (19/09/2026) — uma coluna, zero chamada nova.
+--
+-- O DONO MANDOU PRINT: o motoboy aparecia com DUAS linhas azuis SEPARADAS
+-- saindo da loja, uma para cada casa, ambas "EM ROTA - 2 DE 2". A causa era o
+-- despacho: ele media loja->ESTA entrega e gravava essa linha em
+-- `routeGeometry`. Cada entrega despachada ganhava a propria ida.
+--
+-- A correcao encadeia as pernas: perna 1 = filial -> parada 1, perna k =
+-- parada k-1 -> parada k. E e exatamente isso que obriga esta coluna a
+-- existir. Com as pernas encadeadas, `routeGeometry` da ULTIMA parada e o
+-- caminho que vem da parada ANTERIOR; inverter esse tracado para animar o
+-- retorno mandaria a moto de volta para a casa do cliente anterior, e nao
+-- para a loja. O mapa passaria a afirmar uma viagem que ninguem faz.
+--
+-- CUSTA ZERO CHAMADA NOVA AO ROTEIRIZADOR. O despacho JA pede
+-- `routes(ultima parada, filial)` para gravar `returnDistanceMeters` e
+-- `returnRouteDurationSec` — usava `durationSec` e `distanceMeters` e JOGAVA A
+-- GEOMETRIA FORA. Aqui ela fica.
+--
+-- SO A ULTIMA PARADA CARREGA. Parada do meio nao tem volta: dela o motoboy vai
+-- para a proxima casa, nao para a loja. Nulo aqui quer dizer "esta parada nao
+-- e o fim da corrida", e nao "a volta nao foi medida".
+--
+-- DADO PESSOAL, DECLARADO NO MESMO COMMIT. O tracado da volta SAI DA PORTA DO
+-- CLIENTE: ele reidentifica a casa igual ao tracado da ida, que ja esta
+-- declarado em quatro lugares. `returnGeometry` entrou nos mesmos quatro:
+-- retention-policy.ts, tenant-offboarding-plan.ts, tenant-lifecycle.service.ts
+-- (REDACT com Prisma.DbNull) e docs/lgpd-inventario-dados-pessoais.md.
+--
+-- ADITIVA E SEM BACKFILL. A coluna nasce nula para toda corrida que ja esta na
+-- rua no minuto do deploy — inventar um tracado de volta para elas seria
+-- desenhar no mapa um caminho que o provedor nunca mediu.
+ALTER TABLE "DeliveryOrder" ADD COLUMN "returnGeometry" JSONB;

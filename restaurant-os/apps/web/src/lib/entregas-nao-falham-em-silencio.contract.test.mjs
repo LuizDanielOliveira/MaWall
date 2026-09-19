@@ -925,11 +925,28 @@ test("a rota selecionada acende por expressao, nunca por N setPaintProperty", ()
   assert.match(mapa, /\["get", "selected"\]/);
   assert.match(mapa, /\["get", "muted"\]/);
   assert.match(mapa, /"line-opacity": routeCase\(/);
+  /*
+   * REANCORADO em 19/09/2026: a colecao passou a ser POR CORRIDA.
+   *
+   * O traco duplicado do print do dono era uma feature por ENTREGA, cada uma
+   * partindo da loja. Agora `planRuns` encadeia as pernas e `runLines` guarda
+   * UMA linha por moto; o realce acende a corrida inteira (`focusRunId`),
+   * porque selecionar a segunda parada tem de acender o caminho que leva ate
+   * ela. O que este assert sempre guardou continua de pe: reconcile e selecao
+   * escrevem a MESMA colecao, com a selecao dentro dela, num `setData` so.
+   */
   assert.equal(
-    (mapa.match(/routesCollection\(vehicles\.current, focusId\)/g) ?? [])
+    (mapa.match(/routesCollection\(runLines\.current, focusRunId\)/g) ?? [])
       .length,
     2,
     "reconcile e selecao escrevem a MESMA colecao, com a selecao dentro",
+  );
+  // E a linha e da CORRIDA: uma feature por moto, nunca uma por entrega.
+  assert.match(mapa, /for \(const \[id, run\] of runs\) \{/);
+  assert.doesNotMatch(
+    mapa,
+    /routesCollection\(vehicles\.current/,
+    "a colecao voltou a ser por entrega: duas rotas azuis para uma moto so",
   );
   // O percorrido por veiculo so e escrito quando o SEU estado muda.
   assert.match(mapa, /if \(entry\.dimmed === dimmed\) continue;/);
