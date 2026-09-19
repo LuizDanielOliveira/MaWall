@@ -2402,8 +2402,14 @@ html:has([data-ui-version="2"] .rd-page) {
   animation-play-state: running;
 }
 
-[data-ui-version="2"] .rd-live-route-halo,
+/* O que NAO anda: o arremate, o nucleo, o percorrido e os halos. Desde
+   19/09/2026 o nucleo da rota ao vivo entra nesta lista — o tracejado saiu
+   dele para uma camada propria (`.rd-live-route-flow`), porque o buraco do
+   traco custava 61% da tinta e derrubava a rota para 1,29:1 contra o mapa. */
+[data-ui-version="2"] .rd-live-route-casing,
+[data-ui-version="2"] .rd-live-route-remaining,
 [data-ui-version="2"] .rd-live-route-traveled,
+[data-ui-version="2"] .rd-route-casing,
 [data-ui-version="2"] .rd-route-halo,
 [data-ui-version="2"] .rd-route-primary {
   animation: none;
@@ -2415,7 +2421,7 @@ html:has([data-ui-version="2"] .rd-page) {
    (MAP_LOOP_STEP_MS) —, 3px por degrau num periodo de 18px. `linear` mudava
    o `stroke-dashoffset` a 60 Hz e repintava o SVG inteiro — e reborrava os
    vidros — sessenta vezes por segundo. */
-[data-ui-version="2"] .rd-live-route-remaining,
+[data-ui-version="2"] .rd-live-route-flow,
 [data-ui-version="2"] .rd-route-flow {
   animation: rd-v2-route-flow 1.5s steps(12) infinite;
   filter: none;
@@ -3104,7 +3110,7 @@ html:has([data-ui-version="2"] .rd-page) {
   }
 
   [data-ui-version="2"]
-    :is(.rd-veh-signal, .rd-live-route-remaining, .rd-route-flow) {
+    :is(.rd-veh-signal, .rd-live-route-flow, .rd-route-flow) {
     animation: none !important;
   }
 

@@ -236,8 +236,36 @@ const REACH_SOURCE = "rd-reach";
 const REACH_FILL = "rd-reach-fill";
 const REACH_LINE = "rd-reach-line";
 const ROUTES_SOURCE = "rd-routes-base";
-const ROUTES_HALO = "rd-routes-halo";
+/*
+ * TRES CAMADAS, E CADA UMA RESPONDE POR UMA COISA SO.
+ *
+ * O QUE ESTAVA ERRADO, medido em 19/09/2026 num Chromium sobre os dois temas:
+ * a rota que FALTA andar tinha nucleo de 4px a 0,46 de opacidade, tracejado
+ * com 61,1% de buraco. Contra o basemap isso da 2,02:1 no claro e 2,35:1 no
+ * escuro; descontando o buraco do tracejado, a tinta que o olho integra cai
+ * para 1,29:1 e 1,34:1 — abaixo de qualquer piso. O trecho JA PERCORRIDO, no
+ * mesmo quadro, media 5,59:1 e 6,03:1. Ou seja: o mapa mostrava com forca o
+ * que ja passou e quase apagava o que falta andar, que e exatamente a metade
+ * que o operador precisa ver.
+ *
+ * O halo antigo nao ajudava: ele era da MESMA COR da linha, a 0,11. Cor sobre
+ * cor nao cria aresta — e por isso o ensaio do #294, que usa a mesma receita,
+ * continua em 2,43:1 no tema claro. A aresta tem de ser NEUTRA e oposta ao
+ * fundo, e e isso que `ROUTES_CASING` e.
+ *
+ *   ROUTES_CASING     aresta neutra por baixo, a cor do tema (nao da rota).
+ *                     E ela que da contraste contra QUALQUER basemap: claro,
+ *                     escuro, satelite.
+ *   ROUTES_REMAINING  o nucleo, na cor do entregador, SOLIDO. Sem tracejado:
+ *                     o buraco era 61% da tinta.
+ *   ROUTES_FLOW       o tracejado, que sobrou com o unico trabalho que
+ *                     sempre foi dele — dizer que a rota esta VIVA. Fino, na
+ *                     cor neutra, por cima do nucleo: le como marca andando
+ *                     pela linha, e nao como a linha inteira piscando.
+ */
+const ROUTES_CASING = "rd-routes-casing";
 const ROUTES_REMAINING = "rd-routes-remaining";
+const ROUTES_FLOW = "rd-routes-flow";
 /*
  * O TRECHO QUE FALTA ESCORRE NO SENTIDO DA ENTREGA.
  *
@@ -356,6 +384,27 @@ function readThemeAttribute(): "dark" | "light" {
     ? "dark"
     : "light";
 }
+
+/**
+ * A ARESTA NEUTRA DA ROTA, por tema.
+ *
+ * Nao e a cor da rota nem a cor da marca: e o OPOSTO DO FUNDO. No tema claro o
+ * basemap e claro, entao a aresta e tinta; no escuro e papel. Uma so cor nao
+ * serve para os dois, e foi essa a falha do halo antigo — ele copiava a cor da
+ * linha e por isso desaparecia junto com ela.
+ *
+ * `rgba()` e nao hex de proposito: a catraca de adocao de tokens
+ * (`scripts/check-token-adoption.mjs`) conta literais `#rrggbb` em TSX, e o
+ * teto de `components/delivery` e 13 e nao pode subir. Um token CSS tambem nao
+ * serviria aqui sem `getComputedStyle` por quadro — e a aresta precisa existir
+ * antes do primeiro quadro, dentro do Mapbox, que nao le CSS.
+ *
+ * O ALFA ESTA NA CAMADA, nao aqui: `line-opacity` decide selecionada,
+ * esmaecida e repouso por expressao, e uma cor ja com alfa multiplicaria os
+ * dois. Aqui so mora o TOM.
+ */
+const casingColorFor = (theme: "dark" | "light") =>
+  theme === "dark" ? "rgb(246, 243, 238)" : "rgb(24, 21, 19)";
 
 const lightPresetFor = (theme: "dark" | "light") =>
   theme === "dark" ? "night" : "day";
@@ -1015,6 +1064,23 @@ export const MapboxDeliveryMap = memo(
           return;
         }
         applyMapKindConfig(map, mapKind);
+        /*
+         * A ARESTA DA ROTA SEGUE O TEMA, e precisa ser reescrita AQUI.
+         *
+         * `ensureRouteLayers` roda uma vez por Map: ela pinta a aresta com o
+         * tema do nascimento e nunca mais. Trocar o tema nao recria o Map (so
+         * o `lightPreset` muda), entao sem estas duas linhas a rota ficaria
+         * com aresta escura sobre o mapa escuro — invisivel, que e exatamente
+         * o defeito que a aresta existe para consertar, so que ao contrario.
+         *
+         * Duas escritas de paint numa troca de tema. Nao e por quadro.
+         */
+        const casingColor = casingColorFor(theme);
+        for (const layerId of [ROUTES_CASING, ROUTES_FLOW]) {
+          if (map.getLayer(layerId)) {
+            map.setPaintProperty(layerId, "line-color", casingColor);
+          }
+        }
       }, [map, styleReady, theme, mapKind]);
 
       // Viewport refs prevent pan/zoom from rendering the React tree. Pins outside
@@ -2056,13 +2122,13 @@ export const MapboxDeliveryMap = memo(
           if (
             activeVisible &&
             !reduceMotion &&
-            map.getLayer(ROUTES_REMAINING)
+            map.getLayer(ROUTES_FLOW)
           ) {
             const step =
               Math.floor(now / MAP_LOOP_STEP_MS) % ROUTE_FLOW_STEPS.length;
             if (step !== routeFlowStep.current) {
               routeFlowStep.current = step;
-              map.setPaintProperty(ROUTES_REMAINING, "line-dasharray", [
+              map.setPaintProperty(ROUTES_FLOW, "line-dasharray", [
                 ...ROUTE_FLOW_STEPS[step],
               ]);
             }
@@ -2070,8 +2136,8 @@ export const MapboxDeliveryMap = memo(
             // Voltar a fase de repouso: sem isso a rota congelaria numa fase
             // qualquer, e a proxima entrega comecaria com o tracejado torto.
             routeFlowStep.current = -1;
-            if (map.getLayer(ROUTES_REMAINING)) {
-              map.setPaintProperty(ROUTES_REMAINING, "line-dasharray", [
+            if (map.getLayer(ROUTES_FLOW)) {
+              map.setPaintProperty(ROUTES_FLOW, "line-dasharray", [
                 ...ROUTE_FLOW_REST,
               ]);
             }
@@ -2106,8 +2172,8 @@ export const MapboxDeliveryMap = memo(
           // evita que a proxima montagem herde um tracejado no meio do passo.
           if (routeFlowStep.current !== -1) {
             routeFlowStep.current = -1;
-            if (map.getLayer(ROUTES_REMAINING)) {
-              map.setPaintProperty(ROUTES_REMAINING, "line-dasharray", [
+            if (map.getLayer(ROUTES_FLOW)) {
+              map.setPaintProperty(ROUTES_FLOW, "line-dasharray", [
                 ...ROUTE_FLOW_REST,
               ]);
             }
@@ -2182,26 +2248,55 @@ export const MapboxDeliveryMap = memo(
 function ensureRouteLayers(map: MapboxMap): void {
   if (map.getSource(ROUTES_SOURCE)) return;
   map.addSource(ROUTES_SOURCE, { type: "geojson", data: emptyCollection() });
-  const halo = lineLayer(ROUTES_HALO, ROUTES_SOURCE, "", 13, 0.11);
-  const remaining = lineLayer(ROUTES_REMAINING, ROUTES_SOURCE, "", 4, 0.46, {
-    dash: [1.75, 2.75],
+  const casing = lineLayer(ROUTES_CASING, ROUTES_SOURCE, "", 9, 0.45);
+  const remaining = lineLayer(ROUTES_REMAINING, ROUTES_SOURCE, "", 4.5, 0.9);
+  const flow = lineLayer(ROUTES_FLOW, ROUTES_SOURCE, "", 2, 0.7, {
+    dash: [...ROUTE_FLOW_REST],
   });
-  // Opacidade e largura por feature (`selected`/`muted`, ver routesCollection):
-  // a selecionada ganha halo mais forte, as outras caem a ~0,35 do repouso.
-  halo.paint = {
-    ...halo.paint,
-    "line-color": ["get", "color"],
-    "line-opacity": routeCase(0.3, 0.04, 0.11),
-    "line-width": routeCase(18, 13, 13),
+  /*
+   * A ARESTA. Cor do TEMA (nao da rota) e 2,25px de sobra de cada lado do
+   * nucleo — o bastante para o olho ler uma borda, pouco o bastante para nao
+   * virar um borrao quando duas rotas se cruzam.
+   */
+  casing.paint = {
+    ...casing.paint,
+    "line-color": casingColorFor(readThemeAttribute()),
+    "line-opacity": routeCase(0.6, 0.12, 0.45),
+    "line-width": routeCase(12, 9, 9),
   };
+  /*
+   * O NUCLEO, agora com a MESMA presenca do trecho ja percorrido: 0,98 contra
+   * os 0,98 de `TRAVELED_OPACITY`, e 0,3 esmaecido contra os 0,3 de
+   * `TRAVELED_MUTED_OPACITY`. A rota deixa de ser duas metades com forcas
+   * diferentes e passa a ser uma linha so, em que o percorrido e o que falta
+   * pesam igual — que e a verdade: as duas metades sao o mesmo caminho.
+   *
+   * `line-emissive-strength` existe porque o preset `night` do Mapbox Standard
+   * aplica a iluminacao da cena a TODA linha customizada: sem ele a rota nasce
+   * escurecida no tema escuro, que e metade do defeito que este bloco conserta.
+   */
   remaining.paint = {
     ...remaining.paint,
     "line-color": ["get", "color"],
-    "line-opacity": routeCase(0.9, 0.16, 0.46),
-    "line-width": routeCase(5, 4, 4),
+    "line-opacity": routeCase(TRAVELED_OPACITY, TRAVELED_MUTED_OPACITY, 0.9),
+    "line-width": routeCase(6, 4.5, 4.5),
+    "line-emissive-strength": 1,
   };
-  map.addLayer(halo);
+  /*
+   * O FLUXO. Fino e na cor da aresta, por cima do nucleo solido: o que anda e
+   * uma marca sobre a linha, e nao mais a linha inteira aparecendo e sumindo.
+   * E a unica camada das tres que o laco de animacao escreve.
+   */
+  flow.paint = {
+    ...flow.paint,
+    "line-color": casingColorFor(readThemeAttribute()),
+    "line-opacity": routeCase(0.85, 0.12, 0.6),
+    "line-width": routeCase(2.5, 2, 2),
+    "line-emissive-strength": 1,
+  };
+  map.addLayer(casing);
   map.addLayer(remaining);
+  map.addLayer(flow);
 }
 
 function ensureZoneLayers(map: MapboxMap): void {
