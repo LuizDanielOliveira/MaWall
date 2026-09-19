@@ -18,6 +18,12 @@ const visualCssFiles = [
   // que nasce: o gate roda sobre esta lista FIXA, nao por varredura, entao uma
   // area nova ficaria sem a proibicao de gradiente ate alguem lembrar dela.
   "apps/web/src/components/orders/orders-v3.css",
+  // Bancada da Central de Pedidos. Entrou na lista quando o desenho do estado
+  // vazio passou a morar nela (o contrato de geometria da rota le APENAS
+  // orders-v3.css, entao a forma tracejada TEVE de vir para ca) — e a lista
+  // aqui e FIXA, entao sem esta linha a folha ficaria fora da proibicao de
+  // gradiente exatamente por ter recebido desenho.
+  "apps/web/src/components/orders/orders-workbench.css",
   "apps/web/src/features/operations/operations-v2.css",
   // Folha da fila do salao (lazy, na rota `tables`). Mesma razao da de Pedidos
   // logo acima: a lista e FIXA, entao uma folha nova nasce fora da proibicao de

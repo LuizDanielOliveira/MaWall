@@ -528,14 +528,6 @@
   text-transform: uppercase;
 }
 
-.commerce-v2 :where(.order-status-pill) {
-  min-block-size: 1.65rem;
-  padding-inline: 0.65rem;
-  border-radius: var(--ros-radius-pill);
-  font-size: 0.625rem;
-  letter-spacing: 0.055em;
-}
-
 .commerce-v2 .order-card-meta {
   gap: 0.55rem;
   color: var(--ros-text-soft);
@@ -547,16 +539,40 @@
 }
 
 
+/* PAGINAÇÃO — esta regra fica só com o que era órfão do substrato.
+   `display: flex` e `justify-content: flex-end` eram declarados em UM lugar no
+   repositório inteiro (styles.css). Sem eles a barra vira bloco: os dois
+   botões caem em linha de texto, o `gap` perde sentido e eles saem da direita.
+   O `padding` e a cor de borda que estavam aqui SAÍRAM, pelo mesmo critério e
+   não por dois: `.orders-workbench .orders-pagination` (orders-workbench.css,
+   (0,2,0), importado depois desta folha) já declara `border: 0; background:
+   transparent; padding: 8px 14px 0 0`, e a paginação só existe dentro do
+   workbench. Eram declarações inertes; manter uma e tirar a outra seria
+   escolher por gosto. */
 .commerce-v2 :where(.orders-pagination) {
+  display: flex;
+  justify-content: flex-end;
   gap: 0.5rem;
-  padding: 0.75rem;
-  border-color: var(--ros-border);
 }
 
 .commerce-v2 :where(.orders-pagination) button {
-  min-block-size: 2.4rem;
+  /* `border` INTEIRO, não só a cor: não há reset de borda de <button> em lugar
+     nenhum do projeto, então sem largura e estilo o botão cai no
+     `2px outset ButtonBorder` do navegador — um chanfro visível e 1px a mais de
+     cada lado. Mesmo motivo para `padding-block: 0`, que só o substrato dava.
+
+     O `:where()` FICA, e agora por um motivo mecânico: ele mantém a folga de
+     especificidade que faz o piso de 44px vencer por ESPECIFICIDADE e não por
+     ordem. A regra de 44px desta mesma folha vale (0,2,1); este seletor, com
+     `:where()`, vale (0,1,1). Sem o `:where()` os dois empatariam em (0,2,1) e
+     o piso passaria a depender de qual vem antes no arquivo.
+
+     O piso de altura NÃO mora aqui, de propósito: quem o declara é aquela
+     regra. O antigo `min-block-size: 2.4rem` que morava nesta já era letra
+     morta e saiu, para ninguém "consertar" o piso no lugar errado. */
+  padding-block: 0;
   padding-inline: 0.9rem;
-  border-color: var(--ros-border);
+  border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-sm);
   background: var(--ros-surface);
   color: var(--ros-text-soft);
@@ -1729,11 +1745,59 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Order status pill — Aurora leading status dot + AA-safe tone text.
-   Small tinted text uses the -strong variant (base tone fails AA on white);
-   the pill fill/border can stay in the base tone. */
+/* A PÍLULA DE STATUS TEM UM DONO SÓ — e o dono passa a ser esta folha.
+   Até aqui eram três: styles.css (base + fundo e contorno de cada estado),
+   design-system.css (o `padding-block`, o `line-height` e o peso 800, que era
+   o que de fato chegava à tela) e este arquivo (geometria, ponto e tinta).
+
+   O DEFEITO QUE ESSA DIVISÃO PARIU, e que ninguém via: a correção de AA daqui
+   NUNCA pintou um pixel. Ela morava sob `:where()`, que contribui
+   especificidade ZERO — `.commerce-v2 :where(.order-status-pill.status-ready,
+   …)` vale (0,1,0) e perde para `.order-status-pill.status-ready` (0,2,0) do
+   substrato. Especificidade decide ANTES da ordem de origem, então não
+   adiantava o chunk da rota carregar depois. Quem lia o CSS via
+   `--ros-success-strong`; a tela mostrava `--ros-success`, e ready/delivered
+   no tema claro media 4,37:1 contra os 4,5:1 que AA exige. O comentário que
+   estava aqui dizia a verdade — "small tinted text uses the -strong variant
+   (base tone fails AA on white)" — e a linha embaixo dele não valia nada.
+   Só `cancelled`, escrito sem `:where` e a (0,3,0), realmente aplicava.
+
+   Agora a escada é explícita e sem `:where()`: base (0,2,0) < estado (0,3,0). */
 .commerce-v2 .order-status-pill {
+  /* Âncora do anel de brasa lá embaixo. */
+  position: relative;
+  /* Sem `inline-flex` a pílula vira caixa inline, e `min-block-size` não se
+     aplica a caixa inline: a altura de 1,65rem e o ponto de 6px sumiriam
+     juntos. Os dois únicos declarantes disto morreram com o substrato. */
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
+  min-block-size: 1.65rem;
+  /* `padding-block` e `line-height` são os órfãos de design-system.css: depois
+     do corte ninguém mais os declarava. Vêm junto de propósito, para a altura
+     e o ritmo do texto não mudarem no dia em que a pílula sai daquele grupo. */
+  padding-block: 3px;
+  padding-inline: 0.65rem;
+  /* `border` inteiro pela LARGURA e pelo ESTILO, que nenhum estado declara; a
+     COR aqui é só o caso neutro — os cinco estados a substituem. */
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  /* A ponte legada `--surface-2` apontava para `--ros-color-ivory-200`, NÃO
+     para `--ros-surface-raised` (que é #ffffff no claro e apagaria o degrau).
+     Este fundo é o da pílula neutra E o de `status-draft`. */
+  background: var(--ros-color-ivory-200);
+  /* Tinta do caso NEUTRO. Os sete valores de OrderStatus (api.ts:345-352) têm
+     regra própria abaixo, então hoje esta linha não pinta nenhum deles: ela é
+     o piso de quem chegar depois, e está escrita como piso, não como enfeite. */
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  /* 800, e não 900: design-system.css carregava DEPOIS de styles.css e vencia
+     o empate de (0,1,0). 900 aqui engrossaria a pílula que está no ar hoje. */
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .commerce-v2 .order-status-pill::before {
@@ -1756,10 +1820,6 @@
  * so, finita, no compositor (transform + opacity). Movimento reduzido: o
  * atributo nem chega a existir, porque a WAAPI nao roda.
  */
-.commerce-v2 .order-status-pill {
-  position: relative;
-}
-
 .commerce-v2 .order-status-pill[data-operational-change]::after {
   position: absolute;
   inset: -0.2rem;
@@ -1783,18 +1843,91 @@
   }
 }
 
-.commerce-v2
-  :where(.order-status-pill.status-in_preparation, .order-status-pill.status-partially_ready) {
-  color: var(--ros-warning-strong);
+/* OS ESTADOS (0,3,0). Cada um traz tinta e contorno; o fundo vem junto quando
+   o estado tinge o preenchimento.
+
+   A TINTA É SEMPRE A VARIANTE `-strong`. Medido no par real (o fundo da pílula
+   composto sobre `--ros-surface`, que é quem pinta o cabeçalho do detalhe), o
+   tom BASE reprovava AA em ready/delivered no claro (4,37:1) e em sent no
+   escuro (4,45:1), e in_preparation passava por 0,03 no claro (4,53:1). Com
+   `-strong` o pior dos sete estados é cancelled no escuro, 5,31:1.
+
+   O CONTORNO. As quatro `rgba()` cruas do substrato mediam 1,11-1,33:1 contra
+   o próprio fundo da pílula, nos dois temas: um anel que não desenhava anel. E
+   por serem hex+alfa fixos não viravam no escuro. Trocadas por uma mistura do
+   tom do estado com `--ros-border`, os dois tokens viram junto com o tema e o
+   anel passa a medir 3,4-4,9:1 — acima do piso de 3:1 que a WCAG 1.4.11 pede
+   para elemento não textual, sem virar a tarja sólida que o tom puro (5,3-7,2)
+   desenharia. A casa mistura entre 28% e 45% em painéis grandes
+   (platform-tenant-panels.css:9-67); aqui são 72% DE PROPÓSITO, e a razão é a
+   escala: num anel de 1px a 45% o pior caso mede ~2,3:1 e some. Esta etapa
+   estabelece 72% como o valor de contorno de ESTADO, e é este o lugar de
+   consultá-lo. */
+.commerce-v2 .order-status-pill.status-draft {
+  /* DRAFT é o pedido do iFood esperando aceite: está VIVO e pede ação.
+     `--ros-text-soft` o deixaria idêntico à pílula neutra — desligado.
+     `--ros-danger` o faria parecer cancelado, e `--ros-warning` é o tom de
+     atraso e produção. Sobra o dourado editorial, que tokens.css:121-123
+     define como acento distinto do warning, e que esta tela já usa para o
+     próximo passo do iFood desde o #292.
+     O FUNDO CONTINUA NEUTRO, e isso é decisão medida, não economia: com
+     `--ros-gold-soft` a pílula de DRAFT fica a ΔE 0,92 da de in_preparation no
+     tema escuro — indistinguíveis lado a lado, que é exatamente o que este
+     estado não pode ser. Com o fundo neutro, DRAFT se separa pela TINTA e pelo
+     anel, e a única pílula tingida de dourado desta tela continua sendo o chip
+     de próximo passo.
+     Tinta é `--ros-gold-ink`, NÃO `--ros-gold`: `--ros-gold` sobre este fundo
+     mede 2,49:1 no claro. `--ros-gold-ink` mede 5,85:1 no claro e 6,50:1 no
+     escuro. O hex cru `#5f594f` que sai daqui media 1,78:1 no escuro —
+     reprovava até o piso de 3:1 de texto grande. */
+  color: var(--ros-gold-ink);
+  border-color: color-mix(in srgb, var(--ros-gold-ink) 72%, var(--ros-border));
 }
 
-.commerce-v2
-  :where(.order-status-pill.status-ready, .order-status-pill.status-delivered) {
+.commerce-v2 .order-status-pill.status-sent {
+  /* sent e draft eram os dois estados sem NENHUMA regra nesta folha — nem a
+     morta. Por isso sent ficava no tom base e media 4,45:1 no escuro; com
+     `-strong` vai a 5,76:1. No claro os dois tokens são o mesmo valor
+     (`--ros-color-info-700`), e é por isso que ninguém sentiu falta. */
+  color: var(--ros-info-strong);
+  border-color: color-mix(
+    in srgb,
+    var(--ros-info-strong) 72%,
+    var(--ros-border)
+  );
+  background-color: var(--ros-info-soft);
+}
+
+.commerce-v2 .order-status-pill.status-in_preparation,
+.commerce-v2 .order-status-pill.status-partially_ready {
+  color: var(--ros-warning-strong);
+  border-color: color-mix(
+    in srgb,
+    var(--ros-warning-strong) 72%,
+    var(--ros-border)
+  );
+  background-color: var(--ros-warning-soft);
+}
+
+.commerce-v2 .order-status-pill.status-ready,
+.commerce-v2 .order-status-pill.status-delivered {
   color: var(--ros-success-strong);
+  border-color: color-mix(
+    in srgb,
+    var(--ros-success-strong) 72%,
+    var(--ros-border)
+  );
+  background-color: var(--ros-success-soft);
 }
 
 .commerce-v2 .order-status-pill.status-cancelled {
   color: var(--ros-danger-strong);
+  border-color: color-mix(
+    in srgb,
+    var(--ros-danger-strong) 72%,
+    var(--ros-border)
+  );
+  background-color: var(--ros-danger-soft);
 }
 
 /* Register status rail — Aurora "open" signal: success edge + steady dot. */
