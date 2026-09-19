@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import {
   CourierRunError,
+  DELIVERY_CODE_LOCKED,
+  DELIVERY_CODE_WRONG,
   fetchRun,
   idempotencyKeyFor,
   IDEMPOTENCY_KEY_PATTERN,
@@ -17,6 +19,7 @@ import {
   runPath,
   sendPosition,
   STOPS_PENDING_CODE,
+  verifyDeliveryCode,
 } from "./api.ts";
 import fixture from "./fixtures/run.json" with { type: "json" };
 import semValor from "./fixtures/run-sem-valor.json" with { type: "json" };
@@ -165,13 +168,14 @@ test("toda chamada e no-store, sem credencial e pede JSON", async () => {
   }
 });
 
-test("as cinco rotas: metodo, sufixo e corpo exatos", async () => {
+test("as seis rotas: metodo, sufixo e corpo exatos", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
   await reportDelivered(TOKEN, "del-1045", { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
+  await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
   const seen = calls.map((call) => [
     call.init.method,
     new URL(call.url, "http://loja.local").pathname.replace(`/run/${TOKEN}`, "/run/T"),
@@ -183,19 +187,24 @@ test("as cinco rotas: metodo, sufixo e corpo exatos", async () => {
     ["POST", "/api/public/v1/run/T/stops/del-1045/delivered", null],
     ["POST", "/api/public/v1/run/T/return", null],
     ["POST", "/api/public/v1/run/T/position", JSON.stringify({ lat: -23.556, lng: -46.69 })],
+    // A sexta chegou em 19/09/2026 com o codigo da porta. Ela entra DEPOIS da
+    // posicao para os indices lidos abaixo continuarem apontando para a mesma
+    // chamada de sempre.
+    ["POST", "/api/public/v1/run/T/stops/del-1045/code", JSON.stringify({ code: "482915" })],
   ]);
   // A posicao manda SO latitude e longitude — nada de precisao, altitude ou
   // velocidade, que o contrato nao pede e o servidor nao guarda.
   assert.deepEqual(Object.keys(JSON.parse(String(calls[4]?.init.body))), ["lat", "lng"]);
 });
 
-test("os TRES relatos mandam Idempotency-Key; a posicao nao manda nenhuma", async () => {
+test("os TRES relatos mandam Idempotency-Key; posicao e codigo nao mandam nenhuma", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
   await reportDelivered(TOKEN, "del-1042", { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
+  await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
   const keys = calls.map((call) => headerOf(call, "idempotency-key"));
   assert.deepEqual(keys, [
     // O GET nao escreve nada.
@@ -205,6 +214,10 @@ test("os TRES relatos mandam Idempotency-Key; a posicao nao manda nenhuma", asyn
     "courier.return.del-1045",
     // A posicao e leitura para o kernel: chave aqui pediria um registro por
     // posicao a cada 30 s.
+    null,
+    // O codigo da porta precisa que errar seja SO errar: com chave
+    // deterministica, a segunda tentativa viraria 409 de idempotencia e o
+    // primeiro digito errado prenderia a entrega legitima.
     null,
   ]);
   for (const key of keys.filter((value) => value !== null)) {
@@ -456,4 +469,106 @@ test("CONTRATO: a origem da API e a MESMA expressao de src/api.ts, letra a letra
     'const API_ROOT = (\n  (import.meta.env?.VITE_API_URL as string | undefined) ?? "/api"\n).replace(/\\/+$/, "");\n\nconst BASE = `${API_ROOT}/public/v1`;';
   assert.ok(read("../api.ts").includes(expression), "src/api.ts mudou a resolucao da origem");
   assert.ok(read("./api.ts").includes(expression), "courier/api.ts divergiu de src/api.ts");
+});
+
+/*
+ * O CODIGO DA PORTA — a rota, e o que ela NAO manda.
+ *
+ * A ausencia da chave de idempotencia e o contrato, nao um esquecimento: o
+ * controlador nao declara `@RequireIdempotency` nesta rota porque uma chave
+ * deterministica faria o kernel recusar a SEGUNDA tentativa com 409 de "mesma
+ * chave, corpo diferente" — o primeiro digito errado prenderia a entrega
+ * legitima na calcada. Este caso existe para que ninguem "conserte" a falta da
+ * chave por simetria com os tres relatos.
+ */
+test("o codigo vai em rota propria, com o corpo {code} e SEM chave de idempotencia", async () => {
+  const { fetcher, calls } = fetcherOf(() => ok());
+  await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
+  const call = calls[0];
+  assert.equal(call?.init.method, "POST");
+  assert.equal(
+    new URL(String(call?.url), "http://loja.local").pathname.replace(
+      `/run/${TOKEN}`,
+      "/run/T",
+    ),
+    "/api/public/v1/run/T/stops/del-1045/code",
+  );
+  assert.equal(call?.init.body, JSON.stringify({ code: "482915" }));
+  assert.equal(headerOf(call!, "idempotency-key"), null);
+  // O token continua so no caminho, e o corpo leva o codigo e nada mais.
+  assert.deepEqual(Object.keys(JSON.parse(String(call?.init.body))), ["code"]);
+  assert.equal(String(call?.init.body).includes(TOKEN), false);
+});
+
+test("400 DELIVERY_CODE_WRONG traz o codigo do servidor E as tentativas restantes", async () => {
+  const { fetcher } = fetcherOf(
+    () =>
+      new Response(
+        JSON.stringify({
+          code: DELIVERY_CODE_WRONG,
+          message: "Código errado. Confira com o cliente.",
+          restantes: 3,
+        }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      ),
+  );
+  const error = await failureOf(
+    verifyDeliveryCode(TOKEN, "del-1045", "111111", { fetcher }),
+  );
+  assert.equal(error.kind, "other");
+  assert.equal(error.status, 400);
+  assert.equal(error.code, DELIVERY_CODE_WRONG);
+  assert.equal(error.restantes, 3);
+  // E nunca o que ele digitou: a mensagem do erro e o codigo de transporte.
+  assert.equal(error.message.includes("111111"), false);
+});
+
+test("409 DELIVERY_CODE_LOCKED e conflito nomeado; contagem torta vira 'nao sei'", async () => {
+  const travada = fetcherOf(
+    () =>
+      new Response(JSON.stringify({ code: DELIVERY_CODE_LOCKED, message: "x" }), {
+        status: 409,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  const error = await failureOf(
+    verifyDeliveryCode(TOKEN, "del-1045", "111111", { fetcher: travada.fetcher }),
+  );
+  assert.equal(error.kind, "conflict");
+  assert.equal(error.code, DELIVERY_CODE_LOCKED);
+  assert.equal(error.restantes, null, "o 409 da trava nao conta tentativa");
+  /*
+   * UM NUMERO QUE NAO E NUMERO NAO VIRA NUMERO. Sem esta regra, `restantes:
+   * "tres"` chegaria a tela como contagem e a frase diria uma quantidade que o
+   * servidor nunca afirmou — a mesma falta do "R$ 0,00".
+   */
+  const torta = fetcherOf(
+    () =>
+      new Response(
+        JSON.stringify({ code: DELIVERY_CODE_WRONG, restantes: "tres" }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      ),
+  );
+  const outro = await failureOf(
+    verifyDeliveryCode(TOKEN, "del-1045", "111111", { fetcher: torta.fetcher }),
+  );
+  assert.equal(outro.restantes, null);
+});
+
+test("requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao pede em nenhuma", () => {
+  const view = parseRunView(fixture);
+  assert.deepEqual(
+    view.run.stops.map((stop) => stop.requiresCode),
+    [false, false, true],
+  );
+  // Painel e Portal sobem em servicos diferentes: numa API anterior a esta
+  // frente o campo nao vem, e "nao pede codigo" e a verdade historica de toda
+  // entrega criada antes dela.
+  const antiga = { ...fixture.run.stops[2] } as Record<string, unknown>;
+  delete antiga.requiresCode;
+  const velha = parseRunView({
+    ...fixture,
+    run: { ...fixture.run, stops: [antiga] },
+  });
+  assert.equal(velha.run.stops[0]?.requiresCode, false);
 });

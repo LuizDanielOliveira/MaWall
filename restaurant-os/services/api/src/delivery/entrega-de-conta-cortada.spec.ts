@@ -350,6 +350,16 @@ const INVOCACOES: Invocacao[] = [
         }),
       ),
   },
+  // 19/09/2026 — liberar a entrega sem o codigo da porta TERMINA trabalho que
+  // ja esta na rua. Fica FORA do portao pelo mesmo motivo das vizinhas: conta
+  // cortada nao pode deixar a entrega presa na porta do cliente.
+  {
+    metodo: 'waiveCode',
+    chamar: (c) =>
+      Promise.resolve(
+        c.waiveCode(USER, ID, { reason: 'Cliente sem bateria no celular' }),
+      ),
+  },
   {
     metodo: 'dispatch',
     chamar: (c) => Promise.resolve(c.dispatch(USER, ID, {})),
@@ -417,6 +427,7 @@ function servicoFalso() {
     reassign: metodo('reassign'),
     unassign: metodo('unassign'),
     cancelDelivery: metodo('cancelDelivery'),
+    waiveDeliveryCode: metodo('waiveDeliveryCode'),
     dispatch: metodo('dispatch'),
     completeDelivery: metodo('completeDelivery'),
     confirmReturn: metodo('confirmReturn'),

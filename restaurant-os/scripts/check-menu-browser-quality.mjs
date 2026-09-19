@@ -216,6 +216,17 @@ const SLUG = "quality-storefront";
  * inventado e so existe aqui: o dublê nao o confere, e o formato e o da rota.
  */
 const COURIER_TOKEN = "quality-courier-3fV9kQzR8wL2aB7cD9eF1gH3jK5mN7pQ";
+/**
+ * O CODIGO DA PORTA DA TERCEIRA PARADA — e ele mora AQUI, nunca na fixture.
+ *
+ * A fixture e a VISTA que desce para o celular do entregador, e nela o codigo
+ * nao existe por contrato: so o booleano `requiresCode`. Mandar o numero junto
+ * seria entrega-lo a quem ele deveria provar. Quem guarda o segredo e o
+ * servidor — e neste percurso, o dublê que faz o papel dele.
+ */
+const COURIER_DOOR_CODE = "482915";
+/** O mesmo teto do servico (`MAX_TENTATIVAS`, `delivery-door-code.ts`). */
+const COURIER_DOOR_MAX_TRIES = 5;
 const COURIER_RUN_FIXTURE = JSON.parse(
   readFileSync(
     resolve(root, "apps/menu/src/courier/fixtures/run.json"),
@@ -224,8 +235,9 @@ const COURIER_RUN_FIXTURE = JSON.parse(
 );
 
 /**
- * O percurso do portal: relatar a parada ativa (Cheguei, Entreguei), ver
- * "Hoje" em 7 dias e abrir "Posicao". O interruptor de posicao NAO e tocado:
+ * O percurso do portal: relatar a parada ativa (Cheguei, Entreguei), conferir
+ * o CODIGO DA PORTA da ultima parada (errado e depois certo), ver "Hoje" em 7
+ * dias e abrir "Posicao". O interruptor de posicao NAO e tocado:
  * ligado, ele pede geolocalizacao ao navegador, e o headless sem permissao
  * responderia "negado" — a sonda mede o interruptor como controle de qualquer
  * jeito, e o envio a cada 30 s e provado em `position.test.ts`.
@@ -253,6 +265,47 @@ async function driveCourierPortal(session) {
    * dublê aceitava qualquer POST. Agora ele EXIGE a chave, e o retorno so
    * chega ao cartao relatado se a pagina mandou a dela.
    */
+  /*
+   * O CODIGO DA PORTA — os DOIS caminhos, e nesta ordem.
+   *
+   * A terceira parada da fixture desce com `requiresCode` (o que o cliente
+   * paga na porta passa de R$ 100,00), e por isso o cartao dela nao desenha
+   * "Entreguei": desenha o campo. O percurso prova o caminho INFELIZ primeiro
+   * — seis digitos errados, o 400 do servidor e a frase com o que sobrou —
+   * porque e nele que a tela travava: ate 19/09/2026 o botao estava la, o
+   * toque voltava `DELIVERY_CODE_REQUIRED` e nao havia onde digitar.
+   *
+   * O dublê so derruba `requiresCode` com o codigo CERTO, e o botao
+   * "Entreguei" so aparece na vista que ele devolve. Um "espera o botao" que
+   * passasse sem o acerto provaria o contrario do que este bloco existe para
+   * provar.
+   */
+  await session.waitFor('.crun-stop[data-state="active"] .crun-code__field');
+  await session.probe("portal: codigo da porta");
+  await session.fill(
+    '.crun-stop[data-state="active"] .crun-code__field',
+    "111111",
+    { label: "Codigo errado" },
+  );
+  await session.tap('.crun-stop[data-state="active"] [data-action="code-go"]', {
+    label: "Conferir (codigo errado)",
+  });
+  // A faixa de recusa so ocupa espaco quando tem texto (`:empty` a esconde):
+  // achar ela visivel e a prova de que o 400 chegou e virou frase.
+  await session.waitFor(
+    '.crun-stop[data-state="active"] .crun-code__err:not(:empty)',
+  );
+  await session.probe("portal: codigo errado");
+  await session.fill(
+    '.crun-stop[data-state="active"] .crun-code__field',
+    COURIER_DOOR_CODE,
+    { label: "Codigo certo" },
+  );
+  await session.tap('.crun-stop[data-state="active"] [data-action="code-go"]', {
+    label: "Conferir (codigo certo)",
+  });
+  await session.waitFor('.crun-stop[data-state="active"] [data-action="deliver"]');
+  await session.probe("portal: codigo conferido");
   await session.tap('.crun-stop[data-state="active"] [data-action="deliver"]', {
     label: "Entreguei (ultima parada)",
   });
@@ -4158,6 +4211,13 @@ function deterministicEnvironment(config, rules) {
      */
     courierKeys: [],
     /**
+     * Quantas vezes o codigo da porta foi digitado ERRADO nesta rodada. Mora
+     * aqui, e nao na copia da rota, porque a copia da rota E o corpo da
+     * resposta: um contador dentro dela seria um campo que o servidor real
+     * nunca manda para o celular do entregador.
+     */
+    courierCodeAttempts: 0,
+    /**
      * A CSP RECUSOU ALGUMA COISA? Esta lista e o instrumento que faltava.
      *
      * `securitypolicyviolation` e o UNICO sinal que o navegador emite quando
@@ -4526,7 +4586,26 @@ function deterministicEnvironment(config, rules) {
             : (Object.entries(headers).find(
                 ([name]) => name.toLowerCase() === "idempotency-key",
               )?.[1] ?? null);
-        if (action[0] === "stops" || action[0] === "return") {
+        /*
+         * A EXCECAO DO CODIGO DA PORTA — e ela vem do SERVIDOR, nao de uma
+         * conveniencia deste arquivo.
+         *
+         * Ate 19/09/2026 a regra aqui era "primeiro segmento `stops` ou
+         * `return` exige chave", e ela era generica demais: o `POST
+         * :token/stops/:deliveryId/code` e o UNICO POST do portal que o
+         * controlador real NAO decora com `@RequireIdempotency`
+         * (`courier-link-public.controller.ts:233-246`), e de proposito — uma
+         * chave deterministica faria o kernel recusar a SEGUNDA tentativa com
+         * 409 de "mesma chave, corpo diferente", e o primeiro digito errado
+         * prenderia a entrega legitima na calcada. Com a regra generica, o
+         * dublê respondia 400 IDEMPOTENCY_KEY_REQUIRED a uma pagina CERTA:
+         * media um backend que nao existe, que e o defeito que o proprio
+         * comentario acima diz ter consertado, so que na direcao oposta.
+         */
+        const relatoComChave =
+          (action[0] === "stops" && action[2] !== "code") ||
+          action[0] === "return";
+        if (relatoComChave) {
           if (!/^[A-Za-z0-9._:-]{8,200}$/.test(String(idempotencyKey ?? ""))) {
             return json(
               {
@@ -4542,11 +4621,85 @@ function deterministicEnvironment(config, rules) {
             key: String(idempotencyKey),
           });
         }
+        // A contrapartida da excecao: o codigo NAO PODE levar chave. Se a
+        // pagina passar a mandar uma, o portao reprova aqui em vez de deixar
+        // passar a mudanca que trava a entrega no primeiro digito errado.
+        if (action[0] === "stops" && action[2] === "code" && idempotencyKey) {
+          return json(
+            {
+              code: "IDEMPOTENCY_KEY_FORBIDDEN",
+              message:
+                "a rota do codigo da porta nao aceita Idempotency-Key: com ela, errar o digito prende a entrega",
+            },
+            400,
+          );
+        }
         if (action[0] === "stops") {
           const stop = run.run.stops.find(
             (candidate) => candidate.deliveryId === action[1],
           );
           if (!stop) return json({ message: "not found" }, 404);
+          /*
+           * O CODIGO DA PORTA, com as MESMAS recusas do servico real
+           * (`verifyDeliveryCode`, `courier-link.service.ts`): travado antes de
+           * conferir, errado com a contagem do que sobrou, e o acerto que
+           * derruba `requiresCode` daquela parada e devolve a vista inteira —
+           * e e a vista que troca o campo pelo botao "Entreguei".
+           *
+           * O contador e POR RODADA e vive em `gate`, nunca na vista: o codigo
+           * e o que resta dele nao descem para o celular do entregador.
+           */
+          if (action[2] === "code") {
+            if (!stop.requiresCode) return json(run);
+            if (gate.courierCodeAttempts >= COURIER_DOOR_MAX_TRIES) {
+              return json(
+                {
+                  code: "DELIVERY_CODE_LOCKED",
+                  message:
+                    "As tentativas acabaram. Peça para a loja liberar esta entrega.",
+                },
+                409,
+              );
+            }
+            const digitado = String(
+              JSON.parse(String(init.body ?? "{}")).code ?? "",
+            ).replace(/[^0-9]/g, "");
+            if (digitado !== COURIER_DOOR_CODE) {
+              gate.courierCodeAttempts += 1;
+              const restantes = Math.max(
+                0,
+                COURIER_DOOR_MAX_TRIES - gate.courierCodeAttempts,
+              );
+              return json(
+                {
+                  code: "DELIVERY_CODE_WRONG",
+                  message:
+                    restantes > 0
+                      ? "Código errado. Confira com o cliente."
+                      : "As tentativas acabaram. Peça para a loja liberar esta entrega.",
+                  restantes,
+                },
+                400,
+              );
+            }
+            stop.requiresCode = false;
+            return json(run);
+          }
+          /*
+           * A GUARDA DO "ENTREGUEI", copiada do servidor (`reportDelivered`):
+           * relato sem codigo conferido e 409, e nao um relato aceito em
+           * silencio. Sem ela o portao aprovaria uma tela que oferece o botao
+           * cedo demais — que e exatamente a entrega travada na rua.
+           */
+          if (action[2] === "delivered" && stop.requiresCode) {
+            return json(
+              {
+                code: "DELIVERY_CODE_REQUIRED",
+                message: "Confirme o código de entrega com o cliente antes.",
+              },
+              409,
+            );
+          }
           if (action[2] === "arrived" && stop.arrivedAt === null) {
             stop.arrivedAt = now;
             stop.canArrive = false;

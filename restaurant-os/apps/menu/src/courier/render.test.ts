@@ -182,7 +182,10 @@ test("itens sem preco; o unico valor no cartao e a linha de pagamento na porta",
   for (const list of items) assert.equal(list.includes("R$"), false);
   assert.ok(html.includes("<li>2x Marmita P</li><li>Guaraná 2 L</li><li>Farofa</li>"));
   assert.ok(html.includes("<b>Dinheiro</b> · R$ 84,90 · troco para R$ 100,00"));
-  assert.ok(html.includes("<b>Cartão na entrega</b> · R$ 62,30"));
+  // R$ 129,90: o valor desta parada subiu acima de R$ 100,00 na porta quando a
+  // fixture passou a carregar `requiresCode` (19/09/2026) — e e exatamente
+  // esse limite que faz o servidor exigir o codigo (`LIMITE_NA_PORTA_CENTS`).
+  assert.ok(html.includes("<b>Cartão na entrega</b> · R$ 129,90"));
   // A relatada (ja pago) nao mostra linha nenhuma.
   assert.equal(html.includes("Já pago"), false);
 });
@@ -578,4 +581,136 @@ test("o foco tem plano B: sumindo o controle tocado, ele vai para o cartao", () 
     '[data-tab="arrive"]',
     '[data-period="arrive"]',
   ]);
+});
+
+/*
+ * O CAMPO DO CODIGO DA PORTA.
+ *
+ * O defeito que ele fecha tem data e cara: a parada acima de R$ 100,00 descia
+ * com `requiresCode`, o cartao desenhava "Entreguei" como sempre, e o toque
+ * voltava `DELIVERY_CODE_REQUIRED` do servidor — entrega travada na rua, sem
+ * nenhum lugar onde digitar. Enquanto a parada pedir codigo, aquele lugar e do
+ * campo; o botao volta quando a VIEW disser que a parada nao pede mais.
+ */
+const pedeCodigo = withStops(view, (stop) =>
+  stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
+);
+const cartaoAtivo = (html: string) =>
+  html.slice(html.indexOf('data-state="active"'), html.indexOf('data-state="next"'));
+
+test("parada que pede codigo: o campo ocupa o lugar do 'Entreguei' — e 'Cheguei' fica", () => {
+  const html = renderApp(ready(pedeCodigo), env());
+  assert.equal(count(html, 'data-action="deliver"'), 0, "o botao ali seria um convite ao 409");
+  const card = cartaoAtivo(html);
+  assert.ok(card.includes('<form class="crun-code" data-code data-id="del-1042">'));
+  assert.ok(card.includes("Código da porta"));
+  assert.ok(card.includes("Peça os 6 dígitos ao cliente e digite aqui."));
+  // Chegar e entregar sao atos diferentes, e chegar nao depende de codigo.
+  assert.ok(card.includes('data-action="arrive" data-id="del-1042"'));
+  assert.ok(card.includes("Cheguei"));
+  // O campo do motoboy: teclado numerico, seis digitos, sem autocompletar.
+  assert.ok(card.includes('inputmode="numeric"'));
+  assert.ok(card.includes('maxlength="6"'));
+  assert.ok(card.includes('autocomplete="off"'));
+  assert.ok(card.includes('aria-label="Código de entrega, 6 dígitos"'));
+  assert.ok(card.includes("Conferir"));
+  // A parada que NAO pede codigo continua exatamente como era.
+  assert.equal(count(renderApp(ready(), env()), "crun-code"), 0);
+});
+
+test("o que ele digitou volta no HTML: o redesenho por innerHTML nao apaga o campo", () => {
+  const html = renderApp(
+    ready(pedeCodigo, { codeDraft: { stopId: "del-1042", value: "4829" } }),
+    env(),
+  );
+  assert.ok(html.includes('value="4829"'));
+  // O rascunho e DAQUELA parada: numa outra, o campo nasce vazio.
+  const deOutra = renderApp(
+    ready(pedeCodigo, { codeDraft: { stopId: "del-1045", value: "4829" } }),
+    env(),
+  );
+  assert.ok(deOutra.includes('value=""'));
+  assert.equal(deOutra.includes('value="4829"'), false);
+  // E aspas no valor nao escapam do atributo.
+  const torto = renderApp(
+    ready(pedeCodigo, { codeDraft: { stopId: "del-1042", value: '"><script>' } }),
+    env(),
+  );
+  assert.equal(torto.includes("<script>"), false);
+});
+
+test("a recusa do codigo e um alerta DENTRO do cartao, com as tentativas que sobraram", () => {
+  const html = renderApp(
+    ready(pedeCodigo, {
+      codeError: {
+        stopId: "del-1042",
+        text: "Código errado. Restam 3 tentativas.",
+        locked: false,
+      },
+    }),
+    env(),
+  );
+  const card = cartaoAtivo(html);
+  assert.ok(
+    card.includes('<p class="crun-code__err" id="crun-code-erro" role="alert">Código errado. Restam 3 tentativas.</p>'),
+  );
+  // O campo aponta para a faixa, que por isso existe SEMPRE no HTML (vazia, a
+  // folha a esconde) — `aria-describedby` nunca aponta para um id ausente.
+  assert.ok(card.includes('aria-describedby="crun-code-dica crun-code-erro"'));
+  const semErro = cartaoAtivo(renderApp(ready(pedeCodigo), env()));
+  assert.ok(semErro.includes('id="crun-code-erro" role="alert"></p>'));
+});
+
+test("travado: o campo e o 'Conferir' param de aceitar dedo", () => {
+  const html = renderApp(
+    ready(pedeCodigo, {
+      codeError: {
+        stopId: "del-1042",
+        text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+        locked: true,
+      },
+    }),
+    env(),
+  );
+  const card = cartaoAtivo(html);
+  assert.ok(card.includes('aria-describedby="crun-code-dica crun-code-erro" disabled/>'));
+  assert.ok(card.includes('data-action="code-go" data-id="del-1042" disabled>'));
+  // "Cheguei" continua vivo: a trava e do codigo, nao da chegada.
+  assert.ok(card.includes('data-action="arrive" data-id="del-1042">'));
+});
+
+test("com o codigo em voo o botao diz 'Conferindo…' e o campo continua editavel", () => {
+  const html = renderApp(
+    ready(pedeCodigo, {
+      busy: "code:del-1042",
+      codeDraft: { stopId: "del-1042", value: "482915" },
+    }),
+    env(),
+  );
+  const card = cartaoAtivo(html);
+  assert.ok(card.includes('aria-busy="true"'));
+  assert.ok(card.includes("Conferindo…"));
+  // Desabilitar o campo fecharia o teclado do celular no meio da espera — e o
+  // que ele digitou continua la, porque o valor vem do estado.
+  const campo = card.match(/<input class="crun-code__field"[^>]*>/)?.[0] ?? "";
+  assert.ok(campo.includes('value="482915"'));
+  assert.equal(campo.includes("disabled"), false);
+});
+
+test("o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele digita", () => {
+  const html = renderApp(
+    ready(pedeCodigo, {
+      codeDraft: { stopId: "del-1042", value: "482915" },
+      notice: { tone: "error", text: "Código errado. Restam 3 tentativas." },
+    }),
+    env(),
+  );
+  assert.equal(
+    count(html, "482915"),
+    1,
+    "o valor so pode existir no `value` do proprio campo",
+  );
+  for (const atributo of html.match(/aria-label="[^"]*"/g) ?? []) {
+    assert.equal(atributo.includes("482915"), false);
+  }
 });

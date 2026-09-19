@@ -785,6 +785,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // 19/09/2026 — o motoboy digita o codigo que o cliente leu na porta. Fora do
+  // JWT como o resto do portal (a autoridade e o token do link, pelo
+  // `CourierLinkGuard`), e com rota propria porque o codigo nao pode viajar no
+  // corpo do "Entreguei": aquele toque tem chave de idempotencia
+  // deterministica, e um digito errado prenderia a entrega legitima num 409.
+  'POST /public/v1/run/:token/stops/:deliveryId/code | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
