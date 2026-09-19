@@ -1948,7 +1948,10 @@ test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
      O que este assert guarda continua sendo o mesmo: o tom tinge o VALOR. */
   assert.match(folha, /\.rd-row-money b \{\s*color: var\(--rd-tone\);/);
   /* E o tempo nao pode voltar a carregar dinheiro dentro dele. */
-  assert.doesNotMatch(tela, /className="rd-row-ago"[\s\S]{0,400}?brl\(d\.totalCents\)/);
+  assert.doesNotMatch(
+    tela,
+    /className="rd-row-ago"[\s\S]{0,400}?brl\(d\.totalCents\)/,
+  );
 });
 
 test("todo movimento novo para sem movimento: vidros, cascata, coluna, pino", () => {
@@ -2061,4 +2064,289 @@ test("no estreito a folha fechada para antes do launcher da Sinapse, e o kbd som
     tablet,
     /\.rd-map-kind ~ \.rd-legend \{\s*flex-wrap: nowrap;[\s\S]*?overflow-x: auto;\s*scrollbar-width: none;/,
   );
+});
+
+/*
+ * O CODIGO DA PORTA CHEGA A DOCA (19/09/2026).
+ *
+ * O servidor sorteia seis digitos no despacho quando o motoboy vai receber
+ * acima do limite na porta, ou quando o sistema NAO SABE quanto ele vai
+ * receber (`delivery-door-code.ts` escreve as duas razoes). O cliente le o
+ * numero no rastreio publico, o entregador o digita no Portal — e a Central
+ * nao dizia nada. O operador atendia o telefone de um motoboy travado na porta
+ * sem entender por que o "Entreguei" dele nao passava, e a unica saida
+ * (liberar, com motivo escrito) ficava atras de um botao que a tela nao tinha
+ * motivo para desenhar.
+ *
+ * Estes contratos guardam o que a doca passou a dizer e, principalmente, as
+ * tres coisas que ela nao pode voltar a fazer: mostrar o codigo, inventar um
+ * motivo que o servidor nao mandou, e oferecer a liberacao a quem nao pode.
+ */
+
+test("a rota de liberar existe com permissao PROPRIA, e o cliente a chama", () => {
+  assert.match(
+    controlador,
+    /@RequirePermissions\('delivery\.code\.waive'\)\s*\n\s*@Post\(':id\/code\/waive'\)/,
+    "a premissa: liberar nao herda de `delivery.cancel` — cancelar MATA a entrega, liberar deixa ela SEGUIR sem a prova de que o motoboy chegou",
+  );
+  assert.match(
+    clienteApi,
+    /deliveryCodeWaive\(\s*token: string,\s*id: string,\s*reason: string,\s*version: number,\s*\)/,
+    "sem funcao no cliente, a rota do servidor e uma porta sem maçaneta",
+  );
+  assert.match(clienteApi, /`\/delivery\/\$\{id\}\/code\/waive`/);
+  /*
+   * A CHAVE DE IDEMPOTENCIA E ESTAVEL, e e para isso que serve a `version`.
+   * O CAS do servidor recusa a SEGUNDA liberacao com 409
+   * `DELIVERY_CODE_NOT_PENDING`; com a chave sorteada de `apiFetch`, uma
+   * retentativa depois de timeout voltaria como conflito e o operador leria
+   * "esta entrega nao tem codigo pendente" sobre a propria liberacao.
+   */
+  assert.match(
+    clienteApi,
+    /idempotencyKey: `delivery-code-waive:\$\{id\}:\$\{version\}`/,
+    "a retentativa do MESMO toque precisa levar a MESMA chave",
+  );
+  assert.match(
+    servico,
+    /deliveryCodeVerifiedAt: null,\s*deliveryCodeWaivedAt: null,/,
+    "a premissa do CAS: o servidor so libera o que ainda esta pendente",
+  );
+});
+
+test("a tela pede `delivery.code.waive` e nao engole a recusa", () => {
+  assert.match(
+    tela,
+    /const canWaiveCode = permissions\.includes\("delivery\.code\.waive"\)/,
+    "a tela precisa ler a MESMA chave que o servidor exige",
+  );
+  const mutacao = /const waiveCodeMut = useMutation\(\{[\s\S]*?\n  \}\);/.exec(
+    tela,
+  )?.[0];
+  assert.ok(mutacao, "a mutacao da liberacao sumiu da tela");
+  assert.match(
+    mutacao,
+    /requireCurrentPermission\("delivery\.code\.waive"\)/,
+    "a guarda local evita o toque que o servidor recusaria com 403",
+  );
+  assert.match(
+    mutacao,
+    /onError: failed\("delivery\.routes\.codeWaiveError"\)/,
+    "toda mutacao desta tela tem onError — foi o que esta familia de contratos fechou",
+  );
+  assert.match(mutacao, /onSuccess: invalidate/);
+  /* Sem a permissao nao ha botao morto: a acao NAO nasce. */
+  assert.match(
+    tela,
+    /const canWaive = canWaiveCode && awaitsCode;/,
+    "a acao so existe onde ha codigo pendente E quem pode liberar",
+  );
+  assert.match(tela, /\{canWaive && \(\s*<button/);
+});
+
+test("liberar exige motivo, no mesmo campo e no mesmo minimo do cancelamento", () => {
+  assert.match(
+    dto,
+    /class WaiveDeliveryCodeDto[\s\S]*?@MinLength\(3\)[\s\S]*?@MaxLength\(200\)/,
+    "a premissa do minimo: o servidor aceita de 3 a 200",
+  );
+  assert.match(
+    tela,
+    /const waiveReady = waiveReason\.trim\(\)\.length >= 3;/,
+    "pedir menos que o servidor so empurraria a recusa para depois do toque",
+  );
+  /*
+   * O CAMPO E O MESMO (`.rd-swap-reason`), e isso e a decisao: pedir a mesma
+   * coisa de duas maneiras obrigaria o operador a aprender as duas.
+   */
+  assert.equal(
+    (tela.match(/className="rd-swap-reason"/g) ?? []).length,
+    3,
+    "o motivo da troca, o da desistencia e o da liberacao usam o MESMO campo",
+  );
+  assert.match(
+    tela,
+    /placeholder=\{t\("delivery\.routes\.codeWaiveReason"\)\}/,
+  );
+  assert.match(
+    tela,
+    /disabled=\{busy \|\| !waiveReady\}[\s\S]*?delivery\.routes\.codeWaiveConfirm/,
+    "o botao so destrava com motivo utilizavel",
+  );
+  assert.match(
+    tela,
+    /onWaiveCode\(d\.id, waiveReason\.trim\(\), d\.version\)/,
+    "a versao que a tela VIU e a que amarra a chave de idempotencia",
+  );
+});
+
+test("o valor do codigo nao chega ao painel: nem no tipo, nem na tela, nem no catalogo", () => {
+  /*
+   * O servidor projeta TRES campos e nenhum deles e o numero: quem le o codigo
+   * e o CLIENTE, no rastreio publico, e o motoboy o recebe da boca dele na
+   * porta. Um codigo no painel viraria um codigo ditado por telefone — e ai
+   * ele nao prova mais que alguem chegou.
+   */
+  for (const campo of [
+    "requiresCode: boolean;",
+    "codeReason: string | null;",
+    "codeAttemptsLeft: number | null;",
+  ]) {
+    assert.ok(
+      clienteApi.includes(campo),
+      `\`${campo}\` sumiu do tipo da entrega — campo que o servidor manda e o cliente nao declara e campo que ninguem le`,
+    );
+  }
+  assert.doesNotMatch(
+    clienteApi,
+    /\bdeliveryCode\b\s*[:?]/,
+    "o cliente nao pode declarar o valor do codigo",
+  );
+  for (const [nome, fonte] of [
+    ["a tela", tela],
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    assert.doesNotMatch(
+      fonte,
+      /d\.deliveryCode\b|\bdeliveryCode\b/,
+      `${nome} nao pode tocar no valor do codigo da porta`,
+    );
+  }
+  /* E o corpo da liberacao leva SO o motivo: quem libera nem sabe o numero. */
+  const liberacao = /deliveryCodeWaive\([\s\S]*?\n  \},/.exec(clienteApi)?.[0];
+  assert.ok(liberacao, "a funcao de liberar sumiu do cliente");
+  const corpo = /body: \{[^}]*\}/.exec(liberacao)?.[0];
+  assert.equal(
+    corpo,
+    "body: { reason }",
+    "o corpo da liberacao leva SO o motivo — quem libera nem sabe o numero",
+  );
+});
+
+test("o selo diz POR QUE espera — e cala quando o servidor nao manda motivo", () => {
+  /*
+   * `codeReason` e uma coluna: pode chegar vazia, e pode chegar com um motivo
+   * que esta versao da tela nao conhece. Nos dois casos o selo diz so que a
+   * parada espera codigo. Escolher `VALOR_ALTO` no chute poria um numero alto
+   * na cabeca do operador numa entrega em que o sistema so admitiu nao saber —
+   * e "R$ 0,00" no lugar de "nao sei" ja custou um PR inteiro neste repo.
+   */
+  assert.match(
+    tela,
+    /const CODE_REASON_KEYS: Record<string, string> = \{\s*VALOR_ALTO: "delivery\.routes\.codeReasonHighValue",\s*VALOR_DESCONHECIDO: "delivery\.routes\.codeReasonUnknownValue",\s*\};/,
+    "os dois motivos do servidor precisam ter frase propria",
+  );
+  assert.match(
+    servico,
+    /codeReason: codigoPendente\(d\) \? \(d\.deliveryCodeReason \?\? null\) : null,/,
+    "a premissa: o servidor manda `null` quando nao ha motivo a dizer",
+  );
+  assert.match(
+    tela,
+    /const codeReasonKey = d\.codeReason \? CODE_REASON_KEYS\[d\.codeReason\] : null;/,
+  );
+  assert.match(
+    tela,
+    /codeReasonKey\s*\?\s*t\(codeReasonKey\)\s*:\s*t\("delivery\.routes\.codeWaiting"\)/,
+    "sem motivo conhecido, o selo diz apenas que a parada espera codigo",
+  );
+  /* A contagem so aparece quando o SERVIDOR a manda, e nunca no lugar dela. */
+  assert.match(
+    tela,
+    /typeof codeAttemptsLeft === "number" && codeAttemptsLeft > 0/,
+    "um numero suposto viraria `restam 5 tentativas` numa entrega que gastou quatro",
+  );
+});
+
+test("tentativas esgotadas: a doca diz que so a loja destrava", () => {
+  /*
+   * Zero e zero; `null` e "nao ha codigo pendente", nao "cinco tentativas".
+   * A comparacao estrita existe por isso: `!codeAttemptsLeft` diria "travada"
+   * para a entrega que nunca exigiu codigo.
+   */
+  assert.match(
+    tela,
+    /const codeLocked = awaitsCode && codeAttemptsLeft === 0;/,
+    "a comparacao tem de ser estrita",
+  );
+  assert.match(tela, /t\("delivery\.routes\.codeLocked"\)/);
+  /*
+   * A frase NAO manda tentar de novo — seria mentira, e o motoboy ficaria
+   * tentando na calcada. E a mesma decisao que o Portal ja tomou.
+   */
+  assert.match(
+    ptBR,
+    /codeLocked:\s*\n\s*"As tentativas acabaram: o entregador não consegue mais tentar\. Só a loja libera esta entrega\.",/,
+  );
+  assert.match(
+    enUS,
+    /codeLocked:\s*\n\s*"Attempts are gone: the courier cannot try again\. Only the store can release this delivery\.",/,
+  );
+  assert.doesNotMatch(ptBR, /codeLocked:[^\n]*tente de novo/i);
+});
+
+test("a espera pelo codigo vai para a BORDA ESQUERDA, nunca no vermelho da marca", () => {
+  /*
+   * Borda ESQUERDA e ESTADO; o vermelho da marca (`--ros-focus-color`) diz "e
+   * este cartao", nunca "este cartao esta preso". A coluna de 4px ja carrega
+   * pendente/atribuida/em rota/entregue e o retorno vencido — esperar codigo
+   * entra pela MESMA porta, com o mesmo `--rd-tone`.
+   */
+  assert.match(
+    folha,
+    /\.rd-row\[data-code="waiting"\] \{\s*--rd-tone: var\(--ros-warning\);/,
+  );
+  assert.match(
+    folha,
+    /\.rd-row\[data-code="locked"\] \{\s*--rd-tone: var\(--ros-danger\);/,
+  );
+  const selo = bloco(folha, '[data-ui-version="2"] .rd-code-seal {');
+  assert.doesNotMatch(
+    selo,
+    /--ros-focus-color|--ros-brand/,
+    "estado nao se pinta com a marca",
+  );
+  assert.doesNotMatch(
+    selo,
+    /#[0-9a-fA-F]{3,8}\b/,
+    "cor aqui e token ou rgb(), nunca hex — ha uma catraca contando",
+  );
+  /* A ordem decide: as regras do codigo vem DEPOIS das de `data-status`. */
+  assert.ok(
+    folha.indexOf('.rd-row[data-code="waiting"]') >
+      folha.indexOf('.rd-row[data-status="DISPATCHED"]'),
+    "entre seletores de mesma especificidade quem vem depois vence",
+  );
+  /* E a respiracao da parada travada para sem movimento, como todo o resto. */
+  assert.match(
+    reduzido,
+    /\.rd-row\[data-code="locked"\]::before,/,
+    "movimento novo sem `prefers-reduced-motion` e movimento que nao para",
+  );
+});
+
+test("os dois catalogos dizem as mesmas coisas sobre o codigo da porta", () => {
+  for (const arquivo of ["pt-BR.ts", "en-US.ts"]) {
+    const catalogo = ler(lib, "..", "i18n", "locales", arquivo);
+    for (const chave of [
+      "codeWaiting:",
+      "codeReasonHighValue:",
+      "codeReasonUnknownValue:",
+      "codeAttempts_one:",
+      "codeAttempts_other:",
+      "codeLocked:",
+      "codeWaive:",
+      "codeWaiveTitle:",
+      "codeWaiveReason:",
+      "codeWaiveReasonAria:",
+      "codeWaiveConfirm:",
+      "codeWaiveError:",
+    ]) {
+      assert.ok(
+        catalogo.includes(chave),
+        `falta \`${chave}\` em ${arquivo} — texto cru numa acao que dispensa a prova de que o motoboy chegou`,
+      );
+    }
+  }
 });

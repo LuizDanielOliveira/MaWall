@@ -1281,6 +1281,86 @@ html:has([data-ui-version="2"] .rd-page) {
   animation: rd-wait-breath 1.6s var(--ros-ease-standard) infinite;
 }
 
+/* -------------------------------------------------------------------------- */
+/* O CODIGO DA PORTA NA DOCA (19/09/2026).                                     */
+/*                                                                            */
+/* Esperar o codigo e ESTADO, entao ele vai para a BORDA ESQUERDA — a mesma    */
+/* coluna de 4px que ja diz pendente/atribuida/em rota/entregue, e a mesma que */
+/* o retorno vencido pinta de perigo. O vermelho da marca (--ros-focus-color)  */
+/* NAO entra aqui: ele diz "e este cartao", nunca "este cartao esta preso".    */
+/*                                                                            */
+/* Estas duas regras vem DEPOIS das de `data-status` e de `data-report` de      */
+/* proposito: a especificidade e a mesma (0,2,0) e quem decide e a ordem. Uma  */
+/* parada em rota que espera codigo e, para o operador, uma parada QUE ESPERA  */
+/* CODIGO — o "em rota" ele ja sabe pelo resto do cartao.                      */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-row[data-code="waiting"] {
+  --rd-tone: var(--ros-warning);
+  --rd-tone-ink: var(--ros-warning-strong);
+}
+
+/* Tentativas esgotadas: nada mais anda sem a loja, e isso e perigo, nao
+   atencao. A coluna respira no MESMO ritmo da espera longa (1,6 s) — um
+   segundo ritmo diria que sao dois tipos de urgencia. */
+[data-ui-version="2"] .rd-row[data-code="locked"] {
+  --rd-tone: var(--ros-danger);
+  --rd-tone-ink: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-row[data-code="locked"]::before {
+  animation: rd-wait-breath 1.6s var(--ros-ease-standard) infinite;
+}
+
+/* O selo mora no corpo do cartao, ao lado do relato do motoboy: as duas sao
+   frases sobre o que AINDA FALTA, e falta e assunto da coluna das frases. */
+[data-ui-version="2"] .rd-code-seal {
+  --rd-seal: var(--ros-warning-strong);
+  --rd-seal-bg: var(--ros-warning-soft);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  align-self: flex-start;
+  margin-block-start: 0.1875rem;
+  padding: 0.125rem 0.4375rem;
+  border-radius: 999px;
+  background: var(--rd-seal-bg);
+  color: var(--rd-seal);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  /* A frase QUEBRA em vez de cortar, como o relato logo acima: no dock de
+     348px "Espera o codigo · valor desconhecido" virava "valor desc…", e o
+     que sumia era justamente o motivo — a unica coisa que o selo tem a dizer
+     alem do que a coluna esquerda ja diz. */
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+[data-ui-version="2"] .rd-code-seal svg {
+  flex: none;
+}
+
+/* A contagem de tentativas e um numero, e numero se le alinhado. */
+[data-ui-version="2"] .rd-code-seal b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-code-seal[data-code="locked"] {
+  --rd-seal: var(--ros-danger-strong);
+  --rd-seal-bg: var(--ros-danger-soft);
+}
+
+/* Liberar nao e a acao comum: ela tem o contorno de perigo do "Desistir", sem
+   o preenchimento — quem a aperta esta assumindo a entrega sem a prova de que
+   o motoboy chegou, e isso nao pode parecer o botao de todo dia. O piso de
+   toque continua vindo de `.rd-btn` (2.75rem), que e o que um motoboy — ou um
+   operador de luva, no frio — consegue acertar. */
+[data-ui-version="2"] .rd-btn-waive {
+  border-color: var(--ros-danger);
+  color: var(--ros-danger-strong);
+}
+
 /* A contagem de retornos vencidos ao lado do fio "Voltando · N". */
 [data-ui-version="2"] .rd-band-late {
   color: var(--ros-danger-strong);
@@ -3482,10 +3562,11 @@ html:has([data-ui-version="2"] .rd-page) {
     animation: none;
   }
 
-  /* O retorno vencido e a posicao ao vivo param junto com o resto: o tom de
-     perigo e o anel continuam la, parados, porque o estado nao depende do
-     movimento para ser lido. */
+  /* O retorno vencido, a parada travada no codigo e a posicao ao vivo param
+     junto com o resto: o tom de perigo e o anel continuam la, parados, porque
+     o estado nao depende do movimento para ser lido. */
   [data-ui-version="2"] .rd-row[data-report="returnLate"]::before,
+  [data-ui-version="2"] .rd-row[data-code="locked"]::before,
   [data-ui-version="2"] .rd-courier[data-live] .rd-courier-av {
     animation: none;
   }

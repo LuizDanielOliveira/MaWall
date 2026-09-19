@@ -6132,6 +6132,42 @@ const ptBR = {
       cancelBack: "Voltar",
       cancelError: "Não foi possível desistir desta entrega.",
       /*
+       * O CÓDIGO DA PORTA VISTO DA DOCA (19/09/2026).
+       *
+       * A exigência nasce no despacho (o servidor sorteia seis dígitos quando
+       * o motoboy vai receber acima do limite na porta, ou quando o sistema
+       * não sabe quanto ele vai receber), o cliente lê o número no rastreio
+       * público e o entregador o digita no Portal. Até aqui a Central não dizia
+       * nada — e o operador atendia o telefone de um motoboy travado na porta
+       * sem entender por que o "Entreguei" dele não passava.
+       *
+       * NENHUMA DESTAS FRASES CARREGA O CÓDIGO, e nenhuma delas pode carregar:
+       * ele é o segredo que a porta prova, e quem o lê é o cliente.
+       *
+       * `codeWaiting` é o que o selo diz quando o servidor NÃO manda motivo.
+       * Ela existe para que a tela possa admitir que não sabe, em vez de
+       * escolher um dos dois motivos no chute.
+       */
+      codeWaiting: "Espera o código do cliente na porta",
+      codeReasonHighValue: "Espera o código · valor alto na porta",
+      codeReasonUnknownValue: "Espera o código · valor desconhecido",
+      codeAttempts_one: "resta {{count}} tentativa",
+      codeAttempts_other: "restam {{count}} tentativas",
+      /*
+       * NÃO diz "tente de novo" — seria mentira, e o motoboy ficaria tentando
+       * na calçada. A saída é a loja, e a frase é só isso.
+       */
+      codeLocked:
+        "As tentativas acabaram: o entregador não consegue mais tentar. Só a loja libera esta entrega.",
+      codeWaive: "Liberar sem código",
+      codeWaiveTitle:
+        "Seguir sem a conferência do código da porta — o motivo fica registrado com seu nome",
+      codeWaiveReason: "Por que esta entrega segue sem o código?",
+      codeWaiveReasonAria:
+        "Motivo para liberar a entrega {{code}} sem o código da porta",
+      codeWaiveConfirm: "Liberar a entrega",
+      codeWaiveError: "Não foi possível liberar esta entrega sem o código.",
+      /*
        * AS RECUSAS PASSAM A APARECER (17/09/2026).
        *
        * As cinco mutações desta tela nasceram sem `onError`: o operador tocava,

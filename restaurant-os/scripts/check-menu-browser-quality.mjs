@@ -205,8 +205,9 @@ const SLUG = "quality-storefront";
  * Outro documento no mesmo artefato (`courier.html`, construido por
  * `apps/menu/vite.courier.config.ts` e servido pelo MESMO `serve.mjs`). O
  * percurso `courier-portal` mede a pagina que o entregador abre na rua: as
- * tres abas, o toque em "Cheguei" e "Entreguei" na parada ativa e a lista de
- * pagamento de "Hoje". Roda so no celular (o portal e mobile-first e nao tem
+ * tres abas, o toque em "Cheguei" e "Entreguei" na parada ativa, o CODIGO DA
+ * PORTA da parada que o exige (errado e depois certo) e a lista de pagamento
+ * de "Hoje". Roda so no celular (o portal e mobile-first e nao tem
  * layout de mesa) e nos DOIS temas — o portal segue o aparelho
  * (`data-theme="auto"`), e o entregador trabalha de noite.
  *
@@ -2846,7 +2847,7 @@ const JOURNEYS = [
     id: "courier-portal",
     title: "Portal do motoboy: Cheguei, Entreguei, Hoje e Posicao (claro)",
     notes:
-      "A pagina `/pedir/e/<token>` que o entregador abre pelo WhatsApp (outro documento do mesmo artefato, `courier.html`). GET dublado com a fixture do desenho; as POSTs devolvem a view mudada, e a tela so muda quando ela chega. So celular; o mesmo percurso roda no tema escuro em `courier-portal-dark`.",
+      "A pagina `/pedir/e/<token>` que o entregador abre pelo WhatsApp (outro documento do mesmo artefato, `courier.html`). GET dublado com a fixture do desenho; as POSTs devolvem a view mudada, e a tela so muda quando ela chega. A ultima parada exige o codigo da porta, e o percurso digita o errado antes do certo. So celular; o mesmo percurso roda no tema escuro em `courier-portal-dark`.",
     path: `/pedir/e/${COURIER_TOKEN}`,
     courierRun: true,
     viewports: ["mobile"],

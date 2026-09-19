@@ -453,16 +453,67 @@
     color: var(--store-text-muted);
   }
 
+  /* ── botoes: a familia .shop-btn da loja, com o piso de 56px do motoboy ── */
+  .crun-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 3.5rem;
+    padding: 0 1rem;
+    border-radius: var(--store-radius-md);
+    border: 1px solid var(--store-border-ui);
+    background: var(--store-surface);
+    color: var(--store-text);
+    font-family: var(--store-font-ui);
+    font-size: var(--store-text-item);
+    font-weight: 700;
+    text-align: center;
+  }
+  .crun-btn--primary {
+    min-height: 3.75rem;
+    border-color: transparent;
+    border-radius: 1.125rem;
+    background: var(--store-brand);
+    color: var(--store-brand-contrast);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    box-shadow: 0 14px 32px var(--store-brand-ring);
+  }
+  .crun-btn--xl {
+    min-height: 4.25rem;
+    font-size: var(--store-text-title);
+  }
+
+  /* ── EM VOO: o toque tem de aparecer NO SOL, nao so no CSS ─────────────
+     Enquanto o POST viaja (ate 25 s na classe "command"), `button:disabled`
+     apagava TODOS os botoes em 0,6 de opacidade — imperceptivel de luva, ao
+     sol, com o celular a meio metro. O botao que recebeu o dedo fica inteiro
+     e sozinho aceso, com o rotulo "Enviando…" no lugar do verbo; os irmaos
+     continuam apagados. O anel do pulso (`crun-pulso`, o mesmo do ponto vivo
+     da posicao) entra so para quem aceita movimento. */
+  .crun [aria-busy='true'] {
+    opacity: 1;
+  }
+
   /* ── O CODIGO DA PORTA: o campo que ocupa o lugar do "Entreguei" ───────
      Nem borda esquerda nem borda de cima: o cartao ja declarou o estado da
      parada, e este bloco NAO e um estado novo nem uma categoria — e o mesmo
      gesto de chip da linha de pagamento, uma superficie dentro do cartao.
      O campo e o "Conferir" repetem o piso de 56px dos botoes do motoboy, bem
      acima dos 44 px que um dedo de luva exige, e a linha quebra em vez de
-     espremer o campo quando a frase do botao cresce. */
+     espremer o campo quando a frase do botao cresce.
+
+     ESTE BLOCO VEM DEPOIS DA FAMILIA `.crun-btn`, e a ordem e carga: o
+     `width: auto` do "Conferir" tem a MESMA especificidade do `width: 100%`
+     de `.crun-btn`, entao quem vence e quem vem por ultimo. Movido para cima
+     dali, o botao volta a ocupar a linha inteira sem nenhum aviso. */
+  /* Sem `margin-top`: o bloco e filho de `.crun-stop__actions`, que ja e uma
+     coluna com `gap` — a margem aqui somaria ao espaco e abriria um buraco
+     entre o "Cheguei" e o campo. */
   .crun-code {
     display: block;
-    margin-top: 0.875rem;
     padding: 0.875rem;
     border-radius: var(--store-radius-md);
     background: var(--store-chip);
@@ -527,50 +578,6 @@
      ela); sem recusa nenhuma ela nao ocupa espaco. */
   .crun-code__err:empty {
     display: none;
-  }
-
-  /* ── botoes: a familia .shop-btn da loja, com o piso de 56px do motoboy ── */
-  .crun-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.625rem;
-    width: 100%;
-    min-height: 3.5rem;
-    padding: 0 1rem;
-    border-radius: var(--store-radius-md);
-    border: 1px solid var(--store-border-ui);
-    background: var(--store-surface);
-    color: var(--store-text);
-    font-family: var(--store-font-ui);
-    font-size: var(--store-text-item);
-    font-weight: 700;
-    text-align: center;
-  }
-  .crun-btn--primary {
-    min-height: 3.75rem;
-    border-color: transparent;
-    border-radius: 1.125rem;
-    background: var(--store-brand);
-    color: var(--store-brand-contrast);
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    box-shadow: 0 14px 32px var(--store-brand-ring);
-  }
-  .crun-btn--xl {
-    min-height: 4.25rem;
-    font-size: var(--store-text-title);
-  }
-
-  /* ── EM VOO: o toque tem de aparecer NO SOL, nao so no CSS ─────────────
-     Enquanto o POST viaja (ate 25 s na classe "command"), `button:disabled`
-     apagava TODOS os botoes em 0,6 de opacidade — imperceptivel de luva, ao
-     sol, com o celular a meio metro. O botao que recebeu o dedo fica inteiro
-     e sozinho aceso, com o rotulo "Enviando…" no lugar do verbo; os irmaos
-     continuam apagados. O anel do pulso (`crun-pulso`, o mesmo do ponto vivo
-     da posicao) entra so para quem aceita movimento. */
-  .crun [aria-busy='true'] {
-    opacity: 1;
   }
 
   /* ── RETORNO: cartao fixo no rodape (o gesto do trkfooter da loja) ────── */

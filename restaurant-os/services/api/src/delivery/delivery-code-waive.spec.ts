@@ -34,6 +34,24 @@ interface EscritaPrisma {
   data: Record<string, unknown>;
 }
 
+/**
+ * A leitura e a linha da trilha chegam TIPADAS ao teste, capturadas por
+ * closure. Ler `mock.calls[0][0]` devolveria `any`, e cada acesso viraria
+ * divida no orcamento de lint da API — divida que sai do teto de todo mundo
+ * por causa de um spec.
+ */
+interface LeituraPrisma {
+  select?: Record<string, unknown>;
+}
+
+interface LinhaDaTrilha {
+  userId?: string;
+  action: string;
+  entity: string;
+  entityId: string;
+  metadata: Record<string, unknown>;
+}
+
 const TENANT = 'tenant-1';
 const BRANCH = 'branch-1';
 const DELIVERY_ID = 'delivery-1';
@@ -74,8 +92,8 @@ function cenario(options: CenarioOpcoes = {}) {
     deliveryCodeWaivedAt: null,
   };
   const escritas: EscritaPrisma[] = [];
-  const leituras: AnyRecord[] = [];
-  const findFirst = jest.fn((args: AnyRecord) => {
+  const leituras: LeituraPrisma[] = [];
+  const findFirst = jest.fn((args: LeituraPrisma) => {
     leituras.push(args);
     return Promise.resolve(options.existe === false ? null : delivery);
   });
@@ -86,11 +104,19 @@ function cenario(options: CenarioOpcoes = {}) {
   const prisma: AnyRecord = {
     deliveryOrder: { findFirst, updateMany },
   };
+  const trilha: LinhaDaTrilha[] = [];
+  const create = jest.fn((linha: LinhaDaTrilha) => {
+    trilha.push(linha);
+    return Promise.resolve(undefined);
+  });
   const audit: AnyRecord = {
-    create: jest.fn().mockResolvedValue(undefined),
+    create,
     createWithin: jest.fn().mockResolvedValue(undefined),
   };
-  const emitToBranch = jest.fn();
+  const avisos: unknown[][] = [];
+  const emitToBranch = jest.fn((...args: unknown[]) => {
+    avisos.push(args);
+  });
   const service = new DeliveryService(
     prisma as never,
     {} as never,
@@ -101,7 +127,16 @@ function cenario(options: CenarioOpcoes = {}) {
     { emitToBranch } as never,
     {} as never,
   );
-  return { service, audit, emitToBranch, escritas, leituras, updateMany };
+  return {
+    service,
+    create,
+    trilha,
+    emitToBranch,
+    avisos,
+    escritas,
+    leituras,
+    updateMany,
+  };
 }
 
 describe('liberar a entrega sem o codigo da porta', () => {
@@ -140,22 +175,19 @@ describe('liberar a entrega sem o codigo da porta', () => {
     // "liberada" e "conferida" seguem sendo fatos diferentes na trilha.
     expect(escrita.data).not.toHaveProperty('deliveryCodeVerifiedAt');
 
-    expect(h.audit.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tenantId: TENANT,
-        branchId: BRANCH,
-        userId: 'gerente-1',
-        action: 'delivery.code_waived',
-        entity: 'DeliveryOrder',
-        entityId: DELIVERY_ID,
-        metadata: expect.objectContaining({
-          reason: MOTIVO,
-          previousStatus: 'DISPATCHED',
-          codeReason: 'VALOR_ALTO',
-          attemptsUsed: 5,
-        }),
-      }),
-    );
+    expect(h.trilha).toHaveLength(1);
+    expect(h.trilha[0]).toMatchObject({
+      userId: 'gerente-1',
+      action: 'delivery.code_waived',
+      entity: 'DeliveryOrder',
+      entityId: DELIVERY_ID,
+    });
+    expect(h.trilha[0].metadata).toMatchObject({
+      reason: MOTIVO,
+      previousStatus: 'DISPATCHED',
+      codeReason: 'VALOR_ALTO',
+      attemptsUsed: 5,
+    });
     expect(h.emitToBranch).toHaveBeenCalledWith(
       TENANT,
       BRANCH,
@@ -191,7 +223,7 @@ describe('liberar a entrega sem o codigo da porta', () => {
       response: { code: 'DELIVERY_CODE_NOT_PENDING' },
     });
     // Nada de trilha nem de aviso para um ato que nao aconteceu.
-    expect(h.audit.create).not.toHaveBeenCalled();
+    expect(h.create).not.toHaveBeenCalled();
     expect(h.emitToBranch).not.toHaveBeenCalled();
   });
 
@@ -254,11 +286,8 @@ describe('liberar a entrega sem o codigo da porta', () => {
       'gerente-1',
     );
 
-    const trilha = JSON.stringify(h.audit.create.mock.calls);
-    expect(trilha).not.toContain(CODIGO_DA_PORTA);
-    expect(JSON.stringify(h.emitToBranch.mock.calls)).not.toContain(
-      CODIGO_DA_PORTA,
-    );
+    expect(JSON.stringify(h.trilha)).not.toContain(CODIGO_DA_PORTA);
+    expect(JSON.stringify(h.avisos)).not.toContain(CODIGO_DA_PORTA);
     expect(JSON.stringify(h.escritas)).not.toContain(CODIGO_DA_PORTA);
     // A leitura nem PEDE a coluna do codigo: o que a consulta nao traz nao
     // pode vazar para o log de ninguem.

@@ -35,8 +35,10 @@ import {
   Crosshair,
   Eye,
   EyeOff,
+  KeyRound,
   Layers3,
   LocateFixed,
+  LockKeyhole,
   MessageCircle,
   MoreHorizontal,
   Navigation,
@@ -377,6 +379,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * precisa decidir isso, e quem decide isso nem sempre esta na porta."
    */
   const canCancel = permissions.includes("delivery.cancel");
+  /*
+   * LIBERAR A ENTREGA SEM O CODIGO DA PORTA tem permissao PROPRIA, e nao herda
+   * de `delivery.cancel`: o controlador escreve a razao — "cancelar MATA a
+   * entrega e perde a venda; liberar deixa ela SEGUIR sem a prova de que o
+   * motoboy chegou". Sao decisoes de sinais opostos. Sem a chave, a acao NAO
+   * nasce: um botao que volta 403 e pior do que nenhum, porque o operador do
+   * outro lado esta com o motoboy na linha, parado na porta.
+   */
+  const canWaiveCode = permissions.includes("delivery.code.waive");
   const canConfirmReturn = permissions.includes("delivery.return");
   const canManageCouriers = permissions.includes("delivery.courier.manage");
   // Sob Demanda escreve no parceiro (cotar, chamar e cancelar entregador) — o
@@ -719,6 +730,31 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     onSuccess: invalidate,
     onError: failed("delivery.routes.cancelError"),
+  });
+  /*
+   * LIBERAR A PARADA QUE ESPERA CODIGO — a unica saida da entrega presa na rua.
+   *
+   * O codigo da porta so tem dois desfechos: o motoboy acerta o numero que o
+   * cliente le no rastreio, ou a loja libera. Quando o cliente nao chega ao
+   * numero (celular sem bateria, pedido feito por outra pessoa) ou quando as
+   * tentativas acabam, esta e a unica porta — e ela e um ATO REGISTRADO, com
+   * dono, hora e motivo, nao um codigo que cede sozinho.
+   *
+   * A VERSAO VAI JUNTO, e nao e enfeite: ela amarra a chave de idempotencia ao
+   * estado que a tela VIU (`api.deliveryCodeWaive` explica). Sem isso, a
+   * retentativa de um toque que deu certo voltaria como 409 e o operador leria
+   * "esta entrega nao tem codigo pendente" sobre a propria liberacao.
+   *
+   * O CODIGO NAO PASSA POR AQUI. Quem libera nao digita o numero, nao o le e
+   * nao precisa dele: declara que a conferencia nao vai acontecer, e assina.
+   */
+  const waiveCodeMut = useMutation({
+    mutationFn: (v: { id: string; reason: string; version: number }) => {
+      requireCurrentPermission("delivery.code.waive");
+      return api.deliveryCodeWaive(token as string, v.id, v.reason, v.version);
+    },
+    onSuccess: invalidate,
+    onError: failed("delivery.routes.codeWaiveError"),
   });
   const dispatchMut = useMutation({
     mutationFn: (value: { id: string; routeIndex: number }) => {
@@ -1091,6 +1127,16 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       cancelMut.mutate({ id, reason });
     },
     [cancelMut],
+  );
+  /*
+   * Liberar fica ao lado de desistir de proposito: sao as duas decisoes desta
+   * tela que o operador assina com o nome, e as duas pedem motivo escrito.
+   */
+  const waiveCode = useCallback(
+    (id: string, reason: string, version: number) => {
+      waiveCodeMut.mutate({ id, reason, version });
+    },
+    [waiveCodeMut],
   );
   const assign = useCallback(
     (id: string, courierId: string) => assignDelivery({ id, courierId }),
@@ -1640,11 +1686,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             canDispatch={canDispatch}
             canDeliver={canDeliver}
             canConfirmReturn={canConfirmReturn}
+            canWaiveCode={canWaiveCode}
             ifoodDriverStatus={ifoodDriverStatus}
             noticeHrefFor={noticeHrefFor}
             onSelect={setSelectedId}
             onAssign={assign}
             onCancel={giveUp}
+            onWaiveCode={waiveCode}
             onReassign={reassign}
             onUnassign={unassign}
             onCallIfoodDriver={openIfoodDriver}
@@ -2427,11 +2475,14 @@ interface DeliveryListsProps {
   canDispatch: boolean;
   canDeliver: boolean;
   canConfirmReturn: boolean;
+  /** `delivery.code.waive`: sem ela a acao de liberar nem nasce no cartao. */
+  canWaiveCode: boolean;
   ifoodDriverStatus: Record<string, ChannelDriverRequestStatus | null>;
   noticeHrefFor: (delivery: DeliveryDto) => string | null;
   onSelect: (id: string) => void;
   onAssign: (id: string, courierId: string) => void;
   onCancel: (id: string, reason: string) => void;
+  onWaiveCode: (id: string, reason: string, version: number) => void;
   onReassign: (
     id: string,
     courierId: string,
@@ -2463,11 +2514,13 @@ const DeliveryLists = memo(function DeliveryLists({
   canDispatch,
   canDeliver,
   canConfirmReturn,
+  canWaiveCode,
   ifoodDriverStatus,
   noticeHrefFor,
   onSelect,
   onAssign,
   onCancel,
+  onWaiveCode,
   onReassign,
   onUnassign,
   onCallIfoodDriver,
@@ -2632,8 +2685,10 @@ const DeliveryLists = memo(function DeliveryLists({
       canDispatch={canDispatch}
       canDeliver={canDeliver}
       canConfirmReturn={canConfirmReturn}
+      canWaiveCode={canWaiveCode}
       noticeHref={notices.get(d.id) ?? null}
       onSelect={onSelect}
+      onWaiveCode={onWaiveCode}
       onReassign={onReassign}
       onUnassign={onUnassign}
       onDispatch={onDispatch}
@@ -3864,6 +3919,25 @@ function DeliverySettlementModal({
   );
 }
 
+/**
+ * OS MOTIVOS DO CODIGO QUE A DOCA SABE DIZER — e o silencio quando nao sabe.
+ *
+ * O servidor decide entre dois (`delivery-door-code.ts`): `VALOR_ALTO`, quando
+ * o motoboy vai receber mais que o limite na porta, e `VALOR_DESCONHECIDO`,
+ * quando nao ha conta nem ticket sustentando o numero — e ai a exigencia nasce
+ * de uma IGNORANCIA, nao de um valor.
+ *
+ * O MAPA E ABERTO DE PROPOSITO, e a ausencia cai no `null`. `codeReason` e uma
+ * coluna: pode chegar vazia, e pode chegar com um motivo que esta versao da
+ * tela ainda nao conhece. Nos dois casos o selo diz so que a parada espera
+ * codigo — escolher `VALOR_ALTO` no chute poria um numero alto na cabeca do
+ * operador numa entrega em que o sistema so admitiu nao saber.
+ */
+const CODE_REASON_KEYS: Record<string, string> = {
+  VALOR_ALTO: "delivery.routes.codeReasonHighValue",
+  VALOR_DESCONHECIDO: "delivery.routes.codeReasonUnknownValue",
+};
+
 const ActiveRow = memo(function ActiveRow({
   d,
   selected,
@@ -3875,8 +3949,10 @@ const ActiveRow = memo(function ActiveRow({
   canDispatch,
   canDeliver,
   canConfirmReturn,
+  canWaiveCode,
   noticeHref,
   onSelect,
+  onWaiveCode,
   onReassign,
   onUnassign,
   onDispatch,
@@ -3893,9 +3969,12 @@ const ActiveRow = memo(function ActiveRow({
   canDispatch: boolean;
   canDeliver: boolean;
   canConfirmReturn: boolean;
+  /** `delivery.code.waive`: sem ela a acao de liberar nem nasce no cartao. */
+  canWaiveCode: boolean;
   /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
   noticeHref: string | null;
   onSelect: (id: string) => void;
+  onWaiveCode: (id: string, reason: string, version: number) => void;
   onReassign: (
     id: string,
     courierId: string,
@@ -3968,6 +4047,53 @@ const ActiveRow = memo(function ActiveRow({
   };
   const swapReady = Boolean(swapCourierId) && swapReason.trim().length >= 3;
   const canReassign = canAssign && d.status === "ASSIGNED";
+  /**
+   * A PARADA QUE ESPERA CODIGO — e por que ela espera.
+   *
+   * Sem isto o operador atendia o telefone do motoboy travado na porta sem
+   * entender por que o "Entreguei" dele nao passava: a exigencia nasce no
+   * despacho, o cliente le o numero no rastreio publico, e a doca nao dizia
+   * nada. O selo responde a pergunta do operador antes de ele precisar
+   * perguntar — e diz o MOTIVO, quando o servidor manda um que a tela conhece.
+   *
+   * O VALOR DO CODIGO NAO CHEGA ATE AQUI, e nao e falta: `requiresCode`,
+   * `codeReason` e `codeAttemptsLeft` sao tudo o que o servidor projeta. Quem
+   * le o numero e o cliente, na porta; um codigo no painel viraria um codigo
+   * ditado por telefone, e ai ele nao prova mais que alguem chegou.
+   */
+  const awaitsCode = Boolean(d.requiresCode);
+  const codeAttemptsLeft = d.codeAttemptsLeft;
+  /*
+   * ZERO E ZERO; `null` E "NAO HA CODIGO PENDENTE", nao "cinco tentativas".
+   * A comparacao e estrita de proposito: `!codeAttemptsLeft` diria "travada"
+   * para a entrega que nunca exigiu codigo.
+   */
+  const codeLocked = awaitsCode && codeAttemptsLeft === 0;
+  const codeReasonKey = d.codeReason ? CODE_REASON_KEYS[d.codeReason] : null;
+  /*
+   * A CONTAGEM SO APARECE QUANDO O SERVIDOR A MANDA. Um numero suposto aqui
+   * viraria "restam 5 tentativas" numa entrega que ja tinha gasto quatro.
+   */
+  const codeAttemptsText =
+    !codeLocked && typeof codeAttemptsLeft === "number" && codeAttemptsLeft > 0
+      ? t("delivery.routes.codeAttempts", { count: codeAttemptsLeft })
+      : null;
+  /**
+   * LIBERAR: o motivo e escrito no MESMO campo que a troca e a desistencia ja
+   * usam (`.rd-swap-reason`), aberto na segunda linha do cartao. Um dialogo
+   * proprio so para este motivo seria uma segunda maneira de pedir a mesma
+   * coisa, e o operador teria de aprender as duas.
+   */
+  const [waiving, setWaiving] = useState(false);
+  const [waiveReason, setWaiveReason] = useState("");
+  const closeWaive = () => {
+    setWaiving(false);
+    setWaiveReason("");
+  };
+  // Mesmo minimo do servidor (3 a 200). Pedir menos aqui so empurraria a
+  // recusa para depois do toque.
+  const waiveReady = waiveReason.trim().length >= 3;
+  const canWaive = canWaiveCode && awaitsCode;
   // Contagem regressiva do prazo — no MESMO relogio simulado do marcador, para
   // marcador e cronometro contarem a mesma historia (ETA real acelerado a vista).
   let timer: { text: string; tone: "ok" | "warn" | "late" | "arrived" } | null =
@@ -4077,6 +4203,7 @@ const ActiveRow = memo(function ActiveRow({
       !d.returnedAt);
   const secondary =
     canReassign ||
+    canWaive ||
     Boolean(noticeHref) ||
     (canAssign && d.status === "ASSIGNED") ||
     primary;
@@ -4084,7 +4211,7 @@ const ActiveRow = memo(function ActiveRow({
   useEffect(() => {
     if (!selected) setMoreOpen(false);
   }, [selected]);
-  const showMore = swapping || (selected && moreOpen);
+  const showMore = swapping || waiving || (selected && moreOpen);
   return (
     <article
       className={`rd-row${selected ? " is-sel" : ""}${arrived ? " is-arrived" : ""}`}
@@ -4094,6 +4221,11 @@ const ActiveRow = memo(function ActiveRow({
       // O relato do motoboy desce como dado ao lado do estado: a folha decide
       // o tom (o retorno vencido pinta a coluna esquerda de perigo).
       data-report={report?.kind}
+      /* A espera pelo codigo tambem e ESTADO, entao ela desce como dado e a
+         folha a leva para a BORDA ESQUERDA — nunca para o vermelho da marca,
+         que diz "e este cartao" e nao "este cartao esta preso". `locked` e a
+         entrega que so a loja destrava. */
+      data-code={codeLocked ? "locked" : awaitsCode ? "waiting" : undefined}
       style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
@@ -4188,6 +4320,40 @@ const ActiveRow = memo(function ActiveRow({
             {reportText}
           </span>
         )}
+        {/*
+          O SELO DO CODIGO DA PORTA — a frase que faltava ao operador.
+
+          Ele diz POR QUE a parada espera, lendo `codeReason`, e quando o
+          servidor nao manda motivo (coluna vazia, ou motivo que esta versao
+          nao conhece) ele NAO inventa um: diz so que a parada espera codigo.
+          Onde o sistema nao sabe, ele diz que nao sabe.
+
+          Esgotadas as tentativas, a frase muda inteira e e a unica que o
+          cartao mostra: o motoboy nao consegue mais tentar, e so a loja
+          destrava. Este e o momento em que o operador PRECISA da informacao —
+          e uma contagem "restam 0" ao lado seria a mesma frase dita duas
+          vezes, uma delas convidando a tentar de novo.
+        */}
+        {awaitsCode && (
+          <span
+            className="rd-code-seal"
+            data-code={codeLocked ? "locked" : "waiting"}
+          >
+            {codeLocked ? (
+              <LockKeyhole size={12} aria-hidden="true" />
+            ) : (
+              <KeyRound size={12} aria-hidden="true" />
+            )}
+            <span>
+              {codeLocked
+                ? t("delivery.routes.codeLocked")
+                : codeReasonKey
+                  ? t(codeReasonKey)
+                  : t("delivery.routes.codeWaiting")}
+            </span>
+            {codeAttemptsText && <b>{codeAttemptsText}</b>}
+          </span>
+        )}
       </div>
       <div
         className="rd-row-actions"
@@ -4251,6 +4417,7 @@ const ActiveRow = memo(function ActiveRow({
               onSelect(d.id);
               setMoreOpen((value) => !value);
               closeSwap();
+              closeWaive();
             }}
           >
             <MoreHorizontal size={16} aria-hidden="true" />
@@ -4315,7 +4482,53 @@ const ActiveRow = memo(function ActiveRow({
                 </button>
               </>
             )}
-            {!swapping && (
+            {/*
+              LIBERAR SEM O CODIGO — o motivo no MESMO campo do cancelamento e
+              da troca, e nao num dialogo proprio: pedir a mesma coisa de duas
+              maneiras obrigaria o operador a aprender as duas, e esta e a que
+              ele ja usa.
+
+              O motivo e obrigatorio porque e ele que responde, em dezembro, por
+              que aquela entrega passou sem a prova de que o motoboy chegou. O
+              CODIGO NAO E DIGITADO AQUI: quem libera nem sabe qual e.
+            */}
+            {canWaive && waiving && (
+              <>
+                <input
+                  className="rd-swap-reason"
+                  value={waiveReason}
+                  disabled={busy}
+                  maxLength={200}
+                  placeholder={t("delivery.routes.codeWaiveReason")}
+                  aria-label={t("delivery.routes.codeWaiveReasonAria", {
+                    code: d.code,
+                  })}
+                  onChange={(event) => setWaiveReason(event.target.value)}
+                />
+                <button
+                  className="rd-btn rd-btn-danger"
+                  onPointerDown={emberPointerDown}
+                  type="button"
+                  disabled={busy || !waiveReady}
+                  onClick={() => {
+                    if (!waiveReady) return;
+                    onWaiveCode(d.id, waiveReason.trim(), d.version);
+                    closeWaive();
+                  }}
+                >
+                  {t("delivery.routes.codeWaiveConfirm")}
+                </button>
+                <button
+                  className="rd-btn"
+                  type="button"
+                  onPointerDown={emberPointerDown}
+                  onClick={closeWaive}
+                >
+                  {t("delivery.routes.cancelBack")}
+                </button>
+              </>
+            )}
+            {!swapping && !waiving && (
               <>
                 {podeBaixar && (
                   <button
@@ -4379,6 +4592,26 @@ const ActiveRow = memo(function ActiveRow({
                       {t("delivery.routes.unassign")}
                     </button>
                   </>
+                )}
+                {/*
+                  A saida da entrega presa na rua so existe para quem tem
+                  `delivery.code.waive`. Sem a permissao nao ha botao cinza nem
+                  clique que volta 403: nao ha nada — quem nao pode liberar nao
+                  precisa saber que a liberacao existe, e o operador que pode
+                  esta com o motoboy na linha.
+                */}
+                {canWaive && (
+                  <button
+                    className="rd-btn rd-btn-waive"
+                    onPointerDown={emberPointerDown}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setWaiving(true)}
+                    title={t("delivery.routes.codeWaiveTitle")}
+                  >
+                    <KeyRound size={13} aria-hidden="true" />{" "}
+                    {t("delivery.routes.codeWaive")}
+                  </button>
                 )}
                 {/* B4 camada 1 — o aviso que mais importa: "saiu para entrega". */}
                 {noticeHref && (
