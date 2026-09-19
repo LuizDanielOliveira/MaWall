@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { emberPointerDown } from "../../ui/press-ember";
 import type { OrderStatus } from "../../lib/api";
 import { describeChannelAcceptanceSla } from "./orders.utils";
 
@@ -109,6 +110,7 @@ export function OrdersMetrics({
             className="orders-chip"
             data-tone={tone}
             aria-pressed={active === chip.id}
+            onPointerDown={emberPointerDown}
             onClick={() => onToggle(active === chip.id ? null : chip.id)}
           >
             {chip.label}

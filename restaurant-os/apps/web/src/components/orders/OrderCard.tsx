@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { emberPointerDown } from "../../ui/press-ember";
 import type { Order } from "../../lib/api";
 import { formatElapsed } from "../../ui/formatters";
 import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
@@ -276,6 +277,7 @@ export function OrderCard({
   return (
     <button
       ref={motionRef}
+      onPointerDown={emberPointerDown}
       className={[
         "order-card",
         "order-row",

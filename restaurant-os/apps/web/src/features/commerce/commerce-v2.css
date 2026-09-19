@@ -245,11 +245,15 @@
   color: var(--ros-text-muted);
 }
 
+/* 16px, NAO 14. Abaixo de 16px o navegador do tablet DA ZOOM sozinho ao focar
+   um campo de texto, e a tela inteira salta no momento em que o operador
+   comeca a digitar o nome do cliente. Nao e questao de leitura: e o unico
+   jeito de a pagina nao pular. */
 .commerce-v2 :where(.orders-search) input {
   min-block-size: 24px;
   block-size: 100%;
   color: var(--ros-text);
-  font-size: var(--ros-text-sm);
+  font-size: var(--ros-text-md);
 }
 
 .commerce-v2 .orders-late-toggle {
@@ -475,12 +479,14 @@
    vermelho da marca virava estado, que a casa proibe.
    Quem diz "selecionado" e o anel INTERNO de `orders-v3.css:312`, que ja
    existia e nao disputa beira com ninguem. */
+/* DOIS ANEIS VIRARAM UM (19/09/2026). Esta regra pintava contorno de marca,
+   fundo de marca E um halo de 0,2rem por fora — tres afirmacoes de cor sobre
+   uma linha que ja diz o estado pela faixa. Quem manda em "selecionado" e o
+   anel interno da folha da rota, que nao disputa beira com ninguem; aqui
+   sobra apenas a superficie levantada. */
 .commerce-v2 :where(.order-card).is-selected {
-  border-color: color-mix(in srgb, var(--ros-brand) 42%, transparent);
-  background: var(--ros-brand-soft);
-  box-shadow:
-    0 0 0 0.2rem var(--ros-highlight),
-    var(--ros-shadow-sm);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-sm);
 }
 
 /* ATRASADO E CRITICO CONTINUAM DIZENDO O QUE DIZEM — no CONTORNO, que e o
@@ -1536,20 +1542,15 @@
   }
 }
 
+/* 44px SEMPRE, e nao so sob `pointer: coarse`.
+   Um tablet em dock, com teclado e caneta, reporta `pointer: fine` — e
+   recebia 40px. O dedo que toca a tela e o mesmo dedo nos dois casos; quem
+   muda e o que o navegador ACHA do aparelho. O piso nao depende de palpite. */
 .commerce-v2
   :is(.orders-pagination button,
     .order-detail-header button) {
-  min-inline-size: 2.5rem;
-  min-block-size: 2.5rem;
-}
-
-@media (pointer: coarse) {
-  .commerce-v2
-    :is(.orders-pagination button,
-      .order-detail-header button) {
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-  }
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
 }
 
 @media print {
@@ -2695,6 +2696,7 @@
 .commerce-v2 .orders-dispute-badge {
   display: inline-flex;
   align-items: center;
+  min-block-size: 2.75rem;
   gap: 0.4rem;
   padding: 0.4rem 0.75rem;
   border: 0;
@@ -2718,6 +2720,7 @@
 .commerce-v2 .orders-autoprint {
   display: inline-flex;
   align-items: center;
+  min-block-size: 2.75rem;
   gap: 0.4rem;
   padding: 0.35rem 0.7rem;
   border: 1px solid var(--ros-border);
@@ -2756,7 +2759,10 @@
   margin-block-end: 0.75rem;
   padding: 0.55rem 0.85rem;
   border: 1px solid var(--ros-border);
-  border-inline-start: 3px solid var(--ros-brand-action);
+  /* A BEIRA ESQUERDA E DO ESTADO, e a marca nao e estado. Esta faixa diz
+     "fila de impressao", que e categoria — mas a esquerda ja esta falada nesta
+     tela, entao ela fala no tom de informacao e nao no vermelho da casa. */
+  border-inline-start: 3px solid var(--ros-info);
   border-radius: var(--ros-radius-md, 12px);
   background: var(--ros-canvas-soft);
   color: var(--ros-text);
