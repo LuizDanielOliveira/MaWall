@@ -203,12 +203,32 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * O ENTREGADOR QUE ACABOU DE SAIR, para mandar o link na hora.
    *
    * Despachar e o momento em que a pessoa poe o capacete: e ali que o link
-   * precisa chegar no celular dela. A faixa nao se impoe — fecha no X, na
-   * proxima saida e quando o link e mandado.
+   * precisa chegar no celular dela.
+   *
+   * ESTE DOCBLOCO JA MENTIU. Ate 19/09/2026 ele dizia que a faixa fechava
+   * "quando o link e mandado", e nada no codigo fazia isso: ela so morria no
+   * X, no atalho para o cadastro, ou quando outro despacho reescrevia o id.
+   * Uma faixa de vidro com desfoque, 63px de altura e ~520px de largura
+   * ficava sobre o mapa ate alguem repara-la. Agora as quatro saidas sao
+   * reais e estao listadas aqui:
+   *
+   *   1. o X;
+   *   2. o atalho para o cadastro do entregador;
+   *   3. o LINK MANDADO — o efeito abaixo observa `courierLink.issued` e
+   *      fecha sozinho, que e o que este texto ja prometia;
+   *   4. os 30 SEGUNDOS pedidos pelo dono — com uma condicao, escrita no
+   *      efeito: so para quem tem outro caminho ate o botao.
    */
   const [dispatchedCourierId, setDispatchedCourierId] = useState<string | null>(
     null,
   );
+  /**
+   * O RELOGIO DA FAIXA PAUSA DEBAIXO DO MOUSE, e isso nao e capricho: aviso
+   * que evapora no meio da leitura e pior que aviso que fica. Foco de teclado
+   * conta como leitura pelo mesmo motivo.
+   */
+  const [linkPromptPaused, setLinkPromptPaused] = useState(false);
+  const linkPromptLeftMs = useRef(LINK_PROMPT_MS);
   const [routePlanningId, setRoutePlanningId] = useState<string | null>(null);
   const [settlementId, setSettlementId] = useState<string | null>(null);
   const [ifoodDriverId, setIfoodDriverId] = useState<string | null>(null);
@@ -476,7 +496,10 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         // recebeu, entao mandar o texto cru faria a tela exibir "rua das
         // flores" onde deveria ler o endereco inteiro que ele escolheu.
         (simPick as AddressCandidate).fullLabel,
-        { lat: (simPick as AddressCandidate).lat, lng: (simPick as AddressCandidate).lng },
+        {
+          lat: (simPick as AddressCandidate).lat,
+          lng: (simPick as AddressCandidate).lng,
+        },
         { courierId: courierFilter || undefined, signal },
       ),
     enabled: Boolean(token && simPick && canQuote),
@@ -737,6 +760,60 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     token: token as string,
     onError: failed("delivery.courierLink.issueError"),
   });
+  /*
+   * SAIDA 3 DA FAIXA: O LINK FOI MANDADO.
+   *
+   * `courierLink.issued[id]` so existe depois de o servidor emitir o link
+   * daquele entregador — e a prova de que a faixa cumpriu o que veio fazer.
+   *
+   * `blockedId` SEGURA O FECHAMENTO, e essa guarda e o caso inteiro: quando o
+   * navegador bloqueia a janela do WhatsApp, o link existe (foi emitido) mas
+   * NAO foi entregue, e o que resta na tela e o `<a>` de resgate dentro da
+   * propria faixa. Fechar ali levaria embora a unica forma de abrir a conversa
+   * — o link estaria emitido, o entregador sem ele, e ninguem saberia.
+   */
+  useEffect(() => {
+    if (!dispatchedCourierId) return;
+    if (courierLink.blockedId === dispatchedCourierId) return;
+    if (courierLink.issued[dispatchedCourierId]) setDispatchedCourierId(null);
+  }, [courierLink.blockedId, courierLink.issued, dispatchedCourierId]);
+  /* Cada saida recomeca o relogio do zero, e sem pausa herdada da anterior. */
+  useEffect(() => {
+    linkPromptLeftMs.current = LINK_PROMPT_MS;
+    setLinkPromptPaused(false);
+  }, [dispatchedCourierId]);
+  /*
+   * SAIDA 4: OS 30 SEGUNDOS — e a condicao que impede que eles tirem uma acao
+   * de alguem.
+   *
+   * `canManageCouriers` NAO esta aqui por permissao de ver a faixa (quem
+   * despacha ja a ve). Esta porque o botao "Mandar pelo WhatsApp" so tem UM
+   * outro endereco na tela inteira: o cartao do entregador dentro do painel
+   * de Entregadores, que exige `delivery.courier.manage`. Para quem tem essa
+   * permissao, a faixa e conveniencia e pode evaporar. Para quem NAO tem, ela
+   * e o unico caminho ate o link — e um aviso que leva embora a unica forma
+   * de fazer uma coisa nao e um aviso, e uma perda. Esse operador fecha no X,
+   * quando quiser.
+   *
+   * O relogio PARA debaixo do mouse e sob foco de teclado, e retoma de onde
+   * ficou: `linkPromptLeftMs` guarda o que sobrou, e a limpeza desconta o que
+   * ja correu. Sem isso, passar o mouse para ler daria mais 30 segundos
+   * inteiros a cada saida do ponteiro.
+   */
+  useEffect(() => {
+    if (!dispatchedCourierId || !canManageCouriers || linkPromptPaused) return;
+    const comecou = Date.now();
+    const relogio = window.setTimeout(() => {
+      setDispatchedCourierId(null);
+    }, linkPromptLeftMs.current);
+    return () => {
+      window.clearTimeout(relogio);
+      linkPromptLeftMs.current = Math.max(
+        0,
+        linkPromptLeftMs.current - (Date.now() - comecou),
+      );
+    };
+  }, [canManageCouriers, dispatchedCourierId, linkPromptPaused]);
   const busy =
     assignMut.isPending ||
     reassignMut.isPending ||
@@ -1093,11 +1170,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               {reachNotice}
             </p>
           )}
-          {/* SAIU: o link do portal dele, agora. A faixa some no X, na proxima
-              saida e assim que o WhatsApp abre — ela nao vira mais uma coisa
-              parada na tela. */}
+          {/* SAIU: o link do portal dele, agora.
+
+              AS QUATRO SAIDAS, e ate 19/09/2026 duas delas eram so promessa
+              deste comentario: o X, o atalho para o cadastro, o link MANDADO
+              (efeito sobre `courierLink.issued`) e os 30 segundos do dono —
+              estes ultimos so para quem tem o botao noutro lugar. O relogio
+              para debaixo do mouse e sob foco. */}
           {courierLinkOn && canDispatch && dispatchedCourier && (
-            <div className="rd-link-prompt rd-glass" role="status">
+            <div
+              className="rd-link-prompt rd-glass"
+              role="status"
+              /* O relogio dos 30s para enquanto alguem esta lendo: ponteiro
+                 em cima, ou foco de teclado dentro. `onFocus`/`onBlur` em
+                 React ja sao delegados (capturam o foco dos filhos), entao o
+                 X e o botao do WhatsApp seguram a faixa enquanto tabulados. */
+              onPointerEnter={() => setLinkPromptPaused(true)}
+              onPointerLeave={() => setLinkPromptPaused(false)}
+              onFocus={() => setLinkPromptPaused(true)}
+              onBlur={() => setLinkPromptPaused(false)}
+            >
               <span className="rd-link-prompt-who">
                 {t("delivery.courierLink.dispatchedTo", {
                   name: dispatchedCourier.name,
@@ -1886,6 +1978,15 @@ const MAP_FRAME_NARROW: MapFrame = {
   left: 16,
 };
 const MAP_FRAME_QUERIES = ["(max-width: 760px)", "(max-width: 1024px)"];
+
+/**
+ * OS 30 SEGUNDOS DA FAIXA "SAIU: MANDE O LINK", pedidos pelo dono em
+ * 19/09/2026: "esses aviso serem temporarios e curtos, no maximo 30 segundos".
+ *
+ * Trinta, e nao dez: o operador acabou de clicar em despachar e esta olhando
+ * a fila, nao a faixa. Menos que isso e uma faixa que ninguem chega a ler.
+ */
+const LINK_PROMPT_MS = 30_000;
 
 function readMapFrame(): MapFrame {
   if (typeof window === "undefined") return MAP_FRAME_WIDE;
@@ -2765,7 +2866,9 @@ function RouteSimulationPanel({
                 {!courier ? (
                   <small>{t("delivery.simulation.courierPick")}</small>
                 ) : view == null ? (
-                  <small>{t("delivery.couriers.pay.reasons.DISTANCE_NOT_MEASURED")}</small>
+                  <small>
+                    {t("delivery.couriers.pay.reasons.DISTANCE_NOT_MEASURED")}
+                  </small>
                 ) : view.cents == null ? (
                   <small className="rd-pay-unknown">
                     {view.motivos
@@ -3962,17 +4065,20 @@ const ActiveRow = memo(function ActiveRow({
           {(d.status === "DISPATCHED" ||
             (d.status === "DELIVERED" && !d.settledAt)) &&
             initials && (
-            <span className="rd-row-courier" title={d.courierName ?? undefined}>
-              <span className="rd-courier-av is-sm" aria-hidden="true">
-                {initials}
+              <span
+                className="rd-row-courier"
+                title={d.courierName ?? undefined}
+              >
+                <span className="rd-courier-av is-sm" aria-hidden="true">
+                  {initials}
+                </span>
+                {timer && (
+                  <b className="rd-row-eta" data-eta={timer.tone}>
+                    {timer.text}
+                  </b>
+                )}
               </span>
-              {timer && (
-                <b className="rd-row-eta" data-eta={timer.tone}>
-                  {timer.text}
-                </b>
-              )}
-            </span>
-          )}
+            )}
           <span
             className="rd-row-ago"
             title={

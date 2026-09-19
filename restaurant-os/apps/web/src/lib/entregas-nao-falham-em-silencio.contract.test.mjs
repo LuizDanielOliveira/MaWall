@@ -1820,10 +1820,23 @@ test("o acerto de contas e superficie plana por token, com o total em mono e o m
       .length <= 7,
     "hex cru novo em delivery-v2.css: cor nova nasce em tokens.css",
   );
-  /* Os selos do mapa na caixa tracejada, por token. */
+  /* Os selos do mapa na caixa tracejada, por token. O tamanho desceu um
+     degrau em 19/09/2026 (`sm` -> `xs`), quando o dono pediu os avisos "bem
+     menores"; o que este assert guarda e que ele continue vindo da ESCALA e
+     nao de um valor solto. */
   const selo = bloco(folha, ".rd-map-degraded,\n.rd-map-notice {");
   assert.match(selo, /border: 1px dashed var\(--ros-border-strong\);/);
-  assert.match(selo, /font-size: var\(--ros-text-sm\);/);
+  assert.match(selo, /font-size: var\(--ros-text-xs\);/);
+  /* E eles NAO ganham temporizador: sao ESTADO ("voce esta vendo o mapa
+     simples", "a camada de alcance nao esta desenhando"), nao evento. Um selo
+     de estado que evapora deixa a tela mentindo por omissao enquanto o estado
+     continua valendo — e quem mede cobertura no mapa decide em cima disso.
+     Quem some sozinha e a faixa do link, que e evento. */
+  assert.doesNotMatch(
+    tela,
+    /setTimeout\([^)]*setMapboxFailed/,
+    "o selo do motor degradado nao pode virar temporario",
+  );
 });
 
 /*

@@ -2119,11 +2119,7 @@ export const MapboxDeliveryMap = memo(
           // O tracejado so escorre com alguem EM ROTA NA TELA. Sem isso a
           // tela ficaria com uma rota "viva" sem entrega nenhuma andando, que
           // e enfeite — e gastaria repaint para nao dizer nada.
-          if (
-            activeVisible &&
-            !reduceMotion &&
-            map.getLayer(ROUTES_FLOW)
-          ) {
+          if (activeVisible && !reduceMotion && map.getLayer(ROUTES_FLOW)) {
             const step =
               Math.floor(now / MAP_LOOP_STEP_MS) % ROUTE_FLOW_STEPS.length;
             if (step !== routeFlowStep.current) {

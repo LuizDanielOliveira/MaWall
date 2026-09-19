@@ -1984,24 +1984,41 @@ html:has([data-ui-version="2"] .rd-page) {
   display: contents;
 }
 
+/* MENORES, SIM. TEMPORARIOS, NAO — e a diferenca importa (19/09/2026).
+
+   O dono pediu que "esses aviso" ficassem menores e sumissem em 30 segundos.
+   Menores, os dois ficaram: a pilula caiu de duas linhas para uma, com o
+   respiro vertical reduzido e a fonte um degrau abaixo.
+
+   Sumir, estes dois nao podem, e o motivo nao e teimosia: eles nao contam um
+   EVENTO, contam um ESTADO que continua valendo depois que a pilula
+   desaparecer. `.rd-map-degraded` diz "voce esta vendo o mapa simples" e
+   carrega o botao de voltar ao motor completo; `.rd-map-notice` diz por que a
+   camada de alcance nao esta desenhando. Se eles evaporam, o mapa continua
+   degradado e a tela passa a mentir por OMISSAO — o operador olha uma
+   cobertura que nao existe e decide em cima dela.
+
+   Quem some em 30 segundos e a faixa do link (`.rd-link-prompt`), logo
+   abaixo: aquela sim e um evento — "este entregador acabou de sair" — e
+   depois de mandado o link ela nao afirma mais nada. */
 .rd-map-degraded,
 .rd-map-notice {
   position: absolute;
   z-index: 4;
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--ros-space-2);
+  gap: var(--ros-space-1);
   max-inline-size: calc(100% - 3rem);
   margin: 0;
-  padding: var(--ros-space-2) var(--ros-space-3);
+  padding: var(--ros-space-1) var(--ros-space-2);
   border: 1px dashed var(--ros-border-strong);
   border-radius: var(--ros-radius-md);
   background: var(--ros-glass);
   color: var(--ros-text);
-  font-size: var(--ros-text-sm);
+  font-size: var(--ros-text-xs);
   font-weight: 700;
-  line-height: 1.45;
+  line-height: 1.3;
   backdrop-filter: blur(10px);
 }
 
@@ -2044,22 +2061,39 @@ html:has([data-ui-version="2"] .rd-page) {
   inset-inline-start: calc(
     var(--rd-gutter, 1.5rem) + var(--rd-dock-w) + 0.75rem
   );
+  /* UMA LINHA SO, e "bem menor" como o dono pediu (19/09/2026).
+
+     Era `flex-wrap: wrap` com respiro nos quatro lados: 63px de altura por
+     ~520px de largura de vidro com desfoque, parados sobre o mapa. O respiro
+     vertical saiu inteiro e a altura passou a ser a do proprio botao de
+     fechar — 44px, que e o piso de toque e NAO encolhe. O tamanho saiu do
+     respiro, nunca da area de clique.
+
+     `nowrap` de proposito: com quebra, um nome de entregador longo abria uma
+     segunda linha e a faixa voltava a crescer. Quem encolhe agora e o nome
+     (reticencias no `-who`), que e a parte que o operador ja conhece. */
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--ros-space-2);
+  gap: var(--ros-space-1);
   max-inline-size: calc(
     100% - var(--rd-gutter, 1.5rem) * 2 - var(--rd-dock-w) - 0.75rem
   );
-  padding: var(--ros-space-2) var(--ros-space-3);
+  padding: 0 0 0 var(--ros-space-3);
   border-block-start: 3px solid var(--ros-table-payment);
   border-radius: var(--ros-radius-md);
 }
 
 [data-ui-version="2"] .rd-link-prompt-who {
+  overflow: hidden;
   color: var(--ros-text);
-  font-size: var(--ros-text-sm);
+  font-size: var(--ros-text-xs);
   font-weight: 700;
+  /* Reticencias, e nao corte: o nome do entregador e a unica parte desta
+     faixa que pode ter qualquer comprimento, e `nowrap` sem isto o decepa no
+     meio da letra — o mesmo defeito que a faixa de contadores tinha. */
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 [data-ui-version="2"] .rd-link-prompt-close {
