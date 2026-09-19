@@ -793,6 +793,10 @@ export class DeliveryService {
         plate: c.plate,
         document: c.document,
         notes: c.notes,
+        /* A ficha da doca mostra a pessoa, nao duas letras. Esta projecao e
+           explicita — sem esta linha a foto ficaria no banco e nunca chegaria
+           na tela, que e a metade silenciosa deste tipo de defeito. */
+        photoUrl: c.photoUrl,
         isActive: c.isActive,
         status: c.status,
         activeCount: activeByCourier.get(c.id) ?? 0,
@@ -1200,6 +1204,7 @@ export class DeliveryService {
         plate: cleanOptional(input.plate)?.toUpperCase() ?? null,
         document: cleanOptional(input.document),
         notes: cleanOptional(input.notes),
+        photoUrl: cleanOptional(input.photoUrl),
         ...(input.payModel ? { payModel: input.payModel } : {}),
         ...(input.payFixedCents != null
           ? { payFixedCents: input.payFixedCents }
@@ -1264,6 +1269,12 @@ export class DeliveryService {
           : {}),
         ...(input.notes !== undefined
           ? { notes: cleanOptional(input.notes) }
+          : {}),
+        /* Mandar string vazia APAGA a foto — e a unica forma de o dono tirar
+           um link que quebrou. `cleanOptional` transforma "" em null; omitir
+           o campo mantem o que estava. */
+        ...(input.photoUrl !== undefined
+          ? { photoUrl: cleanOptional(input.photoUrl) }
           : {}),
         ...(input.isActive !== undefined
           ? {

@@ -343,6 +343,37 @@ export class CreateCourierDto {
   notes?: string;
 
   /*
+   * A FOTO, POR LINK — E SO `https://`.
+   *
+   * A CSP do painel e `img-src 'self' data: blob: https:` (apps/web/
+   * vite.config.ts). Um link `http://` nao e "meio permitido": ele e
+   * BLOQUEADO pelo navegador e a foto some sem dizer por que, deixando o
+   * dono achando que digitou errado. Recusar aqui, com a frase certa no
+   * momento de salvar, e a unica forma honesta.
+   *
+   * `data:` tambem fica de fora: uma imagem embutida caberia na CSP, mas
+   * encheria a coluna (e toda resposta que carrega entregador) com o arquivo
+   * inteiro em base64 — era upload disfarcado, justamente o que o link
+   * evita.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  /*
+   * O `?` DO FIM NAO E DESCUIDO: string VAZIA e valida, e e a unica forma de
+   * o dono APAGAR uma foto cujo link quebrou. `@IsOptional` do
+   * class-validator so pula `null`/`undefined` — `''` cai na regra —, e o
+   * formulario manda sempre o campo, inclusive em branco. Sem este ramo,
+   * cadastrar um entregador SEM foto seria recusado, que e o caso mais
+   * comum de todos.
+   */
+  @Matches(/^(?:https:\/\/\S+)?$/, {
+    message:
+      'O link da foto precisa comecar com https:// (um link http:// e bloqueado pelo navegador e a foto nao apareceria).',
+  })
+  photoUrl?: string;
+
+  /*
    * COMO ESTA PESSOA GANHA.
    *
    * Os quatro valores sao opcionais porque cada modelo usa um; exigir os quatro
@@ -420,6 +451,37 @@ export class UpdateCourierDto {
   @IsString()
   @MaxLength(300)
   notes?: string;
+
+  /*
+   * A FOTO, POR LINK — E SO `https://`.
+   *
+   * A CSP do painel e `img-src 'self' data: blob: https:` (apps/web/
+   * vite.config.ts). Um link `http://` nao e "meio permitido": ele e
+   * BLOQUEADO pelo navegador e a foto some sem dizer por que, deixando o
+   * dono achando que digitou errado. Recusar aqui, com a frase certa no
+   * momento de salvar, e a unica forma honesta.
+   *
+   * `data:` tambem fica de fora: uma imagem embutida caberia na CSP, mas
+   * encheria a coluna (e toda resposta que carrega entregador) com o arquivo
+   * inteiro em base64 — era upload disfarcado, justamente o que o link
+   * evita.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  /*
+   * O `?` DO FIM NAO E DESCUIDO: string VAZIA e valida, e e a unica forma de
+   * o dono APAGAR uma foto cujo link quebrou. `@IsOptional` do
+   * class-validator so pula `null`/`undefined` — `''` cai na regra —, e o
+   * formulario manda sempre o campo, inclusive em branco. Sem este ramo,
+   * cadastrar um entregador SEM foto seria recusado, que e o caso mais
+   * comum de todos.
+   */
+  @Matches(/^(?:https:\/\/\S+)?$/, {
+    message:
+      'O link da foto precisa comecar com https:// (um link http:// e bloqueado pelo navegador e a foto nao apareceria).',
+  })
+  photoUrl?: string;
 
   @IsOptional()
   @IsBoolean()

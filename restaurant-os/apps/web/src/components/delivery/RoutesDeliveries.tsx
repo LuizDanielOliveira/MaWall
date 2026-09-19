@@ -1891,7 +1891,30 @@ const CourierFiche = memo(function CourierFiche({
       onClick={onToggle}
     >
       <span className="rd-courier-av">
+        {/*
+          A FOTO POR CIMA, AS INICIAIS POR BAIXO (19/09/2026).
+
+          As iniciais continuam no DOM sempre, e a foto se sobrepoe a elas.
+          Nao e enfeite: se o link quebrar — o host caiu, a imagem foi
+          apagada, o dono colou um endereco de pagina em vez de um de imagem —
+          o navegador nao desenha nada, e o que aparece e a ficha de sempre,
+          com as duas letras. Trocar um pelo outro no JSX deixaria um buraco
+          cinza no lugar da pessoa.
+
+          `referrerPolicy` fecha o vazamento: sem ele, o host do link recebe o
+          endereco do painel do dono a cada carregamento de ficha.
+        */}
         <b>{initialsOf(courier.name)}</b>
+        {courier.photoUrl && (
+          <img
+            className="rd-courier-photo"
+            src={courier.photoUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            decoding="async"
+          />
+        )}
         <i aria-hidden="true" />
       </span>
       <span className="rd-courier-body">

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
   Bike,
+  ImageOff,
   Pencil,
   Plus,
   Power,
@@ -79,6 +80,11 @@ type FormState = {
   document: string;
   notes: string;
   /*
+   * O LINK DA FOTO. Texto, e nao arquivo: o dono pediu link, e link nao
+   * guarda foto de pessoa nenhuma dentro do sistema.
+   */
+  photoUrl: string;
+  /*
    * PAGAMENTO POR PESSOA.
    *
    * Guardado como TEXTO no formulario, e nao como numero, de proposito: o campo
@@ -101,6 +107,7 @@ const emptyForm: FormState = {
   plate: "",
   document: "",
   notes: "",
+  photoUrl: "",
   payModel: "UNSET",
   payFixed: "",
   payPerKm: "",
@@ -314,6 +321,9 @@ export function CourierOperationsModal({
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const [cashRegisterId, setCashRegisterId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  /* A previa da foto falhou a carregar. Zerado a cada tecla no campo: um link
+     corrigido merece nova tentativa sem fechar o cadastro. */
+  const [fotoQuebrou, setFotoQuebrou] = useState(false);
   /*
    * A FICHA QUE A MENSAGEM APONTA, quando ela aponta alguma.
    *
@@ -463,6 +473,7 @@ export function CourierOperationsModal({
       plate: editing.plate ?? "",
       document: editing.document ?? "",
       notes: editing.notes ?? "",
+      photoUrl: editing.photoUrl ?? "",
       payModel: editing.payModel ?? "UNSET",
       payFixed: centavosParaTexto(editing.payFixedCents),
       payPerKm: centavosParaTexto(editing.payPerKmCents),
@@ -568,6 +579,9 @@ export function CourierOperationsModal({
       plate: form.plate.trim(),
       document: form.document.trim(),
       notes: form.notes.trim(),
+      /* Vazio APAGA a foto no servidor — e a unica forma de tirar um link que
+         quebrou. Por isso vai sempre, mesmo em branco. */
+      photoUrl: form.photoUrl.trim(),
       ...pagamento,
     });
   }
@@ -734,6 +748,56 @@ export function CourierOperationsModal({
                       setForm({ ...form, notes: e.target.value })
                     }
                   />
+                </label>
+
+                {/*
+                  A FOTO, POR LINK.
+
+                  A previa fica ao lado do campo e e o ponto inteiro: um link
+                  que nao carrega precisa dizer isso AGORA, enquanto o dono
+                  ainda tem o endereco na mao — e nao amanha, quando ele
+                  reparar que a ficha daquele entregador continua com duas
+                  letras e nao souber se errou o link ou se o recurso nao
+                  funciona.
+                */}
+                <label className="rd-photo-field">
+                  {t("delivery.couriers.form.photo")}
+                  <span className="rd-photo-row">
+                    <input
+                      type="url"
+                      inputMode="url"
+                      maxLength={2048}
+                      placeholder={t("delivery.couriers.form.photoHint")}
+                      value={form.photoUrl}
+                      onChange={(e) => {
+                        setFotoQuebrou(false);
+                        setForm({ ...form, photoUrl: e.target.value });
+                      }}
+                    />
+                    <span className="rd-photo-preview" aria-hidden="true">
+                      {form.photoUrl.trim().startsWith("https://") &&
+                      !fotoQuebrou ? (
+                        <img
+                          src={form.photoUrl.trim()}
+                          alt=""
+                          /* `referrerPolicy` fecha o vazamento de onde a foto
+                             foi pedida: sem isto, o host do link recebe a URL
+                             do painel do dono a cada carregamento. */
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          decoding="async"
+                          onError={() => setFotoQuebrou(true)}
+                        />
+                      ) : (
+                        <ImageOff size={16} aria-hidden="true" />
+                      )}
+                    </span>
+                  </span>
+                  {fotoQuebrou && (
+                    <small className="rd-photo-erro">
+                      {t("delivery.couriers.form.photoBroken")}
+                    </small>
+                  )}
                 </label>
 
                 {/*

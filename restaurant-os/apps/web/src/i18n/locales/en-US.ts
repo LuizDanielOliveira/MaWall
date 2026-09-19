@@ -6122,6 +6122,10 @@ const enUS: TranslationResource = {
         plate: "Plate",
         document: "Document",
         notes: "Notes",
+        photo: "Photo (link)",
+        photoHint: "https://… direct image link",
+        photoBroken:
+          "Could not load that image. Check that the link opens the photo directly in a browser.",
         cancel: "Cancel",
         saveChanges: "Save changes",
         register: "Register",

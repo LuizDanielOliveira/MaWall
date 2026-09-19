@@ -1275,8 +1275,12 @@ html:has([data-ui-version="2"] .rd-page) {
      PROPRIA ficha recortava o anel (ver `.rd-courier`). Com a ficha agora em
      70px de largura e 7px de folga, ela mede ~80px de altura, e o teto sobe
      para caber as MESMAS duas fileiras inteiras: 2 x 80 + 8 de vao + 16 de
-     padding = 184px. */
-  max-block-size: 11.75rem;
+     padding = 184px.
+     19/09: o nome passou a caber em DUAS linhas (14px a mais por ficha, que
+     vira ~94px), e o teto acompanha: 2 x 94 + 8 + 16 = 212px. As duas
+     fileiras continuam inteiras — que e a regra desta faixa desde o
+     comeco. */
+  max-block-size: 13.25rem;
   margin: 0.125rem -0.5rem -0.375rem;
   padding: 0.5rem;
   overflow-y: auto;
@@ -1376,12 +1380,47 @@ html:has([data-ui-version="2"] .rd-page) {
   max-inline-size: 100%;
 }
 
+/* A FOTO DA PESSOA, por cima das iniciais (19/09/2026).
+ *
+ * Ela cobre o circulo inteiro e e recortada pelo raio do avatar. As iniciais
+ * ficam por BAIXO, sempre no DOM: link que quebra nao deixa buraco cinza no
+ * lugar de alguem, deixa a ficha de sempre.
+ *
+ * `object-fit: cover` porque foto de pessoa nao vem quadrada: sem ele um
+ * retrato em pe entraria achatado, e o rosto — a unica coisa que essa foto
+ * precisa mostrar — sairia deformado. */
+[data-ui-version="2"] .rd-courier-photo {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* O NOME CABE EM DUAS LINHAS (relato do dono: "teste Can…").
+ *
+ * A ficha tem 56px de conteudo e o nome ia em UMA linha com reticencia:
+ * "Wellington Aparecido" nunca coube, e duas letras a mais nao ajudam quem
+ * precisa achar uma pessoa na faixa. Duas linhas cabem o primeiro nome
+ * inteiro e boa parte do segundo; o corte, quando vier, vem depois de ter
+ * dito alguma coisa.
+ *
+ * `-webkit-line-clamp` e a unica forma de reticenciar na SEGUNDA linha; o
+ * par `display: -webkit-box` + `-webkit-box-orient` e obrigatorio com ele e
+ * nao e legado: e o que todos os navegadores atuais implementam. */
 [data-ui-version="2"] .rd-courier-nm {
   max-inline-size: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   font-size: 0.6875rem;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.25;
+  /* `break-word`, nunca `anywhere`: quebrar dentro do nome letra a letra e o
+     defeito que o dono viu no link do motoboy. */
+  overflow-wrap: break-word;
+  text-align: center;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2377,6 +2416,58 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 /* Formulario de pagamento do entregador (CourierOperationsModal). */
+/* -------------------------------------------------------------------------- */
+/* A FOTO DO ENTREGADOR, POR LINK — o campo e a previa (19/09/2026).            */
+/*                                                                            */
+/* A previa fica AO LADO do campo, e e o ponto inteiro: um link que nao        */
+/* carrega precisa dizer isso agora, enquanto o dono ainda tem o endereco na   */
+/* mao — e nao amanha, quando ele reparar que a ficha daquele entregador       */
+/* continua com duas letras e nao souber se errou o link ou se o recurso nao   */
+/* funciona.                                                                  */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+[data-ui-version="2"] .rd-photo-row input {
+  /* Sem isto o campo nao cede ao lado da previa e empurra a moldura para
+     fora do dialogo. */
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-photo-preview {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: 50%;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-photo-preview img {
+  inline-size: 100%;
+  block-size: 100%;
+  /* Mesma regra da ficha: retrato em pe nao entra achatado. A previa tem de
+     mostrar o que a ficha vai mostrar, senao ela nao e previa de nada. */
+  object-fit: cover;
+}
+
+[data-ui-version="2"] .rd-photo-erro {
+  display: block;
+  margin-block-start: 0.375rem;
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
 [data-ui-version="2"] .rd-pay-fieldset {
   display: flex;
   flex-direction: column;

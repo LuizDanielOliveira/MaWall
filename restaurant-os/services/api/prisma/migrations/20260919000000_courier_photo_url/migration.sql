@@ -1,0 +1,22 @@
+-- A FOTO DO ENTREGADOR, POR LINK (19/09/2026).
+--
+-- Pedido do dono: "pode ser personalizavel tambem via imagem link no cadastro
+-- do motoboy, ficaria legal". A ficha da doca mostra iniciais; com a foto ela
+-- passa a mostrar a pessoa, que e como quem trabalha no balcao reconhece
+-- entregador de verdade.
+--
+-- POR QUE UM LINK, E NAO UPLOAD: upload exige armazenamento, limite de
+-- tamanho, varredura do arquivo, politica de retencao e uma conta de custo
+-- por imagem. O dono pediu link, e link nao guarda arquivo nenhum aqui
+-- dentro — o que tambem significa que nenhuma foto de pessoa passa a viver
+-- neste banco. Menos dado pessoal em casa e um ganho, nao uma limitacao.
+--
+-- Aditiva: uma coluna nova, nulavel. Nenhuma coluna existente muda de tipo,
+-- nome ou significado; um deploy que rode esta migracao e volte atras nao
+-- deixa residuo.
+--
+-- SOMENTE `https://` (cobrado na API, nao aqui): a CSP do painel e
+-- `img-src 'self' data: blob: https:` — um link `http://` seria bloqueado
+-- pelo navegador e a foto sumiria em silencio, o que e pior que recusar o
+-- cadastro com a frase certa na hora de salvar.
+ALTER TABLE "Courier" ADD COLUMN "photoUrl" TEXT;

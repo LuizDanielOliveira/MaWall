@@ -2509,6 +2509,16 @@ model Courier {
   isActive Boolean       @default(true)
   status   CourierStatus @default(AVAILABLE)
 
+  /// A FOTO DA PESSOA, por link (19/09/2026). Pedido do dono: a ficha da doca
+  /// mostrava iniciais, e quem trabalha no balcao reconhece entregador pela
+  /// cara, nao por duas letras.
+  ///
+  /// LINK, E NAO ARQUIVO, de propósito: assim nenhuma foto de pessoa passa a
+  /// viver neste banco — menos dado pessoal em casa. Somente `https://`, o
+  /// que a API cobra: a CSP do painel so admite `https:` em `img-src`, e um
+  /// `http://` sumiria em silencio na tela.
+  photoUrl String?
+
   /// Como esta pessoa ganha. Ver `CourierPayModel`.
   ///
   /// Os valores abaixo são TODOS opcionais de propósito: cada modelo usa um, e
