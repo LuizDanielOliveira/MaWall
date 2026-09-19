@@ -203,12 +203,32 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * O ENTREGADOR QUE ACABOU DE SAIR, para mandar o link na hora.
    *
    * Despachar e o momento em que a pessoa poe o capacete: e ali que o link
-   * precisa chegar no celular dela. A faixa nao se impoe — fecha no X, na
-   * proxima saida e quando o link e mandado.
+   * precisa chegar no celular dela.
+   *
+   * ESTE DOCBLOCO JA MENTIU. Ate 19/09/2026 ele dizia que a faixa fechava
+   * "quando o link e mandado", e nada no codigo fazia isso: ela so morria no
+   * X, no atalho para o cadastro, ou quando outro despacho reescrevia o id.
+   * Uma faixa de vidro com desfoque, 63px de altura e ~520px de largura
+   * ficava sobre o mapa ate alguem repara-la. Agora as quatro saidas sao
+   * reais e estao listadas aqui:
+   *
+   *   1. o X;
+   *   2. o atalho para o cadastro do entregador;
+   *   3. o LINK MANDADO — o efeito abaixo observa `courierLink.issued` e
+   *      fecha sozinho, que e o que este texto ja prometia;
+   *   4. os 30 SEGUNDOS pedidos pelo dono — com uma condicao, escrita no
+   *      efeito: so para quem tem outro caminho ate o botao.
    */
   const [dispatchedCourierId, setDispatchedCourierId] = useState<string | null>(
     null,
   );
+  /**
+   * O RELOGIO DA FAIXA PAUSA DEBAIXO DO MOUSE, e isso nao e capricho: aviso
+   * que evapora no meio da leitura e pior que aviso que fica. Foco de teclado
+   * conta como leitura pelo mesmo motivo.
+   */
+  const [linkPromptPaused, setLinkPromptPaused] = useState(false);
+  const linkPromptLeftMs = useRef(LINK_PROMPT_MS);
   const [routePlanningId, setRoutePlanningId] = useState<string | null>(null);
   const [settlementId, setSettlementId] = useState<string | null>(null);
   const [ifoodDriverId, setIfoodDriverId] = useState<string | null>(null);
@@ -370,8 +390,24 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * oferecer o botao sem ela venderia um clique que volta 403.
    */
   const canQuote = permissions.includes("delivery.create");
-  /** O texto que o dono mandou ensaiar. `null` = nenhum ensaio aberto. */
-  const [simQuery, setSimQuery] = useState<string | null>(null);
+  /**
+   * O TEXTO DA BUSCA, ATRASADO — e a unica coisa que vai para a rede.
+   *
+   * `query` muda a cada tecla e filtra a fila de graca. Este espelho corre
+   * 320 ms atras dele e e o que a busca de endereco consome: sem ele,
+   * "rua sao bento 400" seriam DEZENOVE chamadas pagas, cada uma com duas
+   * leituras de banco antes do cache. Com ele, quatro ou cinco.
+   */
+  const [queryAtrasada, setQueryAtrasada] = useState("");
+  /**
+   * A ILHA ESTA COM O FOCO DENTRO?
+   *
+   * Estado e nao `:focus-within` no CSS: a regra que abre a Ilha so muda
+   * LARGURA, e o contrato `o-foco-e-um-anel-so` cobra que toda regra que
+   * menciona foco MARQUE o foco com `outline`. Ele esta certo — e a saida
+   * barata e o React, que ja sabe do foco de graca.
+   */
+  const [ilhaComFoco, setIlhaComFoco] = useState(false);
   /** Qual candidato da lista ele escolheu — so entao a rota e cotada. */
   const [simPick, setSimPick] = useState<AddressCandidate | null>(null);
   useEffect(() => {
@@ -381,10 +417,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     if (!canManageCouriers && courierModal === "team") setCourierModal(null);
     // Perdeu a permissao com o ensaio aberto: ele fecha junto, e a consulta
     // seguinte nao sai porque `enabled` le a mesma variavel.
-    if (!canQuote) {
-      setSimQuery(null);
-      setSimPick(null);
-    }
+    if (!canQuote) setSimPick(null);
   }, [
     canCallIfoodDriver,
     canDeliver,
@@ -411,6 +444,18 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     return () => preference.removeEventListener("change", sync);
   }, []);
   const mapFrame = useMapFrame();
+  /*
+   * O ESPELHO ATRASADO DO CAMPO. A fila filtra na tecla; a rede espera.
+   * `trim()` aqui e nao no consumidor: o espaco no fim de "rua sao bento "
+   * seria uma chave de cache diferente da mesma busca sem ele.
+   */
+  useEffect(() => {
+    const relogio = window.setTimeout(
+      () => setQueryAtrasada(query.trim()),
+      SIM_DEBOUNCE_MS,
+    );
+    return () => window.clearTimeout(relogio);
+  }, [query]);
 
   const overviewQuery = useQuery({
     queryKey: ["delivery", "map-snapshot", showDelivered],
@@ -451,13 +496,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * despacho que acontece na loja; se o ensaio usasse esse prefixo, cada saida
    * de motoboy recompraria a rota que o dono esta olhando parado na tela.
    */
+  /*
+   * ENQUANTO SE DIGITA, e nao depois de um clique (19/09/2026).
+   *
+   * Antes desta frente `enabled` dependia de um estado que so mudava no clique
+   * do botao "Simular rota ate aqui" — o clique que o dono recusou. Agora ele
+   * depende do texto ATRASADO, e o botao deixou de existir.
+   *
+   * O servidor foi escrito para isto: cache de 6 h, teto LRU de 2000 chaves,
+   * deduplicacao em voo (a tecla seguinte chega antes de a anterior voltar) e
+   * tempo limite de 4 s. O que ele NAO tem e cota, e por isso a guarda mora
+   * aqui: `pareceEndereco` recusa o codigo do pedido, e o atraso de 320 ms
+   * recusa as teclas do meio da palavra.
+   */
   const simSearchQuery = useQuery({
-    queryKey: ["delivery", "simulation", "candidates", simQuery],
+    queryKey: ["delivery", "simulation", "candidates", queryAtrasada],
     queryFn: ({ signal }) =>
-      api.deliveryAddressSearch(token as string, simQuery as string, {
+      api.deliveryAddressSearch(token as string, queryAtrasada, {
         signal,
       }),
-    enabled: Boolean(token && simQuery && canQuote),
+    enabled: Boolean(token && canQuote && pareceEndereco(queryAtrasada)),
     staleTime: 5 * 60_000,
   });
   const simQuoteQuery = useQuery({
@@ -476,7 +534,10 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         // recebeu, entao mandar o texto cru faria a tela exibir "rua das
         // flores" onde deveria ler o endereco inteiro que ele escolheu.
         (simPick as AddressCandidate).fullLabel,
-        { lat: (simPick as AddressCandidate).lat, lng: (simPick as AddressCandidate).lng },
+        {
+          lat: (simPick as AddressCandidate).lat,
+          lng: (simPick as AddressCandidate).lng,
+        },
         { courierId: courierFilter || undefined, signal },
       ),
     enabled: Boolean(token && simPick && canQuote),
@@ -737,6 +798,60 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     token: token as string,
     onError: failed("delivery.courierLink.issueError"),
   });
+  /*
+   * SAIDA 3 DA FAIXA: O LINK FOI MANDADO.
+   *
+   * `courierLink.issued[id]` so existe depois de o servidor emitir o link
+   * daquele entregador — e a prova de que a faixa cumpriu o que veio fazer.
+   *
+   * `blockedId` SEGURA O FECHAMENTO, e essa guarda e o caso inteiro: quando o
+   * navegador bloqueia a janela do WhatsApp, o link existe (foi emitido) mas
+   * NAO foi entregue, e o que resta na tela e o `<a>` de resgate dentro da
+   * propria faixa. Fechar ali levaria embora a unica forma de abrir a conversa
+   * — o link estaria emitido, o entregador sem ele, e ninguem saberia.
+   */
+  useEffect(() => {
+    if (!dispatchedCourierId) return;
+    if (courierLink.blockedId === dispatchedCourierId) return;
+    if (courierLink.issued[dispatchedCourierId]) setDispatchedCourierId(null);
+  }, [courierLink.blockedId, courierLink.issued, dispatchedCourierId]);
+  /* Cada saida recomeca o relogio do zero, e sem pausa herdada da anterior. */
+  useEffect(() => {
+    linkPromptLeftMs.current = LINK_PROMPT_MS;
+    setLinkPromptPaused(false);
+  }, [dispatchedCourierId]);
+  /*
+   * SAIDA 4: OS 30 SEGUNDOS — e a condicao que impede que eles tirem uma acao
+   * de alguem.
+   *
+   * `canManageCouriers` NAO esta aqui por permissao de ver a faixa (quem
+   * despacha ja a ve). Esta porque o botao "Mandar pelo WhatsApp" so tem UM
+   * outro endereco na tela inteira: o cartao do entregador dentro do painel
+   * de Entregadores, que exige `delivery.courier.manage`. Para quem tem essa
+   * permissao, a faixa e conveniencia e pode evaporar. Para quem NAO tem, ela
+   * e o unico caminho ate o link — e um aviso que leva embora a unica forma
+   * de fazer uma coisa nao e um aviso, e uma perda. Esse operador fecha no X,
+   * quando quiser.
+   *
+   * O relogio PARA debaixo do mouse e sob foco de teclado, e retoma de onde
+   * ficou: `linkPromptLeftMs` guarda o que sobrou, e a limpeza desconta o que
+   * ja correu. Sem isso, passar o mouse para ler daria mais 30 segundos
+   * inteiros a cada saida do ponteiro.
+   */
+  useEffect(() => {
+    if (!dispatchedCourierId || !canManageCouriers || linkPromptPaused) return;
+    const comecou = Date.now();
+    const relogio = window.setTimeout(() => {
+      setDispatchedCourierId(null);
+    }, linkPromptLeftMs.current);
+    return () => {
+      window.clearTimeout(relogio);
+      linkPromptLeftMs.current = Math.max(
+        0,
+        linkPromptLeftMs.current - (Date.now() - comecou),
+      );
+    };
+  }, [canManageCouriers, dispatchedCourierId, linkPromptPaused]);
   const busy =
     assignMut.isPending ||
     reassignMut.isPending ||
@@ -1093,11 +1208,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               {reachNotice}
             </p>
           )}
-          {/* SAIU: o link do portal dele, agora. A faixa some no X, na proxima
-              saida e assim que o WhatsApp abre — ela nao vira mais uma coisa
-              parada na tela. */}
+          {/* SAIU: o link do portal dele, agora.
+
+              AS QUATRO SAIDAS, e ate 19/09/2026 duas delas eram so promessa
+              deste comentario: o X, o atalho para o cadastro, o link MANDADO
+              (efeito sobre `courierLink.issued`) e os 30 segundos do dono —
+              estes ultimos so para quem tem o botao noutro lugar. O relogio
+              para debaixo do mouse e sob foco. */}
           {courierLinkOn && canDispatch && dispatchedCourier && (
-            <div className="rd-link-prompt rd-glass" role="status">
+            <div
+              className="rd-link-prompt rd-glass"
+              role="status"
+              /* O relogio dos 30s para enquanto alguem esta lendo: ponteiro
+                 em cima, ou foco de teclado dentro. `onFocus`/`onBlur` em
+                 React ja sao delegados (capturam o foco dos filhos), entao o
+                 X e o botao do WhatsApp seguram a faixa enquanto tabulados. */
+              onPointerEnter={() => setLinkPromptPaused(true)}
+              onPointerLeave={() => setLinkPromptPaused(false)}
+              onFocus={() => setLinkPromptPaused(true)}
+              onBlur={() => setLinkPromptPaused(false)}
+            >
               <span className="rd-link-prompt-who">
                 {t("delivery.courierLink.dispatchedTo", {
                   name: dispatchedCourier.name,
@@ -1125,24 +1255,24 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             </div>
           )}
         </div>
-        {simQuery && canQuote && (
+        {/* O PAINEL DO ENSAIO SO ABRE COM UM ENDERECO ESCOLHIDO.
+
+            Ate 19/09/2026 ele abria com o TEXTO e listava os candidatos
+            dentro de si — era o segundo passo do clique em "Simular". Agora a
+            lista vive na Ilha, ao vivo, e o painel cuida so do que sempre foi
+            o trabalho dele: a rota ate o endereco escolhido, com o selo de
+            medicao e o repasse do entregador. */}
+        {simPick && canQuote && (
           <RouteSimulationPanel
-            query={simQuery}
-            candidates={simSearchQuery.data?.candidates ?? EMPTY_CANDIDATES}
-            searching={simSearchQuery.isLoading}
-            searchFailed={simSearchQuery.isError}
+            query={simPick.label}
             originConfigured={simSearchQuery.data?.originConfigured ?? null}
             picked={simPick}
-            onPick={setSimPick}
             quote={simQuote}
             quoting={simQuoteQuery.isLoading}
             quoteFailed={simQuoteQuery.isError}
             onRetry={() => void simQuoteQuery.refetch()}
             courier={filteredCourier}
-            onClose={() => {
-              setSimQuery(null);
-              setSimPick(null);
-            }}
+            onClose={() => setSimPick(null)}
           />
         )}
         {routePlanningId && canDispatch && (
@@ -1170,8 +1300,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           pousar sem mover nada. */}
       {!stats && overviewQuery.isLoading && (
         <div className="rd-stats rd-glass" aria-hidden="true">
-          {[0, 1, 2].map((slot) => (
-            <Skeleton key={slot} height="3.75rem" radius={0} />
+          {/*
+            QUATRO celulas, nao tres. O esqueleto reservava o lugar de tres
+            contadores e o estado final tem quatro: quando o dado chegava, a
+            faixa GANHAVA um bloco e saltava — exatamente o contrario do que
+            este bloco existe para fazer. E a altura vem do mesmo token que o
+            botao real le, entao as duas nao podem mais andar separadas.
+          */}
+          {[0, 1, 2, 3].map((slot) => (
+            <Skeleton key={slot} height="var(--rd-counters-h)" radius={0} />
           ))}
         </div>
       )}
@@ -1228,6 +1365,100 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         </div>
       )}
 
+      {/*
+        A ILHA — a lupa saiu da doca e subiu para o meio do mapa (19/09/2026).
+
+        O DONO, com as palavras dele: "eu gostaria de tirar a lupa desse
+        bloco, colocar em cima do mapa no meio ... interativo, passar o mouse
+        ele abrir igual o dynamic island do iphone".
+
+        ELA E IRMA DOS CONTADORES E DO TRILHO, nao filha do mapa: os tres sao
+        filhos diretos de `.rd-page` (o unico `position: relative` por aqui) e
+        nascem no MESMO `inset-block-start: 1rem`. Por isso a Ilha nao e
+        recortada pelo `overflow: hidden` do involucro do mapa, e a ordem de
+        tabulacao le da esquerda (contadores) para o meio (Ilha) para a
+        direita (trilho), que e a ordem em que o olho ja lia.
+
+        UM CAMPO, DOIS CONSUMIDORES, e continua sendo assim: ele filtra a fila
+        de entregas (de graca, na memoria) e alimenta a busca de endereco
+        (paga). O que mudou e que a segunda deixou de esperar um clique.
+
+        ABRE NO HOVER, NO FOCO E COM TEXTO — as tres pernas, e nao so a
+        primeira. Um controle que so abre no hover nao existe para teclado nem
+        para toque, e o `:focus-within` e o que faz a tecla `/` continuar
+        valendo. A terceira (`is-open`, quando ha texto) e a que mantem os
+        resultados legiveis depois que o ponteiro sai.
+      */}
+      <div
+        className={`rd-island${query.trim() || ilhaComFoco ? " is-open" : ""}`}
+        onFocus={() => setIlhaComFoco(true)}
+        onBlur={() => setIlhaComFoco(false)}
+      >
+        <label className="rd-triage-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("delivery.routes.searchPlaceholder")}
+            aria-label={t("delivery.routes.searchAria")}
+          />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+        {/*
+          OS RESULTADOS FICAM FORA DA PILULA, e isso e deliberado: dentro
+          dela, focar um resultado acenderia o anel do `:focus-within` da
+          pilula E o anel do proprio botao. Sao as "duas bordas! uma fora e
+          outra dentro. muito ruim!!!" que o dono ja fotografou uma vez.
+        */}
+        {canQuote && pareceEndereco(queryAtrasada) && (
+          <div className="rd-island-found">
+            {simSearchQuery.isLoading && (
+              <p className="rd-island-hint" role="status">
+                {t("delivery.simulation.measuring")}
+              </p>
+            )}
+            {!simSearchQuery.isLoading && simSearchQuery.isError && (
+              <p className="rd-island-hint" role="status">
+                {t("delivery.simulation.error")}
+              </p>
+            )}
+            {!simSearchQuery.isLoading &&
+              !simSearchQuery.isError &&
+              (simSearchQuery.data?.candidates.length ?? 0) === 0 && (
+                <p className="rd-island-hint" role="status">
+                  {t("delivery.address.noResults")}
+                </p>
+              )}
+            {(simSearchQuery.data?.candidates.length ?? 0) > 0 && (
+              <ul>
+                {(simSearchQuery.data?.candidates ?? EMPTY_CANDIDATES).map(
+                  (candidate) => (
+                    <li key={candidate.id}>
+                      <button
+                        type="button"
+                        className="rd-island-opt"
+                        onPointerDown={emberPointerDown}
+                        onClick={() => {
+                          // Um painel por vez: o planejador de saida fecha,
+                          // senao os dois disputam o mesmo canto do mapa.
+                          setRoutePlanningId(null);
+                          setSimPick(candidate);
+                        }}
+                      >
+                        <strong>{candidate.label}</strong>
+                        <small>{candidate.fullLabel}</small>
+                      </button>
+                    </li>
+                  ),
+                )}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* O DOCK DE DESPACHO: vidro a esquerda, com busca, abas, a fila em
           cartoes e as fichas dos entregadores na base. No celular vira folha
           inferior com alca. */}
@@ -1249,18 +1480,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         >
           <i aria-hidden="true" />
         </button>
-        <label className="rd-triage-search">
-          <Search size={18} aria-hidden="true" />
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("delivery.routes.searchPlaceholder")}
-            aria-label={t("delivery.routes.searchAria")}
-          />
-          <kbd aria-hidden="true">/</kbd>
-        </label>
         <div
           className="rd-tabs"
           role="group"
@@ -1303,35 +1522,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         </div>
 
         <div className="rd-dock-scroll">
-          {/*
-            O GATILHO DO ENSAIO DE ROTA — FORA da pilula de busca, de proposito.
-            A pilula acende o proprio anel por `:focus-within`. Um botao aninhado
-            dentro dela faria dois aneis acenderem ao mesmo tempo: o dela e o
-            dele. E exatamente a reclamacao que o dono ja fez uma vez, com
-            captura de tela: "duas bordas! uma fora e outra dentro. muito
-            ruim!!!". Fora da pilula, cada um acende o seu.
-
-            Ele LE o texto da busca e nunca o escreve: o filtro da lista
-            continua com os dois donos que sempre teve.
-          */}
-          {canQuote && query.trim().length >= 3 && data?.origin && (
-            <button
-              type="button"
-              className="rd-sim-cta"
-              aria-label={t("delivery.simulation.ctaAria")}
-              onPointerDown={emberPointerDown}
-              onClick={() => {
-                // Um painel por vez: o planejador de saida fecha, senao os
-                // dois disputariam o mesmo canto do mapa.
-                setRoutePlanningId(null);
-                setSimPick(null);
-                setSimQuery(query.trim());
-              }}
-            >
-              <RouteIcon size={15} aria-hidden="true" />
-              <span>{t("delivery.simulation.cta")}</span>
-            </button>
-          )}
           {data &&
             (data.intel.batches.length > 0 || data.intel.late.length > 0) && (
               <section className="rd-intel">
@@ -1553,7 +1743,14 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 
       {/* FERRAMENTAS DO MAPA: trilho de vidro no canto superior direito com o
           que o mapa JA faz — entregues, zonas, alcance (so no motor Mapbox),
-          centralizar e atualizar. */}
+          centralizar e atualizar.
+
+          ICONE DE 16, e nao de 18, desde 19/09/2026. O botao caiu de 56px
+          para 44px (`--rd-tool-h`) e 18px de icone dentro de 44px era o que
+          travava o encolhimento: 16 + 4 de vao + ~11 do rotulo = 31px, e
+          sobram ~6px em cima e embaixo. O `padding` continua zero — o alvo
+          de toque nasce do `min-block-size`, entao nada precisou crescer
+          para o botao seguir acima dos 44px que o portao cobra. */}
       <nav
         className="rd-map-tools rd-glass"
         aria-label={t("delivery.routes.mapLayersAria")}
@@ -1567,9 +1764,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           title={t("delivery.routes.toggleDeliveredTitle")}
         >
           {showDelivered ? (
-            <Eye size={18} aria-hidden="true" />
+            <Eye size={16} aria-hidden="true" />
           ) : (
-            <EyeOff size={18} aria-hidden="true" />
+            <EyeOff size={16} aria-hidden="true" />
           )}
           <span>{t("delivery.routes.deliveredToggle")}</span>
         </button>
@@ -1581,7 +1778,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           onClick={() => setShowZones((value) => !value)}
           title={t("delivery.routes.toggleZonesTitle")}
         >
-          <Layers3 size={18} aria-hidden="true" />
+          <Layers3 size={16} aria-hidden="true" />
           <span>{t("delivery.routes.zonesToggle")}</span>
         </button>
         {/* F13(b): alcance REAL pela rua, nao circulo de raio fixo. So
@@ -1595,7 +1792,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             onClick={() => setShowReach((value) => !value)}
             title={t("delivery.routes.reachToggleTitle")}
           >
-            <Timer size={18} aria-hidden="true" />
+            <Timer size={16} aria-hidden="true" />
             <span>{t("delivery.routes.reachToggle")}</span>
           </button>
         )}
@@ -1606,7 +1803,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           onClick={recenterMap}
           title={t("delivery.routes.recenterTitle")}
         >
-          <LocateFixed size={18} aria-hidden="true" />
+          <LocateFixed size={16} aria-hidden="true" />
           <span>{t("delivery.routes.recenter")}</span>
         </button>
         <button
@@ -1617,7 +1814,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           disabled={overviewQuery.isFetching}
           title={t("delivery.routes.refresh")}
         >
-          <RefreshCw size={18} aria-hidden="true" />
+          <RefreshCw size={16} aria-hidden="true" />
           <span>{t("delivery.routes.refresh")}</span>
         </button>
       </nav>
@@ -1872,6 +2069,50 @@ const MAP_FRAME_NARROW: MapFrame = {
   left: 16,
 };
 const MAP_FRAME_QUERIES = ["(max-width: 760px)", "(max-width: 1024px)"];
+
+/**
+ * OS 30 SEGUNDOS DA FAIXA "SAIU: MANDE O LINK", pedidos pelo dono em
+ * 19/09/2026: "esses aviso serem temporarios e curtos, no maximo 30 segundos".
+ *
+ * Trinta, e nao dez: o operador acabou de clicar em despachar e esta olhando
+ * a fila, nao a faixa. Menos que isso e uma faixa que ninguem chega a ler.
+ */
+const LINK_PROMPT_MS = 30_000;
+
+/**
+ * A ILHA: a busca de endereco acontece ENQUANTO SE DIGITA (19/09/2026).
+ *
+ * O dono, com as palavras dele: "eu nao gosto de colocar o nome da rua ou
+ * comecar a colocar e ter que CLICAR em simular".
+ *
+ * Os dois numeros vem do `AddressPicker`, que ja faz exatamente isto no MESMO
+ * endpoint desde antes desta frente. Repeti-los aqui nao abre discussao nova:
+ * 320 ms e o intervalo em que uma pessoa termina de escrever uma palavra, e
+ * tres caracteres e o piso que o proprio servidor cobra.
+ */
+const SIM_DEBOUNCE_MS = 320;
+const SIM_MIN_CHARS = 3;
+
+/**
+ * VALE A PENA GASTAR UMA CHAMADA DE GEOCODER COM ESTE TEXTO?
+ *
+ * O campo tem DOIS consumidores: ele filtra a fila de entregas (de graca, na
+ * memoria) e alimenta a busca de endereco (paga, e com duas leituras de banco
+ * por chamada antes do cache). O placeholder convida os tres: "pedido,
+ * cliente ou bairro".
+ *
+ * "Pedido" e a unica das tres que NUNCA e endereco: um codigo e so digitos.
+ * Recusar esse caso custa uma linha e economiza a chamada inteira toda vez
+ * que o operador procura o pedido 98765 — que e o uso mais comum da busca.
+ *
+ * Nome de cliente ainda passa, e passa de proposito: nao ha como distinguir
+ * "Maria Silva" de "Vila Silva" sem adivinhar, e adivinhar errado esconderia
+ * o endereco que o dono quer ver. O custo de errar para este lado e uma
+ * consulta em cache; para o outro lado, e a tela nao responder.
+ */
+function pareceEndereco(texto: string): boolean {
+  return texto.length >= SIM_MIN_CHARS && /\p{L}/u.test(texto);
+}
 
 function readMapFrame(): MapFrame {
   if (typeof window === "undefined") return MAP_FRAME_WIDE;
@@ -2544,12 +2785,8 @@ const DeliveryLists = memo(function DeliveryLists({
  */
 function RouteSimulationPanel({
   query,
-  candidates,
-  searching,
-  searchFailed,
   originConfigured,
   picked,
-  onPick,
   quote,
   quoting,
   quoteFailed,
@@ -2558,12 +2795,8 @@ function RouteSimulationPanel({
   onClose,
 }: {
   query: string;
-  candidates: readonly AddressCandidate[];
-  searching: boolean;
-  searchFailed: boolean;
   originConfigured: boolean | null;
-  picked: AddressCandidate | null;
-  onPick: (candidate: AddressCandidate) => void;
+  picked: AddressCandidate;
   quote: DeliveryQuote | null;
   quoting: boolean;
   quoteFailed: boolean;
@@ -2620,49 +2853,7 @@ function RouteSimulationPanel({
         </p>
       )}
 
-      {!picked && (
-        <div className="rd-sim-pick">
-          {searching && (
-            <p className="rd-sim-hint" role="status">
-              {t("delivery.simulation.measuring")}
-            </p>
-          )}
-          {!searching && searchFailed && (
-            <p className="rd-sim-warn" role="status">
-              {t("delivery.simulation.error")}
-            </p>
-          )}
-          {!searching && !searchFailed && candidates.length === 0 && (
-            <p className="rd-sim-warn" role="status">
-              {t("delivery.address.noResults")}
-            </p>
-          )}
-          {candidates.length > 0 && (
-            <>
-              <p className="rd-sim-hint">
-                {t("delivery.simulation.chooseHint")}
-              </p>
-              <ul>
-                {candidates.map((candidate) => (
-                  <li key={candidate.id}>
-                    <button
-                      type="button"
-                      className="rd-sim-opt"
-                      onPointerDown={emberPointerDown}
-                      onClick={() => onPick(candidate)}
-                    >
-                      <strong>{candidate.label}</strong>
-                      <small>{candidate.fullLabel}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
-
-      {picked && (
+      {
         <div className="rd-sim-body">
           {/*
             A ORIGEM E SEMPRE A LOJA, e a tela diz isso em vez de fingir que
@@ -2751,7 +2942,9 @@ function RouteSimulationPanel({
                 {!courier ? (
                   <small>{t("delivery.simulation.courierPick")}</small>
                 ) : view == null ? (
-                  <small>{t("delivery.couriers.pay.reasons.DISTANCE_NOT_MEASURED")}</small>
+                  <small>
+                    {t("delivery.couriers.pay.reasons.DISTANCE_NOT_MEASURED")}
+                  </small>
                 ) : view.cents == null ? (
                   <small className="rd-pay-unknown">
                     {view.motivos
@@ -2786,7 +2979,7 @@ function RouteSimulationPanel({
             </>
           )}
         </div>
-      )}
+      }
 
       <footer className="rd-sim-foot">
         <small>{t("delivery.simulation.createsNothing")}</small>
@@ -3903,12 +4096,28 @@ const ActiveRow = memo(function ActiveRow({
       }}
     >
       <div className="rd-row-main">
-        <span className="rd-row-code">
-          {d.code}
-          {d.routeSeq != null ? ` · ${d.routeSeq}` : ""}
-          {d.status === "ASSIGNED" && d.courierName
-            ? ` · ${d.courierName}`
-            : ""}
+        {/*
+          DOIS IRMAOS, E NAO UMA STRING SO — a ordem de corte estava invertida
+          (19/09/2026).
+
+          Os tres campos eram concatenados num unico `<span>` com o NOME por
+          ultimo, e `.rd-row-code` trunca com reticencia. Como o elemento era
+          um so, a reticencia caia sempre no fim: o codigo ("D-E23FB5", que o
+          operador nunca digita) e a sequencia da rota ("1") ficavam intactos,
+          e o NOME da pessoa — o unico campo legivel por gente — virava
+          "teste …". Cortava-se o que importa para preservar o que nao importa.
+
+          Separados, a reticencia continua existindo e passa a comer o campo
+          certo, e so quando o nome de fato nao couber.
+        */}
+        <span className="rd-row-ident">
+          <span className="rd-row-code">
+            {d.code}
+            {d.routeSeq != null ? ` · ${d.routeSeq}` : ""}
+          </span>
+          {d.status === "ASSIGNED" && d.courierName && (
+            <span className="rd-row-courier-name">{d.courierName}</span>
+          )}
         </span>
         <strong className="rd-row-who">{d.customerName}</strong>
         <span className="rd-row-where">
@@ -3948,17 +4157,20 @@ const ActiveRow = memo(function ActiveRow({
           {(d.status === "DISPATCHED" ||
             (d.status === "DELIVERED" && !d.settledAt)) &&
             initials && (
-            <span className="rd-row-courier" title={d.courierName ?? undefined}>
-              <span className="rd-courier-av is-sm" aria-hidden="true">
-                {initials}
+              <span
+                className="rd-row-courier"
+                title={d.courierName ?? undefined}
+              >
+                <span className="rd-courier-av is-sm" aria-hidden="true">
+                  {initials}
+                </span>
+                {timer && (
+                  <b className="rd-row-eta" data-eta={timer.tone}>
+                    {timer.text}
+                  </b>
+                )}
               </span>
-              {timer && (
-                <b className="rd-row-eta" data-eta={timer.tone}>
-                  {timer.text}
-                </b>
-              )}
-            </span>
-          )}
+            )}
           <span
             className="rd-row-ago"
             title={

@@ -224,7 +224,13 @@ test("o campo de motivo respeita o piso de toque da Central", () => {
     folha.indexOf('[data-ui-version="2"] .rd-swap-reason {'),
   );
   assert.match(bloco, /\.rd-swap-reason,/);
-  assert.match(bloco, /min-block-size: 2\.75rem;/);
+  // O piso passou a ler `--rd-action-h` (19/09/2026): a doca ganhou a regua
+  // que a Cozinha tem desde a rodada dos alvos de toque. O teste cobra a
+  // FONTE aqui e o VALOR logo abaixo — o piso de 44px continua cobrado.
+  assert.match(bloco, /min-block-size: var\(--rd-action-h\);/);
+  const regua = folha.match(/--rd-action-h: ([\d.]+)rem;/);
+  assert.ok(regua, "a doca perdeu a regua de acao");
+  assert.ok(Number(regua[1]) * 16 >= 44);
 });
 
 test("os dois catalogos dizem o que falhou, nos dois idiomas", () => {
@@ -760,11 +766,20 @@ test("os contadores do despacho sao filtros com aria-pressed e 60 px", () => {
       ),
     );
   }
-  /* Controle segmentado de vidro: 60px (3.75rem) de alvo por segmento. */
+  /* Controle segmentado de vidro: o alvo por segmento e `--rd-counters-h`,
+     52px desde 19/09/2026 (era 60px escritos a mao aqui). O que este assert
+     guarda mudou de natureza junto: antes ele amarrava um NUMERO, agora
+     amarra a FONTE — a faixa, a doca, o aviso do topo e o selo do mapa leem
+     todos a mesma variavel, e um numero solto neste bloco os fazia andar
+     separados. O piso de toque continua cobrado pelo portao de alvos. */
   assert.match(
     folha,
-    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 3\.75rem;/,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: var\(--rd-counters-h\);/,
   );
+  /* E o token nao pode cair abaixo de 44px: o alvo nasce dele. */
+  const alturaContadores = folha.match(/--rd-counters-h: ([\d.]+)rem;/);
+  assert.ok(alturaContadores, "a faixa precisa declarar --rd-counters-h");
+  assert.ok(Number(alturaContadores[1]) * 16 >= 44);
   /*
    * "Pendentes" = o que ainda NAO saiu: PENDING + ASSIGNED, duas contagens do
    * servidor — o MESMO conjunto que a fila de saida lista sob a aba (mockup:
@@ -1228,12 +1243,19 @@ test("o piso de 2.75rem dos botoes de acao vence tudo o que vem depois na folha"
   const depois = folha.slice(piso);
   assert.match(
     bloco(depois, '[data-ui-version="2"] .rd-btn,'),
-    /min-block-size: 2\.75rem;/,
+    /min-block-size: var\(--rd-action-h\);/,
   );
+  /* `var(--rd-action-h)` resolve para o valor declarado em `.rd-page`, e e ele
+     que o piso passa a valer. Resolver aqui em vez de aceitar a string mantem
+     o teste medindo PIXEL, e nao texto: trocar o token por um menor continua
+     reprovando. */
+  const reguaDeAcao = folha.match(/--rd-action-h: ([\d.]+rem);/);
+  assert.ok(reguaDeAcao, "a doca perdeu a regua de acao");
   const emRem = (valor) => {
-    const numero = Number.parseFloat(valor);
-    if (valor.endsWith("rem")) return numero;
-    if (valor.endsWith("px")) return numero / 16;
+    const bruto = valor === "var(--rd-action-h)" ? reguaDeAcao[1] : valor;
+    const numero = Number.parseFloat(bruto);
+    if (bruto.endsWith("rem")) return numero;
+    if (bruto.endsWith("px")) return numero / 16;
     assert.fail(`min-block-size em unidade inesperada: ${valor}`);
   };
   let regras = 0;
@@ -1374,7 +1396,7 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
   assert.doesNotMatch(folha, /radial-gradient/);
   const casca = bloco(
     folha,
-    '[data-ui-version="2"] .rd-row,\n[data-ui-version="2"] .rd-stats > button.rd-stat,\n[data-ui-version="2"] .rd-btn {',
+    '[data-ui-version="2"] .rd-row,\n[data-ui-version="2"] .rd-stats > button.rd-stat,\n[data-ui-version="2"] .rd-island-opt,\n[data-ui-version="2"] .rd-btn {',
   );
   for (const decl of [
     "position: relative;",
@@ -1505,20 +1527,26 @@ test("a faixa de contadores reserva o lugar enquanto o snapshot carrega (CLS)", 
     tela,
     /\{!stats && overviewQuery\.isLoading && \(\s*<div className="rd-stats rd-glass" aria-hidden="true">/,
   );
-  /* 60px (3.75rem): a altura do segmento de vidro; raio zero porque o vidro
-     que os contem ja recorta os cantos. */
+  /* A altura do segmento de vidro, pela MESMA variavel que o botao real le;
+     raio zero porque o vidro que os contem ja recorta os cantos. */
   assert.match(
     tela,
-    /<Skeleton key=\{slot\} height="3\.75rem" radius=\{0\} \/>/,
+    /<Skeleton key=\{slot\} height="var\(--rd-counters-h\)" radius=\{0\} \/>/,
   );
+  /* E QUATRO celulas, nao tres: o esqueleto reservava o lugar de tres
+     contadores contra os quatro do estado final, entao a faixa ganhava um
+     bloco e saltava quando o dado chegava — o oposto do que ele existe para
+     fazer, e invisivel para o teste de CLS porque o salto e horizontal. */
+  assert.match(tela, /\{\[0, 1, 2, 3\]\.map\(\(slot\) => \(/);
   assert.match(
     tela,
     /import \{ Skeleton \} from "\.\.\/\.\.\/ui\/components\/Skeleton";/,
   );
-  // A altura reservada e a altura real do botao: se um mudar, o outro muda junto.
+  // A altura reservada e a altura real do botao: agora as duas leem a MESMA
+  // variavel, entao nao ha mais dois numeros para manter iguais a mao.
   assert.match(
     folha,
-    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: 3\.75rem;/,
+    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: var\(--rd-counters-h\);/,
   );
 });
 
@@ -1805,10 +1833,23 @@ test("o acerto de contas e superficie plana por token, com o total em mono e o m
       .length <= 7,
     "hex cru novo em delivery-v2.css: cor nova nasce em tokens.css",
   );
-  /* Os selos do mapa na caixa tracejada, por token. */
+  /* Os selos do mapa na caixa tracejada, por token. O tamanho desceu um
+     degrau em 19/09/2026 (`sm` -> `xs`), quando o dono pediu os avisos "bem
+     menores"; o que este assert guarda e que ele continue vindo da ESCALA e
+     nao de um valor solto. */
   const selo = bloco(folha, ".rd-map-degraded,\n.rd-map-notice {");
   assert.match(selo, /border: 1px dashed var\(--ros-border-strong\);/);
-  assert.match(selo, /font-size: var\(--ros-text-sm\);/);
+  assert.match(selo, /font-size: var\(--ros-text-xs\);/);
+  /* E eles NAO ganham temporizador: sao ESTADO ("voce esta vendo o mapa
+     simples", "a camada de alcance nao esta desenhando"), nao evento. Um selo
+     de estado que evapora deixa a tela mentindo por omissao enquanto o estado
+     continua valendo — e quem mede cobertura no mapa decide em cima disso.
+     Quem some sozinha e a faixa do link, que e evento. */
+  assert.doesNotMatch(
+    tela,
+    /setTimeout\([^)]*setMapboxFailed/,
+    "o selo do motor degradado nao pode virar temporario",
+  );
 });
 
 /*
@@ -1884,7 +1925,19 @@ test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
     /\.rd-row\[data-waiting="long"\] \{\s*--rd-tone: var\(--ros-danger\);/,
   );
   /* O tom tinge codigo e valor, como o mockup pede. */
-  assert.match(folha, /\.rd-row-code \{\s*color: var\(--rd-tone\);/);
+  /* `flex: none` entrou na frente em 19/09/2026, quando o codigo e o nome do
+     entregador deixaram de ser uma string so: o codigo nao encolhe, e quem
+     recebe a reticencia passou a ser o nome — o unico campo legivel por
+     gente, e o que a reticencia comia antes. */
+  assert.match(
+    folha,
+    /\.rd-row-code \{\s*flex: none;\s*color: var\(--rd-tone\);/,
+  );
+  assert.match(
+    folha,
+    /\.rd-row-courier-name \{[^}]*text-overflow: ellipsis;/,
+    "o nome do entregador perdeu a reticencia propria",
+  );
   assert.match(folha, /\.rd-row-ago b \{\s*color: var\(--rd-tone\);/);
 });
 
@@ -1943,9 +1996,12 @@ test("o cartao selecionado fica nos 84px do mockup: a segunda linha abre a pedid
   assert.match(tela, /aria-label=\{t\("delivery\.routes\.moreActions"\)\}/);
   assert.match(ptBR, /moreActions: "Mais ações"/);
   assert.match(enUS, /moreActions: "More actions"/);
+  /* O circulo le a MESMA regua nas duas dimensoes. Antes eram dois `2.75rem`
+     escritos a mao em blocos separados por 900 linhas, que se encontravam por
+     coincidencia de numeros. */
   assert.match(
     bloco(folha, '[data-ui-version="2"] .rd-btn-more {'),
-    /flex: none;\s*inline-size: 2\.75rem;\s*padding: 0;/,
+    /inline-size: var\(--rd-action-h\);\s*block-size: var\(--rd-action-h\);\s*padding: 0;/,
   );
   /* Os handlers continuam os mesmos: nada de logica nova na segunda linha. */
   for (const handler of [

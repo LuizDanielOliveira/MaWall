@@ -37,7 +37,44 @@
 [data-ui-version="2"] .rd-page {
   --rd-gutter: 1.5rem;
   --rd-dock-w: 23.75rem;
-  --rd-counters-h: 3.75rem;
+  /* 52px. Era 60px ate 19/09/2026: o dono pediu a faixa e o trilho "menores,
+     claro ainda visivel", e a altura era onde havia folga — 52px continua
+     acima do piso de toque de 44px, e nenhum padding precisou crescer porque
+     o alvo aqui nasce de `min-block-size`, nao de padding. */
+  --rd-counters-h: 3.25rem;
+  /* 44px, a altura do botao do TRILHO (era 56px, escrita a mao em seis
+     lugares). Ela existe como token porque NAO mora so na regra do botao: a
+     posicao do zoom do Leaflet e das pilulas de estilo/velocidade e
+     `1rem + N * <esta altura> + 0.75rem`, e encolher o botao sem mexer nos
+     cinco calc deixaria um buraco de 12px por botao entre o trilho e eles. */
+  --rd-tool-h: 2.75rem;
+  /* AS DUAS FAIXAS RESERVADAS DO TOPO DO MAPA, e a Ilha mora no que sobra
+     entre elas.
+
+     Nao sao as larguras REAIS: sao as reservas. A faixa de contadores encaixa
+     no conteudo (medi ~472px depois de encolher os quatro segmentos) e o
+     trilho tem 78px fixos. A Ilha se centra no VAO entre as duas reservas, e
+     nunca na pagina — centrada na pagina ela encostaria nos contadores em
+     1024px, onde o vao nem e centrado.
+
+     Se um dia a faixa passar da reserva, quem encolhe e a Ilha (ela tem
+     `min-inline-size: 0`), nunca os contadores. Abaixo de 1024px ela desce
+     para a propria linha e o problema deixa de existir. */
+  --rd-stats-w: 30rem;
+  --rd-tool-w: 4.875rem;
+  /* A REGUA DE ACAO DA DOCA — a Cozinha tem `--kds-action-h` desde a rodada
+     dos alvos de toque; Entregas nao tinha, e o resultado foi medido: dentro
+     do MESMO cartao convivem cinco alturas que nao conversam — 44px nos dois
+     botoes (vindos de uma lista generica, nao da regra deles), 34px no selo
+     de ETA quebrado, 29px no carimbo, 28px no avatar. Os dois 44 se encontram
+     por coincidencia de numeros escritos a mao em blocos separados por 900
+     linhas, nao por regra.
+
+     `--rd-action-w` e a largura que a coluna direita PINTA (o pill, medido em
+     84px na linha de base do portao), e nao a que ela reservava. */
+  --rd-action-h: 2.75rem;
+  --rd-action-h-sm: 1.75rem;
+  --rd-action-w: 5.25rem;
   --rd-sheet-h: 5.5rem;
   --rd-tone: var(--ros-text-muted);
 
@@ -102,12 +139,12 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 /* O zoom do Leaflet sai do ombro do dock e vai para a direita, sob o trilho
-   de ferramentas (quatro botoes de 3.5rem a partir de 1rem) — a mesma
+   de ferramentas (quatro botoes de --rd-tool-h a partir de 1rem) — a mesma
    posicao do tablet. No rodape ele dividia a linha com a legenda, e em
    1366px a legenda quebra em duas linhas e cobria o botao de menos. (O
    seletor de estilo e do Mapbox; o zoom, do Leaflet: nunca coexistem.) */
 [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
-  inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem);
+  inset-block-start: calc(1rem + 4 * var(--rd-tool-h) + 0.75rem);
   inset-block-end: auto;
   inset-inline-start: auto;
   inset-inline-end: var(--rd-gutter);
@@ -162,6 +199,8 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-page[data-map-busy] .rd-sim-panel,
 .rd-page[data-map-busy] .rd-map-degraded,
 .rd-page[data-map-busy] .rd-map-notice,
+.rd-page[data-map-busy] .rd-island .rd-triage-search,
+.rd-page[data-map-busy] .rd-island-found,
 .rd-page[data-map-busy] .rd-mbx-tip {
   backdrop-filter: none;
 }
@@ -209,7 +248,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-map-kind button,
 [data-ui-version="2"] .rd-sim button,
 [data-ui-version="2"] .rd-dock-handle {
-  min-block-size: 2.75rem;
+  min-block-size: var(--rd-action-h);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -235,7 +274,7 @@ html:has([data-ui-version="2"] .rd-page) {
 
 /* O esqueleto (so enquanto carrega) ocupa a mesma largura de um segmento. */
 [data-ui-version="2"] .rd-stats[aria-hidden="true"] > * {
-  inline-size: 7.375rem;
+  inline-size: 6.25rem;
 }
 
 [data-ui-version="2"] .rd-stat {
@@ -245,9 +284,9 @@ html:has([data-ui-version="2"] .rd-page) {
   flex-direction: column;
   justify-content: center;
   gap: 0.125rem;
-  min-inline-size: 7.375rem;
+  min-inline-size: 6.25rem;
   min-block-size: var(--rd-counters-h);
-  padding: 0 1rem;
+  padding: 0 0.75rem;
   border: 0;
   border-inline-start: 1px solid var(--ros-border);
   border-radius: 0;
@@ -285,7 +324,9 @@ html:has([data-ui-version="2"] .rd-page) {
   overflow: visible;
   color: var(--ros-text);
   font-family: var(--ros-font-mono);
-  font-size: 1.375rem;
+  /* 18px, o MESMO do dinheiro em `.rd-stat.is-info strong`: os quatro
+     numeros da faixa passam a ter um tamanho so. Era 22px. */
+  font-size: 1.125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -300,19 +341,32 @@ html:has([data-ui-version="2"] .rd-page) {
   font-size: inherit;
 }
 
-/* So o rotulo (filho direto) e pequeno e em caixa alta. */
+/* So o rotulo (filho direto) e pequeno e em caixa alta.
+
+   ELE PODE QUEBRAR EM DUAS LINHAS, e e isso que impede o corte no meio da
+   palavra que o dono fotografou ("AGUARDA...", "R$ 12,6"). Quebra em ESPACO,
+   nunca dentro da palavra: `overflow-wrap: anywhere` ou `word-break:
+   break-all` partiriam "ATRIBUICAO" ao meio, que e trocar um defeito por
+   outro. "AGUARDANDO ATRIBUICAO" tem um espaco; e por ele que ela quebra. */
 [data-ui-version="2"] .rd-stat > span {
   color: var(--ros-text-soft);
-  font-size: 0.625rem;
+  font-size: 0.5625rem;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
+  line-height: 1.15;
   text-transform: uppercase;
+  text-wrap: balance;
 }
 
-/* O contador-filtro: 60px de alvo, mola no toque, tom quando pressionado
-   (sublinha de 3px e fundo do tom a 14 %). "0 pendentes" fica neutro. */
+/* O contador-filtro: o alvo e `--rd-counters-h` (52px), mola no toque, tom
+   quando pressionado (sublinha de 3px e fundo do tom a 14 %). "0 pendentes"
+   fica neutro.
+
+   A ALTURA VEM DO TOKEN e nao mais de um `3.75rem` escrito a mao aqui: a
+   mesma variavel ja era lida pela doca, pelo aviso do topo e pelo selo do
+   mapa, e um numero solto neste bloco fazia os quatro andarem separados. */
 [data-ui-version="2"] .rd-stats > button.rd-stat {
-  min-block-size: 3.75rem;
+  min-block-size: var(--rd-counters-h);
   cursor: pointer;
   transition:
     background-color var(--ros-duration-fast) var(--ros-ease-standard),
@@ -402,6 +456,173 @@ html:has([data-ui-version="2"] .rd-page) {
 /* A alca so existe no estreito (folha inferior). */
 [data-ui-version="2"] .rd-dock-handle {
   display: none;
+}
+
+/* -------------------------------------------------------------------------- */
+/* A ILHA — a busca no meio do topo do mapa (19/09/2026).                      */
+/*                                                                            */
+/* O dono: "tirar a lupa desse bloco, colocar em cima do mapa no meio ...      */
+/* interativo, passar o mouse ele abrir igual o dynamic island do iphone".     */
+/*                                                                            */
+/* O INVOLUCRO NAO INTERCEPTA O MAPA. Ele ocupa o vao inteiro entre as duas    */
+/* reservas so para poder centrar a pilula nele; se ele recebesse ponteiro,    */
+/* uma faixa de ~700px por 44px no topo do mapa deixaria de arrastar. Dai o    */
+/* `pointer-events: none` no involucro e `auto` nos filhos.                    */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-island {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 1rem;
+  inset-inline-start: calc(var(--rd-gutter) + var(--rd-stats-w) + 0.75rem);
+  inset-inline-end: calc(var(--rd-gutter) + var(--rd-tool-w) + 0.75rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+[data-ui-version="2"] .rd-island > * {
+  pointer-events: auto;
+}
+
+/* FECHADA, ela e so a lupa: 2.75rem por 2.75rem, um circulo de vidro. ABERTA,
+   ela cresce ate 26rem. A largura e a UNICA coisa que a transicao anima —
+   `inline-size` e uma propriedade de layout, e anima-la custa reflow, mas aqui
+   ela muda uma vez por interacao e nao por quadro; animar `transform: scaleX`
+   deformaria o texto dentro da pilula, que e pior. */
+[data-ui-version="2"] .rd-island .rd-triage-search {
+  inline-size: 2.75rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-inline: 0.75rem;
+  overflow: hidden;
+  background: var(--ros-glass);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--ros-shadow-sm);
+  transition: inline-size var(--ros-duration-standard) var(--ros-ease-standard);
+}
+
+/* AS TRES PERNAS DA ABERTURA, e nenhuma delas sozinha basta:
+     :hover         o que o dono pediu, e o que nao existe para teclado nem
+                    para toque;
+     :focus         o teclado e a tecla de atalho `/`, por ESTADO do React e
+                    nao por `:focus-within` no CSS — ver abaixo;
+     .is-open       ha texto digitado — sem ela, tirar o ponteiro para ler os
+                    resultados fecharia a Ilha em cima da leitura.
+
+   POR QUE O FOCO NAO E UM SELETOR AQUI. Um `:focus-within` nesta regra
+   abriria a Ilha corretamente, e o contrato `o-foco-e-um-anel-so` reprovaria
+   com razao: a regra dele diz que TODA regra que menciona foco tem de MARCAR
+   o foco com `outline`, e esta so muda largura. A alternativa seria abrir
+   excecao no contrato para um caso de tamanho — afrouxar a regra do anel
+   pelo motivo mais fraco possivel. O React sabe do foco de graca
+   (`onFocus`/`onBlur` sao delegados), e `.is-open` ja existia.
+   O molde vem do `.rd-mbx-tip` desta mesma folha e do trilho do cardapio; nao
+   ha padrao sexto sendo inventado aqui. */
+[data-ui-version="2"] .rd-island:hover .rd-triage-search,
+[data-ui-version="2"] .rd-island.is-open .rd-triage-search {
+  inline-size: 26rem;
+}
+
+/* O campo so existe com a Ilha aberta: fechada, ele teria largura zero e o
+   cursor ainda pousaria nele pelo clique no circulo. */
+[data-ui-version="2"] .rd-island .rd-triage-search input,
+[data-ui-version="2"] .rd-island .rd-triage-search kbd {
+  opacity: 0;
+  transition: opacity var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-island:hover .rd-triage-search input,
+[data-ui-version="2"] .rd-island:hover .rd-triage-search kbd,
+[data-ui-version="2"] .rd-island.is-open .rd-triage-search input,
+[data-ui-version="2"] .rd-island.is-open .rd-triage-search kbd {
+  opacity: 1;
+}
+
+/* Quem pediu menos movimento recebe a Ilha ABERTA de uma vez, nunca pela
+   metade: sem transicao, os dois estados continuam existindo e a troca e
+   instantanea. */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-island .rd-triage-search,
+  [data-ui-version="2"] .rd-island .rd-triage-search input,
+  [data-ui-version="2"] .rd-island .rd-triage-search kbd {
+    transition: none;
+  }
+}
+
+/* OS RESULTADOS: lista de vidro logo abaixo da pilula, alinhada com ela. */
+[data-ui-version="2"] .rd-island-found {
+  inline-size: 26rem;
+  max-inline-size: 100%;
+  max-block-size: 18rem;
+  overflow-y: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-glass);
+  box-shadow: var(--ros-shadow-md);
+  backdrop-filter: blur(10px);
+}
+
+[data-ui-version="2"] .rd-island-found ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-ui-version="2"] .rd-island-hint {
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+}
+
+/* 44px de alvo, e o endereco inteiro em duas linhas — nunca cortado: o que
+   distingue dois candidatos e justamente o fim da linha (o bairro). */
+[data-ui-version="2"] .rd-island-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.375rem 0.625rem;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-island-opt strong {
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+}
+
+[data-ui-version="2"] .rd-island-opt small {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+}
+
+[data-ui-version="2"] .rd-island-opt:hover {
+  background: var(--ros-surface-raised);
+}
+
+/* UM anel, como em toda a folha: `outline` com folga, nunca borda + sombra. */
+[data-ui-version="2"] .rd-island-opt:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -2px;
 }
 
 /* Busca em pilula de 44px, com o atalho `/` como kbd.
@@ -763,7 +984,38 @@ html:has([data-ui-version="2"] .rd-page) {
   min-inline-size: 0;
 }
 
+/* A LINHA DE IDENTIDADE: codigo (largura do proprio texto, nunca encolhe) e
+   NOME do entregador (fica com o que sobra, e e ele quem ganha a reticencia).
+   O ponto separador vem do `::before` do nome, para nao existir quando o nome
+   nao existe — concatenar " · " na string era o que criava o campo unico. */
+[data-ui-version="2"] .rd-row-ident {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-row-courier-name {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--rd-tone);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  /* Reticencia, e nunca quebra dentro da palavra: um nome decepado no meio da
+     letra e o defeito que o dono fotografou. */
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-row-courier-name::before {
+  content: "·";
+  margin-inline-end: 0.25rem;
+  color: var(--ros-text-muted);
+}
+
 [data-ui-version="2"] .rd-row-code {
+  flex: none;
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
   font-size: 0.6875rem;
@@ -816,16 +1068,38 @@ html:has([data-ui-version="2"] .rd-page) {
  *
  * O teto de 120px e medido: cabe o pill `.rd-btn-act` com avatar de 2rem, e
  * devolve ~136px ao texto no largo e ~96px no tablet. */
+/* A COLUNA DIREITA ROUBAVA 36px DO NOME, e a conta e simples (19/09/2026).
+
+   `flex: none` faz a base ser o `max-content` do filho mais largo, e o
+   `max-content` do carimbo e a frase INTEIRA sem quebra ("saiu ha 17 min ·
+   R$ 12,60", ~150px) — `max-content` ignora oportunidades de quebra mesmo com
+   `overflow-wrap: break-word`. Como 150 > 120, o teto de 7.5rem PRENDIA a
+   coluna em exatamente 120px, sempre. Mas o que ela PINTA e o pill de 84px
+   (medido na linha de base do portao: `rect4 {width: 84, height: 44}`).
+
+   Eram 36px de espaco morto a direita, e 36px e exatamente o que faltava ao
+   nome do entregador na coluna da esquerda — o "nome quebrando letra por
+   letra" da captura. Agora a coluna mede o que pinta, e os 36px voltam para
+   quem tem texto de gente. */
 [data-ui-version="2"] .rd-row-side {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 0.375rem;
+  inline-size: var(--rd-action-w);
   max-inline-size: 7.5rem;
 }
 
 [data-ui-version="2"] .rd-row-ago {
+  /* A REGUA PEQUENA: o carimbo e o selo de ETA passam a ocupar a mesma faixa
+     do avatar (28px), em vez de cada um medir o que a fonte deu (29px e 17px,
+     ou 34px quando o selo quebra). E dai que vinha o par 84/92 que a linha de
+     base do portao mede na MESMA lista: 8px de diferenca entre cartoes
+     vizinhos, que o olho le como "coisas com tamanhos diferentes". */
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--rd-action-h-sm);
   color: var(--ros-text-muted);
   font-size: 0.6875rem;
   /* QUEBRA, NAO TRUNCA. Dentro do teto acima o carimbo passa a ocupar duas
@@ -1109,7 +1383,11 @@ html:has([data-ui-version="2"] .rd-page) {
    abre a segunda linha (`.rd-row-more`) sem crescer o cartao fechado. */
 [data-ui-version="2"] .rd-btn-more {
   flex: none;
-  inline-size: 2.75rem;
+  /* Circulo: a largura e a MESMA regua da altura, e as duas leem o token. Os
+     dois 44px se encontravam por coincidencia de numeros escritos a mao em
+     blocos separados por 900 linhas. */
+  inline-size: var(--rd-action-h);
+  block-size: var(--rd-action-h);
   padding: 0;
   border-radius: 50%;
   color: var(--ros-text-soft);
@@ -1726,8 +2004,14 @@ html:has([data-ui-version="2"] .rd-page) {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  inline-size: 4.875rem;
-  min-block-size: 3.5rem;
+  /* A LARGURA NAO ENCOLHE, e o motivo esta escrito para o proximo: 4.875rem
+     (78px) com `padding: 0` foi dimensionada para caber "CENTRALIZAR" —
+     11 caracteres a 9px com 0.06em de espacamento dao ~77px. Um pixel a
+     menos, ou uma fonte maior, e a palavra bate no `overflow: hidden` do
+     trilho e e cortada. O "menor" que o dono pediu saiu da ALTURA, que
+     tinha folga; a largura nao tinha. */
+  inline-size: var(--rd-tool-w);
+  min-block-size: var(--rd-tool-h);
   padding: 0;
   border: 0;
   border-block-start: 1px solid var(--ros-border);
@@ -1953,24 +2237,41 @@ html:has([data-ui-version="2"] .rd-page) {
   display: contents;
 }
 
+/* MENORES, SIM. TEMPORARIOS, NAO — e a diferenca importa (19/09/2026).
+
+   O dono pediu que "esses aviso" ficassem menores e sumissem em 30 segundos.
+   Menores, os dois ficaram: a pilula caiu de duas linhas para uma, com o
+   respiro vertical reduzido e a fonte um degrau abaixo.
+
+   Sumir, estes dois nao podem, e o motivo nao e teimosia: eles nao contam um
+   EVENTO, contam um ESTADO que continua valendo depois que a pilula
+   desaparecer. `.rd-map-degraded` diz "voce esta vendo o mapa simples" e
+   carrega o botao de voltar ao motor completo; `.rd-map-notice` diz por que a
+   camada de alcance nao esta desenhando. Se eles evaporam, o mapa continua
+   degradado e a tela passa a mentir por OMISSAO — o operador olha uma
+   cobertura que nao existe e decide em cima dela.
+
+   Quem some em 30 segundos e a faixa do link (`.rd-link-prompt`), logo
+   abaixo: aquela sim e um evento — "este entregador acabou de sair" — e
+   depois de mandado o link ela nao afirma mais nada. */
 .rd-map-degraded,
 .rd-map-notice {
   position: absolute;
   z-index: 4;
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--ros-space-2);
+  gap: var(--ros-space-1);
   max-inline-size: calc(100% - 3rem);
   margin: 0;
-  padding: var(--ros-space-2) var(--ros-space-3);
+  padding: var(--ros-space-1) var(--ros-space-2);
   border: 1px dashed var(--ros-border-strong);
   border-radius: var(--ros-radius-md);
   background: var(--ros-glass);
   color: var(--ros-text);
-  font-size: var(--ros-text-sm);
+  font-size: var(--ros-text-xs);
   font-weight: 700;
-  line-height: 1.45;
+  line-height: 1.3;
   backdrop-filter: blur(10px);
 }
 
@@ -2013,22 +2314,39 @@ html:has([data-ui-version="2"] .rd-page) {
   inset-inline-start: calc(
     var(--rd-gutter, 1.5rem) + var(--rd-dock-w) + 0.75rem
   );
+  /* UMA LINHA SO, e "bem menor" como o dono pediu (19/09/2026).
+
+     Era `flex-wrap: wrap` com respiro nos quatro lados: 63px de altura por
+     ~520px de largura de vidro com desfoque, parados sobre o mapa. O respiro
+     vertical saiu inteiro e a altura passou a ser a do proprio botao de
+     fechar — 44px, que e o piso de toque e NAO encolhe. O tamanho saiu do
+     respiro, nunca da area de clique.
+
+     `nowrap` de proposito: com quebra, um nome de entregador longo abria uma
+     segunda linha e a faixa voltava a crescer. Quem encolhe agora e o nome
+     (reticencias no `-who`), que e a parte que o operador ja conhece. */
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--ros-space-2);
+  gap: var(--ros-space-1);
   max-inline-size: calc(
     100% - var(--rd-gutter, 1.5rem) * 2 - var(--rd-dock-w) - 0.75rem
   );
-  padding: var(--ros-space-2) var(--ros-space-3);
+  padding: 0 0 0 var(--ros-space-3);
   border-block-start: 3px solid var(--ros-table-payment);
   border-radius: var(--ros-radius-md);
 }
 
 [data-ui-version="2"] .rd-link-prompt-who {
+  overflow: hidden;
   color: var(--ros-text);
-  font-size: var(--ros-text-sm);
+  font-size: var(--ros-text-xs);
   font-weight: 700;
+  /* Reticencias, e nao corte: o nome do entregador e a unica parte desta
+     faixa que pode ter qualquer comprimento, e `nowrap` sem isto o decepa no
+     meio da letra — o mesmo defeito que a faixa de contadores tinha. */
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 [data-ui-version="2"] .rd-link-prompt-close {
@@ -2402,8 +2720,14 @@ html:has([data-ui-version="2"] .rd-page) {
   animation-play-state: running;
 }
 
-[data-ui-version="2"] .rd-live-route-halo,
+/* O que NAO anda: o arremate, o nucleo, o percorrido e os halos. Desde
+   19/09/2026 o nucleo da rota ao vivo entra nesta lista — o tracejado saiu
+   dele para uma camada propria (`.rd-live-route-flow`), porque o buraco do
+   traco custava 61% da tinta e derrubava a rota para 1,29:1 contra o mapa. */
+[data-ui-version="2"] .rd-live-route-casing,
+[data-ui-version="2"] .rd-live-route-remaining,
 [data-ui-version="2"] .rd-live-route-traveled,
+[data-ui-version="2"] .rd-route-casing,
 [data-ui-version="2"] .rd-route-halo,
 [data-ui-version="2"] .rd-route-primary {
   animation: none;
@@ -2415,7 +2739,7 @@ html:has([data-ui-version="2"] .rd-page) {
    (MAP_LOOP_STEP_MS) —, 3px por degrau num periodo de 18px. `linear` mudava
    o `stroke-dashoffset` a 60 Hz e repintava o SVG inteiro — e reborrava os
    vidros — sessenta vezes por segundo. */
-[data-ui-version="2"] .rd-live-route-remaining,
+[data-ui-version="2"] .rd-live-route-flow,
 [data-ui-version="2"] .rd-route-flow {
   animation: rd-v2-route-flow 1.5s steps(12) infinite;
   filter: none;
@@ -2612,6 +2936,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-link-prompt-close,
 [data-ui-version="2"] .rd-row,
 [data-ui-version="2"] .rd-stats > button.rd-stat,
+[data-ui-version="2"] .rd-island-opt,
 [data-ui-version="2"] .rd-btn {
   position: relative;
   overflow: hidden;
@@ -2627,8 +2952,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-courier::after,
 [data-ui-version="2"] .rd-chooser-opt::after,
 [data-ui-version="2"] .rd-tool::after,
-[data-ui-version="2"] .rd-sim-cta::after,
-[data-ui-version="2"] .rd-sim-opt::after,
+[data-ui-version="2"] .rd-island-opt::after,
 [data-ui-version="2"] .rd-sim-close::after,
 [data-ui-version="2"] .rd-sim-retry::after,
 [data-ui-version="2"] .rd-row::after,
@@ -2662,8 +2986,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-courier.is-pressed::after,
 [data-ui-version="2"] .rd-chooser-opt.is-pressed::after,
 [data-ui-version="2"] .rd-tool.is-pressed::after,
-[data-ui-version="2"] .rd-sim-cta.is-pressed::after,
-[data-ui-version="2"] .rd-sim-opt.is-pressed::after,
+[data-ui-version="2"] .rd-island-opt.is-pressed::after,
 [data-ui-version="2"] .rd-sim-close.is-pressed::after,
 [data-ui-version="2"] .rd-sim-retry.is-pressed::after,
 [data-ui-version="2"] .rd-row.is-pressed::after,
@@ -2686,6 +3009,22 @@ html:has([data-ui-version="2"] .rd-page) {
     --rd-dock-w: 21.25rem;
   }
 
+  /* A ILHA DESCE PARA A PROPRIA LINHA, e a conta e a razao.
+
+     Medido: a faixa reservada (30rem) mais o trilho (4.875rem) mais as tres
+     calhas somam ~39rem = 624px. Em 1024px sobram 400px de vao — a Ilha
+     aberta cabe. Em 768px sobram 144px, e uma Ilha de 26rem nao cabe de jeito
+     nenhum: ou ela encolhe ate virar ilegivel, ou encosta nos contadores.
+
+     Descer um degrau resolve os dois sem apertar nada: ela passa a ter a
+     largura util inteira e continua centrada. A propria folha ja sabia disto
+     — o comentario das pilulas de estilo diz que no tablet os contadores
+     "chegam quase ao trilho". */
+  [data-ui-version="2"] .rd-island {
+    inset-block-start: calc(1rem + var(--rd-counters-h) + 0.75rem);
+    inset-inline: var(--rd-gutter);
+  }
+
   /* No tablet o rodape direito e curto demais para legenda E pilulas: as
      pilulas de estilo/velocidade sobem para baixo do trilho (canto superior
      direito) e a legenda fica com o rodape, da borda do dock ate o botao da
@@ -2693,17 +3032,19 @@ html:has([data-ui-version="2"] .rd-page) {
      mesma lingua do estreito). Nenhum vidro tapa outro. */
   [data-ui-version="2"] .rd-map-kind,
   [data-ui-version="2"] .rd-sim {
-    inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem);
+    inset-block-start: calc(1rem + 4 * var(--rd-tool-h) + 0.75rem);
     inset-block-end: auto;
     inset-inline-end: var(--rd-gutter);
   }
 
   [data-ui-version="2"] .rd-map-kind {
-    inset-block-start: calc(1rem + 5 * 3.5rem + 0.75rem);
+    inset-block-start: calc(1rem + 5 * var(--rd-tool-h) + 0.75rem);
   }
 
   [data-ui-version="2"] .rd-map-kind ~ .rd-sim {
-    inset-block-start: calc(1rem + 5 * 3.5rem + 0.75rem + 2.75rem + 0.5rem);
+    inset-block-start: calc(
+      1rem + 5 * var(--rd-tool-h) + 0.75rem + 2.75rem + 0.5rem
+    );
     inset-block-end: auto;
   }
 
@@ -2727,7 +3068,9 @@ html:has([data-ui-version="2"] .rd-page) {
      que no tablet chegam quase ao trilho. (O seletor de estilo e do
      Mapbox; o zoom, do Leaflet: nunca coexistem.) */
   [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
-    inset-block-start: calc(1rem + 4 * 3.5rem + 0.75rem + 2.75rem + 0.5rem);
+    inset-block-start: calc(
+      1rem + 4 * var(--rd-tool-h) + 0.75rem + 2.75rem + 0.5rem
+    );
     inset-block-end: auto;
     inset-inline-start: auto;
     inset-inline-end: var(--rd-gutter);
@@ -2754,15 +3097,58 @@ html:has([data-ui-version="2"] .rd-page) {
     min-block-size: 0;
   }
 
-  [data-ui-version="2"] .rd-stats {
-    inset-block-start: 0.75rem;
-    inset-inline: var(--rd-gutter);
-    overflow-x: auto;
-    scrollbar-width: none;
+  /* No telefone a Ilha nasce ABERTA e ocupa a largura util: nao ha ponteiro
+     para passar por cima, e um circulo de 44px que so abre no toque seria um
+     segundo toque cobrado antes de cada busca. O `:hover` continua na folha e
+     simplesmente nunca dispara aqui. */
+  [data-ui-version="2"] .rd-island .rd-triage-search {
+    inline-size: 100%;
   }
 
-  [data-ui-version="2"] .rd-stats::-webkit-scrollbar {
-    display: none;
+  [data-ui-version="2"] .rd-island .rd-triage-search input,
+  [data-ui-version="2"] .rd-island .rd-triage-search kbd {
+    opacity: 1;
+  }
+
+  [data-ui-version="2"] .rd-island-found {
+    inline-size: 100%;
+  }
+
+  /* O CORTE NO MEIO DA PALAVRA NASCIA AQUI (medido em 19/09/2026).
+
+     `inset-inline` e o atalho que escreve start E end. Com as duas bordas
+     presas, a faixa deixava de encaixar no conteudo e virava largura fixa da
+     pagina; abaixo de ~535px de caixa util o flex-shrink esmagava o terceiro
+     e o quarto bloco, e o `overflow: hidden` da brasa cortava a seco, sem
+     reticencias. Em 390px sobravam 85px de 173 no rotulo ("AGUARDA") e 85px
+     de 127 no dinheiro ("R$ 12,6") — as duas strings exatas da captura.
+
+     Com `inset-inline-start` + `max-inline-size`, a faixa volta a encaixar no
+     conteudo: nada encolhe, nada corta, e ela so rola quando o conteudo
+     passa mesmo da largura util — que e o unico caso em que rolar e honesto.
+     A mascara na borda direita e o aviso de que ha mais: sem ela, rolagem
+     sem barra le como caixa cortada, e foi assim que o dono leu. */
+  [data-ui-version="2"] .rd-stats {
+    inset-block-start: 0.75rem;
+    inset-inline-start: var(--rd-gutter);
+    inset-inline-end: auto;
+    max-inline-size: calc(100% - var(--rd-gutter) * 2);
+    overflow-x: auto;
+    /* A BARRA VOLTA A APARECER, fina e na cor da borda.
+
+       Ela era escondida (`scrollbar-width: none` mais a regra de
+       `::-webkit-scrollbar`), e esconder a barra apagava a unica pista de que
+       havia mais a direita: o resultado nao lia "role para ver o resto", lia
+       "a caixa esta cortada" — e foi assim que o dono leu.
+
+       A primeira ideia foi uma mascara de borda em `linear-gradient`, e o
+       contrato visual a recusou, com razao: esta folha nao tem gradiente
+       nenhum, e abrir excecao para um enfeite seria afrouxar a regra pelo
+       motivo mais fraco que existe. A barra do proprio sistema faz o mesmo
+       trabalho, e so aparece quando ha mesmo transbordo — que, com o
+       `max-inline-size` acima, passou a ser raro. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--ros-border) transparent;
   }
 
   [data-ui-version="2"] .rd-stat {
@@ -2786,8 +3172,13 @@ html:has([data-ui-version="2"] .rd-page) {
     inset-inline-end: var(--rd-gutter);
   }
 
+  /* O `white-space: nowrap` SAIU daqui (19/09/2026). Ele era a segunda
+     metade do corte: sem quebra, o rotulo esmagado nao tinha para onde ir e
+     era decepado. Agora ele quebra em duas linhas no espaco, e a altura
+     continua cabendo em `--rd-counters-h` (52px: numero 18px + 2 linhas de
+     ~10px + o vao). */
   [data-ui-version="2"] .rd-stat > span {
-    white-space: nowrap;
+    white-space: normal;
   }
 
   [data-ui-version="2"] .rd-map-kind,
@@ -3081,8 +3472,7 @@ html:has([data-ui-version="2"] .rd-page) {
     animation: none;
   }
 
-  [data-ui-version="2"] .rd-sim-cta::after,
-  [data-ui-version="2"] .rd-sim-opt::after,
+  [data-ui-version="2"] .rd-island-opt::after,
   [data-ui-version="2"] .rd-sim-close::after,
   [data-ui-version="2"] .rd-sim-retry::after,
   [data-ui-version="2"] .rd-settlement-method::after,
@@ -3104,7 +3494,7 @@ html:has([data-ui-version="2"] .rd-page) {
   }
 
   [data-ui-version="2"]
-    :is(.rd-veh-signal, .rd-live-route-remaining, .rd-route-flow) {
+    :is(.rd-veh-signal, .rd-live-route-flow, .rd-route-flow) {
     animation: none !important;
   }
 
@@ -4561,40 +4951,6 @@ html:has([data-ui-version="2"] .rd-page) {
 /* -------------------------------------------------------------------------- */
 /* 20. O ENSAIO DE ROTA — "daqui ate onde?", e nada mais                       */
 /* -------------------------------------------------------------------------- */
-/* A GRAMATICA DE BORDA DA CASA, aplicada a um painel que NAO tem estado:
-   borda de CIMA porque simulacao e CATEGORIA, nunca borda a esquerda, que
-   nesta tela significa o estado de uma entrega. O precedente escrito esta
-   logo acima, na faixa do link do motoboy. E o vermelho da marca nao entra
-   aqui em hipotese nenhuma: ele nao e estado. */
-[data-ui-version="2"] .rd-sim-cta {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  gap: var(--ros-space-2);
-  inline-size: 100%;
-  /* 2.75rem = o piso de 44px de alvo de toque desta tela. */
-  min-block-size: 2.75rem;
-  margin-block-end: var(--ros-space-2);
-  padding: var(--ros-space-2) var(--ros-space-3);
-  border: 1px solid var(--ros-border);
-  border-block-start: 3px solid var(--ros-table-progress);
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font-size: var(--ros-text-sm);
-  font-weight: 650;
-  text-align: start;
-  cursor: pointer;
-}
-
-/* Um anel so, e por `outline`: `border-color` mexeria na propria borda de
-   categoria, e um `box-shadow` somaria um segundo halo por fora dela. */
-[data-ui-version="2"] .rd-sim-cta:focus-visible {
-  outline: 2px solid var(--ros-focus-color);
-  outline-offset: 2px;
-}
 
 [data-ui-version="2"] .rd-sim-panel {
   position: absolute;
@@ -4685,45 +5041,6 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-sim-warn {
   color: var(--ros-warning);
-}
-
-[data-ui-version="2"] .rd-sim-pick ul {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ros-space-1);
-  margin: var(--ros-space-2) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-[data-ui-version="2"] .rd-sim-opt {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding: var(--ros-space-2);
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
-  font-size: var(--ros-text-xs);
-  text-align: start;
-  cursor: pointer;
-}
-
-[data-ui-version="2"] .rd-sim-opt:focus-visible {
-  outline: 2px solid var(--ros-focus-color);
-  outline-offset: 2px;
-}
-
-[data-ui-version="2"] .rd-sim-pick li small {
-  color: var(--ros-text-muted);
-  font-size: var(--ros-text-2xs);
-  overflow-wrap: break-word;
 }
 
 [data-ui-version="2"] .rd-sim-body {

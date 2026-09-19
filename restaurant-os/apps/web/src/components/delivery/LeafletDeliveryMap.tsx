@@ -100,7 +100,10 @@ interface Vehicle {
    */
   live: boolean;
   color: string;
-  halo: L.Polyline;
+  /** Arremate ESCURO por baixo (o basemap do Leaflet e sempre claro). */
+  casing: L.Polyline;
+  /** O tracejado que anda: camada propria desde 19/09 (ver o desenho). */
+  flow: L.Polyline;
   marker: L.Marker;
   traveled: L.Polyline;
   remaining: L.Polyline;
@@ -236,8 +239,9 @@ interface OriginShape {
 }
 
 function removeVehicleLayers(layer: L.LayerGroup, vehicle: Vehicle) {
-  layer.removeLayer(vehicle.halo);
+  layer.removeLayer(vehicle.casing);
   layer.removeLayer(vehicle.remaining);
+  layer.removeLayer(vehicle.flow);
   layer.removeLayer(vehicle.traveled);
   layer.removeLayer(vehicle.marker);
 }
@@ -803,21 +807,57 @@ export const LeafletDeliveryMap = memo(
             returning ? routePoints.reverse() : routePoints,
           );
           const { cum, total } = cumulative(pts);
-          const halo = L.polyline(pts, {
-            color,
-            weight: 13,
-            opacity: 0.11,
+          /*
+           * TRES TRACOS, E O DE BAIXO NAO E DA COR DA ROTA (19/09/2026).
+           *
+           * AQUI O BASEMAP E SEMPRE CLARO. O tile do Leaflet e o CartoDB
+           * Voyager (ver o effect do `tileLayer`), um mapa claro que NAO muda
+           * com o tema da casa — e essa e a diferenca que explica o defeito
+           * medido: a paleta (`deliveryPalette`) le tokens `--ros-*`, que
+           * CLAREIAM no tema escuro, e pinta essas cores claras sobre um mapa
+           * branco. Medido em 19/09: a rota alternativa do planejador chega a
+           * 1,01:1 no escuro — invisibilidade literal, nao figura de
+           * linguagem.
+           *
+           * Por isso o arremate daqui e ESCURO SEMPRE, e nao segue o tema
+           * como o do Mapbox: la o basemap acompanha o tema, aqui nao. Duas
+           * regras diferentes porque sao dois fundos diferentes — uma regra so
+           * seria mais curta e estaria errada na metade dos casos.
+           *
+           * `rgb()` e nao hex porque a catraca de adocao de tokens conta
+           * literais `#rrggbb` em TSX e o teto de `components/delivery` e 13,
+           * fechado. Token CSS nao serve: ele seguiria o tema, que e
+           * exatamente o que nao pode acontecer contra um mapa fixo.
+           */
+          const casing = L.polyline(pts, {
+            color: "rgb(24, 21, 19)",
+            weight: 9,
+            opacity: 0.45,
             lineCap: "round",
             interactive: false,
-            className: "rd-live-route-halo",
+            className: "rd-live-route-casing",
           }).addTo(vlayer);
+          // O NUCLEO, SOLIDO. O tracejado tirava 61% da tinta e derrubava a
+          // rota para 1,29:1; ele nao sumiu, mudou de camada (abaixo).
           const remaining = L.polyline(pts, {
             color,
-            weight: 4,
-            opacity: 0.46,
-            dashArray: "7 11",
+            weight: 4.5,
+            opacity: 0.9,
             lineCap: "round",
             className: "rd-live-route-remaining",
+          }).addTo(vlayer);
+          // O FLUXO: o unico trabalho que o tracejado sempre teve — dizer que
+          // a rota esta VIVA. Fino, escuro, por cima do nucleo: le como marca
+          // andando pela linha, e nao como a linha inteira piscando. E a
+          // animacao do CSS (`rd-v2-route-flow`) mudou de alvo junto.
+          const flow = L.polyline(pts, {
+            color: "rgb(24, 21, 19)",
+            weight: 2,
+            opacity: 0.6,
+            dashArray: "7 11",
+            lineCap: "round",
+            interactive: false,
+            className: "rd-live-route-flow",
           }).addTo(vlayer);
           const traveled = L.polyline([pts[0]], {
             color,
@@ -866,7 +906,8 @@ export const LeafletDeliveryMap = memo(
             haltMs,
             live: false,
             color,
-            halo,
+            casing,
+            flow,
             marker,
             traveled,
             remaining,
@@ -948,6 +989,24 @@ export const LeafletDeliveryMap = memo(
           option.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
         );
         const selected = option.index === selectedRouteIndex;
+        /*
+         * O ARREMATE VALE PARA AS DUAS, e para a alternativa vale MAIS.
+         *
+         * A alternativa era `--ros-text-muted` a 0,42 sobre o CartoDB Voyager,
+         * que e claro em qualquer tema. No tema escuro esse token clareia — e
+         * a medicao de 19/09 deu 1,01:1: a linha existia no SVG e nao existia
+         * para o olho. Um arremate escuro por baixo resolve os dois temas de
+         * uma vez, porque o que ele contrasta e o BASEMAP, que nao muda.
+         */
+        L.polyline(points, {
+          renderer,
+          color: "rgb(24, 21, 19)",
+          weight: selected ? 11 : 8,
+          opacity: selected ? 0.5 : 0.4,
+          lineCap: "round",
+          interactive: false,
+          className: "rd-route-casing",
+        }).addTo(layer);
         if (selected) {
           L.polyline(points, {
             renderer,
@@ -964,8 +1023,11 @@ export const LeafletDeliveryMap = memo(
           color: selected
             ? routePalette.routeSelected
             : routePalette.routeAlternative,
-          weight: selected ? 6 : 4,
-          opacity: selected ? 0.98 : 0.42,
+          weight: selected ? 6 : 4.5,
+          // A alternativa sobe de 0,42 para 0,85: ela e uma ESCOLHA que o
+          // operador precisa comparar com a selecionada, nao um fantasma. O
+          // que a distingue continua sendo o tracejado e a cor, nao o sumico.
+          opacity: selected ? 0.98 : 0.85,
           dashArray: selected ? undefined : "8 10",
           lineCap: "round",
           lineJoin: "round",

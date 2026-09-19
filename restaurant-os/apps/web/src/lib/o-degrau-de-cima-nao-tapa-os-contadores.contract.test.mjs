@@ -139,3 +139,67 @@ test("todo filho direto de .rd-map-top volta ao fluxo no estreito", () => {
     );
   }
 });
+
+/*
+ * A FAIXA DO LINK SOME SOZINHA — E O QUE ELA NAO LEVA JUNTO (19/09/2026).
+ *
+ * O dono pediu avisos "temporarios e curtos, no maximo 30 segundos". Dos tres
+ * que flutuam sobre o mapa, so ESTE e um evento; os outros dois sao estado, e
+ * o contrato da folha guarda que eles nao ganhem temporizador.
+ *
+ * Aqui ficam as quatro guardas que um olho distraido desfaz, e as duas do fim
+ * sao as que custam dinheiro se cairem.
+ */
+test("a faixa do link some em 30s, pausa na leitura e nunca leva a unica acao embora", async () => {
+  const tela = await readFile(
+    new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
+    "utf8",
+  );
+  /* 1. Trinta segundos, escritos uma vez e com nome. */
+  assert.match(tela, /const LINK_PROMPT_MS = 30_000;/);
+
+  /* 2. O relogio PARA debaixo do ponteiro e sob foco de teclado — e retoma de
+        onde ficou. Sem o desconto do que ja correu, passar o mouse para ler
+        daria 30 segundos inteiros de novo a cada saida do ponteiro. */
+  assert.match(tela, /onPointerEnter=\{\(\) => setLinkPromptPaused\(true\)\}/);
+  assert.match(tela, /onPointerLeave=\{\(\) => setLinkPromptPaused\(false\)\}/);
+  assert.match(tela, /onFocus=\{\(\) => setLinkPromptPaused\(true\)\}/);
+  assert.match(tela, /onBlur=\{\(\) => setLinkPromptPaused\(false\)\}/);
+  assert.match(
+    tela,
+    /linkPromptLeftMs\.current - \(Date\.now\(\) - comecou\)/,
+    "o relogio tem de retomar de onde parou, nao recomecar",
+  );
+
+  /*
+   * 3. O TEMPORIZADOR SO CORRE PARA QUEM TEM O BOTAO NOUTRO LUGAR.
+   *
+   * "Mandar pelo WhatsApp" tem UM unico outro endereco na tela inteira — o
+   * cartao do entregador dentro do painel de Entregadores, que exige
+   * `delivery.courier.manage`. Para quem nao tem essa permissao, esta faixa e
+   * o unico caminho ate o link do entregador, e um aviso que leva embora a
+   * unica forma de fazer uma coisa nao e um aviso: e uma perda.
+   */
+  assert.match(
+    tela,
+    /if \(!dispatchedCourierId \|\| !canManageCouriers \|\| linkPromptPaused\)\s*return;/,
+    "o relogio nao pode correr para quem so tem este caminho ate o link",
+  );
+
+  /*
+   * 4. FECHAR AO MANDAR, MENOS COM A JANELA BLOQUEADA.
+   *
+   * Quando o navegador bloqueia a aba do WhatsApp, o link foi EMITIDO mas nao
+   * foi entregue, e o que resta na tela e o `<a>` de resgate dentro da propria
+   * faixa. Fechar ali deixaria o link emitido, o entregador sem ele, e ninguem
+   * sabendo.
+   */
+  assert.match(
+    tela,
+    /if \(courierLink\.blockedId === dispatchedCourierId\) return;/,
+  );
+  assert.match(
+    tela,
+    /if \(courierLink\.issued\[dispatchedCourierId\]\) setDispatchedCourierId\(null\);/,
+  );
+});
