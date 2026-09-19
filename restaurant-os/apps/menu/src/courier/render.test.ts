@@ -5,7 +5,12 @@ import { parseRunView, type CourierRunView, type CourierStop } from "./api.ts";
 import semValor from "./fixtures/run-sem-valor.json" with { type: "json" };
 import fixture from "./fixtures/run.json" with { type: "json" };
 import { esc, focusSelectors, renderApp, renderGone } from "./render.ts";
-import { initialState, reduce, type AppState } from "./state.ts";
+import {
+  CODE_FIELD_MAXLENGTH,
+  initialState,
+  reduce,
+  type AppState,
+} from "./state.ts";
 
 /*
  * O CONTRATO DA VIEW, lido no HTML como texto — a mesma estrategia dos testes
@@ -182,7 +187,10 @@ test("itens sem preco; o unico valor no cartao e a linha de pagamento na porta",
   for (const list of items) assert.equal(list.includes("R$"), false);
   assert.ok(html.includes("<li>2x Marmita P</li><li>Guaraná 2 L</li><li>Farofa</li>"));
   assert.ok(html.includes("<b>Dinheiro</b> · R$ 84,90 · troco para R$ 100,00"));
-  assert.ok(html.includes("<b>Cartão na entrega</b> · R$ 62,30"));
+  // R$ 129,90: o valor desta parada subiu acima de R$ 100,00 na porta quando a
+  // fixture passou a carregar `requiresCode` (19/09/2026) — e e exatamente
+  // esse limite que faz o servidor exigir o codigo (`LIMITE_NA_PORTA_CENTS`).
+  assert.ok(html.includes("<b>Cartão na entrega</b> · R$ 129,90"));
   // A relatada (ja pago) nao mostra linha nenhuma.
   assert.equal(html.includes("Já pago"), false);
 });
@@ -578,4 +586,219 @@ test("o foco tem plano B: sumindo o controle tocado, ele vai para o cartao", () 
     '[data-tab="arrive"]',
     '[data-period="arrive"]',
   ]);
+});
+
+/*
+ * O CAMPO DO CODIGO DA PORTA.
+ *
+ * O defeito que ele fecha tem data e cara: a parada acima de R$ 100,00 descia
+ * com `requiresCode`, o cartao desenhava "Entreguei" como sempre, e o toque
+ * voltava `DELIVERY_CODE_REQUIRED` do servidor — entrega travada na rua, sem
+ * nenhum lugar onde digitar. Enquanto a parada pedir codigo, aquele lugar e do
+ * campo; o botao volta quando a VIEW disser que a parada nao pede mais.
+ */
+const pedeCodigo = withStops(view, (stop) =>
+  stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
+);
+const cartaoAtivo = (html: string) =>
+  html.slice(html.indexOf('data-state="active"'), html.indexOf('data-state="next"'));
+
+test("parada que pede codigo: o campo ocupa o lugar do 'Entreguei' — e 'Cheguei' fica", () => {
+  const html = renderApp(ready(pedeCodigo), env());
+  assert.equal(count(html, 'data-action="deliver"'), 0, "o botao ali seria um convite ao 409");
+  const card = cartaoAtivo(html);
+  assert.ok(card.includes('<form class="crun-code" data-code data-id="del-1042">'));
+  assert.ok(card.includes("Código da porta"));
+  assert.ok(card.includes("Peça os 6 dígitos ao cliente e digite aqui."));
+  // Chegar e entregar sao atos diferentes, e chegar nao depende de codigo.
+  assert.ok(card.includes('data-action="arrive" data-id="del-1042"'));
+  assert.ok(card.includes("Cheguei"));
+  // O campo do motoboy: teclado numerico, seis digitos, sem autocompletar.
+  assert.ok(card.includes('inputmode="numeric"'));
+  /*
+   * O TETO DO CAMPO DEIXOU DE SER SEIS em 19/09/2026, e a assercao mudou de
+   * verdade junto com ele. A tela do cliente mostra "482 915" (dois blocos de
+   * tres, que e como se dita na porta) e o motoboy cola o que le: com
+   * `maxlength="6"` o navegador cortava em SEIS CARACTERES, o campo virava
+   * "482 91", o POST subia com cinco digitos uteis e o servidor cobrava uma
+   * das cinco tentativas dele por um defeito desta tela. O teto agora so freia
+   * texto colado por engano; quem garante os seis digitos e
+   * `normalizarCodigoDigitado`, o gemeo da funcao do servidor.
+   */
+  assert.equal(
+    card.includes('maxlength="6"'),
+    false,
+    "o corte em 6 caracteres comia o espaco do codigo como o cliente o le",
+  );
+  assert.ok(card.includes(`maxlength="${CODE_FIELD_MAXLENGTH}"`));
+  assert.ok(
+    CODE_FIELD_MAXLENGTH >= "482 915".length,
+    "o codigo formatado da tela do cliente cabe inteiro no campo",
+  );
+  assert.ok(card.includes('autocomplete="off"'));
+  assert.ok(card.includes('aria-label="Código de entrega, 6 dígitos"'));
+  assert.ok(card.includes("Conferir"));
+  // A parada que NAO pede codigo continua exatamente como era.
+  assert.equal(count(renderApp(ready(), env()), "crun-code"), 0);
+});
+
+test("o que ele digitou volta no HTML: o redesenho por innerHTML nao apaga o campo", () => {
+  const html = renderApp(
+    ready(pedeCodigo, { codeDraft: { stopId: "del-1042", value: "4829" } }),
+    env(),
+  );
+  assert.ok(html.includes('value="4829"'));
+  // O rascunho e DAQUELA parada: numa outra, o campo nasce vazio.
+  const deOutra = renderApp(
+    ready(pedeCodigo, { codeDraft: { stopId: "del-1045", value: "4829" } }),
+    env(),
+  );
+  assert.ok(deOutra.includes('value=""'));
+  assert.equal(deOutra.includes('value="4829"'), false);
+  // E aspas no valor nao escapam do atributo.
+  const torto = renderApp(
+    ready(pedeCodigo, { codeDraft: { stopId: "del-1042", value: '"><script>' } }),
+    env(),
+  );
+  assert.equal(torto.includes("<script>"), false);
+});
+
+test("a recusa do codigo e um alerta DENTRO do cartao, com as tentativas que sobraram", () => {
+  const html = renderApp(
+    ready(pedeCodigo, {
+      codeError: {
+        stopId: "del-1042",
+        text: "Código errado. Restam 3 tentativas.",
+        locked: false,
+      },
+    }),
+    env(),
+  );
+  const card = cartaoAtivo(html);
+  assert.ok(
+    card.includes('<p class="crun-code__err" id="crun-code-erro" role="alert">Código errado. Restam 3 tentativas.</p>'),
+  );
+  // O campo aponta para a faixa, que por isso existe SEMPRE no HTML (vazia, a
+  // folha a esconde) — `aria-describedby` nunca aponta para um id ausente.
+  assert.ok(card.includes('aria-describedby="crun-code-dica crun-code-erro"'));
+  const semErro = cartaoAtivo(renderApp(ready(pedeCodigo), env()));
+  assert.ok(semErro.includes('id="crun-code-erro" role="alert"></p>'));
+});
+
+test("o codigo como o cliente o le cabe no campo: '482 915' nao e cortado", () => {
+  // O motoboy cola o texto formatado da tela do cliente. O campo tem de
+  // devolve-lo inteiro no HTML — cortar em "482 91" mandava cinco digitos
+  // uteis e queimava uma das cinco tentativas.
+  const colado = "482 915";
+  const html = renderApp(
+    ready(pedeCodigo, { codeDraft: { stopId: "del-1042", value: colado } }),
+    env(),
+  );
+  const campo = cartaoAtivo(html).match(/<input class="crun-code__field"[^>]*>/)?.[0] ?? "";
+  assert.ok(campo.includes(`value="${colado}"`));
+  const teto = Number(campo.match(/maxlength="(\d+)"/)?.[1] ?? 0);
+  assert.ok(teto >= colado.length, "o teto do campo nao pode comer o espaco");
+});
+
+test("travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo", () => {
+  /*
+   * A frase manda ligar para a loja; ate 19/09/2026 o unico numero clicavel da
+   * tela era o do CLIENTE — quem nao pode liberar a entrega.
+   */
+  const html = renderApp(
+    ready(pedeCodigo, {
+      codeError: {
+        stopId: "del-1042",
+        text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+        locked: true,
+      },
+    }),
+    env(),
+  );
+  const card = cartaoAtivo(html);
+  const bloco = card.slice(card.indexOf('<form class="crun-code"'), card.indexOf("</form>"));
+  assert.ok(bloco.includes('href="tel:+551138152040"'), "o telefone e o da filial");
+  assert.ok(bloco.includes("Ligar para Cantina da Vila · Pinheiros"));
+  // O mesmo botao da tela "Vencido": `.crun-btn` ja e 56 px de altura e a
+  // linha inteira — bem acima dos 44 px do dedo de luva.
+  assert.ok(bloco.includes('<a class="crun-btn crun-btn--primary" href="tel:+551138152040">'));
+  // O numero do CLIENTE (o mesmo cartao o desenha logo acima) nao entra aqui:
+  // e o unico link que o bloco oferece, e ele e da loja.
+  assert.deepEqual(bloco.match(/href="tel:[^"]*"/g), ['href="tel:+551138152040"']);
+  assert.ok(card.includes('href="tel:+5511987651042"'), "o do cliente segue no cartao");
+  // Sem trava nenhuma o bloco nao oferece telefone de loja: a saida so existe
+  // quando a porta se fechou.
+  assert.equal(cartaoAtivo(renderApp(ready(pedeCodigo), env())).includes("tel:+551138152040"), false);
+});
+
+test("travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar ligar", () => {
+  const semTel: CourierRunView = { ...pedeCodigo, branch: { ...pedeCodigo.branch, phone: null } };
+  const state = ready(semTel, {
+    codeError: {
+      stopId: "del-1042",
+      text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+      locked: true,
+    },
+  });
+  // O cache da tela "Vencido" tambem nao tem numero: nao ha telefone nenhum a
+  // oferecer, e inventar um seria pior que a frase curta.
+  const html = renderApp({ ...state, goneBranch: { name: "Cantina da Vila · Pinheiros", phone: null } }, env());
+  const card = cartaoAtivo(html);
+  const bloco = card.slice(card.indexOf('<form class="crun-code"'), card.indexOf("</form>"));
+  assert.ok(bloco.includes("Não tenho o telefone da loja aqui."));
+  assert.equal(/href="tel:/.test(bloco), false);
+});
+
+test("travado: o campo e o 'Conferir' param de aceitar dedo", () => {
+  const html = renderApp(
+    ready(pedeCodigo, {
+      codeError: {
+        stopId: "del-1042",
+        text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+        locked: true,
+      },
+    }),
+    env(),
+  );
+  const card = cartaoAtivo(html);
+  assert.ok(card.includes('aria-describedby="crun-code-dica crun-code-erro" disabled/>'));
+  assert.ok(card.includes('data-action="code-go" data-id="del-1042" disabled>'));
+  // "Cheguei" continua vivo: a trava e do codigo, nao da chegada.
+  assert.ok(card.includes('data-action="arrive" data-id="del-1042">'));
+});
+
+test("com o codigo em voo o botao diz 'Conferindo…' e o campo continua editavel", () => {
+  const html = renderApp(
+    ready(pedeCodigo, {
+      busy: "code:del-1042",
+      codeDraft: { stopId: "del-1042", value: "482915" },
+    }),
+    env(),
+  );
+  const card = cartaoAtivo(html);
+  assert.ok(card.includes('aria-busy="true"'));
+  assert.ok(card.includes("Conferindo…"));
+  // Desabilitar o campo fecharia o teclado do celular no meio da espera — e o
+  // que ele digitou continua la, porque o valor vem do estado.
+  const campo = card.match(/<input class="crun-code__field"[^>]*>/)?.[0] ?? "";
+  assert.ok(campo.includes('value="482915"'));
+  assert.equal(campo.includes("disabled"), false);
+});
+
+test("o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele digita", () => {
+  const html = renderApp(
+    ready(pedeCodigo, {
+      codeDraft: { stopId: "del-1042", value: "482915" },
+      notice: { tone: "error", text: "Código errado. Restam 3 tentativas." },
+    }),
+    env(),
+  );
+  assert.equal(
+    count(html, "482915"),
+    1,
+    "o valor so pode existir no `value` do proprio campo",
+  );
+  for (const atributo of html.match(/aria-label="[^"]*"/g) ?? []) {
+    assert.equal(atributo.includes("482915"), false);
+  }
 });

@@ -205,8 +205,9 @@ const SLUG = "quality-storefront";
  * Outro documento no mesmo artefato (`courier.html`, construido por
  * `apps/menu/vite.courier.config.ts` e servido pelo MESMO `serve.mjs`). O
  * percurso `courier-portal` mede a pagina que o entregador abre na rua: as
- * tres abas, o toque em "Cheguei" e "Entreguei" na parada ativa e a lista de
- * pagamento de "Hoje". Roda so no celular (o portal e mobile-first e nao tem
+ * tres abas, o toque em "Cheguei" e "Entreguei" na parada ativa, o CODIGO DA
+ * PORTA da parada que o exige (errado e depois certo) e a lista de pagamento
+ * de "Hoje". Roda so no celular (o portal e mobile-first e nao tem
  * layout de mesa) e nos DOIS temas — o portal segue o aparelho
  * (`data-theme="auto"`), e o entregador trabalha de noite.
  *
@@ -216,6 +217,17 @@ const SLUG = "quality-storefront";
  * inventado e so existe aqui: o dublê nao o confere, e o formato e o da rota.
  */
 const COURIER_TOKEN = "quality-courier-3fV9kQzR8wL2aB7cD9eF1gH3jK5mN7pQ";
+/**
+ * O CODIGO DA PORTA DA TERCEIRA PARADA — e ele mora AQUI, nunca na fixture.
+ *
+ * A fixture e a VISTA que desce para o celular do entregador, e nela o codigo
+ * nao existe por contrato: so o booleano `requiresCode`. Mandar o numero junto
+ * seria entrega-lo a quem ele deveria provar. Quem guarda o segredo e o
+ * servidor — e neste percurso, o dublê que faz o papel dele.
+ */
+const COURIER_DOOR_CODE = "482915";
+/** O mesmo teto do servico (`MAX_TENTATIVAS`, `delivery-door-code.ts`). */
+const COURIER_DOOR_MAX_TRIES = 5;
 const COURIER_RUN_FIXTURE = JSON.parse(
   readFileSync(
     resolve(root, "apps/menu/src/courier/fixtures/run.json"),
@@ -224,8 +236,9 @@ const COURIER_RUN_FIXTURE = JSON.parse(
 );
 
 /**
- * O percurso do portal: relatar a parada ativa (Cheguei, Entreguei), ver
- * "Hoje" em 7 dias e abrir "Posicao". O interruptor de posicao NAO e tocado:
+ * O percurso do portal: relatar a parada ativa (Cheguei, Entreguei), conferir
+ * o CODIGO DA PORTA da ultima parada (errado e depois certo), ver "Hoje" em 7
+ * dias e abrir "Posicao". O interruptor de posicao NAO e tocado:
  * ligado, ele pede geolocalizacao ao navegador, e o headless sem permissao
  * responderia "negado" — a sonda mede o interruptor como controle de qualquer
  * jeito, e o envio a cada 30 s e provado em `position.test.ts`.
@@ -253,6 +266,70 @@ async function driveCourierPortal(session) {
    * dublê aceitava qualquer POST. Agora ele EXIGE a chave, e o retorno so
    * chega ao cartao relatado se a pagina mandou a dela.
    */
+  /*
+   * O CODIGO DA PORTA — os DOIS caminhos, e nesta ordem.
+   *
+   * A terceira parada da fixture desce com `requiresCode` (o que o cliente
+   * paga na porta passa de R$ 100,00), e por isso o cartao dela nao desenha
+   * "Entreguei": desenha o campo. O percurso prova o caminho INFELIZ primeiro
+   * — seis digitos errados, o 400 do servidor e a frase com o que sobrou —
+   * porque e nele que a tela travava: ate 19/09/2026 o botao estava la, o
+   * toque voltava `DELIVERY_CODE_REQUIRED` e nao havia onde digitar.
+   *
+   * O dublê so derruba `requiresCode` com o codigo CERTO, e o botao
+   * "Entreguei" so aparece na vista que ele devolve. Um "espera o botao" que
+   * passasse sem o acerto provaria o contrario do que este bloco existe para
+   * provar.
+   */
+  await session.waitFor('.crun-stop[data-state="active"] .crun-code__field');
+  await session.probe("portal: codigo da porta");
+  await session.fill(
+    '.crun-stop[data-state="active"] .crun-code__field',
+    "111111",
+    { label: "Codigo errado" },
+  );
+  await session.tap('.crun-stop[data-state="active"] [data-action="code-go"]', {
+    label: "Conferir (codigo errado)",
+  });
+  // A faixa de recusa so ocupa espaco quando tem texto (`:empty` a esconde):
+  // achar ela visivel e a prova de que o 400 chegou e virou frase.
+  await session.waitFor(
+    '.crun-stop[data-state="active"] .crun-code__err:not(:empty)',
+  );
+  /*
+   * A FRASE TEM DE SER A DO SERVIDOR, e nao "uma frase qualquer".
+   *
+   * "Faixa nao-vazia" era assercao fraca demais e ela MENTIU: com o dublê
+   * estourando ReferenceError dentro do `fetch`, a pagina classificava a
+   * recusa como queda de rede e enchia a MESMA faixa com "Nao foi registrado.
+   * Confira a internet e toque de novo.". Verde aqui, e o caminho do codigo
+   * nunca exercitado — o travamento so aparecia tres passos adiante, no
+   * "Entreguei" que nao nascia.
+   *
+   * Agora o passo cobra a frase do contrato COM A CONTAGEM (`ct.code.wrongLeft`,
+   * `apps/menu/src/courier/strings.ts`): ela so pode existir se o 400 veio do
+   * dublê com `DELIVERY_CODE_WRONG` e o `restantes` que ele cobrou. Uma queda
+   * de rede nao sabe quantas tentativas sobraram.
+   */
+  const recusaDoCodigo = await session.textOf(
+    '.crun-stop[data-state="active"] .crun-code__err',
+  );
+  assert(
+    recusaDoCodigo ===
+      `Código errado. Restam ${COURIER_DOOR_MAX_TRIES - 1} tentativas.`,
+    `MENU_COURIER_CODE_REFUSAL_UNEXPECTED: a faixa do codigo nao trouxe a recusa do servidor (${JSON.stringify(recusaDoCodigo)})`,
+  );
+  await session.probe("portal: codigo errado");
+  await session.fill(
+    '.crun-stop[data-state="active"] .crun-code__field',
+    COURIER_DOOR_CODE,
+    { label: "Codigo certo" },
+  );
+  await session.tap('.crun-stop[data-state="active"] [data-action="code-go"]', {
+    label: "Conferir (codigo certo)",
+  });
+  await session.waitFor('.crun-stop[data-state="active"] [data-action="deliver"]');
+  await session.probe("portal: codigo conferido");
   await session.tap('.crun-stop[data-state="active"] [data-action="deliver"]', {
     label: "Entreguei (ultima parada)",
   });
@@ -870,6 +947,7 @@ async function main() {
         pub03,
         closedCardLayouts,
       };
+      const freshness = await artifactFreshness();
       await writeReport({
         status: "failed",
         gate: "menu-browser-quality",
@@ -877,15 +955,35 @@ async function main() {
         profile: PROFILE_LABEL,
         browser: browserVersion.Browser,
         artifact: relative(root, distribution).replaceAll("\\", "/"),
-        artifactFreshness: await artifactFreshness(),
+        artifactFreshness: freshness,
         baseline: baseline.summary,
         performanceRatchet: vitals.summary,
         failures,
         evidence,
       });
+      /*
+       * O AVISO DE ARTEFATO VELHO SOBE JUNTO COM A FALHA — e nao so no
+       * relatorio em disco.
+       *
+       * Ele ja era calculado e gravado, mas quem le uma reprovacao le o
+       * TERMINAL, e ali a unica pista que importava ficava de fora. Em
+       * 19/09/2026 isto custou uma investigacao inteira: o percurso do codigo
+       * da porta reprovou por nao achar o campo, e a causa era um `dist` tres
+       * horas mais velho que o fonte. Caca-se o defeito no lugar errado
+       * enquanto a resposta estava calculada e calada.
+       *
+       * Continua sem REPROVAR por estar velho (editar sem reconstruir a cada
+       * salvar e o normal), mas agora ele fala na hora em que doi.
+       */
       throw new Error(
         [
           "MENU_BROWSER_QUALITY_FAILED",
+          ...(freshness.stale
+            ? [
+                `AVISO: o artefato medido e ${freshness.staleByMinutes} min MAIS VELHO que o fonte.`,
+                "       Reconstrua antes de acreditar nesta falha: pnpm --filter @restaurant-os/menu build",
+              ]
+            : []),
           ...failures.map((failure) => `- ${failure}`),
           `EVIDENCE:${JSON.stringify(evidence)}`,
         ].join("\n"),
@@ -2793,7 +2891,7 @@ const JOURNEYS = [
     id: "courier-portal",
     title: "Portal do motoboy: Cheguei, Entreguei, Hoje e Posicao (claro)",
     notes:
-      "A pagina `/pedir/e/<token>` que o entregador abre pelo WhatsApp (outro documento do mesmo artefato, `courier.html`). GET dublado com a fixture do desenho; as POSTs devolvem a view mudada, e a tela so muda quando ela chega. So celular; o mesmo percurso roda no tema escuro em `courier-portal-dark`.",
+      "A pagina `/pedir/e/<token>` que o entregador abre pelo WhatsApp (outro documento do mesmo artefato, `courier.html`). GET dublado com a fixture do desenho; as POSTs devolvem a view mudada, e a tela so muda quando ela chega. A ultima parada exige o codigo da porta, e o percurso digita o errado antes do certo. So celular; o mesmo percurso roda no tema escuro em `courier-portal-dark`.",
     path: `/pedir/e/${COURIER_TOKEN}`,
     courierRun: true,
     viewports: ["mobile"],
@@ -4126,12 +4224,50 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
  * `auditPub03Scenario`), para que nenhum deles esqueca as regras.
  */
 function deterministicEnvironmentSource(config) {
-  return `(${deterministicEnvironment.toString()})(${JSON.stringify(
-    config,
-  )}, (${publicLinkRules.toString()})(${JSON.stringify(PUBLIC_LINK_COUPON)}));`;
+  return `(${deterministicEnvironment.toString()})(${JSON.stringify({
+    ...config,
+    /*
+     * AS CONSTANTES DO MODULO DESCEM PELO CONFIG — e o motivo e que `toString()`
+     * leva o CORPO da funcao, nunca o escopo dela.
+     *
+     * `deterministicEnvironment` e injetada como TEXTO por
+     * `Page.addScriptToEvaluateOnNewDocument`: o que chega na aba e a funcao
+     * sozinha, com `config` e `rules` nos parametros e MAIS NADA. Toda
+     * constante deste arquivo que o corpo dela mencione vira identificador
+     * livre la dentro — e um identificador livre nao e erro de sintaxe, entao
+     * nada avisa: a linha so estoura, em ReferenceError, no dia em que o
+     * percurso passa por ela.
+     *
+     * Foi o que aconteceu com o CODIGO DA PORTA. `COURIER_DOOR_CODE` e
+     * `COURIER_DOOR_MAX_TRIES` moravam so aqui no node, e a rota `/code` do
+     * dublê os citava; na aba, o primeiro "Conferir" lancava ReferenceError
+     * DENTRO do `fetch` dublado. Para a pagina isso e indistinguivel da rede
+     * caindo — vira `kind: "network"` e a faixa da parada enche com "Nao foi
+     * registrado. Confira a internet e toque de novo.". O passo do codigo
+     * ERRADO passava assim mesmo (ele so exigia faixa nao-vazia), e o do
+     * codigo CERTO travava esperando um "Entreguei" que nunca nasceria. O
+     * defeito estava no dublê, nao na tela.
+     *
+     * Entao: constante que o corpo injetado usa desce POR AQUI, e os dois
+     * lugares que injetam a recebem sem precisar lembrar dela.
+     */
+    constantesDoModulo: {
+      courierDoorCode: COURIER_DOOR_CODE,
+      courierDoorMaxTries: COURIER_DOOR_MAX_TRIES,
+      cartSession: CART_SESSION_FIXTURE,
+    },
+  })}, (${publicLinkRules.toString()})(${JSON.stringify(PUBLIC_LINK_COUPON)}));`;
 }
 
 function deterministicEnvironment(config, rules) {
+  // O escopo do modulo NAO atravessa o `toString()` (ver
+  // `deterministicEnvironmentSource`): estas tres chegam pelo config e voltam a
+  // ter o nome que o corpo do dublê ja usava.
+  const {
+    courierDoorCode: COURIER_DOOR_CODE,
+    courierDoorMaxTries: COURIER_DOOR_MAX_TRIES,
+    cartSession: CART_SESSION_FIXTURE,
+  } = config.constantesDoModulo;
   const epoch = Date.parse(config.epoch);
   const gate = {
     clockOffsetMs: 0,
@@ -4157,6 +4293,13 @@ function deterministicEnvironment(config, rules) {
      * ela e DETERMINISTICA, porque repete entre tentativas do mesmo alvo.
      */
     courierKeys: [],
+    /**
+     * Quantas vezes o codigo da porta foi digitado ERRADO nesta rodada. Mora
+     * aqui, e nao na copia da rota, porque a copia da rota E o corpo da
+     * resposta: um contador dentro dela seria um campo que o servidor real
+     * nunca manda para o celular do entregador.
+     */
+    courierCodeAttempts: 0,
     /**
      * A CSP RECUSOU ALGUMA COISA? Esta lista e o instrumento que faltava.
      *
@@ -4487,7 +4630,8 @@ function deterministicEnvironment(config, rules) {
 
     if (path.startsWith("/public/v1/run/")) {
       /*
-       * O PORTAL DO MOTOBOY: `GET run/:token` e as quatro POSTs, todas
+       * O PORTAL DO MOTOBOY: `GET run/:token` e as CINCO POSTs (chegada,
+       * entrega relatada, codigo da porta, retorno e posicao), todas
        * devolvendo a view inteira — a tela renderiza o que volta, sem estado
        * otimista, e e isso que o dublê precisa reproduzir. Regras copiadas do
        * contrato (`apps/menu/src/courier/api.ts`): "Cheguei" grava
@@ -4508,7 +4652,7 @@ function deterministicEnvironment(config, rules) {
       if (method === "POST") {
         const now = new Date(Date.now()).toISOString();
         /*
-         * A CHAVE DE IDEMPOTENCIA E OBRIGATORIA NOS TRES RELATOS — e este
+         * A CHAVE DE IDEMPOTENCIA E OBRIGATORIA EM TODA ESCRITA — e este
          * dublê recusa sem ela, exatamente como o kernel da API.
          *
          * Ate 18/09/2026 ele aceitava qualquer POST, e foi essa
@@ -4526,13 +4670,41 @@ function deterministicEnvironment(config, rules) {
             : (Object.entries(headers).find(
                 ([name]) => name.toLowerCase() === "idempotency-key",
               )?.[1] ?? null);
-        if (action[0] === "stops" || action[0] === "return") {
+        /*
+         * O CODIGO DA PORTA EXIGE CHAVE COMO AS IRMAS — e a historia deste
+         * bloco e a razao de ele estar escrito assim.
+         *
+         * Entre 19/09/2026 e o conserto, a regra daqui ISENTAVA `/code` da
+         * chave e ainda RECUSAVA com 400 a pagina que mandasse uma. O
+         * argumento parecia bom (chave deterministica prenderia a entrega no
+         * primeiro digito errado), mas ele descrevia o CLIENTE, nao o
+         * servidor: o controlador nao declarava politica nenhuma, e como o
+         * interceptor do kernel e global, aquela rota respondia 500
+         * IDEMPOTENCY_POLICY_MISSING a QUALQUER chamada, com ou sem chave.
+         *
+         * O dublê ficou entao mais permissivo que o kernel num lado e mais
+         * severo no outro, e carimbou verde um contrato invertido: o portao
+         * aprovava exatamente a pagina que 500 em producao. UM DUBLE NUNCA
+         * PODE APROVAR O QUE O KERNEL RECUSA — quando ele e o unico portao
+         * automatizado de uma frente, o que ele mede vira a verdade da frente,
+         * e uma verdade inventada aqui so aparece na calcada, com a comida na
+         * mao do motoboy.
+         *
+         * Agora `/code` tem `@RequireIdempotency` como `arrived`, `delivered`
+         * e `return`, com a chave SORTEADA a cada envio (a pagina a sorteia em
+         * `freshIdempotencyKey`), e a regra volta a ser a simples: toda
+         * escrita do portal exige chave. A posicao continua fora — o kernel a
+         * le como leitura.
+         */
+        const escritaComChave =
+          action[0] === "stops" || action[0] === "return";
+        if (escritaComChave) {
           if (!/^[A-Za-z0-9._:-]{8,200}$/.test(String(idempotencyKey ?? ""))) {
             return json(
               {
                 code: "IDEMPOTENCY_KEY_REQUIRED",
                 message:
-                  "os relatos do portal exigem Idempotency-Key (8-200 de [A-Za-z0-9._:-])",
+                  "as escritas do portal exigem Idempotency-Key (8-200 de [A-Za-z0-9._:-])",
               },
               400,
             );
@@ -4547,6 +4719,67 @@ function deterministicEnvironment(config, rules) {
             (candidate) => candidate.deliveryId === action[1],
           );
           if (!stop) return json({ message: "not found" }, 404);
+          /*
+           * O CODIGO DA PORTA, com as MESMAS recusas do servico real
+           * (`verifyDeliveryCode`, `courier-link.service.ts`): travado antes de
+           * conferir, errado com a contagem do que sobrou, e o acerto que
+           * derruba `requiresCode` daquela parada e devolve a vista inteira —
+           * e e a vista que troca o campo pelo botao "Entreguei".
+           *
+           * O contador e POR RODADA e vive em `gate`, nunca na vista: o codigo
+           * e o que resta dele nao descem para o celular do entregador.
+           */
+          if (action[2] === "code") {
+            if (!stop.requiresCode) return json(run);
+            if (gate.courierCodeAttempts >= COURIER_DOOR_MAX_TRIES) {
+              return json(
+                {
+                  code: "DELIVERY_CODE_LOCKED",
+                  message:
+                    "As tentativas acabaram. Peça para a loja liberar esta entrega.",
+                },
+                409,
+              );
+            }
+            const digitado = String(
+              JSON.parse(String(init.body ?? "{}")).code ?? "",
+            ).replace(/[^0-9]/g, "");
+            if (digitado !== COURIER_DOOR_CODE) {
+              gate.courierCodeAttempts += 1;
+              const restantes = Math.max(
+                0,
+                COURIER_DOOR_MAX_TRIES - gate.courierCodeAttempts,
+              );
+              return json(
+                {
+                  code: "DELIVERY_CODE_WRONG",
+                  message:
+                    restantes > 0
+                      ? "Código errado. Confira com o cliente."
+                      : "As tentativas acabaram. Peça para a loja liberar esta entrega.",
+                  restantes,
+                },
+                400,
+              );
+            }
+            stop.requiresCode = false;
+            return json(run);
+          }
+          /*
+           * A GUARDA DO "ENTREGUEI", copiada do servidor (`reportDelivered`):
+           * relato sem codigo conferido e 409, e nao um relato aceito em
+           * silencio. Sem ela o portao aprovaria uma tela que oferece o botao
+           * cedo demais — que e exatamente a entrega travada na rua.
+           */
+          if (action[2] === "delivered" && stop.requiresCode) {
+            return json(
+              {
+                code: "DELIVERY_CODE_REQUIRED",
+                message: "Confirme o código de entrega com o cliente antes.",
+              },
+              409,
+            );
+          }
           if (action[2] === "arrived" && stop.arrivedAt === null) {
             stop.arrivedAt = now;
             stop.canArrive = false;

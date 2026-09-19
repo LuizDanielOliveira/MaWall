@@ -65,6 +65,68 @@ export const ct = {
     noneHint: "Quando o restaurante despachar, ela aparece aqui.",
   },
 
+  /*
+   * O CODIGO DA PORTA — as frases de quem esta parado na calcada.
+   *
+   * CADA DESFECHO TEM FRASE PROPRIA porque cada um pede uma acao diferente
+   * dele: errou e ainda pode tentar (confira com o cliente), a tentativa nao
+   * foi cobrada (toque de novo), ou acabou (ligue para a loja). Uma frase so
+   * para os tres — "Não deu certo, tente de novo" — mandaria ele tentar num
+   * campo que o servidor nao aceita mais, na rua, com o cliente esperando.
+   *
+   * NENHUMA DELAS REPETE O CODIGO. Ele nao entra em aviso, em rotulo nem em
+   * `aria-label`: e o segredo que a porta prova, e quem o guarda e o servidor.
+   */
+  code: {
+    title: "Código da porta",
+    hint: "Peça os 6 dígitos ao cliente e digite aqui.",
+    /** O rotulo do campo — o que o leitor de tela anuncia. */
+    label: "Código de entrega, 6 dígitos",
+    confirm: "Conferir",
+    /** O rotulo do botao enquanto o POST viaja. */
+    checking: "Conferindo…",
+    /** Campo vazio: a tela nem chega a mandar. */
+    empty: "Digite os 6 dígitos antes de conferir.",
+    /**
+     * ENTER COM O PORTAL OCUPADO. O botao "Conferir" fica apagado enquanto ha
+     * um toque em voo, mas o Enter do teclado numerico manda o formulario do
+     * mesmo jeito — e ate 19/09/2026 esse caminho voltava calado. A frase diz
+     * o que esta acontecendo e o que fazer; nao acusa ninguem de nada.
+     */
+    busy: "Ainda estou enviando o toque anterior. Espere e toque em “Conferir”.",
+    /** 400 DELIVERY_CODE_WRONG sem contagem: o servidor nao disse quantas faltam. */
+    wrong: "Código errado. Confira com o cliente.",
+    /**
+     * 400 DELIVERY_CODE_WRONG com a contagem que o SERVIDOR mandou. Ela so
+     * aparece quando ele a manda: um numero suposto aqui viraria "resta 1
+     * tentativa" numa entrega que ainda tinha tres.
+     */
+    wrongLeft: (restantes: number) =>
+      restantes === 1
+        ? "Código errado. Resta 1 tentativa."
+        : `Código errado. Restam ${restantes} tentativas.`,
+    /** 409 DELIVERY_CODE_RETRY: nada foi gasto, e tocar de novo resolve. */
+    retry: "Não deu para registrar a tentativa. Toque em Conferir de novo.",
+    /**
+     * 409 DELIVERY_CODE_LOCKED. NAO diz "tente de novo" — seria mentira, e ele
+     * ficaria tentando na calcada. A saida e a loja, e a frase e so isso.
+     */
+    locked: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+    /**
+     * TRAVADO E SEM O TELEFONE DA FILIAL NA VIEW.
+     *
+     * A frase acima manda ligar para a loja, e a tela agora desenha o botao
+     * com o numero dela. Quando a view nao trouxe telefone nenhum, a tela DIZ
+     * QUE NAO SABE em vez de mandar ligar para um numero que ela nao tem — e
+     * aponta o unico caminho que sobra, o mesmo por onde o link chegou.
+     */
+    lockedNoPhone: "Não tenho o telefone da loja aqui. Peça pelo WhatsApp que mandou o link.",
+    /** 409 DELIVERY_CODE_REQUIRED no "Entreguei": a guarda do servidor. */
+    required: "Esta entrega pede o código do cliente antes do “Entreguei”.",
+    /** A view voltou sem `requiresCode`: o botao nasceu, e ele precisa ve-lo. */
+    ok: "Código conferido. Agora toque em “Entreguei”.",
+  },
+
   ret: {
     kicker: "Volta prevista",
     kickerAt: (time: string) => `Volta prevista ${time}`,

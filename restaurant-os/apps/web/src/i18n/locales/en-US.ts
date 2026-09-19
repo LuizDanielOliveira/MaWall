@@ -5888,6 +5888,32 @@ const enUS: TranslationResource = {
       cancelBack: "Back",
       cancelError: "This delivery could not be cancelled.",
       /*
+       * The door code seen from the dock (19/09/2026). The requirement is born
+       * at dispatch, the customer reads the six digits on public tracking and
+       * the courier types them into the Portal. NONE of these strings carries
+       * the code itself — it is the secret the door proves.
+       *
+       * `codeWaiting` is what the badge says when the server sends NO reason:
+       * the screen admits it does not know instead of guessing one of the two.
+       */
+      codeWaiting: "Waiting for the customer's code at the door",
+      codeReasonHighValue: "Waiting for the code · high amount at the door",
+      codeReasonUnknownValue: "Waiting for the code · amount unknown",
+      codeAttempts_one: "{{count}} attempt left",
+      codeAttempts_other: "{{count}} attempts left",
+      /* It does NOT say "try again": that would be a lie, and the courier
+         would keep trying on the pavement. The way out is the store. */
+      codeLocked:
+        "Attempts are gone: the courier cannot try again. Only the store can release this delivery.",
+      codeWaive: "Release without code",
+      codeWaiveTitle:
+        "Go on without checking the door code — the reason is recorded with your name",
+      codeWaiveReason: "Why does this delivery go on without the code?",
+      codeWaiveReasonAria:
+        "Reason for releasing delivery {{code}} without the door code",
+      codeWaiveConfirm: "Release the delivery",
+      codeWaiveError: "This delivery could not be released without the code.",
+      /*
        * Last-resort copy: `operatorErrorMessage` prefers the server's code and
        * then its phrase, and only falls back here when neither is usable.
        */
@@ -6037,7 +6063,8 @@ const enUS: TranslationResource = {
       from: "From the store",
       to: "To",
       searching: "Looking for addresses in {{city}}…",
-      chooseHint: "Pick the exact address — similar addresses charge different fees.",
+      chooseHint:
+        "Pick the exact address — similar addresses charge different fees.",
       measuring: "Measuring the route along the streets…",
       measuredByStreet: "Measured along streets",
       measuredStraight: "Measured as the crow flies",
@@ -6050,12 +6077,14 @@ const enUS: TranslationResource = {
       radius: "{{max}} km radius",
       courierPay: "The courier would get",
       courierPick: "Pick a courier to see the payout.",
-      noEta: "No honest time to promise: the route was not measured along streets.",
+      noEta:
+        "No honest time to promise: the route was not measured along streets.",
       noTrace: "Without the street trace, the map shows only the destination.",
       noFee: "No measurement, no fee to quote.",
       error: "Could not run this route simulation right now.",
       again: "Try again",
-      createsNothing: "This is only a dry run: nothing was created, nothing was charged, nobody was dispatched.",
+      createsNothing:
+        "This is only a dry run: nothing was created, nothing was charged, nobody was dispatched.",
     },
     settlement: {
       error: "The delivery could not be settled.",

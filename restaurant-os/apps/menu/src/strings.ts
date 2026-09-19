@@ -727,6 +727,22 @@ export const t = {
     readyPickupBody: "Pode buscar no balcão.",
     dispatchedTitle: "Saiu para entrega",
     dispatchedBody: "O pedido está a caminho do endereço que você informou.",
+    /*
+     * O CÓDIGO DA PORTA. Só aparece enquanto o pedido está a caminho, e some
+     * assim que o entregador confere — um código já usado na tela ensinaria o
+     * cliente a ditar um número que o servidor recusa, na porta, com o
+     * entregador esperando.
+     *
+     * A frase diz quem fala e quando: é o cliente que dita, na chegada. O
+     * contrário — o entregador dizendo o código e o cliente confirmando —
+     * entrega o código a quem ainda não provou nada.
+     */
+    doorCodeLabel: "Código de entrega",
+    doorCodeHint:
+      "Diga este código ao entregador quando ele chegar. Ele só finaliza a entrega com o código certo.",
+    /** Rótulo de leitor de tela: o número dito dígito a dígito. */
+    doorCodeAria: (code: string) =>
+      `Código de entrega: ${code.split("").join(" ")}`,
     deliveredTitle: "Pedido entregue",
     deliveredBody:
       "Se algo não chegou como você pediu, fale com o restaurante.",

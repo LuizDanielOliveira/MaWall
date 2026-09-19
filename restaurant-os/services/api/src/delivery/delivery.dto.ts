@@ -274,6 +274,28 @@ export class CancelDeliveryDto {
   reason!: string;
 }
 
+/**
+ * A LIBERACAO DE EMERGENCIA DO CODIGO DA PORTA — mesmo molde do cancelamento,
+ * e isso e a decisao inteira.
+ *
+ * Liberar e assumir a entrega SEM a prova de que o motoboy chegou na porta
+ * certa. Um ato desses precisa de dono, de hora e de POR QUE, e o motivo e o
+ * unico dos tres que a maquina nao consegue preencher sozinha — entao ele e
+ * obrigatorio aqui, com o mesmo piso de tres letras do cancelamento. Motivo em
+ * branco nao e motivo: "" gravado na coluna nao explica nada a quem abrir a
+ * trilha em dezembro procurando saber por que aquela entrega passou sem codigo.
+ *
+ * O CODIGO NAO ENTRA NESTE CORPO. Quem libera nao digita o codigo — ele nem
+ * sabe qual e, e nao deveria: conferir e o caminho do motoboy pelo portal. Aqui
+ * so se declara que a conferencia NAO vai acontecer.
+ */
+export class WaiveDeliveryCodeDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  reason!: string;
+}
+
 export class ConfirmCourierReturnDto {
   @IsOptional()
   @Type(() => Number)
@@ -580,6 +602,22 @@ export class CourierPositionDto {
   @Min(-180)
   @Max(180)
   lng!: number;
+}
+
+/**
+ * O CODIGO DA PORTA, como o motoboy digita.
+ *
+ * `MaxLength(16)` e nao `Matches(/^\d{6}$/)`: quem normaliza e o servidor
+ * (`normalizarCodigoDigitado` tira espaco, hifen e ponto — o motoboy digita de
+ * luva, no sol), e quem confere e `codigoConfere`, em tempo constante. Uma
+ * regra de formato AQUI recusaria "482 915" com 400 antes de qualquer
+ * conferencia, e o motoboy leria "requisicao invalida" onde digitou o codigo
+ * certo. O teto existe so para um corpo gigante nao chegar ao comparador.
+ */
+export class CourierDeliveryCodeDto {
+  @IsString()
+  @MaxLength(16)
+  code!: string;
 }
 
 export class CourierSummaryQueryDto {

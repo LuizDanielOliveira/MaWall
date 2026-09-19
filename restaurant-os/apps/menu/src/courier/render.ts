@@ -41,7 +41,7 @@ import {
   type StopState,
 } from "./model.ts";
 import type { AppState, Tab } from "./state.ts";
-import { failureMessage } from "./state.ts";
+import { CODE_FIELD_MAXLENGTH, failureMessage } from "./state.ts";
 import { ct } from "./strings.ts";
 
 export type RenderEnv = Readonly<{
@@ -252,14 +252,104 @@ function renderPayment(stop: CourierStop): string {
   );
 }
 
+/**
+ * O CAMPO DO CODIGO — no lugar exato onde o "Entreguei" estaria.
+ *
+ * NAO E UM AVISO ACIMA DO BOTAO, e isso e a decisao. O botao continuava ali,
+ * convidativo, e o toque dele voltava `DELIVERY_CODE_REQUIRED` do servidor
+ * (`courier-link.service.ts`): a entrega travava na rua sem que a tela nunca
+ * tivesse oferecido onde digitar. Enquanto `requiresCode` for verdade, o verbo
+ * daquele lugar e "Conferir"; o "Entreguei" volta sozinho quando a view do
+ * servidor disser que a parada nao pede mais codigo.
+ *
+ * "CHEGUEI" CONTINUA INTACTO ao lado: chegar e entregar sao dois atos, e o
+ * primeiro nao depende de codigo nenhum. Esconde-lo aqui puniria o motoboy
+ * que chegou na porta e ainda esta pedindo os digitos ao cliente — e e
+ * justamente `arrivedAt` que o canal externo espera ouvir.
+ *
+ * O VALOR DIGITADO VEM DO ESTADO (`state.codeDraft`) porque esta pagina
+ * redesenha por `innerHTML`: sem isso, a recarga de 60 s apagaria os digitos
+ * debaixo do dedo dele.
+ */
+function renderCodeField(stop: CourierStop, state: AppState): string {
+  const busyId = `code:${stop.deliveryId}`;
+  const sending = state.busy === busyId;
+  const anyBusy = state.busy !== null;
+  const draft =
+    state.codeDraft?.stopId === stop.deliveryId ? state.codeDraft.value : "";
+  const failure =
+    state.codeError?.stopId === stop.deliveryId ? state.codeError : null;
+  const locked = failure?.locked === true;
+  /*
+   * TRAVOU: O TELEFONE DA LOJA TEM DE ESTAR AQUI DENTRO.
+   *
+   * A frase do travamento manda ligar para a loja (`ct.code.locked`) e, ate
+   * 19/09/2026, a vista normal do portal nao desenhava telefone nenhum da
+   * filial: os unicos `tel:` da tela eram os dos CLIENTES de cada parada —
+   * justamente quem nao consegue liberar a entrega. Ele ficava na calcada com
+   * uma ordem e nenhum jeito de cumpri-la, e o unico numero clicavel a mao era
+   * o errado.
+   *
+   * E o MESMO botao da tela "Vencido" (`renderGone`), e por isso a mesma
+   * classe: `.crun-btn` ja nasce com 56 px de altura e a linha inteira de
+   * largura, bem acima dos 44 px que um dedo de luva exige. Ele mora numa
+   * segunda `.crun-code__row` porque e essa regra que da o espaco de cima e a
+   * quebra de linha — sem inventar classe nova na folha.
+   *
+   * SEM TELEFONE NA VIEW, A TELA DIZ QUE NAO SABE.
+   */
+  const branch: Readonly<{ name: string; phone: string | null }> | null =
+    state.view?.branch ?? state.goneBranch;
+  const branchTel = branch ? telHref(branch.phone) : null;
+  const callBranch = !locked
+    ? ""
+    : branch && branchTel
+      ? `<div class="crun-code__row">` +
+        `<a class="crun-btn crun-btn--primary" href="${esc(branchTel)}">` +
+        `${icon(ICON.phone, 20)}${esc(ct.gone.call(branch.name))}</a>` +
+        `</div>`
+      : `<p class="crun-fine">${icon(ICON.info)}<span>${ct.code.lockedNoPhone}</span></p>`;
+  /*
+   * ID FIXO, e ele pode ser fixo: so a parada ATIVA desenha este bloco, e so
+   * existe uma ativa por vez. Um id derivado do `deliveryId` seria texto do
+   * SERVIDOR dentro de um seletor e de um `aria-describedby`.
+   */
+  const hintId = "crun-code-dica";
+  const errorId = "crun-code-erro";
+  return (
+    `<form class="crun-code" data-code data-id="${esc(stop.deliveryId)}">` +
+    `<p class="crun-code__title">${ct.code.title}</p>` +
+    `<p class="crun-code__hint" id="${hintId}">${ct.code.hint}</p>` +
+    `<div class="crun-code__row">` +
+    `<input class="crun-code__field" type="text" inputmode="numeric" maxlength="${CODE_FIELD_MAXLENGTH}" ` +
+    `autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" ` +
+    `enterkeyhint="done" data-action="code" data-id="${esc(stop.deliveryId)}" ` +
+    `value="${esc(draft)}" aria-label="${ct.code.label}" ` +
+    `aria-describedby="${hintId} ${errorId}"${locked ? " disabled" : ""}/>` +
+    `<button type="submit" class="crun-btn crun-btn--primary crun-code__go" ` +
+    `data-action="code-go" data-id="${esc(stop.deliveryId)}"` +
+    `${anyBusy || locked ? " disabled" : ""}${sending ? ' aria-busy="true"' : ""}>` +
+    `${sending ? ct.code.checking : ct.code.confirm}</button>` +
+    `</div>` +
+    // A faixa de erro e SEMPRE desenhada (vazia, a folha a esconde): assim o
+    // `aria-describedby` acima nunca aponta para um id que nao existe.
+    `<p class="crun-code__err" id="${errorId}" role="alert">${failure ? esc(failure.text) : ""}</p>` +
+    // A saida da trava vem DEPOIS da frase que a anuncia: ele le por que parou
+    // e ja encontra o botao que resolve, sem procurar noutro canto da tela.
+    callBranch +
+    `</form>`
+  );
+}
+
 function renderOpenStop(
   stop: CourierStop,
   state: StopState,
   position: number,
   total: number,
-  busy: string | null,
+  app: AppState,
   options: FormatOptions,
 ): string {
+  const busy = app.busy;
   const tel = telHref(stop.phone);
   const items = stop.items
     .map((item) =>
@@ -290,9 +380,13 @@ function renderOpenStop(
       stop.canArrive && stop.arrivedAt === null
         ? `<button type="button" class="crun-btn" data-action="arrive" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${arriveBusy ? ' aria-busy="true"' : ""}>${arriveBusy ? ct.status.sending : ct.stop.arrive}</button>`
         : "";
-    const deliver = stop.canDeliver
-      ? `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`
-      : "";
+    // ENQUANTO A PARADA PEDIR CODIGO, o lugar do "Entreguei" e do campo: o
+    // botao ali seria um convite para o 409 da guarda do servidor.
+    const deliver = !stop.canDeliver
+      ? ""
+      : stop.requiresCode
+        ? renderCodeField(stop, app)
+        : `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`;
     actions =
       stamp + (arrive || deliver ? `<div class="crun-stop__actions">${arrive}${deliver}</div>` : "");
   }
@@ -335,7 +429,7 @@ function renderStops(state: AppState, view: CourierRunView, options: FormatOptio
         const stopState = states[index] ?? "next";
         if (stopState === "reported") return renderReportedStop(stop, position, options);
         if (stopState === "closed") return renderClosedStop(stop, position);
-        return renderOpenStop(stop, stopState, position, stops.length, state.busy, options);
+        return renderOpenStop(stop, stopState, position, stops.length, state, options);
       })
       .join(""),
   );

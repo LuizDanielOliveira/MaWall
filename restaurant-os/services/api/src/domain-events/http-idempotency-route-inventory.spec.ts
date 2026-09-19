@@ -292,11 +292,34 @@ const EXPECTED_UNSAFE_INVENTORY = {
   //
   // EXPLICIT SKIP (+1): `POST /public/v1/run/:token/position`, justificado
   // na entrada de `APPROVED_EXPLICIT_SKIPS`.
-  total: 284,
-  required: 234,
+  //
+  // +2 em `total` e `required`, e `legacy` DE VOLTA A ZERO (19/09/2026): o
+  // CODIGO DA PORTA, nas suas duas pontas.
+  //
+  //  - `POST /delivery/:id/code/waive`, no painel: a loja libera a entrega sem
+  //    a conferencia (o cliente nao atende, perdeu o codigo). Herda o recibo
+  //    `http` do `@RequireTransactionalMutations('delivery')` da classe, e o
+  //    recibo e o de sempre: o duplo clique do operador nao pode gravar duas
+  //    liberacoes nem dois `AuditLog` da mesma decisao.
+  //
+  //  - `POST /public/v1/run/:token/stops/:deliveryId/code`, no portal anonimo.
+  //    ELA ENTROU COMO `legacy` E FICOU ASSIM POR TRES CHECKPOINTS: sem
+  //    politica nenhuma, e como o interceptor e global, o campo do codigo
+  //    respondia 500 `IDEMPOTENCY_POLICY_MISSING` para o motoboy que digitava
+  //    CERTO. Este pino era o unico lugar do sistema que sabia disso, e estava
+  //    vermelho dizendo a verdade — nao afrouxamos o pino, consertamos a rota.
+  //    Agora e REQUIRED com `execution: 'domain'`, como as tres irmas do mesmo
+  //    controlador, e com a chave SORTEADA a cada envio (uma deterministica
+  //    congelaria o primeiro digito errado no recibo e prenderia a entrega).
+  //    O recibo dela e o unico do portal que pode guardar uma RECUSA em vez de
+  //    `{ ok: true }`: a tentativa errada ja foi cobrada no banco, e lancar de
+  //    dentro da transacao do kernel desfaria essa cobranca. O codigo digitado
+  //    nao entra nem no recibo nem no fingerprint.
+  total: 286,
+  required: 236,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '6b7e442b90eca279fff9f8d199d74df1eb2011c782601eeaec3800ee08e51073',
+  sha256: '21060f23e5c844fb1a608a8601c6014248f66a989a2d9fcc89ab1cbda6e0cf87',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -459,6 +482,12 @@ const CRITICAL_COMMAND_ROUTES = {
   // EXPECTED_UNSAFE_INVENTORY.
   'POST /public/v1/run/:token/return': 'courier-run.return',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived': 'courier-run.arrived',
+  // O codigo da porta (19/09/2026) entra pela MESMA razao das irmas acima —
+  // sem `user`, o controller abre o kernel com o tenant da corrida. O que ele
+  // tem a mais: o recibo pode guardar a RECUSA do digito errado, porque a
+  // tentativa ja foi cobrada no banco e lancar de dentro da transacao do
+  // kernel desfaria a cobranca.
+  'POST /public/v1/run/:token/stops/:deliveryId/code': 'courier-run.code',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered':
     'courier-run.delivered',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',

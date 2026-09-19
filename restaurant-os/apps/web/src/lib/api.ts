@@ -5534,6 +5534,34 @@ export type DeliveryDto = {
     paidCents: number;
     remainingCents: number;
   } | null;
+  /**
+   * O CODIGO DA PORTA VISTO DO PAINEL — tres campos, e NENHUM deles e o codigo.
+   *
+   * O servidor ja mandava os tres (`DeliveryDto` de `delivery.service.ts`) e
+   * este tipo nao os declarava: campo que o servidor manda e o cliente nao
+   * declara e campo que ninguem le, e o operador ficava sem saber por que o
+   * "Entreguei" do motoboy nao passava.
+   *
+   * O VALOR DO CODIGO NAO ESTA AQUI, e isso nao e omissao a corrigir. Quem le o
+   * codigo e o CLIENTE, no rastreio publico, e o motoboy o recebe da boca dele
+   * na porta. Um codigo no painel viraria um codigo ditado por telefone — e ai
+   * ele nao prova mais que alguem chegou. `requiresCode` responde a unica
+   * pergunta que a tela tem.
+   *
+   * `codeReason` e POR QUE aquela entrega exige. O servidor manda `VALOR_ALTO`
+   * ou `VALOR_DESCONHECIDO`, mas o tipo e `string | null` porque e uma coluna:
+   * `null` (e qualquer motivo que esta versao da tela nao conheca) quer dizer
+   * "nao sei por que", e a tela precisa poder dizer isso em vez de escolher um
+   * dos dois no chute.
+   *
+   * `codeAttemptsLeft` e quantos erros o motoboy ainda pode cometer. Zero quer
+   * dizer que so a loja resolve agora; `null` quer dizer que NAO HA codigo
+   * pendente — e nao "cinco tentativas". Onde nao ha contador, nao se inventa
+   * um cheio.
+   */
+  requiresCode: boolean;
+  codeReason: string | null;
+  codeAttemptsLeft: number | null;
 };
 export type DeliveryZone = { maxKm: number; feeCents: number };
 export type DeliveryConfig = { maxKm: number; zones: DeliveryZone[] };
@@ -9398,6 +9426,56 @@ export const api = {
       token,
       method: "POST",
       body,
+    });
+  },
+  /**
+   * LIBERAR A ENTREGA SEM O CODIGO DA PORTA — a saida da entrega presa na rua.
+   *
+   * Mesmo molde de `deliveryCancel` logo acima (POST com motivo, erro cru para
+   * quem chamou, invalidacao na tela), com uma diferenca deliberada e UMA so.
+   *
+   * A PERMISSAO E OUTRA. O controlador escreve a razao: "cancelar MATA a
+   * entrega e perde a venda; liberar deixa ela SEGUIR sem a prova de que o
+   * motoboy chegou". Quem pode uma nao necessariamente pode a outra, entao a
+   * tela cobra `delivery.code.waive` e nunca `delivery.cancel`.
+   *
+   * A CHAVE DE IDEMPOTENCIA E SORTEADA POR ENVIO, igual ao cancelamento logo
+   * acima: `apiFetch` sorteia uma chave nova em todo metodo inseguro e esta
+   * rota nao pede excecao.
+   *
+   * ELA JA FOI ESTAVEL (`delivery-code-waive:${id}:${version}`, ate 19/09/2026)
+   * para que a retentativa de um timeout voltasse com a primeira resposta em
+   * vez de um 409. So que o kernel de idempotencia fecha a impressao digital
+   * sobre o CORPO (`idempotency.service.ts`) e devolve `CONFLICT_FINGERPRINT`
+   * quando a mesma chave volta com corpo diferente — e o corpo daqui e um
+   * MOTIVO ESCRITO A MAO. O operador libera com "Cliente sem bateria", a
+   * resposta se perde num timeout de gateway (o servidor ja gravou), ele reabre
+   * a tela — a `version` nao mudou, porque nada voltou para mudar — escreve
+   * "sem bateria" e toca de novo: mesma chave, corpo diferente, conflito de
+   * impressao digital. A entrega segue travada na rua e a tela mostra um erro
+   * que nao explica nada a ninguem.
+   *
+   * Com a chave sorteada, esse segundo toque chega ao CAS do servidor e volta
+   * como 409 `DELIVERY_CODE_NOT_PENDING` — um erro NOMEADO, que a tela sabe
+   * traduzir para "esta entrega ja foi liberada". Um conflito mudo virou uma
+   * frase verdadeira; e o preco, repetir uma liberacao que ja deu certo, e o
+   * mesmo preco que o cancelamento paga ha muito tempo.
+   *
+   * O CODIGO NAO ENTRA NESTE CORPO, so o motivo: conferir e o caminho do
+   * motoboy, pelo portal dele. Aqui se declara que a conferencia NAO vai
+   * acontecer, e quem declara assina — por isso o motivo e obrigatorio, de 3 a
+   * 200 caracteres, o mesmo piso do cancelamento.
+   */
+  deliveryCodeWaive(token: string, id: string, reason: string) {
+    return apiFetch<{
+      ok: true;
+      deliveryId: string;
+      waivedAt: string;
+      reason: string;
+    }>(`/delivery/${id}/code/waive`, {
+      token,
+      method: "POST",
+      body: { reason },
     });
   },
   deliveryRouteOptions(

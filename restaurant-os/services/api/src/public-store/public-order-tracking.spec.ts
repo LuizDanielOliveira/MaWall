@@ -61,7 +61,7 @@ function snapshot(overrides: Overrides = {}): TrackingSnapshot {
 
 describe('jornada publica do pedido', () => {
   describe('a allow-list da resposta', () => {
-    it('devolve DOZE campos, sempre os mesmos, em qualquer estado', () => {
+    it('devolve TREZE campos, sempre os mesmos, em qualquer estado', () => {
       // Conjunto EXATO e escrito à mão: comparar com uma constante do próprio
       // módulo deixaria o teste carimbar qualquer chave que alguém somasse aos
       // dois lugares no mesmo commit.
@@ -85,6 +85,12 @@ describe('jornada publica do pedido', () => {
         // ser reaberto noutro aparelho. A lista CRESCEU — nenhuma prova antiga
         // saiu daqui, e e por isso que uma chave removida continua quebrando.
         'scheduledFor',
+        // 19/09: o codigo da porta. Ele e o primeiro campo desta lista que so
+        // tem valor numa JANELA — entre a saida e a baixa — e por isso a
+        // presenca da CHAVE importa ainda mais: uma chave que aparecesse so
+        // durante a entrega seria `undefined` na tela em todos os outros
+        // estados, e um `undefined` nao se distingue de "a API e velha".
+        'deliveryCode',
       ];
 
       const estados: TrackingSnapshot[] = [
@@ -116,6 +122,129 @@ describe('jornada publica do pedido', () => {
           esperado,
         );
       }
+    });
+
+    /**
+     * O CODIGO DA PORTA — a janela, e os tres jeitos de ela vazar.
+     *
+     * O campo so tem valor entre a SAIDA e a BAIXA. Antes disso ninguem esta
+     * na porta e o numero ficaria horas legivel no print que circula em grupo
+     * de familia; depois disso ele ja foi gasto, e um codigo gasto na tela
+     * ensina o cliente a ditar um numero que o servidor recusa — na porta, com
+     * o entregador esperando.
+     */
+    describe('o codigo da porta', () => {
+      const comCodigo = (
+        status: DeliveryStatus,
+        extra: Partial<NonNullable<TrackingSnapshot['delivery']>> = {},
+      ) =>
+        snapshot({
+          order: { status: OrderStatus.READY },
+          delivery: {
+            status,
+            promisedAt: null,
+            promisedDeadlineAt: null,
+            deliveryCode: '482915',
+            ...extra,
+          },
+        });
+
+      it('so aparece com o pedido NA RUA', () => {
+        expect(
+          projectPublicTracking(comCodigo(DeliveryStatus.DISPATCHED), SERVIDOR)
+            .deliveryCode,
+        ).toBe('482915');
+
+        /*
+         * OS DOIS LADOS DA JANELA, e os dois sao o mesmo defeito por metade.
+         * `ASSIGNED` e a corrida montada e ainda parada na loja: o codigo ja
+         * existe no banco desde o despacho, e publica-lo aqui o exporia antes
+         * de ele servir para alguma coisa. `DELIVERED` e depois do fim.
+         */
+        expect(
+          projectPublicTracking(comCodigo(DeliveryStatus.ASSIGNED), SERVIDOR)
+            .deliveryCode,
+        ).toBeNull();
+        expect(
+          projectPublicTracking(comCodigo(DeliveryStatus.DELIVERED), SERVIDOR)
+            .deliveryCode,
+        ).toBeNull();
+      });
+
+      it('some assim que e GASTO, pelas duas portas que o gastam', () => {
+        // Conferido pelo motoboy.
+        expect(
+          projectPublicTracking(
+            comCodigo(DeliveryStatus.DISPATCHED, {
+              deliveryCodeVerifiedAt: SERVIDOR,
+            }),
+            SERVIDOR,
+          ).deliveryCode,
+        ).toBeNull();
+
+        // Liberado pela loja, sem o motoboy ter acertado nada. E o caso que
+        // uma leitura so de `deliveryCodeVerifiedAt` deixaria passar: a
+        // entrega segue DISPATCHED, o codigo nunca foi conferido, e mesmo
+        // assim ele ja nao vale.
+        expect(
+          projectPublicTracking(
+            comCodigo(DeliveryStatus.DISPATCHED, {
+              deliveryCodeWaivedAt: SERVIDOR,
+            }),
+            SERVIDOR,
+          ).deliveryCode,
+        ).toBeNull();
+      });
+
+      it('e nulo na entrega que nao exige codigo, e na retirada', () => {
+        // A esmagadora maioria: saiu para entrega, sem codigo nenhum.
+        expect(
+          projectPublicTracking(
+            snapshot({
+              order: { status: OrderStatus.READY },
+              delivery: {
+                status: DeliveryStatus.DISPATCHED,
+                promisedAt: null,
+                promisedDeadlineAt: null,
+              },
+            }),
+            SERVIDOR,
+          ).deliveryCode,
+        ).toBeNull();
+
+        // Retirada nao tem corrida nenhuma — e a chave continua presente.
+        const retirada = projectPublicTracking(
+          snapshot({
+            ticket: { channel: OrderChannel.TAKEAWAY },
+            order: { status: OrderStatus.READY },
+          }),
+          SERVIDOR,
+        );
+        expect(retirada.deliveryCode).toBeNull();
+        expect(retirada).toHaveProperty('deliveryCode');
+      });
+
+      it('o retrato ANTIGO, sem as colunas, nao inventa codigo nenhum', () => {
+        /*
+         * Toda entrega criada antes desta frente nasceu sem as tres colunas, e
+         * os construtores de retrato que existiam antes delas nao as carregam.
+         * Ausente tem de significar "esta entrega nao tem codigo" — se
+         * significasse qualquer outra coisa, a tela de todo pedido historico
+         * passaria a mostrar um bloco de codigo vazio.
+         */
+        const antigo = projectPublicTracking(
+          snapshot({
+            order: { status: OrderStatus.READY },
+            delivery: {
+              status: DeliveryStatus.DISPATCHED,
+              promisedAt: null,
+              promisedDeadlineAt: null,
+            },
+          }),
+          SERVIDOR,
+        );
+        expect(antigo.deliveryCode).toBeNull();
+      });
     });
 
     it('publica o numero do balcao so quando o pedido interno existe', () => {

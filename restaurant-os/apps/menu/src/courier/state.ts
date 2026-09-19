@@ -12,6 +12,10 @@
  */
 
 import {
+  DELIVERY_CODE_LOCKED,
+  DELIVERY_CODE_REQUIRED,
+  DELIVERY_CODE_RETRY,
+  DELIVERY_CODE_WRONG,
   STOPS_PENDING_CODE,
   type CourierRunFailureKind,
   type CourierRunView,
@@ -36,6 +40,63 @@ export type PositionStatus =
 
 export type BranchCache = Readonly<{ name: string; phone: string | null }>;
 
+/**
+ * O QUE ELE JA DIGITOU NA PARADA QUE PEDE CODIGO.
+ *
+ * Mora no estado, e nao so no `<input>`, por uma razao mecanica: este portal
+ * redesenha a tela inteira por string (`app.ts` poe `renderApp` em
+ * `innerHTML`), e tudo o que nao estiver aqui e apagado pelo primeiro
+ * redesenho que passar — a recarga de 60 s, a resposta de uma posicao, o aviso
+ * de rede. Apagar seis digitos debaixo do dedo de quem esta na porta, com o
+ * cliente ditando, e perder a entrega.
+ *
+ * O VALOR NAO SAI DAQUI. Ele nao vai para `storage.ts`, nem para aviso, nem
+ * para rotulo: da memoria da aba ele segue direto para o corpo do POST e morre
+ * quando a parada deixa de pedir codigo.
+ */
+export type CodeDraft = Readonly<{ stopId: string; value: string }> | null;
+
+/**
+ * SEIS DIGITOS — e o TETO DO CAMPO, que nao e seis.
+ *
+ * A tela do cliente mostra o codigo com espaco no meio ("482 915", ver
+ * `DoneScreen.tsx`): dois blocos de tres se ditam na porta sem erro, um de
+ * seis nao. O motoboy copia o que le. Com `maxlength="6"` o navegador cortava
+ * esse texto em SEIS CARACTERES — "482 91" — e o POST subia com cinco digitos
+ * uteis: o servidor recusava por tamanho e COBRAVA UMA DAS CINCO TENTATIVAS
+ * dele, na calcada, por um defeito desta tela.
+ *
+ * O servidor foi escrito de proposito para nao ter esse defeito
+ * (`normalizarCodigoDigitado`, em `delivery-door-code.ts`: tira tudo o que
+ * nao e digito porque "recusar por causa deles seria culpar a pessoa por um
+ * defeito da tela"). Entao a tela passa a aceitar o que o servidor aceita.
+ *
+ * O teto deixa de ser o validador e vira so um freio contra texto colado por
+ * engano — cabe o espaco, o hifen e o ponto que a mao de luva mete no meio.
+ * Quem garante os seis e a funcao abaixo, o gemeo daquela do servidor, com o
+ * corte no fim para que um setimo digito continue impossivel, como era antes.
+ */
+export const CODE_DIGITS = 6;
+export const CODE_FIELD_MAXLENGTH = 12;
+
+/** O que ele digitou, reduzido ao que o servidor vai comparar. */
+export function normalizarCodigoDigitado(bruto: string): string {
+  return bruto.replace(/\D/g, "").slice(0, CODE_DIGITS);
+}
+
+/**
+ * A RECUSA DO CODIGO, PRESA A PARADA que a recebeu.
+ *
+ * `locked` e o fim da linha (`DELIVERY_CODE_LOCKED`, ou o errado que zerou a
+ * contagem): o campo para de aceitar dedo porque o SERVIDOR parou de aceitar
+ * codigo, e insistir so gastaria o tempo dele na calcada.
+ */
+export type CodeError = Readonly<{
+  stopId: string;
+  text: string;
+  locked: boolean;
+}> | null;
+
 export type AppState = Readonly<{
   phase: "loading" | "ready" | "gone" | "failed";
   view: CourierRunView | null;
@@ -55,6 +116,8 @@ export type AppState = Readonly<{
   }>;
   /** A filial da ultima abertura valida — o unico dado da tela "Vencido". */
   goneBranch: BranchCache | null;
+  codeDraft: CodeDraft;
+  codeError: CodeError;
 }>;
 
 export type Action =
@@ -84,6 +147,18 @@ export type Action =
       /** O `code` que o servidor declarou, quando declarou um. */
       code?: string | null;
     }>
+  | Readonly<{ type: "code-draft"; stopId: string; value: string }>
+  | Readonly<{ type: "code-blank"; stopId: string }>
+  | Readonly<{ type: "code-busy"; stopId: string }>
+  | Readonly<{
+      type: "code-failed";
+      stopId: string;
+      kind: CourierRunFailureKind;
+      /** O `code` que o servidor declarou, quando declarou um. */
+      code?: string | null;
+      /** As tentativas restantes, quando o servidor as CONTOU. */
+      restantes?: number | null;
+    }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
   | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>;
@@ -110,6 +185,8 @@ export function initialState(
       lastSentAt: null,
     },
     goneBranch: input.goneBranch ?? null,
+    codeDraft: null,
+    codeError: null,
   };
 }
 
@@ -125,13 +202,16 @@ export function failureMessage(
   switch (kind) {
     case "rate":
       return ct.status.rate;
+    // Dois conflitos o servidor nomeia: a parada pendente no "Voltei" e o
+    // "Entreguei" barrado pela guarda do codigo. O segundo so chega aqui
+    // quando a tela nao mostrou o campo (aba velha, view de antes da
+    // liberacao) — e ai a frase tem de dizer o que falta, nao "isso mudou".
+    // Um conflito novo cai na frase generica em vez de virar uma frase
+    // inventada sobre um estado que esta tela nao conhece.
     case "conflict":
-      // O unico conflito que o servidor nomeia hoje e a parada pendente. Um
-      // conflito novo cai na frase generica em vez de virar uma frase
-      // inventada sobre um estado que esta tela nao conhece.
-      return options.code === STOPS_PENDING_CODE
-        ? ct.status.returnPending
-        : ct.status.conflict;
+      if (options.code === STOPS_PENDING_CODE) return ct.status.returnPending;
+      if (options.code === DELIVERY_CODE_REQUIRED) return ct.code.required;
+      return ct.status.conflict;
     case "unusable":
       // O servidor descartou a posicao. Nao ha o que dizer ao motoboy: ele
       // nao pode consertar a coordenada do aparelho dele.
@@ -146,6 +226,64 @@ export function failureMessage(
       return ct.gone.title;
     default:
       return ct.status.other;
+  }
+}
+
+/**
+ * A FRASE DE CADA RECUSA DO CODIGO — e o que ela AUTORIZA a fazer em seguida.
+ *
+ * Tres desfechos, tres acoes diferentes do lado de ca da porta: errou e ainda
+ * pode tentar, a tentativa nao foi cobrada e tocar de novo resolve, ou acabou
+ * e a unica saida e a loja. Por isso a funcao devolve mais que texto:
+ *
+ *   `locked` .... o campo para de aceitar dedo, porque o servidor parou de
+ *                 aceitar codigo. Continuar oferecendo "Conferir" seria
+ *                 oferecer um caminho que nao existe mais.
+ *   `clears` .... o digito errado apaga o campo, porque o gesto de quem errou
+ *                 seis digitos ditados e redigitar os seis, nao cacar o
+ *                 errado. Uma recusa que NAO foi culpa do que ele digitou
+ *                 (rede, tentativa nao cobrada) preserva o que ele escreveu:
+ *                 fazer ele redigitar ali seria castigo por um erro alheio.
+ *
+ * A CONTAGEM SO APARECE QUANDO O SERVIDOR A MANDA (`restantes`). Sem ela a
+ * frase e a curta — dizer "resta 1 tentativa" por conta propria numa entrega
+ * que ainda tinha tres e a mesma invencao do "R$ 0,00".
+ */
+export function codeMessage(
+  code: string | null,
+  kind: CourierRunFailureKind,
+  restantes: number | null,
+): Readonly<{ text: string; locked: boolean; clears: boolean }> {
+  switch (code) {
+    case DELIVERY_CODE_WRONG:
+      // `restantes: 0` e o proprio servidor dizendo que esta foi a ultima: ele
+      // ja devolve a frase da loja nesse caso, e a tela nao pode continuar
+      // convidando para uma tentativa que nao existe mais.
+      return restantes === 0
+        ? { text: ct.code.locked, locked: true, clears: true }
+        : {
+            text:
+              restantes === null ? ct.code.wrong : ct.code.wrongLeft(restantes),
+            locked: false,
+            clears: true,
+          };
+    case DELIVERY_CODE_LOCKED:
+      return { text: ct.code.locked, locked: true, clears: true };
+    case DELIVERY_CODE_RETRY:
+      return { text: ct.code.retry, locked: false, clears: false };
+    case DELIVERY_CODE_REQUIRED:
+      return { text: ct.code.required, locked: false, clears: false };
+    default:
+      // Nao foi o codigo que o servidor recusou — foi a viagem. A frase e a
+      // mesma dos outros toques que nao chegaram, e o que ele digitou fica.
+      return {
+        text:
+          kind === "network" || kind === "other"
+            ? ct.status.actionFailed
+            : failureMessage(kind),
+        locked: false,
+        clears: false,
+      };
   }
 }
 
@@ -174,6 +312,17 @@ export function reduce(state: AppState, action: Action): AppState {
           name: action.view.branch.name,
           phone: action.view.branch.phone,
         },
+        /*
+         * A PARADA QUE NAO PEDE MAIS CODIGO NAO GUARDA RASCUNHO NEM RECUSA.
+         *
+         * `requiresCode` cai sozinho quando ele acerta e quando a loja libera
+         * — e nos dois casos o campo sai da tela. Um rascunho sobrevivente
+         * seria meia duzia de digitos guardados na memoria da aba sem nada que
+         * os use; uma recusa sobrevivente seria a frase "Código errado"
+         * debaixo de um botao "Entreguei" que ja funciona.
+         */
+        codeDraft: keepForCodeStop(state.codeDraft, action.view),
+        codeError: keepForCodeStop(state.codeError, action.view),
       };
     case "gone":
       return {
@@ -182,6 +331,8 @@ export function reduce(state: AppState, action: Action): AppState {
         view: null,
         busy: null,
         notice: null,
+        codeDraft: null,
+        codeError: null,
         position: { ...state.position, status: "off" },
       };
     case "load-failed": {
@@ -224,6 +375,64 @@ export function reduce(state: AppState, action: Action): AppState {
               : failureMessage(action.kind, { code: action.code ?? null }),
         },
       };
+    case "code-draft":
+      /*
+       * SO O RASCUNHO MUDA — a recusa anterior fica onde esta.
+       *
+       * Apagar a frase de erro a cada tecla seria o certo numa tela que
+       * redesenha a cada tecla; esta NAO redesenha enquanto ele digita, de
+       * proposito (`app.ts`), e o estado passaria a discordar do que esta na
+       * tela. A recusa some quando a proxima tentativa responde, que e quando
+       * ela deixa de ser verdade.
+       */
+      return state.codeDraft?.stopId === action.stopId &&
+        state.codeDraft.value === action.value
+        ? state
+        : { ...state, codeDraft: { stopId: action.stopId, value: action.value } };
+    case "code-blank":
+      // Campo vazio: a tela nem chega a mandar, e gastar uma das cinco
+      // tentativas com um POST vazio seria cobrar dele um erro da tela.
+      return {
+        ...state,
+        codeError: { stopId: action.stopId, text: ct.code.empty, locked: false },
+      };
+    case "code-busy":
+      /*
+       * O ENTER NAO PODE SER MUDO.
+       *
+       * O botao "Conferir" fica `disabled` enquanto ha acao em voo, mas o
+       * Enter do teclado numerico dispara o `submit` do formulario assim
+       * mesmo. Ate 19/09/2026 o caminho ocupado era um `return` calado: ele
+       * digitava os seis digitos durante o "Cheguei" (que leva ate 25 s),
+       * apertava Enter e NADA acontecia — nem faixa, nem aviso, nem o teclado
+       * fechando. Nesta casa nada falha em silencio, entao o ocupado responde
+       * com a frase curta do que fazer. Nao trava nada (`locked: false`): o
+       * envio anterior termina sozinho e o campo continua dele.
+       */
+      return {
+        ...state,
+        codeError: { stopId: action.stopId, text: ct.code.busy, locked: false },
+      };
+    case "code-failed": {
+      const message = codeMessage(
+        action.code ?? null,
+        action.kind,
+        action.restantes ?? null,
+      );
+      return {
+        ...state,
+        busy: null,
+        codeError: {
+          stopId: action.stopId,
+          text: message.text,
+          locked: message.locked,
+        },
+        codeDraft:
+          message.clears && state.codeDraft?.stopId === action.stopId
+            ? null
+            : state.codeDraft,
+      };
+    }
     case "notice":
       return { ...state, notice: action.notice };
     case "position-consent":
@@ -253,4 +462,19 @@ export function reduce(state: AppState, action: Action): AppState {
     default:
       return state;
   }
+}
+
+/**
+ * O rascunho e a recusa so sobrevivem enquanto a PARADA deles continuar
+ * pedindo codigo na view que o servidor acabou de mandar.
+ */
+function keepForCodeStop<T extends Readonly<{ stopId: string }> | null>(
+  held: T,
+  view: CourierRunView,
+): T {
+  if (!held) return held;
+  const stop = view.run.stops.find(
+    (candidate) => candidate.deliveryId === held.stopId,
+  );
+  return (stop?.requiresCode ? held : null) as T;
 }

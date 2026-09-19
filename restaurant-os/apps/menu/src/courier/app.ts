@@ -11,7 +11,9 @@
  *     otimista: um toque poe a acao em voo e desabilita os botoes; a parada
  *     muda quando a resposta chega);
  *   - refaz o GET ao voltar ao foco, ao ficar visivel e a cada 60 s enquanto
- *     visivel — sem WebSocket;
+ *     visivel — sem WebSocket. A recarga de 60 s PARA enquanto o dedo esta no
+ *     campo do codigo da porta: redesenhar debaixo dele custaria o teclado e o
+ *     cursor no meio de seis digitos ditados pelo cliente;
  *   - a posicao so sai com o interruptor ligado E a pagina visivel; para ao
  *     esconder a aba, ao desligar, ao fechar e quando o link vence;
  *   - 404 vira a tela "Vencido" com a filial do cache local; 429 vira a frase
@@ -25,6 +27,7 @@ import {
   reportDelivered,
   reportReturn,
   sendPosition,
+  verifyDeliveryCode,
   type CourierRunView,
 } from "./api.ts";
 import {
@@ -36,6 +39,7 @@ import { focusSelectors, renderApp } from "./render.ts";
 import {
   initialState,
   isTab,
+  normalizarCodigoDigitado,
   reduce,
   type Action,
   type AppState,
@@ -62,6 +66,7 @@ export type CourierAppDeps = Readonly<{
     reportDelivered: typeof reportDelivered;
     reportReturn: typeof reportReturn;
     sendPosition: typeof sendPosition;
+    verifyDeliveryCode: typeof verifyDeliveryCode;
   }>;
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
@@ -91,6 +96,7 @@ export function mountCourierApp(
     reportDelivered,
     reportReturn,
     sendPosition,
+    verifyDeliveryCode,
   };
   const store = deps.store === undefined ? defaultStore() : deps.store;
   const geolocation =
@@ -136,12 +142,29 @@ export function mountCourierApp(
       : null;
     const focusStop =
       focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ?? null;
+    /*
+     * O CARET TAMBEM SOBREVIVE, e nao so o foco.
+     *
+     * O campo do codigo e o primeiro texto que este portal aceita, e o valor
+     * dele volta pelo HTML (`state.codeDraft`). Sem guardar a posicao do
+     * cursor, um redesenho no meio da digitacao devolvia o foco ao campo com o
+     * cursor no inicio: o proximo digito entrava ANTES dos ja escritos, e os
+     * seis numeros ditados na porta saiam embaralhados.
+     */
+    const caret =
+      focused instanceof HTMLInputElement && focused.selectionStart !== null
+        ? { start: focused.selectionStart, end: focused.selectionEnd }
+        : null;
     lastHtml = html;
     root.innerHTML = html;
     for (const selector of focusSelectors(focusKey, focusStop)) {
       const again = root.querySelector<HTMLElement>(selector);
       if (again) {
         again.focus({ preventScroll: true });
+        if (caret && again instanceof HTMLInputElement) {
+          const end = Math.min(caret.end ?? caret.start, again.value.length);
+          again.setSelectionRange(Math.min(caret.start, end), end);
+        }
         break;
       }
     }
@@ -152,6 +175,23 @@ export function mountCourierApp(
     if (next === state) return;
     state = next;
     render();
+  };
+
+  /**
+   * A MESMA TRANSICAO, SEM REDESENHAR — e ela existe por um motivo so.
+   *
+   * O que o motoboy digita no campo do codigo ja ESTA na tela: quem o desenhou
+   * ali foi o navegador, tecla a tecla. Redesenhar a pagina inteira a cada
+   * letra para chegar exatamente no mesmo texto e trocar o campo vivo por uma
+   * copia, com o cursor a reposicionar e o teclado do celular a reabrir — e
+   * tudo isso debaixo do dedo dele, na porta do cliente. O estado guarda o
+   * rascunho para o PROXIMO redesenho (a recarga de 60 s, um aviso de rede)
+   * nao apagar os digitos; a tela de agora nao precisa dele.
+   */
+  const quietly = (action: Action) => {
+    const next = reduce(state, action);
+    if (next === state) return;
+    state = next;
   };
 
   /* ── posição ────────────────────────────────────────────────────────── */
@@ -273,6 +313,57 @@ export function mountCourierApp(
     }
   }
 
+  /**
+   * O CODIGO DA PORTA — acao propria, e nao um `act()` a mais.
+   *
+   * A recusa aqui nao e um aviso da pagina: ela pertence AQUELA parada, diz se
+   * ainda ha tentativa e pode encerrar o caminho (`code-failed`). E o conflito
+   * NAO faz a tela reler sozinha, ao contrario do "Voltei": um 409 daqui e o
+   * servidor respondendo sobre o codigo que ele acabou de digitar, nao um
+   * desacordo sobre o estado da rota — reler so apagaria a frase antes de ele
+   * ter tempo de ler.
+   */
+  async function verifyCode(stopId: string, typed: string): Promise<void> {
+    if (destroyed) return;
+    /*
+     * OCUPADO NAO E MUDO.
+     *
+     * O "Conferir" fica apagado enquanto ha acao em voo, mas o Enter do
+     * teclado numerico manda o formulario do mesmo jeito: ele digitava os seis
+     * digitos durante o "Cheguei" (ate 25 s na classe "command"), apertava
+     * Enter e a tela nao dizia NADA — nem faixa, nem aviso. Aqui a saida
+     * ocupada passa a responder na faixa da propria parada, que e onde o olho
+     * dele ja esta. Nada falha em silencio nesta casa.
+     */
+    if (state.busy !== null) {
+      dispatch({ type: "code-busy", stopId });
+      return;
+    }
+    dispatch({ type: "busy", id: `code:${stopId}` });
+    try {
+      // A view devolvida ja vem com `requiresCode` falso naquela parada: e ela
+      // que troca o campo pelo botao "Entreguei", sem a tela adivinhar nada.
+      accept(await api.verifyDeliveryCode(token, stopId, typed), ct.code.ok);
+    } catch (error) {
+      if (destroyed) return;
+      if (error instanceof CourierRunError) {
+        if (error.kind === "gone") {
+          gone();
+          return;
+        }
+        dispatch({
+          type: "code-failed",
+          stopId,
+          kind: error.kind,
+          code: error.code,
+          restantes: error.restantes,
+        });
+      } else {
+        dispatch({ type: "code-failed", stopId, kind: "other" });
+      }
+    }
+  }
+
   /* ── eventos ────────────────────────────────────────────────────────── */
 
   const onClick = (event: Event) => {
@@ -326,6 +417,84 @@ export function mountCourierApp(
     }
   };
 
+  /**
+   * Cada tecla so ATUALIZA O RASCUNHO. Ver `quietly`: a tela ja mostra o que
+   * ele digitou, e o estado guarda para o proximo redesenho nao apagar.
+   */
+  const onInput = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    if (target.getAttribute("data-action") !== "code") return;
+    /*
+     * O QUE ELE COLOU VIRA DIGITO AQUI, NO PROPRIO CAMPO.
+     *
+     * A tela do cliente mostra "482 915" e ele cola o texto como o le. O teto
+     * do campo e maior que seis de proposito (ver `CODE_FIELD_MAXLENGTH`), so
+     * para o navegador nao cortar essa colagem em "482 91"; quem tira o espaco
+     * e esta linha. Escrever de volta no campo importa: o campo tem de mostrar
+     * exatamente os digitos que vao subir no POST, e nao um texto que ja nao e
+     * o que sera mandado. O cursor vai para o fim, que e de onde a mao dele
+     * continua — sao seis digitos, nao ha meio de palavra para respeitar.
+     */
+    const limpo = normalizarCodigoDigitado(target.value);
+    if (target.value !== limpo) {
+      target.value = limpo;
+      target.setSelectionRange(limpo.length, limpo.length);
+    }
+    quietly({
+      type: "code-draft",
+      stopId: target.getAttribute("data-id") ?? "",
+      value: limpo,
+    });
+  };
+
+  /**
+   * "Conferir" — e o Enter do teclado numerico, que e o mesmo gesto.
+   *
+   * O valor sai do CAMPO, e nao do rascunho: o campo e o que o dedo dele
+   * tocou, e um preenchimento automatico do navegador chega la sem passar por
+   * `input`. O rascunho e sincronizado antes de qualquer coisa para que a tela
+   * redesenhada mostre exatamente o que foi mandado.
+   */
+  const onSubmit = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const form = target.closest<HTMLElement>("form[data-code]");
+    if (!form) return;
+    // Sem isto o navegador navegaria para a propria URL da pagina levando o
+    // codigo na query string — e a query string vira log de proxy.
+    event.preventDefault();
+    const stopId = form.getAttribute("data-id") ?? "";
+    const field = form.querySelector<HTMLInputElement>('input[data-action="code"]');
+    // O preenchimento automatico chega ao campo sem passar por `input`, entao
+    // a limpeza dos separadores se repete aqui: o que sobe e sempre o que o
+    // servidor vai comparar, e nao o texto formatado da tela do cliente.
+    const typed = normalizarCodigoDigitado(field?.value ?? "");
+    quietly({ type: "code-draft", stopId, value: typed });
+    if (typed === "") {
+      dispatch({ type: "code-blank", stopId });
+      return;
+    }
+    void verifyCode(stopId, typed);
+  };
+
+  /**
+   * ELE ESTA COM O DEDO NO CAMPO DO CODIGO?
+   *
+   * A recarga de rotina para enquanto a resposta for sim. O rascunho sobrevive
+   * ao redesenho por conta propria (`state.codeDraft`), mas redesenhar debaixo
+   * do dedo ainda custa o teclado do celular piscando e o cursor saltando no
+   * meio de seis digitos ditados — e nenhuma leitura de rotina vale isso.
+   */
+  const typingCode = () => {
+    const active = document.activeElement;
+    return (
+      active instanceof HTMLInputElement &&
+      active.getAttribute("data-action") === "code" &&
+      root.contains(active)
+    );
+  };
+
   const onHashChange = () => dispatch({ type: "tab", tab: tabFromHash(location.hash) });
 
   const onVisibility = () => {
@@ -350,12 +519,14 @@ export function mountCourierApp(
   };
 
   root.addEventListener("click", onClick);
+  root.addEventListener("input", onInput);
+  root.addEventListener("submit", onSubmit);
   window.addEventListener("hashchange", onHashChange);
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("focus", onFocus);
   window.addEventListener("pagehide", onPageHide);
   refreshTimer = setInterval(() => {
-    if (visible()) void load();
+    if (visible() && !typingCode()) void load();
   }, REFRESH_INTERVAL_MS);
   liveTimer = setInterval(tickLive, LIVE_TICK_MS);
 
@@ -369,6 +540,8 @@ export function mountCourierApp(
       destroyed = true;
       sharer.stop();
       root.removeEventListener("click", onClick);
+      root.removeEventListener("input", onInput);
+      root.removeEventListener("submit", onSubmit);
       window.removeEventListener("hashchange", onHashChange);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);

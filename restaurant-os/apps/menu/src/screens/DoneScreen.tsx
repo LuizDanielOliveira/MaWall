@@ -362,6 +362,14 @@ export function DoneScreen({
   /** O numero do balcao (Tela 03, "Pedido #2534") — chega pelo tracking. */
   const [displayCode, setDisplayCode] = useState<string | null>(null);
   /**
+   * O CODIGO DA PORTA — o numero que o cliente dita ao entregador.
+   *
+   * Estado e nao prop: ele nasce no DESPACHO, muito depois do envio, entao
+   * nenhuma sessao pode te-lo na memoria. Quem abre o link no celular do
+   * marido, com o motoboy na portaria, precisa ve-lo igual.
+   */
+  const [doorCode, setDoorCode] = useState<string | null>(null);
+  /**
    * A HORA AGENDADA, semeada pela sessao e confirmada pelo servidor.
    *
    * Estado, e nao a prop direto: quem reabre o link noutro aparelho nasce sem
@@ -532,6 +540,17 @@ export function DoneScreen({
            */
           if (result.paymentAction !== undefined) {
             setCharge(result.paymentAction);
+          }
+          /*
+           * `!== undefined` pela mesma regra das outras tres formas da porta,
+           * e aqui o `null` importa MAIS que nos outros campos: ele e o
+           * servidor dizendo que o codigo foi gasto — conferido pelo motoboy
+           * ou liberado pela loja. Herdar o valor anterior deixaria na tela um
+           * numero que o servidor ja recusa, e o cliente o ditaria na porta
+           * achando que o sistema quebrou.
+           */
+          if (result.deliveryCode !== undefined) {
+            setDoorCode(result.deliveryCode);
           }
           setPromised(
             result.promisedWindow
@@ -985,6 +1004,35 @@ export function DoneScreen({
               <span className="shop-eta__legend">{etaLegend}</span>
             ) : null}
           </p>
+        ) : null}
+
+        {/*
+          O CODIGO DA PORTA.
+
+          QUEM DECIDE SE ELE APARECE E O SERVIDOR, e por isso nao ha um
+          `step === "SAIU_PARA_ENTREGA"` aqui: a janela (saiu e ainda nao foi
+          conferido) e regra de negocio, mora na projecao publica e tem teste
+          proprio. Repeti-la aqui criaria uma segunda regra que precisa ser
+          mantida junto — e no dia em que a loja decidir revelar o codigo mais
+          cedo, a tela esconderia em silencio o que o servidor mandou.
+
+          `tabular-nums` e o agrupamento de tres em tres nao sao enfeite: o
+          numero e lido em voz alta, muitas vezes por interfone, e um bloco de
+          seis digitos numa fonte proporcional e lido errado.
+        */}
+        {doorCode ? (
+          <div className="shop-doorcode" role="note">
+            <span className="shop-doorcode__label">{t.track.doorCodeLabel}</span>
+            <strong
+              className="shop-doorcode__value"
+              aria-label={t.track.doorCodeAria(doorCode)}
+            >
+              <span aria-hidden="true">
+                {doorCode.replace(/(\d{3})(?=\d)/g, "$1 ")}
+              </span>
+            </strong>
+            <span className="shop-doorcode__hint">{t.track.doorCodeHint}</span>
+          </div>
         ) : null}
 
         {/* O MOTIVO da recusa, escrito pelo restaurante PARA o cliente. Ele já

@@ -196,6 +196,12 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       order: { findFirst: jest.fn().mockResolvedValue({ status: 'READY' }) },
+      // O DESPACHO PASSOU A DECIDIR O CODIGO DA PORTA (19/09/2026), e para
+      // isso le ticket e conta do pedido. A bancada cresce; as asserções
+      // deste arquivo nao mudam uma linha — o que elas medem continua sendo a
+      // distancia e o aviso.
+      publicOrderTicket: { findFirst: jest.fn().mockResolvedValue(null) },
+      bill: { findFirst: jest.fn().mockResolvedValue(null) },
       courier: { update: jest.fn().mockResolvedValue(undefined) },
       branch: {
         findFirst: jest.fn().mockResolvedValue({

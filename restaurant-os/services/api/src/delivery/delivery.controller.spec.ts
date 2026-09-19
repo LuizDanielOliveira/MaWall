@@ -33,6 +33,9 @@ describe('DeliveryController permissions', () => {
     // Cancelar NAO herda de `delivery.deliver`: baixar e receber dinheiro por
     // uma venda que aconteceu; cancelar e decidir perder a venda.
     ['cancel', 'delivery.cancel'],
+    // Liberar o codigo da porta NAO herda de `delivery.cancel`: cancelar mata
+    // a entrega, liberar deixa ela seguir sem a prova de que o motoboy chegou.
+    ['waiveCode', 'delivery.code.waive'],
     ['dispatch', 'delivery.dispatch'],
     ['deliver', 'delivery.deliver'],
     ['confirmReturn', 'delivery.return'],
