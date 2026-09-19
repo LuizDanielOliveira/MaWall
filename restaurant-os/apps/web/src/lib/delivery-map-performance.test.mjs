@@ -619,8 +619,23 @@ test("o mapa ocupado desliga o vidro: data-map-busy nasce dos eventos certos, no
     '[data-ui-version="2"] .rd-page[data-map-busy] .rd-glass,',
   );
   assert.match(busyBlock, /backdrop-filter: none;/);
+  /*
+   * OS COMENTARIOS SAEM ANTES (19/09/2026), e isto tornou o inventario mais
+   * severo, nao menos.
+   *
+   * `([^{}]+)\{` captura tudo desde a ultima chave — inclusive o comentario
+   * imediatamente acima da regra. Como o seletor e cortado pela ULTIMA
+   * virgula, uma virgula dentro desse comentario fazia o "seletor" virar um
+   * pedaco de prosa: reprovava um vidro que estava certo, e — pior — teria
+   * APROVADO um vidro errado cujo comentario terminasse com um texto que o
+   * bloco ocupado por acaso contem. Sem comentario nenhum, o que sobra e
+   * seletor.
+   */
+  const cssSemComentarios = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const blurRules = [
-    ...css.matchAll(/([^{}]+)\{([^{}]*backdrop-filter:\s*blur\([^{}]*)\}/g),
+    ...cssSemComentarios.matchAll(
+      /([^{}]+)\{([^{}]*backdrop-filter:\s*blur\([^{}]*)\}/g,
+    ),
   ].map(([, selector]) => selector.trim().split(",").pop().trim());
   assert.ok(
     blurRules.length >= 7,

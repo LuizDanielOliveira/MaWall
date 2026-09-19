@@ -1383,7 +1383,7 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
   assert.doesNotMatch(folha, /radial-gradient/);
   const casca = bloco(
     folha,
-    '[data-ui-version="2"] .rd-row,\n[data-ui-version="2"] .rd-stats > button.rd-stat,\n[data-ui-version="2"] .rd-btn {',
+    '[data-ui-version="2"] .rd-row,\n[data-ui-version="2"] .rd-stats > button.rd-stat,\n[data-ui-version="2"] .rd-island-opt,\n[data-ui-version="2"] .rd-btn {',
   );
   for (const decl of [
     "position: relative;",
