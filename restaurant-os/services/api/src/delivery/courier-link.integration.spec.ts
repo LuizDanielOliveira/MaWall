@@ -35,7 +35,19 @@ const FUSO_DA_FILIAL = 'America/Manaus';
 /** A volta medida no despacho da ULTIMA parada: 10 minutos. */
 const VOLTA_SEC = 600;
 const TOTAL_CENTS = 5_080;
-const TROCO_PARA = 1_920;
+/*
+ * OS DOIS NUMEROS DO DINHEIRO NA PORTA, com o nome de cada um em voz alta.
+ *
+ * `cashTenderedCents` e a NOTA que o cliente vai entregar; `cashChangeCents` e
+ * o troco a devolver. Confundir os dois foi um defeito real: o Portal le
+ * `changeForCents` como a NOTA (`strings.ts`, `model.test.ts`) e so imprime a
+ * linha quando ela supera o total — mandando o troco (R$ 19,20) numa conta de
+ * R$ 50,80 a linha sumia, e o motoboy chegava na porta sem saber que precisava
+ * de troco para setenta. Uma constante chamada `TROCO_PARA` guardando o troco
+ * DEVOLVIDO era metade dessa confusao morando no proprio teste.
+ */
+const TROCO_DEVOLVIDO = 1_920;
+const NOTA_DO_CLIENTE = TOTAL_CENTS + TROCO_DEVOLVIDO;
 
 /**
  * O PORTAL DO ENTREGADOR CONTRA O POSTGRES DE VERDADE.
@@ -313,15 +325,20 @@ describe('o link do entregador (integracao)', () => {
         neighborhood: 'Centro',
         phone: '11999990001',
         items: [{ name: 'Burger', quantity: 2 }],
-        // Dinheiro na porta, com o troco PROMETIDO no pedido e o total a receber.
+        // Dinheiro na porta: a NOTA que o cliente vai entregar e o total a receber.
         payment: {
           method: 'CASH_ON_DELIVERY',
-          changeForCents: TROCO_PARA,
+          changeForCents: NOTA_DO_CLIENTE,
           totalCents: TOTAL_CENTS,
         },
         arrivedAt: null,
         courierReportedDeliveredAt: null,
         deliveredAt: null,
+        // `settled` e `requiresCode` entram na forma EXATA: o `toEqual` desta
+        // parada e o contrato do que desce para o celular, e campo novo que
+        // nao aparece aqui e campo que ninguem conferiu.
+        settled: false,
+        requiresCode: false,
         canArrive: true,
         canDeliver: true,
       });
@@ -408,7 +425,7 @@ describe('o link do entregador (integracao)', () => {
   // =======================================================================
 
   ti(
-    'cheguei e entreguei sao relatos first-write-wins, e a ultima parada grava o retorno previsto',
+    'cheguei relata e entreguei ENTREGA, ambos first-write-wins, e a ultima parada grava o retorno previsto',
     async () => {
       const fixture = await seedRun(prisma, tenantId);
       const { links, announce } = buildServices(prisma);
@@ -432,13 +449,22 @@ describe('o link do entregador (integracao)', () => {
           .arrivedAt,
       ).toEqual(t1);
 
-      // Entreguei a primeira: relato gravado, baixa INTACTA, sem retorno previsto
-      // (ainda ha parada na rua).
+      /*
+       * ENTREGUEI A PRIMEIRA: O TOQUE DO MOTOBOY E A ENTREGA.
+       *
+       * Ate o #295 este relato nao movia `deliveredAt` nem o status — quem
+       * entregava era a baixa do operador, e era isso que estas linhas
+       * prendiam. O dono mudou a regra: o motoboy entrega, e ao operador cabe
+       * despachar e conferir a VOLTA. A assercao segue aqui, reancorada na
+       * verdade nova; o que some e o `deliveredAt: null`, que virou mentira.
+       *
+       * Ainda sem retorno previsto, porque ainda ha parada na rua.
+       */
       const delivered = await links.reportDelivered(run, first, t2);
       expect(delivered.run.stops[0]).toMatchObject({
         courierReportedDeliveredAt: t2.toISOString(),
-        deliveredAt: null,
-        status: 'DISPATCHED',
+        deliveredAt: t2.toISOString(),
+        status: 'DELIVERED',
         canDeliver: false,
       });
       expect(delivered.run).toMatchObject({
@@ -534,13 +560,16 @@ describe('o link do entregador (integracao)', () => {
       const stop = overview.deliveries.find(
         (d) => d.id === fixture.deliveryIds[1],
       );
+      // O atraso e da VOLTA, e por isso ele existe mesmo com a entrega ja
+      // concluida: desde o #295 o relato do motoboy fecha a entrega
+      // (`DELIVERED` + `deliveredAt`), e o que continua em aberto e o retorno.
       expect(stop).toMatchObject({
-        status: 'DISPATCHED',
+        status: 'DELIVERED',
         courierReportedDeliveredAt: t.toISOString(),
+        deliveredAt: t.toISOString(),
         returnDueAt: new Date(due).toISOString(),
         returnLate: true,
         courierReportedReturnAt: null,
-        deliveredAt: null,
       });
       expect(overview.stats.awaitingReturnLate).toBe(1);
       expect(
@@ -579,8 +608,18 @@ describe('o link do entregador (integracao)', () => {
         courierReportedReturnAt: back.toISOString(),
         returnedAt: null,
       });
+      /*
+       * AS DUAS PARADAS DA CORRIDA, pelo id.
+       *
+       * O filtro era `status: 'DISPATCHED'` como sinonimo de "ainda na rua".
+       * Desde o #295 o relato do motoboy fecha a entrega, entao esse filtro
+       * devolvia ZERO linhas e o caso passava a nao provar nada — o que este
+       * teste cobra e que o "Voltei" carimba TODA entrega da corrida sem
+       * retorno confirmado, e a corrida e conhecida pelos ids.
+       */
       const rows = await prisma.deliveryOrder.findMany({
-        where: { tenantId, courierId: fixture.courierId, status: 'DISPATCHED' },
+        where: { tenantId, id: { in: fixture.deliveryIds.slice(0, 2) } },
+        orderBy: { routeSeq: 'asc' },
       });
       expect(rows.map((row) => row.courierReportedReturnAt)).toEqual([
         back,
@@ -1143,8 +1182,8 @@ async function seedRun(
       customerName: 'Cliente Um',
       customerPhone: '11999990001',
       paymentIntent: 'CASH_ON_DELIVERY',
-      cashTenderedCents: TOTAL_CENTS + TROCO_PARA,
-      cashChangeCents: TROCO_PARA,
+      cashTenderedCents: NOTA_DO_CLIENTE,
+      cashChangeCents: TROCO_DEVOLVIDO,
       itemsSnapshot: [],
       subtotalCents: TOTAL_CENTS,
       totalCents: TOTAL_CENTS,
