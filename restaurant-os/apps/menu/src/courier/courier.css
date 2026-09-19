@@ -518,11 +518,18 @@
     border-radius: var(--store-radius-md);
     background: var(--store-chip);
   }
+  /* O TITULO USA `muted`, e nao `faint`, porque ele mora no CHIP.
+     `--store-text-faint` e calibrado sobre o papel (4,78:1) e sobre o cartao
+     (5,29:1) — sobre `--store-chip` ele cai para 4,16:1, abaixo dos 4,5:1 que
+     a regra exige, e foi assim que o portao o pegou no dia em que o percurso
+     passou a chegar no campo do codigo. `--store-text-muted` da 4,70:1 sobre o
+     mesmo chip (e 5,84:1 no escuro) — e e exatamente o tom que a dica logo
+     abaixo ja usava sobre esta superficie. */
   .crun-code__title {
     font-weight: 800;
     letter-spacing: var(--store-track-label);
     text-transform: uppercase;
-    color: var(--store-text-faint);
+    color: var(--store-text-muted);
   }
   .crun-code__hint {
     margin-top: 0.25rem;
@@ -665,6 +672,59 @@
   }
   .crun-ret[data-state='late'] .crun-legend {
     color: var(--store-text);
+  }
+
+  /* ── O PAINEL DO RETORNO GANHA LUGAR PROPRIO, em vez de morar EM CIMA ───
+     Enquanto o painel esta fora, a lista e a pagina inteira e o rodape nem
+     existe — nada aqui vale. Quando ele entra (rota fechada), a tela vira
+     casca: cabecalho e abas em cima, painel embaixo, e quem rola e a LISTA.
+
+     O MOTIVO E CONCRETO, medido em 390x844. O painel fixo tem 295 px de
+     altura; o cabecalho com as abas e o aviso comem 225. Sobram 324 px de
+     lista para tres paradas de ~177 px cada — ou seja, a TERCEIRA parada
+     inteira, com o "Ligar" dela, nascia debaixo do painel. Com a pagina no
+     topo (que e onde ela abre) aquele "Ligar" estava na janela, pintado, e
+     nao recebia toque nenhum: o dedo batia no cartao do retorno. Rolar
+     resolvia, mas "rolar resolve" e a desculpa que esconde um controle morto
+     — e foi assim que o portao do navegador pegou.
+
+     `padding-bottom` nao conserta isso: ele reserva espaco no FIM da lista,
+     e o problema acontece no COMECO dela. O unico conserto estrutural e o
+     painel deixar de flutuar: com `position: static` dentro de uma coluna de
+     altura fixa, ele ocupa o espaco que usa, e a lista recebe o resto. Nada
+     mais fica atras de nada.
+
+     O gradiente sai junto — ele existia para dissolver o conteudo que
+     passava por tras, e agora nao passa ninguem. O recorte do topo cai de
+     1.75rem para 0.75rem pelo mesmo motivo.
+
+     `:has` porque a casca depende de o painel EXISTIR, e so o HTML sabe
+     disso; num navegador sem `:has` a tela volta ao rodape flutuante de
+     antes, que e a degradacao certa: o "Voltei" continua la. */
+  .crun:has(> .crun-foot) {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+  }
+  .crun:has(> .crun-foot) > .crun-main {
+    flex: 1 1 auto;
+    /* Sem o piso zero um filho flex se recusa a encolher abaixo do conteudo,
+       e a lista empurraria o painel para fora da tela. */
+    min-height: 0;
+    overflow-y: auto;
+    /* A rolagem da lista nao vira rolagem da pagina atras dela. */
+    overscroll-behavior: contain;
+    /* O espaco reservado para o rodape flutuante deixa de fazer sentido: o
+       painel agora tem o proprio lugar. */
+    padding-bottom: 1.5rem;
+  }
+  .crun:has(> .crun-foot) > .crun-foot {
+    position: static;
+    flex: none;
+    padding-top: 0.75rem;
+    background: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     .crun-ret[data-state='late']::before {

@@ -296,6 +296,29 @@ async function driveCourierPortal(session) {
   await session.waitFor(
     '.crun-stop[data-state="active"] .crun-code__err:not(:empty)',
   );
+  /*
+   * A FRASE TEM DE SER A DO SERVIDOR, e nao "uma frase qualquer".
+   *
+   * "Faixa nao-vazia" era assercao fraca demais e ela MENTIU: com o dublê
+   * estourando ReferenceError dentro do `fetch`, a pagina classificava a
+   * recusa como queda de rede e enchia a MESMA faixa com "Nao foi registrado.
+   * Confira a internet e toque de novo.". Verde aqui, e o caminho do codigo
+   * nunca exercitado — o travamento so aparecia tres passos adiante, no
+   * "Entreguei" que nao nascia.
+   *
+   * Agora o passo cobra a frase do contrato COM A CONTAGEM (`ct.code.wrongLeft`,
+   * `apps/menu/src/courier/strings.ts`): ela so pode existir se o 400 veio do
+   * dublê com `DELIVERY_CODE_WRONG` e o `restantes` que ele cobrou. Uma queda
+   * de rede nao sabe quantas tentativas sobraram.
+   */
+  const recusaDoCodigo = await session.textOf(
+    '.crun-stop[data-state="active"] .crun-code__err',
+  );
+  assert(
+    recusaDoCodigo ===
+      `Código errado. Restam ${COURIER_DOOR_MAX_TRIES - 1} tentativas.`,
+    `MENU_COURIER_CODE_REFUSAL_UNEXPECTED: a faixa do codigo nao trouxe a recusa do servidor (${JSON.stringify(recusaDoCodigo)})`,
+  );
   await session.probe("portal: codigo errado");
   await session.fill(
     '.crun-stop[data-state="active"] .crun-code__field',
@@ -4201,12 +4224,50 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
  * `auditPub03Scenario`), para que nenhum deles esqueca as regras.
  */
 function deterministicEnvironmentSource(config) {
-  return `(${deterministicEnvironment.toString()})(${JSON.stringify(
-    config,
-  )}, (${publicLinkRules.toString()})(${JSON.stringify(PUBLIC_LINK_COUPON)}));`;
+  return `(${deterministicEnvironment.toString()})(${JSON.stringify({
+    ...config,
+    /*
+     * AS CONSTANTES DO MODULO DESCEM PELO CONFIG — e o motivo e que `toString()`
+     * leva o CORPO da funcao, nunca o escopo dela.
+     *
+     * `deterministicEnvironment` e injetada como TEXTO por
+     * `Page.addScriptToEvaluateOnNewDocument`: o que chega na aba e a funcao
+     * sozinha, com `config` e `rules` nos parametros e MAIS NADA. Toda
+     * constante deste arquivo que o corpo dela mencione vira identificador
+     * livre la dentro — e um identificador livre nao e erro de sintaxe, entao
+     * nada avisa: a linha so estoura, em ReferenceError, no dia em que o
+     * percurso passa por ela.
+     *
+     * Foi o que aconteceu com o CODIGO DA PORTA. `COURIER_DOOR_CODE` e
+     * `COURIER_DOOR_MAX_TRIES` moravam so aqui no node, e a rota `/code` do
+     * dublê os citava; na aba, o primeiro "Conferir" lancava ReferenceError
+     * DENTRO do `fetch` dublado. Para a pagina isso e indistinguivel da rede
+     * caindo — vira `kind: "network"` e a faixa da parada enche com "Nao foi
+     * registrado. Confira a internet e toque de novo.". O passo do codigo
+     * ERRADO passava assim mesmo (ele so exigia faixa nao-vazia), e o do
+     * codigo CERTO travava esperando um "Entreguei" que nunca nasceria. O
+     * defeito estava no dublê, nao na tela.
+     *
+     * Entao: constante que o corpo injetado usa desce POR AQUI, e os dois
+     * lugares que injetam a recebem sem precisar lembrar dela.
+     */
+    constantesDoModulo: {
+      courierDoorCode: COURIER_DOOR_CODE,
+      courierDoorMaxTries: COURIER_DOOR_MAX_TRIES,
+      cartSession: CART_SESSION_FIXTURE,
+    },
+  })}, (${publicLinkRules.toString()})(${JSON.stringify(PUBLIC_LINK_COUPON)}));`;
 }
 
 function deterministicEnvironment(config, rules) {
+  // O escopo do modulo NAO atravessa o `toString()` (ver
+  // `deterministicEnvironmentSource`): estas tres chegam pelo config e voltam a
+  // ter o nome que o corpo do dublê ja usava.
+  const {
+    courierDoorCode: COURIER_DOOR_CODE,
+    courierDoorMaxTries: COURIER_DOOR_MAX_TRIES,
+    cartSession: CART_SESSION_FIXTURE,
+  } = config.constantesDoModulo;
   const epoch = Date.parse(config.epoch);
   const gate = {
     clockOffsetMs: 0,

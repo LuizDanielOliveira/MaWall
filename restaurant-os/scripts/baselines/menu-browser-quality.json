@@ -71,7 +71,7 @@
       "metric": "steps",
       "delta": 4,
       "interaction": "type: Codigo errado + tap: Conferir (codigo errado) + type: Codigo certo + tap: Conferir (codigo certo)",
-      "rationale": "A entrega acima de R$ 100,00 na porta passou a exigir o codigo que o cliente dita (LIMITE_NA_PORTA_CENTS, delivery-door-code.ts), e o servidor recusa o \"Entreguei\" sem ele com 409 DELIVERY_CODE_REQUIRED (courier-link.service.ts). Ate 19/09/2026 o Portal nao tinha campo nenhum: o motoboy tocava o botao e a entrega travava na rua, sem onde digitar. Os quatro passos novos sao o campo sendo usado nos DOIS caminhos — o codigo ERRADO (400 DELIVERY_CODE_WRONG, que devolve quantas tentativas restam) e depois o CERTO, que derruba requiresCode e faz nascer o botao. Provar so o caminho feliz deixaria passar justamente a tela que travava. Os dois toques de \"Conferir\" sao a mesma confirmacao explicita que o campo de codigo exige em qualquer lugar; os dois preenchimentos sobem typedFields de 0 para 2 nestas duas entradas, pelo mesmo motivo e no mesmo gesto. ATENCAO: as entradas NAO foram re-medidas nesta mudanca (o navegador nao foi executado); os numeros de mobile:courier-portal e mobile:courier-portal-dark ainda sao os de 18/09/2026 e precisam de uma rodada de pnpm check:menu:browser:update, que deve confirmar steps 7 -> 11 e typedFields 0 -> 2 e NENHUMA outra mudanca (zero controle morto, zero coberto, zero alvo abaixo de 44x44, zero contraste reprovado, zero erro de runtime, nos dois temas)."
+      "rationale": "A entrega acima de R$ 100,00 na porta passou a exigir o codigo que o cliente dita (LIMITE_NA_PORTA_CENTS, delivery-door-code.ts), e o servidor recusa o \"Entreguei\" sem ele com 409 DELIVERY_CODE_REQUIRED (courier-link.service.ts). Ate 19/09/2026 o Portal nao tinha campo nenhum: o motoboy tocava o botao e a entrega travava na rua, sem onde digitar. Os quatro passos novos sao o campo sendo usado nos DOIS caminhos — o codigo ERRADO (400 DELIVERY_CODE_WRONG, que devolve quantas tentativas restam) e depois o CERTO, que derruba requiresCode e faz nascer o botao. Provar so o caminho feliz deixaria passar justamente a tela que travava. Os dois toques de \"Conferir\" sao a mesma confirmacao explicita que o campo de codigo exige em qualquer lugar; os dois preenchimentos sobem typedFields de 0 para 2 nestas duas entradas, pelo mesmo motivo e no mesmo gesto. MEDIDO em 19/09/2026, com o navegador de verdade: steps 7 -> 11 e typedFields 0 -> 2 nas duas entradas, e NENHUM outro contador mudou (zero controle morto, zero coberto, zero alvo abaixo de 44x44, zero contraste reprovado, zero erro de runtime, nos dois temas). A primeira rodada real reprovou, e as tres causas estao consertadas, nao regravadas: (1) o dublê do portao citava COURIER_DOOR_CODE e COURIER_DOOR_MAX_TRIES, que vivem no modulo do node e NAO atravessam o Page.addScriptToEvaluateOnNewDocument — o 'Conferir' estourava ReferenceError dentro do fetch dublado e a tela lia isso como queda de rede; (2) .crun-code__title usava --store-text-faint sobre --store-chip (4,16:1) e passou a --store-text-muted (4,70:1 no claro, 5,84:1 no escuro); (3) com a rota fechada, o painel fixo do retorno (295 px) nascia por cima da TERCEIRA parada e engolia o 'Ligar' dela com a pagina no topo — o painel passou a ter lugar proprio na casca e a lista virou a area que rola. O passo do codigo ERRADO tambem deixou de aceitar 'faixa nao-vazia' e passou a cobrar a frase do servidor com a contagem, que e o que distingue a recusa do codigo de uma queda de rede."
     }
   ],
   "entries": {
@@ -595,8 +595,8 @@
     },
     "mobile:courier-portal": {
       "numbers": {
-        "steps": 7,
-        "typedFields": 0,
+        "steps": 11,
+        "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
         "coveredControls": 0,
@@ -616,6 +616,10 @@
         "interactions": [
           "tap: Cheguei (parada ativa)",
           "tap: Entreguei (parada ativa)",
+          "type: Codigo errado",
+          "tap: Conferir (codigo errado)",
+          "type: Codigo certo",
+          "tap: Conferir (codigo certo)",
           "tap: Entreguei (ultima parada)",
           "tap: Voltei",
           "tap: Aba Hoje",
@@ -626,8 +630,8 @@
     },
     "mobile:courier-portal-dark": {
       "numbers": {
-        "steps": 7,
-        "typedFields": 0,
+        "steps": 11,
+        "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
         "coveredControls": 0,
@@ -647,6 +651,10 @@
         "interactions": [
           "tap: Cheguei (parada ativa)",
           "tap: Entreguei (parada ativa)",
+          "type: Codigo errado",
+          "tap: Conferir (codigo errado)",
+          "type: Codigo certo",
+          "tap: Conferir (codigo certo)",
           "tap: Entreguei (ultima parada)",
           "tap: Voltei",
           "tap: Aba Hoje",
