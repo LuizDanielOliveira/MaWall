@@ -135,7 +135,7 @@ test("toda chave do ensaio existe nos DOIS catalogos", async () => {
   }
 });
 
-test("a busca da lista nao regrediu, e o gatilho fica FORA da pilula", () => {
+test("a busca acontece enquanto se digita, e os resultados ficam FORA da pilula", () => {
   // A pilula continua inteira: campo com a ref do foco e a tecla de atalho.
   const pilula = rotas.indexOf('<label className="rd-triage-search">');
   assert.ok(pilula > 0, "a pilula de busca sumiu");
@@ -144,15 +144,44 @@ test("a busca da lista nao regrediu, e o gatilho fica FORA da pilula", () => {
   assert.match(dentro, /<input\s+ref=\{searchRef\}/);
   assert.match(dentro, /<kbd aria-hidden="true">\/<\/kbd>/);
   /*
-   * E o gatilho do ensaio esta DEPOIS do fecho da pilula. Dentro dela, focar o
-   * botao dispararia `:focus-within` na pilula E o outline proprio do botao:
-   * dois aneis, que e a reclamacao fotografada do dono.
+   * O BOTAO "SIMULAR" NAO EXISTE MAIS (19/09/2026).
+   *
+   * O dono: "eu nao gosto de colocar o nome da rua ou comecar a colocar e ter
+   * que CLICAR em simular". A busca passou a sair sozinha, atrasada em 320 ms
+   * — os mesmos numeros que o `AddressPicker` ja usava no MESMO endpoint.
+   *
+   * O que este teste guardava antes era o gatilho fora da pilula; o que ele
+   * guarda agora e a mesma REGRA aplicada a quem herdou o lugar dele: os
+   * resultados. Dentro da pilula, focar um resultado acenderia o
+   * `:focus-within` dela E o anel do proprio botao — as "duas bordas! uma
+   * fora e outra dentro" que o dono fotografou.
    */
-  const gatilho = rotas.indexOf('className="rd-sim-cta"');
-  assert.ok(gatilho > 0, "o gatilho do ensaio sumiu");
+  assert.doesNotMatch(
+    rotas,
+    /rd-sim-cta/,
+    "o botao Simular voltou: a busca tem de sair enquanto se digita",
+  );
+  const resultados = rotas.indexOf('className="rd-island-found"');
+  assert.ok(resultados > 0, "a lista de resultados da Ilha sumiu");
   assert.ok(
-    gatilho > fim,
-    "o gatilho do ensaio esta DENTRO da pilula de busca: dois aneis de foco",
+    resultados > fim,
+    "os resultados estao DENTRO da pilula de busca: dois aneis de foco",
+  );
+  /* E o atraso e a guarda existem, com os dois numeros escritos. */
+  assert.match(rotas, /const SIM_DEBOUNCE_MS = 320;/);
+  assert.match(rotas, /const SIM_MIN_CHARS = 3;/);
+  assert.match(
+    rotas,
+    /enabled: Boolean\(token && canQuote && pareceEndereco\(queryAtrasada\)\)/,
+  );
+  /*
+   * A GUARDA QUE ECONOMIZA A CHAMADA MAIS COMUM: um codigo de pedido e so
+   * digitos, e geocodificar "98765" e dinheiro jogado fora em toda busca por
+   * numero de pedido — que e o uso mais frequente deste campo.
+   */
+  assert.match(
+    rotas,
+    /return texto\.length >= SIM_MIN_CHARS && \/\\p\{L\}\/u\.test\(texto\);/,
   );
 });
 

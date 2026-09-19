@@ -619,8 +619,23 @@ test("o mapa ocupado desliga o vidro: data-map-busy nasce dos eventos certos, no
     '[data-ui-version="2"] .rd-page[data-map-busy] .rd-glass,',
   );
   assert.match(busyBlock, /backdrop-filter: none;/);
+  /*
+   * OS COMENTARIOS SAEM ANTES (19/09/2026), e isto tornou o inventario mais
+   * severo, nao menos.
+   *
+   * `([^{}]+)\{` captura tudo desde a ultima chave — inclusive o comentario
+   * imediatamente acima da regra. Como o seletor e cortado pela ULTIMA
+   * virgula, uma virgula dentro desse comentario fazia o "seletor" virar um
+   * pedaco de prosa: reprovava um vidro que estava certo, e — pior — teria
+   * APROVADO um vidro errado cujo comentario terminasse com um texto que o
+   * bloco ocupado por acaso contem. Sem comentario nenhum, o que sobra e
+   * seletor.
+   */
+  const cssSemComentarios = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const blurRules = [
-    ...css.matchAll(/([^{}]+)\{([^{}]*backdrop-filter:\s*blur\([^{}]*)\}/g),
+    ...cssSemComentarios.matchAll(
+      /([^{}]+)\{([^{}]*backdrop-filter:\s*blur\([^{}]*)\}/g,
+    ),
   ].map(([, selector]) => selector.trim().split(",").pop().trim());
   assert.ok(
     blurRules.length >= 7,
@@ -819,10 +834,20 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   );
   assert.match(mapboxLoop, /return activeVisible;/);
   assert.doesNotMatch(mapboxLoop, /return active;/);
-  // ...o tracejado tambem so escorre com alguem na tela...
+  // ...o tracejado tambem so escorre com alguem na tela. Desde 19/09 ele mora
+  // em `ROUTES_FLOW`, camada propria e fina por cima do nucleo SOLIDO: o
+  // tracejado no proprio nucleo tirava 61% da tinta da rota e a deixava em
+  // 1,29:1 contra o basemap. O que este assert guarda nao e o nome da camada,
+  // e a condicao — o laco nao escreve nada sem alguem em rota na tela.
   assert.match(
     mapboxLoop,
-    /activeVisible &&\s*!reduceMotion &&\s*map\.getLayer\(ROUTES_REMAINING\)/,
+    /activeVisible &&\s*!reduceMotion &&\s*map\.getLayer\(ROUTES_FLOW\)/,
+  );
+  // E o nucleo NAO pode voltar a ser tracejado: o defeito que o #297 fechou
+  // estava exatamente ai.
+  assert.doesNotMatch(
+    mapboxLoop,
+    /setPaintProperty\(ROUTES_REMAINING, "line-dasharray"/,
   );
   // ...a camera acorda-o (moveend/resize) e nunca no meio do arraste...
   assert.match(
@@ -881,10 +906,33 @@ test("nenhum requestAnimationFrame novo, e o setPaintProperty fora do laco conti
     );
   }
   assert.equal((mapboxSource.match(/createMapAnimationLoop/g) ?? []).length, 3);
-  // Fora do laco: a cor do percorrido no reconcile e o esmaecer na selecao.
+  /*
+   * Fora do laco, TRES — e o terceiro esta justificado por escrito, que e a
+   * unica forma de um orcamento subir nesta casa.
+   *
+   *   1. a cor do percorrido no reconcile;
+   *   2. o esmaecer na troca de selecao;
+   *   3. (19/09/2026) a cor do ARREMATE da rota quando o TEMA muda.
+   *
+   * O que este orcamento existe para impedir e escrita de paint POR QUADRO
+   * fora do laco. O terceiro nao e isso: ele mora no effect de tema/tipo de
+   * mapa e dispara quando `data-theme` muda no documento — dezenas de vezes
+   * por turno, no maximo. Ele existe porque `ensureRouteLayers` roda UMA vez
+   * por Map e pinta o arremate com o tema do nascimento; sem esta escrita a
+   * rota ficaria com arremate escuro sobre mapa escuro depois de trocar o
+   * tema, que e o proprio defeito que o arremate conserta, ao contrario.
+   *
+   * Continua EXATO: um quarto `setPaintProperty` fora do laco reprova aqui.
+   */
   assert.equal(
     (mapboxOutsideLoop.match(/map\.setPaintProperty\(/g) ?? []).length,
-    2,
+    3,
+  );
+  // E o terceiro e mesmo o do tema: sem esta ancora, qualquer escrita nova
+  // poderia ocupar a vaga que a justificativa acima abriu.
+  assert.match(
+    mapboxOutsideLoop,
+    /map\.setPaintProperty\(layerId, "line-color", casingColor\)/,
   );
   // Dentro: trim, o trim de volta ao inteiro quando a posicao REAL entra no
   // ar, fase, repouso e repouso na limpeza — cada um guardado.
@@ -1009,11 +1057,20 @@ test("a animacao sutil do mapa e CSS em marcador HTML, com dado real, e para sem
       `${name} anima fora do compositor`,
     );
   }
-  // O tracejado do Leaflet anda em degraus de 125 ms, nao a 60 Hz.
+  // O tracejado do Leaflet anda em degraus de 125 ms, nao a 60 Hz. Desde
+  // 19/09/2026 quem anda e `.rd-live-route-flow` — camada propria, fina, por
+  // cima de um nucleo SOLIDO: o tracejado no proprio nucleo tirava 61% da
+  // tinta e deixava a rota em 1,29:1 contra o basemap.
   const flow = cssBlock(
     css,
-    '[data-ui-version="2"] .rd-live-route-remaining,\n[data-ui-version="2"] .rd-route-flow {',
+    '[data-ui-version="2"] .rd-live-route-flow,\n[data-ui-version="2"] .rd-route-flow {',
   );
+  // E o nucleo NAO pode voltar a andar: ele esta na lista do `animation: none`.
+  const parados = cssBlock(
+    css,
+    '[data-ui-version="2"] .rd-live-route-casing,\n[data-ui-version="2"] .rd-live-route-remaining,\n[data-ui-version="2"] .rd-live-route-traveled,\n[data-ui-version="2"] .rd-route-casing,\n[data-ui-version="2"] .rd-route-halo,\n[data-ui-version="2"] .rd-route-primary {',
+  );
+  assert.match(parados, /animation: none;/);
   const stepped = flow.match(
     /animation: rd-v2-route-flow ([\d.]+)s steps\((\d+)\) infinite;/,
   );
