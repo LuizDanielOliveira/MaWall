@@ -83,8 +83,8 @@ describe('a tentativa errada fica cobrada', () => {
         estado.tentativas += 1;
         await verify();
       },
-      async readRun() {
-        return { corrida: 'vista inteira' };
+      readRun() {
+        return Promise.resolve({ corrida: 'vista inteira' });
       },
     };
     return links;
@@ -105,7 +105,12 @@ describe('a tentativa errada fica cobrada', () => {
     );
 
     await expect(
-      ctrl.code(corrida, 'd1', { code: '111111' } as never, 'courier.code.aaaa1111'),
+      ctrl.code(
+        corrida,
+        'd1',
+        { code: '111111' } as never,
+        'courier.code.aaaa1111',
+      ),
     ).rejects.toMatchObject({ status: 400 });
 
     // O QUE ESTE TESTE PROTEGE: commit, nao rollback. Se o handler voltar a
@@ -126,7 +131,12 @@ describe('a tentativa errada fica cobrada', () => {
     );
 
     await expect(
-      ctrl.code(corrida, 'd1', { code: '111111' } as never, 'courier.code.aaaa1111'),
+      ctrl.code(
+        corrida,
+        'd1',
+        { code: '111111' } as never,
+        'courier.code.aaaa1111',
+      ),
     ).rejects.toMatchObject({ status: 409 });
     expect(estado.commits).toBe(1);
     expect(estado.rollbacks).toBe(0);
@@ -143,7 +153,12 @@ describe('a tentativa errada fica cobrada', () => {
     );
 
     const envio = () =>
-      ctrl.code(corrida, 'd1', { code: '111111' } as never, 'courier.code.mesma0001');
+      ctrl.code(
+        corrida,
+        'd1',
+        { code: '111111' } as never,
+        'courier.code.mesma0001',
+      );
 
     await expect(envio()).rejects.toMatchObject({ status: 400 });
     await expect(envio()).rejects.toMatchObject({ status: 400 });
@@ -165,7 +180,12 @@ describe('a tentativa errada fica cobrada', () => {
     );
 
     await expect(
-      ctrl.code(corrida, 'd1', { code: '111111' } as never, 'courier.code.aaaa1111'),
+      ctrl.code(
+        corrida,
+        'd1',
+        { code: '111111' } as never,
+        'courier.code.aaaa1111',
+      ),
     ).rejects.toMatchObject({ status: 404 });
     expect(estado.rollbacks).toBe(1);
     expect(estado.commits).toBe(0);
@@ -193,7 +213,7 @@ describe('a tentativa errada fica cobrada', () => {
   it('o codigo digitado NAO entra no material do recibo', async () => {
     const vistos: Record<string, unknown>[] = [];
     const idempotency = {
-      async runTransactional(opts: {
+      runTransactional(opts: {
         request: Record<string, unknown>;
         handler: Handler;
         serializeResult: (r: unknown) => unknown;
@@ -203,9 +223,11 @@ describe('a tentativa errada fica cobrada', () => {
       },
     };
     const links = {
-      async verifyDeliveryCode() {},
-      async readRun() {
-        return {};
+      verifyDeliveryCode() {
+        return Promise.resolve();
+      },
+      readRun() {
+        return Promise.resolve({});
       },
     };
     const ctrl = new CourierLinkPublicController(
@@ -213,7 +235,7 @@ describe('a tentativa errada fica cobrada', () => {
       idempotency as never,
     );
 
-    await ctrl.code(corrida, 'd1', { code: '482915' } as never, 'courier.code.aaaa1111');
+    await ctrl.code(corrida, 'd1', { code: '482915' }, 'courier.code.aaaa1111');
 
     // O fingerprint fecha sobre a ENTREGA e o ENTREGADOR, nunca sobre os seis
     // digitos: um sha256 de seis digitos sob tenant, filial e entrega
