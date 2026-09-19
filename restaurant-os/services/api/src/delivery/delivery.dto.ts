@@ -63,6 +63,32 @@ export class DeliveryAddressDto {
   lng?: number;
 }
 
+/**
+ * O CORPO DO ENSAIO DE ROTA — e por que ele e uma SUBCLASSE, nao um campo a
+ * mais na de cima.
+ *
+ * `DeliveryAddressDto` e o corpo de DUAS rotas: `POST /delivery/quote` e
+ * `POST /delivery/location` (o endereco da propria loja). O pipe global roda
+ * com `whitelist: true, forbidNonWhitelisted: true` — o que a classe declara e
+ * exatamente o que passa, e o que ela nao declara e RECUSADO. Acrescentar
+ * `courierId` na classe compartilhada faria `/delivery/location` passar a
+ * aceitar, em silencio, um campo que ele nao usa e nunca vai ler. Um campo
+ * aceito e um campo que alguem um dia acredita que faz alguma coisa.
+ *
+ * Herdar custa uma linha e mantem a recusa de pe do outro lado.
+ */
+export class DeliveryQuoteDto extends DeliveryAddressDto {
+  /**
+   * De quem seria a corrida, no ensaio. Opcional: sem entregador escolhido a
+   * cotacao continua respondendo distancia, tempo e taxa, e o repasse sai
+   * `null` — o ensaio nao precisa de dono para dizer quanto custa a viagem.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  courierId?: string;
+}
+
 export class AddressSearchDto {
   @IsString()
   @MinLength(3)

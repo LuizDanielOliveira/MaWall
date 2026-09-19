@@ -1,11 +1,14 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { ValidationPipe } from '@nestjs/common';
 import {
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
   CreateDeliveryDto,
+  DeliveryAddressDto,
   DeliveryConfigDto,
+  DeliveryQuoteDto,
   DispatchDeliveryDto,
 } from './delivery.dto';
 
@@ -89,6 +92,49 @@ describe('Delivery DTOs', () => {
     });
     await expect(validate(valid)).resolves.toHaveLength(0);
     expect(await validate(invalidMethod)).not.toHaveLength(0);
+  });
+
+  /**
+   * O ENSAIO DE ROTA GANHOU UM CAMPO, E A TELA DO ENDERECO DA LOJA NAO.
+   *
+   * `DeliveryAddressDto` e o corpo de DUAS rotas: a cotacao e `POST
+   * /delivery/location`, que grava o endereco da propria filial. O pipe global
+   * roda com `whitelist` e `forbidNonWhitelisted`: o que a classe declara
+   * passa, o que ela nao declara e RECUSADO com 400.
+   *
+   * Se `courierId` tivesse sido acrescentado na classe compartilhada — o
+   * atalho obvio, de uma linha — `/delivery/location` passaria a aceitar em
+   * silencio um campo que ele nao le e nunca vai ler. Este teste roda o pipe
+   * com a MESMA configuracao do servidor de verdade e prova que a recusa
+   * continua de pe do outro lado.
+   */
+  it('so o ensaio aceita o entregador; o endereco da loja continua recusando', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    });
+    const corpo = {
+      address: 'Rua das Flores, 123',
+      lat: -23.5015,
+      lng: -47.4526,
+      courierId: 'courier-1',
+    };
+
+    await expect(
+      pipe.transform(corpo, {
+        type: 'body',
+        metatype: DeliveryAddressDto,
+      }),
+    ).rejects.toThrow();
+
+    const aceito = (await pipe.transform(corpo, {
+      type: 'body',
+      metatype: DeliveryQuoteDto,
+    })) as DeliveryQuoteDto;
+    expect(aceito.courierId).toBe('courier-1');
+    // E o que a classe de cima ja fazia continua chegando inteiro.
+    expect(aceito.lat).toBe(-23.5015);
   });
 
   it('impede quilometragem de retorno negativa', async () => {

@@ -5537,6 +5537,14 @@ export type DeliveryDto = {
 };
 export type DeliveryZone = { maxKm: number; feeCents: number };
 export type DeliveryConfig = { maxKm: number; zones: DeliveryZone[] };
+/**
+ * O QUE `POST /delivery/quote` REALMENTE DEVOLVE.
+ *
+ * Este tipo vinha mentindo por omissao: o servidor ja mandava `estimated`,
+ * `etaMinutes` e `geometry`, e nenhum dos tres estava declarado aqui — entao o
+ * TypeScript deixava a tela ignorar o selo de estimativa sem reclamar. Campo
+ * que o servidor manda e o cliente nao declara e campo que ninguem le.
+ */
 export type DeliveryQuote = {
   lat: number;
   lng: number;
@@ -5544,7 +5552,31 @@ export type DeliveryQuote = {
   distanceKm: number | null;
   feeCents: number | null;
   outOfRange: boolean;
-  originConfigured?: boolean;
+  /** Ha ponto da loja cadastrado? Sem ele nao ha de onde partir. */
+  originConfigured: boolean;
+  /**
+   * A distancia saiu de linha reta (roteirizador degradado), nao da rua.
+   * Distinto de "nao medido": sem origem isto e `false` E `feeCents` e `null`.
+   */
+  estimated: boolean;
+  /** Minutos por RUA. `null` no caminho degradado: nao ha promessa honesta. */
+  etaMinutes: number | null;
+  /** A linha da rua, [lng, lat]. `null` quando o roteirizador degradou. */
+  geometry: [number, number][] | null;
+  /**
+   * Qual faixa cobrou. `null` = nao houve medicao; `-1` = medido, e passou do
+   * raio maximo. Os dois sao ausencias diferentes e a tela diz coisas
+   * diferentes sobre elas.
+   */
+  zoneIndex: number | null;
+  /** O raio da filial, em km. Sabivel mesmo sem origem: e configuracao. */
+  maxKm: number;
+  /**
+   * Quanto o entregador escolhido receberia por esta corrida — pela MESMA
+   * regua do fechamento do dia. `null` quando ninguem foi escolhido, quando
+   * nao houve medicao, ou quando o entregador nao e desta loja.
+   */
+  courierPay: (CourierPayTotal & { model: CourierPayModel }) | null;
 };
 
 /** Um endereco possivel, ja com distancia e taxa — ver `AddressSearchService`. */
@@ -9519,24 +9551,42 @@ export const api = {
     });
   },
 
-  /** Cota um ponto JA escolhido — nao re-geocodifica o texto. */
+  /**
+   * Cota um ponto JA escolhido — nao re-geocodifica o texto.
+   *
+   * `courierId` e opcional e so o ENSAIO de rota o manda: com ele a resposta
+   * traz tambem quanto aquele entregador receberia pela corrida. O modal de
+   * criar pedido continua chamando sem ele e recebe exatamente o que recebia.
+   */
   deliveryQuotePoint(
     token: string,
     address: string,
     point: { lat: number; lng: number },
+    options?: { courierId?: string; signal?: AbortSignal },
   ) {
     return apiFetch<DeliveryQuote>("/delivery/quote", {
       token,
       method: "POST",
-      body: { address, lat: point.lat, lng: point.lng },
+      body: {
+        address,
+        lat: point.lat,
+        lng: point.lng,
+        ...(options?.courierId ? { courierId: options.courierId } : {}),
+      },
+      signal: options?.signal,
     });
   },
 
-  deliveryAddressSearch(token: string, query: string) {
+  deliveryAddressSearch(
+    token: string,
+    query: string,
+    options?: { signal?: AbortSignal },
+  ) {
     return apiFetch<AddressSearchResult>("/delivery/address/search", {
       token,
       method: "POST",
       body: { query },
+      signal: options?.signal,
     });
   },
 

@@ -6291,6 +6291,52 @@ const ptBR = {
       dispatching: "Despachando…",
       confirm: "Confirmar saída nesta rota",
     },
+    /*
+     * O ENSAIO DE ROTA — a lupa que o dono pediu.
+     *
+     * "quero saber como ficaria rotas, para meu restaurante ate algum lugar eu
+     * faco essa pesquisa" (18/09/2026, palavras do dono). Não é filtro da lista
+     * e não é a rota de um pedido existente: é uma pergunta hipotética que não
+     * cria nada.
+     *
+     * NADA AQUI DUPLICA CHAVE QUE JA EXISTE. Distancia, taxa estimada, "fora do
+     * raio", "sem origem" e "nada encontrado" sao as MESMAS frases de
+     * `delivery.address.*` que o modal de criar pedido usa, e os motivos de
+     * pagamento sao os de `delivery.couriers.pay.reasons.*`. Duas frases para a
+     * mesma verdade divergem no dia em que alguem corrige so uma.
+     */
+    simulation: {
+      badge: "Ensaio",
+      cta: "Simular rota até aqui",
+      ctaAria: "Simular a rota da loja até o endereço digitado",
+      title: "Daqui até onde?",
+      closeAria: "Fechar o ensaio",
+      from: "Da loja",
+      to: "Até",
+      searching: "Procurando endereços em {{city}}…",
+      chooseHint:
+        "Escolha o endereço exato — endereços parecidos cobram taxas diferentes.",
+      measuring: "Medindo a rota pelas ruas…",
+      measuredByStreet: "Medido pelas ruas",
+      measuredStraight: "Medido em linha reta",
+      notMeasured: "Não medido",
+      eta: "Tempo de viagem",
+      minutes: "{{count}} min",
+      fee: "Taxa do cliente",
+      zone: "Faixa {{zone}} de {{total}}",
+      zoneOut: "Além da última faixa",
+      radius: "Raio de {{max}} km",
+      courierPay: "O entregador receberia",
+      courierPick: "Escolha um entregador para ver o repasse.",
+      noEta:
+        "Sem tempo honesto para prometer: a rota não foi medida pelas ruas.",
+      noTrace: "Sem o traço da rua, o mapa marca só o destino.",
+      noFee: "Sem medição não há taxa a cotar.",
+      error: "Não foi possível ensaiar esta rota agora.",
+      again: "Tentar de novo",
+      createsNothing:
+        "Isto é só um ensaio: nada foi criado, nada foi cobrado, ninguém foi despachado.",
+    },
     settlement: {
       error: "Não foi possível dar baixa na entrega.",
       kicker: "Chegada confirmada · baixa financeira",

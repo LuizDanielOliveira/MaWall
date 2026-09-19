@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import { catalogValue, loadCatalogCore } from "./locale-catalog.mjs";
+import { registerTsxHooks } from "./testing/mount-tsx.mjs";
+
+registerTsxHooks();
+
+/**
+ * O ENSAIO DE ROTA NAO CRIA NADA, E NAO INVENTA NUMERO.
+ *
+ * PEDIDO DO DONO, 18/09/2026, corrigindo uma leitura errada minha: "eu disse
+ * para pesquisar rotas, exemplo, quero saber como ficaria rotas, para meu
+ * restaurante ate algum lugar eu faco essa pesquisa".
+ *
+ * Eu tinha construido a lupa como FILTRO do mapa. Era outra coisa. O que ele
+ * pediu e uma pergunta hipotetica — e uma tela que responde pergunta
+ * hipotetica tem dois jeitos silenciosos de trair quem a usa:
+ *
+ * 1. CRIANDO ALGUMA COISA. O painel do ensaio e um vidro no canto do mapa,
+ *    do mesmo tamanho e na mesma posicao do painel que DESPACHA. Se um dia
+ *    alguem acrescentar ali um botao que escreve, o operador do pico do
+ *    jantar vai clicar nele achando que confirmou uma saida. O caso 1 nao
+ *    confia em revisao humana para isso: ele recorta o corpo do componente e
+ *    prova que nao ha caminho de escrita LA DENTRO.
+ *
+ * 2. IMPRIMINDO UM NUMERO QUE O SERVIDOR RECUSOU. O repasse do entregador ja
+ *    custou um PR inteiro por causa de um "R$ 0,00" que queria dizer "ninguem
+ *    sabe" e era lido como "trabalha de graca". As proibicoes daquele PR
+ *    existem — mas sao aplicadas ao MODAL do entregador, nao a esta tela. Um
+ *    cartao de dinheiro nascendo aqui nasceria DESCOBERTO. Os casos 2, 3 e 4
+ *    fecham esse buraco para este arquivo.
+ *
+ * E OS CASOS 6 E 7 GUARDAM O QUE NAO PODE REGREDIR: a barra de busca continua
+ * filtrando a lista (o gatilho do ensaio LE o texto e nunca o escreve), e o
+ * gatilho fica FORA da pilula de busca — dentro dela, o foco acenderia o anel
+ * da pilula E o do botao ao mesmo tempo, que e literalmente a reclamacao que
+ * o dono ja fez com captura de tela: "duas bordas! uma fora e outra dentro.
+ * muito ruim!!!".
+ */
+
+const rotas = await readFile(
+  new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
+  "utf8",
+);
+const folha = await readFile(
+  new URL("../components/delivery/delivery-v2.css", import.meta.url),
+  "utf8",
+);
+const mapbox = await readFile(
+  new URL("../components/delivery/MapboxDeliveryMap.tsx", import.meta.url),
+  "utf8",
+);
+const leaflet = await readFile(
+  new URL("../components/delivery/LeafletDeliveryMap.tsx", import.meta.url),
+  "utf8",
+);
+
+/** O corpo do componente do painel, do `function` ate o proximo `function`. */
+function corpoDoPainel() {
+  const de = rotas.indexOf("function RouteSimulationPanel(");
+  assert.ok(de > 0, "o painel do ensaio sumiu do arquivo");
+  const ate = rotas.indexOf("\nfunction ", de + 1);
+  assert.ok(ate > de, "nao achei o fim do painel do ensaio");
+  return rotas.slice(de, ate);
+}
+
+test("o painel do ensaio nao tem NENHUM caminho de escrita", () => {
+  const painel = corpoDoPainel();
+  /*
+   * `useMutation` e a unica porta de escrita desta tela inteira, e as funcoes
+   * abaixo sao as que gravam entrega. Nenhuma delas pode aparecer dentro do
+   * painel — nem chamada, nem passada adiante, nem mencionada.
+   */
+  assert.doesNotMatch(
+    painel,
+    /useMutation|deliveryCreate|deliveryDispatch|deliveryAssign|mutate\(/,
+    "o painel do ensaio ganhou um caminho de escrita",
+  );
+});
+
+test("o dinheiro do entregador so passa pela porta de courierPayView", () => {
+  // Ler `.cents` direto pula a guarda que devolve `null` quando nao ha numero.
+  assert.doesNotMatch(rotas, /\.courierPay\.cents/);
+  assert.doesNotMatch(rotas, /\.courierPay\.centsCalculados/);
+  assert.doesNotMatch(rotas, /brl\(\s*\w+\.courierPay/);
+  assert.match(
+    corpoDoPainel(),
+    /courierPayView\(/,
+    "o painel precisa ler o repasse pela porta que sabe dizer que nao sabe",
+  );
+});
+
+test("a guarda vem ANTES do formatador de moeda, nao depois", () => {
+  const painel = corpoDoPainel();
+  const guarda = painel.indexOf("view.cents == null");
+  const formata = painel.indexOf("brl(view.cents)");
+  assert.ok(guarda > 0, "a guarda de ausencia sumiu do painel");
+  assert.ok(formata > 0, "o painel nao formata o repasse em lugar nenhum");
+  assert.ok(
+    guarda < formata,
+    "o formatador de moeda aparece antes da guarda que o protege",
+  );
+});
+
+test("o campo `base` do repasse nunca chega a tela", () => {
+  /*
+   * `base` e frase em pt-BR montada NO SERVIDOR e nunca passa por i18n. Pior:
+   * num dos ramos ela sai como "N pontos-base de N centavos", texto de
+   * desenvolvedor. Imprimi-la quebraria o idioma da tela em ingles e mostraria
+   * jargao ao dono em portugues.
+   */
+  assert.doesNotMatch(rotas, /courierPay\.base/);
+});
+
+test("toda chave do ensaio existe nos DOIS catalogos", async () => {
+  const usadas = [
+    ...new Set(
+      [...rotas.matchAll(/"(delivery\.simulation\.[a-zA-Z.]+)"/g)].map(
+        (m) => m[1],
+      ),
+    ),
+  ];
+  assert.ok(usadas.length >= 10, `poucas chaves do ensaio: ${usadas.length}`);
+  for (const locale of ["pt-BR", "en-US"]) {
+    const catalogo = await loadCatalogCore(locale);
+    for (const chave of usadas) {
+      assert.equal(
+        typeof catalogValue(catalogo, chave),
+        "string",
+        `${chave} falta em ${locale}`,
+      );
+    }
+  }
+});
+
+test("a busca da lista nao regrediu, e o gatilho fica FORA da pilula", () => {
+  // A pilula continua inteira: campo com a ref do foco e a tecla de atalho.
+  const pilula = rotas.indexOf('<label className="rd-triage-search">');
+  assert.ok(pilula > 0, "a pilula de busca sumiu");
+  const fim = rotas.indexOf("</label>", pilula);
+  const dentro = rotas.slice(pilula, fim);
+  assert.match(dentro, /<input\s+ref=\{searchRef\}/);
+  assert.match(dentro, /<kbd aria-hidden="true">\/<\/kbd>/);
+  /*
+   * E o gatilho do ensaio esta DEPOIS do fecho da pilula. Dentro dela, focar o
+   * botao dispararia `:focus-within` na pilula E o outline proprio do botao:
+   * dois aneis, que e a reclamacao fotografada do dono.
+   */
+  const gatilho = rotas.indexOf('className="rd-sim-cta"');
+  assert.ok(gatilho > 0, "o gatilho do ensaio sumiu");
+  assert.ok(
+    gatilho > fim,
+    "o gatilho do ensaio esta DENTRO da pilula de busca: dois aneis de foco",
+  );
+});
+
+test("o filtro da lista continua com os dois donos que sempre teve", () => {
+  /*
+   * `setQuery` so pode ser chamado em dois lugares: o `onChange` do campo e o
+   * atalho que foca uma entrega. O ensaio LE `query` e nunca a escreve — se
+   * escrevesse, abrir a simulacao mexeria na lista que o operador esta olhando.
+   */
+  const escritas = [...rotas.matchAll(/setQuery\(/g)].length;
+  assert.equal(
+    escritas,
+    2,
+    `setQuery deveria ter 2 chamadas (campo e foco); achei ${escritas}`,
+  );
+});
+
+test("o painel do ensaio obedece a gramatica de borda da casa", () => {
+  const de = folha.indexOf('[data-ui-version="2"] .rd-sim-panel {');
+  assert.ok(de > 0, "a regra do painel do ensaio sumiu da folha");
+  const regra = folha.slice(de, folha.indexOf("}", de));
+  // Borda de CIMA porque simulacao e CATEGORIA.
+  assert.match(regra, /border-block-start: 3px solid var\(--ros-/);
+  // NUNCA a esquerda: nesta tela a esquerda significa o ESTADO de uma entrega.
+  assert.doesNotMatch(regra, /border-inline-start/);
+  // Nem hex cru, nem `!important`, nem o vermelho da marca como borda.
+  assert.doesNotMatch(regra, /#[0-9a-fA-F]{3,8}\b/);
+  assert.doesNotMatch(regra, /!important/);
+  assert.doesNotMatch(regra, /border[a-z-]*:\s*[^;]*--ros-focus-color/);
+});
+
+test("os dois motores desenham o ensaio, nao so um", () => {
+  for (const [nome, fonte] of [
+    ["Mapbox", mapbox],
+    ["Leaflet", leaflet],
+  ]) {
+    assert.match(fonte, /simRoute/, `${nome} nao recebe a rota ensaiada`);
+    assert.match(
+      fonte,
+      /simTargetMarkerHtml\(/,
+      `${nome} nao marca o destino ensaiado`,
+    );
+  }
+});
+
+test("sem traco da rua, nenhum motor liga os dois pontos com um risco reto", () => {
+  /*
+   * O servidor devolve `geometry: null` quando o roteirizador degradou, e se
+   * recusa a inventar a linha — porque um risco reto entre loja e destino
+   * diria ao dono que o motoboy corta quarteirao. A tela herda a recusa: os
+   * dois motores guardam o desenho da LINHA atras da checagem de geometria, e
+   * nenhum dos dois constroi polilinha a partir de origem + destino.
+   */
+  for (const [nome, fonte] of [
+    ["Mapbox", mapbox],
+    ["Leaflet", leaflet],
+  ]) {
+    assert.match(
+      fonte,
+      /if \(!simRoute\.geometry \|\| simRoute\.geometry\.length < 2\)/,
+      `${nome} desenha a linha do ensaio sem checar se ha rua medida`,
+    );
+  }
+});
