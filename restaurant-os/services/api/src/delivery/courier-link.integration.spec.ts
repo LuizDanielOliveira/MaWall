@@ -509,7 +509,13 @@ describe('o link do entregador (integracao)', () => {
       expect(afterLast.returnDueAt).toEqual(
         new Date(t3.getTime() + VOLTA_SEC * 1_000),
       );
-      expect(afterLast.deliveredAt).toBeNull();
+      /*
+       * A ULTIMA PARADA TAMBEM ENTREGA (regra do #295) — e o dinheiro continua
+       * parado. `deliveredAt` carimbado, `settledAt` nulo: a entrega fecha no
+       * dedo do motoboy, o bolso so fecha na baixa do operador.
+       */
+      expect(afterLast.deliveredAt).toEqual(t3);
+      expect(afterLast.settledAt).toBeNull();
 
       // Repetir "entreguei" nao move o carimbo nem o retorno previsto.
       await links.reportDelivered(run, second, new Date(t3.getTime() + 60_000));
@@ -517,6 +523,10 @@ describe('o link do entregador (integracao)', () => {
         where: { id: second },
       });
       expect(again.courierReportedDeliveredAt).toEqual(t3);
+      // O carimbo da ENTREGA tambem e first-write-wins: com o relato fechando
+      // a entrega desde o #295, um segundo toque que movesse `deliveredAt`
+      // reescreveria a hora que o relatorio do dia soma.
+      expect(again.deliveredAt).toEqual(t3);
       expect(again.returnDueAt).toEqual(afterLast.returnDueAt);
 
       // O entregador continua ON_ROUTE: relato nao libera ninguem.
