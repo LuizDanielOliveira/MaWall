@@ -1343,6 +1343,21 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     ],
     false,
   ),
+  /*
+   * O CONTADOR DE TENTATIVAS DO CODIGO DA PORTA nunca e negativo.
+   *
+   * A catraca registra o CHECK pelo nome para que banco e codigo nao possam
+   * divergir em silencio: uma migracao que criasse a coluna sem a restricao
+   * (ou um ambiente restaurado de um dump antigo) reprova aqui, antes de subir,
+   * em vez de devolver tentativas de graca a quem esta adivinhando codigo.
+   */
+  checkConstraint(
+    'DeliveryOrder_deliveryCodeAttempts_check',
+    'DeliveryOrder',
+    ['deliveryCodeAttempts'],
+    ['deliverycodeattempts', '0'],
+    false,
+  ),
   checkConstraint(
     'StockMovement_costs_money01_check',
     'StockMovement',

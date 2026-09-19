@@ -2788,6 +2788,54 @@ model DeliveryOrder {
   courierReportedDeliveredAt DateTime?
   courierReportedReturnAt    DateTime?
   returnDueAt                DateTime?
+  /// O CODIGO DA PORTA (19/09/2026) — a prova de que o motoboy chegou.
+  ///
+  /// O cliente le o codigo no LINK PUBLICO do pedido e diz na porta; o motoboy
+  /// digita no Portal para poder tocar "Entreguei". Sem o codigo certo, o
+  /// toque e recusado.
+  ///
+  /// NULO QUER DIZER "NAO EXIGE", e por isso nao ha um booleano separado: dois
+  /// campos podendo discordar entre si e um bug esperando acontecer. O codigo
+  /// so nasce quando a regra manda, e nasce no DESPACHO — congelado ali de
+  /// proposito, porque o quanto-a-receber e recalculado a cada leitura do
+  /// portal e uma exigencia que aparece e some entre dois refreshes e pior que
+  /// exigencia nenhuma.
+  ///
+  /// EM CLARO, E ISSO E UMA DECISAO, NAO UM DESCUIDO. O cliente precisa LER o
+  /// numero; um hash nao se le. Guardar so o hash exigiria um segundo campo em
+  /// claro para exibir, o que nao esconde nada. O que reduz o dano nao e o
+  /// formato: e o alcance (uma entrega, algumas horas) e o fato de que esta
+  /// linha ja carrega o nome, o telefone e o endereco do cliente — quem tem o
+  /// banco nao precisa deste campo.
+  ///
+  /// NUNCA VAI PARA O PORTAL DO MOTOBOY. `CourierPortalStop` desce inteiro
+  /// como JSON para o celular: um codigo ali seria lido por qualquer
+  /// entregador antes de tocar qualquer campainha, e o codigo deixaria de
+  /// provar presenca. So um booleano desce; a comparacao mora no servidor.
+  deliveryCode           String?
+  /// POR QUE ESTE CODIGO EXISTE, para a tela poder dizer em vez de calar.
+  ///
+  /// `VALOR_ALTO`: o que o cliente deve na porta passa do limite.
+  /// `VALOR_DESCONHECIDO`: o sistema NAO SABE quanto sera recebido (entrega de
+  /// balcao sem forma gravada, pedido de parceiro sem informacao de pagamento,
+  /// entrega sem pedido vinculado). Decisao do dono: onde o sistema esta cego,
+  /// ele protege.
+  deliveryCodeReason     String?
+  /// Tentativas erradas NESTA entrega. O limite por origem do Throttler nao
+  /// segura forca bruta de codigo curto (rotacao de IP o derrota, como o
+  /// proprio `CheckoutAttemptGuard` documenta): o contador precisa ser por
+  /// recurso, no banco, e falhar FECHADO — o molde de `MfaLoginChallenge`.
+  deliveryCodeAttempts   Int            @default(0)
+  /// Quando o motoboy acertou. A partir daqui o toque "Entreguei" passa.
+  deliveryCodeVerifiedAt DateTime?
+  /// A LIBERACAO DE EMERGENCIA, quando o cliente nao consegue abrir o link
+  /// (celular sem bateria, sem internet, o pedido foi feito por outra pessoa)
+  /// ou quando as tentativas acabaram. Quem libera assume a entrega sem prova,
+  /// entao os tres campos andam juntos: quando, quem e POR QUE — o mesmo
+  /// desenho do cancelamento, que tambem exige motivo escrito.
+  deliveryCodeWaivedAt   DateTime?
+  deliveryCodeWaivedBy   String?
+  deliveryCodeWaiveReason String?
   placedAt               DateTime       @default(now())
   promisedAt             DateTime?
   promisedDeadlineAt     DateTime?
