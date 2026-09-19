@@ -147,12 +147,14 @@ function fixture(includeReturned = false, historyCount = 2) {
 
 describe('a fila de acerto pergunta pelo carimbo do dinheiro', () => {
   /*
-   * A FORMA QUE AINDA NAO EXISTE: entregue, e sem acerto. Nenhum caminho de
-   * producao a grava hoje — o toque do motoboy vai grava-la. Preso ao status
-   * `DISPATCHED`, este contador zeraria no segundo em que ele tocasse em
-   * "entreguei", justamente quando o dinheiro esta mais longe da gaveta.
+   * A FORMA QUE AGORA EXISTE: entregue, e sem acerto. Ate 19/09/2026 nenhum
+   * caminho de producao a gravava — este bloco foi escrito ANTES do toque do
+   * motoboy, para que o contador ja estivesse pronto no dia em que ela
+   * nascesse. Esse dia chegou. Preso ao status `DISPATCHED`, este contador
+   * zeraria no segundo em que ele tocasse em "entreguei", justamente quando o
+   * dinheiro esta mais longe da gaveta.
    */
-  it('a entrega marcada como entregue e sem baixa CONTA como acerto pendente', async () => {
+  it('a entrega marcada como entregue e sem baixa CONTA como acerto pendente, e NAO como volta', async () => {
     const h = fixture();
     const naRua = { ...h.awaiting, id: 'na-rua', settledAt: null };
     h.prisma.deliveryOrder.findMany
@@ -164,8 +166,39 @@ describe('a fila de acerto pergunta pelo carimbo do dinheiro', () => {
 
     // A despachada de sempre MAIS a que o motoboy marcou e nao prestou contas.
     expect(data.stats.awaitingSettlement).toBe(2);
-    // A volta continua sendo outra pergunta, decidida por `returnedAt`.
-    expect(data.stats.awaitingReturn).toBe(3);
+
+    /*
+     * "VOLTANDO" E DEPOIS DA GAVETA (19/09/2026).
+     *
+     * Este numero dizia 3 e passou a dizer 2, e a mudanca e de SIGNIFICADO,
+     * nao de rigor. A entrega que o motoboy acabou de marcar nao esta
+     * voltando do ponto de vista da loja: a loja ainda nao recebeu nada dela.
+     * Ela esta em "Em rota", esperando ser recebida, e ja tem contador
+     * proprio — o de cima. Conta-la aqui a poria em DUAS faixas ao mesmo
+     * tempo, e uma delas ("Voltando") e onde o operador procura quem ja
+     * acertou.
+     *
+     * A prova de que a asserção nao afrouxou esta na comparacao abaixo: a
+     * entrega na rua nao mexe UM no contador de volta.
+     */
+    expect(data.stats.awaitingReturn).toBe(2);
+
+    const semNaRua = fixture();
+    semNaRua.prisma.deliveryOrder.findMany
+      .mockReset()
+      .mockResolvedValueOnce([...semNaRua.current])
+      .mockResolvedValueOnce([]);
+    const base = await semNaRua.service.mapSnapshot(
+      'tenant',
+      'branch',
+      false,
+      now,
+    );
+    expect(data.stats.awaitingReturn).toBe(base.stats.awaitingReturn);
+    // E ela mexe exatamente UM na fila de acerto, que e onde ela mora.
+    expect(data.stats.awaitingSettlement).toBe(
+      base.stats.awaitingSettlement + 1,
+    );
   });
 
   it('entregue E baixada continua FORA da fila de acerto', async () => {
