@@ -3991,14 +3991,75 @@ export class DeliveryService {
         courierId,
         status: { in: ['ASSIGNED', 'DISPATCHED'] },
       },
-      select: { id: true, latitude: true, longitude: true },
+      select: {
+        id: true,
+        latitude: true,
+        longitude: true,
+        status: true,
+        routeSeq: true,
+      },
     });
     if (stops.length === 0)
-      return { courierId, order: [], totalMeters: 0, totalMinutes: 0 };
+      return {
+        courierId,
+        order: [],
+        legs: [],
+        totalMeters: 0,
+        totalMinutes: 0,
+      };
+
+    /*
+     * QUEM JA SAIU NAO E REORDENADO. NUNCA.
+     *
+     * Esta consulta sempre leu ASSIGNED e DISPATCHED juntas e reescrevia
+     * `routeSeq` de TODAS, da primeira a ultima. Hoje isso passa despercebido
+     * porque cada entrega carrega a propria geometria loja->casa: trocar o
+     * numero dela nao muda o caminho de ninguem.
+     *
+     * Deixa de passar no minuto em que as pernas forem ENCADEADAS (parada
+     * anterior -> esta parada). Ali o `routeSeq` deixa de ser rotulo e vira a
+     * cadeia: atribuir uma entrega nova a um motoboy que JA ESTA NA RUA
+     * renumeraria as paradas dele e a rota mudaria DEBAIXO DA MOTO — ele
+     * seguindo para um endereco enquanto o servidor passa a achar que ele vai
+     * para outro, com o cliente esperando no primeiro.
+     *
+     * Entao a regra entra ANTES da causa: o despachado guarda o lugar que ja
+     * tinha, na ordem que ja tinha, e so a FILA e reordenada, depois dele. A
+     * ordem de desempate e a mesma de `buildCourierRunView`
+     * (`courier-run.ts`): `routeSeq` manda, sem sequencia vai para o fim, e o
+     * id desempata — duas verdades diferentes sobre "qual e a proxima parada"
+     * seriam o mesmo defeito por outro caminho.
+     */
+    const jaNaRua = stops
+      .filter((s) => s.status === 'DISPATCHED')
+      .sort(
+        (a, b) =>
+          (a.routeSeq ?? Number.MAX_SAFE_INTEGER) -
+            (b.routeSeq ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id),
+      );
+    const naFila = stops.filter((s) => s.status !== 'DISPATCHED');
+
+    /*
+     * A FILA SAI DA LOJA, e nao da ultima parada dele.
+     *
+     * `ASSIGNED` quer dizer "atribuida e AINDA NA LOJA": a comida esta no
+     * balcao, o motoboy nao a pegou. Ele vai busca-la quando voltar, entao a
+     * origem dessas paradas e a filial — medir a partir de onde ele esta agora
+     * daria um numero que nunca vai acontecer.
+     */
+    if (naFila.length === 0) {
+      return {
+        courierId,
+        order: jaNaRua.map((s) => s.id),
+        legs: [],
+        totalMeters: 0,
+        totalMinutes: 0,
+      };
+    }
 
     const route = optimizeRoute(
       origin,
-      stops.map((s) => ({ id: s.id, lat: s.latitude, lng: s.longitude })),
+      naFila.map((s) => ({ id: s.id, lat: s.latitude, lng: s.longitude })),
     );
 
     /*
@@ -4039,12 +4100,18 @@ export class DeliveryService {
      * callback funciona nos DOIS mundos: com ambiente ela reusa o `tx` que ja
      * existe, sem ambiente ela abre um proprio.
      */
+    /*
+     * A NUMERACAO DA FILA COMECA DEPOIS DE QUEM JA SAIU. Nenhuma linha
+     * DISPATCHED entra neste laco: o `update` so alcanca `route.legs`, que
+     * vem de `naFila`.
+     */
+    const jaNaRuaCount = jaNaRua.length;
     await this.prisma.$transaction(async (tx) => {
       for (const [index, leg] of route.legs.entries()) {
         await tx.deliveryOrder.update({
           where: { id: leg.id },
           data: {
-            routeSeq: index + 1,
+            routeSeq: jaNaRuaCount + index + 1,
             plannedLegMeters: leg.legMeters,
             plannedEtaMinutes: leg.etaMinutes,
           },
@@ -4054,7 +4121,10 @@ export class DeliveryService {
 
     return {
       courierId,
-      order: route.order,
+      // A corrida INTEIRA na ordem que o motoboy vai cumprir: quem ja esta na
+      // rua primeiro, e a fila otimizada atras. Devolver so a fila faria a
+      // tela achar que a corrida encolheu.
+      order: [...jaNaRua.map((s) => s.id), ...route.order],
       legs: route.legs,
       totalMeters: route.totalMeters,
       totalMinutes: route.totalMinutes,
