@@ -8,12 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type {
-  CourierPayModel,
-  PaymentMethod,
-  Prisma,
-  PublicOrderPaymentIntent,
-} from '@prisma/client';
+import type { CourierPayModel, Prisma } from '@prisma/client';
 import { resolveBranchDateRange } from '@restaurant-os/money-core';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
@@ -1408,7 +1403,6 @@ export class CourierLinkService {
     }
   }
 }
-
 
 /** Ida + volta quando medida; so a ida quando a volta ainda nao existe. */
 function travelledMeters(row: {
