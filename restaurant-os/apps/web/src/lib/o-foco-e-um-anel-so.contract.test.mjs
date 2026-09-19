@@ -137,3 +137,55 @@ test("a busca da doca tem UMA aresta em repouso, e ela e neutra", () => {
     "a aresta em repouso e neutra; a cor da marca fica para o foco",
   );
 });
+
+test("o par CRUZADO nao volta: quem desenha anel na caixa apaga o do filho", async () => {
+  /*
+   * O DEFEITO QUE ESTE CASO EXISTE PARA PEGAR, e que os quatro casos acima
+   * deixaram passar por um motivo estrutural: eles leem UM elemento por vez, e
+   * este par mora em DUAS FOLHAS.
+   *
+   * `design-system/v2/foundations.css` da a TODO campo focado
+   * `box-shadow: var(--ros-focus-ring)` — um anel colado no campo. Quando uma
+   * folha de tela poe TAMBEM um anel no `:focus-within` da caixa que envolve
+   * esse campo, a tela mostra DOIS: o de dentro, do campo, e o de fora, da
+   * caixa. Nenhuma das duas folhas parece errada sozinha.
+   *
+   * O dono fotografou isto duas vezes, com meses de diferenca: "duas bordas!
+   * uma fora e outra dentro. muito ruim!!!". O #287 consertou um par
+   * DIFERENTE (borda e sombra no MESMO elemento) e este sobreviveu.
+   *
+   * A regra: se uma caixa desenha anel no `:focus-within`, ela e responsavel
+   * por apagar o anel do proprio campo — `box-shadow: none` explicito.
+   */
+  const fundacoes = await readFile(
+    new URL("../design-system/v2/foundations.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    fundacoes,
+    /:focus-visible\s*\{[^}]*box-shadow:\s*var\(--ros-focus-ring\)/,
+    "a premissa deste caso sumiu: o sistema de design deixou de dar anel ao campo",
+  );
+
+  /** As caixas desta folha que desenham anel proprio no `:focus-within`. */
+  const caixas = [
+    ...css.matchAll(/^\[data-ui-version="2"\] (\.[a-z0-9-]+):focus-within \{/gm),
+  ].map((m) => m[1]);
+  assert.ok(caixas.length > 0, "nenhuma caixa com anel de foco-dentro");
+
+  for (const caixa of caixas) {
+    /*
+     * Para cada uma, a folha tem de apagar o anel do campo que ela envolve.
+     * `outline: none` NAO basta e foi exatamente o engano: o que desenha o
+     * anel de dentro e o `box-shadow`, nao o `outline`.
+     */
+    const regra = new RegExp(
+      `\\${caixa}\\s+(input|select|textarea)[^{]*:focus-visible\\s*\\{[^}]*box-shadow:\\s*none`,
+    );
+    assert.match(
+      css,
+      regra,
+      `${caixa} desenha anel no :focus-within e nao apaga o anel do proprio campo: sao dois aneis`,
+    );
+  }
+});

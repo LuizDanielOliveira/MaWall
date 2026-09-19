@@ -27,6 +27,8 @@ export type DeliveryPalette = {
   zones: string[];
   routeSelected: string;
   routeAlternative: string;
+  /** O ENSAIO. Ver o comentario na atribuicao, em `deliveryPalette`. */
+  routeSimulated: string;
 };
 
 let paletteCache: { theme: string; value: DeliveryPalette } | null = null;
@@ -60,6 +62,26 @@ export function deliveryPalette(): DeliveryPalette {
     ],
     routeSelected: tone("--ros-info", "#2563eb"),
     routeAlternative: tone("--ros-text-muted", "#64748b"),
+    /*
+     * O ENSAIO TEM COR PROPRIA, e ela nasceu de um defeito fotografado.
+     *
+     * Ate 19/09/2026 a rota ensaiada e o pino do destino eram desenhados com
+     * `routeAlternative`, que e `--ros-text-muted` — a MESMA familia da cor dos
+     * ROTULOS do mapa. Um tracejado de 4px nessa cor sobre o mapa escuro nao
+     * some: ele se CAMUFLA entre os nomes de rua. O dono simulou uma rota, viu
+     * os numeros certos no painel ("7,8 km, medido pelas ruas") e escreveu:
+     * "nao apareceu a rua, nem nada! apenas seu zoom no lugar dela, mas nao da
+     * nem para achar ela". A geometria chegou e foi desenhada; ninguem
+     * conseguia ver.
+     *
+     * `--ros-gold` e o acento editorial da casa, declarado como distinto do
+     * warning, e e o UNICO tom forte que esta paleta ainda nao usava: os
+     * estados gastam warning/info/table-payment/success, os entregadores
+     * gastam info/danger/table-progress/warning/table-payment, e as zonas
+     * gastam table-available/table-occupied/attention/danger. Gold nao disputa
+     * com nenhum deles, e no tema escuro (#e6b457) ele acende contra o mapa.
+     */
+    routeSimulated: tone("--ros-gold", "#c8890c"),
   };
   paletteCache = { theme, value };
   return value;
