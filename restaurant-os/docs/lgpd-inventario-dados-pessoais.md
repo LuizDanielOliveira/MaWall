@@ -93,6 +93,7 @@ vinculado fica fora da purga. Evidência financeira vence minimização.
 | `addressLine`, `neighborhood` | Art. 7, V | 730 dias | idem |
 | `latitude`, `longitude`, `arrivedLatitude`, `arrivedLongitude` | Art. 7, V | 730 dias | idem |
 | `routeGeometry` (Json) — o traçado até a porta | Art. 7, V | 730 dias | idem |
+| `returnGeometry` (Json) — o traçado **a partir da** porta (última parada → filial) | Art. 7, V | 730 dias | idem |
 | `deliveryProofNote` — a prova de entrega em texto livre, que às vezes **nomeia quem recebeu** | Art. 7, IX | 730 dias | idem |
 
 A nota e a conta continuam no `Order`/`Bill`, que esta purga **não** toca:

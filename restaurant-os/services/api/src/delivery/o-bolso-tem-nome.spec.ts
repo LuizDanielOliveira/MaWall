@@ -474,6 +474,16 @@ function cenarioTirarEntregador(delivery: {
         courierId: COURIER_ID,
         ...delivery,
       }),
+      // A FILA DO ENTREGADOR, vazia: tirada esta entrega ele nao tem mais
+      // nada. `unassign` re-otimiza o entregador afetado depois do commit
+      // (19/09/2026) — com as pernas encadeadas, uma parada retirada do meio
+      // deixa `routeSeq` com um vao, e vao vira buraco na cadeia.
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    branch: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ latitude: -23.55, longitude: -46.63 }),
     },
     $transaction: jest.fn((run: (client: AnyRecord) => Promise<unknown>) =>
       run(tx),

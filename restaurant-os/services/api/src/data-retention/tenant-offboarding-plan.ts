@@ -186,10 +186,11 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'arrivedLatitude',
       'arrivedLongitude',
       'routeGeometry',
+      'returnGeometry',
       'deliveryProofNote',
     ],
     rationale:
-      'Mesma trava: RefundIntent restringe DeliveryOrder. A GEOMETRIA DA ROTA sai junto com o endereco — o tracado ate a porta reidentifica a casa mesmo sem o texto do endereco, e deixa-lo seria anonimizar a etiqueta e guardar o mapa.',
+      'Mesma trava: RefundIntent restringe DeliveryOrder. A GEOMETRIA DA ROTA sai junto com o endereco — o tracado ate a porta reidentifica a casa mesmo sem o texto do endereco, e deixa-lo seria anonimizar a etiqueta e guardar o mapa. `returnGeometry` (19/09/2026) sai pelo MESMO motivo e no mesmo gesto: ele COMECA na porta do cliente, entao guardar so a volta seria apagar a ida e manter o mapa do mesmo endereco.',
   },
   {
     model: 'DeliveryProofPhoto',

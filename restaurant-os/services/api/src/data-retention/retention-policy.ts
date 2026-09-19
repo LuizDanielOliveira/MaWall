@@ -1198,10 +1198,11 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'arrivedLatitude',
       'arrivedLongitude',
       'routeGeometry',
+      'returnGeometry',
       'deliveryProofNote',
     ],
     retentionKey: 'delivery-order',
-    note: 'Art. 7 V. 730 dias; entrega com estorno vinculado fica pela obrigacao fiscal. `deliveryProofNote` entrou em 02/09/2026 pela varredura de schema: a prova de entrega em texto livre nomeia quem recebeu — as vezes um terceiro que nunca comprou nada — e ficava fora do REDACT enquanto o endereco e a coordenada da mesma linha saiam.',
+    note: 'Art. 7 V. 730 dias; entrega com estorno vinculado fica pela obrigacao fiscal. `deliveryProofNote` entrou em 02/09/2026 pela varredura de schema: a prova de entrega em texto livre nomeia quem recebeu — as vezes um terceiro que nunca comprou nada — e ficava fora do REDACT enquanto o endereco e a coordenada da mesma linha saiam. `returnGeometry` entrou em 19/09/2026 no MESMO commit que criou a coluna: o tracado da volta SAI DA PORTA DO CLIENTE e reidentifica a casa exatamente como o da ida — nenhum radical de nome de coluna ("geometry") o denunciaria na varredura, entao a declaracao teve de ser deliberada.',
   },
   {
     model: 'DeliveryProofPhoto',

@@ -51,10 +51,15 @@ import {
   escapeHtml,
   framePadding,
   type MapFrame,
+  movementPath,
   movementStart,
   originMarkerHtml,
+  planRuns,
   pointAt,
+  RUN_LINE_MAX_POINTS,
   routeGeometrySignature,
+  type DeliveryRun,
+  type RunStop,
   simTargetMarkerHtml,
   unwrapBearing,
   vehicleMarkerHtml,
@@ -204,8 +209,20 @@ interface VehicleEntry {
   lastBearing: number;
   /** Relogio da ultima escrita de posicao no marcador (<= 4 Hz). */
   lastPositionMs: number;
+  /** A corrida a que esta parada pertence: o realce acende por CORRIDA. */
+  runId: string;
   /** Esmaecido porque OUTRA rota esta selecionada — escrito so na transicao. */
   dimmed: boolean;
+}
+
+/**
+ * A LINHA DA CORRIDA no source compartilhado: o caminho encadeado e a cor do
+ * entregador. Ela nao depende de haver moto — a rota e o tracado do OSRM, e
+ * ela continua na tela quando a parada da vez nao tem relogio para andar.
+ */
+interface RunLine {
+  line: LngLatLike[];
+  color: string;
 }
 
 const STANDARD_STYLE = "mapbox://styles/mapbox/standard";
@@ -676,21 +693,30 @@ function uniformGradient(color: string): unknown[] {
 }
 
 /**
- * As rotas inteiras (halo + restante) num source so, com o realce da selecao
- * gravado em cada feature. `focusId` e a entrega selecionada QUANDO ela tem
- * rota: selecionar um pino pendente nao esmaece ninguem.
+ * UMA FEATURE POR CORRIDA, nao por entrega — e e por isso que o traco deixou
+ * de aparecer em duplicata.
+ *
+ * Cada corrida entra com o caminho JA ENCADEADO por `planRuns` (loja -> p1 ->
+ * p2, e -> loja quando a volta esta no ar). Antes daqui saia uma linha por
+ * entrega, cada uma partindo da loja: duas entregas do mesmo entregador
+ * desenhavam duas rotas azuis sobrepostas saindo do mesmo ponto.
+ *
+ * `focusRunId` e a CORRIDA da entrega selecionada: selecionar a segunda
+ * parada acende a corrida inteira, porque a linha e uma so. O realce continua
+ * por expressao (`selected`/`muted` nas features) — um `setData`, nunca N
+ * `setPaintProperty`, e nada por quadro.
  */
 function routesCollection(
-  vehicles: ReadonlyMap<string, VehicleEntry>,
-  focusId: string | null,
+  runs: ReadonlyMap<string, RunLine>,
+  focusRunId: string | null,
 ): FeatureCollection {
   const features: GeoFeature[] = [];
-  for (const [id, entry] of vehicles) {
+  for (const [id, run] of runs) {
     features.push(
-      lineFeature(entry.fullLine, {
-        color: entry.color,
-        selected: id === focusId ? 1 : 0,
-        muted: focusId !== null && id !== focusId ? 1 : 0,
+      lineFeature(run.line, {
+        color: run.color,
+        selected: id === focusRunId ? 1 : 0,
+        muted: focusRunId !== null && id !== focusRunId ? 1 : 0,
       }),
     );
   }
@@ -743,6 +769,10 @@ export const MapboxDeliveryMap = memo(
       const pinMarkers = useRef<Map<string, MarkerHandle>>(new Map());
       const pinSignatures = useRef<Map<string, string>>(new Map());
       const vehicles = useRef<Map<string, VehicleEntry>>(new Map());
+      /** As linhas encadeadas por corrida, na ordem em que foram escritas. */
+      const runLines = useRef<Map<string, RunLine>>(new Map());
+      /** Assinatura do que esta escrito em ROUTES_SOURCE (corridas + cores). */
+      const routesWritten = useRef("");
       /**
        * O ENTREGADOR ONDE ELE ESTA, por id de entregador.
        *
@@ -758,7 +788,10 @@ export const MapboxDeliveryMap = memo(
       const previewFitSignature = useRef("");
       const initialFitDone = useRef(false);
       const lastCameraSelection = useRef<string | null>(null);
-      /** Selecao gravada nas features de ROUTES_SOURCE (ver routesCollection). */
+      /**
+       * A CORRIDA gravada como selecionada nas features de ROUTES_SOURCE (ver
+       * routesCollection). E corrida, nao entrega: a linha e uma so.
+       */
       const routesFocusWritten = useRef<string | null>(null);
       const viewportBounds = useRef<ViewportBounds | null>(null);
       /**
@@ -846,6 +879,21 @@ export const MapboxDeliveryMap = memo(
       const originLat = origin.lat;
       const originLng = origin.lng;
 
+      /*
+       * AS CORRIDAS DO INSTANTANEO — montadas UMA vez por snapshot.
+       *
+       * O reconcile, a assinatura do laco e o realce da selecao leem daqui: se
+       * cada um montasse a corrida por conta propria, a parada da vez podia ser
+       * uma no traco e outra na moto, que e como duas motos voltam a aparecer.
+       * O ponto da loja entra porque a perna sem geometria e um risco reto —
+       * e ele so tem de onde sair com a loja (na primeira) ou com a parada
+       * anterior (nas demais).
+       */
+      const runPlan = useMemo(
+        () => planRuns(deliveries, { lat: originLat, lng: originLng }),
+        [deliveries, originLat, originLng],
+      );
+
       // Carrega o script/CSS do CDN uma unica vez (Promise cacheada no loader).
       useEffect(() => {
         let disposed = false;
@@ -893,6 +941,7 @@ export const MapboxDeliveryMap = memo(
         const mountedPinMarkers = pinMarkers.current;
         const mountedPinSignatures = pinSignatures.current;
         const mountedVehicles = vehicles.current;
+        const mountedRunLines = runLines.current;
         const mountedLiveMarkers = liveMarkers.current;
         const mountedLiveSignatures = liveSignatures.current;
         const canvas = document.createElement("div");
@@ -988,6 +1037,11 @@ export const MapboxDeliveryMap = memo(
           mountedVehicles.clear();
           lastZonesSignature.current = "";
           lastReachSignature.current = "";
+          // As linhas das corridas morrem com o Map: o proximo reconcile as
+          // reescreve do zero. Sem zerar a assinatura, o source novo nasceria
+          // vazio e o traco so voltaria quando a corrida mudasse.
+          mountedRunLines.clear();
+          routesWritten.current = "";
           previewDataSignature.current = "";
           setStyleReady(true);
           setStyleEpoch((epoch) => epoch + 1);
@@ -1355,6 +1409,37 @@ export const MapboxDeliveryMap = memo(
         let routesChanged = !map.getSource(ROUTES_SOURCE);
         let vehiclesChanged = false;
         ensureRouteLayers(map);
+
+        /*
+         * AS LINHAS, UMA POR CORRIDA.
+         *
+         * Aqui o traco deixa de ser por entrega. `planRuns` ja encadeou as
+         * pernas (loja -> p1 -> p2, e -> loja quando a volta esta no ar); o
+         * que sobra e escolher a cor do entregador e escrever. A linha NAO
+         * depende de haver moto: rota e tracado do OSRM, e uma parada sem
+         * relogio para andar continua tendo caminho desenhado.
+         *
+         * O teto de pontos e o mesmo por perna que sempre existiu (350) vezes
+         * duas: uma corrida de muitas paradas nao pode virar uma malha que o
+         * WebGL tesselha a cada escrita.
+         */
+        // O registro e MUTADO, nao trocado: a limpeza do Map prende esta
+        // mesma referencia, e um registro trocado por baixo dela sobreviveria
+        // ao remount cheio de linhas de um mapa morto.
+        const nextRunLines = runLines.current;
+        nextRunLines.clear();
+        let routeSignature = "";
+        for (const run of runPlan.runs) {
+          if (run.path.length < 2) continue;
+          const color = run.courierId
+            ? (courierColor.get(run.courierId) ?? STATUS_META.ASSIGNED.color)
+            : STATUS_META.DISPATCHED.color;
+          nextRunLines.set(run.id, {
+            line: capRoutePoints(run.path, RUN_LINE_MAX_POINTS),
+            color,
+          });
+          routeSignature += `${run.signature}#${color}|`;
+        }
         // Depois do enquadramento inicial, o que chega e novidade: pino novo
         // cai, veiculo novo dispara o anel da origem. Na primeira carga nada
         // disso — trinta pinos caindo juntos e desfile, nao informacao.
@@ -1446,9 +1531,10 @@ export const MapboxDeliveryMap = memo(
           // entrada apagava a rota inteira daquela entrega, e como a frescura
           // da posicao e reavaliada a cada snapshot, sinal instavel destruia e
           // recriava source e layer em ciclo.
-          const movement = movementStart(d);
+          const placed = runPlan.byDelivery.get(deliveryId) ?? null;
+          const movement = placed ? movementStart(d, placed.stop) : null;
           const live = Boolean(d.courierId && liveCourierIds.has(d.courierId));
-          if (movement) {
+          if (movement && placed) {
             desiredVehicleIds.add(deliveryId);
             const color = d.courierId
               ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
@@ -1457,7 +1543,17 @@ export const MapboxDeliveryMap = memo(
               (d.courierId
                 ? courierById.get(d.courierId)?.vehicle
                 : undefined) ?? "MOTO";
-            const geometrySignature = `${movement.returning}:${routeGeometrySignature(d)}`;
+            const runId = placed.run.id;
+            // A PERNA EM RISCO RETO nasce da parada ANTERIOR: ela muda quando
+            // a corrida se reordena, sem que a geometria da entrega mude uma
+            // virgula. Sem o ponto de partida aqui, o reconcile reusaria a
+            // linha velha e a moto sairia do lugar errado.
+            const path = movementPath(movement, placed.stop);
+            const geometrySignature = [
+              movement.returning ? "volta" : "ida",
+              routeGeometrySignature(d),
+              placed.stop.legStraight ? `reta:${path[0]?.join(",") ?? ""}` : "",
+            ].join(":");
             // O cracha da moto parada diz o que o motoboy ja relatou; andando,
             // diz o rumo de sempre. Chave i18n, nunca texto cru.
             const stateLabel = t(vehicleTagKey(movement));
@@ -1483,6 +1579,17 @@ export const MapboxDeliveryMap = memo(
               d.customerName,
               geometrySignature,
               stateLabel,
+              /*
+               * A CORRIDA INTEIRA ENTRA NA ASSINATURA.
+               *
+               * `movement.startedAt` ja carrega a soma das pernas anteriores,
+               * mas ele sozinho nao conta quando a parada da vez TROCA (a
+               * primeira foi baixada e a moto passou para a segunda) nem
+               * quando o entregador ganha ou perde uma parada. Sem a corrida
+               * aqui, o React reusa o movimento de uma corrida que nao existe
+               * mais — a moto continua andando na perna de ontem.
+               */
+              placed.run.signature,
               t("delivery.map.tagReturn"),
               t("delivery.map.tagDelivery"),
             ].join(":");
@@ -1510,12 +1617,17 @@ export const MapboxDeliveryMap = memo(
               !currentVehicle ||
               currentVehicle.geometrySignature !== geometrySignature;
             if (geometryChanged) {
-              const routePoints = (d.routeGeometry ?? []).map(
+              /*
+               * NADA DE INVERTER. Ate 19/09/2026 a volta era a geometria da
+               * entrega ao contrario; com pernas, o inverso da ultima perna e
+               * "p2 -> p1", o caminho da casa do cliente ANTERIOR. A volta
+               * agora tem linha propria (`returnGeometry`) — e sem ela nao ha
+               * volta, nem desenhada nem andada.
+               */
+              const routePoints = path.map(
                 ([lng, lat]) => [lat, lng] as [number, number],
               );
-              pts = capRoutePoints(
-                movement.returning ? routePoints.reverse() : routePoints,
-              );
+              pts = capRoutePoints(routePoints);
               ({ cum, total } = cumulative(pts));
               fullLine = pts.map(toLngLat);
               bounds = routeBounds(fullLine);
@@ -1560,6 +1672,7 @@ export const MapboxDeliveryMap = memo(
               Object.assign(currentVehicle, {
                 signature: vehicleSignature,
                 geometrySignature,
+                runId,
                 pts,
                 cum,
                 total,
@@ -1591,11 +1704,12 @@ export const MapboxDeliveryMap = memo(
             // camada percorrida acenderia por um snapshot ate o efeito de
             // selecao escrever de novo.
             const focusAtBirth = selectedIdRef.current;
+            const focusRunAtBirth =
+              focusAtBirth !== null
+                ? (runPlan.byDelivery.get(focusAtBirth)?.run.id ?? null)
+                : null;
             const dimmed =
-              focusAtBirth !== null &&
-              focusAtBirth !== deliveryId &&
-              (vehicles.current.has(focusAtBirth) ||
-                desiredVehicleIds.has(focusAtBirth));
+              focusRunAtBirth !== null && focusRunAtBirth !== runId;
             const baseSourceId = `rd-veh-${deliveryId}-base`;
             const traveledLayerId = `rd-veh-${deliveryId}-traveled`;
             // UM source, geometria escrita UMA vez. lineMetrics habilita
@@ -1639,6 +1753,7 @@ export const MapboxDeliveryMap = memo(
             vehicles.current.set(deliveryId, {
               signature: vehicleSignature,
               geometrySignature,
+              runId,
               fullLine,
               bounds,
               pts,
@@ -1679,16 +1794,23 @@ export const MapboxDeliveryMap = memo(
           vehiclesChanged = true;
         }
         if (vehiclesChanged) setVehicleEpoch((epoch) => epoch + 1);
-        if (routesChanged) {
+        if (routesChanged || routesWritten.current !== routeSignature) {
+          routesWritten.current = routeSignature;
           const selected = selectedIdRef.current;
-          const focusId =
-            selected !== null && vehicles.current.has(selected)
-              ? selected
+          // A selecao acende a CORRIDA, nao a entrega: a linha e uma so, e
+          // selecionar a segunda parada tem de acender o caminho inteiro.
+          const selectedRun =
+            selected !== null
+              ? (runPlan.byDelivery.get(selected)?.run.id ?? null)
               : null;
-          routesFocusWritten.current = focusId;
+          const focusRunId =
+            selectedRun !== null && runLines.current.has(selectedRun)
+              ? selectedRun
+              : null;
+          routesFocusWritten.current = focusRunId;
           map
             .getSource(ROUTES_SOURCE)
-            ?.setData(routesCollection(vehicles.current, focusId));
+            ?.setData(routesCollection(runLines.current, focusRunId));
         }
 
         // Apenas o enquadramento inicial e automatico. Atualizacao de pedido,
@@ -1714,6 +1836,7 @@ export const MapboxDeliveryMap = memo(
         styleReady,
         styleEpoch,
         deliveries,
+        runPlan,
         couriers,
         courierById,
         courierColor,
@@ -1847,18 +1970,22 @@ export const MapboxDeliveryMap = memo(
          * aqui so entra a troca de selecao com rotas paradas). O percorrido
          * de cada veiculo so recebe escrita quando o SEU estado muda.
          */
-        const focusId =
-          selectedId !== null && vehicles.current.has(selectedId)
-            ? selectedId
+        const selectedRun =
+          selectedId !== null
+            ? (runPlan.byDelivery.get(selectedId)?.run.id ?? null)
             : null;
-        if (routesFocusWritten.current !== focusId) {
-          routesFocusWritten.current = focusId;
+        const focusRunId =
+          selectedRun !== null && runLines.current.has(selectedRun)
+            ? selectedRun
+            : null;
+        if (routesFocusWritten.current !== focusRunId) {
+          routesFocusWritten.current = focusRunId;
           map
             .getSource(ROUTES_SOURCE)
-            ?.setData(routesCollection(vehicles.current, focusId));
+            ?.setData(routesCollection(runLines.current, focusRunId));
         }
-        for (const [id, entry] of vehicles.current) {
-          const dimmed = focusId !== null && id !== focusId;
+        for (const entry of vehicles.current.values()) {
+          const dimmed = focusRunId !== null && entry.runId !== focusRunId;
           if (entry.dimmed === dimmed) continue;
           entry.dimmed = dimmed;
           if (map.getLayer(entry.traveledLayerId)) {
@@ -1937,6 +2064,7 @@ export const MapboxDeliveryMap = memo(
         map,
         selectedId,
         deliveries,
+        runPlan,
         planningActive,
         reduceMotion,
         theme,
@@ -1948,10 +2076,15 @@ export const MapboxDeliveryMap = memo(
       const movingSignature = useMemo(() => {
         const parts: string[] = [];
         for (const delivery of deliveries) {
-          if (!movementStart(delivery)) continue;
+          const placed = runPlan.byDelivery.get(delivery.id) ?? null;
+          if (!placed || !movementStart(delivery, placed.stop)) continue;
           parts.push(
             [
               delivery.id,
+              // A corrida manda no relogio da moto: quando a parada da vez
+              // troca, o laco tem de renascer, ainda que a entrega em si nao
+              // tenha mudado nada.
+              placed.run.signature,
               delivery.status,
               delivery.returnedAt ?? "",
               delivery.dispatchedAt ?? "",
@@ -1968,7 +2101,7 @@ export const MapboxDeliveryMap = memo(
           );
         }
         return parts.sort().join("|");
-      }, [deliveries]);
+      }, [deliveries, runPlan]);
 
       /*
        * O LACO DE ROTAS — existe so enquanto ha percurso pendente NA TELA e a

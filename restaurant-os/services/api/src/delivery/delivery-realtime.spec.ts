@@ -192,8 +192,23 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
           orderId: 'order-1',
           latitude: -23.52,
           longitude: -46.63,
+          code: 'ENT-1',
+          customerName: 'Cliente',
+          distanceMeters: 4_200,
+          totalCents: 5_000,
+          paymentStatus: null,
+          paymentMethod: null,
+          routeSeq: 1,
         }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        update: jest.fn().mockResolvedValue({}),
+        /*
+         * O DESPACHO PASSOU A SER POR CORRIDA (19/09/2026): ele re-otimiza a
+         * fila e depois le as ASSIGNED do entregador. Fila vazia aqui e o caso
+         * de UMA parada — a otimizacao sai cedo e a corrida cai de volta na
+         * entrega do clique. O que este spec mede continua sendo o AVISO.
+         */
+        findMany: jest.fn().mockResolvedValue([]),
       },
       order: { findFirst: jest.fn().mockResolvedValue({ status: 'READY' }) },
       // O DESPACHO PASSOU A DECIDIR O CODIGO DA PORTA (19/09/2026), e para
@@ -209,6 +224,19 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
           longitude: -46.63,
         }),
       },
+      // Forma de CALLBACK, como o proxy da idempotencia exige em producao.
+      $transaction: jest.fn((operacao: unknown) => {
+        if (typeof operacao !== 'function') {
+          throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
+        }
+        return (operacao as (tx: AnyRecord) => Promise<unknown>)({
+          deliveryOrder: {
+            update: jest.fn().mockResolvedValue({}),
+            updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          },
+          courier: { update: jest.fn().mockResolvedValue(undefined) },
+        });
+      }),
     };
     const routing = {
       routes: jest.fn().mockResolvedValue([

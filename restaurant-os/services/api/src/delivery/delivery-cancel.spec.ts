@@ -1,4 +1,4 @@
-import { DeliveryStatus } from '@prisma/client';
+import { DeliveryStatus, Prisma } from '@prisma/client';
 import { DeliveryService } from './delivery.service';
 
 /**
@@ -103,11 +103,36 @@ function cenario(options: CenarioOpcoes = {}) {
       ),
     },
   };
+  /*
+   * A BANCADA GANHOU FILIAL E FILA (19/09/2026).
+   *
+   * `unassign` e `cancelDelivery` passaram a RE-OTIMIZAR o entregador afetado
+   * depois do commit: tirar uma parada do meio da corrida deixa `routeSeq` com
+   * um vao, e desde que as pernas sao encadeadas esse vao e um buraco na
+   * cadeia. `optimizeCourierRoute` le a filial (a origem) e a fila do
+   * entregador — por isso os dois dubles abaixo. Fila VAZIA e o caso real do
+   * cenario: tirada esta entrega, o entregador nao tem mais nada, e a
+   * otimizacao sai pela porta de cima sem escrever nada.
+   */
+  const filasLidas: string[] = [];
+  const filaDoEntregador = jest.fn((args: { where: { courierId: string } }) => {
+    // Capturado TIPADO por closure, como as escritas acima: ler
+    // `mock.calls[0][0]` devolveria `any` e cada acesso viraria divida no
+    // orcamento de lint compartilhado da API.
+    filasLidas.push(args.where.courierId);
+    return Promise.resolve([]);
+  });
   const prisma: AnyRecord = {
     deliveryOrder: {
       findFirst: jest.fn().mockResolvedValue(delivery),
+      findMany: filaDoEntregador,
       updateMany: updateManyEntrega,
       count: jest.fn().mockResolvedValue(options.outrasAtivas ?? 0),
+    },
+    branch: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ latitude: -23.55, longitude: -46.63 }),
     },
     courier: { updateMany: updateManyEntregador },
     channelDriverRequest: {
@@ -159,6 +184,7 @@ function cenario(options: CenarioOpcoes = {}) {
     escritasDoEntregador,
     updateManyEntrega,
     updateManyEntregador,
+    filasLidas,
     createForPaidDeliveryWithin,
     trocarBuscaNoTx: (valor: unknown) => findFirstNoTx.mockResolvedValue(valor),
   };
@@ -337,7 +363,7 @@ describe('cancelar a corrida', () => {
 });
 
 describe('tirar o entregador', () => {
-  it('devolve a entrega para PENDING preservando a geometria', async () => {
+  it('devolve a entrega para PENDING e tira dela a perna da corrida', async () => {
     const h = cenario();
 
     const resultado = await h.service.unassign(
@@ -406,15 +432,68 @@ describe('tirar o entregador', () => {
       deliveryCodeWaivedAt: null,
       deliveryCodeWaivedBy: null,
       deliveryCodeWaiveReason: null,
+      /*
+       * A PERNA SAI COM A PARADA (19/09/2026) — E ESTA ASSERCAO FOI REANCORADA,
+       * nao afrouxada.
+       *
+       * O QUE ELA DIZIA ATE ONTEM: "Origem e destino nao mudaram: recalcular
+       * rota so gastaria cota paga", e exigia que `routeGeometry` NAO fosse
+       * tocada. Aquilo era verdade enquanto `routeGeometry` era a ida
+       * loja->esta casa: o mesmo tracado servia para o proximo entregador.
+       *
+       * DEIXOU DE SER VERDADE quando o despacho passou a encadear as pernas.
+       * Hoje `routeGeometry` e O TRECHO QUE VEM DA PARADA ANTERIOR daquele
+       * entregador. Deixa-lo aqui devolveria para a fila uma entrega
+       * carregando o caminho da casa de outro cliente, e o mapa desenharia uma
+       * linha que ninguem vai percorrer. O mesmo vale para os cumulativos
+       * (`etaMinutes`, `plannedEtaMinutes`), que so significam alguma coisa
+       * dentro da corrida de onde sairam.
+       *
+       * O QUE CONTINUA DE FORA, e por isso a proxima assercao: `distanceMeters`.
+       * Ela e a distancia COBRADA do cliente, congelada, e nao tem nada a ver
+       * com a perna.
+       */
+      routeGeometry: Prisma.DbNull,
+      returnGeometry: Prisma.DbNull,
+      routeDurationSec: null,
+      routeSource: null,
+      routeChoiceIndex: null,
+      routeLabel: null,
+      routeCongestion: null,
+      routeComputedAt: null,
+      plannedLegMeters: null,
+      plannedEtaMinutes: null,
+      etaMinutes: null,
+      returnDistanceMeters: null,
+      returnRouteDurationSec: null,
+      totalTravelMeters: null,
       version: { increment: 1 },
     });
-    // Origem e destino nao mudaram: recalcular rota so gastaria cota paga.
-    expect(escrita.data).not.toHaveProperty('routeGeometry');
+    // A PROVA DO PRECO NAO E PERNA. `distanceMeters` sustentou a taxa que o
+    // cliente pagou e continua intocada por este caminho.
     expect(escrita.data).not.toHaveProperty('distanceMeters');
     expect(resultado).toMatchObject({
       status: 'PENDING',
       courierReleased: true,
     });
+  });
+
+  /*
+   * O BURACO NO MEIO DA CADEIA (19/09/2026).
+   *
+   * Limpar a perna da entrega retirada nao basta: quem FICOU com o entregador
+   * continua numerado como se ela ainda estivesse ali. Sem re-otimizar, o
+   * proximo despacho encadearia as pernas na ordem antiga, com um vao.
+   *
+   * A re-otimizacao acontece DEPOIS do commit de proposito — a entrega precisa
+   * ja estar fora da lista do entregador quando a fila for lida.
+   */
+  it('re-otimiza o entregador afetado, depois do commit', async () => {
+    const h = cenario();
+
+    await h.service.unassign(TENANT, BRANCH, DELIVERY_ID, 'gerente-1');
+
+    expect(h.filasLidas).toEqual([COURIER_ID]);
   });
 
   /*

@@ -408,6 +408,11 @@ const REDACT_DELIVERY_ORDER = {
   arrivedLatitude: null,
   arrivedLongitude: null,
   routeGeometry: Prisma.DbNull,
+  // A VOLTA TAMBEM E UM MAPA DA CASA (19/09/2026). `returnGeometry` guarda o
+  // tracado ultima parada -> filial, e ele COMECA na porta do cliente: apagar
+  // a ida e deixar a volta seria anonimizar metade do caminho. `Prisma.DbNull`
+  // como o vizinho — coluna Json nao aceita `null` de JS aqui.
+  returnGeometry: Prisma.DbNull,
   // "entregue ao porteiro Joao": a prova de entrega em texto livre nomeia quem
   // recebeu — as vezes um terceiro que nunca comprou nada. Mesma varredura de
   // 02/09/2026.

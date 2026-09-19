@@ -2697,11 +2697,32 @@ model DeliveryOrder {
   /// não menos. Depois da criação, só é escrito quando está `null` (pedido de
   /// balcão sem cotação prévia).
   distanceMeters         Int? // distância COBRADA (leg da rota, congelada na criação)
-  /// ETA do DESPACHO (rota real). Continua com este significado de propósito:
-  /// a promessa (F5/A3) já está no ar e usa este campo como denominador da
-  /// pontualidade. Trocar o significado agora moveria em silêncio uma métrica
-  /// que já está sendo medida em produção.
-  etaMinutes             Int? // ETA estimado (min) — medido no despacho
+  /// ETA do DESPACHO — CUMULATIVO DESDE A LOJA (19/09/2026).
+  ///
+  /// O QUE MUDOU, E POR QUE ESTE BLOCO TEVE DE SER REESCRITO. Ele dizia, com
+  /// todas as letras, que o significado NÃO mudaria: era o tempo da rota
+  /// direta loja→este endereço, e a promessa (F5/A3) usava o número como
+  /// denominador da pontualidade. Isso valia enquanto cada entrega despachada
+  /// ganhava a própria linha loja→casa. Deixou de valer quando o despacho
+  /// passou a mandar a corrida INTEIRA numa ida só: a segunda parada não sai
+  /// da loja, sai da primeira parada, e o tempo dela até a porta do cliente
+  /// inclui a primeira entrega inteira.
+  ///
+  /// HOJE: minutos desde a SAÍDA DA LOJA até a porta DESTA parada, somando
+  /// todas as pernas anteriores da corrida. Para a parada 1 o número é o
+  /// mesmo de antes — a perna 1 é loja→parada 1 —, e é por isso que a métrica
+  /// não deu um salto no dia da troca.
+  ///
+  /// POR QUE ISSO CONTINUA SENDO O DENOMINADOR CERTO. Todo leitor deste campo
+  /// mede `dispatchedAt + etaMinutes`, e `dispatchedAt` é o instante em que a
+  /// MOTO SAIU — o mesmo para as paradas da corrida. Cumulativo desde a loja é
+  /// exatamente a hora prevista de chegada de cada parada; a leitura antiga
+  /// prometia a segunda casa como se a moto teleportasse da loja até lá.
+  ///
+  /// O QUE ELE NÃO É: o tempo da perna. `plannedEtaMinutes` também é cumulativo,
+  /// pelo mesmo motivo. A duração da PERNA isolada mora em `routeDurationSec`,
+  /// que é o que anima o traçado de `routeGeometry`, e só ela.
+  etaMinutes             Int? // ETA (min) cumulativo desde a loja — medido no despacho
   /// DISTÂNCIA DE PLANEJAMENTO — a última perna medida por máquina.
   ///
   /// Escrevem aqui o otimizador de rota E o despacho. É a resposta explícita ao
@@ -2711,8 +2732,30 @@ model DeliveryOrder {
   /// a origem na tela — para pedido do link isso é distância COBRADA, não
   /// rodada, e quem paga o entregador precisa ler isso, não descobrir.
   plannedLegMeters       Int?
+  /// ETA de planejamento, na MESMA régua de `etaMinutes`: cumulativo desde a
+  /// loja. Duas colunas de tempo com denominadores diferentes fariam a tela e o
+  /// relatório discordarem sobre a mesma parada.
   plannedEtaMinutes      Int?
-  routeGeometry          Json? // [[lng,lat], …] da rua real (OSRM/Mapbox) origem→endereço
+  routeGeometry          Json? // [[lng,lat], …] da rua real (OSRM/Mapbox) — a PERNA que chega aqui
+  /// O TRAÇADO DA VOLTA — última parada → filial. Só a ÚLTIMA parada da corrida
+  /// carrega.
+  ///
+  /// POR QUE UMA COLUNA PRÓPRIA, e não inverter `routeGeometry`. Com as pernas
+  /// encadeadas, `routeGeometry` da última parada é o caminho que vem da parada
+  /// ANTERIOR. Inverter esse traçado para animar o retorno mandaria a moto de
+  /// volta para a casa do cliente anterior, e não para a loja — o desenho
+  /// diria, para quem olha o mapa, que o motoboy está voltando para um endereço
+  /// onde ele já esteve.
+  ///
+  /// CUSTA ZERO CHAMADA NOVA AO ROTEIRIZADOR: o despacho JÁ mede a volta
+  /// (`routes(última parada, filial)`) para gravar `returnDistanceMeters` e
+  /// `returnRouteDurationSec`, e jogava a geometria fora. Aqui ela fica.
+  ///
+  /// DADO PESSOAL, declarado junto com `routeGeometry` (mesmo commit): o traçado
+  /// da volta SAI DA PORTA DO CLIENTE, então ele reidentifica a casa igualzinho
+  /// ao da ida. Ver `retention-policy.ts`, `tenant-offboarding-plan.ts`,
+  /// `tenant-lifecycle.service.ts` e `docs/lgpd-inventario-dados-pessoais.md`.
+  returnGeometry         Json?
   routeDurationSec       Int? // duração de viagem da rota real (s) — base do timer ao vivo
   routeSource            String? // mapbox (trânsito ao vivo) | osrm | straight
   routeChoiceIndex       Int?

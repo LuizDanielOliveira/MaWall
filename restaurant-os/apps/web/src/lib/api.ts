@@ -5487,6 +5487,21 @@ export type DeliveryDto = {
   returnDistanceMeters: number | null;
   totalTravelMeters: number | null;
   returnRouteDurationSec: number | null;
+  /**
+   * A VOLTA PARA A LOJA, E SO NA ULTIMA PARADA DA CORRIDA.
+   *
+   * `routeGeometry` deixou de ser "loja -> casa": ela e a PERNA (parada
+   * anterior -> esta parada, a primeira saindo da loja). Por isso a volta
+   * ganhou coluna propria — inverter a perna mandaria a moto para a casa do
+   * cliente ANTERIOR, que e o caminho que ela acabou de fazer ao contrario, e
+   * nao o caminho de casa.
+   *
+   * `null` nas paradas do meio (elas nao voltam para lugar nenhum: a moto
+   * segue para a proxima) e tambem quando o roteirizador nao mediu a volta.
+   * Sem esta linha NAO HA movimento de volta no mapa — "nao sei por onde ela
+   * volta" e uma resposta, desenhar um palpite nao e.
+   */
+  returnGeometry: [number, number][] | null;
   arrivedAt: string | null;
   settledAt: string | null;
   returnedAt: string | null;
@@ -5562,6 +5577,46 @@ export type DeliveryDto = {
   requiresCode: boolean;
   codeReason: string | null;
   codeAttemptsLeft: number | null;
+};
+/**
+ * UMA PARADA DA CORRIDA QUE ACABOU DE SAIR — o que o despacho devolve.
+ *
+ * `routeSeq` e a ordem em que a moto passa (1 = a que sai da loja) e
+ * `etaMinutes` e CUMULATIVO desde a loja, o mesmo numero que volta depois no
+ * `DeliveryDto`: a tela nao soma pernas por conta propria em lugar nenhum.
+ * `legMeters` e a PERNA medida agora — nao e a distancia cobrada, que
+ * continua congelada loja->casa em `distanceMeters`.
+ */
+export type DeliveryDispatchStop = {
+  id: string;
+  code: string;
+  customerName: string;
+  routeSeq: number | null;
+  etaMinutes: number;
+  legMeters: number;
+};
+/**
+ * A PARADA QUE NAO ENTROU NA CORRIDA, com NOME — "uma entrega ficou" nao e
+ * informacao; o operador precisa saber qual sacola continua na bancada.
+ *
+ * `reason` e `orderStatus` sao colunas, nao frases prontas: esta versao da
+ * tela pode nao conhecer o valor que chegar, e "nao sei por que ficou de
+ * fora" e melhor do que escolher um motivo no chute.
+ */
+export type DeliveryDispatchSkipped = {
+  id: string;
+  code: string;
+  customerName: string;
+  orderStatus: string | null;
+  reason: string;
+};
+export type DeliveryDispatchResult = {
+  ok: true;
+  /** A entrega em que o operador clicou; a corrida pode levar outras junto. */
+  deliveryId: string;
+  courierId: string | null;
+  stops: DeliveryDispatchStop[];
+  skipped: DeliveryDispatchSkipped[];
 };
 export type DeliveryZone = { maxKm: number; feeCents: number };
 export type DeliveryConfig = { maxKm: number; zones: DeliveryZone[] };
@@ -9489,8 +9544,19 @@ export const api = {
       signal: options.signal,
     });
   },
+  /**
+   * DESPACHAR E MANDAR UMA CORRIDA PARA A RUA, nao uma entrega.
+   *
+   * O clique continua sendo numa entrega, mas quem sai e a MOTO: o servidor
+   * encadeia as paradas daquele entregador (loja -> p1 -> p2), mede cada
+   * PERNA e devolve o que de fato foi para a rua.
+   *
+   * `skipped` e a parte honesta da resposta: parada que o roteirizador nao
+   * soube ligar a corrida NAO vira uma perna inventada — ela volta aqui, com
+   * o id, para que ninguem confunda "ficou de fora" com "saiu junto".
+   */
   deliveryDispatch(token: string, id: string, routeIndex = 0) {
-    return apiFetch<{ ok: boolean }>(`/delivery/${id}/dispatch`, {
+    return apiFetch<DeliveryDispatchResult>(`/delivery/${id}/dispatch`, {
       token,
       method: "POST",
       body: { routeIndex },

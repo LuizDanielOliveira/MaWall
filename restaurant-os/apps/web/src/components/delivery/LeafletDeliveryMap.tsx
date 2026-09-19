@@ -32,8 +32,11 @@ import {
   escapeHtml,
   framePadding,
   type MapFrame,
+  movementPath,
   movementStart,
   originMarkerHtml,
+  planRuns,
+  RUN_LINE_MAX_POINTS,
   simTargetMarkerHtml,
   pointAt,
   routeGeometrySignature,
@@ -325,16 +328,37 @@ export const LeafletDeliveryMap = memo(
       () => new Map(data.couriers.map((courier) => [courier.id, courier])),
       [data.couriers],
     );
+    /*
+     * AS CORRIDAS DO INSTANTANEO — o MESMO `planRuns` do Mapbox.
+     *
+     * Este motor ja reimplementou uma regra do outro uma vez (o relato do
+     * motoboy) e as duas copias divergiram. A corrida nao repete o erro: quem
+     * decide qual parada carrega a moto, quando ela parte e por onde a linha
+     * passa e o geo-sim, para os dois.
+     */
+    const runPlan = useMemo(
+      () => planRuns(data?.deliveries ?? [], data?.origin ?? null),
+      [data?.deliveries, data?.origin],
+    );
     // A MESMA regra do Mapbox, do MESMO `movementStart`: este motor chegou a
     // reimplementa-la e as duas copias divergiram — o relato do motoboy so
     // entrou numa delas.
     const movingSignature = useMemo(
       () =>
         (data?.deliveries ?? [])
-          .filter((delivery) => movementStart(delivery) !== null)
+          .filter(
+            (delivery) =>
+              movementStart(
+                delivery,
+                runPlan.byDelivery.get(delivery.id)?.stop ?? null,
+              ) !== null,
+          )
           .map((delivery) =>
             [
               delivery.id,
+              // A corrida manda no relogio da moto: quando a parada da vez
+              // troca, o laco tem de renascer.
+              runPlan.byDelivery.get(delivery.id)?.run.signature ?? "",
               delivery.status,
               delivery.returnedAt ?? "",
               delivery.dispatchedAt ?? "",
@@ -351,7 +375,7 @@ export const LeafletDeliveryMap = memo(
           )
           .sort()
           .join("|"),
-      [data?.deliveries],
+      [data?.deliveries, runPlan],
     );
 
     // Init do mapa (uma vez). O tile-layer e gerido por outro effect (troca de estilo).
@@ -742,9 +766,10 @@ export const LeafletDeliveryMap = memo(
         // rota inteira daquela entrega, e como a frescura da posicao e
         // reavaliada a cada snapshot, sinal instavel a destruia e recriava
         // em ciclo.
-        const movement = movementStart(d);
+        const placed = runPlan.byDelivery.get(d.id) ?? null;
+        const movement = placed ? movementStart(d, placed.stop) : null;
         const live = Boolean(d.courierId && liveCourierIds.has(d.courierId));
-        if (movement) {
+        if (movement && placed) {
           const returning = movement.returning;
           const movementStartedAt = movement.startedAt;
           desiredVehicleIds.add(d.id);
@@ -766,8 +791,14 @@ export const LeafletDeliveryMap = memo(
            * assinatura anterior e caia no `continue` abaixo: a moto so
            * congelaria no proximo snapshot que mudasse outra coisa.
            */
+          // A PERNA EM RISCO RETO nasce da parada ANTERIOR, e a corrida
+          // inteira entra na assinatura: quando a parada da vez troca ou a
+          // ordem muda, o movimento de ontem nao pode ser reusado.
+          const path = movementPath(movement, placed.stop);
           const vehicleSignature = [
             d.id,
+            placed.run.signature,
+            placed.stop.legStraight ? `reta:${path[0]?.join(",") ?? ""}` : "",
             returning ? "return" : "delivery",
             movementStartedAt,
             durationSec,
@@ -800,13 +831,30 @@ export const LeafletDeliveryMap = memo(
             );
           }
 
-          const routePoints = (d.routeGeometry ?? []).map(
-            ([lng, lat]) => [lat, lng] as [number, number],
-          );
+          /*
+           * NADA DE INVERTER. Ate 19/09/2026 a volta era a geometria da
+           * entrega ao contrario. Com pernas, o inverso da ultima perna e
+           * "p2 -> p1" — o caminho da casa do cliente ANTERIOR, nao o da
+           * loja. A volta tem linha propria agora, e sem ela nao ha volta.
+           */
           const pts = capRoutePoints(
-            returning ? routePoints.reverse() : routePoints,
+            path.map(([lng, lat]) => [lat, lng] as [number, number]),
           );
           const { cum, total } = cumulative(pts);
+          /*
+           * O TRACO E DA CORRIDA, A COR E DA PERNA.
+           *
+           * O arremate e o tracejado desenham o caminho INTEIRO encadeado
+           * (loja -> p1 -> p2, e -> loja quando a volta esta no ar): era ele
+           * que aparecia em duplicata, uma linha por entrega saindo da loja.
+           * O nucleo colorido e o trilho percorrido continuam sendo da PERNA
+           * que a moto esta andando — eles sao o progresso dela, e progresso
+           * de uma moto so se conta numa perna de cada vez.
+           */
+          const runPts = capRoutePoints(
+            placed.run.path.map(([lng, lat]) => [lat, lng] as [number, number]),
+            RUN_LINE_MAX_POINTS,
+          );
           /*
            * TRES TRACOS, E O DE BAIXO NAO E DA COR DA ROTA (19/09/2026).
            *
@@ -829,7 +877,7 @@ export const LeafletDeliveryMap = memo(
            * fechado. Token CSS nao serve: ele seguiria o tema, que e
            * exatamente o que nao pode acontecer contra um mapa fixo.
            */
-          const casing = L.polyline(pts, {
+          const casing = L.polyline(runPts, {
             color: "rgb(24, 21, 19)",
             weight: 9,
             opacity: 0.45,
@@ -850,7 +898,7 @@ export const LeafletDeliveryMap = memo(
           // a rota esta VIVA. Fino, escuro, por cima do nucleo: le como marca
           // andando pela linha, e nao como a linha inteira piscando. E a
           // animacao do CSS (`rd-v2-route-flow`) mudou de alvo junto.
-          const flow = L.polyline(pts, {
+          const flow = L.polyline(runPts, {
             color: "rgb(24, 21, 19)",
             weight: 2,
             opacity: 0.6,
@@ -958,6 +1006,7 @@ export const LeafletDeliveryMap = memo(
       }
     }, [
       data,
+      runPlan,
       courierColor,
       couriersById,
       showDelivered,
