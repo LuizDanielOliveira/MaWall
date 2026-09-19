@@ -1497,7 +1497,13 @@ describe('storefront publico', () => {
               // 29/08: a hora agendada, para o link sobreviver a ser reaberto
               // noutro aparelho. A lista CRESCEU — nenhuma chave saiu.
               'scheduledFor',
+              // 19/09: o codigo da porta, so entre a saida e a baixa. A lista
+              // CRESCEU — nenhuma chave saiu.
+              'deliveryCode',
             ]);
+            // Recem-enviado nao saiu para entrega nenhuma: presente e nulo,
+            // como todo campo de janela fora da janela dele.
+            expect(body.deliveryCode).toBeNull();
             // Recem-enviado nao tem pedido interno: o numero do balcao ainda
             // nao existe — presente e nulo, nunca ausente.
             expect(body.displayCode).toBeNull();

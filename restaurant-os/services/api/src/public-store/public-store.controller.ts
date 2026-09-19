@@ -1206,6 +1206,22 @@ export class PublicStoreController {
               status: true,
               promisedAt: true,
               promisedDeadlineAt: true,
+              /*
+               * O CODIGO DA PORTA e os dois carimbos que o gastam.
+               *
+               * A projecao so o publica em `SAIU_PARA_ENTREGA` e enquanto ele
+               * nao foi conferido nem liberado — os dois carimbos vem juntos
+               * porque sem eles a tela nao tem como saber que o codigo morreu,
+               * e um codigo gasto na tela do cliente vira um numero que o
+               * servidor recusa na porta do predio.
+               *
+               * `deliveryCodeAttempts` NAO sobe: quantas vezes o motoboy errou
+               * e assunto da loja, e o contador na mao de quem tem o link
+               * ensina exatamente quantas tentativas ainda restam.
+               */
+              deliveryCode: true,
+              deliveryCodeVerifiedAt: true,
+              deliveryCodeWaivedAt: true,
             },
           })
         : null;

@@ -398,5 +398,13 @@ test('CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
   // todo campo novo do servidor reprovar num teste sobre agendamento, que nao
   // e o assunto dele.
   assert.match(schemas, /"scheduledFor",?\s*"?paymentAction"?/);
-  assert.match(schemas, /"awaitingPayment", "displayCode", "scheduledFor"/);
+  // `\s*` entre as chaves, e nao um espaco literal: a lista passou de uma
+  // linha para varias quando o quinto opcional entrou (19/09), e um teste que
+  // exige a FORMATACAO da lista reprova por causa do prettier — que e
+  // exatamente o tipo de falso vermelho que ensina a gente a apagar assercao.
+  // O que precisa continuar verdade e a ORDEM dos tres, e ela continua aqui.
+  assert.match(
+    schemas,
+    /"awaitingPayment",\s*"displayCode",\s*"scheduledFor"/,
+  );
 });

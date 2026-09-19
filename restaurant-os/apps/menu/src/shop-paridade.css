@@ -1829,6 +1829,59 @@ a.shop-skip {
   text-align: center;
 }
 
+/* ── O CODIGO DA PORTA: o numero que o cliente dita ao entregador.
+   Mora logo abaixo do ETA porque e a MESMA pergunta ("o que acontece agora
+   que ele esta chegando?"), e e o unico bloco da tela que existe para ser
+   lido em voz alta — dai o tamanho do mockup de relogio, o agrupamento de
+   tres em tres e `tabular-nums`, que mantem a largura dos digitos igual e
+   impede o numero de "dancar" a cada atualizacao do acompanhamento.
+
+   Sem bloco de tema proprio de proposito: os quatro valores vem de tokens
+   que `shop-tokens.css` ja redefine no escuro explicito E no `auto` sob
+   `prefers-color-scheme`. Uma cor literal aqui teria de ser escrita tres
+   vezes, e a terceira e a que sempre falta. */
+.shop-doorcode {
+  margin: 1rem 0 0;
+  padding: 1rem 0.875rem 0.875rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--store-border-strong);
+  background: var(--shop-elev-2);
+  box-shadow: var(--store-shadow-sm);
+  text-align: center;
+}
+
+.shop .shop-doorcode__label {
+  display: block;
+  font-size: var(--store-text-label);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--store-text-faint);
+}
+
+.shop-doorcode__value {
+  display: block;
+  margin-top: 0.375rem;
+  font-family: var(--store-font-display);
+  font-size: var(--store-glyph-clock);
+  font-weight: 700;
+  /* Positivo, e nao o negativo do hero: o hero aperta um relogio conhecido
+     ("20:05"); aqui cada digito e uma informacao nova que a pessoa le em voz
+     alta, e juntar os tracos e o que faz 6 virar 5 no interfone. */
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-doorcode__hint {
+  display: block;
+  margin-top: 0.625rem;
+  font-size: var(--store-text-support);
+  font-weight: 600;
+  color: var(--store-text-muted);
+}
+
 /* No celular o chip mora SEMPRE na linha de baixo: dividir a fileira com o
    titulo espremia "Aguardando a confirmacao da loja" numa coluna de meia
    palavra (iPhone 12, captura 28/08) — o flex encolhe antes de quebrar, e o

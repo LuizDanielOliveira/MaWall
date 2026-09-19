@@ -527,6 +527,20 @@ export type TrackedOrder = {
     qrCodeImageUrl: string | null;
     expiresAt: string;
   } | null;
+  /**
+   * O CODIGO DA PORTA — o numero que o cliente dita para o motoboy na entrega.
+   *
+   * O servidor so o manda durante `SAIU_PARA_ENTREGA`, e so enquanto ele nao
+   * foi gasto (conferido pelo motoboy ou liberado pela loja). `null` cobre tres
+   * situacoes que a tela nao precisa distinguir — retirada, entrega que nao
+   * exige codigo, e codigo ja usado — e em todas elas o bloco simplesmente nao
+   * existe. `undefined` e API anterior a esta frente.
+   *
+   * NAO VAI PARA O `localStorage`, pela mesma regra do pagamento: o aparelho
+   * nao e fonte de verdade, e um codigo guardado sobreviveria a baixa da
+   * entrega e apareceria de novo no F5 seguinte, depois de ja ter sido usado.
+   */
+  deliveryCode?: string | null;
 };
 
 export type Fulfillment = "PICKUP" | "DELIVERY";

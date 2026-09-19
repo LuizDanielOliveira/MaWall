@@ -21,7 +21,7 @@ import { sanitizeText } from './sanitize';
  * que circula em grupo de família. Aqui o vazamento tem de ser escrito à mão,
  * dentro de um tipo fechado, e o teste de conjunto exato quebra na hora.
  *
- * A ALLOW-LIST É ESTE ARQUIVO. `PublicTrackingView` tem oito campos e o
+ * A ALLOW-LIST É ESTE ARQUIVO. `PublicTrackingView` tem treze campos e o
  * mapeador é a única fábrica deles. O que NÃO sai, e por quê:
  *
  *   - nome/telefone/placa do entregador → o link é compartilhado; rastrear
@@ -141,7 +141,7 @@ export type PromisedWindow = { from: string; to: string };
 export type PublicPaymentStatus =
   'PENDING' | 'PAID' | 'REFUND_PENDING' | 'EXPIRED' | 'REFUNDED';
 
-/** O corpo inteiro do `GET /t/:token`. Onze campos, nem um a mais. */
+/** O corpo inteiro do `GET /t/:token`. Treze campos, nem um a mais. */
 export type PublicTrackingView = {
   journeyStep: JourneyStep;
   /** Modalidade publica fechada; nunca exponha o enum interno inteiro. */
@@ -233,6 +233,31 @@ export type PublicTrackingView = {
    * ignorado em silencio por uma tela antiga.
    */
   scheduledFor: string | null;
+  /**
+   * O CODIGO DA PORTA, para o cliente ler em voz alta quando o motoboy chegar.
+   *
+   * `null` na esmagadora maioria dos pedidos, e por tres motivos diferentes que
+   * a tela nao precisa distinguir: a entrega nao exige codigo (pago no
+   * aplicativo, ou abaixo de R$ 100,00 na porta), o pedido e de retirada, ou o
+   * codigo JA foi usado — conferido pelo motoboy ou liberado pela loja.
+   *
+   * SO APARECE EM `SAIU_PARA_ENTREGA`, e a janela curta e deliberada. O link
+   * de acompanhamento circula em grupo de familia; um codigo publicado desde o
+   * aceite fica horas legivel para todo mundo que recebeu o print, e nesse
+   * intervalo ele nao protege nada — ninguem esta na porta. Da saida ate a
+   * baixa, quem tem o link e quem esta esperando a comida.
+   *
+   * E ELE SOME DEPOIS DE GASTO. Um codigo ja conferido continuar na tela
+   * ensinaria o cliente a ditar um numero que o servidor vai recusar, e a
+   * recusa pareceria defeito do sistema na porta do predio.
+   *
+   * POR QUE NAO E UM DEGRAU NOVO DA JORNADA, pelo mesmo motivo de
+   * `awaitingPayment` e `scheduledFor`: `journeyStep` e enum fechado que a
+   * vitrine valida item a item, e um valor novo derruba a tela de quem esta
+   * com a aba aberta desde antes do deploy. Um campo novo e ignorado em
+   * silencio por uma tela antiga, que continua mostrando o que mostrava.
+   */
+  deliveryCode: string | null;
 };
 
 /**
@@ -294,6 +319,19 @@ export type TrackingSnapshot = {
     status: DeliveryStatus;
     promisedAt: Date | null;
     promisedDeadlineAt: Date | null;
+    /**
+     * O codigo sorteado no despacho, quando esta entrega exige um.
+     *
+     * OPCIONAL na assinatura pelo mesmo motivo de `releasedToStoreAt` e
+     * `scheduledFor`: os construtores de retrato anteriores a esta coluna nao
+     * a carregam, e ausente significa "esta entrega nao tem codigo" — a
+     * verdade historica de toda entrega criada antes desta frente.
+     */
+    deliveryCode?: string | null;
+    /** Quando o motoboy acertou o codigo. Gasto, some da tela do cliente. */
+    deliveryCodeVerifiedAt?: Date | null;
+    /** Quando a loja liberou sem o codigo. Gasto tambem, pelo mesmo motivo. */
+    deliveryCodeWaivedAt?: Date | null;
   } | null;
   /** Faixa de preparo da filial, usada quando não há promessa congelada. */
   prepMinutes: { min: number; max: number } | null;
@@ -406,6 +444,28 @@ export function projectPublicTracking(
     // `?? null` e nao `?.`: retrato antigo (sem a coluna) e pedido para agora
     // produzem a MESMA resposta, que e a verdade nos dois casos.
     scheduledFor: snapshot.ticket.scheduledFor?.toISOString() ?? null,
+    /*
+     * AS TRES CONDICOES, e cada uma fecha um jeito de a tela errar.
+     *
+     * SAIU E NAO CHEGOU — `step === 'SAIU_PARA_ENTREGA'`. Antes disso ninguem
+     * esta na porta e o codigo so estaria exposto de graca; depois disso a
+     * entrega acabou e um codigo na tela de um pedido entregue nao tem uso
+     * nenhum.
+     *
+     * EXISTE CODIGO — a esmagadora maioria das entregas nao exige um. Sem
+     * esta condicao a tela desenharia um bloco vazio em todo pedido que sai.
+     *
+     * AINDA NAO FOI GASTO — conferido pelo motoboy ou liberado pela loja, o
+     * codigo morreu. Continuar mostrando ensinaria o cliente a ditar um numero
+     * que o servidor recusa, na porta, com o motoboy esperando.
+     */
+    deliveryCode:
+      step === 'SAIU_PARA_ENTREGA' &&
+      snapshot.delivery?.deliveryCode &&
+      !snapshot.delivery.deliveryCodeVerifiedAt &&
+      !snapshot.delivery.deliveryCodeWaivedAt
+        ? snapshot.delivery.deliveryCode
+        : null,
   };
 }
 

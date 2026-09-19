@@ -662,7 +662,13 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
          * uma garantia — e a janela entre os dois builds e justamente quando o
          * cliente esta com o pedido na mao.
          */
-        ["awaitingPayment", "displayCode", "scheduledFor", "paymentAction"],
+        [
+          "awaitingPayment",
+          "displayCode",
+          "scheduledFor",
+          "paymentAction",
+          "deliveryCode",
+        ],
         "trackedOrder",
       );
       moneyCents(tracked.totalCents, "trackedOrder.totalCents");
@@ -757,6 +763,20 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           );
         }
         timestamp(acao.expiresAt, "trackedOrder.paymentAction.expiresAt");
+      }
+      /*
+       * O CODIGO DA PORTA, pelas mesmas tres formas da porta: API anterior a
+       * esta frente nao manda (`undefined`), entrega sem codigo — ou com o
+       * codigo ja gasto — manda `null`, e a entrega em rota manda a string.
+       *
+       * Validado como string e nada mais: o formato ("seis digitos") e regra do
+       * servidor, e uma vitrine que exigisse `/^\d{6}$/` aqui rejeitaria a
+       * RESPOSTA INTEIRA no dia em que a loja passasse a sortear sete — o
+       * acompanhamento morreria para quem esta esperando na porta por causa de
+       * um digito. A tela desenha o que vier; quem confere e o servidor.
+       */
+      if (tracked.deliveryCode !== undefined && tracked.deliveryCode !== null) {
+        string(tracked.deliveryCode, "trackedOrder.deliveryCode");
       }
       /*
        * A HORA AGENDADA (29/08), opcional pelas mesmas tres formas da porta:
