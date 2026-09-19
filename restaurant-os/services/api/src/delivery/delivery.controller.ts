@@ -40,6 +40,7 @@ import {
   CreateCourierDto,
   CreateDeliveryDto,
   DeliveryAddressDto,
+  DeliveryQuoteDto,
   DeliveryConfigDto,
   DeliveryMapSnapshotQueryDto,
   DispatchDeliveryDto,
@@ -293,10 +294,7 @@ export class DeliveryController {
       'Calcula distancia e tarifa sem criar entrega nem persistir qualquer estado.',
   })
   @Post('quote')
-  async quote(
-    @CurrentUser() user: JwtPayload,
-    @Body() body: DeliveryAddressDto,
-  ) {
+  async quote(@CurrentUser() user: JwtPayload, @Body() body: DeliveryQuoteDto) {
     // Mesma recusa e mesmo argumento da busca de endereco: a cotacao gasta
     // roteador PAGO por chamada, e ela e o penultimo passo de uma venda que a
     // rota seguinte ja nao deixa nascer.
@@ -310,6 +308,7 @@ export class DeliveryController {
       this.branch(user),
       body.address,
       point,
+      body.courierId ?? null,
     );
   }
 

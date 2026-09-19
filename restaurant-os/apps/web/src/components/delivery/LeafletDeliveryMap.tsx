@@ -34,6 +34,7 @@ import {
   type MapFrame,
   movementStart,
   originMarkerHtml,
+  simTargetMarkerHtml,
   pointAt,
   routeGeometrySignature,
   unwrapBearing,
@@ -56,6 +57,16 @@ interface Props {
   showDelivered: boolean;
   showZones: boolean;
   routeOptions: DeliveryRouteOption[] | undefined;
+  /*
+   * O ENSAIO DE ROTA chega por caminho PROPRIO, e nao pelo `previewGeometry`
+   * do Mapbox: este motor nao recebe aquele prop, e os dois desenhos podem
+   * existir ao mesmo tempo na tela.
+   */
+  simRoute: {
+    lat: number;
+    lng: number;
+    geometry: [number, number][] | null;
+  } | null;
   routePlanningId: string | null;
   selectedRouteIndex: number;
   clockOffsetMs: number;
@@ -243,6 +254,7 @@ export const LeafletDeliveryMap = memo(
       showDelivered,
       showZones,
       routeOptions,
+      simRoute,
       routePlanningId,
       selectedRouteIndex,
       clockOffsetMs,
@@ -284,6 +296,7 @@ export const LeafletDeliveryMap = memo(
     const staticLayer = useRef<L.LayerGroup | null>(null);
     const vehicleLayer = useRef<L.LayerGroup | null>(null);
     const previewLayer = useRef<L.LayerGroup | null>(null);
+    const simLayer = useRef<L.LayerGroup | null>(null);
     const previewRenderer = useRef<L.SVG | null>(null);
     const vehicles = useRef<Map<string, Vehicle>>(new Map());
     const deliveryMarkers = useRef<Map<string, L.Marker>>(new Map());
@@ -365,6 +378,7 @@ export const LeafletDeliveryMap = memo(
       zoneLayer.current = L.layerGroup().addTo(map);
       staticLayer.current = L.layerGroup().addTo(map);
       previewLayer.current = L.layerGroup().addTo(map);
+      simLayer.current = L.layerGroup().addTo(map);
       vehicleLayer.current = L.layerGroup().addTo(map);
       previewRenderer.current = L.svg({ padding: 0.5 });
       mapObj.current = map;
@@ -426,6 +440,7 @@ export const LeafletDeliveryMap = memo(
         zoneLayer.current = null;
         staticLayer.current = null;
         previewLayer.current = null;
+        simLayer.current = null;
         vehicleLayer.current = null;
         previewRenderer.current = null;
         mountedZoneShapes.clear();
@@ -989,6 +1004,52 @@ export const LeafletDeliveryMap = memo(
       originLat,
       originLng,
     ]);
+
+    /*
+     * O ENSAIO DE ROTA no Leaflet — a mesma verdade do outro motor.
+     *
+     * Fica FORA do laco de animacao: este desenho nao se mexe, entao nao paga
+     * quadro nenhum. O pino sai sempre; a linha, so quando ha rua medida.
+     * Ligar origem e destino com um risco reto quando o roteirizador caiu
+     * diria ao dono que o motoboy corta quarteirao — e e exatamente o que o
+     * servidor se recusa a afirmar quando devolve `geometry: null`.
+     */
+    useEffect(() => {
+      const map = mapObj.current;
+      const layer = simLayer.current;
+      if (!map || !layer) return;
+      layer.clearLayers();
+      if (!simRoute) return;
+      L.marker([simRoute.lat, simRoute.lng], {
+        icon: L.divIcon({
+          className: "rd-mk",
+          html: simTargetMarkerHtml(deliveryPalette().routeAlternative),
+          iconSize: [20, 20],
+          iconAnchor: [10, 10],
+        }),
+        interactive: false,
+      }).addTo(layer);
+      if (!simRoute.geometry || simRoute.geometry.length < 2) {
+        map.panTo([simRoute.lat, simRoute.lng]);
+        return;
+      }
+      const pontos = simRoute.geometry.map(
+        ([lng, lat]) => [lat, lng] as [number, number],
+      );
+      L.polyline(pontos, {
+        renderer: previewRenderer.current ?? undefined,
+        color: deliveryPalette().routeAlternative,
+        weight: 4,
+        opacity: 0.9,
+        dashArray: "3 6",
+        lineCap: "round",
+        interactive: false,
+        className: "rd-sim-route-line",
+      }).addTo(layer);
+      map.fitBounds(L.latLngBounds(pontos).pad(0.2), {
+        ...fitPadding(map, 16),
+      });
+    }, [simRoute]);
 
     useEffect(() => {
       for (const [id, marker] of deliveryMarkers.current) {

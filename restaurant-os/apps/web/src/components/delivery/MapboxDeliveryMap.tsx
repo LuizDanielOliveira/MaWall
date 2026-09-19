@@ -55,6 +55,7 @@ import {
   originMarkerHtml,
   pointAt,
   routeGeometrySignature,
+  simTargetMarkerHtml,
   unwrapBearing,
   vehicleMarkerHtml,
   vehicleTagKey,
@@ -93,6 +94,17 @@ interface MapboxDeliveryMapProps {
   showZones: boolean;
   /** Geometria [lng, lat] da opcao de rota destacada no planner (ou null). */
   previewGeometry: [number, number][] | null;
+  /**
+   * O ENSAIO DE ROTA: destino imaginado e, quando o roteirizador respondeu,
+   * a linha da rua ate ele. `geometry: null` desenha SO o pino — ligar os
+   * dois pontos com um risco reto diria ao dono que o motoboy corta
+   * quarteirao.
+   */
+  simRoute: {
+    lat: number;
+    lng: number;
+    geometry: [number, number][] | null;
+  } | null;
   /** Planner aberto: suprime pan/tooltip da selecao, como no Leaflet. */
   planningActive: boolean;
   /** Tipo de mapa funcional (operacional / foco / satelite). */
@@ -265,6 +277,11 @@ const PREVIEW_SOURCE = "rd-preview";
 const PREVIEW_HALO = "rd-preview-halo";
 const PREVIEW_LINE = "rd-preview-line";
 const PREVIEW_FLOW = "rd-preview-flow";
+/* O ENSAIO DE ROTA tem fonte e camada PROPRIAS, nunca as do preview: os dois
+   podem existir ao mesmo tempo (o dono abre o ensaio com um planner aberto) e
+   compartilhar a fonte faria um apagar o outro. */
+const SIM_SOURCE = "rd-sim";
+const SIM_LINE = "rd-sim-line";
 /*
  * SELECIONAR UMA ROTA ACENDE ELA E ESMAECE AS OUTRAS.
  *
@@ -646,6 +663,7 @@ export const MapboxDeliveryMap = memo(
         showDelivered,
         showZones,
         previewGeometry,
+        simRoute,
         planningActive,
         mapKind,
         clockOffsetMs,
@@ -719,6 +737,8 @@ export const MapboxDeliveryMap = memo(
       const busyFlag = useRef<MapBusyFlag | null>(null);
       const selectedIdRef = useRef(selectedId);
       const previewDataSignature = useRef("");
+      const simDataSignature = useRef("");
+      const simMarker = useRef<MarkerHandle | null>(null);
       const clockOffsetRef = useRef(clockOffsetMs);
       const simSpeedRef = useRef(simSpeed);
       const frameRef = useRef(frame);
@@ -1682,6 +1702,69 @@ export const MapboxDeliveryMap = memo(
         }
       }, [map, gl, styleReady, styleEpoch, previewGeometry]);
 
+      /*
+       * --- O ENSAIO DE ROTA. Fora do laco de animacao, de proposito.
+       *
+       * Este effect nao chama `requestAnimationFrame`, nao cria laco e nao
+       * toca `setPaintProperty`: ele escreve os dados UMA vez por ensaio e
+       * para. O orcamento de quadro desta tela ja foi pago uma vez (o dono
+       * relatou o mapa travando) e nao sera gasto de novo por um desenho que
+       * nao se mexe.
+       *
+       * `styleEpoch` esta nas dependencias porque a troca de estilo do mapa
+       * apaga toda fonte propria: sem ele, mudar de mapa operacional para
+       * satelite com o ensaio aberto apagaria a rota em silencio.
+       */
+      useEffect(() => {
+        if (!map || !gl || !styleReady) return;
+        ensureSimLayers(map);
+        const source = map.getSource(SIM_SOURCE);
+        if (!source) return;
+        if (!simRoute) {
+          if (simDataSignature.current) source.setData(emptyCollection());
+          simDataSignature.current = "";
+          simMarker.current?.marker.remove();
+          simMarker.current = null;
+          return;
+        }
+        const assinatura = `${simRoute.lat},${simRoute.lng}:${
+          simRoute.geometry?.map((point) => point.join(",")).join(";") ?? ""
+        }`;
+        if (assinatura === simDataSignature.current) return;
+        simDataSignature.current = assinatura;
+
+        // O PINO SEMPRE; a linha so quando ha rua medida.
+        simMarker.current?.marker.remove();
+        simMarker.current = createMarker(gl, map, {
+          lng: simRoute.lng,
+          lat: simRoute.lat,
+          html: simTargetMarkerHtml(deliveryPalette().routeAlternative),
+          anchor: "center",
+          interactive: false,
+        });
+
+        if (!simRoute.geometry || simRoute.geometry.length < 2) {
+          source.setData(emptyCollection());
+          // Sem rua medida nao ha trajeto para animar: a camera so pousa.
+          map.jumpTo({ center: [simRoute.lng, simRoute.lat] });
+          return;
+        }
+        const pontos = capRoutePoints(
+          simRoute.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
+        );
+        const linha = pontos.map(toLngLat);
+        source.setData({
+          type: "FeatureCollection",
+          features: [lineFeature(linha)],
+        });
+        const caixa = new gl.LngLatBounds();
+        for (const ponto of linha) caixa.extend(ponto);
+        map.fitBounds(caixa, {
+          padding: fitPadding(32),
+          duration: reduceMotion ? 0 : 450,
+        });
+      }, [map, gl, styleReady, styleEpoch, reduceMotion, simRoute]);
+
       // Selecao: classe do pin, tooltip, realce da rota e camera — camera e
       // tooltip suprimidos durante o planner.
       useEffect(() => {
@@ -2177,6 +2260,27 @@ function ensureReachLayers(map: MapboxMap): void {
       "line-width": 2,
     },
   });
+}
+
+/*
+ * UMA CAMADA SO, TRACEJADA — e nenhuma rota real e assim.
+ *
+ * O preview de despacho tem halo, traco e fluxo; a rota ensaiada tem uma
+ * linha pontilhada e mais nada. A diferenca de FORMA e o que deixa o dono
+ * distinguir o que existe do que ele imaginou sem precisar ler legenda
+ * nenhuma, e sem gastar mais duas camadas de GL por ensaio.
+ */
+function ensureSimLayers(map: MapboxMap): void {
+  if (map.getSource(SIM_SOURCE)) return;
+  map.addSource(SIM_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addLayer(
+    lineLayer(SIM_LINE, SIM_SOURCE, deliveryPalette().routeAlternative, 4, 0.9, {
+      dash: [0.9, 1.6],
+    }),
+  );
 }
 
 function ensurePreviewLayers(map: MapboxMap): void {

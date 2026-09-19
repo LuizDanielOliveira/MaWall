@@ -159,6 +159,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-page[data-map-busy] .leaflet-tooltip,
 [data-ui-version="2"] .rd-page[data-map-busy] .rd-map-empty,
 [data-ui-version="2"] .rd-page[data-map-busy] .rd-route-planner,
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-sim-panel,
 .rd-page[data-map-busy] .rd-map-degraded,
 .rd-page[data-map-busy] .rd-map-notice,
 .rd-page[data-map-busy] .rd-mbx-tip {
@@ -2616,6 +2617,10 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-courier::after,
 [data-ui-version="2"] .rd-chooser-opt::after,
 [data-ui-version="2"] .rd-tool::after,
+[data-ui-version="2"] .rd-sim-cta::after,
+[data-ui-version="2"] .rd-sim-opt::after,
+[data-ui-version="2"] .rd-sim-close::after,
+[data-ui-version="2"] .rd-sim-retry::after,
 [data-ui-version="2"] .rd-row::after,
 [data-ui-version="2"] .rd-stats > button.rd-stat::after,
 [data-ui-version="2"] .rd-btn::after {
@@ -2647,6 +2652,10 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-courier.is-pressed::after,
 [data-ui-version="2"] .rd-chooser-opt.is-pressed::after,
 [data-ui-version="2"] .rd-tool.is-pressed::after,
+[data-ui-version="2"] .rd-sim-cta.is-pressed::after,
+[data-ui-version="2"] .rd-sim-opt.is-pressed::after,
+[data-ui-version="2"] .rd-sim-close.is-pressed::after,
+[data-ui-version="2"] .rd-sim-retry.is-pressed::after,
 [data-ui-version="2"] .rd-row.is-pressed::after,
 [data-ui-version="2"] button.rd-stat.is-pressed::after,
 [data-ui-version="2"] .rd-btn.is-pressed::after {
@@ -3062,6 +3071,10 @@ html:has([data-ui-version="2"] .rd-page) {
     animation: none;
   }
 
+  [data-ui-version="2"] .rd-sim-cta::after,
+  [data-ui-version="2"] .rd-sim-opt::after,
+  [data-ui-version="2"] .rd-sim-close::after,
+  [data-ui-version="2"] .rd-sim-retry::after,
   [data-ui-version="2"] .rd-settlement-method::after,
   [data-ui-version="2"] .rd-settlement-action::after,
   [data-ui-version="2"] .rd-map-retry::after,
@@ -4533,4 +4546,311 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-summary-pay small {
   color: var(--ros-text-soft);
   font-size: 0.6875rem;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 20. O ENSAIO DE ROTA — "daqui ate onde?", e nada mais                       */
+/* -------------------------------------------------------------------------- */
+/* A GRAMATICA DE BORDA DA CASA, aplicada a um painel que NAO tem estado:
+   borda de CIMA porque simulacao e CATEGORIA, nunca borda a esquerda, que
+   nesta tela significa o estado de uma entrega. O precedente escrito esta
+   logo acima, na faixa do link do motoboy. E o vermelho da marca nao entra
+   aqui em hipotese nenhuma: ele nao e estado. */
+[data-ui-version="2"] .rd-sim-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  inline-size: 100%;
+  /* 2.75rem = o piso de 44px de alvo de toque desta tela. */
+  min-block-size: 2.75rem;
+  margin-block-end: var(--ros-space-2);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-block-start: 3px solid var(--ros-table-progress);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Um anel so, e por `outline`: `border-color` mexeria na propria borda de
+   categoria, e um `box-shadow` somaria um segundo halo por fora dela. */
+[data-ui-version="2"] .rd-sim-cta:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-sim-panel {
+  position: absolute;
+  z-index: 5;
+  inset-block-end: 4.5rem;
+  inset-inline-end: var(--rd-gutter);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  inline-size: min(22rem, calc(100% - var(--rd-gutter) * 2));
+  max-block-size: min(30rem, calc(100% - 9rem));
+  overflow-y: auto;
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-block-start: 3px solid var(--ros-table-progress);
+  border-radius: var(--ros-radius-lg);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-sim-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ros-space-2);
+}
+
+[data-ui-version="2"] .rd-sim-panel > header > div {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  gap: 0.125rem;
+}
+
+[data-ui-version="2"] .rd-sim-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ros-table-progress);
+  font-size: var(--ros-text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-sim-panel > header strong {
+  font-size: var(--ros-text-sm);
+}
+
+/* O texto ensaiado quebra por palavra: reticencia esconderia justamente o
+   fim do endereco, que e o que distingue uma rua homonima da outra. */
+[data-ui-version="2"] .rd-sim-panel > header small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-sim-close {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-sim-close:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-sim-hint,
+[data-ui-version="2"] .rd-sim-warn {
+  margin: 0;
+  font-size: var(--ros-text-2xs);
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-sim-hint {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-sim-warn {
+  color: var(--ros-warning);
+}
+
+[data-ui-version="2"] .rd-sim-pick ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  margin: var(--ros-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-ui-version="2"] .rd-sim-opt {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: var(--ros-space-2);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+  text-align: start;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-sim-opt:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-sim-pick li small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-sim-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+}
+
+[data-ui-version="2"] .rd-sim-route {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--ros-space-1);
+  margin: 0;
+  font-size: var(--ros-text-2xs);
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-sim-to {
+  min-inline-size: 0;
+  color: var(--ros-text);
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-sim-to em {
+  color: var(--ros-text-muted);
+  font-style: normal;
+}
+
+[data-ui-version="2"] .rd-sim-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: var(--ros-space-2);
+}
+
+[data-ui-version="2"] .rd-sim-facts > div {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  gap: 0.125rem;
+  padding: var(--ros-space-2);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-sim-facts span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+[data-ui-version="2"] .rd-sim-facts strong {
+  font-size: var(--ros-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-sim-facts small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-sim-pay {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: var(--ros-space-2);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-sim-pay > span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+[data-ui-version="2"] .rd-sim-who {
+  margin-inline-start: var(--ros-space-2);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 500;
+}
+
+[data-ui-version="2"] .rd-sim-retry {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  padding: 0.25rem var(--ros-space-2);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: var(--ros-text-2xs);
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-sim-retry:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* O RODAPE QUE DESMENTE A PROPRIA APARENCIA. Um painel de vidro no canto do
+   mapa parece o de despacho; esta linha existe para que ninguem clique
+   achando que confirmou uma saida. */
+[data-ui-version="2"] .rd-sim-foot {
+  padding-block-start: var(--ros-space-2);
+  border-block-start: 1px solid var(--ros-border);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+}
+
+/* A LINHA DO ENSAIO E TRACEJADA nos dois motores, e nenhuma rota real e: o
+   dono distingue o que existe do que foi imaginado sem ler legenda. */
+[data-ui-version="2"] .rd-page .rd-sim-route-line {
+  stroke-dasharray: 3 6;
+}
+
+@media (max-width: 760px) {
+  [data-ui-version="2"] .rd-sim-panel {
+    inset-inline: var(--rd-gutter);
+    inline-size: auto;
+    max-block-size: 55%;
+  }
+}
+
+/* O pino do destino ensaiado: anel vazado, tracejado. Nenhuma entrega real
+   tem essa forma, entao ninguem confunde o que existe com o que foi
+   imaginado — sem precisar ler legenda. */
+[data-ui-version="2"] .rd-page .rd-pin-sim {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border: 2px dashed var(--rd, var(--ros-table-progress));
+  border-radius: 50%;
+  background: transparent;
 }

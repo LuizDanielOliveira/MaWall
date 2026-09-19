@@ -13,6 +13,7 @@ import {
   BillStatus,
   OrderOrigin,
   CourierStatus,
+  type CourierPayModel,
   KitchenTicketStatus,
   OrderChannel,
   OrderItemStatus,
@@ -45,6 +46,7 @@ import {
   courierPayForDelivery,
   courierPayTotal,
   type CourierPayResult,
+  type CourierPayTotal,
 } from './courier-pay';
 import { positionIsFresh, returnIsLate } from './courier-run';
 import { measureRouteDistance } from './delivery-distance.service';
@@ -4027,14 +4029,31 @@ export class DeliveryService {
     branchId: string,
     address: string,
     point?: { lat: number; lng: number } | null,
+    courierId?: string | null,
   ) {
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, tenantId },
-      select: { latitude: true, longitude: true, deliveryConfig: true },
+      select: {
+        latitude: true,
+        longitude: true,
+        deliveryConfig: true,
+        timezone: true,
+        currency: true,
+        locale: true,
+      },
     });
 
     const resolved = point ?? (await this.resolveAddressPoint(address, branch));
     if (!resolved) throw new BadRequestException('Endereço não encontrado.');
+
+    /*
+     * A FAIXA SAI ANTES DA MEDIÇÃO, porque ela não depende de medir.
+     *
+     * `maxKm` é configuração da filial: o dono sabe qual é o raio dele mesmo
+     * sem origem cadastrada. Dizer "não sei" aí esconderia dele justamente o
+     * número que explica por que a tela não conseguiu cotar.
+     */
+    const cfg = normalizeConfig(branch?.deliveryConfig);
 
     const label = 'label' in resolved ? resolved.label : address;
     if (branch?.latitude == null || branch?.longitude == null) {
@@ -4053,16 +4072,82 @@ export class DeliveryService {
         // Sem o ponto da loja nao ha de onde partir: nem minuto, nem traçado.
         etaMinutes: null,
         geometry: null,
+        // Sem distância não há faixa — e `null` aqui é diferente de `-1`, que
+        // adiante significa "medido, e além da última faixa".
+        zoneIndex: null,
+        maxKm: cfg.maxKm,
+        /*
+         * SEM ORIGEM O REPASSE NÃO SAI, mesmo com entregador escolhido — e
+         * essa recusa é a mesma do relatório, não uma regra do ensaio. Todo
+         * modelo de pagamento que não seja fixo depende da distância, e a
+         * distância é exatamente o que falta aqui. Devolver o fixo e calar
+         * sobre os outros ensinaria que o ensaio às vezes responde por um
+         * modelo e às vezes por outro.
+         */
+        courierPay: null,
       };
     }
     const measured = await this.measureToPoint(
       { lat: branch.latitude, lng: branch.longitude },
       { lat: resolved.lat, lng: resolved.lng },
     );
-    const q = feeForDistance(
-      measured.distanceMeters / 1000,
-      normalizeConfig(branch.deliveryConfig),
-    );
+    const q = feeForDistance(measured.distanceMeters / 1000, cfg);
+
+    /*
+     * O REPASSE DO ENSAIO SAI PELA MESMA PORTA DO RELATÓRIO — e os argumentos
+     * são copiados de lá de propósito, um a um (veja o chamador do fechamento,
+     * `faixasDaFilial as never` + `regionalization`).
+     *
+     * O terceiro argumento é a COLUNA CRUA `branch.deliveryConfig`, NUNCA a
+     * versão normalizada. `normalizeConfig` nunca devolve nulo: passá-la aqui
+     * faria a guarda de faixas ausentes de `courierPayForDelivery` nunca
+     * disparar, e o ensaio diria um número onde o relatório recusa. Duas
+     * réguas que divergem é pior do que uma régua que às vezes se cala.
+     *
+     * A leitura do entregador fica ATRÁS do `if`: quem não escolheu ninguém
+     * não paga uma consulta ao banco para ouvir `null`.
+     */
+    let courierPay: (CourierPayTotal & { model: CourierPayModel }) | null =
+      null;
+    if (courierId) {
+      const courier = await this.prisma.courier.findFirst({
+        where: { id: courierId, tenantId, branchId },
+        select: {
+          payModel: true,
+          payFixedCents: true,
+          payPerKmCents: true,
+          payPercentBps: true,
+          payZoneCents: true,
+        },
+      });
+      if (courier) {
+        const linha = courierPayForDelivery(
+          courier,
+          {
+            // A corrida não aconteceu: não há volta registrada, e a ida é o
+            // que acabamos de medir. É a mesma leitura que o relatório faz
+            // de uma entrega ainda sem retorno.
+            totalTravelMeters: null,
+            outboundMeters: measured.distanceMeters,
+            deliveryFeeCents: q.feeCents,
+          },
+          branch.deliveryConfig as never,
+          // O relatório passa o objeto inteiro de regionalização; aqui só
+          // moeda e idioma, que é tudo que a assinatura aceita. Mesmos
+          // valores, mesma formatação — o `timeZone` nunca foi lido.
+          { currency: branch.currency, locale: branch.locale },
+        );
+        /*
+         * O `switch` de `courierPayForDelivery` não tem `default`: um modelo
+         * de pagamento fora do enum sai de lá como `undefined`. Sem esta
+         * guarda o `undefined` viajaria pela resposta vestido de resultado.
+         */
+        courierPay = linha
+          ? { model: courier.payModel, ...courierPayTotal([linha]) }
+          : null;
+      }
+    }
+
     return {
       lat: resolved.lat,
       lng: resolved.lng,
@@ -4088,6 +4173,15 @@ export class DeliveryService {
        */
       etaMinutes: measured.etaMinutes,
       geometry: measured.geometry ? thinGeometry(measured.geometry, 600) : null,
+      /*
+       * QUAL FAIXA COBROU, e não só quanto. A tela do ensaio precisa poder
+       * dizer "faixa 2 de 3" em vez de mostrar um valor sem explicar de onde
+       * ele veio. `-1` é o que `feeForDistance` devolve quando a distância
+       * passa do raio máximo: não é faixa nenhuma, é fora.
+       */
+      zoneIndex: q.zoneIndex,
+      maxKm: cfg.maxKm,
+      courierPay,
     };
   }
 

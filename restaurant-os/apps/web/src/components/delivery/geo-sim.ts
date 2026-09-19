@@ -228,6 +228,22 @@ export function courierLiveMarkerHtml(
     .replace('<path class="rd-veh-arrow" d="M32 1 25 10h14Z"/>', "");
 }
 
+/**
+ * O PINO DO DESTINO ENSAIADO — vazado, para nao passar por entrega.
+ *
+ * NENHUM TEXTO ENTRA AQUI, e isso e deliberado. O rotulo de um destino
+ * ensaiado e o endereco que o operador digitou e o geocodificador devolveu:
+ * texto de fora, montado como HTML. O painel ja mostra o endereco inteiro em
+ * texto; o mapa so precisa da marca. Sem interpolacao nao ha o que escapar.
+ *
+ * A cor entra por PARAMETRO: o teto de literais hexadecimais deste diretorio
+ * esta inteiramente gasto pelos fallbacks do topo deste arquivo, e um hex novo
+ * aqui reprovaria a catraca de adocao de token.
+ */
+export function simTargetMarkerHtml(color: string): string {
+  return `<div class="rd-pin rd-pin-sim" style="--rd:${color}" aria-hidden="true"></div>`;
+}
+
 export function originMarkerHtml(): string {
   return '<div class="rd-pin rd-pin-origin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5v8.25A1.25 1.25 0 0 1 18.75 20H5.25A1.25 1.25 0 0 1 4 18.75Z"/><path d="M9.5 20v-5.5h5V20"/></svg></div>';
 }

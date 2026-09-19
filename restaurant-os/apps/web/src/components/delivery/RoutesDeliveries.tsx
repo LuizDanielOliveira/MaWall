@@ -58,8 +58,11 @@ import {
 import { ApiError } from "../../lib/api-error";
 import {
   api,
+  type AddressCandidate,
   type ChannelDriverRequestStatus,
+  type CourierPayTotal,
   type DeliveryCourier,
+  type DeliveryQuote,
   type DeliveryDto,
   type DeliveryOverview,
   type DeliveryRouteOption,
@@ -124,7 +127,11 @@ const LeafletDeliveryMap = lazy(() =>
   })),
 );
 import "./delivery-v2.css";
-import { courierPayReady } from "./courier-pay-view.js";
+import {
+  courierPayReady,
+  courierPayReasonKey,
+  courierPayView,
+} from "./courier-pay-view.js";
 
 /**
  * ROTAS & ENTREGAS — "O MAPA E A TELA" (17/09/2026).
@@ -356,16 +363,34 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   // backend cobra 'delivery.manage' nas quatro rotas de /channel-shipping.
   // Oferecer o botao sem ela seria vender um clique que volta 403.
   const canCallIfoodDriver = permissions.includes("delivery.manage");
+  /*
+   * O ENSAIO DE ROTA gasta geocodificador E roteirizador, os dois cobrados por
+   * chamada. A mesma permissao que deixa criar entrega, porque e a mesma
+   * conta: `POST /delivery/quote` ja exige `delivery.create` no servidor, e
+   * oferecer o botao sem ela venderia um clique que volta 403.
+   */
+  const canQuote = permissions.includes("delivery.create");
+  /** O texto que o dono mandou ensaiar. `null` = nenhum ensaio aberto. */
+  const [simQuery, setSimQuery] = useState<string | null>(null);
+  /** Qual candidato da lista ele escolheu — so entao a rota e cotada. */
+  const [simPick, setSimPick] = useState<AddressCandidate | null>(null);
   useEffect(() => {
     if (!canDispatch) setRoutePlanningId(null);
     if (!canDeliver) setSettlementId(null);
     if (!canCallIfoodDriver) setIfoodDriverId(null);
     if (!canManageCouriers && courierModal === "team") setCourierModal(null);
+    // Perdeu a permissao com o ensaio aberto: ele fecha junto, e a consulta
+    // seguinte nao sai porque `enabled` le a mesma variavel.
+    if (!canQuote) {
+      setSimQuery(null);
+      setSimPick(null);
+    }
   }, [
     canCallIfoodDriver,
     canDeliver,
     canDispatch,
     canManageCouriers,
+    canQuote,
     courierModal,
   ]);
   // Velocidade da SIMULACAO do timer (o ETA e real; aqui so aceleramos a
@@ -409,6 +434,55 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       }),
     enabled: Boolean(token && routePlanningId && canDispatch),
     staleTime: 2 * 60_000,
+  });
+
+  /*
+   * O ENSAIO EM DUAS ETAPAS — e a primeira nao gasta roteirizador.
+   *
+   * 1) A busca devolve ate cinco enderecos possiveis, ja cercados na regiao da
+   *    filial. Quem escolhe e o dono: "Vila Haro" existe em mais de um lugar, e
+   *    numa simulacao ele precisa ver QUAL foi cotada.
+   * 2) So o candidato escolhido vira cotacao por rua. Cotar os cinco
+   *    multiplicaria por cinco uma chamada paga para quatro respostas que
+   *    ninguem pediu.
+   *
+   * AS CHAVES FICAM FORA DA FAMILIA OPERACIONAL de proposito. `["delivery",
+   * "map-snapshot"]` e `["delivery", "route-options"]` sao invalidadas a cada
+   * despacho que acontece na loja; se o ensaio usasse esse prefixo, cada saida
+   * de motoboy recompraria a rota que o dono esta olhando parado na tela.
+   */
+  const simSearchQuery = useQuery({
+    queryKey: ["delivery", "simulation", "candidates", simQuery],
+    queryFn: ({ signal }) =>
+      api.deliveryAddressSearch(token as string, simQuery as string, {
+        signal,
+      }),
+    enabled: Boolean(token && simQuery && canQuote),
+    staleTime: 5 * 60_000,
+  });
+  const simQuoteQuery = useQuery({
+    queryKey: [
+      "delivery",
+      "simulation",
+      "quote",
+      simPick?.id ?? null,
+      courierFilter,
+    ],
+    queryFn: ({ signal }) =>
+      api.deliveryQuotePoint(
+        token as string,
+        // O rotulo COMPLETO do candidato, nao o texto digitado: com lat/lng
+        // presentes o servidor nao re-geocodifica e devolve de volta o que
+        // recebeu, entao mandar o texto cru faria a tela exibir "rua das
+        // flores" onde deveria ler o endereco inteiro que ele escolheu.
+        (simPick as AddressCandidate).fullLabel,
+        { lat: (simPick as AddressCandidate).lat, lng: (simPick as AddressCandidate).lng },
+        { courierId: courierFilter || undefined, signal },
+      ),
+    enabled: Boolean(token && simPick && canQuote),
+    // Alinhado a validade da rota no servidor: reabrir o mesmo ensaio dentro
+    // da janela nao paga de novo.
+    staleTime: 3 * 60_000,
   });
 
   // Motor preferido: Mapbox GL v3 quando o backend expoe o token publico; sem
@@ -719,6 +793,28 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   );
   const filteredCourier =
     couriers.find((courier) => courier.id === courierFilter) ?? null;
+
+  /*
+   * O QUE O MAPA DESENHA DO ENSAIO. Memo porque um objeto novo a cada render
+   * faria o effect dos dois motores reescrever a fonte GL sem nada ter
+   * mudado — e este e o mapa que o dono ja viu travar uma vez.
+   *
+   * Nasce apenas quando HA candidato escolhido: enquanto ele so digitou, nao
+   * existe destino nenhum para marcar. `geometry` viaja como veio do
+   * servidor: `null` no caminho degradado, e o mapa desenha so o pino.
+   */
+  const simQuote = simQuoteQuery.data ?? null;
+  const simRoute = useMemo(
+    () =>
+      simPick && simQuote
+        ? {
+            lat: simQuote.lat,
+            lng: simQuote.lng,
+            geometry: simQuote.geometry,
+          }
+        : null,
+    [simPick, simQuote],
+  );
   /* Quem acabou de sair, enquanto a faixa de "mandar o link" estiver aberta. */
   const dispatchedCourier =
     couriers.find((courier) => courier.id === dispatchedCourierId) ?? null;
@@ -933,6 +1029,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             showDelivered={showDelivered}
             showZones={showZones}
             previewGeometry={previewGeometry}
+            simRoute={simRoute}
             planningActive={Boolean(routePlanningId)}
             mapKind={mapKind}
             clockOffsetMs={clockOffsetMs}
@@ -953,6 +1050,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               showDelivered={showDelivered}
               showZones={showZones}
               routeOptions={routeOptionsQuery.data?.options}
+              simRoute={simRoute}
               routePlanningId={routePlanningId}
               selectedRouteIndex={selectedRouteIndex}
               clockOffsetMs={clockOffsetMs}
@@ -1027,6 +1125,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             </div>
           )}
         </div>
+        {simQuery && canQuote && (
+          <RouteSimulationPanel
+            query={simQuery}
+            candidates={simSearchQuery.data?.candidates ?? EMPTY_CANDIDATES}
+            searching={simSearchQuery.isLoading}
+            searchFailed={simSearchQuery.isError}
+            originConfigured={simSearchQuery.data?.originConfigured ?? null}
+            picked={simPick}
+            onPick={setSimPick}
+            quote={simQuote}
+            quoting={simQuoteQuery.isLoading}
+            quoteFailed={simQuoteQuery.isError}
+            onRetry={() => void simQuoteQuery.refetch()}
+            courier={filteredCourier}
+            onClose={() => {
+              setSimQuery(null);
+              setSimPick(null);
+            }}
+          />
+        )}
         {routePlanningId && canDispatch && (
           <RoutePlannerPanel
             delivery={planningDelivery}
@@ -1185,6 +1303,35 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         </div>
 
         <div className="rd-dock-scroll">
+          {/*
+            O GATILHO DO ENSAIO DE ROTA — FORA da pilula de busca, de proposito.
+            A pilula acende o proprio anel por `:focus-within`. Um botao aninhado
+            dentro dela faria dois aneis acenderem ao mesmo tempo: o dela e o
+            dele. E exatamente a reclamacao que o dono ja fez uma vez, com
+            captura de tela: "duas bordas! uma fora e outra dentro. muito
+            ruim!!!". Fora da pilula, cada um acende o seu.
+
+            Ele LE o texto da busca e nunca o escreve: o filtro da lista
+            continua com os dois donos que sempre teve.
+          */}
+          {canQuote && query.trim().length >= 3 && data?.origin && (
+            <button
+              type="button"
+              className="rd-sim-cta"
+              aria-label={t("delivery.simulation.ctaAria")}
+              onPointerDown={emberPointerDown}
+              onClick={() => {
+                // Um painel por vez: o planejador de saida fecha, senao os
+                // dois disputariam o mesmo canto do mapa.
+                setRoutePlanningId(null);
+                setSimPick(null);
+                setSimQuery(query.trim());
+              }}
+            >
+              <RouteIcon size={15} aria-hidden="true" />
+              <span>{t("delivery.simulation.cta")}</span>
+            </button>
+          )}
           {data &&
             (data.intel.batches.length > 0 || data.intel.late.length > 0) && (
               <section className="rd-intel">
@@ -1646,6 +1793,8 @@ function useThemeName() {
 const EMPTY_DELIVERIES: DeliveryDto[] = [];
 const EMPTY_COURIERS: DeliveryCourier[] = [];
 const EMPTY_ZONES: NonNullable<LeafletMapData["deliveryConfig"]>["zones"] = [];
+/* Referencia estavel: um `[]` novo por render remontaria a lista do ensaio. */
+const EMPTY_CANDIDATES: AddressCandidate[] = [];
 const subscribeNever = () => () => {};
 const getInactiveClockSnapshot = () => 0;
 
@@ -2351,6 +2500,280 @@ const DeliveryLists = memo(function DeliveryLists({
     </>
   );
 });
+
+/**
+ * O ENSAIO DE ROTA: "daqui ate onde?" — e nada mais.
+ *
+ * PEDIDO DO DONO, com as palavras dele: "quero saber como ficaria rotas, para
+ * meu restaurante ate algum lugar eu faco essa pesquisa". Ele nao pediu um
+ * filtro da lista nem a rota de um pedido que ja existe: pediu uma pergunta
+ * hipotetica.
+ *
+ * ESTE PAINEL NAO ESCREVE NADA. Nao ha `useMutation` aqui dentro, nao ha botao
+ * que despache, nao ha entrega criada, nao ha linha gravada em lugar nenhum. O
+ * rodape diz isso em portugues, porque uma tela que parece a de despacho
+ * precisa desmentir a propria aparencia antes que alguem clique achando que
+ * confirmou uma saida.
+ *
+ * E ELE NAO INVENTA NUMERO. Toda vez que o servidor se recusa a responder —
+ * sem ponto da loja, roteirizador degradado, entregador sem regua de pagamento
+ * — a tela diz o motivo no lugar do numero. `courierPayView` e a unica porta
+ * por onde dinheiro de entregador passa: ela devolve `cents: null` quando nao
+ * ha numero, e daqui para baixo nao existe caminho ate o formatador de moeda
+ * que nao passe por essa guarda.
+ */
+function RouteSimulationPanel({
+  query,
+  candidates,
+  searching,
+  searchFailed,
+  originConfigured,
+  picked,
+  onPick,
+  quote,
+  quoting,
+  quoteFailed,
+  onRetry,
+  courier,
+  onClose,
+}: {
+  query: string;
+  candidates: readonly AddressCandidate[];
+  searching: boolean;
+  searchFailed: boolean;
+  originConfigured: boolean | null;
+  picked: AddressCandidate | null;
+  onPick: (candidate: AddressCandidate) => void;
+  quote: DeliveryQuote | null;
+  quoting: boolean;
+  quoteFailed: boolean;
+  onRetry: () => void;
+  courier: DeliveryCourier | null;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  /*
+   * O SELO DE MEDICAO TEM TRES ESTADOS, nao dois. "Nao medido" (sem ponto da
+   * loja) e diferente de "medido em linha reta" (roteirizador fora do ar), e
+   * os dois sao diferentes de "medido pelas ruas". Espremer os tres em
+   * "estimado / exato" apagaria justamente a distincao que decide se o dono
+   * pode prometer um horario ao cliente.
+   */
+  const medicao = !quote
+    ? null
+    : !quote.originConfigured
+      ? t("delivery.simulation.notMeasured")
+      : quote.estimated
+        ? t("delivery.simulation.measuredStraight")
+        : t("delivery.simulation.measuredByStreet");
+  const pay = quote?.courierPay ?? null;
+  const view = courierPayView(pay as CourierPayTotal | null);
+
+  return (
+    <aside
+      className="rd-sim-panel rd-glass"
+      aria-label={t("delivery.simulation.title")}
+    >
+      <header>
+        <div>
+          <span className="rd-sim-badge">
+            <RouteIcon size={13} aria-hidden="true" />{" "}
+            {t("delivery.simulation.badge")}
+          </span>
+          <strong>{t("delivery.simulation.title")}</strong>
+          <small>{query}</small>
+        </div>
+        <button
+          type="button"
+          className="rd-sim-close"
+          aria-label={t("delivery.simulation.closeAria")}
+          onPointerDown={emberPointerDown}
+          onClick={onClose}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </header>
+
+      {originConfigured === false && (
+        <p className="rd-sim-warn" role="status">
+          {t("delivery.address.noOrigin")}
+        </p>
+      )}
+
+      {!picked && (
+        <div className="rd-sim-pick">
+          {searching && (
+            <p className="rd-sim-hint" role="status">
+              {t("delivery.simulation.measuring")}
+            </p>
+          )}
+          {!searching && searchFailed && (
+            <p className="rd-sim-warn" role="status">
+              {t("delivery.simulation.error")}
+            </p>
+          )}
+          {!searching && !searchFailed && candidates.length === 0 && (
+            <p className="rd-sim-warn" role="status">
+              {t("delivery.address.noResults")}
+            </p>
+          )}
+          {candidates.length > 0 && (
+            <>
+              <p className="rd-sim-hint">
+                {t("delivery.simulation.chooseHint")}
+              </p>
+              <ul>
+                {candidates.map((candidate) => (
+                  <li key={candidate.id}>
+                    <button
+                      type="button"
+                      className="rd-sim-opt"
+                      onPointerDown={emberPointerDown}
+                      onClick={() => onPick(candidate)}
+                    >
+                      <strong>{candidate.label}</strong>
+                      <small>{candidate.fullLabel}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+
+      {picked && (
+        <div className="rd-sim-body">
+          {/*
+            A ORIGEM E SEMPRE A LOJA, e a tela diz isso em vez de fingir que
+            ela e escolhivel: a cotacao le o ponto da filial do proprio token e
+            nao existe campo de origem em lugar nenhum do contrato.
+          */}
+          <p className="rd-sim-route">
+            <span>{t("delivery.simulation.from")}</span>
+            <b aria-hidden="true">{"\u2192"}</b>
+            <span className="rd-sim-to">
+              <em>{t("delivery.simulation.to")}</em> {picked.fullLabel}
+            </span>
+          </p>
+
+          {quoting && (
+            <p className="rd-sim-hint" role="status">
+              {t("delivery.simulation.measuring")}
+            </p>
+          )}
+          {!quoting && quoteFailed && (
+            <p className="rd-sim-warn" role="alert">
+              {t("delivery.simulation.error")}{" "}
+              <button
+                type="button"
+                className="rd-sim-retry"
+                onPointerDown={emberPointerDown}
+                onClick={onRetry}
+              >
+                {t("delivery.simulation.again")}
+              </button>
+            </p>
+          )}
+
+          {quote && (
+            <>
+              <div className="rd-sim-facts">
+                <div>
+                  <span>{t("delivery.planner.distance")}</span>
+                  <strong>
+                    {quote.distanceKm == null
+                      ? "\u2014"
+                      : t("delivery.address.km", {
+                          value: km(quote.distanceKm * 1000, i18n.language),
+                        })}
+                  </strong>
+                  <small>{medicao}</small>
+                </div>
+                <div>
+                  <span>{t("delivery.simulation.eta")}</span>
+                  <strong>
+                    {quote.etaMinutes == null
+                      ? "\u2014"
+                      : t("delivery.simulation.minutes", {
+                          count: quote.etaMinutes,
+                        })}
+                  </strong>
+                  {quote.etaMinutes == null && (
+                    <small>{t("delivery.simulation.noEta")}</small>
+                  )}
+                </div>
+                <div>
+                  <span>{t("delivery.simulation.fee")}</span>
+                  <strong>
+                    {quote.feeCents == null ? "\u2014" : brl(quote.feeCents)}
+                  </strong>
+                  <small>
+                    {quote.feeCents == null
+                      ? t("delivery.simulation.noFee")
+                      : quote.outOfRange
+                        ? t("delivery.address.outBadge")
+                        : t("delivery.simulation.radius", {
+                            max: quote.maxKm,
+                          })}
+                  </small>
+                </div>
+              </div>
+
+              {/*
+                O REPASSE DO ENTREGADOR, quando ha um escolhido no filtro da
+                doca. Sem escolha a tela CONVIDA a escolher em vez de mostrar
+                um traco mudo — e nunca mostra R$ 0,00, que seria lido como
+                "este entregador trabalha de graca".
+              */}
+              <div className="rd-sim-pay">
+                <span>{t("delivery.simulation.courierPay")}</span>
+                {!courier ? (
+                  <small>{t("delivery.simulation.courierPick")}</small>
+                ) : view == null ? (
+                  <small>{t("delivery.couriers.pay.reasons.DISTANCE_NOT_MEASURED")}</small>
+                ) : view.cents == null ? (
+                  <small className="rd-pay-unknown">
+                    {view.motivos
+                      .map((motivo) => {
+                        /*
+                          A frase sai do CATALOGO pelo codigo, e traduz junto
+                          com o resto da tela. `motivo.motivo` e o ultimo
+                          recurso: um codigo que o servidor ganhou e o catalogo
+                          ainda nao — melhor a frase em portugues do que a
+                          chave crua no lugar do valor a pagar.
+                        */
+                        const chave = courierPayReasonKey(motivo.codigo);
+                        return chave
+                          ? t(chave, { faixa: motivo.faixa })
+                          : motivo.motivo;
+                      })
+                      .join(" \u00b7 ")}
+                  </small>
+                ) : (
+                  <strong className="rd-pay-amount">
+                    {brl(view.cents)}
+                    <b className="rd-sim-who">{courier.name}</b>
+                  </strong>
+                )}
+              </div>
+
+              {quote.geometry == null && (
+                <p className="rd-sim-hint">
+                  {t("delivery.simulation.noTrace")}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      <footer className="rd-sim-foot">
+        <small>{t("delivery.simulation.createsNothing")}</small>
+      </footer>
+    </aside>
+  );
+}
 
 function RoutePlannerPanel({
   delivery,
