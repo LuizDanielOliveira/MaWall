@@ -26,11 +26,14 @@ const TENANT = 'tenant-1';
 const BRANCH = 'branch-1';
 const COURIER = 'courier-1';
 
+/** O que o laco de escrita grava, na forma que os casos leem. */
+type Escrita = { where: { id: string }; data: { routeSeq: number } };
+
 function prismaCom(paradas: AnyRecord[]) {
-  const updates: AnyRecord[] = [];
+  const updates: Escrita[] = [];
   const tx: AnyRecord = {
     deliveryOrder: {
-      update: jest.fn((args: AnyRecord) => {
+      update: jest.fn((args: Escrita) => {
         updates.push(args);
         return Promise.resolve({});
       }),
@@ -43,7 +46,7 @@ function prismaCom(paradas: AnyRecord[]) {
         .mockResolvedValue({ latitude: -23.5, longitude: -47.4 }),
     },
     deliveryOrder: { findMany: jest.fn().mockResolvedValue(paradas) },
-    $transaction: jest.fn((operacao: unknown) =>
+    $transaction: jest.fn((operacao: unknown): Promise<unknown> =>
       (operacao as (client: AnyRecord) => Promise<unknown>)(tx),
     ),
   };
@@ -104,7 +107,7 @@ describe('a rota de quem ja saiu nao muda', () => {
     await servico(prisma).optimizeCourierRoute(TENANT, BRANCH, COURIER);
 
     const sequencias = updates
-      .map((escrita) => escrita.data.routeSeq as number)
+      .map((escrita) => escrita.data.routeSeq)
       .sort((a, b) => a - b);
     // Duas na rua ocupam 1 e 2; a fila comeca em 3. Numero repetido faria
     // duas paradas disputarem a mesma posicao da corrida.
