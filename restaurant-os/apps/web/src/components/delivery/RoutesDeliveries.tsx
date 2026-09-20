@@ -74,7 +74,6 @@ import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { emberPointerDown } from "../../ui/press-ember";
 import { applyPressOrigin } from "../../ui/press-origin";
-import { Skeleton } from "../../ui/components/Skeleton";
 import { RollingNumber } from "../../ui/components/RollingNumber";
 import {
   MAX_MONEY_INPUT_CENTS,
@@ -95,6 +94,7 @@ import {
   courierReportState,
   type CourierReportState,
 } from "./courier-report.js";
+import { lastPositionText } from "./courier-position-text";
 import {
   fetchDeliveryReachability,
   sortReachabilityFeatures,
@@ -1358,76 +1358,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         )}
       </div>
 
-      {/* OS CONTADORES SAO UM CONTROLE SEGMENTADO DE VIDRO que reserva o lugar
-          antes do dado chegar (mesma altura, mesmo vidro), para o numero
-          pousar sem mover nada. */}
-      {!stats && overviewQuery.isLoading && (
-        <div className="rd-stats rd-glass" aria-hidden="true">
-          {/*
-            QUATRO celulas, nao tres. O esqueleto reservava o lugar de tres
-            contadores e o estado final tem quatro: quando o dado chegava, a
-            faixa GANHAVA um bloco e saltava — exatamente o contrario do que
-            este bloco existe para fazer. E a altura vem do mesmo token que o
-            botao real le, entao as duas nao podem mais andar separadas.
-          */}
-          {[0, 1, 2, 3].map((slot) => (
-            <Skeleton key={slot} height="var(--rd-counters-h)" radius={0} />
-          ))}
-        </div>
-      )}
-      {stats && (
-        <div
-          className="rd-stats rd-glass"
-          role="group"
-          aria-label={t("delivery.routes.countersAria")}
-        >
-          {/* "Pendentes" = o que ainda NAO saiu: PENDING + ASSIGNED, duas
-              contagens do servidor (`stats.pending`, `stats.assigned`) — o
-              MESMO conjunto que a fila de saida lista sob a aba (mockup:
-              "3 pendentes" sobre a pendente, a selecionada e a atribuida).
-              Nunca a contagem da pagina. */}
-          <StatFilter
-            value={stats.pending + stats.assigned}
-            label={t("delivery.routes.statPending")}
-            title={t("delivery.routes.statFilterTitle")}
-            tone="pending"
-            active={statusFilter === "PENDING"}
-            onClick={() => toggleStatusFilter("PENDING")}
-          />
-          <StatFilter
-            value={stats.dispatched}
-            label={t("delivery.routes.statDispatched")}
-            title={t("delivery.routes.statFilterTitle")}
-            tone="dispatched"
-            active={statusFilter === "DISPATCHED"}
-            onClick={() => toggleStatusFilter("DISPATCHED")}
-          />
-          <StatFilter
-            value={stats.deliveredToday}
-            label={t("delivery.routes.statDeliveredToday")}
-            title={t("delivery.routes.statFilterTitle")}
-            tone="delivered"
-            active={statusFilter === "DELIVERED"}
-            onClick={() => toggleStatusFilter("DELIVERED")}
-          />
-          {/* Dinheiro parado na bancada (`pendingValueCents`, somado pelo
-              servidor SO sobre PENDING — sem entregador) continua sendo
-              leitura, nao filtro. O rotulo diz o que o servidor soma
-              ("aguardando atribuicao"): "Pendentes" acima conta tambem as
-              atribuidas, e um "aguardando saida" ao lado afirmaria a soma
-              das tres. */}
-          <div
-            className="rd-stat is-info"
-            data-zero={stats.pendingValueCents === 0 ? "" : undefined}
-          >
-            <strong>
-              <RollingNumber value={brl(stats.pendingValueCents)} />
-            </strong>
-            <span>{t("delivery.routes.statOnTheWay")}</span>
-          </div>
-        </div>
-      )}
+      {/*
+        OS CONTADORES DO TOPO SAIRAM — 20/09/2026, a pedido do dono.
 
+        Eles nao eram um resumo ao lado de um filtro: eram O MESMO FILTRO, duas
+        vezes. Cada `StatFilter` lia `statusFilter`, mostrava a contagem que a
+        aba correspondente da doca ja mostrava, e chamava o MESMO
+        `toggleStatusFilter`. Os dois acendiam juntos, a cem pixels um do
+        outro, e o operador tinha dois botoes para uma coisa so — com a faixa
+        de vidro cobrindo o mapa de ponta a ponta para dizer o que a doca ja
+        dizia.
+
+        As abas ficaram, e nao os contadores, porque a aba mora COLADA na
+        lista que ela recorta: o numero e o conteudo dele estao no mesmo
+        vidro, e o seletor de ordem ja vivia ali ao lado.
+
+        O DINHEIRO NAO ERA DUPLICADO e por isso nao morreu junto — desceu.
+        `pendingValueCents` e o que o servidor soma sobre PENDING, e a fila de
+        pendentes e exatamente o que a primeira aba abre: ele passou a morar
+        encostado nela, onde a pergunta "quanto esta parado?" nasce.
+      */}
       {/*
         A ILHA — a lupa saiu da doca e subiu para o meio do mapa (19/09/2026).
 
@@ -1583,6 +1533,32 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             <Clock3 size={16} aria-hidden="true" />
           </button>
         </div>
+        {/*
+          O DINHEIRO PARADO, agora encostado na fila que ele conta.
+
+          `pendingValueCents` e somado pelo servidor SO sobre PENDING — sem
+          entregador. Ele morava na faixa de contadores do topo, a uma tela de
+          distancia da lista que explica o numero; desceu junto com a faixa.
+
+          Continua sendo LEITURA, nao filtro: por isso e um `div`, sem
+          `aria-pressed` e sem alvo de toque. O rotulo diz o que o servidor
+          soma ("aguardando atribuicao") — "Pendentes" na aba ao lado conta
+          tambem as atribuidas, e um "aguardando saida" aqui afirmaria a soma
+          das duas.
+
+          Zero nao e alerta (`data-zero`): bancada vazia e boa noticia.
+        */}
+        {stats && (
+          <div
+            className="rd-dock-money"
+            data-zero={stats.pendingValueCents === 0 ? "" : undefined}
+          >
+            <strong>
+              <RollingNumber value={brl(stats.pendingValueCents)} />
+            </strong>
+            <span>{t("delivery.routes.statOnTheWay")}</span>
+          </div>
+        )}
 
         <div className="rd-dock-scroll">
           {data &&
@@ -1930,9 +1906,32 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       {/* LEGENDA compacta: os quatro estados como ponto, "esperando ha muito"
           como anel (o MESMO sinal que o pino emite), "rota ao vivo" como
           traco e o selo de transito do servidor. */}
+      {/*
+        A LEGENDA ENSINA O QUE ESTA NA TELA — 20/09/2026, a pedido do dono.
+
+        Ela listava os quatro estados sempre, inclusive os que o mapa nao
+        estava desenhando: num turno com 15 entregues e mais nada, tres das
+        quatro pilulas explicavam cores que nao existiam ali, ocupando rua
+        para isso.
+
+        A PRESENCA VEM DO SERVIDOR (`stats`), nunca da pagina: a pagina
+        mostra o recorte do filtro, e um estado escondido pelo filtro
+        continua desenhado no mapa. Contar a pagina aqui apagaria da legenda
+        exatamente a cor que o operador esta vendo e nao reconhece.
+
+        Sem `stats` (primeira carga), os quatro aparecem: nao saber ainda nao
+        e motivo para ensinar menos.
+      */}
       <div className="rd-legend rd-glass">
-        {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const).map(
-          (s) => (
+        {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const)
+          .filter((s) => {
+            if (!stats) return true;
+            if (s === "PENDING") return stats.pending > 0;
+            if (s === "ASSIGNED") return stats.assigned > 0;
+            if (s === "DISPATCHED") return stats.dispatched > 0;
+            return stats.deliveredToday > 0;
+          })
+          .map((s) => (
             <span key={s}>
               <i
                 style={{ background: STATUS_META[s].color }}
@@ -1940,8 +1939,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               />
               {t(STATUS_META[s].labelKey)}
             </span>
-          ),
-        )}
+          ))}
         <span>
           <i className="rd-legend-wait" aria-hidden="true" />
           {t("delivery.routes.legendLongWait")}
@@ -2120,7 +2118,11 @@ function withQueueTransition(panel: HTMLElement | null, update: () => void) {
  * vidro. Leitura estatica por media query: nenhum rAF, nenhuma escrita por
  * quadro, nenhum layout lido no render.
  */
-const MAP_FRAME_WIDE: MapFrame = { top: 92, right: 118, bottom: 76, left: 420 };
+/* `right` caiu de 118 para 84 em 20/09/2026: o trilho perdeu os rotulos e
+   encolheu de 78px para 44px, e o quadro precisa acompanhar — se ele nao
+   acompanhasse, o `fitBounds` continuaria reservando uma faixa de 34px que
+   nao cobre mais nada, e o mapa enquadraria mais apertado do que precisa. */
+const MAP_FRAME_WIDE: MapFrame = { top: 92, right: 84, bottom: 76, left: 420 };
 const MAP_FRAME_TABLET: MapFrame = {
   top: 92,
   right: 118,
@@ -2201,51 +2203,15 @@ function useMapFrame(): MapFrame {
 }
 
 /**
- * Um contador do controle segmentado que FILTRA. Numero em mono (rola ao
- * mudar, `RollingNumber`), rotulo em caixa alta, `aria-pressed` para o
- * leitor de tela e 60px de alvo (`delivery-v2.css`, `.rd-stats > button`).
- * O tom vem por `data-tone` e a folha decide a cor — o TSX nunca escolhe
- * cor. Zero e neutro (`data-zero`): "0 pendentes" nao e alerta.
- */
-function StatFilter({
-  value,
-  label,
-  title,
-  tone,
-  active,
-  onClick,
-}: {
-  value: number;
-  label: string;
-  title: string;
-  tone: "pending" | "dispatched" | "delivered";
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="rd-stat"
-      data-tone={tone}
-      data-zero={value === 0 ? "" : undefined}
-      aria-pressed={active}
-      title={title}
-      onPointerDown={emberPointerDown}
-      onClick={onClick}
-    >
-      <strong>
-        <RollingNumber value={String(value)} />
-      </strong>
-      <span>{label}</span>
-    </button>
-  );
-}
-
-/**
- * Uma aba do dock: o MESMO filtro do contador correspondente (o estado e um
- * so, `statusFilter`), com a contagem do servidor ao lado e o tom do estado.
- * Pressionada, inverte (fundo no tom, tinta invertida); com contagem zero
- * fica neutra (`data-zero`), como o contador.
+ * Uma aba do dock: o filtro de status, com a contagem do servidor ao lado e o
+ * tom do estado. Pressionada, inverte (fundo no tom, tinta invertida); com
+ * contagem zero fica neutra (`data-zero`) — "0 pendentes" nao e alerta.
+ *
+ * ELA E O UNICO DONO DESTE FILTRO desde 20/09/2026. Ate ali existia um
+ * `StatFilter` gemeo na faixa de contadores do topo, lendo o mesmo
+ * `statusFilter` e chamando o mesmo `toggleStatusFilter`; os dois acendiam
+ * juntos. A faixa saiu e a aba ficou, porque a aba mora colada na lista que
+ * ela recorta.
  */
 function QueueTab({
   tone,
@@ -2312,7 +2278,7 @@ const CourierFiche = memo(function CourierFiche({
   const reportText = report ? courierReportText(report, t) : null;
   const positionText =
     position && !position.live && position.minutes != null
-      ? t("delivery.routes.courierLastPosition", { count: position.minutes })
+      ? lastPositionText(position.minutes, t)
       : null;
   const filterTitle = optimizable
     ? t("delivery.routes.courierFilterOptimizeTitle", { name: courier.name })
@@ -2951,10 +2917,7 @@ const DeliveryLists = memo(function DeliveryLists({
    */
   const bandRuns = (clusters: RunCluster[], rows: number) =>
     clusters.length > 0 && clusters.length < rows ? (
-      <em
-        className="rd-band-runs"
-        title={t("delivery.routes.bandRunsTitle")}
-      >
+      <em className="rd-band-runs" title={t("delivery.routes.bandRunsTitle")}>
         {t("delivery.routes.bandRuns", { count: clusters.length })}
       </em>
     ) : null;

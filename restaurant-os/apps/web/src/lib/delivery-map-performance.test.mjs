@@ -662,16 +662,16 @@ test("o mapa ocupado desliga o vidro: data-map-busy nasce dos eventos certos, no
     reducedMotionBlocks(css),
     /\[data-ui-version="2"\] \.rd-glass,\s*\[data-ui-version="2"\] \.rd-vehicle-art \{\s*transition: none;/,
   );
-  // Contencao e promocao so nos vidros que mudam de conteudo.
-  const contained = cssBlock(
-    css,
-    '[data-ui-version="2"] .rd-panel,\n[data-ui-version="2"] .rd-stats {',
-  );
+  /* Contencao e promocao so nos vidros que mudam de conteudo. Eram DOIS — a
+     doca e a faixa de contadores —, e a faixa saiu em 20/09/2026 por ser o
+     mesmo filtro das abas, duas vezes. Sobrou a doca, que continua sendo o
+     unico vidro desta tela cujo conteudo rola e re-renderiza. */
+  const contained = cssBlock(css, '[data-ui-version="2"] .rd-panel {');
   assert.match(contained, /contain: paint;\s*will-change: backdrop-filter;/);
   assert.equal(
     (css.match(/will-change:/g) ?? []).length,
     3,
-    "will-change so nos dois vidros vivos e no marcador em movimento (x2 motores)",
+    "will-change so no vidro vivo e no marcador em movimento (x2 motores)",
   );
 });
 
@@ -1093,7 +1093,15 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
   assert.match(queue, /flex: 1 1 auto;\s*min-block-size: 0;/);
   assert.match(queue, /overflow-y: auto;/);
   const couriers = cssBlock(css, '[data-ui-version="2"] .rd-couriers {');
-  assert.match(couriers, /flex: none;/);
+  /* ELA DEIXOU DE SER `flex: none` EM 20/09/2026. As fichas tinham teto fixo
+     de 13.25rem e rolavam dentro dele mesmo com a doca livre — foto do dono,
+     com meia doca em branco ao lado de uma lista rolada. Agora a secao pede a
+     altura do conteudo (`flex: 0 1 auto`) e cede quando a fila cresce, com
+     teto de 55% para uma equipe grande nao empurrar a fila para fora.
+     O que o contrato guarda e o mesmo: a base do dock nao corta ficha. */
+  assert.match(couriers, /flex: 0 1 auto;/);
+  assert.match(couriers, /max-block-size: 55%;/);
+  assert.match(couriers, /min-block-size: 0;/);
   assert.match(couriers, /margin: auto 0 0;/);
   const dock = cssBlock(css, '[data-ui-version="2"] .rd-panel {');
   assert.match(dock, /inset-block-end: var\(--rd-gutter\);/);
@@ -1102,7 +1110,7 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
   // area visivel: teto pela janela menos barra, banner, contadores e calha.
   assert.match(
     dock,
-    /max-block-size: calc\(\s*100dvh - var\(--ros-shell-topbar-h, 78px\) - var\(--ros-shell-banner-h, 0px\) -\s*1rem - var\(--rd-counters-h\) - 1rem - var\(--rd-gutter\)\s*\);/,
+    /max-block-size: calc\(\s*100dvh - var\(--ros-shell-topbar-h, 78px\) - var\(--ros-shell-banner-h, 0px\) -\s*1rem - var\(--rd-gutter\)\s*\);/,
   );
   // A folha inferior do celular calcula a propria altura: o teto nao vale la.
   assert.match(

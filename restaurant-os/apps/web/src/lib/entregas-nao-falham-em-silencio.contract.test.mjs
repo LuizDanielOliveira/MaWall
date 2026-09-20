@@ -744,88 +744,81 @@ test("a regra de espera longa existe na folha, e o aviso de 'nao entrou' sumiu",
   );
 });
 
-test("os contadores do despacho sao filtros com aria-pressed e 60 px", () => {
+test("o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px", () => {
+  /*
+   * ERAM DOIS CONTROLES PARA UMA COISA SO, ate 20/09/2026. A faixa de
+   * contadores do topo e as abas da doca liam o mesmo `statusFilter`,
+   * mostravam a mesma contagem do servidor e chamavam o mesmo
+   * `toggleStatusFilter`; acendiam juntas, a cem pixels uma da outra. A faixa
+   * saiu e a aba ficou, porque a aba mora colada na lista que ela recorta.
+   *
+   * O CONTRATO NAO ENCOLHEU — mudou de dono. Tudo que ele cobrava do chip
+   * (tipo, `aria-pressed`, tom por `data-tone`, os tres tons na folha, a soma
+   * do servidor e nunca a da pagina) continua cobrado, agora da aba.
+   */
   const chip = tela.slice(
-    tela.indexOf("function StatFilter("),
+    tela.indexOf("function QueueTab("),
     tela.indexOf("function useDeliveryClock("),
   );
   assert.match(chip, /type="button"/);
   assert.match(chip, /aria-pressed=\{active\}/);
   assert.match(chip, /data-tone=\{tone\}/);
   assert.equal(
-    (tela.match(/<StatFilter\b/g) ?? []).length,
+    (tela.match(/<QueueTab\b/g) ?? []).length,
     3,
     "pendentes, em rota e entregues hoje filtram; o dinheiro parado nao",
   );
+  /* E o gemeo nao volta: um `StatFilter` novo seria a duplicacao de novo. */
+  assert.doesNotMatch(tela, /<StatFilter\b/);
   for (const tom of ["pending", "dispatched", "delivered"]) {
-    assert.ok(tela.includes(`tone="${tom}"`), `o chip ${tom} perdeu o tom`);
+    assert.ok(tela.includes(`tone="${tom}"`), `a aba ${tom} perdeu o tom`);
     assert.match(
       folha,
       new RegExp(
-        `\\.rd-stat\\[data-tone="${tom}"\\] \\{\\s*--rd-tone: var\\(--ros-`,
+        `\\.rd-tab\\[data-tone="${tom}"\\] \\{\\s*--rd-tone: var\\(--ros-`,
       ),
     );
   }
-  /* Controle segmentado de vidro: o alvo por segmento e `--rd-counters-h`,
-     52px desde 19/09/2026 (era 60px escritos a mao aqui). O que este assert
-     guarda mudou de natureza junto: antes ele amarrava um NUMERO, agora
-     amarra a FONTE — a faixa, a doca, o aviso do topo e o selo do mapa leem
-     todos a mesma variavel, e um numero solto neste bloco os fazia andar
-     separados. O piso de toque continua cobrado pelo portao de alvos. */
+  /* O alvo vem do piso de toque da tela (`--rd-action-h`), a MESMA fonte que
+     o botao, a ficha e a alca leem — nao um numero solto neste bloco. */
   assert.match(
     folha,
-    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: var\(--rd-counters-h\);/,
+    /\[data-ui-version="2"\] \.rd-tab,[^{]*\{\s*min-block-size: var\(--rd-action-h\);/,
   );
-  /* E o token nao pode cair abaixo de 44px: o alvo nasce dele. */
-  const alturaContadores = folha.match(/--rd-counters-h: ([\d.]+)rem;/);
-  assert.ok(alturaContadores, "a faixa precisa declarar --rd-counters-h");
-  assert.ok(Number(alturaContadores[1]) * 16 >= 44);
+  const alturaAlvo = folha.match(/--rd-action-h: ([\d.]+)rem;/);
+  assert.ok(alturaAlvo, "a folha precisa declarar --rd-action-h");
+  assert.ok(Number(alturaAlvo[1]) * 16 >= 44);
   /*
    * "Pendentes" = o que ainda NAO saiu: PENDING + ASSIGNED, duas contagens do
-   * servidor — o MESMO conjunto que a fila de saida lista sob a aba (mockup:
-   * "3 pendentes" sobre pendente, selecionada e atribuida). O contador e a
-   * aba mostram a mesma soma; nenhum conta a pagina.
+   * servidor — o MESMO conjunto que a fila de saida lista sob a aba. Nenhum
+   * conta a pagina.
    */
   assert.match(servico, /assigned: count\('ASSIGNED'\)/);
   assert.match(
     clienteApi,
     /pending: number;\s*assigned: number;\s*dispatched: number;/,
   );
-  assert.match(tela, /value=\{stats\.pending \+ stats\.assigned\}/);
   assert.match(
     tela,
     /count=\{stats \? stats\.pending \+ stats\.assigned : undefined\}/,
   );
-  assert.doesNotMatch(tela, /value=\{stats\.pending\}/);
   /*
-   * O numero pressionado (22px, peso 600: exige 4,5:1) fica na variante
-   * FORTE do tom: sobre o tom a 14 % por cima do vidro claro, warning e
-   * success base medem 3,80 e 3,77; as fortes, 4,56 e 5,22.
+   * O PRESSIONADO DA ABA INVERTE, e nao escurece o tom.
+   *
+   * O contador extinto resolvia o contraste com `--rd-tone-ink` (a variante
+   * FORTE do tom sobre o vidro: warning e success base mediam 3,80 e 3,77 —
+   * abaixo de 4,5:1 — e as fortes, 4,56 e 5,22). A aba resolve o mesmo
+   * problema por outro caminho: o tom vira FUNDO e a tinta vira
+   * `--ros-text-inverse`. Sao duas solucoes validas; o contrato cobra a que
+   * a aba de fato usa, senao estaria cobrando um mecanismo que ela nao tem.
    */
   assert.match(
-    folha,
-    /\.rd-stats > button\.rd-stat\[aria-pressed="true"\] strong \{\s*color: var\(--rd-tone-ink, var\(--rd-tone\)\);/,
+    bloco(folha, '[data-ui-version="2"] .rd-tab[aria-pressed="true"] {'),
+    /background: var\(--rd-tone\);\s*color: var\(--ros-text-inverse\);/,
   );
-  assert.match(
-    bloco(folha, '[data-ui-version="2"] .rd-stat[data-tone="pending"] {'),
-    /--rd-tone-ink: var\(--ros-warning-strong\);/,
-  );
-  assert.match(
-    bloco(folha, '[data-ui-version="2"] .rd-stat[data-tone="delivered"] {'),
-    /--rd-tone-ink: var\(--ros-success-strong\);/,
-  );
-  /* "0 pendentes" e neutro mesmo pressionado (a vista de casa), no contador
-     e na aba: o TSX emite `data-zero` e a folha o consome nos dois. */
-  assert.match(chip, /data-zero=\{value === 0 \? "" : undefined\}/);
-  const aba = tela.slice(
-    tela.indexOf("function QueueTab("),
-    tela.indexOf("function initialsOf("),
-  );
-  assert.match(aba, /data-zero=\{count === 0 \? "" : undefined\}/);
-  assert.match(
-    folha,
-    /> button\.rd-stat\[aria-pressed="true"\]\[data-zero\] \{\s*--rd-tone: var\(--ros-text-soft\);\s*--rd-tone-ink: var\(--ros-text-soft\);/,
-  );
+  /* "0 pendentes" e neutro mesmo pressionado (a vista de casa): o TSX emite
+     `data-zero` e a folha o consome. */
+  assert.match(chip, /data-zero=\{count === 0 \? "" : undefined\}/);
   assert.match(
     folha,
     /\.rd-tab\[aria-pressed="true"\]\[data-zero\] \{\s*--rd-tone: var\(--ros-text-soft\);/,
@@ -879,10 +872,7 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
   );
   /* E ele so fala quando tem o que dizer: sete entregas em sete motos nao
      ganham "· 7 motos" ao lado de "· 7". */
-  assert.match(
-    listas,
-    /clusters\.length > 0 && clusters\.length < rows \?/,
-  );
+  assert.match(listas, /clusters\.length > 0 && clusters\.length < rows \?/);
   assert.match(
     folha,
     /\.rd-band-head b::before \{\s*content: "·";\s*margin-inline-end: var\(--ros-space-2\);/,
@@ -1231,18 +1221,32 @@ test("sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero cont
 });
 
 test("o dinheiro parado e leitura: a regra existe e nao tem hover nem pressionado", () => {
-  assert.match(tela, /<div\s+className="rd-stat is-info"/);
+  /*
+   * ELE DESCEU PARA A DOCA EM 20/09/2026. Morava na faixa de contadores do
+   * topo — que saiu por ser o mesmo filtro das abas, duas vezes — e foi para
+   * junto da fila que ele conta: `pendingValueCents` e somado SO sobre
+   * PENDING, e a primeira aba ao lado abre exatamente essa fila.
+   *
+   * O CONTRATO E O MESMO, e e o que importa: leitura nao vira botao. Sem
+   * hover, sem pressionado, sem brasa, cursor normal. A classe mudou de
+   * `.rd-stat.is-info` para `.rd-dock-money`; a regra, nao.
+   */
+  assert.match(tela, /<div\s+className="rd-dock-money"/);
   assert.match(
-    bloco(folha, '[data-ui-version="2"] .rd-stat.is-info {'),
+    bloco(folha, '[data-ui-version="2"] .rd-dock-money {'),
     /cursor: default;/,
   );
-  assert.doesNotMatch(folha, /\.rd-stat\.is-info:(?:hover|active)/);
-  assert.doesNotMatch(folha, /\.rd-stat\.is-info\.is-pressed/);
+  assert.doesNotMatch(folha, /\.rd-dock-money:(?:hover|active)/);
+  assert.doesNotMatch(folha, /\.rd-dock-money\.is-pressed/);
   assert.doesNotMatch(
     tela,
-    /className="rd-stat is-info"[^>]*onPointerDown/,
+    /className="rd-dock-money"[^>]*onPointerDown/,
     "leitura nao acende brasa",
   );
+  /* E nao volta a ser botao por outro nome: o `is-info` do contador extinto
+     nao pode reaparecer em lugar nenhum. */
+  assert.doesNotMatch(tela, /rd-stat is-info/);
+  assert.doesNotMatch(folha, /\.rd-stat\.is-info/);
 });
 
 test("nenhuma chave orfa de contagem sobrou nos catalogos", () => {
@@ -1383,7 +1387,6 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
     `a tela tinha 37 handlers de brasa; achei ${handlers}`,
   );
   for (const classe of [
-    "rd-stat",
     "rd-row",
     "rd-btn",
     "rd-tab",
@@ -1425,7 +1428,7 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
   assert.doesNotMatch(folha, /radial-gradient/);
   const casca = bloco(
     folha,
-    '[data-ui-version="2"] .rd-row,\n[data-ui-version="2"] .rd-stats > button.rd-stat,\n[data-ui-version="2"] .rd-island-opt,\n[data-ui-version="2"] .rd-btn {',
+    '[data-ui-version="2"] .rd-row,\n[data-ui-version="2"] .rd-island-opt,\n[data-ui-version="2"] .rd-btn {',
   );
   for (const decl of [
     "position: relative;",
@@ -1547,36 +1550,44 @@ test("o planejador gira na marca e avisa em perigo, por token", () => {
   assert.match(reduzido, /\.rd-route-loading i \{\s*animation: none;/);
 });
 
-test("a faixa de contadores reserva o lugar enquanto o snapshot carrega (CLS)", () => {
-  /* Os quatro contadores nasciam junto com o dado e empurravam a lista
-     ~130 px (tablet: dois por linha, 2,75 rem cada): o portao do navegador
-     mediu CLS 0,1018 em tablet-landscape, acima do teto de 0,1. O esqueleto
-     ocupa a mesma grade com a mesma altura, so enquanto carrega. */
-  assert.match(
-    tela,
-    /\{!stats && overviewQuery\.isLoading && \(\s*<div className="rd-stats rd-glass" aria-hidden="true">/,
-  );
-  /* A altura do segmento de vidro, pela MESMA variavel que o botao real le;
-     raio zero porque o vidro que os contem ja recorta os cantos. */
-  assert.match(
-    tela,
-    /<Skeleton key=\{slot\} height="var\(--rd-counters-h\)" radius=\{0\} \/>/,
-  );
-  /* E QUATRO celulas, nao tres: o esqueleto reservava o lugar de tres
-     contadores contra os quatro do estado final, entao a faixa ganhava um
-     bloco e saltava quando o dado chegava — o oposto do que ele existe para
-     fazer, e invisivel para o teste de CLS porque o salto e horizontal. */
-  assert.match(tela, /\{\[0, 1, 2, 3\]\.map\(\(slot\) => \(/);
-  assert.match(
-    tela,
-    /import \{ Skeleton \} from "\.\.\/\.\.\/ui\/components\/Skeleton";/,
-  );
-  // A altura reservada e a altura real do botao: agora as duas leem a MESMA
-  // variavel, entao nao ha mais dois numeros para manter iguais a mao.
-  assert.match(
+test("nada nasce acima da doca quando o snapshot chega (CLS)", () => {
+  /*
+   * O DEFEITO ORIGINAL: os quatro contadores nasciam JUNTO com o dado e
+   * empurravam a lista ~130px (tablet: dois por linha). O portao do navegador
+   * mediu CLS 0,1018 em tablet-landscape, acima do teto de 0,1. A resposta
+   * de entao foi um esqueleto que reservava a mesma grade com a mesma altura.
+   *
+   * EM 20/09/2026 A FAIXA SAIU INTEIRA — era o mesmo filtro das abas, duas
+   * vezes — e com ela a fonte do salto. O esqueleto foi junto: reservar lugar
+   * para algo que nao nasce mais e codigo morto.
+   *
+   * ENTAO O CONTRATO MUDOU DE FORMA, E NAO DE INTENCAO. Ele deixou de cobrar
+   * a existencia do esqueleto e passou a cobrar o que torna o esqueleto
+   * desnecessario: a doca nao pode ter o topo dependendo de nada que chegue
+   * com o dado. Enquanto o topo dela for constante, nenhuma faixa nova pode
+   * empurra-la ao carregar sem que este teste caia.
+   */
+  /* Ha DUAS regras `.rd-panel {`: a de contencao de pintura e a de geometria.
+     O ancora e a largura, que so a segunda declara. */
+  const doca = /\.rd-panel \{[^}]*inline-size: var\(--rd-dock-w\);[^}]*\}/.exec(
     folha,
-    /\.rd-stats > button\.rd-stat \{[^}]*min-block-size: var\(--rd-counters-h\);/,
+  )?.[0];
+  assert.ok(doca, "a regra de geometria da doca sumiu");
+  const topo = /inset-block-start:\s*([^;]+);/.exec(doca);
+  assert.ok(topo, "a doca precisa declarar o proprio topo");
+  assert.equal(
+    topo[1].trim(),
+    "1rem",
+    `topo da doca (${topo[1].trim()}) depende de algo acima dela; uma faixa que nasca com o dado volta a empurrar a lista`,
   );
+  /* E a altura maxima dela tambem nao desconta banda nenhuma acima. A conta
+     e sobre DECLARACAO, nao sobre prosa: o comentario da regra cita o token
+     extinto de proposito, para contar de onde a doca veio. */
+  const semComentarios = doca.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(semComentarios, /--rd-counters-h/);
+  /* O esqueleto da faixa e o import dele nao voltam por engano. */
+  assert.doesNotMatch(tela, /rd-stats/);
+  assert.doesNotMatch(tela, /from "\.\.\/\.\.\/ui\/components\/Skeleton"/);
 });
 
 /*
@@ -1920,7 +1931,6 @@ test("o vidro e um material: blur de 10px na folha e o token nos DOIS temas", ()
   assert.match(tokens, /--ros-glass: rgba\(23, 23, 25, 0\.8\);/);
   /* Cada vidro da tela leva a classe. */
   for (const classe of [
-    "rd-stats rd-glass",
     "rd-panel rd-glass",
     "rd-map-tools rd-glass",
     "rd-legend rd-glass",
@@ -1986,7 +1996,6 @@ test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
 test("todo movimento novo para sem movimento: vidros, cascata, coluna, pino", () => {
   for (const seletor of [
     '[data-ui-version="2"] .rd-panel,',
-    '[data-ui-version="2"] .rd-stats,',
     '[data-ui-version="2"] .rd-map-tools,',
     '[data-ui-version="2"] .rd-map-kind,',
     '[data-ui-version="2"] .rd-sim,',

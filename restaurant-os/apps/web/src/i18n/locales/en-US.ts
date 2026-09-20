@@ -6001,8 +6001,14 @@ const enUS: TranslationResource = {
       bandReturnLate_other: "{{count}} overdue",
       courierLive: "live",
       courierLiveTitle: "{{name}} is sharing their position through the portal",
+      /* The age switches unit past an hour: see the pt-BR note for the
+         19/09 screenshot that read "387 min ago". */
       courierLastPosition_one: "last position {{count}} min ago",
       courierLastPosition_other: "last position {{count}} min ago",
+      courierLastPositionHours_one: "last position {{count}} h ago",
+      courierLastPositionHours_other: "last position {{count}} h ago",
+      courierLastPositionDays_one: "last position {{count}} d ago",
+      courierLastPositionDays_other: "last position {{count}} d ago",
     },
     /*
      * The courier link portal (18/09/2026). Nothing is sent by the system: it
