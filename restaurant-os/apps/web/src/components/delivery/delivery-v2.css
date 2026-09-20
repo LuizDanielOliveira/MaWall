@@ -1506,10 +1506,16 @@ html:has([data-ui-version="2"] .rd-page) {
 
   display: flex;
   flex-direction: column;
-  gap: var(--ros-space-2);
-  /* A MOLA DO MOVIMENTO BRASA, a mesma da Ilha: e o mesmo gesto — uma
-     superficie que troca de apresentacao, e nao uma caixa que aparece. */
-  animation: rd-stage-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+  /* O recibo respira antes da lista: ele e um objeto, e ela e outro. */
+  gap: var(--ros-space-3);
+  /*
+   * O PALCO NAO ANIMA A SI MESMO. Quem entra com mola e o RECIBO (a partir
+   * do ponto do toque) e a LISTA (em cascata, linha a linha): duas molas
+   * sobre os mesmos pixels no mesmo quadro brigam, e o resultado le como
+   * tremor, nao como gesto. Aqui so fica o esmaecer, que nao disputa
+   * transformacao com ninguem.
+   */
+  animation: rd-stage-in var(--ros-duration-base) var(--ros-ease-enter) both;
 }
 
 /* O palco recebe o foco ao abrir (`tabIndex={-1}`), e o foco PROGRAMATICO
@@ -1530,67 +1536,105 @@ html:has([data-ui-version="2"] .rd-page) {
    palco cobriu a fila, e sem isto a pergunta "para quem vai?" pairaria sobre
    coisa nenhuma. A borda de inicio e a MESMA gramatica da lista (estado =
    borda esquerda), com o tom nascendo do mesmo `data-status`. */
-[data-ui-version="2"] .rd-stage-head {
+/* -------------------------------------------------------------------------- */
+/* O RECIBO DO PEDIDO — a lingua da tela de Conta, aqui (20/09/2026)           */
+/*                                                                            */
+/* O dono: "esse card precisa ser mais trabalhado ... as informacoes           */
+/* importantes faceis de ver! ... a tela de contas, eu acertei em cheio o      */
+/* design, e as animacoes dela ... eu quero naquele estilo".                   */
+/*                                                                            */
+/* O ESTILO SAIU DE LA, LINHA POR LINHA. `.bil-rc` (billing-v2.css) resolve o  */
+/* mesmo problema — um objeto que se toca numa fila e que precisa se           */
+/* apresentar inteiro — e o resolve assim: coluna de estado de 4px na borda de */
+/* inicio, superficie elevada com sombra, raio de 0.875rem, titulo em fonte de */
+/* DISPLAY com um salto de hierarquia e nada entre ele e o resto, os fatos     */
+/* numa linha de pontos medios, e uma barra de dado real que ANDA.             */
+/*                                                                            */
+/* E ELE NASCE DE ONDE A MAO ESTAVA: `transform-origin` nas variaveis que      */
+/* `applyPressOrigin` escreve, com a mola da casa. O recibo da Conta nasce do  */
+/* tiquete tocado; este nasce do botao "Atribuir".                            */
+/*                                                                            */
+/* A ESCALA E A UNICA COISA QUE NAO COPIA: la o recibo tem uma coluna inteira  */
+/* e o titulo mede 2rem; aqui a doca tem 348px uteis e 2rem faria "Maria       */
+/* Aparecida de Souza" ocupar tres renques. O DEGRAU e o mesmo, o tamanho e o  */
+/* que cabe.                                                                  */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-stage-rc {
   /*
    * A CABECA FICA, A LISTA ROLA. Com doze pessoas cadastradas, rolar ate o
    * fim da equipe levava embora o nome do pedido que se esta despachando — e
    * escolher entregador sem saber para qual entrega e exatamente o erro que
    * este palco existe para evitar.
-   *
-   * `sticky` dentro da propria calha da doca (`.rd-dock-scroll`), e nao um
-   * painel de altura calculada: nao ha `calc` de altura para desatualizar, e
-   * o palco continua sendo conteudo da fila, nao uma camada sobre ela.
    */
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
-  /*
-   * GRADE, E NAO POSICAO ABSOLUTA, para o X.
-   *
-   * A primeira versao ancorava o botao com `position: absolute` no canto — e
-   * ele nascia no canto ERRADO, por cima do "PARA QUEM VAI?". O motivo estava
-   * a 600 linhas daqui: a casca da Brasa (secao 17) declara `position:
-   * relative` para TODA superficie que acende no toque, e ela vem depois
-   * nesta folha. O botao perdia o `absolute` para o `relative` e voltava ao
-   * fluxo — primeiro filho de uma coluna, ou seja, em cima do rotulo.
-   *
-   * Uma grade de duas colunas resolve sem disputa: o texto na primeira, o
-   * botao na segunda, atravessando as tres linhas. Ninguem precisa ser
-   * posicionado, entao nao ha o que a Brasa possa derrubar — e o `padding`
-   * de reserva que existia so para abrir espaco ao botao deixou de existir.
-   */
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.0625rem 0.5rem;
-  padding: 0.625rem 0.625rem 0.75rem 0.75rem;
+  gap: 0.75rem;
+  padding: 0.875rem 0.875rem 0.9375rem 1rem;
   border: 1px solid var(--ros-border);
+  /* A COLUNA DE ESTADO, como no recibo e como no tiquete da fila logo acima. */
   border-inline-start: 0.25rem solid var(--rd-tone);
-  border-radius: var(--ros-radius-md);
+  border-radius: 0.875rem;
   background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-md);
+  transform-origin: var(--ros-origin-x, 50%) var(--ros-origin-y, 50%);
+  animation: rd-stage-rc-in var(--ros-duration-spring) var(--ros-ease-spring)
+    both;
 }
 
+/* A mola do recibo da Conta, sem uma virgula a mais: opacidade e escala a
+   partir da origem do toque. */
+@keyframes rd-stage-rc-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+[data-ui-version="2"] .rd-stage-head {
+  display: grid;
+  /* titulo | saida. So a primeira cede (`minmax(0, 1fr)`): sem isso um nome
+     comprido empurraria o botao de fechar para fora do recibo. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-stage-title {
+  min-inline-size: 0;
+}
+
+/* A SAIDA, no molde do `.bil-rc-close`: 44px em squircle (nao circulo), sobre
+   a superficie base, e ela ENCOLHE no toque. O circulo era meu; o squircle e
+   o da casa, e e o mesmo desenho do "fechar" do recibo da Conta.
+
+   O ANEL DE FOCO CONTINUA SENDO `outline`, e nao a sombra que a Conta usa:
+   esta folha tem contrato proprio (`o-foco-e-um-anel-so`) cobrando `outline`
+   com folga em toda regra que menciona foco. A forma vem de la; a regra de
+   foco e daqui. */
 [data-ui-version="2"] .rd-stage-back {
   grid-column: 2;
-  grid-row: 1 / -1;
   align-self: start;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* O alvo de toque da casa, e redondo como o "..." do cartao. */
+  display: grid;
+  place-items: center;
   inline-size: var(--rd-action-h);
   block-size: var(--rd-action-h);
   padding: 0;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 50%;
+  border: 0;
+  border-radius: 0.75rem;
   background: var(--ros-surface);
-  color: var(--ros-text-soft);
+  color: var(--ros-text-muted);
   cursor: pointer;
+  transition: transform var(--ros-duration-press) var(--ros-ease-spring);
 }
 
 [data-ui-version="2"] .rd-stage-back:hover {
-  border-color: var(--ros-border-strong);
   color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-stage-back:active {
+  transform: scale(0.94);
 }
 
 [data-ui-version="2"] .rd-stage-back:focus-visible {
@@ -1598,13 +1642,8 @@ html:has([data-ui-version="2"] .rd-page) {
   outline-offset: 2px;
 }
 
-[data-ui-version="2"] .rd-stage-ask,
-[data-ui-version="2"] .rd-stage-who,
-[data-ui-version="2"] .rd-stage-where {
-  grid-column: 1;
-}
-
 [data-ui-version="2"] .rd-stage-ask {
+  display: block;
   color: var(--ros-text-soft);
   font-size: 0.59375rem;
   font-weight: 800;
@@ -1612,34 +1651,152 @@ html:has([data-ui-version="2"] .rd-page) {
   text-transform: uppercase;
 }
 
+/* O TITULO, e o unico salto de hierarquia do recibo: fonte de DISPLAY, e todo
+   o resto um degrau so abaixo dele.
+
+   O nome INTEIRO, em duas linhas se precisar: ele e a unica coisa que
+   distingue dois pedidos do mesmo bairro, e decepar justo o fim (o sobrenome)
+   nao ajuda ninguem. */
 [data-ui-version="2"] .rd-stage-who {
-  /* O nome do cliente INTEIRO: ele e a unica coisa que distingue dois pedidos
-     do mesmo bairro, e decepar justo o fim (o sobrenome) nao ajuda ninguem. */
+  display: block;
+  margin-block-start: 0.1875rem;
   overflow-wrap: anywhere;
   color: var(--ros-text);
-  font-size: var(--ros-text-sm);
-  font-weight: 650;
-  line-height: 1.25;
+  font-family: var(--ros-font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
 }
 
-[data-ui-version="2"] .rd-stage-where {
+/* OS FATOS NUMA LINHA DE PONTOS MEDIOS (`.bil-rc-meta`): o separador nasce do
+   `::before` do vizinho, e nao de uma string concatenada, entao um fato que
+   nao veio do servidor nao deixa um "·" solto na frente. */
+[data-ui-version="2"] .rd-stage-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 0.375rem;
-  color: var(--ros-text-soft);
+  margin: 0.3125rem 0 0;
+  color: var(--ros-text-muted);
   font-size: var(--ros-text-xs);
 }
 
-[data-ui-version="2"] .rd-stage-where b {
+[data-ui-version="2"] .rd-stage-meta > span + span::before {
+  content: "·";
+  margin-inline-end: 0.375rem;
+}
+
+/* O codigo em mono, como o `.bil-num` do recibo: ele e para conferir contra
+   outra tela, nao para ler em voz alta. */
+[data-ui-version="2"] .rd-stage-num {
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+}
+
+/* -------------------------------------------------------------------------- */
+/* O DINHEIRO E A ESPERA                                                       */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-stage-money {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ros-space-2);
+}
+
+/* A unica cifra desta decisao: o que a pessoa escolhida vai carregar. Mono,
+   tabular e rolando, como o "falta entrar" da Conta. */
+[data-ui-version="2"] .rd-stage-money > strong {
   color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 1.125rem;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* O numero vivo (RollingNumber) e feito de spans: sem isto eles herdariam o
+   tamanho que o substrato legado tenta impor. */
+[data-ui-version="2"] .rd-stage-money > strong span {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* O SELO, no molde do `.bil-pill`: ponto e texto no tom, sobre a tinta de
+   14 %. Aqui ele carrega a espera, que e o tempo desta decisao. */
+[data-ui-version="2"] .rd-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  block-size: 1.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  background: color-mix(in srgb, var(--rd-tone) 14%, transparent);
+  color: var(--rd-tone-ink, var(--rd-tone));
+  font-size: 0.71875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-stage-pill > i {
+  flex: none;
+  inline-size: 0.3125rem;
+  block-size: 0.3125rem;
+  border-radius: 50%;
+  background: var(--rd-tone);
+}
+
+/* PASSADO O LIMITE o RECIBO INTEIRO assume o perigo — coluna de estado, selo,
+   barra e legenda —, que e o MESMO tom que o cartao da fila ja usa para esta
+   mesma espera, pelo mesmo limite. Tingir so a barra deixava a mesma entrega
+   com a coluna vermelha na lista e ambar no palco, a um palmo de distancia.
+   Um atributo so, aqui, e a cascata leva o tom para os filhos. */
+[data-ui-version="2"] .rd-stage-rc[data-wait="long"] {
+  --rd-tone: var(--ros-danger);
+  --rd-tone-ink: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-stage-wait {
+  display: grid;
+  gap: 0.375rem;
+}
+
+/* A BARRA QUE ANDA (`.bil-progress-track`): 4px, o trilho na tinta do tom e o
+   preenchimento no tom cheio. A largura vem do TSX, calculada do dado real; a
+   folha so pinta — e faz a barra andar, porque o palco nao remonta enquanto o
+   operador escolhe. */
+[data-ui-version="2"] .rd-stage-track {
+  block-size: 0.25rem;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--rd-tone) 18%, transparent);
+}
+
+[data-ui-version="2"] .rd-stage-track > i {
+  display: block;
+  block-size: 100%;
+  border-radius: 2px;
+  background: var(--rd-tone);
+  transition: inline-size var(--ros-duration-context) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-stage-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.71875rem;
+}
+
+[data-ui-version="2"] .rd-stage-legend b {
+  color: var(--rd-tone-ink, var(--ros-text-soft));
   font-weight: 650;
 }
 
-/* O CORPO E QUEM ROLA. A cabeca com o pedido e o pe com o motivo ficam
-   ancorados: rolar a lista de pessoas nao pode levar embora o nome do pedido
-   que se esta despachando, nem o botao que confirma. */
 [data-ui-version="2"] .rd-stage-body {
   /* Quem rola e a calha da doca, como na fila que este palco substituiu. O
      respiro de 2px (compensado na margem) e para o anel de foco de uma linha
@@ -1682,12 +1839,6 @@ html:has([data-ui-version="2"] .rd-page) {
 @keyframes rd-stage-in {
   from {
     opacity: 0;
-    transform: translateX(0.75rem);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0);
   }
 }
 

@@ -5875,6 +5875,8 @@ const enUS: TranslationResource = {
       moreActions: "More actions",
       assignAria: "Pick a courier for delivery {{code}}",
       stageAssign: "Who takes it?",
+      stageWaiting: "waiting",
+      stageWaitLimit: "flags at {{count}} min",
       stageSwap: "Swap courier",
       noCourier: "no courier",
       searchPlaceholder: "Search order, customer or neighborhood",

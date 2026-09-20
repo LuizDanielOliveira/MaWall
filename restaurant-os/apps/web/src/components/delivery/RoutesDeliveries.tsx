@@ -3871,6 +3871,27 @@ const DockStage = memo(function DockStage({
     palco.current?.focus({ preventScroll: true });
   }, []);
   /*
+   * O PALCO NASCE DE ONDE A MAO ESTAVA — Movimento Brasa, o mesmo gesto do
+   * recibo da Conta (`BillDetailPanel`, que escala a partir do tiquete
+   * tocado).
+   *
+   * `applyPressOrigin` le o ultimo `pointerdown` do documento (ele tem 800ms
+   * de validade) e escreve `--ros-origin-x/y` em porcentagem do proprio
+   * retangulo; a folha usa isso como `transform-origin` da mola de entrada.
+   * O palco abre no mesmo quadro do clique em "Atribuir", entao o toque
+   * ainda esta fresco e nao ha o que guardar de antemao.
+   *
+   * `useLayoutEffect`, e nao `useEffect`: a origem precisa estar escrita
+   * ANTES do primeiro quadro pintado, senao a mola comeca do centro e salta
+   * para a origem no quadro seguinte.
+   *
+   * Abertura sem toque — teclado, atalho — nao escreve nada, e a folha cai no
+   * centro, que e o certo: nao houve ponto nenhum.
+   */
+  useLayoutEffect(() => {
+    if (palco.current) applyPressOrigin(palco.current);
+  }, []);
+  /*
    * ATRIBUIR resolve no toque: escolher E a acao, e nao ha o que confirmar.
    * TROCAR pede MOTIVO — o servidor exige de 3 a 200 caracteres e ele viaja
    * para a trilha de auditoria —, entao a escolha fica pendurada ate o motivo
@@ -3879,6 +3900,29 @@ const DockStage = memo(function DockStage({
   const [swapCourierId, setSwapCourierId] = useState("");
   const [swapReason, setSwapReason] = useState("");
   const swapReady = Boolean(swapCourierId) && swapReason.trim().length >= 3;
+  /*
+   * A ESPERA, do MESMO dado e pelo MESMO limite do cartao da fila: `placedAt`
+   * contra `PENDING_LONG_WAIT_MINUTES`. Duas contas diferentes para a mesma
+   * espera dariam um cartao em perigo com um palco sereno por cima dele.
+   *
+   * O relogio da casa assina aqui (`useDeliveryClock`) porque a barra ANDA
+   * enquanto o palco esta aberto — escolher entregador com o pedido parado ha
+   * 14 minutos e ver a barra virar perigo aos 15 e a propria pressao da
+   * operacao aparecendo na tela.
+   */
+  const agoraMs = useDeliveryClock(clock, true);
+  const esperandoMin = Math.max(
+    0,
+    Math.floor((agoraMs - Date.parse(d.placedAt)) / 60_000),
+  );
+  const esperaLonga =
+    Number.isFinite(esperandoMin) && esperandoMin >= PENDING_LONG_WAIT_MINUTES;
+  const esperaFracao = Math.min(
+    1,
+    Number.isFinite(esperandoMin)
+      ? esperandoMin / PENDING_LONG_WAIT_MINUTES
+      : 0,
+  );
   return (
     <section
       className="rd-stage"
@@ -3904,43 +3948,125 @@ const DockStage = memo(function DockStage({
           : "delivery.routes.stageSwap",
       )}
     >
-      <header className="rd-stage-head">
-        {/* VOLTAR E A PRIMEIRA COISA, na ordem de leitura e na de tabulacao:
-            quem abriu o palco sem querer nao precisa varrer a lista inteira
-            para achar a saida. */}
-        <button
-          type="button"
-          className="rd-stage-back"
-          onPointerDown={emberPointerDown}
-          onClick={onClose}
-          aria-label={t("delivery.routes.cancelBack")}
-          title={t("delivery.routes.cancelBack")}
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
-        <span className="rd-stage-ask">
-          {t(
-            kind === "assign"
-              ? "delivery.routes.stageAssign"
-              : "delivery.routes.stageSwap",
-          )}
-        </span>
-        {/* O PEDIDO NOMEADO. Sem ele o palco pergunta "para quem vai?" sobre
-            coisa nenhuma — e a fila, que respondia essa pergunta, e justamente
-            o que o palco cobriu. */}
-        <strong className="rd-stage-who">{d.customerName}</strong>
-        <span className="rd-stage-where">
-          <span className="rd-row-code">{d.code}</span>
-          {d.neighborhood ?? d.addressLine}
-          {d.distanceMeters != null && (
-            <>
-              {" · "}
-              <b>{km(d.distanceMeters, i18n.language)} km</b>
-            </>
-          )}
-          {" · "}
-          <b>{brl(d.totalCents)}</b>
-        </span>
+      {/*
+        O RECIBO — o cartao do pedido na lingua da tela de Conta (20/09/2026).
+
+        O DONO: "esse card precisa ser mais trabalhado, precisa ser mais
+        organizado, as informacoes importantes faceis de ver! ... a tela de
+        contas, eu acertei em cheio o design, e as animacoes dela ... eu quero
+        naquele estilo".
+
+        Entao o estilo saiu DE LA, e nao de mim. O recibo da Conta
+        (`billing-v2.css`, `.bil-rc`) resolve exatamente este problema — um
+        objeto que o operador toca numa fila e que precisa se apresentar
+        inteiro — e resolve com quatro decisoes que este cartao copia:
+
+          1. NASCE DE ONDE A MAO ESTAVA. `applyPressOrigin` escreve
+             `--ros-origin-x/y` e a mola escala dali. O recibo da Conta nasce
+             do tiquete tocado; este nasce do botao "Atribuir".
+          2. UM SALTO DE HIERARQUIA, NAO CINCO PESOS. Um titulo em fonte de
+             display, e todo o resto num degrau so abaixo dele. Na Conta o
+             titulo e o nome da mesa; aqui e o nome de quem vai receber.
+          3. OS FATOS NUMA LINHA DE PONTOS MEDIOS (`.bil-rc-meta`), cada um
+             existindo so quando existe — nunca um rotulo com traco no lugar
+             de um dado que nao veio.
+          4. UMA BARRA DE DADO REAL QUE ANDA. Na Conta e "ja entrou / falta"
+             sobre o total. Aqui e a ESPERA contra o limite em que esta
+             propria tela passa a alertar (`PENDING_LONG_WAIT_MINUTES`) — o
+             mesmo limite que pinta o cartao de perigo na fila. Nao e promessa
+             de entrega: e a regra da casa, desenhada.
+
+        A ESCALA E QUE NAO COPIA. O recibo tem uma coluna inteira e usa 2rem
+        no titulo; a doca tem 348px uteis, e 2rem faria "Maria Aparecida de
+        Souza" ocupar tres renques. O DEGRAU de hierarquia e o mesmo; o
+        tamanho e o que cabe.
+      */}
+      <header
+        className="rd-stage-rc"
+        /*
+         * A ESPERA LONGA TINGE O RECIBO INTEIRO, e nao so a barra.
+         *
+         * Na fila, `data-waiting="long"` troca o `--rd-tone` do cartao todo —
+         * coluna, codigo, tempo. Sem o mesmo aqui, a MESMA entrega aparecia
+         * com a coluna vermelha na lista e com a coluna ambar no palco, a um
+         * palmo de distancia. Uma atributo so, no recibo, e a cascata leva o
+         * tom para o selo, a barra e a legenda.
+         */
+        data-wait={esperaLonga ? "long" : undefined}
+      >
+        <div className="rd-stage-head">
+          <div className="rd-stage-title">
+            <span className="rd-stage-ask">
+              {t(
+                kind === "assign"
+                  ? "delivery.routes.stageAssign"
+                  : "delivery.routes.stageSwap",
+              )}
+            </span>
+            {/* O PEDIDO NOMEADO. Sem ele o palco pergunta "para quem vai?"
+                sobre coisa nenhuma — e a fila, que respondia essa pergunta, e
+                justamente o que o palco cobriu. */}
+            <strong className="rd-stage-who">{d.customerName}</strong>
+            <p className="rd-stage-meta">
+              <span className="rd-stage-num">{d.code}</span>
+              <span>{d.neighborhood ?? d.addressLine}</span>
+              {d.distanceMeters != null && (
+                <span>{km(d.distanceMeters, i18n.language)} km</span>
+              )}
+            </p>
+          </div>
+          {/* VOLTAR fica no canto, e e o primeiro na ordem de TABULACAO (o
+              TSX o desenha depois, a folha o coloca na coluna 2): quem abriu
+              o palco sem querer nao varre a lista inteira para achar a saida,
+              e quem le a tela recebe o pedido antes do botao de fechar. */}
+          <button
+            type="button"
+            className="rd-stage-back"
+            onPointerDown={emberPointerDown}
+            onClick={onClose}
+            aria-label={t("delivery.routes.cancelBack")}
+            title={t("delivery.routes.cancelBack")}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {/* O DINHEIRO E O NUMERO DA CASA: mono, tabular, e rolando como o
+            "falta entrar" da Conta. E o valor que a pessoa escolhida vai
+            carregar — a unica cifra desta decisao. */}
+        <div className="rd-stage-money">
+          <strong>
+            <RollingNumber value={brl(d.totalCents)} />
+          </strong>
+          <span className="rd-stage-pill">
+            <i aria-hidden="true" />
+            {esperandoMin >= 1
+              ? t("delivery.routes.waitedFor", { count: esperandoMin })
+              : t("delivery.routes.justNow")}
+          </span>
+        </div>
+        {/*
+          A BARRA DA ESPERA. `placedAt` contra `PENDING_LONG_WAIT_MINUTES` —
+          o MESMO limite que vira tom de perigo no cartao da fila e anel no
+          pino do mapa. Passado o limite ela enche e assume o perigo; a
+          legenda da direita para de contar e diz o que esta acontecendo.
+
+          Ela NAO promete entrega. O que ela desenha e a regra desta tela.
+        */}
+        <div className="rd-stage-wait">
+          <div className="rd-stage-track">
+            <i style={{ inlineSize: `${Math.round(esperaFracao * 100)}%` }} />
+          </div>
+          <p className="rd-stage-legend">
+            <span>{t("delivery.routes.stageWaiting")}</span>
+            <b>
+              {esperaLonga
+                ? t("delivery.routes.legendLongWait")
+                : t("delivery.routes.stageWaitLimit", {
+                    count: PENDING_LONG_WAIT_MINUTES,
+                  })}
+            </b>
+          </p>
+        </div>
       </header>
       <div className="rd-stage-body">
         <CourierChooser

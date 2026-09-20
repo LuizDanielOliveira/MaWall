@@ -6132,6 +6132,11 @@ const ptBR = {
       moreActions: "Mais ações",
       assignAria: "Escolher entregador para a entrega {{code}}",
       stageAssign: "Para quem vai?",
+      stageWaiting: "esperando",
+      /* O limite em que ESTA TELA passa a alertar, e não uma promessa de
+         entrega: é o mesmo `PENDING_LONG_WAIT_MINUTES` que pinta o cartão
+         de perigo na fila e acende o anel no pino do mapa. */
+      stageWaitLimit: "alerta aos {{count}} min",
       stageSwap: "Trocar entregador",
       noCourier: "sem entregador",
       searchPlaceholder: "Buscar pedido, cliente ou bairro",

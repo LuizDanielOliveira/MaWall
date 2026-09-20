@@ -94,7 +94,7 @@ test("o palco nomeia o pedido, e com o tom do proprio pedido", () => {
   /* Sem o pedido nomeado, o palco pergunta "para quem vai?" sobre coisa
      nenhuma — e a fila, que respondia isso, e justamente o que ele cobriu. */
   assert.match(palco, /className="rd-stage-who">\{d\.customerName\}/);
-  assert.match(palco, /className="rd-row-code">\{d\.code\}/);
+  assert.match(palco, /className="rd-stage-num">\{d\.code\}/);
   assert.match(palco, /brl\(d\.totalCents\)/);
   /* O estado desce como DADO; a cor nasce na folha, no mesmo bloco do cartao
      (`delivery-honest-states` e o contrato de tom cobrem o par). */
@@ -120,7 +120,7 @@ test("o palco nao e modal: ele ocupa a fila, e a doca continua inteira", () => {
 
   /* A cabeca e o pe ficam grudados: rolar uma equipe de doze pessoas nao
      pode levar embora nem o nome do pedido nem o botao que confirma. */
-  assert.match(regra('[data-ui-version="2"] .rd-stage-head'), /position: sticky/);
+  assert.match(regra('[data-ui-version="2"] .rd-stage-rc'), /position: sticky/);
   assert.match(regra('[data-ui-version="2"] .rd-stage-foot'), /position: sticky/);
 });
 
@@ -186,6 +186,76 @@ test("o seletor e uma LISTA, com os grupos nomeados na tela", () => {
   /* E a linha inteira e o alvo, nao uma pilula de 84px no meio de outras. */
   assert.match(regra('[data-ui-version="2"] .rd-chooser-opt'), /inline-size: 100%/);
   assert.match(regra('[data-ui-version="2"] .rd-chooser'), /flex-direction: column/);
+});
+
+test("o recibo do pedido fala a lingua da tela de Conta", () => {
+  /*
+   * O dono: "esse card precisa ser mais trabalhado ... as informacoes
+   * importantes faceis de ver! ... a tela de contas, eu acertei em cheio o
+   * design, e as animacoes dela ... eu quero naquele estilo".
+   *
+   * Entao o estilo tem de SAIR DE LA, e nao de quem escreve este arquivo.
+   * Cada assercao abaixo casa uma decisao de `.bil-rc` (billing-v2.css) com a
+   * sua copia aqui — se a Conta mudar de lingua, este contrato e onde a
+   * divergencia aparece.
+   */
+  const palco = trechoDoPalco();
+  const rc = regra('[data-ui-version="2"] .rd-stage-rc');
+
+  /* 1. NASCE DE ONDE A MAO ESTAVA, como o recibo nasce do tiquete tocado. */
+  assert.match(
+    palco,
+    /useLayoutEffect\(\(\) => \{\s*if \(palco\.current\) applyPressOrigin\(palco\.current\);/,
+    "o recibo voltou a nascer do centro em vez do ponto do toque",
+  );
+  assert.match(
+    rc,
+    /transform-origin: var\(--ros-origin-x, 50%\) var\(--ros-origin-y, 50%\)/,
+  );
+  assert.match(rc, /animation: rd-stage-rc-in var\(--ros-duration-spring\)/);
+
+  /* 2. A COLUNA DE ESTADO NA BORDA DE INICIO, e a superficie elevada. */
+  assert.match(rc, /border-inline-start: 0\.25rem solid var\(--rd-tone\)/);
+  assert.match(rc, /background: var\(--ros-surface-raised\)/);
+  assert.match(rc, /box-shadow: var\(--ros-shadow-md\)/);
+
+  /* 3. UM SALTO DE HIERARQUIA: titulo em fonte de DISPLAY. */
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage-who'),
+    /font-family: var\(--ros-font-display\)/,
+    "o nome do cliente voltou a ser um texto de lista",
+  );
+
+  /* 4. OS FATOS EM PONTOS MEDIOS, com o separador no `::before` do vizinho —
+        um fato que o servidor nao mandou nao deixa um "·" solto na frente. */
+  assert.match(
+    folha,
+    /\.rd-stage-meta > span \+ span::before \{\s*content: "·";/,
+  );
+
+  /* 5. UMA BARRA DE DADO REAL QUE ANDA, e pelo MESMO limite do cartao da
+        fila: duas contas para a mesma espera dariam um cartao em perigo com
+        um palco sereno por cima dele. */
+  assert.match(palco, /esperandoMin >= PENDING_LONG_WAIT_MINUTES/);
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage-track > i'),
+    /transition: inline-size var\(--ros-duration-context\)/,
+    "a barra parou de andar: ela vira um desenho parado",
+  );
+  assert.match(
+    folha,
+    /\.rd-stage-rc\[data-wait="long"\] \{\s*--rd-tone: var\(--ros-danger\);/,
+    "a espera longa voltou a tingir so um pedaco do recibo",
+  );
+
+  /* 6. E O PALCO NAO ANIMA A SI MESMO: duas molas sobre os mesmos pixels no
+        mesmo quadro leem como tremor. Quem tem mola e o recibo (do toque) e
+        a lista (em cascata). */
+  assert.doesNotMatch(
+    regra('[data-ui-version="2"] .rd-stage'),
+    /animation: rd-stage-in var\(--ros-duration-spring\)/,
+    "o palco voltou a disputar a mola com o recibo que ele contem",
+  );
 });
 
 test("a linha carrega a PESSOA, e a cor dela e a do mapa", () => {
