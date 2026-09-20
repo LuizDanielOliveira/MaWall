@@ -1501,9 +1501,33 @@ html:has([data-ui-version="2"] .rd-page) {
 /* fichas, e as duas continuam vivas. Um dialogo apagaria o mapa atras — e o   */
 /* mapa e onde o operador confere de onde a moto vai sair.                     */
 /* -------------------------------------------------------------------------- */
+/*
+ * QUEM ROLA E A LISTA, E NAO A CALHA DA DOCA — 20/09/2026, pensando em equipe
+ * de dez ou mais.
+ *
+ * Na primeira versao o recibo e as faixas de grupo eram os dois `sticky`
+ * dentro da MESMA calha (`.rd-dock-scroll`), os dois em `inset-block-start:
+ * 0`. Dois grudados no mesmo topo nao se empilham: o segundo sobe POR CIMA do
+ * primeiro, e a faixa "JA EM ROTA" ia parar em cima do nome do cliente. A
+ * saida obvia — descontar a altura do recibo no topo da faixa — e um numero
+ * magico que quebra no primeiro nome de duas linhas.
+ *
+ * Entao a calha para de rolar quando o palco esta aberto (`:has`), e o palco
+ * se reparte em tres: o recibo em cima (fora do rolador, entao ele nem
+ * precisa grudar), a LISTA no meio rolando sozinha, e o pe embaixo. Cada
+ * grudado passa a ter o proprio topo, e nao ha altura nenhuma para calcular.
+ */
+[data-ui-version="2"] .rd-dock-scroll:has(> .rd-stage) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 [data-ui-version="2"] .rd-stage {
   --rd-tone: var(--ros-text-muted);
 
+  flex: 1 1 auto;
+  min-block-size: 0;
   display: flex;
   flex-direction: column;
   /* O recibo respira antes da lista: ele e um objeto, e ela e outro. */
@@ -1565,10 +1589,11 @@ html:has([data-ui-version="2"] .rd-page) {
    * fim da equipe levava embora o nome do pedido que se esta despachando — e
    * escolher entregador sem saber para qual entrega e exatamente o erro que
    * este palco existe para evitar.
+   *
+   * Ele nao gruda: ele esta FORA do rolador (a lista rola por dentro), que e
+   * mais firme que `sticky` e nao disputa o topo com as faixas de grupo.
    */
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 1;
+  flex: none;
   display: grid;
   gap: 0.75rem;
   padding: 0.875rem 0.875rem 0.9375rem 1rem;
@@ -1797,26 +1822,28 @@ html:has([data-ui-version="2"] .rd-page) {
   font-weight: 650;
 }
 
+/* O corpo so repassa a altura para quem rola de verdade (a lista, dentro do
+   seletor). O respiro de 2px, compensado na margem, e para o anel de foco de
+   uma linha nao ser decepado pela borda da calha. */
 [data-ui-version="2"] .rd-stage-body {
-  /* Quem rola e a calha da doca, como na fila que este palco substituiu. O
-     respiro de 2px (compensado na margem) e para o anel de foco de uma linha
-     nao ser decepado pela borda da calha. */
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: flex;
   padding: 2px;
   margin: -2px;
 }
 
 [data-ui-version="2"] .rd-stage-foot {
   /* O MOTIVO E O BOTAO FICAM NO PE, sempre visiveis: a confirmacao da troca
-     nao pode ficar abaixo da dobra de uma lista de doze pessoas.
+     nao pode ficar abaixo da dobra de uma lista de doze pessoas. Como a lista
+     rola por dentro, o pe fica onde esta sem precisar grudar.
 
      EMPILHADOS, e nao lado a lado: a doca tem ~348px uteis, e "Confirmar
      troca" leva ~130px deles — o campo do motivo ficava com 200px para uma
      frase que o servidor aceita ate 200 caracteres. Dois renques de 44px
      custam altura numa direcao onde ha folga, e devolvem ao campo a largura
      inteira na direcao onde nao ha. */
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1860,15 +1887,84 @@ html:has([data-ui-version="2"] .rd-page) {
 /* daquela pessoa — sem uma segunda tabela para divergir na troca de tema.     */
 /* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-chooser {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+}
+
+/* A BUSCA DA EQUIPE GRANDE — so nasce do setimo nome em diante (ver
+   `EQUIPE_GRANDE` no TSX, com a medida). Ela fica PARADA no topo da lista:
+   quem esta digitando nao pode ver o campo pular sob o dedo. */
+[data-ui-version="2"] .rd-chooser-find {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: var(--rd-action-h);
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-chooser-find:focus-within {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-chooser-find input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-xs);
+}
+
+/*
+ * UM ANEL, E NAO DOIS. A caixa ja desenha o anel quando o foco esta DENTRO
+ * dela, entao ela e responsavel por apagar o do campo que envolve — e o que
+ * desenha o anel de dentro e o `box-shadow` que `foundations.css` da a todo
+ * campo focado, nao o `outline`. Zerar so o `outline` era exatamente o engano
+ * que o dono ja fotografou duas vezes: "duas bordas! uma fora e outra dentro.
+ * muito ruim!!!".
+ *
+ * (O comentario evita escrever o nome das pseudoclasses de foco: o contrato
+ * `o-foco-e-um-anel-so` le o texto que antecede a regra junto com o seletor,
+ * e a mencao aqui fazia a REGRA DE CIMA, que nao e de foco, ser cobrada como
+ * se fosse.)
+ */
+[data-ui-version="2"] .rd-chooser-find input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-ui-version="2"] .rd-chooser-find input::-webkit-search-cancel-button {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+[data-ui-version="2"] .rd-chooser-list {
   /* A CASCATA E A DA CASA. `ros-cascade` (ui/components.css) escalona os
      filhos por `--ros-stagger`; 30ms e um degrau a menos que a fila (40ms)
      porque aqui as linhas sao mais curtas e o conjunto inteiro precisa estar
      de pe antes de a mao chegar ao mouse. */
   --ros-stagger: 30ms;
 
+  flex: 1 1 auto;
+  min-block-size: 0;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ros-border-strong) transparent;
+  scrollbar-width: thin;
 }
 
 /* O FIO DA FAIXA — o MESMO idioma que separa "Em rota" de "Voltando" na fila
@@ -1876,10 +1972,42 @@ html:has([data-ui-version="2"] .rd-page) {
    o resto. Um sexto padrao de cabecalho inventado so para este bloco seria
    exatamente a "cara de IA" que o dono descreveu. */
 [data-ui-version="2"] .rd-chooser-band {
+  /*
+   * A FAIXA FICA GRUDADA NO TOPO DA LISTA — 20/09/2026, pensando em equipe
+   * de dez ou mais. Rolando doze linhas, o rotulo do grupo sai da tela e o
+   * operador passa a escolher sem saber se aquela pessoa esta PARADA ou JA
+   * NA RUA, que e a decisao inteira desta tela. Grudada, a pergunta "de qual
+   * grupo e esta linha" some: a resposta esta sempre na borda de cima.
+   *
+   * Ela gruda logo abaixo do recibo (que tambem e `sticky`, no topo da calha
+   * da doca): o `inset-block-start` e zero porque o recibo e IRMAO dela no
+   * fluxo, e nao um teto que ela precisaria descontar.
+   */
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  /* Pelo mesmo motivo da linha: numa calha que rola, o rotulo do grupo
+     cederia altura e o texto sairia do proprio fio. */
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--ros-space-2);
-  margin: var(--ros-space-3) 0 var(--ros-space-1);
+  /*
+   * O AR ANTES DO GRUPO, e nao entre as linhas dele (foto do dono,
+   * 20/09/2026: "em disponiveis a separacao deles nao e a mesma do que em
+   * rotas, tem q ter um espacamento").
+   *
+   * MEDIDO: as linhas sempre tiveram o MESMO vao nos dois grupos — 4px,
+   * vindos do `gap` da lista. O que estava apertado era a costura ENTRE os
+   * grupos: 16px, quatro vezes o vao das linhas, o que num bloco de doze
+   * nomes le como "mais uma linha" em vez de "outro grupo". Agora a costura
+   * e 1.25rem de respiro mais o fio, e os grupos leem como blocos.
+   */
+  margin: 1.25rem 0 var(--ros-space-1);
+  padding-block: 0.25rem;
+  /* Grudada, ela passa POR CIMA das linhas que sobem: sem fundo, o nome do
+     entregador atravessaria o rotulo do grupo. */
+  background: var(--ros-surface-raised);
   color: var(--ros-text-muted);
   font-size: 0.59375rem;
   font-weight: 800;
@@ -1903,6 +2031,7 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 [data-ui-version="2"] .rd-chooser-empty {
+  flex: none;
   margin: 0;
   padding: var(--ros-space-3);
   border: 1px dashed var(--ros-border);
@@ -1918,6 +2047,14 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-chooser-opt {
   --rd-tone: var(--ros-text-muted);
 
+  /*
+   * A LINHA NAO ENCOLHE. Num flex em coluna que ROLA, o padrao (`flex-shrink:
+   * 1`) faz cada filho ceder altura para o conjunto caber — e com doze
+   * pessoas o resultado medido na bancada foi a linha caindo de 56px para
+   * 46px, o rosto espremido e a etiqueta de pendencia decepada por dentro do
+   * proprio botao. Quem tem de ceder e a CALHA, rolando; nunca o conteudo.
+   */
+  flex: none;
   display: grid;
   /* rosto | nome e sinal | carga. A do meio e a unica que cede (`minmax(0,
      1fr)`): sem isso um nome comprido empurraria a carga para fora da doca. */

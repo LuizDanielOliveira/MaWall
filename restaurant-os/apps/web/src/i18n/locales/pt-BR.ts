@@ -6132,6 +6132,11 @@ const ptBR = {
       moreActions: "Mais ações",
       assignAria: "Escolher entregador para a entrega {{code}}",
       stageAssign: "Para quem vai?",
+      /* A busca da equipe grande: NOME ou PLACA, que é o que o operador
+         tem na cabeça ou na mão quando procura alguém específico. */
+      courierFind: "Nome ou placa",
+      courierFindAria: "Procurar entregador por nome ou placa",
+      courierFindEmpty: "Ninguém da equipe casa com “{{term}}”.",
       stageWaiting: "esperando",
       /* O limite em que ESTA TELA passa a alertar, e não uma promessa de
          entrega: é o mesmo `PENDING_LONG_WAIT_MINUTES` que pinta o cartão

@@ -102,6 +102,7 @@ import {
 } from "./delivery-reachability";
 import {
   PENDING_LONG_WAIT_MINUTES,
+  foldText,
   summarizeBatchAssign,
   triageDeliveries,
   type DeliverySort,
@@ -3583,6 +3584,20 @@ function RoutePlannerPanel({
  * cabecalho inventado so para este bloco seria exatamente a "cara de IA" que
  * o dono descreveu.
  */
+/**
+ * A EQUIPE GRANDE COMECA NO SETIMO NOME.
+ *
+ * MEDIDO, e nao escolhido: com o recibo do pedido grudado no topo (~200px) e
+ * as fichas ancoradas no pe, a area da lista fica em ~300px num monitor de
+ * 900px de altura — cinco linhas de 56px com os vaos. Ate seis pessoas, quem
+ * esta escondido esta a uma rolagem de distancia e uma busca seria um campo a
+ * mais para quatro nomes. Do setimo em diante ha SEMPRE alguem abaixo da
+ * dobra, e a pergunta deixa de ser "quem eu escolho" e vira "cade o Fulano".
+ *
+ * O dono: "e para pensar em um ambiente com mais de 10 motoboys".
+ */
+const EQUIPE_GRANDE = 7;
+
 const CourierChooser = memo(function CourierChooser({
   couriers,
   courierColor,
@@ -3604,12 +3619,42 @@ const CourierChooser = memo(function CourierChooser({
   onPick: (courierId: string) => void;
 }) {
   const { t } = useTranslation();
-  const available = couriers.filter((c) => c.status === "AVAILABLE");
-  const onRoute = couriers.filter((c) => c.status === "ON_ROUTE");
-  const banda = (rotulo: string, quantos: number) => (
+  /*
+   * A BUSCA SO NASCE COM EQUIPE GRANDE. Ela filtra por NOME e por PLACA —
+   * duas coisas que o operador tem na cabeca ou na mao quando procura alguem
+   * especifico — usando o mesmo `foldText` da fila, que e o que faz o "joao"
+   * digitado achar o nome acentuado. Ela nao ordena e nao esconde grupo: so
+   * recorta.
+   */
+  const [busca, setBusca] = useState("");
+  const equipeGrande = couriers.length >= EQUIPE_GRANDE;
+  const termo = foldText(equipeGrande ? busca : "");
+  const casa = (c: DeliveryCourier) =>
+    termo.length === 0 ||
+    foldText(c.name).includes(termo) ||
+    foldText(c.plate).includes(termo);
+  const disponiveis = couriers.filter((c) => c.status === "AVAILABLE");
+  const naRua = couriers.filter((c) => c.status === "ON_ROUTE");
+  const available = disponiveis.filter(casa);
+  const onRoute = naRua.filter(casa);
+  const filtrando = termo.length > 0;
+  /*
+   * O FIO DA FAIXA, com a MESMA gramatica de contagem da fila logo acima:
+   * sem filtro, o numero; com filtro, "N de M" — N e o que esta na tela, M
+   * continua sendo quantos aquele grupo tem. Some o numero e o operador
+   * passa a achar que a equipe encolheu.
+   */
+  const banda = (rotulo: string, mostrados: number, total: number) => (
     <p className="rd-chooser-band">
       <span>{rotulo}</span>
-      <b>{quantos}</b>
+      <b>
+        {filtrando
+          ? t("delivery.routes.bandCountFiltered", {
+              shown: mostrados,
+              total,
+            })
+          : total}
+      </b>
       <i aria-hidden="true" />
     </p>
   );
@@ -3626,18 +3671,47 @@ const CourierChooser = memo(function CourierChooser({
     />
   );
   return (
-    <div className="rd-chooser ros-cascade" role="group" aria-label={ariaLabel}>
-      {available.length > 0 &&
-        banda(t("delivery.routes.groupAvailable"), available.length)}
-      {available.map(linha)}
-      {onRoute.length > 0 &&
-        banda(t("delivery.routes.groupOnRoute"), onRoute.length)}
-      {onRoute.map(linha)}
-      {available.length === 0 && onRoute.length === 0 && (
-        <p className="rd-chooser-empty">
-          {t("delivery.routes.courierPlaceholder")}
-        </p>
+    <div className="rd-chooser" role="group" aria-label={ariaLabel}>
+      {equipeGrande && (
+        <label className="rd-chooser-find">
+          <Search size={14} aria-hidden="true" />
+          <input
+            type="search"
+            value={busca}
+            disabled={disabled}
+            onChange={(event) => setBusca(event.target.value)}
+            placeholder={t("delivery.routes.courierFind")}
+            aria-label={t("delivery.routes.courierFindAria")}
+          />
+        </label>
       )}
+      {/* A CASCATA ENVOLVE SO AS LINHAS. Com ela no conteiner, a busca — que
+          fica parada no topo — entrava escalonada junto e o campo pulava sob
+          o dedo de quem ja estava digitando. */}
+      <div className="rd-chooser-list ros-cascade">
+        {disponiveis.length > 0 &&
+          banda(
+            t("delivery.routes.groupAvailable"),
+            available.length,
+            disponiveis.length,
+          )}
+        {available.map(linha)}
+        {naRua.length > 0 &&
+          banda(t("delivery.routes.groupOnRoute"), onRoute.length, naRua.length)}
+        {onRoute.map(linha)}
+        {couriers.length === 0 && (
+          <p className="rd-chooser-empty">
+            {t("delivery.routes.courierPlaceholder")}
+          </p>
+        )}
+        {/* Equipe existe, mas o termo nao achou ninguem: dizer isso e melhor
+            que devolver duas faixas com zero e nenhuma explicacao. */}
+        {couriers.length > 0 && filtrando && available.length === 0 && onRoute.length === 0 && (
+          <p className="rd-chooser-empty">
+            {t("delivery.routes.courierFindEmpty", { term: busca.trim() })}
+          </p>
+        )}
+      </div>
     </div>
   );
 });

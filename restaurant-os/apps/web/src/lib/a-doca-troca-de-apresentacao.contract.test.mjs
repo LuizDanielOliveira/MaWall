@@ -118,10 +118,38 @@ test("o palco nao e modal: ele ocupa a fila, e a doca continua inteira", () => {
   assert.doesNotMatch(palco, /aria-modal/);
   assert.doesNotMatch(palco, /role="dialog"/);
 
-  /* A cabeca e o pe ficam grudados: rolar uma equipe de doze pessoas nao
-     pode levar embora nem o nome do pedido nem o botao que confirma. */
-  assert.match(regra('[data-ui-version="2"] .rd-stage-rc'), /position: sticky/);
-  assert.match(regra('[data-ui-version="2"] .rd-stage-foot'), /position: sticky/);
+  /*
+   * A CABECA FICA, A LISTA ROLA, O PE FICA — e quem rola e a LISTA, nao a
+   * calha da doca (20/09/2026, equipe de dez ou mais).
+   *
+   * A primeira versao grudava o recibo E as faixas de grupo na MESMA calha,
+   * os dois em `inset-block-start: 0`. Dois grudados no mesmo topo nao se
+   * empilham: o segundo sobe por cima do primeiro, e "JA EM ROTA" ia parar
+   * em cima do nome do cliente. Descontar a altura do recibo seria um numero
+   * magico que quebra no primeiro nome de duas linhas.
+   */
+  assert.match(
+    folha,
+    /\.rd-dock-scroll:has\(> \.rd-stage\) \{[^}]*overflow: hidden;/,
+    "a calha da doca voltou a rolar por baixo do palco",
+  );
+  assert.match(
+    regra('[data-ui-version="2"] .rd-chooser-list'),
+    /overflow-y: auto/,
+    "a lista da equipe parou de rolar por dentro",
+  );
+  /* E a faixa do grupo gruda no topo DA LISTA: com doze linhas, o rotulo sai
+     da tela e o operador escolhe sem saber se a pessoa esta parada ou na rua
+     — que e a decisao inteira desta tela. */
+  assert.match(
+    regra('[data-ui-version="2"] .rd-chooser-band'),
+    /position: sticky;\s*inset-block-start: 0;/,
+  );
+  assert.match(
+    regra('[data-ui-version="2"] .rd-chooser-band'),
+    /background: var\(--ros-surface-raised\)/,
+    "faixa grudada sem fundo deixa o nome do entregador atravessar o rotulo",
+  );
 });
 
 test("o palco devolve a fila sozinho: sem entrega, sem aba, e no Esc", () => {
@@ -168,11 +196,23 @@ test("o seletor e uma LISTA, com os grupos nomeados na tela", () => {
    * pedido a quem esta parado e empilhar na moto de quem ja saiu e a decisao
    * inteira desta tela; ela nao pode morar num tooltip.
    */
-  assert.match(seletor, /banda\(t\("delivery\.routes\.groupAvailable"\), available\.length\)/);
-  assert.match(seletor, /banda\(t\("delivery\.routes\.groupOnRoute"\), onRoute\.length\)/);
+  assert.match(seletor, /t\("delivery\.routes\.groupAvailable"\)/);
+  assert.match(seletor, /t\("delivery\.routes\.groupOnRoute"\)/);
   /* E a faixa fala o idioma da casa — rotulo, contagem, linha — em vez de um
      sexto padrao de cabecalho inventado so para este bloco. */
   assert.match(seletor, /className="rd-chooser-band"/);
+
+  /*
+   * EQUIPE GRANDE: a busca por nome ou placa, e ela so nasce do setimo nome
+   * em diante. "E para pensar em um ambiente com mais de 10 motoboys" — e
+   * abaixo disso um campo a mais para quatro nomes e ruido.
+   */
+  assert.match(seletor, /const equipeGrande = couriers\.length >= EQUIPE_GRANDE;/);
+  assert.match(seletor, /foldText\(c\.name\)\.includes\(termo\)/);
+  assert.match(seletor, /foldText\(c\.plate\)\.includes\(termo\)/);
+  /* A contagem da faixa nao mente com filtro: "N de M", a mesma gramatica da
+     fila. Some o numero e o operador acha que a equipe encolheu. */
+  assert.match(seletor, /t\("delivery\.routes\.bandCountFiltered"/);
 
   /* A pendencia de cadastro tem LINHA propria, dentro da coluna do nome: na
      pilula antiga a borda de cima dela virava um risco atravessando o nome. */
