@@ -2992,7 +2992,6 @@ const DeliveryLists = memo(function DeliveryLists({
       noticeHref={notices.get(d.id) ?? null}
       onSelect={onSelect}
       onStage={openStage}
-      onWaiveCode={onWaiveCode}
       onUnassign={onUnassign}
       onDispatch={onDispatch}
       onDeliver={onDeliver}
@@ -3064,6 +3063,8 @@ const DeliveryLists = memo(function DeliveryLists({
         onConfirmDispatch={onConfirmDispatch}
         onAssign={onAssign}
         onReassign={onReassign}
+        onCancel={onCancel}
+        onWaiveCode={onWaiveCode}
         onClose={closeStage}
       />
     );
@@ -3089,7 +3090,6 @@ const DeliveryLists = memo(function DeliveryLists({
                 noticeHref={notices.get(d.id) ?? null}
                 onSelect={onSelect}
                 onStage={openStage}
-                onCancel={onCancel}
                 onCallIfoodDriver={onCallIfoodDriver}
               />
             ) : (
@@ -3879,21 +3879,43 @@ const CourierOption = memo(function CourierOption({
  * ocupa a area da FILA, entre as abas e as fichas, e as duas continuam vivas.
  */
 /*
- * OS TRES ATOS QUE A DOCA FAZ POR APRESENTACAO.
+ * OS CINCO ATOS QUE A DOCA FAZ POR APRESENTACAO.
  *
- * "assign" e "swap" escolhem PESSOA; "dispatch" escolhe CAMINHO. Os tres sao
- * a mesma coisa do ponto de vista de quem opera — escolher entre opcoes, com
- * o pedido nomeado por cima —, e por isso moram no mesmo palco, com o mesmo
- * recibo e a mesma linha. O despacho vinha de um vidro flutuando no canto do
- * mapa, que era o quarto a disputar aquele espaco.
+ * "assign" e "swap" escolhem PESSOA; "dispatch" escolhe CAMINHO; "cancel" e
+ * "waive" nao escolhem nada — pedem uma FRASE e cobram uma consequencia. Os
+ * cinco sao a mesma coisa do ponto de vista de quem opera: uma pergunta feita
+ * sobre um pedido nomeado, e por isso moram no mesmo palco, com o mesmo
+ * recibo e o mesmo caminho de volta. O despacho vinha de um vidro flutuando
+ * no canto do mapa; desistir e liberar vinham de uma segunda linha que
+ * crescia dentro de um cartao de 84px. Eram tres jeitos diferentes de pedir a
+ * mesma coisa na mesma tela.
  */
-type DockStageKind = "assign" | "swap" | "dispatch";
+type DockStageKind = "assign" | "swap" | "dispatch" | "cancel" | "waive";
 
 /** A pergunta que cada ato faz, no alto do recibo. */
 const STAGE_ASK: Record<DockStageKind, string> = {
   assign: "delivery.routes.stageAssign",
   swap: "delivery.routes.stageSwap",
   dispatch: "delivery.routes.stageDispatch",
+  cancel: "delivery.routes.stageCancel",
+  waive: "delivery.routes.stageWaive",
+};
+
+/*
+ * A CONSEQUENCIA DE CADA ATO QUE NAO ESCOLHE, DITA EM VOZ ALTA.
+ *
+ * Estas duas frases ja existiam — moravam no `title` dos botoes "Desistir" e
+ * "Liberar sem codigo", ou seja, num balao que so aparece para quem tem mouse
+ * e espera um segundo parado. Num tablet de balcao, que e onde esta tela
+ * trabalha, elas simplesmente nao existiam: o operador apertava e torcia.
+ *
+ * No palco elas sao o CORPO. Onde os outros atos mostram a lista de opcoes,
+ * estes mostram o que vai acontecer — e e isso que o dono pediu quando disse
+ * "as informacoes importantes faceis de ver".
+ */
+const STAGE_NOTE: Partial<Record<DockStageKind, string>> = {
+  cancel: "delivery.routes.cancelTitle",
+  waive: "delivery.routes.codeWaiveTitle",
 };
 
 const DockStage = memo(function DockStage({
@@ -3912,6 +3934,8 @@ const DockStage = memo(function DockStage({
   onConfirmDispatch,
   onAssign,
   onReassign,
+  onCancel,
+  onWaiveCode,
   onClose,
 }: {
   kind: DockStageKind;
@@ -3937,6 +3961,8 @@ const DockStage = memo(function DockStage({
     reason: string,
     version: number,
   ) => void;
+  onCancel: (id: string, reason: string) => void;
+  onWaiveCode: (id: string, reason: string) => void;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -3987,6 +4013,20 @@ const DockStage = memo(function DockStage({
   const [swapReason, setSwapReason] = useState("");
   const swapReady = Boolean(swapCourierId) && swapReason.trim().length >= 3;
   /*
+   * DESISTIR e LIBERAR sao os outros dois motivos que o servidor guarda, e o
+   * minimo e o mesmo dele: de 3 a 200 caracteres. Pedir menos aqui so
+   * empurraria a recusa para depois do toque.
+   *
+   * Cada ato tem o seu campo em vez de um campo unico do palco porque a
+   * pergunta e outra em cada um — "por que esta entrega nao vai?" e "por que
+   * esta entrega segue sem o codigo?" nao sao a mesma frase, e um texto
+   * escrito para uma delas nunca deve reaparecer dentro da outra.
+   */
+  const [giveReason, setGiveReason] = useState("");
+  const giveReady = giveReason.trim().length >= 3;
+  const [waiveReason, setWaiveReason] = useState("");
+  const waiveReady = waiveReason.trim().length >= 3;
+  /*
    * A ESPERA, do MESMO dado e pelo MESMO limite do cartao da fila: `placedAt`
    * contra `PENDING_LONG_WAIT_MINUTES`. Duas contas diferentes para a mesma
    * espera dariam um cartao em perigo com um palco sereno por cima dele.
@@ -4001,13 +4041,38 @@ const DockStage = memo(function DockStage({
   const rotaEscolhida =
     routeOptions.find((option) => option.index === routeIndex) ??
     routeOptions[0];
+  /* A consequencia deste ato, quando ele tem uma — ver `STAGE_NOTE`. Ela
+     decide o corpo do palco: aviso no lugar de lista. */
+  const aviso = STAGE_NOTE[kind] ?? null;
   const agoraMs = useDeliveryClock(clock, true);
   const esperandoMin = Math.max(
     0,
     Math.floor((agoraMs - Date.parse(d.placedAt)) / 60_000),
   );
+  /*
+   * A REGUA DA FILA SO VALE PARA QUEM ESTA NA FILA (20/09/2026).
+   *
+   * A barra mede `placedAt` contra `PENDING_LONG_WAIT_MINUTES` — o limite em
+   * que ESTA TELA passa a alertar sobre um pedido parado sem entregador. Ela
+   * nasceu no palco de "Atribuir", onde a entrega esta, por definicao, parada
+   * na fila.
+   *
+   * Nos palcos que abrem sobre uma entrega JA NA RUA (trocar, liberar sem
+   * codigo, despachar) ela mentia por construcao: qualquer entrega com mais
+   * de 15 minutos de idade — ou seja, praticamente toda entrega que ja saiu —
+   * aparecia com a barra cheia e o recibo inteiro em vermelho, dizendo
+   * "esperando ha muito" sobre um pedido que esta chegando ao cliente. Uma
+   * barra que esta sempre cheia nao informa nada, e o vermelho que aparece
+   * sempre deixa de querer dizer perigo.
+   *
+   * O cartao da fila (`DeliveryRow`) so existe para PENDING, e e so ali que
+   * ele pinta `data-waiting="long"`. O palco passa a ler a MESMA fronteira.
+   */
+  const naFila = d.status === "PENDING";
   const esperaLonga =
-    Number.isFinite(esperandoMin) && esperandoMin >= PENDING_LONG_WAIT_MINUTES;
+    naFila &&
+    Number.isFinite(esperandoMin) &&
+    esperandoMin >= PENDING_LONG_WAIT_MINUTES;
   const esperaFracao = Math.min(
     1,
     Number.isFinite(esperandoMin)
@@ -4133,24 +4198,42 @@ const DockStage = memo(function DockStage({
 
           Ela NAO promete entrega. O que ela desenha e a regra desta tela.
         */}
-        <div className="rd-stage-wait">
-          <div className="rd-stage-track">
-            <i style={{ inlineSize: `${Math.round(esperaFracao * 100)}%` }} />
+        {naFila && (
+          <div className="rd-stage-wait">
+            <div className="rd-stage-track">
+              <i style={{ inlineSize: `${Math.round(esperaFracao * 100)}%` }} />
+            </div>
+            <p className="rd-stage-legend">
+              <span>{t("delivery.routes.stageWaiting")}</span>
+              <b>
+                {esperaLonga
+                  ? t("delivery.routes.legendLongWait")
+                  : t("delivery.routes.stageWaitLimit", {
+                      count: PENDING_LONG_WAIT_MINUTES,
+                    })}
+              </b>
+            </p>
           </div>
-          <p className="rd-stage-legend">
-            <span>{t("delivery.routes.stageWaiting")}</span>
-            <b>
-              {esperaLonga
-                ? t("delivery.routes.legendLongWait")
-                : t("delivery.routes.stageWaitLimit", {
-                    count: PENDING_LONG_WAIT_MINUTES,
-                  })}
-            </b>
-          </p>
-        </div>
+        )}
       </header>
       <div className="rd-stage-body">
-        {kind === "dispatch" ? (
+        {aviso ? (
+          /*
+            O AVISO OCUPA O LUGAR DA LISTA porque e ele o conteudo do ato: nao
+            ha o que escolher em desistir nem em liberar, ha o que entender.
+            Uma lista vazia com um campo embaixo faria o palco parecer quebrado.
+          */
+          <p className="rd-stage-note">
+            <i aria-hidden="true">
+              {kind === "cancel" ? (
+                <TriangleAlert size={16} />
+              ) : (
+                <KeyRound size={16} />
+              )}
+            </i>
+            {t(aviso)}
+          </p>
+        ) : kind === "dispatch" ? (
           <RouteChooser
             options={routeOptions}
             loading={routeLoading}
@@ -4254,6 +4337,76 @@ const DockStage = memo(function DockStage({
           </button>
         </footer>
       )}
+      {/*
+        O PE DE DESISTIR. O motivo e obrigatorio porque e ele que responde
+        "por que este pedido nao foi" no fim do turno, e e ele que viaja para
+        o estorno quando a conta ja tinha dinheiro.
+
+        O botao veste o tom de perigo e NAO e o `rd-btn-primary` dos outros
+        pes: o pe do palco e sempre o mesmo lugar da tela, entao a unica coisa
+        que separa "poe a moto na rua" de "tira o pedido da fila" e a cor.
+      */}
+      {kind === "cancel" && (
+        <footer className="rd-stage-foot">
+          <input
+            className="rd-swap-reason"
+            value={giveReason}
+            disabled={busy}
+            maxLength={200}
+            placeholder={t("delivery.routes.cancelReason")}
+            aria-label={t("delivery.routes.cancelReasonAria", {
+              code: d.code,
+            })}
+            onChange={(event) => setGiveReason(event.target.value)}
+          />
+          <button
+            className="rd-btn rd-btn-danger"
+            onPointerDown={emberPointerDown}
+            type="button"
+            disabled={busy || !giveReady}
+            onClick={() => {
+              if (!giveReady) return;
+              onCancel(d.id, giveReason.trim());
+              onClose();
+            }}
+          >
+            {t("delivery.routes.cancelConfirm")}
+          </button>
+        </footer>
+      )}
+      {/*
+        O PE DE LIBERAR. O motivo e obrigatorio porque e ele que responde, em
+        dezembro, por que aquela entrega passou sem a prova de que o motoboy
+        chegou. O CODIGO NAO E DIGITADO AQUI: quem libera nem sabe qual e.
+      */}
+      {kind === "waive" && (
+        <footer className="rd-stage-foot">
+          <input
+            className="rd-swap-reason"
+            value={waiveReason}
+            disabled={busy}
+            maxLength={200}
+            placeholder={t("delivery.routes.codeWaiveReason")}
+            aria-label={t("delivery.routes.codeWaiveReasonAria", {
+              code: d.code,
+            })}
+            onChange={(event) => setWaiveReason(event.target.value)}
+          />
+          <button
+            className="rd-btn rd-btn-danger"
+            onPointerDown={emberPointerDown}
+            type="button"
+            disabled={busy || !waiveReady}
+            onClick={() => {
+              if (!waiveReady) return;
+              onWaiveCode(d.id, waiveReason.trim());
+              onClose();
+            }}
+          >
+            {t("delivery.routes.codeWaiveConfirm")}
+          </button>
+        </footer>
+      )}
     </section>
   );
 });
@@ -4304,7 +4457,6 @@ const DeliveryRow = memo(function DeliveryRow({
   noticeHref,
   onSelect,
   onStage,
-  onCancel,
   onCallIfoodDriver,
 }: {
   d: DeliveryDto;
@@ -4320,8 +4472,8 @@ const DeliveryRow = memo(function DeliveryRow({
   noticeHref: string | null;
   onSelect: (id: string) => void;
   /** Escolher entregador virou APRESENTACAO da doca; ver `DockStage`. */
+  /** Atribuir e desistir viraram APRESENTACAO da doca; ver `DockStage`. */
   onStage: (kind: DockStageKind, id: string) => void;
-  onCancel: (id: string, reason: string) => void;
   onCallIfoodDriver: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -4343,21 +4495,18 @@ const DeliveryRow = memo(function DeliveryRow({
     Number.isFinite(waitedMinutes) &&
     waitedMinutes >= PENDING_LONG_WAIT_MINUTES;
   /*
-   * ATRIBUIR ABRE O PALCO DA DOCA (20/09/2026), e nao mais uma segunda linha
-   * dentro deste cartao de 84px: quatro pessoas em pilulas que envolvem
-   * dentro de uma doca de 340px era o amontoado que o dono fotografou.
-   * DESISTIR continua aqui — e um campo de motivo e um botao, nao uma
-   * escolha entre pessoas.
+   * ATRIBUIR E DESISTIR ABREM O PALCO DA DOCA (20/09/2026), e nao mais uma
+   * segunda linha dentro deste cartao de 84px.
+   *
+   * ATRIBUIR despejava ali as quatro pessoas, cada uma como uma pilula que
+   * envolvia dentro de uma doca de 340px — o amontoado que o dono fotografou.
+   * DESISTIR ficou mais um dia, porque "e so um campo e um botao": mas um
+   * campo de texto de 200 caracteres, o botao de perigo e o "Voltar" na
+   * MESMA fileira de 44px de altura espremiam o campo em ~90px, e a pergunta
+   * que justifica o campo ("por que esta entrega nao vai?") nao cabia nem
+   * como dica. No palco ela e o proprio placeholder, e a consequencia — que
+   * antes so existia no `title` do botao, invisivel em tablet — e o corpo.
    */
-  const [giving, setGiving] = useState(false);
-  const [giveReason, setGiveReason] = useState("");
-  // Mesmo minimo do servidor (3 a 200). Pedir menos aqui so empurraria a
-  // recusa para depois do toque.
-  const giveReady = giveReason.trim().length >= 3;
-  const closeGive = useCallback(() => {
-    setGiving(false);
-    setGiveReason("");
-  }, []);
   const secondary = canCancel || canCallIfoodDriver || Boolean(noticeHref);
   /*
    * O cartao selecionado continua nos 84px do mockup (anel, superficie
@@ -4370,7 +4519,7 @@ const DeliveryRow = memo(function DeliveryRow({
   useEffect(() => {
     if (!selected) setMoreOpen(false);
   }, [selected]);
-  const showMore = giving || (selected && moreOpen);
+  const showMore = selected && moreOpen;
   return (
     <article
       className={`rd-row${selected ? " is-sel" : ""}`}
@@ -4488,7 +4637,6 @@ const DeliveryRow = memo(function DeliveryRow({
               disabled={busy}
               onClick={() => {
                 onSelect(d.id);
-                closeGive();
                 onStage("assign", d.id);
               }}
             >
@@ -4517,7 +4665,6 @@ const DeliveryRow = memo(function DeliveryRow({
             onClick={() => {
               onSelect(d.id);
               setMoreOpen((value) => !value);
-              closeGive();
             }}
           >
             <MoreHorizontal size={16} aria-hidden="true" />
@@ -4525,98 +4672,52 @@ const DeliveryRow = memo(function DeliveryRow({
         )}
         {showMore && (
           <div className="rd-row-more">
-            {/*
-              DESISTIR DA ENTREGA. Enquanto isto nao existia, PENDING so andava
-              para a frente: sem entregador, com o cliente desistindo ou com
-              endereco errado, a entrega ficava na fila para sempre e a unica
-              saida era mexer no banco.
-
-              O motivo e obrigatorio porque e ele que responde "por que este
-              pedido nao foi" no fim do turno, e e ele que viaja para o estorno
-              quando a conta ja tinha dinheiro.
-            */}
-            {canCancel && giving && (
-              <>
-                <input
-                  className="rd-swap-reason"
-                  value={giveReason}
-                  disabled={busy}
-                  maxLength={200}
-                  placeholder={t("delivery.routes.cancelReason")}
-                  aria-label={t("delivery.routes.cancelReasonAria", {
-                    code: d.code,
-                  })}
-                  onChange={(event) => setGiveReason(event.target.value)}
-                />
-                <button
-                  className="rd-btn rd-btn-danger"
-                  onPointerDown={emberPointerDown}
-                  type="button"
-                  disabled={busy || !giveReady}
-                  onClick={() => {
-                    if (!giveReady) return;
-                    onCancel(d.id, giveReason.trim());
-                    closeGive();
-                  }}
-                >
-                  {t("delivery.routes.cancelConfirm")}
-                </button>
-                <button
-                  className="rd-btn"
-                  type="button"
-                  onPointerDown={emberPointerDown}
-                  onClick={closeGive}
-                >
-                  {t("delivery.routes.cancelBack")}
-                </button>
-              </>
+            {canCallIfoodDriver && (
+              <button
+                className="rd-btn rd-btn-ifood"
+                onPointerDown={emberPointerDown}
+                type="button"
+                onClick={() => onCallIfoodDriver(d.id)}
+              >
+                <Bike size={13} aria-hidden="true" />{" "}
+                {t("delivery.ifoodDriver.rowCta")}
+              </button>
             )}
-            {!giving && (
-              <>
-                {canCallIfoodDriver && (
-                  <button
-                    className="rd-btn rd-btn-ifood"
-                    onPointerDown={emberPointerDown}
-                    type="button"
-                    onClick={() => onCallIfoodDriver(d.id)}
-                  >
-                    <Bike size={13} aria-hidden="true" />{" "}
-                    {t("delivery.ifoodDriver.rowCta")}
-                  </button>
-                )}
-                {/* B4 camada 1: abre o WhatsApp DO OPERADOR com o texto pronto.
-                    E um link e nao um botao de proposito — o alvo e outro
-                    aplicativo, e o operador precisa poder abrir em outra aba. */}
-                {noticeHref && (
-                  <a
-                    className="rd-btn rd-btn-notice"
-                    onPointerDown={emberPointerDown}
-                    href={noticeHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={t("delivery.routes.noticeTitle")}
-                  >
-                    <MessageCircle size={13} aria-hidden="true" />{" "}
-                    {t("delivery.routes.notice")}
-                  </a>
-                )}
-                {/* Desistir fica por ULTIMO na fileira: a acao comum e
-                    atribuir, e desistir e a saida — nao pode competir pelo
-                    mesmo canto da tela que o botao usado o tempo todo. */}
-                {canCancel && (
-                  <button
-                    className="rd-btn"
-                    onPointerDown={emberPointerDown}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setGiving(true)}
-                    title={t("delivery.routes.cancelTitle")}
-                  >
-                    <XCircle size={13} aria-hidden="true" />{" "}
-                    {t("delivery.routes.cancel")}
-                  </button>
-                )}
-              </>
+            {/* B4 camada 1: abre o WhatsApp DO OPERADOR com o texto pronto.
+                E um link e nao um botao de proposito — o alvo e outro
+                aplicativo, e o operador precisa poder abrir em outra aba. */}
+            {noticeHref && (
+              <a
+                className="rd-btn rd-btn-notice"
+                onPointerDown={emberPointerDown}
+                href={noticeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t("delivery.routes.noticeTitle")}
+              >
+                <MessageCircle size={13} aria-hidden="true" />{" "}
+                {t("delivery.routes.notice")}
+              </a>
+            )}
+            {/* Desistir fica por ULTIMO na fileira: a acao comum e atribuir, e
+                desistir e a saida — nao pode competir pelo mesmo canto da tela
+                que o botao usado o tempo todo. Ele ABRE O PALCO, como
+                "Atribuir": a pergunta e a consequencia nao cabem aqui. */}
+            {canCancel && (
+              <button
+                className="rd-btn"
+                onPointerDown={emberPointerDown}
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onSelect(d.id);
+                  onStage("cancel", d.id);
+                }}
+                title={t("delivery.routes.cancelTitle")}
+              >
+                <XCircle size={13} aria-hidden="true" />{" "}
+                {t("delivery.routes.cancel")}
+              </button>
             )}
           </div>
         )}
@@ -4956,7 +5057,6 @@ const ActiveRow = memo(function ActiveRow({
   noticeHref,
   onSelect,
   onStage,
-  onWaiveCode,
   onUnassign,
   onDispatch,
   onDeliver,
@@ -4982,9 +5082,8 @@ const ActiveRow = memo(function ActiveRow({
   /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
   noticeHref: string | null;
   onSelect: (id: string) => void;
-  /** Trocar entregador virou APRESENTACAO da doca; ver `DockStage`. */
+  /** Trocar e liberar viraram APRESENTACAO da doca; ver `DockStage`. */
   onStage: (kind: DockStageKind, id: string) => void;
-  onWaiveCode: (id: string, reason: string) => void;
   onUnassign: (id: string) => void;
   onDispatch: (id: string) => void;
   onDeliver: (id: string) => void;
@@ -5074,20 +5173,18 @@ const ActiveRow = memo(function ActiveRow({
       ? t("delivery.routes.codeAttempts", { count: codeAttemptsLeft })
       : null;
   /**
-   * LIBERAR: o motivo e escrito no MESMO campo que a troca e a desistencia ja
-   * usam (`.rd-swap-reason`), aberto na segunda linha do cartao. Um dialogo
-   * proprio so para este motivo seria uma segunda maneira de pedir a mesma
-   * coisa, e o operador teria de aprender as duas.
+   * LIBERAR ABRE O PALCO DA DOCA (20/09/2026), como trocar entregador — e o
+   * motivo continua sendo escrito no MESMO campo que a troca e a desistencia
+   * usam (`.rd-swap-reason`). Um dialogo proprio so para este motivo seria
+   * uma segunda maneira de pedir a mesma coisa, e o operador teria de
+   * aprender as duas.
+   *
+   * O campo morava na segunda linha deste cartao, dividindo 340px com o botao
+   * de perigo e o "Voltar". Sobrava largura para umas quinze letras de um
+   * motivo que o servidor aceita ate 200 — e a frase que EXPLICA a
+   * consequencia ("o motivo fica registrado com seu nome") so existia no
+   * balao do botao, que um tablet nunca mostra.
    */
-  const [waiving, setWaiving] = useState(false);
-  const [waiveReason, setWaiveReason] = useState("");
-  const closeWaive = useCallback(() => {
-    setWaiving(false);
-    setWaiveReason("");
-  }, []);
-  // Mesmo minimo do servidor (3 a 200). Pedir menos aqui so empurraria a
-  // recusa para depois do toque.
-  const waiveReady = waiveReason.trim().length >= 3;
   const canWaive = canWaiveCode && awaitsCode;
   // Contagem regressiva do prazo — no MESMO relogio simulado do marcador, para
   // marcador e cronometro contarem a mesma historia (ETA real acelerado a vista).
@@ -5250,7 +5347,7 @@ const ActiveRow = memo(function ActiveRow({
   useEffect(() => {
     if (!selected) setMoreOpen(false);
   }, [selected]);
-  const showMore = waiving || (selected && moreOpen);
+  const showMore = selected && moreOpen;
   return (
     <article
       className={`rd-row${selected ? " is-sel" : ""}${arrived ? " is-arrived" : ""}`}
@@ -5527,7 +5624,6 @@ const ActiveRow = memo(function ActiveRow({
             onClick={() => {
               onSelect(d.id);
               setMoreOpen((value) => !value);
-              closeWaive();
             }}
           >
             <MoreHorizontal size={16} aria-hidden="true" />
@@ -5535,155 +5631,109 @@ const ActiveRow = memo(function ActiveRow({
         )}
         {showMore && (
           <div className="rd-row-more">
-            {/*
-              LIBERAR SEM O CODIGO — o motivo no MESMO campo do cancelamento e
-              da troca, e nao num dialogo proprio: pedir a mesma coisa de duas
-              maneiras obrigaria o operador a aprender as duas, e esta e a que
-              ele ja usa.
-
-              O motivo e obrigatorio porque e ele que responde, em dezembro, por
-              que aquela entrega passou sem a prova de que o motoboy chegou. O
-              CODIGO NAO E DIGITADO AQUI: quem libera nem sabe qual e.
-            */}
-            {canWaive && waiving && (
-              <>
-                <input
-                  className="rd-swap-reason"
-                  value={waiveReason}
-                  disabled={busy}
-                  maxLength={200}
-                  placeholder={t("delivery.routes.codeWaiveReason")}
-                  aria-label={t("delivery.routes.codeWaiveReasonAria", {
-                    code: d.code,
-                  })}
-                  onChange={(event) => setWaiveReason(event.target.value)}
-                />
+            {podeBaixar && (
+              <button
+                type="button"
+                className="rd-btn rd-btn-act"
+                onPointerDown={emberPointerDown}
+                disabled={busy}
+                onClick={() => onDeliver(d.id)}
+              >
+                <span className="rd-btn-av is-solid">
+                  <PackageCheck size={16} aria-hidden="true" />
+                </span>
+                {t("delivery.routes.deliver")}
+              </button>
+            )}
+            {canConfirmReturn &&
+              d.status === "DELIVERED" &&
+              d.settledAt &&
+              !d.returnedAt && (
                 <button
-                  className="rd-btn rd-btn-danger"
-                  onPointerDown={emberPointerDown}
                   type="button"
-                  disabled={busy || !waiveReady}
-                  onClick={() => {
-                    if (!waiveReady) return;
-                    onWaiveCode(d.id, waiveReason.trim());
-                    closeWaive();
-                  }}
+                  className="rd-btn rd-btn-act"
+                  onPointerDown={emberPointerDown}
+                  disabled={busy}
+                  onClick={() => onReturn(d.id)}
                 >
-                  {t("delivery.routes.codeWaiveConfirm")}
+                  <span className="rd-btn-av is-solid">
+                    <RotateCcw size={16} aria-hidden="true" />
+                  </span>
+                  {t("delivery.routes.confirmReturn")}
                 </button>
+              )}
+            {canReassign && (
+              <>
                 <button
                   className="rd-btn"
-                  type="button"
                   onPointerDown={emberPointerDown}
-                  onClick={closeWaive}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onStage("swap", d.id)}
+                  title={t("delivery.routes.reassignTitle")}
                 >
-                  {t("delivery.routes.cancelBack")}
+                  <UserPlus size={13} aria-hidden="true" />{" "}
+                  {t("delivery.routes.reassign")}
+                </button>
+                {/*
+                  Tirar o entregador devolve a entrega para a fila de
+                  pendentes. A rota existia no servidor e nenhuma tela a
+                  chamava: quem atribuia errado tinha de resolver por fora do
+                  sistema.
+                */}
+                <button
+                  className="rd-btn"
+                  onPointerDown={emberPointerDown}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onUnassign(d.id)}
+                  title={t("delivery.routes.unassignTitle")}
+                >
+                  <UserMinus size={13} aria-hidden="true" />{" "}
+                  {t("delivery.routes.unassign")}
                 </button>
               </>
             )}
-            {!waiving && (
-              <>
-                {podeBaixar && (
-                  <button
-                    type="button"
-                    className="rd-btn rd-btn-act"
-                    onPointerDown={emberPointerDown}
-                    disabled={busy}
-                    onClick={() => onDeliver(d.id)}
-                  >
-                    <span className="rd-btn-av is-solid">
-                      <PackageCheck size={16} aria-hidden="true" />
-                    </span>
-                    {t("delivery.routes.deliver")}
-                  </button>
-                )}
-                {canConfirmReturn &&
-                  d.status === "DELIVERED" &&
-                  d.settledAt &&
-                  !d.returnedAt && (
-                    <button
-                      type="button"
-                      className="rd-btn rd-btn-act"
-                      onPointerDown={emberPointerDown}
-                      disabled={busy}
-                      onClick={() => onReturn(d.id)}
-                    >
-                      <span className="rd-btn-av is-solid">
-                        <RotateCcw size={16} aria-hidden="true" />
-                      </span>
-                      {t("delivery.routes.confirmReturn")}
-                    </button>
-                  )}
-                {canReassign && (
-                  <>
-                    <button
-                      className="rd-btn"
-                      onPointerDown={emberPointerDown}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        closeWaive();
-                        onStage("swap", d.id);
-                      }}
-                      title={t("delivery.routes.reassignTitle")}
-                    >
-                      <UserPlus size={13} aria-hidden="true" />{" "}
-                      {t("delivery.routes.reassign")}
-                    </button>
-                    {/*
-                      Tirar o entregador devolve a entrega para a fila de
-                      pendentes. A rota existia no servidor e nenhuma tela a
-                      chamava: quem atribuia errado tinha de resolver por
-                      fora do sistema.
-                    */}
-                    <button
-                      className="rd-btn"
-                      onPointerDown={emberPointerDown}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => onUnassign(d.id)}
-                      title={t("delivery.routes.unassignTitle")}
-                    >
-                      <UserMinus size={13} aria-hidden="true" />{" "}
-                      {t("delivery.routes.unassign")}
-                    </button>
-                  </>
-                )}
-                {/*
-                  A saida da entrega presa na rua so existe para quem tem
-                  `delivery.code.waive`. Sem a permissao nao ha botao cinza nem
-                  clique que volta 403: nao ha nada — quem nao pode liberar nao
-                  precisa saber que a liberacao existe, e o operador que pode
-                  esta com o motoboy na linha.
-                */}
-                {canWaive && (
-                  <button
-                    className="rd-btn rd-btn-waive"
-                    onPointerDown={emberPointerDown}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setWaiving(true)}
-                    title={t("delivery.routes.codeWaiveTitle")}
-                  >
-                    <KeyRound size={13} aria-hidden="true" />{" "}
-                    {t("delivery.routes.codeWaive")}
-                  </button>
-                )}
-                {/* B4 camada 1 — o aviso que mais importa: "saiu para entrega". */}
-                {noticeHref && (
-                  <a
-                    className="rd-btn rd-btn-notice"
-                    onPointerDown={emberPointerDown}
-                    href={noticeHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={t("delivery.routes.noticeTitle")}
-                  >
-                    <MessageCircle size={13} aria-hidden="true" />{" "}
-                    {t("delivery.routes.notice")}
-                  </a>
-                )}
-              </>
+            {/*
+              A saida da entrega presa na rua so existe para quem tem
+              `delivery.code.waive`. Sem a permissao nao ha botao cinza nem
+              clique que volta 403: nao ha nada — quem nao pode liberar nao
+              precisa saber que a liberacao existe, e o operador que pode esta
+              com o motoboy na linha.
+
+              Ele ABRE O PALCO, como "Trocar": a consequencia que este botao
+              carrega no `title` merece ser lida antes do toque, e num tablet
+              nenhum `title` e lido.
+            */}
+            {canWaive && (
+              <button
+                className="rd-btn rd-btn-waive"
+                onPointerDown={emberPointerDown}
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onSelect(d.id);
+                  onStage("waive", d.id);
+                }}
+                title={t("delivery.routes.codeWaiveTitle")}
+              >
+                <KeyRound size={13} aria-hidden="true" />{" "}
+                {t("delivery.routes.codeWaive")}
+              </button>
+            )}
+            {/* B4 camada 1 — o aviso que mais importa: "saiu para entrega". */}
+            {noticeHref && (
+              <a
+                className="rd-btn rd-btn-notice"
+                onPointerDown={emberPointerDown}
+                href={noticeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t("delivery.routes.noticeTitle")}
+              >
+                <MessageCircle size={13} aria-hidden="true" />{" "}
+                {t("delivery.routes.notice")}
+              </a>
             )}
           </div>
         )}

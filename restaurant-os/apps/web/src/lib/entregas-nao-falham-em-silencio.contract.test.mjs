@@ -2079,15 +2079,29 @@ test("o cartao selecionado fica nos 84px do mockup: a segunda linha abre a pedid
   /*
    * Selecionar so poe o anel, a superficie elevada e o botao da marca. As
    * acoes secundarias (iFood/Avisar/Desistir; Entregar/Retornou/Trocar/
-   * Tirar/Avisar) abrem a segunda linha pelo botao "mais" (44px) — como o
-   * seletor de entregadores, por cima do cartao — e sair da selecao a fecha.
+   * Tirar/Liberar/Avisar) abrem a segunda linha pelo botao "mais" (44px) — e
+   * sair da selecao a fecha.
+   *
+   * A SEGUNDA LINHA E UMA FILEIRA DE BOTOES, E SO ISSO (20/09/2026). Ela ja
+   * teve dois formularios morando dentro: o motivo de desistir e o de
+   * liberar sem codigo, cada um com campo, botao de perigo e "Voltar" em
+   * 340px. Os dois viraram apresentacao da doca (`DockStage`, atos "cancel" e
+   * "waive"), e por isso `showMore` nao tem mais o `giving ||` nem o
+   * `waiving ||` que a abriam por fora da selecao — a condicao e uma so, e e
+   * a mesma nos dois cartoes.
    */
   assert.match(
     bloco(folha, '[data-ui-version="2"] .rd-row {'),
     /min-block-size: 5\.25rem;\s*padding: 0 0\.75rem 0 1rem;/,
   );
-  assert.equal((tela.match(/\(selected && moreOpen\)/g) ?? []).length, 2);
+  assert.equal(
+    (tela.match(/const showMore = selected && moreOpen;/g) ?? []).length,
+    2,
+  );
   assert.doesNotMatch(tela, /\(selected && secondary\)/);
+  /* Nenhum dos dois cartoes volta a abrir a segunda linha sozinho: o que
+     abria era o formulario que subiu para a doca. */
+  assert.doesNotMatch(tela, /showMore = \w+ \|\|/);
   assert.equal(
     (tela.match(/if \(!selected\) setMoreOpen\(false\);/g) ?? []).length,
     2,

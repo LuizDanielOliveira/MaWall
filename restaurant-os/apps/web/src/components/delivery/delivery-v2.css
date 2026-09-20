@@ -921,6 +921,18 @@ html:has([data-ui-version="2"] .rd-page) {
   --rd-tone-ink: var(--ros-success-strong);
 }
 
+/* DESISTIR E LIBERAR TINGEM O PALCO INTEIRO, e o estado do pedido cede a vez
+   (mesma especificidade, ordem decide). Nos outros tres atos o tom responde
+   "em que pe esta esta entrega?"; nestes dois ele responde outra coisa — "o
+   que voce esta prestes a fazer com ela" —, e essa e a pergunta que importa
+   enquanto o dedo esta sobre o botao. O recibo, a barra da espera e o botao
+   do pe herdam daqui numa cascata so. */
+[data-ui-version="2"] .rd-stage[data-kind="cancel"],
+[data-ui-version="2"] .rd-stage[data-kind="waive"] {
+  --rd-tone: var(--ros-danger);
+  --rd-tone-ink: var(--ros-danger-strong);
+}
+
 [data-ui-version="2"] .rd-row:hover {
   background: var(--ros-surface-raised);
 }
@@ -1830,6 +1842,99 @@ html:has([data-ui-version="2"] .rd-page) {
   display: flex;
   padding: 2px;
   margin: -2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* A CONSEQUENCIA NO LUGAR DA LISTA (20/09/2026)                              */
+/*                                                                            */
+/* Desistir e liberar nao escolhem nada: nao ha entregador nem caminho a       */
+/* comparar. O que existe e uma consequencia — a entrega sai da fila; a prova  */
+/* de que o motoboy chegou nao vai existir — e um motivo a escrever.           */
+/*                                                                            */
+/* ESSA FRASE JA ESTAVA ESCRITA, e morava no `title` do botao: um balao que so */
+/* aparece para quem tem mouse e espera um segundo parado. O tablet do balcao, */
+/* que e onde esta tela trabalha, nunca o mostrou uma vez sequer.              */
+/*                                                                            */
+/* E O PALCO INTEIRO MUDA DE POSTURA. Nos tres atos que escolhem, o pe fica    */
+/* GRUDADO embaixo porque uma lista rola por tras dele — "Confirmar" nao pode  */
+/* ficar abaixo da dobra de doze entregadores. Aqui nao ha lista: o pe grudado */
+/* deixava o aviso sozinho no meio de ~340px de vidro vazio, que le como lista */
+/* que nao carregou. Sem nada rolando, o pe volta a ser o que ele e — a ultima */
+/* parte de um formulario —, os tres blocos descem do topo na mesma coluna     */
+/* (pergunta, consequencia, resposta) e a folga sobra embaixo, onde nao separa */
+/* nada.                                                                      */
+/*                                                                            */
+/* O GATILHO E O PROPRIO AVISO (`:has`), e nao a lista de atos: um ato futuro  */
+/* que mostre uma consequencia em vez de opcoes herda esta postura de graca, e */
+/* nao ha duas listas de nomes para manter em sincronia.                       */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-stage-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6875rem;
+  padding: 0.8125rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--rd-tone) 30%, var(--ros-border));
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--rd-tone) 8%, var(--ros-surface-raised));
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  /* Ele chega DEPOIS do recibo, no mesmo gesto da cascata da casa: o pedido
+     primeiro, o que vai acontecer com ele logo atras. */
+  animation: ros-cascade-in var(--ros-duration-spring) var(--ros-ease-spring)
+    80ms both;
+}
+
+/* O selo do aviso — o mesmo squircle do resto da tela, no tom do ato. Ele
+   carrega o icone e nada mais: e o peso visual que faz a frase parar o olho
+   antes de o dedo achar o campo do motivo. */
+[data-ui-version="2"] .rd-stage-note > i {
+  display: grid;
+  place-items: center;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--rd-tone) 16%, transparent);
+  color: var(--rd-tone-ink, var(--rd-tone));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-stage-note {
+    animation: none;
+  }
+}
+
+/* O corpo para de crescer: sem lista, nao ha o que esticar.
+
+   E DEVOLVE OS 2px DO ANEL DE FOCO. O respiro compensado (`padding: 2px`
+   com `margin: -2px`) existe para o anel de uma LINHA da lista nao ser
+   decepado pela borda da calha; aqui nao ha linha nenhuma, e o que ele faz e
+   deixar o corpo 4px mais largo que o palco. Com o palco virando rolador
+   (regra abaixo), esses 4px viravam uma BARRA HORIZONTAL no pe de uma doca
+   que nao tem nada para rolar de lado. */
+[data-ui-version="2"] .rd-stage-body:has(> .rd-stage-note) {
+  flex: 0 0 auto;
+  padding: 0;
+  margin: 0;
+}
+
+/* E o pe larga a fantasia de pe grudado — a borda e a superficie opaca
+   existiam para separar o botao da lista que passava por tras, e nao ha
+   lista. Sem elas os tres blocos leem como uma coluna so. */
+[data-ui-version="2"] .rd-stage:has(.rd-stage-note) .rd-stage-foot {
+  padding-block: 0;
+  border-block-start: 0;
+  background: none;
+}
+
+/* A REDE DE SEGURANCA: numa doca curta (telefone deitado, janela baixa) os
+   tres blocos podem passar da altura, e a calha da doca esta em
+   `overflow: hidden` enquanto o palco esta aberto — o botao seria DECEPADO.
+   Com nada rolando por dentro, quem rola passa a ser o palco. Na doca de
+   tamanho normal sobra folga e a barra nem aparece. */
+[data-ui-version="2"] .rd-stage:has(.rd-stage-note) {
+  overflow-y: auto;
 }
 
 [data-ui-version="2"] .rd-stage-foot {

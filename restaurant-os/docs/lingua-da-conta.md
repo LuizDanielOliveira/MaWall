@@ -175,6 +175,12 @@ Legenda nos dois extremos, número em mono.
 > a própria tela passa a alertar (`PENDING_LONG_WAIT_MINUTES`) — a regra da
 > casa desenhada, e não um prazo de entrega prometido.
 
+> **E a régua tem fronteira.** Uma barra que está sempre cheia não informa
+> nada, e um vermelho que aparece sempre deixa de querer dizer perigo. A régua
+> da espera mede quem está **na fila**; assim que o pedido sai dela, a barra
+> some junto com o tom que ela justificava. Antes de desenhar a barra, pergunte
+> *para quais estados esta régua é verdade* — e desenhe só neles.
+
 ---
 
 ## 6. O fio da faixa, e ele gruda
@@ -260,6 +266,33 @@ contrato para ele.
 
 ---
 
+## 9b. O ato que não escolhe muda a postura da superfície
+
+Nem toda pergunta oferece opções. "Desistir desta entrega?" e "Liberar sem o
+código?" não têm lista: têm uma **consequência** e um **motivo a escrever**.
+
+Três regras saíram daí, e as três valem para qualquer superfície da casa:
+
+1. **A consequência ocupa o lugar da lista.** A frase que explica o que vai
+   acontecer costuma estar escrita — e escondida no `title` do botão, um balão
+   que **nenhum tablet mostra**. Ela é o corpo do ato, não uma dica.
+
+2. **O pé grudado só existe quando algo rola por trás dele.** Com lista, o
+   botão de confirmar precisa ficar preso embaixo para não cair abaixo da
+   dobra. Sem lista, o pé preso deixa a superfície com um buraco no meio — e
+   buraco lê como *lista que não carregou*, não como pausa. Sem nada rolando,
+   os blocos descem do topo numa coluna só: pergunta, consequência, resposta.
+
+3. **O tom passa a ser o do ATO, não o do estado do objeto.** Nos atos que
+   escolhem, a cor responde "em que pé isto está?". Com o dedo sobre um botão
+   que tira o pedido da fila, a pergunta que importa é outra — *o que você está
+   prestes a fazer* —, e é ela que a superfície inteira deve vestir.
+
+E o campo do motivo é **o mesmo** em todos eles. Pedir a mesma coisa de três
+maneiras obriga o operador a aprender as três.
+
+---
+
 ## 10. Roteiro para uma tela nova
 
 1. **Nomeie o objeto.** O que o operador toca? Ele é o tíquete e o recibo.
@@ -268,12 +301,16 @@ contrato para ele.
 4. **Hierarquia:** um título em display, todo o resto um degrau abaixo.
 5. **Os fatos** numa linha de pontos médios, cada um existindo só quando
    existe.
-6. **Uma barra** só se houver fração real.
+6. **Uma barra** só se houver fração real — e só nos estados em que a régua
+   dela é verdade.
 7. **Agrupe com fio grudado**, e decida se o número daquele fio é verdade.
 8. **Ligue o movimento:** origem no objeto que abre, `ros-cascade` na lista,
    brasa nos alvos, e a guarda de `prefers-reduced-motion` no fim da folha.
-9. **Escreva o contrato** do que você decidiu. Nesta casa, a decisão que não
-   vira contrato volta atrás sozinha em três meses.
+9. **Separe os atos que escolhem dos que cobram** (seção 9b): os primeiros
+   mostram lista e prendem o pé; os segundos mostram a consequência, fluem do
+   topo e vestem o tom do ato.
+10. **Escreva o contrato** do que você decidiu. Nesta casa, a decisão que não
+    vira contrato volta atrás sozinha em três meses.
 
 ---
 
@@ -283,6 +320,7 @@ contrato para ele.
 | --- | --- | --- |
 | **Conta** | tíquete → recibo | a referência |
 | **Entregas** (doca) | cartão da fila → **recibo do pedido** no palco | 20/09/2026. Escala do título reduzida (348px de doca); a barra virou a espera contra o limite de alerta; o fio da faixa ganhou contagem porque ali o conjunto é a equipe inteira |
+| **Entregas** (atos que cobram) | palco de desistir / liberar sem código | 20/09/2026. Sem lista: a consequência no lugar dela, o pé solto, e o palco inteiro no tom do ato — a seção 9b nasceu aqui |
 | **Entregas** (garagem) | linha de entregador | a lista de comparação que deu origem à seção 3b; régua de 56px, anel na cor da pessoa no mapa, carga em traços |
 
 ## Contratos que guardam estas regras

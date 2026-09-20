@@ -438,3 +438,203 @@ test("a capsula viva tem duas apresentacoes, e nunca as duas juntas", () => {
     /grid-column: 1 \/ -1/,
   );
 });
+
+
+/*
+ * ----------------------------------------------------------------------------
+ * OS DOIS ATOS QUE NAO ESCOLHEM — 20/09/2026, segunda leva.
+ *
+ * O DONO, continuando a mesma conversa: "nao so a doca ali ok? mas tambem
+ * dentro dela quando vai selecionar motoboy, quando vai despachar como
+ * aparece tudo, cada etapa do fluxo na doca".
+ *
+ * Sobravam duas etapas morando dentro do cartao: DESISTIR (na fila) e LIBERAR
+ * SEM O CODIGO (na rua). As duas abriam a segunda linha do cartao e punham
+ * ali, em 340px, um campo de ate 200 caracteres, um botao de perigo e um
+ * "Voltar" — o campo ficava com largura para umas quinze letras. E a frase
+ * que EXPLICA a consequencia de cada uma existia so no `title` do botao, um
+ * balao que um tablet de balcao nunca mostra.
+ *
+ * No palco a pergunta e o titulo, a consequencia e o corpo e o motivo e o pe.
+ * ----------------------------------------------------------------------------
+ */
+
+test("desistir e liberar tambem sao apresentacoes da doca, e nao formulario no cartao", () => {
+  const cartaoPendente = tela.slice(
+    tela.indexOf("const DeliveryRow = memo("),
+    tela.indexOf("const ActiveRow = memo("),
+  );
+  const cartaoAtivo = tela.slice(tela.indexOf("const ActiveRow = memo("));
+  /*
+   * A PROVA E POR AUSENCIA. Enquanto o campo do motivo puder nascer dentro de
+   * `.rd-row-more`, ele volta a dividir 340px com dois botoes — e a frase da
+   * consequencia volta para o balao que ninguem le no toque.
+   */
+  assert.doesNotMatch(
+    cartaoPendente,
+    /className="rd-swap-reason"/,
+    "o motivo de desistir voltou para dentro do cartao",
+  );
+  assert.doesNotMatch(
+    cartaoAtivo,
+    /className="rd-swap-reason"/,
+    "o motivo de liberar voltou para dentro do cartao",
+  );
+  /* Os cartoes pedem o palco pela MESMA porta das outras etapas. */
+  assert.match(cartaoPendente, /onStage\("cancel", d\.id\)/);
+  assert.match(cartaoAtivo, /onStage\("waive", d\.id\)/);
+  /* E nao mandam mais a acao direto: quem chama o servidor e o palco. */
+  assert.doesNotMatch(cartaoPendente, /onCancel\(d\.id/);
+  assert.doesNotMatch(cartaoAtivo, /onWaiveCode\(d\.id/);
+
+  /* Os cinco atos da doca moram na MESMA uniao e na MESMA tabela de
+     perguntas: um ato sem pergunta abriria um palco com o titulo em branco. */
+  assert.match(
+    tela,
+    /type DockStageKind =\s*\| "assign"\s*\| "swap"\s*\| "dispatch"\s*\| "cancel"\s*\| "waive"|type DockStageKind = "assign" \| "swap" \| "dispatch" \| "cancel" \| "waive"/,
+  );
+  for (const [ato, chave] of [
+    ["cancel", "delivery.routes.stageCancel"],
+    ["waive", "delivery.routes.stageWaive"],
+  ]) {
+    assert.match(tela, new RegExp(`${ato}: "${chave.replace(/\./g, "\\.")}"`));
+  }
+});
+
+test("o ato que nao escolhe mostra a CONSEQUENCIA no lugar da lista", () => {
+  const palco = trechoDoPalco();
+  /*
+   * As duas frases ja existiam — `cancelTitle` e `codeWaiveTitle` — e moravam
+   * no `title` dos botoes. No palco elas sao o corpo, porque nao ha lista: o
+   * conteudo do ato e o que vai acontecer.
+   */
+  assert.match(
+    tela,
+    /const STAGE_NOTE: Partial<Record<DockStageKind, string>> = \{\s*cancel: "delivery\.routes\.cancelTitle",\s*waive: "delivery\.routes\.codeWaiveTitle",/,
+  );
+  assert.match(palco, /const aviso = STAGE_NOTE\[kind\] \?\? null;/);
+  /* O aviso OCUPA o lugar da lista, e nao se soma a ela: uma lista vazia com
+     um campo embaixo faria o palco parecer quebrado. */
+  assert.match(
+    palco,
+    /\{aviso \? \([\s\S]*?className="rd-stage-note"[\s\S]*?\) : kind === "dispatch" \? \(/,
+  );
+  /*
+   * O PALCO COM AVISO MUDA DE POSTURA, e isto e o que impede o buraco voltar.
+   *
+   * Nos atos que escolhem, o pe fica grudado embaixo porque uma lista rola
+   * por tras dele. Aqui nao rola nada, e o pe grudado deixava o aviso sozinho
+   * no meio de ~340px de vidro vazio — que le como lista que nao carregou.
+   * Sem lista, os tres blocos descem do topo na mesma coluna e a folga sobra
+   * embaixo, onde nao separa nada.
+   */
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage-body:has(> .rd-stage-note)'),
+    /flex: 0 0 auto;/,
+  );
+  assert.match(
+    regra(
+      '[data-ui-version="2"] .rd-stage:has(.rd-stage-note) .rd-stage-foot',
+    ),
+    /border-block-start: 0;/,
+  );
+  /* E O BOTAO NUNCA E DECEPADO: numa doca curta a calha esta em
+     `overflow: hidden`, entao quem rola passa a ser o palco. Os 2px de
+     respiro do anel de foco saem junto — sem linha de lista eles so deixavam
+     o corpo 4px mais largo que o palco, e isso virava barra horizontal. */
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage:has(.rd-stage-note)'),
+    /overflow-y: auto;/,
+  );
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage-body:has(> .rd-stage-note)'),
+    /padding: 0;\s*margin: 0;/,
+  );
+  /* E o palco inteiro veste o tom do ATO, nao o do estado do pedido: com o
+     dedo sobre o botao, a pergunta que importa e o que voce esta prestes a
+     fazer. A regra vem DEPOIS das de estado, senao perde por ordem. */
+  assert.ok(
+    folha.indexOf('.rd-stage[data-kind="cancel"]') >
+      folha.indexOf('.rd-stage[data-status="DELIVERED"]'),
+    "o tom do ato perdeu para o tom do estado por ordem de folha",
+  );
+  assert.match(
+    regra(
+      '[data-ui-version="2"] .rd-stage[data-kind="cancel"],\n[data-ui-version="2"] .rd-stage[data-kind="waive"]',
+    ),
+    /--rd-tone: var\(--ros-danger\);/,
+  );
+});
+
+test("o motivo continua obrigatorio, com o minimo do servidor, e no pe do palco", () => {
+  const palco = trechoDoPalco();
+  /*
+   * O MINIMO E O DO SERVIDOR (3 a 200). Pedir menos aqui so empurraria a
+   * recusa para depois do toque — o campo mudou de lugar, a regra nao.
+   */
+  assert.match(palco, /const giveReady = giveReason\.trim\(\)\.length >= 3;/);
+  assert.match(palco, /const waiveReady = waiveReason\.trim\(\)\.length >= 3;/);
+  /* Os tres motivos do palco usam o MESMO campo: trocar, desistir e liberar
+     pedem a mesma coisa, e pedir de tres maneiras obrigaria o operador a
+     aprender as tres. */
+  assert.equal((tela.match(/className="rd-swap-reason"/g) ?? []).length, 3);
+  assert.equal(
+    (palco.match(/className="rd-swap-reason"/g) ?? []).length,
+    3,
+    "algum motivo saiu do palco",
+  );
+  for (const [pronto, acao, rotulo] of [
+    ["giveReady", "onCancel", "delivery.routes.cancelConfirm"],
+    ["waiveReady", "onWaiveCode", "delivery.routes.codeWaiveConfirm"],
+  ]) {
+    /* Sem motivo nao ha botao: o campo vazio nao vira 422 depois do toque. */
+    assert.match(palco, new RegExp(`disabled=\\{busy \\|\\| !${pronto}\\}`));
+    assert.match(
+      palco,
+      new RegExp(`if \\(!${pronto}\\) return;\\s*${acao}\\(d\\.id, \\w+\\.trim\\(\\)\\);`),
+    );
+    assert.match(palco, new RegExp(`t\\("${rotulo.replace(/\./g, "\\.")}"\\)`));
+  }
+  /* O botao dos dois veste o perigo — no pe do palco, que e sempre o mesmo
+     lugar da tela, so a cor separa "poe a moto na rua" de "tira da fila". */
+  assert.equal(
+    (palco.match(/className="rd-btn rd-btn-danger"/g) ?? []).length,
+    2,
+  );
+  /* E confirmar FECHA o palco: a fila volta como estava. */
+  assert.equal(
+    (palco.match(/\.trim\(\)\);\s*onClose\(\);/g) ?? []).length,
+    2,
+  );
+});
+
+test("a regua da fila so vale para quem esta na fila", () => {
+  const palco = trechoDoPalco();
+  /*
+   * A BARRA MEDE `placedAt` CONTRA O LIMITE DA FILA, e so isso: o mesmo
+   * `PENDING_LONG_WAIT_MINUTES` que pinta o cartao pendente de perigo e
+   * acende o anel no pino do mapa.
+   *
+   * Nos palcos que abrem sobre uma entrega JA NA RUA (trocar, liberar,
+   * despachar) ela mentia por construcao: toda entrega com mais de 15 minutos
+   * de idade — ou seja, praticamente toda que ja saiu — aparecia com a barra
+   * cheia e o recibo inteiro em vermelho dizendo "esperando ha muito" sobre
+   * um pedido que esta chegando ao cliente. Uma barra sempre cheia nao
+   * informa nada, e um vermelho que aparece sempre deixa de querer dizer
+   * perigo.
+   *
+   * `DeliveryRow` so existe para PENDING, e e so ali que ele pinta
+   * `data-waiting="long"`. O palco le a MESMA fronteira.
+   */
+  assert.match(palco, /const naFila = d\.status === "PENDING";/);
+  assert.match(
+    palco,
+    /const esperaLonga =\s*naFila &&/,
+    "o tom de perigo do recibo voltou a valer fora da fila",
+  );
+  assert.match(
+    palco,
+    /\{naFila && \(\s*<div className="rd-stage-wait">/,
+    "a barra da fila voltou a aparecer em entrega que ja saiu",
+  );
+});

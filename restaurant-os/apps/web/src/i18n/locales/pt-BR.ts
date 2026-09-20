@@ -6144,6 +6144,10 @@ const ptBR = {
       stageWaitLimit: "alerta aos {{count}} min",
       stageSwap: "Trocar entregador",
       stageDispatch: "Por qual caminho?",
+      /* OS DOIS ATOS QUE NÃO ESCOLHEM: a pergunta é fechada, porque a
+         resposta é o motivo escrito no pé — não uma opção da lista. */
+      stageCancel: "Desistir desta entrega?",
+      stageWaive: "Liberar sem o código?",
       noCourier: "sem entregador",
       searchPlaceholder: "Buscar pedido, cliente ou bairro",
       searchAria: "Buscar entrega",
