@@ -6059,9 +6059,10 @@ const ptBR = {
       zonesToggle: "Zonas",
       recenterTitle: "Reenquadrar operação",
       recenter: "Centralizar",
-      liveRoute: "rota ao vivo",
       liveTraffic: "trânsito ao vivo",
       etaEstimated: "ETA estimado",
+      etaSourceTitle:
+        "De onde vem o horário desta faixa: trânsito lido agora ou média histórica",
       refresh: "Atualizar",
       simulation: "Simulação do trajeto",
       statPending: "pendentes",
@@ -6225,7 +6226,6 @@ const ptBR = {
       reachToggle: "Alcance real",
       reachToggleTitle:
         "Área alcançável em 10, 20 e 30 minutos dirigindo pelas ruas, com trânsito",
-      reachLegend: "alcance 10/20/30 min",
       reachLoading: "Calculando o alcance real…",
       reachError: "Não foi possível calcular o alcance real agora.",
       reachUnavailable:

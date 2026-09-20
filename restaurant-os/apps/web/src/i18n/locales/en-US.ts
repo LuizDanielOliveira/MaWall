@@ -5813,9 +5813,10 @@ const enUS: TranslationResource = {
       zonesToggle: "Zones",
       recenterTitle: "Reframe the operation",
       recenter: "Recenter",
-      liveRoute: "live route",
       liveTraffic: "live traffic",
       etaEstimated: "estimated ETA",
+      etaSourceTitle:
+        "Where this band's time comes from: traffic read now or a historical average",
       refresh: "Refresh",
       simulation: "Trip simulation",
       statPending: "pending",
@@ -5955,7 +5956,6 @@ const enUS: TranslationResource = {
       reachToggle: "Real reach",
       reachToggleTitle:
         "Area reachable in 10, 20 and 30 minutes driving the real streets, with traffic",
-      reachLegend: "reach 10/20/30 min",
       reachLoading: "Calculating the real reach…",
       reachError: "Could not calculate the real reach right now.",
       reachUnavailable:

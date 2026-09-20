@@ -310,6 +310,36 @@ html:has([data-ui-version="2"] .rd-page) {
 /* `pointer-events: none` no involucro e `auto` nos filhos.                    */
 /* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-island {
+  /*
+   * A ILHA CENTRA NA PAGINA, e nao mais no VAO — 20/09/2026, a pedido do
+   * dono ("colocar a pesquisa ali em cima, mais centralizado").
+   *
+   * Ela sempre nasceu na faixa que sobra entre a doca e o trilho, e por isso
+   * ficava deslocada: o vao comeca depois de 26rem de doca e termina 5rem
+   * antes da borda, entao o centro DELE fica 10,5rem a direita do centro da
+   * PAGINA. Medido na captura do dono: 168px exatos de desvio.
+   *
+   * O CONSERTO NAO MEXE NO INVOLUCRO, e isso e de proposito. Ele continua
+   * comecando depois da doca, porque e esse comeco que garante que a Ilha
+   * ABERTA (26rem) nunca pouse sobre a fila — o mesmo guarda que o contrato
+   * `o-degrau-de-cima-nao-tapa-a-banda` cobra. Quem se desloca e o CONTEUDO:
+   * uma margem de fim que empurra o eixo de centragem para a esquerda.
+   *
+   * `--rd-dock-w - --rd-tool-w` e exatamente o DOBRO do desvio (as duas
+   * calhas e os dois respiros se cancelam), entao a conta se corrige sozinha
+   * se a doca mudar de largura.
+   *
+   * E ela e LIMITADA pelo que sobra (`100% - 26rem`): quando a janela nao
+   * tem largura para centrar sem encostar na doca, a Ilha para exatamente na
+   * borda dela em vez de entrar por baixo. Acima de ~1248px o centro e o
+   * centro da pagina, no fio; abaixo disso ela encosta na doca, que e o
+   * melhor lugar possivel — e nunca o pior, que era sumir atras dela.
+   */
+  --rd-island-pull: max(
+    0px,
+    min(calc(var(--rd-dock-w) - var(--rd-tool-w)), 100% - 26rem)
+  );
+
   position: absolute;
   z-index: 3;
   inset-block-start: 1rem;
@@ -328,7 +358,12 @@ html:has([data-ui-version="2"] .rd-page) {
   pointer-events: none;
 }
 
+/* A margem vale para a pilula E para a lista de resultados: as duas sao
+   filhas do mesmo eixo, e deslocar so uma faria a lista nascer torta debaixo
+   da pilula. O eixo nao depende da largura do filho, entao abrir e fechar a
+   Ilha nao move o centro dela — que e justamente o gesto do dynamic island. */
 [data-ui-version="2"] .rd-island > * {
+  margin-inline-end: var(--rd-island-pull);
   pointer-events: auto;
 }
 
@@ -2162,107 +2197,48 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 11. LEGENDA — pilula de vidro no rodape, a direita do dock                   */
+/* 11. O SELO DO ETA — no fio da faixa, e nao mais numa pilula sobre o mapa    */
+/*                                                                            */
+/* A LEGENDA FLUTUANTE MORREU AQUI (20/09/2026, pedido do dono: "esse mapa ta  */
+/* muito poluido ... remover esses 3"). Ela era a terceira faixa de vidro do   */
+/* rodape — ao lado do seletor de estilo e da velocidade — e ensinava o que a  */
+/* tela ja diz mais perto: os quatro estados sao a coluna de cor do cartao e   */
+/* o tom das abas; "esperando ha muito" e o cartao inteiro virando perigo;     */
+/* "rota ao vivo" e um traco que ANDA.                                        */
+/*                                                                            */
+/* SO UMA COISA ALI NAO ERA LEGENDA, e por isso e a unica que sobreviveu: o    */
+/* selo de transito nao ensina cor nenhuma, ele DECLARA de onde vem o ETA.     */
+/* Apagar isso deixaria a tela afirmar horario sem dizer se leu a rua agora ou */
+/* uma media. Ele desceu para o fio de "Em rota", encostado nos horarios que   */
+/* qualifica, com a mesma gramatica dos outros hospedes do fio (`b`, `em`).    */
 /* -------------------------------------------------------------------------- */
-[data-ui-version="2"] .rd-legend {
-  position: absolute;
-  z-index: 3;
-  inset-block-end: var(--rd-gutter);
-  /* Deslocada a direita do centro, a 12px do dock (mockup); nunca sobre ele. */
-  inset-inline-start: max(
-    calc(var(--rd-gutter) + var(--rd-dock-w) + 0.75rem),
-    calc(50% - 15rem)
-  );
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 1.125rem;
-  /* A direita ficam a pilula de velocidade (ou de estilo, mais larga) e o
-     botao da Sinapse (3.875rem): a legenda para antes deles e, apertada,
-     quebra a linha em vez de rolar escondida. */
-  max-inline-size: calc(
-    100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 13.5rem
-  );
-  min-block-size: 2.25rem;
-  padding: 0.25rem 1rem;
-  border-radius: var(--ros-radius-pill);
-  color: var(--ros-text-soft);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  white-space: nowrap;
-  animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
-}
-
-[data-ui-version="2"] .rd-map-kind ~ .rd-legend {
-  max-inline-size: calc(
-    100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 19rem
-  );
-}
-
-/* Rotulos em minusculas, como no mockup ("pendente", "em rota"); o selo de
-   transito (`.rd-traffic`, abaixo) continua em caixa alta. */
-[data-ui-version="2"] .rd-legend span {
+[data-ui-version="2"] .rd-band-eta {
+  flex: none;
+  /* O fio le da esquerda para a direita como uma frase: rotulo, contagem do
+     servidor, motos, PROCEDENCIA. O `·` de separacao e o mesmo que a
+     contagem usa, pelo mesmo motivo — sao itens de uma enumeracao, nao
+     rotulos soltos. */
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  min-block-size: 1.75rem;
-  text-transform: lowercase;
-}
-
-[data-ui-version="2"] .rd-legend i {
-  display: inline-block;
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  border-radius: 50%;
-}
-
-/* "Esperando ha muito" e um ANEL, como no pino. */
-[data-ui-version="2"] .rd-legend-wait {
-  inline-size: 0.375rem;
-  block-size: 0.375rem;
-  background: transparent;
-  box-shadow: 0 0 0 2px var(--ros-danger);
-}
-
-[data-ui-version="2"] .rd-legend-reach {
-  background: var(--ros-attention);
-}
-
-/* "Rota ao vivo" e um TRACO tracejado que flui, como a rota no mapa. */
-[data-ui-version="2"] .rd-legend-line {
-  inline-size: 1.125rem;
-  block-size: 0.25rem;
-  overflow: visible;
-}
-
-[data-ui-version="2"] .rd-legend-line line {
-  stroke: var(--ros-table-payment);
-  stroke-width: 2;
-  stroke-dasharray: 4 3;
-  stroke-linecap: round;
-  animation: rd-v2-route-flow 1.35s linear infinite;
-}
-
-[data-ui-version="2"] .rd-legend-live {
-  color: var(--ros-text-soft);
-}
-
-/* Selo de transito (dado do servidor: `liveTraffic`). */
-[data-ui-version="2"] .rd-traffic {
-  margin: 0 0 0 0.25rem;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-pill);
-  background: transparent;
-  color: var(--ros-text-soft);
+  gap: var(--ros-space-1);
+  color: var(--ros-text-muted);
   font-size: 0.625rem;
-  font-weight: 600;
+  font-style: normal;
+  font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
-[data-ui-version="2"] .rd-traffic.is-live {
-  border-color: color-mix(in srgb, var(--ros-success) 40%, transparent);
+[data-ui-version="2"] .rd-band-eta::before {
+  content: "·";
+  margin-inline-end: var(--ros-space-1);
+  color: var(--ros-border-strong);
+}
+
+/* Trânsito lido AGORA e uma afirmacao mais forte: ela ganha o tom de sucesso,
+   como em toda a casa. "Estimado" fica no cinza — nao e defeito, e o padrao. */
+[data-ui-version="2"] .rd-band-eta.is-live {
   color: var(--ros-success);
 }
 
@@ -3061,10 +3037,20 @@ html:has([data-ui-version="2"] .rd-page) {
 
      Descer um degrau resolvia os dois sem apertar nada. A faixa de contadores
      saiu em 20/09/2026 e com ela o motivo do degrau: a Ilha ja tem a largura
-     util inteira em `1rem`, sem nada acima para desviar. */
+     util inteira em `1rem`, sem nada acima para desviar.
+
+     MAS A DOCA CONTINUA A ESQUERDA AQUI (340px; folha inferior so abaixo de
+     760px), e `inset-inline: var(--rd-gutter)` mandava a Ilha comecar na
+     BORDA da pagina — por baixo da fila, que pinta depois dela e a engolia.
+     O guarda da doca volta; o que nao volta e o deslocamento para o centro
+     da pagina, porque aqui nao ha folga nenhuma para ele (a Ilha aberta ja
+     ocupa quase todo o vao). */
   [data-ui-version="2"] .rd-island {
+    --rd-island-pull: 0px;
+
     inset-block-start: 1rem;
-    inset-inline: var(--rd-gutter);
+    inset-inline-start: calc(var(--rd-gutter) + var(--rd-dock-w) + 0.75rem);
+    inset-inline-end: var(--rd-gutter);
   }
 
   /* No tablet o rodape direito e curto demais para legenda E pilulas: as
@@ -3090,22 +3076,7 @@ html:has([data-ui-version="2"] .rd-page) {
     inset-block-end: auto;
   }
 
-  [data-ui-version="2"] .rd-legend,
-  [data-ui-version="2"] .rd-map-kind ~ .rd-legend {
-    flex-wrap: nowrap;
-    max-inline-size: calc(
-      100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 4.375rem
-    );
-    padding-block: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  [data-ui-version="2"] .rd-legend::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* O zoom do Leaflet sai do rodape (que e da legenda) e vai para o alto,
+  /* O zoom do Leaflet sai do rodape e vai para o alto,
      sob o trilho e a pilula de velocidade — nunca ao lado dos contadores,
      que no tablet chegam quase ao trilho. (O seletor de estilo e do
      Mapbox; o zoom, do Leaflet: nunca coexistem.) */
@@ -3136,6 +3107,14 @@ html:has([data-ui-version="2"] .rd-page) {
         var(--ros-shell-banner-h, 0px) - 72px - env(safe-area-inset-bottom, 0px)
     );
     min-block-size: 0;
+  }
+
+  /* AQUI A DOCA NAO ESTA MAIS A ESQUERDA: ela e folha inferior. O recuo que o
+     bloco do tablet abre para ela vira, neste, uma faixa morta de 340px na
+     beira de um telefone de 375px — a Ilha nasceria com 20px de largura. Ela
+     volta a ocupar a linha inteira, de calha a calha. */
+  [data-ui-version="2"] .rd-island {
+    inset-inline: var(--rd-gutter);
   }
 
   /* No telefone a Ilha nasce ABERTA e ocupa a largura util: nao ha ponteiro
@@ -3188,8 +3167,7 @@ html:has([data-ui-version="2"] .rd-page) {
   /* Folha aberta: o mapa esta coberto; o vidro que flutua sobre ele sai. */
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map-tools,
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map-kind,
-  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-sim,
-  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-legend {
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-sim {
     display: none;
   }
 
@@ -3348,14 +3326,6 @@ html:has([data-ui-version="2"] .rd-page) {
     inset-inline-end: var(--rd-gutter);
   }
 
-  /* A mesma linha rolavel do tablet, agora de borda a borda: as pilulas
-     acima contam com os 36px dela. */
-  [data-ui-version="2"] .rd-legend {
-    inset-block-end: calc(var(--rd-sheet-h) + 0.75rem + 2.75rem + 0.5rem);
-    inset-inline: var(--rd-gutter);
-    max-inline-size: none;
-  }
-
   /* O DEGRAU DE CIMA: selo do alcance e faixa do link, um embaixo do outro.
      Os dois disputavam a MESMA faixa aqui (o selo por regra propria, a faixa
      por herdar o recuo da doca, que no estreito nem existe — a doca e folha
@@ -3413,8 +3383,7 @@ html:has([data-ui-version="2"] .rd-page) {
   [data-ui-version="2"] .rd-panel,
   [data-ui-version="2"] .rd-map-tools,
   [data-ui-version="2"] .rd-map-kind,
-  [data-ui-version="2"] .rd-sim,
-  [data-ui-version="2"] .rd-legend {
+  [data-ui-version="2"] .rd-sim {
     animation: none;
     transition: none;
   }
@@ -3442,10 +3411,6 @@ html:has([data-ui-version="2"] .rd-page) {
   [data-ui-version="2"] .rd-row[data-report="returnLate"]::before,
   [data-ui-version="2"] .rd-row[data-code="locked"]::before,
   [data-ui-version="2"] .rd-courier[data-live] .rd-courier-av {
-    animation: none;
-  }
-
-  [data-ui-version="2"] .rd-legend-line line {
     animation: none;
   }
 

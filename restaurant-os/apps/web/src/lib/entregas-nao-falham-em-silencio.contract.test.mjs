@@ -692,13 +692,32 @@ test("o pino do mapa emite o mesmo sinal de espera, pelo mesmo limite", () => {
   assert.match(mapa, /Date\.parse\(d\.placedAt\)/);
   assert.doesNotMatch(mapa, /simulationArrived/);
   assert.match(geoSim, /data-waiting="long"/);
-  // A legenda so ganha a entrada porque o pino a emite.
-  assert.match(tela, /rd-legend-wait/);
+  /*
+   * O NOME DO ESTADO SAIU DA LEGENDA E FOI PARA O CARTAO (20/09/2026).
+   *
+   * A legenda flutuante do mapa morreu com a limpeza pedida pelo dono, e com
+   * ela ia embora a UNICA vez em que "esperando ha muito" aparecia escrito:
+   * o cartao so tinha a COR (tom de perigo e a coluna respirando), que nao
+   * existe para leitor de tela nem para quem nao distingue o vermelho.
+   *
+   * Agora quem nomeia e o proprio cartao que espera — e este contrato cobra
+   * as duas pernas, porque `title` sozinho nao alcanca o leitor de tela.
+   */
   assert.match(tela, /delivery\.routes\.legendLongWait/);
-  /* Na legenda o sinal e um ANEL (como no pino), nao um ponto cheio. */
+  /* A BUSCA COMECA NA LINHA PENDENTE, e nao no arquivo: `rd-row-ago` e
+     reaproveitado pelo aviso "nenhum entregador" do seletor, que aparece
+     ANTES no arquivo e nao tem espera nenhuma para nomear. */
+  const daLinha = tela.indexOf('className="rd-row-ago"', tela.indexOf("const DeliveryRow = memo("));
+  const ago = tela.slice(daLinha, tela.indexOf("</span>", daLinha));
   assert.match(
-    folha,
-    /\.rd-legend-wait \{[^}]*box-shadow: 0 0 0 2px var\(--ros-danger\);/,
+    ago,
+    /aria-label=\{\s*waitingLong/,
+    "o nome da espera longa nao alcanca quem le por audio",
+  );
+  assert.match(
+    ago,
+    /title=\{\s*waitingLong/,
+    "o nome da espera longa nao alcanca quem passa o mouse",
   );
 });
 
@@ -866,10 +885,21 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
      resto. E ele e da FAIXA (`runBands.onRoute`), nunca do snapshot: contar
      corridas que esta faixa nao desenhou seria o mesmo erro de contar a
      pagina no lugar do servidor, de cabeca para baixo. */
+  /* O FIO GANHOU UM TERCEIRO HOSPEDE (20/09/2026): o SELO DO ETA, que veio
+     da legenda flutuante do mapa quando ela saiu. Ele nao e contagem — e a
+     procedencia do horario ("transito ao vivo" x "ETA estimado") encostada
+     nos horarios que qualifica. A ORDEM continua sendo a do mockup: rotulo,
+     contagem do servidor, motos, procedencia, e a linha por ULTIMO
+     preenchendo o resto. */
   assert.match(
     listas,
-    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*\{counts && <b>\{bandCount\(dispatched\.length, counts\.dispatched\)\}<\/b>\}\s*\{bandRuns\(runBands\.onRoute, dispatched\.length\)\}\s*<i aria-hidden="true" \/>/,
+    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*\{counts && <b>\{bandCount\(dispatched\.length, counts\.dispatched\)\}<\/b>\}\s*\{bandRuns\(runBands\.onRoute, dispatched\.length\)\}[\s\S]*?<i aria-hidden="true" \/>/,
   );
+  /* E o selo so nasce quando ha o que declarar: `null` (primeira carga) nao
+     vira "estimado" — nao saber ainda nao e motivo para afirmar. */
+  assert.match(listas, /\{liveTraffic !== null && \(/);
+  assert.match(tela, /liveTraffic: boolean \| null;/);
+  assert.match(tela, /liveTraffic=\{data\?\.liveTraffic \?\? null\}/);
   /* E ele so fala quando tem o que dizer: sete entregas em sete motos nao
      ganham "· 7 motos" ao lado de "· 7". */
   assert.match(listas, /clusters\.length > 0 && clusters\.length < rows \?/);
@@ -1929,11 +1959,12 @@ test("o vidro e um material: blur de 10px na folha e o token nos DOIS temas", ()
   );
   assert.match(tokens, /--ros-glass: rgba\(243, 239, 231, 0\.84\);/);
   assert.match(tokens, /--ros-glass: rgba\(23, 23, 25, 0\.8\);/);
-  /* Cada vidro da tela leva a classe. */
+  /* Cada vidro da tela leva a classe. A legenda saiu desta lista em
+     20/09/2026 porque saiu da TELA: o mapa foi limpo a pedido do dono e ela
+     era a terceira faixa de vidro do rodape. */
   for (const classe of [
     "rd-panel rd-glass",
     "rd-map-tools rd-glass",
-    "rd-legend rd-glass",
   ]) {
     assert.ok(tela.includes(`className="${classe}"`), `${classe} sem vidro`);
   }
@@ -1994,18 +2025,19 @@ test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
 });
 
 test("todo movimento novo para sem movimento: vidros, cascata, coluna, pino", () => {
+  /* A legenda saiu desta lista em 20/09/2026 porque saiu da TELA: o mapa foi
+     limpo a pedido do dono e ela era a terceira faixa de vidro do rodape. */
   for (const seletor of [
     '[data-ui-version="2"] .rd-panel,',
     '[data-ui-version="2"] .rd-map-tools,',
     '[data-ui-version="2"] .rd-map-kind,',
-    '[data-ui-version="2"] .rd-sim,',
-    '[data-ui-version="2"] .rd-legend {',
+    '[data-ui-version="2"] .rd-sim {',
   ]) {
     assert.ok(reduzido.includes(seletor), `${seletor} nao para sem movimento`);
   }
   assert.match(
     reduzido,
-    /\.rd-legend \{\s*animation: none;\s*transition: none;/,
+    /\.rd-sim \{\s*animation: none;\s*transition: none;/,
   );
   assert.match(
     reduzido,
@@ -2108,14 +2140,28 @@ test("no estreito a folha fechada para antes do launcher da Sinapse, e o kbd som
     estreito,
     /\.rd-page\[data-dock="closed"\] \.rd-panel \{\s*padding-inline-end: calc\(var\(--rd-gutter\) \+ 3\.125rem \+ 0\.5rem\);/,
   );
-  /* Tablet e estreito: a legenda e UMA linha rolavel, como a pilula do mockup. */
+  /*
+   * A LEGENDA DO TABLET MORREU COM A LEGENDA (20/09/2026). No lugar dela o
+   * tablet ganhou o que faltava: a Ilha respeitando a doca, que ali AINDA e
+   * uma coluna de 340px a esquerda (folha inferior so abaixo de 760px).
+   * `inset-inline: var(--rd-gutter)` mandava a busca comecar na borda da
+   * pagina, por baixo da fila — que pinta depois dela e a engolia inteira.
+   */
   const tablet = folha.slice(
     folha.indexOf("@media (max-width: 1024px) {"),
     folha.indexOf("@media (max-width: 760px) {"),
   );
   assert.match(
     tablet,
-    /\.rd-map-kind ~ \.rd-legend \{\s*flex-wrap: nowrap;[\s\S]*?overflow-x: auto;\s*scrollbar-width: none;/,
+    /\.rd-island \{[^}]*inset-inline-start: calc\(\s*var\(--rd-gutter\) \+ var\(--rd-dock-w\) \+ 0\.75rem\s*\);/,
+    "no tablet a Ilha voltou a nascer por baixo da doca",
+  );
+  /* E abaixo de 760px a doca deixa de ser coluna: o recuo dela viraria uma
+     faixa morta de 340px num telefone de 375px. */
+  assert.match(
+    estreito,
+    /\.rd-island \{\s*inset-inline: var\(--rd-gutter\);/,
+    "no telefone a Ilha precisa da linha inteira de volta",
   );
 });
 

@@ -111,7 +111,6 @@ import {
   type MapKind,
 } from "./MapboxDeliveryMap";
 import {
-  STATUS_META,
   type MapFrame,
   type RunStopIndex,
   brl,
@@ -1664,6 +1663,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           <DeliveryLists
             deliveries={allDeliveries}
             counts={stats}
+            liveTraffic={data?.liveTraffic ?? null}
             assignableCouriers={assignableCouriers}
             query={query}
             courierFilter={courierFilter}
@@ -1903,67 +1903,29 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         </div>
       )}
 
-      {/* LEGENDA compacta: os quatro estados como ponto, "esperando ha muito"
-          como anel (o MESMO sinal que o pino emite), "rota ao vivo" como
-          traco e o selo de transito do servidor. */}
       {/*
-        A LEGENDA ENSINA O QUE ESTA NA TELA — 20/09/2026, a pedido do dono.
+        A LEGENDA FLUTUANTE SAIU DO MAPA — 20/09/2026, a pedido do dono ("esse
+        mapa ta muito poluido ... remover esses 3: esperando muito, rota ao
+        vivo e transito ao vivo").
 
-        Ela listava os quatro estados sempre, inclusive os que o mapa nao
-        estava desenhando: num turno com 15 entregues e mais nada, tres das
-        quatro pilulas explicavam cores que nao existiam ali, ocupando rua
-        para isso.
+        Ela era a terceira faixa de vidro do rodape, ao lado do seletor de
+        estilo e da velocidade, e ensinava coisas que a propria tela ja diz
+        mais perto de onde importam:
 
-        A PRESENCA VEM DO SERVIDOR (`stats`), nunca da pagina: a pagina
-        mostra o recorte do filtro, e um estado escondido pelo filtro
-        continua desenhado no mapa. Contar a pagina aqui apagaria da legenda
-        exatamente a cor que o operador esta vendo e nao reconhece.
+          · os QUATRO ESTADOS ja sao a coluna de cor de cada cartao da fila e
+            o tom das tres abas da doca — a mesma cor, nascida do mesmo
+            `geo-sim.ts`, a um palmo do nome do cliente;
+          · "esperando ha muito" ja e o cartao inteiro virando perigo, com o
+            tempo escrito por extenso ("ha 387 min") na linha do endereco;
+          · "rota ao vivo" e um traco tracejado que anda: nomear o movimento
+            nao acrescenta nada a quem esta vendo ele andar.
 
-        Sem `stats` (primeira carga), os quatro aparecem: nao saber ainda nao
-        e motivo para ensinar menos.
+        O QUE NAO ERA LEGENDA CONTINUA NA TELA. O selo de transito nao ensina
+        cor nenhuma: ele DECLARA de onde vem o ETA (`liveTraffic` do
+        servidor), e apagar isso seria deixar a tela afirmar um horario sem
+        dizer se ele leu a rua agora ou uma media. Ele desceu para o fio da
+        faixa "Em rota", que e onde o ETA e lido — ver `DeliveryLists`.
       */}
-      <div className="rd-legend rd-glass">
-        {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const)
-          .filter((s) => {
-            if (!stats) return true;
-            if (s === "PENDING") return stats.pending > 0;
-            if (s === "ASSIGNED") return stats.assigned > 0;
-            if (s === "DISPATCHED") return stats.dispatched > 0;
-            return stats.deliveredToday > 0;
-          })
-          .map((s) => (
-            <span key={s}>
-              <i
-                style={{ background: STATUS_META[s].color }}
-                aria-hidden="true"
-              />
-              {t(STATUS_META[s].labelKey)}
-            </span>
-          ))}
-        <span>
-          <i className="rd-legend-wait" aria-hidden="true" />
-          {t("delivery.routes.legendLongWait")}
-        </span>
-        <span className="rd-legend-live">
-          <svg className="rd-legend-line" viewBox="0 0 18 4" aria-hidden="true">
-            <line x1="1" y1="2" x2="17" y2="2" />
-          </svg>
-          {t("delivery.routes.liveRoute")}
-        </span>
-        {reachabilityFeatures && (
-          <span>
-            <i className="rd-legend-reach" aria-hidden="true" />
-            {t("delivery.routes.reachLegend")}
-          </span>
-        )}
-        {data && (
-          <span className={`rd-traffic${data.liveTraffic ? " is-live" : ""}`}>
-            {data.liveTraffic
-              ? t("delivery.routes.liveTraffic")
-              : t("delivery.routes.etaEstimated")}
-          </span>
-        )}
-      </div>
 
       {courierModal && (courierModal === "summary" || canManageCouriers) && (
         <CourierOperationsModal
@@ -2613,6 +2575,13 @@ interface DeliveryListsProps {
   deliveries: DeliveryDto[];
   /** `stats` do overview: as contagens dos fios vem daqui, nunca da pagina. */
   counts: DeliveryOverview["stats"] | undefined;
+  /**
+   * DE ONDE VEM O ETA — `liveTraffic` do servidor, cru: `true` = a rua foi
+   * lida agora, `false` = media historica, `null` = ainda nao sabemos (e ai
+   * nada e afirmado). Morava na legenda flutuante do mapa; desceu para o fio
+   * da faixa "Em rota", que e onde o horario e lido.
+   */
+  liveTraffic: boolean | null;
   assignableCouriers: DeliveryCourier[];
   query: string;
   courierFilter: string;
@@ -2652,6 +2621,7 @@ interface DeliveryListsProps {
 const DeliveryLists = memo(function DeliveryLists({
   deliveries,
   counts,
+  liveTraffic,
   assignableCouriers,
   query,
   courierFilter,
@@ -2979,6 +2949,27 @@ const DeliveryLists = memo(function DeliveryLists({
             <span>{t("delivery.routes.tabDispatched")}</span>
             {counts && <b>{bandCount(dispatched.length, counts.dispatched)}</b>}
             {bandRuns(runBands.onRoute, dispatched.length)}
+            {/*
+              O SELO DO ETA, encostado nos ETA que ele qualifica.
+
+              Ele nao e legenda — nao ensina cor nenhuma. Ele declara se o
+              horario que cada cartao desta faixa mostra leu a rua AGORA ou
+              uma media historica. Na legenda flutuante do mapa ele ficava a
+              uma tela dos numeros que qualificava; aqui ele encosta neles.
+
+              `null` (primeira carga) nao vira selo: nao saber ainda nao e
+              motivo para afirmar "estimado".
+            */}
+            {liveTraffic !== null && (
+              <em
+                className={`rd-band-eta${liveTraffic ? " is-live" : ""}`}
+                title={t("delivery.routes.etaSourceTitle")}
+              >
+                {liveTraffic
+                  ? t("delivery.routes.liveTraffic")
+                  : t("delivery.routes.etaEstimated")}
+              </em>
+            )}
             <i aria-hidden="true" />
           </h3>
           {runBand(runBands.onRoute)}
@@ -3652,9 +3643,27 @@ const DeliveryRow = memo(function DeliveryRow({
           esquerda, embaixo do endereco; o dinheiro ficou a direita, sozinho,
           onde o olho do operador ja o procura.
         */}
+        {/*
+          A ESPERA LONGA GANHOU NOME, e nao so tom (20/09/2026).
+
+          `data-waiting="long"` pinta o cartao de perigo e faz a coluna
+          respirar — sinal de COR, que nao existe para quem le por leitor de
+          tela nem para quem nao distingue o vermelho. O nome do estado
+          ("esperando ha muito") morava so na legenda flutuante do mapa, que
+          saiu; ele desceu para ca, onde e o proprio cartao que espera.
+        */}
         <span
           className="rd-row-ago"
-          title={t("delivery.routes.pendingFor", { count: waitedMinutes })}
+          title={
+            waitingLong
+              ? `${t("delivery.routes.legendLongWait")} · ${t("delivery.routes.pendingFor", { count: waitedMinutes })}`
+              : t("delivery.routes.pendingFor", { count: waitedMinutes })
+          }
+          aria-label={
+            waitingLong
+              ? `${t("delivery.routes.legendLongWait")} · ${t("delivery.routes.pendingFor", { count: waitedMinutes })}`
+              : undefined
+          }
         >
           {waitedMinutes >= 1
             ? t("delivery.routes.waitedFor", { count: waitedMinutes })

@@ -2102,7 +2102,21 @@ export function AppShell({
       </main>
 
       {/* ===== Sinapse (launcher global) ===== */}
-      {onAskSinapse && activeSection !== "ai" && (
+      {/*
+        DUAS TELAS NAO RECEBEM O LANCADOR, e por motivos diferentes.
+
+        "ai" e a tela dele: um botao que leva para onde a pessoa ja esta.
+
+        "delivery" e o MAPA — 20/09/2026, a pedido do dono ("talvez o icone da
+        IA que fica em todas as telas, ai nao precisa estar"). Ali o mapa
+        sangra ate a borda e tudo flutua por cima, e o canto inferior direito
+        ja e ocupado pelo seletor de estilo (Operacao / Foco / Satelite): o
+        lancador pousava EM CIMA dele, com o rotulo do aviso empurrando a
+        pilula para fora da tela. E a Sinapse nao fica sem porta — a doca tem a
+        faixa "a Sinapse recomenda", que e a recomendacao DESTA operacao, no
+        lugar onde ela se executa.
+      */}
+      {onAskSinapse && activeSection !== "ai" && activeSection !== "delivery" && (
         <button
           type="button"
           className={`sinapse-fab${nudges.length > 0 ? " has-nudge" : ""}`}

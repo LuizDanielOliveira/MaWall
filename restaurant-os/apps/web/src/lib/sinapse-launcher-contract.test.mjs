@@ -3,8 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 /**
- * O BOTÃO FLUTUANTE DA SINAPSE — o único elemento de IA que aparece em TODAS
+ * O BOTÃO FLUTUANTE DA SINAPSE — o elemento de IA que aparece em QUASE todas
  * as telas do sistema.
+ *
+ * "Quase" desde 20/09/2026: "ai" nunca recebeu (é a tela dele) e "delivery"
+ * deixou de receber, a pedido do dono. Lá o mapa sangra até a borda e tudo
+ * flutua por cima; o canto inferior direito já é do seletor de estilo, e o
+ * lançador pousava em cima dele. A Sinapse continua na tela — dentro da doca,
+ * na faixa "a Sinapse recomenda", onde a recomendação se executa.
  *
  * Justamente por estar em todo lugar, cada defeito dele se multiplica por
  * tela. A revisão de 16/08/2026 encontrou quatro, e este contrato existe para
@@ -128,6 +134,17 @@ test("nada pulsa para sempre no canto de quem está operando", () => {
     globalCss.indexOf("@media (prefers-reduced-motion: reduce)", globalCss.indexOf(".sinapse-fab")),
   );
   assert.match(reduced.slice(0, 400), /\.sinapse-fab \{\s*animation:\s*none/);
+});
+
+test("o lançador não pousa em cima do seletor de estilo do mapa", () => {
+  /* A tela de Entregas é o único lugar onde o canto inferior direito já tem
+     dono. Se a condição voltar a ser só `!== "ai"`, o botão volta para cima
+     das pílulas Operação / Foco / Satélite. */
+  assert.match(
+    shell,
+    /onAskSinapse && activeSection !== "ai" && activeSection !== "delivery"/,
+    "o lançador voltou a nascer sobre o mapa de Entregas",
+  );
 });
 
 test("o botão leva ao lugar que o rótulo promete", () => {
