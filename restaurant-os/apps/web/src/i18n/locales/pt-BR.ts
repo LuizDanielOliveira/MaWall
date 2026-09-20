@@ -6284,8 +6284,23 @@ const ptBR = {
       bandReturnLate_other: "{{count}} atrasados",
       courierLive: "ao vivo",
       courierLiveTitle: "{{name}} está compartilhando a posição pelo portal",
+      /*
+       * A IDADE DA POSIÇÃO TROCA DE UNIDADE — 20/09/2026, foto do dono.
+       *
+       * A ficha dizia "última posição há 244 min" e "há 387 min". Passados
+       * uns sessenta minutos o número para de informar e vira conta de
+       * cabeça: ninguém lê 387 e pensa "seis horas e meia". O fato é o
+       * mesmo; o que muda é a unidade em que uma pessoa o diz.
+       *
+       * Acima de um dia a ficha para de contar horas: "há 2 d" é tudo o que
+       * ainda significa alguma coisa sobre onde alguém esteve.
+       */
       courierLastPosition_one: "última posição há {{count}} min",
       courierLastPosition_other: "última posição há {{count}} min",
+      courierLastPositionHours_one: "última posição há {{count}} h",
+      courierLastPositionHours_other: "última posição há {{count}} h",
+      courierLastPositionDays_one: "última posição há {{count}} d",
+      courierLastPositionDays_other: "última posição há {{count}} d",
     },
     /*
      * O PORTAL DO ENTREGADOR POR LINK (18/09/2026).

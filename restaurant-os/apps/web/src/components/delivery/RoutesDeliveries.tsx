@@ -94,6 +94,7 @@ import {
   courierReportState,
   type CourierReportState,
 } from "./courier-report.js";
+import { lastPositionText } from "./courier-position-text";
 import {
   fetchDeliveryReachability,
   sortReachabilityFeatures,
@@ -2277,7 +2278,7 @@ const CourierFiche = memo(function CourierFiche({
   const reportText = report ? courierReportText(report, t) : null;
   const positionText =
     position && !position.live && position.minutes != null
-      ? t("delivery.routes.courierLastPosition", { count: position.minutes })
+      ? lastPositionText(position.minutes, t)
       : null;
   const filterTitle = optimizable
     ? t("delivery.routes.courierFilterOptimizeTitle", { name: courier.name })

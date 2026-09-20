@@ -545,10 +545,16 @@ test("a posicao ao vivo do mapa vem do servidor, e cala a simulacao dela", async
     );
     assert.match(fonte, /courierLiveMarkerHtml\(/, "motor sem marcador vivo");
   }
-  // Sem posicao fresca nada acende: a ficha diz a IDADE da ultima.
+  /* Sem posicao fresca nada acende: a ficha diz a IDADE da ultima. Desde
+     20/09/2026 quem escolhe a unidade e `lastPositionText` (minutos, horas ou
+     dias) — a ficha dizia "ha 387 min", que e verdade e nao informa. O que
+     este contrato guarda continua sendo que a idade SEJA DITA, e nao a
+     formatacao dela, que tem teste proprio. */
+  assert.match(routes, /lastPositionText\(position\.minutes, t\)/);
   assert.match(
     routes,
-    /t\("delivery\.routes\.courierLastPosition", \{ count: position\.minutes \}\)/,
+    /from "\.\/courier-position-text"/,
+    "a ficha perdeu a fonte da idade",
   );
   assert.match(routes, /data-live=\{position\?\.live \? "" : undefined\}/);
 });

@@ -1526,12 +1526,23 @@ html:has([data-ui-version="2"] .rd-page) {
 /* a fila mostra so as entregas daquele entregador.                           */
 /* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-couriers {
-  flex: none;
+  /* AS FICHAS USAM O ESPACO QUE SOBRA — 20/09/2026, foto do dono.
+     `.rd-fiches` tinha teto FIXO de 13.25rem com rolagem propria: com a fila
+     vazia (a doca inteira livre) as fichas continuavam roladas dentro de uma
+     caixa de 212px, e o operador rolava para ver quem esta disponivel com
+     meia doca em branco ao lado. `flex: 0 1 auto` deixa a secao pedir a
+     altura do conteudo e ceder quando a fila cresce; o teto de 55% impede o
+     oposto — uma equipe grande empurrando a fila para fora da tela. */
+  flex: 0 1 auto;
+  min-block-size: 0;
+  max-block-size: 55%;
   display: grid;
   /* `minmax(0, 1fr)`: a trilha nao cresce ate o min-content do eyebrow
      (nowrap) — com "Otimizar" e "Resumo" na mesma linha, a fileira
      transbordava o dock e o ultimo botao era cortado. */
   grid-template-columns: minmax(0, 1fr);
+  /* A segunda trilha (as fichas) e quem rola; o cabecalho nunca encolhe. */
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 0;
   margin: auto 0 0;
   padding: 0.75rem 0 0;
@@ -1588,7 +1599,10 @@ html:has([data-ui-version="2"] .rd-page) {
      vira ~94px), e o teto acompanha: 2 x 94 + 8 + 16 = 212px. As duas
      fileiras continuam inteiras — que e a regra desta faixa desde o
      comeco. */
-  max-block-size: 13.25rem;
+  /* Sem teto proprio: quem limita agora e a secao (55% da doca). O
+     `min-block-size: 0` e o que deixa a trilha da grade encolher de verdade
+     — sem ele a rolagem nunca comeca e o conteudo transborda. */
+  min-block-size: 0;
   margin: 0.125rem -0.5rem -0.375rem;
   padding: 0.5rem;
   overflow-y: auto;
