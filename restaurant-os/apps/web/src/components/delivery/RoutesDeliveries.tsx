@@ -3754,15 +3754,35 @@ const CourierOption = memo(function CourierOption({
       ? lastPositionText(position.minutes, t)
       : null;
   /*
-   * O SINAL, NA ORDEM EM QUE ELE VALE. Posicao fresca vence tudo — e o unico
-   * fato desta linha que diz onde a pessoa ESTA. Depois vem a idade do ultimo
-   * sinal, que e o mesmo fato envelhecido. Sem nenhum dos dois, a placa: ela
-   * nao promete nada, so identifica — e e melhor que uma linha vazia debaixo
-   * do nome.
+   * UMA LINHA SO DEBAIXO DO NOME, e ela diz a coisa mais importante que ha
+   * para dizer sobre aquela pessoa AGORA.
+   *
+   * FOTO DO DONO, 20/09/2026: "veja que os espacamento entre cada card de
+   * motoboy ali esta um diferente do outro". Medido na bancada, o vao entre
+   * as linhas era o MESMO em todas (4px); o que variava era a ALTURA delas —
+   * 56px no caso comum, 77px em quem nao tem regua de pagamento (a etiqueta
+   * abria uma terceira linha) e 68px em quem tem nome comprido (ele quebrava
+   * em duas). Numa lista de COMPARACAO, altura desigual le como espacamento
+   * desigual: o olho varre a banda inteira, nao a caixa.
+   *
+   * Entao a linha passou a ter regua: o rosto (40px) e quem manda na altura,
+   * e o texto cabe dentro dele — nome numa linha so, e UMA segunda linha, com
+   * o que vence:
+   *
+   *   1. SEM REGUA DE PAGAMENTO. Na hora de escolher, "nao sei quanto pagar
+   *      esta pessoa" vale mais que "vi ela ha 11 h": o primeiro e uma
+   *      decisao que ainda da para tomar, o segundo e so contexto.
+   *   2. a idade do ultimo sinal ("visto ha 11 h");
+   *   3. a placa, que nao promete nada e so identifica.
+   *
+   * O "ao vivo" saiu DESTA linha e virou um ponto no proprio rosto — que e
+   * onde presenca mora em qualquer tela que ja teve de mostrar isso. O fato
+   * nao mudou: e a mesma posicao fresca que tira o veiculo simulado do mapa.
+   *
+   * O que sai da tela continua inteiro no `title` da linha.
    */
-  const sinal = position?.live
-    ? t("delivery.routes.courierLiveNow")
-    : (seenText ?? courier.plate ?? null);
+  const semRegua = courierPayReady(courier) === false;
+  const sinal = semRegua ? null : (seenText ?? courier.plate ?? null);
   const carga = Math.min(courier.activeCount, 4);
   /*
    * O AVISO VENCE A IDENTIDADE, e por isso a cor da pessoa NAO e estampada
@@ -3831,15 +3851,14 @@ const CourierOption = memo(function CourierOption({
         <i className="rd-chooser-veh" aria-hidden="true">
           <CourierVehicleGlyph vehicle={courier.vehicle} />
         </i>
+        {/* PRESENCA MORA NO ROSTO, e nao numa palavra debaixo do nome: e onde
+            qualquer tela que ja precisou mostrar isso a coloca, e e o que
+            libera a segunda linha para dizer outra coisa. O ponto so existe
+            com posicao FRESCA do servidor — nunca como enfeite de "online". */}
+        {position?.live && <i className="rd-chooser-live" aria-hidden="true" />}
       </span>
       <span className="rd-chooser-id">
         <strong>{courier.name}</strong>
-        {sinal && (
-          <small className="rd-chooser-sign">
-            {position?.live && <i aria-hidden="true" />}
-            {sinal}
-          </small>
-        )}
         {/*
           DESPACHAR SEM SABER QUANTO PAGAR. O overview manda `payConfigured` (e
           so ele: nenhum valor de dinheiro viaja para esta tela), entao a marca
@@ -3848,9 +3867,15 @@ const CourierOption = memo(function CourierOption({
 
           Ela NAO desabilita a linha: despachar quem ainda nao tem regua e
           decisao legitima de quem esta no balcao com o pedido pronto.
+
+          Ela OCUPA a segunda linha em vez de abrir uma terceira: ver a regua
+          da linha, acima. Mesma classe, mesmas palavras, mesmo token — o que
+          a folha ajusta aqui e so o respiro, que numa linha de 56px nao cabe.
         */}
-        {courierPayReady(courier) === false && (
+        {semRegua ? (
           <em className="rd-pay-chip">{t("delivery.couriers.pay.missing")}</em>
+        ) : (
+          sinal && <small className="rd-chooser-sign">{sinal}</small>
         )}
       </span>
       {/* A CARGA, EM TRACOS. Zero nao desenha nada: a ausencia e a resposta, e

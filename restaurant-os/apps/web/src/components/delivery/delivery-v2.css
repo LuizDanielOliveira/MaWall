@@ -2062,6 +2062,24 @@ html:has([data-ui-version="2"] .rd-page) {
   align-items: center;
   gap: 0.625rem;
   inline-size: 100%;
+  /*
+   * UMA REGUA SO — 20/09/2026, foto do dono ("veja que os espacamento entre
+   * cada card de motoboy ali esta um diferente do outro").
+   *
+   * Medido na bancada: o VAO entre as linhas era o mesmo em todas (4px); o
+   * que variava era a ALTURA — 56px no caso comum, 77px em quem nao tem
+   * regua de pagamento (a etiqueta abria uma terceira linha) e 68px em quem
+   * tem nome comprido (ele quebrava em duas). Numa lista de COMPARACAO,
+   * altura desigual le como espacamento desigual: o olho varre a banda
+   * inteira, nao a caixa.
+   *
+   * A regua e o ROSTO: 2.5rem mais o respiro e a aresta dao 3.5rem, e o
+   * texto (nome + uma segunda linha) mede ~2.2rem, entao ele nunca empurra.
+   * O piso esta declarado assim mesmo, e nao so herdado do rosto, para que um
+   * filho novo que passe de 40px apareca como linha mais alta na bancada em
+   * vez de empurrar a regua em silencio.
+   */
+  min-block-size: 3.5rem;
   padding: 0.4375rem 0.75rem 0.4375rem 0.5rem;
   border: 1px solid var(--ros-border);
   border-radius: 0.75rem;
@@ -2203,13 +2221,37 @@ html:has([data-ui-version="2"] .rd-page) {
   min-inline-size: 0;
 }
 
+/* O NOME NUMA LINHA SO, com reticencia.
+
+   Ele ja chegou a quebrar em duas — e essa era uma das duas alturas que
+   desalinhavam a coluna. A reticencia preserva o comeco, que e o que distingue
+   duas pessoas numa equipe conhecida ("teste Canalle de…"), e o nome INTEIRO
+   continua no `title` da linha e na leitura do leitor de tela. */
 [data-ui-version="2"] .rd-chooser-id > strong {
-  /* O nome INTEIRO, em duas linhas se precisar: ele e a unica coisa que
-     distingue duas pessoas, e decepar justo o fim (o sobrenome) nao ajuda. */
-  overflow-wrap: anywhere;
+  max-inline-size: 100%;
+  overflow: hidden;
   font-size: var(--ros-text-sm);
   font-weight: 650;
   line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A ETIQUETA DE PENDENCIA OCUPA A SEGUNDA LINHA — mesma classe, mesmas
+   palavras, mesmo token. O que cai aqui e so o respiro de cima: numa linha de
+   56px ele abria a terceira linha que desalinhava a coluna inteira. A borda de
+   cima fica, porque e ela que diz "isto e categoria, nao estado". */
+[data-ui-version="2"] .rd-chooser-id > .rd-pay-chip {
+  /* 2px, e nao zero: colada no nome, a borda de cima da etiqueta le como
+     SUBLINHADO dele. Tres pixels de respiro (o vao da coluna mais estes dois)
+     bastam para o olho separar a regra do texto acima. */
+  margin-block-start: 0.125rem;
+  /* E A ENTRELINHA VAI A 1, porque a etiqueta nao pode virar a regua.
+     Medido: com a entrelinha herdada, a coluna do nome fechava 40,73px contra
+     os 40 do rosto — 0,73px invisiveis, mas que ja faziam ESTA linha ser a
+     unica de 56,73px no meio de doze de 56. Quem manda na altura e o rosto,
+     e uma etiqueta de texto de 9px nao precisa de entrelinha nenhuma. */
+  line-height: 1;
 }
 
 [data-ui-version="2"] .rd-chooser-sign {
@@ -2225,30 +2267,39 @@ html:has([data-ui-version="2"] .rd-page) {
   text-overflow: ellipsis;
 }
 
-/* O PONTO QUE RESPIRA e o MESMO fato que tira o veiculo simulado do mapa:
-   posicao fresca vinda do portal do entregador. Ele so existe quando o
-   servidor mandou posicao — nunca como enfeite de "online". */
-[data-ui-version="2"] .rd-chooser-sign > i {
-  flex: none;
-  inline-size: 0.375rem;
-  block-size: 0.375rem;
+/* O PONTO QUE RESPIRA, no ROSTO — presenca mora onde a pessoa mora, e e o que
+   libera a segunda linha para dizer outra coisa. Ele e o MESMO fato que tira o
+   veiculo simulado do mapa: posicao fresca vinda do portal do entregador,
+   nunca um enfeite de "online".
+
+   O anel de fundo na superficie da linha e o que o separa do rosto sem
+   precisar de sombra — o mesmo recurso do selo do veiculo, no canto oposto. */
+[data-ui-version="2"] .rd-chooser-live {
+  position: absolute;
+  inset-block-start: -0.0625rem;
+  inset-inline-end: -0.0625rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
   border-radius: 50%;
   background: var(--rd-tone);
+  box-shadow: 0 0 0 2px var(--ros-surface-raised);
   animation: rd-chooser-pulse 2.4s var(--ros-ease-standard) infinite;
 }
 
-[data-ui-version="2"] .rd-chooser-opt[data-live] .rd-chooser-sign {
-  color: var(--ros-text-soft);
-}
-
+/* A onda sai POR FORA do anel de separacao, e por isso os dois vivem na mesma
+   sombra: animar so a onda apagaria o anel e o ponto encostaria no rosto. */
 @keyframes rd-chooser-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--rd-tone) 55%, transparent);
+    box-shadow:
+      0 0 0 2px var(--ros-surface-raised),
+      0 0 0 2px color-mix(in srgb, var(--rd-tone) 55%, transparent);
   }
 
   55% {
-    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--rd-tone) 0%, transparent);
+    box-shadow:
+      0 0 0 2px var(--ros-surface-raised),
+      0 0 0 0.375rem color-mix(in srgb, var(--rd-tone) 0%, transparent);
   }
 }
 

@@ -98,6 +98,47 @@ tabular-nums`. Um número que muda no lugar não pode mudar de largura.
 
 ---
 
+## 3b. Numa lista de comparação, uma régua só
+
+Quando a lista existe para **comparar** (pessoas, opções, faixas), todas as
+linhas têm a mesma altura. Se uma linha cresce porque tem mais o que dizer, o
+olho lê **espaçamento desigual** — e vai continuar lendo isso mesmo que o vão
+entre elas seja rigorosamente o mesmo.
+
+> Medido em Entregas (20/09/2026): o vão entre as linhas da equipe era 4px em
+> **todas**. O que variava era a altura — 56px no caso comum, **77px** em quem
+> não tinha regra de pagamento (a etiqueta abria uma terceira linha) e **68px**
+> em quem tinha nome comprido (ele quebrava em duas). O dono viu "espaçamento
+> diferente"; o defeito era altura.
+
+Como se faz:
+
+1. **Eleja a régua.** Um elemento manda na altura — em Entregas é o retrato de
+   40px. Declare o piso (`min-block-size`) mesmo assim, para que um filho novo
+   que passe dela apareça como linha mais alta em vez de empurrar em silêncio.
+2. **O texto cabe dentro da régua**, nunca o contrário. Título numa linha com
+   reticência; **uma** segunda linha, não duas.
+3. **A segunda linha diz a coisa mais importante que há para dizer agora** —
+   uma, por prioridade declarada. Em Entregas: pendência de pagamento > idade
+   do último sinal > placa.
+4. **O que não coube vai para o `title`** e para o leitor de tela. Sai da
+   tela, não do sistema.
+5. **Presença mora no retrato**, não numa palavra: um ponto no canto do rosto
+   libera a linha de texto inteira.
+6. **Prenda a entrelinha do que é pequeno.** Uma etiqueta de 9px com
+   entrelinha herdada fechou a coluna em 40,73px contra os 40 da régua —
+   0,73px invisíveis que faziam aquela linha ser a única diferente.
+
+Três ritmos, e cada um significa uma coisa:
+
+| vão | entre | lê como |
+| --- | --- | --- |
+| 4px | linhas do mesmo grupo | "é a mesma coisa" |
+| 8px | o fio e a primeira linha dele | "o fio é deste grupo" |
+| 24px | o último de um grupo e o fio do próximo | "outro bloco" |
+
+---
+
 ## 4. O selo: ponto e texto sobre a tinta
 
 ```css
@@ -242,6 +283,7 @@ contrato para ele.
 | --- | --- | --- |
 | **Conta** | tíquete → recibo | a referência |
 | **Entregas** (doca) | cartão da fila → **recibo do pedido** no palco | 20/09/2026. Escala do título reduzida (348px de doca); a barra virou a espera contra o limite de alerta; o fio da faixa ganhou contagem porque ali o conjunto é a equipe inteira |
+| **Entregas** (garagem) | linha de entregador | a lista de comparação que deu origem à seção 3b; régua de 56px, anel na cor da pessoa no mapa, carga em traços |
 
 ## Contratos que guardam estas regras
 

@@ -342,11 +342,51 @@ test("a linha carrega a PESSOA, e a cor dela e a do mapa", () => {
   );
   assert.match(linha, /<CourierVehicleGlyph vehicle=\{courier\.vehicle\} \/>/);
 
-  /* 4. O SINAL E HONESTO, na ordem em que vale: posicao fresca, depois a
-        idade dela, e so entao a placa — que identifica sem prometer nada. */
+  /*
+   * 4. UMA REGUA SO, e uma segunda linha so.
+   *
+   * FOTO DO DONO, 20/09/2026: "veja que os espacamento entre cada card de
+   * motoboy ali esta um diferente do outro". O vao era o MESMO em todas as
+   * linhas (4px, medido); o que variava era a ALTURA — 77px em quem nao tem
+   * regua de pagamento (a etiqueta abria uma terceira linha) e 68px em quem
+   * tem nome comprido (ele quebrava em duas), contra 56px do caso comum. Numa
+   * lista de COMPARACAO, altura desigual le como espacamento desigual.
+   *
+   * As tres causas estao presas aqui. Uma delas volta e a coluna desalinha de
+   * novo, em silencio.
+   */
+  assert.match(
+    regra('[data-ui-version="2"] .rd-chooser-opt'),
+    /min-block-size: 3\.5rem/,
+    "a linha perdeu a regua: cada altura de conteudo vira uma altura de linha",
+  );
+  assert.match(
+    regra('[data-ui-version="2"] .rd-chooser-id > strong'),
+    /white-space: nowrap;\s*text-overflow: ellipsis/,
+    "o nome voltou a poder quebrar em duas linhas",
+  );
+  assert.match(
+    regra('[data-ui-version="2"] .rd-chooser-id > .rd-pay-chip'),
+    /line-height: 1/,
+    "sem entrelinha presa, a etiqueta vira a regua da linha (medido: 56,73 contra 56)",
+  );
+  /* E a segunda linha e UMA: ou a pendencia, ou o sinal — nunca as duas, que
+     era o que abria a terceira. A pendencia vence porque "nao sei quanto
+     pagar esta pessoa" e uma decisao que ainda da para tomar; "vi ela ha
+     11 h" e so contexto. */
+  assert.match(linha, /const semRegua = courierPayReady\(courier\) === false;/);
   assert.match(
     linha,
-    /position\?\.live\s*\?\s*t\("delivery\.routes\.courierLiveNow"\)\s*:\s*\(seenText \?\? courier\.plate \?\? null\)/,
+    /const sinal = semRegua \? null : \(seenText \?\? courier\.plate \?\? null\);/,
+  );
+  assert.match(linha, /\{semRegua \? \(/);
+
+  /* E o "ao vivo" virou um ponto NO ROSTO — presenca mora onde a pessoa mora,
+     e e o que libera a segunda linha para dizer outra coisa. */
+  assert.match(linha, /className="rd-chooser-live"/);
+  assert.match(
+    regra('[data-ui-version="2"] .rd-chooser-live'),
+    /animation: rd-chooser-pulse/,
   );
 
   /* 5. A CARGA E FISICA, e zero nao desenha nada: a ausencia e a resposta, e
