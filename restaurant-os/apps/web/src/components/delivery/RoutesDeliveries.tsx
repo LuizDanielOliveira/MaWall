@@ -1527,6 +1527,18 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         */}
         {dispatchedCourier && courierLinkOn && canDispatch ? (
           <div
+            /*
+             * `key` POR APRESENTACAO, e nao so `data-mode`.
+             *
+             * Sem ela o React reconcilia repouso e evento como o MESMO no
+             * (mesma tag, mesma posicao) e apenas troca os atributos. Duas
+             * coisas se perdem nisso: a mola de entrada nao toca de novo —
+             * uma animacao de CSS so recomeca quando o elemento nasce, e a
+             * doca passaria de "R$ 12,00" para "Fulano saiu" num corte seco
+             * — e o `role="status"` apareceria num no que o leitor de tela ja
+             * conhecia, sem insercao para anunciar.
+             */
+            key="event"
             className="rd-dock-live"
             data-mode="event"
             role="status"
@@ -1587,7 +1599,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             </div>
           </div>
         ) : stats && stats.pendingValueCents > 0 ? (
-          <div className="rd-dock-live" data-mode="rest">
+          <div key="rest" className="rd-dock-live" data-mode="rest">
             <div className="rd-dock-money">
               <strong>
                 <RollingNumber value={brl(stats.pendingValueCents)} />

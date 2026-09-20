@@ -89,17 +89,21 @@ test("a faixa do link saiu da camada: ela e conteudo da doca", () => {
     "a faixa media a doca por fora; agora ela esta DENTRO dela",
   );
 
-  /* E ela mora na capsula viva, que e quem alterna repouso e evento. */
-  assert.match(
-    tsx,
-    /className="rd-dock-live"\s*\n\s*data-mode="event"/,
-    "a faixa da saida perdeu a apresentacao de evento da capsula",
-  );
-  assert.match(
-    tsx,
-    /<div className="rd-dock-live" data-mode="rest">/,
-    "a capsula perdeu a apresentacao de repouso",
-  );
+  /* E ela mora na capsula viva, que e quem alterna repouso e evento.
+
+     A busca e por PAR (chave + modo) e nao pela linha inteira: cada
+     apresentacao leva `key` propria para que o React a remonte em vez de so
+     trocar atributos — sem isso a mola nao toca de novo e o `role="status"`
+     apareceria num no que o leitor de tela ja conhecia. */
+  for (const modo of ["event", "rest"]) {
+    assert.match(
+      tsx,
+      new RegExp(
+        `key="${modo}"[\\s\\S]{0,400}?data-mode="${modo}"`,
+      ),
+      `a capsula perdeu a apresentacao de ${modo}`,
+    );
+  }
 
   /* A ILHA CONTINUA SENDO A DONA DA BANDA DE CIMA, e continua comecando
      depois da doca: e isso que impede que ela, aberta em 26rem, pouse sobre a
