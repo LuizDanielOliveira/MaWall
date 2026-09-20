@@ -127,11 +127,31 @@ export class SafeErrorBoundary extends Component<
   }
 
   componentDidCatch(error: unknown, _info: ErrorInfo) {
+    const staleBundle = isStaleBundleError(error);
     this.setState({
       failed: true,
-      staleBundle: isStaleBundleError(error),
+      staleBundle,
       diagnostic: reportClientError(error, this.props.surface),
     });
+    /*
+     * BUNDLE VELHO SE CURA SOZINHO — nao com um botao (20/09/2026).
+     *
+     * Depois de um deploy, a aba aberta continua rodando o JS antigo e o
+     * primeiro `import()` de uma rota nova cai numa URL que nao existe mais.
+     * Nao ha conserto na arvore: refazer o MESMO loader reencontra o registro
+     * ja rejeitado no module map, sem emitir requisicao nova. A unica
+     * recuperacao e recarregar, e ate aqui quem recarregava era a PESSOA,
+     * depois de ler uma tela de falha que ela nao tinha como interpretar.
+     *
+     * Agora a tela se recupera antes de a pessoa precisar entender o que
+     * aconteceu. O orcamento continua sendo o mesmo de sempre — UMA recarga
+     * por superficie por sessao, contada em `sessionStorage` —, entao um
+     * asset que falha por outro motivo nao vira laco de recarga: na segunda
+     * vez `recoverFromStaleBundle` devolve `false`, o botao reaparece e, se
+     * ele tambem esbarrar no orcamento, a tela passa a dizer a verdade
+     * ("feche e reabra") em vez de repetir uma promessa que nao cumpre.
+     */
+    if (staleBundle) recoverFromStaleBundle(this.props.surface);
   }
 
   componentDidUpdate(previous: SafeErrorBoundaryProps) {

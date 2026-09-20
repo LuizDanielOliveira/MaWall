@@ -162,6 +162,44 @@ test("os dois motores do mapa demolem por dentro de `safeTeardown`", () => {
   );
 });
 
+test("bundle velho se cura sozinho, e uma vez so", async () => {
+  /*
+   * Depois de um deploy, a aba aberta continua rodando o JS antigo e o
+   * primeiro `import()` de uma rota nova cai numa URL que nao existe mais.
+   * Nao ha conserto na arvore — refazer o MESMO loader reencontra o registro
+   * ja rejeitado no module map —, e ate 20/09/2026 quem recarregava era a
+   * PESSOA, depois de ler uma tela de falha que ela nao tinha como
+   * interpretar.
+   *
+   * O orcamento e o que impede o laco: `recoverFromStaleBundle` conta UMA
+   * recarga por superficie por sessao, entao um asset que falha por outro
+   * motivo nao vira recarga infinita.
+   */
+  const limite = await readFile(
+    new URL("../components/errors/SafeErrorBoundary.tsx", import.meta.url),
+    "utf8",
+  );
+  const capturou = limite.slice(
+    limite.indexOf("componentDidCatch("),
+    limite.indexOf("componentDidUpdate("),
+  );
+  assert.match(
+    capturou,
+    /if \(staleBundle\) recoverFromStaleBundle\(this\.props\.surface\);/,
+    "a recuperacao do bundle velho voltou a depender de alguem clicar",
+  );
+
+  const recuperacao = await readFile(
+    new URL("./stale-bundle-recovery.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    recuperacao,
+    /if \(window\.sessionStorage\.getItem\(marker\)\) return false;/,
+    "sem orcamento, a recarga automatica vira laco",
+  );
+});
+
 test("a tela de falha dentro da casca nao mede a janela inteira", async () => {
   const folha = await readFile(
     new URL("../components/errors/safe-error-boundary.css", import.meta.url),
