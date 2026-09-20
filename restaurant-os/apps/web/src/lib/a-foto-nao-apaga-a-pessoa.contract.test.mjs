@@ -41,8 +41,17 @@ function imagens(fonte) {
 }
 
 test("as duas telas realmente desenham a foto", () => {
-  // Sem isto o contrato passaria verde num arquivo onde a foto nem existe.
-  assert.equal(imagens(tela).length, 1, "a ficha perdeu (ou duplicou) a foto");
+  /*
+   * DUAS FOTOS NA TELA DE ROTAS desde 20/09/2026, e isso e o conserto e nao
+   * uma duplicata: a ficha da base do dock sempre teve o rosto, e a LINHA DA
+   * ESCOLHA de entregador passou a ter tambem. Ela era o lugar onde o
+   * operador decide para quem o pedido vai, e mostrava duas letras num
+   * circulo enquanto a fileira logo abaixo mostrava a pessoa.
+   *
+   * A contagem continua existindo pelo motivo de sempre — sem ela o contrato
+   * passaria verde num arquivo onde a foto nem existe.
+   */
+  assert.equal(imagens(tela).length, 2, "a doca perdeu uma das duas fotos");
   assert.equal(imagens(cadastro).length, 1, "a previa do cadastro sumiu");
 });
 
@@ -75,26 +84,43 @@ test("a ficha mantem as iniciais no DOM, por baixo da foto", () => {
    * medir o elemento errado — que foi exatamente o que aconteceu ao escrever
    * este contrato.
    */
+  /*
+   * OS DOIS ROSTOS DA DOCA, e cada um com a sua marca: a ficha da base
+   * (`rd-courier-av`) e a linha da escolha (`rd-chooser-face`). O botao
+   * "Cadastrar" usa a classe da ficha com um icone dentro, entao o recorte
+   * filtra por quem desenha iniciais — ancorar no primeiro faria este caso
+   * medir o elemento errado, que foi o que aconteceu ao escrever o contrato.
+   */
   const avatares = [];
-  const marca = '<span className="rd-courier-av">';
-  for (let de = tela.indexOf(marca); de !== -1; de = tela.indexOf(marca, de + 1)) {
-    avatares.push(tela.slice(de, tela.indexOf("</span>", de)));
+  for (const marca of [
+    '<span className="rd-courier-av">',
+    '<span className="rd-chooser-face">',
+  ]) {
+    for (let de = tela.indexOf(marca); de !== -1; de = tela.indexOf(marca, de + 1)) {
+      avatares.push(tela.slice(de, tela.indexOf("</span>", de)));
+    }
   }
-  const av = avatares.find((bloco) => bloco.includes("initialsOf("));
-  assert.ok(av, "nenhum avatar da doca desenha iniciais");
-  const iniciais = av.indexOf("initialsOf(courier.name)");
-  const foto = av.indexOf("<img");
-  assert.ok(iniciais !== -1, "a ficha perdeu as iniciais");
-  assert.ok(foto !== -1, "a ficha perdeu a foto");
-  assert.ok(
-    iniciais < foto,
-    "as iniciais tem de vir antes da foto: e elas que aparecem quando o link morre",
+  const comIniciais = avatares.filter((bloco) => bloco.includes("initialsOf("));
+  assert.equal(
+    comIniciais.length,
+    2,
+    "os dois rostos da doca (ficha e linha da escolha) precisam das iniciais",
   );
-  assert.doesNotMatch(
-    av,
-    /photoUrl\s*\?[\s\S]*initialsOf/,
-    "trocar iniciais POR foto deixa um buraco cinza quando o link quebra",
-  );
+  for (const av of comIniciais) {
+    const iniciais = av.indexOf("initialsOf(courier.name)");
+    const foto = av.indexOf("<img");
+    assert.ok(iniciais !== -1, "o rosto perdeu as iniciais");
+    assert.ok(foto !== -1, "o rosto perdeu a foto");
+    assert.ok(
+      iniciais < foto,
+      "as iniciais tem de vir antes da foto: e elas que aparecem quando o link morre",
+    );
+    assert.doesNotMatch(
+      av,
+      /photoUrl\s*\?[\s\S]*initialsOf/,
+      "trocar iniciais POR foto deixa um buraco cinza quando o link quebra",
+    );
+  }
 });
 
 test("a foto cobre o circulo sem deformar o rosto", () => {

@@ -1692,30 +1692,43 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* O SELETOR DE ENTREGADOR — uma LISTA, e nao um punhado de pilulas            */
+/* QUEM PODE SAIR — a garagem, e nao uma lista de nomes (20/09/2026)           */
 /*                                                                            */
-/* FOTO DO DONO (20/09/2026): a etiqueta SEM REGRA DE PAGAMENTO atravessada    */
-/* por cima da pilula do "teste 2". O defeito nao era a etiqueta: era a FORMA. */
-/* Uma pilula `inline-flex` de `align-items: center` que encaixa no conteudo,  */
-/* com um `em` de largura propria dentro, so tinha duas saidas — estourar a    */
-/* doca ou envolver —, e envolvendo a etiqueta flutuava ao lado do nome com a  */
-/* borda de cima dela virando um risco atravessando a pilula inteira.          */
+/* O dono: "o modo que fica os disponiveis ... ta muito padrao ... quero algo  */
+/* que nao fique com 'cara de IA' ... 'uau, ok, funciona bem e e bem bonito, e */
+/* consigo ver tudo, e e animado'".                                           */
 /*                                                                            */
-/* Agora cada pessoa e uma LINHA da largura da doca. A etiqueta tem lugar      */
-/* proprio embaixo do nome, e escolher deixou de ser mirar 84px entre outros.  */
+/* O QUE ESTAVA ERRADO NAO ERA A PINTURA: eram quatro retangulos identicos com */
+/* um circulo de iniciais e um nome, e mais nada. Escolher entregador e uma    */
+/* COMPARACAO — quem esta parado, quem ja leva tres, de quem eu tenho sinal —  */
+/* e a tela nao respondia nenhuma delas.                                      */
+/*                                                                            */
+/* A COR DA LINHA E A COR DA PESSOA NO MAPA. O TSX estampa `--rd-tone` com o   */
+/* valor de `courierColor` (a MESMA tabela que pinta a moto na rua), entao     */
+/* anel, veiculo, tracos da carga e a brasa do toque saem todos na cor         */
+/* daquela pessoa — sem uma segunda tabela para divergir na troca de tema.     */
 /* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-chooser {
+  /* A CASCATA E A DA CASA. `ros-cascade` (ui/components.css) escalona os
+     filhos por `--ros-stagger`; 30ms e um degrau a menos que a fila (40ms)
+     porque aqui as linhas sao mais curtas e o conjunto inteiro precisa estar
+     de pe antes de a mao chegar ao mouse. */
+  --ros-stagger: 30ms;
+
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
 }
 
-/* O grupo GANHOU NOME. "Disponiveis" e "Ja em rota" existiam so como `title`
-   — texto que so aparece para quem para o ponteiro e espera. A diferenca
-   entre dar um pedido a quem esta parado e empilhar na moto de quem ja saiu e
-   a decisao inteira desta tela; ela nao pode morar num tooltip. */
-[data-ui-version="2"] .rd-chooser-group {
-  margin: var(--ros-space-2) 0 0;
+/* O FIO DA FAIXA — o MESMO idioma que separa "Em rota" de "Voltando" na fila
+   logo acima: rotulo, contagem colada nele, e a linha por ultimo preenchendo
+   o resto. Um sexto padrao de cabecalho inventado so para este bloco seria
+   exatamente a "cara de IA" que o dono descreveu. */
+[data-ui-version="2"] .rd-chooser-band {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: var(--ros-space-3) 0 var(--ros-space-1);
   color: var(--ros-text-muted);
   font-size: 0.59375rem;
   font-weight: 800;
@@ -1723,8 +1736,19 @@ html:has([data-ui-version="2"] .rd-page) {
   text-transform: uppercase;
 }
 
-[data-ui-version="2"] .rd-chooser-group:first-child {
+[data-ui-version="2"] .rd-chooser-band:first-child {
   margin-block-start: 0;
+}
+
+[data-ui-version="2"] .rd-chooser-band b {
+  color: var(--ros-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-chooser-band i {
+  flex: 1;
+  block-size: 1px;
+  background: var(--ros-border);
 }
 
 [data-ui-version="2"] .rd-chooser-empty {
@@ -1737,22 +1761,31 @@ html:has([data-ui-version="2"] .rd-page) {
   text-align: center;
 }
 
+/* -------------------------------------------------------------------------- */
+/* A LINHA DE UMA PESSOA                                                       */
+/* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-chooser-opt {
   --rd-tone: var(--ros-text-muted);
 
-  display: flex;
+  display: grid;
+  /* rosto | nome e sinal | carga. A do meio e a unica que cede (`minmax(0,
+     1fr)`): sem isso um nome comprido empurraria a carga para fora da doca. */
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.625rem;
   inline-size: 100%;
-  padding: 0.375rem 0.75rem 0.375rem 0.375rem;
-  /* ESTADO NA BORDA DE INICIO, como em toda esta tela: disponivel e verde,
-     ja em rota e o tom de quem esta na rua. A borda antiga era um anel
-     inteiro no tom, e um anel colorido em volta de quatro linhas seguidas
-     vira listra. */
+  padding: 0.4375rem 0.75rem 0.4375rem 0.5rem;
   border: 1px solid var(--ros-border);
-  border-inline-start: 0.1875rem solid var(--rd-tone);
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-surface-raised);
+  border-radius: 0.75rem;
+  /* O TOM ENTRA NO FUNDO, A 6 %. Nao e decoracao: e o que faz a coluna inteira
+     ler como pessoas diferentes em vez de quatro caixas iguais. A 6 % ele
+     passa longe de disputar contraste com o texto (o nome continua em
+     `--ros-text`), e some no tema claro sem virar mancha. */
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--rd-tone) 9%, var(--ros-surface-raised)),
+    var(--ros-surface-raised) 62%
+  );
   color: var(--ros-text);
   font: inherit;
   text-align: start;
@@ -1763,51 +1796,20 @@ html:has([data-ui-version="2"] .rd-page) {
     transform var(--ros-duration-press) var(--ros-ease-spring);
 }
 
-/* O NOME, O QUE A PESSOA JA CARREGA, E A PENDENCIA — cada um na sua linha.
-   `min-inline-size: 0` e o que permite ao nome longo envolver em vez de
-   empurrar a coluna para fora do botao. */
-[data-ui-version="2"] .rd-chooser-id {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.0625rem;
-  min-inline-size: 0;
-  flex: 1 1 auto;
+[data-ui-version="2"] .rd-chooser-opt:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--rd-tone) 12%, var(--ros-surface-raised)),
+    var(--ros-surface-raised) 70%
+  );
 }
 
-[data-ui-version="2"] .rd-chooser-id strong {
-  overflow-wrap: anywhere;
-  font-size: var(--ros-text-sm);
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-[data-ui-version="2"] .rd-chooser-id small {
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  font-weight: 500;
-}
-
-[data-ui-version="2"] .rd-chooser-opt[data-status="AVAILABLE"] {
-  --rd-tone: var(--ros-success);
-}
-
-[data-ui-version="2"] .rd-chooser-opt[data-status="ON_ROUTE"] {
-  --rd-tone: var(--ros-table-payment);
-}
-
+/* ESCOLHIDO (so na troca, que espera o motivo): o anel da MARCA, como no
+   cartao selecionado da fila. A marca aqui nao e estado — e "e este". */
 [data-ui-version="2"] .rd-chooser-opt[aria-pressed="true"] {
   border-color: var(--ros-brand);
   box-shadow: 0 0 0 1px var(--ros-brand);
-}
-
-[data-ui-version="2"] .rd-chooser-opt:hover:not(:disabled) {
-  border-color: color-mix(
-    in srgb,
-    var(--rd-tone) 55%,
-    var(--ros-border-strong)
-  );
-  background: var(--ros-surface);
 }
 
 [data-ui-version="2"] .rd-chooser-opt:active:not(:disabled) {
@@ -1822,6 +1824,186 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-chooser-opt:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+/* O RETORNO VENCIDO e o unico relato que muda a decisao de empilhar mais uma
+   entrega em alguem: ele toma o tom da linha. Os outros relatos continuam no
+   `title`, porque nao mudam a escolha. */
+[data-ui-version="2"] .rd-chooser-opt[data-report="returnLate"] {
+  --rd-tone: var(--ros-danger);
+}
+
+/* -------------------------------------------------------------------------- */
+/* O ROSTO — 2.5rem, anel na cor da pessoa, selo do veiculo, ponto ao vivo     */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-chooser-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: 50%;
+  /* O anel POR FORA (box-shadow), e nao `border`: borda comeria 2px do rosto
+     e a foto nasceria menor que o circulo das iniciais. */
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rd-tone) 70%, transparent);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-chooser-face > b {
+  font: inherit;
+}
+
+[data-ui-version="2"] .rd-chooser-face .rd-courier-photo {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* O SELO DO VEICULO no pe do rosto: moto, bicicleta ou carro, desenhados uma
+   vez so (`CourierVehicleGlyph`). Ele e identidade e nao enfeite — numa
+   equipe mista, "quem esta de bicicleta" muda para onde o pedido vai. */
+[data-ui-version="2"] .rd-chooser-veh {
+  position: absolute;
+  inset-block-end: -0.1875rem;
+  inset-inline-end: -0.25rem;
+  display: grid;
+  place-items: center;
+  /* 22px, e nao 18: na primeira medida o selo virava uma mancha escura no pe
+     do rosto — 12px de desenho dentro de 18px de caixa nao sobrava traco
+     nenhum depois do respiro. O alvo aqui nao e de toque (a linha inteira e
+     o botao), entao o tamanho responde so a legibilidade. */
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border-radius: 50%;
+  /* O selo encosta no rosto E na superficie da linha: o anel de fundo e o
+     que o separa dos dois sem precisar de sombra. O fundo e a superficie
+     BASE (nao a elevada) porque o desenho precisa de um degrau de contraste
+     a mais que o resto da linha. */
+  background: var(--ros-surface);
+  box-shadow: 0 0 0 2px var(--ros-surface-raised);
+  color: var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-chooser-veh svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  /* 2.8 num desenho de 14px: abaixo disso as rodas da bicicleta somem no
+     tema escuro, que e onde a operacao vive. */
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* -------------------------------------------------------------------------- */
+/* NOME, SINAL E PENDENCIA — a coluna que cede                                 */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-chooser-id {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.0625rem;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-chooser-id > strong {
+  /* O nome INTEIRO, em duas linhas se precisar: ele e a unica coisa que
+     distingue duas pessoas, e decepar justo o fim (o sobrenome) nao ajuda. */
+  overflow-wrap: anywhere;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+[data-ui-version="2"] .rd-chooser-sign {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  max-inline-size: 100%;
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* O PONTO QUE RESPIRA e o MESMO fato que tira o veiculo simulado do mapa:
+   posicao fresca vinda do portal do entregador. Ele so existe quando o
+   servidor mandou posicao — nunca como enfeite de "online". */
+[data-ui-version="2"] .rd-chooser-sign > i {
+  flex: none;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: 50%;
+  background: var(--rd-tone);
+  animation: rd-chooser-pulse 2.4s var(--ros-ease-standard) infinite;
+}
+
+[data-ui-version="2"] .rd-chooser-opt[data-live] .rd-chooser-sign {
+  color: var(--ros-text-soft);
+}
+
+@keyframes rd-chooser-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--rd-tone) 55%, transparent);
+  }
+
+  55% {
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--rd-tone) 0%, transparent);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* A CARGA, EM TRACOS — comparar vira varredura, e nao leitura de numeros     */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-chooser-load {
+  display: flex;
+  align-items: center;
+  gap: 0.1875rem;
+  flex: none;
+}
+
+[data-ui-version="2"] .rd-chooser-load > i {
+  inline-size: 0.1875rem;
+  block-size: 1rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--rd-tone);
+  /* Cada traco entra depois do anterior, de baixo para cima: a carga se
+     EMPILHA na frente do operador em vez de aparecer pronta. `--rd-pip` e o
+     indice que o TSX estampa. */
+  animation: rd-chooser-pip var(--ros-duration-fast) var(--ros-ease-enter) both;
+  animation-delay: calc(var(--rd-pip, 0) * 60ms);
+}
+
+[data-ui-version="2"] .rd-chooser-load > b {
+  margin-inline-start: 0.125rem;
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes rd-chooser-pip {
+  from {
+    block-size: 0.1875rem;
+    opacity: 0;
+  }
+
+  to {
+    block-size: 1rem;
+    opacity: 1;
+  }
 }
 
 /* O motivo (troca / desistencia): campo com o piso de 2.75rem. */

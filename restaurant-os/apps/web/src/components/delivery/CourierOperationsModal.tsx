@@ -32,6 +32,7 @@ import {
   type DeliveryCourier,
 } from "../../lib/api";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { CourierVehicleGlyph } from "./CourierVehicleGlyph";
 import { CourierLinkCard } from "./CourierLinkActions";
 import {
   courierPayFixable,
@@ -167,35 +168,6 @@ const paymentLabelKey: Record<string, string> = {
   VOUCHER: "delivery.payment.voucher",
   PREPAID: "delivery.payment.prepaid",
 };
-
-function CourierVehicleGlyph({ vehicle }: { vehicle: FormState["vehicle"] }) {
-  if (vehicle === "CAR") {
-    return (
-      <svg viewBox="0 0 32 32" aria-hidden="true">
-        <path d="m7 18 2.4-7.2A2.7 2.7 0 0 1 12 9h8a2.7 2.7 0 0 1 2.6 1.8L25 18" />
-        <path d="M5.5 18.5h21v6h-21z" />
-        <circle cx="9" cy="25" r="2" />
-        <circle cx="23" cy="25" r="2" />
-      </svg>
-    );
-  }
-  if (vehicle === "BIKE") {
-    return (
-      <svg viewBox="0 0 32 32" aria-hidden="true">
-        <circle cx="8" cy="23" r="5" />
-        <circle cx="24" cy="23" r="5" />
-        <path d="m8 23 5-10 5 10H8Zm5-10h6l5 10m-8-14h4" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="7" cy="23" r="4" />
-      <circle cx="25" cy="23" r="4" />
-      <path d="m7 23 6-9h6l6 9M13 14l3 9m1-12h5m-3 3 3 4" />
-    </svg>
-  );
-}
 
 type Traduzir = (key: string, values?: Record<string, unknown>) => string;
 
@@ -1071,9 +1043,7 @@ export function CourierOperationsModal({
                       className={`rd-team-avatar st-${courier.status}`}
                       aria-hidden="true"
                     >
-                      <CourierVehicleGlyph
-                        vehicle={courier.vehicle as FormState["vehicle"]}
-                      />
+                      <CourierVehicleGlyph vehicle={courier.vehicle} />
                     </span>
                     <div>
                       <strong>{courier.name}</strong>

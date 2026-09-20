@@ -6286,6 +6286,10 @@ const ptBR = {
       bandReturnLate_other: "{{count}} atrasados",
       courierLive: "ao vivo",
       courierLiveTitle: "{{name}} está compartilhando a posição pelo portal",
+      /* A frase curta da LINHA da escolha. O `courierLiveTitle` acima é a
+         explicação inteira, para o ponteiro; aqui cabem duas palavras ao
+         lado de um ponto que respira. */
+      courierLiveNow: "ao vivo",
       /*
        * A IDADE DA POSIÇÃO TROCA DE UNIDADE — 20/09/2026, foto do dono.
        *

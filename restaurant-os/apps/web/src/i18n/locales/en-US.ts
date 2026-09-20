@@ -6003,6 +6003,7 @@ const enUS: TranslationResource = {
       bandReturnLate_other: "{{count}} overdue",
       courierLive: "live",
       courierLiveTitle: "{{name}} is sharing their position through the portal",
+      courierLiveNow: "live",
       /* The age switches unit past an hour: see the pt-BR note for the
          19/09 screenshot that read "387 min ago". */
       courierLastPosition_one: "last position {{count}} min ago",

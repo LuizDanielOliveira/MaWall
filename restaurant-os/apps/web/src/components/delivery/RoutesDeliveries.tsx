@@ -82,6 +82,7 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 import { CourierOperationsModal } from "./CourierOperationsModal";
+import { CourierVehicleGlyph } from "./CourierVehicleGlyph";
 import { IfoodDriverModal } from "./IfoodDriverModal";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
@@ -1715,6 +1716,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             counts={stats}
             liveTraffic={data?.liveTraffic ?? null}
             assignableCouriers={assignableCouriers}
+            courierColor={courierColor}
             query={query}
             courierFilter={courierFilter}
             statusFilter={statusFilter}
@@ -2633,6 +2635,13 @@ interface DeliveryListsProps {
    */
   liveTraffic: boolean | null;
   assignableCouriers: DeliveryCourier[];
+  /**
+   * A COR DE CADA ENTREGADOR NO MAPA, a mesma tabela que pinta a moto na rua
+   * (`deliveryPalette().couriers`). Ela desce ate a linha da escolha para que
+   * "o roxo" da doca seja "o roxo" que sai da loja — sem legenda, e sem uma
+   * segunda tabela de cores que divergiria na primeira troca de tema.
+   */
+  courierColor: Map<string, string>;
   query: string;
   courierFilter: string;
   statusFilter: DeliveryStatusFilter;
@@ -2673,6 +2682,7 @@ const DeliveryLists = memo(function DeliveryLists({
   counts,
   liveTraffic,
   assignableCouriers,
+  courierColor,
   query,
   courierFilter,
   statusFilter,
@@ -2986,6 +2996,9 @@ const DeliveryLists = memo(function DeliveryLists({
         kind={stage.kind}
         d={stageDelivery}
         couriers={assignableCouriers}
+        courierColor={courierColor}
+        deliveries={deliveries}
+        clock={clock}
         busy={busy}
         onAssign={onAssign}
         onReassign={onReassign}
@@ -3525,14 +3538,66 @@ function RoutePlannerPanel({
  * diferenca entre dar um pedido a quem esta parado e empilhar na moto de quem
  * ja saiu e a decisao inteira desta tela; ela nao pode morar num tooltip.
  */
+/**
+ * QUEM PODE SAIR — e nao uma lista de nomes (20/09/2026).
+ *
+ * O DONO, com as palavras dele: "o modo que fica os disponiveis tem que ser
+ * melhor, ta muito padrao ... quero algo que nao fique com o que hoje em dia
+ * tem o nome de 'cara de IA' ... que de a sensacao de 'uau, ok, funciona bem
+ * e e bem bonito, e consigo ver tudo, e e animado'".
+ *
+ * O QUE ESTAVA ERRADO NAO ERA A PINTURA. Eram quatro retangulos identicos
+ * empilhados, cada um com um circulo de iniciais e um nome — e mais nada.
+ * Escolher entregador nao e reconhecer um nome numa lista: e uma COMPARACAO.
+ * Quem esta parado? Quem ja leva tres na garupa? De quem eu tenho sinal
+ * agora e de quem eu nao tenho ha meio turno? A tela nao respondia a nenhuma
+ * dessas, entao o operador escolhia pelo nome que ele decorou — e a lista
+ * podia muito bem ser um `<select>`.
+ *
+ * AGORA CADA LINHA CARREGA A PESSOA, e cada coisa que ela carrega e um dado
+ * que o servidor ja mandava e a tela jogava fora:
+ *
+ *   O ANEL E A COR DELA NO MAPA. `courierColor` e a mesma tabela que pinta a
+ *   moto andando na rua (`deliveryPalette().couriers`, geo-sim.ts). Escolher
+ *   "o roxo" aqui e ver o roxo saindo da loja dali a dois segundos — a doca
+ *   e o mapa passam a falar da mesma pessoa pela mesma cor, sem legenda.
+ *   E ela nao para no anel: vira `--rd-tone` da linha inteira, entao a brasa
+ *   do toque (`press-ember`) acende na cor DAQUELA pessoa.
+ *
+ *   O ROSTO E O ROSTO. `photoUrl` ja existia na ficha da base do dock e nao
+ *   chegava aqui. As iniciais ficam por baixo, sempre, para o link quebrado
+ *   nao virar um buraco cinza no lugar de alguem.
+ *
+ *   O SINAL E HONESTO. Com posicao fresca, um ponto que respira na cor dela e
+ *   "ao vivo" — o MESMO fato que tira o veiculo simulado do mapa. Sem, a
+ *   idade crua ("visto ha 11 h"), na unidade em que uma pessoa diria. Sem
+ *   nenhum dos dois, a placa, que e identidade e nao promessa.
+ *
+ *   A CARGA E FISICA. `activeCount` deixou de ser a frase "2 ativas" e virou
+ *   tracos: comparar quem esta mais leve vira uma varredura pela coluna, e
+ *   nao a leitura de quatro numeros. Zero nao desenha nada — a ausencia e a
+ *   resposta, e e ela que faz "quem esta livre" saltar aos olhos.
+ *
+ * E AS FAIXAS TEM O IDIOMA DA CASA: o mesmo fio (rotulo + contagem + linha)
+ * que separa "Em rota" de "Voltando" na fila logo acima. Um sexto padrao de
+ * cabecalho inventado so para este bloco seria exatamente a "cara de IA" que
+ * o dono descreveu.
+ */
 const CourierChooser = memo(function CourierChooser({
   couriers,
+  courierColor,
+  deliveries,
+  clock,
   value,
   disabled,
   ariaLabel,
   onPick,
 }: {
   couriers: DeliveryCourier[];
+  /** A cor de cada entregador no MAPA — a mesma, nunca uma segunda tabela. */
+  courierColor: Map<string, string>;
+  deliveries: DeliveryDto[];
+  clock: LiveClock;
   value: string;
   disabled?: boolean;
   ariaLabel: string;
@@ -3541,23 +3606,164 @@ const CourierChooser = memo(function CourierChooser({
   const { t } = useTranslation();
   const available = couriers.filter((c) => c.status === "AVAILABLE");
   const onRoute = couriers.filter((c) => c.status === "ON_ROUTE");
-  const option = (c: DeliveryCourier) => (
-    <button
+  const banda = (rotulo: string, quantos: number) => (
+    <p className="rd-chooser-band">
+      <span>{rotulo}</span>
+      <b>{quantos}</b>
+      <i aria-hidden="true" />
+    </p>
+  );
+  const linha = (c: DeliveryCourier) => (
+    <CourierOption
       key={c.id}
+      courier={c}
+      color={courierColor.get(c.id) ?? null}
+      deliveries={deliveries}
+      clock={clock}
+      picked={value === c.id}
+      disabled={disabled}
+      onPick={onPick}
+    />
+  );
+  return (
+    <div className="rd-chooser ros-cascade" role="group" aria-label={ariaLabel}>
+      {available.length > 0 &&
+        banda(t("delivery.routes.groupAvailable"), available.length)}
+      {available.map(linha)}
+      {onRoute.length > 0 &&
+        banda(t("delivery.routes.groupOnRoute"), onRoute.length)}
+      {onRoute.map(linha)}
+      {available.length === 0 && onRoute.length === 0 && (
+        <p className="rd-chooser-empty">
+          {t("delivery.routes.courierPlaceholder")}
+        </p>
+      )}
+    </div>
+  );
+});
+
+/**
+ * UMA PESSOA DA GARAGEM.
+ *
+ * Componente proprio, e nao um `map` gordo la em cima, por um motivo de
+ * relogio: a idade da ultima posicao ENVELHECE, entao a linha precisa assinar
+ * o tique de `useDeliveryClock` — e so quem tem `lastPositionAt` sem posicao
+ * fresca precisa disso. Assinando aqui, uma equipe de doze pessoas com uma
+ * posicao velha faz UMA linha reavaliar por segundo, e nao doze.
+ */
+const CourierOption = memo(function CourierOption({
+  courier,
+  color,
+  deliveries,
+  clock,
+  picked,
+  disabled,
+  onPick,
+}: {
+  courier: DeliveryCourier;
+  color: string | null;
+  deliveries: DeliveryDto[];
+  clock: LiveClock;
+  picked: boolean;
+  disabled?: boolean;
+  onPick: (courierId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const live = Boolean(courier.position);
+  const aging = !live && Boolean(courier.lastPositionAt);
+  const nowMs = useDeliveryClock(clock, aging);
+  const position = courierPositionState(courier, nowMs);
+  const report = courierReportRollup(deliveries, courier.id);
+  const reportText = report ? courierReportText(report, t) : null;
+  const seenText =
+    position && !position.live && position.minutes != null
+      ? lastPositionText(position.minutes, t)
+      : null;
+  /*
+   * O SINAL, NA ORDEM EM QUE ELE VALE. Posicao fresca vence tudo — e o unico
+   * fato desta linha que diz onde a pessoa ESTA. Depois vem a idade do ultimo
+   * sinal, que e o mesmo fato envelhecido. Sem nenhum dos dois, a placa: ela
+   * nao promete nada, so identifica — e e melhor que uma linha vazia debaixo
+   * do nome.
+   */
+  const sinal = position?.live
+    ? t("delivery.routes.courierLiveNow")
+    : (seenText ?? courier.plate ?? null);
+  const carga = Math.min(courier.activeCount, 4);
+  /*
+   * O AVISO VENCE A IDENTIDADE, e por isso a cor da pessoa NAO e estampada
+   * quando ha retorno vencido.
+   *
+   * O estilo em linha ganha de qualquer regra da folha — e a folha e quem
+   * sabe pintar `data-report="returnLate"` de perigo. Com a cor da pessoa
+   * cravada aqui, a linha de quem esta com o retorno atrasado saia no tom
+   * dela (medido na bancada: amarelo sereno onde devia haver vermelho), e o
+   * unico relato que muda a decisao de empilhar mais uma entrega em alguem
+   * passava despercebido.
+   *
+   * Quando nao ha o que avisar, a cor volta a ser a da pessoa no mapa.
+   */
+  const tomDaPessoa = report?.kind === "returnLate" ? null : color;
+  return (
+    <button
       type="button"
       className="rd-chooser-opt"
-      data-status={c.status}
-      aria-pressed={value === c.id}
+      data-status={courier.status}
+      /* O relato mais urgente desce como DADO; a folha decide o tom. O
+         retorno vencido e o unico que muda a decisao de empilhar mais uma
+         entrega em alguem, e por isso ele pinta a linha. */
+      data-report={report?.kind}
+      data-live={position?.live ? "" : undefined}
+      aria-pressed={picked}
       disabled={disabled}
+      /* A COR DA PESSOA NO MAPA vira o tom da linha inteira: anel, veiculo,
+         tracos da carga e a brasa do toque. Sem cor conhecida (entregador
+         fora do snapshot do mapa) — ou com um aviso que precisa vencer a
+         identidade —, a linha cai no tom que a FOLHA escolher. */
+      style={
+        tomDaPessoa ? ({ "--rd-tone": tomDaPessoa } as CSSProperties) : undefined
+      }
       onPointerDown={emberPointerDown}
-      onClick={() => onPick(c.id)}
+      onClick={() => onPick(courier.id)}
+      title={[
+        courier.name,
+        position?.live
+          ? t("delivery.routes.courierLiveTitle", { name: courier.name })
+          : seenText,
+        courier.activeCount > 0
+          ? t("delivery.routes.activeCount", { count: courier.activeCount })
+          : null,
+        reportText,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
     >
-      <span className="rd-courier-av is-sm">{initialsOf(c.name)}</span>
+      <span className="rd-chooser-face">
+        {/* A FOTO POR CIMA, AS INICIAIS POR BAIXO — o mesmo arranjo da ficha
+            da base do dock, e pelo mesmo motivo: link quebrado devolve a
+            pessoa em duas letras, nunca um buraco cinza. `referrerPolicy`
+            fecha o vazamento do endereco do painel para o host da imagem. */}
+        <b>{initialsOf(courier.name)}</b>
+        {courier.photoUrl && (
+          <img
+            className="rd-courier-photo"
+            src={courier.photoUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+          />
+        )}
+        <i className="rd-chooser-veh" aria-hidden="true">
+          <CourierVehicleGlyph vehicle={courier.vehicle} />
+        </i>
+      </span>
       <span className="rd-chooser-id">
-        <strong>{c.name}</strong>
-        {c.activeCount > 0 && (
-          <small>
-            {t("delivery.routes.activeCount", { count: c.activeCount })}
+        <strong>{courier.name}</strong>
+        {sinal && (
+          <small className="rd-chooser-sign">
+            {position?.live && <i aria-hidden="true" />}
+            {sinal}
           </small>
         )}
         {/*
@@ -3566,33 +3772,28 @@ const CourierChooser = memo(function CourierChooser({
           aparece ANTES de a pessoa sair — ate aqui o sistema so descobria a
           falta no acerto, depois de ela ja ter rodado o dia inteiro.
 
-          Ela NAO desabilita o botao: despachar quem ainda nao tem regua e
-          decisao legitima de quem esta no balcao com o pedido pronto. E ela
-          mora numa LINHA propria, abaixo do nome — dentro da pilula antiga a
-          borda de cima dela cortava o nome ao meio.
+          Ela NAO desabilita a linha: despachar quem ainda nao tem regua e
+          decisao legitima de quem esta no balcao com o pedido pronto.
         */}
-        {courierPayReady(c) === false && (
+        {courierPayReady(courier) === false && (
           <em className="rd-pay-chip">{t("delivery.couriers.pay.missing")}</em>
         )}
       </span>
+      {/* A CARGA, EM TRACOS. Zero nao desenha nada: a ausencia e a resposta, e
+          e ela que faz "quem esta livre" saltar na varredura da coluna. */}
+      {courier.activeCount > 0 && (
+        <span
+          className="rd-chooser-load"
+          aria-hidden="true"
+          data-over={courier.activeCount > 4 ? "" : undefined}
+        >
+          {Array.from({ length: carga }, (_, i) => (
+            <i key={i} style={{ "--rd-pip": String(i) } as CSSProperties} />
+          ))}
+          {courier.activeCount > 4 && <b>+{courier.activeCount - 4}</b>}
+        </span>
+      )}
     </button>
-  );
-  return (
-    <div className="rd-chooser" role="group" aria-label={ariaLabel}>
-      {available.length > 0 && (
-        <p className="rd-chooser-group">{t("delivery.routes.groupAvailable")}</p>
-      )}
-      {available.map(option)}
-      {onRoute.length > 0 && (
-        <p className="rd-chooser-group">{t("delivery.routes.groupOnRoute")}</p>
-      )}
-      {onRoute.map(option)}
-      {available.length === 0 && onRoute.length === 0 && (
-        <p className="rd-chooser-empty">
-          {t("delivery.routes.courierPlaceholder")}
-        </p>
-      )}
-    </div>
   );
 });
 
@@ -3626,6 +3827,9 @@ const DockStage = memo(function DockStage({
   kind,
   d,
   couriers,
+  courierColor,
+  deliveries,
+  clock,
   busy,
   onAssign,
   onReassign,
@@ -3634,6 +3838,11 @@ const DockStage = memo(function DockStage({
   kind: DockStageKind;
   d: DeliveryDto;
   couriers: DeliveryCourier[];
+  /** A cor de cada entregador no MAPA; a lista pinta com ela. */
+  courierColor: Map<string, string>;
+  /** A fila inteira: e dela que sai o relato de cada entregador. */
+  deliveries: DeliveryDto[];
+  clock: LiveClock;
   busy: boolean;
   onAssign: (id: string, courierId: string) => void;
   onReassign: (
@@ -3736,6 +3945,9 @@ const DockStage = memo(function DockStage({
       <div className="rd-stage-body">
         <CourierChooser
           couriers={couriers}
+          courierColor={courierColor}
+          deliveries={deliveries}
+          clock={clock}
           value={kind === "swap" ? swapCourierId : ""}
           disabled={busy}
           ariaLabel={t(

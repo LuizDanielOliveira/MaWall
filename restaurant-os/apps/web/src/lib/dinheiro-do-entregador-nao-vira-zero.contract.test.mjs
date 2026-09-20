@@ -407,7 +407,11 @@ test("o seletor de despacho nao manda mais a pessoa para a rua em silencio", () 
   // viaja junto — para marcar um aviso ninguem precisa da configuracao de
   // dinheiro de ninguem.
   assert.match(clienteApi, /payConfigured\?: boolean;/);
-  assert.match(rotas, /courierPayReady\(c\) === false/);
+  /* O parametro mudou de nome com a linha da escolha (20/09/2026): o `map`
+     anonimo de `c` virou um componente proprio, `CourierOption`, com o
+     entregador inteiro em `courier`. O que o contrato guarda e a GUARDA,
+     nao a letra dela. */
+  assert.match(rotas, /courierPayReady\((?:c|courier)\) === false/);
   assert.match(rotas, /className="rd-pay-chip"/);
   assert.match(rotas, /delivery\.couriers\.pay\.missing/);
 });

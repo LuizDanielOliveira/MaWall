@@ -168,8 +168,11 @@ test("o seletor e uma LISTA, com os grupos nomeados na tela", () => {
    * pedido a quem esta parado e empilhar na moto de quem ja saiu e a decisao
    * inteira desta tela; ela nao pode morar num tooltip.
    */
-  assert.match(seletor, /className="rd-chooser-group">\s*\{t\("delivery\.routes\.groupAvailable"\)\}/);
-  assert.match(seletor, /className="rd-chooser-group">\{t\("delivery\.routes\.groupOnRoute"\)\}/);
+  assert.match(seletor, /banda\(t\("delivery\.routes\.groupAvailable"\), available\.length\)/);
+  assert.match(seletor, /banda\(t\("delivery\.routes\.groupOnRoute"\), onRoute\.length\)/);
+  /* E a faixa fala o idioma da casa — rotulo, contagem, linha — em vez de um
+     sexto padrao de cabecalho inventado so para este bloco. */
+  assert.match(seletor, /className="rd-chooser-band"/);
 
   /* A pendencia de cadastro tem LINHA propria, dentro da coluna do nome: na
      pilula antiga a borda de cima dela virava um risco atravessando o nome. */
@@ -183,6 +186,68 @@ test("o seletor e uma LISTA, com os grupos nomeados na tela", () => {
   /* E a linha inteira e o alvo, nao uma pilula de 84px no meio de outras. */
   assert.match(regra('[data-ui-version="2"] .rd-chooser-opt'), /inline-size: 100%/);
   assert.match(regra('[data-ui-version="2"] .rd-chooser'), /flex-direction: column/);
+});
+
+test("a linha carrega a PESSOA, e a cor dela e a do mapa", () => {
+  /*
+   * O dono: "o modo que fica os disponiveis ... ta muito padrao ... 'cara de
+   * IA'". Eram quatro retangulos identicos com um circulo de iniciais e um
+   * nome. Escolher entregador e uma COMPARACAO — quem esta parado, quem ja
+   * leva tres, de quem eu tenho sinal — e nada disso estava na tela, embora
+   * o servidor ja mandasse tudo.
+   */
+  const linha = tela.slice(
+    tela.indexOf("const CourierOption = memo("),
+    tela.indexOf("const DockStage = memo("),
+  );
+  assert.ok(linha.length > 0, "a linha da escolha sumiu");
+
+  /* 1. A COR E A MESMA DO MAPA, e ela desce pela tela inteira em vez de
+        nascer de uma segunda tabela que divergiria na troca de tema. */
+  assert.match(tela, /courierColor=\{courierColor\}/);
+  assert.match(linha, /"--rd-tone": tomDaPessoa/);
+  /* 1b. E O AVISO VENCE A IDENTIDADE: estilo em linha ganha de qualquer
+         regra da folha, entao a cor da pessoa NAO pode ser estampada quando
+         ha retorno vencido — senao a folha nunca consegue pintar de perigo a
+         unica linha que muda a decisao de empilhar mais uma entrega. */
+  assert.match(
+    linha,
+    /report\?\.kind === "returnLate" \? null : color/,
+    "a cor da pessoa voltou a abafar o aviso de retorno vencido",
+  );
+  assert.match(
+    folha,
+    /\.rd-chooser-opt\[data-report="returnLate"\] \{\s*--rd-tone: var\(--ros-danger\);/,
+  );
+
+  /* 2. O ROSTO, com as iniciais por baixo (o contrato da foto cobre a ordem). */
+  assert.match(linha, /className="rd-chooser-face"/);
+  assert.match(linha, /courier\.photoUrl && \(/);
+
+  /* 3. O VEICULO E O DESENHO DA CASA, importado — nao um segundo desenho que
+        diverge no primeiro retoque que so um dos dois recebe. */
+  assert.match(
+    tela,
+    /import \{ CourierVehicleGlyph \} from "\.\/CourierVehicleGlyph";/,
+  );
+  assert.match(linha, /<CourierVehicleGlyph vehicle=\{courier\.vehicle\} \/>/);
+
+  /* 4. O SINAL E HONESTO, na ordem em que vale: posicao fresca, depois a
+        idade dela, e so entao a placa — que identifica sem prometer nada. */
+  assert.match(
+    linha,
+    /position\?\.live\s*\?\s*t\("delivery\.routes\.courierLiveNow"\)\s*:\s*\(seenText \?\? courier\.plate \?\? null\)/,
+  );
+
+  /* 5. A CARGA E FISICA, e zero nao desenha nada: a ausencia e a resposta, e
+        e ela que faz "quem esta livre" saltar na varredura da coluna. */
+  assert.match(linha, /courier\.activeCount > 0 && \(/);
+  assert.match(linha, /className="rd-chooser-load"/);
+  assert.doesNotMatch(
+    linha,
+    /activeCount === 0 \?/,
+    "desenhar tracos vazios para quem esta livre devolve o ruido que saiu",
+  );
 });
 
 test("a capsula viva tem duas apresentacoes, e nunca as duas juntas", () => {
