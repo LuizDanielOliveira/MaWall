@@ -5533,6 +5533,18 @@ const enUS: TranslationResource = {
   },
   operatorErrors: {
     codes: {
+      // Session transport, not authority: see the pt-BR note for the 19/09/2026
+      // kitchen outage these five exist to stop repeating.
+      CSRF_TOKEN_INVALID:
+        "This device's session went stale. Sign out and sign in again to continue.",
+      ORIGIN_REQUIRED_COOKIE_SESSION:
+        "This device's session went stale. Sign out and sign in again to continue.",
+      ORIGIN_REQUIRED_UNSIGNED_MUTATION:
+        "This action could not be confirmed as coming from this screen. Reload the page and try again.",
+      ORIGIN_NOT_TRUSTED:
+        "This screen is on an address the server does not recognise. Open the system from the official address and sign in again.",
+      CROSS_SITE_BLOCKED:
+        "This action came from another site and was blocked. Open the system from the official address and try again.",
       DELIVERY_REASSIGN_REQUIRED:
         'This delivery already has another courier. Use "Swap" and give a reason.',
       DELIVERY_REASSIGN_INVALID_STATE:
@@ -5949,17 +5961,17 @@ const enUS: TranslationResource = {
       reachUnavailable:
         "Real reach unavailable: the server has no routing key.",
       reachNoEngine: "Real reach only shows on the full map.",
-      timerArrived: "arrived at destination",
-      timerEta_one: "arrives in {{count}} min",
-      timerEta_other: "arrives in {{count}} min",
+      timerArrived: "arrived",
+      timerEta_one: "in {{count}} min",
+      timerEta_other: "in {{count}} min",
       /* A spent ETA is not an arrival: "arrived at destination" above comes
          from `arrivedAt`, the stamp the server writes (with lat/lng) when the
          courier taps "I'm here". With the promised time gone and no stamp,
          the timer can only say the expected time has passed. */
-      timerEtaSpent: "at the expected time",
-      timerReturned: "returned to the store",
-      timerReturnEta_one: "back in {{count}} min",
-      timerReturnEta_other: "back in {{count}} min",
+      timerEtaSpent: "past due",
+      timerReturned: "back",
+      timerReturnEta_one: "back in {{count}}m",
+      timerReturnEta_other: "back in {{count}}m",
       /* Measured from `placedAt` (server data); the simulated ETA clock never
          runs late, so this is the only honest wait a parked delivery has. */
       pendingFor_one: "pending for {{count}} min",

@@ -5758,6 +5758,30 @@ const ptBR = {
   operatorErrors: {
     codes: {
       /*
+       * TRANSPORTE DE SESSAO: cinco recusas do `CsrfOriginGuard` que NAO sao
+       * de autoridade.
+       *
+       * Em 19/09/2026 a cozinha parou e leu "Você não tem permissão para
+       * executar esta ação". Nao era cargo: remover o segundo fator apagou os
+       * refresh tokens, o navegador seguiu com o cookie de sessao e o cookie
+       * CSRF ficou para tras. O guard so olha metodo inseguro, entao a fila
+       * (GET) continuou pintando e todo "Marcar pronto" (PATCH) morria em 403.
+       * A frase generica de 403 mandou procurar `RolePermission`, e a saida
+       * real — sair e entrar de novo — nao estava escrita em lugar nenhum.
+       *
+       * Por isso estas cinco dizem O QUE FAZER, nao o que faltou.
+       */
+      CSRF_TOKEN_INVALID:
+        "Sua sessão ficou velha neste aparelho. Saia e entre novamente para continuar.",
+      ORIGIN_REQUIRED_COOKIE_SESSION:
+        "Sua sessão ficou velha neste aparelho. Saia e entre novamente para continuar.",
+      ORIGIN_REQUIRED_UNSIGNED_MUTATION:
+        "Esta ação não pôde ser confirmada como vinda desta tela. Recarregue a página e tente de novo.",
+      ORIGIN_NOT_TRUSTED:
+        "Esta tela está num endereço que o servidor não reconhece. Abra o sistema pelo endereço oficial e entre novamente.",
+      CROSS_SITE_BLOCKED:
+        "Esta ação partiu de outro site e foi bloqueada. Abra o sistema pelo endereço oficial e tente de novo.",
+      /*
        * ENTREGA: os codigos que a troca de entregador pode devolver.
        *
        * A frase do servidor ja e copy de operador em pt-BR, mas ela nao viaja
@@ -6207,9 +6231,9 @@ const ptBR = {
       reachUnavailable:
         "Alcance real indisponível: o servidor está sem chave de roteirização.",
       reachNoEngine: "Alcance real só aparece no mapa completo.",
-      timerArrived: "chegou ao destino",
-      timerEta_one: "chega em {{count}} min",
-      timerEta_other: "chega em {{count}} min",
+      timerArrived: "chegou",
+      timerEta_one: "em {{count}} min",
+      timerEta_other: "em {{count}} min",
       /*
        * O ETA VENCIDO NÃO É UMA CHEGADA.
        *
@@ -6219,10 +6243,10 @@ const ptBR = {
        * dizer que passou da hora prevista: a simulação tinge o tom, nunca
        * afirma que alguém chegou.
        */
-      timerEtaSpent: "no horário previsto",
-      timerReturned: "retornou à loja",
-      timerReturnEta_one: "retorno em {{count}} min",
-      timerReturnEta_other: "retorno em {{count}} min",
+      timerEtaSpent: "passou da hora",
+      timerReturned: "voltou",
+      timerReturnEta_one: "volta em {{count}} min",
+      timerReturnEta_other: "volta em {{count}} min",
       /*
        * A ESPERA DA PENDENTE E MEDIDA DE `placedAt` — dado real do servidor.
        * O relogio simulado do ETA nunca produz atraso (o entregador simulado

@@ -1269,9 +1269,12 @@ export const envSchema = z
 
     // ROTAS & ENTREGAS. Provedores externos, todos OPCIONAIS (degradação graciosa):
     //  - MAPBOX_TOKEN: liga o ROTEAMENTO COM TRÂNSITO AO VIVO (Mapbox driving-traffic).
-    //    Ausente → cai no OSRM (rua real, fluxo livre) e o app marca "ETA estimado".
+    //    Ausente → cai na reserva SE houver uma declarada; sem ela, em linha
+    //    reta, que mede menos que a rua e se identifica como `source: 'straight'`.
     //    Token de SERVIDOR e SEM restrição de URL — o porquê está logo abaixo.
-    //  - OSRM_URL / NOMINATIM_URL: sobrescrevem os serviços públicos (self-host).
+    //  - OSRM_URL / NOMINATIM_URL: são a CONDIÇÃO de cada reserva, não um
+    //    override dela. Ausentes, nenhuma chamada sai para servidor público —
+    //    era por padrão que o endereço e as coordenadas do cliente vazavam.
     /**
      * Token de SERVIDOR. Compra Directions, Isochrone e Geocoding server-side e
      * nunca chega ao navegador — `routing-provider.publicMapboxToken` só devolve
@@ -1301,6 +1304,24 @@ export const envSchema = z
           'MAPBOX_PUBLIC_TOKEN precisa ser um token publico (pk.*): ele vai para o navegador',
       })
       .optional(),
+    /*
+     * OSRM_URL passou a ser a CONDICAO da reserva de roteirizacao (19/09/2026).
+     *
+     * Ate esta data, ausente, `routing-provider.ts` caia em
+     * `https://router.project-osrm.org` — o servidor de DEMONSTRACAO do
+     * projeto, publico e sem contrato. A URL da rota nao leva um endereco:
+     * leva o PAR de coordenadas `origem;destino`. A origem e a loja, fixa; o
+     * destino e a porta de quem pediu, com precisao de metros. A sequencia de
+     * destinos ao longo de um dia desenha a carteira de clientes do
+     * restaurante para um terceiro, no log de acesso dele.
+     *
+     * Mesma decisao do NOMINATIM_URL, logo abaixo, e pelo mesmo motivo. Agora
+     * a reserva so existe com instancia PROPRIA declarada aqui. Sem ela e sem
+     * Mapbox, a rota degrada para linha reta — que mede MENOS que a rua, e
+     * isso e taxa de entrega e pagamento de entregador. Producao tem
+     * `MAPBOX_TOKEN`, entao esse ramo so acende quando o Mapbox cai; a queda
+     * ja grita no log, e a linha reta se identifica como `source: 'straight'`.
+     */
     OSRM_URL: z.string().url().optional(),
     /*
      * NOMINATIM_URL passou a ser a CONDICAO da reserva (29/08/2026).

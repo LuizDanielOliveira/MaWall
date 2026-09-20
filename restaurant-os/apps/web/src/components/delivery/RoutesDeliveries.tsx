@@ -113,9 +113,13 @@ import {
 import {
   STATUS_META,
   type MapFrame,
+  type RunStopIndex,
   brl,
+  compareRunStops,
   deliveryPalette,
+  indexRunStops,
   km,
+  promisedFromStoreSec,
   simulationArrived,
 } from "./geo-sim";
 import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
@@ -2461,6 +2465,176 @@ function localDayStartMs(): number {
 // fleet; only the map and the dock chrome stay out of the tick. Pending rows
 // DO subscribe (DeliveryRow): they measure the age of `placedAt` to say
 // "ha N min" and to raise `data-waiting="long"`.
+/**
+ * A CORRIDA NA DOCA — ela sempre esteve ali, so estava DESMONTADA.
+ *
+ * O servidor despacha por corrida desde a1846d8d: tres entregas do mesmo
+ * entregador saem numa ida so, com pernas encadeadas e o MESMO `dispatchedAt`
+ * nas tres. Os dois mapas ja desenhavam uma moto e uma linha. A doca nao: ela
+ * fazia `dispatched.map(activeRow)` e o operador via tres motoboys onde havia
+ * um, sem saber qual casa vinha primeiro.
+ *
+ * POR QUE ESTA FORMA, e nao um contentor.
+ *
+ * A mudanca de estrutura que faz a ida existir na tela NAO E UM ELEMENTO
+ * NOVO, E O VAO. `.rd-list` separa os cartoes com `gap: .5rem` e cada
+ * `.rd-row` pinta, na aresta esquerda, 4px que dizem o ESTADO daquela entrega
+ * (`.rd-row::before`). Encostados, esses 4px EMENDAM sozinhos: o fio da
+ * viagem passa a existir sem uma gota de tinta nova, e continua segmentado
+ * por estado — porque cada parada tem o seu. A borda esquerda segue sendo
+ * ESTADO (uma parada travada no codigo da porta dentro de uma ida saudavel
+ * precisa continuar gritando sozinha) e a de cima segue sendo CATEGORIA (a
+ * faixa). O agrupamento e dito por PROXIMIDADE, canal que a casa ainda nao
+ * tinha gasto.
+ *
+ * Um `<div>` de corrida por fora custaria tres regressoes de uma vez:
+ * `.ros-cascade > *` passaria a escalonar blocos em vez de cartoes,
+ * `.rd-list > .rd-row { content-visibility: auto }` (a economia que segura a
+ * doca longa) pararia de casar, e a transicao de vista das linhas perderia o
+ * seletor. O cabecalho e IRMAO das linhas, nunca pai.
+ *
+ * E ELE PAGA O PROPRIO ESPACO. Tres fatos eram identicos nas tres linhas: o
+ * avatar, o nome do entregador e "saiu ha 17 min". Os dois primeiros eram
+ * redundancia; o terceiro era pior — "saiu ha 17 min" e verdade sobre a MOTO,
+ * nao sobre a terceira casa, para a qual ela nem comecou a andar. Os tres
+ * sobem. A linha ganha em troca a unica coisa que nao sabia dizer: a posicao
+ * na cadeia.
+ *
+ * O NOME: o cabecalho NAO nomeia a coisa. "Corrida"/"run" ja tem dono neste
+ * catalogo (`alerts.*.noRunTitle`, "Pedido aceito SEM corrida de entrega",
+ * fala do REGISTRO de entrega) e "ida" tambem (`kpiKmOut: "KM de ida"`). Um
+ * segundo sentido para a mesma palavra seria a patologia desta tarefa por via
+ * do vocabulario. O cabecalho diz QUEM e QUANTAS PARADAS; o resto e desenho —
+ * que e o que a faixa ja faz ("Em rota", nunca "faixa das entregas em rota").
+ */
+interface RunCluster {
+  /** `runKeyOf`: `courierId@dispatchedAt`. */
+  key: string;
+  /**
+   * O tamanho da corrida INTEIRA, nao o pedaco que caiu nesta faixa.
+   *
+   * A CORRIDA SE RASGA ENTRE FAIXAS e este numero e o que torna o rasgo
+   * legivel em vez de escondido. Baixada a parada 1 de uma ida de tres, ela
+   * vai para "Voltando" enquanto a moto segue para a parada 2. Mover a ida
+   * inteira de faixa foi considerado e RECUSADO: o fio "Voltando · N" conta
+   * o numero do SERVIDOR, e a faixa passaria a dizer 3 mostrando 2; e sob o
+   * recorte "Entregues" a linha movida sumiria da tela. Dizer a verdade custa
+   * menos: o cabecalho diz "3 paradas", as linhas dizem 2/3 e 3/3, e o
+   * operador le sozinho que uma das tres ja desceu.
+   */
+  total: number;
+  /** As paradas DESTA faixa, na ordem da rua (`compareRunStops`). */
+  stops: DeliveryDto[];
+}
+
+/**
+ * O POSTO DA LINHA DENTRO DA PILHA. `null` = entrega solta, e ai o cartao e
+ * byte a byte o de hoje (regra da casa: a esmagadora maioria das entregas e
+ * solo, e encher a tela de moldura para elas seria piorar o comum para
+ * melhorar o raro).
+ */
+interface RunStopSlot {
+  /** Posicao na CADEIA — `routeSeq` asc, contra o total da corrida inteira. */
+  index: number;
+  total: number;
+  /** A parada que a moto faz AGORA: `leadIndexOf`, a mesma regra do mapa. */
+  lead: boolean;
+  /**
+   * Onde a linha cai na PILHA DESTA FAIXA: cantos e emenda, nunca a cadeia.
+   * Os dois nao sao a mesma coisa — com a parada 1 ja baixada, a pilha de
+   * "Em rota" COMECA na linha que diz 2/3.
+   */
+  place: "start" | "mid" | "end";
+  courierName: string;
+}
+
+/**
+ * A FAIXA JA ORDENADA VIRA UMA FILA DE CORRIDAS.
+ *
+ * Para a ida existir, as paradas dela precisam ser VIZINHAS. A regra: a
+ * corrida herda o POSTO da parada mais urgente dela (a primeira aparicao na
+ * lista que `triageDeliveries` ja ordenou); dentro dela manda a rua. A
+ * ordenacao existente continua no comando — ela so passa a ordenar IDAS em
+ * vez de linhas soltas.
+ *
+ * Parada sem posto (fora da rua, ou entrega sem entregador) e um aglomerado
+ * de uma so: a lista degrada para exatamente o que ela e hoje.
+ */
+function clusterRuns(
+  list: readonly DeliveryDto[],
+  posts: ReadonlyMap<string, RunStopIndex>,
+): RunCluster[] {
+  const clusters: RunCluster[] = [];
+  const byKey = new Map<string, RunCluster>();
+  for (const delivery of list) {
+    const post = posts.get(delivery.id);
+    if (!post) {
+      clusters.push({ key: `row:${delivery.id}`, total: 1, stops: [delivery] });
+      continue;
+    }
+    const open = byKey.get(post.runKey);
+    if (open) {
+      open.stops.push(delivery);
+      continue;
+    }
+    const cluster: RunCluster = {
+      key: post.runKey,
+      total: post.total,
+      stops: [delivery],
+    };
+    byKey.set(post.runKey, cluster);
+    clusters.push(cluster);
+  }
+  for (const cluster of clusters)
+    if (cluster.stops.length > 1) cluster.stops.sort(compareRunStops);
+  return clusters;
+}
+
+/**
+ * O FIO DA PILHA: o MESMO idioma de `.rd-band-head` (rotulo + numero mono +
+ * linha de 1px), uma altura abaixo e sem caixa-alta, porque ele carrega um
+ * nome de gente. Quem ja le "Em rota · 3" le "JC Joao Carlos · 3 paradas ——
+ * saiu ha 17 min" sem instrucao.
+ *
+ * Ele tem RELOGIO PROPRIO de proposito: o da lista so bate com ordenacao por
+ * urgencia, e "saiu ha N min" congelado no cabecalho seria a repeticao, com
+ * outra roupa, da mentira que ele veio tirar das linhas.
+ */
+const RunHead = memo(function RunHead({
+  cluster,
+  clock,
+}: {
+  cluster: RunCluster;
+  clock: LiveClock;
+}) {
+  const { t } = useTranslation();
+  const nowMs = useDeliveryClock(clock, true);
+  const head = cluster.stops[0];
+  const departedAt = head.dispatchedAt;
+  const outMinutes = departedAt
+    ? Math.max(0, Math.floor((nowMs - Date.parse(departedAt)) / 60_000))
+    : null;
+  return (
+    <h4 className="rd-run-head">
+      <span className="rd-courier-av is-sm" aria-hidden="true">
+        {head.courierName ? initialsOf(head.courierName) : "—"}
+      </span>
+      <span className="rd-run-who">
+        {head.courierName ?? t("delivery.routes.noCourier")}
+      </span>
+      <b className="rd-run-count">
+        {t("delivery.routes.runStops", { count: cluster.total })}
+      </b>
+      <i aria-hidden="true" />
+      {outMinutes != null && (
+        <span className="rd-run-ago">
+          {t("delivery.routes.dispatchedAgo", { count: outMinutes })}
+        </span>
+      )}
+    </h4>
+  );
+});
+
 function useDeliveryClock(clock: LiveClock, enabled: boolean) {
   return useSyncExternalStore(
     enabled ? clock.subscribe : subscribeNever,
@@ -2666,6 +2840,42 @@ const DeliveryLists = memo(function DeliveryLists({
     [deliveries, noticeHrefFor],
   );
   /*
+   * O POSTO DE CADA PARADA vem do INSTANTANEO INTEIRO, nunca da faixa: e por
+   * isso que "3 paradas" e o tamanho da ida, e nao o pedaco dela que coube
+   * aqui. Mesma chave, mesma ordem e mesma parada da vez que os dois mapas
+   * usam — `indexRunStops` e `planRuns` leem a mesma `groupRuns`.
+   */
+  const runStops = useMemo(() => indexRunStops(deliveries), [deliveries]);
+  /*
+   * As duas faixas viram filas de corridas numa passada so, e os POSTOS de
+   * pilha nascem aqui — nao no JSX. Montar o objeto na hora de renderizar
+   * daria a `ActiveRow` (que e `memo`) uma identidade nova a cada quadro do
+   * relogio, e o `memo` de todas as linhas da doca pararia de valer.
+   */
+  const runBands = useMemo(() => {
+    const onRoute = clusterRuns(dispatched, runStops);
+    const back = clusterRuns(done, runStops);
+    const slots = new Map<string, RunStopSlot>();
+    for (const cluster of [...onRoute, ...back]) {
+      // UMA PARADA NA FAIXA NAO E UMA PILHA. Sem cabecalho em cima, "2/3"
+      // seria uma charada: nao ha nada na tela dizendo o que e o 3.
+      if (cluster.stops.length < 2) continue;
+      const last = cluster.stops.length - 1;
+      const courierName = cluster.stops[0].courierName ?? "";
+      cluster.stops.forEach((delivery, i) => {
+        const post = runStops.get(delivery.id);
+        slots.set(delivery.id, {
+          index: post?.index ?? i + 1,
+          total: cluster.total,
+          lead: post?.lead ?? false,
+          place: i === 0 ? "start" : i === last ? "end" : "mid",
+          courierName,
+        });
+      });
+    }
+    return { onRoute, back, slots };
+  }, [dispatched, done, runStops]);
+  /*
    * O FIO DE FAIXA: eyebrow + linha de 1px + contagem DO SERVIDOR (`stats`
    * do overview, o mesmo numero do contador do topo) — nunca a contagem da
    * pagina. Com busca ou entregador pressionado, "N de M": N e o que a
@@ -2689,6 +2899,7 @@ const DeliveryLists = memo(function DeliveryLists({
     <ActiveRow
       key={d.id}
       d={d}
+      runStop={runBands.slots.get(d.id) ?? null}
       selected={d.id === selectedId}
       couriers={assignableCouriers}
       busy={busy}
@@ -2709,6 +2920,44 @@ const DeliveryLists = memo(function DeliveryLists({
       onReturn={onReturn}
     />
   );
+  /*
+   * A FAIXA DESENHA CORRIDAS, e cada corrida de uma parada so desenha o que
+   * ela sempre desenhou. O cabecalho entra como IRMAO das linhas (nada de
+   * `<div>` por fora: `.rd-list > .rd-row` e `.ros-cascade > *` continuam
+   * casando), e a pilha e fechada pela folha, que come o vao entre irmaos da
+   * mesma moto.
+   */
+  const runBand = (clusters: RunCluster[]) =>
+    clusters.flatMap((cluster) =>
+      cluster.stops.length < 2
+        ? [activeRow(cluster.stops[0])]
+        : [
+            <RunHead
+              key={`run:${cluster.key}`}
+              cluster={cluster}
+              clock={clock}
+            />,
+            ...cluster.stops.map((d) => activeRow(d)),
+          ],
+    );
+  /*
+   * O SEGUNDO NUMERO DO FIO: quantas MOTOS a faixa desenhou. O primeiro
+   * continua sendo a contagem do SERVIDOR (entregas), intocada — sao coisas
+   * diferentes, e por isso uma leva unidade e a outra nao.
+   *
+   * Ele so nasce quando DIZ algo novo: com sete entregas em sete motos,
+   * "Em rota · 7 · 7 motos" seria ruido no caso comum. Aparece exatamente
+   * quando houve encadeamento.
+   */
+  const bandRuns = (clusters: RunCluster[], rows: number) =>
+    clusters.length > 0 && clusters.length < rows ? (
+      <em
+        className="rd-band-runs"
+        title={t("delivery.routes.bandRunsTitle")}
+      >
+        {t("delivery.routes.bandRuns", { count: clusters.length })}
+      </em>
+    ) : null;
   /* As faixas levam `key` por filtro: trocar de aba REMONTA a faixa e os
      cartoes chegam em cascata (`ros-cascade`), como no mockup. */
   return (
@@ -2766,9 +3015,10 @@ const DeliveryLists = memo(function DeliveryLists({
           <h3 className="rd-band-head">
             <span>{t("delivery.routes.tabDispatched")}</span>
             {counts && <b>{bandCount(dispatched.length, counts.dispatched)}</b>}
+            {bandRuns(runBands.onRoute, dispatched.length)}
             <i aria-hidden="true" />
           </h3>
-          {dispatched.map(activeRow)}
+          {runBand(runBands.onRoute)}
           {dispatched.length === 0 && (
             <div className="rd-empty" data-empty="dispatched">
               <p>
@@ -2812,9 +3062,10 @@ const DeliveryLists = memo(function DeliveryLists({
                 })}
               </em>
             )}
+            {bandRuns(runBands.back, done.length)}
             <i aria-hidden="true" />
           </h3>
-          {done.map(activeRow)}
+          {runBand(runBands.back)}
           {done.length === 0 && (
             <div className="rd-empty" data-empty="delivered">
               <p>
@@ -3953,6 +4204,7 @@ const CODE_REASON_KEYS: Record<string, string> = {
 
 const ActiveRow = memo(function ActiveRow({
   d,
+  runStop,
   selected,
   couriers,
   busy,
@@ -3973,6 +4225,12 @@ const ActiveRow = memo(function ActiveRow({
   onReturn,
 }: {
   d: DeliveryDto;
+  /**
+   * O posto desta parada na pilha da corrida — `null` na entrega solta, e ai
+   * o cartao e exatamente o de hoje. Ele chega pronto de `runBands.slots`
+   * (identidade estavel: o `memo` desta linha depende disso).
+   */
+  runStop: RunStopSlot | null;
   selected: boolean;
   couriers: DeliveryCourier[];
   busy: boolean;
@@ -4121,12 +4379,30 @@ const ActiveRow = memo(function ActiveRow({
    */
   let progress: number | null = null;
   let outMinutes: number | null = null;
-  if (d.status === "DISPATCHED" && d.dispatchedAt && d.routeDurationSec) {
+  /*
+   * NA PARADA ENCADEADA O CRONOMETRO CONTA CONTRA A PROMESSA, NAO CONTRA A
+   * PERNA — e este era um relogio que mentia sozinho.
+   *
+   * `routeDurationSec` e a medicao da PROPRIA perna (parada anterior -> esta);
+   * `dispatchedAt` e a saida da LOJA, e e o mesmo carimbo nas tres paradas da
+   * ida. Na parada 2 de uma corrida, portanto, a conta comparava oito minutos
+   * de percurso com vinte minutos de relogio: o cartao escrevia "no horario
+   * previsto" com a moto ainda na primeira casa. `simulationArrived` — que
+   * TINGE este mesmo cronometro — ja media contra `etaMinutes`, cumulativo
+   * desde a loja; as duas leituras do mesmo cartao se contradiziam.
+   *
+   * A primeira parada e a entrega solta ficam INTOCADAS: ali a perna E o
+   * percurso desde a loja, e `countdownSec` e literalmente `routeDurationSec`.
+   */
+  const countdownSec =
+    (runStop && runStop.index > 1 ? promisedFromStoreSec(d) : null) ??
+    d.routeDurationSec;
+  if (d.status === "DISPATCHED" && d.dispatchedAt && countdownSec) {
     const realElapsedSec = (nowMs - Date.parse(d.dispatchedAt)) / 1000;
     const elapsedSec = realElapsedSec * simSpeed;
-    const remMin = (d.routeDurationSec - elapsedSec) / 60;
+    const remMin = (countdownSec - elapsedSec) / 60;
     if (simSpeed === 1)
-      progress = Math.min(1, Math.max(0, realElapsedSec / d.routeDurationSec));
+      progress = Math.min(1, Math.max(0, realElapsedSec / countdownSec));
     if (arrived)
       timer = { text: t("delivery.routes.timerArrived"), tone: "arrived" };
     else if (etaSpent || remMin <= 0.2)
@@ -4187,6 +4463,32 @@ const ActiveRow = memo(function ActiveRow({
       Math.floor((nowMs - Date.parse(d.dispatchedAt)) / 60_000),
     );
   }
+  /*
+   * O SLOT DA FRASE TROCA DE DONO NA PARADA ENCADEADA.
+   *
+   * "saiu ha 17 min" e verdade sobre a MOTO: `dispatchedAt` e o mesmo carimbo
+   * nas tres paradas, entao a frase aparecia TRIPLICADA numa ida de tres, e
+   * na ultima linha ela era pior que repeticao — a moto nem comecou a andar
+   * em direcao aquela casa. Ela subiu para o cabecalho da pilha, que e quem
+   * fala pela moto.
+   *
+   * O que desce para ca e o CRONOMETRO DESTA parada, com o tom dele: ele
+   * morava na coluna direita, que mede o botao (84px), e aqui tem ~200px. E a
+   * mudanca de 19/09/2026 ("o tempo e uma frase, e frase mora na coluna das
+   * frases") levada as ultimas consequencias. Sem cronometro nao ha frase: um
+   * slot vazio e melhor que repetir o cabecalho.
+   */
+  const agoText: string | null = runStop
+    ? (timer?.text ?? null)
+    : outMinutes != null
+      ? t("delivery.routes.dispatchedAgo", { count: outMinutes })
+      : waitedMinutes != null
+        ? waitedMinutes >= 1
+          ? t("delivery.routes.waitedFor", { count: waitedMinutes })
+          : t("delivery.routes.justNow")
+        : timer
+          ? timer.text
+          : (d.courierName ?? t("delivery.routes.noCourier"));
   const initials = d.courierName ? initialsOf(d.courierName) : null;
   /*
    * O cartao mede 84px tambem selecionado (mockup): em rota mostra avatar,
@@ -4239,15 +4541,32 @@ const ActiveRow = memo(function ActiveRow({
          que diz "e este cartao" e nao "este cartao esta preso". `locked` e a
          entrega que so a loja destrava. */
       data-code={codeLocked ? "locked" : awaitsCode ? "waiting" : undefined}
+      /* Onde a linha cai na PILHA: a folha come o vao acima, tira os cantos
+         da emenda e deixa as colunas de 4px emendarem num fio so. Nao diz
+         nada sobre a cadeia — quem diz e a pilula. */
+      data-run={runStop?.place}
       style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
       onPointerDown={emberPointerDown}
       aria-pressed={selected}
-      aria-label={t("delivery.routes.selectDeliveryAria", {
-        code: d.code,
-        customer: d.customerName,
-      })}
+      /* Na pilha, o rotulo carrega o posto e o entregador: quem navega por
+         leitor de tela nao ve a proximidade nem o fio, e sem isso "entrega
+         D-E23FB5 de Maria" nao diz que ela e a segunda das tres do Joao. */
+      aria-label={
+        runStop
+          ? t("delivery.routes.selectRunStopAria", {
+              code: d.code,
+              customer: d.customerName,
+              index: runStop.index,
+              total: runStop.total,
+              courier: runStop.courierName,
+            })
+          : t("delivery.routes.selectDeliveryAria", {
+              code: d.code,
+              customer: d.customerName,
+            })
+      }
       onClick={() => onSelect(d.id)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -4275,8 +4594,50 @@ const ActiveRow = memo(function ActiveRow({
         <span className="rd-row-ident">
           <span className="rd-row-code">
             {d.code}
-            {d.routeSeq != null ? ` · ${d.routeSeq}` : ""}
+            {/* NA PILHA O SUFIXO SAI: a pilula ao lado passou a ser dona da
+                ordem, e "D-E23FB5 · 2" seguido de "2/3" diria a mesma coisa
+                duas vezes — com o numero solto significando menos. Fora da
+                pilha ele fica: e a unica pista de sequencia que aquela linha
+                tem. */}
+            {runStop == null && d.routeSeq != null ? ` · ${d.routeSeq}` : ""}
           </span>
+          {/*
+            A PILULA DA CADEIA — "2/3", e nao "2".
+            O denominador e o que transforma um numero de rota (que o operador
+            nunca soube ler) numa resposta a "o que falta": ele diz o tamanho
+            da IDA INTEIRA, mesmo quando a faixa so desenha duas linhas.
+            `data-lead` marca a parada que a moto faz AGORA — a MESMA
+            `leadIndexOf` que poe a moto no mapa, para o cartao marcado e o
+            veiculo desenhado nunca apontarem casas diferentes. O sinal dela e
+            o PREENCHIMENTO, nao a cor: cor sozinha nao e sinal.
+            O "2/3" e `aria-hidden` e a frase inteira vem ao lado, porque
+            "dois barra tres" nao e o que um leitor de tela deve dizer.
+          */}
+          {runStop && (
+            <b
+              className="rd-run-step"
+              data-lead={runStop.lead ? "" : undefined}
+              title={t("delivery.routes.runStepTitle", {
+                index: runStop.index,
+                total: runStop.total,
+                courier: runStop.courierName,
+              })}
+            >
+              <span aria-hidden="true">
+                {runStop.index}
+                <i>/</i>
+                {runStop.total}
+              </span>
+              <span className="ros-sr-only">
+                {t(
+                  runStop.lead
+                    ? "delivery.routes.runStepLeadAria"
+                    : "delivery.routes.runStepAria",
+                  { index: runStop.index, total: runStop.total },
+                )}
+              </span>
+            </b>
+          )}
           {d.status === "ASSIGNED" && d.courierName && (
             <span className="rd-row-courier-name">{d.courierName}</span>
           )}
@@ -4300,24 +4661,22 @@ const ActiveRow = memo(function ActiveRow({
           cabe inteiro; o dinheiro ficou sozinho a direita, onde o olho do
           operador ja o procura.
         */}
-        <span
-          className="rd-row-ago"
-          title={
-            waitedMinutes != null
-              ? t("delivery.routes.pendingFor", { count: waitedMinutes })
-              : undefined
-          }
-        >
-          {outMinutes != null
-            ? t("delivery.routes.dispatchedAgo", { count: outMinutes })
-            : waitedMinutes != null
-              ? waitedMinutes >= 1
-                ? t("delivery.routes.waitedFor", { count: waitedMinutes })
-                : t("delivery.routes.justNow")
-              : timer
-                ? timer.text
-                : (d.courierName ?? t("delivery.routes.noCourier"))}
-        </span>
+        {agoText !== null && (
+          <span
+            className="rd-row-ago"
+            /* O tom do cronometro viaja junto com ele: na pilha esta frase E
+               o cronometro, e um "no horario previsto" cinza ao lado de um
+               "em 2 min" cinza esconderia justamente a linha que urge. */
+            data-eta={runStop && timer ? timer.tone : undefined}
+            title={
+              waitedMinutes != null
+                ? t("delivery.routes.pendingFor", { count: waitedMinutes })
+                : undefined
+            }
+          >
+            {agoText}
+          </span>
+        )}
         {/* O relato vira uma frase no cartao, nao um enfeite: ele diz o que
             AINDA FALTA (a baixa, a confirmacao do retorno) e a acao dele
             continua na segunda linha, sem mudar de dono.
@@ -4377,8 +4736,13 @@ const ActiveRow = memo(function ActiveRow({
         onPointerDown={paraSoNoBotao}
       >
         <span className="rd-row-side">
-          {(d.status === "DISPATCHED" ||
-            (d.status === "DELIVERED" && !d.settledAt)) &&
+          {/* NA PILHA O AVATAR NAO NASCE: quem esta na rua e dito UMA vez, no
+              cabecalho, e o cronometro foi para a coluna das frases. A coluna
+              mantem `inline-size: var(--rd-action-w)` — nada se mexe de
+              lugar; o que ela devolve sao ~36px de texto por linha. */}
+          {runStop == null &&
+            (d.status === "DISPATCHED" ||
+              (d.status === "DELIVERED" && !d.settledAt)) &&
             initials && (
               <span
                 className="rd-row-courier"
@@ -4387,12 +4751,22 @@ const ActiveRow = memo(function ActiveRow({
                 <span className="rd-courier-av is-sm" aria-hidden="true">
                   {initials}
                 </span>
-                {timer && (
-                  <b className="rd-row-eta" data-eta={timer.tone}>
-                    {timer.text}
-                  </b>
-                )}
               </span>
+            )}
+          {/* O CRONOMETRO SAIU DE DENTRO DO AVATAR (19/09/2026).
+              Ao lado do avatar sobravam ~60px e "em 6 min" precisa de 62:
+              a frase quebrava em duas linhas ou era decepada. Como IRMAO
+              ele recebe a coluna inteira (`--rd-action-w`), e o `title` do
+              `.rd-row-courier` volta a dizer SO o nome de quem esta na rua
+              — antes ele cobria o cronometro junto, e passar o mouse no
+              tempo mostrava o nome. */}
+          {runStop == null &&
+            (d.status === "DISPATCHED" ||
+              (d.status === "DELIVERED" && !d.settledAt)) &&
+            timer && (
+              <b className="rd-row-eta" data-eta={timer.tone}>
+                {timer.text}
+              </b>
             )}
           <span className="rd-row-money">
             <b>{brl(d.totalCents)}</b>

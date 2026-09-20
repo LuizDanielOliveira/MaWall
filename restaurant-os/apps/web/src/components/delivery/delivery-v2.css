@@ -74,7 +74,10 @@
      84px na linha de base do portao), e nao a que ela reservava. */
   --rd-action-h: 2.75rem;
   --rd-action-h-sm: 1.75rem;
-  --rd-action-w: 5.25rem;
+  /* 5.25rem (84px) nao cabia "em 6 min" (62px) ao lado do avatar nem a frase
+     mais longa do cronometro sozinha na coluna. 6rem = 96px: a maior delas
+     entra numa linha so, e o teto de 7.5rem da coluna continua onde estava. */
+  --rd-action-w: 6rem;
   --rd-sheet-h: 5.5rem;
   --rd-tone: var(--ros-text-muted);
 
@@ -1173,6 +1176,15 @@ html:has([data-ui-version="2"] .rd-page) {
   font-size: 0.8125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  /* IRMAO DO AVATAR, NAO FILHO (19/09/2026). Sozinho na coluna ele podia
+     quebrar em duas linhas e empurrar o dinheiro para baixo — a linha da
+     doca mudava de altura conforme o relogio andava. `nowrap` trava a
+     frase numa linha, e a altura minima e a mesma do pill de acao, para a
+     coluna nao pular quando o cronometro nasce ou morre. */
+  white-space: nowrap;
+  min-block-size: var(--rd-action-h-sm);
+  display: inline-flex;
+  align-items: center;
 }
 
 /* Faltando menos de 3 min o cronometro avisa; chegou, fica no tom de

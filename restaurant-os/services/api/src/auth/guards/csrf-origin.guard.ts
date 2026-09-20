@@ -18,6 +18,46 @@ const CSRF_COOKIE = 'csrf_token';
 const CSRF_HEADER = 'x-csrf-token';
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+/**
+ * TODA RECUSA DAQUI E DE TRANSPORTE DE SESSAO — NENHUMA E DE AUTORIDADE.
+ *
+ * O CUSTO MEDIDO, 19/09/2026. O dono removeu o segundo fator, o que apaga os
+ * refresh tokens e incrementa `authVersion`. O navegador seguiu com o cookie
+ * de sessao, mas o cookie CSRF ficou para tras — e este guard so olha
+ * `UNSAFE_METHODS`. A fila da cozinha (GET) continuou pintando na tela, e todo
+ * "Marcar pronto" (PATCH) morria em 403. O frontend traduz status 403 para
+ * "Voce nao tem permissao para executar esta acao", entao a cozinha parou
+ * lendo uma frase sobre CARGO enquanto o defeito era COOKIE. A caca foi para
+ * `RolePermission`, e a saida real — sair e entrar de novo — nao estava
+ * escrita em lugar nenhum da tela.
+ *
+ * Um 403 sem `code` nao tem como ser desfeito por quem o recebe: a mesma
+ * carcaca serve para "seu cargo nao alcanca isto" (nada a fazer no aparelho) e
+ * para "sua sessao ficou velha" (resolve em dois toques). Estas chaves existem
+ * para o cliente separar as duas, e o contrato esta preso por
+ * `csrf-origin.guard.spec.ts`. NAO troque o status por 401: a fronteira de
+ * navegador recusa a REQUISICAO, e 401 faria o interceptor de sessao tentar
+ * renovar um token que nunca foi o problema.
+ */
+export const SESSION_TRANSPORT_REFUSAL_CODES = [
+  'ORIGIN_REQUIRED_COOKIE_SESSION',
+  'ORIGIN_REQUIRED_UNSIGNED_MUTATION',
+  'ORIGIN_NOT_TRUSTED',
+  'CROSS_SITE_BLOCKED',
+  'CSRF_TOKEN_INVALID',
+] as const;
+
+export type SessionTransportRefusalCode =
+  (typeof SESSION_TRANSPORT_REFUSAL_CODES)[number];
+
+/** Recusa de transporte: 403 com `code`, nunca uma frase solta. */
+function refuseTransport(
+  code: SessionTransportRefusalCode,
+  message: string,
+): never {
+  throw new ForbiddenException({ statusCode: 403, code, message });
+}
+
 type CookieRequest = {
   cookies?: Record<string, string | undefined>;
   header(name: string): string | undefined;
@@ -72,7 +112,8 @@ export class CsrfOriginGuard implements CanActivate {
     const origin = request.header('origin');
     if (!origin) {
       if (usesCookieSession) {
-        throw new ForbiddenException(
+        refuseTransport(
+          'ORIGIN_REQUIRED_COOKIE_SESSION',
           'Origin obrigatoria para sessao por cookie.',
         );
       }
@@ -81,7 +122,8 @@ export class CsrfOriginGuard implements CanActivate {
       // callback assinado pode sair da fronteira de navegador. Rotas publicas
       // anonimas (login, reset, pedido/quote) continuam exigindo a origem real.
       if (this.isExplicitNonCookieTransport(context, request)) return;
-      throw new ForbiddenException(
+      refuseTransport(
+        'ORIGIN_REQUIRED_UNSIGNED_MUTATION',
         'Origin obrigatoria para mutacao sem transporte assinado.',
       );
     }
@@ -92,14 +134,20 @@ export class CsrfOriginGuard implements CanActivate {
         this.origins.isPublicApiPath(this.pathOf(request)) &&
         this.origins.isPublicOrigin(origin);
     if (!allowed) {
-      throw new ForbiddenException('Origem da requisicao nao autorizada.');
+      refuseTransport(
+        'ORIGIN_NOT_TRUSTED',
+        'Origem da requisicao nao autorizada.',
+      );
     }
 
     if (
       usesCookieSession &&
       request.header('sec-fetch-site')?.toLowerCase() === 'cross-site'
     ) {
-      throw new ForbiddenException('Contexto cross-site nao autorizado.');
+      refuseTransport(
+        'CROSS_SITE_BLOCKED',
+        'Contexto cross-site nao autorizado.',
+      );
     }
   }
 
@@ -137,7 +185,7 @@ export class CsrfOriginGuard implements CanActivate {
     const headerToken = request.header(CSRF_HEADER);
     if (constantTimeEqual(cookieToken, headerToken)) return;
 
-    throw new ForbiddenException('Token CSRF invalido ou ausente.');
+    refuseTransport('CSRF_TOKEN_INVALID', 'Token CSRF invalido ou ausente.');
   }
 
   private usesCookieSession(request: CookieRequest) {

@@ -558,6 +558,36 @@
                 "trava `SUP_01_NOT_CERTIFIED` em `release-capabilities.ts`, sem registro aqui até 03/09/2026. Agir como outra pessoa dentro do sistema de um cliente é decisão de política e de base legal, não de código."
               ]
             ]
+          },
+          {
+            "id": "BLK-ACTIONS-DISABLED-001",
+            "title": "GitHub Actions desligado — nenhum check obrigatório consegue reportar",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Owner — desligamento deliberado, declarado em 19/09/2026 como valendo por tempo indeterminado."
+              ],
+              [
+                "Destrava",
+                "`CI-COVERAGE-001`, `REL-SHA-001`, `PGM-GIT-GOV-001` e toda prova same-SHA; gates G-1/G1. Enquanto durar, o gate de merge `BLOCKED_CI_EXACT_SHA` é insatisfazível por construção — ele espera um CI que não pode nascer."
+              ],
+              [
+                "Ação humana",
+                "reabilitar o Actions, ou decidir e registrar qual prova passa a valer no ruleset `main-required-gates`, que hoje exige `Static checks and test suites` e `Portable Semgrep SAST` — dois contextos que nenhum PR consegue mais produzir."
+              ],
+              [
+                "Evidência que fecha",
+                "um run de `ci.yml` e um de `security.yml` concluindo no SHA do candidato; ou a decisão escrita que troca a fonte de prova, com o ruleset ajustado a ela."
+              ],
+              [
+                "Trabalho independente",
+                "`pnpm gate:local -- --required --fail-fast` executa as mesmas etapas do job obrigatório e é a prova que resta; o roster do vigia sai de `services/external-watchdog/scripts/emit-release-roster.mjs` e entra por `wrangler deploy --tag`."
+              ],
+              [
+                "Estado medido",
+                "últimos runs que executaram: `ci.yml` 947 e `security.yml` 960, ambos em 18/09/2026 07:08 UTC. Os três `workflow_dispatch` seguintes de `ci.yml` (948, 949 e 950) terminaram em `startup_failure`; desde então nenhum run dos dois chega a ser criado, e todo gatilho cai num workflow sem path (`BuildFailed`) — 30 de 30 na amostra de 19/09 entre 17:39 e 19:45 UTC, atravessando `push`, `pull_request` e `deployment_status`. Os 4 arquivos de workflow são YAML válido, então a recusa é do Actions, não do repositório. Consequências medidas: #297, #298, #299 e #300 entraram na `main` sem CI algum, e o `watchdog-release-tag.yml` parou no run 1102 (18/09 07:10 UTC), deixando o vigia externo etiquetado em `a27edc0f` enquanto api, web e menu já servem commits diferentes."
+              ]
+            ]
           }
         ]
       },

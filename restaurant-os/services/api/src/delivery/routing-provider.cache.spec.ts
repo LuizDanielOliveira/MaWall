@@ -41,7 +41,19 @@ describe('cache de roteamento limitado, fresco e com deduplicação em voo', () 
 
   beforeEach(() => {
     delete process.env.MAPBOX_TOKEN;
-    delete process.env.OSRM_URL;
+    /*
+     * A RESERVA PRECISA SER DECLARADA PARA EXISTIR (19/09/2026).
+     *
+     * Ate aqui este `delete` bastava: sem `OSRM_URL` o provedor caia sozinho
+     * no `router.project-osrm.org` publico, e a suite media a cadeia
+     * `mapbox -> osrm -> reta` de graca. Esse default era o vazamento — o par
+     * de coordenadas do cliente saindo para um terceiro — e ele acabou.
+     *
+     * Entao a instancia passa a ser DITA aqui. O que esta suite mede (cache,
+     * TTL, deduplicacao em voo, despejo LRU) nao mudou uma linha; o que mudou
+     * e que a reserva agora tem dono declarado, como em producao.
+     */
+    process.env.OSRM_URL = 'https://osrm.interno.example';
     now = 1_800_000_000_000;
     jest.spyOn(Date, 'now').mockImplementation(() => now);
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -156,7 +168,7 @@ describe('cache de roteamento limitado, fresco e com deduplicação em voo', () 
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      expect.stringContaining('router.project-osrm.org/route'),
+      expect.stringContaining('osrm.interno.example/route'),
       expect.any(Object),
     );
     now += ROUTE_TTL;

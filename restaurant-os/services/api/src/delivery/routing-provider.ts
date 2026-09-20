@@ -130,9 +130,51 @@ export class RoutingProvider {
   /** Instante do ultimo aviso emitido por host, e o que ficou sem linha. */
   private readonly ultimoAvisoPorHost = new Map<string, number>();
   private readonly quedasSilenciadasPorHost = new Map<string, number>();
-  private readonly osrmBase =
-    process.env.OSRM_URL ?? 'https://router.project-osrm.org';
-  private readonly osrmHost = hostDe(this.osrmBase);
+  /**
+   * A RESERVA DE ROTEIRIZACAO VAZAVA PARA ONDE O CLIENTE MORA.
+   *
+   * Ate aqui, sem `OSRM_URL` a reserva apontava para
+   * `https://router.project-osrm.org` — o servidor de DEMONSTRACAO do projeto
+   * OSRM, publico e sem contrato. E a URL da rota nao leva um endereco: leva o
+   * PAR de coordenadas, `origem;destino`, na query string. A origem e a loja,
+   * fixa. O destino e a porta da casa de quem pediu, com precisao de metros.
+   * Sai no log de acesso de quem hospeda, junto do IP do servidor da loja, a
+   * cada cotacao — e a sequencia de destinos ao longo de um dia desenha a
+   * carteira de clientes do restaurante para um terceiro.
+   *
+   * O geocoder fechou esta mesma porta em 29/08/2026 (`geocoding-provider.ts`),
+   * e a decisao de la vale identica aqui: o vazamento por PADRAO deixa de
+   * existir, e quem hospeda o proprio OSRM — ou decide, por escrito, apontar
+   * para um terceiro — declara `OSRM_URL` e recupera a reserva inteira.
+   *
+   * O QUE ISTO CUSTA, DITO SEM MAQUIAGEM. `resolveRoutes` encadeia
+   * `mapbox ?? osrm ?? [straight]`. Sem OSRM, a queda do Mapbox cai direto na
+   * linha reta, que MEDE MENOS que a rua — e distancia e taxa de entrega e
+   * pagamento de entregador. Nao e uma degradacao de enfeite.
+   *
+   * Tres coisas sustentam a escolha assim mesmo: producao TEM `MAPBOX_TOKEN`,
+   * entao este ramo so acende quando o Mapbox cai; a queda do Mapbox ja grita
+   * no log (ver `avisarQueda`, logo abaixo); e a linha reta ja se identifica
+   * como `source: 'straight'`, entao o sistema continua dizendo o que ele nao
+   * sabe em vez de inventar uma rua. Trocar "mede menos quando o Mapbox cai"
+   * por "publica a casa do cliente sempre" seria o negocio errado.
+   *
+   * Lido a cada chamada, e nao uma vez na construcao: o provedor e singleton do
+   * Nest, e um valor capturado no boot tornaria impossivel provar os dois lados
+   * desta decisao sem reconstruir o container — foi o mesmo motivo do geocoder.
+   */
+  private get osrmBase(): string | null {
+    const configured = process.env.OSRM_URL?.trim();
+    return configured ? configured.replace(/\/+$/, '') : null;
+  }
+
+  private get osrmHost(): string | null {
+    const base = this.osrmBase;
+    return base ? hostDe(base) : null;
+  }
+
+  /** Um aviso por processo: a cotacao nao pode virar carimbo por pedido. */
+  private avisouSemOsrm = false;
   private readonly mapboxToken = process.env.MAPBOX_TOKEN ?? '';
 
   /**
@@ -358,7 +400,30 @@ export class RoutingProvider {
     origin: LatLng,
     dest: LatLng,
   ): Promise<RealRoute[] | null> {
-    const url = `${this.osrmBase}/route/v1/driving/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?alternatives=3&overview=full&geometries=geojson`;
+    /*
+     * FAIL-CLOSED, E ANTES DE MONTAR A URL. Sem instancia declarada a reserva
+     * nao sai — e a recusa mora aqui, no unico ponto por onde as duas portas
+     * de OSRM passam (`fetchOsrm` chama `fetchOsrmRoutes`). Montar a URL e so
+     * entao desistir deixaria o par de coordenadas do cliente numa string viva
+     * no processo, pronta para o primeiro log de depuracao que alguem
+     * acrescentasse aqui sem ler este comentario.
+     */
+    const base = this.osrmBase;
+    if (!base) {
+      if (!this.avisouSemOsrm) {
+        this.avisouSemOsrm = true;
+        this.logger.warn(
+          JSON.stringify({
+            event: 'routing.osrm_not_configured',
+            provider: 'osrm',
+            reason: 'missing_url',
+            outcome: 'no_fallback_route',
+          }),
+        );
+      }
+      return null;
+    }
+    const url = `${base}/route/v1/driving/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?alternatives=3&overview=full&geometries=geojson`;
     const data = await this.getJson<{
       routes?: Array<{
         duration?: number;
@@ -483,7 +548,10 @@ export class RoutingProvider {
   }
 
   private rotuloDoProvedor(host: string): RoutingProviderLabel {
-    if (host === this.osrmHost) return 'osrm';
+    // `osrmHost` e null quando ninguem declarou a instancia; sem a guarda, um
+    // host vazio casaria com o null e toda queda de terceiro viraria "osrm".
+    const osrm = this.osrmHost;
+    if (osrm !== null && host === osrm) return 'osrm';
     if (host === 'api.mapbox.com' || host.endsWith('.mapbox.com')) {
       return 'mapbox';
     }

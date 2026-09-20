@@ -104,3 +104,73 @@ test("erro que não é ApiError e message nunca são lidos", () => {
   assert.equal(serverErrorCode(http(400, { code: "http_400" })), null);
   assert.equal(serverErrorCode(http(400, { code: "BILL_ALREADY_CLOSED" })), "BILL_ALREADY_CLOSED");
 });
+
+/*
+ * 403 DE TRANSPORTE NAO PODE SAIR COMO "SEM PERMISSAO".
+ *
+ * 19/09/2026: remover o segundo fator apagou os refresh tokens, o navegador
+ * seguiu com o cookie de sessao e o cookie CSRF ficou para tras. O
+ * `CsrfOriginGuard` so olha metodo inseguro, entao a fila da cozinha (GET)
+ * continuou pintando e todo "Marcar pronto" (PATCH) morreu em 403 — anunciado
+ * como falta de permissao. A cozinha parou, a caca foi para `RolePermission`,
+ * e a saida real (sair e entrar de novo) nao estava escrita em lugar nenhum.
+ *
+ * O guard passou a mandar `code`; estes casos prendem que o codigo vence a
+ * copy generica de 403, e que 403 SEM codigo continua dizendo "sem permissao"
+ * — que e o unico caso em que isso e verdade.
+ */
+const COPY_TRANSPORTE = {
+  ...COPY,
+  "operatorErrors.codes.CSRF_TOKEN_INVALID":
+    "Sua sessão ficou velha neste aparelho. Saia e entre novamente.",
+  "operatorErrors.codes.ORIGIN_NOT_TRUSTED":
+    "Esta tela está num endereço que o servidor não reconhece.",
+};
+const tTransporte = (key, values) => {
+  const copy = COPY_TRANSPORTE[key];
+  if (!copy) return key;
+  return copy.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? ""));
+};
+
+test("403 de transporte diz o que fazer, e não 'sem permissão'", () => {
+  const csrf = http(403, {
+    statusCode: 403,
+    code: "CSRF_TOKEN_INVALID",
+    message: "Token CSRF invalido ou ausente.",
+  });
+
+  const copy = operatorErrorMessage(csrf, tTransporte, FALLBACK);
+
+  assert.equal(copy, "Sua sessão ficou velha neste aparelho. Saia e entre novamente.");
+  // A regressao de 19/09 em uma linha: se o codigo for ignorado, a cozinha
+  // volta a ler uma frase sobre cargo.
+  assert.notEqual(copy, "Sem permissão.");
+  // E a frase tecnica do servidor nunca chega ao operador.
+  assert.ok(!copy.includes("CSRF"));
+});
+
+test("403 de origem desconhecida também tem frase própria", () => {
+  const origem = http(403, {
+    statusCode: 403,
+    code: "ORIGIN_NOT_TRUSTED",
+    message: "Origem da requisicao nao autorizada.",
+  });
+
+  assert.equal(
+    operatorErrorMessage(origem, tTransporte, FALLBACK),
+    "Esta tela está num endereço que o servidor não reconhece.",
+  );
+});
+
+test("403 SEM código continua sendo falta de cargo — a contraprova", () => {
+  // É o que o `PermissionGuard` lança: ForbiddenException com frase solta.
+  const semCargo = http(403, { statusCode: 403, message: "Permissão insuficiente" });
+
+  // A frase do servidor é copy de operador legítima aqui, e o status cai em
+  // "Sem permissão." quando ela não serve. O que NÃO pode é virar recado de
+  // sessão: nada a fazer no aparelho.
+  const copy = operatorErrorMessage(semCargo, tTransporte, FALLBACK);
+
+  assert.ok(!copy.includes("Saia e entre novamente"));
+  assert.equal(serverErrorCode(semCargo), null);
+});

@@ -1,19 +1,19 @@
-# Paredes externas — 29 blockers: 22 abertos, 7 `RESOLVED_PROVEN`
+# Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: e4a24c5ff18f9178388e3e2f9c027c43a588c9e8
-generated_at: 2026-09-17
-blockers_total: 29
+baseline_sha: 86258384fbb888b5d2274b993bd075f8974e15e2
+generated_at: 2026-09-19
+blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 658
+source_snapshot_drift: 689
 ```
 
-> **Projeção, não fonte.** Os 29 registros vieram do snapshot v3 e foram
+> **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 658 commits atrás de `e4a24c5f`.
+> O snapshot está 689 commits atrás de `86258384`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -38,13 +38,13 @@ capability que ela travava: as capabilities com prova legada continuam
 
 | Grupo editorial                       |  Total | Abertos | `RESOLVED_PROVEN` |
 | ------------------------------------- | -----: | ------: | ----------------: |
-| Governança e release scope            |      3 |       1 |                 2 |
+| Governança e release scope            |      4 |       2 |                 2 |
 | Operação e infraestrutura             |      4 |       1 |                 3 |
 | Plataforma e integrações              |      6 |       4 |                 2 |
 | Pagamentos e regulação                |      5 |       5 |                 0 |
 | IA, Help e privacidade                |      6 |       6 |                 0 |
 | Negócio, hardware e segurança externa |      5 |       5 |                 0 |
-| **Total**                             | **29** |  **22** |             **7** |
+| **Total**                             | **30** |  **23** |             **7** |
 
 ---
 
@@ -107,6 +107,36 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Estado medido:** trava `SUP_01_NOT_CERTIFIED` em `release-capabilities.ts`,
   sem registro aqui até 03/09/2026. Agir como outra pessoa dentro do sistema de
   um cliente é decisão de política e de base legal, não de código.
+
+### `BLK-ACTIONS-DISABLED-001` · GitHub Actions desligado — nenhum check obrigatório consegue reportar
+
+- **Estado/dono:** `BLOCKED_DECISION` · Owner — desligamento deliberado,
+  declarado em 19/09/2026 como valendo por tempo indeterminado.
+- **Destrava:** `CI-COVERAGE-001`, `REL-SHA-001`, `PGM-GIT-GOV-001` e toda prova
+  same-SHA; gates G-1/G1. Enquanto durar, o gate de merge `BLOCKED_CI_EXACT_SHA`
+  é insatisfazível por construção — ele espera um CI que não pode nascer.
+- **Ação humana:** reabilitar o Actions, ou decidir e registrar qual prova passa
+  a valer no ruleset `main-required-gates`, que hoje exige
+  `Static checks and test suites` e `Portable Semgrep SAST` — dois contextos que
+  nenhum PR consegue mais produzir.
+- **Evidência que fecha:** um run de `ci.yml` e um de `security.yml` concluindo
+  no SHA do candidato; ou a decisão escrita que troca a fonte de prova, com o
+  ruleset ajustado a ela.
+- **Trabalho independente:** `pnpm gate:local -- --required --fail-fast` executa
+  as mesmas etapas do job obrigatório e é a prova que resta; o roster do vigia
+  sai de `services/external-watchdog/scripts/emit-release-roster.mjs` e entra
+  por `wrangler deploy --tag`.
+- **Estado medido:** últimos runs que executaram: `ci.yml` 947 e `security.yml`
+  960, ambos em 18/09/2026 07:08 UTC. Os três `workflow_dispatch` seguintes de
+  `ci.yml` (948, 949 e 950) terminaram em `startup_failure`; desde então nenhum
+  run dos dois chega a ser criado, e todo gatilho cai num workflow sem path
+  (`BuildFailed`) — 30 de 30 na amostra de 19/09 entre 17:39 e 19:45 UTC,
+  atravessando `push`, `pull_request` e `deployment_status`. Os 4 arquivos de
+  workflow são YAML válido, então a recusa é do Actions, não do repositório.
+  Consequências medidas: #297, #298, #299 e #300 entraram na `main` sem CI
+  algum, e o `watchdog-release-tag.yml` parou no run 1102 (18/09 07:10 UTC),
+  deixando o vigia externo etiquetado em `a27edc0f` enquanto api, web e menu já
+  servem commits diferentes.
 
 ## B — Operação e infraestrutura
 

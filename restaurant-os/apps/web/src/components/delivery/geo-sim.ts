@@ -526,8 +526,27 @@ function stampMs(iso: string | null | undefined): number {
   return Number.isFinite(ms) ? ms : Number.NaN;
 }
 
+/**
+ * A CHAVE DA CORRIDA: UM DESPACHO, NAO UM ENTREGADOR.
+ *
+ * O servidor embarca de uma vez todas as paradas prontas daquele entregador e
+ * carimba o MESMO `dispatchedAt` em todas — e conta o `etaMinutes` cumulativo
+ * a partir dali. Se a mesma pessoa receber um pedido novo meia hora depois,
+ * aquilo e outra ida, que o servidor tambem encadeia da LOJA. Agrupar so por
+ * entregador juntaria as duas numa linha so e faria a parada nova partir do
+ * relogio da ida anterior.
+ *
+ * Sem entregador nao ha com quem encadear, e inventar um companheiro seria
+ * pior que nao encadear: a entrega vira uma corrida de uma parada so.
+ */
+export function runKeyOf(delivery: DeliveryDto): string {
+  return delivery.courierId
+    ? `${delivery.courierId}@${delivery.dispatchedAt ?? ""}`
+    : `solo:${delivery.id}`;
+}
+
 /** A ordem em que a moto passa: `routeSeq` manda; sem ela, quem saiu antes. */
-function compareStops(a: DeliveryDto, b: DeliveryDto): number {
+export function compareRunStops(a: DeliveryDto, b: DeliveryDto): number {
   const seqA = a.routeSeq ?? Number.MAX_SAFE_INTEGER;
   const seqB = b.routeSeq ?? Number.MAX_SAFE_INTEGER;
   if (seqA !== seqB) return seqA - seqB;
@@ -537,6 +556,91 @@ function compareStops(a: DeliveryDto, b: DeliveryDto): number {
   const msB = Number.isFinite(outB) ? outB : Number.MAX_SAFE_INTEGER;
   if (msA !== msB) return msA - msB;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * AS PARADAS DE CADA CORRIDA, JA NA ORDEM DA RUA — e o unico lugar da base
+ * que decide o que e uma corrida.
+ *
+ * Esta funcao NASCEU DE DENTRO de `planRuns`: era ali, inline, que o agrupar
+ * e o ordenar viviam. Quando a doca precisou da mesma resposta (o mapa ja
+ * desenhava UMA moto por corrida; a lista lateral ainda desenhava uma linha
+ * por entrega), a saida barata seria reescrever o agrupamento la. Duas
+ * definicoes de corrida na mesma base e o mesmo defeito por outro caminho —
+ * o print do dono com duas motos onde havia uma nasceu exatamente disso — e
+ * por isso `planRuns` passou a CHAMAR daqui em vez de repetir.
+ *
+ * O portao e `onTheRoad`: corrida e o que esta na rua AGORA. Quem ja voltou
+ * (`returnedAt`) nao entra, e por isso a faixa "Entregues hoje" — que mostra
+ * o dia inteiro, retornadas inclusive — continua sendo uma lista de linhas
+ * soltas, sem corrida nenhuma para montar.
+ */
+export function groupRuns(
+  deliveries: readonly DeliveryDto[],
+): Map<string, DeliveryDto[]> {
+  const buckets = new Map<string, DeliveryDto[]>();
+  for (const delivery of deliveries) {
+    if (!onTheRoad(delivery)) continue;
+    const key = runKeyOf(delivery);
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(delivery);
+    else buckets.set(key, [delivery]);
+  }
+  for (const bucket of buckets.values()) bucket.sort(compareRunStops);
+  return buckets;
+}
+
+/**
+ * QUAL PARADA A MOTO ESTA FAZENDO AGORA: a primeira ainda nao baixada —
+ * status e dado do servidor, nao palpite do relogio. Baixadas todas, ela esta
+ * com a ultima, que e quem volta.
+ *
+ * Existe como funcao propria porque a doca precisava da MESMA resposta que o
+ * mapa: sem ela a lista inventaria uma segunda regra para "a parada da vez",
+ * e ai o cartao marcado e a moto desenhada apontariam para casas diferentes.
+ */
+export function leadIndexOf(bucket: readonly DeliveryDto[]): number {
+  const lead = bucket.findIndex((delivery) => delivery.status !== "DELIVERED");
+  return lead < 0 ? bucket.length - 1 : lead;
+}
+
+/** O posto de UMA parada dentro da corrida dela. */
+export interface RunStopIndex {
+  /** A chave de `runKeyOf` — duas paradas com a mesma chave sao uma ida so. */
+  runKey: string;
+  /** 1 = a parada que sai da loja. */
+  index: number;
+  /** O tamanho da corrida INTEIRA, nunca o pedaco que coube numa faixa. */
+  total: number;
+  /** E esta a parada que carrega a moto? So uma por corrida (`leadIndexOf`). */
+  lead: boolean;
+}
+
+/**
+ * O POSTO DE CADA PARADA, por id de entrega.
+ *
+ * E o que a doca consome: ela nao tem origem nem geometria para montar
+ * `planRuns` (chamar com `origin: null` produziria pernas vazias e um
+ * `run.path` que ninguem ia desenhar), e nao precisa — o que a lista pergunta
+ * e "de quem e esta parada, qual o numero dela e quantas sao". Mesma chave,
+ * mesma ordem, mesma parada da vez que o mapa usa.
+ */
+export function indexRunStops(
+  deliveries: readonly DeliveryDto[],
+): Map<string, RunStopIndex> {
+  const posts = new Map<string, RunStopIndex>();
+  for (const [runKey, bucket] of groupRuns(deliveries)) {
+    const lead = leadIndexOf(bucket);
+    bucket.forEach((delivery, i) => {
+      posts.set(delivery.id, {
+        runKey,
+        index: i + 1,
+        total: bucket.length,
+        lead: i === lead,
+      });
+    });
+  }
+  return posts;
 }
 
 /**
@@ -612,30 +716,12 @@ export function planRuns(
   deliveries: readonly DeliveryDto[],
   origin: { lat: number; lng: number } | null,
 ): RunPlan {
-  const buckets = new Map<string, DeliveryDto[]>();
-  for (const delivery of deliveries) {
-    if (!onTheRoad(delivery)) continue;
-    /*
-     * UMA CORRIDA E UM DESPACHO, nao um entregador.
-     *
-     * O servidor embarca de uma vez todas as paradas prontas daquele
-     * entregador e carimba o MESMO `dispatchedAt` em todas — e conta o
-     * `etaMinutes` cumulativo a partir dali. Se a mesma pessoa receber um
-     * pedido novo meia hora depois, aquilo e outra ida, que o servidor tambem
-     * encadeia da LOJA. Agrupar so por entregador juntaria as duas numa linha
-     * so e faria a parada nova partir do relogio da ida anterior.
-     */
-    const key = delivery.courierId
-      ? `${delivery.courierId}@${delivery.dispatchedAt ?? ""}`
-      : `solo:${delivery.id}`;
-    const bucket = buckets.get(key);
-    if (bucket) bucket.push(delivery);
-    else buckets.set(key, [delivery]);
-  }
+  // A chave, o filtro e a ordem vivem em `groupRuns` — a doca le a MESMA
+  // definicao de corrida daqui, e nao uma copia dela.
+  const buckets = groupRuns(deliveries);
   const runs: DeliveryRun[] = [];
   const byDelivery = new Map<string, { run: DeliveryRun; stop: RunStop }>();
   for (const [runId, bucket] of buckets) {
-    bucket.sort(compareStops);
     let departedMs = Number.NaN;
     for (const delivery of bucket) {
       const ms = stampMs(delivery.dispatchedAt);
@@ -650,10 +736,7 @@ export function planRuns(
       : null;
     // A moto esta na primeira parada ainda nao baixada; baixadas todas, ela
     // esta com a ultima — que e quem tem a volta.
-    let leadIndex = bucket.findIndex(
-      (delivery) => delivery.status !== "DELIVERED",
-    );
-    if (leadIndex < 0) leadIndex = bucket.length - 1;
+    const leadIndex = leadIndexOf(bucket);
 
     const stops: RunStop[] = [];
     const path: [number, number][] = [];
@@ -894,8 +977,15 @@ export function vehicleTagKey(movement: Movement): string {
  * cumulativo desde que a entrega passou a carregar uma perna: ele ja soma as
  * pernas anteriores, e por isso a linha da lista responde sozinha, sem
  * precisar montar a corrida inteira.
+ *
+ * EXPORTADO PORQUE O CRONOMETRO DA DOCA PRECISAVA DELE. A linha contava
+ * `routeDurationSec` — que e a PERNA — desde `dispatchedAt`, que e a saida da
+ * LOJA: na parada 2 de uma corrida, o cronometro vencia enquanto a moto ainda
+ * estava na casa 1, e escrevia "no horario previsto" com dez minutos de
+ * antecedencia. `simulationArrived` ja media contra este tempo aqui, entao o
+ * mesmo cartao mostrava duas leituras que se contradiziam.
  */
-function promisedFromStoreSec(delivery: DeliveryDto): number | null {
+export function promisedFromStoreSec(delivery: DeliveryDto): number | null {
   const eta = delivery.etaMinutes;
   return eta != null && Number.isFinite(eta) && eta > 0 ? eta * 60 : null;
 }
