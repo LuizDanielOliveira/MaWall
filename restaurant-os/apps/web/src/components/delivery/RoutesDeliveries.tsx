@@ -2707,6 +2707,19 @@ const DeliveryLists = memo(function DeliveryLists({
   );
   const closeStage = useCallback(() => setStage(null), []);
   /*
+   * TROCAR DE ABA FECHA O PALCO. As abas ficam ACIMA dele e continuam vivas
+   * de proposito (a doca nao vira modal), entao sem isto o operador clicava
+   * "Entregues" e continuava olhando "Para quem vai?" sobre um pedido
+   * pendente — a aba acendia, e a lista que ela recorta estava coberta.
+   *
+   * Sai a acao, nao o dado: nenhuma mutacao foi disparada, entao fechar aqui
+   * nao desfaz nada. E os filtros de busca e de entregador NAO entram nesta
+   * lista: eles recortam a fila sem mudar de assunto.
+   */
+  useEffect(() => {
+    setStage(null);
+  }, [statusFilter]);
+  /*
    * A COMPOSICAO DO MOCKUP. "Pendentes" e a vista de casa: a FILA DE SAIDA
    * (pendentes E atribuidas — a atribuida ainda nao saiu) vem logo abaixo
    * das abas, sem cabecalho; depois um fio "Em rota · N" com quem esta na
@@ -3621,6 +3634,22 @@ const DockStage = memo(function DockStage({
 }) {
   const { t, i18n } = useTranslation();
   /*
+   * O PALCO CHAMA O FOCO PARA SI, e isso nao e enfeite: ele TROCA o conteudo
+   * da doca sem navegar. Quem opera por teclado ou leitor de tela apertou
+   * "Atribuir" e, sem isto, continuaria com o foco num botao que acabou de
+   * deixar de existir — o proximo `Tab` cairia no comeco do documento, longe
+   * da pergunta que a tela passou a fazer.
+   *
+   * O alvo e o PROPRIO palco (`tabIndex={-1}`), e nao o primeiro entregador:
+   * focar uma pessoa da lista faria o leitor anunciar um nome solto, sem a
+   * pergunta e sem o pedido. Focando o grupo, o `aria-label` dele e lido
+   * primeiro, e a lista vem logo depois, na ordem em que esta desenhada.
+   */
+  const palco = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    palco.current?.focus({ preventScroll: true });
+  }, []);
+  /*
    * ATRIBUIR resolve no toque: escolher E a acao, e nao ha o que confirmar.
    * TROCAR pede MOTIVO — o servidor exige de 3 a 200 caracteres e ele viaja
    * para a trilha de auditoria —, entao a escolha fica pendurada ate o motivo
@@ -3632,6 +3661,17 @@ const DockStage = memo(function DockStage({
   return (
     <section
       className="rd-stage"
+      ref={palco}
+      tabIndex={-1}
+      /* ESC VOLTA, como em toda superficie que se abre nesta casa. O ouvinte
+         mora no palco e nao no documento: a doca nao e modal, e um ouvinte
+         global aqui roubaria o Esc de quem esta com um dialogo aberto por
+         cima (acerto da entrega, entregadores, iFood). */
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
+      }}
       data-kind={kind}
       /* O ESTADO DESCE COMO DADO, e a folha escolhe o tom — a mesma regra do
          cartao, no mesmo bloco de CSS. A coluna de inicio do palco e a mesma

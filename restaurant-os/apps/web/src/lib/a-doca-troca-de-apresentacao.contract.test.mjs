@@ -1,0 +1,225 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+/**
+ * A DOCA TROCA DE APRESENTACAO — 20/09/2026, a pedido do dono.
+ *
+ * COM AS PALAVRAS DELE: "trabalhar MUUUITO nessa doca, ela precisa ser
+ * dinamica, igual o dynamic island da apple, alias e um bom exemplo de ui ux
+ * a se seguir ... selecionando motoboy, com ele ja partindo, com ele
+ * voltando, tem muita coisa agrupada, em cima do outro".
+ *
+ * O QUE HAVIA: "Atribuir" abria uma segunda linha DENTRO do cartao de 84px e
+ * despejava ali as quatro pessoas, cada uma como uma pilula que envolvia,
+ * numa doca de 340px. O cartao pulava de altura, a fila descia junto, e a
+ * etiqueta "sem regra de pagamento" atravessava a pilula — a borda de cima
+ * dela virava um risco cortando o nome. Era um formulario morando num item
+ * de lista.
+ *
+ * A GRAMATICA DO DYNAMIC ISLAND E OUTRA: a superficie e UMA so, com
+ * identidade fixa, e ela troca de APRESENTACAO. Duas coisas nasceram disso, e
+ * este contrato guarda as duas:
+ *
+ *   O PALCO   escolher entregador vira uma apresentacao da doca, com o pedido
+ *             nomeado no alto. Nao e modal — o mapa atras continua visivel,
+ *             porque e nele que o operador confere de onde a moto vai sair.
+ *
+ *   A CAPSULA o repouso (dinheiro parado) e o evento (alguem acabou de sair)
+ *             dividem a MESMA linha, e nunca aparecem juntos.
+ */
+
+const tela = await readFile(
+  new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
+  "utf8",
+);
+const folha = await readFile(
+  new URL("../components/delivery/delivery-v2.css", import.meta.url),
+  "utf8",
+);
+
+/**
+ * O corpo do `DockStage`. Ele mora DEPOIS de `DeliveryLists` no arquivo (o
+ * seletor e o palco sao detalhes da lista, e a lista vem primeiro), entao o
+ * recorte vai do nome dele ate o proximo topo de nivel — `paraSoNoBotao`, o
+ * utilitario logo abaixo.
+ */
+function trechoDoPalco() {
+  const de = tela.indexOf("const DockStage = memo(");
+  assert.notEqual(de, -1, "o palco sumiu da tela");
+  const ate = tela.indexOf("\nfunction paraSoNoBotao(", de);
+  assert.notEqual(ate, -1, "o fim do palco mudou de vizinho");
+  return tela.slice(de, ate);
+}
+
+/** Corpo da primeira regra cujo seletor casa exatamente. */
+function regra(seletor) {
+  const alvo = `${seletor} {`;
+  const de = folha.indexOf(alvo);
+  assert.notEqual(de, -1, `regra ${seletor} nao existe`);
+  return folha.slice(de + alvo.length, folha.indexOf("\n}", de));
+}
+
+test("o formulario saiu de dentro do cartao: nenhuma linha abre seletor de entregador", () => {
+  /*
+   * A PROVA E POR AUSENCIA, e e ela que impede a volta: enquanto o seletor
+   * puder nascer dentro de `.rd-row-more`, o cartao volta a crescer e a
+   * etiqueta volta a atravessar a pilula.
+   */
+  const cartaoPendente = tela.slice(
+    tela.indexOf("const DeliveryRow = memo("),
+    tela.indexOf("const ActiveRow = memo("),
+  );
+  assert.ok(cartaoPendente.length > 0, "o cartao pendente mudou de nome");
+  assert.doesNotMatch(
+    cartaoPendente,
+    /<CourierChooser/,
+    "o seletor voltou para dentro do cartao pendente",
+  );
+  const cartaoAtivo = tela.slice(tela.indexOf("const ActiveRow = memo("));
+  assert.doesNotMatch(
+    cartaoAtivo,
+    /<CourierChooser/,
+    "o seletor voltou para dentro do cartao ativo",
+  );
+
+  /* E os dois cartoes pedem o palco pela MESMA porta. */
+  assert.match(cartaoPendente, /onStage\("assign", d\.id\)/);
+  assert.match(cartaoAtivo, /onStage\("swap", d\.id\)/);
+});
+
+test("o palco nomeia o pedido, e com o tom do proprio pedido", () => {
+  const palco = trechoDoPalco();
+  assert.ok(palco.length > 0, "o palco sumiu da tela");
+  /* Sem o pedido nomeado, o palco pergunta "para quem vai?" sobre coisa
+     nenhuma — e a fila, que respondia isso, e justamente o que ele cobriu. */
+  assert.match(palco, /className="rd-stage-who">\{d\.customerName\}/);
+  assert.match(palco, /className="rd-row-code">\{d\.code\}/);
+  assert.match(palco, /brl\(d\.totalCents\)/);
+  /* O estado desce como DADO; a cor nasce na folha, no mesmo bloco do cartao
+     (`delivery-honest-states` e o contrato de tom cobrem o par). */
+  assert.match(palco, /data-status=\{d\.status\}/);
+  assert.match(
+    folha,
+    /\.rd-stage\[data-status="PENDING"\]/,
+    "o palco nao le a mesma tabela de tons do cartao",
+  );
+});
+
+test("o palco nao e modal: ele ocupa a fila, e a doca continua inteira", () => {
+  /*
+   * Um dialogo apagaria o mapa atras — e o mapa e onde o operador confere de
+   * onde a moto vai sair. Por isso o palco e conteudo da lista, e nao um
+   * portal: quem monta dialogo nesta tela passa por `createPortal`, e o
+   * palco nao pode estar nessa lista.
+   */
+  const palco = trechoDoPalco();
+  assert.doesNotMatch(palco, /createPortal/);
+  assert.doesNotMatch(palco, /aria-modal/);
+  assert.doesNotMatch(palco, /role="dialog"/);
+
+  /* A cabeca e o pe ficam grudados: rolar uma equipe de doze pessoas nao
+     pode levar embora nem o nome do pedido nem o botao que confirma. */
+  assert.match(regra('[data-ui-version="2"] .rd-stage-head'), /position: sticky/);
+  assert.match(regra('[data-ui-version="2"] .rd-stage-foot'), /position: sticky/);
+});
+
+test("o palco devolve a fila sozinho: sem entrega, sem aba, e no Esc", () => {
+  const listas = tela.slice(tela.indexOf("const DeliveryLists = memo("));
+  /* 1. A entrega pode sair da lista por baixo (outro operador atribui, o
+        cliente desiste). Sem esta busca, a escolha subiria para um 409. */
+  assert.match(
+    listas,
+    /const stageDelivery = stage\s*\?\s*\(deliveries\.find/,
+  );
+  assert.match(listas, /if \(stage && stageDelivery\) \{/);
+
+  /* 2. As abas ficam ACIMA do palco e continuam vivas: clicar "Entregues" e
+        continuar vendo "Para quem vai?" era a aba acesa sobre a lista
+        coberta. */
+  assert.match(
+    listas,
+    /useEffect\(\(\) => \{\s*setStage\(null\);\s*\}, \[statusFilter\]\)/,
+    "trocar de aba deixou de fechar o palco",
+  );
+
+  /* 3. Esc volta — e o ouvinte mora no palco, nao no documento: a doca nao e
+        modal, e um ouvinte global roubaria o Esc de quem tem um dialogo
+        aberto por cima (acerto, entregadores, iFood). */
+  const palco = trechoDoPalco();
+  assert.match(palco, /if \(event\.key !== "Escape"\) return;/);
+  assert.match(palco, /event\.stopPropagation\(\);/);
+  assert.doesNotMatch(palco, /document\.addEventListener/);
+
+  /* 4. E o foco vai junto: quem apertou "Atribuir" pelo teclado ficaria com o
+        foco num botao que acabou de deixar de existir. */
+  assert.match(palco, /palco\.current\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(palco, /tabIndex=\{-1\}/);
+});
+
+test("o seletor e uma LISTA, com os grupos nomeados na tela", () => {
+  const seletor = tela.slice(
+    tela.indexOf("const CourierChooser = memo("),
+    tela.indexOf("const DockStage = memo("),
+  );
+  /*
+   * "Disponiveis" e "Ja em rota" existiam so como `title` — texto que so
+   * aparece para quem para o ponteiro e espera. A diferenca entre dar um
+   * pedido a quem esta parado e empilhar na moto de quem ja saiu e a decisao
+   * inteira desta tela; ela nao pode morar num tooltip.
+   */
+  assert.match(seletor, /className="rd-chooser-group">\s*\{t\("delivery\.routes\.groupAvailable"\)\}/);
+  assert.match(seletor, /className="rd-chooser-group">\{t\("delivery\.routes\.groupOnRoute"\)\}/);
+
+  /* A pendencia de cadastro tem LINHA propria, dentro da coluna do nome: na
+     pilula antiga a borda de cima dela virava um risco atravessando o nome. */
+  const identidade = seletor.slice(seletor.indexOf('className="rd-chooser-id"'));
+  assert.match(identidade, /className="rd-pay-chip"/);
+  assert.match(
+    regra('[data-ui-version="2"] .rd-chooser-id'),
+    /flex-direction: column/,
+    "a coluna do nome voltou a deitar, e com ela a etiqueta volta para o lado",
+  );
+  /* E a linha inteira e o alvo, nao uma pilula de 84px no meio de outras. */
+  assert.match(regra('[data-ui-version="2"] .rd-chooser-opt'), /inline-size: 100%/);
+  assert.match(regra('[data-ui-version="2"] .rd-chooser'), /flex-direction: column/);
+});
+
+test("a capsula viva tem duas apresentacoes, e nunca as duas juntas", () => {
+  /*
+   * REPOUSO so com dinheiro parado: "R$ 0,00 aguardando atribuicao" sobre uma
+   * fila vazia era uma linha inteira para dizer o que a fila ja diz com a
+   * moto em baixo-relevo.
+   *
+   * EVENTO no lugar do repouso: a saida que acabou de acontecer toma a
+   * capsula pelos 30 segundos dela e devolve o repouso depois.
+   */
+  const capsula = tela.slice(
+    tela.indexOf("{dispatchedCourier && courierLinkOn && canDispatch ? ("),
+    tela.indexOf('<div className="rd-dock-scroll">'),
+  );
+  assert.ok(capsula.length > 0, "a capsula viva sumiu da doca");
+  assert.match(capsula, /data-mode="event"/);
+  assert.match(capsula, /data-mode="rest"/);
+  assert.match(
+    capsula,
+    /\) : stats && stats\.pendingValueCents > 0 \? \(/,
+    "o repouso voltou a nascer com a bancada vazia",
+  );
+  assert.match(capsula, /\) : null\}/, "os dois modos precisam de uma saida vazia");
+  assert.doesNotMatch(
+    tela,
+    /data-zero=\{stats\.pendingValueCents === 0/,
+    "o zero voltou a virar manchete, so que apagada",
+  );
+
+  /* E a acao do evento ocupa a linha de baixo: na doca (~348px uteis)
+     "Mandar pelo WhatsApp" come 150px, e numa linha so a frase que diz QUEM
+     saiu virava "Lucas saiu com…". */
+  assert.match(capsula, /className="rd-link-prompt-do"/);
+  assert.match(capsula, /compact\n/, "o rotulo longo do reenvio nao cabe na doca");
+  assert.match(
+    regra('[data-ui-version="2"] .rd-link-prompt-do'),
+    /grid-column: 1 \/ -1/,
+  );
+});

@@ -1512,6 +1512,20 @@ html:has([data-ui-version="2"] .rd-page) {
   animation: rd-stage-in var(--ros-duration-spring) var(--ros-ease-spring) both;
 }
 
+/* O palco recebe o foco ao abrir (`tabIndex={-1}`), e o foco PROGRAMATICO
+   nao pinta anel: `:focus-visible` so acende quando o navegador julga que a
+   pessoa esta navegando por teclado. Um anel de 2px em volta da doca inteira
+   a cada "Atribuir" seria ruido para quem usa o mouse; para quem usa o
+   teclado, ele continua acendendo. */
+[data-ui-version="2"] .rd-stage:focus {
+  outline: none;
+}
+
+[data-ui-version="2"] .rd-stage:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
 /* O PEDIDO NOMEADO, com a coluna de estado do cartao que ele representa: o
    palco cobriu a fila, e sem isto a pergunta "para quem vai?" pairaria sobre
    coisa nenhuma. A borda de inicio e a MESMA gramatica da lista (estado =
