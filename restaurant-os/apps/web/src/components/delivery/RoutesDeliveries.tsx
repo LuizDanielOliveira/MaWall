@@ -1270,52 +1270,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               {reachNotice}
             </p>
           )}
-          {/* SAIU: o link do portal dele, agora.
-
-              AS QUATRO SAIDAS, e ate 19/09/2026 duas delas eram so promessa
-              deste comentario: o X, o atalho para o cadastro, o link MANDADO
-              (efeito sobre `courierLink.issued`) e os 30 segundos do dono —
-              estes ultimos so para quem tem o botao noutro lugar. O relogio
-              para debaixo do mouse e sob foco. */}
-          {courierLinkOn && canDispatch && dispatchedCourier && (
-            <div
-              className="rd-link-prompt rd-glass"
-              role="status"
-              /* O relogio dos 30s para enquanto alguem esta lendo: ponteiro
-                 em cima, ou foco de teclado dentro. `onFocus`/`onBlur` em
-                 React ja sao delegados (capturam o foco dos filhos), entao o
-                 X e o botao do WhatsApp seguram a faixa enquanto tabulados. */
-              onPointerEnter={() => setLinkPromptPaused(true)}
-              onPointerLeave={() => setLinkPromptPaused(false)}
-              onFocus={() => setLinkPromptPaused(true)}
-              onBlur={() => setLinkPromptPaused(false)}
-            >
-              <span className="rd-link-prompt-who">
-                {t("delivery.courierLink.dispatchedTo", {
-                  name: dispatchedCourier.name,
-                })}
-              </span>
-              <CourierLinkSendButton
-                courier={dispatchedCourier}
-                sender={courierLink}
-                onRegister={() => {
-                  setCourierModalFocusId(dispatchedCourier.id);
-                  setCourierModal("team");
-                  setDispatchedCourierId(null);
-                }}
-                canRegister={canManageCouriers}
-              />
-              <button
-                type="button"
-                className="rd-link-prompt-close"
-                aria-label={t("common.dismiss")}
-                onPointerDown={emberPointerDown}
-                onClick={() => setDispatchedCourierId(null)}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-          )}
         </div>
         {/* O PAINEL DO ENSAIO SO ABRE COM UM ENDERECO ESCOLHIDO.
 
@@ -1547,17 +1501,81 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 
           Zero nao e alerta (`data-zero`): bancada vazia e boa noticia.
         */}
-        {stats && (
+        {/*
+          A CAPSULA VIVA DA DOCA — o repouso e o evento no MESMO lugar.
+
+          Ela tem duas apresentacoes, e nunca as duas ao mesmo tempo:
+
+            REPOUSO   o dinheiro parado, que so aparece quando HA dinheiro
+                      parado. "R$ 0,00 aguardando atribuicao" sobre uma fila
+                      vazia era uma linha inteira para dizer o que a propria
+                      fila ja diz com a moto em baixo-relevo ("fila limpa —
+                      nada esperando saida"). Bancada vazia nao precisa de
+                      manchete; precisa de silencio.
+
+            EVENTO    alguem ACABOU de sair, e o portal dessa pessoa precisa
+                      estar no celular dela neste minuto. O evento toma a
+                      capsula pelos 30 segundos dele e devolve o repouso
+                      depois — que e exatamente a gramatica do dynamic
+                      island: uma atividade ao vivo ocupa a superficie e sai.
+
+          ELA MUDOU DE ENDERECO, e esse e o ponto (20/09/2026). O aviso da
+          saida flutuava SOBRE O MAPA, num vidro proprio no alto a esquerda,
+          e era o terceiro vidro a disputar aquele canto com a Ilha e os
+          selos. Saida de entregador e assunto da DOCA — ela e quem despacha,
+          e e nela que a pessoa ja esta olhando quando aperta "Sair".
+        */}
+        {dispatchedCourier && courierLinkOn && canDispatch ? (
           <div
-            className="rd-dock-money"
-            data-zero={stats.pendingValueCents === 0 ? "" : undefined}
+            className="rd-dock-live"
+            data-mode="event"
+            role="status"
+            /* O relogio dos 30s para enquanto alguem esta lendo: ponteiro
+               em cima, ou foco de teclado dentro. `onFocus`/`onBlur` em
+               React ja sao delegados (capturam o foco dos filhos), entao o
+               X e o botao do WhatsApp seguram a faixa enquanto tabulados. */
+            onPointerEnter={() => setLinkPromptPaused(true)}
+            onPointerLeave={() => setLinkPromptPaused(false)}
+            onFocus={() => setLinkPromptPaused(true)}
+            onBlur={() => setLinkPromptPaused(false)}
           >
-            <strong>
-              <RollingNumber value={brl(stats.pendingValueCents)} />
-            </strong>
-            <span>{t("delivery.routes.statOnTheWay")}</span>
+            <div className="rd-link-prompt">
+              <span className="rd-link-prompt-who">
+                {t("delivery.courierLink.dispatchedTo", {
+                  name: dispatchedCourier.name,
+                })}
+              </span>
+              <CourierLinkSendButton
+                courier={dispatchedCourier}
+                sender={courierLink}
+                onRegister={() => {
+                  setCourierModalFocusId(dispatchedCourier.id);
+                  setCourierModal("team");
+                  setDispatchedCourierId(null);
+                }}
+                canRegister={canManageCouriers}
+              />
+              <button
+                type="button"
+                className="rd-link-prompt-close"
+                aria-label={t("common.dismiss")}
+                onPointerDown={emberPointerDown}
+                onClick={() => setDispatchedCourierId(null)}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
           </div>
-        )}
+        ) : stats && stats.pendingValueCents > 0 ? (
+          <div className="rd-dock-live" data-mode="rest">
+            <div className="rd-dock-money">
+              <strong>
+                <RollingNumber value={brl(stats.pendingValueCents)} />
+              </strong>
+              <span>{t("delivery.routes.statOnTheWay")}</span>
+            </div>
+          </div>
+        ) : null}
 
         <div className="rd-dock-scroll">
           {data &&

@@ -638,13 +638,35 @@ html:has([data-ui-version="2"] .rd-page) {
 
    Zero em tinta `soft`, nao em ouro: bancada vazia e boa noticia, e ouro
    sobre R$ 0,00 pede atencao para o nada. */
+/* -------------------------------------------------------------------------- */
+/* A CAPSULA VIVA DA DOCA — o repouso e o evento no MESMO lugar (20/09/2026)   */
+/*                                                                            */
+/* Duas apresentacoes, nunca as duas ao mesmo tempo: em REPOUSO ela mostra o   */
+/* dinheiro parado (e so quando ha dinheiro parado); no EVENTO, a saida que   */
+/* acabou de acontecer toma a capsula pelos 30 segundos dela e devolve o      */
+/* repouso depois. E a gramatica do dynamic island — uma atividade ao vivo    */
+/* ocupa a superficie e sai —, aplicada ao unico lugar desta tela onde um     */
+/* evento e uma leitura disputam a mesma linha.                               */
+/*                                                                            */
+/* O AVISO DA SAIDA FLUTUAVA SOBRE O MAPA ate aqui, num vidro proprio no alto */
+/* a esquerda, disputando aquele canto com a Ilha e os selos. Saida de        */
+/* entregador e assunto da DOCA.                                             */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-dock-live {
+  flex: none;
+  margin-block-end: 0.625rem;
+  /* A MOLA da casa, e por um motivo alem do gosto: o evento SUBSTITUI a
+     leitura no mesmo lugar, e uma troca seca no meio da doca le como "a tela
+     piscou". A capsula mede o conteudo, entao a altura acompanha sozinha. */
+  animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
 [data-ui-version="2"] .rd-dock-money {
   flex: none;
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
   gap: var(--ros-space-2);
-  margin-block-end: 0.625rem;
   cursor: default;
 }
 
@@ -669,10 +691,6 @@ html:has([data-ui-version="2"] .rd-page) {
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-[data-ui-version="2"] .rd-dock-money[data-zero] strong {
-  color: var(--ros-text-soft);
 }
 
 [data-ui-version="2"] .rd-tab {
@@ -2530,47 +2548,46 @@ html:has([data-ui-version="2"] .rd-page) {
 /* e mandado. Ela reusa o vidro (`.rd-glass`) — nenhum desfoque novo entra na  */
 /* tela — e a borda de cima diz a CATEGORIA (entregador), nunca estado.        */
 /* -------------------------------------------------------------------------- */
+/*
+ * A FAIXA DA SAIDA MUDOU DE ENDERECO (20/09/2026): ela nao flutua mais sobre
+ * o mapa, mora na capsula viva da doca.
+ *
+ * Ela nasceu absoluta no alto a esquerda do mapa e passou meses disputando
+ * aquela banda: primeiro cobria os contadores (foto do dono, 18/09), depois
+ * precisou de um degrau para nao cobrir a Ilha. Cada vizinho novo naquele
+ * canto era um `calc` a mais — e o canto continuava sendo o terceiro vidro
+ * sobre o mapa, que o dono pediu para limpar.
+ *
+ * DENTRO DA DOCA O PROBLEMA NAO EXISTE: ela e conteudo em fluxo, entao nao
+ * tem como cobrir ninguem, nao precisa de `z-index`, nao precisa de teto de
+ * largura calculado na mao e nao precisa de vidro proprio (o vidro da doca ja
+ * esta atras dela). Saida de entregador tambem e, por direito, assunto da
+ * doca: ela e quem despacha.
+ *
+ * O QUE NAO MUDOU: uma linha so, altura do proprio botao de fechar (44px, o
+ * piso de toque, que nao encolhe), `nowrap` para que um nome comprido nao
+ * abra uma segunda linha, e a borda de cima no tom de quem esta na rua.
+ */
 [data-ui-version="2"] .rd-link-prompt {
-  position: absolute;
-  z-index: 4;
-  /* ELA COBRIA OS CONTADORES (foto do dono, 18/09/2026) e por isso descia
-     para debaixo deles. A faixa saiu em 20/09 — era o mesmo filtro das abas,
-     duas vezes — mas o degrau FICA, so que medido por outra coisa.
-
-     A ILHA herdou a banda. Ela nasce no mesmo `1rem` e na mesma esquerda que
-     este aviso, com z-index 3 contra o 4 daqui: subir para `1rem` teria
-     trocado o encobrimento dos contadores pelo encobrimento da BUSCA, que e
-     o controle mais usado da tela. Mesmo defeito, vitima nova.
-
-     Comecar depois da doca nunca foi sobre os contadores, e continua. */
-  inset-block-start: calc(1rem + var(--rd-island-h) + 0.75rem);
-  inset-inline-start: calc(
-    var(--rd-gutter, 1.5rem) + var(--rd-dock-w) + 0.75rem
-  );
-  /* UMA LINHA SO, e "bem menor" como o dono pediu (19/09/2026).
-
-     Era `flex-wrap: wrap` com respiro nos quatro lados: 63px de altura por
-     ~520px de largura de vidro com desfoque, parados sobre o mapa. O respiro
-     vertical saiu inteiro e a altura passou a ser a do proprio botao de
-     fechar — 44px, que e o piso de toque e NAO encolhe. O tamanho saiu do
-     respiro, nunca da area de clique.
-
-     `nowrap` de proposito: com quebra, um nome de entregador longo abria uma
-     segunda linha e a faixa voltava a crescer. Quem encolhe agora e o nome
-     (reticencias no `-who`), que e a parte que o operador ja conhece. */
-  display: inline-flex;
+  display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--ros-space-1);
-  max-inline-size: calc(
-    100% - var(--rd-gutter, 1.5rem) * 2 - var(--rd-dock-w) - 0.75rem
-  );
+  inline-size: 100%;
   padding: 0 0 0 var(--ros-space-3);
+  border: 1px solid var(--ros-border);
   border-block-start: 3px solid var(--ros-table-payment);
   border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
 }
 
 [data-ui-version="2"] .rd-link-prompt-who {
+  /* Na doca a faixa tem largura fixa (a da propria doca), entao o nome e quem
+     recebe a sobra — e a reticencia dele passou a ser a unica coisa que cede
+     quando o nome e comprido. Sem `min-inline-size: 0` o flex nao deixa um
+     item encolher abaixo do conteudo, e o botao do WhatsApp sairia do vidro. */
+  flex: 1 1 auto;
+  min-inline-size: 0;
   overflow: hidden;
   color: var(--ros-text);
   font-size: var(--ros-text-xs);
@@ -2583,6 +2600,7 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 [data-ui-version="2"] .rd-link-prompt-close {
+  flex: none;
   display: grid;
   place-items: center;
   inline-size: 2.75rem;
@@ -3563,9 +3581,11 @@ html:has([data-ui-version="2"] .rd-page) {
     display: none;
   }
 
+  /* A faixa da saida saiu desta lista em 20/09/2026 porque saiu do MAPA: ela
+     mora na capsula viva da doca, em fluxo, onde nao tem como cobrir
+     ninguem. */
   [data-ui-version="2"] .rd-map-top > .rd-map-degraded,
-  [data-ui-version="2"] .rd-map-top > .rd-map-notice,
-  [data-ui-version="2"] .rd-map-top > .rd-link-prompt {
+  [data-ui-version="2"] .rd-map-top > .rd-map-notice {
     position: static;
     inset: auto;
     max-inline-size: 100%;

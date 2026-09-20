@@ -16,6 +16,14 @@ import test from "node:test";
  * junto; a regra, nao. Ela sempre foi "o aviso desce abaixo de quem ja esta
  * ali", e o que estava ali virou a busca — o controle mais usado da tela.
  *
+ * E ENTAO A FAIXA DO LINK SAIU DO MAPA (20/09/2026, mesma rodada). Cada
+ * vizinho novo naquele canto era um `calc` a mais neste arquivo, e o canto
+ * continuava sendo o terceiro vidro flutuando sobre um mapa que o dono pediu
+ * para limpar. A saida do entregador e assunto da DOCA — e quem despacha —,
+ * entao ela foi morar na capsula viva dela, em FLUXO. O conserto mais forte
+ * de um aviso que cobre alguem e ele deixar de ser uma camada: agora nao tem
+ * como cobrir, e este contrato guarda isso em vez de guardar o degrau.
+ *
  * O CONSERTO NAO E UM `calc` A MAIS. Os tres avisos que flutuam sobre o mapa
  * (motor degradado, camada de alcance ausente, "mande o link") viraram uma
  * PILHA de verdade: no largo o involucro `.rd-map-top` nao gera caixa
@@ -58,40 +66,47 @@ function estreito(texto, px) {
   return texto.slice(de + alvo.length, texto.indexOf("\n}\n", de));
 }
 
-test("a faixa do link nao nasce no topo de quem ocupa a banda", () => {
-  const faixa = regra(css, '[data-ui-version="2"] .rd-link-prompt');
-  const topo = /inset-block-start:\s*([^;]+);/.exec(faixa);
-  assert.ok(topo, "a faixa perdeu o proprio topo e herda o do mapa");
+test("a faixa do link saiu da camada: ela e conteudo da doca", () => {
   /*
-   * O ALVO MUDOU EM 20/09/2026, A REGRA NAO. A faixa de contadores saiu (era
-   * o mesmo filtro das abas, duas vezes) e a ILHA herdou aquela banda: mesmo
-   * `1rem`, mesma esquerda, z-index 3 contra o 4 da faixa. Subir para `1rem`
-   * cru teria trocado o encobrimento dos contadores pelo da BUSCA — mesmo
-   * defeito, vitima nova, e foi tentado nesta mesma sessao.
-   *
-   * Por isso a conta continua DESCONTANDO um degrau; o que ela desconta hoje
-   * e `--rd-island-h`.
+   * O CONSERTO E ESTRUTURAL, e por isso a assercao mudou de natureza. Nao ha
+   * mais degrau a conferir porque nao ha mais camada: a faixa mora dentro do
+   * vidro da doca, em fluxo, onde cobrir alguem e impossivel.
    */
+  const faixa = regra(css, '[data-ui-version="2"] .rd-link-prompt');
+  assert.doesNotMatch(
+    faixa,
+    /position:\s*absolute/,
+    "a faixa voltou a flutuar sobre o mapa, e com ela volta a disputa pela banda de cima",
+  );
+  assert.doesNotMatch(
+    faixa,
+    /z-index/,
+    "quem esta em fluxo nao empilha: um z-index aqui e o comeco da volta",
+  );
+  assert.doesNotMatch(
+    faixa,
+    /--rd-dock-w/,
+    "a faixa media a doca por fora; agora ela esta DENTRO dela",
+  );
+
+  /* E ela mora na capsula viva, que e quem alterna repouso e evento. */
   assert.match(
-    topo[1],
-    /--rd-island-h/,
-    `topo da faixa (${topo[1].trim()}) nao desce abaixo da Ilha`,
+    tsx,
+    /className="rd-dock-live"\s*\n\s*data-mode="event"/,
+    "a faixa da saida perdeu a apresentacao de evento da capsula",
   );
+  assert.match(
+    tsx,
+    /<div className="rd-dock-live" data-mode="rest">/,
+    "a capsula perdeu a apresentacao de repouso",
+  );
+
+  /* A ILHA CONTINUA SENDO A DONA DA BANDA DE CIMA, e continua comecando
+     depois da doca: e isso que impede que ela, aberta em 26rem, pouse sobre a
+     fila. O guarda nao saiu junto com a faixa. */
   const ilha = regra(css, '[data-ui-version="2"] .rd-island');
-  const topoDaIlha = /inset-block-start:\s*([^;]+);/.exec(ilha);
-  assert.ok(topoDaIlha, "a Ilha perdeu o proprio topo");
-  assert.notEqual(
-    topo[1].trim(),
-    topoDaIlha[1].trim(),
-    "faixa e Ilha nascendo no mesmo topo: e a foto do dono de novo, com a busca no lugar dos contadores",
-  );
-  /* E a esquerda das duas e a MESMA, entao o degrau e a unica coisa que as
-     separa: sem esta linha, um `inset-inline-start` futuro que afastasse a
-     faixa faria o teste acima passar por acidente. */
-  const esqFaixa = /inset-inline-start:\s*([^;]+);/.exec(faixa);
   const esqIlha = /inset-inline-start:\s*([^;]+);/.exec(ilha);
-  assert.ok(esqFaixa && esqIlha);
-  assert.match(esqFaixa[1], /--rd-dock-w/);
+  assert.ok(esqIlha, "a Ilha perdeu a propria esquerda");
   assert.match(esqIlha[1], /--rd-dock-w/);
 });
 
@@ -137,9 +152,12 @@ test("todo filho direto de .rd-map-top volta ao fluxo no estreito", () => {
   const filhos = [
     ...dentro.matchAll(/^ {12}<[A-Za-z][\w.]*\s+className="(rd-[a-z-]+)/gm),
   ].map((m) => m[1]);
+  /* DOIS, e nao mais tres: a faixa do link saiu do mapa em 20/09/2026 e foi
+     morar na capsula viva da doca. Os dois que ficaram sao ESTADO (motor
+     degradado, camada de alcance ausente) — o unico que era EVENTO era ela. */
   assert.ok(
-    filhos.length >= 3,
-    `esperava ao menos 3 avisos na pilha, achei ${filhos.length}: ${filhos.join(", ")}`,
+    filhos.length >= 2,
+    `esperava ao menos 2 avisos na pilha, achei ${filhos.length}: ${filhos.join(", ")}`,
   );
   const bloco = estreito(css, 760);
   for (const filho of new Set(filhos)) {
@@ -165,8 +183,13 @@ test("todo filho direto de .rd-map-top volta ao fluxo no estreito", () => {
  * A FAIXA DO LINK SOME SOZINHA — E O QUE ELA NAO LEVA JUNTO (19/09/2026).
  *
  * O dono pediu avisos "temporarios e curtos, no maximo 30 segundos". Dos tres
- * que flutuam sobre o mapa, so ESTE e um evento; os outros dois sao estado, e
- * o contrato da folha guarda que eles nao ganhem temporizador.
+ * que flutuavam sobre o mapa, so ESTE era um evento — e e por ser evento que
+ * ele foi para a capsula viva da doca em 20/09/2026, onde repouso e evento se
+ * revezam. Os outros dois sao ESTADO, seguem no mapa, e o contrato da folha
+ * guarda que eles nao ganhem temporizador.
+ *
+ * O ENDERECO MUDOU, AS QUATRO GUARDAS NAO: elas sao de comportamento, e
+ * continuam valendo linha por linha.
  *
  * Aqui ficam as quatro guardas que um olho distraido desfaz, e as duas do fim
  * sao as que custam dinheiro se cairem.
