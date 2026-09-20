@@ -2654,6 +2654,21 @@ const DeliveryLists = memo(function DeliveryLists({
   const { t } = useTranslation();
   const nowMs = useDeliveryClock(clock, sort === "urgency");
   /*
+   * O PALCO MORA NA LISTA, e nao na pagina, porque e a LISTA que ele
+   * substitui. Aqui ja estao a equipe, o `busy` das mutacoes e as proprias
+   * mutacoes: subir o estado mais um andar so acrescentaria fiacao para
+   * atravessar de volta.
+   */
+  const [stage, setStage] = useState<{
+    kind: DockStageKind;
+    id: string;
+  } | null>(null);
+  const openStage = useCallback(
+    (kind: DockStageKind, id: string) => setStage({ kind, id }),
+    [],
+  );
+  const closeStage = useCallback(() => setStage(null), []);
+  /*
    * A COMPOSICAO DO MOCKUP. "Pendentes" e a vista de casa: a FILA DE SAIDA
    * (pendentes E atribuidas — a atribuida ainda nao saiu) vem logo abaixo
    * das abas, sem cabecalho; depois um fio "Em rota · N" com quem esta na
@@ -2837,7 +2852,6 @@ const DeliveryLists = memo(function DeliveryLists({
       d={d}
       runStop={runBands.slots.get(d.id) ?? null}
       selected={d.id === selectedId}
-      couriers={assignableCouriers}
       busy={busy}
       clock={clock}
       simSpeed={simSpeed}
@@ -2848,8 +2862,8 @@ const DeliveryLists = memo(function DeliveryLists({
       canWaiveCode={canWaiveCode}
       noticeHref={notices.get(d.id) ?? null}
       onSelect={onSelect}
+      onStage={openStage}
       onWaiveCode={onWaiveCode}
-      onReassign={onReassign}
       onUnassign={onUnassign}
       onDispatch={onDispatch}
       onDeliver={onDeliver}
@@ -2891,6 +2905,31 @@ const DeliveryLists = memo(function DeliveryLists({
         {t("delivery.routes.bandRuns", { count: clusters.length })}
       </em>
     ) : null;
+  /*
+   * O PALCO SO EXISTE ENQUANTO A ENTREGA EXISTE.
+   *
+   * Entre abrir o palco e escolher alguem, a entrega pode sair da lista por
+   * baixo: outro operador atribui, o cliente desiste, o turno vira. Sem esta
+   * busca o palco ficaria perguntando "para quem vai?" sobre um pedido que
+   * nao esta mais ali — e a escolha subiria para o servidor, que responderia
+   * 409 depois do toque. Sumindo a entrega, a fila volta sozinha.
+   */
+  const stageDelivery = stage
+    ? (deliveries.find((delivery) => delivery.id === stage.id) ?? null)
+    : null;
+  if (stage && stageDelivery) {
+    return (
+      <DockStage
+        kind={stage.kind}
+        d={stageDelivery}
+        couriers={assignableCouriers}
+        busy={busy}
+        onAssign={onAssign}
+        onReassign={onReassign}
+        onClose={closeStage}
+      />
+    );
+  }
   /* As faixas levam `key` por filtro: trocar de aba REMONTA a faixa e os
      cartoes chegam em cascata (`ros-cascade`), como no mockup. */
   return (
@@ -2903,7 +2942,6 @@ const DeliveryLists = memo(function DeliveryLists({
                 key={d.id}
                 d={d}
                 selected={d.id === selectedId}
-                couriers={assignableCouriers}
                 busy={busy}
                 clock={clock}
                 canAssign={canAssign}
@@ -2912,7 +2950,7 @@ const DeliveryLists = memo(function DeliveryLists({
                 ifoodStatus={ifoodDriverStatus[d.id] ?? null}
                 noticeHref={notices.get(d.id) ?? null}
                 onSelect={onSelect}
-                onAssign={onAssign}
+                onStage={openStage}
                 onCancel={onCancel}
                 onCallIfoodDriver={onCallIfoodDriver}
               />
@@ -3403,6 +3441,27 @@ function RoutePlannerPanel({
  * informada, nao um acidente. Um toque escolhe (`onPick`); o pai decide se
  * a escolha atribui na hora ou espera um motivo (troca).
  */
+/*
+ * O SELETOR DE ENTREGADOR — uma LISTA, nao um punhado de pilulas.
+ *
+ * FOTO DO DONO, 20/09/2026: "teste 2" com a etiqueta SEM REGRA DE PAGAMENTO
+ * atravessada por cima da pilula, e as quatro pessoas amontoadas numa faixa
+ * de 340px ("tem muita coisa agrupada, em cima do outro"). O defeito nao era
+ * a etiqueta: era a FORMA. Uma pilula que encaixa no conteudo e um `em` de
+ * largura propria dentro dela so tinham duas saidas — estourar a doca ou
+ * envolver, e envolver dentro de um `inline-flex` de `align-items: center`
+ * deixa a etiqueta flutuando ao lado do nome, com a borda de cima dela
+ * virando um risco atravessando a pilula inteira.
+ *
+ * Agora cada pessoa e uma LINHA da largura da doca: avatar, nome, o que ela
+ * ja carrega, e a pendencia de cadastro embaixo do nome, com lugar proprio.
+ * Escolher deixou de ser mirar uma pilula de 84px no meio de outras tres.
+ *
+ * E OS GRUPOS GANHARAM NOME. "Disponiveis" e "Ja em rota" existiam so como
+ * `title` — texto que so aparece para quem para o mouse em cima e espera. A
+ * diferenca entre dar um pedido a quem esta parado e empilhar na moto de quem
+ * ja saiu e a decisao inteira desta tela; ela nao pode morar num tooltip.
+ */
 const CourierChooser = memo(function CourierChooser({
   couriers,
   value,
@@ -3429,43 +3488,221 @@ const CourierChooser = memo(function CourierChooser({
       disabled={disabled}
       onPointerDown={emberPointerDown}
       onClick={() => onPick(c.id)}
-      title={
-        c.status === "ON_ROUTE"
-          ? t("delivery.routes.groupOnRoute")
-          : t("delivery.routes.groupAvailable")
-      }
     >
       <span className="rd-courier-av is-sm">{initialsOf(c.name)}</span>
-      {c.name}
-      {c.activeCount > 0 && (
-        <small>
-          {t("delivery.routes.activeCount", { count: c.activeCount })}
-        </small>
-      )}
-      {/*
-        DESPACHAR SEM SABER QUANTO PAGAR. O overview manda `payConfigured` (e
-        so ele: nenhum valor de dinheiro viaja para esta tela), entao a marca
-        aparece ANTES de a pessoa sair — ate aqui o sistema so descobria a
-        falta no acerto, depois de ela ja ter rodado o dia inteiro.
+      <span className="rd-chooser-id">
+        <strong>{c.name}</strong>
+        {c.activeCount > 0 && (
+          <small>
+            {t("delivery.routes.activeCount", { count: c.activeCount })}
+          </small>
+        )}
+        {/*
+          DESPACHAR SEM SABER QUANTO PAGAR. O overview manda `payConfigured` (e
+          so ele: nenhum valor de dinheiro viaja para esta tela), entao a marca
+          aparece ANTES de a pessoa sair — ate aqui o sistema so descobria a
+          falta no acerto, depois de ela ja ter rodado o dia inteiro.
 
-        Ela NAO desabilita o botao: despachar quem ainda nao tem regua e
-        decisao legitima de quem esta no balcao com o pedido pronto.
-      */}
-      {courierPayReady(c) === false && (
-        <em className="rd-pay-chip">{t("delivery.couriers.pay.missing")}</em>
-      )}
+          Ela NAO desabilita o botao: despachar quem ainda nao tem regua e
+          decisao legitima de quem esta no balcao com o pedido pronto. E ela
+          mora numa LINHA propria, abaixo do nome — dentro da pilula antiga a
+          borda de cima dela cortava o nome ao meio.
+        */}
+        {courierPayReady(c) === false && (
+          <em className="rd-pay-chip">{t("delivery.couriers.pay.missing")}</em>
+        )}
+      </span>
     </button>
   );
   return (
     <div className="rd-chooser" role="group" aria-label={ariaLabel}>
+      {available.length > 0 && (
+        <p className="rd-chooser-group">{t("delivery.routes.groupAvailable")}</p>
+      )}
       {available.map(option)}
+      {onRoute.length > 0 && (
+        <p className="rd-chooser-group">{t("delivery.routes.groupOnRoute")}</p>
+      )}
       {onRoute.map(option)}
       {available.length === 0 && onRoute.length === 0 && (
-        <small className="rd-row-ago">
+        <p className="rd-chooser-empty">
           {t("delivery.routes.courierPlaceholder")}
-        </small>
+        </p>
       )}
     </div>
+  );
+});
+
+/**
+ * O PALCO DA DOCA — a doca muda de apresentacao, e nao abre uma caixa.
+ *
+ * O DONO, com as palavras dele (20/09/2026): "trabalhar MUUUITO nessa doca,
+ * ela precisa ser dinamica, igual o dynamic island da apple ... selecionando
+ * motoboy, com ele ja partindo, com ele voltando, tem muita coisa agrupada,
+ * em cima do outro".
+ *
+ * ATE AQUI, ESCOLHER ERA CRESCER O CARTAO. "Atribuir" abria uma segunda linha
+ * DENTRO do cartao de 84px e despejava ali as quatro pessoas, cada uma como
+ * uma pilula que envolvia, dentro de uma doca de 340px. O cartao pulava de
+ * altura, a fila abaixo dele descia junto, e a etiqueta de pendencia de
+ * cadastro atravessava a pilula. Era um formulario morando num item de lista.
+ *
+ * A LINGUA DO DYNAMIC ISLAND E OUTRA: a superficie e UMA so, com identidade
+ * fixa, e ela troca de APRESENTACAO. A doca nao ganha uma caixa por cima nem
+ * um dialogo por baixo — ela vira, por um instante, a pergunta que esta sendo
+ * feita, com o pedido nomeado no alto para ninguem escolher no escuro. Voltar
+ * devolve a fila exatamente onde ela estava.
+ *
+ * NADA DE MODAL, e isso e decisao: um dialogo apagaria o mapa atras — e o
+ * mapa e justamente onde o operador confere de onde a moto vai sair. O palco
+ * ocupa a area da FILA, entre as abas e as fichas, e as duas continuam vivas.
+ */
+type DockStageKind = "assign" | "swap";
+
+const DockStage = memo(function DockStage({
+  kind,
+  d,
+  couriers,
+  busy,
+  onAssign,
+  onReassign,
+  onClose,
+}: {
+  kind: DockStageKind;
+  d: DeliveryDto;
+  couriers: DeliveryCourier[];
+  busy: boolean;
+  onAssign: (id: string, courierId: string) => void;
+  onReassign: (
+    id: string,
+    courierId: string,
+    reason: string,
+    version: number,
+  ) => void;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  /*
+   * ATRIBUIR resolve no toque: escolher E a acao, e nao ha o que confirmar.
+   * TROCAR pede MOTIVO — o servidor exige de 3 a 200 caracteres e ele viaja
+   * para a trilha de auditoria —, entao a escolha fica pendurada ate o motivo
+   * existir. Sao dois estados do MESMO palco, e nao dois palcos.
+   */
+  const [swapCourierId, setSwapCourierId] = useState("");
+  const [swapReason, setSwapReason] = useState("");
+  const swapReady = Boolean(swapCourierId) && swapReason.trim().length >= 3;
+  return (
+    <section
+      className="rd-stage"
+      data-kind={kind}
+      /* O ESTADO DESCE COMO DADO, e a folha escolhe o tom — a mesma regra do
+         cartao, no mesmo bloco de CSS. A coluna de inicio do palco e a mesma
+         cor da coluna do cartao que ele cobriu. */
+      data-status={d.status}
+      aria-label={t(
+        kind === "assign"
+          ? "delivery.routes.stageAssign"
+          : "delivery.routes.stageSwap",
+      )}
+    >
+      <header className="rd-stage-head">
+        {/* VOLTAR E A PRIMEIRA COISA, na ordem de leitura e na de tabulacao:
+            quem abriu o palco sem querer nao precisa varrer a lista inteira
+            para achar a saida. */}
+        <button
+          type="button"
+          className="rd-stage-back"
+          onPointerDown={emberPointerDown}
+          onClick={onClose}
+          aria-label={t("delivery.routes.cancelBack")}
+          title={t("delivery.routes.cancelBack")}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+        <span className="rd-stage-ask">
+          {t(
+            kind === "assign"
+              ? "delivery.routes.stageAssign"
+              : "delivery.routes.stageSwap",
+          )}
+        </span>
+        {/* O PEDIDO NOMEADO. Sem ele o palco pergunta "para quem vai?" sobre
+            coisa nenhuma — e a fila, que respondia essa pergunta, e justamente
+            o que o palco cobriu. */}
+        <strong className="rd-stage-who">{d.customerName}</strong>
+        <span className="rd-stage-where">
+          <span className="rd-row-code">{d.code}</span>
+          {d.neighborhood ?? d.addressLine}
+          {d.distanceMeters != null && (
+            <>
+              {" · "}
+              <b>{km(d.distanceMeters, i18n.language)} km</b>
+            </>
+          )}
+          {" · "}
+          <b>{brl(d.totalCents)}</b>
+        </span>
+      </header>
+      <div className="rd-stage-body">
+        <CourierChooser
+          couriers={couriers}
+          value={kind === "swap" ? swapCourierId : ""}
+          disabled={busy}
+          ariaLabel={t(
+            kind === "assign"
+              ? "delivery.routes.assignAria"
+              : "delivery.routes.reassignAria",
+            { code: d.code },
+          )}
+          onPick={(courierId) => {
+            if (kind === "assign") {
+              onAssign(d.id, courierId);
+              onClose();
+              return;
+            }
+            setSwapCourierId(courierId);
+          }}
+        />
+      </div>
+      {/*
+        O MOTIVO NAO E BUROCRACIA: e o que o servidor grava na trilha de
+        auditoria da troca, e e o que responde "por que este pedido trocou de
+        entregador" no fim do turno. Minimo de 3 caracteres porque e o minimo
+        que o servidor aceita — pedir menos aqui so empurraria a recusa para
+        depois do toque.
+
+        Ele so nasce DEPOIS da escolha: um campo de motivo aberto antes de
+        haver troca nenhuma e um formulario pedindo justificativa de nada.
+      */}
+      {kind === "swap" && swapCourierId && (
+        <footer className="rd-stage-foot">
+          <input
+            className="rd-swap-reason"
+            value={swapReason}
+            disabled={busy}
+            maxLength={200}
+            placeholder={t("delivery.routes.reassignReason")}
+            aria-label={t("delivery.routes.reassignReasonAria", {
+              code: d.code,
+            })}
+            onChange={(event) => setSwapReason(event.target.value)}
+          />
+          <button
+            className="rd-btn rd-btn-primary"
+            onPointerDown={emberPointerDown}
+            type="button"
+            disabled={busy || !swapReady}
+            onClick={() => {
+              if (!swapReady) return;
+              onReassign(d.id, swapCourierId, swapReason.trim(), d.version);
+              onClose();
+            }}
+          >
+            {t("delivery.routes.reassignConfirm")}
+          </button>
+        </footer>
+      )}
+    </section>
   );
 });
 
@@ -3506,7 +3743,6 @@ function paraSoNoBotao(event: {
 const DeliveryRow = memo(function DeliveryRow({
   d,
   selected,
-  couriers,
   busy,
   clock,
   canAssign,
@@ -3515,13 +3751,12 @@ const DeliveryRow = memo(function DeliveryRow({
   ifoodStatus,
   noticeHref,
   onSelect,
-  onAssign,
+  onStage,
   onCancel,
   onCallIfoodDriver,
 }: {
   d: DeliveryDto;
   selected: boolean;
-  couriers: DeliveryCourier[];
   busy: boolean;
   clock: LiveClock;
   canAssign: boolean;
@@ -3532,7 +3767,8 @@ const DeliveryRow = memo(function DeliveryRow({
   /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
   noticeHref: string | null;
   onSelect: (id: string) => void;
-  onAssign: (id: string, courierId: string) => void;
+  /** Escolher entregador virou APRESENTACAO da doca; ver `DockStage`. */
+  onStage: (kind: DockStageKind, id: string) => void;
   onCancel: (id: string, reason: string) => void;
   onCallIfoodDriver: (id: string) => void;
 }) {
@@ -3555,19 +3791,21 @@ const DeliveryRow = memo(function DeliveryRow({
     Number.isFinite(waitedMinutes) &&
     waitedMinutes >= PENDING_LONG_WAIT_MINUTES;
   /*
-   * ATRIBUIR abre o seletor de entregadores por cima do cartao; a escolha
-   * atribui na hora (`onAssign`). DESISTIR pede o motivo ali mesmo.
+   * ATRIBUIR ABRE O PALCO DA DOCA (20/09/2026), e nao mais uma segunda linha
+   * dentro deste cartao de 84px: quatro pessoas em pilulas que envolvem
+   * dentro de uma doca de 340px era o amontoado que o dono fotografou.
+   * DESISTIR continua aqui — e um campo de motivo e um botao, nao uma
+   * escolha entre pessoas.
    */
-  const [choosing, setChoosing] = useState(false);
   const [giving, setGiving] = useState(false);
   const [giveReason, setGiveReason] = useState("");
   // Mesmo minimo do servidor (3 a 200). Pedir menos aqui so empurraria a
   // recusa para depois do toque.
   const giveReady = giveReason.trim().length >= 3;
-  const closeGive = () => {
+  const closeGive = useCallback(() => {
     setGiving(false);
     setGiveReason("");
-  };
+  }, []);
   const secondary = canCancel || canCallIfoodDriver || Boolean(noticeHref);
   /*
    * O cartao selecionado continua nos 84px do mockup (anel, superficie
@@ -3580,7 +3818,7 @@ const DeliveryRow = memo(function DeliveryRow({
   useEffect(() => {
     if (!selected) setMoreOpen(false);
   }, [selected]);
-  const showMore = choosing || giving || (selected && moreOpen);
+  const showMore = giving || (selected && moreOpen);
   return (
     <article
       className={`rd-row${selected ? " is-sel" : ""}`}
@@ -3696,10 +3934,10 @@ const DeliveryRow = memo(function DeliveryRow({
               className="rd-btn rd-btn-act"
               onPointerDown={emberPointerDown}
               disabled={busy}
-              aria-expanded={choosing}
               onClick={() => {
-                setChoosing((value) => !value);
+                onSelect(d.id);
                 closeGive();
+                onStage("assign", d.id);
               }}
             >
               <span className="rd-btn-av">
@@ -3727,7 +3965,6 @@ const DeliveryRow = memo(function DeliveryRow({
             onClick={() => {
               onSelect(d.id);
               setMoreOpen((value) => !value);
-              setChoosing(false);
               closeGive();
             }}
           >
@@ -3736,28 +3973,6 @@ const DeliveryRow = memo(function DeliveryRow({
         )}
         {showMore && (
           <div className="rd-row-more">
-            {canAssign && choosing && (
-              <>
-                <CourierChooser
-                  couriers={couriers}
-                  value=""
-                  disabled={busy}
-                  ariaLabel={t("delivery.routes.assignAria", { code: d.code })}
-                  onPick={(courierId) => {
-                    onAssign(d.id, courierId);
-                    setChoosing(false);
-                  }}
-                />
-                <button
-                  className="rd-btn"
-                  type="button"
-                  onPointerDown={emberPointerDown}
-                  onClick={() => setChoosing(false)}
-                >
-                  {t("delivery.routes.cancelBack")}
-                </button>
-              </>
-            )}
             {/*
               DESISTIR DA ENTREGA. Enquanto isto nao existia, PENDING so andava
               para a frente: sem entregador, com o cliente desistindo ou com
@@ -3804,7 +4019,7 @@ const DeliveryRow = memo(function DeliveryRow({
                 </button>
               </>
             )}
-            {!choosing && !giving && (
+            {!giving && (
               <>
                 {canCallIfoodDriver && (
                   <button
@@ -4178,7 +4393,6 @@ const ActiveRow = memo(function ActiveRow({
   d,
   runStop,
   selected,
-  couriers,
   busy,
   clock,
   simSpeed,
@@ -4189,8 +4403,8 @@ const ActiveRow = memo(function ActiveRow({
   canWaiveCode,
   noticeHref,
   onSelect,
+  onStage,
   onWaiveCode,
-  onReassign,
   onUnassign,
   onDispatch,
   onDeliver,
@@ -4204,7 +4418,6 @@ const ActiveRow = memo(function ActiveRow({
    */
   runStop: RunStopSlot | null;
   selected: boolean;
-  couriers: DeliveryCourier[];
   busy: boolean;
   clock: LiveClock;
   simSpeed: number;
@@ -4217,13 +4430,9 @@ const ActiveRow = memo(function ActiveRow({
   /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
   noticeHref: string | null;
   onSelect: (id: string) => void;
+  /** Trocar entregador virou APRESENTACAO da doca; ver `DockStage`. */
+  onStage: (kind: DockStageKind, id: string) => void;
   onWaiveCode: (id: string, reason: string) => void;
-  onReassign: (
-    id: string,
-    courierId: string,
-    reason: string,
-    version: number,
-  ) => void;
   onUnassign: (id: string) => void;
   onDispatch: (id: string) => void;
   onDeliver: (id: string) => void;
@@ -4280,15 +4489,6 @@ const ActiveRow = memo(function ActiveRow({
    * pede MOTIVO (o servidor exige de 3 a 200 caracteres, e ele vai para a
    * trilha de auditoria) e a versao da linha (`If-Match`).
    */
-  const [swapping, setSwapping] = useState(false);
-  const [swapCourierId, setSwapCourierId] = useState("");
-  const [swapReason, setSwapReason] = useState("");
-  const closeSwap = () => {
-    setSwapping(false);
-    setSwapCourierId("");
-    setSwapReason("");
-  };
-  const swapReady = Boolean(swapCourierId) && swapReason.trim().length >= 3;
   const canReassign = canAssign && d.status === "ASSIGNED";
   /**
    * A PARADA QUE ESPERA CODIGO — e por que ela espera.
@@ -4329,10 +4529,10 @@ const ActiveRow = memo(function ActiveRow({
    */
   const [waiving, setWaiving] = useState(false);
   const [waiveReason, setWaiveReason] = useState("");
-  const closeWaive = () => {
+  const closeWaive = useCallback(() => {
     setWaiving(false);
     setWaiveReason("");
-  };
+  }, []);
   // Mesmo minimo do servidor (3 a 200). Pedir menos aqui so empurraria a
   // recusa para depois do toque.
   const waiveReady = waiveReason.trim().length >= 3;
@@ -4498,7 +4698,7 @@ const ActiveRow = memo(function ActiveRow({
   useEffect(() => {
     if (!selected) setMoreOpen(false);
   }, [selected]);
-  const showMore = swapping || waiving || (selected && moreOpen);
+  const showMore = waiving || (selected && moreOpen);
   return (
     <article
       className={`rd-row${selected ? " is-sel" : ""}${arrived ? " is-arrived" : ""}`}
@@ -4775,7 +4975,6 @@ const ActiveRow = memo(function ActiveRow({
             onClick={() => {
               onSelect(d.id);
               setMoreOpen((value) => !value);
-              closeSwap();
               closeWaive();
             }}
           >
@@ -4784,63 +4983,6 @@ const ActiveRow = memo(function ActiveRow({
         )}
         {showMore && (
           <div className="rd-row-more">
-            {canReassign && swapping && (
-              <>
-                <CourierChooser
-                  couriers={couriers}
-                  value={swapCourierId}
-                  disabled={busy}
-                  ariaLabel={t("delivery.routes.reassignAria", {
-                    code: d.code,
-                  })}
-                  onPick={setSwapCourierId}
-                />
-                {/*
-                  O MOTIVO NAO E BUROCRACIA: e o que o servidor grava na trilha
-                  de auditoria da troca, e e o que responde "por que este
-                  pedido trocou de entregador" no fim do turno. Minimo de 3
-                  caracteres porque e o minimo que o servidor aceita — pedir
-                  menos aqui so empurraria a recusa para depois do toque.
-                */}
-                <input
-                  className="rd-swap-reason"
-                  value={swapReason}
-                  disabled={busy}
-                  maxLength={200}
-                  placeholder={t("delivery.routes.reassignReason")}
-                  aria-label={t("delivery.routes.reassignReasonAria", {
-                    code: d.code,
-                  })}
-                  onChange={(event) => setSwapReason(event.target.value)}
-                />
-                <button
-                  className="rd-btn rd-btn-primary"
-                  onPointerDown={emberPointerDown}
-                  type="button"
-                  disabled={busy || !swapReady}
-                  onClick={() => {
-                    if (!swapReady) return;
-                    onReassign(
-                      d.id,
-                      swapCourierId,
-                      swapReason.trim(),
-                      d.version,
-                    );
-                    closeSwap();
-                  }}
-                >
-                  {t("delivery.routes.reassignConfirm")}
-                </button>
-                <button
-                  className="rd-btn"
-                  type="button"
-                  onPointerDown={emberPointerDown}
-                  onClick={closeSwap}
-                >
-                  {t("delivery.routes.reassignCancel")}
-                </button>
-              </>
-            )}
             {/*
               LIBERAR SEM O CODIGO — o motivo no MESMO campo do cancelamento e
               da troca, e nao num dialogo proprio: pedir a mesma coisa de duas
@@ -4887,7 +5029,7 @@ const ActiveRow = memo(function ActiveRow({
                 </button>
               </>
             )}
-            {!swapping && !waiving && (
+            {!waiving && (
               <>
                 {podeBaixar && (
                   <button
@@ -4927,7 +5069,10 @@ const ActiveRow = memo(function ActiveRow({
                       onPointerDown={emberPointerDown}
                       type="button"
                       disabled={busy}
-                      onClick={() => setSwapping(true)}
+                      onClick={() => {
+                        closeWaive();
+                        onStage("swap", d.id);
+                      }}
                       title={t("delivery.routes.reassignTitle")}
                     >
                       <UserPlus size={13} aria-hidden="true" />{" "}

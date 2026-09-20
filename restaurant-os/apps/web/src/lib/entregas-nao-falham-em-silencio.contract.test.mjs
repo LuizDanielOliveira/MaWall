@@ -1976,6 +1976,13 @@ test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
     bloco(folha, '[data-ui-version="2"] .rd-row::before {'),
     /inline-size: 0\.25rem;\s*background: var\(--rd-tone\);/,
   );
+  /*
+   * O PALCO DA DOCA ENTROU NO MESMO BLOCO (20/09/2026). Escolher entregador
+   * deixou de crescer o cartao e virou uma APRESENTACAO da doca; a cabeca do
+   * palco carrega a coluna de estado do pedido que ela nomeia, e o tom dela
+   * tem de ser O MESMO do cartao que ela cobriu. Uma segunda tabela de cores
+   * para o palco e como as duas divergem.
+   */
   for (const [estado, token] of [
     ["PENDING", "warning"],
     ["ASSIGNED", "info"],
@@ -1985,9 +1992,9 @@ test("a coluna de 4px e o ESTADO, e o tom nasce do data-status", () => {
     assert.match(
       folha,
       new RegExp(
-        `\\.rd-row\\[data-status="${estado}"\\] \\{\\s*--rd-tone: var\\(--ros-${token}\\);`,
+        `\\.rd-row\\[data-status="${estado}"\\],\\s*\\[data-ui-version="2"\\] \\.rd-stage\\[data-status="${estado}"\\] \\{\\s*--rd-tone: var\\(--ros-${token}\\);`,
       ),
-      `${estado} perdeu o tom ${token}`,
+      `${estado} perdeu o tom ${token} (no cartao ou no palco)`,
     );
   }
   assert.match(

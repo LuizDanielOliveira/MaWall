@@ -6131,6 +6131,8 @@ const ptBR = {
       assign: "Atribuir",
       moreActions: "Mais ações",
       assignAria: "Escolher entregador para a entrega {{code}}",
+      stageAssign: "Para quem vai?",
+      stageSwap: "Trocar entregador",
       noCourier: "sem entregador",
       searchPlaceholder: "Buscar pedido, cliente ou bairro",
       searchAria: "Buscar entrega",

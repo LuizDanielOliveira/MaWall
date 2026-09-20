@@ -879,23 +879,27 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--rd-tone);
 }
 
-[data-ui-version="2"] .rd-row[data-status="PENDING"] {
+[data-ui-version="2"] .rd-row[data-status="PENDING"],
+[data-ui-version="2"] .rd-stage[data-status="PENDING"] {
   --rd-tone: var(--ros-warning);
   --rd-tone-ink: var(--ros-warning-strong);
 }
 
-[data-ui-version="2"] .rd-row[data-status="ASSIGNED"] {
+[data-ui-version="2"] .rd-row[data-status="ASSIGNED"],
+[data-ui-version="2"] .rd-stage[data-status="ASSIGNED"] {
   --rd-tone: var(--ros-info);
   --rd-tone-ink: var(--ros-info-strong);
 }
 
 /* Em rota nao tem variante forte: o tom base mede 5,7 (claro) e 4,75
    (escuro) sobre o tom a 14 %. */
-[data-ui-version="2"] .rd-row[data-status="DISPATCHED"] {
+[data-ui-version="2"] .rd-row[data-status="DISPATCHED"],
+[data-ui-version="2"] .rd-stage[data-status="DISPATCHED"] {
   --rd-tone: var(--ros-table-payment);
 }
 
-[data-ui-version="2"] .rd-row[data-status="DELIVERED"] {
+[data-ui-version="2"] .rd-row[data-status="DELIVERED"],
+[data-ui-version="2"] .rd-stage[data-status="DELIVERED"] {
   --rd-tone: var(--ros-success);
   --rd-tone-ink: var(--ros-success-strong);
 }
@@ -1452,42 +1456,254 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text);
 }
 
-/* Seletor de entregador em avatares, por cima do cartao. */
-[data-ui-version="2"] .rd-chooser {
-  flex: 1 0 100%;
+/* -------------------------------------------------------------------------- */
+/* O PALCO DA DOCA — a doca troca de apresentacao (20/09/2026)                 */
+/*                                                                            */
+/* O dono: "trabalhar MUUUITO nessa doca, ela precisa ser dinamica, igual o    */
+/* dynamic island da apple ... selecionando motoboy ... tem muita coisa        */
+/* agrupada, em cima do outro".                                               */
+/*                                                                            */
+/* NAO E CAMADA, NEM DIALOGO: o palco ocupa a area da FILA, entre as abas e as */
+/* fichas, e as duas continuam vivas. Um dialogo apagaria o mapa atras — e o   */
+/* mapa e onde o operador confere de onde a moto vai sair.                     */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-stage {
+  --rd-tone: var(--ros-text-muted);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  /* A MOLA DO MOVIMENTO BRASA, a mesma da Ilha: e o mesmo gesto — uma
+     superficie que troca de apresentacao, e nao uma caixa que aparece. */
+  animation: rd-stage-in var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+/* O PEDIDO NOMEADO, com a coluna de estado do cartao que ele representa: o
+   palco cobriu a fila, e sem isto a pergunta "para quem vai?" pairaria sobre
+   coisa nenhuma. A borda de inicio e a MESMA gramatica da lista (estado =
+   borda esquerda), com o tom nascendo do mesmo `data-status`. */
+[data-ui-version="2"] .rd-stage-head {
+  /*
+   * A CABECA FICA, A LISTA ROLA. Com doze pessoas cadastradas, rolar ate o
+   * fim da equipe levava embora o nome do pedido que se esta despachando — e
+   * escolher entregador sem saber para qual entrega e exatamente o erro que
+   * este palco existe para evitar.
+   *
+   * `sticky` dentro da propria calha da doca (`.rd-dock-scroll`), e nao um
+   * painel de altura calculada: nao ha `calc` de altura para desatualizar, e
+   * o palco continua sendo conteudo da fila, nao uma camada sobre ela.
+   */
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  /* O X mora no canto; o texto para antes dele (2.75rem do alvo + respiro),
+     senao o nome do cliente passa por baixo do botao. */
+  padding: 0.625rem 3.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-inline-start: 0.25rem solid var(--rd-tone);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-stage-back {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* O alvo de toque da casa, e redondo como o "..." do cartao. */
+  inline-size: var(--rd-action-h);
+  block-size: var(--rd-action-h);
+  padding: 0;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 50%;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-stage-back:hover {
+  border-color: var(--ros-border-strong);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-stage-back:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-stage-ask {
+  color: var(--ros-text-soft);
+  font-size: 0.59375rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-stage-who {
+  /* O nome do cliente INTEIRO: ele e a unica coisa que distingue dois pedidos
+     do mesmo bairro, e decepar justo o fim (o sobrenome) nao ajuda ninguem. */
+  overflow-wrap: anywhere;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+[data-ui-version="2"] .rd-stage-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.375rem;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+}
+
+[data-ui-version="2"] .rd-stage-where b {
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+/* O CORPO E QUEM ROLA. A cabeca com o pedido e o pe com o motivo ficam
+   ancorados: rolar a lista de pessoas nao pode levar embora o nome do pedido
+   que se esta despachando, nem o botao que confirma. */
+[data-ui-version="2"] .rd-stage-body {
+  /* Quem rola e a calha da doca, como na fila que este palco substituiu. O
+     respiro de 2px (compensado na margem) e para o anel de foco de uma linha
+     nao ser decepado pela borda da calha. */
+  padding: 2px;
+  margin: -2px;
+}
+
+[data-ui-version="2"] .rd-stage-foot {
+  /* O MOTIVO E O BOTAO FICAM NO PE, sempre visiveis: a confirmacao da troca
+     nao pode ficar abaixo da dobra de uma lista de doze pessoas. */
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--ros-space-2);
+  padding-block: var(--ros-space-2);
+  border-block-start: 1px solid var(--ros-border);
+  /* O vidro da doca mostraria o mapa por baixo do pe grudado; a superficie da
+     casa e opaca e e ela que separa o pe da lista que passa por tras. */
+  background: var(--ros-surface);
+}
+
+@keyframes rd-stage-in {
+  from {
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* O SELETOR DE ENTREGADOR — uma LISTA, e nao um punhado de pilulas            */
+/*                                                                            */
+/* FOTO DO DONO (20/09/2026): a etiqueta SEM REGRA DE PAGAMENTO atravessada    */
+/* por cima da pilula do "teste 2". O defeito nao era a etiqueta: era a FORMA. */
+/* Uma pilula `inline-flex` de `align-items: center` que encaixa no conteudo,  */
+/* com um `em` de largura propria dentro, so tinha duas saidas — estourar a    */
+/* doca ou envolver —, e envolvendo a etiqueta flutuava ao lado do nome com a  */
+/* borda de cima dela virando um risco atravessando a pilula inteira.          */
+/*                                                                            */
+/* Agora cada pessoa e uma LINHA da largura da doca. A etiqueta tem lugar      */
+/* proprio embaixo do nome, e escolher deixou de ser mirar 84px entre outros.  */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* O grupo GANHOU NOME. "Disponiveis" e "Ja em rota" existiam so como `title`
+   — texto que so aparece para quem para o ponteiro e espera. A diferenca
+   entre dar um pedido a quem esta parado e empilhar na moto de quem ja saiu e
+   a decisao inteira desta tela; ela nao pode morar num tooltip. */
+[data-ui-version="2"] .rd-chooser-group {
+  margin: var(--ros-space-2) 0 0;
+  color: var(--ros-text-muted);
+  font-size: 0.59375rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-chooser-group:first-child {
+  margin-block-start: 0;
+}
+
+[data-ui-version="2"] .rd-chooser-empty {
+  margin: 0;
+  padding: var(--ros-space-3);
+  border: 1px dashed var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  text-align: center;
 }
 
 [data-ui-version="2"] .rd-chooser-opt {
   --rd-tone: var(--ros-text-muted);
 
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0 0.875rem 0 0.25rem;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-pill);
+  gap: 0.625rem;
+  inline-size: 100%;
+  padding: 0.375rem 0.75rem 0.375rem 0.375rem;
+  /* ESTADO NA BORDA DE INICIO, como em toda esta tela: disponivel e verde,
+     ja em rota e o tom de quem esta na rua. A borda antiga era um anel
+     inteiro no tom, e um anel colorido em volta de quatro linhas seguidas
+     vira listra. */
+  border: 1px solid var(--ros-border);
+  border-inline-start: 0.1875rem solid var(--rd-tone);
+  border-radius: var(--ros-radius-md);
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-  /* O NOME DO ENTREGADOR CABE, NAO E DECEPADO.
-     Com `nowrap` a pilula estourava a largura do cartao e o `overflow:
-     hidden` da Brasa cortava o fim a faca — sem reticencia e sem rolagem,
-     levando junto a etiqueta que avisa quem ainda nao tem regua de
-     pagamento. O conteiner ja envolve (`.rd-chooser` e `flex-wrap: wrap`),
-     entao a pilula so precisava de licenca para ocupar duas linhas. */
-  white-space: normal;
   text-align: start;
-  max-inline-size: 100%;
   cursor: pointer;
   transition:
     border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard),
     transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+/* O NOME, O QUE A PESSOA JA CARREGA, E A PENDENCIA — cada um na sua linha.
+   `min-inline-size: 0` e o que permite ao nome longo envolver em vez de
+   empurrar a coluna para fora do botao. */
+[data-ui-version="2"] .rd-chooser-id {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.0625rem;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+[data-ui-version="2"] .rd-chooser-id strong {
+  overflow-wrap: anywhere;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+[data-ui-version="2"] .rd-chooser-id small {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
 }
 
 [data-ui-version="2"] .rd-chooser-opt[data-status="AVAILABLE"] {
@@ -1509,10 +1725,11 @@ html:has([data-ui-version="2"] .rd-page) {
     var(--rd-tone) 55%,
     var(--ros-border-strong)
   );
+  background: var(--ros-surface);
 }
 
 [data-ui-version="2"] .rd-chooser-opt:active:not(:disabled) {
-  transform: scale(0.965);
+  transform: scale(0.99);
 }
 
 [data-ui-version="2"] .rd-chooser-opt:focus-visible {
@@ -1523,12 +1740,6 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-chooser-opt:disabled {
   opacity: 0.55;
   cursor: default;
-}
-
-[data-ui-version="2"] .rd-chooser-opt small {
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  font-weight: 500;
 }
 
 /* O motivo (troca / desistencia): campo com o piso de 2.75rem. */
@@ -2956,6 +3167,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-chooser-opt,
 [data-ui-version="2"] .rd-map-tools button.rd-tool,
 [data-ui-version="2"] .rd-link-prompt-close,
+[data-ui-version="2"] .rd-stage-back,
 [data-ui-version="2"] .rd-row,
 [data-ui-version="2"] .rd-island-opt,
 [data-ui-version="2"] .rd-btn {
@@ -2969,6 +3181,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-settlement-action::after,
 [data-ui-version="2"] .rd-map-retry::after,
 [data-ui-version="2"] .rd-link-prompt-close::after,
+[data-ui-version="2"] .rd-stage-back::after,
 [data-ui-version="2"] .rd-tab::after,
 [data-ui-version="2"] .rd-courier::after,
 [data-ui-version="2"] .rd-chooser-opt::after,
@@ -3002,6 +3215,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-settlement-action.is-pressed::after,
 [data-ui-version="2"] .rd-map-retry.is-pressed::after,
 [data-ui-version="2"] .rd-link-prompt-close.is-pressed::after,
+[data-ui-version="2"] .rd-stage-back.is-pressed::after,
 [data-ui-version="2"] .rd-tab.is-pressed::after,
 [data-ui-version="2"] .rd-courier.is-pressed::after,
 [data-ui-version="2"] .rd-chooser-opt.is-pressed::after,
@@ -3439,6 +3653,7 @@ html:has([data-ui-version="2"] .rd-page) {
   [data-ui-version="2"] .rd-settlement-action::after,
   [data-ui-version="2"] .rd-map-retry::after,
   [data-ui-version="2"] .rd-link-prompt-close::after,
+  [data-ui-version="2"] .rd-stage-back::after,
   [data-ui-version="2"] .rd-tab::after,
   [data-ui-version="2"] .rd-courier::after,
   [data-ui-version="2"] .rd-chooser-opt::after,
@@ -3446,6 +3661,13 @@ html:has([data-ui-version="2"] .rd-page) {
   [data-ui-version="2"] .rd-row::after,
   [data-ui-version="2"] .rd-btn::after {
     transition: none;
+  }
+
+  /* O palco chega pronto: sem movimento, a troca de apresentacao e
+     instantanea — os dois estados continuam existindo, so nao ha o caminho
+     entre eles. */
+  [data-ui-version="2"] .rd-stage {
+    animation: none;
   }
 
   [data-ui-version="2"] .rd-route-loading i {
