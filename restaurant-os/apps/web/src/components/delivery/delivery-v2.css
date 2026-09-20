@@ -202,7 +202,6 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-page[data-map-busy] .rd-map .leaflet-bar,
 [data-ui-version="2"] .rd-page[data-map-busy] .leaflet-tooltip,
 [data-ui-version="2"] .rd-page[data-map-busy] .rd-map-empty,
-[data-ui-version="2"] .rd-page[data-map-busy] .rd-route-planner,
 [data-ui-version="2"] .rd-page[data-map-busy] .rd-sim-panel,
 .rd-page[data-map-busy] .rd-map-degraded,
 .rd-page[data-map-busy] .rd-map-notice,
@@ -3353,106 +3352,76 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 14. O PLANEJADOR DE SAIDA — vidro sobre o mapa, a direita, sem tapar o dock  */
+/* 14. A ESCOLHA DO CAMINHO — a MESMA linha da equipe, com outro conteudo      */
+/*                                                                            */
+/* O VIDRO DO PLANEJADOR MORREU AQUI (20/09/2026). Ele flutuava no canto do   */
+/* mapa e era o QUARTO a disputar aquele espaco — e, pior, era o unico passo  */
+/* do fluxo de despacho que acontecia FORA da doca: o operador escolhia a     */
+/* pessoa dentro dela e o caminho fora.                                       */
+/*                                                                            */
+/* Escolher caminho e escolher pessoa sao o mesmo ato para quem opera: olhar  */
+/* algumas opcoes, comparar dois numeros e tocar numa. Entao a rota nao ganha */
+/* desenho proprio — ela reusa `.rd-chooser-opt` (a linha da garagem), com o  */
+/* selo de cor no lugar do rosto e o tempo no lugar da carga, e a mesma regua */
+/* de 3.5rem. O que sobra aqui e so o que e DA ROTA.                          */
 /* -------------------------------------------------------------------------- */
-[data-ui-version="2"] .rd-route-planner {
-  inset-block-start: auto;
-  inset-block-end: 4.5rem;
-  inset-inline-start: auto;
-  inset-inline-end: var(--rd-gutter);
-  border: 1px solid var(--ros-border);
-  border-radius: 1rem;
-  background: var(--ros-glass);
-  color: var(--ros-text);
-  box-shadow: var(--ros-shadow-lg);
-  backdrop-filter: blur(10px);
+
+/* A RECOMENDADA DO SERVIDOR e a `0`, e o tom dela e o MESMO que o mapa usa
+   para a rota escolhida (`deliveryPalette().routeSelected`); as alternativas
+   levam o tom apagado, como as linhas alternativas sobre a rua. Tocar na
+   segunda opcao aqui acende a segunda linha la — sem legenda. */
+[data-ui-version="2"] .rd-chooser-opt[data-route="best"] {
+  --rd-tone: var(--ros-info);
 }
 
-[data-ui-version="2"] .rd-route-planner::before {
-  display: none;
-  background: none;
+[data-ui-version="2"] .rd-chooser-opt[data-route="alt"] {
+  --rd-tone: var(--ros-text-muted);
 }
 
-[data-ui-version="2"] .rd-route-planner > header {
-  border-block-end-color: var(--ros-border);
-}
-
-[data-ui-version="2"] .rd-route-planner > header span,
-[data-ui-version="2"] .rd-route-decision svg {
-  color: var(--ros-brand);
-}
-
-[data-ui-version="2"] .rd-route-planner > header strong {
-  color: var(--ros-text);
-}
-
-[data-ui-version="2"] .rd-route-planner > header small,
-[data-ui-version="2"] .rd-route-options button small,
-[data-ui-version="2"] .rd-route-options button em,
-[data-ui-version="2"] .rd-route-decision span,
-[data-ui-version="2"] .rd-route-decision > small {
-  color: var(--ros-text-soft);
-}
-
-[data-ui-version="2"] .rd-route-planner > header > button {
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
-  border-color: var(--ros-border);
-  border-radius: var(--ros-radius-pill);
-  background: transparent;
-  color: var(--ros-text);
-}
-
-[data-ui-version="2"] .rd-route-options > button {
-  border-color: var(--ros-border);
-  border-radius: 0.625rem;
-  background: var(--ros-surface);
-  color: var(--ros-text);
-}
-
-[data-ui-version="2"] .rd-route-options > button:hover {
-  border-color: var(--ros-border-strong);
-  transform: none;
-}
-
-[data-ui-version="2"] .rd-route-options > button.is-selected {
-  border-color: var(--ros-brand);
-  background: var(--ros-surface-raised);
-  box-shadow: 0 0 0 1px var(--ros-brand);
-  transform: none;
-}
-
+/* O selo ocupa a COLUNA do rosto, e nao o tamanho dele: um circulo de 40px de
+   cor chapada ao lado de tres iguais viraria semaforo. 0.75rem de largura e a
+   mesma do traco da carga, que e o outro sinal de cor desta lista. */
 [data-ui-version="2"] .rd-route-swatch {
-  background: var(--ros-border-strong);
-}
-
-[data-ui-version="2"] .rd-route-options > button.is-selected::after,
-[data-ui-version="2"] .rd-route-options .is-selected .rd-route-swatch {
-  background: var(--ros-brand);
-  box-shadow: none;
-}
-
-[data-ui-version="2"] .rd-route-decision > div {
-  background: var(--ros-surface);
-}
-
-[data-ui-version="2"] .rd-route-planner > footer {
-  border-block-start-color: var(--ros-border);
-  background: transparent;
-}
-
-[data-ui-version="2"] .rd-route-planner > footer button {
-  min-block-size: 2.75rem;
-  border-color: var(--ros-border-strong);
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 2rem;
+  margin-inline: 0.875rem 0.5rem;
   border-radius: var(--ros-radius-pill);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text);
+  background: var(--rd-tone);
 }
 
-[data-ui-version="2"] .rd-route-planner > footer button.is-primary {
-  border-color: var(--ros-brand);
-  background: var(--ros-brand);
-  color: var(--ros-on-brand);
+/* O TEMPO E O NUMERO DA DECISAO: coluna dos numeros, mono e tabular, como o
+   dinheiro do recibo. Ele nao encolhe — quem cede e o rotulo da rota. */
+[data-ui-version="2"] .rd-route-eta {
+  flex: none;
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* O GIRO E O AVISO, agora dentro da lista do palco. O giro na marca diz que o
+   servidor esta calculando; o aviso em perigo diz que ele nao respondeu — e a
+   diferenca entre "espere" e "nao vai vir". Os dois tem a regua da linha, para
+   a lista nao pular de altura quando a resposta chega. */
+/* A ORDEM DOS DOIS SELETORES AQUI NAO E GOSTO: os contratos desta casa acham
+   uma regra pelo TEXTO do seletor seguido de chave. Com o aviso de erro por
+   ultimo nesta lista, a busca por ele casava ESTA regra antes da propria — e
+   o caso que cobra o tom de perigo lia o bloco errado, um falso verde. O que
+   os dois tem em comum mora sob o primeiro nome da lista. */
+[data-ui-version="2"] .rd-route-error,
+[data-ui-version="2"] .rd-route-loading {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-block-size: 3.5rem;
+  padding-inline: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  font-size: var(--ros-text-xs);
 }
 
 [data-ui-version="2"] .rd-route-loading {
@@ -3461,13 +3430,34 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 [data-ui-version="2"] .rd-route-loading i {
-  border-color: var(--ros-border);
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: 2px solid var(--ros-border);
   border-top-color: var(--ros-brand);
+  border-radius: 50%;
+  animation: rd-route-spin var(--ros-duration-story) linear infinite;
+}
+
+@keyframes rd-route-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 [data-ui-version="2"] .rd-route-error {
   background: var(--ros-surface);
   color: var(--ros-danger);
+}
+
+/* A PROCEDENCIA DO NUMERO, no pe do palco: ela diz se o ETA leu a rua agora,
+   se veio do roteirizador ou se e a conta reta do fallback. E a unica coisa
+   desta tela que qualifica o horario que o cliente vai receber. */
+[data-ui-version="2"] .rd-stage-source {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.71875rem;
+  line-height: 1.35;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -4219,11 +4209,6 @@ html:has([data-ui-version="2"] .rd-page) {
     transform: none;
   }
 
-  [data-ui-version="2"] .rd-route-planner {
-    inset-block-end: calc(var(--rd-sheet-h) + 0.75rem);
-    inset-inline: var(--rd-gutter);
-    inline-size: auto;
-  }
 }
 
 @keyframes rd-sheet-up {

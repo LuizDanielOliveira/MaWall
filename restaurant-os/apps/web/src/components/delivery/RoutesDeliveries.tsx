@@ -41,7 +41,6 @@ import {
   LockKeyhole,
   MessageCircle,
   MoreHorizontal,
-  Navigation,
   PackageCheck,
   RefreshCw,
   RotateCcw,
@@ -1028,9 +1027,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           }),
     );
   };
-  const planningDelivery =
-    data?.deliveries.find((delivery) => delivery.id === routePlanningId) ??
-    null;
   const settlementDelivery =
     data?.deliveries.find((delivery) => delivery.id === settlementId) ?? null;
   const ifoodDriverDelivery =
@@ -1178,6 +1174,19 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     setSelectedRouteIndex(0);
     setRoutePlanningId(id);
   }, []);
+  /*
+   * FECHAR O PALCO DO DESPACHO APAGA A PREVIA DO MAPA junto: `routePlanningId`
+   * e o mesmo fato que faz o mapa desenhar as rotas candidatas. Duas saidas
+   * (voltar, Esc) e uma so limpeza.
+   */
+  const closeDispatch = useCallback(() => setRoutePlanningId(null), []);
+  const confirmDispatch = useCallback(() => {
+    if (!routePlanningId) return;
+    dispatchMut.mutate({
+      id: routePlanningId,
+      routeIndex: selectedRouteIndex,
+    });
+  }, [dispatchMut, routePlanningId, selectedRouteIndex]);
   const confirmReturn = useCallback(
     (id: string) => returnDelivery(id),
     [returnDelivery],
@@ -1293,24 +1302,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             onClose={() => setSimPick(null)}
           />
         )}
-        {routePlanningId && canDispatch && (
-          <RoutePlannerPanel
-            delivery={planningDelivery}
-            options={routeOptionsQuery.data?.options ?? []}
-            loading={routeOptionsQuery.isLoading}
-            error={routeOptionsQuery.isError}
-            selectedIndex={selectedRouteIndex}
-            busy={dispatchMut.isPending}
-            onSelect={setSelectedRouteIndex}
-            onConfirm={() =>
-              dispatchMut.mutate({
-                id: routePlanningId,
-                routeIndex: selectedRouteIndex,
-              })
-            }
-            onClose={() => setRoutePlanningId(null)}
-          />
-        )}
+        {/*
+          O PLANEJADOR DE SAIDA DESCEU PARA A DOCA — 20/09/2026.
+
+          Ele era o QUARTO vidro a flutuar sobre o mapa, num canto que ja
+          tinha dono, e era o unico passo do fluxo de despacho que acontecia
+          fora da doca: o operador escolhia a pessoa DENTRO dela e o caminho
+          FORA. Escolher rota e o mesmo ato de escolher entregador — olhar
+          algumas opcoes, comparar dois numeros e tocar numa —, entao virou
+          uma apresentacao do palco, com o mesmo recibo por cima e a mesma
+          linha. Ver `DockStage` e `RouteChooser`.
+
+          O MAPA NAO PERDEU NADA: `routePlanningId` continua sendo o mesmo
+          fato que desenha as rotas candidatas sobre a rua, e o indice
+          escolhido continua acendendo a que o operador tocou.
+        */}
       </div>
 
       {/*
@@ -1718,6 +1724,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             liveTraffic={data?.liveTraffic ?? null}
             assignableCouriers={assignableCouriers}
             courierColor={courierColor}
+            dispatchingId={canDispatch ? routePlanningId : null}
+            routeOptions={routeOptionsQuery.data?.options ?? EMPTY_ROUTES}
+            routeLoading={routeOptionsQuery.isLoading}
+            routeError={routeOptionsQuery.isError}
+            routeIndex={selectedRouteIndex}
+            routeBusy={dispatchMut.isPending}
+            onSelectRoute={setSelectedRouteIndex}
+            onConfirmDispatch={confirmDispatch}
+            onCloseDispatch={closeDispatch}
             query={query}
             courierFilter={courierFilter}
             statusFilter={statusFilter}
@@ -2067,6 +2082,9 @@ function useThemeName() {
 
 const EMPTY_DELIVERIES: DeliveryDto[] = [];
 const EMPTY_COURIERS: DeliveryCourier[] = [];
+/* Identidade estavel para a lista vazia de rotas: um `[]` novo a cada render
+   invalidaria o `memo` da doca em toda batida do relogio. */
+const EMPTY_ROUTES: DeliveryRouteOption[] = [];
 const EMPTY_ZONES: NonNullable<LeafletMapData["deliveryConfig"]>["zones"] = [];
 /* Referencia estavel: um `[]` novo por render remontaria a lista do ensaio. */
 const EMPTY_CANDIDATES: AddressCandidate[] = [];
@@ -2643,6 +2661,22 @@ interface DeliveryListsProps {
    * segunda tabela de cores que divergiria na primeira troca de tema.
    */
   courierColor: Map<string, string>;
+  /*
+   * O DESPACHO VEM DE CIMA, e nao nasce aqui, porque ele ja morava la: a
+   * consulta de rotas, o indice escolhido e a mutacao que poe a pessoa na rua
+   * sao os mesmos objetos que alimentam a previa no MAPA. `dispatchingId` e,
+   * ao mesmo tempo, "qual entrega" e "o palco do despacho esta aberto" — uma
+   * verdade so, no lugar onde ela ja existia.
+   */
+  dispatchingId: string | null;
+  routeOptions: DeliveryRouteOption[];
+  routeLoading: boolean;
+  routeError: boolean;
+  routeIndex: number;
+  routeBusy: boolean;
+  onSelectRoute: (index: number) => void;
+  onConfirmDispatch: () => void;
+  onCloseDispatch: () => void;
   query: string;
   courierFilter: string;
   statusFilter: DeliveryStatusFilter;
@@ -2684,6 +2718,15 @@ const DeliveryLists = memo(function DeliveryLists({
   liveTraffic,
   assignableCouriers,
   courierColor,
+  dispatchingId,
+  routeOptions,
+  routeLoading,
+  routeError,
+  routeIndex,
+  routeBusy,
+  onSelectRoute,
+  onConfirmDispatch,
+  onCloseDispatch,
   query,
   courierFilter,
   statusFilter,
@@ -2720,15 +2763,27 @@ const DeliveryLists = memo(function DeliveryLists({
    * mutacoes: subir o estado mais um andar so acrescentaria fiacao para
    * atravessar de volta.
    */
-  const [stage, setStage] = useState<{
+  const [localStage, setLocalStage] = useState<{
     kind: DockStageKind;
     id: string;
   } | null>(null);
+  /*
+   * O DESPACHO TEM DONO LA EM CIMA. Guardar um segundo "estou despachando"
+   * aqui criaria duas verdades para o mesmo fato — e a de cima e a que o MAPA
+   * le para desenhar a previa da rota. Entao o palco do despacho e derivado
+   * dela, e fechar o palco e apagar a de cima.
+   */
+  const stage: { kind: DockStageKind; id: string } | null = dispatchingId
+    ? { kind: "dispatch", id: dispatchingId }
+    : localStage;
   const openStage = useCallback(
-    (kind: DockStageKind, id: string) => setStage({ kind, id }),
+    (kind: DockStageKind, id: string) => setLocalStage({ kind, id }),
     [],
   );
-  const closeStage = useCallback(() => setStage(null), []);
+  const closeStage = useCallback(() => {
+    setLocalStage(null);
+    onCloseDispatch();
+  }, [onCloseDispatch]);
   /*
    * TROCAR DE ABA FECHA O PALCO. As abas ficam ACIMA dele e continuam vivas
    * de proposito (a doca nao vira modal), entao sem isto o operador clicava
@@ -2740,7 +2795,7 @@ const DeliveryLists = memo(function DeliveryLists({
    * lista: eles recortam a fila sem mudar de assunto.
    */
   useEffect(() => {
-    setStage(null);
+    setLocalStage(null);
   }, [statusFilter]);
   /*
    * A COMPOSICAO DO MOCKUP. "Pendentes" e a vista de casa: a FILA DE SAIDA
@@ -3000,7 +3055,13 @@ const DeliveryLists = memo(function DeliveryLists({
         courierColor={courierColor}
         deliveries={deliveries}
         clock={clock}
-        busy={busy}
+        busy={stage.kind === "dispatch" ? routeBusy : busy}
+        routeOptions={routeOptions}
+        routeLoading={routeLoading}
+        routeError={routeError}
+        routeIndex={routeIndex}
+        onSelectRoute={onSelectRoute}
+        onConfirmDispatch={onConfirmDispatch}
         onAssign={onAssign}
         onReassign={onReassign}
         onClose={closeStage}
@@ -3376,214 +3437,111 @@ function RouteSimulationPanel({
   );
 }
 
-function RoutePlannerPanel({
-  delivery,
+/**
+ * AS ROTAS, NA MESMA LINHA DA EQUIPE.
+ *
+ * Escolher caminho e escolher pessoa sao o MESMO ato para quem opera: olhar
+ * algumas opcoes, comparar dois numeros e tocar numa. Por isso a rota nao
+ * ganhou desenho proprio — ela usa a linha da garagem (`.rd-chooser-opt`),
+ * com o selo de cor no lugar do rosto e o tempo no lugar da carga. Um sexto
+ * padrao aqui seria exatamente o que o documento da casa manda nao fazer.
+ *
+ * A COR DA OPCAO E A COR DELA NO MAPA: `--ros-info` para a escolhida e o tom
+ * apagado para as alternativas, os mesmos `routeSelected` / `routeAlternative`
+ * de `deliveryPalette()` que desenham as linhas sobre a rua. Tocar na segunda
+ * opcao aqui acende a segunda linha la — sem legenda.
+ *
+ * NENHUM NUMERO E INVENTADO: rotulo, congestionamento, duracao, distancia e a
+ * diferenca para a recomendada vem todos do `DeliveryRouteOption` que o
+ * servidor mandou. Quando ele nao manda nada, a lista diz isso em palavras em
+ * vez de desenhar uma opcao vazia.
+ */
+const RouteChooser = memo(function RouteChooser({
   options,
   loading,
   error,
   selectedIndex,
-  busy,
+  ariaLabel,
   onSelect,
-  onConfirm,
-  onClose,
 }: {
-  delivery: DeliveryDto | null;
   options: DeliveryRouteOption[];
   loading: boolean;
   error: boolean;
   selectedIndex: number;
-  busy: boolean;
+  ariaLabel: string;
   onSelect: (index: number) => void;
-  onConfirm: () => void;
-  onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const selected =
-    options.find((option) => option.index === selectedIndex) ?? options[0];
-  const congestionKey: Record<DeliveryRouteOption["congestion"], string> = {
+  const congestion: Record<DeliveryRouteOption["congestion"], string> = {
     LOW: "delivery.planner.congestionLow",
     MODERATE: "delivery.planner.congestionModerate",
     HEAVY: "delivery.planner.congestionHeavy",
     UNKNOWN: "delivery.planner.congestionUnknown",
   };
-
   return (
-    <aside className="rd-route-planner" aria-label={t("delivery.planner.aria")}>
-      <header>
-        <div>
-          <span>
-            <RouteIcon size={13} /> {t("delivery.planner.kicker")}
-          </span>
-          <strong>
-            {delivery?.code ?? t("delivery.planner.deliveryFallback")} ·{" "}
-            {delivery?.customerName ?? t("delivery.planner.customerFallback")}
-          </strong>
-          <small>{delivery?.neighborhood ?? delivery?.addressLine}</small>
-        </div>
-        <button aria-label={t("delivery.planner.closeAria")} onClick={onClose}>
-          <X size={16} />
-        </button>
-      </header>
-
-      {loading && (
-        <div className="rd-route-loading">
-          <i />
-          <span>{t("delivery.planner.calculating")}</span>
-        </div>
-      )}
-      {error && (
-        <div className="rd-route-error">
-          <TriangleAlert size={16} /> {t("delivery.planner.error")}
-        </div>
-      )}
-
-      {options.length > 0 && (
-        <div
-          className="rd-route-options"
-          role="radiogroup"
-          aria-label={t("delivery.planner.optionsAria")}
-        >
-          {options.map((option) => (
+    <div className="rd-chooser">
+      <div
+        className="rd-chooser-list ros-cascade"
+        role="radiogroup"
+        aria-label={ariaLabel}
+      >
+        {/* O GIRO NA MARCA e o AVISO EM PERIGO vieram junto com o passo: eles
+            dizem que o servidor esta calculando e que ele nao respondeu, que
+            e a diferenca entre "espere" e "nao vai vir". Uma frase parada no
+            lugar do giro faria a espera parecer resposta. */}
+        {loading && (
+          <div className="rd-route-loading" role="status">
+            <i />
+            <span>{t("delivery.planner.calculating")}</span>
+          </div>
+        )}
+        {!loading && error && (
+          <div className="rd-route-error" role="status">
+            <TriangleAlert size={16} aria-hidden="true" />{" "}
+            {t("delivery.planner.error")}
+          </div>
+        )}
+        {!loading &&
+          !error &&
+          options.map((option) => (
             <button
               key={option.index}
+              type="button"
               role="radio"
               aria-checked={option.index === selectedIndex}
-              className={option.index === selectedIndex ? "is-selected" : ""}
+              className="rd-chooser-opt is-route"
+              /* A recomendada do servidor e a `0`; as outras sao alternativa.
+                 O atributo desce como DADO e a folha escolhe o tom, do mesmo
+                 jeito que o estado do entregador faz na linha de cima. */
+              data-route={option.index === 0 ? "best" : "alt"}
+              onPointerDown={emberPointerDown}
               onClick={() => onSelect(option.index)}
             >
-              <span className="rd-route-swatch" />
-              <div>
+              <span className="rd-route-swatch" aria-hidden="true" />
+              <span className="rd-chooser-id">
                 <strong>{option.label}</strong>
-                <small>{t(congestionKey[option.congestion])}</small>
-              </div>
-              <b>{Math.max(1, Math.round(option.durationSec / 60))} min</b>
-              <em>
-                {km(option.distanceMeters, i18n.language)} km
-                {option.deltaMinutes ? ` · +${option.deltaMinutes} min` : ""}
-              </em>
+                <small className="rd-chooser-sign">
+                  {t(congestion[option.congestion])}
+                  {" · "}
+                  {km(option.distanceMeters, i18n.language)} km
+                  {option.deltaMinutes ? ` · +${option.deltaMinutes} min` : ""}
+                </small>
+              </span>
+              {/* O TEMPO E O NUMERO DA DECISAO, e por isso ele fica na coluna
+                  dos numeros, em mono, como o dinheiro do recibo. */}
+              <b className="rd-route-eta">
+                {Math.max(1, Math.round(option.durationSec / 60))} min
+              </b>
             </button>
           ))}
-        </div>
-      )}
-
-      {selected && (
-        <div className="rd-route-decision">
-          <div>
-            <Clock3 size={14} />
-            <span>{t("delivery.planner.eta")}</span>
-            <strong>
-              {Math.max(1, Math.round(selected.durationSec / 60))} min
-            </strong>
-          </div>
-          <div>
-            <Navigation size={14} />
-            <span>{t("delivery.planner.distance")}</span>
-            <strong>{km(selected.distanceMeters, i18n.language)} km</strong>
-          </div>
-          <small>
-            {selected.liveTraffic
-              ? t("delivery.planner.liveTrafficNote")
-              : selected.source === "osrm"
-                ? t("delivery.planner.osrmNote")
-                : t("delivery.planner.fallbackNote")}
-          </small>
-        </div>
-      )}
-
-      <footer>
-        <button onClick={onClose}>{t("delivery.planner.cancel")}</button>
-        <button
-          className="is-primary"
-          disabled={!selected || busy}
-          onClick={onConfirm}
-        >
-          <Truck size={15} />{" "}
-          {busy
-            ? t("delivery.planner.dispatching")
-            : t("delivery.planner.confirm")}
-        </button>
-      </footer>
-    </aside>
+        {!loading && !error && options.length === 0 && (
+          <p className="rd-chooser-empty">{t("delivery.planner.error")}</p>
+        )}
+      </div>
+    </div>
   );
-}
+});
 
-/**
- * F6 — o seletor de entregador das duas linhas, agora em AVATARES por cima
- * do cartao (nota 7 do artefato aprovado), com quem esta NA RUA visivel.
- *
- * Antes so `AVAILABLE` era listado, e empilhar uma segunda parada em quem ja
- * saiu — o ganho que o proprio otimizador da tela promete — era impossivel
- * por aqui. Disponiveis vem primeiro, depois quem ja esta em rota, e a carga
- * (`activeCount`) aparece ao lado do nome: empilhar vira uma decisao
- * informada, nao um acidente. Um toque escolhe (`onPick`); o pai decide se
- * a escolha atribui na hora ou espera um motivo (troca).
- */
-/*
- * O SELETOR DE ENTREGADOR — uma LISTA, nao um punhado de pilulas.
- *
- * FOTO DO DONO, 20/09/2026: "teste 2" com a etiqueta SEM REGRA DE PAGAMENTO
- * atravessada por cima da pilula, e as quatro pessoas amontoadas numa faixa
- * de 340px ("tem muita coisa agrupada, em cima do outro"). O defeito nao era
- * a etiqueta: era a FORMA. Uma pilula que encaixa no conteudo e um `em` de
- * largura propria dentro dela so tinham duas saidas — estourar a doca ou
- * envolver, e envolver dentro de um `inline-flex` de `align-items: center`
- * deixa a etiqueta flutuando ao lado do nome, com a borda de cima dela
- * virando um risco atravessando a pilula inteira.
- *
- * Agora cada pessoa e uma LINHA da largura da doca: avatar, nome, o que ela
- * ja carrega, e a pendencia de cadastro embaixo do nome, com lugar proprio.
- * Escolher deixou de ser mirar uma pilula de 84px no meio de outras tres.
- *
- * E OS GRUPOS GANHARAM NOME. "Disponiveis" e "Ja em rota" existiam so como
- * `title` — texto que so aparece para quem para o mouse em cima e espera. A
- * diferenca entre dar um pedido a quem esta parado e empilhar na moto de quem
- * ja saiu e a decisao inteira desta tela; ela nao pode morar num tooltip.
- */
-/**
- * QUEM PODE SAIR — e nao uma lista de nomes (20/09/2026).
- *
- * O DONO, com as palavras dele: "o modo que fica os disponiveis tem que ser
- * melhor, ta muito padrao ... quero algo que nao fique com o que hoje em dia
- * tem o nome de 'cara de IA' ... que de a sensacao de 'uau, ok, funciona bem
- * e e bem bonito, e consigo ver tudo, e e animado'".
- *
- * O QUE ESTAVA ERRADO NAO ERA A PINTURA. Eram quatro retangulos identicos
- * empilhados, cada um com um circulo de iniciais e um nome — e mais nada.
- * Escolher entregador nao e reconhecer um nome numa lista: e uma COMPARACAO.
- * Quem esta parado? Quem ja leva tres na garupa? De quem eu tenho sinal
- * agora e de quem eu nao tenho ha meio turno? A tela nao respondia a nenhuma
- * dessas, entao o operador escolhia pelo nome que ele decorou — e a lista
- * podia muito bem ser um `<select>`.
- *
- * AGORA CADA LINHA CARREGA A PESSOA, e cada coisa que ela carrega e um dado
- * que o servidor ja mandava e a tela jogava fora:
- *
- *   O ANEL E A COR DELA NO MAPA. `courierColor` e a mesma tabela que pinta a
- *   moto andando na rua (`deliveryPalette().couriers`, geo-sim.ts). Escolher
- *   "o roxo" aqui e ver o roxo saindo da loja dali a dois segundos — a doca
- *   e o mapa passam a falar da mesma pessoa pela mesma cor, sem legenda.
- *   E ela nao para no anel: vira `--rd-tone` da linha inteira, entao a brasa
- *   do toque (`press-ember`) acende na cor DAQUELA pessoa.
- *
- *   O ROSTO E O ROSTO. `photoUrl` ja existia na ficha da base do dock e nao
- *   chegava aqui. As iniciais ficam por baixo, sempre, para o link quebrado
- *   nao virar um buraco cinza no lugar de alguem.
- *
- *   O SINAL E HONESTO. Com posicao fresca, um ponto que respira na cor dela e
- *   "ao vivo" — o MESMO fato que tira o veiculo simulado do mapa. Sem, a
- *   idade crua ("visto ha 11 h"), na unidade em que uma pessoa diria. Sem
- *   nenhum dos dois, a placa, que e identidade e nao promessa.
- *
- *   A CARGA E FISICA. `activeCount` deixou de ser a frase "2 ativas" e virou
- *   tracos: comparar quem esta mais leve vira uma varredura pela coluna, e
- *   nao a leitura de quatro numeros. Zero nao desenha nada — a ausencia e a
- *   resposta, e e ela que faz "quem esta livre" saltar aos olhos.
- *
- * E AS FAIXAS TEM O IDIOMA DA CASA: o mesmo fio (rotulo + contagem + linha)
- * que separa "Em rota" de "Voltando" na fila logo acima. Um sexto padrao de
- * cabecalho inventado so para este bloco seria exatamente a "cara de IA" que
- * o dono descreveu.
- */
 /**
  * A EQUIPE GRANDE COMECA NO SETIMO NOME.
  *
@@ -3920,7 +3878,23 @@ const CourierOption = memo(function CourierOption({
  * mapa e justamente onde o operador confere de onde a moto vai sair. O palco
  * ocupa a area da FILA, entre as abas e as fichas, e as duas continuam vivas.
  */
-type DockStageKind = "assign" | "swap";
+/*
+ * OS TRES ATOS QUE A DOCA FAZ POR APRESENTACAO.
+ *
+ * "assign" e "swap" escolhem PESSOA; "dispatch" escolhe CAMINHO. Os tres sao
+ * a mesma coisa do ponto de vista de quem opera — escolher entre opcoes, com
+ * o pedido nomeado por cima —, e por isso moram no mesmo palco, com o mesmo
+ * recibo e a mesma linha. O despacho vinha de um vidro flutuando no canto do
+ * mapa, que era o quarto a disputar aquele espaco.
+ */
+type DockStageKind = "assign" | "swap" | "dispatch";
+
+/** A pergunta que cada ato faz, no alto do recibo. */
+const STAGE_ASK: Record<DockStageKind, string> = {
+  assign: "delivery.routes.stageAssign",
+  swap: "delivery.routes.stageSwap",
+  dispatch: "delivery.routes.stageDispatch",
+};
 
 const DockStage = memo(function DockStage({
   kind,
@@ -3930,6 +3904,12 @@ const DockStage = memo(function DockStage({
   deliveries,
   clock,
   busy,
+  routeOptions,
+  routeLoading,
+  routeError,
+  routeIndex,
+  onSelectRoute,
+  onConfirmDispatch,
   onAssign,
   onReassign,
   onClose,
@@ -3943,6 +3923,13 @@ const DockStage = memo(function DockStage({
   deliveries: DeliveryDto[];
   clock: LiveClock;
   busy: boolean;
+  /** As rotas que o servidor calculou para o despacho, e o estado da busca. */
+  routeOptions: DeliveryRouteOption[];
+  routeLoading: boolean;
+  routeError: boolean;
+  routeIndex: number;
+  onSelectRoute: (index: number) => void;
+  onConfirmDispatch: () => void;
   onAssign: (id: string, courierId: string) => void;
   onReassign: (
     id: string,
@@ -4009,6 +3996,11 @@ const DockStage = memo(function DockStage({
    * 14 minutos e ver a barra virar perigo aos 15 e a propria pressao da
    * operacao aparecendo na tela.
    */
+  /* A rota que o pe confirma: a escolhida, ou a primeira quando o operador
+     ainda nao tocou em nenhuma (o servidor manda a recomendada em `0`). */
+  const rotaEscolhida =
+    routeOptions.find((option) => option.index === routeIndex) ??
+    routeOptions[0];
   const agoraMs = useDeliveryClock(clock, true);
   const esperandoMin = Math.max(
     0,
@@ -4041,11 +4033,7 @@ const DockStage = memo(function DockStage({
          cartao, no mesmo bloco de CSS. A coluna de inicio do palco e a mesma
          cor da coluna do cartao que ele cobriu. */
       data-status={d.status}
-      aria-label={t(
-        kind === "assign"
-          ? "delivery.routes.stageAssign"
-          : "delivery.routes.stageSwap",
-      )}
+      aria-label={t(STAGE_ASK[kind])}
     >
       {/*
         O RECIBO — o cartao do pedido na lingua da tela de Conta (20/09/2026).
@@ -4095,13 +4083,7 @@ const DockStage = memo(function DockStage({
       >
         <div className="rd-stage-head">
           <div className="rd-stage-title">
-            <span className="rd-stage-ask">
-              {t(
-                kind === "assign"
-                  ? "delivery.routes.stageAssign"
-                  : "delivery.routes.stageSwap",
-              )}
-            </span>
+            <span className="rd-stage-ask">{t(STAGE_ASK[kind])}</span>
             {/* O PEDIDO NOMEADO. Sem ele o palco pergunta "para quem vai?"
                 sobre coisa nenhuma — e a fila, que respondia essa pergunta, e
                 justamente o que o palco cobriu. */}
@@ -4168,28 +4150,39 @@ const DockStage = memo(function DockStage({
         </div>
       </header>
       <div className="rd-stage-body">
-        <CourierChooser
-          couriers={couriers}
-          courierColor={courierColor}
-          deliveries={deliveries}
-          clock={clock}
-          value={kind === "swap" ? swapCourierId : ""}
-          disabled={busy}
-          ariaLabel={t(
-            kind === "assign"
-              ? "delivery.routes.assignAria"
-              : "delivery.routes.reassignAria",
-            { code: d.code },
-          )}
-          onPick={(courierId) => {
-            if (kind === "assign") {
-              onAssign(d.id, courierId);
-              onClose();
-              return;
-            }
-            setSwapCourierId(courierId);
-          }}
-        />
+        {kind === "dispatch" ? (
+          <RouteChooser
+            options={routeOptions}
+            loading={routeLoading}
+            error={routeError}
+            selectedIndex={routeIndex}
+            ariaLabel={t("delivery.planner.optionsAria")}
+            onSelect={onSelectRoute}
+          />
+        ) : (
+          <CourierChooser
+            couriers={couriers}
+            courierColor={courierColor}
+            deliveries={deliveries}
+            clock={clock}
+            value={kind === "swap" ? swapCourierId : ""}
+            disabled={busy}
+            ariaLabel={t(
+              kind === "assign"
+                ? "delivery.routes.assignAria"
+                : "delivery.routes.reassignAria",
+              { code: d.code },
+            )}
+            onPick={(courierId) => {
+              if (kind === "assign") {
+                onAssign(d.id, courierId);
+                onClose();
+                return;
+              }
+              setSwapCourierId(courierId);
+            }}
+          />
+        )}
       </div>
       {/*
         O MOTIVO NAO E BUROCRACIA: e o que o servidor grava na trilha de
@@ -4201,6 +4194,38 @@ const DockStage = memo(function DockStage({
         Ele so nasce DEPOIS da escolha: um campo de motivo aberto antes de
         haver troca nenhuma e um formulario pedindo justificativa de nada.
       */}
+      {/*
+        O PE DO DESPACHO: a procedencia do numero e o botao que poe a pessoa
+        na rua. A frase de procedencia nao e enfeite — ela diz se o ETA leu a
+        rua agora, se veio do roteirizador ou se e a conta reta de fallback, e
+        e a unica coisa nesta tela que qualifica o horario que o cliente vai
+        receber.
+      */}
+      {kind === "dispatch" && (
+        <footer className="rd-stage-foot">
+          {rotaEscolhida && (
+            <p className="rd-stage-source">
+              {rotaEscolhida.liveTraffic
+                ? t("delivery.planner.liveTrafficNote")
+                : rotaEscolhida.source === "osrm"
+                  ? t("delivery.planner.osrmNote")
+                  : t("delivery.planner.fallbackNote")}
+            </p>
+          )}
+          <button
+            className="rd-btn rd-btn-primary"
+            onPointerDown={emberPointerDown}
+            type="button"
+            disabled={!rotaEscolhida || busy}
+            onClick={onConfirmDispatch}
+          >
+            <Truck size={15} aria-hidden="true" />{" "}
+            {busy
+              ? t("delivery.planner.dispatching")
+              : t("delivery.planner.confirm")}
+          </button>
+        </footer>
+      )}
       {kind === "swap" && swapCourierId && (
         <footer className="rd-stage-foot">
           <input

@@ -5881,6 +5881,7 @@ const enUS: TranslationResource = {
       stageWaiting: "waiting",
       stageWaitLimit: "flags at {{count}} min",
       stageSwap: "Swap courier",
+      stageDispatch: "Which way?",
       noCourier: "no courier",
       searchPlaceholder: "Search order, customer or neighborhood",
       searchAria: "Search deliveries",

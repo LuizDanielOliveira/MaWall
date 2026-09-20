@@ -1565,7 +1565,18 @@ test("'atrasado' no painel tem o desenho da espera longa, e os entregadores cheg
 });
 
 test("o planejador gira na marca e avisa em perigo, por token", () => {
-  assert.match(tela, /className="rd-route-loading">\s*<i \/>/);
+  /*
+   * O PLANEJADOR DESCEU PARA A DOCA em 20/09/2026 — ele era o quarto vidro a
+   * flutuar sobre o mapa, e o unico passo do fluxo de despacho que acontecia
+   * FORA dela. O giro e o aviso vieram junto, e ganharam `role="status"` no
+   * caminho: dentro de uma lista que troca de conteudo, quem le por audio
+   * precisa ouvir "calculando" e "nao respondeu", que antes eram so cor e
+   * movimento.
+   *
+   * O que este contrato guarda nao mudou: que a espera GIRA (uma frase parada
+   * faria a espera parecer resposta) e que a falha AVISA em perigo.
+   */
+  assert.match(tela, /className="rd-route-loading"[^>]*>\s*<i \/>/);
   assert.match(tela, /className="rd-route-error"/);
   /* Na coluna zero: a copia indentada dentro do bloco de movimento reduzido
      vem antes na folha e so desliga o giro. */

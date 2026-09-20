@@ -167,7 +167,7 @@ test("o palco devolve a fila sozinho: sem entrega, sem aba, e no Esc", () => {
         coberta. */
   assert.match(
     listas,
-    /useEffect\(\(\) => \{\s*setStage\(null\);\s*\}, \[statusFilter\]\)/,
+    /useEffect\(\(\) => \{\s*setLocalStage\(null\);\s*\}, \[statusFilter\]\)/,
     "trocar de aba deixou de fechar o palco",
   );
 

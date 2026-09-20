@@ -6143,6 +6143,7 @@ const ptBR = {
          de perigo na fila e acende o anel no pino do mapa. */
       stageWaitLimit: "alerta aos {{count}} min",
       stageSwap: "Trocar entregador",
+      stageDispatch: "Por qual caminho?",
       noCourier: "sem entregador",
       searchPlaceholder: "Buscar pedido, cliente ou bairro",
       searchAria: "Buscar entrega",
