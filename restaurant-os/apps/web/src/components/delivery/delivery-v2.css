@@ -1053,14 +1053,30 @@ html:has([data-ui-version="2"] .rd-page) {
    nome do entregador na coluna da esquerda — o "nome quebrando letra por
    letra" da captura. Agora a coluna mede o que pinta, e os 36px voltam para
    quem tem texto de gente. */
+/* O PILL DE ACAO PINTAVA POR CIMA DO ENDERECO (foto do dono, 20/09/2026:
+   "Atribuir" em cima de "Rua Joaquim Nunes de O...").
+
+   A coluna tinha largura FIXA de `--rd-action-w` (96px) com teto de 120px, e
+   o que ela abriga nem sempre cabe nisso: o pill com avatar de 2rem mais a
+   palavra "Atribuir" mede ~108px. Num flex em coluna com `align-items:
+   flex-end`, o filho que nao cabe transborda pelo INICIO — ou seja, para
+   dentro da coluna do texto, exatamente por cima do endereco.
+
+   O teto existia para a coluna nao comer o nome do cliente, e protegia de um
+   caso que ja nao existe: quem media 150px ali era o CARIMBO do tempo ("saiu
+   ha 17 min · R$ 12,60"), e ele mudou de coluna em 19/09/2026. Agora a coluna
+   mede o que abriga, com 96px de PISO para as linhas nao ficarem desalinhadas
+   entre si, e quem cede e o texto — que sabe reticenciar. E se um dia algo
+   ali passar da largura do cartao, `flex-wrap: wrap` no `.rd-row` faz a
+   coluna DESCER, nunca sobrepor. */
 [data-ui-version="2"] .rd-row-side {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 0.375rem;
-  inline-size: var(--rd-action-w);
-  max-inline-size: 7.5rem;
+  inline-size: auto;
+  min-inline-size: var(--rd-action-w);
 }
 
 /* O TEMPO — UMA FRASE, NA COLUNA DAS FRASES (19/09/2026).
@@ -1514,12 +1530,26 @@ html:has([data-ui-version="2"] .rd-page) {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.0625rem;
-  /* O X mora no canto; o texto para antes dele (2.75rem do alvo + respiro),
-     senao o nome do cliente passa por baixo do botao. */
-  padding: 0.625rem 3.5rem 0.75rem 0.75rem;
+  /*
+   * GRADE, E NAO POSICAO ABSOLUTA, para o X.
+   *
+   * A primeira versao ancorava o botao com `position: absolute` no canto — e
+   * ele nascia no canto ERRADO, por cima do "PARA QUEM VAI?". O motivo estava
+   * a 600 linhas daqui: a casca da Brasa (secao 17) declara `position:
+   * relative` para TODA superficie que acende no toque, e ela vem depois
+   * nesta folha. O botao perdia o `absolute` para o `relative` e voltava ao
+   * fluxo — primeiro filho de uma coluna, ou seja, em cima do rotulo.
+   *
+   * Uma grade de duas colunas resolve sem disputa: o texto na primeira, o
+   * botao na segunda, atravessando as tres linhas. Ninguem precisa ser
+   * posicionado, entao nao ha o que a Brasa possa derrubar — e o `padding`
+   * de reserva que existia so para abrir espaco ao botao deixou de existir.
+   */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.0625rem 0.5rem;
+  padding: 0.625rem 0.625rem 0.75rem 0.75rem;
   border: 1px solid var(--ros-border);
   border-inline-start: 0.25rem solid var(--rd-tone);
   border-radius: var(--ros-radius-md);
@@ -1527,9 +1557,9 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 [data-ui-version="2"] .rd-stage-back {
-  position: absolute;
-  inset-block-start: 0.5rem;
-  inset-inline-end: 0.5rem;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  align-self: start;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1552,6 +1582,12 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-stage-back:focus-visible {
   outline: 2px solid var(--ros-focus-color);
   outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-stage-ask,
+[data-ui-version="2"] .rd-stage-who,
+[data-ui-version="2"] .rd-stage-where {
+  grid-column: 1;
 }
 
 [data-ui-version="2"] .rd-stage-ask {
@@ -1600,19 +1636,33 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-stage-foot {
   /* O MOTIVO E O BOTAO FICAM NO PE, sempre visiveis: a confirmacao da troca
-     nao pode ficar abaixo da dobra de uma lista de doze pessoas. */
+     nao pode ficar abaixo da dobra de uma lista de doze pessoas.
+
+     EMPILHADOS, e nao lado a lado: a doca tem ~348px uteis, e "Confirmar
+     troca" leva ~130px deles — o campo do motivo ficava com 200px para uma
+     frase que o servidor aceita ate 200 caracteres. Dois renques de 44px
+     custam altura numa direcao onde ha folga, e devolvem ao campo a largura
+     inteira na direcao onde nao ha. */
   position: sticky;
   inset-block-end: 0;
   z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--ros-space-2);
   padding-block: var(--ros-space-2);
   border-block-start: 1px solid var(--ros-border);
   /* O vidro da doca mostraria o mapa por baixo do pe grudado; a superficie da
      casa e opaca e e ela que separa o pe da lista que passa por tras. */
   background: var(--ros-surface);
+}
+
+[data-ui-version="2"] .rd-stage-foot .rd-swap-reason {
+  flex: none;
+}
+
+[data-ui-version="2"] .rd-stage-foot .rd-btn {
+  justify-content: center;
 }
 
 @keyframes rd-stage-in {
@@ -2370,13 +2420,20 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 /* Seletor de estilo (so no motor Mapbox) e velocidade da simulacao, no
-   rodape direito — deslocados do canto para nao cobrir o botao da Sinapse. */
+   rodape direito.
+
+   ELES VOLTARAM PARA O CANTO em 20/09/2026. O desvio de 3.875rem existia
+   para nao cobrir o lancador da Sinapse, e o lancador nao nasce mais nesta
+   tela (AppShell: `activeSection !== "delivery"`) — ele pousava justamente
+   em cima destas pilulas, que foi o motivo de o dono pedir para tira-lo.
+   Guardar o lugar de quem nao vem e o mesmo que deixar a tela torta de
+   proposito. */
 [data-ui-version="2"] .rd-map-kind,
 [data-ui-version="2"] .rd-sim {
   position: absolute;
   z-index: 3;
   inset-block-end: var(--rd-gutter);
-  inset-inline-end: calc(var(--rd-gutter) + 3.875rem);
+  inset-inline-end: var(--rd-gutter);
   display: inline-flex;
   gap: 0;
   margin: 0;
@@ -2569,38 +2626,61 @@ html:has([data-ui-version="2"] .rd-page) {
  * abra uma segunda linha, e a borda de cima no tom de quem esta na rua.
  */
 [data-ui-version="2"] .rd-link-prompt {
-  display: flex;
-  flex-wrap: nowrap;
+  /* DUAS LINHAS, e a largura da doca e quem manda isso. Sobre o mapa a faixa
+     tinha ~520px e os tres cabiam lado a lado; na doca sobram ~348px, e
+     "Mandar pelo WhatsApp" come 150px deles. Numa linha so, a frase que diz
+     QUEM saiu virava "Lucas saiu com…" — o aviso perdia o nome, que e a
+     unica coisa que ele existe para dizer. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--ros-space-1);
+  gap: var(--ros-space-2) var(--ros-space-2);
   inline-size: 100%;
-  padding: 0 0 0 var(--ros-space-3);
+  padding: var(--ros-space-2) var(--ros-space-2) var(--ros-space-3)
+    var(--ros-space-3);
   border: 1px solid var(--ros-border);
   border-block-start: 3px solid var(--ros-table-payment);
   border-radius: var(--ros-radius-md);
   background: var(--ros-surface-raised);
 }
 
-[data-ui-version="2"] .rd-link-prompt-who {
-  /* Na doca a faixa tem largura fixa (a da propria doca), entao o nome e quem
-     recebe a sobra — e a reticencia dele passou a ser a unica coisa que cede
-     quando o nome e comprido. Sem `min-inline-size: 0` o flex nao deixa um
-     item encolher abaixo do conteudo, e o botao do WhatsApp sairia do vidro. */
+/* A acao ocupa a linha de baixo INTEIRA. Ela pode ser DOIS botoes (o de
+   mandar e, com a janela bloqueada pelo navegador, o de resgate): eles
+   dividem a linha em vez de empurrar um ao outro para fora do vidro. */
+[data-ui-version="2"] .rd-link-prompt-do {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+}
+
+[data-ui-version="2"] .rd-link-prompt-do > .rd-btn {
   flex: 1 1 auto;
+  justify-content: center;
+}
+
+[data-ui-version="2"] .rd-link-prompt-who {
+  /* A FRASE PODE QUEBRAR AGORA, e nao e recuo: com a acao na linha de baixo,
+     ela tem a largura util inteira, e dois renques de texto custam 16px numa
+     doca que tem altura de sobra. O que continua valendo e o TETO — duas
+     linhas, e nunca uma parede de texto —, e a reticencia continua sendo do
+     nome, que e a unica parte de comprimento desconhecido. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   min-inline-size: 0;
   overflow: hidden;
   color: var(--ros-text);
   font-size: var(--ros-text-xs);
   font-weight: 700;
-  /* Reticencias, e nao corte: o nome do entregador e a unica parte desta
-     faixa que pode ter qualquer comprimento, e `nowrap` sem isto o decepa no
-     meio da letra — o mesmo defeito que a faixa de contadores tinha. */
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* `break-word`, nunca `anywhere`: decepar o nome no meio da letra e o
+     defeito que o dono ja fotografou. */
+  overflow-wrap: break-word;
 }
 
 [data-ui-version="2"] .rd-link-prompt-close {
-  flex: none;
+  grid-column: 2;
+  grid-row: 1;
   display: grid;
   place-items: center;
   inline-size: 2.75rem;
@@ -3403,22 +3483,35 @@ html:has([data-ui-version="2"] .rd-page) {
     display: none;
   }
 
-  /* A folha inferior. FECHADA (88px = alca de 44px + uma linha de 44px):
-     a aba ativa com a contagem e a busca, lado a lado; ABERTA (70 % da
-     altura): busca, todas as abas, a fila rolavel e as fichas. E uma grade
-     com areas nomeadas porque abas e busca sao irmas no DOM. */
+  /*
+   * A folha inferior. FECHADA (88px = alca de 44px + uma linha de 44px): a
+   * aba ativa com a contagem; ABERTA (70 % da altura): todas as abas, a
+   * capsula viva, a fila rolavel e as fichas.
+   *
+   * A AREA `search` MORREU AQUI (20/09/2026), e ela ja estava morta na
+   * pratica: a lupa saiu da doca em 19/09 e virou a Ilha, que e irma da doca
+   * e nao filha — `grid-area: search` num elemento que nao e item desta
+   * grade nao coloca nada em lugar nenhum. O que a area fazia era pior que
+   * nada: sobrava uma celula VAZIA na linha das abas, e toda criatura nova
+   * sem area propria caia nela por posicionamento automatico. A capsula viva
+   * entrou exatamente assim — nasceu colada na aba, num canto que ninguem
+   * escolheu para ela.
+   *
+   * Agora cada filho da doca tem area com nome, e a linha da capsula e dela.
+   */
   [data-ui-version="2"] .rd-panel {
     inset-block-start: auto;
     inset-block-end: 0;
     inset-inline: 0;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "handle handle"
-      "tabs search"
-      "scroll scroll"
-      "couriers couriers";
+      "handle"
+      "tabs"
+      "live"
+      "scroll"
+      "couriers";
     align-content: start;
     column-gap: 0.5rem;
     inline-size: auto;
@@ -3433,14 +3526,10 @@ html:has([data-ui-version="2"] .rd-page) {
     transition: block-size var(--ros-duration-drawer) var(--ros-ease-drawer);
   }
 
+  /* Aberta, a folha e a MESMA grade: o que muda e a altura. Uma segunda
+     tabela de areas so para abrir era o que deixava a ordem de leitura
+     diferente nos dois estados da mesma doca. */
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-panel {
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "handle handle"
-      "search search"
-      "tabs tabs"
-      "scroll scroll"
-      "couriers couriers";
     block-size: 70dvh;
     padding-block-end: var(--rd-gutter);
   }
@@ -3493,21 +3582,22 @@ html:has([data-ui-version="2"] .rd-page) {
     margin-block-start: 0.5rem;
   }
 
-  [data-ui-version="2"] .rd-triage-search {
-    grid-area: search;
-    margin: 0;
-  }
-
   /* Nao ha teclado para "/" no estreito. */
   [data-ui-version="2"] .rd-triage-search kbd {
     display: none;
   }
 
-  /* O launcher da Sinapse (50px, fixo a 16px da borda direita e 84px do
-     rodape) cai sobre o canto direito da folha fechada: a linha "aba |
-     busca" para antes dele. */
-  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel {
-    padding-inline-end: calc(var(--rd-gutter) + 3.125rem + 0.5rem);
+  /* A RESERVA DO LANCADOR DA SINAPSE SAIU (20/09/2026): ele nao nasce mais
+     nesta tela, e a folha fechada estava abrindo 66px de vao a direita para
+     um botao que nao vem. Quem paga um recuo desses num telefone de 375px e
+     o rotulo da aba, que e o unico texto da folha fechada. */
+
+  /* A CAPSULA VIVA TEM LINHA PROPRIA, de ponta a ponta. Ela fica abaixo da
+     dobra da folha FECHADA (88px acabam na linha das abas) de proposito: a
+     folha fechada e uma espiada, e a aba ja diz quantas esperam. Aberta, ela
+     aparece onde aparece no desktop — logo abaixo das abas. */
+  [data-ui-version="2"] .rd-dock-live {
+    grid-area: live;
   }
 
   [data-ui-version="2"] .rd-dock-scroll {

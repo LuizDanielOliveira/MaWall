@@ -2140,12 +2140,30 @@ test("a barra de progresso e do relogio real, e sai sob o acelerador", () => {
   );
 });
 
-test("no estreito a folha fechada para antes do launcher da Sinapse, e o kbd some", () => {
+test("no estreito a folha nao guarda lugar para quem nao vem, e o kbd some", () => {
   const estreito = folha.slice(folha.indexOf("@media (max-width: 760px) {"));
   assert.match(estreito, /\.rd-triage-search kbd \{\s*display: none;/);
-  assert.match(
+  /*
+   * A RESERVA DO LANCADOR DA SINAPSE CAIU JUNTO COM O LANCADOR (20/09/2026).
+   *
+   * A folha fechada abria 66px de vao a direita para o botao flutuante nao
+   * cobrir a aba. O botao deixou de nascer nesta tela — a pedido do dono,
+   * porque ele pousava em cima do seletor de estilo do mapa —, e o vao virou
+   * um recuo para ninguem. Num telefone de 375px quem paga isso e o rotulo
+   * da aba, que e o unico texto da folha fechada.
+   *
+   * Este contrato agora guarda o INVERSO do que guardava: enquanto o
+   * lancador nao voltar, a reserva nao volta.
+   */
+  assert.doesNotMatch(
     estreito,
-    /\.rd-page\[data-dock="closed"\] \.rd-panel \{\s*padding-inline-end: calc\(var\(--rd-gutter\) \+ 3\.125rem \+ 0\.5rem\);/,
+    /padding-inline-end: calc\(var\(--rd-gutter\) \+ 3\.125rem/,
+    "a folha voltou a guardar lugar para um botao que esta tela nao desenha",
+  );
+  assert.doesNotMatch(
+    folha,
+    /inset-inline-end: calc\(var\(--rd-gutter\) \+ 3\.875rem\)/,
+    "as pilulas do mapa voltaram a desviar do lancador que nao nasce aqui",
   );
   /*
    * A LEGENDA DO TABLET MORREU COM A LEGENDA (20/09/2026). No lugar dela o

@@ -1545,16 +1545,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   name: dispatchedCourier.name,
                 })}
               </span>
-              <CourierLinkSendButton
-                courier={dispatchedCourier}
-                sender={courierLink}
-                onRegister={() => {
-                  setCourierModalFocusId(dispatchedCourier.id);
-                  setCourierModal("team");
-                  setDispatchedCourierId(null);
-                }}
-                canRegister={canManageCouriers}
-              />
               <button
                 type="button"
                 className="rd-link-prompt-close"
@@ -1564,6 +1554,36 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               >
                 <X size={14} aria-hidden="true" />
               </button>
+              {/*
+                A ACAO OCUPA A LINHA DE BAIXO, INTEIRA — e e a largura da doca
+                que manda isso.
+
+                Sobre o mapa a faixa tinha ~520px e os tres cabiam lado a
+                lado. Na doca sobram ~348px, e "Mandar pelo WhatsApp" come
+                150px deles: numa linha so, a frase que diz QUEM saiu ficava
+                em "Lucas saiu com…". O aviso perdia justamente o nome.
+
+                `compact` e o mesmo interruptor que o cartao do entregador ja
+                usa para caber: ele evita o rotulo longo do reenvio ("Mandar
+                de novo pelo WhatsApp") quando o link ja foi emitido. O
+                involucro existe porque este filho pode ser DOIS botoes — o
+                de mandar e, com a janela bloqueada pelo navegador, o de
+                resgate; os dois dividem a linha em vez de empurrar um ao
+                outro para fora.
+              */}
+              <div className="rd-link-prompt-do">
+                <CourierLinkSendButton
+                  courier={dispatchedCourier}
+                  sender={courierLink}
+                  compact
+                  onRegister={() => {
+                    setCourierModalFocusId(dispatchedCourier.id);
+                    setCourierModal("team");
+                    setDispatchedCourierId(null);
+                  }}
+                  canRegister={canManageCouriers}
+                />
+              </div>
             </div>
           </div>
         ) : stats && stats.pendingValueCents > 0 ? (
