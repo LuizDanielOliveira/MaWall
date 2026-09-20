@@ -96,6 +96,7 @@ import {
 import { shouldWarmModules } from "../lib/should-warm-modules";
 import { warmOnFirstGesture } from "../lib/first-gesture-warm";
 import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
+import { SafeErrorBoundary } from "../components/errors/SafeErrorBoundary";
 import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
 import { getOperationalProfile } from "./operational-shared";
 import { LoadingPanel } from "./LoadingPanel";
@@ -576,6 +577,28 @@ export function OperationalDashboard() {
   // Troca de seção como TRANSIÇÃO: o React mantém a tela atual visível
   // enquanto o chunk lazy da próxima carrega — sem flash branco do Suspense.
   const [sectionPending, startSectionTransition] = useTransition();
+
+  /*
+   * UMA SECAO QUE QUEBRA NAO DERRUBA O PAINEL — 20/09/2026, a pedido do dono:
+   * "quando eu mudo de tela ... ele fica com isso! ... nao posso ficar tendo
+   * que recarregar a pagina DE JEITO NENHUM".
+   *
+   * Ate aqui o unico `SafeErrorBoundary` no caminho era o da RAIZ
+   * (`main.tsx`, `surface="application"`): qualquer erro de render, de efeito
+   * ou de LIMPEZA de efeito dentro de uma secao subia ate la e trocava o app
+   * INTEIRO — casca, menu, rede, avisos — pela tela de modo seguro. Sair dela
+   * exigia recarregar, porque o unico botao remontava a arvore de `Providers`
+   * a partir do zero.
+   *
+   * A falha agora para na SECAO: a casca continua na tela, o menu continua
+   * clicavel, e trocar de secao CURA (o `resetKey` muda e o limite volta ao
+   * estado inicial sozinho). `sectionAttempt` e a segunda saida — "Tentar
+   * novamente" remonta a secao com identidade nova, que e o que faz o
+   * `retryableLazyComponent` buscar o chunk de novo em vez de reencontrar a
+   * promessa ja rejeitada.
+   */
+  const [sectionAttempt, setSectionAttempt] = useState(0);
+  const retrySection = useCallback(() => setSectionAttempt((n) => n + 1), []);
 
   const navigateDashboard = useCallback(
     (
@@ -2188,17 +2211,35 @@ export function OperationalDashboard() {
         helpOpen={helpDrawerOpen}
         onOpenHelp={canUseHelp ? () => setHelpDrawerOpen(true) : undefined}
       >
-        <Suspense
-          fallback={<LoadingPanel label={t("overview.loading.area")} />}
+        {/*
+          O LIMITE MORA AQUI DENTRO, e nao em volta da casca: o que falha e a
+          SECAO, e a casca e justamente o que precisa sobreviver para a pessoa
+          poder sair da falha sem recarregar.
+
+          `resetKey` carrega a secao E a tentativa: mudar de secao cura
+          sozinho (o `componentDidUpdate` do limite volta ao estado inicial), e
+          "Tentar novamente" cura sem sair do lugar. A MESMA chave vai para o
+          `key` do involucro, entao a cura nunca e cosmetica — a subarvore
+          nasce de novo, com consultas, efeitos e `lazy` do zero.
+        */}
+        <SafeErrorBoundary
+          surface={`dashboard-section:${activeSection}`}
+          resetKey={`${activeSection}:${sectionAttempt}`}
+          contactHref="/app/help"
+          onRetry={retrySection}
         >
-          <div
-            key={activeSection}
-            className={`app-section-swap${sectionPending ? " is-pending" : ""}`}
-            aria-busy={sectionPending}
+          <Suspense
+            fallback={<LoadingPanel label={t("overview.loading.area")} />}
           >
-            {renderActiveSection()}
-          </div>
-        </Suspense>
+            <div
+              key={`${activeSection}:${sectionAttempt}`}
+              className={`app-section-swap${sectionPending ? " is-pending" : ""}`}
+              aria-busy={sectionPending}
+            >
+              {renderActiveSection()}
+            </div>
+          </Suspense>
+        </SafeErrorBoundary>
       </RealtimeAppShell>
 
       {canUseHelp && helpDrawerOpen ? (

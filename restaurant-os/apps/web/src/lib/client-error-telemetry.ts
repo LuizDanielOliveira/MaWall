@@ -94,5 +94,21 @@ export function reportClientError(
   // The structured event is the collection boundary; this log remains useful
   // before OBS-01 wires a remote sink and deliberately excludes the Error.
   console.error("[restaurant-os:client-error]", diagnostic);
+  /*
+   * O ERRO DE VERDADE APARECE SO NO DESENVOLVIMENTO.
+   *
+   * A linha acima e a fronteira de coleta: mensagem, pilha e query NUNCA
+   * viajam, para que carrinho, token e dado de cliente nao peguem carona. Isso
+   * continua valendo em producao — e era tambem o que deixava quem esta
+   * DEPURANDO sem nada: a tela de modo seguro dizia "referencia 555819a4" e o
+   * console repetia o mesmo carimbo, sem a causa.
+   *
+   * `import.meta.env.DEV` e apagado no build de producao (o bloco inteiro sai
+   * do bundle), entao a causa fica disponivel exatamente onde ha um
+   * desenvolvedor olhando, e em lugar nenhum alem disso.
+   */
+  if (import.meta.env?.DEV) {
+    console.error("[restaurant-os:client-error] causa (dev)", error);
+  }
   return diagnostic;
 }

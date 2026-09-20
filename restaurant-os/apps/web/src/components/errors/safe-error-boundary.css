@@ -14,6 +14,22 @@
   font-family: "Hanken Grotesk Variable", system-ui, sans-serif;
 }
 
+/*
+ * DENTRO DA CASCA A FALHA E DO TAMANHO DA SECAO, nao da janela.
+ *
+ * `100dvh` so e verdade no limite de BOOT, que pinta a pagina inteira porque
+ * nao ha casca nenhuma em volta. No limite de secao (OperationalDashboard) a
+ * mesma altura empurrava a area util para fora da janela: barra do app +
+ * janela inteira = rolagem, com o cartao de erro nascendo abaixo da dobra.
+ * Aqui ele ocupa o que a secao recebeu, e centra nisso.
+ */
+.ros-safe-error[data-bootstrap="false"] {
+  min-height: 0;
+  block-size: 100%;
+  min-block-size: min(100%, 26rem);
+  border-radius: var(--ros-radius-lg, 1rem);
+}
+
 .ros-safe-error__card {
   width: min(38rem, 100%);
   padding: clamp(1.5rem, 5vw, 3rem);

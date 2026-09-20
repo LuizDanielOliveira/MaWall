@@ -19,6 +19,7 @@ import {
   mapBusyTarget,
   type MapBusyFlag,
 } from "../../lib/map-busy";
+import { safeTeardown } from "../../lib/safe-teardown";
 import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
 import { couriersWithLivePosition } from "./courier-report.js";
 import {
@@ -489,8 +490,17 @@ export const LeafletDeliveryMap = memo(
          * vivo e sem moto — ate o componente desmontar. O Mapbox ja limpava os
          * dois (`mountedLiveMarkers`/`mountedLiveSignatures`); aqui faltava.
          */
-        for (const [, marker] of mountedLiveMarkers) marker.remove();
-        map.remove();
+        /* A demolicao nao derruba a troca de tela: ver `safe-teardown.ts`. Um
+           marcador ja tirado do DOM, ou um mapa cujo container morreu antes,
+           faz o Leaflet lancar aqui — e este `return` roda justamente quando a
+           pessoa esta SAINDO de Entregas, com o limite de erro da secao NOVA
+           pronto para receber a culpa. */
+        safeTeardown("delivery-map:leaflet-live", () => {
+          for (const [, marker] of mountedLiveMarkers) marker.remove();
+        });
+        safeTeardown("delivery-map:leaflet-remove", () => {
+          map.remove();
+        });
         mapObj.current = null;
         tileRef.current = null;
         zoneLayer.current = null;

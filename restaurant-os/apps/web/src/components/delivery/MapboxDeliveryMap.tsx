@@ -37,6 +37,7 @@ import {
   routeIntersectsViewport,
   type ViewportBounds,
 } from "../../lib/map-viewport";
+import { safeTeardown } from "../../lib/safe-teardown";
 import type { ReachabilityFeature } from "./delivery-reachability";
 import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
 import { couriersWithLivePosition } from "./courier-report.js";
@@ -1079,16 +1080,36 @@ export const MapboxDeliveryMap = memo(
           resizeObserver.disconnect();
           setMap(null);
           setStyleReady(false);
-          for (const [, entry] of mountedVehicles)
-            removeVehicleEntry(created, entry);
+          /*
+           * A DEMOLICAO FALA COM O WEBGL, E O WEBGL PODE JA TER MORRIDO.
+           *
+           * `removeVehicleEntry` pergunta camada e fonte ao estilo; `destroy`
+           * mexe no DOM do marcador; `remove()` fecha o contexto. Com o
+           * contexto perdido (GPU reiniciada, aba em segundo plano, `setStyle`
+           * no mesmo quadro do desmonte) qualquer um desses passos lanca — e
+           * um erro na LIMPEZA sobe para o limite acima, que nessa hora ja e a
+           * SECAO NOVA: sair de Entregas derrubava Pedidos. Cada passo desce
+           * sozinho, entao um que caia nao leva os outros (nem o `remove()`
+           * final, que e o que devolve a memoria de video).
+           */
+          safeTeardown("delivery-map:mapbox-vehicles", () => {
+            for (const [, entry] of mountedVehicles)
+              removeVehicleEntry(created, entry);
+          });
           mountedVehicles.clear();
-          for (const [, marker] of mountedPinMarkers) marker.destroy();
+          safeTeardown("delivery-map:mapbox-pins", () => {
+            for (const [, marker] of mountedPinMarkers) marker.destroy();
+          });
           mountedPinMarkers.clear();
           mountedPinSignatures.clear();
-          for (const [, marker] of mountedLiveMarkers) marker.destroy();
+          safeTeardown("delivery-map:mapbox-live", () => {
+            for (const [, marker] of mountedLiveMarkers) marker.destroy();
+          });
           mountedLiveMarkers.clear();
           mountedLiveSignatures.clear();
-          originShape.current?.marker.destroy();
+          safeTeardown("delivery-map:mapbox-origin", () => {
+            originShape.current?.marker.destroy();
+          });
           originShape.current = null;
           lastZonesSignature.current = "";
           lastReachSignature.current = "";
@@ -1097,8 +1118,12 @@ export const MapboxDeliveryMap = memo(
           lastCameraSelection.current = null;
           viewportBounds.current = null;
           previewDataSignature.current = "";
-          created.remove();
-          canvas.remove();
+          safeTeardown("delivery-map:mapbox-remove", () => {
+            created.remove();
+          });
+          safeTeardown("delivery-map:mapbox-canvas", () => {
+            canvas.remove();
+          });
         };
       }, [gl, originLat, originLng, giveUp]);
 
