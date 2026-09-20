@@ -662,16 +662,16 @@ test("o mapa ocupado desliga o vidro: data-map-busy nasce dos eventos certos, no
     reducedMotionBlocks(css),
     /\[data-ui-version="2"\] \.rd-glass,\s*\[data-ui-version="2"\] \.rd-vehicle-art \{\s*transition: none;/,
   );
-  // Contencao e promocao so nos vidros que mudam de conteudo.
-  const contained = cssBlock(
-    css,
-    '[data-ui-version="2"] .rd-panel,\n[data-ui-version="2"] .rd-stats {',
-  );
+  /* Contencao e promocao so nos vidros que mudam de conteudo. Eram DOIS — a
+     doca e a faixa de contadores —, e a faixa saiu em 20/09/2026 por ser o
+     mesmo filtro das abas, duas vezes. Sobrou a doca, que continua sendo o
+     unico vidro desta tela cujo conteudo rola e re-renderiza. */
+  const contained = cssBlock(css, '[data-ui-version="2"] .rd-panel {');
   assert.match(contained, /contain: paint;\s*will-change: backdrop-filter;/);
   assert.equal(
     (css.match(/will-change:/g) ?? []).length,
     3,
-    "will-change so nos dois vidros vivos e no marcador em movimento (x2 motores)",
+    "will-change so no vidro vivo e no marcador em movimento (x2 motores)",
   );
 });
 
@@ -1102,7 +1102,7 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
   // area visivel: teto pela janela menos barra, banner, contadores e calha.
   assert.match(
     dock,
-    /max-block-size: calc\(\s*100dvh - var\(--ros-shell-topbar-h, 78px\) - var\(--ros-shell-banner-h, 0px\) -\s*1rem - var\(--rd-counters-h\) - 1rem - var\(--rd-gutter\)\s*\);/,
+    /max-block-size: calc\(\s*100dvh - var\(--ros-shell-topbar-h, 78px\) - var\(--ros-shell-banner-h, 0px\) -\s*1rem - var\(--rd-gutter\)\s*\);/,
   );
   // A folha inferior do celular calcula a propria altura: o teto nao vale la.
   assert.match(

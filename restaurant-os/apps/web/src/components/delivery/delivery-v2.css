@@ -41,7 +41,6 @@
      claro ainda visivel", e a altura era onde havia folga — 52px continua
      acima do piso de toque de 44px, e nenhum padding precisou crescer porque
      o alvo aqui nasce de `min-block-size`, nao de padding. */
-  --rd-counters-h: 3.25rem;
   /* 44px, a altura do botao do TRILHO (era 56px, escrita a mao em seis
      lugares). Ela existe como token porque NAO mora so na regra do botao: a
      posicao do zoom do Leaflet e das pilulas de estilo/velocidade e
@@ -60,8 +59,13 @@
      Se um dia a faixa passar da reserva, quem encolhe e a Ilha (ela tem
      `min-inline-size: 0`), nunca os contadores. Abaixo de 1024px ela desce
      para a propria linha e o problema deixa de existir. */
-  --rd-stats-w: 30rem;
-  --rd-tool-w: 4.875rem;
+  --rd-tool-w: 2.75rem;
+  /* A ALTURA DA ILHA — quem flutua no topo do mapa desvia DELA desde que a
+     faixa de contadores saiu (20/09/2026). Antes o degrau era
+     `--rd-counters-h`; a faixa morreu e a Ilha passou a ser a unica coisa
+     naquela banda. Nomeado, e nao 2.75rem solto, para o proximo que mexer na
+     pilula ver quem mais depende da medida. */
+  --rd-island-h: 2.75rem;
   /* A REGUA DE ACAO DA DOCA — a Cozinha tem `--kds-action-h` desde a rodada
      dos alvos de toque; Entregas nao tinha, e o resultado foi medido: dentro
      do MESMO cartao convivem cinco alturas que nao conversam — 44px nos dois
@@ -208,17 +212,6 @@ html:has([data-ui-version="2"] .rd-page) {
   backdrop-filter: none;
 }
 
-/* So os vidros cujo CONTEUDO muda (a fila rola e re-renderiza a cada
-   segundo; os contadores rolam numeros) ganham contencao de pintura e a
-   promocao de camada: o blur ligando e desligando nao re-rasteriza o dock
-   inteiro, e um cartao repintado nao invalida o mapa por baixo. Os vidros
-   pequenos e estaticos ficam sem `will-change` — memoria de GPU de graca. */
-[data-ui-version="2"] .rd-panel,
-[data-ui-version="2"] .rd-stats {
-  contain: paint;
-  will-change: backdrop-filter;
-}
-
 /* Rotulo pequeno em caixa alta: 10px, .12em. Tinta `soft` (nao `muted`) de
    proposito: sobre o vidro claro o muted mede abaixo de 4,5:1. */
 [data-ui-version="2"] .rd-eyebrow {
@@ -255,186 +248,30 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 3. CONTADORES — controle segmentado de vidro, canto superior esquerdo       */
-/*                                                                            */
-/* Cada segmento e um `<button aria-pressed>` que FILTRA a fila; o tom vem     */
-/* por `data-tone` (o MESMO que pinta o cartao daquele estado). O quarto,      */
-/* dinheiro parado (`pendingValueCents`, somado pelo servidor), e leitura em   */
-/* ouro — nao filtro: nao existe lista que a busca ja nao mostre.              */
-/* -------------------------------------------------------------------------- */
-[data-ui-version="2"] .rd-stats {
-  position: absolute;
-  z-index: 3;
-  inset-block-start: 1rem;
-  inset-inline-start: var(--rd-gutter);
-  display: flex;
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 0.75rem;
-  animation: rd-glass-in var(--ros-duration-spring) var(--ros-ease-spring) both;
-}
-
-/* O esqueleto (so enquanto carrega) ocupa a mesma largura de um segmento. */
-[data-ui-version="2"] .rd-stats[aria-hidden="true"] > * {
-  inline-size: 6.25rem;
-}
-
-[data-ui-version="2"] .rd-stat {
-  --rd-tone: var(--ros-text-soft);
-
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.125rem;
-  min-inline-size: 6.25rem;
-  min-block-size: var(--rd-counters-h);
-  padding: 0 0.75rem;
-  border: 0;
-  border-inline-start: 1px solid var(--ros-border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ros-text);
-  font: inherit;
-  text-align: start;
-}
-
-[data-ui-version="2"] .rd-stat:first-child {
-  border-inline-start: 0;
-}
-
-/* `--rd-tone` tinge fundo e sublinha; `--rd-tone-ink` (a variante FORTE) e
-   a tinta do numero pressionado: sobre o tom a 14 % por cima do vidro
-   claro, warning e success base medem 3,80 e 3,77 — as fortes, 4,56 e
-   5,22; em rota nao tem forte e o tom base mede 4,93 (claro) e 5,60
-   (escuro). */
-[data-ui-version="2"] .rd-stat[data-tone="pending"] {
-  --rd-tone: var(--ros-warning);
-  --rd-tone-ink: var(--ros-warning-strong);
-}
-
-[data-ui-version="2"] .rd-stat[data-tone="dispatched"] {
-  --rd-tone: var(--ros-table-payment);
-  --rd-tone-ink: var(--ros-table-payment);
-}
-
-[data-ui-version="2"] .rd-stat[data-tone="delivered"] {
-  --rd-tone: var(--ros-success);
-  --rd-tone-ink: var(--ros-success-strong);
-}
-
-[data-ui-version="2"] .rd-stat strong {
-  overflow: visible;
-  color: var(--ros-text);
-  font-family: var(--ros-font-mono);
-  /* 18px, o MESMO do dinheiro em `.rd-stat.is-info strong`: os quatro
-     numeros da faixa passam a ter um tamanho so. Era 22px. */
-  font-size: 1.125rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* O numero vivo (RollingNumber) e feito de spans: eles herdam os 22px do
-   `strong`, e nao o rotulo de 10px que o substrato legado (`.rd-stat span`,
-   styles.css) ainda tenta impor. */
-[data-ui-version="2"] .rd-stat strong span {
-  color: inherit;
-  font-size: inherit;
-}
-
-/* So o rotulo (filho direto) e pequeno e em caixa alta.
-
-   ELE PODE QUEBRAR EM DUAS LINHAS, e e isso que impede o corte no meio da
-   palavra que o dono fotografou ("AGUARDA...", "R$ 12,6"). Quebra em ESPACO,
-   nunca dentro da palavra: `overflow-wrap: anywhere` ou `word-break:
-   break-all` partiriam "ATRIBUICAO" ao meio, que e trocar um defeito por
-   outro. "AGUARDANDO ATRIBUICAO" tem um espaco; e por ele que ela quebra. */
-[data-ui-version="2"] .rd-stat > span {
-  color: var(--ros-text-soft);
-  font-size: 0.5625rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  line-height: 1.15;
-  text-transform: uppercase;
-  text-wrap: balance;
-}
-
-/* O contador-filtro: o alvo e `--rd-counters-h` (52px), mola no toque, tom
-   quando pressionado (sublinha de 3px e fundo do tom a 14 %). "0 pendentes"
-   fica neutro.
-
-   A ALTURA VEM DO TOKEN e nao mais de um `3.75rem` escrito a mao aqui: a
-   mesma variavel ja era lida pela doca, pelo aviso do topo e pelo selo do
-   mapa, e um numero solto neste bloco fazia os quatro andarem separados. */
-[data-ui-version="2"] .rd-stats > button.rd-stat {
-  min-block-size: var(--rd-counters-h);
-  cursor: pointer;
-  transition:
-    background-color var(--ros-duration-fast) var(--ros-ease-standard),
-    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
-    transform var(--ros-duration-press) var(--ros-ease-spring);
-}
-
-[data-ui-version="2"] .rd-stats > button.rd-stat:hover {
-  background: color-mix(in srgb, var(--rd-tone) 8%, transparent);
-}
-
-[data-ui-version="2"] .rd-stats > button.rd-stat:active {
-  transform: scale(0.97);
-}
-
-[data-ui-version="2"] .rd-stats > button.rd-stat:focus-visible {
-  outline: 2px solid var(--ros-focus-color);
-  outline-offset: -3px;
-}
-
-[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--rd-tone) 14%, transparent);
-  box-shadow: inset 0 -3px 0 var(--rd-tone);
-}
-
-[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] strong {
-  color: var(--rd-tone-ink, var(--rd-tone));
-}
-
-[data-ui-version="2"] .rd-stats > button.rd-stat[aria-pressed="true"] > span {
-  color: var(--ros-text);
-}
-
-/* "0 pendentes" e neutro mesmo pressionado (a vista de casa nasce
-   pressionada): sublinha, fundo e numero em tinta suave — nenhum ambar
-   sobre um zero. */
-[data-ui-version="2"]
-  .rd-stats
-  > button.rd-stat[aria-pressed="true"][data-zero] {
-  --rd-tone: var(--ros-text-soft);
-  --rd-tone-ink: var(--ros-text-soft);
-}
-
-/* Dinheiro parado: leitura em ouro, sem hover nem pressionado. */
-[data-ui-version="2"] .rd-stat.is-info {
-  min-block-size: var(--rd-counters-h);
-  cursor: default;
-}
-
-[data-ui-version="2"] .rd-stat.is-info strong {
-  color: var(--ros-gold-ink);
-  font-size: 1.125rem;
-}
-
-[data-ui-version="2"] .rd-stat.is-info[data-zero] strong {
-  color: var(--ros-text-soft);
-}
-
-/* -------------------------------------------------------------------------- */
 /* 4. O DOCK DE DESPACHO — vidro de 380px ancorado a esquerda                  */
 /* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-panel {
+  /* SO OS VIDROS CUJO CONTEUDO MUDA ganham contencao de pintura e promocao
+     de camada: a fila rola e re-renderiza a cada segundo, e sem isto o blur
+     ligando e desligando re-rasteriza a doca inteira e um cartao repintado
+     invalida o mapa por baixo. Os vidros pequenos e estaticos ficam sem
+     `will-change` — memoria de GPU de graca.
+
+     Isto morava numa regra `.rd-panel` propria, ao lado da faixa de
+     contadores que dividia a linha de seletores. A faixa saiu em 20/09/2026
+     e a regra ficou com um seletor so — igual ao desta —, e duas regras com
+     o MESMO seletor no mesmo arquivo fazem toda busca por seletor cair na
+     primeira. Juntar e o conserto; a ordem nao muda nada porque as duas
+     sempre foram deste arquivo, e esta vinha depois. */
+  contain: paint;
+  will-change: backdrop-filter;
   position: absolute;
   z-index: 3;
-  inset-block-start: calc(1rem + var(--rd-counters-h) + 1rem);
+  /* A DOCA SOBE ATE O TOPO — 20/09/2026. Ela comecava em
+     `1rem + --rd-counters-h + 1rem` porque a faixa de contadores ocupava
+     essa banda; a faixa saiu (era o mesmo filtro das abas, duas vezes) e o
+     que sobrou foi ~84px de lista que o operador ja podia estar vendo. */
+  inset-block-start: 1rem;
   inset-block-end: var(--rd-gutter);
   inset-inline-start: var(--rd-gutter);
   display: flex;
@@ -448,7 +285,7 @@ html:has([data-ui-version="2"] .rd-page) {
      encolhe: busca, abas e fichas nunca saem do vidro. */
   max-block-size: calc(
     100dvh - var(--ros-shell-topbar-h, 78px) - var(--ros-shell-banner-h, 0px) -
-      1rem - var(--rd-counters-h) - 1rem - var(--rd-gutter)
+      1rem - var(--rd-gutter)
   );
   padding: 0.875rem;
   overflow: hidden;
@@ -476,7 +313,7 @@ html:has([data-ui-version="2"] .rd-page) {
   position: absolute;
   z-index: 3;
   inset-block-start: 1rem;
-  inset-inline-start: calc(var(--rd-gutter) + var(--rd-stats-w) + 0.75rem);
+  inset-inline-start: calc(var(--rd-gutter) + var(--rd-dock-w) + 0.75rem);
   inset-inline-end: calc(var(--rd-gutter) + var(--rd-tool-w) + 0.75rem);
   display: flex;
   flex-direction: column;
@@ -751,6 +588,56 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-tabs::-webkit-scrollbar {
   display: none;
+}
+
+/* O DINHEIRO PARADO, encostado na fila que ele conta (20/09/2026).
+
+   Ele morava na faixa de contadores do topo. A faixa saiu — era o mesmo
+   filtro das abas, duas vezes — e ele desceu, porque `pendingValueCents` e
+   somado SO sobre PENDING e a primeira aba ao lado e exatamente essa fila.
+
+   LEITURA, NAO FILTRO: sem alvo de toque, sem `aria-pressed`, cursor normal.
+   Por isso tambem nao imita a aba: fica na LINHA de baixo, alinhado ao fim,
+   com o rotulo em caixa alta que o resto do painel ja usa. Uma pilula do
+   tamanho das abas ao lado delas leria como um quarto filtro que nao clica.
+
+   Zero em tinta `soft`, nao em ouro: bancada vazia e boa noticia, e ouro
+   sobre R$ 0,00 pede atencao para o nada. */
+[data-ui-version="2"] .rd-dock-money {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--ros-space-2);
+  margin-block-end: 0.625rem;
+  cursor: default;
+}
+
+[data-ui-version="2"] .rd-dock-money strong {
+  color: var(--ros-gold-ink);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* O numero vivo (RollingNumber) e feito de spans: sem isto eles herdariam o
+   tamanho de rotulo que o substrato legado ainda tenta impor. */
+[data-ui-version="2"] .rd-dock-money strong span {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+[data-ui-version="2"] .rd-dock-money > span {
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-dock-money[data-zero] strong {
+  color: var(--ros-text-soft);
 }
 
 [data-ui-version="2"] .rd-tab {
@@ -2136,12 +2023,12 @@ html:has([data-ui-version="2"] .rd-page) {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  /* A LARGURA NAO ENCOLHE, e o motivo esta escrito para o proximo: 4.875rem
-     (78px) com `padding: 0` foi dimensionada para caber "CENTRALIZAR" —
-     11 caracteres a 9px com 0.06em de espacamento dao ~77px. Um pixel a
-     menos, ou uma fonte maior, e a palavra bate no `overflow: hidden` do
-     trilho e e cortada. O "menor" que o dono pediu saiu da ALTURA, que
-     tinha folga; a largura nao tinha. */
+  /* A LARGURA ERA REFEM DE "CENTRALIZAR": 4.875rem (78px) existiam porque
+     11 caracteres a 9px com 0.06em davam ~77px, e um pixel a menos batia no
+     `overflow: hidden` do trilho. Com o rotulo recortado (regra abaixo) a
+     palavra deixou de medir a caixa, e o botao virou quadrado no tamanho do
+     proprio alvo de toque — 44px, que e o piso, nao o teto. O mapa recebeu
+     os 34px de largura que a palavra ocupava. */
   inline-size: var(--rd-tool-w);
   min-block-size: var(--rd-tool-h);
   padding: 0;
@@ -2161,11 +2048,27 @@ html:has([data-ui-version="2"] .rd-page) {
   border-block-start: 0;
 }
 
+/* O ROTULO SAI DO OLHO, NAO DO LEITOR DE TELA (20/09/2026).
+
+   Cinco palavras em caixa alta empilhadas na borda direita do mapa eram
+   cinco palavras que o operador le uma vez e nunca mais — e que ficavam ali
+   cobrindo rua. O icone permanece, o nome continua no `title` (ponteiro) e
+   no proprio texto abaixo (leitor de tela).
+
+   E RECORTE, E NAO `display: none`: texto escondido com `display: none` ou
+   `visibility: hidden` sai da arvore de acessibilidade junto, e o botao
+   ficaria sem nome — os icones sao todos `aria-hidden`. Com o recorte, o
+   nome acessivel continua vindo do conteudo, que e a fonte mais robusta que
+   um `title` sozinho. */
 [data-ui-version="2"] .rd-map-tools button span {
-  font-size: 0.5625rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 [data-ui-version="2"] .rd-map-tools button:hover:not(:disabled) {
@@ -2186,10 +2089,6 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-map-tools button[aria-pressed="true"] {
   background: var(--ros-surface-raised);
   color: var(--ros-text);
-}
-
-[data-ui-version="2"] .rd-map-tools button[aria-pressed="true"] span {
-  color: var(--ros-success);
 }
 
 /* Seletor de estilo (so no motor Mapbox) e velocidade da simulacao, no
@@ -2433,16 +2332,17 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-link-prompt {
   position: absolute;
   z-index: 4;
-  /* A FAIXA COBRIA OS QUATRO CONTADORES DO DIA (foto do dono, 18/09/2026).
-     Ela nascia em `1rem` — o MESMO topo e a MESMA esquerda de `.rd-stats` —
-     com z-index 4 contra o 3 dos contadores. Resultado: no instante do
-     despacho, "pendentes / em rota / entregues hoje / aguardando atribuicao"
-     sumiam atras dela, e o dono so via "AGUARDANDO ATRIBUICAO" espiando pela
-     beirada.
-     Agora ela desce para DEBAIXO dos contadores, na mesma conta que a doca e
-     o aviso do mapa ja usam (`--rd-counters-h`), e comeca depois da doca —
-     senao trocaria um encobrimento por outro. */
-  inset-block-start: calc(1rem + var(--rd-counters-h) + 0.75rem);
+  /* ELA COBRIA OS CONTADORES (foto do dono, 18/09/2026) e por isso descia
+     para debaixo deles. A faixa saiu em 20/09 — era o mesmo filtro das abas,
+     duas vezes — mas o degrau FICA, so que medido por outra coisa.
+
+     A ILHA herdou a banda. Ela nasce no mesmo `1rem` e na mesma esquerda que
+     este aviso, com z-index 3 contra o 4 daqui: subir para `1rem` teria
+     trocado o encobrimento dos contadores pelo encobrimento da BUSCA, que e
+     o controle mais usado da tela. Mesmo defeito, vitima nova.
+
+     Comecar depois da doca nunca foi sobre os contadores, e continua. */
+  inset-block-start: calc(1rem + var(--rd-island-h) + 0.75rem);
   inset-inline-start: calc(
     var(--rd-gutter, 1.5rem) + var(--rd-dock-w) + 0.75rem
   );
@@ -3067,7 +2967,6 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-map-tools button.rd-tool,
 [data-ui-version="2"] .rd-link-prompt-close,
 [data-ui-version="2"] .rd-row,
-[data-ui-version="2"] .rd-stats > button.rd-stat,
 [data-ui-version="2"] .rd-island-opt,
 [data-ui-version="2"] .rd-btn {
   position: relative;
@@ -3088,7 +2987,6 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-sim-close::after,
 [data-ui-version="2"] .rd-sim-retry::after,
 [data-ui-version="2"] .rd-row::after,
-[data-ui-version="2"] .rd-stats > button.rd-stat::after,
 [data-ui-version="2"] .rd-btn::after {
   content: "";
   position: absolute;
@@ -3122,7 +3020,6 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-sim-close.is-pressed::after,
 [data-ui-version="2"] .rd-sim-retry.is-pressed::after,
 [data-ui-version="2"] .rd-row.is-pressed::after,
-[data-ui-version="2"] button.rd-stat.is-pressed::after,
 [data-ui-version="2"] .rd-btn.is-pressed::after {
   opacity: 1;
   transition: none;
@@ -3148,12 +3045,11 @@ html:has([data-ui-version="2"] .rd-page) {
      aberta cabe. Em 768px sobram 144px, e uma Ilha de 26rem nao cabe de jeito
      nenhum: ou ela encolhe ate virar ilegivel, ou encosta nos contadores.
 
-     Descer um degrau resolve os dois sem apertar nada: ela passa a ter a
-     largura util inteira e continua centrada. A propria folha ja sabia disto
-     — o comentario das pilulas de estilo diz que no tablet os contadores
-     "chegam quase ao trilho". */
+     Descer um degrau resolvia os dois sem apertar nada. A faixa de contadores
+     saiu em 20/09/2026 e com ela o motivo do degrau: a Ilha ja tem a largura
+     util inteira em `1rem`, sem nada acima para desviar. */
   [data-ui-version="2"] .rd-island {
-    inset-block-start: calc(1rem + var(--rd-counters-h) + 0.75rem);
+    inset-block-start: 1rem;
     inset-inline: var(--rd-gutter);
   }
 
@@ -3220,7 +3116,6 @@ html:has([data-ui-version="2"] .rd-page) {
      a pagina desconta a mesma altura para nao rolar. */
   [data-ui-version="2"] .rd-page {
     --rd-gutter: 1rem;
-    --rd-counters-h: 3.25rem;
 
     block-size: calc(
       100dvh - var(--ros-shell-topbar-h, 72px) -
@@ -3260,59 +3155,17 @@ html:has([data-ui-version="2"] .rd-page) {
      passa mesmo da largura util — que e o unico caso em que rolar e honesto.
      A mascara na borda direita e o aviso de que ha mais: sem ela, rolagem
      sem barra le como caixa cortada, e foi assim que o dono leu. */
-  [data-ui-version="2"] .rd-stats {
-    inset-block-start: 0.75rem;
-    inset-inline-start: var(--rd-gutter);
-    inset-inline-end: auto;
-    max-inline-size: calc(100% - var(--rd-gutter) * 2);
-    overflow-x: auto;
-    /* A BARRA VOLTA A APARECER, fina e na cor da borda.
-
-       Ela era escondida (`scrollbar-width: none` mais a regra de
-       `::-webkit-scrollbar`), e esconder a barra apagava a unica pista de que
-       havia mais a direita: o resultado nao lia "role para ver o resto", lia
-       "a caixa esta cortada" — e foi assim que o dono leu.
-
-       A primeira ideia foi uma mascara de borda em `linear-gradient`, e o
-       contrato visual a recusou, com razao: esta folha nao tem gradiente
-       nenhum, e abrir excecao para um enfeite seria afrouxar a regra pelo
-       motivo mais fraco que existe. A barra do proprio sistema faz o mesmo
-       trabalho, e so aparece quando ha mesmo transbordo — que, com o
-       `max-inline-size` acima, passou a ser raro. */
-    scrollbar-width: thin;
-    scrollbar-color: var(--ros-border) transparent;
-  }
-
-  [data-ui-version="2"] .rd-stat {
-    min-inline-size: 6.25rem;
-    padding-inline: 0.75rem;
-  }
-
-  [data-ui-version="2"] .rd-stats > button.rd-stat,
-  [data-ui-version="2"] .rd-stat.is-info {
-    min-block-size: var(--rd-counters-h);
-  }
-
-  [data-ui-version="2"] .rd-stat strong {
-    font-size: 1.125rem;
-  }
-
   [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
-    inset-block-start: calc(var(--rd-counters-h) + 1.5rem);
+    inset-block-start: 1.5rem;
     inset-block-end: auto;
     inset-inline-start: auto;
     inset-inline-end: var(--rd-gutter);
   }
 
-  /* O `white-space: nowrap` SAIU daqui (19/09/2026). Ele era a segunda
-     metade do corte: sem quebra, o rotulo esmagado nao tinha para onde ir e
-     era decepado. Agora ele quebra em duas linhas no espaco, e a altura
-     continua cabendo em `--rd-counters-h` (52px: numero 18px + 2 linhas de
-     ~10px + o vao). */
-  [data-ui-version="2"] .rd-stat > span {
-    white-space: normal;
-  }
-
+  /* Herdado da faixa de contadores, que saiu em 20/09/2026: o
+     `white-space: nowrap` tinha saido daqui em 19/09 porque o rotulo
+     esmagado era decepado. A regra continua valendo para os controles
+     abaixo, que dividem a mesma banda. */
   [data-ui-version="2"] .rd-map-kind,
   [data-ui-version="2"] .rd-sim {
     inset-block-start: auto;
@@ -3502,7 +3355,7 @@ html:has([data-ui-version="2"] .rd-page) {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.5rem;
-    inset-block-start: calc(var(--rd-counters-h) + 1.5rem);
+    inset-block-start: 1.5rem;
     inset-inline: var(--rd-gutter);
   }
 
@@ -3540,8 +3393,10 @@ html:has([data-ui-version="2"] .rd-page) {
 /* 19. SILENCIO: com menos movimento tudo para e o estado final fica            */
 /* -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
+  /* Os vidros que flutuam sobre o mapa entram com mola; sem movimento, eles
+     so aparecem. A faixa de contadores saiu desta lista em 20/09/2026 junto
+     com ela propria. */
   [data-ui-version="2"] .rd-panel,
-  [data-ui-version="2"] .rd-stats,
   [data-ui-version="2"] .rd-map-tools,
   [data-ui-version="2"] .rd-map-kind,
   [data-ui-version="2"] .rd-sim,
@@ -3550,6 +3405,7 @@ html:has([data-ui-version="2"] .rd-page) {
     transition: none;
   }
 
+  [data-ui-version="2"] .rd-panel,
   [data-ui-version="2"] .rd-row,
   [data-ui-version="2"] .rd-row-prog i,
   [data-ui-version="2"] .rd-tab,
@@ -3557,19 +3413,11 @@ html:has([data-ui-version="2"] .rd-page) {
   [data-ui-version="2"] .rd-chooser-opt,
   [data-ui-version="2"] .rd-btn,
   [data-ui-version="2"] .rd-map-tools button,
-  [data-ui-version="2"] .rd-stats > button.rd-stat {
-    transition: none;
-  }
-
   [data-ui-version="2"] .rd-row:active,
   [data-ui-version="2"] .rd-tab:active,
   [data-ui-version="2"] .rd-courier:active,
   [data-ui-version="2"] .rd-chooser-opt:active:not(:disabled),
   [data-ui-version="2"] .rd-btn:active:not(:disabled),
-  [data-ui-version="2"] .rd-stats > button.rd-stat:active {
-    transform: none;
-  }
-
   [data-ui-version="2"] .rd-row[data-waiting="long"]::before {
     animation: none;
   }
@@ -3617,7 +3465,6 @@ html:has([data-ui-version="2"] .rd-page) {
   [data-ui-version="2"] .rd-chooser-opt::after,
   [data-ui-version="2"] .rd-tool::after,
   [data-ui-version="2"] .rd-row::after,
-  [data-ui-version="2"] .rd-stats > button.rd-stat::after,
   [data-ui-version="2"] .rd-btn::after {
     transition: none;
   }

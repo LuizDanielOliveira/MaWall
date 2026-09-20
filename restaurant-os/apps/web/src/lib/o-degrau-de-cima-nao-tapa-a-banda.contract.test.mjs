@@ -3,13 +3,18 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 /**
- * O DEGRAU DE CIMA DO MAPA NAO TAPA OS CONTADORES DO DIA.
+ * O DEGRAU DE CIMA DO MAPA NAO TAPA QUEM OCUPA A BANDA DE CIMA.
  *
  * FOTO DO DONO, 18/09/2026: no instante do despacho, os quatro contadores
  * ("pendentes / em rota / entregues hoje / aguardando atribuicao") sumiam;
  * so "AGUARDANDO ATRIBUICAO" espiava pela beirada. A faixa "mande o link"
  * nascia em `inset-block-start: 1rem` — o MESMO topo e a MESMA esquerda de
  * `.rd-stats` — com z-index 4 contra o 3 dos contadores.
+ *
+ * OS CONTADORES SAIRAM EM 20/09/2026 e a ILHA herdou a banda, com o mesmo
+ * topo, a mesma esquerda e o mesmo z-index menor. O alvo do contrato mudou
+ * junto; a regra, nao. Ela sempre foi "o aviso desce abaixo de quem ja esta
+ * ali", e o que estava ali virou a busca — o controle mais usado da tela.
  *
  * O CONSERTO NAO E UM `calc` A MAIS. Os tres avisos que flutuam sobre o mapa
  * (motor degradado, camada de alcance ausente, "mande o link") viraram uma
@@ -53,25 +58,41 @@ function estreito(texto, px) {
   return texto.slice(de + alvo.length, texto.indexOf("\n}\n", de));
 }
 
-test("a faixa do link nao nasce no topo dos contadores", () => {
+test("a faixa do link nao nasce no topo de quem ocupa a banda", () => {
   const faixa = regra(css, '[data-ui-version="2"] .rd-link-prompt');
   const topo = /inset-block-start:\s*([^;]+);/.exec(faixa);
   assert.ok(topo, "a faixa perdeu o proprio topo e herda o do mapa");
-  // A conta tem de DESCONTAR a altura dos contadores; `1rem` cru e o defeito.
+  /*
+   * O ALVO MUDOU EM 20/09/2026, A REGRA NAO. A faixa de contadores saiu (era
+   * o mesmo filtro das abas, duas vezes) e a ILHA herdou aquela banda: mesmo
+   * `1rem`, mesma esquerda, z-index 3 contra o 4 da faixa. Subir para `1rem`
+   * cru teria trocado o encobrimento dos contadores pelo da BUSCA — mesmo
+   * defeito, vitima nova, e foi tentado nesta mesma sessao.
+   *
+   * Por isso a conta continua DESCONTANDO um degrau; o que ela desconta hoje
+   * e `--rd-island-h`.
+   */
   assert.match(
     topo[1],
-    /--rd-counters-h/,
-    `topo da faixa (${topo[1].trim()}) nao desce abaixo dos contadores`,
+    /--rd-island-h/,
+    `topo da faixa (${topo[1].trim()}) nao desce abaixo da Ilha`,
   );
-  const contadores = regra(css, '[data-ui-version="2"] .rd-stats');
-  const topoDosContadores = /inset-block-start:\s*([^;]+);/.exec(contadores);
-  if (topoDosContadores) {
-    assert.notEqual(
-      topo[1].trim(),
-      topoDosContadores[1].trim(),
-      "faixa e contadores nascendo no mesmo topo: e a foto do dono de novo",
-    );
-  }
+  const ilha = regra(css, '[data-ui-version="2"] .rd-island');
+  const topoDaIlha = /inset-block-start:\s*([^;]+);/.exec(ilha);
+  assert.ok(topoDaIlha, "a Ilha perdeu o proprio topo");
+  assert.notEqual(
+    topo[1].trim(),
+    topoDaIlha[1].trim(),
+    "faixa e Ilha nascendo no mesmo topo: e a foto do dono de novo, com a busca no lugar dos contadores",
+  );
+  /* E a esquerda das duas e a MESMA, entao o degrau e a unica coisa que as
+     separa: sem esta linha, um `inset-inline-start` futuro que afastasse a
+     faixa faria o teste acima passar por acidente. */
+  const esqFaixa = /inset-inline-start:\s*([^;]+);/.exec(faixa);
+  const esqIlha = /inset-inline-start:\s*([^;]+);/.exec(ilha);
+  assert.ok(esqFaixa && esqIlha);
+  assert.match(esqFaixa[1], /--rd-dock-w/);
+  assert.match(esqIlha[1], /--rd-dock-w/);
 });
 
 test("o involucro some no largo e vira pilha no estreito", () => {
