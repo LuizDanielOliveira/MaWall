@@ -1096,10 +1096,10 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
   /* ELA DEIXOU DE SER `flex: none` EM 20/09/2026. As fichas tinham teto fixo
      de 13.25rem e rolavam dentro dele mesmo com a doca livre — foto do dono,
      com meia doca em branco ao lado de uma lista rolada. Agora a secao pede a
-     altura do conteudo (`flex: 0 1 auto`) e cede quando a fila cresce, com
+     altura do conteudo (`flex: 0 0 auto`); a fila cede espaco, com
      teto de 55% para uma equipe grande nao empurrar a fila para fora.
      O que o contrato guarda e o mesmo: a base do dock nao corta ficha. */
-  assert.match(couriers, /flex: 0 1 auto;/);
+  assert.match(couriers, /flex: 0 0 auto;/);
   assert.match(couriers, /max-block-size: 55%;/);
   assert.match(couriers, /min-block-size: 0;/);
   assert.match(couriers, /margin: auto 0 0;/);

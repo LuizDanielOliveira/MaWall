@@ -14,6 +14,12 @@ import ptBRSettings from "../i18n/locales/parts/pt-BR.settings.ts";
 import enUSSettings from "../i18n/locales/parts/en-US.settings.ts";
 import ptBRReservations from "../i18n/locales/parts/pt-BR.reservations.ts";
 import enUSReservations from "../i18n/locales/parts/en-US.reservations.ts";
+import ptBRMenu from "../i18n/locales/parts/pt-BR.menu.ts";
+import enUSMenu from "../i18n/locales/parts/en-US.menu.ts";
+import ptBRInventory from "../i18n/locales/parts/pt-BR.inventory.ts";
+import enUSInventory from "../i18n/locales/parts/en-US.inventory.ts";
+import ptBROnboarding from "../i18n/locales/parts/pt-BR.onboarding.ts";
+import enUSOnboarding from "../i18n/locales/parts/en-US.onboarding.ts";
 
 /*
  * O NUCLEO DO CATALOGO E O CHUNK MAIS PERTO DO TETO DO GATE DE BUNDLE.
@@ -40,7 +46,7 @@ test("cash, customers, admin e reservations nao moram mais no nucleo", () => {
     ["pt-BR", ptBRCore],
     ["en-US", enUSCore],
   ]) {
-    for (const ns of ["cash", "customers", "admin", "reservations"]) {
+    for (const ns of ["cash", "customers", "admin", "reservations", "menu", "inventory", "onboarding"]) {
       assert.equal(ns in core, false, `${name}: ${ns} voltou ao nucleo`);
     }
   }
@@ -51,6 +57,9 @@ test("cada parte existe nos dois idiomas com as mesmas chaves", () => {
     ["cash", ptBRCash, enUSCash],
     ["customers", ptBRCustomers, enUSCustomers],
     ["reservations", ptBRReservations, enUSReservations],
+    ["menu", ptBRMenu, enUSMenu],
+    ["inventory", ptBRInventory, enUSInventory],
+    ["onboarding", ptBROnboarding, enUSOnboarding],
     [
       "admin (na parte settings)",
       { admin: ptBRSettings.admin },
@@ -71,7 +80,7 @@ test("cada parte existe nos dois idiomas com as mesmas chaves", () => {
 
 test("as rotas que leem as partes as carregam junto com o chunk", () => {
   const index = read("../i18n/index.ts");
-  for (const part of ["cash", "customers", "reservations"]) {
+  for (const part of ["cash", "customers", "reservations", "menu", "inventory", "onboarding"]) {
     assert.match(
       index,
       new RegExp(`^  "${part}",$`, "m"),
@@ -87,6 +96,9 @@ test("as rotas que leem as partes as carregam junto com o chunk", () => {
     }
   }
   const dashboard = read("../pages/OperationalDashboard.tsx");
+  assert.match(dashboard, /withLocalePart\("onboarding",\s*\(\) =>\s*loadSectionModule<typeof OnboardingChecklistModule>/);
+  assert.match(dashboard, /withLocalePart\(\["menu", "inventory"\],\s*\(\) =>\s*loadSectionModule<typeof MenuCenterModule>/);
+  assert.match(dashboard, /withLocalePart\("inventory",\s*\(\) =>\s*loadSectionModule<typeof InventoryCenterModule>/);
   assert.match(
     dashboard,
     /withLocalePart\("reservations",\s*\(\) =>\s*loadSectionModule<typeof ReservationsCenterModule>\(\s*"reservations"\s*,?\s*\)/,
