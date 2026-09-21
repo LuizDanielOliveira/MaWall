@@ -222,12 +222,20 @@ condicionais sem antes listar as origens do Mapbox (tiles, estilo e telemetria,
 que o painel busca em runtime e o build não conhece) derrubaria a Central de
 Rotas em produção. Por isso o aceite fica de pé e a ação continua sendo do dono.
 
-O que mudou em 03/09/2026 é que o aceite deixou de ser aberto:
-`apps/web/src/lib/csp-triage-contract.test.mjs` prende o escopo — **só**
-`img-src` pode carregar curinga literal, e a semente de `connectSources` é
-exatamente `['self', https:, wss:]`. Uma diretiva nova com curinga, ou um
-esquema a mais na semente, reprova o teste e obriga a re-triagem deste alerta
-antes de entrar.
+O contrato `apps/web/src/lib/csp-triage-contract.test.mjs` prende o escopo.
+Na atualização funcional de 14/09/2026, o cadastro passou a reproduzir vídeos
+de produto enviados ao armazenamento ou informados por link HTTPS. A política
+ganhou `media-src 'self' https:` para esse elemento de vídeo; a restrição
+anterior herdada de `default-src 'self'` impedia a prévia remota. A leitura de
+arquivos locais de imagem continua coberta pelo `blob:` já existente em
+`img-src`. Não foi liberado `blob:`, HTTP ou execução de scripts em `media-src`.
+
+O teste agora admite curingas literais somente em `img-src` e `media-src`;
+a semente de `connectSources` continua exatamente `['self', https:, wss:]`.
+Scripts, objetos e formulários conservam suas restrições. Essa revisão registra
+o novo requisito e sua superfície de carregamento; não é evidência de uma nova
+varredura DAST. Os números acima continuam pertencendo ao relatório de 03/09.
+Outra diretiva com curinga ou outro esquema reprova o contrato.
 
 **Ação do dono até 2026-12-15:** fixar a lista de origens de `connect-src`
 (API + realtime + `*.mapbox.com`) e remover o curinga `https: wss:`; decidir se

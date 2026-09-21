@@ -12,6 +12,7 @@ import {
   resolveMediaStorage,
 } from './media-storage.factory';
 import { MediaService } from './media.service';
+import { Prisma } from '@prisma/client';
 
 const USER = {
   sub: 'user-1',
@@ -48,6 +49,7 @@ function fakeStorage(
     byteSize?: number | null;
     checksum?: string | null;
   } | null = { contentType: 'image/png', byteSize: 1_000, checksum: 'abc' },
+  header: Uint8Array = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
 ) {
   const deleted: string[] = [];
   const adapter: StorageAdapter = {
@@ -70,6 +72,7 @@ function fakeStorage(
               checksum: facts.checksum ?? null,
             },
       ),
+    readObjectHeader: () => Promise.resolve(header),
     deleteObject: (key: string) => {
       deleted.push(key);
       return Promise.resolve();
@@ -82,7 +85,7 @@ function fakeStorage(
 async function corpoDoErro(run: () => Promise<unknown>) {
   try {
     await run();
-  } catch (error) {
+  } catch (error: unknown) {
     return {
       error,
       body: (error as { getResponse?: () => unknown }).getResponse?.(),
@@ -178,6 +181,193 @@ describe('armazenamento de midia sem credencial', () => {
   });
 });
 
+describe('product upload confirmation', () => {
+  const key = `tenants/tenant-aaa/branches/branch-1/product_video/${'a'.repeat(32)}.mp4`;
+  const mp4 = Buffer.from([
+    0, 0, 0, 20, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 0, 109, 112,
+    52, 50,
+  ]);
+
+  it('confirms a video using actual provider size and header, then returns the same asset on retry', async () => {
+    const { prisma, created } = fakePrisma();
+    const { adapter } = fakeStorage(
+      { contentType: 'video/mp4', byteSize: 1000, checksum: 'abc' },
+      mp4,
+    );
+    const header = jest.spyOn(adapter, 'readObjectHeader');
+    const service = new MediaService(prisma, adapter);
+    const result = await service.confirmProductUpload(USER, {
+      kind: 'PRODUCT_VIDEO',
+      storageKey: key,
+    });
+    expect(result).toMatchObject({
+      kind: 'PRODUCT_VIDEO',
+      byteSize: 1000,
+      contentType: 'video/mp4',
+    });
+    expect(header).toHaveBeenCalledWith(key, {
+      checksum: 'abc',
+      byteSize: 1000,
+    });
+    jest
+      .spyOn(prisma.mediaAsset, 'findFirst')
+      .mockResolvedValue(result as never);
+    expect(
+      await service.confirmProductUpload(USER, {
+        kind: 'PRODUCT_VIDEO',
+        storageKey: key,
+      }),
+    ).toBe(result);
+    expect(created).toHaveLength(1);
+    expect(header).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let the product endpoint request or confirm store identity media', async () => {
+    const { prisma, created } = fakePrisma();
+    const { adapter } = fakeStorage();
+    const sign = jest.spyOn(adapter, 'createUploadUrl');
+    const head = jest.spyOn(adapter, 'headObject');
+    const service = new MediaService(prisma, adapter);
+    expect(() =>
+      service.requestProductUpload(USER, {
+        kind: 'STORE_LOGO',
+        contentType: 'image/png',
+        byteSize: 1000,
+      }),
+    ).toThrow(UnprocessableEntityException);
+    await expect(
+      service.confirmProductUpload(USER, {
+        kind: 'PRODUCT_PHOTO',
+        storageKey: key.replace('/product_video/', '/store_logo/'),
+      }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(() =>
+      service.confirmProductUpload(USER, {
+        kind: 'STORE_COVER',
+        storageKey: key,
+      }),
+    ).toThrow(UnprocessableEntityException);
+    expect(sign).not.toHaveBeenCalled();
+    expect(head).not.toHaveBeenCalled();
+    expect(created).toHaveLength(0);
+  });
+
+  it('rejects forged MP4 content and never creates an asset', async () => {
+    const { prisma, created } = fakePrisma();
+    const { adapter, deleted } = fakeStorage(
+      { contentType: 'video/mp4', byteSize: 1000, checksum: 'abc' },
+      Buffer.from('<html>not a video</html>'),
+    );
+    const service = new MediaService(prisma, adapter);
+    const { body } = await corpoDoErro(() =>
+      service.confirmProductUpload(USER, {
+        kind: 'PRODUCT_VIDEO',
+        storageKey: key,
+      }),
+    );
+    expect(body).toMatchObject({ code: MEDIA_ERROR.OBJECT_MISMATCH });
+    expect(created).toHaveLength(0);
+    expect(deleted).toEqual([key]);
+  });
+
+  it('does not discard an object when reading its header fails', async () => {
+    const { prisma, created } = fakePrisma();
+    const { adapter, deleted } = fakeStorage(
+      { contentType: 'video/mp4', byteSize: 1000, checksum: 'abc' },
+      mp4,
+    );
+    jest
+      .spyOn(adapter, 'readObjectHeader')
+      .mockRejectedValue(new Error('request timeout'));
+    const service = new MediaService(prisma, adapter);
+    await expect(
+      service.confirmProductUpload(USER, {
+        kind: 'PRODUCT_VIDEO',
+        storageKey: key,
+      }),
+    ).rejects.toThrow('request timeout');
+    expect(created).toHaveLength(0);
+    expect(deleted).toEqual([]);
+  });
+
+  it('never confirms a video above50MiB or a HEAD type inconsistent with its key', async () => {
+    for (const facts of [
+      {
+        contentType: 'video/mp4',
+        byteSize: 50 * 1024 * 1024 + 1,
+        checksum: 'abc',
+      },
+      { contentType: 'video/webm', byteSize: 1000, checksum: 'abc' },
+    ]) {
+      const { prisma, created } = fakePrisma();
+      const { adapter, deleted } = fakeStorage(facts, mp4);
+      const header = jest.spyOn(adapter, 'readObjectHeader');
+      await expect(
+        new MediaService(prisma, adapter).confirmProductUpload(USER, {
+          kind: 'PRODUCT_VIDEO',
+          storageKey: key,
+        }),
+      ).rejects.toThrow(UnprocessableEntityException);
+      expect(created).toHaveLength(0);
+      expect(header).not.toHaveBeenCalled();
+      expect(deleted).toEqual([key]);
+    }
+  });
+
+  it('keeps a conflicting existing asset rather than deleting or reclassifying it', async () => {
+    const { prisma, created } = fakePrisma();
+    const { adapter, deleted } = fakeStorage();
+    jest
+      .spyOn(prisma.mediaAsset, 'findFirst')
+      .mockResolvedValue({ kind: 'PRODUCT_PHOTO' } as never);
+    await expect(
+      new MediaService(prisma, adapter).confirmProductUpload(USER, {
+        kind: 'PRODUCT_VIDEO',
+        storageKey: key,
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(created).toHaveLength(0);
+    expect(deleted).toEqual([]);
+  });
+
+  it('returns an existing scoped asset if concurrent confirmation hits the unique constraint', async () => {
+    const { prisma } = fakePrisma();
+    const { adapter } = fakeStorage(
+      { contentType: 'video/mp4', byteSize: 1000, checksum: 'abc' },
+      mp4,
+    );
+    const existing = {
+      kind: 'PRODUCT_VIDEO',
+      publicUrl: 'https://cdn.example/video.mp4',
+    };
+    const find = jest
+      .spyOn(prisma.mediaAsset, 'findFirst')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(existing as never);
+    jest.spyOn(prisma.mediaAsset, 'create').mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('duplicate', {
+        code: 'P2002',
+        clientVersion: '7.10.0',
+      }),
+    );
+    expect(
+      await new MediaService(prisma, adapter).confirmProductUpload(USER, {
+        kind: 'PRODUCT_VIDEO',
+        storageKey: key,
+      }),
+    ).toBe(existing);
+    expect(find).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: USER.tenantId,
+          branchId: USER.branchId,
+          storageKey: key,
+        },
+      }),
+    );
+  });
+});
+
 describe('pedido de URL de envio', () => {
   it('assina uma chave namespaced e devolve https nas duas pontas', async () => {
     const { prisma } = fakePrisma();
@@ -196,6 +386,7 @@ describe('pedido de URL de envio', () => {
     expect(resultado.uploadUrl.startsWith('https://')).toBe(true);
     expect(resultado.publicUrl.startsWith('https://')).toBe(true);
     expect(resultado.requiredHeaders['Content-Type']).toBe('image/webp');
+    expect(resultado.maxBytes).toBe(4 * 1024 * 1024);
   });
 
   it('recusa tipo fora da allowlist antes de gastar assinatura', async () => {

@@ -813,6 +813,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /tables | table.manage',
   'POST /users | user.manage | StepUpGuard',
   'POST /users/:id/revoke-sessions | user.manage',
+  'POST /v1/media/product-uploads | product.manage',
+  'POST /v1/media/product-uploads/confirm | product.manage',
   'POST /v1/media/uploads | branch.manage',
   'POST /v1/media/uploads/confirm | branch.manage',
   'POST /v1/storefront/coupons | branch.manage',

@@ -13,14 +13,16 @@ import {
 import { MediaService } from './media.service';
 
 /**
- * Envio de imagem da loja — logo, capa e foto de produto.
+ * Envio de mídia da loja e do catálogo.
  *
  * `branch.manage` pelo mesmo motivo de `storefront-admin`: trocar a logo e a
  * capa e gerir a identidade PUBLICA da filial, nao ajustar uma preferencia. A
  * permissao ja existe com esse nivel de privilegio em todos os tenants, entao
  * nenhuma semente nova foi precisa.
  *
- * NENHUMA rota daqui e publica: as duas herdam `JwtAuthGuard` + `PermissionGuard`
+ * As rotas de produto exigem `product.manage` e aceitam somente mídia de
+ * produto; editar catálogo não permite mudar a identidade pública da loja.
+ * NENHUMA rota daqui e publica: todas herdam `JwtAuthGuard` + `PermissionGuard`
  * e por isso nao entram em `EXPECTED_PUBLIC_ROUTES`.
  */
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -62,5 +64,26 @@ export class MediaController {
     @Body() dto: ConfirmMediaUploadDto,
   ) {
     return this.media.confirmUpload(user, dto);
+  }
+
+  /** Product editors can upload catalog media without managing store identity. */
+  @Throttle({ default: { limit: 120, ttl: 600_000 } })
+  @RequirePermissions('product.manage')
+  @Post('product-uploads')
+  requestProductUpload(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateMediaUploadDto,
+  ) {
+    return this.media.requestProductUpload(user, dto);
+  }
+
+  @Throttle({ default: { limit: 120, ttl: 600_000 } })
+  @RequirePermissions('product.manage')
+  @Post('product-uploads/confirm')
+  confirmProductUpload(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ConfirmMediaUploadDto,
+  ) {
+    return this.media.confirmProductUpload(user, dto);
   }
 }

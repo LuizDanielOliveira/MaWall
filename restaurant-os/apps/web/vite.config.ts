@@ -137,6 +137,7 @@ function buildCsp(env: Record<string, string>): string {
     "font-src 'self' data:",
     // imageUrl de produtos pode apontar para qualquer host https.
     "img-src 'self' data: blob: https:",
+    "media-src 'self' https:",
     `connect-src ${connectSources(env).join(' ')}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",

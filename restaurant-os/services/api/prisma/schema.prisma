@@ -6889,16 +6889,17 @@ model EmailDeliveryAttempt {
   @@index([tenantId, createdAt], map: "EmailDeliveryAttempt_tenant_created_idx")
 }
 
-/// Os tres usos legitimos de imagem enviada. Deliberadamente FECHADO: cada
+/// Usos legítimos de mídia enviada. Deliberadamente FECHADO: cada
 /// valor novo implica uma tela que sabe exibir aquele recorte, entao a lista
 /// cresce por decisao, nao por conveniencia de quem esta fazendo upload.
 enum MediaAssetKind {
   STORE_LOGO
   STORE_COVER
   PRODUCT_PHOTO
+  PRODUCT_VIDEO
 }
 
-/// Imagem enviada pelo dono, guardada em armazenamento de objeto (R2).
+/// Mídia enviada pelo dono, guardada em armazenamento de objeto (R2).
 ///
 /// A linha nasce DEPOIS do arquivo existir: o navegador sobe direto para o
 /// bucket com URL assinada e so entao a API confere o objeto gravado e grava

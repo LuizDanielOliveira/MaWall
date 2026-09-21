@@ -7460,6 +7460,9 @@ textarea:focus-visible {
   .menu-form-panel {
     position: fixed;
     inset: 0;
+    align-self: stretch;
+    height: 100dvh;
+    max-height: 100dvh;
     z-index: 95;
     display: block;
     overflow-x: clip;

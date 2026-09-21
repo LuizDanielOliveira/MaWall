@@ -9,11 +9,12 @@
  * e o motivo de o teste de colisao entre inquilinos rodar sem rede.
  */
 
-/** Os tres usos legitimos de imagem hoje. Espelha o enum `MediaAssetKind`. */
+/** Espelha o enum `MediaAssetKind`; cada uso tem um limite próprio. */
 export const MEDIA_ASSET_KINDS = [
   'STORE_LOGO',
   'STORE_COVER',
   'PRODUCT_PHOTO',
+  'PRODUCT_VIDEO',
 ] as const;
 
 export type MediaAssetKindName = (typeof MEDIA_ASSET_KINDS)[number];
@@ -32,6 +33,8 @@ export const MEDIA_CONTENT_TYPES = [
   'image/png',
   'image/webp',
   'image/avif',
+  'video/mp4',
+  'video/webm',
 ] as const;
 
 export type MediaContentType = (typeof MEDIA_CONTENT_TYPES)[number];
@@ -41,6 +44,8 @@ const CONTENT_TYPE_EXTENSION: Record<MediaContentType, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
   'image/avif': 'avif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
 };
 
 /**
@@ -55,10 +60,12 @@ export const MEDIA_KIND_LIMITS: Record<
   STORE_LOGO: { maxBytes: 2 * 1024 * 1024 },
   STORE_COVER: { maxBytes: 6 * 1024 * 1024 },
   PRODUCT_PHOTO: { maxBytes: 4 * 1024 * 1024 },
+  PRODUCT_VIDEO: { maxBytes: 50 * 1024 * 1024 },
 };
 
 /** Teto absoluto: nenhum uso pode ultrapassar, nem por configuracao futura. */
-export const MEDIA_MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+export const MEDIA_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+export const MEDIA_HEADER_BYTES = 4096;
 
 /** Validade do link assinado. Curto: e um upload, nao um compartilhamento. */
 export const MEDIA_UPLOAD_URL_TTL_SECONDS = 300;
@@ -127,6 +134,11 @@ export interface StorageAdapter {
   }): Promise<PresignedUpload>;
   /** `null` quando o objeto nao existe — nao e excecao, e resposta. */
   headObject(storageKey: string): Promise<StoredObjectFacts | null>;
+  /** Leitura limitada e condicionada à versão observada no HEAD. */
+  readObjectHeader(
+    storageKey: string,
+    facts: { checksum: string; byteSize: number },
+  ): Promise<Uint8Array>;
   /** Remove o objeto orfao (upload que o confirm recusou). */
   deleteObject(storageKey: string): Promise<void>;
   publicUrlFor(storageKey: string): string;
@@ -168,15 +180,22 @@ export function assertMediaKind(value: unknown): MediaAssetKindName {
   return value as MediaAssetKindName;
 }
 
-export function assertMediaContentType(value: unknown): MediaContentType {
+export function assertMediaContentType(
+  value: unknown,
+  kind?: MediaAssetKindName,
+): MediaContentType {
   // Normaliza `image/jpeg; charset=binary` e caixa alta antes de comparar: a
   // allowlist so vale se o que ela le for o que o armazenamento vai gravar.
   const normalized =
     typeof value === 'string' ? value.split(';')[0].trim().toLowerCase() : '';
-  if (!MEDIA_CONTENT_TYPES.includes(normalized as MediaContentType)) {
+  if (
+    !MEDIA_CONTENT_TYPES.includes(normalized as MediaContentType) ||
+    (kind !== undefined &&
+      normalized.startsWith('video/') !== (kind === 'PRODUCT_VIDEO'))
+  ) {
     throw new MediaStorageError(
       MEDIA_ERROR.CONTENT_TYPE_REJECTED,
-      `Tipo de imagem nao aceito. Envie ${MEDIA_CONTENT_TYPES.join(', ')}.`,
+      'Tipo de arquivo não aceito para este uso de mídia.',
     );
   }
   return normalized as MediaContentType;
@@ -198,7 +217,7 @@ export function assertMediaByteSize(
   ) {
     throw new MediaStorageError(
       MEDIA_ERROR.TOO_LARGE,
-      `Imagem fora do limite para ${kind}: maximo ${Math.floor(limit / 1024)} KB.`,
+      `Arquivo fora do limite para ${kind}: maximo ${Math.floor(limit / 1024)} KB.`,
     );
   }
   return byteSize;
@@ -223,7 +242,7 @@ export function buildStorageKey(input: {
 }): string {
   const { tenantId, branchId } = assertMediaScope(input.scope);
   const kind = assertMediaKind(input.kind);
-  const contentType = assertMediaContentType(input.contentType);
+  const contentType = assertMediaContentType(input.contentType, kind);
   if (!/^[a-z0-9]{16,64}$/.test(input.randomId)) {
     throw new MediaStorageError(
       MEDIA_ERROR.SCOPE_INVALID,
@@ -258,6 +277,7 @@ export function storageKeyPrefix(scope: MediaScope): string {
 export function assertStorageKeyBelongsTo(
   storageKey: unknown,
   scope: MediaScope,
+  kind?: MediaAssetKindName,
 ): string {
   const prefix = storageKeyPrefix(scope);
   if (
@@ -272,7 +292,30 @@ export function assertStorageKeyBelongsTo(
       'A chave enviada nao pertence a esta filial.',
     );
   }
+  const suffix = storageKey.slice(prefix.length);
+  const match =
+    /^(store_logo|store_cover|product_photo|product_video)\/([a-z0-9]{16,64})\.(jpg|png|webp|avif|mp4|webm)$/.exec(
+      suffix,
+    );
+  if (!match || (kind !== undefined && match[1] !== kind.toLowerCase())) {
+    throw new MediaStorageError(
+      MEDIA_ERROR.SCOPE_INVALID,
+      'A chave não corresponde ao uso de mídia informado.',
+    );
+  }
   return storageKey;
+}
+
+export function assertStorageKeyContentType(
+  storageKey: string,
+  contentType: MediaContentType,
+): void {
+  if (!storageKey.endsWith(`.${CONTENT_TYPE_EXTENSION[contentType]}`)) {
+    throw new MediaStorageError(
+      MEDIA_ERROR.OBJECT_MISMATCH,
+      'O formato recebido não corresponde à extensão autorizada.',
+    );
+  }
 }
 
 /**

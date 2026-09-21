@@ -1,0 +1,20 @@
+{
+  "$schema": "../external-watchdog/node_modules/wrangler/config-schema.json",
+  "name": "mawall-media-public",
+  "main": "src/entrypoint.mjs",
+  "compatibility_date": "2026-09-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "cache": { "enabled": true },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://restaurant-os.up.railway.app,https://storefront-production-aa20.up.railway.app"
+  },
+  "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "mawall-media-production" }]
+}

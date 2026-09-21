@@ -1,5 +1,7 @@
+import { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -8,7 +10,10 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   assertHttpsUrl,
   joinPublicUrl,
+  MEDIA_ERROR,
+  MEDIA_HEADER_BYTES,
   MEDIA_UPLOAD_URL_TTL_SECONDS,
+  MediaStorageError,
   type MediaContentType,
   type PresignedUpload,
   type StorageAdapter,
@@ -26,14 +31,8 @@ export type R2StorageConfig = {
 /**
  * Cloudflare R2 pela API S3.
  *
- * POR QUE PRESIGNED, E NAO BYTES PELO NEST. Um upload de 6 MB atravessando o
- * processo da API custa tres coisas que a operacao sente: (1) o event loop fica
- * ocupado com I/O de arquivo enquanto a cozinha espera o WebSocket do pedido;
- * (2) a Railway cobra egress duas vezes pelo mesmo byte, que entra e sai; (3) o
- * `bodyParser` precisaria de um limite alto o bastante para caber a imagem, e
- * esse limite vale para TODA rota da API — inclusive as que so aceitam JSON de
- * 2 KB, que passariam a aceitar 6 MB de corpo. O presigned URL move o byte
- * direto do navegador para o R2: a API so assina e depois confere.
+ * O navegador envia o arquivo direto ao R2. A API não precisa receber nem
+ * retransmitir até50MiB por vídeo: assina e depois confere HEAD/cabeçalho.
  *
  * O QUE A ASSINATURA PRENDE. `Content-Type` entra nos `signableHeaders`, entao
  * a URL so serve para o tipo declarado — nao da para pedir link para um
@@ -41,7 +40,8 @@ export type R2StorageConfig = {
  * na assinatura de proposito: presigned + content-length e mal suportado entre
  * implementacoes S3, e confiar nele seria confiar no cliente. Quem decide
  * tamanho e o `confirm`, que le o objeto REAL com HEAD e apaga o que passou do
- * teto.
+ * teto. `If-None-Match:*` também é assinado: a mesma autorização não pode
+ * sobrescrever um objeto já existente enquanto ainda estiver válida.
  */
 export class R2StorageAdapter implements StorageAdapter {
   readonly driver = 'r2' as const;
@@ -65,6 +65,9 @@ export class R2StorageAdapter implements StorageAdapter {
           accessKeyId: config.accessKeyId,
           secretAccessKey: config.secretAccessKey,
         },
+        // The browser supplies the body later; do not sign a checksum of an
+        // absent body. Size/container are checked against the stored object.
+        requestChecksumCalculation: 'WHEN_REQUIRED',
         // Prazo curto e deliberado: o `confirm` roda DENTRO da transacao
         // idempotente do interceptor, e uma chamada de rede pendurada ali
         // segura uma conexao do pool do Postgres junto. Melhor falhar em 5s e
@@ -84,10 +87,11 @@ export class R2StorageAdapter implements StorageAdapter {
         Bucket: this.config.bucket,
         Key: input.storageKey,
         ContentType: input.contentType,
+        IfNoneMatch: '*',
       }),
       {
         expiresIn: MEDIA_UPLOAD_URL_TTL_SECONDS,
-        signableHeaders: new Set(['content-type']),
+        signableHeaders: new Set(['content-type', 'if-none-match']),
       },
     );
 
@@ -99,7 +103,10 @@ export class R2StorageAdapter implements StorageAdapter {
       uploadUrl: assertHttpsUrl(uploadUrl, 'URL de upload'),
       publicUrl: this.publicUrlFor(input.storageKey),
       expiresInSeconds: MEDIA_UPLOAD_URL_TTL_SECONDS,
-      requiredHeaders: { 'Content-Type': input.contentType },
+      requiredHeaders: {
+        'Content-Type': input.contentType,
+        'If-None-Match': '*',
+      },
     };
   }
 
@@ -129,9 +136,68 @@ export class R2StorageAdapter implements StorageAdapter {
     );
   }
 
+  async readObjectHeader(
+    storageKey: string,
+    facts: { checksum: string; byteSize: number },
+  ): Promise<Uint8Array> {
+    const response = await this.client
+      .send(
+        new GetObjectCommand({
+          Bucket: this.config.bucket,
+          Key: storageKey,
+          Range: `bytes=0-${MEDIA_HEADER_BYTES - 1}`,
+          IfMatch: `"${facts.checksum}"`,
+        }),
+      )
+      .catch((error: unknown) => {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          '$metadata' in error
+        ) {
+          const metadata = error.$metadata as
+            { httpStatusCode?: unknown } | undefined;
+          if (metadata?.httpStatusCode === 412) throw headerMismatch();
+        }
+        throw error;
+      });
+    const body = response.Body;
+    if (!(body instanceof Readable)) throw headerMismatch();
+    try {
+      const expectedLength = Math.min(MEDIA_HEADER_BYTES, facts.byteSize);
+      if (
+        response.$metadata.httpStatusCode !== 206 ||
+        response.ContentLength !== expectedLength ||
+        response.ContentRange !==
+          `bytes 0-${expectedLength - 1}/${facts.byteSize}` ||
+        response.ETag?.replaceAll('"', '') !== facts.checksum
+      )
+        throw headerMismatch();
+      const parts: Buffer[] = [];
+      let received = 0;
+      for await (const chunk of body) {
+        if (!(chunk instanceof Uint8Array)) throw headerMismatch();
+        received += chunk.byteLength;
+        if (received > expectedLength) throw headerMismatch();
+        parts.push(Buffer.from(chunk));
+      }
+      if (received !== expectedLength) throw headerMismatch();
+      return Buffer.concat(parts, received);
+    } finally {
+      body.destroy();
+    }
+  }
+
   publicUrlFor(storageKey: string): string {
     return joinPublicUrl(this.config.publicBaseUrl, storageKey);
   }
+}
+
+function headerMismatch() {
+  return new MediaStorageError(
+    MEDIA_ERROR.OBJECT_MISMATCH,
+    'Não foi possível conferir a versão e o cabeçalho do arquivo. Tente novamente.',
+  );
 }
 
 export function endpointFor(accountId: string): string {

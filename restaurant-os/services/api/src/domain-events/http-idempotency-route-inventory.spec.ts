@@ -11,6 +11,8 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
+  // +2 REQUIRED: product-uploads e product-uploads/confirm herdam o recibo
+  // HTTP de mídia; somente product.manage autoriza essas duas rotas.
   // +2 em `total` e `required`: `POST /v1/media/uploads` e
   // `POST /v1/media/uploads/confirm`, o envio de imagem da loja (logo, capa,
   // foto de produto) que substitui o endereco colado a mao.
@@ -315,11 +317,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   //    `{ ok: true }`: a tentativa errada ja foi cobrada no banco, e lancar de
   //    dentro da transacao do kernel desfaria essa cobranca. O codigo digitado
   //    nao entra nem no recibo nem no fingerprint.
-  total: 286,
-  required: 236,
+  total: 288,
+  required: 238,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '21060f23e5c844fb1a608a8601c6014248f66a989a2d9fcc89ab1cbda6e0cf87',
+  sha256: '576ead63d3b73a10d98b47c48cffd58068be5ae1d6817453cb3a104d86297e6c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
