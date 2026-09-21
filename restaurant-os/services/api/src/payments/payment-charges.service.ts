@@ -2966,12 +2966,21 @@ export class PaymentChargesService {
    * entre os trilhos e a frase para o operador, nunca a regra.
    */
   private exigirMesmaConta(
-    charge: { accountRef: string | null },
-    emissor: { accountRef: string },
+    charge: { accountRef: string | null; environment: string },
+    emissor: { accountRef: string; environment: string },
     recusa: { code: string; message: string },
   ): void {
     if (charge.accountRef && charge.accountRef !== emissor.accountRef) {
       throw new ConflictException(recusa);
+    }
+    // A mesma conta pode ser vinculada novamente em outro ambiente. A reserva
+    // continua pertencendo ao ambiente original, inclusive no replay após timeout.
+    if (charge.environment !== emissor.environment) {
+      throw new ConflictException({
+        code: recusa.code.replace('_ACCOUNT_CHANGED', '_ENVIRONMENT_CHANGED'),
+        message:
+          'O ambiente de pagamento desta filial mudou depois que a cobranca foi reservada. Cancele e gere outra.',
+      });
     }
   }
 
