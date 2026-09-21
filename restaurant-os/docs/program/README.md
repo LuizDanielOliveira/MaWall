@@ -5,7 +5,7 @@
 > não está disponível nem versionado nesta reancoragem.
 
 ```yaml
-baseline_sha: 86258384fbb888b5d2274b993bd075f8974e15e2
+baseline_sha: e86a777b92f8f4787f6055214abec9bc78145957
 generated_at: 2026-09-19
 p0_total: 26
 p0_open: 26
@@ -13,17 +13,17 @@ p0_open: 26
 
 | Fonte                | Estado em 19/09/2026                                                                                                                                                                |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Candidato reancorado | `86258384fbb888b5d2274b993bd075f8974e15e2`, `codex/link-publico-experiencia-20260914`                                                                                               |
+| Candidato reancorado | `e86a777b92f8f4787f6055214abec9bc78145957`, `codex/link-publico-experiencia-20260914`                                                                                               |
 | Control Plane v4     | indisponível e não versionado; nenhuma contagem viva promovida                                                                                                                      |
 | Pacote v3            | externo, sem Git e parcial; `MANIFEST.sha256` cobre 105 de 1.422 arquivos                                                                                                           |
-| CI exact-main        | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) falhou; Chromium foi `skipped` (SHA `7bbdf62f`, Δ231)                                      |
-| Segurança exact-main | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811): somente Portable Semgrep comprovado; demais partes não comprovadas (SHA `7bbdf62f`, Δ231) |
+| CI exact-main        | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) falhou; Chromium foi `skipped` (SHA `7bbdf62f`, Δ232)                                      |
+| Segurança exact-main | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811): somente Portable Semgrep comprovado; demais partes não comprovadas (SHA `7bbdf62f`, Δ232) |
 | Merge                | `BLOCKED_CI_EXACT_SHA` até CI integral verde no HEAD desta projeção                                                                                                                 |
 | Lançamento público   | `NO_GO`; `promotionEligible: false`                                                                                                                                                 |
 
 Não existe fonte v4 local ou versionada que permita recalcular geração, eventos
 ou evidências. O v3 encontrado fora do repositório continua ancorado em
-`c1ccaabd`, hoje Δ445; seu manifesto verifica somente 105 entradas entre 1.422
+`c1ccaabd`, hoje Δ446; seu manifesto verifica somente 105 entradas entre 1.422
 arquivos observados. Esta projeção, portanto, conserva estados antigos como
 históricos e falha fechado em `UNPROVEN`; não inventa uma nova geração do
 control plane.
@@ -48,7 +48,7 @@ exige `Static checks and test suites` e `Portable Semgrep SAST`, com branch
 atualizada e threads resolvidas. O marcador privado no corpo do PR executa
 também o CI completo, incluindo Chromium, auditoria, secret scan e SBOM.
 
-A projeção versionada ficará alguns commits à frente de `86258384`. Isso é
+A projeção versionada ficará alguns commits à frente de `e86a777b`. Isso é
 esperado: um commit não pode conter o próprio SHA. O merge só pode ocorrer
 depois de os checks repetirem no HEAD final e um receipt JIT vincular exatamente
 esse SHA.
@@ -57,34 +57,34 @@ esse SHA.
 
 Das 26 capabilities P0, 26 continuam abertas nesta projeção conservadora. As
 colunas de execução e de ledger abaixo são históricas: `ACCEPTED` em `c1ccaabd`,
-hoje Δ445, não é aceitação do candidato.
+hoje Δ446, não é aceitação do candidato.
 
 <!-- p0-table:start -->
 
 | Capability                | Estado no candidato | Gate | Execução histórica        | Último evento no ledger            | Parede declarada / próximo passo                                      |
 | ------------------------- | ------------------- | ---- | ------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
 | `PGM-BOOT-001`            | UNPROVEN            | G-1  | READY                     | —                                  | Executar validator e reconciliar o HEAD                               |
-| `PGM-LEDGER-001`          | UNPROVEN            | G-1  | READY                     | EVIDENCE_ADDED · `e12e55cd` · Δ495 | Popular ledger no SHA observado e validar referências                 |
-| `PGM-DOC-HIERARCHY-001`   | UNPROVEN            | G-1  | READY                     | EVIDENCE_ADDED · `e12e55cd` · Δ495 | Produzir crosswalk e registro de supersessão                          |
-| `PGM-EVIDENCE-001`        | UNPROVEN            | G-1  | READY                     | EVIDENCE_ADDED · `e12e55cd` · Δ495 | Validar exemplo e criar índice de evidências                          |
-| `PGM-GIT-GOV-001`         | UNPROVEN            | G-1  | BLOCKED_AUTHORITY         | EVIDENCE_ADDED · `e12e55cd` · Δ495 | `BLK-GITHUB-GOV-001` caiu; falta gate-result same-SHA neste candidato |
+| `PGM-LEDGER-001`          | UNPROVEN            | G-1  | READY                     | EVIDENCE_ADDED · `e12e55cd` · Δ496 | Popular ledger no SHA observado e validar referências                 |
+| `PGM-DOC-HIERARCHY-001`   | UNPROVEN            | G-1  | READY                     | EVIDENCE_ADDED · `e12e55cd` · Δ496 | Produzir crosswalk e registro de supersessão                          |
+| `PGM-EVIDENCE-001`        | UNPROVEN            | G-1  | READY                     | EVIDENCE_ADDED · `e12e55cd` · Δ496 | Validar exemplo e criar índice de evidências                          |
+| `PGM-GIT-GOV-001`         | UNPROVEN            | G-1  | BLOCKED_AUTHORITY         | EVIDENCE_ADDED · `e12e55cd` · Δ496 | `BLK-GITHUB-GOV-001` caiu; falta gate-result same-SHA neste candidato |
 | `PILOT-JOURNEY-001`       | UNPROVEN            | G2   | BLOCKED_DEPENDENCY        | —                                  | `BLK-DESIGN-PARTNERS-001` (a parede `BLK-BACKUP-001` caiu)            |
-| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ445       | Reexecutar a regressão no candidato e anexar evidence same-tree       |
-| `MNY-SEED-001`            | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ445       | Revalidar guards/cascatas no candidato                                |
-| `PAY-DLV-SETTLE-001`      | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ445       | Revalidar concorrência e claim atômico                                |
-| `INV-DLV-CLOSE-HOOK-001`  | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ445       | Revalidar fechamento canônico e hook                                  |
-| `PAY-WALLET-001`          | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ445       | Revalidar settle/link/reversão concorrentes                           |
-| `ORD-PUBLIC-CAS-001`      | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ445       | Revalidar CAS antes da materialização                                 |
-| `INV-NEGATIVE-001`        | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ445       | Revalidar writers e saldo sob corrida                                 |
-| `RBAC-STREET-001`         | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ445       | Revalidar ceiling e matriz negativa                                   |
-| `TEN-GUARD-001`           | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ445 | `BLK-TENANT-ENFORCE-001` caiu; falta prova same-SHA                   |
-| `OPS-ALERT-001`           | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ445 | `BLK-ALERT-OWNER-001` caiu; falta prova same-SHA                      |
-| `OPS-DLQ-001`             | UNPROVEN            | G1   | BLOCKED_AUTHORITY         | EVIDENCE_ADDED · `c1ccaabd` · Δ445 | `BLK-DLQ-AUTH-001` (aberto)                                           |
-| `OPS-BACKUP-001`          | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ445 | `BLK-BACKUP-001` caiu; falta prova same-SHA                           |
-| `REL-SHA-001`             | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ445 | `BLK-GITHUB-GOV-001` caiu; falta prova same-SHA                       |
-| `REL-ROLLBACK-001`        | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ445 | `BLK-BACKUP-001` caiu; falta prova same-SHA                           |
-| `CI-COVERAGE-001`         | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ445 | `BLK-GITHUB-GOV-001` caiu; falta prova same-SHA                       |
-| `SEC-MAPBOX-001`          | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ445 | `BLK-MAPBOX-001` caiu; falta prova same-SHA                           |
+| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ446       | Reexecutar a regressão no candidato e anexar evidence same-tree       |
+| `MNY-SEED-001`            | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ446       | Revalidar guards/cascatas no candidato                                |
+| `PAY-DLV-SETTLE-001`      | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ446       | Revalidar concorrência e claim atômico                                |
+| `INV-DLV-CLOSE-HOOK-001`  | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ446       | Revalidar fechamento canônico e hook                                  |
+| `PAY-WALLET-001`          | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ446       | Revalidar settle/link/reversão concorrentes                           |
+| `ORD-PUBLIC-CAS-001`      | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ446       | Revalidar CAS antes da materialização                                 |
+| `INV-NEGATIVE-001`        | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ446       | Revalidar writers e saldo sob corrida                                 |
+| `RBAC-STREET-001`         | UNPROVEN            | G0   | READY                     | ACCEPTED · `c1ccaabd` · Δ446       | Revalidar ceiling e matriz negativa                                   |
+| `TEN-GUARD-001`           | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ446 | `BLK-TENANT-ENFORCE-001` caiu; falta prova same-SHA                   |
+| `OPS-ALERT-001`           | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ446 | `BLK-ALERT-OWNER-001` caiu; falta prova same-SHA                      |
+| `OPS-DLQ-001`             | UNPROVEN            | G1   | BLOCKED_AUTHORITY         | EVIDENCE_ADDED · `c1ccaabd` · Δ446 | `BLK-DLQ-AUTH-001` (aberto)                                           |
+| `OPS-BACKUP-001`          | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ446 | `BLK-BACKUP-001` caiu; falta prova same-SHA                           |
+| `REL-SHA-001`             | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ446 | `BLK-GITHUB-GOV-001` caiu; falta prova same-SHA                       |
+| `REL-ROLLBACK-001`        | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ446 | `BLK-BACKUP-001` caiu; falta prova same-SHA                           |
+| `CI-COVERAGE-001`         | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ446 | `BLK-GITHUB-GOV-001` caiu; falta prova same-SHA                       |
+| `SEC-MAPBOX-001`          | UNPROVEN            | G1   | READY                     | GATE_EVALUATED · `c1ccaabd` · Δ446 | `BLK-MAPBOX-001` caiu; falta prova same-SHA                           |
 | `CERT-RELIABILITY-001`    | UNPROVEN            | G6   | BLOCKED_BACKUP_OWNER      | —                                  | Montar matriz W9 e executar o primeiro drill autorizado               |
 | `CERT-SECURITY-001`       | UNPROVEN            | G6   | BLOCKED_EXTERNAL_CONTRACT | —                                  | `BLK-PENTEST-001`, `BLK-PRIVACY-001`                                  |
 | `CERT-QA-001`             | UNPROVEN            | G6   | BLOCKED_DEPENDENCY        | —                                  | Fechar gates anteriores e montar evidence pack                        |
