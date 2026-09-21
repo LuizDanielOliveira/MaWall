@@ -4342,9 +4342,11 @@ const DockStage = memo(function DockStage({
         "por que este pedido nao foi" no fim do turno, e e ele que viaja para
         o estorno quando a conta ja tinha dinheiro.
 
-        O botao veste o tom de perigo e NAO e o `rd-btn-primary` dos outros
-        pes: o pe do palco e sempre o mesmo lugar da tela, entao a unica coisa
-        que separa "poe a moto na rua" de "tira o pedido da fila" e a cor.
+        O botao veste o TOM DO ATO e NAO e o `rd-btn-primary` dos outros pes:
+        o pe do palco e sempre o mesmo lugar da tela, entao a unica coisa que
+        separa "poe a moto na rua" de "tira o pedido da fila" e a cor. Aqui
+        ela e o vermelho, porque desistir e a unica acao desta tela que tira o
+        pedido do cliente e pode obrigar o dinheiro a voltar.
       */}
       {kind === "cancel" && (
         <footer className="rd-stage-foot">
@@ -4360,7 +4362,7 @@ const DockStage = memo(function DockStage({
             onChange={(event) => setGiveReason(event.target.value)}
           />
           <button
-            className="rd-btn rd-btn-danger"
+            className="rd-btn rd-btn-confirm"
             onPointerDown={emberPointerDown}
             type="button"
             disabled={busy || !giveReady}
@@ -4378,6 +4380,11 @@ const DockStage = memo(function DockStage({
         O PE DE LIBERAR. O motivo e obrigatorio porque e ele que responde, em
         dezembro, por que aquela entrega passou sem a prova de que o motoboy
         chegou. O CODIGO NAO E DIGITADO AQUI: quem libera nem sabe qual e.
+
+        O BOTAO E O MESMO DE DESISTIR, E A COR NAO. Liberar nao destroi nada —
+        a entrega segue, e o que muda e que ela passa sem a conferencia, com o
+        nome de quem liberou no registro. E excecao autorizada, nao perda, e o
+        ambar diz isso; o vermelho fica guardado para o que nao tem volta.
       */}
       {kind === "waive" && (
         <footer className="rd-stage-foot">
@@ -4393,7 +4400,7 @@ const DockStage = memo(function DockStage({
             onChange={(event) => setWaiveReason(event.target.value)}
           />
           <button
-            className="rd-btn rd-btn-danger"
+            className="rd-btn rd-btn-confirm"
             onPointerDown={emberPointerDown}
             type="button"
             disabled={busy || !waiveReady}

@@ -558,11 +558,32 @@ test("o ato que nao escolhe mostra a CONSEQUENCIA no lugar da lista", () => {
       folha.indexOf('.rd-stage[data-status="DELIVERED"]'),
     "o tom do ato perdeu para o tom do estado por ordem de folha",
   );
+  /*
+   * E OS DOIS ATOS NAO PESAM IGUAL, entao nao vestem a mesma cor.
+   *
+   * DESISTIR DESTROI: a entrega sai da fila, o cliente nao recebe, e se a
+   * conta ja tinha dinheiro ele precisa voltar. Nao ha desfazer.
+   *
+   * LIBERAR NAO DESTROI NADA: a entrega CONTINUA, e o que muda e que ela
+   * passa sem a prova de que o motoboy chegou na porta, com o nome de quem
+   * liberou no registro. E excecao autorizada, nao perda.
+   *
+   * Um vermelho que aparece nos dois deixa de querer dizer "isto nao tem
+   * volta". Guardado para o caso em que nao tem, ele volta a dizer.
+   */
   assert.match(
-    regra(
-      '[data-ui-version="2"] .rd-stage[data-kind="cancel"],\n[data-ui-version="2"] .rd-stage[data-kind="waive"]',
-    ),
+    regra('[data-ui-version="2"] .rd-stage[data-kind="cancel"]'),
     /--rd-tone: var\(--ros-danger\);/,
+  );
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage[data-kind="waive"]'),
+    /--rd-tone: var\(--ros-warning\);/,
+  );
+  /* E o botao do cartao que abre este palco carrega o MESMO ambar: liberar
+     nao pode ser vermelho num lugar e ambar no outro. */
+  assert.match(
+    regra('[data-ui-version="2"] .rd-btn-waive'),
+    /border-color: var\(--ros-warning\);/,
   );
 });
 
@@ -595,11 +616,17 @@ test("o motivo continua obrigatorio, com o minimo do servidor, e no pe do palco"
     );
     assert.match(palco, new RegExp(`t\\("${rotulo.replace(/\./g, "\\.")}"\\)`));
   }
-  /* O botao dos dois veste o perigo — no pe do palco, que e sempre o mesmo
-     lugar da tela, so a cor separa "poe a moto na rua" de "tira da fila". */
+  /* O botao dos dois e o MESMO, e a cor e que separa: no pe do palco, que e
+     sempre o mesmo lugar da tela, so o tom distingue um ato do outro. Com a
+     cor cravada no nome da classe seriam duas classes divergindo na primeira
+     troca de tema. */
   assert.equal(
-    (palco.match(/className="rd-btn rd-btn-danger"/g) ?? []).length,
+    (palco.match(/className="rd-btn rd-btn-confirm"/g) ?? []).length,
     2,
+  );
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage-foot .rd-btn-confirm'),
+    /border-color: var\(--rd-tone\);/,
   );
   /* E confirmar FECHA o palco: a fila volta como estava. */
   assert.equal(

@@ -288,6 +288,29 @@ Três regras saíram daí, e as três valem para qualquer superfície da casa:
    que tira o pedido da fila, a pergunta que importa é outra — *o que você está
    prestes a fazer* —, e é ela que a superfície inteira deve vestir.
 
+4. **E nem todo ato que cobra é vermelho.** Separe o que **destrói** do que é
+   **exceção autorizada**:
+
+   | | o que acontece | tom |
+   | --- | --- | --- |
+   | **destrói** | o objeto sai, o cliente não recebe, o dinheiro pode ter que voltar — não há desfazer | `--ros-danger` |
+   | **exceção** | o objeto **continua**; o que muda é que ele passou sem uma verificação, e o nome de quem autorizou fica no registro | `--ros-warning` |
+
+   Em Entregas: *desistir* destrói, *liberar sem código* é exceção. Pintar os
+   dois de vermelho ensina o operador que as duas decisões pesam igual — e um
+   vermelho que aparece sempre deixa de querer dizer "isto não tem volta".
+   Guardado para o caso em que não tem, ele volta a dizer.
+
+   O botão de confirmar lê `var(--rd-tone)`, **nunca uma cor cravada no nome da
+   classe**: com `.btn-danger` no markup, separar os dois atos exigiria uma
+   segunda classe, e as duas divergiriam na primeira troca de tema. Medido nos
+   dois temas — aviso 6,99/7,44 (destrói) e 7,01/7,08 (exceção); botão
+   5,84/6,54 e 5,27/8,67.
+
+   E o tom tem que ser **o mesmo nos dois lugares**: o botão do cartão que abre
+   o palco e o palco em si. Liberar não pode ser vermelho em um e âmbar no
+   outro.
+
 E o campo do motivo é **o mesmo** em todos eles. Pedir a mesma coisa de três
 maneiras obriga o operador a aprender as três.
 
@@ -320,7 +343,7 @@ maneiras obriga o operador a aprender as três.
 | --- | --- | --- |
 | **Conta** | tíquete → recibo | a referência |
 | **Entregas** (doca) | cartão da fila → **recibo do pedido** no palco | 20/09/2026. Escala do título reduzida (348px de doca); a barra virou a espera contra o limite de alerta; o fio da faixa ganhou contagem porque ali o conjunto é a equipe inteira |
-| **Entregas** (atos que cobram) | palco de desistir / liberar sem código | 20/09/2026. Sem lista: a consequência no lugar dela, o pé solto, e o palco inteiro no tom do ato — a seção 9b nasceu aqui |
+| **Entregas** (atos que cobram) | palco de desistir / liberar sem código | 20–21/09/2026. Sem lista: a consequência no lugar dela, o pé solto, e o palco inteiro no tom do ato — vermelho para desistir (destrói), âmbar para liberar (exceção). A seção 9b nasceu aqui |
 | **Entregas** (garagem) | linha de entregador | a lista de comparação que deu origem à seção 3b; régua de 56px, anel na cor da pessoa no mapa, carga em traços |
 
 ## Contratos que guardam estas regras

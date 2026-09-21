@@ -926,11 +926,28 @@ html:has([data-ui-version="2"] .rd-page) {
    "em que pe esta esta entrega?"; nestes dois ele responde outra coisa — "o
    que voce esta prestes a fazer com ela" —, e essa e a pergunta que importa
    enquanto o dedo esta sobre o botao. O recibo, a barra da espera e o botao
-   do pe herdam daqui numa cascata so. */
-[data-ui-version="2"] .rd-stage[data-kind="cancel"],
-[data-ui-version="2"] .rd-stage[data-kind="waive"] {
+   do pe herdam daqui numa cascata so.
+
+   E OS DOIS NAO SAO A MESMA COISA (21/09/2026). Pintar ambos de vermelho era
+   dizer ao operador que as duas decisoes pesam igual, e elas nao pesam:
+
+     DESISTIR DESTROI. A entrega sai da fila, o cliente nao recebe, e se a
+     conta ja tinha dinheiro ele precisa voltar. Nao ha desfazer. Vermelho.
+
+     LIBERAR NAO DESTROI NADA. A entrega CONTINUA — ela so passa sem a prova
+     de que o motoboy chegou na porta, e o nome de quem liberou fica no
+     registro. E uma excecao autorizada, nao uma perda. Ambar.
+
+   O vermelho que aparece nos dois casos deixa de querer dizer "isto nao tem
+   volta"; guardado para o caso em que nao tem, ele volta a dizer. */
+[data-ui-version="2"] .rd-stage[data-kind="cancel"] {
   --rd-tone: var(--ros-danger);
   --rd-tone-ink: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-stage[data-kind="waive"] {
+  --rd-tone: var(--ros-warning);
+  --rd-tone-ink: var(--ros-warning-strong);
 }
 
 [data-ui-version="2"] .rd-row:hover {
@@ -1339,9 +1356,14 @@ html:has([data-ui-version="2"] .rd-page) {
    o motoboy chegou, e isso nao pode parecer o botao de todo dia. O piso de
    toque continua vindo de `.rd-btn` (2.75rem), que e o que um motoboy — ou um
    operador de luva, no frio — consegue acertar. */
+/* LIBERAR E EXCECAO, NAO PERDA (21/09/2026). Este botao nasceu vermelho, do
+   mesmo engano do palco: ele nao destroi entrega nenhuma — a entrega segue, e
+   o que muda e que ela passa sem a conferencia do codigo, com o nome de quem
+   liberou no registro. Ambar e o tom disso. O vermelho fica para "Desistir",
+   que e a unica acao desta tela que tira o pedido do cliente. */
 [data-ui-version="2"] .rd-btn-waive {
-  border-color: var(--ros-danger);
-  color: var(--ros-danger-strong);
+  border-color: var(--ros-warning);
+  color: var(--ros-warning-strong);
 }
 
 /* A contagem de retornos vencidos ao lado do fio "Voltando · N". */
@@ -1965,6 +1987,18 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-stage-foot .rd-btn {
   justify-content: center;
+}
+
+/* O BOTAO QUE CONFIRMA UM ATO VESTE O TOM DAQUELE ATO, e nao um vermelho
+   cravado na classe. E o fim da mesma cascata que pinta a coluna do recibo e
+   a borda do aviso: o TSX desce `data-kind`, a folha escolhe `--rd-tone` uma
+   vez la em cima, e aqui ele so chega. Com a cor cravada no nome da classe,
+   separar "desistir" de "liberar" exigiria uma segunda classe, e as duas
+   divergiriam na primeira troca de tema. */
+[data-ui-version="2"] .rd-stage-foot .rd-btn-confirm {
+  border-color: var(--rd-tone);
+  background: color-mix(in srgb, var(--rd-tone) 14%, transparent);
+  color: var(--rd-tone-ink, var(--rd-tone));
 }
 
 @keyframes rd-stage-in {
