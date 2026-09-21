@@ -17,7 +17,7 @@ import "../shop-tokens.css";
 import "./courier.css";
 
 import { mountCourierApp } from "./app.ts";
-import { renderGone } from "./render.ts";
+import { renderGoneFragment } from "./render.ts";
 import { tokenFromPath } from "./route.ts";
 import { initialState } from "./state.ts";
 import { defaultStore, readBranchCache } from "./storage.ts";
@@ -30,8 +30,11 @@ if (root) {
   } else {
     // Sem token nao ha o que perguntar ao servidor: a tela e a mesma do link
     // vencido, com a filial do cache se houver.
-    root.innerHTML = renderGone(
-      initialState({ goneBranch: readBranchCache(defaultStore()) }),
+    root.replaceChildren(
+      renderGoneFragment(
+        initialState({ goneBranch: readBranchCache(defaultStore()) }),
+        root.ownerDocument,
+      ),
     );
   }
 }

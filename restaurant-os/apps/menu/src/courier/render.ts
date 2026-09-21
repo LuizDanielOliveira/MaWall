@@ -2,7 +2,7 @@
  * A TELA COMO TEXTO — `renderApp(state) -> HTML`.
  *
  * Funcoes puras que devolvem strings: sem framework, sem DOM, sem estado
- * escondido. `app.ts` poe o resultado em `innerHTML` quando ele muda, e os
+ * escondido. `app.ts` monta o fragmento gerado aqui quando ele muda, e os
  * testes leem o HTML como texto — a mesma estrategia dos testes de comportamento
  * da loja (`renderToStaticMarkup`), so que sem React, porque este bundle nao
  * pode pagar por ele.
@@ -199,9 +199,14 @@ function renderReportedStop(
 ): string {
   const settled = stop.settled;
   const confirmed = settled;
-  const when = formatTime(stop.courierReportedDeliveredAt ?? stop.deliveredAt, options);
+  const when = formatTime(
+    stop.courierReportedDeliveredAt ?? stop.deliveredAt,
+    options,
+  );
   const label = confirmed ? ct.stop.confirmed(when) : ct.stop.reported(when);
-  const mark = settled ? ct.stop.restaurantConfirmed : ct.stop.restaurantConfirms;
+  const mark = settled
+    ? ct.stop.restaurantConfirmed
+    : ct.stop.restaurantConfirms;
   const tel = settled ? null : telHref(stop.phone);
   const call = tel
     ? `<a class="crun-call" href="${esc(tel)}" aria-label="${esc(ct.stop.callTo(stop.customerName))}">${icon(ICON.phone, 20)}${ct.stop.call}</a>`
@@ -210,7 +215,9 @@ function renderReportedStop(
     ? ""
     : `<div class="crun-stop__body"><div class="crun-stop__who">` +
       `<p class="crun-stop__addr">${esc(stop.address)}</p>` +
-      (stop.neighborhood ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>` : "") +
+      (stop.neighborhood
+        ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>`
+        : "") +
       `</div>${call}</div>`;
   // A LINHA DO TEMPO DO PROPRIO MOTOBOY. Ate 19/09/2026 o carimbo "Cheguei"
   // so existia no cartao ABERTO: o toque em "Entreguei" trocava o cartao e
@@ -219,7 +226,11 @@ function renderReportedStop(
   // entrega nao e baixada, a nota conta os dois relatos na ordem em que
   // aconteceram; depois da baixa vale a regra de PII (bairro e mais nada).
   const arrived = settled ? "" : formatTime(stop.arrivedAt, options);
-  const note = (settled ? [stop.neighborhood, mark] : [arrived ? ct.stop.arrivedShort(arrived) : "", label, mark])
+  const note = (
+    settled
+      ? [stop.neighborhood, mark]
+      : [arrived ? ct.stop.arrivedShort(arrived) : "", label, mark]
+  )
     .filter(Boolean)
     .map((part) => esc(part as string))
     .join(" · ");
@@ -268,7 +279,7 @@ function renderPayment(stop: CourierStop): string {
  * justamente `arrivedAt` que o canal externo espera ouvir.
  *
  * O VALOR DIGITADO VEM DO ESTADO (`state.codeDraft`) porque esta pagina
- * redesenha por `innerHTML`: sem isso, a recarga de 60 s apagaria os digitos
+ * substitui o fragmento da tela: sem isso, a recarga de 60 s apagaria os digitos
  * debaixo do dedo dele.
  */
 function renderCodeField(stop: CourierStop, state: AppState): string {
@@ -368,8 +379,11 @@ function renderOpenStop(
   // carimbo nasce debaixo do dedo que acabou de tocar, e quem esta de luva no
   // sol nao ve movimento nenhum fora da area que a propria mao cobriu. A linha
   // de estado ja mudava de "A caminho" para "Na porta"; agora ela leva a hora.
-  const arrivedTime = state === "arrived" ? formatTime(stop.arrivedAt, options) : "";
-  const stateText = arrivedTime ? ct.stop.atDoorSince(arrivedTime) : stateLabel(state);
+  const arrivedTime =
+    state === "arrived" ? formatTime(stop.arrivedAt, options) : "";
+  const stateText = arrivedTime
+    ? ct.stop.atDoorSince(arrivedTime)
+    : stateLabel(state);
   let actions = "";
   if (isActive) {
     const stamp =
@@ -388,7 +402,10 @@ function renderOpenStop(
         ? renderCodeField(stop, app)
         : `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`;
     actions =
-      stamp + (arrive || deliver ? `<div class="crun-stop__actions">${arrive}${deliver}</div>` : "");
+      stamp +
+      (arrive || deliver
+        ? `<div class="crun-stop__actions">${arrive}${deliver}</div>`
+        : "");
   }
   return (
     `<article class="crun-stop" data-state="${state}" aria-label="${esc(ct.stop.ariaOpen(position, stateText))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1">` +
@@ -397,9 +414,13 @@ function renderOpenStop(
     `<div class="crun-stop__body"><div class="crun-stop__who">` +
     `<h2 class="crun-stop__name">${esc(stop.customerName)}</h2>` +
     `<p class="crun-stop__addr">${esc(stop.address)}</p>` +
-    (stop.neighborhood ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>` : "") +
+    (stop.neighborhood
+      ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>`
+      : "") +
     `</div>${call}</div>` +
-    (items ? `<ul class="crun-stop__items" aria-label="${ct.stop.items}">${items}</ul>` : "") +
+    (items
+      ? `<ul class="crun-stop__items" aria-label="${ct.stop.items}">${items}</ul>`
+      : "") +
     renderPayment(stop) +
     actions +
     `</article>`
@@ -413,9 +434,14 @@ function renderOpenStop(
  * de uma tela que mudou debaixo do dedo. "polite" porque o relato ja esta
  * gravado — nao ha nada de urgente a interromper.
  */
-function renderStops(state: AppState, view: CourierRunView, options: FormatOptions): string {
+function renderStops(
+  state: AppState,
+  view: CourierRunView,
+  options: FormatOptions,
+): string {
   const stops = view.run.stops;
-  const live = (inner: string) => `<div class="crun-stops" aria-live="polite">${inner}</div>`;
+  const live = (inner: string) =>
+    `<div class="crun-stops" aria-live="polite">${inner}</div>`;
   if (stops.length === 0) {
     return live(
       `<div class="crun-empty"><p>${ct.stop.none}</p><p class="crun-empty__hint">${ct.stop.noneHint}</p></div>`,
@@ -427,9 +453,17 @@ function renderStops(state: AppState, view: CourierRunView, options: FormatOptio
       .map((stop, index) => {
         const position = index + 1;
         const stopState = states[index] ?? "next";
-        if (stopState === "reported") return renderReportedStop(stop, position, options);
+        if (stopState === "reported")
+          return renderReportedStop(stop, position, options);
         if (stopState === "closed") return renderClosedStop(stop, position);
-        return renderOpenStop(stop, stopState, position, stops.length, state, options);
+        return renderOpenStop(
+          stop,
+          stopState,
+          position,
+          stops.length,
+          state,
+          options,
+        );
       })
       .join(""),
   );
@@ -449,10 +483,17 @@ const SAFE_ATTR = /^[A-Za-z0-9_:.-]+$/;
  * Valor que nao sirva de seletor (o `deliveryId` e texto do SERVIDOR) fica de
  * fora em vez de virar um seletor quebrado.
  */
-export function focusSelectors(key: string | null, stopId: string | null): string[] {
+export function focusSelectors(
+  key: string | null,
+  stopId: string | null,
+): string[] {
   const out: string[] = [];
   if (key && SAFE_ATTR.test(key)) {
-    out.push(`[data-action="${key}"]`, `[data-tab="${key}"]`, `[data-period="${key}"]`);
+    out.push(
+      `[data-action="${key}"]`,
+      `[data-tab="${key}"]`,
+      `[data-period="${key}"]`,
+    );
   }
   if (stopId && SAFE_ATTR.test(stopId)) out.push(`[data-stop="${stopId}"]`);
   return out;
@@ -467,7 +508,8 @@ function renderReturn(
   options: FormatOptions,
 ): string {
   const run = view.run;
-  if (!run.canReturn && !run.courierReportedReturnAt && !run.returnedAt) return "";
+  if (!run.canReturn && !run.courierReportedReturnAt && !run.returnedAt)
+    return "";
   const late = run.returnLate;
   const due = formatTime(run.returnDueAt, options);
   const serverMs = serverNowMs(view, state.receivedAt, env.nowPerf);
@@ -501,7 +543,8 @@ function renderReturn(
   // indistinguivel de nada. Antes do relato ela manda FAZER; a palavra
   // "Relatado" so aparece quando ha relato.
   let note: string = ct.ret.notYet;
-  if (run.returnedAt) note = ct.ret.confirmed(formatTime(run.returnedAt, options));
+  if (run.returnedAt)
+    note = ct.ret.confirmed(formatTime(run.returnedAt, options));
   else if (run.courierReportedReturnAt) {
     note = ct.ret.reportedAt(formatTime(run.courierReportedReturnAt, options));
   }
@@ -606,8 +649,13 @@ function renderHistory(
     .map((entry) => {
       const pending = entry.payCents === null;
       const day =
-        state.period === "today" ? "" : historyDayLabel(entry, serverMs, options);
-      const left = [entry.neighborhood, day].filter(Boolean).map((part) => esc(part as string)).join(" · ");
+        state.period === "today"
+          ? ""
+          : historyDayLabel(entry, serverMs, options);
+      const left = [entry.neighborhood, day]
+        .filter(Boolean)
+        .map((part) => esc(part as string))
+        .join(" · ");
       // Travessao dos DOIS lados: `dispatchedAt` e `deliveredAt` sao nulaveis
       // no servidor, e uma hora que falta e dita, nunca fingida.
       const times = `${formatTime(entry.dispatchedAt, options) || "—"} → ${formatTime(entry.deliveredAt, options) || "—"}`;
@@ -642,10 +690,12 @@ function positionPill(state: AppState, env: RenderEnv): string {
   if (status === "unsupported") {
     return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.unsupported}</p>`;
   }
-  if (!consent) return `<p class="crun-pill crun-pill--wide">${ct.position.off}</p>`;
+  if (!consent)
+    return `<p class="crun-pill crun-pill--wide">${ct.position.off}</p>`;
   switch (status) {
     case "sent": {
-      const seconds = lastSentAt === null ? 0 : secondsSince(lastSentAt, env.nowPerf);
+      const seconds =
+        lastSentAt === null ? 0 : secondsSince(lastSentAt, env.nowPerf);
       return `<p class="crun-pill crun-pill--ok crun-pill--wide"><i class="crun-dot crun-dot--live" aria-hidden="true"></i><span data-live-seconds="${lastSentAt ?? ""}">${esc(ct.position.sending(seconds))}</span></p>`;
     }
     case "locating":
@@ -657,7 +707,11 @@ function positionPill(state: AppState, env: RenderEnv): string {
   }
 }
 
-function renderPosition(state: AppState, view: CourierRunView, env: RenderEnv): string {
+function renderPosition(
+  state: AppState,
+  view: CourierRunView,
+  env: RenderEnv,
+): string {
   const on = state.position.consent;
   const fact = (paths: readonly string[], title: string, text: string) =>
     `<li>${icon(paths, 20)}<div><b>${title}</b><span>${esc(text)}</span></div></li>`;
@@ -669,7 +723,11 @@ function renderPosition(state: AppState, view: CourierRunView, env: RenderEnv): 
     positionPill(state, env) +
     `<ul class="crun-facts">` +
     fact(ICON.target, ct.position.whatTitle, ct.position.what) +
-    fact(ICON.eye, ct.position.whoTitle, ct.position.who(view.branch.name, view.positionFreshMinutes)) +
+    fact(
+      ICON.eye,
+      ct.position.whoTitle,
+      ct.position.who(view.branch.name, view.positionFreshMinutes),
+    ) +
     fact(ICON.pin, ct.position.keptTitle, ct.position.kept) +
     fact(ICON.clock, ct.position.stopsTitle, ct.position.stops) +
     `</ul></section>` +
@@ -715,7 +773,8 @@ function renderFailed(state: AppState): string {
 /* ── A página ────────────────────────────────────────────────────────────── */
 
 export function renderApp(state: AppState, env: RenderEnv): string {
-  if (state.phase === "gone") return `<div class="crun" data-phase="gone">${renderGone(state)}</div>`;
+  if (state.phase === "gone")
+    return `<div class="crun" data-phase="gone">${renderGone(state)}</div>`;
   if (state.phase === "loading" || !state.view) {
     return `<div class="crun" data-phase="${state.phase}">${
       state.phase === "failed" ? renderFailed(state) : renderLoading()
@@ -751,4 +810,24 @@ export function renderApp(state: AppState, env: RenderEnv): string {
     foot +
     `</div>`
   );
+}
+
+/**
+ * Only these escaped, local builders may create DOM. Neither export accepts
+ * arbitrary markup. This is not a sanitizer for third-party HTML: every dynamic
+ * value must still go through esc()/telHref in the builders above.
+ */
+export function renderAppFragment(
+  state: AppState,
+  env: RenderEnv,
+  document: Document,
+): DocumentFragment {
+  return document.createRange().createContextualFragment(renderApp(state, env));
+}
+
+export function renderGoneFragment(
+  state: AppState,
+  document: Document,
+): DocumentFragment {
+  return document.createRange().createContextualFragment(renderGone(state));
 }

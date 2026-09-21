@@ -64,19 +64,19 @@ describe('media confirmation persistence and isolation', () => {
       contentType,
       randomId: randomUUID().replaceAll('-', ''),
     });
-    const deleted = jest.fn(async () => undefined);
-    const head = jest.fn(async () => ({
-      contentType,
-      byteSize: header.length,
-      checksum: 'fixed-version',
-    }));
+    const deleted = jest.fn(() => Promise.resolve(undefined));
+    const head = jest.fn(() =>
+      Promise.resolve({
+        contentType,
+        byteSize: header.length,
+        checksum: 'fixed-version',
+      }),
+    );
     const adapter: StorageAdapter = {
       driver: 'r2',
-      createUploadUrl: async () => {
-        throw new Error('Unexpected signing');
-      },
+      createUploadUrl: () => Promise.reject(new Error('Unexpected signing')),
       headObject: head,
-      readObjectHeader: async () => header,
+      readObjectHeader: () => Promise.resolve(header),
       deleteObject: deleted,
       publicUrlFor: (value) => `https://media.example.test/${value}`,
     };
