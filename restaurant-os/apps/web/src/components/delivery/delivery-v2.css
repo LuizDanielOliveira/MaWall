@@ -207,7 +207,17 @@ html:has([data-ui-version="2"] .rd-page) {
 .rd-page[data-map-busy] .rd-map-notice,
 .rd-page[data-map-busy] .rd-island .rd-triage-search,
 .rd-page[data-map-busy] .rd-island-found,
-.rd-page[data-map-busy] .rd-mbx-tip {
+.rd-page[data-map-busy] .rd-mbx-tip,
+/* A FAIXA DE GRUPO ENTROU EM 21/09/2026, quando ela virou o material do
+   painel para parar de desenhar uma tira clara sobre o vidro.
+
+   O CUSTO, DITO EM VOZ ALTA: sem o desfoque ela fica com a translucidez do
+   vidro (0,8), entao uma linha parada por baixo dela aparece a 20% enquanto
+   o operador arrasta o mapa. E a MESMA degradacao que todo vidro desta folha
+   aceita nesse intervalo, e dura o arrasto. Guardar o desfoque so para esta
+   faixa custaria reborrar uma tira a cada quadro do WebGL — que e exatamente
+   o que este bloco existe para impedir. */
+[data-ui-version="2"] .rd-page[data-map-busy] .rd-chooser-band {
   backdrop-filter: none;
 }
 
@@ -2198,11 +2208,37 @@ html:has([data-ui-version="2"] .rd-page) {
   padding-block: 0.25rem;
   /* Grudada, ela passa POR CIMA das linhas que sobem: sem fundo, o nome do
      entregador atravessaria o rotulo do grupo. */
-  /* O FUNDO DA FAIXA E O DA CALHA, e nao mais o da linha: agora que o grupo
-     inteiro e `surface-raised`, uma faixa da mesma cor ficaria invisivel
-     exatamente no momento em que ela importa — grudada por cima das linhas
-     que passam por tras. */
-  background: var(--ros-surface);
+  /*
+   * A FAIXA E O MESMO MATERIAL DO PAINEL — 21/09/2026, foto do dono ("o
+   * contorno mais claro esta quadrado e nao arredondado igual aos outros").
+   *
+   * ELA JA FOI DUAS COISAS ERRADAS, e as duas pelo mesmo motivo: uma faixa
+   * grudada precisa de fundo OPACO (senao as linhas passam por tras dela e
+   * aparecem atraves do rotulo), e eu escolhi o opaco duas vezes olhando so
+   * para o vizinho de cima.
+   *
+   *   `--ros-surface-raised` era a cor da LINHA. Funcionou enquanto as linhas
+   *   eram cartoes soltos; quando a lista virou um grupo encaixado, o grupo
+   *   inteiro passou a ser essa cor e a faixa sumiu dentro dele.
+   *
+   *   `--ros-surface` — a troca seguinte — mede rgb(37, 37, 41) no escuro,
+   *   entre o vidro do painel (rgba(23, 23, 25, 0.8)) e a linha
+   *   (rgb(44, 44, 49)). Ou seja: uma tira MAIS CLARA que o fundo, de canto
+   *   VIVO, no meio de uma coluna onde tudo mais e arredondado. O olho le
+   *   isso como uma caixa por cima, e foi exatamente o que o dono circulou.
+   *
+   * O erro era procurar uma COR. A faixa nao esta sobre uma cor — ela esta
+   * sobre o VIDRO do painel, que e translucido e muda com o mapa por baixo.
+   * Nenhum opaco fixo desaparece ali. O que desaparece e o proprio material:
+   * a mesma receita de `.rd-glass`, e o que passa por tras e desfeito pelo
+   * desfoque em vez de ser tapado por uma tinta.
+   *
+   * MEDIDO NA BANCADA, com a lista rolada e uma linha por baixo da faixa:
+   * sem fundo nenhum o rosto do entregador vaza por cima do rotulo; com esta
+   * receita, nao vaza — e nao ha tira clara nenhuma.
+   */
+  background: var(--ros-glass);
+  backdrop-filter: blur(10px);
   color: var(--ros-text-muted);
   font-size: var(--ros-type-micro);
   font-weight: var(--ros-weight-semibold);

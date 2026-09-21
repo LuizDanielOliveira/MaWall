@@ -146,25 +146,38 @@ test("o palco nao e modal: ele ocupa a fila, e a doca continua inteira", () => {
     /position: sticky;\s*inset-block-start: 0;/,
   );
   /*
-   * O FUNDO DA FAIXA E OPACO, E E O DA CALHA (21/09/2026).
+   * A FAIXA E O MESMO MATERIAL DO PAINEL (21/09/2026).
    *
-   * A garantia nunca mudou: faixa grudada sem fundo deixa o nome do
-   * entregador atravessar o rotulo. O que mudou foi QUAL opaco. Ela usava
-   * `--ros-surface-raised`, a cor da LINHA; quando a lista virou um grupo
-   * encaixado, o grupo inteiro passou a ser `surface-raised` — e uma faixa da
-   * mesma cor das linhas fica invisivel exatamente quando importa, grudada
-   * por cima delas. O fundo dela agora e o da calha.
+   * A GARANTIA NUNCA MUDOU: faixa grudada sem fundo deixa o rosto do
+   * entregador atravessar o rotulo — medido na bancada, com a lista rolada.
+   * O que mudou duas vezes foi COMO cumpri-la, e as duas tentativas erraram
+   * por procurar uma COR:
+   *
+   *   `--ros-surface-raised` era a cor da LINHA, e sumiu dentro do grupo
+   *   encaixado quando o grupo inteiro virou essa cor.
+   *
+   *   `--ros-surface` mede rgb(37, 37, 41) no escuro, entre o vidro do painel
+   *   (rgba(23, 23, 25, 0.8)) e a linha (rgb(44, 44, 49)): uma tira MAIS
+   *   CLARA que o fundo, de canto vivo, numa coluna onde tudo e arredondado.
+   *   Le como caixa sobreposta.
+   *
+   * A faixa nao esta sobre uma cor — esta sobre o VIDRO, que e translucido e
+   * muda com o mapa. Nenhum opaco fixo desaparece ali; o que desaparece e o
+   * proprio material.
    */
+  const faixa = regra('[data-ui-version="2"] .rd-chooser-band');
   assert.match(
-    regra('[data-ui-version="2"] .rd-chooser-band'),
-    /background: var\(--ros-surface\);/,
-    "faixa grudada sem fundo deixa o nome do entregador atravessar o rotulo",
+    faixa,
+    /background: var\(--ros-glass\);\s*backdrop-filter: blur\(10px\);/,
+    "faixa grudada sem o material do painel: ou vaza, ou vira tira clara",
   );
-  assert.doesNotMatch(
-    regra('[data-ui-version="2"] .rd-chooser-band'),
-    /background: var\(--ros-surface-raised\)/,
-    "a faixa voltou a ter a cor das linhas, e some por cima do grupo",
-  );
+  for (const tinta of ["--ros-surface-raised", "--ros-surface"]) {
+    assert.doesNotMatch(
+      faixa,
+      new RegExp(`background: var\\(${tinta}\\)`),
+      `a faixa voltou a ser uma cor opaca (${tinta}) sobre o vidro`,
+    );
+  }
 });
 
 test("o palco devolve a fila sozinho: sem entrega, sem aba, e no Esc", () => {
