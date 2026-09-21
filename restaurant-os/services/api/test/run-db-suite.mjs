@@ -275,7 +275,20 @@ async function createDatabase(markCreated) {
     // Marca imediatamente depois do CREATE: mesmo um erro posterior ao encerrar
     // a conexao administrativa nao pode pular o DROP no finally.
     markCreated();
+    // Prisma DateTime e os SQLs de expiração compartilham timestamps UTC.
+    // O banco descartável não pode herdar o fuso da instalação local.
+    await client.query(`ALTER DATABASE "${disposableDatabase}" SET timezone TO 'UTC'`);
   });
+  const probe = new Client({ connectionString: testUrl.toString() });
+  await probe.connect();
+  try {
+    const result = await probe.query('SHOW timezone');
+    if (result.rows[0]?.TimeZone !== 'UTC') {
+      throw new Error('Disposable test database must use UTC');
+    }
+  } finally {
+    await probe.end();
+  }
   console.log(`[db-test] Created disposable database ${disposableDatabase}.`);
 }
 
