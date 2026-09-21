@@ -46,7 +46,10 @@ test("as chaves novas existem nos dois catalogos", () => {
     ["menu", "    stations: {", ["outOfOrder_one", "productCount_other", "inactiveState"]],
     ["boot", "    regionalization: {", ["title", "body", "retry"]],
   ]) {
-    for (const [name, source] of [["pt-BR", ptBR], ["en-US", enUS]]) {
+    for (const [name, core] of [["pt-BR", ptBR], ["en-US", enUS]]) {
+      const source = top === "reservations"
+        ? read(`../i18n/locales/parts/${name}.reservations.ts`)
+        : core;
       const topStart = source.indexOf(`\n  ${top}: {\n`);
       assert.ok(topStart >= 0, `${name} ${top}`);
       const start = source.indexOf(block, topStart);

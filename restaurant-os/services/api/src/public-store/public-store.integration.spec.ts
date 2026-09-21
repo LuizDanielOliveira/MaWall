@@ -659,6 +659,12 @@ describe('storefront publico', () => {
       async () => {
         const a = await seedStore(prisma, 'loja-troco', 'Item');
         tenantIds.add(a.tenantId);
+        // Retirada com troco exige a mesma permissão de excedente do caixa.
+        // Esta prova mede o cálculo autoritativo numa filial que aceita troco.
+        await prisma.branchSettings.updateMany({
+          where: { tenantId: a.tenantId, branchId: a.branchId },
+          data: { allowOverpayment: true },
+        });
 
         await place(a, {
           paymentIntent: 'CASH_ON_DELIVERY',
