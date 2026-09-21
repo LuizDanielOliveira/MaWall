@@ -247,6 +247,37 @@ contrato para ele.
 
 ---
 
+## 8c. A lista é um grupo, não uma pilha de cartões
+
+Contornar cada linha é a assinatura visual do painel gerado — e cada borda
+cobra contraste do olho **sem carregar dado nenhum**. Quatro pessoas viravam
+quatro caixas, cada uma com um contorno competindo com o da doca, o do recibo e
+o dos botões.
+
+O que substitui:
+
+- **Um bloco.** Superfície elevada, sem contorno externo. As linhas **se tocam**
+  (`gap: 0`).
+- **Cantos só nas pontas do grupo.** Arredondar cada linha é o que faz cartões.
+- **Entre as linhas, um fio de 1px recuado até onde o texto começa** — nunca de
+  ponta a ponta. O recuo diz *"o que muda daqui para baixo é o texto; a coluna
+  do rosto continua a mesma"*, e é por isso que doze pessoas continuam lendo
+  como **uma** coisa.
+- **Sem borda, o estado é o fundo.** Toque, escolha e alerta acendem a linha
+  inteira; nada em volta dela muda.
+
+> **Identidade mora no avatar; estado mora na linha.** O tom da pessoa já vivia
+> no anel do rosto (o mesmo do pino no mapa) — o gradiente no fundo da linha era
+> a mesma informação uma segunda vez, e era a vez que sujava. Já "não devolveu o
+> que devia" é **estado**, e esse pode tingir a linha.
+
+E a explicação de um grupo é **nota de rodapé**: texto solto, cinza, embaixo do
+que ela explica. Sem moldura, sem ícone, sem tinta. Legenda que precisa de
+moldura para ser lida não é legenda — é outro elemento disputando a tela. **A
+cor vai para a ação**, que é onde ela decide alguma coisa.
+
+---
+
 ## 9. O que não pode
 
 - **Inventar dado.** Sem `photoUrl`, iniciais — e as iniciais ficam no DOM
@@ -263,6 +294,65 @@ contrato para ele.
 - **Um sexto padrão.** Antes de inventar um cabeçalho, um selo ou um vazio,
   procure o que a casa já tem. Um padrão novo só se paga quando o antigo
   mente.
+- **Escolher um número em vez de um posto.** Se o tamanho que você quer não
+  está na escada, ou a escada está errada, ou o seu caso está. Resolva um dos
+  dois — não acrescente um décimo quinto tamanho.
+- **Moldura para dar importância.** Retângulo tingido com borda colorida e selo
+  de ícone é o clichê do painel gerado: a caixa existe para o texto *parecer*
+  importante, não porque o texto precise de caixa.
+- **Separador que abre linha.** O "·" pertence ao `::after` de quem vem antes,
+  nunca ao `::before` de quem vem depois — e linha de metadados **não quebra,
+  apara**: dois renques fazem a mesma entrega medir alturas diferentes conforme
+  o nome do bairro.
+
+---
+
+## 8b. A escada tipográfica, e por que não é a fonte
+
+> **O pedido:** *"a tipografia está meio ruim, e se aplicarmos algo como
+> iOS?"* — e logo depois *"sem nada parecido com trabalho de IA"*.
+
+**A SF Pro não pode ser embarcada.** A Apple licencia só para plataformas
+dela; `system-ui` entregaria SF no iPad, Roboto no Android e Segoe no Windows —
+três tipografias nos tablets do mesmo balcão. **Mas a fonte não é onde mora
+aquilo.** Mora em três regras, que valem para qualquer face:
+
+**1. Uma escada curta, em pixels inteiros.** Quem desenha escolhe um **posto**,
+não um número. Medido antes: Entregas tinha **14 tamanhos** em 348px de doca —
+9,5 · 10 · 10,5 · 11 · 11,5 · 12 · 12,5 · 12,8 · 13 · 15 · 16 · 18 · 22px. Com
+14 tamanhos quase iguais nada tem posto: tudo é "um pouco diferente" de tudo.
+
+Meio pixel não é purismo: `0.71875rem` é 11,5px, que o navegador arredonda de
+um jeito numa linha e de outro na de cima.
+
+**2. O tracking segue o tamanho.** Texto grande **aperta**, texto pequeno
+**respira**, e a curva **cruza o zero**. É o que o eixo óptico da SF faz
+sozinho e nenhuma fonte variável desta casa faz por conta própria.
+
+| degrau | px | tracking |
+| --- | --- | --- |
+| micro | 11 | +0,006em |
+| caption | 12 | +0,002em |
+| footnote | 13 | −0,002em |
+| subhead | 15 | −0,010em |
+| body | 16 | −0,014em |
+| headline | 17 | −0,018em |
+| title3 | 20 | −0,022em |
+| title2 | 22 | −0,024em |
+| title1 | 28 | −0,026em |
+
+> **Caixa alta é a exceção.** Maiúscula não tem as saliências que separam as
+> minúsculas, então pede ar **positivo** em qualquer tamanho — inclusive nos
+> degraus onde a curva já é negativa. Sobrolho lê `--ros-tracking-label`,
+> nunca o tracking do degrau.
+
+**3. Quatro pesos, e nenhum número cru.** 650 contra 700 não é degrau, é ruído:
+um peso que o olho não distingue do vizinho não separa nada, só gasta uma
+decisão. Eram seis.
+
+E um efeito colateral que vale registrar: **o que quebrava o título em dois
+renques era peso e tamanho, não a fonte.** 22px/700 numa doca de 348px não
+cabia; 20px/semibold com o tracking do degrau cabe.
 
 ---
 
@@ -355,4 +445,6 @@ maneiras obriga o operador a aprender as três.
 | piso de 2.75rem vence o que vem depois | `entregas-nao-falham-em-silencio.contract.test.mjs` |
 | a foto não apaga a pessoa | `a-foto-nao-apaga-a-pessoa.contract.test.mjs` |
 | a língua da Conta em Entregas | `a-doca-troca-de-apresentacao.contract.test.mjs` |
+| a escada, a curva de tracking e os quatro pesos | `a-escada-tem-degraus-nomeados.contract.test.mjs` |
+| o grupo encaixado e a nota de rodapé | `a-escada-tem-degraus-nomeados.contract.test.mjs` |
 | a gramática do movimento | `motion-language-contract.test.mjs` |

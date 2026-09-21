@@ -1075,7 +1075,7 @@ test("every shipping string exists in BOTH catalogues", () => {
 /** Familias que sao geometria ou tipografia, nunca cor. `--ros-text-inverse`
  *  e cor e NAO casa aqui: so os tamanhos nomeados casam. */
 const SEM_TEMA =
-  /^--ros-(?:space|radius|duration|ease|tracking|font|z|text-(?:2xs|xs|sm|md|lg|xl|2xl|3xl))\b/;
+  /^--ros-(?:space|radius|duration|ease|tracking|font|z|type|weight|text-(?:2xs|xs|sm|md|lg|xl|2xl|3xl))\b/;
 
 test("every --ros token used by the shipping styles exists and flips in dark", () => {
   const tokens = read("../design-system/v2/tokens.css");
@@ -1105,6 +1105,11 @@ test("every --ros token used by the shipping styles exists and flips in dark", (
      * nasceu; em 17/09/2026 o campo de motivo da troca de entregador trouxe
      * `--ros-space-3`, `--ros-radius-sm` e `--ros-text-xs` para dentro da
      * fatia, e a familia inteira ganhou nome em vez de mais um `if`.
+     *
+     * Em 21/09/2026 entraram `--ros-type-*` (a escada nomeada) e
+     * `--ros-weight-*` (os quatro pesos). Tamanho, tracking, entrelinha e
+     * peso sao tipografia, nao cor: um titulo mais pesado no escuro seria uma
+     * hierarquia diferente no escuro.
      */
     if (SEM_TEMA.test(token)) continue;
     assert.ok(

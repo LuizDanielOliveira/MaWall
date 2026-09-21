@@ -140,7 +140,7 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-map .leaflet-control-attribution a {
   color: var(--ros-text);
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -220,7 +220,7 @@ html:has([data-ui-version="2"] .rd-page) {
   min-inline-size: 0;
   color: var(--ros-text-soft);
   font-size: 0.625rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -483,7 +483,8 @@ html:has([data-ui-version="2"] .rd-page) {
   margin: 0;
   padding: 0.5rem 0.625rem;
   color: var(--ros-text-soft);
-  font-size: var(--ros-text-xs);
+  font-size: var(--ros-type-subhead);
+  letter-spacing: var(--ros-type-subhead-track);
 }
 
 /* 44px de alvo, e o endereco inteiro em duas linhas — nunca cortado: o que
@@ -506,7 +507,7 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-island-opt strong {
   font-size: var(--ros-text-sm);
-  font-weight: 650;
+  font-weight: var(--ros-weight-semibold);
 }
 
 [data-ui-version="2"] .rd-island-opt small {
@@ -672,7 +673,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-dock-money strong {
   color: var(--ros-gold-ink);
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -687,7 +688,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-dock-money > span {
   color: var(--ros-text-soft);
   font-size: 0.625rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -705,7 +706,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text-soft);
   font: inherit;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   white-space: nowrap;
   cursor: pointer;
   /* Sem isto a aba encolhe em vez de rolar, e `nowrap` a faz vazar o proprio
@@ -732,7 +733,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-tab b {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -825,7 +826,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin: 0.25rem 0.125rem 0;
   color: var(--rd-tone);
   font-size: 0.625rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -839,7 +840,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-band-head b {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -849,7 +850,7 @@ html:has([data-ui-version="2"] .rd-page) {
   content: "·";
   margin-inline-end: var(--ros-space-2);
   font-family: var(--ros-font-ui);
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1001,7 +1002,7 @@ html:has([data-ui-version="2"] .rd-page) {
   overflow: hidden;
   color: var(--rd-tone);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   /* Reticencia, e nunca quebra dentro da palavra: um nome decepado no meio da
      letra e o defeito que o dono fotografou. */
   text-overflow: ellipsis;
@@ -1019,7 +1020,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
   font-size: 0.6875rem;
-  font-weight: 500;
+  font-weight: var(--ros-weight-medium);
   letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;
@@ -1030,7 +1031,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin: 0.125rem 0 0.1875rem;
   color: var(--ros-text);
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -1048,7 +1049,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-row-where b {
   color: var(--ros-text-soft);
   font-family: var(--ros-font-mono);
-  font-weight: 500;
+  font-weight: var(--ros-weight-medium);
 }
 
 /* O contentor de acoes nao tem caixa: os filhos entram no flex do cartao. */
@@ -1147,7 +1148,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1162,7 +1163,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
   /* IRMAO DO AVATAR, NAO FILHO (19/09/2026). Sozinho na coluna ele podia
      quebrar em duas linhas e empurrar o dinheiro para baixo — a linha da
@@ -1233,7 +1234,7 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-ago {
   color: var(--rd-tone);
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
 }
 
 [data-ui-version="2"] .rd-row.is-arrived {
@@ -1257,7 +1258,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin-block-start: 0.1875rem;
   color: var(--rd-report);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   /* A frase QUEBRA em vez de cortar: no dock de 348px "Entregue pelo motoboy ·
      confirmar" virava "confir…", e o que sumia era justamente a acao que
      falta. O cartao cresce as duas linhas; 5,25rem continua sendo o minimo. */
@@ -1327,7 +1328,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--rd-seal-bg);
   color: var(--rd-seal);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   /* A frase QUEBRA em vez de cortar, como o relato logo acima: no dock de
      348px "Espera o codigo · valor desconhecido" virava "valor desc…", e o
      que sumia era justamente o motivo — a unica coisa que o selo tem a dizer
@@ -1343,7 +1344,7 @@ html:has([data-ui-version="2"] .rd-page) {
 /* A contagem de tentativas e um numero, e numero se le alinhado. */
 [data-ui-version="2"] .rd-code-seal b {
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
 }
 
 [data-ui-version="2"] .rd-code-seal[data-code="locked"] {
@@ -1371,7 +1372,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-danger-strong);
   font-size: 0.6875rem;
   font-style: normal;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1419,8 +1420,9 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: var(--ros-type-subhead);
+  font-weight: var(--ros-weight-semibold);
+  letter-spacing: var(--ros-type-subhead-track);
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
@@ -1473,7 +1475,7 @@ html:has([data-ui-version="2"] .rd-page) {
   border-radius: 50%;
   font-family: var(--ros-font-mono);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   opacity: 0.85;
 }
 
@@ -1703,9 +1705,10 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-stage-ask {
   display: block;
   color: var(--ros-text-soft);
-  font-size: 0.59375rem;
-  font-weight: 800;
-  letter-spacing: 0.05em;
+  font-size: var(--ros-type-micro);
+  font-weight: var(--ros-weight-semibold);
+  letter-spacing: var(--ros-tracking-label);
+  line-height: var(--ros-type-micro-lead);
   text-transform: uppercase;
 }
 
@@ -1721,28 +1724,77 @@ html:has([data-ui-version="2"] .rd-page) {
   overflow-wrap: anywhere;
   color: var(--ros-text);
   font-family: var(--ros-font-display);
-  font-size: 1.375rem;
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
+  /* DESCE UM DEGRAU E ALIVIA O PESO. A 22px/700 "Maria Aparecida de Souza"
+     quebrava em dois renques numa doca de 348px — medido na bancada. A 20px
+     com peso semibold e o tracking do degrao ela cabe numa linha, e o salto
+     de hierarquia continua o mesmo: o que separa o titulo do resto e a
+     DISTANCIA entre degraus, nao o tamanho absoluto dele. */
+  font-size: var(--ros-type-title3);
+  font-weight: var(--ros-weight-semibold);
+  line-height: var(--ros-type-title3-lead);
+  letter-spacing: var(--ros-type-title3-track);
+  /* DOIS RENQUES, E O TERCEIRO APARA. Nome brasileiro completo em 348px cabe
+     em dois; "Maria Aparecida de Souza do Nascimento Filho" caberia em tres, e
+     ai o recibo empurraria o dinheiro e a barra para fora da vista. O titulo
+     e o unico pedaco do recibo que pode crescer, e ele cresce ate aqui. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 /* OS FATOS NUMA LINHA DE PONTOS MEDIOS (`.bil-rc-meta`): o separador nasce do
    `::before` do vizinho, e nao de uma string concatenada, entao um fato que
    nao veio do servidor nao deixa um "·" solto na frente. */
 [data-ui-version="2"] .rd-stage-meta {
+  /*
+   * ELA NAO QUEBRA MAIS, ELA APARA (21/09/2026).
+   *
+   * A linha de fatos tinha `flex-wrap: wrap`, e o separador era um `::before`
+   * do proprio item — entao, quando "2,4 km" caia para o renque de baixo, o
+   * "·" descia grudado nele e a segunda linha COMECAVA com um ponto solto.
+   * Num painel de 348px com bairro de nome comprido isso acontecia sempre.
+   *
+   * Linha de metadados nao quebra: ela apara com reticencias, e quem apara e
+   * o BAIRRO — o unico dos tres que e frase. O codigo e a distancia sao
+   * numeros curtos, e numero pela metade nao serve para nada.
+   *
+   * E ela apara sem mexer na altura do recibo, que e o que a regua desta tela
+   * cobra: dois renques aqui empurrariam o dinheiro e a barra para baixo, e a
+   * MESMA entrega mediria diferente conforme o nome do bairro.
+   */
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: baseline;
   gap: 0 0.375rem;
   margin: 0.3125rem 0 0;
   color: var(--ros-text-muted);
-  font-size: var(--ros-text-xs);
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
+  line-height: var(--ros-type-caption-lead);
 }
 
-[data-ui-version="2"] .rd-stage-meta > span + span::before {
+/* Codigo e distancia ficam inteiros; o bairro cede. */
+[data-ui-version="2"] .rd-stage-meta > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-stage-meta > span:nth-child(2) {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* O SEPARADOR PERTENCE A QUEM VEM ANTES (`::after`), e nao a quem vem depois:
+   assim ele nunca pode abrir uma linha. Com `nowrap` isto ja nao aconteceria,
+   mas a regra vale por si — um separador e o fim de um item, nao o comeco do
+   proximo. */
+[data-ui-version="2"] .rd-stage-meta > span:not(:last-child)::after {
   content: "·";
-  margin-inline-end: 0.375rem;
+  margin-inline-start: 0.375rem;
 }
 
 /* O codigo em mono, como o `.bil-num` do recibo: ele e para conferir contra
@@ -1770,8 +1822,9 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-stage-money > strong {
   color: var(--ros-text);
   font-family: var(--ros-font-mono);
-  font-size: 1.125rem;
-  font-weight: 650;
+  font-size: var(--ros-type-title3);
+  font-weight: var(--ros-weight-semibold);
+  letter-spacing: var(--ros-type-title3-track);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -1794,8 +1847,9 @@ html:has([data-ui-version="2"] .rd-page) {
   border-radius: var(--ros-radius-pill);
   background: color-mix(in srgb, var(--rd-tone) 14%, transparent);
   color: var(--rd-tone-ink, var(--rd-tone));
-  font-size: 0.71875rem;
-  font-weight: 600;
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
+  font-weight: var(--ros-weight-semibold);
   white-space: nowrap;
 }
 
@@ -1852,7 +1906,7 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-stage-legend b {
   color: var(--rd-tone-ink, var(--ros-text-soft));
-  font-weight: 650;
+  font-weight: var(--ros-weight-semibold);
 }
 
 /* O corpo so repassa a altura para quem rola de verdade (a lista, dentro do
@@ -1891,34 +1945,39 @@ html:has([data-ui-version="2"] .rd-page) {
 /* nao ha duas listas de nomes para manter em sincronia.                       */
 /* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-stage-note {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.6875rem;
-  padding: 0.8125rem 0.875rem;
-  border: 1px solid color-mix(in srgb, var(--rd-tone) 30%, var(--ros-border));
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--rd-tone) 8%, var(--ros-surface-raised));
-  color: var(--ros-text-soft);
-  font-size: 0.8125rem;
-  line-height: 1.45;
-  /* Ele chega DEPOIS do recibo, no mesmo gesto da cascata da casa: o pedido
-     primeiro, o que vai acontecer com ele logo atras. */
+  /*
+   * A NOTA DE RODAPE, E NAO UM AVISO EM CAIXA (21/09/2026).
+   *
+   * O DONO: "sem nada parecido com trabalho de IA".
+   *
+   * O QUE EU TINHA FEITO era o cliche: um retangulo tingido, com borda na cor
+   * do estado, cantos arredondados e um SELO DE ICONE em squircle no canto.
+   * Quatro enfeites para carregar uma frase de doze palavras. Isso e o
+   * desenho de painel gerado — a caixa existe para a frase "parecer
+   * importante", e nao porque a frase precisa de caixa.
+   *
+   * O iOS resolve isto ha quinze anos, e resolve com NADA: o texto
+   * explicativo mora SOLTO embaixo do grupo, em cinza, no mesmo recuo do
+   * texto das linhas. Sem moldura, sem icone, sem tinta. Ele e a legenda do
+   * que esta acima — e legenda que precisa de moldura para ser lida nao e
+   * legenda, e outro elemento disputando a tela.
+   *
+   * A COR SAIU DAQUI E FOI PARA A ACAO, que e onde ela decide alguma coisa:
+   * o botao do pe. Vermelho num texto que so explica nao avisa nada; vermelho
+   * no botao que o dedo vai apertar avisa.
+   */
+  margin: 0;
+  /* O MESMO RECUO DO TEXTO DAS LINHAS (0.5 + 2.5 + 0.625rem), para a nota
+     nascer da mesma coluna de onde o fio do grupo nasce. Numa lista de
+     pessoas isso alinha a explicacao com os nomes; aqui, onde nao ha lista,
+     mantem a nota na coluna de texto do recibo logo acima. */
+  padding-inline: 0.25rem;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-type-footnote);
+  letter-spacing: var(--ros-type-footnote-track);
+  line-height: var(--ros-type-footnote-lead);
   animation: ros-cascade-in var(--ros-duration-spring) var(--ros-ease-spring)
     80ms both;
-}
-
-/* O selo do aviso — o mesmo squircle do resto da tela, no tom do ato. Ele
-   carrega o icone e nada mais: e o peso visual que faz a frase parar o olho
-   antes de o dedo achar o campo do motivo. */
-[data-ui-version="2"] .rd-stage-note > i {
-  display: grid;
-  place-items: center;
-  inline-size: 1.875rem;
-  block-size: 1.875rem;
-  border-radius: 0.625rem;
-  background: color-mix(in srgb, var(--rd-tone) 16%, transparent);
-  color: var(--rd-tone-ink, var(--rd-tone));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1927,14 +1986,6 @@ html:has([data-ui-version="2"] .rd-page) {
   }
 }
 
-/* O corpo para de crescer: sem lista, nao ha o que esticar.
-
-   E DEVOLVE OS 2px DO ANEL DE FOCO. O respiro compensado (`padding: 2px`
-   com `margin: -2px`) existe para o anel de uma LINHA da lista nao ser
-   decepado pela borda da calha; aqui nao ha linha nenhuma, e o que ele faz e
-   deixar o corpo 4px mais largo que o palco. Com o palco virando rolador
-   (regra abaixo), esses 4px viravam uma BARRA HORIZONTAL no pe de uma doca
-   que nao tem nada para rolar de lado. */
 [data-ui-version="2"] .rd-stage-body:has(> .rd-stage-note) {
   flex: 0 0 auto;
   padding: 0;
@@ -2098,7 +2149,9 @@ html:has([data-ui-version="2"] .rd-page) {
   min-block-size: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  /* AS LINHAS SE TOCAM. O vao de 4px entre cartoes virou fio fino DENTRO de
+     um bloco unico — ver a nota do grupo encaixado, adiante. */
+  gap: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--ros-border-strong) transparent;
@@ -2145,11 +2198,18 @@ html:has([data-ui-version="2"] .rd-page) {
   padding-block: 0.25rem;
   /* Grudada, ela passa POR CIMA das linhas que sobem: sem fundo, o nome do
      entregador atravessaria o rotulo do grupo. */
-  background: var(--ros-surface-raised);
+  /* O FUNDO DA FAIXA E O DA CALHA, e nao mais o da linha: agora que o grupo
+     inteiro e `surface-raised`, uma faixa da mesma cor ficaria invisivel
+     exatamente no momento em que ela importa — grudada por cima das linhas
+     que passam por tras. */
+  background: var(--ros-surface);
   color: var(--ros-text-muted);
-  font-size: 0.59375rem;
-  font-weight: 800;
-  letter-spacing: 0.05em;
+  font-size: var(--ros-type-micro);
+  font-weight: var(--ros-weight-semibold);
+  /* Caixa alta pede ar POSITIVO em qualquer tamanho — as maiusculas nao tem
+     as saliencias que separam as minusculas. E a excecao da curva. */
+  letter-spacing: var(--ros-tracking-label);
+  line-height: var(--ros-type-micro-lead);
   text-transform: uppercase;
 }
 
@@ -2219,41 +2279,77 @@ html:has([data-ui-version="2"] .rd-page) {
    */
   min-block-size: 3.5rem;
   padding: 0.4375rem 0.75rem 0.4375rem 0.5rem;
-  border: 1px solid var(--ros-border);
-  border-radius: 0.75rem;
-  /* O TOM ENTRA NO FUNDO, A 6 %. Nao e decoracao: e o que faz a coluna inteira
-     ler como pessoas diferentes em vez de quatro caixas iguais. A 6 % ele
-     passa longe de disputar contraste com o texto (o nome continua em
-     `--ros-text`), e some no tema claro sem virar mancha. */
-  background: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--rd-tone) 9%, var(--ros-surface-raised)),
-    var(--ros-surface-raised) 62%
-  );
+  /*
+   * O GRUPO ENCAIXADO (21/09/2026) — o DONO: "design ui ux pensado no que o
+   * ios tem de melhor, sem nada parecido com trabalho de IA".
+   *
+   * A LINHA ERA UM CARTAO: borda propria, raio proprio, fundo proprio, 4px de
+   * ar em volta. Quatro pessoas viravam quatro caixas, cada uma com um
+   * contorno competindo com o contorno da doca, com o do recibo e com o dos
+   * botoes. Contornar tudo e a assinatura visual do painel gerado — e, pior,
+   * cada borda cobra contraste do olho sem carregar nenhum dado.
+   *
+   * O iOS nunca faz isso. A lista dele e UM BLOCO: uma superficie elevada, os
+   * cantos arredondados so nas pontas do grupo, e entre as linhas um FIO
+   * FINO recuado ate onde o texto comeca — nunca de ponta a ponta. O recuo
+   * nao e enfeite: e ele que diz "o que muda daqui para baixo e o texto, a
+   * coluna do rosto continua a mesma", e e por isso que uma lista de doze
+   * pessoas continua lendo como UMA coisa.
+   *
+   * E A COR DA PESSOA NAO SE PERDE: ela sempre morou no ANEL do rosto, que e
+   * o mesmo tom do pino no mapa. O gradiente no fundo da linha era a segunda
+   * vez que a mesma informacao aparecia — e era a vez que sujava.
+   */
+  border: 0;
+  border-radius: 0;
+  background: var(--ros-surface-raised);
   color: var(--ros-text);
   font: inherit;
   text-align: start;
   cursor: pointer;
   transition:
-    border-color var(--ros-duration-fast) var(--ros-ease-standard),
     background var(--ros-duration-fast) var(--ros-ease-standard),
     transform var(--ros-duration-press) var(--ros-ease-spring);
 }
 
-[data-ui-version="2"] .rd-chooser-opt:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--rd-tone) 45%, var(--ros-border));
-  background: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--rd-tone) 12%, var(--ros-surface-raised)),
-    var(--ros-surface-raised) 70%
-  );
+/* O FIO ENTRE DUAS LINHAS, recuado ate a coluna do texto: 0.5rem de respiro
+   + 2.5rem de rosto + 0.625rem de vao. Ele nasce na segunda linha de cada
+   grupo, entao a primeira encosta limpa na faixa. */
+[data-ui-version="2"] .rd-chooser-opt + .rd-chooser-opt::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 3.625rem 0;
+  block-size: 1px;
+  background: var(--ros-border);
 }
 
-/* ESCOLHIDO (so na troca, que espera o motivo): o anel da MARCA, como no
-   cartao selecionado da fila. A marca aqui nao e estado — e "e este". */
+/* AS PONTAS DO GRUPO. Um grupo comeca depois de uma faixa (ou no inicio da
+   lista) e termina antes da proxima (ou no fim). So as pontas arredondam:
+   arredondar cada linha era o que fazia quatro caixas. */
+[data-ui-version="2"] .rd-chooser-band + .rd-chooser-opt,
+[data-ui-version="2"] .rd-chooser-opt:first-child {
+  border-start-start-radius: 0.75rem;
+  border-start-end-radius: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-chooser-opt:last-child,
+[data-ui-version="2"] .rd-chooser-opt:has(+ .rd-chooser-band) {
+  border-end-start-radius: 0.75rem;
+  border-end-end-radius: 0.75rem;
+}
+
+/* SEM BORDA, O ESTADO E O FUNDO — que e como uma lista encaixada responde ao
+   toque em toda parte: a linha inteira acende, e nada em volta dela muda. */
+[data-ui-version="2"] .rd-chooser-opt:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ros-text) 6%, var(--ros-surface-raised));
+}
+
+/* ESCOLHIDO (so na troca, que espera o motivo): a linha se enche do tom da
+   MARCA. A marca aqui nao e estado — e "e este". Um anel por fora voltaria a
+   desenhar a caixa que este bloco existe para nao ter. */
 [data-ui-version="2"] .rd-chooser-opt[aria-pressed="true"] {
-  border-color: var(--ros-brand);
-  box-shadow: 0 0 0 1px var(--ros-brand);
+  background: color-mix(in srgb, var(--ros-brand) 14%, var(--ros-surface-raised));
 }
 
 [data-ui-version="2"] .rd-chooser-opt:active:not(:disabled) {
@@ -2275,6 +2371,11 @@ html:has([data-ui-version="2"] .rd-page) {
    `title`, porque nao mudam a escolha. */
 [data-ui-version="2"] .rd-chooser-opt[data-report="returnLate"] {
   --rd-tone: var(--ros-danger);
+
+  /* O unico caso em que o FUNDO da linha carrega cor: aqui ela e ESTADO
+     ("este nao devolveu o que devia"), e nao identidade — e estado a lista
+     inteira mostra, como o iOS tinge a linha de um alerta. */
+  background: color-mix(in srgb, var(--ros-danger) 8%, var(--ros-surface-raised));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2295,7 +2396,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text-soft);
   font-family: var(--ros-font-mono);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
 }
 
 [data-ui-version="2"] .rd-chooser-face > b {
@@ -2368,9 +2469,10 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-chooser-id > strong {
   max-inline-size: 100%;
   overflow: hidden;
-  font-size: var(--ros-text-sm);
-  font-weight: 650;
-  line-height: 1.2;
+  font-size: var(--ros-type-subhead);
+  font-weight: var(--ros-weight-semibold);
+  letter-spacing: var(--ros-type-subhead-track);
+  line-height: var(--ros-type-subhead-lead);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -2400,7 +2502,7 @@ html:has([data-ui-version="2"] .rd-page) {
   overflow: hidden;
   color: var(--ros-text-muted);
   font-size: 0.6875rem;
-  font-weight: 500;
+  font-weight: var(--ros-weight-medium);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -2467,7 +2569,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin-inline-start: 0.125rem;
   color: var(--ros-text-soft);
   font-size: 0.625rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2661,7 +2763,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text-soft);
   font-family: var(--ros-font-mono);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   box-shadow: 0 0 0 2px var(--rd-tone);
 }
 
@@ -2758,7 +2860,7 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 [data-ui-version="2"] .rd-courier[data-note] .rd-courier-nm {
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
 }
 
 /* "ao vivo": o MESMO fato que tira o veiculo simulado do mapa. O anel de
@@ -2766,7 +2868,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-courier-live {
   color: var(--ros-success-strong);
   font-size: 0.5625rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -2789,7 +2891,7 @@ html:has([data-ui-version="2"] .rd-page) {
 
   color: var(--rd-report);
   font-size: 0.625rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   line-height: 1.25;
 }
 
@@ -2874,7 +2976,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin: 0.25rem 0.125rem 0;
   color: var(--ros-text-soft);
   font-size: 0.625rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -2924,7 +3026,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--rd-tone);
   font-size: 0.6875rem;
   font-style: normal;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
 }
 
 [data-ui-version="2"] .rd-intel-card.is-late .rd-intel-body span {
@@ -2945,7 +3047,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-surface);
   color: var(--ros-text);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -3130,7 +3232,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text-soft);
   font: inherit;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
@@ -3183,7 +3285,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text-muted);
   font-size: 0.625rem;
   font-style: normal;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -3250,7 +3352,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-glass);
   color: var(--ros-text);
   font-size: var(--ros-text-xs);
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   line-height: 1.3;
   backdrop-filter: blur(10px);
 }
@@ -3345,7 +3447,7 @@ html:has([data-ui-version="2"] .rd-page) {
   overflow: hidden;
   color: var(--ros-text);
   font-size: var(--ros-text-xs);
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   /* `break-word`, nunca `anywhere`: decepar o nome no meio da letra e o
      defeito que o dono ja fotografou. */
   overflow-wrap: break-word;
@@ -3397,7 +3499,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin: 0;
   color: var(--ros-text);
   font-size: 0.75rem;
-  font-weight: 800;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -3433,7 +3535,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--rd-tone);
   font: inherit;
   font-size: var(--ros-text-xs);
-  font-weight: 750;
+  font-weight: var(--ros-weight-bold);
   cursor: pointer;
   transition:
     background-color var(--ros-duration-fast) var(--ros-ease-standard),
@@ -3479,7 +3581,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin-inline-end: 0.5rem;
   color: var(--ros-warning);
   font-family: var(--ros-font-mono);
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
 }
 
 [data-ui-version="2"] .rd-page .leaflet-tooltip-top::before {
@@ -3536,7 +3638,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text);
   font-family: var(--ros-font-mono);
   font-size: var(--ros-text-sm);
-  font-weight: 650;
+  font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3795,7 +3897,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin-block-start: 0.375rem;
   color: var(--ros-danger-strong);
   font-size: var(--ros-text-xs);
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
 }
 
 [data-ui-version="2"] .rd-pay-fieldset {
@@ -3814,7 +3916,7 @@ html:has([data-ui-version="2"] .rd-page) {
   padding-inline: 0.375rem;
   color: var(--ros-text-muted);
   font-size: 0.625rem;
-  font-weight: 800;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -4523,7 +4625,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text);
   font-family: var(--ros-font-mono);
   font-size: var(--ros-text-2xl);
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1;
@@ -4532,7 +4634,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-settlement legend {
   color: var(--ros-text-muted);
   font-size: var(--ros-text-2xs);
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: var(--ros-tracking-label);
   text-transform: uppercase;
 }
@@ -4579,7 +4681,7 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-settlement-method span {
   font-size: var(--ros-text-xs);
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
 }
 
 [data-ui-version="2"] .rd-settlement-method > svg:first-child {
@@ -4761,7 +4863,7 @@ html:has([data-ui-version="2"] .rd-page) {
  */
 [data-ui-version="2"] .rd-settlement-paid {
   color: var(--ros-success-strong);
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
 }
 
 /* ========================================================================== */
@@ -5051,7 +5153,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin-inline-end: 0.5rem;
   color: var(--ros-warning);
   font-family: var(--ros-font-mono);
-  font-weight: 600;
+  font-weight: var(--ros-weight-semibold);
 }
 
 .rd-mbx-tip::after {
@@ -5087,7 +5189,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-canvas-soft);
   color: var(--ros-text-muted);
   font-size: 0.8rem;
-  font-weight: 650;
+  font-weight: var(--ros-weight-semibold);
   text-align: center;
 }
 
@@ -5232,7 +5334,7 @@ html:has([data-ui-version="2"] .rd-page) {
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 0.59375rem;
-  font-weight: 750;
+  font-weight: var(--ros-weight-bold);
   text-transform: uppercase;
 }
 
@@ -5289,7 +5391,7 @@ html:has([data-ui-version="2"] .rd-page) {
   display: block;
   color: var(--ros-text-muted);
   font-size: 0.59375rem;
-  font-weight: 750;
+  font-weight: var(--ros-weight-bold);
   text-transform: uppercase;
 }
 
@@ -5405,7 +5507,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin: 2px 0 0;
   color: var(--ros-text);
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
 }
 
 .rd-ifood-facts.is-quote {
@@ -5429,7 +5531,7 @@ html:has([data-ui-version="2"] .rd-page) {
 .rd-ifood-tracking > span {
   color: var(--ros-text-muted);
   font-size: 0.59375rem;
-  font-weight: 750;
+  font-weight: var(--ros-weight-bold);
   text-transform: uppercase;
 }
 
@@ -5456,7 +5558,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   cursor: pointer;
 }
 
@@ -5519,7 +5621,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   cursor: pointer;
 }
 
@@ -5562,7 +5664,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   cursor: pointer;
 }
 
@@ -5672,7 +5774,7 @@ html:has([data-ui-version="2"] .rd-page) {
 .rd-ifood-form > label > span {
   color: var(--ros-text-muted);
   font-size: 0.59375rem;
-  font-weight: 750;
+  font-weight: var(--ros-weight-bold);
   text-transform: uppercase;
 }
 
@@ -5731,7 +5833,7 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   cursor: pointer;
 }
 
@@ -5772,7 +5874,7 @@ html:has([data-ui-version="2"] .rd-page) {
   max-inline-size: 22ch;
   color: var(--ros-warning);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
   line-height: 1.35;
   white-space: normal;
 }
@@ -5783,14 +5885,14 @@ html:has([data-ui-version="2"] .rd-page) {
   margin-inline-start: var(--ros-space-1);
   color: var(--ros-warning);
   font-size: 0.5625rem;
-  font-weight: 800;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 [data-ui-version="2"] .rd-pay-pending {
   color: var(--ros-warning);
-  font-weight: 700;
+  font-weight: var(--ros-weight-bold);
 }
 
 [data-ui-version="2"] .rd-pay-reasons {
@@ -5814,7 +5916,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text);
   font: inherit;
   font-size: var(--ros-text-xs);
-  font-weight: 750;
+  font-weight: var(--ros-weight-bold);
   cursor: pointer;
 }
 
@@ -5855,7 +5957,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-warning);
   font-size: 0.5625rem;
   font-style: normal;
-  font-weight: 800;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
@@ -5883,14 +5985,14 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-summary-pay > span {
   color: var(--ros-text-soft);
   font-size: 0.59375rem;
-  font-weight: 800;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 [data-ui-version="2"] .rd-summary-pay .rd-pay-amount {
   font-size: 1.375rem;
-  font-weight: 800;
+  font-weight: var(--ros-weight-bold);
 }
 
 [data-ui-version="2"] .rd-summary-pay small {
@@ -5940,7 +6042,7 @@ html:has([data-ui-version="2"] .rd-page) {
   gap: 0.25rem;
   color: var(--ros-table-progress);
   font-size: var(--ros-text-2xs);
-  font-weight: 800;
+  font-weight: var(--ros-weight-bold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -6076,7 +6178,7 @@ html:has([data-ui-version="2"] .rd-page) {
   margin-inline-start: var(--ros-space-2);
   color: var(--ros-text-muted);
   font-size: var(--ros-text-2xs);
-  font-weight: 500;
+  font-weight: var(--ros-weight-medium);
 }
 
 [data-ui-version="2"] .rd-sim-retry {

@@ -4222,17 +4222,14 @@ const DockStage = memo(function DockStage({
             O AVISO OCUPA O LUGAR DA LISTA porque e ele o conteudo do ato: nao
             ha o que escolher em desistir nem em liberar, ha o que entender.
             Uma lista vazia com um campo embaixo faria o palco parecer quebrado.
+
+            E ELE E SO O TEXTO. Ele ja teve um selo de icone e uma caixa
+            tingida em volta — quatro enfeites para carregar doze palavras, que
+            e o desenho de painel gerado. A explicacao mora solta, em cinza,
+            embaixo do que ela explica; a cor foi toda para o botao do pe, que
+            e onde ela decide alguma coisa.
           */
-          <p className="rd-stage-note">
-            <i aria-hidden="true">
-              {kind === "cancel" ? (
-                <TriangleAlert size={16} />
-              ) : (
-                <KeyRound size={16} />
-              )}
-            </i>
-            {t(aviso)}
-          </p>
+          <p className="rd-stage-note">{t(aviso)}</p>
         ) : kind === "dispatch" ? (
           <RouteChooser
             options={routeOptions}

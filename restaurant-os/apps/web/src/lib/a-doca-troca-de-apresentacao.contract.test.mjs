@@ -145,10 +145,25 @@ test("o palco nao e modal: ele ocupa a fila, e a doca continua inteira", () => {
     regra('[data-ui-version="2"] .rd-chooser-band'),
     /position: sticky;\s*inset-block-start: 0;/,
   );
+  /*
+   * O FUNDO DA FAIXA E OPACO, E E O DA CALHA (21/09/2026).
+   *
+   * A garantia nunca mudou: faixa grudada sem fundo deixa o nome do
+   * entregador atravessar o rotulo. O que mudou foi QUAL opaco. Ela usava
+   * `--ros-surface-raised`, a cor da LINHA; quando a lista virou um grupo
+   * encaixado, o grupo inteiro passou a ser `surface-raised` — e uma faixa da
+   * mesma cor das linhas fica invisivel exatamente quando importa, grudada
+   * por cima delas. O fundo dela agora e o da calha.
+   */
   assert.match(
     regra('[data-ui-version="2"] .rd-chooser-band'),
-    /background: var\(--ros-surface-raised\)/,
+    /background: var\(--ros-surface\);/,
     "faixa grudada sem fundo deixa o nome do entregador atravessar o rotulo",
+  );
+  assert.doesNotMatch(
+    regra('[data-ui-version="2"] .rd-chooser-band'),
+    /background: var\(--ros-surface-raised\)/,
+    "a faixa voltou a ter a cor das linhas, e some por cima do grupo",
   );
 });
 
@@ -266,11 +281,27 @@ test("o recibo do pedido fala a lingua da tela de Conta", () => {
     "o nome do cliente voltou a ser um texto de lista",
   );
 
-  /* 4. OS FATOS EM PONTOS MEDIOS, com o separador no `::before` do vizinho —
-        um fato que o servidor nao mandou nao deixa um "·" solto na frente. */
+  /* 4. OS FATOS EM PONTOS MEDIOS, com o separador no `::after` de quem vem
+        ANTES: um fato que o servidor nao mandou nao deixa um "·" solto, e o
+        separador nunca pode ABRIR uma linha. Ele morava no `::before` do
+        vizinho, e com `flex-wrap: wrap` a segunda linha comecava com o ponto
+        toda vez que o bairro era comprido — o que, num painel de 348px, era
+        quase sempre. */
   assert.match(
     folha,
-    /\.rd-stage-meta > span \+ span::before \{\s*content: "·";/,
+    /\.rd-stage-meta > span:not\(:last-child\)::after \{\s*content: "·";/,
+  );
+  /* E a linha de metadados NAO QUEBRA: ela apara. Dois renques aqui
+     empurrariam o dinheiro e a barra, e a MESMA entrega mediria alturas
+     diferentes conforme o nome do bairro — que e exatamente a regua desigual
+     que esta tela ja pagou para corrigir uma vez. */
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage-meta'),
+    /flex-wrap: nowrap;/,
+  );
+  assert.match(
+    regra('[data-ui-version="2"] .rd-stage-meta > span:nth-child(2)'),
+    /text-overflow: ellipsis;/,
   );
 
   /* 5. UMA BARRA DE DADO REAL QUE ANDA, e pelo MESMO limite do cartao da
