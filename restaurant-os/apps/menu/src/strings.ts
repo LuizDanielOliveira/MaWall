@@ -683,6 +683,7 @@ export const t = {
       `Acima de ${teto}, esta loja recebe só com pagamento na hora do pedido.`,
     needsChange: "Precisa de troco?",
     exactAmount: "Levo o valor exato",
+    exactOnly: "Para esta modalidade, leve o valor exato ou escolha outra forma de pagamento.",
     needChange: "Vou precisar de troco",
     changeBack: (troco: string) => `Troco de ${troco}.`,
     changeCap: (teto: string) => `Esta loja leva troco de até ${teto}.`,

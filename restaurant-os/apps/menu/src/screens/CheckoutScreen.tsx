@@ -16,7 +16,7 @@ import {
   PaymentSelector,
 } from '../components/PaymentSelector';
 import { PriceTicker } from '../components/PriceTicker';
-import { allowsOrderAtAvailability, submitBlock, validateChange } from '../state/checkout-rules';
+import { allowsOrderAtAvailability, changeLimitFor, submitBlock, validateChange } from '../state/checkout-rules';
 import { describeCheckoutFailure } from '../state/checkout-failure';
 import {
   PRIVACY_NOTICE_VERSION,
@@ -503,6 +503,13 @@ export function CheckoutScreen({
   }, [effectiveIntent, intent]);
 
   const isCash = effectiveIntent === 'CASH_ON_DELIVERY';
+  const maxChangeCents = store ? changeLimitFor(store, fulfillment) : 0;
+  useEffect(() => {
+    // A troca de modalidade/política exige nova escolha explícita, não promete
+    // no balcão o troco que o cliente combinou para receber na entrega.
+    setNeedsChange(null);
+    setTendered('');
+  }, [fulfillment, maxChangeCents]);
   /*
    * O CARTAO ONLINE — e a razao de este componente NAO ter estado de cartao.
    *
@@ -520,7 +527,7 @@ export function CheckoutScreen({
           needsChange,
           tendered,
           totalCents,
-          maxChangeCents: store.maxChangeCents,
+          maxChangeCents,
           currency: store.currency,
           locale: store.locale,
         })
@@ -1528,7 +1535,7 @@ export function CheckoutScreen({
                 isCash ? (
                   <CashChangeField
                     totalCents={totalCents}
-                    maxChangeCents={store.maxChangeCents}
+                    maxChangeCents={maxChangeCents}
                     currency={store.currency}
                     locale={store.locale}
                     needsChange={needsChange}

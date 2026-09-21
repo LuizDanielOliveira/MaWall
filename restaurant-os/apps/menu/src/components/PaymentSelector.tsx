@@ -212,12 +212,14 @@ export function CashChangeField({
             type="radio"
             name="cash-change"
             checked={needsChange === true}
+            disabled={maxChangeCents === 0}
             onChange={() => onNeedsChange(true)}
           />
           <span>{t.payment.needChange}</span>
         </label>
       </div>
 
+      {maxChangeCents === 0 ? <p className="shop-field__hint">{t.payment.exactOnly}</p> : null}
       {needsChange ? (
         <label className="shop-field">
           <span className="shop-field__label">{t.payment.changeFor}</span>

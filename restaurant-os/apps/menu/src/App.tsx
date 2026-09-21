@@ -75,7 +75,7 @@ import {
   resolveTheme,
 } from "./state/accent";
 import { checkoutTotals, couponNeedsRefresh, requestedCouponApplied } from "./state/coupon";
-import { allowsOrderAtAvailability } from "./state/checkout-rules";
+import { allowsOrderAtAvailability, changeLimitFor } from "./state/checkout-rules";
 import { submittedScheduleProblem, scheduleProblemMessage } from "./state/schedule";
 import {
   addCartLine,
@@ -1607,8 +1607,7 @@ export function App() {
             (!Number.isSafeInteger(tendered) ||
               tendered < totals.totalCents ||
               tendered > MAX_MONEY_INPUT_CENTS ||
-              (freshStore.maxChangeCents > 0 &&
-                tendered - totals.totalCents > freshStore.maxChangeCents))
+              tendered - totals.totalCents > changeLimitFor(freshStore, fulfillment))
           ) {
             throw new ShopError(400, t.payment.changeInvalid);
           }
