@@ -27,6 +27,11 @@ import {
   reservedPaymentCentsWithin,
 } from './payment-target-reservations';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
+import {
+  hasPaymentAccountMismatch,
+  PAYMENT_ACCOUNT_MISMATCH_MARKER,
+  PaymentAccountMismatchError,
+} from './payment-account-mismatch';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { lockBillForUpdate } from '../database/transaction-locks';
@@ -2581,6 +2586,9 @@ export class PaymentChargesService {
     if (charge.status === 'PAID' || charge.status === 'SETTLED') {
       return { outcome: 'paid', chargeId: charge.id };
     }
+    if (hasPaymentAccountMismatch(charge)) {
+      throw new PaymentAccountMismatchError();
+    }
     if (charge.status === 'FAILED') {
       return {
         outcome: 'declined',
@@ -2661,6 +2669,16 @@ export class PaymentChargesService {
         idempotencyKey: charge.id,
       });
     } catch (error) {
+      if (error instanceof PaymentAccountMismatchError) {
+        const current = await this.recordPaymentAccountMismatch(charge);
+        if (hasPaymentAccountMismatch(current)) throw error;
+        if (current.status === 'PAID' || current.status === 'SETTLED') {
+          return { outcome: 'paid', chargeId: current.id };
+        }
+        // Another writer attached a payment or ended this charge. The old
+        // refusal cannot overwrite that authority or authorize another charge.
+        return { outcome: 'unknown', chargeId: current.id };
+      }
       /*
        * DESFECHO DESCONHECIDO — e a linha fica PENDING de proposito.
        *
@@ -3016,6 +3034,9 @@ export class PaymentChargesService {
     if (this.prisma.hasAmbientTransaction()) {
       throw new Error('PAYMENT_PIX_CHARGE_INSIDE_TRANSACTION');
     }
+    if (hasPaymentAccountMismatch(charge)) {
+      throw new PaymentAccountMismatchError();
+    }
 
     if (
       charge.status === 'PAID' ||
@@ -3095,16 +3116,23 @@ export class PaymentChargesService {
         },
       });
     } catch (error) {
+      if (error instanceof PaymentAccountMismatchError) {
+        const current = await this.recordPaymentAccountMismatch(charge);
+        if (hasPaymentAccountMismatch(current)) throw error;
+        // Preserve the authoritative state when a webhook or parallel
+        // request won the CAS. In particular, do not reject a paid ticket.
+        return current;
+      }
       // A resposta pode ter se perdido depois de o PagBank criar o pedido.
       // Mantemos a intencao PENDING: novo clique reutiliza a mesma chave no
       // provedor. Marcar FAILED e criar outra linha abriria overcollection.
-      await this.prisma.paymentCharge.update({
+      await this.prisma.paymentCharge.updateMany({
         where: {
-          tenantId_branchId_id: {
-            tenantId: charge.tenantId,
-            branchId: charge.branchId,
-            id: charge.id,
-          },
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          id: charge.id,
+          status: PaymentChargeStatus.PENDING,
+          providerChargeId: charge.providerChargeId,
         },
         data: {
           settleError: safeErrorDescriptor(error).errorType,
@@ -3112,6 +3140,53 @@ export class PaymentChargesService {
       });
       throw error;
     }
+  }
+
+  /** Replays without a card token must still return the durable refusal. */
+  async assertTicketPaymentNotRefused(scope: {
+    tenantId: string;
+    branchId: string;
+    chargeId: string;
+  }): Promise<void> {
+    const charge = await this.prisma.paymentCharge.findFirst({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        id: scope.chargeId,
+      },
+    });
+    if (charge && hasPaymentAccountMismatch(charge)) {
+      throw new PaymentAccountMismatchError();
+    }
+  }
+
+  private async recordPaymentAccountMismatch(
+    charge: PaymentCharge,
+  ): Promise<PaymentCharge> {
+    await this.prisma.paymentCharge.updateMany({
+      where: {
+        id: charge.id,
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+        status: PaymentChargeStatus.PENDING,
+        providerChargeId: null,
+        paidAt: null,
+      },
+      data: {
+        status: PaymentChargeStatus.FAILED,
+        settleError: PAYMENT_ACCOUNT_MISMATCH_MARKER,
+      },
+    });
+    const current = await this.prisma.paymentCharge.findFirst({
+      where: {
+        id: charge.id,
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+      },
+    });
+    if (!current) throw new NotFoundException('Cobranca nao encontrada.');
+    return current;
   }
 
   async getCharge(user: JwtPayload, chargeId: string) {
@@ -3203,6 +3278,8 @@ export class PaymentChargesService {
         id: true,
         providerChargeId: true,
         provider: true,
+        environment: true,
+        accountRef: true,
         rail: true,
         status: true,
       },
@@ -3214,16 +3291,30 @@ export class PaymentChargesService {
       charge.rail === PaymentChargeRail.CARD &&
       !charge.providerChargeId
     ) {
+      // A busca abaixo pertence ao Mercado Pago. Uma cobranca legada de outro
+      // provedor nao pode ser declarada ausente consultando esta conta.
+      if (charge.provider !== MERCADOPAGO_PROVIDER) return;
       const provider = await this.resolveAuthoritativeProvider({
         tenantId: input.tenantId,
         branchId: input.branchId,
         provider: MERCADOPAGO_PROVIDER,
         rail: PaymentChargeRail.CARD,
       });
-      const achado = await this.cardProviders
-        ?.for({ tenantId: input.tenantId, branchId: input.branchId })
-        .then((cartao) => cartao.findChargeByReference(charge.id));
-      if (!provider || !achado) return;
+      if (!provider) return;
+      const cartao = await this.cardProviders?.for({
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+      });
+      // Ausencia em outra conta/ambiente nao prova ausencia na origem. A filial
+      // pode ter refeito o vinculo depois da reserva da cobranca.
+      if (
+        !cartao ||
+        charge.environment !== cartao.environment ||
+        (charge.accountRef && charge.accountRef !== cartao.accountRef)
+      ) {
+        return;
+      }
+      const achado = await cartao.findChargeByReference(charge.id);
 
       /*
        * `updateMany` com `providerChargeId: null` no where: se outro caminho
@@ -3232,16 +3323,21 @@ export class PaymentChargesService {
        * gravacoes do MESMO id sao inofensivas; o que nao pode e uma corrida
        * sobrescrever um id ja conhecido por outro.
        */
-      await this.prisma.paymentCharge.updateMany({
-        where: {
-          tenantId: input.tenantId,
-          branchId: input.branchId,
-          id: charge.id,
-          status: 'PENDING',
-          providerChargeId: null,
-        },
-        data: { providerChargeId: achado.providerChargeId },
-      });
+      if (achado) {
+        await this.prisma.paymentCharge.updateMany({
+          where: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            id: charge.id,
+            status: 'PENDING',
+            providerChargeId: null,
+          },
+          data: { providerChargeId: achado.providerChargeId },
+        });
+      }
+      // Busca valida e vazia segue para settleIfPaid: a reserva so expira
+      // DEPOIS do prazo, com CAS e releitura. Retornar aqui impedia a expiracao
+      // nesta varredura. Erro de busca continua lancando, sem inventar desfecho.
     }
 
     /*
@@ -3782,7 +3878,7 @@ export class PaymentChargesService {
 
   private async settleIfPaidWithinTenant(
     locator: PaymentChargeLocator,
-    opcoes: { viaWebhook?: boolean } = {},
+    opcoes: { viaWebhook?: boolean; recoverPublicCard?: boolean } = {},
   ) {
     const charge = await this.prisma.paymentCharge.findUnique({
       where: {
@@ -3794,6 +3890,35 @@ export class PaymentChargesService {
       },
     });
     if (!charge) throw new NotFoundException('Cobranca nao encontrada.');
+
+    if (
+      opcoes.recoverPublicCard &&
+      charge.rail === PaymentChargeRail.CARD &&
+      charge.publicOrderTicketId &&
+      !charge.providerChargeId &&
+      charge.status === 'PENDING'
+    ) {
+      // O job geral nao pode expirar um cartao cuja criacao pode ter chegado
+      // ao provedor. A recuperacao consulta a referencia na conta original e
+      // chama settle SEM esta opcao, evitando recursao. Depois apenas lemos:
+      // liquidar de novo contornaria a guarda de credencial indisponivel.
+      await this.reconcilePublicOrderCharge({
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        chargeId: charge.id,
+      });
+      const current = await this.prisma.paymentCharge.findUnique({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+      });
+      if (!current) throw new NotFoundException('Cobranca nao encontrada.');
+      return current;
+    }
 
     /*
      * O QUE ACONTECE DEPOIS DE LIQUIDADO (02/09/2026).
@@ -5186,10 +5311,9 @@ export class PaymentChargesService {
      */
     const trilhosVivos: string[] = [];
     if (this.pagseguro.enabled()) trilhosVivos.push('pagseguro');
-    if (this.pixProviders || this.pointTerminals) {
-      // Um `push` para os DOIS trilhos do Mercado Pago: Pix e maquininha
-      // gravam o mesmo `provider` na linha, e exigir os dois registries faria
-      // uma instalacao que so usa maquininha ficar sem varredura nenhuma.
+    if (this.pixProviders || this.cardProviders || this.pointTerminals) {
+      // Os tres trilhos gravam o mesmo provider. Uma instalacao com apenas
+      // cartao tambem precisa recuperar as cobrancas que perderam a resposta.
       trilhosVivos.push(MERCADOPAGO_PROVIDER);
     }
     if (trilhosVivos.length === 0) return summary;
@@ -5281,7 +5405,9 @@ export class PaymentChargesService {
               source: 'internal',
             },
             async () => {
-              const outcome = await this.settleIfPaidWithinTenant(locator);
+              const outcome = await this.settleIfPaidWithinTenant(locator, {
+                recoverPublicCard: true,
+              });
               const awaitingReview =
                 outcome.status === 'PAID' && outcome.publicOrderTicketId
                   ? await this.esperandoDecisaoHumana(

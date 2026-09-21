@@ -40,6 +40,11 @@ import {
   type IntegrationHttpTransport,
 } from '../integrations/contracts/integration-adapter';
 import {
+  isMercadoPagoAccountMismatch,
+  mercadoPagoErrorCauses,
+  PaymentAccountMismatchError,
+} from './payment-account-mismatch';
+import {
   cardOnlineUnavailable,
   type CardDeclineReason,
   type CardOnlineCharge,
@@ -816,6 +821,12 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
    * provedor, onde ja esta.
    */
   private recusa(code: string, response: HttpResponse): Error {
+    if (
+      code === 'MERCADOPAGO_CARD_CHARGE_FAILED' &&
+      isMercadoPagoAccountMismatch(response)
+    ) {
+      return new PaymentAccountMismatchError();
+    }
     /*
      * 401/403 nao e "provedor fora do ar": e o lojista tendo revogado a
      * autorizacao no painel dele. Retentar nao resolve, e marcar a filial como
@@ -843,23 +854,7 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
      * token, parcela, CPF ou valor. So os codigos viajam (sem `description` e
      * sem `data`, que podem carregar eco do payload); quem loga decide exibir.
      */
-    erro.providerCauses = causasDaRecusa(corpo);
+    erro.providerCauses = mercadoPagoErrorCauses(corpo);
     return erro;
   }
-}
-
-/** So os codigos de `cause[].code` da resposta de erro, sanitizados. */
-function causasDaRecusa(
-  corpo: Record<string, unknown> | null,
-): readonly string[] {
-  if (!corpo || !Array.isArray(corpo.cause)) return [];
-  const codigos: string[] = [];
-  for (const item of corpo.cause.slice(0, 8)) {
-    const causa = objeto(item);
-    const codigo = causa?.code;
-    if (typeof codigo !== 'number' && typeof codigo !== 'string') continue;
-    const plano = String(codigo).slice(0, 32);
-    if (/^[A-Za-z0-9_.-]+$/.test(plano)) codigos.push(plano);
-  }
-  return codigos;
 }
