@@ -108,35 +108,31 @@ capability que ela travava: as capabilities com prova legada continuam
   sem registro aqui até 03/09/2026. Agir como outra pessoa dentro do sistema de
   um cliente é decisão de política e de base legal, não de código.
 
-### `BLK-ACTIONS-DISABLED-001` · GitHub Actions desligado — nenhum check obrigatório consegue reportar
+### `BLK-ACTIONS-DISABLED-001` · GitHub Actions sem execução de jobs — causa administrativa ainda não comprovada
 
-- **Estado/dono:** `BLOCKED_DECISION` · Owner — desligamento deliberado,
-  declarado em 19/09/2026 como valendo por tempo indeterminado.
-- **Destrava:** `CI-COVERAGE-001`, `REL-SHA-001`, `PGM-GIT-GOV-001` e toda prova
-  same-SHA; gates G-1/G1. Enquanto durar, o gate de merge `BLOCKED_CI_EXACT_SHA`
-  é insatisfazível por construção — ele espera um CI que não pode nascer.
-- **Ação humana:** reabilitar o Actions, ou decidir e registrar qual prova passa
-  a valer no ruleset `main-required-gates`, que hoje exige
-  `Static checks and test suites` e `Portable Semgrep SAST` — dois contextos que
-  nenhum PR consegue mais produzir.
-- **Evidência que fecha:** um run de `ci.yml` e um de `security.yml` concluindo
-  no SHA do candidato; ou a decisão escrita que troca a fonte de prova, com o
-  ruleset ajustado a ela.
-- **Trabalho independente:** `pnpm gate:local -- --required --fail-fast` executa
-  as mesmas etapas do job obrigatório e é a prova que resta; o roster do vigia
-  sai de `services/external-watchdog/scripts/emit-release-roster.mjs` e entra
-  por `wrangler deploy --tag`.
-- **Estado medido:** últimos runs que executaram: `ci.yml` 947 e `security.yml`
-  960, ambos em 18/09/2026 07:08 UTC. Os três `workflow_dispatch` seguintes de
-  `ci.yml` (948, 949 e 950) terminaram em `startup_failure`; desde então nenhum
-  run dos dois chega a ser criado, e todo gatilho cai num workflow sem path
-  (`BuildFailed`) — 30 de 30 na amostra de 19/09 entre 17:39 e 19:45 UTC,
-  atravessando `push`, `pull_request` e `deployment_status`. Os 4 arquivos de
-  workflow são YAML válido, então a recusa é do Actions, não do repositório.
-  Consequências medidas: #297, #298, #299 e #300 entraram na `main` sem CI
-  algum, e o `watchdog-release-tag.yml` parou no run 1102 (18/09 07:10 UTC),
-  deixando o vigia externo etiquetado em `a27edc0f` enquanto api, web e menu já
-  servem commits diferentes.
+- **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator/Owner. O
+  identificador histórico foi preservado, mas a leitura de 21/09 confirma
+  enabled=true e workflows active; não se afirma desligamento atual.
+- **Destrava:** `CI-COVERAGE-001`, `REL-SHA-001`, `PGM-GIT-GOV-001` e prova do
+  SHA exigida pelo merge; gates G-1/G1. Run criado sem jobs não certifica os
+  testes.
+- **Ação humana:** conferir a mensagem administrativa da execução,
+  uso/faturamento e políticas da conta; solicitar suporte ao GitHub se
+  necessário. Não afrouxar o ruleset nem atribuir a falha ao budget antigo sem
+  evidência atual.
+- **Evidência que fecha:** um run de `ci.yml` e um de `security.yml` com jobs e
+  checks concluídos no SHA do candidato. Qualquer substituição de autoridade de
+  release exige decisão separada; não é realizada por esta auditoria.
+- **Trabalho independente:** preparar e validar o candidato localmente,
+  preservando resultados, falhas e identidade do artefato. Os testes locais não
+  autorizam sozinhos merge, alteração do ruleset ou publicação do vigia.
+- **Estado medido:** API GitHub em 21/09/2026: enabled=true,
+  sha_pinning_required=true, cinco workflows active e referências uses fixadas
+  em SHA. Run 35609745643, evento schedule, SHA e86a777b, path BuildFailed,
+  conclusion startup_failure; total_count de jobs=0 e nenhum check-run na suíte.
+  Isso não revela o motivo administrativo exato. A hipótese de vigia com roster
+  antigo exige leitura do Worker instalado; SHAs diferentes entre API, web e
+  menu são esperados quando os watchPatterns diferem.
 
 ## B — Operação e infraestrutura
 

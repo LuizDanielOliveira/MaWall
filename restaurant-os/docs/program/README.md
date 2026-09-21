@@ -13,12 +13,12 @@ p0_open: 26
 
 | Fonte                | Estado em 19/09/2026                                                                                                                                                                |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Candidato reancorado | `e86a777b92f8f4787f6055214abec9bc78145957`, `codex/link-publico-experiencia-20260914`                                                                                               |
+| Candidato reancorado | `e86a777b92f8f4787f6055214abec9bc78145957`, `codex/conclusao-auditoria-20260921`                                                                                                    |
 | Control Plane v4     | indisponível e não versionado; nenhuma contagem viva promovida                                                                                                                      |
 | Pacote v3            | externo, sem Git e parcial; `MANIFEST.sha256` cobre 105 de 1.422 arquivos                                                                                                           |
 | CI exact-main        | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) falhou; Chromium foi `skipped` (SHA `7bbdf62f`, Δ232)                                      |
 | Segurança exact-main | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811): somente Portable Semgrep comprovado; demais partes não comprovadas (SHA `7bbdf62f`, Δ232) |
-| Merge                | `BLOCKED_CI_EXACT_SHA` até CI integral verde no HEAD desta projeção                                                                                                                 |
+| Merge                | `BLOCKED_CI_EXACT_SHA` aguarda CI do candidato e aprovação final de publicação                                                                                                      |
 | Lançamento público   | `NO_GO`; `promotionEligible: false`                                                                                                                                                 |
 
 Não existe fonte v4 local ou versionada que permita recalcular geração, eventos
@@ -99,7 +99,8 @@ Authority). Para o merge desta projeção, o code gate pode ficar verde sem
 promover G0–G6. Para o lançamento público, permanecem obrigatórias provas atuais
 de:
 
-- frota Railway same-SHA, schema e fingerprint;
+- publicação do candidato: cada serviço no SHA esperado pelo
+  roster/watchPatterns, schema e fingerprint coerentes;
 - migrations, três backups, restore no schema atual, rollback e RTO;
 - watchdog com destino humano e `TENANT_GUARD_MODE=enforce`;
 - reconcile, refund e DLQ em ambiente real;

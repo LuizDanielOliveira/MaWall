@@ -1,7 +1,7 @@
 # Estado atual do programa — derivado
 
 > Projeção conservadora do Git para
-> `codex/link-publico-experiencia-20260914@e86a777b`, gerada por
+> `codex/conclusao-auditoria-20260921@e86a777b`, gerada por
 > `scripts/project-program-truth.mjs`. Não há fonte do Control Plane v4
 > disponível ou versionada; nenhum estado antigo é promovido sem prova atual no
 > SHA exato.
@@ -26,7 +26,7 @@ legacy_claimed_blockers_open: 18
 ## 0. Ancoragem e supersessão
 
 - **Candidato reancorado:** `e86a777b92f8f4787f6055214abec9bc78145957`
-- **Branch:** `codex/link-publico-experiencia-20260914`
+- **Branch:** `codex/conclusao-auditoria-20260921`
 - **Data do commit alvo:** 2026-09-19
 - **Projetor:** `node scripts/project-program-truth.mjs --sha=e86a777b92f8f4787f6055214abec9bc78145957`
 - **Gate de merge:** `BLOCKED_CI_EXACT_SHA`
@@ -109,14 +109,16 @@ Cada linha abaixo é uma prova de outro SHA; o estado conservador é sempre
 
 ## 4. Decisão por efeito
 
-**Merge:** `BLOCKED_CI_EXACT_SHA`. O run exact-main `33523702806` falhou e
-Chromium foi pulado. Falta CI integral verde no HEAD final desta projeção e
-receipt JIT específico para esse SHA.
+**Merge:** `BLOCKED_CI_EXACT_SHA`. Em 21/09, Actions está enabled e os workflows
+estão active, mas o run da main `35609745643` terminou em startup_failure, sem
+jobs. Provas locais da revisão estão em docs/audits/execucao-2026-09-21.md; não
+substituem automaticamente os checks exigidos pelo ruleset nem o receipt JIT.
 
 **Lançamento público:** `NO_GO`, `promotionEligible: false`. Permanecem
 obrigatórias provas atuais de:
 
-- frota Railway same-SHA, schema e fingerprint;
+- publicação do candidato: cada serviço no SHA esperado pelo
+  roster/watchPatterns, schema e fingerprint coerentes;
 - migrations, três backups, restore no schema atual, rollback e RTO;
 - watchdog com destino humano e `TENANT_GUARD_MODE=enforce`;
 - reconcile, refund e DLQ em ambiente real;

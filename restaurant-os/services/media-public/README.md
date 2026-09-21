@@ -25,6 +25,12 @@ node --test services/media-public/test/*.test.mjs
 node services/external-watchdog/node_modules/wrangler/bin/wrangler.js deploy --config services/media-public/wrangler.jsonc --dry-run
 ```
 
+Depois de construir o painel com `node scripts/check-frontend-contracts.mjs --app=web`,
+execute `node scripts/check-web-product-media.mjs`. Essa prova usa inputs de arquivo,
+decodificação de PNG, conversão WebP, vídeo WebM e XMLHttpRequest reais no Chromium.
+API, respostas R2 e persistência do produto são simuladas; nenhum arquivo é enviado
+à produção. O relatório identifica o artefato usado e não certifica ativação do R2.
+
 Os testes usam o Miniflare/workerd fixado pelo Wrangler já instalado para o watchdog. O adaptador de opções V4 é exportado oficialmente por essa versão do Miniflare 5; o runtime e o R2 local são reais. O armazenamento é temporário, sem autenticação Cloudflare, com porta loopback aleatória, e `dispose()` encerra o runtime. A única origem local de teste é `http://127.0.0.1:52440`; ela não integra o CORS de produção.
 
 ## Ativação
