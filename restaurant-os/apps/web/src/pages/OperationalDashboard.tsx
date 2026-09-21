@@ -173,13 +173,13 @@ const CustomersCenter = retryableLazyComponent(
     ),
   ),
 );
-const ReservationsCenter = retryableLazyComponent(() =>
+const ReservationsCenter = retryableLazyComponent(withLocalePart("reservations", () =>
   loadSectionModule<typeof ReservationsCenterModule>("reservations").then(
     ({ ReservationsCenter }) => ({
       default: ReservationsCenter,
     }),
   ),
-);
+));
 const SettingsCenter = retryableLazyComponent(
   withLocalePart("settings", () =>
     loadSectionModule<typeof SettingsCenterModule>("settings").then(

@@ -88,6 +88,7 @@ const SECTION_LOCALE_PART = Object.freeze({
   customers: "customers",
   integrations: "integrations",
   reports: "reports",
+  reservations: "reservations",
   settings: "settings",
 });
 const partsOf = (section) => {
