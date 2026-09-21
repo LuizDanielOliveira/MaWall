@@ -78,17 +78,8 @@ const gateDocumentPaths = new Set([
   "restaurant-os/docs/releases/full-capability-sandbox.json",
   "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
 ]);
-// O teste da baseline LF (scripts/tests/token-adoption-eol.test.mjs) so e
-// isolado no Windows, onde o checkout em CRLF o derruba. No Linux — a maquina
-// do CI — ele roda aqui tambem: ate 03/09/2026 era isolado em toda parte, e
-// um PR passou 39/39 no portao e reprovou no CI exatamente nele.
-const recoveryContractSkipArgs =
-  process.platform === "win32"
-    ? [
-        "--test-skip-pattern",
-        "^a baseline gravada esta na unidade normalizada em LF$",
-      ]
-    : [];
+// A medicao de substrato ja normaliza LF/CRLF; o mesmo contrato roda no Windows.
+const recoveryContractSkipArgs = [];
 // Hashes SHA-256 das sete linhas normalizadas (caminho + conteudo, sem numero
 // de linha). Assim o ratchet prova o conjunto exato sem duplicar no proprio
 // gate as URLs com senha que o scanner deve encontrar.
@@ -377,8 +368,8 @@ function assertFreshFrontendBundleStages(stages) {
   const expectedStages = [
     {
       nome: "build da vitrine publica",
-      comando: "pnpm",
-      args: ["--filter", "menu", "build"],
+      comando: "node",
+      args: ["./scripts/check-frontend-contracts.mjs", "--app=menu", "--build-only"],
     },
     {
       nome: "exposicao de segredo no front",
@@ -419,8 +410,8 @@ function assertFreshFrontendBundleStages(stages) {
 const selfTestPlanner = () => {
   const storefrontBuildStage = {
     nome: "build da vitrine publica",
-    comando: "pnpm",
-    args: ["--filter", "menu", "build"],
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=menu", "--build-only"],
   };
   const frontendSecretScanStage = {
     nome: "exposicao de segredo no front",
@@ -1294,14 +1285,14 @@ const etapas = [
     args: ["--filter", "web", "lint"],
   },
   {
-    nome: "contratos do front",
-    comando: "pnpm",
-    args: ["--filter", "web", "test"],
+    nome: "build do front",
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=web", "--build-only"],
   },
   {
-    nome: "build do front",
-    comando: "pnpm",
-    args: ["--filter", "web", "build"],
+    nome: "contratos do front",
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=web", "--test-only"],
   },
   // OS TRES PORTOES DO SALAO 3D.
   //
@@ -1354,14 +1345,29 @@ const etapas = [
     args: ["./scripts/check-web-security-baseline.mjs"],
   },
   {
-    nome: "contratos da vitrine publica",
-    comando: "pnpm",
-    args: ["--filter", "menu", "test"],
+    nome: "build da vitrine publica",
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=menu", "--build-only"],
   },
   {
-    nome: "build da vitrine publica",
-    comando: "pnpm",
-    args: ["--filter", "menu", "build"],
+    nome: "contratos da vitrine publica",
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=menu", "--test-only"],
+  },
+  {
+    nome: "isolamento da vitrine publica",
+    comando: "node",
+    args: ["./scripts/check-public-store-isolation.mjs"],
+  },
+  {
+    nome: "qualidade do console de plataforma",
+    comando: "node",
+    args: ["./scripts/check-platform-console-quality.mjs"],
+  },
+  {
+    nome: "orcamento do bundle do painel",
+    comando: "node",
+    args: ["./scripts/check-web-bundle-budget.mjs"],
   },
   {
     // O scanner e intencionalmente fail-closed: ambos os bundles precisam

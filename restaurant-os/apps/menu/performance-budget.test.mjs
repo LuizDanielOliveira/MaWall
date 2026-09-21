@@ -120,7 +120,7 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
   assert.ok(fontBytes <= LIMITS.fonts, `fontes ${fontBytes} > ${LIMITS.fonts}`);
 });
 
-test("as telas de depois da escolha nao viajam no chunk de entrada", () => {
+test("as telas de depois da escolha nao viajam no chunk de entrada", (context) => {
   /*
    * A DIVISAO PRECISA CONTINUAR EXISTINDO.
    *
@@ -132,7 +132,11 @@ test("as telas de depois da escolha nao viajam no chunk de entrada", () => {
    *
    * Contar os pedacos e o jeito barato de garantir que a divisao sobreviveu.
    */
-  if (!existsSync(DIST)) return;
+  if (!existsSync(DIST)) {
+    assert.notEqual(process.env.MENU_ARTIFACT_REQUIRED, "1", "dist obrigatorio ausente");
+    context.skip("dist ausente; rode o perfil obrigatorio para validar o build");
+    return;
+  }
   const names = filesUnder(DIST)
     .filter((file) => extname(file) === ".js")
     .map((file) => basename(file));

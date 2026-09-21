@@ -183,6 +183,7 @@ test("toda resposta real carrega os cabecalhos de seguranca", async (t) => {
   await withServer(async (base) => {
     const index = await fetch(`${base}/`);
     if (index.status === 500) {
+      assert.notEqual(process.env.WEB_ARTIFACT_REQUIRED, "1", "dist obrigatorio ausente");
       t.skip("dist ausente — rode `vite build` antes deste contrato");
       return;
     }

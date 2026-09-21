@@ -438,7 +438,7 @@ jobs:
         run: pnpm typecheck
 
       - name: Frontend contract tests
-        run: pnpm --filter @restaurant-os/web test
+        run: node ./scripts/check-frontend-contracts.mjs --app=web
 
       # O storefront publico e a UNICA superficie de escrita anonima no ar, e
       # ate 07/08/2026 a palavra "menu" nao aparecia neste arquivo: seus
@@ -449,7 +449,10 @@ jobs:
       # rodavam no CI. `pnpm build` e `pnpm typecheck` acima ja cobrem o app
       # pelo turbo — o que faltava era a suite.
       - name: Public storefront (apps/menu) contract tests
-        run: pnpm --filter @restaurant-os/menu test
+        run: node ./scripts/check-frontend-contracts.mjs --app=menu
+
+      - name: Public storefront isolation
+        run: pnpm check:public-store-isolation
 
       - name: Public SDK and canonical integration contract tests
         run: |
@@ -531,7 +534,7 @@ jobs:
       - name: Enforce non-sharded frontend quality gates
         run: >-
           node ./scripts/check-web-quality.mjs
-          --only=bundle,security,secrets,release-identity,a11y,design,tokens,i18n,integration-budget,journey,firefox
+          --only=bundle,security,secrets,release-identity,a11y,design,tokens,i18n,platform-console,integration-budget,journey,firefox
 
       # O GATE DE NAVEGADOR DA LOJA PUBLICA ENTRA NO CI — 02/09/2026 (GO-TOOL-04).
       #

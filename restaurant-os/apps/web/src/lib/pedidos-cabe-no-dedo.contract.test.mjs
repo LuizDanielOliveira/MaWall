@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 
 /**
