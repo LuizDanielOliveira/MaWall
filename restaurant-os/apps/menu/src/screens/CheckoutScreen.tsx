@@ -641,19 +641,15 @@ export function CheckoutScreen({
      * o foco ao campo certo. Uma segunda mensagem aqui competiria com aquela.
      */
     let sealedCard: SealedCard | null = null;
-    if (isCardOnline) {
-      if (!cardRef.current) {
-        setSending(false);
-        return setError({ title: t.payment.cardNotReady });
-      }
-      sealedCard = await cardRef.current.seal();
-      if (!sealedCard) {
-        setSending(false);
-        return;
-      }
-    }
-
     try {
+      if (isCardOnline) {
+        if (!cardRef.current) {
+          return setError({ title: t.payment.cardNotReady });
+        }
+        sealedCard = await cardRef.current.seal();
+        if (!sealedCard) return;
+      }
+
       await onSubmit({
         name: name.trim(),
         phone: digits,
@@ -697,7 +693,10 @@ export function CheckoutScreen({
           hasActiveOrder,
         });
         if (copy) setError(copy);
+      } else {
+        setError({ title: t.errors.network, hint: t.errors.networkHint });
       }
+    } finally {
       setSending(false);
     }
   }

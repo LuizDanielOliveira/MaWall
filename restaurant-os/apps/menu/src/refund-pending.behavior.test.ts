@@ -63,9 +63,25 @@ registerHooks({
   },
 });
 
-const { paymentNoteFor, stopsTracking } = await import(
+const { paymentNoteFor, stopsTracking, awaitingPaymentCopy } = await import(
   "./screens/DoneScreen.tsx"
 );
+
+test("Pix sem QR acompanha o pedido salvo sem prometer preparo nem código inexistente", () => {
+  const copy = awaitingPaymentCopy("PIX", false);
+  assert.match(copy.title, /Pix indisponível/);
+  assert.match(copy.body, /ainda não foi enviado para preparo/);
+  assert.match(copy.body, /cancelar este pedido/);
+  assert.doesNotMatch(copy.body, /Pague pelo código/);
+  assert.equal(awaitingPaymentCopy("PIX", true).body, t.track.awaitingPaymentBody);
+  assert.doesNotMatch(awaitingPaymentCopy("CARD", false).body, /código/);
+  assert.doesNotMatch(awaitingPaymentCopy(null, false).body, /código/);
+});
+
+test("cartão encerrado deixa de afirmar confirmação bancária em andamento", () => {
+  assert.equal(paymentNoteFor(bloco({ onlineMethod: "CARD", paymentStatus: "EXPIRED" })), t.track.payCardExpired);
+  assert.equal(paymentNoteFor(bloco({ onlineMethod: "CARD", paymentStatus: "PENDING", failed: true })), t.track.payVoidPendingUnknown);
+});
 
 /** O bloco de pagamento com tudo neutro; cada teste muda so o que mede. */
 function bloco(

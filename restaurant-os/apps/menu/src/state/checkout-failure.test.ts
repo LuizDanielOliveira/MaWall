@@ -47,6 +47,21 @@ function shopError(
 
 const TRANSPORTE = /^(unavailable|malformed|timeout|network_failure|offline|HTTP \d+|http_\d+)$/;
 
+test('rejeição da conta de pagamento não culpa o cartão nem o endereço', () => {
+  const error = shopError(422, {
+    code: CHECKOUT_FAILURE_CODES.paymentAccount,
+    userMessage: 'Conta incompatível.',
+  });
+  assert.equal(hasServerVerdict(error), true);
+  for (const delivering of [true, false]) {
+    const copy = describeCheckoutFailure(error, { ...ctx, delivering });
+    assert.match(copy!.title, /conta conectada/);
+    assert.match(copy!.hint!, /outra forma de pagamento/);
+    assert.notEqual(copy!.title, t.errors.quoteStale);
+    assert.notEqual(copy!.title, t.errors.cardDeclined);
+  }
+});
+
 test('coupon 422 directs the customer to the coupon even during delivery', () => {
   for (const delivering of [true, false]) {
     const copy = describeCheckoutFailure(shopError(422, {

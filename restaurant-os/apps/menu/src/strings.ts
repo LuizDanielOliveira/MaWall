@@ -714,6 +714,14 @@ export const t = {
     awaitingPaymentTitle: "Falta o pagamento",
     awaitingPaymentBody:
       "Esta loja prepara o pedido depois de receber. Pague pelo código abaixo e o pedido entra na fila na hora.",
+    awaitingCardTitle: "Confirmando o pagamento",
+    awaitingCardBody:
+      "Seu pedido está salvo e aguarda a confirmação do pagamento para seguir à loja. Acompanhe por aqui antes de tentar pagar novamente.",
+    awaitingPixCodeTitle: "Pedido salvo; Pix indisponível",
+    awaitingPixCodeBody:
+      "O código Pix ainda não ficou disponível. O pedido está salvo, mas ainda não foi enviado para preparo. Você pode acompanhar por aqui ou cancelar este pedido antes de escolher outra forma de pagamento.",
+    awaitingUnknownPaymentBody:
+      "Seu pedido está salvo e aguarda a confirmação do pagamento para seguir à loja. Confira a situação abaixo.",
     acceptedTitle: "Pedido aceito",
     acceptedBody: "A loja confirmou e vai começar o preparo.",
     // A jornada que o ticket público passou a acompanhar. Antes destas frases a
@@ -787,6 +795,10 @@ export const t = {
     payCardApproved: "Pagamento aprovado. A loja já foi avisada.",
     payCardPending:
       "Estamos confirmando o pagamento com o banco. Não é preciso pagar de novo.",
+    payCardExpired:
+      "O prazo de pagamento terminou. Confira a situação do pedido antes de fazer uma nova compra.",
+    payVoidPendingUnknown:
+      "Este pedido não seguirá para preparo. Estamos conferindo o pagamento; se houve cobrança, acompanhe a devolução por aqui.",
     payHowTo:
       "Abra o app do banco, escolha Pix copia e cola e cole o código abaixo.",
     payCopy: "Copiar código Pix",
@@ -838,7 +850,7 @@ export const t = {
     // 202 sem cobrança: o provedor caiu e o pedido entrou assim mesmo. Não é
     // erro — o pedido existe, só o código não saiu.
     payUnavailable:
-      "Não foi possível gerar o código agora. Seu pedido entrou e o pagamento pode ser combinado diretamente com o restaurante.",
+      "O código Pix não está disponível. Acompanhe a situação por aqui ou cancele este pedido antes de tentar outra forma de pagamento.",
     // Reabriu o link: o código existe, mas nasceu na tela do envio e não é
     // guardado no aparelho. Dizer "não foi possível gerar" aqui seria mentir
     // sobre uma cobrança que está de pé.
@@ -1110,6 +1122,9 @@ export const t = {
      * saiu.
      */
     cardDeclined: "O pagamento não foi aprovado.",
+    paymentAccountMismatch: "Não foi possível pagar com a conta conectada desta loja.",
+    paymentAccountMismatchHint:
+      "Fale com a loja para conferir a conta de recebimento ou escolha outra forma de pagamento.",
     cardDeclinedHint:
       "Nada foi cobrado. Confira os dados, tente outro cartão ou escolha outra forma de pagamento.",
 

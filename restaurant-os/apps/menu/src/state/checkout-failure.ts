@@ -33,6 +33,7 @@ export const CHECKOUT_FAILURE_CODES = Object.freeze({
   capacity: 'PUBLIC_ORDER_CAPACITY_EXCEEDED',
   fulfillment: 'PUBLIC_FULFILLMENT_UNAVAILABLE',
   payment: 'PUBLIC_PAYMENT_METHOD_UNAVAILABLE',
+  paymentAccount: 'PUBLIC_ORDER_PAYMENT_ACCOUNT_MISMATCH',
   storeClosed: 'PUBLIC_STORE_CLOSED',
   itemGone: 'PUBLIC_ORDER_ITEM_UNAVAILABLE',
   belowMinimum: 'PUBLIC_ORDER_BELOW_MINIMUM',
@@ -110,6 +111,11 @@ export function describeCheckoutFailure(
       };
     case CARD_DECLINED_CODE:
       return { title: t.errors.cardDeclined, hint: t.errors.cardDeclinedHint };
+    case CHECKOUT_FAILURE_CODES.paymentAccount:
+      return {
+        title: t.errors.paymentAccountMismatch,
+        hint: t.errors.paymentAccountMismatchHint,
+      };
     case CHECKOUT_FAILURE_CODES.captcha:
       return { title: t.errors.captcha, hint: t.errors.captchaHint };
     case CHECKOUT_FAILURE_CODES.idempotency:

@@ -359,7 +359,8 @@ test("midia remota tem dimensoes, decode e politica de referenciador", () => {
 test("copy financeira nao promete estorno pendente nem pagamento na entrega", () => {
   const strings = read("./src/strings.ts");
   assert.match(strings, /O pagamento foi devolvido pelo mesmo Pix/);
-  assert.match(strings, /diretamente com o restaurante/);
+  assert.match(strings, /cancele este pedido antes de tentar outra forma de pagamento/);
+  assert.doesNotMatch(strings, /Seu pedido entrou e o pagamento pode ser combinado/);
   assert.doesNotMatch(strings, /O pagamento está sendo devolvido/);
   assert.doesNotMatch(strings, /pagamento pode ser combinado na entrega/);
 });

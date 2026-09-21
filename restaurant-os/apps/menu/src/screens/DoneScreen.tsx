@@ -202,6 +202,23 @@ export function stopsTracking(
   return step !== null && isTerminal(step) && paymentStatus !== "PENDING";
 }
 
+/** A instrução depende da ação disponível; cartão nunca tem um código Pix. */
+export function awaitingPaymentCopy(
+  method: "PIX" | "CARD" | null,
+  hasCharge: boolean,
+): { title: string; body: string } {
+  if (method === "CARD") {
+    return { title: t.track.awaitingCardTitle, body: t.track.awaitingCardBody };
+  }
+  if (hasCharge) {
+    return { title: t.track.awaitingPaymentTitle, body: t.track.awaitingPaymentBody };
+  }
+  if (method === "PIX") {
+    return { title: t.track.awaitingPixCodeTitle, body: t.track.awaitingPixCodeBody };
+  }
+  return { title: t.track.awaitingPaymentTitle, body: t.track.awaitingUnknownPaymentBody };
+}
+
 /**
  * A FRASE do bloco de pagamento — ou `null` quando o que entra ali nao e frase
  * nenhuma, e sim o copia-e-cola do Pix com relogio e QR.
@@ -242,6 +259,8 @@ export function paymentNoteFor(estado: {
     // fez, nao achava, e ligava para a loja por um estorno que estava certo.
     if (paymentStatus === "REFUNDED") return t.track.payRefundedCard;
     if (paymentStatus === "REFUND_PENDING") return t.track.payRefundPending;
+    if (failed && paymentStatus === "PENDING") return t.track.payVoidPendingUnknown;
+    if (paymentStatus === "EXPIRED") return t.track.payCardExpired;
     return t.track.payCardPending;
   }
   if (paymentStatus === "PAID") return t.track.payPaid;
@@ -260,9 +279,11 @@ export function paymentNoteFor(estado: {
   // O pedido nao vai andar, mas o codigo desta aba ainda e colavel no app do
   // banco. Oferecer o copia-e-cola aqui seria convidar o cliente a pagar por
   // comida que ninguem vai fazer.
-  if (failed && paymentStatus === "PENDING") return t.track.payVoidPending;
+  if (failed && paymentStatus === "PENDING") {
+    return onlineMethod === "PIX" ? t.track.payVoidPending : t.track.payVoidPendingUnknown;
+  }
   if (!hasCharge) {
-    return awaitingOnlinePayment
+    return awaitingOnlinePayment && onlineMethod === "PIX"
       ? t.track.payUnavailable
       : t.track.payPendingNoCode;
   }
@@ -675,14 +696,14 @@ export function DoneScreen({
     if (!step) return;
     const titulo =
       awaitingPayment && step === 'PENDING_REVIEW'
-        ? t.track.awaitingPaymentTitle
+        ? awaitingPaymentCopy(onlineMethod, Boolean(charge)).title
         : COPY[step].title;
     document.title = `${titulo} · ${store.name}`;
     if (previousStep.current && previousStep.current !== step) {
       setJourneyAnnouncement(t.track.statusChanged(titulo));
     }
     previousStep.current = step;
-  }, [awaitingPayment, step, store.name]);
+  }, [awaitingPayment, onlineMethod, charge, step, store.name]);
 
   // Reabriu o link e a primeira resposta ainda não chegou. Enquanto isso a tela
   // diz o que está fazendo — em vez de piscar uma confirmação sem pedido.
@@ -726,7 +747,7 @@ export function DoneScreen({
    */
   const copy =
     awaitingPayment && step === 'PENDING_REVIEW'
-      ? { title: t.track.awaitingPaymentTitle, body: t.track.awaitingPaymentBody }
+      ? awaitingPaymentCopy(onlineMethod, Boolean(charge))
       : COPY[step];
   const failed = isBadEnding(step);
   /**
@@ -756,7 +777,7 @@ export function DoneScreen({
     failed,
     hasCharge: Boolean(charge),
     codeExpired: secondsLeft === 0,
-    awaitingOnlinePayment,
+    awaitingOnlinePayment: awaitingPayment,
   });
 
   /*
@@ -804,7 +825,7 @@ export function DoneScreen({
   let etaSmall: string | null = null;
   let etaLegend: string | null = null;
   let etaClock = false;
-  if (scheduled && showsPromise(step)) {
+  if (!awaitingPayment && scheduled && showsPromise(step)) {
     /*
      * O PEDIDO AGENDADO TOMA O HERO — e ele vem ANTES da janela prometida de
      * proposito. Num pedido para amanha as 20h, "Pronto em 20-40 min" e a
@@ -815,7 +836,7 @@ export function DoneScreen({
     etaKicker = t.schedule.scheduledDay(scheduled.day);
     etaClock = true;
     etaHero = scheduled.time;
-  } else if (showsPromise(step)) {
+  } else if (!awaitingPayment && showsPromise(step)) {
     if (promised) {
       etaLegend = t.track.promisedRange(
         storeTime(promised.from, store),
@@ -860,7 +881,7 @@ export function DoneScreen({
    * reduzido nada disso existe: as animacoes moram inteiras num bloco
    * `no-preference` e o estado base e o final.
    */
-  const arrival = initialStep !== null && !failed;
+  const arrival = initialStep !== null && !failed && !awaitingPayment;
 
   const confirmCancel = async () => {
     if (cancelBusy) return;
@@ -965,7 +986,7 @@ export function DoneScreen({
             >
               {/* O numero do balcao quando o tracking ja o trouxe; o titulo
                   de estado cobre o resto (antes do aceite, API antiga). */}
-              {displayCode ? t.track.orderNumber(displayCode) : copy.title}
+              {displayCode && !awaitingPayment && !failed ? t.track.orderNumber(displayCode) : copy.title}
             </h1>
             <p className="shop-done2__sub">{store.name}</p>
           </div>

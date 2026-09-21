@@ -164,6 +164,32 @@ export const CARD_DEVICE_ORIGIN = 'https://www.mercadolibre.com';
 /** Teto de espera do script. Ver `api.ts`: rede sem teto não falha, trava. */
 export const CARD_SDK_TIMEOUT_MS = 12_000;
 
+/** O script carregado não garante que as chamadas seguintes respondam. */
+export const CARD_OPERATION_TIMEOUT_MS = 12_000;
+
+class CardOperationTimeout extends Error {}
+
+/**
+ * O SDK não oferece cancelamento. Uma resposta tardia é descartada: este
+ * limite envolve só uma consulta ou tokenização, nunca o envio do pedido.
+ */
+async function boundedCardOperation<T>(operation: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new CardOperationTimeout()),
+          CARD_OPERATION_TIMEOUT_MS,
+        );
+      }),
+      operation(),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * ONDE OS IFRAMES DO PROVEDOR ENTRAM — por NOME, e não por referência.
  *
@@ -516,7 +542,7 @@ export function mountSecureFields(
   };
 }
 
-export type SealFailureReason = 'sdk' | 'fields' | 'brand' | 'tokenize';
+export type SealFailureReason = 'sdk' | 'fields' | 'brand' | 'tokenize' | 'timeout';
 
 export type SealResult =
   | { ok: true; sealed: SealedCard }
@@ -548,28 +574,37 @@ export async function resolvePaymentMethod(
   sdk: CardSdk,
   bin: string | null,
 ): Promise<ResolvedPaymentMethod | null> {
-  if (!bin) return null;
   try {
-    const response = await sdk.getPaymentMethods({ bin });
-    const first = response?.results?.[0];
-    const paymentMethodId =
-      typeof first?.id === 'string' && first.id.trim() !== ''
-        ? first.id.trim()
-        : null;
-    if (!paymentMethodId) return null;
-    const issuer = first?.issuer?.id;
-    return {
-      paymentMethodId,
-      issuerId:
-        typeof issuer === 'string' && issuer.trim() !== ''
-          ? issuer.trim()
-          : typeof issuer === 'number' && Number.isFinite(issuer)
-            ? String(issuer)
-            : null,
-    };
+    return await queryPaymentMethod(sdk, bin);
   } catch {
     return null;
   }
+}
+
+async function queryPaymentMethod(
+  sdk: CardSdk,
+  bin: string | null,
+): Promise<ResolvedPaymentMethod | null> {
+  if (!bin) return null;
+  const response = await boundedCardOperation(() =>
+    sdk.getPaymentMethods({ bin }),
+  );
+  const first = response?.results?.[0];
+  const paymentMethodId =
+    typeof first?.id === 'string' && first.id.trim() !== ''
+      ? first.id.trim()
+      : null;
+  if (!paymentMethodId) return null;
+  const issuer = first?.issuer?.id;
+  return {
+    paymentMethodId,
+    issuerId:
+      typeof issuer === 'string' && issuer.trim() !== ''
+        ? issuer.trim()
+        : typeof issuer === 'number' && Number.isFinite(issuer)
+          ? String(issuer)
+          : null,
+  };
 }
 
 /**
@@ -608,22 +643,35 @@ export async function prepareCardPayment(input: {
    */
   payerEmail?: string | null;
 }): Promise<SealResult> {
-  const method = await resolvePaymentMethod(input.sdk, input.bin);
+  let method: ResolvedPaymentMethod | null;
+  try {
+    method = await queryPaymentMethod(input.sdk, input.bin);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof CardOperationTimeout ? 'timeout' : 'brand',
+    };
+  }
   if (!method) return { ok: false, reason: 'brand' };
 
   const taxDigits = input.fields.taxId.replace(/\D+/g, '');
   let token: { id?: string | null } | null;
   try {
-    token = await input.sdk.fields.createCardToken({
-      cardholderName: input.fields.holder.trim().replace(/\s+/g, ' '),
-      // `CPF` fixo porque este checkout só aceita CPF (`isValidTaxId`). Mandar
-      // o tipo errado é uma recusa muda: o provedor valida documento contra
-      // tipo, e "CNPJ" com onze dígitos não passa.
-      identificationType: 'CPF',
-      identificationNumber: taxDigits,
-    });
-  } catch {
-    return { ok: false, reason: 'tokenize' };
+    token = await boundedCardOperation(() =>
+      input.sdk.fields.createCardToken({
+        cardholderName: input.fields.holder.trim().replace(/\s+/g, ' '),
+        // `CPF` fixo porque este checkout só aceita CPF (`isValidTaxId`). Mandar
+        // o tipo errado é uma recusa muda: o provedor valida documento contra
+        // tipo, e "CNPJ" com onze dígitos não passa.
+        identificationType: 'CPF',
+        identificationNumber: taxDigits,
+      }),
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof CardOperationTimeout ? 'timeout' : 'tokenize',
+    };
   }
   const id = typeof token?.id === 'string' ? token.id.trim() : '';
   // Um token vazio com promessa resolvida é o caso real de uma chave pública
