@@ -1,9 +1,30 @@
+const PUBLIC_FAILURE_CODES = new Set([
+  "PUBLIC_STORE_UNAVAILABLE", "PUBLIC_STORE_CLOSED",
+  "PUBLIC_PAYMENT_METHOD_UNAVAILABLE", "PUBLIC_FULFILLMENT_UNAVAILABLE",
+  "PUBLIC_ORDER_CAPACITY_EXCEEDED", "PUBLIC_CHECKOUT_CAPTCHA_REQUIRED",
+  "PUBLIC_ORDER_IDEMPOTENCY_KEY_MISMATCH", "IDEMPOTENCY_CONFLICT",
+  "IDEMPOTENCY_IN_PROGRESS",
+]);
+const FAILURE_STAGES = new Set(["state-recovery", "replay", "submit", "tracking", "cancel"]);
+
 export class SyntheticMonitorError extends Error {
   constructor(code, message, options = {}) {
     super(message, options);
     this.name = "SyntheticMonitorError";
     this.code = code;
+    if (PUBLIC_FAILURE_CODES.has(options.businessCode)) {
+      this.businessCode = options.businessCode;
+    }
   }
+}
+
+export function syntheticFailureLog(error) {
+  const safe = asSyntheticError(error);
+  return {
+    event: "synthetic_monitor_failed", code: safe.code,
+    ...(FAILURE_STAGES.has(safe.stage) ? { stage: safe.stage } : {}),
+    ...(PUBLIC_FAILURE_CODES.has(safe.businessCode) ? { businessCode: safe.businessCode } : {}),
+  };
 }
 
 export function asSyntheticError(error) {
