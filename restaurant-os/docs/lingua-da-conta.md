@@ -433,6 +433,7 @@ maneiras obriga o operador a aprender as três.
 | --- | --- | --- |
 | **Conta** | tíquete → recibo | a referência |
 | **Entregas** (doca) | cartão da fila → **recibo do pedido** no palco | 20/09/2026. Escala do título reduzida (348px de doca); a barra virou a espera contra o limite de alerta; o fio da faixa ganhou contagem porque ali o conjunto é a equipe inteira |
+| **Entregas** (fluxo) | fila → palco → garagem → despacho | 21/09/2026. A escada cobre o **caminho do operador**: cartões da fila, abas, cápsula, faixas, os cinco atos do palco e a lista de entregadores. **Ainda fora:** iFood (26 regras), painel de entregadores (7), inteligência (5), régua de pagamento (5), resumo do turno (3) |
 | **Entregas** (atos que cobram) | palco de desistir / liberar sem código | 20–21/09/2026. Sem lista: a consequência no lugar dela, o pé solto, e o palco inteiro no tom do ato — vermelho para desistir (destrói), âmbar para liberar (exceção). A seção 9b nasceu aqui |
 | **Entregas** (garagem) | linha de entregador | a lista de comparação que deu origem à seção 3b; régua de 56px, anel na cor da pessoa no mapa, carga em traços |
 

@@ -229,7 +229,7 @@ html:has([data-ui-version="2"] .rd-page) {
   gap: var(--ros-space-2);
   min-inline-size: 0;
   color: var(--ros-text-soft);
-  font-size: 0.625rem;
+  font-size: var(--ros-type-micro);
   font-weight: var(--ros-weight-semibold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -493,8 +493,8 @@ html:has([data-ui-version="2"] .rd-page) {
   margin: 0;
   padding: 0.5rem 0.625rem;
   color: var(--ros-text-soft);
-  font-size: var(--ros-type-subhead);
-  letter-spacing: var(--ros-type-subhead-track);
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
 }
 
 /* 44px de alvo, e o endereco inteiro em duas linhas — nunca cortado: o que
@@ -715,7 +715,8 @@ html:has([data-ui-version="2"] .rd-page) {
   background: transparent;
   color: var(--ros-text-soft);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
   font-weight: var(--ros-weight-semibold);
   white-space: nowrap;
   cursor: pointer;
@@ -835,7 +836,7 @@ html:has([data-ui-version="2"] .rd-page) {
   gap: var(--ros-space-2);
   margin: 0.25rem 0.125rem 0;
   color: var(--rd-tone);
-  font-size: 0.625rem;
+  font-size: var(--ros-type-micro);
   font-weight: var(--ros-weight-semibold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1011,7 +1012,8 @@ html:has([data-ui-version="2"] .rd-page) {
   min-inline-size: 0;
   overflow: hidden;
   color: var(--rd-tone);
-  font-size: 0.6875rem;
+  font-size: var(--ros-type-micro);
+  letter-spacing: var(--ros-type-micro-track);
   font-weight: var(--ros-weight-semibold);
   /* Reticencia, e nunca quebra dentro da palavra: um nome decepado no meio da
      letra e o defeito que o dono fotografou. */
@@ -1029,7 +1031,7 @@ html:has([data-ui-version="2"] .rd-page) {
   flex: none;
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--ros-type-micro);
   font-weight: var(--ros-weight-medium);
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -1040,9 +1042,10 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-row-who {
   margin: 0.125rem 0 0.1875rem;
   color: var(--ros-text);
-  font-size: 0.9375rem;
+  font-size: var(--ros-type-subhead);
+  letter-spacing: var(--ros-type-subhead-track);
   font-weight: var(--ros-weight-semibold);
-  line-height: 1.2;
+  line-height: var(--ros-type-subhead-lead);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1050,7 +1053,8 @@ html:has([data-ui-version="2"] .rd-page) {
 
 [data-ui-version="2"] .rd-row-where {
   color: var(--ros-text-muted);
-  font-size: 0.75rem;
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1131,7 +1135,8 @@ html:has([data-ui-version="2"] .rd-page) {
   display: block;
   margin-block-start: 0.125rem;
   color: var(--ros-text-muted);
-  font-size: 0.6875rem;
+  font-size: var(--ros-type-micro);
+  letter-spacing: var(--ros-type-micro-track);
   /* `break-word`, nunca `anywhere`: quebrar dentro da palavra e o mesmo
      defeito que o dono fotografou no nome do entregador. */
   overflow-wrap: break-word;
@@ -1157,7 +1162,8 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-row-money b {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
-  font-size: 0.8125rem;
+  font-size: var(--ros-type-footnote);
+  letter-spacing: var(--ros-type-footnote-track);
   font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
@@ -1172,7 +1178,8 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-row-eta {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
-  font-size: 0.8125rem;
+  font-size: var(--ros-type-footnote);
+  letter-spacing: var(--ros-type-footnote-track);
   font-weight: var(--ros-weight-semibold);
   font-variant-numeric: tabular-nums;
   /* IRMAO DO AVATAR, NAO FILHO (19/09/2026). Sozinho na coluna ele podia
@@ -1267,7 +1274,8 @@ html:has([data-ui-version="2"] .rd-page) {
 
   margin-block-start: 0.1875rem;
   color: var(--rd-report);
-  font-size: 0.6875rem;
+  font-size: var(--ros-type-micro);
+  letter-spacing: var(--ros-type-micro-track);
   font-weight: var(--ros-weight-semibold);
   /* A frase QUEBRA em vez de cortar: no dock de 348px "Entregue pelo motoboy ·
      confirmar" virava "confir…", e o que sumia era justamente a acao que
@@ -1337,7 +1345,8 @@ html:has([data-ui-version="2"] .rd-page) {
   border-radius: 999px;
   background: var(--rd-seal-bg);
   color: var(--rd-seal);
-  font-size: 0.6875rem;
+  font-size: var(--ros-type-micro);
+  letter-spacing: var(--ros-type-micro-track);
   font-weight: var(--ros-weight-semibold);
   /* A frase QUEBRA em vez de cortar, como o relato logo acima: no dock de
      348px "Espera o codigo · valor desconhecido" virava "valor desc…", e o
@@ -1380,7 +1389,8 @@ html:has([data-ui-version="2"] .rd-page) {
 /* A contagem de retornos vencidos ao lado do fio "Voltando · N". */
 [data-ui-version="2"] .rd-band-late {
   color: var(--ros-danger-strong);
-  font-size: 0.6875rem;
+  font-size: var(--ros-type-micro);
+  letter-spacing: var(--ros-type-micro-track);
   font-style: normal;
   font-weight: var(--ros-weight-bold);
   font-variant-numeric: tabular-nums;
@@ -1812,7 +1822,7 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-stage-num {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--ros-type-micro);
   letter-spacing: 0.04em;
 }
 
@@ -1911,7 +1921,8 @@ html:has([data-ui-version="2"] .rd-page) {
   gap: 0.75rem;
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 0.71875rem;
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
 }
 
 [data-ui-version="2"] .rd-stage-legend b {
@@ -2431,7 +2442,8 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   font-family: var(--ros-font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--ros-type-micro);
+  letter-spacing: var(--ros-type-micro-track);
   font-weight: var(--ros-weight-bold);
 }
 
@@ -2537,8 +2549,9 @@ html:has([data-ui-version="2"] .rd-page) {
   max-inline-size: 100%;
   overflow: hidden;
   color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  font-weight: var(--ros-weight-medium);
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
+  font-weight: var(--ros-weight-regular);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -2604,7 +2617,8 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-chooser-load > b {
   margin-inline-start: 0.125rem;
   color: var(--ros-text-soft);
-  font-size: 0.625rem;
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
   font-weight: var(--ros-weight-bold);
   font-variant-numeric: tabular-nums;
 }
@@ -2631,7 +2645,8 @@ html:has([data-ui-version="2"] .rd-page) {
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font: inherit;
-  font-size: var(--ros-text-xs);
+  font-size: var(--ros-type-subhead);
+  letter-spacing: var(--ros-type-subhead-track);
 }
 
 [data-ui-version="2"] .rd-swap-reason::placeholder {
@@ -3082,7 +3097,8 @@ html:has([data-ui-version="2"] .rd-page) {
   border-radius: 0.625rem;
   background: var(--ros-surface);
   color: var(--ros-text);
-  font-size: 0.75rem;
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
   font-weight: var(--ros-weight-semibold);
 }
 
@@ -3319,7 +3335,7 @@ html:has([data-ui-version="2"] .rd-page) {
   align-items: center;
   gap: var(--ros-space-1);
   color: var(--ros-text-muted);
-  font-size: 0.625rem;
+  font-size: var(--ros-type-micro);
   font-style: normal;
   font-weight: var(--ros-weight-bold);
   letter-spacing: 0.04em;
@@ -3733,7 +3749,8 @@ html:has([data-ui-version="2"] .rd-page) {
 [data-ui-version="2"] .rd-stage-source {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 0.71875rem;
+  font-size: var(--ros-type-caption);
+  letter-spacing: var(--ros-type-caption-track);
   line-height: 1.35;
 }
 
@@ -5372,6 +5389,11 @@ html:has([data-ui-version="2"] .rd-page) {
   font-size: 0.59375rem;
   font-weight: var(--ros-weight-bold);
   text-transform: uppercase;
+  /* Caixa alta sem tracking empasta: as maiusculas nao tem as
+     saliencias que separam as minusculas. Cinco rotulos deste painel
+     estavam assim, e foi a varredura do contrato da escada que os
+     achou — nao eu, olhando. */
+  letter-spacing: var(--ros-tracking-label);
 }
 
 .rd-ifood-pill.is-quoted {
@@ -5429,6 +5451,7 @@ html:has([data-ui-version="2"] .rd-page) {
   font-size: 0.59375rem;
   font-weight: var(--ros-weight-bold);
   text-transform: uppercase;
+  letter-spacing: var(--ros-tracking-label);
 }
 
 .rd-ifood-driver > header h2 {
@@ -5537,6 +5560,7 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-text-muted);
   font-size: 0.59375rem;
   text-transform: uppercase;
+  letter-spacing: var(--ros-tracking-label);
 }
 
 .rd-ifood-facts dd {
@@ -5569,6 +5593,7 @@ html:has([data-ui-version="2"] .rd-page) {
   font-size: 0.59375rem;
   font-weight: var(--ros-weight-bold);
   text-transform: uppercase;
+  letter-spacing: var(--ros-tracking-label);
 }
 
 .rd-ifood-tracking > code {
@@ -5812,6 +5837,7 @@ html:has([data-ui-version="2"] .rd-page) {
   font-size: 0.59375rem;
   font-weight: var(--ros-weight-bold);
   text-transform: uppercase;
+  letter-spacing: var(--ros-tracking-label);
 }
 
 .rd-ifood-form input {

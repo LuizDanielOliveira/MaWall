@@ -244,3 +244,117 @@ test("o titulo do recibo cabe, e para de crescer no segundo renque", () => {
   assert.match(titulo, /-webkit-line-clamp: 2;/);
   assert.match(titulo, /line-clamp: 2;/);
 });
+
+/** Todas as regras da folha, como pares [seletor, corpo]. */
+function todasAsRegras() {
+  const pares = [];
+  const re = /(^|\n)((?:\[data-ui-version="2"\] )?[^\n{}]+?) \{\n([^}]*)\n\}/g;
+  let m;
+  while ((m = re.exec(folha)) !== null) pares.push([m[2].trim(), m[3]]);
+  assert.ok(pares.length > 100, "o recorte de regras parou de funcionar");
+  return pares;
+}
+
+test("nenhuma caixa alta da folha usa tracking negativo", () => {
+  /*
+   * ESTA E A VARREDURA, e nao mais uma checagem nos dois lugares em que eu
+   * lembrei de olhar.
+   *
+   * Maiuscula nao tem as saliencias que separam as minusculas: apertada, ela
+   * empasta. A curva da escada e negativa do degrau `footnote` para cima, e
+   * basta alguem colar `letter-spacing: var(--ros-type-subhead-track)` num
+   * rotulo em caixa alta para o rotulo fechar. O teto e zero.
+   */
+  const presos = [];
+  for (const [sel, corpo] of todasAsRegras()) {
+    if (!/text-transform: uppercase;/.test(corpo)) continue;
+    const ls = corpo.match(/letter-spacing: ([^;]+);/);
+    if (!ls) {
+      presos.push(`${sel} (caixa alta sem tracking nenhum)`);
+      continue;
+    }
+    const valor = ls[1].trim();
+    const emNumero = valor.match(/^(-?[0-9.]+)em$/);
+    if (emNumero) {
+      if (Number(emNumero[1]) <= 0) presos.push(`${sel} -> ${valor}`);
+      continue;
+    }
+    /* Token: so os de ROTULO servem. Os `--ros-type-*-track` sao a curva, e
+       a curva e negativa em quase toda a escada. */
+    if (!/--ros-tracking-(label|body)/.test(valor)) {
+      presos.push(`${sel} -> ${valor}`);
+    }
+  }
+  assert.deepEqual(presos, [], `caixa alta apertada: ${presos.join(" | ")}`);
+});
+
+test("o fluxo inteiro escolhe posto, e nao numero", () => {
+  /*
+   * O DONO PERGUNTOU "fez em todo fluxo?" — e a resposta honesta era NAO: eu
+   * tinha convertido o palco e a garagem, relatado como se fosse tudo, e
+   * deixado a FILA (a etapa 1, o pedaco mais usado da tela) no sistema
+   * antigo. Pior: tres substituicoes cegas pousaram na regra errada, e uma
+   * delas levou a dica da busca de 12px para 15px.
+   *
+   * Esta lista e o fluxo: o que o operador percorre de ponta a ponta. Painel
+   * lateral (iFood, entregadores, inteligencia, regua de pagamento) ainda nao
+   * entrou, e isso esta dito no documento — mas o CAMINHO esta.
+   */
+  const noFluxo = [
+    // etapa 1: a fila
+    ".rd-row-code",
+    ".rd-row-who",
+    ".rd-row-where",
+    ".rd-row-ago",
+    ".rd-row-money b",
+    ".rd-row-eta",
+    ".rd-row-courier-name",
+    ".rd-row-report",
+    ".rd-code-seal",
+    // a doca em volta
+    ".rd-tab",
+    ".rd-eyebrow",
+    ".rd-band-head",
+    ".rd-band-eta",
+    ".rd-band-late",
+    ".rd-island-hint",
+    // o palco, nos cinco atos
+    ".rd-stage-ask",
+    ".rd-stage-who",
+    ".rd-stage-meta",
+    ".rd-stage-money > strong",
+    ".rd-stage-pill",
+    ".rd-stage-legend",
+    ".rd-stage-num",
+    ".rd-stage-note",
+    ".rd-stage-source",
+    ".rd-swap-reason",
+    // a garagem
+    ".rd-chooser-band",
+    ".rd-chooser-id > strong",
+    ".rd-chooser-sign",
+    ".rd-chooser-face",
+    // e o botao que fecha qualquer um deles
+    ".rd-btn",
+  ];
+  const forade = noFluxo.filter(
+    (sel) => !/font-size: var\(--ros-type-/.test(regra(`[data-ui-version="2"] ${sel}`)),
+  );
+  assert.deepEqual(
+    forade,
+    [],
+    `fora da escada, no caminho do operador: ${forade.join(", ")}`,
+  );
+});
+
+test("a dica da busca nao e maior que o campo que ela explica", () => {
+  /*
+   * O BUG QUE ESTE TESTE GUARDA: uma substituicao cega levou `.rd-island-hint`
+   * de `--ros-text-xs` (12px) para `subhead` (15px) — a substituicao era para
+   * o campo de motivo e pousou na primeira ocorrencia do arquivo. Dica maior
+   * que o proprio campo e o avesso de hierarquia.
+   */
+  const dica = regra('[data-ui-version="2"] .rd-island-hint');
+  assert.match(dica, /font-size: var\(--ros-type-caption\);/);
+  assert.doesNotMatch(dica, /--ros-type-(subhead|body|headline|title)/);
+});
