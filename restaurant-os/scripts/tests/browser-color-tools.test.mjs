@@ -30,3 +30,15 @@ test('the CDP-serialized factory has no module closure dependency', () => {
   assert.equal(tools.parseColor('color(srgb 1 0 0)').red, 255);
   assert.equal(tools.composite(tools.parseColor('transparent'), tools.parseColor('rgb(0 0 0)')).alpha, 1);
 });
+test('other computed color spaces use the browser conversion without bypassing RGB validation', () => {
+  const calls = [];
+  const white = { red: 255, green: 255, blue: 255, alpha: 1 };
+  const tools = createBrowserColorTools((value) => {
+    calls.push(value);
+    return value === 'oklab(1 0 0)' ? white : null;
+  });
+  assert.deepEqual(tools.parseColor('oklab(1 0 0)'), white);
+  assert.equal(tools.parseColor('unsupported'), null);
+  assert.equal(tools.parseColor('rgb(1 2 NaN)'), null);
+  assert.deepEqual(calls, ['oklab(1 0 0)', 'unsupported']);
+});

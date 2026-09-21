@@ -1,5 +1,5 @@
 /** Self-contained: the same implementation is serialized into Chromium by CDP. */
-export function createBrowserColorTools() {
+export function createBrowserColorTools(resolveColor) {
   const clamp = (value) => Math.max(0, Math.min(1, value));
   const numeric = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?%?$/i;
   function channel(value, scale) {
@@ -13,7 +13,7 @@ export function createBrowserColorTools() {
     if (input === 'transparent') return { red: 0, green: 0, blue: 0, alpha: 0 };
     const srgb = /^color\(srgb\s+(.+)\)$/.exec(input);
     const rgb = /^rgba?\((.+)\)$/.exec(input);
-    if (!srgb && !rgb) return null;
+    if (!srgb && !rgb) return resolveColor?.(input) ?? null;
     const body = (srgb ?? rgb)[1];
     const pieces = body.split('/');
     if (pieces.length > 2) return null;

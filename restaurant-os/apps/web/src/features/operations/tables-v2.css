@@ -326,7 +326,7 @@
   min-block-size: 2.5rem;
   border-radius: var(--ros-radius-sm);
   background: color-mix(in srgb, var(--tbl-tone) 16%, transparent);
-  color: var(--tbl-tone);
+  color: var(--ros-text);
   font-family: var(--ros-font-display);
   font-size: var(--ros-text-lg);
   font-weight: 700;

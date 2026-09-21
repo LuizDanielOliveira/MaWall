@@ -4287,7 +4287,27 @@ function browserVisualStructureAudit(readySelector) {
 }
 
 function browserAccessibilityAudit(colorToolsFactory) {
-  const { parseColor, composite } = colorToolsFactory();
+  // Chromium computes color-mix in Oklab as well as sRGB. Let its own color
+  // engine convert those colors; an unknown color must never become transparent.
+  const convertedColors = new Map();
+  let colorContext;
+  const { parseColor, composite } = colorToolsFactory((value) => {
+    if (convertedColors.has(value)) return convertedColors.get(value);
+    if (!CSS.supports("color", value)) return null;
+    if (!colorContext) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      colorContext = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (!colorContext) return null;
+    colorContext.clearRect(0, 0, 1, 1);
+    colorContext.fillStyle = value;
+    colorContext.fillRect(0, 0, 1, 1);
+    const [red, green, blue, alpha] = colorContext.getImageData(0, 0, 1, 1).data;
+    const color = { red, green, blue, alpha: alpha / 255 };
+    convertedColors.set(value, color);
+    return color;
+  });
   const failures = [];
   const visible = (element) => {
     const style = getComputedStyle(element);

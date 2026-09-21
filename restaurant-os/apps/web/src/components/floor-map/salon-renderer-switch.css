@@ -30,7 +30,7 @@
 .salon-page .salon-renderer-switch > button[aria-checked="true"] {
   border-color: color-mix(in srgb, var(--ros-accent, #d5a547) 30%, transparent);
   background: color-mix(in srgb, var(--ros-accent, #d5a547) 12%, transparent);
-  color: var(--ros-accent, #d5a547);
+  color: var(--ros-brand-strong);
 }
 
 .salon-page .salon-renderer-switch > button:hover {

@@ -238,7 +238,7 @@
   font-size: 0.65625rem;
   font-weight: 720;
   font-variant-numeric: tabular-nums;
-  color: var(--ros-text-muted);
+  color: var(--ros-text-soft);
 }
 .atw-filter.tone-critical.is-active {
   background: color-mix(in srgb, var(--ros-danger) 14%, transparent);
@@ -310,7 +310,7 @@
   padding: 2px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ros-text) 8%, transparent);
-  color: var(--ros-text-muted);
+  color: var(--ros-text-soft);
 }
 .atw-tag.prio-critical {
   background: color-mix(in srgb, var(--ros-danger) 18%, transparent);
@@ -322,7 +322,7 @@
 }
 .atw-tag.prio-medium {
   background: color-mix(in srgb, var(--ros-info) 18%, transparent);
-  color: var(--ros-info);
+  color: var(--ros-info-strong);
 }
 .atw-tag.sev.tone-critical {
   background: color-mix(in srgb, var(--ros-danger) 18%, transparent);
