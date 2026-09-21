@@ -3,6 +3,7 @@ import {
   OrderChannel,
   OrderStatus,
   PublicOrderTicketStatus,
+  RefundIntentStatus,
 } from '@prisma/client';
 import {
   journeyStepOf,
@@ -33,6 +34,7 @@ type Overrides = {
   delivery?: TrackingSnapshot['delivery'];
   prepMinutes?: TrackingSnapshot['prepMinutes'];
   charge?: TrackingSnapshot['charge'];
+  refundIntent?: TrackingSnapshot['refundIntent'];
 };
 
 function snapshot(overrides: Overrides = {}): TrackingSnapshot {
@@ -56,6 +58,7 @@ function snapshot(overrides: Overrides = {}): TrackingSnapshot {
         ? { min: 20, max: 40 }
         : overrides.prepMinutes,
     charge: overrides.charge ?? null,
+    refundIntent: overrides.refundIntent ?? null,
   };
 }
 
@@ -610,6 +613,121 @@ describe('jornada publica do pedido', () => {
       expect(publicPaymentStatus({ status: 'FAILED', paidAt: null })).toBe(
         'EXPIRED',
       );
+    });
+
+    const unpaidCharge: NonNullable<TrackingSnapshot['charge']> = {
+      status: 'PENDING',
+      paidAt: null,
+      qrText: null,
+      qrImageUrl: null,
+      expiresAt: null,
+    };
+
+    it.each([
+      RefundIntentStatus.PENDING,
+      RefundIntentStatus.PROCESSING,
+      RefundIntentStatus.RETRYING,
+      RefundIntentStatus.DEAD_LETTER,
+    ])(
+      'cancelamento preventivo %s sem pagamento nao afirma estorno nem encerra a verificacao',
+      (status) => {
+        const view = projectPublicTracking(
+          snapshot({
+            ticket: {
+              status: PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+              releasedToStoreAt: null,
+            },
+            order: null,
+            charge: unpaidCharge,
+            refundIntent: { status, outcome: null },
+          }),
+        );
+        expect(view.journeyStep).toBe('CANCELADO');
+        expect(view.paymentStatus).toBe('PENDING');
+        expect(view.awaitingPayment).toBe(false);
+        expect(view.paymentAction).toBeNull();
+      },
+    );
+
+    it.each(['FAILED', 'EXPIRED', 'CANCELLED'] as const)(
+      'intent preventivo nao prova captura na cobranca %s',
+      (status) => {
+        expect(
+          publicPaymentStatus(
+            { ...unpaidCharge, status },
+            { status: 'PENDING', outcome: null },
+          ),
+        ).toBe('PENDING');
+      },
+    );
+
+    it.each(['PAID', 'SETTLED'] as const)(
+      'status financeiro %s prova captura mesmo sem paidAt legado',
+      (status) => {
+        expect(
+          publicPaymentStatus(
+            { ...unpaidCharge, status },
+            { status: 'RETRYING', outcome: null },
+          ),
+        ).toBe('REFUND_PENDING');
+      },
+    );
+
+    it('paidAt preserva a evidencia financeira mesmo quando o status atual e FAILED', () => {
+      expect(
+        publicPaymentStatus(
+          { ...unpaidCharge, status: 'FAILED', paidAt: ACEITE },
+          { status: 'PENDING', outcome: null },
+        ),
+      ).toBe('REFUND_PENDING');
+    });
+
+    it('pagamento tardio so anuncia estorno depois da captura e so conclui com comprovacao do journal', () => {
+      const pendingIntent = {
+        status: RefundIntentStatus.PENDING,
+        outcome: null,
+      };
+      expect(publicPaymentStatus(unpaidCharge, pendingIntent)).toBe('PENDING');
+      expect(
+        publicPaymentStatus(
+          { ...unpaidCharge, status: 'PAID', paidAt: ACEITE },
+          pendingIntent,
+        ),
+      ).toBe('REFUND_PENDING');
+      // O worker pode confirmar devolucao antes de a captura ter preenchido paidAt.
+      expect(
+        publicPaymentStatus(
+          { ...unpaidCharge, status: 'CANCELLED' },
+          {
+            status: 'SUCCEEDED',
+            outcome: 'REFUNDED',
+          },
+        ),
+      ).toBe('REFUNDED');
+    });
+
+    it('NOT_CAPTURED confirmado encerra sem afirmar devolucao; sucesso sem outcome permanece incerto', () => {
+      expect(
+        publicPaymentStatus(unpaidCharge, {
+          status: 'SUCCEEDED',
+          outcome: 'NOT_CAPTURED',
+        }),
+      ).toBe('EXPIRED');
+      expect(
+        publicPaymentStatus(unpaidCharge, {
+          status: 'SUCCEEDED',
+          outcome: null,
+        }),
+      ).toBe('PENDING');
+      expect(
+        publicPaymentStatus(
+          { ...unpaidCharge, status: 'PAID', paidAt: ACEITE },
+          {
+            status: 'SUCCEEDED',
+            outcome: null,
+          },
+        ),
+      ).toBe('REFUND_PENDING');
     });
   });
 

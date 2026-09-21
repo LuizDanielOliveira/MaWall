@@ -490,12 +490,19 @@ export function publicPaymentStatus(
 ): PublicPaymentStatus | null {
   if (!charge) return null;
   if (refundIntent) {
-    if (refundIntent.status !== RefundIntentStatus.SUCCEEDED) {
-      return 'REFUND_PENDING';
+    if (refundIntent.status === RefundIntentStatus.SUCCEEDED) {
+      if (refundIntent.outcome === RefundIntentOutcome.REFUNDED)
+        return 'REFUNDED';
+      if (refundIntent.outcome === RefundIntentOutcome.NOT_CAPTURED)
+        return 'EXPIRED';
     }
-    return refundIntent.outcome === RefundIntentOutcome.REFUNDED
-      ? 'REFUNDED'
-      : 'EXPIRED';
+    // Cancelamento tambem cria intent preventivo para pagamento tardio. O
+    // journal pendente nao prova captura nem dinheiro sendo devolvido.
+    const paymentConfirmed =
+      Boolean(charge.paidAt) ||
+      charge.status === PaymentChargeStatus.PAID ||
+      charge.status === PaymentChargeStatus.SETTLED;
+    return paymentConfirmed ? 'REFUND_PENDING' : 'PENDING';
   }
   switch (charge.status) {
     case PaymentChargeStatus.PAID:

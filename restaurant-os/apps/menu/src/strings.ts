@@ -838,15 +838,15 @@ export const t = {
      *
      * Ele nao e o mesmo que `payRefunded`: dizer "foi devolvido" antes de o
      * provedor devolver manda o cliente conferir o extrato e ligar quando nao
-     * achar nada. A frase termina no que ele deve FAZER — nada — porque nao ha
-     * gesto dele que apresse a volta do dinheiro.
+     * achar nada. A frase descreve a pendencia registrada e orienta acompanhar
+     * a confirmacao, sem prometer execucao imediata nem prazo do banco.
      *
      * Sem afirmar o trilho: quem reabriu o link nao tem forma de pagamento na
      * memoria, e "pelo mesmo Pix" para um cartao seria a mentira que o titulo
      * neutro do bloco ja evita.
      */
     payRefundPending:
-      "Estamos devolvendo seu pagamento. O valor volta pela mesma forma que você pagou; não é preciso fazer nada.",
+      "Há uma devolução pendente para o pagamento deste pedido. Acompanhe a confirmação por aqui.",
     // 202 sem cobrança: o provedor caiu e o pedido entrou assim mesmo. Não é
     // erro — o pedido existe, só o código não saiu.
     payUnavailable:

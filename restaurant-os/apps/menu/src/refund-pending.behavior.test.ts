@@ -83,6 +83,31 @@ test("cartão encerrado deixa de afirmar confirmação bancária em andamento", 
   assert.equal(paymentNoteFor(bloco({ onlineMethod: "CARD", paymentStatus: "PENDING", failed: true })), t.track.payVoidPendingUnknown);
 });
 
+test("cancelamento sem pagamento confirmado continua verificando sem prometer estorno", () => {
+  for (const onlineMethod of ["CARD", "PIX", null] as const) {
+    const note = paymentNoteFor(bloco({
+      onlineMethod, paymentStatus: "PENDING", failed: true, hasCharge: false,
+    }));
+    assert.equal(stopsTracking("CANCELADO", "PENDING"), false);
+    assert.notEqual(note, t.track.payRefundPending);
+    assert.doesNotMatch(note ?? "", /estamos devolvendo|há uma devolução pendente|foi (devolvido|estornado)/i);
+    assert.match(note ?? "", /se (houve cobrança|você já pagou)/i);
+  }
+});
+
+test("pagamento tardio mantém acompanhamento até confirmação da devolução", () => {
+  const note = (paymentStatus: "PENDING" | "REFUND_PENDING" | "REFUNDED") =>
+    paymentNoteFor(bloco({ onlineMethod: "CARD", paymentStatus, failed: true, hasCharge: false }));
+  assert.equal(note("PENDING"), t.track.payVoidPendingUnknown);
+  assert.equal(stopsTracking("CANCELADO", "PENDING"), false);
+  assert.equal(note("REFUND_PENDING"), t.track.payRefundPending);
+  assert.match(note("REFUND_PENDING") ?? "", /devolução pendente/);
+  assert.doesNotMatch(note("REFUND_PENDING") ?? "", /estamos devolvendo|não é preciso fazer nada|foi estornado/i);
+  assert.equal(stopsTracking("CANCELADO", "REFUND_PENDING"), false);
+  assert.equal(note("REFUNDED"), t.track.payRefundedCard);
+  assert.equal(stopsTracking("CANCELADO", "REFUNDED"), true);
+});
+
 /** O bloco de pagamento com tudo neutro; cada teste muda so o que mede. */
 function bloco(
   ajustes: Partial<Parameters<typeof paymentNoteFor>[0]> = {},
