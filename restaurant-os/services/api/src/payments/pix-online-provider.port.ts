@@ -166,6 +166,12 @@ export interface PixOnlineRefundInput {
   idempotencyKey: string;
 }
 
+/** Identidade da reserva que deve ser comprovada antes de devolver dinheiro. */
+export interface PixOnlineChargeIdentity {
+  referenceId: string;
+  amountCents: number;
+}
+
 export interface PixOnlineRefund {
   providerRefundId: string;
   status: string;
@@ -190,7 +196,10 @@ export interface PixOnlineProvider {
    * Consulta AUTORITATIVA — o webhook nunca decide "pago". Quem decide e esta
    * resposta, buscada com a credencial da conta que recebeu.
    */
-  consultCharge(providerChargeId: string): Promise<PixOnlineChargeStatus>;
+  consultCharge(
+    providerChargeId: string,
+    expected?: PixOnlineChargeIdentity,
+  ): Promise<PixOnlineChargeStatus>;
   refundPixCharge(input: PixOnlineRefundInput): Promise<PixOnlineRefund>;
 
   /**

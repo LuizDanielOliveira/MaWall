@@ -36,6 +36,7 @@ import {
   pixOnlineUnavailable,
   type PixOnlineCharge,
   type PixOnlineChargeInput,
+  type PixOnlineChargeIdentity,
   type PixOnlineChargeStatus,
   type PixOnlineEnvironment,
   type PixOnlineProvider,
@@ -160,6 +161,23 @@ export function texto(valor: unknown): string | null {
   return typeof valor === 'string' && valor.trim() ? valor : null;
 }
 
+function paymentIdentifier(value: unknown): string | null {
+  if (typeof value === 'string' && /^[1-9]\d*$/.test(value)) return value;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? String(value)
+    : null;
+}
+
+function exactAmount(value: unknown, amountCents: number): boolean {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    Number.isSafeInteger(amountCents) &&
+    amountCents > 0 &&
+    value === Number((amountCents / 100).toFixed(2))
+  );
+}
+
 /**
  * FALHA FECHADA em corpo ilegivel — a licao que o PagBank ja cobrou uma vez.
  *
@@ -278,6 +296,7 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
 
   async consultCharge(
     providerChargeId: string,
+    expected?: PixOnlineChargeIdentity,
   ): Promise<PixOnlineChargeStatus> {
     const response = await this.http.request({
       method: 'GET',
@@ -297,6 +316,30 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
     }
     const corpo = exigeCorpo(response, 'MERCADOPAGO_CONSULT_MALFORMED');
 
+    // O worker de estorno tambem consulta cartoes por este adapter. Uma
+    // resposta de outra conta/ambiente/reserva jamais autoriza devolver ou
+    // compensar dinheiro, mesmo que o status e o valor parecam corretos.
+    if (
+      expected &&
+      (paymentIdentifier(corpo.id) !== providerChargeId ||
+        paymentIdentifier(corpo.collector_id) !== this.credential.accountRef ||
+        corpo.live_mode !== (this.environment === 'production') ||
+        corpo.currency_id !== 'BRL' ||
+        corpo.external_reference !== expected.referenceId ||
+        !exactAmount(corpo.transaction_amount, expected.amountCents) ||
+        (STATUS_ESTORNADO.has(texto(corpo.status) ?? '') &&
+          !exactAmount(
+            corpo.transaction_amount_refunded,
+            expected.amountCents,
+          )))
+    ) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_REFUND_PAYMENT_UNVERIFIED',
+        'Nao foi possivel confirmar o pagamento a estornar.',
+        true,
+      );
+    }
+
     const status = texto(corpo.status) ?? '';
     const detalhe = texto(corpo.status_detail) ?? '';
     const pago = status === STATUS_PAGO && detalhe === DETALHE_CREDITADO;
@@ -314,8 +357,8 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
       // devolveu. Ele existe mesmo em estorno PARCIAL, entao serve tanto para
       // conferir por centavo quanto para saber que ainda ha saldo a devolver.
       refundedCents: reaisParaCentavos(corpo.transaction_amount_refunded),
-      // Pix nunca fica autorizado-e-nao-capturado. So cartao, e cartao nao
-      // passa por aqui.
+      // O executor de estorno de cartao tambem usa esta consulta. Autorizado
+      // sem captura permanece sem desfecho financeiro por este caminho.
       authorizedChargeId: null,
       paidCents: pago ? reaisParaCentavos(corpo.transaction_amount) : null,
       feeCents: pago ? somaDasTaxas(corpo) : null,
@@ -477,19 +520,32 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
      * no razao e o que o provedor CONFIRMA ter devolvido, e se os dois numeros
      * discordam ninguem escreve nada: alguem olha.
      */
-    const devolvido = reaisParaCentavos(corpo.amount);
-    if (devolvido !== input.amountCents) {
+    if (
+      !paymentIdentifier(corpo.id) ||
+      paymentIdentifier(corpo.payment_id) !== input.refundableChargeId ||
+      !exactAmount(corpo.amount, input.amountCents)
+    ) {
       throw new IntegrationAdapterError(
         'MERCADOPAGO_REFUND_MISMATCH',
-        'Valor estornado pelo provedor difere do valor pedido.',
-        false,
+        'Comprovante do estorno difere do pagamento ou valor pedido.',
+        true,
+      );
+    }
+    // HTTP 2xx confirma recebimento da solicitacao, nao sua conclusao.
+    // Pendencia/corpo incompleto preserva o intent para reconsulta com a
+    // MESMA chave de idempotencia, sem compensar o livro antecipadamente.
+    if (corpo.status !== 'approved') {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_REFUND_NOT_CONFIRMED',
+        'O provedor ainda nao confirmou a devolucao.',
+        true,
       );
     }
 
     return {
       providerRefundId: String(corpo.id),
-      status: texto(corpo.status) ?? 'unknown',
-      refundedCents: devolvido,
+      status: 'approved',
+      refundedCents: input.amountCents,
     };
   }
 
