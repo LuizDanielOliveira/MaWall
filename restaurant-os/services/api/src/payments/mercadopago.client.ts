@@ -326,6 +326,10 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
         corpo.live_mode !== (this.environment === 'production') ||
         corpo.currency_id !== 'BRL' ||
         corpo.external_reference !== expected.referenceId ||
+        (corpo.status === STATUS_PAGO &&
+          corpo.status_detail === DETALHE_CREDITADO &&
+          corpo.captured !== undefined &&
+          corpo.captured !== true) ||
         !exactAmount(corpo.transaction_amount, expected.amountCents) ||
         (STATUS_ESTORNADO.has(texto(corpo.status) ?? '') &&
           !exactAmount(

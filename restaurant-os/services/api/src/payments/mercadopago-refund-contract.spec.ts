@@ -124,6 +124,9 @@ describe('Mercado Pago authoritative payment identity before refund', () => {
 
   it.each([
     { id: 999 },
+    { captured: false },
+    { captured: null },
+    { captured: 'true' },
     { collector_id: 67890 },
     { collector_id: undefined },
     { live_mode: true },
