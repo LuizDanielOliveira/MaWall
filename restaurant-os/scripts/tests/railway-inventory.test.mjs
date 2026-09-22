@@ -11,6 +11,7 @@ import {
   RAILWAY_RELEASE_SERVICES,
   RAILWAY_VERSIONED_INVENTORY_PATH,
   assertPhysicalProjectConfinement,
+  assertRailwayInventoryScope,
   assertSanitizedRailwayInventory,
   authorizeRailwayInventoryOutput,
   buildRailwayInventory,
@@ -20,6 +21,7 @@ import {
   railwayRequiredVariableNames,
   variableNamesFromRailwayJson,
 } from "../lib/railway-inventory.mjs";
+import { assertValidRailwayInventoryProjection } from "../lib/release-candidate.mjs";
 
 const CURRENT_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const PREVIOUS_SHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -125,22 +127,115 @@ test("snapshot completo captura identidade, deploys, config, dominio e volume", 
   assert.equal(canonicalJson(inventory).includes(SECRET_SENTINEL), false);
 });
 
+test("UUIDs autenticam projeto renomeado e ambiente antes da coleta", () => {
+  const fixture = completeFixture();
+  fixture.input.status.name = "Mawall Tecnology Sistems";
+  fixture.input.expectedProject = null;
+  assert.equal(
+    buildRailwayInventory(fixture.input).project.name,
+    fixture.input.status.name,
+  );
+  const scope = {
+    expectedProjectId: fixture.projectId,
+    expectedEnvironmentId: fixture.environmentId,
+    expectedEnvironment: "production",
+  };
+  assert.equal(
+    assertRailwayInventoryScope(fixture.input.status, scope).id,
+    fixture.environmentId,
+  );
+  for (const id of [null, uuid(999)]) {
+    const wrongProject = structuredClone(fixture.input.status);
+    wrongProject.id = id;
+    assert.throws(
+      () => assertRailwayInventoryScope(wrongProject, scope),
+      /RAILWAY_PROJECT_ID_MISMATCH/u,
+    );
+    const wrongEnvironment = structuredClone(fixture.input.status);
+    wrongEnvironment.environments.edges[0].node.id = id;
+    assert.throws(
+      () => assertRailwayInventoryScope(wrongEnvironment, scope),
+      /RAILWAY_ENVIRONMENT_ID_MISMATCH/u,
+    );
+  }
+  assert.throws(
+    () =>
+      assertRailwayInventoryScope(fixture.input.status, {
+        ...scope,
+        expectedEnvironment: "staging",
+      }),
+    /RAILWAY_ENVIRONMENT_AMBIGUOUS/u,
+  );
+  assert.throws(
+    () =>
+      assertRailwayInventoryScope(fixture.input.status, {
+        ...scope,
+        expectedEnvironmentId: null,
+      }),
+    /RAILWAY_EXPECTED_ENVIRONMENT_ID_INVALID/u,
+  );
+  assert.throws(
+    () =>
+      assertRailwayInventoryScope(fixture.input.status, {
+        ...scope,
+        expectedProjectId: null,
+      }),
+    /RAILWAY_EXPECTED_PROJECT_ID_INVALID/u,
+  );
+  for (const name of [
+    "",
+    "<script>",
+    "project\nforged",
+    "project\n",
+    "../other",
+    "name?token=secret",
+    "x".repeat(129),
+  ]) {
+    const invalid = { ...fixture.input.status, name };
+    assert.throws(
+      () => assertRailwayInventoryScope(invalid, scope),
+      /RAILWAY_PROJECT_NAME_INVALID/u,
+      name,
+    );
+  }
+});
+
+test("cron crashed permanece parcial com status observado sem deployment atual fabricado", () => {
+  const fixture = completeFixture();
+  const monitor = environmentNode(fixture).serviceInstances.edges.find(
+    ({ node }) => node.serviceName === "synthetic-monitor",
+  ).node;
+  monitor.latestDeployment.status = "CRASHED";
+  monitor.activeDeployments = [structuredClone(monitor.latestDeployment)];
+  fixture.input.deploymentsByServiceId[
+    fixture.serviceIds["synthetic-monitor"]
+  ] = [structuredClone(monitor.latestDeployment)];
+  const inventory = buildRailwayInventory(fixture.input);
+  assert.equal(inventory.state, "AUTHENTICATED_PARTIAL");
+  assert.equal(
+    inventory.services["synthetic-monitor"].deploymentStatus,
+    "CRASHED",
+  );
+  assert.equal(inventory.services["synthetic-monitor"].currentDeployment, null);
+  assert.equal(
+    inventory.services["synthetic-monitor"].latestAttempt.status,
+    "CRASHED",
+  );
+  assert.ok(
+    inventory.findings.some(
+      ({ code, service }) =>
+        service === "synthetic-monitor" &&
+        code === "CURRENT_DEPLOYMENT_UNPROVEN",
+    ),
+  );
+  assertValidRailwayInventoryProjection(inventory, {
+    expectedProjectId: fixture.projectId,
+    expectedEnvironmentId: fixture.environmentId,
+  });
+});
+
 test("complete exige IDs, proveniencia canonica e runtime material", async (t) => {
   const cases = [
-    {
-      name: "project id",
-      code: "PROJECT_ID_MISSING",
-      mutate: ({ input }) => {
-        input.status.id = null;
-      },
-    },
-    {
-      name: "environment id",
-      code: "ENVIRONMENT_ID_MISSING",
-      mutate: (fixture) => {
-        environmentNode(fixture).id = null;
-      },
-    },
     {
       name: "service id",
       code: "SERVICE_ID_MISSING",
@@ -544,6 +639,7 @@ test("collector recusa reutilizacao global de identidades entre roles", async (t
   await t.test("projectId reutilizado como environmentId", () => {
     const fixture = completeFixture();
     environmentNode(fixture).id = fixture.projectId;
+    fixture.input.expectedEnvironmentId = fixture.projectId;
     assert.throws(
       () => buildRailwayInventory(fixture.input),
       /RAILWAY_INVENTORY_IDENTITY_REUSE:.*identidade .* reutilizada/u,
@@ -1236,6 +1332,8 @@ function completeFixture() {
       capturedAt: CAPTURED_AT,
       railwayCliVersion: "5.29.0",
       expectedProject: "zoological-energy",
+      expectedProjectId: projectId,
+      expectedEnvironmentId: environmentId,
       expectedEnvironment: "production",
       requiredBackendVariableNames: ["PUBLIC_VOUCHER_ON_DELIVERY", "NODE_ENV"],
     },

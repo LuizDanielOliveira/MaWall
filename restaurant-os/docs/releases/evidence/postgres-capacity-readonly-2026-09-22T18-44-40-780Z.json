@@ -1,0 +1,607 @@
+{
+  "schema": "mawall-postgres-capacity-readonly/1",
+  "startedAt": "2026-09-22T18:43:57.298Z",
+  "observedAt": "2026-09-22T18:44:40.780Z",
+  "scope": "AUTHENTICATED_READ_ONLY_CAPACITY_DIAGNOSTIC",
+  "secretValuesPersisted": false,
+  "personalRowsRead": false,
+  "writesPerformed": false,
+  "railway": {
+    "capturedAt": "2026-09-22T18:43:58.636Z",
+    "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "serviceId": "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
+    "volumeId": "6e80189b-17d5-4081-a908-7e8e0946a41f",
+    "serviceStatus": "SUCCESS",
+    "volume": {
+      "serviceId": "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
+      "sizeMB": 5000,
+      "currentSizeMB": 4693.598208,
+      "mountPath": "/var/lib/postgresql/data",
+      "state": "READY",
+      "volumeId": "6e80189b-17d5-4081-a908-7e8e0946a41f"
+    },
+    "1h": {
+      "available": true,
+      "requestedWindow": {
+        "since": "2026-09-22T17:43:58.747349400+00:00",
+        "until": "2026-09-22T18:44:00.097421+00:00"
+      },
+      "unit": "decimal GB; bytes = value * 1e9",
+      "points": 121,
+      "positivePoints": 120,
+      "zeroPoints": 1,
+      "zeroInterpretation": "Preserved as count; not treated as proof of empty disk.",
+      "first": {
+        "at": "2026-09-22T17:44:00.000Z",
+        "decimalGB": 4.696498176
+      },
+      "last": {
+        "at": "2026-09-22T18:43:30.000Z",
+        "decimalGB": 4.69991424
+      },
+      "minGB": 4.696498176,
+      "maxGB": 4.69991424,
+      "netGrowthMB": 3.416063999999608,
+      "elapsedHours": 0.9916666666666667,
+      "averageGrowthMBPerHour": 3.444770420167672,
+      "latestAgeSeconds": 30.355,
+      "hourlySamples": [
+        {
+          "at": "2026-09-22T17:44:00.000Z",
+          "decimalGB": 4.696498176
+        },
+        {
+          "at": "2026-09-22T18:00:00.000Z",
+          "decimalGB": 4.697350144
+        },
+        {
+          "at": "2026-09-22T18:43:30.000Z",
+          "decimalGB": 4.69991424
+        }
+      ]
+    },
+    "1d": {
+      "available": true,
+      "requestedWindow": {
+        "since": "2026-09-21T18:44:00.503349400+00:00",
+        "until": "2026-09-22T18:44:01.625738+00:00"
+      },
+      "unit": "decimal GB; bytes = value * 1e9",
+      "points": 360,
+      "positivePoints": 360,
+      "zeroPoints": 0,
+      "zeroInterpretation": "Preserved as count; not treated as proof of empty disk.",
+      "first": {
+        "at": "2026-09-21T18:44:00.000Z",
+        "decimalGB": 4.747279213714286
+      },
+      "last": {
+        "at": "2026-09-22T18:40:00.000Z",
+        "decimalGB": 4.699758592
+      },
+      "minGB": 4.625997824,
+      "maxGB": 4.748143274666667,
+      "netGrowthMB": -47.52062171428584,
+      "elapsedHours": 23.933333333333334,
+      "averageGrowthMBPerHour": -1.985541297254283,
+      "latestAgeSeconds": 241.886,
+      "hourlySamples": [
+        {
+          "at": "2026-09-21T18:44:00.000Z",
+          "decimalGB": 4.747279213714286
+        },
+        {
+          "at": "2026-09-21T19:00:00.000Z",
+          "decimalGB": 4.748143274666667
+        },
+        {
+          "at": "2026-09-21T20:00:00.000Z",
+          "decimalGB": 4.718147291428572
+        },
+        {
+          "at": "2026-09-21T21:00:00.000Z",
+          "decimalGB": 4.683918774857142
+        },
+        {
+          "at": "2026-09-21T22:00:00.000Z",
+          "decimalGB": 4.628241261714286
+        },
+        {
+          "at": "2026-09-21T23:00:00.000Z",
+          "decimalGB": 4.631344469333333
+        },
+        {
+          "at": "2026-09-22T00:00:00.000Z",
+          "decimalGB": 4.636491776
+        },
+        {
+          "at": "2026-09-22T01:00:00.000Z",
+          "decimalGB": 4.641229482666667
+        },
+        {
+          "at": "2026-09-22T02:00:00.000Z",
+          "decimalGB": 4.644798464
+        },
+        {
+          "at": "2026-09-22T03:00:00.000Z",
+          "decimalGB": 4.648332726857142
+        },
+        {
+          "at": "2026-09-22T04:00:00.000Z",
+          "decimalGB": 4.651520585142857
+        },
+        {
+          "at": "2026-09-22T05:00:00.000Z",
+          "decimalGB": 4.654570349714286
+        },
+        {
+          "at": "2026-09-22T06:00:00.000Z",
+          "decimalGB": 4.657881088
+        },
+        {
+          "at": "2026-09-22T07:00:00.000Z",
+          "decimalGB": 4.660983125333333
+        },
+        {
+          "at": "2026-09-22T08:00:00.000Z",
+          "decimalGB": 4.664169033142858
+        },
+        {
+          "at": "2026-09-22T09:00:00.000Z",
+          "decimalGB": 4.667919018666667
+        },
+        {
+          "at": "2026-09-22T10:00:00.000Z",
+          "decimalGB": 4.6714809782857145
+        },
+        {
+          "at": "2026-09-22T11:00:00.000Z",
+          "decimalGB": 4.674980522666667
+        },
+        {
+          "at": "2026-09-22T12:00:00.000Z",
+          "decimalGB": 4.678019754666667
+        },
+        {
+          "at": "2026-09-22T13:00:00.000Z",
+          "decimalGB": 4.681158070857142
+        },
+        {
+          "at": "2026-09-22T14:00:00.000Z",
+          "decimalGB": 4.684505088
+        },
+        {
+          "at": "2026-09-22T15:00:00.000Z",
+          "decimalGB": 4.6876309211428575
+        },
+        {
+          "at": "2026-09-22T16:00:00.000Z",
+          "decimalGB": 4.690782500571428
+        },
+        {
+          "at": "2026-09-22T17:00:00.000Z",
+          "decimalGB": 4.694240694857142
+        },
+        {
+          "at": "2026-09-22T18:00:00.000Z",
+          "decimalGB": 4.697512813714286
+        },
+        {
+          "at": "2026-09-22T18:40:00.000Z",
+          "decimalGB": 4.699758592
+        }
+      ]
+    }
+  },
+  "database": {
+    "identity": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:33.680Z",
+      "queryEndedAt": "2026-09-22T18:44:34.048Z",
+      "rows": [
+        {
+          "serverObservedAt": "2026-09-22T18:44:31.968Z",
+          "version": "18.6 (Debian 18.6-1.pgdg13+2)",
+          "transactionReadOnly": "on",
+          "serverStartedAt": "2026-08-20T04:49:24.789Z",
+          "inRecovery": false
+        }
+      ]
+    },
+    "databaseSizes": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:34.228Z",
+      "queryEndedAt": "2026-09-22T18:44:34.611Z",
+      "rows": [
+        {
+          "databaseCount": 4,
+          "allDatabaseBytes": "4235820268",
+          "largestDatabaseBytes": "4212643519",
+          "currentDatabaseBytes": "4212643519"
+        }
+      ]
+    },
+    "relationsBySchemaClass": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:34.791Z",
+      "queryEndedAt": "2026-09-22T18:44:35.209Z",
+      "rows": [
+        {
+          "schemaClass": "application",
+          "relationCount": 163,
+          "tableAndToastBytes": "1087045632",
+          "indexBytes": "3110232064",
+          "totalBytes": "4197277696"
+        },
+        {
+          "schemaClass": "system_or_extension",
+          "relationCount": 64,
+          "tableAndToastBytes": "10362880",
+          "indexBytes": "4964352",
+          "totalBytes": "15327232"
+        }
+      ]
+    },
+    "largestApplicationRelations": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:35.389Z",
+      "queryEndedAt": "2026-09-22T18:44:35.768Z",
+      "rows": [
+        {
+          "table": "OperationalMetricSnapshot",
+          "tableAndToastBytes": "991444992",
+          "indexBytes": "2997673984",
+          "totalBytes": "3989118976",
+          "estimatedLiveTuples": "4650248",
+          "estimatedDeadTuples": "0",
+          "lastAutovacuum": "2026-09-21T18:08:45.300Z",
+          "lastAutoanalyze": "2026-09-18T01:45:37.977Z"
+        },
+        {
+          "table": "IntegrationSyncRun",
+          "tableAndToastBytes": "17891328",
+          "indexBytes": "53149696",
+          "totalBytes": "71041024",
+          "estimatedLiveTuples": "51138",
+          "estimatedDeadTuples": "9664",
+          "lastAutovacuum": "2026-08-20T12:34:54.010Z",
+          "lastAutoanalyze": "2026-08-20T16:12:05.725Z"
+        },
+        {
+          "table": "DataRetentionRun",
+          "tableAndToastBytes": "20160512",
+          "indexBytes": "4464640",
+          "totalBytes": "24625152",
+          "estimatedLiveTuples": "11416",
+          "estimatedDeadTuples": "615",
+          "lastAutovacuum": "2026-09-22T01:49:04.659Z",
+          "lastAutoanalyze": "2026-09-22T09:38:31.523Z"
+        },
+        {
+          "table": "IdempotencyKey",
+          "tableAndToastBytes": "11436032",
+          "indexBytes": "7380992",
+          "totalBytes": "18817024",
+          "estimatedLiveTuples": "7616",
+          "estimatedDeadTuples": "1349",
+          "lastAutovacuum": "2026-09-16T00:59:41.959Z",
+          "lastAutoanalyze": "2026-09-21T22:39:52.953Z"
+        },
+        {
+          "table": "AuditLog",
+          "tableAndToastBytes": "9445376",
+          "indexBytes": "9289728",
+          "totalBytes": "18735104",
+          "estimatedLiveTuples": "20761",
+          "estimatedDeadTuples": "25",
+          "lastAutovacuum": "2026-09-21T23:55:57.382Z",
+          "lastAutoanalyze": "2026-09-22T09:38:31.391Z"
+        },
+        {
+          "table": "AiForecast",
+          "tableAndToastBytes": "12181504",
+          "indexBytes": "3719168",
+          "totalBytes": "15900672",
+          "estimatedLiveTuples": "339",
+          "estimatedDeadTuples": "8",
+          "lastAutovacuum": null,
+          "lastAutoanalyze": null
+        },
+        {
+          "table": "OutboxEvent",
+          "tableAndToastBytes": "5275648",
+          "indexBytes": "4538368",
+          "totalBytes": "9814016",
+          "estimatedLiveTuples": "6278",
+          "estimatedDeadTuples": "678",
+          "lastAutovacuum": "2026-09-20T01:39:16.759Z",
+          "lastAutoanalyze": "2026-09-22T18:43:02.501Z"
+        },
+        {
+          "table": "EventStoreEntry",
+          "tableAndToastBytes": "4022272",
+          "indexBytes": "5423104",
+          "totalBytes": "9445376",
+          "estimatedLiveTuples": "7912",
+          "estimatedDeadTuples": "2",
+          "lastAutovacuum": "2026-09-17T19:01:07.336Z",
+          "lastAutoanalyze": "2026-09-19T12:16:30.247Z"
+        },
+        {
+          "table": "InboxMessage",
+          "tableAndToastBytes": "2383872",
+          "indexBytes": "6971392",
+          "totalBytes": "9355264",
+          "estimatedLiveTuples": "7916",
+          "estimatedDeadTuples": "903",
+          "lastAutovacuum": "2026-09-17T16:43:59.700Z",
+          "lastAutoanalyze": "2026-09-22T02:03:04.669Z"
+        },
+        {
+          "table": "PublicOrderTicket",
+          "tableAndToastBytes": "2523136",
+          "indexBytes": "3309568",
+          "totalBytes": "5832704",
+          "estimatedLiveTuples": "2931",
+          "estimatedDeadTuples": "267",
+          "lastAutovacuum": "2026-09-17T16:00:57.111Z",
+          "lastAutoanalyze": "2026-09-19T23:16:08.375Z"
+        },
+        {
+          "table": "AiDecisionLog",
+          "tableAndToastBytes": "1351680",
+          "indexBytes": "393216",
+          "totalBytes": "1744896",
+          "estimatedLiveTuples": "932",
+          "estimatedDeadTuples": "63",
+          "lastAutovacuum": null,
+          "lastAutoanalyze": "2026-09-10T12:39:02.721Z"
+        },
+        {
+          "table": "RolePermission",
+          "tableAndToastBytes": "548864",
+          "indexBytes": "909312",
+          "totalBytes": "1458176",
+          "estimatedLiveTuples": "3362",
+          "estimatedDeadTuples": "0",
+          "lastAutovacuum": null,
+          "lastAutoanalyze": "2026-08-28T15:35:10.427Z"
+        },
+        {
+          "table": "TableSessionEvent",
+          "tableAndToastBytes": "622592",
+          "indexBytes": "188416",
+          "totalBytes": "811008",
+          "estimatedLiveTuples": "900",
+          "estimatedDeadTuples": "0",
+          "lastAutovacuum": null,
+          "lastAutoanalyze": "2026-09-19T20:40:59.346Z"
+        },
+        {
+          "table": "PlatformRetentionRun",
+          "tableAndToastBytes": "663552",
+          "indexBytes": "139264",
+          "totalBytes": "802816",
+          "estimatedLiveTuples": "396",
+          "estimatedDeadTuples": "51",
+          "lastAutovacuum": "2026-09-19T18:38:52.347Z",
+          "lastAutoanalyze": "2026-09-22T00:22:58.879Z"
+        },
+        {
+          "table": "StorefrontHourlyVisit",
+          "tableAndToastBytes": "245760",
+          "indexBytes": "442368",
+          "totalBytes": "688128",
+          "estimatedLiveTuples": "856",
+          "estimatedDeadTuples": "60",
+          "lastAutovacuum": null,
+          "lastAutoanalyze": "2026-09-22T07:19:22.929Z"
+        }
+      ]
+    },
+    "walDirectory": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:35.949Z",
+      "queryEndedAt": "2026-09-22T18:44:36.313Z",
+      "rows": [
+        {
+          "fileCount": 5,
+          "bytes": "83886080",
+          "oldestModification": "2026-09-22T17:36:02.000Z",
+          "newestModification": "2026-09-22T18:44:33.000Z"
+        }
+      ]
+    },
+    "logDirectory": {
+      "ok": false,
+      "queryStartedAt": "2026-09-22T18:44:36.493Z",
+      "code": "58P01"
+    },
+    "temporaryFiles": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:37.217Z",
+      "queryEndedAt": "2026-09-22T18:44:37.579Z",
+      "rows": [
+        {
+          "fileCount": 0,
+          "bytes": "0"
+        }
+      ]
+    },
+    "walSettings": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:37.760Z",
+      "queryEndedAt": "2026-09-22T18:44:38.123Z",
+      "rows": [
+        {
+          "name": "archive_mode",
+          "setting": "off",
+          "unit": null,
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "archive_timeout",
+          "setting": "0",
+          "unit": "s",
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "autovacuum",
+          "setting": "on",
+          "unit": null,
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "autovacuum_max_workers",
+          "setting": "3",
+          "unit": null,
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "checkpoint_completion_target",
+          "setting": "0.9",
+          "unit": null,
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "checkpoint_timeout",
+          "setting": "300",
+          "unit": "s",
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "logging_collector",
+          "setting": "off",
+          "unit": null,
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "log_rotation_age",
+          "setting": "1440",
+          "unit": "min",
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "log_rotation_size",
+          "setting": "10240",
+          "unit": "kB",
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "max_slot_wal_keep_size",
+          "setting": "-1",
+          "unit": "MB",
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "max_wal_size",
+          "setting": "1024",
+          "unit": "MB",
+          "source": "configuration file",
+          "pendingRestart": false
+        },
+        {
+          "name": "min_wal_size",
+          "setting": "80",
+          "unit": "MB",
+          "source": "configuration file",
+          "pendingRestart": false
+        },
+        {
+          "name": "track_counts",
+          "setting": "on",
+          "unit": null,
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "wal_compression",
+          "setting": "off",
+          "unit": null,
+          "source": "default",
+          "pendingRestart": false
+        },
+        {
+          "name": "wal_keep_size",
+          "setting": "0",
+          "unit": "MB",
+          "source": "default",
+          "pendingRestart": false
+        }
+      ]
+    },
+    "replicationSlots": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:38.303Z",
+      "queryEndedAt": "2026-09-22T18:44:38.668Z",
+      "rows": [
+        {
+          "slotCount": 0,
+          "activeSlotCount": 0,
+          "inactiveSlotCount": 0,
+          "maximumRetainedWalBytes": "0",
+          "extendedOrLostCount": 0
+        }
+      ]
+    },
+    "archiver": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:38.848Z",
+      "queryEndedAt": "2026-09-22T18:44:39.211Z",
+      "rows": [
+        {
+          "archivedCount": "0",
+          "failedCount": "0",
+          "lastArchivedAt": null,
+          "lastFailedAt": null,
+          "statsReset": "2026-08-20T04:49:25.763Z"
+        }
+      ]
+    },
+    "walStatistics": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:39.391Z",
+      "queryEndedAt": "2026-09-22T18:44:39.754Z",
+      "rows": [
+        {
+          "records": "144199586",
+          "fullPageImages": "4379715",
+          "bytesWrittenSinceStatsReset": "37830209179",
+          "statsReset": "2026-08-20T04:49:25.763Z"
+        }
+      ]
+    },
+    "databaseStatistics": {
+      "ok": true,
+      "queryStartedAt": "2026-09-22T18:44:39.934Z",
+      "queryEndedAt": "2026-09-22T18:44:40.297Z",
+      "rows": [
+        {
+          "temporaryFilesSinceStatsReset": "0",
+          "temporaryBytesSinceStatsReset": "0",
+          "deadlocks": "0",
+          "statsReset": null,
+          "commitsSinceStatsReset": "52736522",
+          "rollbacksSinceStatsReset": "10132"
+        }
+      ]
+    }
+  },
+  "limits": [
+    "Railway disk metric covers the volume; pg_database_size excludes WAL and filesystem overhead.",
+    "Per-relation tuple counts are statistics estimates, not row scans.",
+    "No pgstat reset, CHECKPOINT, VACUUM, DELETE, ALTER, privilege changes or capacity changes performed.",
+    "Metrics zero points are recorded but excluded from growth endpoints; no assumed empty volume."
+  ]
+}

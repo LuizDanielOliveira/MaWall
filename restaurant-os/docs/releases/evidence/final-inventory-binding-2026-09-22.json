@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-09-22T22:01:53.396Z",
+  "candidateSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "collectorCode": "a125ef7ab3436c2194deaaaf7d969f46041f9091",
+  "oldHash": "sha256:0815331ebba68237ab3f4fc427fff2d7c173ae053d8cd897048d115f1f4eb512",
+  "newHash": "sha256:d80f5ccbc88aaa12c2769b2fd0776c72c90d0bb8271959a88a72edf94802a411",
+  "state": "AUTHENTICATED_PARTIAL",
+  "findings": 9,
+  "selectedRollback": [
+    {
+      "service": "api",
+      "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "web",
+      "gitSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "menu",
+      "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "worker",
+      "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "worker-outbound",
+      "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "worker-analytics",
+      "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "kafka-consumer",
+      "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    }
+  ],
+  "validations": {
+    "manifest": [],
+    "inventory": [],
+    "freshness": [],
+    "binding": [],
+    "authority": []
+  },
+  "promotion": {
+    "decision": "NO_GO",
+    "promotionEligible": false,
+    "blockerCodes": [
+      "FULL_CAPABILITY_SANDBOX_BLOCKED",
+      "PROGRAM_GATES_INCONCLUSIVE",
+      "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+      "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
+    ],
+    "waivers": []
+  },
+  "limits": [
+    "Rollback targets are observed as redeployable, but no production rollback has been executed.",
+    "Historical inventory preserved separately.",
+    "Source and schema equality are not full deployment provenance or promotion evidence."
+  ]
+}

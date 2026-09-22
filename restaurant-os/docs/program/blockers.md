@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 90fd4160aa7d4f787ab31bd5788afafaa380c3dd
+baseline_sha: d003aede3342b9c7dfcaf435aa4d9bd96933ad18
 generated_at: 2026-09-22
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 739
+source_snapshot_drift: 776
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 739 commits atrás de `90fd4160`.
+> O snapshot está 776 commits atrás de `d003aede`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -71,10 +71,10 @@ capability que ela travava: as capabilities com prova legada continuam
   declarado. A fonte lavrou essa decisão e o blocker saiu de `OPEN`.
 - **O que isto NÃO fecha:** `PGM-GIT-GOV-001` continua `UNPROVEN` no candidato.
   A parede caiu; a prova same-SHA da capability, não.
-- **Observação de 22/09/2026:** A resolução acima é histórica. A consulta atual
-  da main retornou protected=false e as PRs #304/#306/#307 estavam sem status
-  checks. O titular autorizou merge; isso não restabelece proteção de branch nem
-  equivale a CI verde.
+- **Observação de 22/09/2026:** A resolução acima é histórica. A consulta da
+  main anterior à #311 retornou protected=false e as PRs #304/#306/#307 estavam
+  sem status checks. O titular autorizou merge; isso não restabelece proteção de
+  branch nem equivale a CI verde.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
@@ -153,6 +153,12 @@ capability que ela travava: as capabilities com prova legada continuam
   SLA; dead-man switch validado.
 - **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato — a
   prova ativa está em `c1ccaabd`, 214 commits atrás.
+- **Observação 22/09:** Monitor sintético reativado com duas execuções naturais
+  completas. Watchdog publicado às 21:58 UTC, seis checks de identidade
+  healthy/OK em d003aede no ciclo natural das 22:00 UTC e recibo técnico
+  Discord;
+  [prova](../releases/evidence/watchdog-release-identity-2026-09-22.md). Leitura
+  ainda dentro da tolerância; reconhecimento humano não comprovado.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
@@ -165,6 +171,9 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** zero leaks, falso positivo sob limite, enforce em
   coorte e rollback exercitado.
 - **O que isto NÃO fecha:** `TEN-GUARD-001` continua `UNPROVEN` no candidato.
+- **Observação 22/09:** API e quatro workers em d003aede declararam
+  TENANT_GUARD_MODE=enforce no snapshot autenticado de 21:57 UTC. A observação
+  de configuração não substitui a prova integral de isolamento/rollback do gate.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
@@ -191,6 +200,12 @@ capability que ela travava: as capabilities com prova legada continuam
   e reconciliação assinada.
 - **O que isto NÃO fecha:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`,
   `PILOT-JOURNEY-001` e `CERT-RELIABILITY-001` seguem `UNPROVEN` no candidato.
+- **Observação 22/09:** Backup oficial extraordinário já no schema 254
+  restaurado com API d003aede local, 439 indicadores, zero migrations e seis
+  leituras HTTP aprovadas;
+  [prova nativa 254](../releases/evidence/backup-native254-and-api-d003aede-2026-09-22.md).
+  141,93 s locais não são RTO Railway; failover, jobs/chaves e rollback
+  continuam sem prova integral.
 
 ## C — Plataforma e integrações
 
@@ -200,12 +215,23 @@ capability que ela travava: as capabilities com prova legada continuam
   · readiness `D3_PARTIAL`
 - **Destrava:** dez capabilities, incluindo Integration Hub/QA de escala; gates
   G2/G5.
-- **Ação humana:** concluir Order/Logistics/Financial, fornecer IDs/escopos no
-  cofre e habilitar merchant piloto.
-- **Evidência que fecha:** capability matrix aprovada, pedido real controlado,
-  write-back e settlement reconciliados.
-- **Trabalho independente:** fault matrix, journal, UI de reconciliação e flags
-  default-off.
+- **Ação humana:** conferir módulos e credenciais do aplicativo aprovado e
+  autorizar merchant piloto. A rodada Order/Events por polling apresentada em
+  22/09 concluiu 60/60; Logistics/Financial só são necessários quando fizerem
+  parte do escopo a ativar.
+- **Evidência que fecha:** capability matrix por módulo, autorização do merchant
+  e operação publicada comprovada no escopo aprovado. A definição histórica
+  ampla também requer write-back e settlement reconciliados; o resultado
+  Order/Events sozinho não fecha todos os módulos do pacote.
+- **Trabalho independente:** preparar ativação delimitada por módulo, registrar
+  a homologação e corrigir prontidão que hoje força ACTION_REQUIRED; preservar
+  journal, isolamento e flags desligadas até código/configuração coerentes.
+- **Observação 22/09:** Relatório do titular: CONCLUDED, 60/60 em
+  pedidos/eventos por polling;
+  [avaliação iFood](../releases/evidence/ifood-homologation-assessment-2026-09-22.md).
+  API d003aede às 21:57 UTC: IFOOD_ENABLED=false e
+  INTEGRATION_WRITES_ENABLED=false. A parede INT_01_NOT_CERTIFIED ainda existe;
+  não é liberação produtiva nem reprovação da homologação apresentada.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
@@ -219,11 +245,12 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** nenhum `sk.*` em bundle/log, mapas/fallbacks 200 e
   billing aprovado.
 - **O que isto NÃO fecha:** `SEC-MAPBOX-001` continua `UNPROVEN` no candidato.
-- **Observação de 22/09/2026:** Mapbox real foi validado na prévia
-  administrativa em localhost:5173, origem já permitida. O token observado não
-  incluía pedir.mawall.com.br. O mapa do checkout público ainda precisa de
-  correção da restrição e prova no domínio; nenhuma origem foi adicionada para
-  esta prova local.
+- **Observação de 22/09/2026:** A restrição que omitia pedir.mawall.com.br foi
+  corrigida no fluxo oficial após autenticação do titular; mapa e ajuste do pino
+  foram conferidos no domínio público. A #311 validou Mapbox real nas origens
+  locais já permitidas, sem ampliar restrições. Permanece a conciliação da
+  política de armazenamento permanente do geocoding com a conta/contrato; não se
+  declara licença ou billing aprovados.
 
 ### `BLK-EMAIL-001` · Provider de e-mail e DNS
 
@@ -346,10 +373,11 @@ capability que ela travava: as capabilities com prova legada continuam
   homologados.
 - **Trabalho independente:** adapter token-only e fake.
 - **Observação de 22/09/2026:** A #305 comprovou uma compra real de cartão de R$
-  1,00 capturada e liquidada, com recebedor e referência corretos. Isso
-  substitui a hipótese de cartão totalmente indisponível; não homologa 3DS,
-  chargeback ou refund. O estorno sandbox de 22/09 recebeu HTTP 500 e permanece
-  sem conclusão externa comprovada.
+  1,00 capturada e liquidada, com recebedor e referência corretos. O estorno
+  sandbox que inicialmente respondeu HTTP 500 foi confirmado pelo PSP em 22/09 e
+  a recuperação local produziu uma única reversão. Isso não certifica estorno
+  com dinheiro real, endpoint/worker/webhook produtivos, 3DS ou chargeback; as
+  provas originais e seus SHAs permanecem separadas.
 
 ## E — IA, Help e privacidade
 

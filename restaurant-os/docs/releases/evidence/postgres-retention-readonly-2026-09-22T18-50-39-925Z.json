@@ -1,0 +1,249 @@
+{
+  "schema": "mawall-postgres-retention-readonly/2",
+  "supersedesEvidence": "postgres-retention-readonly-2026-09-22T18-48-28-174Z.json",
+  "timestampEncoding": "Timestamp-without-timezone columns are emitted as raw database text, avoiding pg driver conversion through Windows host timezone. Database timezone is recorded separately.",
+  "startedAt": "2026-09-22T18:50:15.292Z",
+  "observedAt": "2026-09-22T18:50:39.925Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+  "serviceId": "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
+  "secretValuesPersisted": false,
+  "personalRowsRead": false,
+  "writesPerformed": false,
+  "config": {
+    "intelligent-charm": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    },
+    "restaurant-os-worker": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    },
+    "restaurant-os-worker-analytics": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    }
+  },
+  "results": {
+    "readOnly": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:50:36.365Z",
+      "rows": [
+        {
+          "mode": "on",
+          "databaseTimezone": "Etc/UTC",
+          "serverObservedAt": "2026-09-22T18:50:34.639Z"
+        }
+      ],
+      "endedAt": "2026-09-22T18:50:36.728Z"
+    },
+    "indexes": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:50:36.909Z",
+      "rows": [
+        {
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_id_idx",
+          "bytes": "1521885184",
+          "unique": false,
+          "primary": false,
+          "valid": true,
+          "scansSinceStatsReset": "2760390",
+          "tuplesReadSinceStatsReset": "2746126"
+        },
+        {
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "bytes": "922181632",
+          "unique": false,
+          "primary": false,
+          "valid": true,
+          "scansSinceStatsReset": "2653929",
+          "tuplesReadSinceStatsReset": "2818211"
+        },
+        {
+          "index": "OperationalMetricSnapshot_pkey",
+          "bytes": "553828352",
+          "unique": true,
+          "primary": true,
+          "valid": true,
+          "scansSinceStatsReset": "2703148",
+          "tuplesReadSinceStatsReset": "11358"
+        }
+      ],
+      "endedAt": "2026-09-22T18:50:37.273Z"
+    },
+    "ageQueryPlan": {
+      "nodes": [
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Seq Scan",
+          "index": null,
+          "rows": 9
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20675
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20675
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20675
+        },
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 2
+        },
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 2
+        }
+      ]
+    },
+    "ages": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:50:37.647Z",
+      "rows": [
+        {
+          "branchCount": 15,
+          "branchesWithSnapshots": 15,
+          "oldestSnapshotDatabaseTimestamp": "2026-07-01 08:14:57.656",
+          "newestSnapshotDatabaseTimestamp": "2026-09-22 18:50:32.339",
+          "olderThan90DaysRows": "0",
+          "last24HoursRows": "86400",
+          "ttlCutoff": "2026-06-24T18:50:33.914Z"
+        }
+      ],
+      "endedAt": "2026-09-22T18:50:38.042Z"
+    },
+    "retentionRunsLast24Hours": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:50:38.223Z",
+      "rows": [
+        {
+          "mode": "PURGE",
+          "status": "COMPLETED",
+          "runs": 615,
+          "firstStartedDatabaseTimestamp": "2026-09-21 23:16:20.896",
+          "lastStartedDatabaseTimestamp": "2026-09-22 18:42:32.613",
+          "lastFinishedDatabaseTimestamp": "2026-09-22 18:42:32.62",
+          "snapshotRowsDeleted": "0"
+        }
+      ],
+      "endedAt": "2026-09-22T18:50:38.588Z"
+    },
+    "recentRetentionFailures": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:50:39.076Z",
+      "rows": [],
+      "endedAt": "2026-09-22T18:50:39.442Z"
+    }
+  }
+}

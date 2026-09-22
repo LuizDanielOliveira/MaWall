@@ -1,0 +1,323 @@
+{
+  "schemaVersion": 1,
+  "collectedAt": "2026-09-22T18:54:49.451Z",
+  "inspectionOnly": true,
+  "scope": "Local runtime discovery and static SQL policy analysis. No release verifier, production connection, service start, install, migration execution or policy change.",
+  "source": {
+    "branch": "codex/release-proof-20260922",
+    "headSha": "7cb4bd45401f52ddefacbdf771296427c7e50353",
+    "manifest": "docs/releases/rel-00-beta-candidate.json",
+    "migrationPolicyBaseSha": "1dcb53badf370fe3274e380974d97daae2b584f4"
+  },
+  "runtime": {
+    "node": {
+      "defaultVersion": "24.16.0",
+      "defaultPath": "C:/Program Files/nodejs/node.exe",
+      "requiredVersion": "22.23.2",
+      "availablePath": "C:/Users/Luiz/.mawall-toolchain/node-v22.23.2-win-x64/node.exe",
+      "requiredBinaryVersionChecked": true
+    },
+    "pnpm": {
+      "version": "11.26.0",
+      "path": "C:/Users/Luiz/AppData/Local/pnpm/bin/pnpm.ps1",
+      "versionChecked": true
+    },
+    "postgres": {
+      "version": "18.6",
+      "bin": "C:/Users/Luiz/.codex/worktrees/checkout-publico-20260922/MaWall/.tmp/restore-drill-20260922/postgresql-18.6/runtime/pgsql/bin",
+      "versionChecked": [
+        "psql",
+        "pg_dump",
+        "pg_restore",
+        "postgres"
+      ],
+      "onDefaultPath": false
+    },
+    "browsers": {
+      "launched": false,
+      "versionsSource": "Windows executable metadata",
+      "chrome": {
+        "path": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+        "version": "153.0.8010.53"
+      },
+      "edge": {
+        "path": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+        "version": "153.0.4234.48"
+      },
+      "firefox": {
+        "path": "C:/Users/Luiz/Documents/mawall-tools/firefox/firefox.exe",
+        "version": "153.0.4",
+        "autoDetectedByGatePath": true
+      }
+    },
+    "docker": {
+      "path": "C:/Program Files/Docker/Docker/resources/bin/docker.exe",
+      "cliVersion": "29.5.2",
+      "context": "desktop-linux",
+      "desktopBackendProcessesObserved": true,
+      "daemonProbes": [
+        {
+          "command": "docker version --format <versions>",
+          "result": "ETIMEDOUT",
+          "timeoutMs": 8000
+        },
+        {
+          "command": "docker ps --format <names,image,status,ports>",
+          "result": "ETIMEDOUT",
+          "timeoutMs": 8000
+        }
+      ],
+      "containerInventory": "NOT_OBTAINED",
+      "daemonRestarted": false
+    },
+    "harness": {
+      "environmentPresence": {
+        "TEST_DATABASE_URL": false,
+        "TEST_REDIS_URL": false,
+        "REDIS_URL": false,
+        "KAFKA_BROKERS": false,
+        "KAFKA_SSL": false,
+        "CHROME_BIN": false,
+        "EDGE_BIN": false,
+        "FIREFOX_BIN": false,
+        "WEB_FIREFOX_SMOKE": false,
+        "WEB_QUALITY_ENFORCE": false
+      },
+      "listeningPortsChecked": [
+        5432,
+        5433,
+        55432,
+        55433,
+        55434,
+        6379,
+        6380,
+        9092,
+        19092,
+        9644
+      ],
+      "listenersObserved": [],
+      "connectionsAttempted": false,
+      "scopeLimit": "Only listed ports and current process environment. Other ports or shells are not ruled out.",
+      "compose": "docker-compose.yml",
+      "composeServices": [
+        "postgres",
+        "redis"
+      ],
+      "kafkaProvisioningReference": "../.github/workflows/ci.yml (local disposable Redpanda setup)"
+    }
+  },
+  "migrationPolicy": {
+    "method": "candidateMigrationFiles + migrationPolicyFindings; git blobs from base..head",
+    "migrationFiles": 66,
+    "historicalModificationRemovalOrRenameFindings": 0,
+    "findingCount": 28,
+    "affectedMigrationCount": 17,
+    "countByRule": {
+      "alter-type-add-value": 14,
+      "drop-constraint": 3,
+      "data-write": 9,
+      "function-or-procedure": 2
+    },
+    "findings": [
+      {
+        "path": "services/api/prisma/migrations/20260822113000_catalog_item_price_command/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "9e5a1815e710c8fe4bee9ac4513bfcc0e8024a7e83201d0168fc141e1e05a964",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "31077da7ed407aea4a2f1945d03b876bf0147c6f3b1b8483a7c0bdbf38dc4d21",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "1965df6141279b53126ee248fccfa2c7912eceb89084893bbebb6c85de3cbbb9",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826135000_money01_caixa_zerado/migration.sql",
+        "rule": "drop-constraint",
+        "statementSha256": "49e6764aed66916ccd9c700fad733368b86e607ccc68ab15d9598461d8648990",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "d42f275ae524b8fad8a0891af333701e2f0e00f3c1960504c39b73bcb4d6f132",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "de5ce9fa92992fce8ecc1325bd016a96d8ba6b4cec3d958686bf0e949d6aad3b",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "59a5f695af68306ffc279a4ac409ccf014885f31c3c6bfe8a84c4678ceee094b",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826170000_pagar_antes_de_a_loja_ver/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "5d110822d8bf40ea65ab9210fc3b2140e02775a789c96f4b77807800c43a4009",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "97ac38d076d458841d4b8593c6610e3e4c3d108c9986025b1cd47090c4aaff60",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "ebdb298add05772214ff5310cf1e1038135837a77f50c834d0cfa6a280069ca7",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260827120000_pix_ligado_so_onde_ha_conta/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "86737c2bade4eebe4a4cc41de581deb8352427473dc64392851776e5c473bd45",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260827140000_o_pedido_so_chega_depois_de_pago/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "45716d151d753196c0b86c6f023abdce2015adebcf8f83f4161bbd5390fd1f72",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260827160000_o_link_aceita_qualquer_valor/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "c3a622e88ac1693e000bcb22fd4f9e5b7cee9d2e93d4457f8ab90a9d53b00598",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260829120000_logistica_reversa_ate_a_origem/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "531561437f59091f4844e521afb31dcb1f53accd4c127e0eb533ac54ec368b8e",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260829120000_logistica_reversa_ate_a_origem/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "77ba537d4fd31136b039aaab1b55c33b42f6abc24e627addf1b402bd57a444b9",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260829130000_pos_core_a_capability_do_produto/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "7c13767852f4632332f18879b1ee1e9008cfd8842beef58d00a09ef0609dd515",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260829160000_livro_do_repasse_do_canal/migration.sql",
+        "rule": "function-or-procedure",
+        "statementSha256": "6ba190eb6cfdde3246e063bf98af80018b6ff6f35afacca1baab40529b1b92ab",
+        "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260829160000_livro_do_repasse_do_canal/migration.sql",
+        "rule": "function-or-procedure",
+        "statementSha256": "9086695077712982ea7d8b3c9f6487cf07fc046e8390144a94eaefa5e21ae29c",
+        "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260902120000_a_disputa_do_cartao_tem_estado/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "30c4464724aade640aa85a6aa5b024ce5d1474a19179a21bb94fdb3e40d2ba74",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260902120000_a_disputa_do_cartao_tem_estado/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "4bec66d8d4c42e234bd38333facddb2b39d51049ed41f4d7e2c088b61094a472",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "2b9cc741a519b4eaac77296120b07a330caf2bf6cc8d8413decc57457ee5aa3e",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "96264acc478199dab1664e80c794c3ddf7ebc9419ffc093eccc67a98c0ac50ad",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "210d63d75756afd475cdb105f6900ad2e3f8dfd7bc7c5d78992c71cadad1669d",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260915010000_product_media_upload/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "1993ccb140fcdd8e29147eff86f601daa1e148e741ca019ad5bd910d31b202f1",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "7503d6ded39cf0ebcb29905540cc734785bba9b4a3ac9a9c89238b14805975f9",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "90a0671e4ee840c6d8fed76690abc33c73cb942ccf50e631bcc6dd71a317caa0",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260922121000_retention_personal_classes/migration.sql",
+        "rule": "drop-constraint",
+        "statementSha256": "4641b18281021ecbee887ba411a8fa2772817564e75a7fb409f99c5ec84c102d",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260922121000_retention_personal_classes/migration.sql",
+        "rule": "drop-constraint",
+        "statementSha256": "c4a0ce11895739c169640d4e48227552993a5c24ce810e2dead8bca672cb4fca",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      }
+    ],
+    "meaning": "Unreviewed exact statements under existing beta migration policy. Not proof of 28 production defects. No historical SQL, migration base or exception was changed."
+  },
+  "directPrechecks": [
+    {
+      "command": [
+        "node",
+        "scripts/check-recovery-readiness.mjs",
+        "--coverage-only"
+      ],
+      "startedAt": "2026-09-22T18:46:31.296Z",
+      "finishedAt": "2026-09-22T18:46:31.396Z",
+      "exitCode": 0,
+      "output": "AUDITORIA DE PRONTIDAO DE RECUPERACAO\n\n1. COBERTURA FINANCEIRA DO RESTORE\n   tabelas com dinheiro no contrato : 41\n   colunas de centavos somadas      : 94\n   schema.prisma coberto por inteiro: SIM\n\nVEREDITO: prontidao de recuperacao em dia.\n"
+    },
+    {
+      "command": [
+        "node",
+        "scripts/check-fixture-credentials.mjs"
+      ],
+      "startedAt": "2026-09-22T18:46:31.397Z",
+      "finishedAt": "2026-09-22T18:46:32.413Z",
+      "exitCode": 0,
+      "output": "[fixture-credentials] OK — nenhuma URL de banco versionada carrega senha.\n"
+    }
+  ],
+  "limitations": [
+    "This is not release:preflight or release:verify evidence.",
+    "Docker daemon health was not established.",
+    "No browser smoke, database connection or broker protocol check was performed.",
+    "Manifest and HEAD may advance after this snapshot.",
+    "Production migration state and application behavior are outside this inspection."
+  ]
+}

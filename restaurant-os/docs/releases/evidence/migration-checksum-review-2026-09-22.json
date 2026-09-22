@@ -1,0 +1,161 @@
+{
+  "schema": "mawall-migration-checksum-review/1",
+  "observedAt": "2026-09-22T17:01:14.712Z",
+  "candidateSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+  "scope": "APPLIED_MIGRATION_CHECKSUMS_AND_GIT_HISTORY_NOT_PHYSICAL_SCHEMA_PROOF",
+  "finding": "LINE_ENDINGS_ONLY",
+  "conclusion": "As sete divergências são exclusivamente LF versus CRLF. O SHA-256 de cada arquivo SQL do candidato convertido para CRLF coincide exatamente com o checksum aplicado; não há diferença no conteúdo SQL necessário para explicar os sete registros.",
+  "method": "Read-only SELECT of migration_name, checksum and finished_at for the seven finished, non-rolled-back records; SHA-256 of exact Git blobs at candidateSha, with LF, CRLF, CR and UTF-8 BOM variants; read-only Git history comparison.",
+  "transactionReadOnly": "on",
+  "secretValuesPersisted": false,
+  "databaseWritesPerformed": false,
+  "checksumRowsModified": false,
+  "physicalSchemaInspected": false,
+  "appliedWindow": {
+    "firstFinishedAt": "2026-07-14T08:12:36.888Z",
+    "lastFinishedAt": "2026-07-14T10:41:04.630Z"
+  },
+  "summary": {
+    "reviewed": 7,
+    "exactCandidateLfMatches": 0,
+    "exactCandidateCrlfMatches": 7,
+    "bomRequired": 0,
+    "unexplainedMismatches": 0
+  },
+  "historicalContext": [
+    {
+      "commit": "ea47dae7d0be11dc0f7698ae6a52ed87731c1153",
+      "at": "2026-07-14T05:05:13.000Z",
+      "detail": "Criou as seis primeiras migrações da lista. Cinco mantêm o conteúdo original; ai_state_idempotency recebeu a correção seguinte antes da aplicação registrada."
+    },
+    {
+      "commit": "22971e986afcf169c3d6e019f781504196224b4d",
+      "at": "2026-07-14T08:07:29.000Z",
+      "detail": "Corrigiu substantivamente ai_state_idempotency antes de finished_at=2026-07-14T08:12:36.888Z. O conteúdo corrigido, convertido para CRLF, coincide com o checksum aplicado e permanece no candidato."
+    },
+    {
+      "commit": "81b0903c0f742f697b6d4f9b138e7d3510f17912",
+      "at": "2026-07-14T10:32:34.000Z",
+      "detail": "Criou background_dead_letter_resolution_journal, aplicado às 2026-07-14T10:41:04.630Z. O conteúdo atual em CRLF coincide com o checksum aplicado."
+    }
+  ],
+  "migrations": [
+    {
+      "name": "20260714003000_ai_state_idempotency",
+      "finishedAt": "2026-07-14T08:12:36.888Z",
+      "appliedChecksum": "9e67af7063ba76d5c365b9a5cb95caa4fec73aa1cd2fa209f4ebb1bafec8b23c",
+      "candidateLfChecksum": "c6f1813846b0a20add99f3a9f911d82fea43338967c2239cb0da518bf5f08d58",
+      "candidateCrlfChecksum": "9e67af7063ba76d5c365b9a5cb95caa4fec73aa1cd2fa209f4ebb1bafec8b23c",
+      "match": "CRLF",
+      "sqlContentDifference": false,
+      "matchingHistoricalCommits": [
+        {
+          "commit": "22971e986afcf169c3d6e019f781504196224b4d",
+          "committedAt": "2026-07-14T05:07:29-03:00",
+          "subject": "fix: make AI state migration production-safe"
+        }
+      ]
+    },
+    {
+      "name": "20260714003100_ai_insight_state_unique_index",
+      "finishedAt": "2026-07-14T08:12:36.917Z",
+      "appliedChecksum": "8753042fe2216493ba6df9449745f78d33aa8ad0a495e74ce6262aacd2f8290c",
+      "candidateLfChecksum": "491bad77a6704000ba3e87c2b8968f348c08a1f57629596172f1e478aa58e5a3",
+      "candidateCrlfChecksum": "8753042fe2216493ba6df9449745f78d33aa8ad0a495e74ce6262aacd2f8290c",
+      "match": "CRLF",
+      "sqlContentDifference": false,
+      "matchingHistoricalCommits": [
+        {
+          "commit": "ea47dae7d0be11dc0f7698ae6a52ed87731c1153",
+          "committedAt": "2026-07-14T02:05:13-03:00",
+          "subject": "feat: harden onda 2c operational jobs"
+        }
+      ]
+    },
+    {
+      "name": "20260714003200_ai_forecast_slot_unique_index",
+      "finishedAt": "2026-07-14T08:12:36.983Z",
+      "appliedChecksum": "b3aaf73038c4c966c9f4653c87281be733d01870319f246cab3bc2a9be684de7",
+      "candidateLfChecksum": "9626b2ceee1ba5a406ed5ab2ee3dad508d744496ce4cec5f8a16ce3cacfb21a6",
+      "candidateCrlfChecksum": "b3aaf73038c4c966c9f4653c87281be733d01870319f246cab3bc2a9be684de7",
+      "match": "CRLF",
+      "sqlContentDifference": false,
+      "matchingHistoricalCommits": [
+        {
+          "commit": "ea47dae7d0be11dc0f7698ae6a52ed87731c1153",
+          "committedAt": "2026-07-14T02:05:13-03:00",
+          "subject": "feat: harden onda 2c operational jobs"
+        }
+      ]
+    },
+    {
+      "name": "20260714004000_background_job_coordination_and_tenant_ai",
+      "finishedAt": "2026-07-14T08:12:37.149Z",
+      "appliedChecksum": "3211f16a5b2c188980d2c2f8c4bf017f7f39ab05a8a785962123ee5377cd1b95",
+      "candidateLfChecksum": "70ea2d34984e67832be6100b78f5e47a60ba5ebeb3dc52e475b6c85f0ad4c271",
+      "candidateCrlfChecksum": "3211f16a5b2c188980d2c2f8c4bf017f7f39ab05a8a785962123ee5377cd1b95",
+      "match": "CRLF",
+      "sqlContentDifference": false,
+      "matchingHistoricalCommits": [
+        {
+          "commit": "ea47dae7d0be11dc0f7698ae6a52ed87731c1153",
+          "committedAt": "2026-07-14T02:05:13-03:00",
+          "subject": "feat: harden onda 2c operational jobs"
+        }
+      ]
+    },
+    {
+      "name": "20260714004050_operational_alert_active_entity_preflight",
+      "finishedAt": "2026-07-14T08:12:37.175Z",
+      "appliedChecksum": "7023eb7ba360d9ecd853aeeb7305614faa5de1a35360737943c80439a9a85817",
+      "candidateLfChecksum": "7106d906bb20c21b9ef59fe7cd16e91cb2854aa3c1c11fe8ffaae4e49c04d159",
+      "candidateCrlfChecksum": "7023eb7ba360d9ecd853aeeb7305614faa5de1a35360737943c80439a9a85817",
+      "match": "CRLF",
+      "sqlContentDifference": false,
+      "matchingHistoricalCommits": [
+        {
+          "commit": "ea47dae7d0be11dc0f7698ae6a52ed87731c1153",
+          "committedAt": "2026-07-14T02:05:13-03:00",
+          "subject": "feat: harden onda 2c operational jobs"
+        }
+      ]
+    },
+    {
+      "name": "20260714004100_operational_alert_active_entity_unique",
+      "finishedAt": "2026-07-14T08:12:37.206Z",
+      "appliedChecksum": "7e911cee35fb722af557f25261d58ab82c817737c783b7cacfd8a1fa5eb83409",
+      "candidateLfChecksum": "7b78578041c27d2d153e3e9810f29baf986b45a27607f65b5bef512fc0e38dc1",
+      "candidateCrlfChecksum": "7e911cee35fb722af557f25261d58ab82c817737c783b7cacfd8a1fa5eb83409",
+      "match": "CRLF",
+      "sqlContentDifference": false,
+      "matchingHistoricalCommits": [
+        {
+          "commit": "ea47dae7d0be11dc0f7698ae6a52ed87731c1153",
+          "committedAt": "2026-07-14T02:05:13-03:00",
+          "subject": "feat: harden onda 2c operational jobs"
+        }
+      ]
+    },
+    {
+      "name": "20260714005000_background_dead_letter_resolution_journal",
+      "finishedAt": "2026-07-14T10:41:04.630Z",
+      "appliedChecksum": "254233ba702a8d0460c97e6472f54f00112af219132b2a3025bf18f4d57932f9",
+      "candidateLfChecksum": "0a9f5f116a28672c04e436f49e4866d2c7fd05760a8cd296042585b58df6e60b",
+      "candidateCrlfChecksum": "254233ba702a8d0460c97e6472f54f00112af219132b2a3025bf18f4d57932f9",
+      "match": "CRLF",
+      "sqlContentDifference": false,
+      "matchingHistoricalCommits": [
+        {
+          "commit": "81b0903c0f742f697b6d4f9b138e7d3510f17912",
+          "committedAt": "2026-07-14T07:32:34-03:00",
+          "subject": "feat: add audited background job resolution"
+        }
+      ]
+    }
+  ],
+  "limits": [
+    "Checksums identify migration-file bytes recorded by Prisma; this review does not independently compare the physical schema or data.",
+    "Historical commit and finished_at timestamps establish recorded chronology, not an independent deployment attestation.",
+    "No migration was rerun, resolved, rewritten or modified; only read-only database and Git inspection were performed."
+  ]
+}
