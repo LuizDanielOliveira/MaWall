@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { createCheckoutDraft, type CheckoutDraft } from '../state/checkout-draft';
 import {
   ShopError,
   type Fulfillment,
@@ -118,6 +119,8 @@ export function CheckoutScreen({
   rememberCustomer,
   onCustomerChange,
   onRememberCustomer,
+  draft,
+  onDraftChange,
   transactionState,
   onRecover,
   hasActiveOrder = false,
@@ -164,6 +167,9 @@ export function CheckoutScreen({
   rememberCustomer: boolean;
   onCustomerChange: (customer: { name: string; phone: string }) => void;
   onRememberCustomer: (remember: boolean) => void;
+  /** Owned by the store journey so editing an address does not reset choices. */
+  draft?: CheckoutDraft;
+  onDraftChange?: Dispatch<SetStateAction<CheckoutDraft>>;
   transactionState: 'idle' | 'sending' | 'unknown' | 'recovering';
   onRecover: () => Promise<void>;
   /**
@@ -239,11 +245,22 @@ export function CheckoutScreen({
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   /** Quem responde pelo dado, tirado do perfil publico da filial. */
   const controller = controllerIdentity(store);
-  const [note, setNote] = useState('');
+  const [localDraft, setLocalDraft] = useState(createCheckoutDraft);
+  const currentDraft = draft ?? localDraft;
+  const updateDraft = onDraftChange ?? setLocalDraft;
+  const { note, intent, needsChange, tendered, scheduleMode, scheduleAt,
+    couponDraft } = currentDraft;
+  function patchDraft(patch: Partial<CheckoutDraft>) {
+    updateDraft((current) => ({ ...current, ...patch }));
+  }
+  const setNote = (note: string) => patchDraft({ note });
+  const setIntent = (intent: PaymentIntent | null) => patchDraft({ intent });
+  const setNeedsChange = (needsChange: boolean | null) => patchDraft({ needsChange });
+  const setTendered = (tendered: string) => patchDraft({ tendered });
+  const setScheduleMode = (scheduleMode: ScheduleMode) => patchDraft({ scheduleMode });
+  const setScheduleAt = (scheduleAt: string) => patchDraft({ scheduleAt });
+  const setCouponDraft = (couponDraft: string) => patchDraft({ couponDraft });
   const [trap, setTrap] = useState('');
-  const [intent, setIntent] = useState<PaymentIntent | null>('CASH_ON_DELIVERY');
-  const [needsChange, setNeedsChange] = useState<boolean | null>(null);
-  const [tendered, setTendered] = useState('');
   /*
    * PARA AGORA OU PARA MAIS TARDE.
    *
@@ -255,12 +272,10 @@ export function CheckoutScreen({
    * atributos do input embaixo do dedo de quem esta escolhendo — e o piso real
    * e reconferido no envio, com o relogio de la, que e o que decide.
    */
-  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('now');
-  const [scheduleAt, setScheduleAt] = useState('');
   const [scheduleRange, setScheduleRange] = useState<{
     min: string;
     max: string;
-  } | null>(null);
+  } | null>(() => store ? scheduleBounds(Date.now(), store.timezone) : null);
   const [scheduleTouched, setScheduleTouched] = useState(false);
   /* O MESMO trilho do seletor de modalidade — ver `state/segment-thumb`. */
   const scheduleSegment = useSegmentThumb(
@@ -289,7 +304,6 @@ export function CheckoutScreen({
    * quando o servidor recusasse — e o cliente perderia o codigo que ele acabou
    * de ler no Instagram, sem poder conferir a digitacao.
    */
-  const [couponDraft, setCouponDraft] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponRefused, setCouponRefused] = useState(false);
   /**
@@ -1660,6 +1674,7 @@ export function CheckoutScreen({
                           setName('');
                           setPhone('');
                           setForgotten(true);
+                          updateDraft(createCheckoutDraft());
                           onForget();
                         }}
                       >
@@ -1763,7 +1778,7 @@ export function CheckoutScreen({
             <h2 className="shop-co__blocktitle">{t.cart.title}</h2>
             {summary}
             <p className="shop-co__where">
-              {delivering ? t.checkout.payAtDelivery : t.checkout.payAtPickup}
+              {paymentTimingNote(effectiveIntent, !delivering)}
               {/* Onde é o balcão. A tela dizia "Retirada no balcão" sem nunca
                   dizer qual, e quem escolhe retirada decide isso AQUI. */}
               {!delivering && store?.addressLabel ? (
