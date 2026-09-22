@@ -1,0 +1,75 @@
+/* O fallback continua geograficamente 2D. Apenas os pixels do raster recebem
+   tratamento de tema; marcadores, rotas, texto operacional e atribuicao ficam
+   em suas camadas originais. Nenhum tile e baixado novamente ao trocar tema. */
+.rd-leaflet-map .rd-leaflet-basemap .leaflet-tile {
+  filter: none;
+  transition:
+    opacity 160ms linear,
+    filter 180ms ease-out;
+}
+
+[data-theme="dark"] .rd-leaflet-map .rd-leaflet-basemap .leaflet-tile {
+  filter: invert(0.94) hue-rotate(180deg) saturate(0.42) brightness(0.86)
+    contrast(0.88);
+}
+
+.rd-leaflet-map .leaflet-control-zoom a {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  border-color: var(--ros-border);
+}
+
+.rd-leaflet-map .leaflet-control-zoom a:hover,
+.rd-leaflet-map .leaflet-control-zoom a:focus-visible {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+.rd-leaflet-map .leaflet-control-zoom a:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -3px;
+}
+
+.rd-leaflet-map .leaflet-control-zoom a.leaflet-disabled {
+  color: var(--ros-text-muted);
+}
+
+.rd-leaflet-map .leaflet-control-attribution {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+}
+
+.rd-leaflet-map .leaflet-control-attribution a {
+  color: var(--ros-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rd-leaflet-map .leaflet-tooltip {
+  border-color: var(--ros-border);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+.rd-leaflet-map .leaflet-tooltip-top::before {
+  border-top-color: var(--ros-surface-raised);
+}
+
+.rd-leaflet-map .leaflet-tooltip-bottom::before {
+  border-bottom-color: var(--ros-surface-raised);
+}
+
+.rd-leaflet-map .leaflet-tooltip-left::before {
+  border-left-color: var(--ros-surface-raised);
+}
+
+.rd-leaflet-map .leaflet-tooltip-right::before {
+  border-right-color: var(--ros-surface-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-leaflet-map .rd-leaflet-basemap .leaflet-tile,
+  .rd-leaflet-map .leaflet-zoom-animated {
+    transition: none;
+  }
+}

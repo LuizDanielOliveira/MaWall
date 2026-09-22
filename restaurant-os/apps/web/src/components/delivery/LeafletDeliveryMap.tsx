@@ -9,6 +9,7 @@ import {
 import { useTranslation } from "react-i18next";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "./leaflet-map-theme.css";
 import type { DeliveryOverview, DeliveryRouteOption } from "../../lib/api";
 import {
   MAP_LOOP_STEP_MS,
@@ -57,6 +58,8 @@ interface Props {
   courierColor: Map<string, string>;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Mesmo retorno ao mapa geral do motor Mapbox. */
+  onClearSelection?: () => void;
   showDelivered: boolean;
   showZones: boolean;
   routeOptions: DeliveryRouteOption[] | undefined;
@@ -74,7 +77,7 @@ interface Props {
   selectedRouteIndex: number;
   clockOffsetMs: number;
   simSpeed: number;
-  /** A moldura dos vidros, so como padding dos `fitBounds` (ver Mapbox). */
+  /** Area coberta pela doca/controles, para enquadramento e selecao visivel. */
   frame: MapFrame;
 }
 
@@ -283,6 +286,7 @@ export const LeafletDeliveryMap = memo(
       courierColor,
       selectedId,
       onSelect,
+      onClearSelection,
       showDelivered,
       showZones,
       routeOptions,
@@ -307,6 +311,18 @@ export const LeafletDeliveryMap = memo(
     const busyFlag = useRef<MapBusyFlag | null>(null);
     const resumeMotion = useRef<(() => void) | null>(null);
     const frameRef = useRef(frame);
+    const clearSelectionRef = useRef({
+      onClearSelection,
+      selectedId,
+      routePlanningId,
+    });
+    useEffect(() => {
+      clearSelectionRef.current = {
+        onClearSelection,
+        selectedId,
+        routePlanningId,
+      };
+    }, [onClearSelection, selectedId, routePlanningId]);
     useEffect(() => {
       frameRef.current = frame;
     }, [frame]);
@@ -427,10 +443,33 @@ export const LeafletDeliveryMap = memo(
         center: [originLat, originLng],
         zoom: 13,
         zoomControl: true,
+        zoomAnimation: !prefersReducedMotion(),
+        fadeAnimation: !prefersReducedMotion(),
+        markerZoomAnimation: !prefersReducedMotion(),
         // SVG evita o race de redraw do Canvas do Leaflet ao trocar rapidamente
         // rotas/camadas; as geometrias ja sao limitadas a 350 pontos.
         preferCanvas: false,
       });
+      // Markers do Leaflet nao propagam cliques ao mapa. A selecao so sai
+      // pelo fundo/Escape, sem descartar uma rota que esta sendo planejada.
+      const host = mapRef.current;
+      const clearSelection = () => {
+        const current = clearSelectionRef.current;
+        if (!current.selectedId || current.routePlanningId) return false;
+        if (!current.onClearSelection) return false;
+        current.onClearSelection();
+        return true;
+      };
+      const onMapClick = () => {
+        clearSelection();
+      };
+      const onMapKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape" || !clearSelection()) return;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      map.on("click", onMapClick);
+      host.addEventListener("keydown", onMapKeyDown);
       zoneLayer.current = L.layerGroup().addTo(map);
       staticLayer.current = L.layerGroup().addTo(map);
       previewLayer.current = L.layerGroup().addTo(map);
@@ -470,6 +509,8 @@ export const LeafletDeliveryMap = memo(
       return () => {
         window.clearTimeout(invalidateTimer);
         resizeObserver?.disconnect();
+        map.off("click", onMapClick);
+        host.removeEventListener("keydown", onMapKeyDown);
         map.off("movestart", cameraStart);
         map.off("zoomstart", cameraStart);
         map.off("moveend", cameraEnd);
@@ -512,7 +553,9 @@ export const LeafletDeliveryMap = memo(
       };
     }, [originLat, originLng]);
 
-    // Tile-layer do fallback: CartoDB Voyager, recriado junto com o mapa.
+    // Fallback interativo sem chave. O raster CARTO exige API key e serve
+    // marca-d'agua sem ela. OSM Standard fica no cache HTTP do navegador;
+    // nao ha download offline, prefetch de areas ou proxy de tiles.
     useEffect(() => {
       const map = mapObj.current;
       if (!map) return;
@@ -521,14 +564,16 @@ export const LeafletDeliveryMap = memo(
         tileRef.current = null;
       }
       const layer = L.tileLayer(
-        "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+        "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
         {
-          maxZoom: 20,
-          subdomains: "abcd",
-          detectRetina: true,
+          className: "rd-leaflet-basemap",
+          maxZoom: 19,
+          detectRetina: false,
           updateWhenIdle: true,
           keepBuffer: 2,
-          attribution: "© OpenStreetMap © CARTO",
+          referrerPolicy: "strict-origin-when-cross-origin",
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
         },
       );
       layer.addTo(map);
@@ -730,27 +775,8 @@ export const LeafletDeliveryMap = memo(
           run.path.map(([lng, lat]) => [lat, lng] as [number, number]),
           RUN_LINE_MAX_POINTS,
         );
-        /*
-         * O DE BAIXO NAO E DA COR DA ROTA (19/09/2026).
-         *
-         * AQUI O BASEMAP E SEMPRE CLARO. O tile do Leaflet e o CartoDB
-         * Voyager (ver o effect do `tileLayer`), um mapa claro que NAO muda
-         * com o tema da casa — e essa e a diferenca que explica o defeito
-         * medido: a paleta (`deliveryPalette`) le tokens `--ros-*`, que
-         * CLAREIAM no tema escuro, e pinta essas cores claras sobre um mapa
-         * branco. Medido em 19/09: a rota alternativa do planejador chega a
-         * 1,01:1 no escuro — invisibilidade literal, nao figura de linguagem.
-         *
-         * Por isso o arremate daqui e ESCURO SEMPRE, e nao segue o tema como
-         * o do Mapbox: la o basemap acompanha o tema, aqui nao. Duas regras
-         * diferentes porque sao dois fundos diferentes — uma regra so seria
-         * mais curta e estaria errada na metade dos casos.
-         *
-         * `rgb()` e nao hex porque a catraca de adocao de tokens conta
-         * literais `#rrggbb` em TSX e o teto de `components/delivery` e 13,
-         * fechado. Token CSS nao serve: ele seguiria o tema, que e exatamente
-         * o que nao pode acontecer contra um mapa fixo.
-         */
+        // Arremate escuro separa a rota colorida do raster nos dois temas.
+        // O filtro de tema afeta apenas tiles, nunca esta geometria.
         const casing = L.polyline(runPts, {
           color: "rgb(24, 21, 19)",
           weight: 9,
@@ -1173,7 +1199,7 @@ export const LeafletDeliveryMap = memo(
           selected.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
         );
         map.fitBounds(bounds.pad(0.2), {
-          animate: true,
+          animate: !prefersReducedMotion(),
           duration: 0.45,
           ...fitPadding(map, 16),
         });
@@ -1211,7 +1237,10 @@ export const LeafletDeliveryMap = memo(
         interactive: false,
       }).addTo(layer);
       if (!simRoute.geometry || simRoute.geometry.length < 2) {
-        map.panTo([simRoute.lat, simRoute.lng]);
+        map.panTo([simRoute.lat, simRoute.lng], {
+          animate: !prefersReducedMotion(),
+          duration: 0.3,
+        });
         return;
       }
       const pontos = simRoute.geometry.map(
@@ -1241,6 +1270,8 @@ export const LeafletDeliveryMap = memo(
         className: "rd-sim-route-line",
       }).addTo(layer);
       map.fitBounds(L.latLngBounds(pontos).pad(0.2), {
+        animate: !prefersReducedMotion(),
+        duration: 0.35,
         ...fitPadding(map, 16),
       });
     }, [simRoute]);
@@ -1259,14 +1290,32 @@ export const LeafletDeliveryMap = memo(
       const selected = selectedId
         ? deliveryMarkers.current.get(selectedId)
         : null;
-      if (selected && !routePlanningId) {
+      const map = mapObj.current;
+      if (map && selected && !routePlanningId) {
         selected.openTooltip();
-        mapObj.current?.panTo(selected.getLatLng(), {
-          animate: true,
-          duration: 0.3,
-        });
+        const size = map.getSize();
+        const point = map.latLngToContainerPoint(selected.getLatLng());
+        const padding = fitPadding(map, 32);
+        const [left, top] = padding.paddingTopLeft;
+        const [right, bottom] = padding.paddingBottomRight;
+        const visible =
+          point.x >= left &&
+          point.x <= size.x - right &&
+          point.y >= top &&
+          point.y <= size.y - bottom;
+        if (!visible) {
+          // Desloca o centro para o meio da area livre, sem alterar o zoom.
+          const center = map.containerPointToLatLng([
+            point.x + (right - left) / 2,
+            point.y + (bottom - top) / 2,
+          ]);
+          map.panTo(center, {
+            animate: !prefersReducedMotion(),
+            duration: 0.3,
+          });
+        }
       }
-    }, [selectedId, routePlanningId, originLat, originLng]);
+    }, [selectedId, routePlanningId, originLat, originLng, frame]);
 
     // Atualiza movimento a 8 fps no fallback (MAP_LOOP_STEP_MS, a mesma
     // cadencia do Mapbox; a posicao do marcador a 4 Hz). Ao terminar, nenhum
@@ -1453,7 +1502,7 @@ export const LeafletDeliveryMap = memo(
             ),
           ]);
           map.fitBounds(bounds.pad(0.18), {
-            animate: true,
+            animate: !prefersReducedMotion(),
             duration: 0.4,
             ...fitPadding(map, 16),
           });
@@ -1461,6 +1510,6 @@ export const LeafletDeliveryMap = memo(
       }),
       [data, showDelivered],
     );
-    return <div ref={mapRef} className="rd-map" />;
+    return <div ref={mapRef} className="rd-map rd-leaflet-map" />;
   }),
 );
