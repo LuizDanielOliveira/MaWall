@@ -62,6 +62,22 @@ test('rejeição da conta de pagamento não culpa o cartão nem o endereço', ()
   }
 });
 
+test('cartão não processado oferece outra forma sem inventar recusa do banco ou problema no endereço', () => {
+  const error = shopError(422, {
+    code: CHECKOUT_FAILURE_CODES.cardMethodUnresolved,
+    userMessage: 'Cannot infer Payment Method. 2131',
+  });
+  assert.equal(hasServerVerdict(error), true);
+  for (const delivering of [true, false]) {
+    const copy = describeCheckoutFailure(error, { ...ctx, delivering });
+    assert.equal(copy?.title, t.errors.cardMethodUnresolved);
+    assert.match(copy!.hint!, /outra forma de pagamento/);
+    assert.doesNotMatch(`${copy!.title} ${copy!.hint}`, /2131|infer|banco|estorno|devolv/i);
+    assert.notEqual(copy!.title, t.errors.quoteStale);
+    assert.notEqual(copy!.title, t.errors.cardDeclined);
+  }
+});
+
 test('coupon 422 directs the customer to the coupon even during delivery', () => {
   for (const delivering of [true, false]) {
     const copy = describeCheckoutFailure(shopError(422, {

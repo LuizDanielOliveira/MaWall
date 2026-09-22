@@ -32,8 +32,9 @@ export function mercadoPagoErrorCauses(body: unknown): readonly string[] {
 }
 
 /**
- * Narrow proof that POST /v1/payments refused creation. A 5xx, a loose cause
- * code, malformed body or any payment identity is still an unknown outcome.
+ * Narrow proof that POST /v1/payments refused creation. Only a complete error
+ * envelope with a sole 2034 cause is terminal. Extra fields, mixed causes and
+ * malformed metadata remain unknown, even when no payment identity is found.
  * Call only for creation responses, never consultation or refunds.
  */
 export function isMercadoPagoAccountMismatch(response: HttpResponse): boolean {
@@ -41,12 +42,30 @@ export function isMercadoPagoAccountMismatch(response: HttpResponse): boolean {
   const body = response.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
   const record = body as Record<string, unknown>;
+  if (
+    record.error !== 'bad_request' ||
+    record.status !== 400 ||
+    Object.keys(record).some(
+      (key) => !['error', 'status', 'message', 'cause'].includes(key),
+    ) ||
+    (record.message !== undefined && typeof record.message !== 'string') ||
+    !Array.isArray(record.cause) ||
+    record.cause.length !== 1
+  )
+    return false;
+  const item: unknown = record.cause[0];
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const cause = item as Record<string, unknown>;
   return (
-    record.error === 'bad_request' &&
-    record.status === 400 &&
-    record.id == null &&
-    record.payment_id == null &&
-    mercadoPagoErrorCauses(record).includes('2034')
+    (cause.code === 2034 || cause.code === '2034') &&
+    Object.keys(cause).every((key) =>
+      ['code', 'description', 'data'].includes(key),
+    ) &&
+    (cause.description === undefined ||
+      typeof cause.description === 'string') &&
+    (cause.data === undefined ||
+      typeof cause.data === 'string' ||
+      (Array.isArray(cause.data) && cause.data.length === 0))
   );
 }
 

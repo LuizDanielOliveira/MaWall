@@ -34,6 +34,7 @@ export const CHECKOUT_FAILURE_CODES = Object.freeze({
   fulfillment: 'PUBLIC_FULFILLMENT_UNAVAILABLE',
   payment: 'PUBLIC_PAYMENT_METHOD_UNAVAILABLE',
   paymentAccount: 'PUBLIC_ORDER_PAYMENT_ACCOUNT_MISMATCH',
+  cardMethodUnresolved: 'PUBLIC_ORDER_CARD_METHOD_UNRESOLVED',
   storeClosed: 'PUBLIC_STORE_CLOSED',
   itemGone: 'PUBLIC_ORDER_ITEM_UNAVAILABLE',
   belowMinimum: 'PUBLIC_ORDER_BELOW_MINIMUM',
@@ -115,6 +116,11 @@ export function describeCheckoutFailure(
       return {
         title: t.errors.paymentAccountMismatch,
         hint: t.errors.paymentAccountMismatchHint,
+      };
+    case CHECKOUT_FAILURE_CODES.cardMethodUnresolved:
+      return {
+        title: t.errors.cardMethodUnresolved,
+        hint: t.errors.cardMethodUnresolvedHint,
       };
     case CHECKOUT_FAILURE_CODES.captcha:
       return { title: t.errors.captcha, hint: t.errors.captchaHint };

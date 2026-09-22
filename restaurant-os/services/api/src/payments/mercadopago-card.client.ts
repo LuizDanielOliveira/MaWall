@@ -45,6 +45,11 @@ import {
   PaymentAccountMismatchError,
 } from './payment-account-mismatch';
 import {
+  hasMercadoPagoPaymentMethodCause,
+  isMercadoPagoPaymentMethodUnresolved,
+  PaymentMethodUnresolvedError,
+} from './payment-method-unresolved';
+import {
   cardOnlineUnavailable,
   type CardDeclineReason,
   type CardOnlineCharge,
@@ -823,6 +828,13 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
   private recusa(code: string, response: HttpResponse): Error {
     if (
       code === 'MERCADOPAGO_CARD_CHARGE_FAILED' &&
+      isMercadoPagoPaymentMethodUnresolved(response)
+    ) {
+      return new PaymentMethodUnresolvedError();
+    }
+    if (
+      code === 'MERCADOPAGO_CARD_CHARGE_FAILED' &&
+      !hasMercadoPagoPaymentMethodCause(response.body) &&
       isMercadoPagoAccountMismatch(response)
     ) {
       return new PaymentAccountMismatchError();

@@ -1123,6 +1123,9 @@ export const t = {
      */
     cardDeclined: "O pagamento não foi aprovado.",
     paymentAccountMismatch: "Não foi possível pagar com a conta conectada desta loja.",
+    cardMethodUnresolved: "Não foi possível processar esse cartão.",
+    cardMethodUnresolvedHint:
+      "Escolha outra forma de pagamento ou fale com a loja.",
     paymentAccountMismatchHint:
       "Fale com a loja para conferir a conta de recebimento ou escolha outra forma de pagamento.",
     cardDeclinedHint:

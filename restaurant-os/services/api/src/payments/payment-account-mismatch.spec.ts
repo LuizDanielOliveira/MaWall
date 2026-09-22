@@ -1,5 +1,8 @@
 import type { PaymentCharge } from '@prisma/client';
-import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
+import {
+  IntegrationAdapterError,
+  type HttpResponse,
+} from '../integrations/contracts/integration-adapter';
 import { MercadoPagoCardClient } from './mercadopago-card.client';
 import { MercadoPagoPixClient } from './mercadopago.client';
 import {
@@ -28,25 +31,99 @@ const CARD = {
   cardToken: 'token-fixture',
   paymentMethodId: 'master',
 };
+const AMBIGUOUS: HttpResponse[] = [
+  { status: 500, body: REFUSAL },
+  { status: 429, body: REFUSAL },
+  { status: 200, body: REFUSAL },
+  ...[
+    null,
+    'unreadable',
+    [],
+    { cause: [{ code: 2034 }] },
+    { ...REFUSAL, id: 987 },
+    { ...REFUSAL, id: null },
+    { ...REFUSAL, payment_id: 987 },
+    { ...REFUSAL, status: '400' },
+    { ...REFUSAL, status: 'approved' },
+    { ...REFUSAL, error: 'internal_server_error' },
+    { ...REFUSAL, status_detail: 'accredited' },
+    { ...REFUSAL, transaction_amount: 4 },
+    { ...REFUSAL, transaction_details: { total_paid_amount: 4 } },
+    { ...REFUSAL, paidAt: '2026-09-22T00:00:00Z' },
+    { ...REFUSAL, charges: [{ id: 'payment-987' }] },
+    { ...REFUSAL, cause: [] },
+    { ...REFUSAL, cause: [{ code: 999 }] },
+    { ...REFUSAL, cause: [{ code: 2034 }, { code: 999 }] },
+    { ...REFUSAL, cause: [{ code: 2034 }, { code: 2131 }] },
+    { ...REFUSAL, cause: [{ code: 2131 }, { code: 2034 }] },
+    { ...REFUSAL, cause: [{ code: 2034 }, null] },
+    { ...REFUSAL, cause: [{ code: 2034 }, { code: 2034 }] },
+    {
+      ...REFUSAL,
+      cause: [
+        ...Array.from({ length: 8 }, () => ({ code: 2034 })),
+        { code: 2131 },
+      ],
+    },
+    { ...REFUSAL, cause: [{ code: '2034\n' }] },
+    { ...REFUSAL, cause: [{ code: 2034, payment_id: 987 }] },
+    { ...REFUSAL, cause: [{ code: 2034, data: { id: 987 } }] },
+    { ...REFUSAL, cause: [{ code: 2034, data: [{ id: 987 }] }] },
+    {
+      ...REFUSAL,
+      cause: [{ code: 2034, description: { status: 'approved' } }],
+    },
+    { ...REFUSAL, message: { status: 'approved' } },
+  ].map((body) => ({ status: 400, body })),
+];
 
 describe('MP account mismatch — evidence boundary', () => {
-  it.each([
-    [500, REFUSAL],
-    [429, REFUSAL],
-    [400, null],
-    [400, 'unreadable'],
-    [400, { ...REFUSAL, id: 987 }],
-    [400, { ...REFUSAL, payment_id: 987 }],
-    [400, { ...REFUSAL, status: 'approved' }],
-    [400, { ...REFUSAL, error: 'internal_server_error' }],
-    [400, { cause: [{ code: 2034 }] }],
-    [400, { ...REFUSAL, cause: [{ code: 999 }] }],
-  ])(
-    'HTTP %s with ambiguous evidence is not a terminal refusal',
-    (status, body) => {
-      expect(isMercadoPagoAccountMismatch({ status, body })).toBe(false);
+  it.each([2034, '2034'])(
+    'accepts one complete cause %s without payment evidence',
+    (code) => {
+      expect(
+        isMercadoPagoAccountMismatch({
+          status: 400,
+          body: {
+            ...REFUSAL,
+            message: 'sensitive-provider-message',
+            cause: [{ code, description: 'private', data: [] }],
+          },
+        }),
+      ).toBe(true);
     },
   );
+
+  describe.each(['CARD', 'PIX'] as const)('%s creation', (rail) => {
+    it.each(AMBIGUOUS.map((response, index) => [index, response] as const))(
+      'keeps ambiguous response %s outside terminal classifiers',
+      async (_index, response) => {
+        expect(isMercadoPagoAccountMismatch(response)).toBe(false);
+        const http = { request: jest.fn().mockResolvedValue(response) };
+        const request =
+          rail === 'CARD'
+            ? new MercadoPagoCardClient(CREDENTIAL, http).createCardCharge({
+                referenceId: 'charge-1',
+                amountCents: 400,
+                installments: 1,
+                cardToken: CARD.cardToken,
+                paymentMethodId: 'master',
+                payerEmail: 'fixture@example.test',
+                idempotencyKey: 'charge-1',
+              })
+            : new MercadoPagoPixClient(CREDENTIAL, http).createPixCharge({
+                referenceId: 'charge-1',
+                amountCents: 400,
+                expiresAtIso: new Date(Date.now() + 600_000).toISOString(),
+                idempotencyKey: 'charge-1',
+              });
+        await expect(request).rejects.not.toBeInstanceOf(
+          PaymentAccountMismatchError,
+        );
+        expect(http.request).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
 
   it('preserves only sanitized cause codes', () => {
     expect(

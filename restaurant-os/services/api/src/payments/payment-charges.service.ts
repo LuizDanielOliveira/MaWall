@@ -32,6 +32,11 @@ import {
   PAYMENT_ACCOUNT_MISMATCH_MARKER,
   PaymentAccountMismatchError,
 } from './payment-account-mismatch';
+import {
+  hasPaymentMethodUnresolved,
+  PAYMENT_METHOD_UNRESOLVED_MARKER,
+  PaymentMethodUnresolvedError,
+} from './payment-method-unresolved';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { lockBillForUpdate } from '../database/transaction-locks';
@@ -2589,6 +2594,9 @@ export class PaymentChargesService {
     if (hasPaymentAccountMismatch(charge)) {
       throw new PaymentAccountMismatchError();
     }
+    if (hasPaymentMethodUnresolved(charge)) {
+      throw new PaymentMethodUnresolvedError();
+    }
     if (charge.status === 'FAILED') {
       return {
         outcome: 'declined',
@@ -2669,9 +2677,21 @@ export class PaymentChargesService {
         idempotencyKey: charge.id,
       });
     } catch (error) {
-      if (error instanceof PaymentAccountMismatchError) {
-        const current = await this.recordPaymentAccountMismatch(charge);
-        if (hasPaymentAccountMismatch(current)) throw error;
+      if (
+        error instanceof PaymentAccountMismatchError ||
+        error instanceof PaymentMethodUnresolvedError
+      ) {
+        const methodUnresolved = error instanceof PaymentMethodUnresolvedError;
+        const current = await this.recordPaymentAccountMismatch(
+          charge,
+          methodUnresolved
+            ? PAYMENT_METHOD_UNRESOLVED_MARKER
+            : PAYMENT_ACCOUNT_MISMATCH_MARKER,
+        );
+        if (hasPaymentAccountMismatch(current))
+          throw new PaymentAccountMismatchError();
+        if (hasPaymentMethodUnresolved(current))
+          throw new PaymentMethodUnresolvedError();
         if (current.status === 'PAID' || current.status === 'SETTLED') {
           return { outcome: 'paid', chargeId: current.id };
         }
@@ -3167,10 +3187,16 @@ export class PaymentChargesService {
     if (charge && hasPaymentAccountMismatch(charge)) {
       throw new PaymentAccountMismatchError();
     }
+    if (charge && hasPaymentMethodUnresolved(charge)) {
+      throw new PaymentMethodUnresolvedError();
+    }
   }
 
   private async recordPaymentAccountMismatch(
     charge: PaymentCharge,
+    marker:
+      | typeof PAYMENT_ACCOUNT_MISMATCH_MARKER
+      | typeof PAYMENT_METHOD_UNRESOLVED_MARKER = PAYMENT_ACCOUNT_MISMATCH_MARKER,
   ): Promise<PaymentCharge> {
     await this.prisma.paymentCharge.updateMany({
       where: {
@@ -3178,13 +3204,16 @@ export class PaymentChargesService {
         tenantId: charge.tenantId,
         branchId: charge.branchId,
         provider: MERCADOPAGO_PROVIDER,
+        ...(marker === PAYMENT_METHOD_UNRESOLVED_MARKER
+          ? { rail: PaymentChargeRail.CARD }
+          : {}),
         status: PaymentChargeStatus.PENDING,
         providerChargeId: null,
         paidAt: null,
       },
       data: {
         status: PaymentChargeStatus.FAILED,
-        settleError: PAYMENT_ACCOUNT_MISMATCH_MARKER,
+        settleError: marker,
       },
     });
     const current = await this.prisma.paymentCharge.findFirst({

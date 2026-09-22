@@ -22,6 +22,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { PAYMENT_ACCOUNT_MISMATCH_MARKER } from '../payments/payment-account-mismatch';
+import { PAYMENT_METHOD_UNRESOLVED_MARKER } from '../payments/payment-method-unresolved';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
@@ -896,7 +897,12 @@ export class PublicOrderInboxService
     branchId: string,
     ticketId: string,
     chargeId: string,
+    refusal: 'ACCOUNT_MISMATCH' | 'METHOD_UNRESOLVED' = 'ACCOUNT_MISMATCH',
   ): Promise<boolean> {
+    const methodUnresolved = refusal === 'METHOD_UNRESOLVED';
+    const source = methodUnresolved
+      ? 'payment-method-unresolved'
+      : 'payment-account-mismatch';
     const chargeGuard: Prisma.PublicOrderTicketWhereInput = {
       paymentCharges: {
         some: {
@@ -906,7 +912,10 @@ export class PublicOrderInboxService
           status: 'FAILED',
           providerChargeId: null,
           paidAt: null,
-          settleError: PAYMENT_ACCOUNT_MISMATCH_MARKER,
+          settleError: methodUnresolved
+            ? PAYMENT_METHOD_UNRESOLVED_MARKER
+            : PAYMENT_ACCOUNT_MISMATCH_MARKER,
+          ...(methodUnresolved ? { rail: 'CARD' as const } : {}),
         },
         none: { status: { in: ['PENDING', 'PAID', 'SETTLED', 'DISPUTED'] } },
       },
@@ -949,8 +958,10 @@ export class PublicOrderInboxService
         tenantId,
         branchId,
         ticketId,
-        'Pagamento não criado por incompatibilidade da conta de recebimento',
-        'payment-account-mismatch',
+        methodUnresolved
+          ? 'Pagamento não criado: meio de pagamento não reconhecido pelo provedor'
+          : 'Pagamento não criado por incompatibilidade da conta de recebimento',
+        source,
         chargeGuard,
         tx,
       );
@@ -964,7 +975,7 @@ export class PublicOrderInboxService
           branchId,
           id: ticketId,
           status: PublicOrderTicketStatus.REJECTED,
-          reviewedBy: 'payment-account-mismatch',
+          reviewedBy: source,
         },
         select: { id: true },
       });
@@ -1029,7 +1040,9 @@ export class PublicOrderInboxService
         source:
           source === AUTOR_RECUSA_CARTAO
             ? 'PublicOrderInboxService.cardDeclined'
-            : 'PublicOrderInboxService.paymentAccountMismatch',
+            : source === 'payment-method-unresolved'
+              ? 'PublicOrderInboxService.paymentMethodUnresolved'
+              : 'PublicOrderInboxService.paymentAccountMismatch',
       },
     };
     if (tx) await this.events.appendWithin(tx, event);

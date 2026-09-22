@@ -39,6 +39,10 @@ import {
   hasPaymentAccountMismatch,
   PaymentAccountMismatchError,
 } from '../payments/payment-account-mismatch';
+import {
+  hasPaymentMethodUnresolved,
+  PaymentMethodUnresolvedError,
+} from '../payments/payment-method-unresolved';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -576,7 +580,11 @@ export class PublicOrderService {
       },
     });
     if (!charge) throw new Error('PUBLIC_ORDER_RECEIPT_PAYMENT_UNAVAILABLE');
-    if (hasPaymentAccountMismatch(charge)) {
+    if (
+      hasPaymentAccountMismatch(charge) ||
+      (charge.rail === PaymentChargeRail.CARD &&
+        hasPaymentMethodUnresolved(charge))
+    ) {
       // Replay hydration runs inside the idempotency transaction. Carry the
       // charge to phase 2; its durable refusal must become HTTP422 outside the
       // kernel, otherwise its replay-error wrapper would turn it into HTTP503.
@@ -2002,7 +2010,7 @@ export class PublicOrderService {
       return receipt;
     } catch (error) {
       if (error instanceof PaymentAccountMismatchError) {
-        await this.rejectAccountMismatch(store, receipt, chargeId);
+        await this.rejectPaymentCreation(store, receipt, chargeId);
         return receipt;
       }
       /*
@@ -2200,8 +2208,18 @@ export class PublicOrderService {
           chargeId,
         });
       } catch (error) {
-        if (error instanceof PaymentAccountMismatchError) {
-          await this.rejectAccountMismatch(store, receipt, chargeId);
+        if (
+          error instanceof PaymentAccountMismatchError ||
+          error instanceof PaymentMethodUnresolvedError
+        ) {
+          await this.rejectPaymentCreation(
+            store,
+            receipt,
+            chargeId,
+            error instanceof PaymentMethodUnresolvedError
+              ? 'METHOD_UNRESOLVED'
+              : 'ACCOUNT_MISMATCH',
+          );
           return receipt;
         }
         throw error;
@@ -2281,8 +2299,18 @@ export class PublicOrderService {
         description: `Pedido ${store.slug}`.slice(0, 100),
       })
       .catch(async (error: unknown) => {
-        if (error instanceof PaymentAccountMismatchError) {
-          await this.rejectAccountMismatch(store, receipt, chargeId);
+        if (
+          error instanceof PaymentAccountMismatchError ||
+          error instanceof PaymentMethodUnresolvedError
+        ) {
+          await this.rejectPaymentCreation(
+            store,
+            receipt,
+            chargeId,
+            error instanceof PaymentMethodUnresolvedError
+              ? 'METHOD_UNRESOLVED'
+              : 'ACCOUNT_MISMATCH',
+          );
           return { outcome: 'unknown' as const, chargeId };
         }
         throw error;
@@ -2394,22 +2422,37 @@ export class PublicOrderService {
     return receipt;
   }
 
-  private async rejectAccountMismatch(
+  private async rejectPaymentCreation(
     store: ResolvedStore,
     receipt: PublicOrderAccepted,
     chargeId: string,
+    refusal: 'ACCOUNT_MISMATCH' | 'METHOD_UNRESOLVED' = 'ACCOUNT_MISMATCH',
   ): Promise<void> {
     const ticketId = publicOrderReceiptTicketOf(receipt);
     if (ticketId) {
-      const rejected = await this.inbox.recusarPorContaPagamentoIncompativel(
+      const args = [
         store.tenantId,
         store.branchId,
         ticketId,
         chargeId,
-      );
+      ] as const;
+      const rejected =
+        refusal === 'METHOD_UNRESOLVED'
+          ? await this.inbox.recusarPorContaPagamentoIncompativel(
+              ...args,
+              refusal,
+            )
+          : await this.inbox.recusarPorContaPagamentoIncompativel(...args);
       if (!rejected) return;
     } else {
       return;
+    }
+    if (refusal === 'METHOD_UNRESOLVED') {
+      throw new UnprocessableEntityException({
+        code: 'PUBLIC_ORDER_CARD_METHOD_UNRESOLVED',
+        message:
+          'Não foi possível processar esse cartão. Escolha outra forma de pagamento ou fale com a loja.',
+      });
     }
     throw new UnprocessableEntityException({
       code: 'PUBLIC_ORDER_PAYMENT_ACCOUNT_MISMATCH',

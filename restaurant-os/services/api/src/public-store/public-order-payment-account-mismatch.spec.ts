@@ -4,6 +4,10 @@ import {
   PaymentAccountMismatchError,
 } from '../payments/payment-account-mismatch';
 import {
+  PAYMENT_METHOD_UNRESOLVED_MARKER,
+  PaymentMethodUnresolvedError,
+} from '../payments/payment-method-unresolved';
+import {
   derivedTrackingToken,
   publicOrderCardChargeOf,
   publicOrderPixChargeOf,
@@ -26,7 +30,12 @@ function world(
   rail: 'CARD' | 'PIX',
   terminalMismatch = false,
   ticketStatus = 'PENDING_REVIEW',
+  refusal: 'ACCOUNT_MISMATCH' | 'METHOD_UNRESOLVED' = 'ACCOUNT_MISMATCH',
 ) {
+  const failure =
+    refusal === 'METHOD_UNRESOLVED'
+      ? new PaymentMethodUnresolvedError()
+      : new PaymentAccountMismatchError();
   const { hash, token } = derivedTrackingToken(TICKET, SECRET);
   const stored = {
     kind: 'mawall.public-order-receipt.v2',
@@ -43,7 +52,11 @@ function world(
     status: terminalMismatch ? 'FAILED' : 'PENDING',
     providerChargeId: null,
     paidAt: null,
-    settleError: terminalMismatch ? PAYMENT_ACCOUNT_MISMATCH_MARKER : null,
+    settleError: terminalMismatch
+      ? refusal === 'METHOD_UNRESOLVED'
+        ? PAYMENT_METHOD_UNRESOLVED_MARKER
+        : PAYMENT_ACCOUNT_MISMATCH_MARKER
+      : null,
     qrText: null,
     qrImageUrl: null,
     expiresAt: new Date(Date.now() + 600_000),
@@ -62,15 +75,9 @@ function world(
     },
   };
   const charges = {
-    chargeReservedCard: jest
-      .fn()
-      .mockRejectedValue(new PaymentAccountMismatchError()),
-    issueTicketPixChargeQr: jest
-      .fn()
-      .mockRejectedValue(new PaymentAccountMismatchError()),
-    assertTicketPaymentNotRefused: jest
-      .fn()
-      .mockRejectedValue(new PaymentAccountMismatchError()),
+    chargeReservedCard: jest.fn().mockRejectedValue(failure),
+    issueTicketPixChargeQr: jest.fn().mockRejectedValue(failure),
+    assertTicketPaymentNotRefused: jest.fn().mockRejectedValue(failure),
   };
   const inbox = {
     recusarPorContaPagamentoIncompativel: jest.fn().mockResolvedValue(true),
@@ -159,6 +166,79 @@ describe.each(['CARD', 'PIX'] as const)('%s public payment refusal', (rail) => {
             card: { token: 'fixture', paymentMethodId: 'master' },
           } as CreatePublicOrderDto);
     await expect(call).resolves.toBe(receipt);
+    expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+});
+
+describe('Card method unresolved refusal', () => {
+  it.each([false, true])(
+    'returns HTTP422 only after guarded rejection, including replay without card (replay=%s)',
+    async (replay) => {
+      const { service, stored, inbox, charges, token } = world(
+        'CARD',
+        replay,
+        replay ? 'REJECTED' : 'PENDING_REVIEW',
+        'METHOD_UNRESOLVED',
+      );
+      const receipt = await service.replayPublicReceipt(STORE, stored);
+      expect(receipt.trackingToken).toBe(token);
+      expect(publicOrderCardChargeOf(receipt)).toBe(CHARGE);
+      expect(inbox.recusarPorContaPagamentoIncompativel).not.toHaveBeenCalled();
+      await expect(
+        service.cobrarCartaoSeNecessario(
+          STORE,
+          receipt,
+          (replay
+            ? {}
+            : {
+                card: { token: 'fixture', paymentMethodId: 'master' },
+              }) as CreatePublicOrderDto,
+        ),
+      ).rejects.toMatchObject({
+        status: 422,
+        response: { code: 'PUBLIC_ORDER_CARD_METHOD_UNRESOLVED' },
+      });
+      expect(inbox.recusarPorContaPagamentoIncompativel).toHaveBeenCalledWith(
+        't1',
+        'b1',
+        TICKET,
+        CHARGE,
+        'METHOD_UNRESOLVED',
+      );
+      expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
+      if (replay) expect(charges.chargeReservedCard).not.toHaveBeenCalled();
+    },
+  );
+
+  it('preserves tracking when the financial guard refuses the terminal transition', async () => {
+    const { service, stored, inbox } = world(
+      'CARD',
+      false,
+      'PENDING_REVIEW',
+      'METHOD_UNRESOLVED',
+    );
+    const receipt = await service.replayPublicReceipt(STORE, stored);
+    inbox.recusarPorContaPagamentoIncompativel.mockResolvedValue(false);
+    await expect(
+      service.cobrarCartaoSeNecessario(STORE, receipt, {
+        card: { token: 'fixture', paymentMethodId: 'visa' },
+      } as CreatePublicOrderDto),
+    ).resolves.toBe(receipt);
+    expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  it('does not apply the card refusal to Pix', async () => {
+    const { service, stored, inbox } = world(
+      'PIX',
+      false,
+      'PENDING_REVIEW',
+      'METHOD_UNRESOLVED',
+    );
+    const receipt = await service.replayPublicReceipt(STORE, stored);
+    await expect(service.emitirPixSeNecessario(STORE, receipt)).resolves.toBe(
+      receipt,
+    );
+    expect(inbox.recusarPorContaPagamentoIncompativel).not.toHaveBeenCalled();
     expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
   });
 });
