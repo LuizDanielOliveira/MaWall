@@ -4,21 +4,22 @@
     "branch": "codex/conclusao-auditoria-20260921"
   },
   "decisions": {
-    "mergeGate": "BLOCKED_CI_EXACT_SHA",
-    "mergeSummary": "aguarda CI do candidato e aprovação final de publicação",
-    "mergeReason": "Em 21/09, Actions está enabled e os workflows estão active, mas o run da main `35609745643` terminou em startup_failure, sem jobs. Provas locais da revisão estão em docs/audits/execucao-2026-09-21.md; não substituem automaticamente os checks exigidos pelo ruleset nem o receipt JIT.",
+    "mergeGate": "AUTHORIZED_LOCAL_VALIDATION_REQUIRED",
+    "mergeSummary": "merge autorizado pelo titular em 22/09; resultados finais da integração registrados na PR #304, sem CI remoto comprovado",
+    "mergeReason": "Em 22/09, o titular determinou o merge de todo o trabalho. A consulta remota informou main 74339ecb com protected=false e nenhum status check nas PRs #304, #306 e #307; isso não equivale a CI aprovado. A candidata integra a auditoria com os pagamentos já publicados pela #305, o checkout da #306 e as entregas da #307. O resultado e os limites das verificações da árvore integrada estão em docs/audits/integracao-2026-09-22.md. A autorização de merge não fecha provas externas nem concede GO comercial geral.",
     "publicGate": "NO_GO",
     "promotionEligible": false,
     "publicMissing": [
       "publicação do candidato: cada serviço no SHA esperado pelo roster/watchPatterns, schema e fingerprint coerentes",
-      "migrations, três backups, restore no schema atual, rollback e RTO",
+      "três backups, rollback, smoke da aplicação após restore e RTO integral do serviço; um backup produtivo foi restaurado e verificado somente em PostgreSQL local isolado",
       "watchdog com destino humano e `TENANT_GUARD_MODE=enforce`",
       "reconcile, refund e DLQ em ambiente real",
-      "Pix/KYC, cartão/3DS/PCI, Sinapse e iFood real",
+      "escopo restante de KYC/3DS/PCI, refund, chargeback e reconciliação D+1, além de Sinapse e iFood real; vendas reais pontuais de Pix e cartão já foram verificadas na #305",
       "CodeQL ou controle equivalente e ZAP contra o deploy candidato"
     ],
     "publicNotes": [
-      "Pix e cartão permanecem obrigatórios e ativos no manifesto. O `NO_GO` exige fechar suas provas reais; não autoriza desligá-los para facilitar promoção."
+      "Pix e cartão permanecem obrigatórios e ativos no manifesto. A compra real de cartão e os Pix consultados na #305 são provas delimitadas, não homologação de todo o ciclo financeiro. O `NO_GO` não autoriza desligá-los para facilitar promoção.",
+      "O restore de 22/09 conferiu migrations, sentinelas e 433 métricas financeiras do backup selecionado. Não iniciou a aplicação restaurada nem provou failover Railway; o estorno sandbox terminou em HTTP 500 e continua sem confirmação externa."
     ]
   },
   "gates": {
@@ -54,29 +55,52 @@
   },
   "evidence": [
     {
-      "label": "CI exact-main",
+      "label": "Histórico: CI exact-main",
       "result": "`failure`",
       "sha": "7bbdf62fc47e5c38bc43394156aa43cd3db73a98",
       "evidence": "[run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806)",
       "summary": "[run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) falhou; Chromium foi `skipped`"
     },
     {
-      "label": "Chromium exact-main",
+      "label": "Histórico: Chromium exact-main",
       "result": "`skipped`; nenhum shard ou artifact same-SHA",
       "sha": "7bbdf62fc47e5c38bc43394156aa43cd3db73a98",
       "evidence": "jobs de build, shards e agregação foram pulados no run `33523702806`",
       "summary": null
     },
     {
-      "label": "Segurança exact-main",
+      "label": "Histórico: segurança exact-main",
       "result": "somente `Portable Semgrep SAST` comprovado",
       "sha": "7bbdf62fc47e5c38bc43394156aa43cd3db73a98",
       "evidence": "[run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811)",
       "summary": "[run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811): somente Portable Semgrep comprovado; demais partes não comprovadas"
+    },
+    {
+      "label": "Pagamento real: cartão e Pix observados na #305",
+      "result": "cartão de R$ 1,00 capturado no PSP e liquidado no MaWall; Pix existentes consultados",
+      "sha": "377b131f566cd74d1abc6243a44561f7fdda43a3",
+      "evidence": "[PR #305](https://github.com/LuizDanielOliveira/MaWall/pull/305)",
+      "summary": "A #305 registra uma compra real de cartão com identidade, recebedor, BRL e valor correspondentes, cobrança SETTLED, conta PAID e pedido liberado. Não homologa todos os emissores, 3DS, estornos ou chargebacks."
+    },
+    {
+      "label": "Backup produtivo restaurado em PostgreSQL local",
+      "result": "VERIFIED somente no cluster local isolado; 433 métricas coincidentes",
+      "sha": "ec5d886923f37c47002d3f2d37538fdea129554f",
+      "evidence": "[restore de 22/09](../releases/evidence/restore-current-local-2026-09-22.md)",
+      "summary": "Restauração efetiva do backup selecionado, RTO do motor de 136,21 s e RPO observado de 23,74 h. Não inclui aplicação restaurada ou recuperação Railway."
+    },
+    {
+      "label": "Estorno: proteção local e limite externo",
+      "result": "162 testes distintos locais aprovados; POST sandbox HTTP 500, sem estorno confirmado",
+      "sha": "79f462a798bb5c7cd94461ea6eb68cd0af30082c",
+      "evidence": "[estorno de 22/09](../releases/evidence/mercadopago-refund-validation-2026-09-22.md)",
+      "summary": "O estorno externo permanece não comprovado. A intenção e a chave de idempotência devem ser preservadas; HTTP 500 não é devolução concluída."
     }
   ],
   "evidenceNotes": [
-    "No run de segurança, CodeQL, SBOM, ZAP e as demais lanes separadas ficaram `skipped`; o `success` do workflow não as transforma em provas."
+    "As três primeiras linhas preservam o histórico dos runs antigos; não descrevem o resultado de CI da integração de 22/09.",
+    "No run de segurança histórico, CodeQL, SBOM, ZAP e as demais lanes separadas ficaram `skipped`; o `success` do workflow não as transforma em provas.",
+    "A autorização atual e os resultados locais da integração estão em [integração de 22/09](../audits/integracao-2026-09-22.md). Nenhum deles é apresentado como GitHub Actions verde ou prova operacional same-SHA de todo o sistema."
   ],
   "legacyCapabilities": [
     {
@@ -187,7 +211,7 @@
   ],
   "governance": {
     "ruleset": {
-      "name": "main-required-gates",
+      "name": "main-required-gates (registro histórico)",
       "url": "https://github.com/LuizDanielOliveira/MaWall/rules/21083236"
     },
     "requiredChecks": [
@@ -195,7 +219,8 @@
       "Portable Semgrep SAST"
     ],
     "notes": [
-      "O marcador privado no corpo do PR executa também o CI completo, incluindo Chromium, auditoria, secret scan e SBOM."
+      "Os requisitos acima descrevem o registro histórico, não proteção ativa comprovada hoje: em 22/09 a consulta da main retornou protected=false e as PRs #304/#306/#307 não apresentavam status checks. Nenhuma proteção foi alterada nesta integração.",
+      "O titular autorizou o merge após informar que não reativará a assinatura do Actions por agora. Ausência de checks não foi convertida em aprovação; a validação local e as provas externas continuam separadas."
     ]
   },
   "p0": [
@@ -508,6 +533,10 @@
               [
                 "O que isto NÃO fecha",
                 "`PGM-GIT-GOV-001` continua `UNPROVEN` no candidato. A parede caiu; a prova same-SHA da capability, não."
+              ],
+              [
+                "Observação de 22/09/2026",
+                "A resolução acima é histórica. A consulta atual da main retornou protected=false e as PRs #304/#306/#307 estavam sem status checks. O titular autorizou merge; isso não restabelece proteção de branch nem equivale a CI verde."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -742,6 +771,10 @@
               [
                 "O que isto NÃO fecha",
                 "`SEC-MAPBOX-001` continua `UNPROVEN` no candidato."
+              ],
+              [
+                "Observação de 22/09/2026",
+                "Mapbox real foi validado na prévia administrativa em localhost:5173, origem já permitida. O token observado não incluía pedir.mawall.com.br. O mapa do checkout público ainda precisa de correção da restrição e prova no domínio; nenhuma origem foi adicionada para esta prova local."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -821,7 +854,7 @@
             "bullets": [
               [
                 "Estado/dono",
-                "`AWAITING_SAME_SHA_CI_AND_PUBLICATION` · Luiz / responsável pela integração. Capacidade habilitável em código; ativação e prova publicada ainda pendentes."
+                "`AWAITING_PUBLICATION_VALIDATION` · Luiz / responsável pela integração. Merge autorizado em 22/09; capacidade habilitável em código, com ativação e prova publicada ainda pendentes. CI remoto indisponível não foi marcado como aprovado."
               ],
               ["Destrava", "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."],
               [
@@ -867,6 +900,10 @@
               [
                 "Trabalho independente",
                 "fake/contract/fault e PaymentIntent server-authoritative."
+              ],
+              [
+                "Observação de 22/09/2026",
+                "A #305 registra consultas a Pix reais existentes no PSP. Portanto, ausência geral de credencial ou de pagamento funcional não descreve o estado atual. O ciclo de callback perdido, refund e reconciliação D+1 continua sem certificação integral nesta projeção."
               ]
             ]
           },
@@ -950,7 +987,11 @@
                 "Evidência que fecha",
                 "auth/capture/3DS/refund/chargeback/settlement homologados."
               ],
-              ["Trabalho independente", "adapter token-only e fake."]
+              ["Trabalho independente", "adapter token-only e fake."],
+              [
+                "Observação de 22/09/2026",
+                "A #305 comprovou uma compra real de cartão de R$ 1,00 capturada e liquidada, com recebedor e referência corretos. Isso substitui a hipótese de cartão totalmente indisponível; não homologa 3DS, chargeback ou refund. O estorno sandbox de 22/09 recebeu HTTP 500 e permanece sem conclusão externa comprovada."
+              ]
             ]
           }
         ]

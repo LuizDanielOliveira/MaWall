@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: e86a777b92f8f4787f6055214abec9bc78145957
-generated_at: 2026-09-19
+baseline_sha: 90fd4160aa7d4f787ab31bd5788afafaa380c3dd
+generated_at: 2026-09-22
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 690
+source_snapshot_drift: 739
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 690 commits atrás de `e86a777b`.
+> O snapshot está 739 commits atrás de `90fd4160`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -71,6 +71,10 @@ capability que ela travava: as capabilities com prova legada continuam
   declarado. A fonte lavrou essa decisão e o blocker saiu de `OPEN`.
 - **O que isto NÃO fecha:** `PGM-GIT-GOV-001` continua `UNPROVEN` no candidato.
   A parede caiu; a prova same-SHA da capability, não.
+- **Observação de 22/09/2026:** A resolução acima é histórica. A consulta atual
+  da main retornou protected=false e as PRs #304/#306/#307 estavam sem status
+  checks. O titular autorizou merge; isso não restabelece proteção de branch nem
+  equivale a CI verde.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
@@ -215,6 +219,11 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** nenhum `sk.*` em bundle/log, mapas/fallbacks 200 e
   billing aprovado.
 - **O que isto NÃO fecha:** `SEC-MAPBOX-001` continua `UNPROVEN` no candidato.
+- **Observação de 22/09/2026:** Mapbox real foi validado na prévia
+  administrativa em localhost:5173, origem já permitida. O token observado não
+  incluía pedir.mawall.com.br. O mapa do checkout público ainda precisa de
+  correção da restrição e prova no domínio; nenhuma origem foi adicionada para
+  esta prova local.
 
 ### `BLK-EMAIL-001` · Provider de e-mail e DNS
 
@@ -252,9 +261,10 @@ capability que ela travava: as capabilities com prova legada continuam
 
 ### `BLK-PUBLIC-LINK-001` · Revalidação do link público para cupom e vale
 
-- **Estado/dono:** `AWAITING_SAME_SHA_CI_AND_PUBLICATION` · Luiz / responsável
-  pela integração. Capacidade habilitável em código; ativação e prova publicada
-  ainda pendentes.
+- **Estado/dono:** `AWAITING_PUBLICATION_VALIDATION` · Luiz / responsável pela
+  integração. Merge autorizado em 22/09; capacidade habilitável em código, com
+  ativação e prova publicada ainda pendentes. CI remoto indisponível não foi
+  marcado como aprovado.
 - **Destrava:** `PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`.
 - **Ação humana:** Autorização registrada em 14/09/2026 a partir do pedido do
   usuário nesta conversa: implementar descontos e mais formas de pagamento e
@@ -292,6 +302,10 @@ capability que ela travava: as capabilities com prova legada continuam
   reconciliação D+1.
 - **Trabalho independente:** fake/contract/fault e PaymentIntent
   server-authoritative.
+- **Observação de 22/09/2026:** A #305 registra consultas a Pix reais existentes
+  no PSP. Portanto, ausência geral de credencial ou de pagamento funcional não
+  descreve o estado atual. O ciclo de callback perdido, refund e reconciliação
+  D+1 continua sem certificação integral nesta projeção.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
@@ -331,6 +345,11 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** auth/capture/3DS/refund/chargeback/settlement
   homologados.
 - **Trabalho independente:** adapter token-only e fake.
+- **Observação de 22/09/2026:** A #305 comprovou uma compra real de cartão de R$
+  1,00 capturada e liquidada, com recebedor e referência corretos. Isso
+  substitui a hipótese de cartão totalmente indisponível; não homologa 3DS,
+  chargeback ou refund. O estorno sandbox de 22/09 recebeu HTTP 500 e permanece
+  sem conclusão externa comprovada.
 
 ## E — IA, Help e privacidade
 
