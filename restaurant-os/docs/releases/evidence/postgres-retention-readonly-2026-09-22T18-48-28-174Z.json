@@ -1,0 +1,246 @@
+{
+  "schema": "mawall-postgres-retention-readonly/1",
+  "startedAt": "2026-09-22T18:48:05.579Z",
+  "observedAt": "2026-09-22T18:48:28.174Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+  "serviceId": "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
+  "secretValuesPersisted": false,
+  "personalRowsRead": false,
+  "writesPerformed": false,
+  "config": {
+    "intelligent-charm": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    },
+    "restaurant-os-worker": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    },
+    "restaurant-os-worker-analytics": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    }
+  },
+  "results": {
+    "readOnly": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:48:22.280Z",
+      "rows": [
+        {
+          "mode": "on",
+          "serverObservedAt": "2026-09-22T18:48:20.902Z"
+        }
+      ],
+      "endedAt": "2026-09-22T18:48:22.989Z"
+    },
+    "indexes": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:48:23.192Z",
+      "rows": [
+        {
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_id_idx",
+          "bytes": "1521852416",
+          "unique": false,
+          "primary": false,
+          "valid": true,
+          "scansSinceStatsReset": "2760255",
+          "tuplesReadSinceStatsReset": "2745991"
+        },
+        {
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "bytes": "922157056",
+          "unique": false,
+          "primary": false,
+          "valid": true,
+          "scansSinceStatsReset": "2653644",
+          "tuplesReadSinceStatsReset": "2645186"
+        },
+        {
+          "index": "OperationalMetricSnapshot_pkey",
+          "bytes": "553811968",
+          "unique": true,
+          "primary": true,
+          "valid": true,
+          "scansSinceStatsReset": "2703013",
+          "tuplesReadSinceStatsReset": "11358"
+        }
+      ],
+      "endedAt": "2026-09-22T18:48:23.601Z"
+    },
+    "ageQueryPlan": {
+      "nodes": [
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Seq Scan",
+          "index": null,
+          "rows": 9
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20674
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20674
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20674
+        },
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 2
+        },
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 2
+        }
+      ]
+    },
+    "ages": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:48:24.318Z",
+      "rows": [
+        {
+          "branchCount": 15,
+          "branchesWithSnapshots": 15,
+          "oldestSnapshotAt": "2026-07-01T11:14:57.656Z",
+          "newestSnapshotAt": "2026-09-22T21:48:17.339Z",
+          "olderThan90DaysRows": "0",
+          "last24HoursRows": "86400",
+          "ttlCutoff": "2026-06-24T18:48:19.790Z"
+        }
+      ],
+      "endedAt": "2026-09-22T18:48:25.516Z"
+    },
+    "retentionRunsLast24Hours": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:48:25.718Z",
+      "rows": [
+        {
+          "mode": "PURGE",
+          "status": "COMPLETED",
+          "runs": 615,
+          "firstStartedAt": "2026-09-22T02:16:20.896Z",
+          "lastStartedAt": "2026-09-22T21:42:32.613Z",
+          "lastFinishedAt": "2026-09-22T21:42:32.620Z",
+          "snapshotRowsDeleted": "0"
+        }
+      ],
+      "endedAt": "2026-09-22T18:48:26.270Z"
+    },
+    "recentRetentionFailures": {
+      "ok": true,
+      "startedAt": "2026-09-22T18:48:26.472Z",
+      "rows": [],
+      "endedAt": "2026-09-22T18:48:27.018Z"
+    }
+  }
+}
