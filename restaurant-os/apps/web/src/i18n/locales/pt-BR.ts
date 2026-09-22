@@ -5711,7 +5711,7 @@ const ptBR = {
       confirmAndSave: "Salvar ponto confirmado",
       confirmPoint: "Confirmar ponto exibido",
       pointHint: "Confira a entrada da loja. Toque no mapa ou arraste o pino até o local de saída e retorno dos entregadores.",
-      pointConfirmed: "Ponto indicado por você. Nenhuma precisão por satélite é presumida.",
+      pointConfirmed: "Entrada confirmada. Os entregadores sairão e retornarão a este ponto.",
       numberRequired: "Informe o número após a vírgula (ex.: Rua das Flores, 111, cidade) ou marque endereço sem número.",
       mapRequired: "O mapa precisa carregar para confirmar um novo ponto. A origem salva continua mantida.",
       savePointError: "Não foi possível salvar o ponto. Confira a conexão e tente novamente.",

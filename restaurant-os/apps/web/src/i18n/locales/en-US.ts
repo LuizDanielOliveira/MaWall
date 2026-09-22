@@ -5400,7 +5400,7 @@ const enUS: TranslationResource = {
       confirmAndSave: "Save confirmed point",
       confirmPoint: "Confirm displayed point",
       pointHint: "Check the store entrance. Tap the map or drag the pin to the couriers’ departure and return point.",
-      pointConfirmed: "Point selected by you. No satellite accuracy is assumed.",
+      pointConfirmed: "Entrance confirmed. Couriers will depart from and return to this point.",
       numberRequired: "Add the number after a comma (e.g. Main Street, 111, city), or mark the address as unnumbered.",
       mapRequired: "The map must load to confirm a new point. The saved origin remains unchanged.",
       savePointError: "Could not save this point. Check your connection and retry.",
