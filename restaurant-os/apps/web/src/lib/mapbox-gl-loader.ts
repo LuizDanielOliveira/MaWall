@@ -148,6 +148,7 @@ export interface MapboxMap {
   getPitch(): number;
   getBearing(): number;
   isStyleLoaded(): boolean;
+  loaded(): boolean;
   /** Alguma transicao de camera (arraste, zoom, rotacao, easeTo) em curso. */
   isMoving(): boolean;
 }

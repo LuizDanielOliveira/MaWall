@@ -1,6 +1,7 @@
 import type { MapboxMap } from "../../lib/mapbox-gl-loader";
 
-const SOURCE = "mawall-address-numbers";
+export const ADDRESS_NUMBER_SOURCE = "mawall-address-numbers";
+const SOURCE = ADDRESS_NUMBER_SOURCE;
 const LAYER = "mawall-address-numbers-label";
 
 /** Real provider features only. Missing house numbers stay missing; the chosen

@@ -199,6 +199,7 @@ test("async minimap load mounts the initial destination and changes theme withou
   const markers = [];
   const settings = [];
   const readiness = [];
+  let moves = 0;
   class FakeMap {
     constructor(options) { this.options = options; this.events = {}; this.sources = new Map(); this.layers = new Map(); map = this; }
     on(key, callback) { this.events[key] = callback; return this; }
@@ -212,6 +213,7 @@ test("async minimap load mounts the initial destination and changes theme withou
     getStyle() { return { layers: [...this.layers.values()] }; }
     setPaintProperty() {} setConfigProperty(...args) { settings.push(args); }
     getZoom() { return 13; } easeTo(options) { this.camera = options; } resize() {} remove() {}
+    isStyleLoaded() { return true; } loaded() { return this.fullyLoaded !== false; }
   }
   class FakeMarker {
     constructor({ element }) { this.element = element; markers.push(this); }
@@ -225,7 +227,7 @@ test("async minimap load mounts the initial destination and changes theme withou
     "../../lib/mapbox-gl-loader": { loadMapboxGl: async () => ({ Map: FakeMap, Marker: FakeMarker }) },
     "./geo-sim": { deliveryPalette: () => ({ zones: ["", "", "#aaa"], routeSelected: "#bbb" }) },
   });
-  const app = await mount(AddressMiniMap, { token: "fixture", origin: { lat: -23.5, lng: -47.4 }, point: { lat: -23.51, lng: -47.41 }, zones: [], maxKm: 10, outOfRange: false, onPinMove() {}, onReadyChange: ready => readiness.push(ready) });
+  const app = await mount(AddressMiniMap, { token: "fixture", origin: { lat: -23.5, lng: -47.4 }, point: { lat: -23.51, lng: -47.41 }, zones: [], maxKm: 10, outOfRange: false, onPinMove() { moves += 1; }, onReadyChange: ready => readiness.push(ready) });
   try {
     await act(async () => map.events["style.load"]());
     await flush();
@@ -237,6 +239,28 @@ test("async minimap load mounts the initial destination and changes theme withou
     await flush();
     assert.equal(map, sameMap);
     assert.ok(settings.some(args => args[1] === "lightPreset" && args[2] === "night"));
+    await act(async () => map.events.error({ sourceId: "mawall-address-numbers" }));
+    assert.equal(readiness.at(-1), true, "optional house-number tiles must not disable visible streets");
+    const failedTile = { canonical: { z: 17, x: 49000, y: 73000 } };
+    const otherTile = { canonical: { z: 17, x: 49001, y: 73000 } };
+    await act(async () => map.events.error({ sourceId: "composite", coord: failedTile }));
+    assert.equal(readiness.at(-1), false);
+    await act(async () => map.events.click({ lngLat: { lat: -23.5, lng: -47.4 } }));
+    assert.equal(moves, 0, "an unavailable base map cannot certify by pointer either");
+    await act(async () => map.events.idle());
+    assert.equal(readiness.at(-1), false, "an idle errored tile is not recovered content");
+    await act(async () => map.events.sourcedata({ sourceId: "composite", sourceDataType: "content", isSourceLoaded: true, coord: otherTile, tile: { state: "loaded" } }));
+    assert.equal(readiness.at(-1), false, "a different tile cannot absolve the failed door's tile");
+    await act(async () => map.events.sourcedata({ sourceId: "composite", sourceDataType: "error", isSourceLoaded: true, coord: failedTile }));
+    assert.equal(readiness.at(-1), false);
+    map.fullyLoaded = false;
+    await act(async () => map.events.sourcedata({ sourceId: "composite", sourceDataType: "content", isSourceLoaded: false, coord: failedTile, tile: { state: "loaded" } }));
+    assert.equal(readiness.at(-1), false, "successful content still waits for a loaded map");
+    map.fullyLoaded = true;
+    await act(async () => map.events.idle());
+    assert.equal(readiness.at(-1), true, "the same source/tile recovered and the map finished loading");
+    await act(async () => map.events.click({ lngLat: { lat: -23.5, lng: -47.4 } }));
+    assert.equal(moves, 1);
     await act(async () => map.events.error());
     assert.equal(readiness.at(-1), false, "a failing basemap cannot certify an entrance using the keyboard control");
   } finally { await app.unmount(); delete document.documentElement.dataset.theme; }

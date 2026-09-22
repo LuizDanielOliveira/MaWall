@@ -9,7 +9,7 @@ import {
   type PolygonFeature,
 } from "../../lib/mapbox-gl-loader";
 import { deliveryPalette } from "./geo-sim";
-import { applyAddressNumberLabels } from "./map-address-labels";
+import { ADDRESS_NUMBER_SOURCE, applyAddressNumberLabels } from "./map-address-labels";
 
 /**
  * MINIMAPA DO ENDERECO — o mapa ao lado de quem esta digitando.
@@ -33,6 +33,21 @@ import { applyAddressNumberLabels } from "./map-address-labels";
  */
 
 type Point = { lat: number; lng: number };
+type MapSourceEvent = {
+  sourceId?: string;
+  sourceDataType?: string;
+  isSourceLoaded?: boolean;
+  coord?: { canonical?: { z: number; x: number; y: number }; wrap?: number; overscaledZ?: number };
+  tile?: { tileID?: MapSourceEvent["coord"]; state?: string };
+};
+
+function tileIdentity(event: MapSourceEvent): string {
+  const coordinate = event.coord ?? event.tile?.tileID;
+  const tile = coordinate?.canonical;
+  return tile && [tile.z, tile.x, tile.y].every(Number.isFinite)
+    ? [tile.z, tile.x, tile.y, coordinate?.wrap ?? 0, coordinate?.overscaledZ ?? tile.z].join("/")
+    : "source";
+}
 
 const MAP_STYLE = "mapbox://styles/mapbox/standard";
 
@@ -119,6 +134,7 @@ function GlMiniMap({
   const markerRef = useRef<MapboxMarker | null>(null);
   const originMarkerRef = useRef<MapboxMarker | null>(null);
   const readyRef = useRef(false);
+  const usableRef = useRef(false);
   const [mapEpoch, setMapEpoch] = useState(0);
   // O callback muda a cada render do pai; o listener do mapa e registrado uma
   // vez. A ref e o que impede o listener de chamar uma versao velha da funcao.
@@ -158,6 +174,19 @@ function GlMiniMap({
           logoPosition: "bottom-left",
         });
         mapRef.current = map;
+        const failedSources = new Map<string, Set<string>>();
+        let unscopedFailure = false;
+        function publishReadiness(ready: boolean) {
+          if (usableRef.current === ready) return;
+          usableRef.current = ready;
+          readinessCallback.current?.(ready);
+        }
+        function verifyReadiness() {
+          if (disposed || !readyRef.current || unscopedFailure || failedSources.size > 0) return;
+          // idle alone is insufficient: after a failure require successful
+          // content for that exact source/tile, then a fully loaded frame.
+          if (map.isStyleLoaded() && map.loaded()) publishReadiness(true);
+        }
         resizeObserver = new ResizeObserver(() => map.resize());
         resizeObserver.observe(host);
 
@@ -203,16 +232,41 @@ function GlMiniMap({
           // The map is loaded asynchronously; initial point/origin effects must
           // run again, even if their props did not change during script load.
           setMapEpoch((epoch) => epoch + 1);
-          readinessCallback.current?.(true);
+          verifyReadiness();
         });
-        map.on("error", () => { if (!disposed) readinessCallback.current?.(false); });
+        map.on("error", (raw) => {
+          if (disposed) return;
+          const event = (raw ?? {}) as MapSourceEvent;
+          if (event.sourceId === ADDRESS_NUMBER_SOURCE) return;
+          if (event.sourceId) {
+            const failures = failedSources.get(event.sourceId) ?? new Set<string>();
+            failures.add(tileIdentity(event));
+            failedSources.set(event.sourceId, failures);
+          } else unscopedFailure = true;
+          publishReadiness(false);
+        });
+        map.on("sourcedata", (raw) => {
+          if (disposed) return;
+          const event = (raw ?? {}) as MapSourceEvent;
+          if (!event.sourceId || event.sourceId === ADDRESS_NUMBER_SOURCE || event.sourceDataType !== "content" || (event.tile?.state && event.tile.state !== "loaded")) return;
+          const failures = failedSources.get(event.sourceId);
+          if (!failures) return;
+          failures.delete(tileIdentity(event));
+          // A source metadata request can fail before any tile has an ID.
+          // Successful content proves that source recovered, not another one.
+          failures.delete("source");
+          if (failures.size === 0) failedSources.delete(event.sourceId);
+          verifyReadiness();
+        });
+        map.on("load", verifyReadiness);
+        map.on("idle", verifyReadiness);
 
         // Clicar no mapa move o pino. E o gesto que um operador tenta primeiro,
         // antes de descobrir que o marcador arrasta.
         map.on("click", (event) => {
           const lngLat = (event as { lngLat?: { lng: number; lat: number } })
             ?.lngLat;
-          if (lngLat) moveRef.current({ lat: lngLat.lat, lng: lngLat.lng });
+          if (lngLat && usableRef.current) moveRef.current({ lat: lngLat.lat, lng: lngLat.lng });
         });
       })
       .catch(() => {
@@ -221,6 +275,7 @@ function GlMiniMap({
 
     return () => {
       disposed = true;
+      usableRef.current = false;
       readinessCallback.current?.(false);
       resizeObserver?.disconnect();
       themeObserver?.disconnect();
@@ -288,7 +343,7 @@ function GlMiniMap({
         };
         marker.on?.("dragend", () => {
           const next = marker.getLngLat?.();
-          if (next) moveRef.current({ lat: next.lat, lng: next.lng });
+          if (next && usableRef.current) moveRef.current({ lat: next.lat, lng: next.lng });
         });
         marker.setLngLat([point.lng, point.lat]).addTo(map);
         markerRef.current = marker;
