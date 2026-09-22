@@ -512,8 +512,9 @@ export async function collectAuthenticatedRailwayInventory(
     `--repository-head=${candidateSha}`,
     `--expected-deployment-sha=${candidateSha}`,
     `--captured-at=${capturedAt}`,
-    `--project=${project}`,
-    `--expected-project=${project}`,
+    `--project=${expectedProjectId}`,
+    `--expected-project-id=${expectedProjectId}`,
+    `--expected-environment-id=${expectedEnvironmentId}`,
     `--environment=${environment}`,
     `--expected-repository=${repository}`,
     `--expected-branch=${branch}`,
@@ -545,11 +546,14 @@ export async function collectAuthenticatedRailwayInventory(
     expectedProjectId,
     expectedServices: expectedIds,
     expectedPlatformServices: expectedPlatform,
-    project,
     capturedAt,
   });
   try {
-    validateInventory(inventory, { expectedEnvironment: environment });
+    validateInventory(inventory, {
+      expectedEnvironment: environment,
+      expectedProjectId,
+      expectedEnvironmentId,
+    });
   } catch {
     problems.push("INVENTORY_CANONICAL_PROJECTION_INVALID");
   }
@@ -621,7 +625,6 @@ function railwayInventoryProblems(
     expectedProjectId,
     expectedServices,
     expectedPlatformServices,
-    project,
     capturedAt,
   },
 ) {
@@ -647,9 +650,6 @@ function railwayInventoryProblems(
   }
   if (inventory.environment?.id !== expectedEnvironmentId) {
     problems.push("INVENTORY_ENVIRONMENT_ID_MISMATCH");
-  }
-  if (inventory.project?.name !== project) {
-    problems.push("INVENTORY_PROJECT_MISMATCH");
   }
   if (inventory.project?.id !== expectedProjectId) {
     problems.push("INVENTORY_PROJECT_ID_MISMATCH");
