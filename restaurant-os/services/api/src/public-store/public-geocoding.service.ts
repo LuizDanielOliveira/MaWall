@@ -8,6 +8,12 @@ import {
   type PrecisionCandidate,
 } from './address-precision';
 import { lookupPostalCode, type BrazilianAddress } from './brazilian-address';
+import {
+  mapboxAddressPrecision,
+  validAddressCoordinate,
+  type MapboxAddressProperties,
+} from '../delivery/mapbox-address-precision';
+export { estimateMeters } from '../delivery/mapbox-address-precision';
 
 export type GeocodeRequest = {
   postalCode: string;
@@ -25,63 +31,19 @@ export type ResolvedLocation = {
   coordinate: PrecisionCandidate | null;
 };
 
-/**
- * MAPEAMENTO NOSSO, APROXIMADO, E NAO OFICIAL.
- *
- * O vocabulario (`rooftop`, `parcel`, `point`, `interpolated`, `street`) e da
- * Mapbox e descreve COMO o ponto foi obtido — nunca um raio de erro. Os metros
- * abaixo sao a nossa leitura do que cada palavra significa na pratica para
- * achar uma porta no Brasil, e existem porque o resto do sistema raciocina em
- * metros (`IMPRECISE_ABOVE_METERS`, `pickCoordinate`) e nao em adjetivos.
- *
- * Consequencia: quando a Mapbox mudar o vocabulario — e ela ja mudou entre a v5
- * e a v6 — este mapa fica desatualizado em SILENCIO, caindo no `default`. O
- * default e conservador de proposito: valor desconhecido vira centro de CEP, que
- * marca o pedido como impreciso em vez de fingir precisao que nao existe.
- */
-const ACCURACY_METERS: Record<string, number> = {
-  // A Mapbox achou o telhado ou o lote. E a porta.
-  rooftop: 15,
-  parcel: 15,
-  // Ponto conhecido do endereco, sem garantia de ser a entrada.
-  point: 30,
-  // O numero foi INTERPOLADO ao longo da quadra: "se o 100 e aqui e o 200 e ali,
-  // o 150 e no meio". Acerta a quadra, erra a casa com frequencia.
-  interpolated: 90,
-  intersection: 150,
-  street: 150,
-  block: 800,
-  approximate: 800,
-};
-
-/** Acima disto a coordenada nao localiza uma casa: e o centro do CEP. */
 const CENTROID_METERS = 800;
-
-/**
- * A Mapbox tambem devolve `match_code.confidence`, que responde outra pergunta:
- * "o que voce me deu bate com o que eu achei?". Um `rooftop` com confianca
- * `low` costuma ser o telhado de OUTRO endereco parecido — entao a confianca
- * funciona como PISO de erro, nunca como teto.
- */
-const CONFIDENCE_FLOOR_METERS: Record<string, number> = {
-  exact: 0,
-  high: 0,
-  medium: 150,
-  low: CENTROID_METERS,
-};
 
 /** O cliente esta digitando no celular numa rede movel. Nao ha segunda chance. */
 const GEOCODER_TIMEOUT_MS = 4_000;
 
 type MapboxForwardResponse = {
   features?: Array<{
-    properties?: {
+    properties?: MapboxAddressProperties & {
       coordinates?: {
         latitude?: number;
         longitude?: number;
         accuracy?: string;
       };
-      match_code?: { confidence?: string };
     };
   }>;
 };
@@ -128,6 +90,17 @@ export class PublicGeocodingService {
 
     const candidates: PrecisionCandidate[] = [];
 
+    const confirmedPin = input.pin
+      ? pickCoordinate([
+          {
+            ...input.pin,
+            source: GeocodePrecisionSource.PIN_CONFIRMED,
+            // Legacy ranking only: manual confirmation is not a sensor measurement.
+            meters: 10,
+          },
+        ])
+      : null;
+    if (confirmedPin) return { address, coordinate: confirmedPin };
     if (address) {
       const geocoded = await this.forward(address, input.number);
       if (geocoded) candidates.push(geocoded);
@@ -149,17 +122,6 @@ export class PublicGeocodingService {
           meters: accuracy,
         });
       }
-    }
-
-    if (input.pin) {
-      // Um humano olhou o mapa e disse "a porta e aqui". Os 10 m sao o erro de
-      // arrastar com o dedo numa tela — o unico erro que sobra depois disso.
-      candidates.push({
-        latitude: input.pin.latitude,
-        longitude: input.pin.longitude,
-        source: GeocodePrecisionSource.PIN_CONFIRMED,
-        meters: 10,
-      });
     }
 
     return { address, coordinate: pickCoordinate(candidates) };
@@ -224,10 +186,10 @@ export class PublicGeocodingService {
     if (!token) return null;
 
     const url = new URL('https://api.mapbox.com/search/geocode/v6/forward');
-    url.searchParams.set(
-      'address_line1',
-      [address.street, number].filter(Boolean).join(', '),
-    );
+    if (address.street) url.searchParams.set('street', address.street);
+    if (number.trim()) url.searchParams.set('address_number', number.trim());
+    url.searchParams.set('autocomplete', 'false');
+    url.searchParams.set('language', 'pt');
     url.searchParams.set('place', address.city);
     url.searchParams.set('region', address.state);
     url.searchParams.set('postcode', address.postalCode);
@@ -270,7 +232,11 @@ export class PublicGeocodingService {
       const feature = body.features?.[0]?.properties;
       const latitude = feature?.coordinates?.latitude;
       const longitude = feature?.coordinates?.longitude;
-      if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+      if (
+        typeof latitude !== 'number' ||
+        typeof longitude !== 'number' ||
+        !validAddressCoordinate(latitude, longitude)
+      ) {
         // Resposta VAZIA e diferente de resposta com erro, e a diferenca
         // importa para quem vai ler o log amanha: esta e a que o recorte
         // `types=address` produzia o dia inteiro sem ninguem ver.
@@ -278,9 +244,10 @@ export class PublicGeocodingService {
         return null;
       }
 
-      const meters = estimateMeters(
-        feature?.coordinates?.accuracy,
-        feature?.match_code?.confidence,
+      const meters = mapboxAddressPrecision(
+        feature,
+        'structured',
+        Boolean(number.trim()),
       );
 
       return {
@@ -308,19 +275,4 @@ export class PublicGeocodingService {
       clearTimeout(timer);
     }
   }
-}
-
-/**
- * Traduz o vocabulario da Mapbox em metros. Exportada para o teste conseguir
- * fixar o mapeamento — e para quem for atualiza-lo ver, num lugar so, tudo que
- * depende dele.
- */
-export function estimateMeters(
-  accuracy: string | undefined,
-  confidence: string | undefined,
-): number {
-  const fromAccuracy =
-    ACCURACY_METERS[String(accuracy).toLowerCase()] ?? CENTROID_METERS;
-  const floor = CONFIDENCE_FLOOR_METERS[String(confidence).toLowerCase()] ?? 0;
-  return Math.max(fromAccuracy, floor);
 }

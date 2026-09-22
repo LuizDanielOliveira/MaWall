@@ -5670,6 +5670,10 @@ export type AddressCandidate = {
   lat: number;
   lng: number;
   precisionMeters: number;
+  street?: string | null;
+  houseNumber?: string | null;
+  accuracy?: string | null;
+  numberMatched?: boolean | null;
   kind: "address" | "street" | "place";
   postalCode: string | null;
   city: string | null;
@@ -9651,13 +9655,17 @@ export const api = {
   deliveryLocation(token: string) {
     return apiFetch<DeliveryLocation>("/delivery/location", { token });
   },
-  deliverySetLocation(token: string, address: string) {
+  deliverySetLocation(
+    token: string,
+    address: string,
+    point?: { lat: number; lng: number },
+  ) {
     return apiFetch<{ lat: number; lng: number; addressLabel: string }>(
       "/delivery/location",
       {
         token,
         method: "POST",
-        body: { address },
+        body: { address, ...(point ? { lat: point.lat, lng: point.lng } : {}) },
       },
     );
   },

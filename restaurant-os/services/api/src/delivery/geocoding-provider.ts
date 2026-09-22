@@ -1,6 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { boundingBox } from './service-area';
+import {
+  mapboxAddressPrecision,
+  validAddressCoordinate,
+  type MapboxAddressProperties,
+} from './mapbox-address-precision';
 
 /**
  * GEOCODING REAL — endereço → coordenadas, em CADEIA.
@@ -44,6 +49,8 @@ export interface GeocodeResult {
   lat: number;
   lng: number;
   label: string;
+  precisionMeters?: number;
+  accuracy?: string | null;
   /**
    * O MUNICIPIO, DITO PELO PROVEDOR — e nao deduzido do rotulo.
    *
@@ -206,7 +213,7 @@ export class GeocodingProvider {
       `https://api.mapbox.com/search/geocode/v6/forward` +
       `?q=${encodeURIComponent(query)}` +
       `&country=${encodeURIComponent(countryCode)}` +
-      `&limit=1&language=pt` +
+      `&limit=1&language=pt&autocomplete=false&types=address,street,postcode` +
       (box
         ? `&bbox=${box.minLng},${box.minLat},${box.maxLng},${box.maxLat}`
         : '') +
@@ -228,7 +235,7 @@ export class GeocodingProvider {
       const body = (await response.json()) as {
         features?: Array<{
           geometry?: { coordinates?: [number, number] };
-          properties?: {
+          properties?: MapboxAddressProperties & {
             full_address?: string;
             name?: string;
             context?: {
@@ -247,7 +254,7 @@ export class GeocodingProvider {
       // GeoJSON é [longitude, latitude] — a ordem inversa da intuição, e a
       // origem clássica de um pino no meio do oceano.
       const [lng, lat] = coordinates;
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      if (!validAddressCoordinate(lat, lng)) return null;
 
       /*
        * O MUNICIPIO E `context.place`, e nao `locality`. Na v6 da Mapbox,
@@ -261,6 +268,11 @@ export class GeocodingProvider {
         lat,
         lng,
         label: feature?.properties?.full_address ?? query,
+        precisionMeters: mapboxAddressPrecision(
+          feature?.properties,
+          'free-text',
+        ),
+        accuracy: feature?.properties?.coordinates?.accuracy ?? null,
         city: contexto?.place?.name ?? null,
         state: contexto?.region?.region_code ?? contexto?.region?.name ?? null,
       };
@@ -346,7 +358,7 @@ export class GeocodingProvider {
 
       const lat = Number(first.lat);
       const lng = Number(first.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      if (!validAddressCoordinate(lat, lng)) return null;
 
       /*
        * O OSM NAO TEM UM CAMPO SO PARA MUNICIPIO. Cidade grande vem em `city`,
@@ -360,6 +372,8 @@ export class GeocodingProvider {
         lat,
         lng,
         label: first.display_name ?? query,
+        precisionMeters: 800,
+        accuracy: null,
         city:
           endereco?.city ??
           endereco?.town ??

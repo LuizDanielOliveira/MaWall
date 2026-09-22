@@ -1,0 +1,6 @@
+{
+  "houseNumber": {
+    "light": { "ink": "#37332f", "halo": "#ffffff" },
+    "dark": { "ink": "#f4f1eb", "halo": "#21252b" }
+  }
+}

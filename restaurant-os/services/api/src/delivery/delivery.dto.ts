@@ -16,6 +16,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { CourierStatus, PaymentMethod } from '@prisma/client';
@@ -48,14 +49,14 @@ export class DeliveryAddressDto {
   // motor (13+ casas), e recusar isso derrubava a cotação do ponto marcado à
   // mão — justamente a saída que existe para quando o geocoder erra a porta.
   // Precisão de armazenamento é responsabilidade de quem grava, não do DTO.
-  @IsOptional()
+  @ValidateIf((dto: DeliveryAddressDto) => dto.lat != null || dto.lng != null)
   @Type(() => Number)
   @IsNumber()
   @Min(-90)
   @Max(90)
   lat?: number;
 
-  @IsOptional()
+  @ValidateIf((dto: DeliveryAddressDto) => dto.lat != null || dto.lng != null)
   @Type(() => Number)
   @IsNumber()
   @Min(-180)
@@ -130,14 +131,14 @@ export class CreateDeliveryDto {
   // motor (13+ casas), e recusar isso derrubava a cotação do ponto marcado à
   // mão — justamente a saída que existe para quando o geocoder erra a porta.
   // Precisão de armazenamento é responsabilidade de quem grava, não do DTO.
-  @IsOptional()
+  @ValidateIf((dto: DeliveryAddressDto) => dto.lat != null || dto.lng != null)
   @Type(() => Number)
   @IsNumber()
   @Min(-90)
   @Max(90)
   lat?: number;
 
-  @IsOptional()
+  @ValidateIf((dto: DeliveryAddressDto) => dto.lat != null || dto.lng != null)
   @Type(() => Number)
   @IsNumber()
   @Min(-180)

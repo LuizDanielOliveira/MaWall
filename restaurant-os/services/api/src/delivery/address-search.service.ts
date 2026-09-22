@@ -12,7 +12,10 @@ import {
   normalizePostalCode,
   type BrazilianAddress,
 } from '../public-store/brazilian-address';
-import { estimateMeters } from '../public-store/public-geocoding.service';
+import {
+  mapboxAddressPrecision,
+  validAddressCoordinate,
+} from './mapbox-address-precision';
 
 /**
  * BUSCA DE ENDEREÇO DO BALCÃO — o operador está com o cliente na linha.
@@ -60,62 +63,16 @@ export interface AddressCandidate {
   city: string | null;
   state: string | null;
   district: string | null;
+  /** Separate provider components; never inferred from an address label. */
+  street?: string | null;
+  houseNumber?: string | null;
+  accuracy?: string | null;
+  numberMatched?: boolean | null;
 }
 
 const SEARCH_TIMEOUT_MS = 4_000;
 const CACHE_LIMIT = 2_000;
 const CACHE_TTL_MS = 6 * 3_600_000;
-
-/**
- * Precisão de um resultado de BUSCA LIVRE — deliberadamente diferente de
- * `estimateMeters`, que a loja pública usa.
- *
- * `estimateMeters` trata `match_code.confidence: low` como piso de 800 m, e
- * está certo lá: a entrada é ESTRUTURADA (rua, cidade, UF e CEP todos
- * informados), então "baixa confiança" quer dizer que a Mapbox achou algo que
- * DISCORDA do que foi afirmado — provavelmente o telhado de outro endereço.
- *
- * Aqui a entrada é o que o operador digitou. "Rua das Flores 100" volta com
- * `postcode/place/region: unmatched` pelo motivo trivial de que ninguém digitou
- * CEP, cidade nem estado. Aplicar o piso transformaria todo resultado de balcão
- * em "impreciso", e a tela passaria a gritar sobre um endereço que a Mapbox
- * localizou no telhado. O que importa nesta chamada é se a RUA e o NÚMERO
- * bateram; o resto é ruído de uma busca curta.
- */
-function freeTextPrecisionMeters(properties: {
-  coordinates?: { accuracy?: string };
-  match_code?: { street?: string; address_number?: string };
-}): number {
-  const base =
-    ACCURACY_METERS[String(properties.coordinates?.accuracy).toLowerCase()] ??
-    DEFAULT_PRECISION_METERS;
-  const match = properties.match_code;
-  if (!match) return base;
-  // A rua não bateu: a Mapbox devolveu uma via parecida, não a que foi pedida.
-  if (match.street && match.street !== 'matched') {
-    return Math.max(base, 800);
-  }
-  // A rua bateu mas o número não: acerta a quadra, erra a casa.
-  if (match.address_number && match.address_number !== 'matched') {
-    return Math.max(base, 150);
-  }
-  return base;
-}
-
-/** Mesmo vocabulário da Mapbox lido em `public-geocoding.service`. */
-const ACCURACY_METERS: Record<string, number> = {
-  rooftop: 15,
-  parcel: 15,
-  point: 30,
-  interpolated: 90,
-  intersection: 150,
-  street: 150,
-  block: 800,
-  approximate: 800,
-};
-
-/** Valor desconhecido → conservador: não finge precisão que não foi declarada. */
-const DEFAULT_PRECISION_METERS = 800;
 
 type CacheEntry = { value: AddressCandidate[]; expiresAt: number };
 
@@ -136,6 +93,7 @@ type MapboxFeature = {
       address_number?: string;
     };
     context?: {
+      address?: { street_name?: string; address_number?: string };
       postcode?: { name?: string };
       place?: { name?: string };
       region?: { region_code?: string; name?: string };
@@ -262,7 +220,11 @@ export class AddressSearchService {
      */
     const postalCode = normalizePostalCode(q) ?? extractPostalCode(q);
     if (postalCode) {
-      const byCep = await this.searchByPostalCode(postalCode, extractNumber(q));
+      const byCep = await this.searchByPostalCode(
+        postalCode,
+        extractNumber(q),
+        q,
+      );
       /*
        * O CAMINHO DO CEP PASSAVA POR CIMA DE QUALQUER RECORTE, e ele vem
        * ANTES do texto livre. O ViaCEP responde qualquer CEP do Brasil, e
@@ -327,9 +289,11 @@ export class AddressSearchService {
   private async searchByPostalCode(
     postalCode: string,
     houseNumber: string,
+    query: string,
   ): Promise<AddressCandidate[]> {
     const address = await lookupPostalCode(postalCode);
     if (!address) return [];
+    houseNumber ||= numberAfterKnownStreet(query, address.street);
 
     /**
      * A coordenada, em cascata. O ViaCEP dá a ESTRUTURA e nunca a coordenada,
@@ -352,7 +316,7 @@ export class AddressSearchService {
 
     return [
       {
-        id: `cep:${postalCode}`,
+        id: `cep:${postalCode}:${houseNumber}`,
         label: address.street || address.city,
         fullLabel: composeLabel(address, houseNumber || null),
         lat: coordinate.lat,
@@ -362,7 +326,16 @@ export class AddressSearchService {
         precisionMeters: houseNumber
           ? coordinate.meters
           : Math.max(coordinate.meters, 150),
-        kind: address.street ? 'street' : 'place',
+        kind:
+          houseNumber && coordinate.meters < 120
+            ? 'address'
+            : address.street
+              ? 'street'
+              : 'place',
+        street: address.street || null,
+        houseNumber: houseNumber || null,
+        accuracy: coordinate.accuracy ?? null,
+        numberMatched: coordinate.numberMatched ?? null,
         postalCode: address.postalCode,
         city: address.city,
         state: address.state,
@@ -424,13 +397,21 @@ export class AddressSearchService {
   private async forwardStructured(
     address: BrazilianAddress,
     number: string,
-  ): Promise<{ lat: number; lng: number; meters: number } | null> {
+  ): Promise<{
+    lat: number;
+    lng: number;
+    meters: number;
+    accuracy?: string | null;
+    numberMatched?: boolean | null;
+  } | null> {
     const token = this.token;
     if (!token) return null;
 
     const url = new URL('https://api.mapbox.com/search/geocode/v6/forward');
-    const line1 = [address.street, number].filter(Boolean).join(', ');
-    if (line1) url.searchParams.set('address_line1', line1);
+    if (address.street) url.searchParams.set('street', address.street);
+    if (number.trim()) url.searchParams.set('address_number', number.trim());
+    url.searchParams.set('autocomplete', 'false');
+    url.searchParams.set('types', 'address,street,postcode');
     url.searchParams.set('place', address.city);
     url.searchParams.set('region', address.state);
     url.searchParams.set('postcode', address.postalCode);
@@ -444,14 +425,19 @@ export class AddressSearchService {
     if (!coordinates || coordinates.length < 2) return null;
 
     const [lng, lat] = coordinates;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    if (!validAddressCoordinate(lat, lng)) return null;
 
     return {
       lat,
       lng,
-      meters: estimateMeters(
-        feature?.properties?.coordinates?.accuracy,
-        feature?.properties?.match_code?.confidence,
+      meters: mapboxAddressPrecision(
+        feature?.properties,
+        'structured',
+        Boolean(number.trim()),
+      ),
+      accuracy: feature?.properties?.coordinates?.accuracy ?? null,
+      numberMatched: numberMatch(
+        feature?.properties?.match_code?.address_number,
       ),
     };
   }
@@ -467,14 +453,20 @@ export class AddressSearchService {
   async refineWithNumber(
     candidate: AddressCandidate,
     houseNumber: string,
-  ): Promise<{ lat: number; lng: number; meters: number } | null> {
+  ): Promise<{
+    lat: number;
+    lng: number;
+    meters: number;
+    accuracy?: string | null;
+    numberMatched?: boolean | null;
+  } | null> {
     const number = houseNumber.trim();
     if (!number || !candidate.city || !candidate.state) return null;
 
     return this.forwardStructured(
       {
         postalCode: candidate.postalCode ?? '',
-        street: candidate.label,
+        street: candidate.street ?? candidate.label,
         district: candidate.district ?? '',
         city: candidate.city,
         state: candidate.state,
@@ -594,7 +586,7 @@ export class AddressSearchService {
       .map((row, index): AddressCandidate | null => {
         const lat = Number(row.lat);
         const lng = Number(row.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        if (!validAddressCoordinate(lat, lng)) return null;
         const label = row.display_name ?? query;
         return {
           id: `osm:${index}:${lat.toFixed(5)},${lng.toFixed(5)}`,
@@ -619,7 +611,13 @@ export class AddressSearchService {
   private async nominatimStructured(
     address: BrazilianAddress,
     houseNumber: string,
-  ): Promise<{ lat: number; lng: number; meters: number } | null> {
+  ): Promise<{
+    lat: number;
+    lng: number;
+    meters: number;
+    accuracy?: string | null;
+    numberMatched?: boolean | null;
+  } | null> {
     if (!address.street) return null;
     const [row] = await this.nominatimSearch({
       street: [houseNumber, address.street].filter(Boolean).join(' '),
@@ -631,8 +629,8 @@ export class AddressSearchService {
     if (!row) return null;
     const lat = Number(row.lat);
     const lng = Number(row.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    return { lat, lng, meters: houseNumber ? 90 : 150 };
+    if (!validAddressCoordinate(lat, lng)) return null;
+    return { lat, lng, meters: 150 };
   }
 
   /**
@@ -644,9 +642,13 @@ export class AddressSearchService {
    * distância aproximada que o operador pode corrigir, em vez de o atendimento
    * parar com "Nada encontrado".
    */
-  private async nominatimArea(
-    address: BrazilianAddress,
-  ): Promise<{ lat: number; lng: number; meters: number } | null> {
+  private async nominatimArea(address: BrazilianAddress): Promise<{
+    lat: number;
+    lng: number;
+    meters: number;
+    accuracy?: string | null;
+    numberMatched?: boolean | null;
+  } | null> {
     for (const q of [
       [address.district, address.city, address.state]
         .filter(Boolean)
@@ -658,7 +660,7 @@ export class AddressSearchService {
       if (!row) continue;
       const lat = Number(row.lat);
       const lng = Number(row.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      if (!validAddressCoordinate(lat, lng)) continue;
       return { lat, lng, meters: 800 };
     }
     return null;
@@ -671,7 +673,7 @@ export class AddressSearchService {
     const coordinates = feature.geometry?.coordinates;
     if (!coordinates || coordinates.length < 2) return null;
     const [lng, lat] = coordinates;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    if (!validAddressCoordinate(lat, lng)) return null;
 
     const properties = feature.properties ?? {};
     const context = properties.context ?? {};
@@ -695,7 +697,11 @@ export class AddressSearchService {
         [name, properties.place_formatted].filter(Boolean).join(', '),
       lat,
       lng,
-      precisionMeters: freeTextPrecisionMeters(properties),
+      precisionMeters: mapboxAddressPrecision(properties, 'free-text'),
+      street: context.address?.street_name ?? (kind === 'street' ? name : null),
+      houseNumber: context.address?.address_number ?? null,
+      accuracy: properties.coordinates?.accuracy ?? null,
+      numberMatched: numberMatch(properties.match_code?.address_number),
       kind,
       postalCode: normalizePostalCode(context.postcode?.name ?? '') ?? null,
       city: context.place?.name ?? context.locality?.name ?? null,
@@ -775,7 +781,7 @@ export function extractPostalCode(query: string): string | null {
  */
 export function extractNumber(query: string): string {
   const withoutCep = query.replace(/\d{5}-?\d{3}/g, ' ');
-  const match = /(?:,|n[º°.]?\s*)\s*(\d{1,6})\b/i.exec(withoutCep);
+  const match = /(?:,|\bn[º°.]?\s*)\s*(\d{1,6}[a-z]?)\b/i.exec(withoutCep);
   return match?.[1] ?? '';
 }
 
@@ -784,4 +790,25 @@ function composeLabel(address: BrazilianAddress, number: string | null) {
   return [street, address.district, `${address.city}/${address.state}`]
     .filter((part) => Boolean(part) && String(part).trim().length > 0)
     .join(' — ');
+}
+
+function numberMatch(match?: string): boolean | null {
+  return match ? match === 'matched' : null;
+}
+
+function numberAfterKnownStreet(query: string, street: string): string {
+  if (!street.trim()) return '';
+  const normalize = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  const q = normalize(query);
+  const knownStreet = normalize(street.trim());
+  if (!q.startsWith(knownStreet)) return '';
+  return (
+    /^\s+(\d{1,6}[a-z]?)(?=\s*(?:,| - |$))/i.exec(
+      q.slice(knownStreet.length),
+    )?.[1] ?? ''
+  );
 }

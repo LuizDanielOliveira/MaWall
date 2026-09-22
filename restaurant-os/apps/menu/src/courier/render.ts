@@ -167,7 +167,8 @@ function renderNavigation(place: NavigationPlace, id: string): string {
   if (!links) return "";
   const external =
     'target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"';
-  return `<div class="crun-navigate" aria-label="Navegar até o endereço"><a href="${esc(links.google)}" ${external}>${icon(ICON.pin)}Google Maps</a>${links.waze ? `<a href="${esc(links.waze)}" ${external}>${icon(ICON.target)}Waze</a>` : ""}${place.address ? `<button type="button" data-action="copy-address" data-id="${esc(id)}" aria-label="Copiar endereço">Copiar</button>` : ""}</div>`;
+  const destinationLabel = place.address ? ` até ${place.address}` : " até o ponto no mapa";
+  return `<div class="crun-navigate" aria-label="Navegar até o endereço"><a href="${esc(links.google)}" aria-label="${esc(`Google Maps${destinationLabel}`)}" ${external}>${icon(ICON.pin)}Google Maps</a>${links.waze ? `<a href="${esc(links.waze)}" aria-label="${esc(`Waze${destinationLabel}`)}" ${external}>${icon(ICON.target)}Waze</a>` : ""}${place.address ? `<button type="button" data-action="copy-address" data-id="${esc(id)}" aria-label="Copiar endereço">Copiar</button>` : ""}</div>`;
 }
 
 function renderRouteOverview(view: CourierRunView): string {

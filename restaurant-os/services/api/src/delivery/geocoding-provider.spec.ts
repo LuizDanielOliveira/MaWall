@@ -7,6 +7,9 @@ const PAULISTA_MAPBOX = {
       geometry: { coordinates: [-46.6558, -23.5614] },
       properties: {
         full_address: 'Avenida Paulista, 1578, Sao Paulo',
+        feature_type: 'address',
+        coordinates: { accuracy: 'rooftop' },
+        match_code: { street: 'matched', address_number: 'matched' },
         /*
          * O CONTEXTO E O QUE DIZ A CIDADE, e a resposta de verdade da Mapbox o
          * traz. `place` e o municipio; `locality` e a subdivisao dele (aqui,
@@ -116,6 +119,8 @@ describe('geocoding do delivery', () => {
       lat: -23.5614,
       lng: -46.6558,
       label: 'Avenida Paulista, 1578, Sao Paulo',
+      precisionMeters: 15,
+      accuracy: 'rooftop',
       // A CIDADE VEM DO PROVEDOR, e nao do rotulo. E ela e `place`, nao
       // `locality`: ler a subdivisao daria "Bela Vista" e a comparacao por
       // nome recusaria a cidade certa.
@@ -206,6 +211,8 @@ describe('geocoding do delivery', () => {
       lat: -23.561,
       lng: -46.655,
       label: 'Avenida Paulista (OSM)',
+      precisionMeters: 800,
+      accuracy: null,
       // A reserva tambem diz a cidade. O OSM nao tem um campo so para
       // municipio: cidade grande vem em `city`, cidade pequena em `town`,
       // distrito em `village`. Ler um so deixaria metade do interior sem
