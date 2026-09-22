@@ -7,6 +7,7 @@ restaurant-os/services/api/prisma/migrations/**/migration.sql text eol=lf
 restaurant-os/docs/releases/rel-00-beta-candidate.json text eol=lf
 restaurant-os/docs/releases/full-capability-sandbox.json text eol=lf
 restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json text eol=lf
+restaurant-os/docs/releases/evidence/railway-inventory-*.json text eol=lf
 restaurant-os/docs/releases/go-promotion-*.template.json text eol=lf
 restaurant-os/docs/releases/evidence/go-tool-01-*.md text eol=lf
 restaurant-os/docs/releases/evidence/release-freeze-*.json text eol=lf

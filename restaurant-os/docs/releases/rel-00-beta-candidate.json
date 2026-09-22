@@ -17,7 +17,7 @@
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
-    "sha256": "sha256:d80f5ccbc88aaa12c2769b2fd0776c72c90d0bb8271959a88a72edf94802a411",
+    "sha256": "sha256:15f559ed825d65ee3692fe2f92d5985ff90f56bc556abd444f817c40605e03b1",
     "state": "AUTHENTICATED_PARTIAL"
   },
   "betaProfile": {

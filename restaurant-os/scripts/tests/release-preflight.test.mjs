@@ -80,6 +80,107 @@ test("preflight reprova worktree suja simulada e para na fase, fail-closed", asy
   assert.equal(evidence.phases.length, 3);
 });
 
+test("migration failure preserves every finding beyond the bounded error text", async () => {
+  const files = migrationPolicyFixture();
+  let programTruthCalls = 0;
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: fakeDeps({
+      migrationFiles: async () => files,
+      runProgramTruth: async () => {
+        programTruthCalls += 1;
+        return { code: 0, stderr: "" };
+      },
+    }),
+  });
+  const failed = evidence.phases.at(-1);
+  const { summary } = failed;
+
+  assert.equal(evidence.result, "NO_GO");
+  assert.equal(evidence.failedPhase, "candidate-migration-policy");
+  assert.equal(evidence.promotion.promotionEligible, false);
+  assert.equal(failed.status, "FAIL");
+  assert.equal(evidence.phases.length, 5);
+  assert.equal(programTruthCalls, 0);
+  assert.equal(failed.failure.length, 500);
+  assert.match(failed.failure, /^28 migration finding\(s\) bloqueante\(s\):/u);
+  assert.equal(summary.migrationCount, 66);
+  assert.equal(summary.affectedMigrationCount, 17);
+  assert.equal(summary.findingCount, 28);
+  assert.deepEqual(
+    summary.filesInspected,
+    files.map((file) => file.path),
+  );
+  assert.deepEqual(summary.countByRule, {
+    "alter-type-add-value": 14,
+    "data-write": 9,
+    "drop-constraint": 3,
+    "function-or-procedure": 2,
+  });
+  assert.equal(summary.findings.length, 28);
+  assert.equal(
+    new Set(summary.findings.map((finding) => finding.path)).size,
+    17,
+  );
+  assert.equal(summary.findings.at(-1).path, files[16].path);
+  assert.equal(failed.failure.includes(files[16].path), false);
+  for (const finding of summary.findings) {
+    assert.deepEqual(Object.keys(finding).sort(), [
+      "path",
+      "reason",
+      "rule",
+      "statementSha256",
+    ]);
+    assert.match(finding.statementSha256, /^[0-9a-f]{64}$/u);
+    assert.ok(finding.reason.length > 0);
+  }
+  const serialized = JSON.stringify(evidence);
+  assert.doesNotMatch(serialized, /sql-only-secret|fixture-secret/u);
+  assert.deepEqual(JSON.parse(serialized).phases.at(-1).summary, summary);
+});
+
+test("migration evidence redacts paths and never copies arbitrary error metadata", async () => {
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: fakeDeps({
+      migrationFiles: async () => [
+        {
+          path: "services/api/prisma/migrations/TOKEN=fixture-secret/migration.sql",
+          sql: "DROP TABLE demo; -- sql-only-secret",
+        },
+      ],
+    }),
+  });
+  assert.equal(evidence.result, "NO_GO");
+  assert.equal(evidence.phases.at(-1).summary.findings.length, 1);
+  assert.match(JSON.stringify(evidence), /REDACTED/u);
+  assert.doesNotMatch(
+    JSON.stringify(evidence),
+    /fixture-secret|sql-only-secret/u,
+  );
+
+  const arbitraryError = Object.assign(new Error("TOKEN=fixture-secret"), {
+    summary: { sql: "sql-only-secret" },
+  });
+  const failedRead = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: fakeDeps({
+      migrationFiles: async () => {
+        throw arbitraryError;
+      },
+    }),
+  });
+  assert.equal(failedRead.result, "NO_GO");
+  assert.equal(failedRead.phases.at(-1).summary, null);
+  assert.doesNotMatch(
+    JSON.stringify(failedRead),
+    /fixture-secret|sql-only-secret/u,
+  );
+});
+
 test("toolchain divergente reprova antes de olhar worktree ou manifesto", async () => {
   const evidence = await executeReleasePreflight({
     candidateSha: SHA,
@@ -204,6 +305,38 @@ function fakeDeps(overrides = {}) {
     nodeVersion: "22.23.2",
     ...overrides,
   };
+}
+
+function migrationPolicyFixture() {
+  const statements = [
+    ...Array.from(
+      { length: 14 },
+      (_, index) => `ALTER TYPE "Example" ADD VALUE 'VALUE_${index}';`,
+    ),
+    ...Array.from(
+      { length: 9 },
+      (_, index) => `UPDATE "Example" SET "note" = 'sql-only-secret-${index}';`,
+    ),
+    ...Array.from(
+      { length: 3 },
+      (_, index) => `ALTER TABLE "Example" DROP CONSTRAINT "check_${index}";`,
+    ),
+    ...Array.from(
+      { length: 2 },
+      (_, index) =>
+        `CREATE FUNCTION fn_${index}() RETURNS integer LANGUAGE sql AS $$ SELECT 1; $$;`,
+    ),
+  ];
+  return Array.from({ length: 66 }, (_, index) => ({
+    path: `services/api/prisma/migrations/20260922_${String(index).padStart(3, "0")}/migration.sql`,
+    sql: [
+      "-- TOKEN=fixture-secret",
+      `CREATE TABLE "Example_${index}" ("id" integer);`,
+      ...statements.filter(
+        (_, statementIndex) => statementIndex % 17 === index,
+      ),
+    ].join("\n"),
+  }));
 }
 
 function validManifest() {

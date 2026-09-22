@@ -1,16 +1,16 @@
 # Estado atual do programa — derivado
 
-> Projeção conservadora do Git para `main@d003aede`, gerada por
+> Projeção conservadora do Git para `main@3cfcb5cb`, gerada por
 > `scripts/project-program-truth.mjs`. Não há fonte do Control Plane v4
 > disponível ou versionada; nenhum estado antigo é promovido sem prova atual no
 > SHA exato.
 
 ```yaml
-baseline_sha: d003aede3342b9c7dfcaf435aa4d9bd96933ad18
-baseline_short: d003aede
+baseline_sha: 3cfcb5cb5cde468dd7f2ebf1946ef68f83094788
+baseline_short: 3cfcb5cb
 generated_at: 2026-09-22
-derived_digest: 1633d50a55913d12
-supersedes_sha: 90fd4160aa7d4f787ab31bd5788afafaa380c3dd
+derived_digest: 2fa60d5ec28ddc56
+supersedes_sha: d003aede3342b9c7dfcaf435aa4d9bd96933ad18
 control_plane_version: UNVERIFIED
 control_plane_generation: UNAVAILABLE_NOT_VERSIONED
 live_ledger_events: UNVERIFIED
@@ -24,14 +24,14 @@ legacy_claimed_blockers_open: 18
 
 ## 0. Ancoragem e supersessão
 
-- **Candidato reancorado:** `d003aede3342b9c7dfcaf435aa4d9bd96933ad18`
+- **Candidato reancorado:** `3cfcb5cb5cde468dd7f2ebf1946ef68f83094788`
 - **Branch:** `main`
 - **Data do commit alvo:** 2026-09-22
-- **Projetor:** `node scripts/project-program-truth.mjs --sha=d003aede3342b9c7dfcaf435aa4d9bd96933ad18`
+- **Projetor:** `node scripts/project-program-truth.mjs --sha=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788`
 - **Gate de merge:** `MERGED_WITH_LOCAL_VALIDATION`
 - **Gate público:** `NO_GO`
 
-Esta projeção substitui a ancorada em `90fd4160`, 37 commits atrás na mesma
+Esta projeção substitui a ancorada em `d003aede`, 15 commits atrás na mesma
 linha de história.
 
 Os commits que contêm esta projeção ficam à frente do candidato técnico: um
@@ -40,29 +40,39 @@ novo no HEAD final da projeção antes do merge.
 
 ## 1. Evidência same-SHA
 
-| Prova                                                               | Resultado                                                                                                     | SHA        |   Δ | Evidência                                                                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------- | --: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Histórico: CI exact-main                                            | `failure`                                                                                                     | `7bbdf62f` | 318 | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806)                                                                                                                                                                                     |
-| Histórico: Chromium exact-main                                      | `skipped`; nenhum shard ou artifact same-SHA                                                                  | `7bbdf62f` | 318 | jobs de build, shards e agregação foram pulados no run `33523702806`                                                                                                                                                                                                         |
-| Histórico: segurança exact-main                                     | somente `Portable Semgrep SAST` comprovado                                                                    | `7bbdf62f` | 318 | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811)                                                                                                                                                                                     |
-| Pagamento real: cartão e Pix observados na #305                     | cartão de R$ 1,00 capturado no PSP e liquidado no MaWall; Pix existentes consultados                          | `377b131f` |  75 | [PR #305](https://github.com/LuizDanielOliveira/MaWall/pull/305)                                                                                                                                                                                                             |
-| Histórico: primeiro backup produtivo restaurado em PostgreSQL local | VERIFIED somente no cluster local isolado; 433 métricas coincidentes                                          | `ec5d8869` |  64 | [restore de 22/09](../releases/evidence/restore-current-local-2026-09-22.md)                                                                                                                                                                                                 |
-| Histórico: estorno inicialmente sem confirmação externa             | 162 testes distintos locais aprovados; POST sandbox HTTP 500, sem estorno confirmado                          | `79f462a7` |  62 | [estorno de 22/09](../releases/evidence/mercadopago-refund-validation-2026-09-22.md)                                                                                                                                                                                         |
-| Histórico 41105334: preflight oficial                               | FAIL em versioned-candidate-manifest; identidade, toolchain e worktree PASS                                   | `41105334` |  15 | [preflight de 22/09](../releases/evidence/release-freeze-preflight-2026-09-22.json)                                                                                                                                                                                          |
-| Histórico 41105334: CI oficial                                      | startup_failure; nenhuma prova CI aprovada no candidato                                                       | `41105334` |  15 | [run 35728082658](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35728082658)                                                                                                                                                                                     |
-| Histórico 41105334: frota e schema autenticados                     | 13 serviços; banco 254/254, frota backend saudável e tenant guard enforce; painel 41105334, backend 7be9f5b2  | `41105334` |  15 | [snapshot sanitizado](../releases/evidence/release-freeze-observation-2026-09-22.json)                                                                                                                                                                                       |
-| Salão 3D: contratos locais anteriores ao merge                      | 2843/2843 PASS em build local; não substitui CI oficial                                                       | `2099d983` |  16 | [PR #309](https://github.com/LuizDanielOliveira/MaWall/pull/309)                                                                                                                                                                                                             |
-| Histórico 41105334: manifestos e presença de três backups           | 20, 21 e 22/09: três backups distintos, schema 251; HEAD não prova conteúdo restaurável                       | `41105334` |  15 | [inspeção dos três backups](../releases/evidence/backup-latest-three-2026-09-22.json)                                                                                                                                                                                        |
-| Monitor sintético: recuperação e dois ciclos naturais               | HEALTHY em 17:50 e 18:01 UTC; checkout, acompanhamento, cancelamento e heartbeat confirmados                  | `7be9f5b2` |  21 | [monitor recuperado](../releases/evidence/synthetic-restored-2026-09-22.md)                                                                                                                                                                                                  |
-| Estorno sandbox confirmado e recuperação do domínio local           | PSP 201/approved e refunded 100 centavos; intenção local SUCCEEDED/REFUNDED e uma reversão                    | `41105334` |  15 | [recuperação do estorno](../releases/evidence/refund-sandbox-recovery-2026-09-22.md)                                                                                                                                                                                         |
-| Backup restaurado, upgrade 254 e leitura pela API isolada           | 439 indicadores preservados; upgrade 251→254 e seis verificações HTTP aprovadas                               | `41105334` |  15 | [restore e API](../releases/evidence/restore-schema254-and-api-read-smoke-2026-09-22.md)                                                                                                                                                                                     |
-| Mapas e endereços: validação local antes do merge 311               | 50 etapas requeridas aprovadas em composição; API 7965, painel 2861 e loja 838 testes                         | `a42b191d` |   2 | [revisão de mapas](../reviews/map-address-precision-2026-09-22.md)                                                                                                                                                                                                           |
-| Novo candidato: merge 311                                           | MERGED na main; merge não equivale a promoção ou a receipt GO                                                 | `d003aede` |   0 | [PR #311](https://github.com/LuizDanielOliveira/MaWall/pull/311)                                                                                                                                                                                                             |
-| Novo candidato: CI oficial                                          | três runs completed/startup_failure; nenhuma aprovação CI no candidato                                        | `d003aede` |   0 | [run 35767550752](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767550752), [run 35767551524](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767551524), [run 35767542712](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767542712) |
-| Candidato publicado: frota e schema autenticados                    | API, painel, cardápio e quatro workers em d003aede; 254 migrations e zero pendências                          | `d003aede` |   0 | [observação das 21:57 UTC](../releases/evidence/final-release-observation-2026-09-22T21-57-30-348Z-d003aede3342b9c7dfcaf435aa4d9bd96933ad18.json)                                                                                                                            |
-| Inventário Railway atual: vínculo válido, completude parcial        | AUTHENTICATED_PARTIAL; nove findings; hash/frescor/binding/autoridade sem problemas de validação              | `d003aede` |   0 | [binding do inventário](../releases/evidence/final-inventory-binding-2026-09-22.json)                                                                                                                                                                                        |
-| Watchdog: identidade publicada e ciclo natural do candidato         | seis checks de identidade healthy/OK em d003aede no ciclo natural das 22:00 UTC; leitura dentro da tolerância | `d003aede` |   0 | [watchdog publicado e observado](../releases/evidence/watchdog-release-identity-2026-09-22.md)                                                                                                                                                                               |
-| Backup nativo 254 e API d003aede restaurada localmente              | 439 indicadores conferidos, zero migrations aplicadas, seis verificações HTTP aprovadas                       | `d003aede` |   0 | [backup 254 e API recuperada](../releases/evidence/backup-native254-and-api-d003aede-2026-09-22.md)                                                                                                                                                                          |
+| Prova                                                               | Resultado                                                                                                                                   | SHA                        |   Δ | Evidência                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Histórico: CI exact-main                                            | `failure`                                                                                                                                   | `7bbdf62f`                 | 333 | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806)                                                                                                                                                                                                        |
+| Histórico: Chromium exact-main                                      | `skipped`; nenhum shard ou artifact same-SHA                                                                                                | `7bbdf62f`                 | 333 | jobs de build, shards e agregação foram pulados no run `33523702806`                                                                                                                                                                                                                            |
+| Histórico: segurança exact-main                                     | somente `Portable Semgrep SAST` comprovado                                                                                                  | `7bbdf62f`                 | 333 | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811)                                                                                                                                                                                                        |
+| Pagamento real: cartão e Pix observados na #305                     | cartão de R$ 1,00 capturado no PSP e liquidado no MaWall; Pix existentes consultados                                                        | `377b131f`                 |  90 | [PR #305](https://github.com/LuizDanielOliveira/MaWall/pull/305)                                                                                                                                                                                                                                |
+| Histórico: primeiro backup produtivo restaurado em PostgreSQL local | VERIFIED somente no cluster local isolado; 433 métricas coincidentes                                                                        | `ec5d8869`                 |  79 | [restore de 22/09](../releases/evidence/restore-current-local-2026-09-22.md)                                                                                                                                                                                                                    |
+| Histórico: estorno inicialmente sem confirmação externa             | 162 testes distintos locais aprovados; POST sandbox HTTP 500, sem estorno confirmado                                                        | `79f462a7`                 |  77 | [estorno de 22/09](../releases/evidence/mercadopago-refund-validation-2026-09-22.md)                                                                                                                                                                                                            |
+| Histórico 41105334: preflight oficial                               | FAIL em versioned-candidate-manifest; identidade, toolchain e worktree PASS                                                                 | `41105334`                 |  30 | [preflight de 22/09](../releases/evidence/release-freeze-preflight-2026-09-22.json)                                                                                                                                                                                                             |
+| Histórico 41105334: CI oficial                                      | startup_failure; nenhuma prova CI aprovada no candidato                                                                                     | `41105334`                 |  30 | [run 35728082658](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35728082658)                                                                                                                                                                                                        |
+| Histórico 41105334: frota e schema autenticados                     | 13 serviços; banco 254/254, frota backend saudável e tenant guard enforce; painel 41105334, backend 7be9f5b2                                | `41105334`                 |  30 | [snapshot sanitizado](../releases/evidence/release-freeze-observation-2026-09-22.json)                                                                                                                                                                                                          |
+| Salão 3D: contratos locais anteriores ao merge                      | 2843/2843 PASS em build local; não substitui CI oficial                                                                                     | `2099d983`                 |  31 | [PR #309](https://github.com/LuizDanielOliveira/MaWall/pull/309)                                                                                                                                                                                                                                |
+| Histórico 41105334: manifestos e presença de três backups           | 20, 21 e 22/09: três backups distintos, schema 251; HEAD não prova conteúdo restaurável                                                     | `41105334`                 |  30 | [inspeção dos três backups](../releases/evidence/backup-latest-three-2026-09-22.json)                                                                                                                                                                                                           |
+| Monitor sintético: recuperação e dois ciclos naturais               | HEALTHY em 17:50 e 18:01 UTC; checkout, acompanhamento, cancelamento e heartbeat confirmados                                                | `7be9f5b2`                 |  36 | [monitor recuperado](../releases/evidence/synthetic-restored-2026-09-22.md)                                                                                                                                                                                                                     |
+| Estorno sandbox confirmado e recuperação do domínio local           | PSP 201/approved e refunded 100 centavos; intenção local SUCCEEDED/REFUNDED e uma reversão                                                  | `41105334`                 |  30 | [recuperação do estorno](../releases/evidence/refund-sandbox-recovery-2026-09-22.md)                                                                                                                                                                                                            |
+| Backup restaurado, upgrade 254 e leitura pela API isolada           | 439 indicadores preservados; upgrade 251→254 e seis verificações HTTP aprovadas                                                             | `41105334`                 |  30 | [restore e API](../releases/evidence/restore-schema254-and-api-read-smoke-2026-09-22.md)                                                                                                                                                                                                        |
+| Mapas e endereços: validação local antes do merge 311               | 50 etapas requeridas aprovadas em composição; API 7965, painel 2861 e loja 838 testes                                                       | `a42b191d`                 |  17 | [revisão de mapas](../reviews/map-address-precision-2026-09-22.md)                                                                                                                                                                                                                              |
+| Histórico d003aede: merge 311                                       | MERGED na main; merge não equivale a promoção ou a receipt GO                                                                               | `d003aede`                 |  15 | [PR #311](https://github.com/LuizDanielOliveira/MaWall/pull/311)                                                                                                                                                                                                                                |
+| Histórico d003aede: CI oficial                                      | três runs completed/startup_failure; nenhuma aprovação CI no candidato                                                                      | `d003aede`                 |  15 | [run 35767550752](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767550752), [run 35767551524](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767551524), [run 35767542712](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767542712)                    |
+| Histórico d003aede: frota e schema autenticados                     | API, painel, cardápio e quatro workers em d003aede; 254 migrations e zero pendências                                                        | `d003aede`                 |  15 | [observação das 21:57 UTC](../releases/evidence/final-release-observation-2026-09-22T21-57-30-348Z-d003aede3342b9c7dfcaf435aa4d9bd96933ad18.json)                                                                                                                                               |
+| Histórico d003aede: inventário com vínculo válido e nove findings   | AUTHENTICATED_PARTIAL; nove findings; hash/frescor/binding/autoridade sem problemas de validação                                            | `d003aede`                 |  15 | [binding do inventário](../releases/evidence/final-inventory-binding-2026-09-22.json), [inventário arquivado](../releases/evidence/railway-inventory-d003aede-2026-09-22.json)                                                                                                                  |
+| Histórico d003aede: identidade e ciclo natural do watchdog          | seis checks de identidade healthy/OK em d003aede no ciclo natural das 22:00 UTC; leitura dentro da tolerância                               | `d003aede`                 |  15 | [watchdog publicado e observado](../releases/evidence/watchdog-release-identity-2026-09-22.md)                                                                                                                                                                                                  |
+| Backup nativo 254 e API d003aede restaurada localmente              | 439 indicadores conferidos, zero migrations aplicadas, seis verificações HTTP aprovadas                                                     | `d003aede`                 |  15 | [backup 254 e API recuperada](../releases/evidence/backup-native254-and-api-d003aede-2026-09-22.md)                                                                                                                                                                                             |
+| Provas operacionais incorporadas: merge 310                         | MERGED em c892da71; sem promoção                                                                                                            | `c892da71`                 |   3 | [PR #310](https://github.com/LuizDanielOliveira/MaWall/pull/310)                                                                                                                                                                                                                                |
+| Preflight e verify oficiais em c892da71                             | quatro fases PASS; FAIL em candidate-migration-policy, sem executar as fases seguintes                                                      | `c892da71`                 |   3 | [preflight](../releases/evidence/release-preflight-c892da71-2026-09-22.json), [verify](../releases/evidence/release-verify-c892da71-2026-09-22.json)                                                                                                                                            |
+| Portal Agora: implementação e validação local composta              | 841 testes, incluindo 206 do portal; builds/typecheck e jornadas Chromium com fixtures                                                      | `62032190`                 |  14 | [revisão do portal](../reviews/courier-agora-mobile-2026-09-22.md)                                                                                                                                                                                                                              |
+| Candidato 3cfcb5cb: merge 312 e publicação do portal                | MERGED; cardápio/portal SUCCESS em 3cfcb5cb; API/painel/workers preservados em d003aede                                                     | `3cfcb5cb`                 |   0 | [PR #312](https://github.com/LuizDanielOliveira/MaWall/pull/312), [publicação](../releases/evidence/courier-release-publication-2026-09-22.md), [snapshot das 22:35 UTC](../releases/evidence/final-release-observation-2026-09-22T22-35-33-279Z-3cfcb5cb5cde468dd7f2ebf1946ef68f83094788.json) |
+| Candidato 3cfcb5cb: CI oficial                                      | startup_failure nos dois runs observados; sem CI ou segurança aprovados                                                                     | `3cfcb5cb`                 |   0 | [run 35791733475](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35791733475), [run 35791728201](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35791728201)                                                                                                              |
+| Inventário 3cfcb5cb: vínculo válido, completude parcial             | AUTHENTICATED_PARTIAL; 14 findings; validações de manifesto/inventário/frescor/binding/autoridade sem erro                                  | `3cfcb5cb`                 |   0 | [binding atualizado](../releases/evidence/final-inventory-binding-3cfcb5cb-2026-09-22.json)                                                                                                                                                                                                     |
+| Watchdog 3cfcb5cb: publicação com roster explícito                  | PUBLISHED_IDENTITY_CONFIRMED_AWAIT_NATURAL_CRON às 22:34 UTC                                                                                | `3cfcb5cb`                 |   0 | [publicação do watchdog](../releases/evidence/watchdog-3cfcb5cb-publish-2026-09-22T22-33-53-420Z.json)                                                                                                                                                                                          |
+| Medidor PUB-03: correção local posterior ao candidato               | quatro checkouts claros e dois percursos do portal PASS; 28 testes do gate PASS                                                             | `a7e507d5` (não ancestral) |   0 | [diagnóstico e validação do medidor](../reviews/courier-agora-mobile-2026-09-22.md#acompanhamento-textarea-recolhido-no-pub-03)                                                                                                                                                                 |
+| Histórico 3cfcb5cb: leitura anterior à recuperação natural do menu  | às 22:43, dois estados persistidos do menu ainda falhavam; última observação 22:30, anterior à publicação do novo roster                    | `3cfcb5cb`                 |   0 | [snapshot antecedente](../releases/evidence/watchdog-3cfcb5cb-observe-2026-09-22T22-43-33-189Z.json)                                                                                                                                                                                            |
+| Watchdog 3cfcb5cb: recuperação natural observada às 22:45           | menu-health/menu-version healthy/OK no ciclo 22:45:09.555; oito estados saudáveis, seis identidades correspondentes; OBSERVED_NOT_YET_FINAL | `3cfcb5cb`                 |   0 | [observação natural](../releases/evidence/watchdog-3cfcb5cb-observe-2026-09-22T22-45-08-258Z.json)                                                                                                                                                                                              |
 
 As três primeiras linhas preservam o histórico dos runs antigos; não descrevem o
 resultado de CI da integração de 22/09.
@@ -79,33 +89,46 @@ As novas observações de 22/09 corrigem a documentação sem converter históri
 prova same-SHA. O checklist e as fronteiras de aprovação estão em
 [conferência do candidato](../releases/evidence/release-freeze-review-2026-09-22.md).
 
-A âncora d003aede identifica o candidato de código; cada evidência conserva o
-SHA efetivamente executado ou observado. O inventário 411 de 17:04 UTC está
-arquivado em
-[inventário histórico](../releases/evidence/railway-inventory-41105334-2026-09-22.json).
-A publicação posterior e o inventário canônico possuem agora observações
-próprias, sem substituir os registros antigos.
+A âncora 3cfcb5cb identifica o candidato publicado; cada prova conserva o SHA
+executado ou observado. Inventários anteriores:
+[41105334](../releases/evidence/railway-inventory-41105334-2026-09-22.json) e
+[d003aede](../releases/evidence/railway-inventory-d003aede-2026-09-22.json).
+Preflight/verify em c892da71 e a correção posterior a7e507d5 do medidor não
+viram prova integral same-SHA 3cfcb5cb por esta reancoragem.
 
 A homologação iFood 60/60 é evidência externa apresentada pelo titular, sem SHA
 do ensaio nas imagens:
 [avaliação por escopo](../releases/evidence/ifood-homologation-assessment-2026-09-22.md).
-Por isso não foi transformada em linha de teste same-SHA d003aede; Orders/Events
-e liberação de credenciais/merchant/runtime são dimensões separadas.
+Por isso não foi transformada em teste same-SHA do candidato. Orders/Events e
+disponibilidade de credenciais, autorização de merchant e ativação do runtime
+são dimensões separadas; a verificação do portal autenticado aguarda login.
 
 A capacidade PostgreSQL e a vazão de retenção foram medidas em leitura isolada:
 [diagnóstico de capacidade](../releases/evidence/postgres-capacity-assessment-2026-09-22.md).
 Volume perto de 94% e ausência de dados vencidos pedem dimensionamento; a prova
 não autoriza destruir dados nem altera a política de 90 dias.
 
-Δ é `git rev-list --count <sha>..d003aede`: zero significa prova same-SHA;
+O roster final, inventário e limites da publicação do portal estão em
+[publicação de 22/09](../releases/evidence/courier-release-publication-2026-09-22.md).
+As duas execuções naturais recuperadas do sintético e o restore nativo 254/API
+d003aede permanecem provas válidas nos SHAs registrados, sem reclassificação
+automática para o candidato.
+
+A leitura atual do watchdog encerra às 22:45:36.750 UTC. Snapshots de
+22:34/publicação e 22:43/estados anteriores permanecem históricos.
+OBSERVED_NOT_YET_FINAL não foi elevado a prova após a tolerância nem a
+reconhecimento humano; timestamps individuais distinguem recuperação nova de
+estado persistido.
+
+Δ é `git rev-list --count <sha>..3cfcb5cb`: zero significa prova same-SHA;
 qualquer outro valor é evidência de outro SHA, ainda que de árvore equivalente,
 e não substitui a prova do candidato.
 
 ## 2. Control plane indisponível e legado não promovido
 
 Não foi encontrada fonte v4 disponível ou versionada. O pacote v3 existe apenas
-fora do repositório, sem `.git`, e continua ancorado em `c1ccaabd`, 532 commits
-atrás de `d003aede`. Seu `MANIFEST.sha256` valida 105 entradas, mas foram
+fora do repositório, sem `.git`, e continua ancorado em `c1ccaabd`, 547 commits
+atrás de `3cfcb5cb`. Seu `MANIFEST.sha256` valida 105 entradas, mas foram
 observados 1.422 arquivos; logo ele não autentica o pacote inteiro nem permite
 projetar o estado atual de forma determinística. O validador do control plane
 (`validators/validate.py`) também não está versionado: sua saída é `UNVERIFIED`
@@ -121,7 +144,7 @@ prova do candidato. Este projetor as copia do source; não as verifica.
 
 ## 3. Provas antigas e distância real
 
-O snapshot operacional legado `c1ccaabd` está 532 commits atrás de `d003aede`.
+O snapshot operacional legado `c1ccaabd` está 547 commits atrás de `3cfcb5cb`.
 Cada linha abaixo é uma prova de outro SHA; o estado conservador é sempre
 `UNPROVEN` até existir prova same-SHA registrada em `evidence`.
 
@@ -129,56 +152,59 @@ Cada linha abaixo é uma prova de outro SHA; o estado conservador é sempre
 
 | Capability                  | Prova legado | SHA        |   Δ | Estado conservador |
 | --------------------------- | ------------ | ---------- | --: | ------------------ |
-| `MNY-SEED-001`              | ACCEPTED     | `c1ccaabd` | 532 | UNPROVEN           |
-| `PAY-DLV-SETTLE-001`        | ACCEPTED     | `c1ccaabd` | 532 | UNPROVEN           |
-| `INV-DLV-CLOSE-HOOK-001`    | ACCEPTED     | `c1ccaabd` | 532 | UNPROVEN           |
-| `PAY-WALLET-001`            | ACCEPTED     | `c1ccaabd` | 532 | UNPROVEN           |
-| `ORD-PUBLIC-CAS-001`        | ACCEPTED     | `c1ccaabd` | 532 | UNPROVEN           |
-| `INV-NEGATIVE-001`          | ACCEPTED     | `c1ccaabd` | 532 | UNPROVEN           |
-| `RBAC-STREET-001`           | ACCEPTED     | `c1ccaabd` | 532 | UNPROVEN           |
-| `PAY-FINANCIAL-FLOOR-001`   | ACCEPTED     | `c1ccaabd` | 532 | UNPROVEN           |
-| `TEN-GUARD-001`             | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `OPS-ALERT-001`             | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `OPS-BACKUP-001`            | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `REL-SHA-001`               | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `REL-ROLLBACK-001`          | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `CI-COVERAGE-001`           | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `SEC-MAPBOX-001`            | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `INT-KERNEL-001`            | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `SEC-VAULT-001`             | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `QA-PROVIDER-001`           | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `OFF-SYNC-001`              | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `INT-CURSOR-001`            | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
-| `INT-PROVIDER-MANIFEST-001` | CI_PROVEN    | `c1ccaabd` | 532 | UNPROVEN           |
+| `MNY-SEED-001`              | ACCEPTED     | `c1ccaabd` | 547 | UNPROVEN           |
+| `PAY-DLV-SETTLE-001`        | ACCEPTED     | `c1ccaabd` | 547 | UNPROVEN           |
+| `INV-DLV-CLOSE-HOOK-001`    | ACCEPTED     | `c1ccaabd` | 547 | UNPROVEN           |
+| `PAY-WALLET-001`            | ACCEPTED     | `c1ccaabd` | 547 | UNPROVEN           |
+| `ORD-PUBLIC-CAS-001`        | ACCEPTED     | `c1ccaabd` | 547 | UNPROVEN           |
+| `INV-NEGATIVE-001`          | ACCEPTED     | `c1ccaabd` | 547 | UNPROVEN           |
+| `RBAC-STREET-001`           | ACCEPTED     | `c1ccaabd` | 547 | UNPROVEN           |
+| `PAY-FINANCIAL-FLOOR-001`   | ACCEPTED     | `c1ccaabd` | 547 | UNPROVEN           |
+| `TEN-GUARD-001`             | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `OPS-ALERT-001`             | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `OPS-BACKUP-001`            | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `REL-SHA-001`               | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `REL-ROLLBACK-001`          | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `CI-COVERAGE-001`           | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `SEC-MAPBOX-001`            | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `INT-KERNEL-001`            | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `SEC-VAULT-001`             | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `QA-PROVIDER-001`           | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `OFF-SYNC-001`              | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `INT-CURSOR-001`            | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
+| `INT-PROVIDER-MANIFEST-001` | CI_PROVEN    | `c1ccaabd` | 547 | UNPROVEN           |
 
 <!-- stale-table:end -->
 
 ## 4. Decisão por efeito
 
-**Merge:** `MERGED_WITH_LOCAL_VALIDATION`. A PR #311 foi incorporada à main em
-d003aede3342b9c7dfcaf435aa4d9bd96933ad18, após autorização do titular e
-validação local composta das 50 etapas requeridas. A observação autenticada de
-21:57 UTC confirmou API, painel, cardápio e quatro workers no candidato, schema
-254 e enforce. O inventário canônico foi renovado e vinculado ao manifesto, mas
-continua AUTHENTICATED_PARTIAL. O congelamento de 41105334 e suas provas
-conservam o SHA original. GitHub Actions continua indisponível por decisão do
-titular. Merge autorizado, publicação e pagamento funcional não equivalem a GO
-comercial.
+**Merge:** `MERGED_WITH_LOCAL_VALIDATION`. A #310 incorporou as provas
+operacionais em c892da71 e a #312 incorporou o novo fluxo do portal em
+3cfcb5cb5cde468dd7f2ebf1946ef68f83094788. O cardápio/portal foi publicado com
+SUCCESS; a observação autenticada das 22:35 UTC confirmou esse artefato e API,
+painel e quatro workers em d003aede, conforme os insumos de cada serviço. Schema
+254 e enforce permanecem. Preflight e verify oficiais executados em c892da71
+limpo passaram nas quatro primeiras fases e pararam na política de migrations;
+não foram executados integralmente em 3cfcb5cb. Inventário renovado e vinculado,
+mas AUTHENTICATED_PARTIAL. GitHub Actions permanece indisponível por decisão do
+titular. Os SHAs históricos, NO_GO e promotionEligible=false são preservados.
 
 **Lançamento público:** `NO_GO`, `promotionEligible: false`. Permanecem
 obrigatórias provas atuais de:
 
-- CI e segurança oficiais no candidato d003aede: três runs observados terminaram
-  em startup_failure; GitHub Actions permanece indisponível por decisão do
-  titular, sem waiver ou resultado verde fabricado;
-- resolver os nove findings do inventário formal AUTHENTICATED_PARTIAL e a
-  divergência do perfil beta; o snapshot atual já confirma sete aplicações em
-  d003aede, schema 254 e vínculo/hash/frescor válidos, mas não prova rollback ou
-  promoção;
-- reconhecimento humano do alerta e observabilidade continuada: o watchdog
-  publicou o roster d003aede e seis checks de identidade passaram no ciclo
-  natural das 22:00 UTC, observado ainda dentro da tolerância de 20 minutos;
-  recibo Discord é técnico, sem reconhecimento humano;
+- CI e segurança oficiais no candidato 3cfcb5cb: runs 35791733475 e 35791728201
+  terminaram em startup_failure; GitHub Actions permanece indisponível por
+  decisão do titular, sem waiver ou resultado verde fabricado;
+- resolver os 14 findings do inventário formal AUTHENTICATED_PARTIAL e a
+  divergência do perfil beta; o snapshot atual confirma cardápio/portal em
+  3cfcb5cb, API/painel/workers em d003aede, schema 254 e vínculo/hash/frescor
+  válidos, sem provar rollback ou promoção;
+- reconhecimento humano do alerta e observabilidade continuada após a tolerância
+  do roster atual: às 22:45 UTC, menu-health/menu-version passaram naturalmente
+  em 3cfcb5cb e os oito estados estavam saudáveis, com seis identidades
+  correspondentes a API/painel d003aede e cardápio 3cfcb5cb. Os demais
+  timestamps ainda eram anteriores; a janela de 20 minutos não havia expirado e
+  não há comprovação de todas as identidades após ela;
 - recuperação completa: verificações profundas dos três backups naturais
   distintos, recuperação da infraestrutura e chaves produtivas, retomada de
   jobs, rollback de artefato e RTO/RPO integrais; um novo backup extraordinário
@@ -195,7 +221,12 @@ obrigatórias provas atuais de:
 - decisão de capacidade e dimensionamento da retenção: volume PostgreSQL perto
   de 94%, sem snapshots vencidos para apagar; lote padrão de 200 exclusões por
   tenant/classe/dia é inferior às 5.760 novas amostras diárias de uma filial
-  quando começarem a vencer.
+  quando começarem a vencer; a proposta de ampliar somente o volume de 5 para 10
+  GB aguarda confirmação específica, sem execução ou mudança de retenção;
+- resolver a política de migrations e repetir os comandos oficiais no candidato
+  aprovado: em c892da71, preflight e verify pararam em 28 findings distribuídos
+  em 17 das 66 migrations desde 1dcb53ba. São exigências de revisão do gate, não
+  28 defeitos produtivos demonstrados.
 
 O contrato atual não define GO_CONDITIONED e não aceita waiver silencioso. Falta
 de orçamento é uma restrição operacional registrada; não muda sozinha os
@@ -208,22 +239,23 @@ saudáveis, fingerprint sha256:140bd065a03af211 e TENANT_GUARD_MODE=enforce. Ess
 observação não é uma leitura do novo candidato.
 
 No snapshot histórico de 41105334, o painel servia 41105334 e
-API/workers/cardápio serviam 7be9f5b2; o diff só em apps/web explicava os demais
-artefatos. A nova observação de 21:57 UTC confirma as sete aplicações em
-d003aede e o banco com 254 migrations, zero pendências, head
-20260922121000_retention_personal_classes e fingerprint sha256:140bd065a03af211.
-Crons e infraestrutura conservam identidades próprias conforme watchPatterns.
+API/workers/cardápio serviam 7be9f5b2. Às 21:57 UTC as sete aplicações estavam
+em d003aede. A observação final de 22:35 UTC registra cardápio/portal em
+3cfcb5cb e API, painel e quatro workers ainda em d003aede; a identidade por
+insumos explica essa distribuição. Banco com 254 migrations, zero pendências,
+head 20260922121000_retention_personal_classes e fingerprint
+sha256:140bd065a03af211. Crons e infraestrutura mantêm as próprias identidades.
 
 IFOOD_ENABLED=false, INTEGRATION_WRITES_ENABLED=false e AI_MODE=read-only foram
-novamente observados às 21:57 UTC. As novas imagens do titular mostram
-homologação iFood CONCLUDED em 22/09, 60/60 para seis cenários de
-pedidos/eventos por polling. A aprovação apresentada é reconhecida; não
-identifica o SHA ensaiado nem comprova outros módulos, credenciais/merchant de
-produção ou ativação no MaWall. A parede INT_01_NOT_CERTIFIED ainda existe no
-código. Nenhuma flag foi alterada nesta reancoragem.
+novamente observados às 22:35 UTC na API d003aede. As imagens do titular mostram
+homologação iFood CONCLUDED em 22/09, 60/60 nos seis cenários de pedidos/eventos
+por polling. A aprovação é reconhecida; não identifica o SHA ensaiado nem
+comprova os demais módulos ou autorização/operação de merchant produtivo no
+MaWall. A verificação autenticada do aplicativo ainda depende do login no
+portal. A parede INT_01_NOT_CERTIFIED permanece e nenhuma flag foi alterada.
 
 O manifesto beta define PUBLIC_DELIVERY/PUBLIC_ADDRESS_MAP/COURIER_LINK=false,
-enquanto a API observada às 21:57 UTC estava true nesses três campos. Nenhuma
+enquanto a API observada às 22:35 UTC estava true nesses três campos. Nenhuma
 flag produtiva foi desligada nem o perfil formal ampliado nesta preparação; a
 divergência precisa de escopo revisado e prova correspondente.
 
@@ -256,20 +288,27 @@ LF e sete coincidências exatas com CRLF. As diferenças iniciais eram
 exclusivamente quebras de linha, sem divergência SQL inexplicada; não foi
 inspeção de drift físico dos objetos PostgreSQL.
 
-Inventário canônico renovado para d003aede, SHA-256
-d80f5ccbc88aaa12c2769b2fd0776c72c90d0bb8271959a88a72edf94802a411: manifesto,
-inventário, frescor, binding e autoridade sem erro de validação;
-AUTHENTICATED_PARTIAL com nove findings permanece. Sete alvos anteriores foram
-observados como canRedeploy=true, sem executar rollback. NO_GO,
+Inventário canônico de 3cfcb5cb coletado às 22:34 UTC e vinculado às 22:35,
+SHA-256 15f559ed825d65ee3692fe2f92d5985ff90f56bc556abd444f817c40605e03b1:
+manifesto, inventário, frescor, binding e autoridade sem erro de validação.
+AUTHENTICATED_PARTIAL com 14 findings, ante nove no inventário histórico
+d003aede, agora arquivado. Sete alvos anteriores têm canRedeploy=true; o alvo
+anterior do cardápio é d003aede. Nenhum rollback executado. NO_GO,
 promotionEligible=false e waivers=[] permanecem.
 
-Watchdog publicado às 21:58:17 UTC com tag e roster d003aede para
-API/painel/cardápio. O ciclo natural das 22:00:15.536 UTC registrou seis checks
-de identidade healthy/OK no SHA exato e recibo técnico Discord DELIVERED.
-Leitura das 22:06–22:07 UTC ainda dentro da tolerância de 20 minutos;
-api-live/api-ready conservavam timestamp anterior por persistência horária. Não
-houve cron manual, escrita KV ou alerta manual; leitura humana e operação
-posterior à tolerância não estão provadas por esse registro.
+Watchdog publicado às 22:34:11 UTC na versão
+500859c9-826b-4b5d-971e-07c7b6d9dad6, release 3cfcb5cb e roster API/painel
+d003aede, cardápio 3cfcb5cb. O roster foi visto naturalmente às 22:35:09.277. A
+leitura das 22:43 ainda mostrava dois estados do menu falhando, persistidos às
+22:30 contra a expectativa antiga d003aede; o snapshot foi preservado. No ciclo
+natural das 22:45:09.555, menu-health/menu-version recuperaram para healthy/OK
+em 3cfcb5cb. Ao fechar a leitura às 22:45:36.750, os oito estados eram healthy e
+as seis identidades correspondiam ao roster, mas API/painel conservavam
+timestamps de 22:00 e api-live/api-ready de 21:45, pois estados saudáveis
+inalterados são persistidos no máximo uma vez por hora. Não são oito sondagens
+novas: a tolerância de 20 minutos ainda não havia expirado e o resultado é
+OBSERVED_NOT_YET_FINAL. Último recibo técnico Discord às 22:00; sem novo alerta
+necessário, reconhecimento humano, cron/alerta manual ou escrita KV.
 
 Novo backup extraordinário pelo serviço oficial Railway, produzido em 22/09 às
 21:59 UTC no código de backup 4a38744e, já contém schema 254. Restore local
@@ -286,6 +325,29 @@ novas amostras/dia em 15 filiais. A retenção executa sem erro, mas o lote padr
 de 200 por tenant/classe/dia não acompanha a entrada de 5.760/dia de uma filial
 quando os registros vencerem. Não houve exclusão, redução de TTL ou expansão de
 volume nesta prova; não há prazo de esgotamento comprovado.
+
+Preflight e verify oficiais em main limpa c892da71: identidade, toolchain,
+worktree e manifesto versionado PASS. Ambos pararam em
+candidate-migration-policy: 28 findings em 17 migrations, dentre 66 desde
+1dcb53badf370fe3274e380974d97daae2b584f4 — 14 adições a enum, três remoções de
+constraint, nove escritas de dados e duas operações de procedure. Não são 28
+bugs de produção nem prova de falha das migrations já aplicadas. As fases
+posteriores e o receipt não foram certificados.
+
+Portal Agora da #312: retorno no fluxo normal, parada ativa primeiro, próximas
+paradas legíveis e entregas finalizadas compactas, preservando identidade da
+loja e estado do servidor. Validação local composta: 841 testes do menu/portal,
+incluindo 206 do portal, builds/typecheck e Chromium com API fictícia em 320,
+336, 390 e 430 px, claro/escuro conforme a matriz registrada. Não equivale a
+aparelho físico, teclado nativo, GPS real ou entrega em produção.
+
+As quatro falhas PUB-03 do checkout eram falsos positivos ao medir textarea
+dentro de details fechado. A correção posterior do medidor, a7e507d5, exige 0
+controles fechado → 1 aberto por toque → 0 recolhido, com hit-test, digitação,
+nenhum controle obstruído e CLS 0 nos quatro cenários claros; 28 testes do gate
+passaram. Checkout/CSS e baseline permaneceram intactos. O ensaio mede artefato
+local construído sobre 62f2760d com o diff do medidor, e não é CI nem teste
+integral da publicação 3cfcb5cb.
 
 Esta projeção não decide GO. O projetor só recalcula âncora, data, distâncias e
 digest a partir do git; as decisões acima vêm de `program-truth.source.json` e

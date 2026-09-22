@@ -250,13 +250,18 @@ async function driveCourierPortal(session) {
     label: "Cheguei (parada ativa)",
   });
   await session.waitFor('.crun-stop[data-state="arrived"]');
-  await session.tap('.crun-stop[data-state="arrived"] [data-action="deliver"]', {
-    label: "Entreguei (parada ativa)",
-  });
+  await session.tap(
+    '.crun-stop[data-state="arrived"] [data-action="deliver"]',
+    {
+      label: "Entreguei (parada ativa)",
+    },
+  );
   // A parada seguinte vira a ativa quando a view devolvida chega.
   // Completed stops move below the active destination; route identity is
   // stable while visual position intentionally changes after delivery.
-  await session.waitFor('.crun-stop[data-stop="del-1045"][data-state="active"]');
+  await session.waitFor(
+    '.crun-stop[data-stop="del-1045"][data-state="active"]',
+  );
   await session.probe("portal: agora (parada relatada)");
   /*
    * FECHAR A ROTA E RELATAR O RETORNO — os dois passos que provam a TERCEIRA
@@ -330,7 +335,9 @@ async function driveCourierPortal(session) {
   await session.tap('.crun-stop[data-state="active"] [data-action="code-go"]', {
     label: "Conferir (codigo certo)",
   });
-  await session.waitFor('.crun-stop[data-state="active"] [data-action="deliver"]');
+  await session.waitFor(
+    '.crun-stop[data-state="active"] [data-action="deliver"]',
+  );
   await session.probe("portal: codigo conferido");
   await session.tap('.crun-stop[data-state="active"] [data-action="deliver"]', {
     label: "Entreguei (ultima parada)",
@@ -920,14 +927,16 @@ async function main() {
     );
     for (const viewport of closedViewports) {
       for (const colorScheme of ["light", "dark"]) {
-        closedCardLayouts.push(await auditJourney({
-          browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
-          previewUrl,
-          journey: { id: "closed-card-layout" },
-          viewport,
-          colorScheme,
-          closedCardLayout: true,
-        }));
+        closedCardLayouts.push(
+          await auditJourney({
+            browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+            previewUrl,
+            journey: { id: "closed-card-layout" },
+            viewport,
+            colorScheme,
+            closedCardLayout: true,
+          }),
+        );
       }
     }
     const failures = [
@@ -935,9 +944,11 @@ async function main() {
       ...baseline.failures,
       ...pub03.failures.map((failure) => `PUB-03: ${failure}`),
       ...vitals.failures.map((failure) => `PUB-03 catraca: ${failure}`),
-      ...closedCardLayouts.flatMap((result) => result.failures.map(
-        (failure) => `${result.viewport}/${result.colorScheme}: ${failure}`,
-      )),
+      ...closedCardLayouts.flatMap((result) =>
+        result.failures.map(
+          (failure) => `${result.viewport}/${result.colorScheme}: ${failure}`,
+        ),
+      ),
     ];
     if (failures.length > 0) {
       const evidence = {
@@ -1140,7 +1151,14 @@ async function artifactFreshness() {
 
 /* ── A matriz: um percurso, num viewport, numa aba limpa ─────────────────── */
 
-async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport, colorScheme = journey.colorScheme ?? "light", closedCardLayout = false }) {
+async function auditJourney({
+  browserHttpUrl,
+  previewUrl,
+  journey,
+  viewport,
+  colorScheme = journey.colorScheme ?? "light",
+  closedCardLayout = false,
+}) {
   const target = await requestJson(
     `${browserHttpUrl}/json/new?${encodeURIComponent("about:blank")}`,
     { method: "PUT" },
@@ -1202,11 +1220,14 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport, col
         epoch: CLOCK_EPOCH,
         slug: SLUG,
         seededCart: journey.seededCart ?? null,
-        menu: closedCardLayout ? {
-          categories: MENU_FIXTURE.categories.map((category, index) => ({
-            ...category, featured: index === 0,
-          })),
-        } : MENU_FIXTURE,
+        menu: closedCardLayout
+          ? {
+              categories: MENU_FIXTURE.categories.map((category, index) => ({
+                ...category,
+                featured: index === 0,
+              })),
+            }
+          : MENU_FIXTURE,
         store: storeFixtureForJourney(journey),
         storeClosed: closedCardLayout,
         quote: QUOTE_FIXTURE,
@@ -1289,67 +1310,120 @@ async function auditClosedCardLayout(cdp, viewport, colorScheme) {
     ["list", ".shop-card.is-closed:not(.shop-card--story)"],
   ]) {
     try {
-      await waitForCondition(cdp, (candidate) => Boolean(document.querySelector(candidate)),
-        selector, 8_000, `closed ${kind} card`);
+      await waitForCondition(
+        cdp,
+        (candidate) => Boolean(document.querySelector(candidate)),
+        selector,
+        8_000,
+        `closed ${kind} card`,
+      );
       const measure = (candidate) => {
         const card = document.querySelector(candidate);
         const rect = (element) => {
           if (!element) return null;
-          const { width, height, top, bottom, left, right } = element.getBoundingClientRect();
+          const { width, height, top, bottom, left, right } =
+            element.getBoundingClientRect();
           return { width, height, top, bottom, left, right };
         };
         const style = getComputedStyle(card);
         const notice = card.querySelector(".shop-card__blocked");
         const noticeTextRects = [];
         if (notice) {
-          const walker = document.createTreeWalker(notice, NodeFilter.SHOW_TEXT);
+          const walker = document.createTreeWalker(
+            notice,
+            NodeFilter.SHOW_TEXT,
+          );
           while (walker.nextNode()) {
             if (!walker.currentNode.textContent.trim()) continue;
             const range = document.createRange();
             range.selectNodeContents(walker.currentNode);
-            noticeTextRects.push(...[...range.getClientRects()].map((box) => ({
-              top: box.top, bottom: box.bottom, left: box.left, right: box.right,
-            })));
+            noticeTextRects.push(
+              ...[...range.getClientRects()].map((box) => ({
+                top: box.top,
+                bottom: box.bottom,
+                left: box.left,
+                right: box.right,
+              })),
+            );
           }
         }
         return {
           card: rect(card),
-          contentWidth: card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          contentWidth:
+            card.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight),
           hit: rect(card.querySelector(".shop-card__hit")),
           name: rect(card.querySelector(".shop-card__name")),
           price: rect(card.querySelector(".shop-card__price")),
           notice: rect(card.querySelector(".shop-card__blocked")),
           favorite: rect(card.querySelector(".shop-card__save")),
           noticeTextRects,
-          noticeText: card.querySelector(".shop-card__blocked")?.textContent ?? null,
-          describedBy: card.querySelector(".shop-card__hit")?.getAttribute("aria-describedby"),
+          noticeText:
+            card.querySelector(".shop-card__blocked")?.textContent ?? null,
+          describedBy: card
+            .querySelector(".shop-card__hit")
+            ?.getAttribute("aria-describedby"),
           noticeId: card.querySelector(".shop-card__blocked")?.id ?? null,
           orders: globalThis.__menuGate?.calls?.orders ?? 0,
         };
       };
       const before = await evaluate(cdp, measure, selector);
       await tapElement(cdp, `${selector} .shop-card__hit`, 0);
-      await waitForCondition(cdp, (candidate) => Boolean(document.querySelector(`${candidate} .shop-card__blocked`)),
-        selector, 8_000, `closed ${kind} notice`);
+      await waitForCondition(
+        cdp,
+        (candidate) =>
+          Boolean(document.querySelector(`${candidate} .shop-card__blocked`)),
+        selector,
+        8_000,
+        `closed ${kind} notice`,
+      );
       const after = await evaluate(cdp, measure, selector);
       cards.push({ kind, before, after });
-      assert(after.hit.width >= after.contentWidth - 1 && after.hit.width >= before.hit.width - 1,
-        `MENU_CLOSED_CARD_SHRUNK: ${kind} hit ${after.hit.width}px, content ${after.contentWidth}px`);
-      assert(after.notice.top >= after.hit.bottom - 1 && after.notice.bottom <= after.card.bottom + 1,
-        `MENU_CLOSED_CARD_NOTICE_POSITION: ${kind} notice must remain below the product and inside its card`);
-      assert(after.name.width >= before.name.width - 1 && after.price.width >= before.price.width - 1,
-        `MENU_CLOSED_CARD_TEXT_SHRUNK: ${kind} product name or price narrowed after the notice`);
-      assert(after.favorite && after.noticeTextRects.length > 0 && !after.noticeTextRects.some((box) =>
-        box.left < after.favorite.right && box.right > after.favorite.left &&
-        box.top < after.favorite.bottom && box.bottom > after.favorite.top),
-        `MENU_CLOSED_CARD_FAVORITE_OVERLAP: ${kind} favorite covers the closed-store notice`);
-      assert(after.noticeText?.includes("fechada") && after.describedBy === after.noticeId && after.orders === 0,
-        `MENU_CLOSED_CARD_NOTICE_CONTRACT: ${kind} must explain closure without ordering`);
+      assert(
+        after.hit.width >= after.contentWidth - 1 &&
+          after.hit.width >= before.hit.width - 1,
+        `MENU_CLOSED_CARD_SHRUNK: ${kind} hit ${after.hit.width}px, content ${after.contentWidth}px`,
+      );
+      assert(
+        after.notice.top >= after.hit.bottom - 1 &&
+          after.notice.bottom <= after.card.bottom + 1,
+        `MENU_CLOSED_CARD_NOTICE_POSITION: ${kind} notice must remain below the product and inside its card`,
+      );
+      assert(
+        after.name.width >= before.name.width - 1 &&
+          after.price.width >= before.price.width - 1,
+        `MENU_CLOSED_CARD_TEXT_SHRUNK: ${kind} product name or price narrowed after the notice`,
+      );
+      assert(
+        after.favorite &&
+          after.noticeTextRects.length > 0 &&
+          !after.noticeTextRects.some(
+            (box) =>
+              box.left < after.favorite.right &&
+              box.right > after.favorite.left &&
+              box.top < after.favorite.bottom &&
+              box.bottom > after.favorite.top,
+          ),
+        `MENU_CLOSED_CARD_FAVORITE_OVERLAP: ${kind} favorite covers the closed-store notice`,
+      );
+      assert(
+        after.noticeText?.includes("fechada") &&
+          after.describedBy === after.noticeId &&
+          after.orders === 0,
+        `MENU_CLOSED_CARD_NOTICE_CONTRACT: ${kind} must explain closure without ordering`,
+      );
     } catch (error) {
       failures.push(error instanceof Error ? error.message : String(error));
     }
   }
-  return { viewport: viewport.name, colorScheme, fixtureStatus: "NO_SHIFT", cards, failures };
+  return {
+    viewport: viewport.name,
+    colorScheme,
+    fixtureStatus: "NO_SHIFT",
+    cards,
+    failures,
+  };
 }
 
 /* ── Os percursos ───────────────────────────────────────────────────────── */
@@ -1760,7 +1834,36 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       if (!betaState.pickupHint) {
         failures.push("checkout beta nao explicou a modalidade de retirada");
       }
-      await capture("checkout");
+      const checkout = await capture("checkout");
+      if (checkout.visibleTextareas !== 0) {
+        failures.push(
+          "checkout: a observacao fechada entrou na medicao de controles",
+        );
+      }
+      await session.tap(".shop-co__optional > summary", {
+        label: "Adicionar observacao ao pedido",
+      });
+      await session.waitFor(".shop-co__optional[open] textarea");
+      const expandedCheckout = await capture("checkout-observacao-aberta");
+      if (expandedCheckout.visibleTextareas !== 1) {
+        failures.push("checkout: o textarea aberto nao foi medido");
+      }
+      await session.fill(
+        ".shop-co__optional textarea",
+        "Sem talheres, por favor.",
+        {
+          label: "Observacao do pedido",
+        },
+      );
+      await session.tap(".shop-co__optional > summary", {
+        label: "Recolher observacao do pedido",
+      });
+      const collapsedCheckout = await capture("checkout-observacao-fechada");
+      if (collapsedCheckout.visibleTextareas !== 0) {
+        failures.push(
+          "checkout: a observacao recolhida entrou na medicao de controles",
+        );
+      }
       await fillIdentityAndSend(session);
       await capture("tracking");
     } else if (scenario.seededCart) {
@@ -2111,6 +2214,11 @@ function pub03RuntimeAudit({ label, expected }) {
   const failures = [];
   const rendered = (element) => {
     if (element.closest("[aria-hidden='true'], [hidden]")) return false;
+    // Chromium can return a nonzero rect and visible computed styles for a
+    // child of closed <details>. Its UA ::details-content still hides it.
+    // Native visibility accounts for that ancestor; reach and hit testing
+    // below remain mandatory after the user opens the disclosure.
+    if (!element.checkVisibility()) return false;
     if (element.matches(".shop-skip") && element !== document.activeElement) {
       return false;
     }
@@ -2368,6 +2476,8 @@ function pub03RuntimeAudit({ label, expected }) {
     overflowSources,
     overflowContext,
     controls: controls.length,
+    visibleTextareas: controls.filter((element) => element.matches("textarea"))
+      .length,
     unnamedControls: unnamed.length,
     undersizedTargets: undersized,
     coveredControls: covered,
@@ -2906,7 +3016,7 @@ const JOURNEYS = [
     id: "courier-portal-dark",
     title: "Portal do motoboy: Cheguei, Entreguei, Hoje e Posicao (escuro)",
     notes:
-      "O mesmo percurso de `courier-portal` com `prefers-color-scheme: dark`: o portal segue o aparelho (`data-theme=\"auto\"`), e os tons suaves de estado (ambar na porta, perigo no atraso) tem par proprio no escuro. O contraste e medido aqui, e nao estimado.",
+      'O mesmo percurso de `courier-portal` com `prefers-color-scheme: dark`: o portal segue o aparelho (`data-theme="auto"`), e os tons suaves de estado (ambar na porta, perigo no atraso) tem par proprio no escuro. O contraste e medido aqui, e nao estimado.',
     path: `/pedir/e/${COURIER_TOKEN}`,
     courierRun: true,
     viewports: ["mobile"],
@@ -4698,8 +4808,7 @@ function deterministicEnvironment(config, rules) {
          * escrita do portal exige chave. A posicao continua fora — o kernel a
          * le como leitura.
          */
-        const escritaComChave =
-          action[0] === "stops" || action[0] === "return";
+        const escritaComChave = action[0] === "stops" || action[0] === "return";
         if (escritaComChave) {
           if (!/^[A-Za-z0-9._:-]{8,200}$/.test(String(idempotencyKey ?? ""))) {
             return json(

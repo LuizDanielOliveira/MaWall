@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 2,
+  "gate": "REL-00-preflight",
+  "releaseId": "rel-00-beta-foundation",
+  "candidate": {
+    "sha": "c892da712147a87c332b0e393de059ff3d0f9886",
+    "branch": "main",
+    "migrationPolicyBaseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+    "schema": {
+      "migrationHead": "20260922121000_retention_personal_classes",
+      "schemaFingerprint": "sha256:140bd065a03af211",
+      "datamodelFingerprint": "sha256:599582923e2e7c0b329afb7ce0727a897d89ef972e876915b7965ea7a2653277",
+      "migrationCount": 254
+    },
+    "railwayInventory": {
+      "state": "AUTHENTICATED_PARTIAL",
+      "repositoryHead": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "sha256": "sha256:d80f5ccbc88aaa12c2769b2fd0776c72c90d0bb8271959a88a72edf94802a411"
+    }
+  },
+  "validationScope": "LOCAL_PRECONDITIONS",
+  "promotion": {
+    "decision": "NO_GO",
+    "promotionEligible": false,
+    "blockerCodes": [
+      "FULL_CAPABILITY_SANDBOX_BLOCKED",
+      "PROGRAM_GATES_INCONCLUSIVE",
+      "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+      "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
+    ]
+  },
+  "startedAt": "2026-09-22T22:15:23.617Z",
+  "finishedAt": "2026-09-22T22:15:28.166Z",
+  "result": "NO_GO",
+  "failedPhase": "candidate-migration-policy",
+  "runner": {
+    "node": "22.23.2",
+    "pnpm": "11.26.0",
+    "platform": "win32",
+    "arch": "x64",
+    "postgresClient": {
+      "tool": "pg_dump",
+      "source": "pg_dump --version",
+      "version": "18.6",
+      "reason": null
+    }
+  },
+  "phases": [
+    {
+      "name": "candidate-identity",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:23.752Z",
+      "finishedAt": "2026-09-22T22:15:23.898Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "sha": "c892da712147a87c332b0e393de059ff3d0f9886",
+        "branch": "main"
+      }
+    },
+    {
+      "name": "exact-toolchain",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:23.898Z",
+      "finishedAt": "2026-09-22T22:15:24.531Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "expected": {
+          "node": "22.23.2",
+          "pnpm": "11.26.0"
+        },
+        "actual": {
+          "node": "22.23.2",
+          "pnpm": "11.26.0"
+        }
+      }
+    },
+    {
+      "name": "clean-worktree",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:24.531Z",
+      "finishedAt": "2026-09-22T22:15:24.659Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "dirtyEntries": 0,
+        "allowlistedEntries": []
+      }
+    },
+    {
+      "name": "versioned-candidate-manifest",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:24.659Z",
+      "finishedAt": "2026-09-22T22:15:26.533Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "releaseId": "rel-00-beta-foundation",
+        "schema": {
+          "migrationHead": "20260922121000_retention_personal_classes",
+          "schemaFingerprint": "sha256:140bd065a03af211",
+          "datamodelFingerprint": "sha256:599582923e2e7c0b329afb7ce0727a897d89ef972e876915b7965ea7a2653277",
+          "migrationCount": 254
+        },
+        "betaFlags": 16,
+        "fullCapabilitySandbox": {
+          "status": "BLOCKED",
+          "decision": "NO_GO",
+          "blockingAdapters": [
+            "ai",
+            "billing",
+            "captcha",
+            "card",
+            "delivery",
+            "edge-print",
+            "fiscal",
+            "geocoding",
+            "ifood",
+            "integration-event-publisher",
+            "mail",
+            "media-storage",
+            "pix",
+            "tef"
+          ]
+        },
+        "railwayInventory": {
+          "state": "AUTHENTICATED_PARTIAL",
+          "repositoryHead": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+          "sha256": "sha256:d80f5ccbc88aaa12c2769b2fd0776c72c90d0bb8271959a88a72edf94802a411"
+        },
+        "promotion": {
+          "decision": "NO_GO",
+          "promotionEligible": false,
+          "blockerCodes": [
+            "FULL_CAPABILITY_SANDBOX_BLOCKED",
+            "PROGRAM_GATES_INCONCLUSIVE",
+            "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+            "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+            "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
+          ]
+        },
+        "rollbackTargets": 11
+      }
+    },
+    {
+      "name": "candidate-migration-policy",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:26.533Z",
+      "finishedAt": "2026-09-22T22:15:28.166Z",
+      "status": "FAIL",
+      "failure": "28 migration finding(s) bloqueante(s): services/api/prisma/migrations/20260822113000_catalog_item_price_command/migration.sql [alter-type-add-value] 9e5a1815e710; services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql [alter-type-add-value] 31077da7ed40; services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql [alter-type-add-value] 1965df614127; services/api/prisma/migrations/20260826135000_money01_caixa_zerado/migration.sql ",
+      "summary": null
+    }
+  ]
+}

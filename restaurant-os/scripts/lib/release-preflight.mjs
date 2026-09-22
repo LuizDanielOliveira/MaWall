@@ -18,13 +18,16 @@
 
 import {
   candidateIdentityProblems,
-  migrationPolicyFindings,
   parseExpectedToolchain,
   parseGitStatus,
   sanitizeEvidenceText,
   toolchainProblems,
   worktreeProblems,
 } from "./release-candidate.mjs";
+import {
+  MigrationPolicyFailure,
+  verifyCandidateMigrationPolicy,
+} from "./release-runner.mjs";
 
 /**
  * Subconjunto ordenado de REL00_REQUIRED_PHASES que constitui pre-condicao.
@@ -183,19 +186,7 @@ export async function executeReleasePreflight({
         baseSha: candidateManifest.migrationPolicy.baseSha,
         headSha: candidateSha,
       });
-      const findings = migrationPolicyFindings(files);
-      if (findings.length > 0) {
-        const summary = findings
-          .map(
-            (finding) =>
-              `${finding.path} [${finding.rule}] ${finding.statementSha256.slice(0, 12)}`,
-          )
-          .join("; ");
-        throw new Error(
-          `${findings.length} migration finding(s) bloqueante(s): ${summary}`,
-        );
-      }
-      return { filesInspected: files.map((file) => file.path), findings: 0 };
+      return verifyCandidateMigrationPolicy(files);
     },
     "program-truth": async () => {
       const result = await runProgramTruth();
@@ -226,6 +217,8 @@ export async function executeReleasePreflight({
       record.status = "PASS";
     } catch (error) {
       record.status = "FAIL";
+      if (error instanceof MigrationPolicyFailure)
+        record.summary = error.summary;
       record.failure = sanitizeEvidenceText(
         error instanceof Error ? error.message : String(error),
       );

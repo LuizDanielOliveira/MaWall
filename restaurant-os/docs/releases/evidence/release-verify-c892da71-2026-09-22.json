@@ -1,0 +1,203 @@
+{
+  "schemaVersion": 2,
+  "releaseId": "rel-00-beta-foundation",
+  "gate": "REL-00-candidate-verification",
+  "candidate": {
+    "sha": "c892da712147a87c332b0e393de059ff3d0f9886",
+    "branch": "main",
+    "migrationPolicyBaseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+    "schema": {
+      "migrationHead": "20260922121000_retention_personal_classes",
+      "schemaFingerprint": "sha256:140bd065a03af211",
+      "datamodelFingerprint": "sha256:599582923e2e7c0b329afb7ce0727a897d89ef972e876915b7965ea7a2653277",
+      "migrationCount": 254
+    },
+    "railwayInventory": {
+      "state": "AUTHENTICATED_PARTIAL",
+      "repositoryHead": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "sha256": "sha256:d80f5ccbc88aaa12c2769b2fd0776c72c90d0bb8271959a88a72edf94802a411"
+    }
+  },
+  "validationScope": "LOCAL_CANDIDATE_VERIFICATION",
+  "promotion": {
+    "decision": "NO_GO",
+    "promotionEligible": false,
+    "blockerCodes": [
+      "FULL_CAPABILITY_SANDBOX_BLOCKED",
+      "PROGRAM_GATES_INCONCLUSIVE",
+      "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+      "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
+    ]
+  },
+  "startedAt": "2026-09-22T22:15:29.173Z",
+  "finishedAt": "2026-09-22T22:15:33.704Z",
+  "result": "NO_GO",
+  "programTruthDigest": null,
+  "runtimePrerequisites": {
+    "PUBLIC_STORE_ENABLED": "true"
+  },
+  "failedPhase": "candidate-migration-policy",
+  "runner": {
+    "node": "22.23.2",
+    "pnpm": "11.26.0",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "worktreeAllowlist": [
+    "restaurant-os/.claude/settings.local.json"
+  ],
+  "manifest": "docs/releases/rel-00-beta-candidate.json",
+  "phases": [
+    {
+      "name": "candidate-identity",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:29.347Z",
+      "finishedAt": "2026-09-22T22:15:29.348Z",
+      "status": "PASS",
+      "exitCode": 0,
+      "tool": {
+        "name": "node",
+        "version": "22.23.2"
+      },
+      "artifactSha256": "sha256:b4f1a2f9633bcbe3d62882921ccee2cb1282ca071335cffb2bfb5342a822aa59",
+      "testSummary": {
+        "status": "NOT_APPLICABLE",
+        "passed": null,
+        "failed": null,
+        "skipped": null,
+        "total": null
+      },
+      "logRef": "artifacts/release/c892da712147a87c332b0e393de059ff3d0f9886/logs/01-candidate-identity.log",
+      "failure": null
+    },
+    {
+      "name": "exact-toolchain",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:29.357Z",
+      "finishedAt": "2026-09-22T22:15:30.012Z",
+      "status": "PASS",
+      "exitCode": 0,
+      "tool": {
+        "name": "node",
+        "version": "22.23.2"
+      },
+      "artifactSha256": "sha256:c4e69949e23c75a9732f4a56c4beb9fcffbd7b38259e2e125843a96e23c86134",
+      "testSummary": {
+        "status": "NOT_APPLICABLE",
+        "passed": null,
+        "failed": null,
+        "skipped": null,
+        "total": null
+      },
+      "logRef": "artifacts/release/c892da712147a87c332b0e393de059ff3d0f9886/logs/02-exact-toolchain.log",
+      "failure": null
+    },
+    {
+      "name": "clean-worktree",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:30.016Z",
+      "finishedAt": "2026-09-22T22:15:30.135Z",
+      "status": "PASS",
+      "exitCode": 0,
+      "tool": {
+        "name": "node",
+        "version": "22.23.2"
+      },
+      "artifactSha256": "sha256:765f148c4da966ebf911aae76b255ac7f58a936e423de5e89902f51115669e5a",
+      "testSummary": {
+        "status": "NOT_APPLICABLE",
+        "passed": null,
+        "failed": null,
+        "skipped": null,
+        "total": null
+      },
+      "logRef": "artifacts/release/c892da712147a87c332b0e393de059ff3d0f9886/logs/03-clean-worktree.log",
+      "failure": null
+    },
+    {
+      "name": "versioned-candidate-manifest",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:30.140Z",
+      "finishedAt": "2026-09-22T22:15:32.025Z",
+      "status": "PASS",
+      "exitCode": 0,
+      "tool": {
+        "name": "node",
+        "version": "22.23.2"
+      },
+      "artifactSha256": "sha256:c4233065330a30ae10b32812bc144a5153b7fd228f56e2b3e128f0cc493a3637",
+      "testSummary": {
+        "status": "NOT_APPLICABLE",
+        "passed": null,
+        "failed": null,
+        "skipped": null,
+        "total": null
+      },
+      "logRef": "artifacts/release/c892da712147a87c332b0e393de059ff3d0f9886/logs/04-versioned-candidate-manifest.log",
+      "failure": null
+    },
+    {
+      "name": "candidate-migration-policy",
+      "candidateSha": "c892da712147a87c332b0e393de059ff3d0f9886",
+      "startedAt": "2026-09-22T22:15:32.029Z",
+      "finishedAt": "2026-09-22T22:15:33.699Z",
+      "status": "FAIL",
+      "exitCode": 1,
+      "tool": {
+        "name": "node",
+        "version": "22.23.2"
+      },
+      "artifactSha256": "sha256:17e00cacb9770a31c9c04c4b48be083a261eb686db9d0df16539bbb654422b20",
+      "testSummary": {
+        "status": "NOT_APPLICABLE",
+        "passed": null,
+        "failed": null,
+        "skipped": null,
+        "total": null
+      },
+      "logRef": "artifacts/release/c892da712147a87c332b0e393de059ff3d0f9886/logs/05-candidate-migration-policy.log",
+      "failure": "28 migration finding(s) bloqueante(s): services/api/prisma/migrations/20260822113000_catalog_item_price_command/migration.sql [alter-type-add-value] 9e5a1815e710; services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql [alter-type-add-value] 31077da7ed40; services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql [alter-type-add-value] 1965df614127; services/api/prisma/migrations/20260826135000_money01_caixa_zerado/migration.sql "
+    }
+  ],
+  "coverage": {
+    "included": [
+      "candidate branch/SHA binding",
+      "exact Node/pnpm",
+      "clean worktree with one explicit local allowlist entry",
+      "versioned beta/rollback snapshot",
+      "strict Prisma schema identity",
+      "canonical backend release-capability keys",
+      "frozen lockfile installation",
+      "Program Truth gate",
+      "tenant, integration-registration, recovery, deployment and operations contracts",
+      "API lint, typecheck, build, unit, integration and end-to-end suites",
+      "database-backed MONEY-01 coverage through the canonical integration suite",
+      "JOB-01 process canaries with disposable PostgreSQL/Redis/Redpanda state",
+      "fresh-account gate: a tenant provisioned from zero through the production route, then read and mutated over HTTP",
+      "admin lint, typecheck and complete contract suite",
+      "storefront typecheck and complete pure/DOM contract suite",
+      "hermetic encrypted-backup and restore contracts",
+      "synthetic storefront transaction contract",
+      "external watchdog contract (default-inert, no cloud write)",
+      "Prometheus, Alertmanager, dashboard and component configuration validation",
+      "versioned Railway deployment contract",
+      "backup, watchdog and synthetic production image builds",
+      "candidate migration destructive-policy scan",
+      "candidate-stamped admin/storefront builds",
+      "admin Chromium/Firefox/journey gates and storefront Chromium gate",
+      "strict non-null artifact identity",
+      "existing fixture and frontend secret scans"
+    ],
+    "deferred": [
+      "deploy/promotion",
+      "remaining Railway scope IDs/timestamp and operational rollback proof",
+      "backup freshness and restore drill",
+      "credentialed staging/production smoke",
+      "full REL-01 release and rollback rehearsal"
+    ],
+    "excluded": [
+      "SITE-01 and site deployment, deferred by the owner to a separate effort"
+    ]
+  }
+}
