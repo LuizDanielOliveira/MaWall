@@ -1,0 +1,752 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+
+import {
+  mountCourierApp,
+  REFRESH_INTERVAL_MS,
+  type CourierAppDeps,
+} from "./app.ts";
+import { CourierRunError, parseRunView, type CourierRunView } from "./api.ts";
+import {
+  TRACKING_CONSENT_VERSION,
+  type CourierJourney,
+  type CourierTracking,
+} from "./journey-types.ts";
+import type { GeolocationLike } from "./position.ts";
+import { CONSENT_KEY } from "./storage.ts";
+import fixture from "./fixtures/run.json" with { type: "json" };
+
+const { JSDOM } = createRequire(
+  new URL("../../../web/package.json", import.meta.url),
+)("jsdom");
+const TOKEN = "private-portal-credential-20260922";
+const TRACKING_OFF: CourierTracking = {
+  enabled: false,
+  consentVersion: TRACKING_CONSENT_VERSION,
+  acceptedAt: null,
+  retentionDays: 30,
+};
+const TRACKING_ON: CourierTracking = {
+  ...TRACKING_OFF,
+  enabled: true,
+  acceptedAt: "2026-09-22T12:00:00.000Z",
+};
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeView(): CourierRunView {
+  const original = parseRunView(fixture);
+  return {
+    ...original,
+    tracking: TRACKING_OFF,
+    branch: {
+      ...original.branch,
+      address: "Rua da Loja, 10",
+      lat: -23.5,
+      lng: -47.45,
+    },
+    history: original.history.map((entry, index) => ({
+      ...entry,
+      deliveryId: `history-${index}`,
+    })),
+  };
+}
+
+function journey(id = "del-1042"): CourierJourney {
+  const outbound = {
+    segments: [
+      [
+        [-47.45, -23.5],
+        [-47.451, -23.501],
+      ],
+    ] as [number, number][][],
+    meters: 150,
+    samples: 2,
+    gaps: 0,
+    limited: false,
+    firstAt: "2026-09-22T12:00:00.000Z",
+    lastAt: "2026-09-22T12:00:30.000Z",
+  };
+  return {
+    deliveryId: id,
+    code: "DEL-1042",
+    neighborhood: "Centro",
+    origin: { lat: -23.5, lng: -47.45 },
+    destination: { lat: -23.51, lng: -47.46 },
+    planned: {
+      outbound: [
+        [-47.45, -23.5],
+        [-47.46, -23.51],
+      ],
+      returning: [
+        [-47.46, -23.51],
+        [-47.45, -23.5],
+      ],
+      outboundMeters: 1800,
+      returnMeters: 2100,
+      source: "mapbox",
+    },
+    observed: {
+      outbound,
+      returning: {
+        segments: [],
+        meters: 0,
+        samples: 0,
+        gaps: 0,
+        limited: false,
+        firstAt: null,
+        lastAt: null,
+      },
+      totalMeters: 150,
+      expiresAt: "2026-10-22T12:00:00.000Z",
+      completeness: "partial",
+      affectsPay: false,
+    },
+    timeline: {
+      dispatchedAt: "2026-09-22T12:00:00.000Z",
+      arrivedAt: null,
+      deliveredAt: null,
+      reportedReturnAt: null,
+      returnedAt: null,
+    },
+  };
+}
+
+type HarnessOptions = {
+  view?: CourierRunView;
+  api?: Partial<NonNullable<CourierAppDeps["api"]>>;
+  geolocation?: GeolocationLike | null;
+  hash?: string;
+  savedPositionConsent?: boolean;
+};
+
+async function mount(options: HarnessOptions = {}) {
+  const dom = new JSDOM("<!doctype html><main id='root'></main>", {
+    url: `https://portal.example/pedir/e/${TOKEN}${options.hash ?? ""}`,
+    pretendToBeVisual: true,
+  });
+  const { window } = dom;
+  const root = window.document.getElementById("root") as HTMLElement;
+  const previous = new Map<string, PropertyDescriptor | undefined>();
+  const install = (name: string, value: unknown) => {
+    previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      writable: true,
+      value,
+    });
+  };
+  for (const name of [
+    "window",
+    "document",
+    "navigator",
+    "location",
+    "Element",
+    "HTMLElement",
+    "HTMLInputElement",
+    "HTMLImageElement",
+  ])
+    install(name, window[name]);
+  const timers = new Map<number, { handler: () => void; ms: number }>();
+  let timerId = 0;
+  install("setInterval", (handler: () => void, ms: number) => {
+    const id = ++timerId;
+    timers.set(id, { handler, ms });
+    return id;
+  });
+  install("clearInterval", (id: number) => timers.delete(id));
+  const scrolls: number[] = [];
+  window.scrollTo = (value: ScrollToOptions) => scrolls.push(value.top ?? 0);
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 325 });
+  const view = options.view ?? makeView();
+  const stored = new Map<string, string>(
+    options.savedPositionConsent ? [[CONSENT_KEY, "on"]] : [],
+  );
+  const api: NonNullable<CourierAppDeps["api"]> = {
+    fetchRun: async () => structuredClone(view),
+    reportArrived: async () => structuredClone(view),
+    reportDelivered: async () => structuredClone(view),
+    reportReturn: async () => structuredClone(view),
+    verifyDeliveryCode: async () => structuredClone(view),
+    sendPosition: async () => null,
+    fetchJourney: async (_token, id) => journey(id),
+    setTracking: async (_token, enabled) =>
+      enabled ? TRACKING_ON : TRACKING_OFF,
+    ...options.api,
+  };
+  const app = mountCourierApp(root, TOKEN, {
+    api,
+    store: {
+      getItem: (key) => stored.get(key) ?? null,
+      setItem: (key, value) => {
+        stored.set(key, value);
+      },
+      removeItem: (key) => {
+        stored.delete(key);
+      },
+    },
+    geolocation: options.geolocation ?? null,
+    now: () => 1000,
+    timeZone: "America/Sao_Paulo",
+    mapToken: "pk.test-public-mapbox-token",
+  });
+  await tick();
+  return {
+    root,
+    window,
+    view,
+    app,
+    stored,
+    scrolls,
+    click(selector: string) {
+      const target = root.querySelector(selector) as HTMLElement | null;
+      assert.ok(target, `missing control: ${selector}`);
+      target.click();
+    },
+    tab(name: string) {
+      window.location.hash = name;
+      window.dispatchEvent(new window.HashChangeEvent("hashchange"));
+    },
+    interval(ms: number) {
+      for (const timer of [...timers.values()])
+        if (timer.ms === ms) timer.handler();
+    },
+    close() {
+      app.destroy();
+      window.close();
+      for (const [name, descriptor] of previous) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else Reflect.deleteProperty(globalThis, name);
+      }
+    },
+  };
+}
+
+test("opening a trip and going back preserves active tab, arrival guide and original focus", async () => {
+  const h = await mount();
+  try {
+    const guide = h.root.querySelector(
+      'details[data-detail="arrival:del-1042"]',
+    ) as HTMLDetailsElement;
+    assert.ok(guide);
+    guide.open = true;
+    const trigger = '[data-action="journey"][data-id="del-1042"]';
+    (h.root.querySelector(trigger) as HTMLElement).focus();
+    h.click(trigger);
+    await tick();
+    assert.equal(h.app.state().journey?.id, "del-1042");
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-action"),
+      "journey-close",
+    );
+    h.click('[data-action="journey-close"]');
+    assert.equal(h.app.state().tab, "agora");
+    assert.equal(h.app.state().journey, null);
+    assert.equal(
+      (
+        h.root.querySelector(
+          'details[data-detail="arrival:del-1042"]',
+        ) as HTMLDetailsElement
+      ).open,
+      true,
+    );
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-id"),
+      "del-1042",
+    );
+    assert.equal(h.scrolls.at(-1), 325);
+    assert.ok(h.root.querySelector('a[href^="https://www.google.com/maps/"]'));
+  } finally {
+    h.close();
+  }
+});
+
+test("trip close restores history tab and selected period", async () => {
+  const h = await mount({ hash: "#hoje" });
+  try {
+    h.click('[data-period="days30"]');
+    h.click('[data-action="journey"]');
+    await tick();
+    h.click('[data-action="journey-close"]');
+    assert.equal(h.app.state().tab, "hoje");
+    assert.equal(h.app.state().period, "days30");
+    assert.equal(
+      h.root
+        .querySelector('[data-period="days30"]')
+        ?.getAttribute("aria-pressed"),
+      "true",
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("a late trip response cannot reopen a closed view", async () => {
+  const response = deferred<CourierJourney>();
+  const h = await mount({ api: { fetchJourney: () => response.promise } });
+  try {
+    h.click('[data-action="journey"][data-id="del-1042"]');
+    h.click('[data-action="journey-close"]');
+    response.resolve(journey());
+    await tick();
+    assert.equal(h.app.state().journey, null);
+    assert.equal(h.root.querySelector("[data-journey]"), null);
+    assert.ok(h.root.querySelector('[data-stop="del-1042"]'));
+  } finally {
+    h.close();
+  }
+});
+
+test("GPS recording starts only after the server accepts the consent", async () => {
+  const response = deferred<CourierTracking>();
+  const geoReads: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  let writes = 0;
+  const h = await mount({
+    hash: "#posicao",
+    geolocation: {
+      getCurrentPosition(fix) {
+        geoReads.push(fix);
+      },
+    },
+    api: {
+      setTracking: () => response.promise,
+      sendPosition: async () => {
+        writes++;
+        return null;
+      },
+    },
+  });
+  try {
+    h.click('[data-action="toggle-tracking"]');
+    assert.equal(h.app.state().trackingBusy, true);
+    assert.equal(h.app.state().view?.tracking?.enabled, false);
+    assert.equal(h.app.state().position.consent, false);
+    assert.equal(geoReads.length, 0);
+    assert.equal(writes, 0);
+    response.resolve(TRACKING_ON);
+    await tick();
+    assert.equal(h.app.state().view?.tracking?.enabled, true);
+    assert.equal(h.app.state().position.consent, true);
+    assert.equal(geoReads.length, 1);
+    assert.equal(h.stored.get(CONSENT_KEY), "on");
+  } finally {
+    h.close();
+  }
+});
+
+test("failed opt-in never grants tracking or starts local GPS", async () => {
+  let geoReads = 0;
+  const h = await mount({
+    hash: "#posicao",
+    geolocation: {
+      getCurrentPosition() {
+        geoReads++;
+      },
+    },
+    api: {
+      setTracking: async () => {
+        throw new CourierRunError("network", 0);
+      },
+    },
+  });
+  try {
+    h.click('[data-action="toggle-tracking"]');
+    await tick();
+    assert.equal(h.app.state().trackingBusy, false);
+    assert.equal(h.app.state().view?.tracking?.enabled, false);
+    assert.equal(h.app.state().position.consent, false);
+    assert.equal(geoReads, 0);
+    assert.match(h.root.textContent ?? "", /Não foi possível ativar/);
+  } finally {
+    h.close();
+  }
+});
+
+test("opt-out stops GPS immediately and stays off after a failed server request or refresh", async () => {
+  const response = deferred<CourierTracking>();
+  const reads: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  let writes = 0;
+  const h = await mount({
+    hash: "#posicao",
+    savedPositionConsent: true,
+    view: { ...makeView(), tracking: TRACKING_ON },
+    geolocation: {
+      getCurrentPosition(fix) {
+        reads.push(fix);
+      },
+    },
+    api: {
+      setTracking: () => response.promise,
+      sendPosition: async () => {
+        writes++;
+        return null;
+      },
+    },
+  });
+  try {
+    assert.equal(reads.length, 1);
+    h.click('[data-action="toggle-tracking"]');
+    assert.equal(h.app.state().position.consent, false);
+    assert.equal(h.stored.has(CONSENT_KEY), false);
+    reads[0]!({
+      coords: { latitude: -23.5, longitude: -47.45, accuracy: 10 },
+      timestamp: Date.now(),
+    });
+    response.reject(new CourierRunError("network", 0));
+    await tick();
+    await h.app.refresh();
+    h.interval(30000);
+    assert.equal(writes, 0);
+    assert.equal(reads.length, 1);
+    assert.equal(h.app.state().position.consent, false);
+    assert.equal(
+      h.app.state().view?.tracking?.enabled,
+      true,
+      "the UI must not pretend the server confirmed revocation",
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("a run GET started before revocation cannot restore stale server consent", async () => {
+  const stale = deferred<CourierRunView>();
+  const initial = { ...makeView(), tracking: TRACKING_ON };
+  let reads = 0;
+  const h = await mount({
+    hash: "#posicao",
+    view: initial,
+    api: {
+      fetchRun: async () => (++reads === 1 ? initial : stale.promise),
+      setTracking: async () => TRACKING_OFF,
+    },
+  });
+  try {
+    const refresh = h.app.refresh();
+    h.click('[data-action="toggle-tracking"]');
+    await tick();
+    assert.equal(h.app.state().view?.tracking?.enabled, false);
+    stale.resolve({
+      ...initial,
+      courier: { ...initial.courier, name: "Updated courier name" },
+    });
+    await refresh;
+    assert.equal(
+      h.app.state().view?.tracking?.enabled,
+      false,
+      "the pre-revocation GET is not fresh consent authority",
+    );
+    assert.equal(
+      h.app.state().view?.courier.name,
+      "Updated courier name",
+      "unrelated fresh run data must still update",
+    );
+    assert.equal(h.app.state().position.consent, false);
+  } finally {
+    h.close();
+  }
+});
+
+test("switching local GPS off while opt-in is pending wins over its late success", async () => {
+  const consent = deferred<CourierTracking>();
+  const reads: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  let writes = 0;
+  const h = await mount({
+    hash: "#posicao",
+    savedPositionConsent: true,
+    geolocation: {
+      getCurrentPosition(fix) {
+        reads.push(fix);
+      },
+    },
+    api: {
+      setTracking: () => consent.promise,
+      sendPosition: async () => {
+        writes++;
+        return null;
+      },
+    },
+  });
+  try {
+    assert.equal(reads.length, 1);
+    h.click('[data-action="toggle-tracking"]');
+    h.click('[data-action="toggle-position"]');
+    assert.equal(h.app.state().position.consent, false);
+    consent.resolve(TRACKING_ON);
+    await tick();
+    assert.equal(
+      h.app.state().view?.tracking?.enabled,
+      true,
+      "server authorization and local sharing remain separate",
+    );
+    assert.equal(
+      h.app.state().position.consent,
+      false,
+      "the latest explicit device choice wins",
+    );
+    assert.equal(h.stored.has(CONSENT_KEY), false);
+    reads[0]!({
+      coords: { latitude: -23.5, longitude: -47.45, accuracy: 10 },
+      timestamp: Date.now(),
+    });
+    await tick();
+    h.interval(30000);
+    assert.equal(writes, 0);
+    assert.equal(reads.length, 1);
+  } finally {
+    h.close();
+  }
+});
+
+test("selected route source and return leg survive polling and fresh journey data", async () => {
+  let reads = 0;
+  const h = await mount({
+    api: {
+      fetchJourney: async (_token, id) => {
+        reads++;
+        return journey(id);
+      },
+    },
+  });
+  try {
+    h.click('[data-action="journey"][data-id="del-1042"]');
+    await tick();
+    h.click('[data-action="journey-source"][data-id="planned"]');
+    const returnControl = '[data-action="journey-leg"][data-id="returning"]';
+    (h.root.querySelector(returnControl) as HTMLElement).focus();
+    h.click(returnControl);
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-id"),
+      "returning",
+      "rerender must keep focus on Volta, not on the first control in the group",
+    );
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(reads, 2);
+    assert.equal(h.app.state().journey?.source, "planned");
+    assert.equal(h.app.state().journey?.leg, "returning");
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-action"),
+      "journey-leg",
+    );
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-id"),
+      "returning",
+      "polling must also preserve the exact selected control",
+    );
+    assert.equal(
+      h.root
+        .querySelector('[data-action="journey-source"][data-id="planned"]')
+        ?.getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.equal(
+      h.root
+        .querySelector('[data-action="journey-leg"][data-id="returning"]')
+        ?.getAttribute("aria-pressed"),
+      "true",
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("a missing planned leg cannot appear as a complete round-trip distance", async () => {
+  for (const missing of ["outboundMeters", "returnMeters"] as const) {
+    const data = journey();
+    data.planned[missing] = null;
+    const h = await mount({ api: { fetchJourney: async () => data } });
+    try {
+      h.click('[data-action="journey"][data-id="del-1042"]');
+      await tick();
+      h.click('[data-action="journey-source"][data-id="planned"]');
+      assert.equal(
+        h.root.querySelector(".crun-trip-metrics b")?.textContent,
+        "—",
+        "Tudo must not sum an unknown distance as zero",
+      );
+      assert.match(
+        h.root.textContent ?? "",
+        missing === "returnMeters"
+          ? /A distância prevista de volta não está disponível\. Selecione Ida/
+          : /A distância prevista de ida não está disponível\. Selecione Volta/,
+      );
+      const available = missing === "returnMeters" ? "outbound" : "returning";
+      h.click(`[data-action="journey-leg"][data-id="${available}"]`);
+      assert.equal(
+        h.root.querySelector(".crun-trip-metrics b")?.textContent,
+        missing === "returnMeters" ? "1,8 km" : "2,1 km",
+        "the known leg remains available independently",
+      );
+      assert.doesNotMatch(
+        h.root.textContent ?? "",
+        /A distância prevista de (ida|volta) não está disponível/,
+      );
+    } finally {
+      h.close();
+    }
+  }
+});
+
+test("complete planned legs add up and a zero-distance leg remains known", async () => {
+  for (const returnMeters of [2100, 0]) {
+    const data = journey();
+    data.planned.returnMeters = returnMeters;
+    const h = await mount({ api: { fetchJourney: async () => data } });
+    try {
+      h.click('[data-action="journey"][data-id="del-1042"]');
+      await tick();
+      h.click('[data-action="journey-source"][data-id="planned"]');
+      assert.equal(
+        h.root.querySelector(".crun-trip-metrics b")?.textContent,
+        returnMeters === 0 ? "1,8 km" : "3,9 km",
+      );
+      assert.doesNotMatch(
+        h.root.textContent ?? "",
+        /A distância prevista de (ida|volta) não está disponível/,
+      );
+    } finally {
+      h.close();
+    }
+  }
+});
+
+test("GPS sample and interruption counts use singular and plural correctly", async () => {
+  for (const count of [1, 2]) {
+    const data = journey();
+    data.observed.outbound.samples = count;
+    data.observed.outbound.gaps = count;
+    const h = await mount({ api: { fetchJourney: async () => data } });
+    try {
+      h.click('[data-action="journey"][data-id="del-1042"]');
+      await tick();
+      h.click('[data-action="journey-source"][data-id="observed"]');
+      assert.match(
+        h.root.textContent ?? "",
+        count === 1
+          ? /1 posição · 1 interrupção\./
+          : /2 posições · 2 interrupções\./,
+      );
+    } finally {
+      h.close();
+    }
+  }
+});
+
+test("journey fetch failure keeps the route available and supports retry", async () => {
+  let reads = 0;
+  const h = await mount({
+    api: {
+      fetchJourney: async (_token, id) => {
+        reads++;
+        if (reads === 1) throw new CourierRunError("unavailable", 503);
+        return journey(id);
+      },
+    },
+  });
+  try {
+    h.click('[data-action="journey"][data-id="del-1042"]');
+    await tick();
+    assert.equal(h.app.state().phase, "ready");
+    assert.ok(h.app.state().view?.run.stops.length);
+    assert.match(h.root.textContent ?? "", /Não consegui abrir a viagem/);
+    h.click('[data-action="journey-retry"]');
+    await tick();
+    assert.equal(h.app.state().journey?.data?.deliveryId, "del-1042");
+    h.click('[data-action="journey-close"]');
+    assert.ok(h.root.querySelector('[data-stop="del-1042"]'));
+  } finally {
+    h.close();
+  }
+});
+
+test("image loading failure leaves trip details usable and hides the broken image", async () => {
+  const h = await mount();
+  try {
+    h.click('[data-action="journey"][data-id="del-1042"]');
+    await tick();
+    const image = h.root.querySelector("img[data-journey-map]");
+    assert.ok(image);
+    assert.equal(image.getAttribute("referrerpolicy"), "origin");
+    assert.ok(!image.getAttribute("src")?.includes(TOKEN));
+    image.dispatchEvent(new h.window.Event("error"));
+    assert.equal(h.app.state().journey?.mapFailed, true);
+    assert.equal(h.root.querySelector("img[data-journey-map]"), null);
+    assert.match(h.root.textContent ?? "", /A imagem do mapa não carregou/);
+    assert.match(h.root.textContent ?? "", /Cada etapa da entrega/);
+    h.click('[data-action="journey-close"]');
+    assert.equal(h.app.state().journey, null);
+  } finally {
+    h.close();
+  }
+});
+
+test("external navigation is allowlisted and does not expose the private portal referrer", async () => {
+  const h = await mount();
+  try {
+    const links = [
+      ...h.root.querySelectorAll<HTMLAnchorElement>(".crun-navigate a"),
+    ];
+    assert.ok(links.length >= 2);
+    for (const link of links) {
+      const url = new URL(link.href);
+      assert.ok(
+        ["https://www.google.com", "https://waze.com"].includes(url.origin),
+      );
+      assert.equal(link.target, "_blank");
+      assert.ok(link.relList.contains("noopener"));
+      assert.ok(link.relList.contains("noreferrer"));
+      assert.equal(link.getAttribute("referrerpolicy"), "no-referrer");
+      assert.ok(!link.href.includes(TOKEN));
+    }
+  } finally {
+    h.close();
+  }
+});
+
+test("hostile journey names render as text, with no extra elements or event handlers", async () => {
+  const hostile = '\"><img src=x onerror="alert(1)"><script>alert(1)</script>&';
+  const h = await mount({
+    api: {
+      fetchJourney: async (_token, id) => ({
+        ...journey(id),
+        code: hostile,
+        neighborhood: hostile,
+      }),
+    },
+  });
+  try {
+    h.click('[data-action="journey"][data-id="del-1042"]');
+    await tick();
+    assert.equal(h.root.querySelector("h1")?.textContent, hostile);
+    assert.equal(
+      h.root.querySelector(".crun-trip-route__head h2")?.textContent,
+      hostile,
+    );
+    assert.equal(
+      h.root.querySelectorAll("script,[onerror],[onload],[onclick]").length,
+      0,
+    );
+    assert.equal(
+      h.root.querySelectorAll("img").length,
+      1,
+      "only the allowlisted map image exists",
+    );
+    assert.equal(
+      new URL(h.root.querySelector("img")!.src).origin,
+      "https://api.mapbox.com",
+    );
+  } finally {
+    h.close();
+  }
+});

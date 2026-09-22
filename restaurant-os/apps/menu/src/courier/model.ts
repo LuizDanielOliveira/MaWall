@@ -46,7 +46,9 @@ const OPEN_STATUS = new Set(["DISPATCHED", "ASSIGNED"]);
 const ON_ROUTE_STATUS = new Set(["DISPATCHED", "ASSIGNED", "DELIVERED"]);
 
 export function isReported(stop: CourierStop): boolean {
-  return stop.courierReportedDeliveredAt !== null || stop.status === "DELIVERED";
+  return (
+    stop.courierReportedDeliveredAt !== null || stop.status === "DELIVERED"
+  );
 }
 
 export function isOpen(stop: CourierStop): boolean {
@@ -85,7 +87,8 @@ export function stopStates(stops: readonly CourierStop[]): StopState[] {
  * movem, e o pill diz as duas (`ct.header.onRoute`).
  */
 export function routeStops(view: CourierRunView): number {
-  return view.run.stops.filter((stop) => ON_ROUTE_STATUS.has(stop.status)).length;
+  return view.run.stops.filter((stop) => ON_ROUTE_STATUS.has(stop.status))
+    .length;
 }
 
 export type RouteCounts = Readonly<{
@@ -102,7 +105,11 @@ export function routeCounts(view: CourierRunView): RouteCounts {
     ON_ROUTE_STATUS.has(stop.status),
   );
   const toDeliver = onRoute.filter((stop) => !isReported(stop)).length;
-  return { total: onRoute.length, toDeliver, awaiting: onRoute.length - toDeliver };
+  return {
+    total: onRoute.length,
+    toDeliver,
+    awaiting: onRoute.length - toDeliver,
+  };
 }
 
 export type HeaderPill = Readonly<{
@@ -111,6 +118,8 @@ export type HeaderPill = Readonly<{
 }>;
 
 export function headerPill(view: CourierRunView): HeaderPill {
+  if (view.run.courierReportedReturnAt && !view.run.returnedAt)
+    return { tone: "neutral", text: ct.header.returnReported };
   if (view.run.returnLate) return { tone: "late", text: ct.header.returnLate };
   if (view.run.canReturn) return { tone: "neutral", text: ct.header.returning };
   const status = view.courier.status;
@@ -215,7 +224,10 @@ export function timeZoneFor(
   return deviceZone;
 }
 
-export function formatTime(iso: string | null, options: FormatOptions = {}): string {
+export function formatTime(
+  iso: string | null,
+  options: FormatOptions = {},
+): string {
   if (!iso) return "";
   const at = Date.parse(iso);
   if (!Number.isFinite(at)) return "";
@@ -306,7 +318,10 @@ export function payBlock(pay: CourierPay): PayBlock {
     kicker: ct.today.payKicker(model),
     kind: "money",
     hero: formatMoney(pay.cents),
-    legend: pay.calculadas === 0 ? ct.today.empty : ct.today.payLegend(pay.calculadas, 0),
+    legend:
+      pay.calculadas === 0
+        ? ct.today.empty
+        : ct.today.payLegend(pay.calculadas, 0),
   };
 }
 
@@ -381,7 +396,8 @@ export function historyDayLabel(
 ): string {
   const at = entryMs(entry);
   if (!Number.isFinite(at)) return "";
-  if (dayKey(at, options) === dayKey(serverMs, options)) return ct.today.dayToday;
+  if (dayKey(at, options) === dayKey(serverMs, options))
+    return ct.today.dayToday;
   return new Intl.DateTimeFormat("pt-BR", {
     weekday: "short",
     day: "numeric",
@@ -425,7 +441,10 @@ export function paymentLine(
   if (!payment) return null;
   if (payment.totalCents === null) return { method: ct.stop.paid, details: [] };
   const details = [formatMoney(payment.totalCents)];
-  if (payment.changeForCents !== null && payment.changeForCents > payment.totalCents) {
+  if (
+    payment.changeForCents !== null &&
+    payment.changeForCents > payment.totalCents
+  ) {
     details.push(ct.stop.changeFor(formatMoney(payment.changeForCents)));
   }
   return { method: ct.stop.paymentMethod(payment.method), details };
@@ -437,7 +456,10 @@ export function telHref(phone: string | null): string | null {
   const digits = phone.replace(/\D/g, "");
   if (digits.length < 8) return null;
   if (phone.trim().startsWith("+")) return `tel:+${digits}`;
-  if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
+  if (
+    (digits.length === 12 || digits.length === 13) &&
+    digits.startsWith("55")
+  ) {
     return `tel:+${digits}`;
   }
   if (digits.length === 10 || digits.length === 11) return `tel:+55${digits}`;

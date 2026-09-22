@@ -426,7 +426,9 @@ function buildCsp(env: Record<string, string>): string {
  * pagina renderiza nome e endereco de cliente. Nada do que a loja precisa
  * liberar existe aqui — nao ha provedor de pagamento, nao ha iframe, nao ha
  * estilo inline (a cor de accent da filial nao entra no portal), nao ha
- * imagem de fora. Entao `default-src 'none'` e cada diretiva abre so o que o
+ * acesso ao provedor de pagamento. O mapa da viagem permite somente imagens
+ * da API Mapbox; o elemento envia apenas a origem como Referer, sem o token
+ * do entregador no caminho. Entao `default-src 'none'` abre so o que o
  * portal usa: o proprio bundle, a propria folha, as fontes self-hosted (com
  * `data:` pelo mesmo motivo da loja: o Vite embute o subset pequeno) e a API,
  * pela MESMA resolucao de origem de `connectSources` — a variavel e uma so,
@@ -449,7 +451,7 @@ function buildCourierCsp(env: Record<string, string>): string {
     "default-src 'none'",
     "script-src 'self'",
     "style-src 'self'",
-    "img-src 'self' data:",
+    "img-src 'self' data: https://api.mapbox.com",
     "font-src 'self' data:",
     `connect-src ${[...api].join(' ')}`,
     "base-uri 'none'",

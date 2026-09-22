@@ -43,6 +43,8 @@ import {
 import type { AppState, Tab } from "./state.ts";
 import { CODE_FIELD_MAXLENGTH, failureMessage } from "./state.ts";
 import { ct } from "./strings.ts";
+import { navigationLinks, type NavigationPlace } from "./navigation.ts";
+import { renderJourney } from "./journey-view.ts";
 
 export type RenderEnv = Readonly<{
   /** `performance.now()` de agora — para "Passou N min" e "ha N s". */
@@ -53,6 +55,8 @@ export type RenderEnv = Readonly<{
    * filial que escreve as horas e fecha o dia (`timeZoneFor`).
    */
   timeZone?: string;
+  mapToken?: string | null;
+  dark?: boolean;
 }>;
 
 export function esc(value: string): string {
@@ -154,6 +158,40 @@ function renderNotice(state: AppState): string {
   );
 }
 
+function journeyButton(id: string): string {
+  return `<button class="crun-journey-link" type="button" data-action="journey" data-id="${esc(id)}">${icon(ICON.pin)}<span>Ver viagem e trajeto</span><span aria-hidden="true">↗</span></button>`;
+}
+
+function renderNavigation(place: NavigationPlace, id: string): string {
+  const links = navigationLinks(place);
+  if (!links) return "";
+  const external =
+    'target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"';
+  return `<div class="crun-navigate" aria-label="Navegar até o endereço"><a href="${esc(links.google)}" ${external}>${icon(ICON.pin)}Google Maps</a>${links.waze ? `<a href="${esc(links.waze)}" ${external}>${icon(ICON.target)}Waze</a>` : ""}${place.address ? `<button type="button" data-action="copy-address" data-id="${esc(id)}" aria-label="Copiar endereço">Copiar</button>` : ""}</div>`;
+}
+
+function renderRouteOverview(view: CourierRunView): string {
+  const stops = view.run.stops.filter((stop) => stop.status !== "CANCELLED");
+  const done = stops.filter(
+    (stop) => stop.courierReportedDeliveredAt || stop.deliveredAt,
+  ).length;
+  const branchTel = telHref(view.branch.phone);
+  const contact = branchTel
+    ? `<a class="crun-route-contact" href="${esc(branchTel)}">${icon(ICON.phone)}Falar com a loja</a>`
+    : "";
+  return `<section class="crun-route-overview"><div><p class="crun-kicker">Seu turno, no seu ritmo</p><h2>${!stops.length ? "Pronto para a próxima" : done === stops.length ? "Hora de voltar à loja" : "Sua próxima entrega"}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</section>`;
+}
+
+function renderReturnNavigation(view: CourierRunView): string {
+  const place = {
+    lat: view.branch.lat ?? null,
+    lng: view.branch.lng ?? null,
+    address: view.branch.address,
+  };
+  if (!navigationLinks(place)) return "";
+  return `<section class="crun-card crun-return-directions"><p class="crun-kicker">Seu ponto de retorno</p><h2>${esc(view.branch.name)}</h2>${place.address ? `<p>${esc(place.address)}</p>` : ""}${renderNavigation(place, "branch")}</section>`;
+}
+
 /* ── Agora: as paradas ───────────────────────────────────────────────────── */
 
 function stateLabel(state: StopState): string {
@@ -238,8 +276,11 @@ function renderReportedStop(
     `<article class="crun-stop crun-stop--done" data-state="reported" aria-label="${esc(ct.stop.ariaReported(position))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1">` +
     `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.customerName)}</span>` +
     `<span class="crun-stop__state">${icon(ICON.check)}${esc(label)}</span></div>` +
-    body +
     `<p class="crun-stop__note">${note}</p>` +
+    (!settled
+      ? `<details class="crun-stop-details" data-detail="reported:${esc(stop.deliveryId)}"><summary>Endereço e contato</summary>${body}${renderNavigation({ lat: stop.lat ?? null, lng: stop.lng ?? null, address: stop.address }, stop.deliveryId)}</details>`
+      : "") +
+    journeyButton(stop.deliveryId) +
     `</article>`
   );
 }
@@ -418,11 +459,22 @@ function renderOpenStop(
       ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>`
       : "") +
     `</div>${call}</div>` +
+    renderNavigation(
+      { lat: stop.lat ?? null, lng: stop.lng ?? null, address: stop.address },
+      stop.deliveryId,
+    ) +
     (items
-      ? `<ul class="crun-stop__items" aria-label="${ct.stop.items}">${items}</ul>`
+      ? `<details class="crun-stop-details" data-detail="items:${esc(stop.deliveryId)}"><summary>${ct.stop.items}<span>${stop.items.length} ${stop.items.length === 1 ? "item" : "itens"}</span></summary><ul class="crun-stop__items" aria-label="${ct.stop.items}">${items}</ul></details>`
+      : "") +
+    (stop.note
+      ? `<aside class="crun-stop-instructions"><b>Recado para esta entrega</b><p>${esc(stop.note)}</p></aside>`
       : "") +
     renderPayment(stop) +
+    (isActive
+      ? `<details class="crun-stop-details crun-arrival-guide" data-detail="arrival:${esc(stop.deliveryId)}"><summary>Ao chegar ao endereço${icon(ICON.info)}</summary><ol><li>Confira o endereço e toque em <b>Cheguei</b> quando estiver no local.</li><li>Confira os itens e o pagamento. Se a entrega pedir código, peça ao cliente.</li><li>Toque em <b>Entreguei</b> depois de entregar. Ao chegar à loja, toque em <b>Voltei</b>.</li></ol><p>Você confirma cada etapa. O GPS é opcional e não confirma a entrega sozinho.</p></details>`
+      : "") +
     actions +
+    journeyButton(stop.deliveryId) +
     `</article>`
   );
 }
@@ -450,7 +502,17 @@ function renderStops(
   const states = stopStates(stops);
   return live(
     stops
-      .map((stop, index) => {
+      .map((stop, index) => ({ stop, index }))
+      .sort(
+        (a, b) =>
+          Number(
+            states[a.index] === "reported" || states[a.index] === "closed",
+          ) -
+          Number(
+            states[b.index] === "reported" || states[b.index] === "closed",
+          ),
+      )
+      .map(({ stop, index }) => {
         const position = index + 1;
         const stopState = states[index] ?? "next";
         if (stopState === "reported")
@@ -486,9 +548,12 @@ const SAFE_ATTR = /^[A-Za-z0-9_:.-]+$/;
 export function focusSelectors(
   key: string | null,
   stopId: string | null,
+  controlId: string | null = null,
 ): string[] {
   const out: string[] = [];
   if (key && SAFE_ATTR.test(key)) {
+    if (controlId && SAFE_ATTR.test(controlId))
+      out.push(`[data-action="${key}"][data-id="${controlId}"]`);
     out.push(
       `[data-action="${key}"]`,
       `[data-tab="${key}"]`,
@@ -510,16 +575,21 @@ function renderReturn(
   const run = view.run;
   if (!run.canReturn && !run.courierReportedReturnAt && !run.returnedAt)
     return "";
-  const late = run.returnLate;
+  const reported = Boolean(run.courierReportedReturnAt);
+  const confirmed = Boolean(run.returnedAt);
+  const awaitingReturn = !reported && !confirmed;
+  const late = run.returnLate && awaitingReturn;
   const due = formatTime(run.returnDueAt, options);
   const serverMs = serverNowMs(view, state.receivedAt, env.nowPerf);
   let head = "";
-  if (late) {
+  if (reported && !confirmed) {
+    head = `<span class="crun-kicker">${ct.ret.awaitingConfirmation}</span>`;
+  } else if (late) {
     head =
       `<span class="crun-kicker">${esc(due ? ct.ret.kickerAt(due) : ct.ret.kicker)}</span>` +
       `<span class="crun-hero crun-hero--txt">${esc(ct.ret.late(lateMinutes(view, serverMs)))}</span>` +
       `<span class="crun-legend">${ct.ret.lateLegend}</span>`;
-  } else if (due) {
+  } else if (due && awaitingReturn) {
     const legend = returnLegend(view);
     head =
       `<span class="crun-kicker">${ct.ret.kicker}</span>` +
@@ -533,7 +603,7 @@ function renderReturn(
   // de idempotencia do relato (ver `idempotencyKeyFor`). O botao some em vez
   // de sair um POST que o servidor recusaria.
   const button =
-    run.canReturn && run.stops.length > 0
+    awaitingReturn && run.canReturn && run.stops.length > 0
       ? `<button type="button" class="crun-btn crun-btn--primary crun-btn--xl" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${state.busy === "return" ? ct.status.sending : `${icon(ICON.store, 24)}${ct.ret.back}`}</button>`
       : "";
   // A NOTA DIZ COISA DIFERENTE ANTES E DEPOIS DO TOQUE. Ate 19/09/2026 ela
@@ -549,19 +619,18 @@ function renderReturn(
     note = ct.ret.reportedAt(formatTime(run.courierReportedReturnAt, options));
   }
   /*
-   * O ESTADO DO RETORNO NA PROPRIA CAIXA: perigo quando o servidor declarou
-   * atraso (e o tom de perigo vence tudo, como no desenho), confirmado quando
-   * o operador confirmou, relatado quando o motoboy ja tocou "Voltei", e
-   * "return" enquanto ele ainda tem o botao. Nenhum tom novo entra por isso —
-   * so `late` pinta. O estado e o que deixa a tela auditavel de fora: e por
+   * Confirmacao e relato encerram a acao do motoboy, mesmo que a view ainda
+   * traga um prazo vencido. A espera pela loja nao vira atraso do entregador
+   * nem oferece outro "Voltei". Sem relato, vale o atraso do servidor.
+   * O estado e o que deixa a tela auditavel de fora: e por
    * `data-state="reported"` que o portao sabe que o POST do retorno foi aceito.
    */
-  const retState = late
-    ? "late"
-    : run.returnedAt
-      ? "confirmed"
-      : run.courierReportedReturnAt
-        ? "reported"
+  const retState = confirmed
+    ? "confirmed"
+    : reported
+      ? "reported"
+      : late
+        ? "late"
         : "return";
   return (
     `<div class="crun-foot"><section class="crun-ret" data-state="${retState}"${late ? ' aria-live="polite"' : ""}>` +
@@ -665,6 +734,7 @@ function renderHistory(
         `<div class="crun-hist__m">${esc(times)}</div>` +
         `<div class="crun-hist__r"><b>${pending ? ct.today.noValue : esc(formatMoney(entry.payCents ?? 0))}</b>` +
         `<span>${entry.km > 0 ? esc(formatKm(entry.km)) : ct.today.noKm}</span></div>` +
+        (entry.deliveryId ? journeyButton(entry.deliveryId) : "") +
         `</li>`
       );
     })
@@ -728,9 +798,18 @@ function renderPosition(
       ct.position.whoTitle,
       ct.position.who(view.branch.name, view.positionFreshMinutes),
     ) +
-    fact(ICON.pin, ct.position.keptTitle, ct.position.kept) +
+    fact(
+      ICON.pin,
+      ct.position.keptTitle,
+      view.tracking?.enabled
+        ? "O registro do trajeto está ativado abaixo. A última posição também aparece no mapa da loja."
+        : ct.position.kept,
+    ) +
     fact(ICON.clock, ct.position.stopsTitle, ct.position.stops) +
     `</ul></section>` +
+    (view.tracking
+      ? `<section class="crun-card crun-tracking"><div class="crun-pos__head"><h2 class="crun-pos__title" id="crun-tracking-title">Registrar meu trajeto</h2><button type="button" class="crun-switch" role="switch" aria-checked="${view.tracking.enabled}" aria-labelledby="crun-tracking-title" aria-describedby="crun-tracking-consent" data-action="toggle-tracking"${state.trackingBusy ? ' disabled aria-busy="true"' : ""}><i aria-hidden="true"></i></button></div><p class="crun-trip-tag">${state.trackingBusy ? "Salvando sua escolha…" : view.tracking.enabled ? "Registro autorizado" : "Opcional · desligado"}</p><p id="crun-tracking-consent">Ao ativar, você autoriza o MaWall a registrar sua localização, precisão e horários durante as entregas e a volta à loja. O histórico fica associado ao seu entregador por ${view.tracking.retentionDays} dias e você pode consultá-lo neste portal.</p><ul class="crun-tracking-facts"><li>A loja continua vendo sua posição recente no mapa de entregas.</li><li>Ao abrir o mapa da viagem, os pontos são enviados ao Mapbox para desenhar o trajeto.</li><li>O registro precisa desta página visível e da permissão de localização. Ao abrir outro app, bloquear a tela ou perder conexão, podem faltar trechos.</li><li>Desligue quando quiser. Isso interrompe novos registros; os trechos anteriores expiram em ${view.tracking.retentionDays} dias.</li><li>Os quilômetros registrados não alteram seu pagamento.</li></ul>${view.tracking.enabled && !state.position.consent ? '<p class="crun-trip-warning">Registro autorizado, mas a localização neste aparelho está desligada. Ligue “Compartilhar minha posição” para registrar.</p>' : ""}</section>`
+      : "") +
     `<p class="crun-fine">${icon(ICON.info)}<span>${ct.position.fine}</span></p>`
   );
 }
@@ -786,11 +865,13 @@ export function renderApp(state: AppState, env: RenderEnv): string {
   // filial; a lista embaixo dele tem de ser lida com o mesmo relogio.
   const zone = timeZoneFor(view, env.timeZone);
   const options: FormatOptions = zone ? { timeZone: zone } : {};
+  if (state.journey)
+    return `<div class="crun" data-phase="ready" data-journey="true">${renderNotice(state)}${renderJourney(state, options, env.mapToken ?? null, env.dark ?? false)}</div>`;
   let main = "";
   let foot = "";
   if (state.tab === "agora") {
     foot = renderReturn(state, view, env, options);
-    main = `<main class="crun-main${foot ? " crun-main--with-foot" : ""}">${renderStops(state, view, options)}</main>`;
+    main = `<main class="crun-main${foot ? " crun-main--with-foot" : ""}">${renderRouteOverview(view)}${renderStops(state, view, options)}${renderReturnNavigation(view)}</main>`;
   } else if (state.tab === "hoje") {
     main =
       `<main class="crun-main">` +

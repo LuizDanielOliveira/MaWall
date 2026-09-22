@@ -11,7 +11,12 @@
 export const ct = {
   title: "Portal do entregador",
 
-  nav: { label: "Seções do portal", now: "Agora", today: "Hoje", position: "Posição" },
+  nav: {
+    label: "Seções do portal",
+    now: "Agora",
+    today: "Hoje",
+    position: "Posição",
+  },
 
   header: {
     /**
@@ -27,6 +32,7 @@ export const ct = {
         ? `Em rota · ${toDeliver} a entregar · ${awaiting} aguardando o restaurante`
         : `Em rota · ${toDeliver} a entregar`,
     returning: "Voltando",
+    returnReported: "Retorno relatado · aguardando a loja",
     returnLate: "Retorno atrasado",
     available: "Na loja · disponível",
     offline: "Fora de turno",
@@ -60,7 +66,8 @@ export const ct = {
     deliver: "Entreguei",
     ariaReported: (position: number) =>
       `Parada ${position}, relatada como entregue`,
-    ariaOpen: (position: number, state: string) => `Parada ${position}, ${state}`,
+    ariaOpen: (position: number, state: string) =>
+      `Parada ${position}, ${state}`,
     none: "Nenhuma parada na sua rota agora.",
     noneHint: "Quando o restaurante despachar, ela aparece aqui.",
   },
@@ -120,7 +127,8 @@ export const ct = {
      * QUE NAO SABE em vez de mandar ligar para um numero que ela nao tem — e
      * aponta o unico caminho que sobra, o mesmo por onde o link chegou.
      */
-    lockedNoPhone: "Não tenho o telefone da loja aqui. Peça pelo WhatsApp que mandou o link.",
+    lockedNoPhone:
+      "Não tenho o telefone da loja aqui. Peça pelo WhatsApp que mandou o link.",
     /** 409 DELIVERY_CODE_REQUIRED no "Entreguei": a guarda do servidor. */
     required: "Esta entrega pede o código do cliente antes do “Entreguei”.",
     /** A view voltou sem `requiresCode`: o botao nasceu, e ele precisa ve-lo. */
@@ -129,9 +137,12 @@ export const ct = {
 
   ret: {
     kicker: "Volta prevista",
+    awaitingConfirmation: "Aguardando confirmação da loja",
     kickerAt: (time: string) => `Volta prevista ${time}`,
     late: (minutes: number) =>
-      minutes === 1 ? "Passou 1 min do previsto" : `Passou ${minutes} min do previsto`,
+      minutes === 1
+        ? "Passou 1 min do previsto"
+        : `Passou ${minutes} min do previsto`,
     lateLegend: "O restaurante está esperando sua confirmação.",
     legend: (minutes: number, neighborhood: string | null) =>
       neighborhood
@@ -144,7 +155,8 @@ export const ct = {
      * ela diz o que FAZER; a frase do relato so nasce com a hora dele.
      */
     notYet: "Toque quando chegar na loja",
-    reportedAt: (time: string) => `Relatado às ${time} · o restaurante confirma`,
+    reportedAt: (time: string) =>
+      `Relatado às ${time} · o restaurante confirma`,
     confirmed: (time: string) => `Retorno confirmado às ${time}`,
   },
 
@@ -154,7 +166,7 @@ export const ct = {
     days7: "7 dias",
     days30: "30 dias",
     delivered: "entregas confirmadas",
-    km: "rodados",
+    km: "de rota prevista",
     reportedNow: (n: number) =>
       n === 1
         ? "+1 relatada agora · entra quando o restaurante confirmar"
@@ -167,7 +179,8 @@ export const ct = {
      * NENHUMA tem, nao existe moeda a imprimir — o heroi vira frase, porque
      * "R$ 0,00" em fonte gigante e uma afirmacao que o servidor nunca fez.
      */
-    payKicker: (model: string) => (model ? `Seu pagamento · ${model}` : "Seu pagamento"),
+    payKicker: (model: string) =>
+      model ? `Seu pagamento · ${model}` : "Seu pagamento",
     /**
      * "ate agora" vive no KICKER, colado no numero. A legenda de baixo ja diz
      * quantas faltam, mas quem le um heroi de 2,5rem no sol le o heroi e a
@@ -184,7 +197,9 @@ export const ct = {
         : `${pendentes} entregas esperando valor`,
     payLegend: (calculadas: number, pendentes: number) => {
       const calc =
-        calculadas === 1 ? "1 entrega com valor" : `${calculadas} entregas com valor`;
+        calculadas === 1
+          ? "1 entrega com valor"
+          : `${calculadas} entregas com valor`;
       return pendentes > 0 ? `${calc} · ${pendentes} ainda sem` : calc;
     },
     pendingTitle: (n: number) =>
@@ -195,8 +210,10 @@ export const ct = {
      * nao existe — ou pior, acha que errou alguma coisa. Nao promete prazo:
      * o servidor nao sabe quando o restaurante vai acertar.
      */
-    pendingWho: "Quem fecha esse valor é o restaurante. Não é erro seu, e não há nada para fazer por aqui.",
-    payModel: (model: string) => PAY_MODEL[model] ?? model.toLowerCase().replace(/_/g, " "),
+    pendingWho:
+      "Quem fecha esse valor é o restaurante. Não é erro seu, e não há nada para fazer por aqui.",
+    payModel: (model: string) =>
+      PAY_MODEL[model] ?? model.toLowerCase().replace(/_/g, " "),
     sectionToday: "Entregas de hoje",
     section7: "Últimos 7 dias",
     section30: "Últimos 30 dias",
@@ -210,21 +227,21 @@ export const ct = {
   position: {
     title: "Compartilhar minha posição",
     sub: "enquanto esta página estiver aberta",
-    sending: (seconds: number) =>
-      `Enviando · última posição há ${seconds} s`,
+    sending: (seconds: number) => `Enviando · última posição há ${seconds} s`,
     locating: "Localizando o aparelho…",
     waiting: "Ligado · aguardando a primeira posição",
-    denied: "O aparelho não deu permissão de localização. Libere nas configurações do navegador.",
+    denied:
+      "O aparelho não deu permissão de localização. Libere nas configurações do navegador.",
     unsupported: "Este navegador não compartilha localização.",
     failed: "Não deu para enviar a última posição. Tentando de novo em 30 s.",
     off: "Desligado · o restaurante não vê onde você está.",
     whatTitle: "O que vai",
-    what: "Só a latitude e a longitude do aparelho, a cada 30 s.",
+    what: "Localização, precisão e hora da leitura do aparelho, a cada 30 s.",
     whoTitle: "Quem vê",
     who: (branch: string, minutes: number) =>
       `${branch}, no mapa de entregas — e só enquanto a posição tiver menos de ${minutes} min.`,
     keptTitle: "O que fica guardado",
-    kept: "A última posição e a hora dela. O trajeto não é gravado.",
+    kept: "A última posição e a hora dela. Para guardar o trajeto, ative separadamente o registro abaixo.",
     stopsTitle: "Quando para",
     stops: "Ao fechar esta página, ao desligar aqui ou quando o link vencer.",
     fine: "O restaurante também vê a hora em que você abriu este link pela última vez — com a posição ligada ou não.",
@@ -234,17 +251,20 @@ export const ct = {
     title: "Este link não vale mais",
     body: "Ele venceu ou o restaurante gerou outro. Peça um link novo — ele chega pelo WhatsApp, como este.",
     call: (branch: string) => `Ligar para ${branch}`,
-    cached: "Telefone guardado neste aparelho da última vez que o link abriu. Nada da rota fica visível por aqui.",
+    cached:
+      "Telefone guardado neste aparelho da última vez que o link abriu. Nada da rota fica visível por aqui.",
     noPhone: "Peça outro link pelo WhatsApp que mandou este.",
   },
 
   status: {
     loading: "Carregando sua rota…",
     retry: "Tentar de novo",
-    network: "Sem conexão com o restaurante. Confira a internet e tente de novo.",
+    network:
+      "Sem conexão com o restaurante. Confira a internet e tente de novo.",
     networkStale: "Sem conexão agora — mostrando a última leitura.",
     rate: "Muitas tentativas. Espere um minuto e tente de novo.",
-    unavailable: "O sistema do restaurante está fora do ar. Tente em instantes.",
+    unavailable:
+      "O sistema do restaurante está fora do ar. Tente em instantes.",
     malformed: "Não consegui ler a rota. Tente de novo em instantes.",
     other: "Não deu para concluir agora. Tente de novo.",
     actionFailed: "Não foi registrado. Confira a internet e toque de novo.",
@@ -309,7 +329,7 @@ const PAYMENT_METHOD: Record<string, string> = {
  * e so "Seu pagamento" e o motivo aparece embaixo, por extenso.
  */
 const PAY_MODEL: Record<string, string> = {
-  PER_KM: "por km rodado",
+  PER_KM: "por km de rota prevista",
   FIXED_PER_DELIVERY: "por entrega",
   PER_ZONE: "por faixa de distância",
   PERCENT_OF_FEE: "percentual da taxa de entrega",

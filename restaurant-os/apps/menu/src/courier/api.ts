@@ -65,6 +65,12 @@ import {
   HttpRequestFailure,
   type RuntimeSchema,
 } from "../http-contract.ts";
+import {
+  parseJourney,
+  parseTracking,
+  type CourierJourney,
+  type CourierTracking,
+} from "./journey-types.ts";
 
 export type CourierStatus = "ON_ROUTE" | "AVAILABLE" | "OFFLINE" | string;
 export type StopStatus = "DISPATCHED" | "DELIVERED" | string;
@@ -95,6 +101,10 @@ export type CourierStop = Readonly<{
   address: string;
   neighborhood: string | null;
   phone: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  note?: string | null;
+  dispatchedAt?: string | null;
   /** Sem preco, por contrato: o motoboy confere a sacola, nao a conta. */
   items: readonly CourierStopItem[];
   arrivedAt: string | null;
@@ -194,6 +204,7 @@ export type CourierTotals = Readonly<{
 }>;
 
 export type CourierHistoryEntry = Readonly<{
+  deliveryId?: string | null;
   code: string;
   neighborhood: string | null;
   /**
@@ -231,12 +242,16 @@ export type CourierRunView = Readonly<{
     name: string;
     phone: string | null;
     timezone: string | null;
+    address?: string | null;
+    lat?: number | null;
+    lng?: number | null;
   }>;
   run: CourierRun;
   today: CourierTotals;
   period: Readonly<{ days7: CourierTotals; days30: CourierTotals }>;
   history: readonly CourierHistoryEntry[];
   positionFreshMinutes: number;
+  tracking?: CourierTracking | null;
 }>;
 
 /**
@@ -514,6 +529,10 @@ function parseStop(value: unknown, field: string): CourierStop {
     address: str(value.address, `${field}.address`),
     neighborhood: strOrNull(value.neighborhood, `${field}.neighborhood`),
     phone: strOrNull(value.phone, `${field}.phone`),
+    lat: value.lat == null ? null : num(value.lat, `${field}.lat`),
+    lng: value.lng == null ? null : num(value.lng, `${field}.lng`),
+    note: strOrNull(value.note, `${field}.note`),
+    dispatchedAt: strOrNull(value.dispatchedAt, `${field}.dispatchedAt`),
     items: list(value.items, `${field}.items`).map((item, index) =>
       parseItem(item, `${field}.items[${index}]`),
     ),
@@ -620,6 +639,7 @@ function parseTotals(value: unknown, field: string): CourierTotals {
 function parseHistory(value: unknown, field: string): CourierHistoryEntry {
   if (!isRecord(value)) throw new TypeError(`${field}: object`);
   return {
+    deliveryId: strOrNull(value.deliveryId, `${field}.deliveryId`),
     code: str(value.code, `${field}.code`),
     neighborhood: strOrNull(value.neighborhood, `${field}.neighborhood`),
     dispatchedAt: strOrNull(value.dispatchedAt, `${field}.dispatchedAt`),
@@ -659,6 +679,9 @@ export function parseRunView(value: unknown): CourierRunView {
       name: str(branch.name, "branch.name"),
       phone: strOrNull(branch.phone, "branch.phone"),
       timezone: strOrNull(branch.timezone, "branch.timezone"),
+      address: strOrNull(branch.address, "branch.address"),
+      lat: branch.lat == null ? null : num(branch.lat, "branch.lat"),
+      lng: branch.lng == null ? null : num(branch.lng, "branch.lng"),
     },
     run: {
       stops: list(run.stops, "run.stops").map((stop, index) =>
@@ -685,6 +708,7 @@ export function parseRunView(value: unknown): CourierRunView {
       value.positionFreshMinutes,
       "positionFreshMinutes",
     ),
+    tracking: value.tracking == null ? null : parseTracking(value.tracking),
   };
 }
 
@@ -793,9 +817,10 @@ async function requestRaw(
   init: RequestInit,
   timeoutMs: number,
   deps: CourierRunClientDeps,
+  key: string | null = null,
 ): Promise<unknown> {
   try {
-    return await fetchJson<unknown>(`${BASE}${path}`, requestInit(init, null), {
+    return await fetchJson<unknown>(`${BASE}${path}`, requestInit(init, key), {
       timeoutMs,
       fetcher: deps.fetcher,
     });
@@ -939,17 +964,69 @@ export function reportReturn(
  */
 export async function sendPosition(
   token: string,
-  position: Readonly<{ lat: number; lng: number }>,
+  position: Readonly<{
+    lat: number;
+    lng: number;
+    accuracyMeters?: number;
+    recordedAt?: string;
+  }>,
   deps: CourierRunClientDeps = {},
 ): Promise<CourierRunView | null> {
   const payload = await requestRaw(
     runPath(token, "/position"),
     {
       method: "POST",
-      body: JSON.stringify({ lat: position.lat, lng: position.lng }),
+      body: JSON.stringify({
+        lat: position.lat,
+        lng: position.lng,
+        ...(position.accuracyMeters === undefined
+          ? {}
+          : { accuracyMeters: position.accuracyMeters }),
+        ...(position.recordedAt === undefined
+          ? {}
+          : { recordedAt: position.recordedAt }),
+      }),
     },
     ENDPOINT_TIMEOUT_MS.command,
     deps,
   );
   return runViewOrNull(payload);
+}
+
+export async function fetchJourney(
+  token: string,
+  deliveryId: string,
+  deps: CourierRunClientDeps = {},
+): Promise<CourierJourney> {
+  const raw = await requestRaw(
+    runPath(token, `/stops/${encodeURIComponent(deliveryId)}/journey`),
+    { method: "GET" },
+    ENDPOINT_TIMEOUT_MS.read,
+    deps,
+  );
+  try {
+    return parseJourney(raw);
+  } catch {
+    throw new CourierRunError("malformed", 200);
+  }
+}
+
+export async function setTracking(
+  token: string,
+  enabled: boolean,
+  consentVersion: string,
+  deps: CourierRunClientDeps = {},
+): Promise<CourierTracking> {
+  const raw = await requestRaw(
+    runPath(token, "/tracking"),
+    { method: "POST", body: JSON.stringify({ enabled, consentVersion }) },
+    ENDPOINT_TIMEOUT_MS.command,
+    deps,
+    freshIdempotencyKey(),
+  );
+  try {
+    return parseTracking(raw);
+  } catch {
+    throw new CourierRunError("malformed", 200);
+  }
 }
