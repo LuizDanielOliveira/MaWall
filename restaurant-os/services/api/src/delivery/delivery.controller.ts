@@ -138,6 +138,9 @@ export class DeliveryController {
       user.tenantId,
       this.branch(user),
       body.address,
+      body.lat != null && body.lng != null
+        ? { lat: body.lat, lng: body.lng }
+        : null,
     );
   }
 

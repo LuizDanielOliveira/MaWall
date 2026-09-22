@@ -52,7 +52,12 @@ const CASA = {
           longitude: -47.4581,
           accuracy: 'rooftop',
         },
-        match_code: { confidence: 'exact' },
+        feature_type: 'address',
+        match_code: {
+          confidence: 'exact',
+          street: 'matched',
+          address_number: 'matched',
+        },
       },
     },
   ],
@@ -182,6 +187,10 @@ describe('a loja nao e parede quando a Mapbox nao conhece a casa', () => {
     // Uma pergunta so: a largura e plano B, nao rotina. Cada chamada e paga.
     expect(b.perguntas).toHaveLength(1);
     expect(b.perguntas[0].searchParams.get('types')).toBe('address');
+    expect(b.perguntas[0].searchParams.get('street')).toBe(VIA_CEP.logradouro);
+    expect(b.perguntas[0].searchParams.get('address_number')).toBe(NUMERO);
+    expect(b.perguntas[0].searchParams.get('autocomplete')).toBe('false');
+    expect(b.perguntas[0].searchParams.has('address_line1')).toBe(false);
     expect(resolvido.coordinate?.source).toBe(GeocodePrecisionSource.GEOCODE);
     expect(resolvido.coordinate?.meters).toBe(15);
   });
@@ -207,7 +216,7 @@ describe('a loja nao e parede quando a Mapbox nao conhece a casa', () => {
     expect(resolvido.address?.city).toBe('Sorocaba');
   });
 
-  it('o pino do cliente ganha do quarteirao, e dispensa a segunda pergunta nao', async () => {
+  it('o pino confirmado preserva a porta e dispensa geocoding pago', async () => {
     const b = bancada([VAZIO, QUARTEIRAO]);
 
     const resolvido = await comRede(b.fetchFake, () =>
@@ -225,5 +234,6 @@ describe('a loja nao e parede quando a Mapbox nao conhece a casa', () => {
       GeocodePrecisionSource.PIN_CONFIRMED,
     );
     expect(resolvido.coordinate?.latitude).toBe(-23.5009);
+    expect(b.perguntas).toHaveLength(0);
   });
 });
