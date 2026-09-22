@@ -327,7 +327,7 @@ test('CONTRATO: as TRES paredes da loja fechada cederam ao agendado', () => {
   );
   assert.match(
     checkout,
-    /const submitBlockedByClosed =\s*!allowsOrderAtAvailability\(availability,/,
+    /const submitBlockedByClosed =\s*!allowsOrderAtAvailability\(\s*availability,/,
   );
   // 3. E a regra pura recebe a chave, medida no relogio do TOQUE.
   assert.match(checkout, /scheduledForValidWindow:/);

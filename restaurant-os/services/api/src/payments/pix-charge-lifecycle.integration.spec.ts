@@ -43,6 +43,11 @@ import { PaymentsController } from './payments.controller';
 import { RefundIntentService } from './refund-intent.service';
 import { pixRegistryDouble } from './testing/pix-registry-double';
 import { PublicOrderReleaseHub } from './public-order-release.port';
+import { MercadoPagoPixClient } from './mercadopago.client';
+import type {
+  HttpRequest,
+  IntegrationHttpTransport,
+} from '../integrations/contracts/integration-adapter';
 
 jest.setTimeout(60_000);
 
@@ -269,6 +274,206 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
     return prismaControl.externalPaymentRecord.findMany({
       where: { tenantId, billId },
     });
+  }
+
+  // Adapter MP e dominio reais; apenas HTTP e falso. Nenhuma credencial/rede
+  // externa e utilizada, e o banco pertence ao runner descartavel.
+  function mercadoPagoRefundHarness() {
+    const calls: HttpRequest[] = [];
+    const state = {
+      referenceId: '',
+      refunded: false,
+      refundReply: { id: 456, payment_id: 123, amount: 50, status: 'approved' },
+    };
+    const transport: IntegrationHttpTransport = {
+      request: (request) => {
+        calls.push(request);
+        if (request.method === 'POST' && request.url.endsWith('/refunds')) {
+          return Promise.resolve({
+            status: 201,
+            headers: {},
+            body: state.refundReply,
+          } as never);
+        }
+        if (request.method === 'POST') {
+          const body = JSON.parse(String(request.body)) as {
+            external_reference: string;
+          };
+          state.referenceId = body.external_reference;
+        }
+        return Promise.resolve({
+          status: 200,
+          headers: {},
+          body: {
+            id: 123,
+            collector_id: 12345,
+            live_mode: false,
+            currency_id: 'BRL',
+            external_reference: state.referenceId,
+            transaction_amount: 50,
+            transaction_amount_refunded: state.refunded ? 50 : 0,
+            status: state.refunded ? 'refunded' : 'approved',
+            status_detail: 'accredited',
+            point_of_interaction: {
+              transaction_data: { qr_code: 'fixture-local-only' },
+            },
+          },
+        } as never);
+      },
+    };
+    const provider = new MercadoPagoPixClient(
+      {
+        accessToken: 'TEST-fixture-local-only',
+        accountRef: '12345',
+        environment: 'sandbox',
+        notificationUrl: 'https://example.invalid/payments',
+      },
+      transport,
+    );
+    const registry = {
+      for: () => Promise.resolve(provider),
+      availableFor: () => Promise.resolve(true),
+    };
+    const disabled = new PagSeguroClient(
+      new ConfigService({ PAGSEGURO_TOKEN: '' }),
+      transport,
+    );
+    const refunds = new RefundIntentService(
+      prisma,
+      disabled,
+      bills,
+      harness.tenantContext,
+      registry,
+    );
+    const charges = new PaymentChargesService(
+      prisma,
+      disabled,
+      bills,
+      harness.tenantContext,
+      refunds,
+      registry,
+    );
+    return { charges, refunds, state, calls };
+  }
+
+  for (const scenario of ['pending', 'wrong-payment', 'lost-reply'] as const) {
+    ti(
+      `MP refund ${scenario}: preserves ledger until authoritative receipt, then compensates once`,
+      async () => {
+        const fixture = await seedRequestedBill();
+        const { charges, refunds, state, calls } = mercadoPagoRefundHarness();
+        const charge = await charges.createPixCharge(
+          fixture.user,
+          fixture.billId,
+          { amountCents: BILL_TOTAL_CENTS },
+        );
+        await charges.refreshAndSettle(fixture.user, charge.id);
+        expect(
+          (await bills.findOne(fixture.user, fixture.billId)).paidCents,
+        ).toBe(BILL_TOTAL_CENTS);
+        const queued = await charges.refundSettledCharge(
+          fixture.user,
+          charge.id,
+          { reason: 'Fixture de cancelamento' },
+        );
+        state.refundReply = { ...state.refundReply, status: 'pending' };
+        if (scenario === 'wrong-payment')
+          state.refundReply = {
+            ...state.refundReply,
+            status: 'approved',
+            payment_id: 999,
+          };
+
+        await expect(refunds.processDue(10)).resolves.toMatchObject({
+          claimed: 1,
+          retried: 1,
+          succeeded: 0,
+        });
+        const retrying = await prismaControl.refundIntent.findFirstOrThrow({
+          where: { tenantId, id: queued.refundIntent.id },
+        });
+        expect(retrying).toMatchObject({
+          status: RefundIntentStatus.RETRYING,
+          outcome: null,
+          providerConfirmedAt: null,
+        });
+        expect(
+          (await bills.findOne(fixture.user, fixture.billId)).paidCents,
+        ).toBe(BILL_TOTAL_CENTS);
+        expect(
+          await prismaControl.paymentReversal.count({
+            where: { tenantId, billId: fixture.billId },
+          }),
+        ).toBe(0);
+        expect(
+          await prismaControl.outboxEvent.count({
+            where: {
+              tenantId,
+              aggregateId: retrying.id,
+              eventType: 'payment.refund.completed',
+            },
+          }),
+        ).toBe(0);
+
+        state.refundReply = {
+          id: 456,
+          payment_id: 123,
+          amount: 50,
+          status: 'approved',
+        };
+        if (scenario === 'lost-reply') state.refunded = true;
+        await prismaControl.refundIntent.update({
+          where: { id: retrying.id },
+          data: { nextAttemptAt: new Date(0) },
+        });
+        const results = await Promise.all([
+          refunds.processDue(10),
+          refunds.processDue(10),
+        ]);
+        expect(results.reduce((sum, result) => sum + result.succeeded, 0)).toBe(
+          1,
+        );
+        const completed = await prismaControl.refundIntent.findFirstOrThrow({
+          where: { tenantId, id: retrying.id },
+        });
+        expect(completed).toMatchObject({
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.REFUNDED,
+          providerRefundedCents: BILL_TOTAL_CENTS,
+        });
+        expect(
+          (await bills.findOne(fixture.user, fixture.billId)).paidCents,
+        ).toBe(0);
+        expect(
+          await prismaControl.paymentReversal.count({
+            where: { tenantId, billId: fixture.billId },
+          }),
+        ).toBe(1);
+        const refundCalls = calls.filter(
+          (call) => call.method === 'POST' && call.url.endsWith('/refunds'),
+        );
+        expect(refundCalls).toHaveLength(scenario === 'lost-reply' ? 1 : 2);
+        expect(
+          new Set(
+            refundCalls.map((call) => call.headers?.['X-Idempotency-Key']),
+          ),
+        ).toEqual(new Set([`refund-intent:${retrying.id}`]));
+        await expect(refunds.processDue(10)).resolves.toMatchObject({
+          claimed: 0,
+        });
+        const replay = await charges.refundSettledCharge(
+          fixture.user,
+          charge.id,
+          { reason: 'Fixture de cancelamento' },
+        );
+        expect(replay.replayed).toBe(true);
+        expect(
+          await prismaControl.paymentReversal.count({
+            where: { tenantId, billId: fixture.billId },
+          }),
+        ).toBe(1);
+      },
+    );
   }
 
   ti(

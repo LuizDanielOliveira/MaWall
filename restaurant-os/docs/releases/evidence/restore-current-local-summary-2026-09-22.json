@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "scope": "CURRENT_PRODUCTION_BACKUP_RESTORED_ONLY_TO_LOCAL_PG18",
+  "startedAt": "2026-09-22T06:00:51.867Z",
+  "sourceAccess": "R2 read only through existing watchdog credentials",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "manifestKey": "mawall-production/daily/2026/09/20260921T061604Z_4a38744e651579be198919149e213fc952656f70_9e2f437e-d02e-44d1-8a60-317a84ee198c.manifest.json",
+  "manifestSha256": "ed14d09066d639272c220976e0e503e60d5f1947e3d77d43d5b029c6347328f5",
+  "status": "VERIFIED",
+  "operations": {
+    "GET_MANIFEST": 1,
+    "GET_CIPHERTEXT": 1,
+    "HEAD": 1,
+    "WRITE_R2": 0,
+    "WRITE_RAILWAY": 0,
+    "CONNECT_SOURCE_DATABASE": 0
+  },
+  "privateKeyLocated": true,
+  "applicationStarted": false,
+  "externalIntegrationsStarted": false,
+  "cleanup": {
+    "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-live-restore-scratch-VTHYZn": "REMOVED",
+    "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-live-restore-cluster-4F4VS2": "STOPPED_AND_REMOVED"
+  },
+  "notProven": [
+    "APPLICATION_SMOKE_AFTER_RESTORE",
+    "RAILWAY_VOLUME_RECOVERY",
+    "FULL_RELEASE_APPROVAL",
+    "INDEPENDENT_EXTERNAL_ATTESTATION"
+  ],
+  "toolchain": {
+    "postgres": "postgres (PostgreSQL) 18.6",
+    "pgRestore": "pg_restore (PostgreSQL) 18.6",
+    "age": "v1.2.1"
+  },
+  "identityMatchesManifest": true,
+  "clusterDirectory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-live-restore-cluster-4F4VS2",
+  "target": {
+    "host": "127.0.0.1",
+    "port": 63981,
+    "database": "mawall_restore_drill_d4b3a4e4ef964145a1c737163983d454",
+    "scramAuthentication": true,
+    "privateFilesystemAcl": true,
+    "logicalReplicationWorkers": 0
+  },
+  "reportSha256": "4d6eac461d77af1b906e351ae46b39ef0ce92ec8e5089b4224df8ad8856d9703",
+  "rpoHours": 23.74,
+  "rtoSeconds": 136.21,
+  "financialMetricsCompared": 433,
+  "sources": {
+    "files": [
+      {
+        "path": "scripts/drill-restore-fixture.mjs",
+        "sha256": "5e559988fc179ab33fed8f9a7c98d0042d9b656be976908b720b9ab21e7b9c25"
+      },
+      {
+        "path": "services/db-backup/src/cli.mjs",
+        "sha256": "5c518fe5c1eee87facb80948daf98cfa8597d451a199c3d306a7ac1ee1ce0021"
+      },
+      {
+        "path": "services/db-backup/src/config.mjs",
+        "sha256": "a9023dd96b7347679e32e8d8e2623f985f74d9eadfa8cbdbbfc3b1e193058880"
+      },
+      {
+        "path": "services/db-backup/src/core.mjs",
+        "sha256": "aac9503f9bfa27b2e440c4438a98952d3e7e0e55c0ec561d225e573d9fb1ae14"
+      },
+      {
+        "path": "services/db-backup/src/errors.mjs",
+        "sha256": "a6fc4807223899e127565d895a8b7efef59e05d251ad2ee32111efa0c3d78083"
+      },
+      {
+        "path": "services/db-backup/src/financial-fingerprint.mjs",
+        "sha256": "44f5e7563d8902932d5635a3dbdf7fb38be173ae6bc316af0adc66fbc1b14a3d"
+      },
+      {
+        "path": "services/db-backup/src/manifest.mjs",
+        "sha256": "0bcd23d8e05284d037c49db46e12b4da68061209595f3b3358161f17a1141f8e"
+      },
+      {
+        "path": "services/db-backup/src/process-adapter.mjs",
+        "sha256": "bb06a5d170adcc816988542a5018eb10988a29471399504168aea979154a0767"
+      },
+      {
+        "path": "services/db-backup/src/restore-evidence-cli.mjs",
+        "sha256": "015ee8061d4ec8ab3a271d35e7feeb6b5c9b3501e0fbda0c43334b1244ad0ed0"
+      },
+      {
+        "path": "services/db-backup/src/restore-evidence.mjs",
+        "sha256": "c3657d3109203f7c30ee852a90bad19fe39408624122746f32d87869b78edec4"
+      },
+      {
+        "path": "services/db-backup/src/restore-guards.mjs",
+        "sha256": "02a9633b6c2331c748a3f6d9af214f53da48acd92d24df309479fdcb74f2839b"
+      },
+      {
+        "path": "services/db-backup/src/verify-options.mjs",
+        "sha256": "8cd60e151107f041c70edebc9e173e36d98a313b101269d9de1a92bf2753a98b"
+      },
+      {
+        "path": "services/db-backup/test/alert-delivery.test.mjs",
+        "sha256": "4a66fcd7444962f68b76ee7f0d8ba106679e9ec5f2d42204163145d45c8c644e"
+      },
+      {
+        "path": "services/db-backup/test/backup-restore.test.mjs",
+        "sha256": "6d8e409dbf139593aa9ad0afd11e8ac27761faa0dc9d609e0b6a72e6e87b01d3"
+      },
+      {
+        "path": "services/db-backup/test/deployment-contract.test.mjs",
+        "sha256": "0d01a4468e31750a6ecc8a3df77d15092e46eab983f4e4e71dcf9b47fb394712"
+      },
+      {
+        "path": "services/db-backup/test/drill-mode.test.mjs",
+        "sha256": "23361ce392ec3dc1096a2ccb69418e25efa0ea74ec075d7fe75fa3382334a02f"
+      },
+      {
+        "path": "services/db-backup/test/failure-diagnostics.test.mjs",
+        "sha256": "9ee3e79963f03a768ffa621d264d3672a98a3f0e6cd6f7a56d787757bb06a6d7"
+      },
+      {
+        "path": "services/db-backup/test/fake-adapter.mjs",
+        "sha256": "4e570a32bec716232f8a505192fc75070d7dab0c3058cf429df03b20f14eccfd"
+      },
+      {
+        "path": "services/db-backup/test/integration/full-backup-minio.integration.test.mjs",
+        "sha256": "f4986b5f0d279bd03a43101bb5b8c0de810d30cab9d945f048b7ad3fe860ab66"
+      },
+      {
+        "path": "services/db-backup/test/integration/postgres-fixture.mjs",
+        "sha256": "f3a2521cc58f42910f90db955a48749a001ba22c3d204593f51c4232f96da4f8"
+      },
+      {
+        "path": "services/db-backup/test/integration/postgres-snapshot.integration.test.mjs",
+        "sha256": "0a94aac38729dc1a8e279b76d243c21be6ec78377266cb8dcb11fdc4e0ad89d2"
+      },
+      {
+        "path": "services/db-backup/test/ops-backup-001.test.mjs",
+        "sha256": "661519baaca83be745479c6f3faad16b4e325765ce4a75d919350cb0b6e40b35"
+      },
+      {
+        "path": "services/db-backup/test/restore-evidence.test.mjs",
+        "sha256": "305f86c7a22c7c07a97febb561024f1d27a339bd7a495b3349f5be2108214004"
+      },
+      {
+        "path": "services/db-backup/test/restore-guards.test.mjs",
+        "sha256": "ebf63a8a08df0fdaba5c4e8513c9b830812da0d1c48385fdd61718299d75adf7"
+      },
+      {
+        "path": "services/db-backup/test/storage-budget.test.mjs",
+        "sha256": "90268a3aa5d26f4f0886785d56a63e0b205e0d0104b264a781190727a26b7f1d"
+      },
+      {
+        "path": "services/db-backup/test/verify.test.mjs",
+        "sha256": "3b28e35416cd8fca48845f8f808235249dea388788930d23c5c5ef8fbcb99657"
+      },
+      {
+        "path": "services/db-backup/test/watchdog-config.test.mjs",
+        "sha256": "d44e910debbf093f86e045a34a3d3010ed4739e4de33e6dcb6737455e6544551"
+      }
+    ],
+    "sha256": "5a4d3f9bbe6b4bae80b953671e40e925c4de736c20cd09c2be6f1c8e9040f86a"
+  },
+  "finishedAt": "2026-09-22T06:03:27.597Z",
+  "runnerSha256": "c9b83c7e19d14315cc64b879ab1f2703639526e38c4064c6cea83b94de01831e"
+}

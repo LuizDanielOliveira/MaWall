@@ -965,8 +965,13 @@ export class RefundIntentService {
   private async resolveMercadoPagoRefund(
     intent: ClaimedRefund,
     charge: {
+      id: string;
       tenantId: string;
       branchId: string;
+      accountRef: string | null;
+      environment: string;
+      amountCents: number;
+      providerChargeId: string | null;
       paidAt: Date | null;
       status: string;
     },
@@ -995,7 +1000,29 @@ export class RefundIntentService {
       throw new RefundWorkerError('REFUND_PROVIDER_UNSUPPORTED');
     }
 
-    const consulted = await provedor.consultCharge(providerChargeId);
+    if (
+      provedor.provider !== MERCADOPAGO_PROVIDER ||
+      !charge.accountRef ||
+      provedor.accountRef !== charge.accountRef ||
+      provedor.environment !== charge.environment
+    ) {
+      throw new RefundWorkerError('REFUND_PROVIDER_ACCOUNT_CHANGED');
+    }
+    if (
+      intent.amountCents !== charge.amountCents ||
+      (charge.providerChargeId !== null &&
+        charge.providerChargeId !== providerChargeId)
+    ) {
+      throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+    }
+
+    const consulted = await provedor.consultCharge(providerChargeId, {
+      referenceId: charge.id,
+      amountCents: charge.amountCents,
+    });
+    if (consulted.providerChargeId !== providerChargeId) {
+      throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+    }
 
     if (consulted.refundedChargeId) {
       /*
@@ -1003,7 +1030,10 @@ export class RefundIntentService {
        * linha no razao — sem isso, a retentativa de uma resposta perdida
        * aceitaria como prova um estorno de OUTRO valor.
        */
-      if (consulted.refundedCents !== intent.amountCents) {
+      if (
+        consulted.refundedChargeId !== providerChargeId ||
+        consulted.refundedCents !== intent.amountCents
+      ) {
         throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
       }
       return {
@@ -1015,6 +1045,12 @@ export class RefundIntentService {
     }
 
     if (consulted.paid && consulted.refundableChargeId) {
+      if (
+        consulted.refundableChargeId !== providerChargeId ||
+        consulted.paidCents !== charge.amountCents
+      ) {
+        throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+      }
       const refund = await provedor.refundPixCharge({
         refundableChargeId: consulted.refundableChargeId,
         amountCents: intent.amountCents,
@@ -1022,6 +1058,15 @@ export class RefundIntentService {
         // e ela nao pode mudar por causa do provedor.
         idempotencyKey: `refund-intent:${intent.id}`,
       });
+      if (
+        !refund.providerRefundId ||
+        refund.refundedCents !== intent.amountCents
+      ) {
+        throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+      }
+      if (refund.status !== 'approved') {
+        throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
+      }
       return {
         outcome: RefundIntentOutcome.REFUNDED,
         providerRefundId: refund.providerRefundId,

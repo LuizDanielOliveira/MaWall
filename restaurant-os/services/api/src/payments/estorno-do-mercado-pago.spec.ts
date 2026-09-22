@@ -87,7 +87,11 @@ describe('o desfecho do estorno no Mercado Pago', () => {
     settlementDateIso: string | null;
   };
 
-  function resolver(consulta: Partial<Consulta>, refund?: unknown) {
+  function resolver(
+    consulta: Partial<Consulta>,
+    refund?: unknown,
+    snapshot: Record<string, unknown> = {},
+  ) {
     const provedor = {
       provider: MERCADOPAGO_PROVIDER,
       environment: 'production' as const,
@@ -101,7 +105,7 @@ describe('o desfecho do estorno no Mercado Pago', () => {
         refundedChargeId: null,
         refundedCents: null,
         authorizedChargeId: null,
-        paidCents: null,
+        paidCents: 5000,
         feeCents: null,
         settlementDateIso: null,
         ...consulta,
@@ -126,7 +130,18 @@ describe('o desfecho do estorno no Mercado Pago', () => {
         }
       ).resolveMercadoPagoRefund(
         { ...intent, provider: MERCADOPAGO_PROVIDER },
-        { tenantId: 't1', branchId: 'b1', paidAt: null, status: 'PAID' },
+        {
+          id: 'charge-1',
+          tenantId: 't1',
+          branchId: 'b1',
+          accountRef: '516844801',
+          environment: 'production',
+          amountCents: 5000,
+          providerChargeId: 'MP-1',
+          paidAt: null,
+          status: 'PAID',
+          ...snapshot,
+        },
         'MP-1',
       );
     return { chamar, provedor };
@@ -152,6 +167,90 @@ describe('o desfecho do estorno no Mercado Pago', () => {
     // A chave do estorno e a do INTENT, e nao muda por causa do provedor.
     expect(provedor.refundPixCharge).toHaveBeenCalledWith(
       expect.objectContaining({ idempotencyKey: 'refund-intent:i1' }),
+    );
+    expect(provedor.consultCharge).toHaveBeenCalledWith('MP-1', {
+      referenceId: 'charge-1',
+      amountCents: 5000,
+    });
+  });
+
+  it.each([
+    { accountRef: 'outra-conta' },
+    { accountRef: null },
+    { environment: 'sandbox' },
+  ])(
+    'nao consulta nem estorna usando um vinculo diferente: %j',
+    async (snapshot) => {
+      const { chamar, provedor } = resolver({}, undefined, snapshot);
+      await expect(
+        chamar({ id: 'i1', amountCents: 5000 }),
+      ).rejects.toMatchObject({
+        code: 'REFUND_PROVIDER_ACCOUNT_CHANGED',
+      });
+      expect(provedor.consultCharge).not.toHaveBeenCalled();
+      expect(provedor.refundPixCharge).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([{ amountCents: 4999 }, { providerChargeId: 'MP-OUTRO' }])(
+    'nao usa intent que contradiz a cobranca: %j',
+    async (snapshot) => {
+      const { chamar, provedor } = resolver({}, undefined, snapshot);
+      await expect(
+        chamar({ id: 'i1', amountCents: 5000 }),
+      ).rejects.toMatchObject({
+        code: 'REFUND_PROVIDER_RECEIPT_MISMATCH',
+      });
+      expect(provedor.consultCharge).not.toHaveBeenCalled();
+      expect(provedor.refundPixCharge).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { providerChargeId: 'MP-OUTRO' },
+    { paid: true, refundableChargeId: 'MP-OUTRO' },
+    { paid: true, refundableChargeId: 'MP-1', paidCents: 4999 },
+    { refundedChargeId: 'MP-OUTRO', refundedCents: 5000 },
+  ])(
+    'recusa identidade/valor divergente antes do POST: %j',
+    async (consulta) => {
+      const { chamar, provedor } = resolver(consulta);
+      await expect(
+        chamar({ id: 'i1', amountCents: 5000 }),
+      ).rejects.toMatchObject({
+        code: 'REFUND_PROVIDER_RECEIPT_MISMATCH',
+      });
+      expect(provedor.refundPixCharge).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['pending', 'unknown', 'rejected', undefined])(
+    'nao conclui a devolucao com status %s',
+    async (status) => {
+      const { chamar } = resolver(
+        { paid: true, refundableChargeId: 'MP-1' },
+        { providerRefundId: 'REF-9', status, refundedCents: 5000 },
+      );
+      await expect(
+        chamar({ id: 'i1', amountCents: 5000 }),
+      ).rejects.toMatchObject({
+        code: 'REFUND_PROVIDER_NOT_TERMINAL',
+      });
+    },
+  );
+
+  it.each([
+    { providerRefundId: '', refundedCents: 5000 },
+    { providerRefundId: 'REF-9', refundedCents: 4999 },
+  ])('recusa comprovante incompleto ou divergente: %j', async (refund) => {
+    const { chamar } = resolver(
+      { paid: true, refundableChargeId: 'MP-1' },
+      { ...refund, status: 'approved' },
+    );
+    await expect(chamar({ id: 'i1', amountCents: 5000 })).rejects.toMatchObject(
+      {
+        code: 'REFUND_PROVIDER_RECEIPT_MISMATCH',
+      },
     );
   });
 
