@@ -6472,17 +6472,24 @@ if (isEntrypoint) {
 }
 
 export {
+  CLOCK_EPOCH,
   JOURNEYS,
   MENU_FIXTURE,
   PUB03_BUDGET,
   PUB03_INP_RUNS,
   PUBLIC_LINK_COUPON,
   PUBLIC_LINK_JOURNEY_IDS,
+  QUOTE_FIXTURE,
   STORE_FIXTURE,
+  cardSdkDouble,
+  deterministicEnvironmentSource,
+  deviceProfileDouble,
   driveDeliveryToCheckout,
   mergeBaselineEntries,
   pub03InpVerdict,
   publicLinkRules,
+  providerReplyFor,
   pub03PerformanceVerdict,
+  storeFixtureForJourney,
   surfaceProbe,
 };
