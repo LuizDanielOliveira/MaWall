@@ -6,7 +6,6 @@ import {
   HttpException,
   HttpStatus,
   Optional,
-  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -36,6 +35,14 @@ import {
 } from '../domain-events/domain-events.service';
 import { canonicalizeCommand } from '../domain-events/canonical-command-fingerprint';
 import { PaymentChargesService } from '../payments/payment-charges.service';
+import {
+  hasPaymentAccountMismatch,
+  PaymentAccountMismatchError,
+} from '../payments/payment-account-mismatch';
+import {
+  hasPaymentMethodUnresolved,
+  PaymentMethodUnresolvedError,
+} from '../payments/payment-method-unresolved';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -563,12 +570,32 @@ export class PublicOrderService {
       select: {
         id: true,
         rail: true,
+        status: true,
+        providerChargeId: true,
+        paidAt: true,
+        settleError: true,
         qrText: true,
         qrImageUrl: true,
         expiresAt: true,
       },
     });
     if (!charge) throw new Error('PUBLIC_ORDER_RECEIPT_PAYMENT_UNAVAILABLE');
+    if (
+      hasPaymentAccountMismatch(charge) ||
+      (charge.rail === PaymentChargeRail.CARD &&
+        hasPaymentMethodUnresolved(charge))
+    ) {
+      // Replay hydration runs inside the idempotency transaction. Carry the
+      // charge to phase 2; its durable refusal must become HTTP422 outside the
+      // kernel, otherwise its replay-error wrapper would turn it into HTTP503.
+      return withReceiptIdentity(
+        response,
+        receipt.ticketId,
+        false,
+        charge.rail === PaymentChargeRail.CARD ? charge.id : null,
+        charge.rail === PaymentChargeRail.PIX ? charge.id : null,
+      );
+    }
 
     /*
      * O CARTAO REPLICA SEM BLOCO DE PAGAMENTO — e com o fio da fase 2 intacto.
@@ -613,7 +640,7 @@ export class PublicOrderService {
         ticket.status !== PublicOrderTicketStatus.PENDING_REVIEW ||
         ticket.releasedToStoreAt !== null
       ) {
-        throw new Error('PUBLIC_ORDER_RECEIPT_PAYMENT_UNAVAILABLE');
+        return withReceiptIdentity(response, receipt.ticketId, false);
       }
       return withReceiptIdentity(
         response,
@@ -1947,8 +1974,9 @@ export class PublicOrderService {
    *   pago. Isto e o que faz F5, outra aba e outro aparelho convergirem.
    *
    *   FALHA TRANSITORIA — o ticket e a cobranca permanecem retidos. O cliente
-   *   recebe 503 e a retentativa reusa o MESMO `charge.id` como chave de
-   *   idempotencia no provedor. Recusar o ticket aqui seria perigoso: o recibo
+   *   recebe o recibo para acompanhar ou cancelar com segurança. Um replay
+   *   reusa o MESMO `charge.id` como chave de idempotencia. Recusar o ticket
+   *   aqui seria perigoso: o recibo
    *   duravel sobreviveria e poderia devolver um QR pagavel para um pedido que
    *   a cozinha nunca receberia.
    */
@@ -1981,6 +2009,10 @@ export class PublicOrderService {
       };
       return receipt;
     } catch (error) {
+      if (error instanceof PaymentAccountMismatchError) {
+        await this.rejectPaymentCreation(store, receipt, chargeId);
+        return receipt;
+      }
       /*
        * O commit da fase 1 ja tornou ticket, cobranca e recibo uma unidade
        * duravel. Falha do PSP nao desfaz essa unidade: deixa tudo retido para
@@ -1997,9 +2029,10 @@ export class PublicOrderService {
         }),
       );
 
-      throw new ServiceUnavailableException(
-        'Não conseguimos gerar o pagamento agora. Tente enviar o pedido de novo',
-      );
+      // An ambiguous PSP failure must not trap the customer in checkout.
+      // This receipt identifies the already committed command; tracking and
+      // cancellation keep using that same ticket. No new charge is issued.
+      return receipt;
     }
   }
 
@@ -2168,6 +2201,29 @@ export class PublicOrderService {
     const chargeId = publicOrderCardChargeOf(receipt);
     if (!chargeId) return receipt;
     if (!dto.card) {
+      try {
+        await this.charges.assertTicketPaymentNotRefused({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          chargeId,
+        });
+      } catch (error) {
+        if (
+          error instanceof PaymentAccountMismatchError ||
+          error instanceof PaymentMethodUnresolvedError
+        ) {
+          await this.rejectPaymentCreation(
+            store,
+            receipt,
+            chargeId,
+            error instanceof PaymentMethodUnresolvedError
+              ? 'METHOD_UNRESOLVED'
+              : 'ACCOUNT_MISMATCH',
+          );
+          return receipt;
+        }
+        throw error;
+      }
       /*
        * REPLAY SEM CARTAO — e nao ha o que fazer, de proposito.
        *
@@ -2181,66 +2237,84 @@ export class PublicOrderService {
       return receipt;
     }
 
-    const resultado = await this.charges.chargeReservedCard({
-      tenantId: store.tenantId,
-      branchId: store.branchId,
-      chargeId,
-      cardToken: dto.card.token,
-      paymentMethodId: dto.card.paymentMethodId,
-      issuerId: dto.card.issuerId ?? null,
-      payerEmail: dto.card.payerEmail ?? null,
-      payerDocument: dto.card.payerDocument ?? null,
-      /*
-       * TRES SINAIS DE APROVACAO, e nenhum deles e dado de portador.
-       *
-       * O PROBLEMA QUE ELES RESOLVEM foi medido ao vivo: a primeira cobranca
-       * real desta loja voltou `cc_rejected_high_risk` — o antifraude do
-       * provedor recusando, e nao o banco emissor. Uma cobranca sem perfil de
-       * dispositivo, sem nome de comprador e sem descricao de item e, do ponto
-       * de vista do motor de risco, indistinguivel de um teste de cartao
-       * roubado.
-       *
-       * `buyerName` e o nome do PEDIDO e nunca o do titular do cartao — a
-       * distincao esta escrita na porta e custou uma volta atras: o nome do
-       * titular foi retirado do caminho do servidor de proposito, por escopo
-       * PCI, e o provedor ja o recebe na tokenizacao.
-       *
-       * `deviceId` atravessa opaco ate o cabecalho `X-meli-session-id`.
-       * Ausencia e legitima e nao bloqueia.
-       *
-       * OS ITENS JA SAO NOSSOS: e o mesmo instantaneo que o ticket congelou,
-       * recortado para o formato do provedor. Nenhuma consulta nova, nenhum
-       * dado novo — informacao que ja estava aqui e nao viajava.
-       */
-      buyerName: dto.customerName,
-      /*
-       * TELEFONE E IP — nenhum dos dois e coleta nova.
-       *
-       * O telefone a loja ja EXIGE no checkout (sem ele o pedido nem e
-       * aceito), e o IP ja chega neste processo porque a guarda de tentativas
-       * o usa. O que nao acontecia era eles viajarem ate a analise de risco: um
-       * comprador com nome, telefone e origem e uma pessoa; um comprador sem
-       * nada e um numero de cartao.
-       *
-       * O IP ATRAVESSA E NAO FICA. Sob a LGPD a distincao e o ponto todo: para
-       * reconhecer um repetidor o produto guarda so o HASH com sal por filial
-       * (`hashIp` logo abaixo), e e o hash que vira coluna. Em claro ele so vai
-       * para o operador que ja processa este pagamento, que precisa do endereco
-       * para decidir risco. Nao ha caminho daqui para o banco.
-       */
-      buyerPhone: dto.customerPhone,
-      buyerIp: sourceIp ?? null,
-      /*
-       * O NOME DA LOJA NA FATURA, e nao o do intermediario. Uma linha que o
-       * cliente nao reconhece na fatura e o comeco de um chargeback por "nao
-       * fui eu" — e chargeback estraga a reputacao da conta com o mesmo motor
-       * que decide as proximas aprovacoes.
-       */
-      statementDescriptor: store.name,
-      deviceId: dto.card.deviceId ?? null,
-      items: await this.itensDoTicket(store, receipt),
-      description: `Pedido ${store.slug}`.slice(0, 100),
-    });
+    const resultado = await this.charges
+      .chargeReservedCard({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        chargeId,
+        cardToken: dto.card.token,
+        paymentMethodId: dto.card.paymentMethodId,
+        issuerId: dto.card.issuerId ?? null,
+        payerEmail: dto.card.payerEmail ?? null,
+        payerDocument: dto.card.payerDocument ?? null,
+        /*
+         * TRES SINAIS DE APROVACAO, e nenhum deles e dado de portador.
+         *
+         * O PROBLEMA QUE ELES RESOLVEM foi medido ao vivo: a primeira cobranca
+         * real desta loja voltou `cc_rejected_high_risk` — o antifraude do
+         * provedor recusando, e nao o banco emissor. Uma cobranca sem perfil de
+         * dispositivo, sem nome de comprador e sem descricao de item e, do ponto
+         * de vista do motor de risco, indistinguivel de um teste de cartao
+         * roubado.
+         *
+         * `buyerName` e o nome do PEDIDO e nunca o do titular do cartao — a
+         * distincao esta escrita na porta e custou uma volta atras: o nome do
+         * titular foi retirado do caminho do servidor de proposito, por escopo
+         * PCI, e o provedor ja o recebe na tokenizacao.
+         *
+         * `deviceId` atravessa opaco ate o cabecalho `X-meli-session-id`.
+         * Ausencia e legitima e nao bloqueia.
+         *
+         * OS ITENS JA SAO NOSSOS: e o mesmo instantaneo que o ticket congelou,
+         * recortado para o formato do provedor. Nenhuma consulta nova, nenhum
+         * dado novo — informacao que ja estava aqui e nao viajava.
+         */
+        buyerName: dto.customerName,
+        /*
+         * TELEFONE E IP — nenhum dos dois e coleta nova.
+         *
+         * O telefone a loja ja EXIGE no checkout (sem ele o pedido nem e
+         * aceito), e o IP ja chega neste processo porque a guarda de tentativas
+         * o usa. O que nao acontecia era eles viajarem ate a analise de risco: um
+         * comprador com nome, telefone e origem e uma pessoa; um comprador sem
+         * nada e um numero de cartao.
+         *
+         * O IP ATRAVESSA E NAO FICA. Sob a LGPD a distincao e o ponto todo: para
+         * reconhecer um repetidor o produto guarda so o HASH com sal por filial
+         * (`hashIp` logo abaixo), e e o hash que vira coluna. Em claro ele so vai
+         * para o operador que ja processa este pagamento, que precisa do endereco
+         * para decidir risco. Nao ha caminho daqui para o banco.
+         */
+        buyerPhone: dto.customerPhone,
+        buyerIp: sourceIp ?? null,
+        /*
+         * O NOME DA LOJA NA FATURA, e nao o do intermediario. Uma linha que o
+         * cliente nao reconhece na fatura e o comeco de um chargeback por "nao
+         * fui eu" — e chargeback estraga a reputacao da conta com o mesmo motor
+         * que decide as proximas aprovacoes.
+         */
+        statementDescriptor: store.name,
+        deviceId: dto.card.deviceId ?? null,
+        items: await this.itensDoTicket(store, receipt),
+        description: `Pedido ${store.slug}`.slice(0, 100),
+      })
+      .catch(async (error: unknown) => {
+        if (
+          error instanceof PaymentAccountMismatchError ||
+          error instanceof PaymentMethodUnresolvedError
+        ) {
+          await this.rejectPaymentCreation(
+            store,
+            receipt,
+            chargeId,
+            error instanceof PaymentMethodUnresolvedError
+              ? 'METHOD_UNRESOLVED'
+              : 'ACCOUNT_MISMATCH',
+          );
+          return { outcome: 'unknown' as const, chargeId };
+        }
+        throw error;
+      });
 
     if (resultado.outcome === 'paid') {
       const ticketId = publicOrderReceiptTicketOf(receipt);
@@ -2346,6 +2420,45 @@ export class PublicOrderService {
     }
 
     return receipt;
+  }
+
+  private async rejectPaymentCreation(
+    store: ResolvedStore,
+    receipt: PublicOrderAccepted,
+    chargeId: string,
+    refusal: 'ACCOUNT_MISMATCH' | 'METHOD_UNRESOLVED' = 'ACCOUNT_MISMATCH',
+  ): Promise<void> {
+    const ticketId = publicOrderReceiptTicketOf(receipt);
+    if (ticketId) {
+      const args = [
+        store.tenantId,
+        store.branchId,
+        ticketId,
+        chargeId,
+      ] as const;
+      const rejected =
+        refusal === 'METHOD_UNRESOLVED'
+          ? await this.inbox.recusarPorContaPagamentoIncompativel(
+              ...args,
+              refusal,
+            )
+          : await this.inbox.recusarPorContaPagamentoIncompativel(...args);
+      if (!rejected) return;
+    } else {
+      return;
+    }
+    if (refusal === 'METHOD_UNRESOLVED') {
+      throw new UnprocessableEntityException({
+        code: 'PUBLIC_ORDER_CARD_METHOD_UNRESOLVED',
+        message:
+          'Não foi possível processar esse cartão. Escolha outra forma de pagamento ou fale com a loja.',
+      });
+    }
+    throw new UnprocessableEntityException({
+      code: 'PUBLIC_ORDER_PAYMENT_ACCOUNT_MISMATCH',
+      message:
+        'Não foi possível concluir o pagamento com a conta conectada desta loja. Confira a conta com a loja ou escolha outra forma de pagamento.',
+    });
   }
 
   /**

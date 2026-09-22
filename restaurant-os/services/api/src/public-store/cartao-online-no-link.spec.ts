@@ -557,7 +557,10 @@ describe('cartao online no link — as tres saidas da fase 2', () => {
   it('replay sem cartao nao tenta cobrar de novo', async () => {
     // A recuperacao pos-timeout reenvia os bytes congelados, que NAO contem o
     // cartao (dado de portador nao sobrevive ao pedido no aparelho).
-    const charges = { chargeReservedCard: jest.fn() };
+    const charges = {
+      chargeReservedCard: jest.fn(),
+      assertTicketPaymentNotRefused: jest.fn().mockResolvedValue(undefined),
+    };
     const { service, receipt } = await receiptViaReplay(charges, inboxFake());
     await service.cobrarCartaoSeNecessario(STORE, receipt, {
       ...cardDto(),

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile as readFileRaw } from "node:fs/promises";
 import test from "node:test";
+
+// Git source contracts use LF markers even in a CRLF Windows checkout.
+const readFile = async (...args) =>
+  (await readFileRaw(...args)).replace(/\r\n/g, "\n");
 
 /**
  * PEDIDOS CABE NO DEDO, E RESPONDE A ELE.

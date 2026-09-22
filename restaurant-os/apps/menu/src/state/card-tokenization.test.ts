@@ -9,6 +9,7 @@ import {
   CARD_ASSETS_ORIGIN,
   CARD_DEVICE_ORIGIN,
   CARD_FIELDS_ORIGIN,
+  CARD_OPERATION_TIMEOUT_MS,
   CARD_SDK_ORIGIN,
   CARD_SDK_URL,
   createCardSdk,
@@ -415,6 +416,58 @@ test('tokenizacao que falha nao produz pacote nenhum', async () => {
     assert.equal(result.ok === false && result.reason, 'tokenize');
   }
 });
+
+test('consulta de bandeira sem resposta termina sem emitir token ou cobrar', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sdk = fakeSdk();
+  let answer!: (value: { results: { id: string }[] }) => void;
+  sdk.getPaymentMethods = () => new Promise((resolve) => { answer = resolve; });
+  const pending = prepareCardPayment({ sdk, fields: TITULAR, installments: 1, bin: '411111' });
+  t.mock.timers.tick(CARD_OPERATION_TIMEOUT_MS);
+  assert.deepEqual(await pending, { ok: false, reason: 'timeout' });
+  answer({ results: [{ id: 'visa' }] });
+  await Promise.resolve();
+  assert.equal(sdk.tokenInputs.length, 0, 'resposta tardia não pode iniciar tokenização');
+});
+
+test('consulta da bandeira visual também tem limite de espera', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sdk = fakeSdk();
+  sdk.getPaymentMethods = () => new Promise(() => {});
+  const pending = resolvePaymentMethod(sdk, '411111');
+  t.mock.timers.tick(CARD_OPERATION_TIMEOUT_MS);
+  assert.equal(await pending, null);
+});
+
+for (const lateOutcome of ['resolve', 'reject'] as const) {
+  test(`tokenização sem resposta permite retentativa e ignora ${lateOutcome} tardio`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const sdk = fakeSdk();
+    const ordinaryTokenize = sdk.fields.createCardToken;
+    let resolveToken!: (value: { id: string }) => void;
+    let rejectToken!: (error: Error) => void;
+    let started!: () => void;
+    const tokenStarted = new Promise<void>((resolve) => { started = resolve; });
+    sdk.fields.createCardToken = () => {
+      started();
+      return new Promise((resolve, reject) => { resolveToken = resolve; rejectToken = reject; });
+    };
+    const pending = prepareCardPayment({ sdk, fields: TITULAR, installments: 1, bin: '411111' });
+    await tokenStarted;
+    t.mock.timers.tick(CARD_OPERATION_TIMEOUT_MS);
+    assert.deepEqual(await pending, { ok: false, reason: 'timeout' });
+    if (lateOutcome === 'resolve') resolveToken({ id: 'LATE-TOKEN-MUST-NOT-BE-SENT' });
+    else rejectToken(new Error('late network failure'));
+    await Promise.resolve();
+    // Uma nova intenção explícita é independente; nenhuma cobrança é feita
+    // pelo helper, e o token atrasado jamais aparece no resultado seguinte.
+    t.mock.timers.reset();
+    sdk.fields.createCardToken = ordinaryTokenize;
+    const retried = await prepareCardPayment({ sdk, fields: TITULAR, installments: 1, bin: '411111' });
+    assert.equal(retried.ok, true);
+    if (retried.ok) assert.equal(retried.sealed.token, 'CARD-TOKEN-9K2');
+  });
+}
 
 /* ──────────────────────  OS CAMPOS SEGUROS  ─────────────────────────── */
 

@@ -41,14 +41,17 @@ import {
 import {
   MERCADOPAGO_PROVIDER,
   ambienteDoToken,
+  ambienteDaChavePublica,
   parseTokenPair,
   type MercadoPagoTokenPair,
   type MercadoPagoTokenRefresher,
+  type ContaDoMercadoPago,
 } from './mercadopago-provider.registry';
 import {
   deriveStateKey,
   signOAuthState,
   verifyOAuthState,
+  type MercadoPagoOAuthEnvironment,
 } from './mercadopago-oauth-state';
 
 const OAUTH_BASE = 'https://api.mercadopago.com';
@@ -88,6 +91,8 @@ export type LinkFailureReason =
   | 'ACCOUNT_NOT_PENDING'
   | 'EXCHANGE_REFUSED'
   | 'ACCOUNT_ALREADY_LINKED_ELSEWHERE'
+  | 'ENVIRONMENT_MISMATCH'
+  | 'STATE_STALE'
   | 'ACCOUNT_SUSPENDED';
 
 export class MercadoPagoLinkError extends Error {
@@ -105,6 +110,7 @@ interface RespostaDeToken {
   refreshToken: string;
   collectorId: string;
   expiresInSeconds: number;
+  liveMode: boolean | null;
   /**
    * A chave publica DA CONTA DO LOJISTA — a que o navegador do cliente dele vai
    * usar para tokenizar cartao.
@@ -231,6 +237,7 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     branchId: string;
     userId: string;
     displayName?: string;
+    environment?: MercadoPagoOAuthEnvironment;
   }): Promise<{ authorizationUrl: string; accountPublicId: string }> {
     if (!this.configured()) {
       throw new MercadoPagoLinkError(
@@ -294,13 +301,15 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
        * autorizacao — em `completeLink` — troca credencial.
        */
       update: { displayName: input.displayName ?? undefined },
-      select: { id: true, publicId: true },
+      select: { id: true, publicId: true, updatedAt: true },
     });
 
     const { state } = signOAuthState(this.stateKey(), {
       accountId: conta.id,
       tenantId: input.tenantId,
       branchId: input.branchId,
+      environment: input.environment ?? 'production',
+      accountUpdatedAt: conta.updatedAt.toISOString(),
       now: Date.now(),
     });
 
@@ -351,7 +360,8 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         'Autorizacao invalida ou expirada. Refaca o vinculo.',
       );
     }
-    const { accountId, tenantId, branchId } = verdict.payload;
+    const { accountId, tenantId, branchId, environment, accountUpdatedAt } =
+      verdict.payload;
 
     /*
      * O `state` ASSINADO E A AUTORIZACAO **E** O ESCOPO.
@@ -376,7 +386,13 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     return this.tenantContext.runWithTenant(tenantId, async () => {
       const conta = await this.prisma.paymentProviderAccount.findFirst({
         where: { id: accountId, tenantId, branchId },
-        select: { id: true, publicId: true },
+        select: {
+          id: true,
+          publicId: true,
+          updatedAt: true,
+          status: true,
+          credentialRef: true,
+        },
       });
       if (!conta) {
         throw new MercadoPagoLinkError(
@@ -384,12 +400,29 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
           'Vinculo nao encontrado. Refaca a operacao.',
         );
       }
+      if (conta.status === 'SUSPENDED') {
+        throw new MercadoPagoLinkError(
+          'ACCOUNT_SUSPENDED',
+          'O vinculo desta filial esta suspenso.',
+        );
+      }
+      if (
+        accountUpdatedAt &&
+        conta.updatedAt.toISOString() !== accountUpdatedAt
+      ) {
+        throw new MercadoPagoLinkError(
+          'STATE_STALE',
+          'O vinculo mudou durante a autorizacao. Refaca a operacao.',
+        );
+      }
 
       const tokens = await this.exchange({
         grant_type: 'authorization_code',
         code: input.code,
         redirect_uri: this.config.get<string>('MERCADOPAGO_REDIRECT_URI', ''),
+        test_token: environment === 'sandbox' ? 'true' : 'false',
       });
+      this.assertTokenEnvironment(tokens, environment);
 
       await this.assertAccountNotClaimedElsewhere(tokens.collectorId, tenantId);
 
@@ -412,8 +445,15 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         { tenantId, branchId, provider: MERCADOPAGO_PROVIDER },
       );
 
-      await this.prisma.paymentProviderAccount.updateMany({
-        where: { id: conta.id, tenantId, branchId },
+      const activated = await this.prisma.paymentProviderAccount.updateMany({
+        where: {
+          id: conta.id,
+          tenantId,
+          branchId,
+          updatedAt: conta.updatedAt,
+          status: conta.status,
+          credentialRef: conta.credentialRef,
+        },
         data: {
           status: 'ACTIVE',
           credentialRef,
@@ -439,6 +479,12 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
           lastErrorCode: null,
         },
       });
+      if (activated.count !== 1) {
+        throw new MercadoPagoLinkError(
+          'STATE_STALE',
+          'O vinculo mudou durante a autorizacao. Refaca a operacao.',
+        );
+      }
 
       return { tenantId, branchId, accountPublicId: conta.publicId };
     });
@@ -507,16 +553,15 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
    * Renovacao. Implementa `MercadoPagoTokenRefresher`, chamada pelo registry
    * ANTES de cada cobranca.
    *
-   * Devolve `null` — e nunca o token velho — quando nao consegue renovar. O
-   * token velho produziria 401 no meio da cobranca, com o erro chegando ao
-   * cliente que esta com o celular na mao esperando o QR; `null` vira
-   * `ACCOUNT_REVOKED`, que a tela sabe explicar e que se resolve com um clique.
+   * Devolve o par e o recebedor da mesma leitura. Se a renovacao falha, rele
+   * a conta atual e so a utiliza enquanto ACTIVE e dentro da validade.
+   * Credencial vencida ou revogada continua fechando a cobranca.
    */
-  async freshAccessToken(input: {
+  async freshAccount(input: {
     tenantId: string;
     branchId: string;
     accountId: string;
-  }): Promise<string | null> {
+  }): Promise<ContaDoMercadoPago | null> {
     const conta = await this.prisma.paymentProviderAccount.findFirst({
       where: {
         id: input.accountId,
@@ -524,9 +569,16 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         branchId: input.branchId,
         status: 'ACTIVE',
       },
-      select: { credentialRef: true, credentialExpiresAt: true },
+      select: {
+        credentialRef: true,
+        credentialExpiresAt: true,
+        updatedAt: true,
+        externalAccountRef: true,
+        publicKey: true,
+        environment: true,
+      },
     });
-    if (!conta?.credentialRef) return null;
+    if (!conta?.credentialRef || !conta.externalAccountRef) return null;
 
     let par: MercadoPagoTokenPair | null;
     try {
@@ -542,8 +594,15 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     }
     if (!par) return null;
 
+    const account: ContaDoMercadoPago = {
+      accountId: input.accountId,
+      accessToken: par.accessToken,
+      accountRef: conta.externalAccountRef,
+      publicKey: conta.publicKey,
+    };
+
     const vence = conta.credentialExpiresAt?.getTime() ?? 0;
-    if (vence - Date.now() > MARGEM_DE_RENOVACAO_MS) return par.accessToken;
+    if (vence - Date.now() > MARGEM_DE_RENOVACAO_MS) return account;
 
     let novos: RespostaDeToken;
     try {
@@ -551,6 +610,16 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         grant_type: 'refresh_token',
         refresh_token: par.refreshToken,
       });
+      this.assertTokenEnvironment(
+        { ...novos, publicKey: novos.publicKey ?? conta.publicKey },
+        ambienteDoToken(par.accessToken),
+      );
+      if (novos.collectorId !== conta.externalAccountRef) {
+        throw new MercadoPagoLinkError(
+          'EXCHANGE_REFUSED',
+          'A renovacao alterou a conta recebedora.',
+        );
+      }
     } catch {
       /*
        * NAO derruba a conta para REVOKED aqui.
@@ -563,14 +632,17 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       this.logger.warn(
         JSON.stringify({ event: 'mercadopago_token_refresh_failed' }),
       );
-      return vence > Date.now() ? par.accessToken : null;
+      return this.currentAccountAfterRefresh(input);
     }
 
-    await this.prisma.paymentProviderAccount.updateMany({
+    const updated = await this.prisma.paymentProviderAccount.updateMany({
       where: {
         id: input.accountId,
         tenantId: input.tenantId,
         branchId: input.branchId,
+        status: 'ACTIVE',
+        credentialRef: conta.credentialRef,
+        updatedAt: conta.updatedAt,
       },
       data: {
         credentialRef: this.secrets.sealScoped(
@@ -601,7 +673,86 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         ...(novos.publicKey ? { publicKey: novos.publicKey } : {}),
       },
     });
-    return novos.accessToken;
+    if (updated.count !== 1) return this.currentAccountAfterRefresh(input);
+    return {
+      ...account,
+      accessToken: novos.accessToken,
+      publicKey: novos.publicKey ?? conta.publicKey,
+    };
+  }
+
+  /** Releitura apos falha/CAS perdido: nunca devolve a credencial que perdeu a corrida. */
+  private async currentAccountAfterRefresh(input: {
+    tenantId: string;
+    branchId: string;
+    accountId: string;
+  }): Promise<ContaDoMercadoPago | null> {
+    const current = await this.prisma.paymentProviderAccount.findFirst({
+      where: {
+        id: input.accountId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        status: 'ACTIVE',
+        credentialExpiresAt: { gt: new Date() },
+      },
+      select: {
+        credentialRef: true,
+        externalAccountRef: true,
+        publicKey: true,
+      },
+    });
+    if (!current?.credentialRef || !current.externalAccountRef) return null;
+    try {
+      const pair = parseTokenPair(
+        await this.secrets.resolve(current.credentialRef, {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          provider: MERCADOPAGO_PROVIDER,
+        }),
+      );
+      return pair
+        ? {
+            accountId: input.accountId,
+            accessToken: pair.accessToken,
+            accountRef: current.externalAccountRef,
+            publicKey: current.publicKey,
+          }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private assertTokenEnvironment(
+    tokens: RespostaDeToken,
+    environment: MercadoPagoOAuthEnvironment,
+  ): void {
+    const sandbox = environment === 'sandbox';
+    if (
+      ambienteDoToken(tokens.accessToken) !== environment ||
+      (tokens.liveMode !== null && tokens.liveMode !== !sandbox) ||
+      (sandbox && !tokens.publicKey) ||
+      (tokens.publicKey !== null &&
+        ambienteDaChavePublica(tokens.publicKey) !== environment)
+    ) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'mercadopago_oauth_environment_mismatch',
+          environment,
+          hasPublicKey: tokens.publicKey !== null,
+          accessIsTest: tokens.accessToken.startsWith('TEST-'),
+          accessIsProduction: tokens.accessToken.startsWith('APP_USR-'),
+          publicKeyIsTest: tokens.publicKey?.startsWith('TEST-') ?? false,
+          publicKeyIsProduction:
+            tokens.publicKey?.startsWith('APP_USR-') ?? false,
+          liveMode: tokens.liveMode,
+        }),
+      );
+      throw new MercadoPagoLinkError(
+        'ENVIRONMENT_MISMATCH',
+        'O provedor nao devolveu credenciais compativeis com o ambiente escolhido. O vinculo anterior foi preservado.',
+      );
+    }
   }
 
   /**
@@ -860,7 +1011,10 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       typeof refreshToken !== 'string' ||
       !refreshToken ||
       (typeof userId !== 'string' && typeof userId !== 'number') ||
-      typeof expiresIn !== 'number'
+      typeof expiresIn !== 'number' ||
+      !Number.isFinite(expiresIn) ||
+      expiresIn <= 0 ||
+      (corpo.live_mode !== undefined && typeof corpo.live_mode !== 'boolean')
     ) {
       throw new MercadoPagoLinkError(
         'EXCHANGE_REFUSED',
@@ -885,6 +1039,7 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       refreshToken,
       collectorId: String(userId),
       expiresInSeconds: expiresIn,
+      liveMode: typeof corpo.live_mode === 'boolean' ? corpo.live_mode : null,
       publicKey:
         typeof publicKey === 'string' && publicKey.trim()
           ? publicKey.trim()

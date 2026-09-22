@@ -26,6 +26,7 @@ const lib = dirname(fileURLToPath(import.meta.url));
 const raiz = join(lib, "..", "..", "..", "..");
 const semComentarios = (texto) =>
   texto
+    .replace(/\r\n/g, "\n")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .split("\n")
     .filter((linha) => !linha.trimStart().startsWith("//"))
