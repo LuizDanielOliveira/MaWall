@@ -289,8 +289,8 @@ test("'Ligar' e um tel: real com o nome do cliente; sem telefone o botao some", 
   );
 });
 
-test("o rodape do retorno so existe com canReturn — com hora, legenda e 'Voltei'", () => {
-  assert.equal(renderApp(ready(), env()).includes("crun-foot"), false);
+test("o retorno so existe com canReturn, no fluxo antes das entregas finalizadas", () => {
+  assert.equal(renderApp(ready(), env()).includes('class="crun-ret"'), false);
   const due: CourierRunView = {
     ...allReported,
     serverNow: "2026-09-18T23:09:00.000Z",
@@ -301,7 +301,11 @@ test("o rodape do retorno so existe com canReturn — com hora, legenda e 'Volte
     },
   };
   const html = renderApp(ready(due), env());
-  assert.ok(html.includes('<section class="crun-ret" data-state="return">'));
+  assert.ok(
+    html.includes(
+      '<section class="crun-ret" data-state="return" tabindex="-1">',
+    ),
+  );
   assert.ok(html.includes("Volta prevista"));
   assert.ok(html.includes('<span class="crun-hero">20:14</span>'));
   assert.ok(html.includes("9 min da última parada (Pinheiros) até a loja"));
@@ -313,7 +317,13 @@ test("o rodape do retorno so existe com canReturn — com hora, legenda e 'Volte
     "sem relato, a palavra 'Relatado' nao existe",
   );
   assert.ok(html.includes("Voltando"));
-  assert.ok(html.includes('class="crun-main crun-main--with-foot"'));
+  assert.ok(
+    html.indexOf('class="crun-main"') < html.indexOf('class="crun-ret"'),
+  );
+  assert.ok(
+    html.indexOf('class="crun-ret"') < html.indexOf('class="crun-stops"'),
+  );
+  assert.equal(html.includes("crun-foot"), false);
 });
 
 test("sem parada nenhuma nao ha Voltei para mandar — o botao some", () => {
@@ -375,7 +385,11 @@ test("depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno",
   assert.equal(html.includes('data-action="return"'), false);
   // O estado fica na caixa: e por ele que o portao confirma, de fora, que o
   // POST do retorno foi aceito.
-  assert.ok(html.includes('<section class="crun-ret" data-state="reported">'));
+  assert.ok(
+    html.includes(
+      '<section class="crun-ret" data-state="reported" tabindex="-1">',
+    ),
+  );
   const confirmed: CourierRunView = {
     ...reported,
     run: { ...reported.run, returnedAt: "2026-09-18T23:15:00.000Z" },
@@ -398,7 +412,11 @@ test("o relato de retorno encerra o atraso e impede repetir Voltei enquanto a lo
     },
   };
   const html = renderApp(ready(reported), env(1000 + 10 * 60000));
-  assert.ok(html.includes('<section class="crun-ret" data-state="reported">'));
+  assert.ok(
+    html.includes(
+      '<section class="crun-ret" data-state="reported" tabindex="-1">',
+    ),
+  );
   assert.ok(html.includes("Aguardando confirmação da loja"));
   assert.ok(html.includes("Seu retorno foi relatado"));
   assert.equal(html.includes("Hora de voltar à loja"), false);
@@ -420,7 +438,9 @@ test("o relato de retorno encerra o atraso e impede repetir Voltei enquanto a lo
   };
   const after = renderApp(ready(confirmed), env());
   assert.ok(
-    after.includes('<section class="crun-ret" data-state="confirmed">'),
+    after.includes(
+      '<section class="crun-ret" data-state="confirmed" tabindex="-1">',
+    ),
   );
   assert.ok(after.includes("Retorno confirmado às 20:15"));
   assert.doesNotMatch(

@@ -254,7 +254,9 @@ async function driveCourierPortal(session) {
     label: "Entreguei (parada ativa)",
   });
   // A parada seguinte vira a ativa quando a view devolvida chega.
-  await session.waitFor('.crun-stop:nth-of-type(3)[data-state="active"]');
+  // Completed stops move below the active destination; route identity is
+  // stable while visual position intentionally changes after delivery.
+  await session.waitFor('.crun-stop[data-stop="del-1045"][data-state="active"]');
   await session.probe("portal: agora (parada relatada)");
   /*
    * FECHAR A ROTA E RELATAR O RETORNO — os dois passos que provam a TERCEIRA
