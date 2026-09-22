@@ -23,13 +23,17 @@ Prévia isolada com API/pagamento fictícios, componentes atuais e mapas reais d
 
 Isso não certifica aparelho físico, GPS físico, rede móvel real nem nova transação financeira em produção. As simulações de cotação validam comportamento de interface; contratos e testes da API validam separadamente o cálculo autoritativo.
 
-A digitação automatizada no campo de telefone desta prévia não foi conclusiva: o campo permaneceu vazio, embora a máscara do artefato servido e seus testes aceitem os valores usados. Não foi identificada causa no produto e esta observação não conta como aprovação da entrada de telefone pelo navegador.
+A leitura automatizada do valor do campo de telefone retornou vazio e foi inicialmente inconclusiva. Uma conferência posterior na loja publicada resolveu a dúvida: ao preencher dados fictícios e usar apenas “Confirmar meus dados”, a interface exibiu o telefone formatado e o nome no resumo. Nenhum pedido foi enviado; o item e os dados usados foram removidos em seguida. Essa conferência é da versão publicada anterior ao merge dos mapas, cuja máscara de telefone não foi alterada neste PR.
 
 ## Validação local do código
 
 O gate requerido foi executado com Node 22.23.2 e pnpm 11.26.0. As etapas 1–38 passaram, incluindo 603 suítes / 7.965 testes da API e 2.861 contratos do painel, builds, typechecks e orçamentos de lint. A etapa 39 inicialmente parou por falta de `CHROME_BIN`; repetida com o Chrome instalado, passou com WebGL ativo, contexto preservado na troca de tema e resolução adaptativa durante o arraste. Não foi alterado o teste para obter esse resultado.
 
 Revisão independente da recuperação do minimapa: 18 testes passaram. Falhas identificadas na camada opcional de números não bloqueiam a camada de ruas. Falhas de tiles da base exigem a recuperação do mesmo tile/fonte; erros sem fonte identificável continuam exigindo recarregar o mapa.
+
+As etapas 40–50 foram executadas separadamente, preservando o log da interrupção original. Duas verificações encontraram ajustes: o scanner de i18n contava um comentário e os acentos de uma expressão regular; a adoção de tokens encontrou quatro variáveis CSS legadas, quatro cores cartográficas avulsas e o branco do material de batching. O comentário e a grafia equivalente da expressão foram corrigidos; cores e variáveis passaram aos catálogos existentes/centralizados sem mudar os valores nem ampliar baselines. Ambas as verificações passaram novamente.
+
+Resultado composto: as 50 etapas requeridas possuem resultado aprovado, incluindo 838 testes da loja pública, 19 contratos de design, 65 de acessibilidade, isolamento, qualidade do console, orçamento dos bundles e ausência de segredos no frontend. Após o ajuste dos tokens, foram repetidos build, typecheck, lint e os 2.861 contratos do painel, mais 28 testes focados de mapas/origem/geometrias. O salão preservou cores, sombras, UVs e triângulos dos 14 modelos verificados. Não se trata de uma execução única ininterrupta nem da matriz integral de CI, banco/Kafka/Redis e navegadores.
 
 ## Limites externos
 
