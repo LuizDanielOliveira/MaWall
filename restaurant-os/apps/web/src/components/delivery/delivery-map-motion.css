@@ -1,0 +1,312 @@
+/* The SDK owns every marker's geographic transform. Animate only its visual
+   children: selection must never interpolate a reported GPS position. */
+[data-ui-version="2"] .rd-page {
+  --rd-motion-settle: cubic-bezier(0.18, 0.82, 0.24, 1.12);
+}
+
+[data-ui-version="2"] .rd-map-perspective {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: var(--ros-canvas-soft);
+}
+
+[data-ui-version="2"] .rd-map-perspective button {
+  flex: 1;
+  min-block-size: 2.75rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-map-perspective button[aria-pressed="true"] {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+[data-ui-version="2"] .rd-map-perspective button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-page .rd-pin-drop {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--rd) 75%, var(--ros-text-inverse)),
+    var(--rd) 60%,
+    color-mix(in srgb, var(--rd) 86%, var(--ros-text))
+  );
+  box-shadow:
+    inset 0 1px 1px color-mix(in srgb, var(--ros-text-inverse) 45%, transparent),
+    0 3px 2px color-mix(in srgb, var(--ros-text) 12%, transparent),
+    var(--ros-shadow-md);
+  transition:
+    scale 360ms var(--rd-motion-settle),
+    box-shadow 240ms var(--ros-ease-standard),
+    outline-offset 360ms var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-page .rd-pin-drop.rd-pin-sel {
+  scale: 1.16;
+  outline-offset: 4px;
+  box-shadow:
+    inset 0 1px 1px color-mix(in srgb, var(--ros-text-inverse) 45%, transparent),
+    0 0 0 0.75rem color-mix(in srgb, var(--ros-brand) 9%, transparent),
+    var(--ros-shadow-lg);
+}
+
+/* A single acknowledgement of selection, not a continuous alert. */
+[data-ui-version="2"] .rd-page .rd-pin-drop.rd-pin-sel::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
+  border: 1px solid var(--ros-brand);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: rd-selection-arrive 760ms var(--ros-ease-exit) both;
+}
+
+@keyframes rd-selection-arrive {
+  from {
+    opacity: 0.65;
+    scale: 0.72;
+  }
+  to {
+    opacity: 0;
+    scale: 1.75;
+  }
+}
+
+[data-ui-version="2"] .rd-page .rd-pin-origin {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--ros-brand) 80%, var(--ros-text-inverse)),
+    var(--ros-brand)
+  );
+  box-shadow:
+    inset 0 1px 1px color-mix(in srgb, var(--ros-text-inverse) 40%, transparent),
+    0 0 0 0.4rem color-mix(in srgb, var(--ros-brand) 12%, transparent),
+    var(--ros-shadow-md);
+}
+
+/* Keep the reported location at the center of the vehicle. The SDK translates
+   the marker; only the silhouette below rotates with its existing --bearing. */
+[data-ui-version="2"] .rd-page .rd-vehicle-art {
+  left: 16px;
+  top: 16px;
+  width: 40px;
+  height: 40px;
+  filter: drop-shadow(
+    0 2px 1px color-mix(in srgb, var(--ros-text) 28%, transparent)
+  );
+  transition:
+    transform 360ms var(--ros-ease-standard),
+    scale 240ms var(--rd-motion-settle);
+}
+
+[data-ui-version="2"] .rd-page .rd-veh.is-returning .rd-vehicle-art {
+  filter: drop-shadow(
+    0 2px 1px color-mix(in srgb, var(--ros-text) 28%, transparent)
+  );
+}
+
+/* GPS bearing is already interpolated by the renderer during its finite
+   position burst; a second CSS easing would make every turn trail behind. */
+[data-ui-version="2"]
+  .rd-page
+  .rd-mbx-marker.is-moving
+  .rd-veh.is-live
+  .rd-vehicle-art {
+  transition: scale 240ms var(--rd-motion-settle);
+}
+
+[data-ui-version="2"] .rd-page .rd-veh-arrow {
+  stroke-width: 2.5;
+  paint-order: stroke fill;
+}
+
+/* One stable surface replaces the competing, permanently expanding radars.
+   It provides the same silhouette contrast over roads, satellite and night. */
+[data-ui-version="2"] .rd-page .rd-veh-signal {
+  width: 48px;
+  height: 48px;
+  border: 2px solid color-mix(in srgb, var(--rd) 65%, var(--ros-surface));
+  background: var(--ros-surface);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--rd) 15%, transparent),
+    var(--ros-shadow-sm);
+  opacity: 1;
+  animation: none;
+}
+
+[data-ui-version="2"] .rd-page .rd-veh.is-live .rd-veh-signal {
+  border-color: var(--ros-success);
+  background: var(--ros-surface);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--ros-success) 15%, transparent),
+    var(--ros-shadow-sm);
+}
+
+[data-ui-version="2"]
+  .rd-page
+  :is(.rd-mbx-marker, .rd-lf-marker):is(.is-moving, .is-parked)
+  .rd-veh::before {
+  content: none;
+  animation: none;
+}
+
+/* Acknowledges a finite movement burst once. The actual journey remains the
+   vehicle changing position, rather than a continuous pulse at a fixed point. */
+[data-ui-version="2"]
+  .rd-page
+  :is(.rd-mbx-marker, .rd-lf-marker).is-moving
+  .rd-veh-signal {
+  animation: rd-courier-move-in 560ms var(--ros-ease-exit) 1 both;
+}
+
+@keyframes rd-courier-move-in {
+  from {
+    scale: 0.88;
+    opacity: 0.65;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+/* Name and state stay upright while the vehicle turns. Initials use a neutral
+   contrast pair; the rim and vehicle keep the assigned courier's color. */
+[data-ui-version="2"] .rd-page .rd-veh-tag {
+  top: -18px;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+[data-ui-version="2"] .rd-page .rd-veh-tag b {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--rd);
+  background: var(--ros-text);
+  color: var(--ros-text-inverse);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+[data-ui-version="2"] .rd-page .rd-veh-tag em {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  color: var(--ros-text);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-ui-version="2"] .rd-page .rd-veh.is-live .rd-veh-tag em::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ros-success);
+}
+
+[data-ui-version="2"]
+  .rd-page
+  :is(.rd-mbx-marker, .rd-lf-marker):focus-visible
+  .rd-veh-signal {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 4px;
+}
+
+[data-ui-version="2"] .rd-page .rd-options-panel {
+  transform-origin: top right;
+  animation: rd-map-panel-arrive 320ms var(--rd-motion-settle) both;
+}
+
+@keyframes rd-map-panel-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4rem) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+[data-ui-version="2"] .rd-page .rd-map-controls > button,
+[data-ui-version="2"] .rd-page .rd-map-options > summary {
+  transition:
+    scale 240ms var(--rd-motion-settle),
+    background-color 180ms var(--ros-ease-standard),
+    color 180ms var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-page .rd-map-controls > button:active,
+[data-ui-version="2"] .rd-page .rd-map-options > summary:active {
+  scale: 0.93;
+}
+
+@media (hover: hover) {
+  [data-ui-version="2"]
+    .rd-page
+    :is(.rd-mbx-marker, .rd-lf-marker):hover
+    .rd-pin-drop:not(.rd-pin-sel) {
+    scale: 1.08;
+  }
+  [data-ui-version="2"]
+    .rd-page
+    :is(.rd-mbx-marker, .rd-lf-marker).is-interactive:hover
+    .rd-vehicle-art {
+    scale: 1.08;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-page .rd-pin-drop,
+  [data-ui-version="2"] .rd-page .rd-map-perspective button,
+  [data-ui-version="2"] .rd-page .rd-map-controls > button,
+  [data-ui-version="2"] .rd-page .rd-map-options > summary,
+  [data-ui-version="2"] .rd-page .rd-vehicle-art,
+  [data-ui-version="2"]
+    .rd-page
+    .rd-mbx-marker.is-moving
+    .rd-veh.is-live
+    .rd-vehicle-art {
+    transition: none;
+  }
+  [data-ui-version="2"] .rd-page .rd-pin-drop.rd-pin-sel::before,
+  [data-ui-version="2"] .rd-page .rd-options-panel,
+  [data-ui-version="2"] .rd-page .rd-veh-signal,
+  [data-ui-version="2"]
+    .rd-page
+    :is(.rd-mbx-marker, .rd-lf-marker).is-moving
+    .rd-veh-signal {
+    animation: none;
+  }
+  [data-ui-version="2"] .rd-page .rd-veh-signal {
+    scale: 1;
+    opacity: 1;
+  }
+}

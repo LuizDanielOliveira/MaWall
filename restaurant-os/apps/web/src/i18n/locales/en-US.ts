@@ -4856,6 +4856,7 @@ const enUS: TranslationResource = {
       mapboxError:
         "The map could not be loaded. Check the configured public token.",
       kindAria: "Map type",
+      accessError: "The map streets could not load. Check Mapbox access.",
       kind: {
         operational: "Operations",
         operationalTitle: "Full dispatch basemap",
@@ -4866,6 +4867,27 @@ const enUS: TranslationResource = {
       },
     },
     routes: {
+      dockTitle: "Deliveries",
+      dockSubtitle: "From dispatch to arrival",
+      dockCount: "{{count}} in queue",
+      sortLabel: "Sort",
+      sortBackend: "Operation order",
+      sortUrgencyOption: "Most urgent",
+      mapOptions: "Map options",
+      closeMapOptions: "Close map options",
+      mapLayers: "Show on map",
+      mapAppearance: "Appearance",
+      mapPerspective: "Map perspective",
+      mapPerspectiveFlat: "2D · Overview",
+      mapPerspectiveTilted: "3D · Depth",
+      mapPerspectiveHint:
+        "Explore in 3D or return to the overview. The theme follows the system.",
+      mapMotion: "Trip visualization",
+      mapLegend: "Legend",
+      mapRefresh: "Refresh deliveries",
+      mapMotionHint:
+        "Speed changes only the animation, not the real position or delivery deadline.",
+      clearCourierFilter: "Clear courier filter",
       noOrigin:
         "This branch has no origin coordinates yet. Run the delivery seed.",
       mapLayersAria: "Map layers",

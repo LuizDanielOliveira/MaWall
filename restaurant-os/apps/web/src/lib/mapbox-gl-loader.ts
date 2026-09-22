@@ -64,6 +64,11 @@ export interface CameraOptions {
   maxZoom?: number;
   center?: LngLatLike;
   zoom?: number;
+  pitch?: number;
+  bearing?: number;
+  easing?: (progress: number) => number;
+  essential?: boolean;
+  retainPadding?: boolean;
 }
 
 export interface MapboxMapOptions {
@@ -134,6 +139,7 @@ export interface MapboxMap {
     bearing?: number;
   }): void;
   panTo(center: LngLatLike, options?: CameraOptions): void;
+  easeTo(options: CameraOptions): void;
   getBounds(): MapboxLngLatBounds | null;
   getCenter(): { lng: number; lat: number };
   getZoom(): number;

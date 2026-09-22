@@ -579,7 +579,7 @@ test("o mapa ocupado desliga o vidro: data-map-busy nasce dos eventos certos, no
   assert.match(mapboxSource, /busy\.set\("camera", moving\);/);
   assert.match(
     mapboxSource,
-    /if \(moving\) animationLoop\.current\?\.suspend\(\);\s*else animationLoop\.current\?\.wake\(\);/,
+    /if \(moving\) \{\s*animationLoop\.current\?\.suspend\(\);\s*gpsMotion\.current\?\.settle\(\);\s*\} else animationLoop\.current\?\.wake\(\);/,
   );
   assert.match(
     mapboxSource,
@@ -858,7 +858,11 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   // ...e a aba oculta derruba a superficie (o effect do laco nem monta).
   assert.match(
     mapboxSource,
-    /setSurfaceVisible\(\s*document\.visibilityState === "visible" &&/,
+    /const visible =\s*document\.visibilityState === "visible" &&\s*intersects &&\s*host\.clientWidth > 0 &&\s*host\.clientHeight > 0;/,
+  );
+  assert.match(
+    mapboxSource,
+    /if \(!visible\) gpsMotion\.current\?\.settle\(\);\s*setSurfaceVisible\(visible\);/,
   );
   assert.match(
     mapboxSource,
@@ -880,11 +884,23 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   );
 });
 
-test("nenhum requestAnimationFrame novo, e o setPaintProperty fora do laco continua em 2 (d36bf295)", () => {
+test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcamento", () => {
+  // One new scheduler is shared by every real courier, bounded to 900 ms per
+  // confirmed movement. courier-gps-motion.test exercises idle/hidden/cleanup
+  // and a forty-courier burst; no per-courier or perpetual loop is permitted.
   assert.equal(
     (mapboxSource.match(/requestAnimationFrame\(/g) ?? []).length,
-    2,
+    3,
   );
+  assert.equal(
+    (
+      mapboxSource.match(
+        /const mountedGpsMotion = createCourierGpsMotion\(/g,
+      ) ?? []
+    ).length,
+    1,
+  );
+  assert.match(mapboxSource, /mountedGpsMotion\.dispose\(\)/);
   assert.equal(
     (leafletSource.match(/requestAnimationFrame\(/g) ?? []).length,
     2,

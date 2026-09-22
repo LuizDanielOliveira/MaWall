@@ -170,8 +170,8 @@ export const km = (m: number, locale = "pt-BR") => {
  * contadores no topo, trilho a direita, legenda e pilulas no rodape. Os
  * motores passam-na como `padding` das chamadas de `fitBounds` que ja
  * existiam, para o enquadramento nao pousar pino, rota nem balao debaixo
- * do vidro. Se a moldura nao cabe no mapa (janela curta), volta ao respiro
- * simetrico de sempre — nunca um zoom impossivel nem um aviso no console.
+ * do vidro. Numa janela curta, o respiro cede antes da doca; o painel pode
+ * deixar menos de 160px livres sem autorizar pinos a pousarem atras dele.
  */
 export interface MapFrame {
   top: number;
@@ -184,35 +184,29 @@ export function framePadding(
   size: { width: number; height: number },
   inner: number,
 ): MapFrame {
-  const fits = (p: MapFrame) =>
-    size.width - p.left - p.right >= 200 &&
-    size.height - p.top - p.bottom >= 160;
-  const candidates: MapFrame[] = [
-    // a moldura inteira
-    {
-      top: frame.top + inner,
-      right: frame.right + inner,
-      bottom: frame.bottom + inner,
-      left: frame.left + inner,
-    },
-    // num mapa estreito (tablet retrato) cede o trilho e o rodape; o dock,
-    // o maior vidro, e o ultimo a ceder
-    {
-      top: frame.top + inner,
-      right: inner,
-      bottom: inner,
-      left: frame.left + inner,
-    },
-    { top: inner, right: inner, bottom: inner, left: frame.left + inner },
-  ];
-  return (
-    candidates.find(fits) ?? {
-      top: inner,
-      right: inner,
-      bottom: inner,
-      left: inner,
-    }
-  );
+  const nonnegative = (value: number) =>
+    Number.isFinite(value) ? Math.max(0, value) : 0;
+  const clearance = nonnegative(inner);
+  const fitAxis = (first: number, second: number, extent: number) => {
+    const length = nonnegative(extent);
+    // Um pino ainda cabe numa faixa estreita. O antigo minimo de 160px
+    // descartava a doca mobile inteira ao abrir, centralizando atras dela.
+    const budget = Math.max(0, length - Math.min(64, length));
+    const before = nonnegative(first);
+    const after = nonnegative(second);
+    // Se o chrome realmente ocupa tudo, a obstrucao dominante e a ultima
+    // a ceder: esquerda no desktop, parte inferior no celular.
+    const start =
+      before >= after
+        ? Math.min(before, budget)
+        : Math.min(before, Math.max(0, budget - after));
+    const end = Math.min(after, Math.max(0, budget - start));
+    const margin = Math.min(clearance, (budget - start - end) / 2);
+    return [start + margin, end + margin] as const;
+  };
+  const [left, right] = fitAxis(frame.left, frame.right, size.width);
+  const [top, bottom] = fitAxis(frame.top, frame.bottom, size.height);
+  return { top, right, bottom, left };
 }
 export const escapeHtml = (value: string) =>
   value.replace(
@@ -255,9 +249,10 @@ export function vehicleMarkerHtml(
  * este marcador entra. Duas motos suas no mapa, uma no tempo prometido e outra
  * no ponto real, seriam duas historias sobre a mesma pessoa.
  *
- * Sem seta e sem rotacao: a posicao e um ponto, nao um rumo. O anel "ao vivo"
- * e o mesmo `.rd-veh-signal` que ja existe (e que o movimento reduzido ja
- * silencia) — nenhuma animacao nova, nenhum desfoque novo.
+ * Sem seta: uma posicao isolada nao informa rumo. No Mapbox, duas amostras
+ * recentes e proximas permitem orientar a silhueta durante a transicao GPS;
+ * sem essa evidencia ela continua neutra. O anel "ao vivo" distingue este
+ * marcador do veiculo estimado, sem transformar a estimativa em dado real.
  */
 export function courierLiveMarkerHtml(
   vehicle: string,

@@ -12,6 +12,8 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 // Import proprio, de proposito: os contratos de dialogo (lib/operational-
@@ -30,6 +32,7 @@ import {
   BarChart3,
   Bike,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   CreditCard,
   Crosshair,
@@ -48,6 +51,7 @@ import {
   Route as RouteIcon,
   Search,
   Sparkles,
+  SlidersHorizontal,
   Timer,
   TriangleAlert,
   Truck,
@@ -133,6 +137,9 @@ const LeafletDeliveryMap = lazy(() =>
   })),
 );
 import "./delivery-v2.css";
+import "./delivery-workspace.css";
+import "./delivery-map-motion.css";
+import "./delivery-flow.css";
 import {
   courierPayReady,
   courierPayReasonKey,
@@ -140,13 +147,11 @@ import {
 } from "./courier-pay-view.js";
 
 /**
- * ROTAS & ENTREGAS — "O MAPA E A TELA" (17/09/2026).
+ * ROTAS & ENTREGAS — mapa operacional e doca contextual.
  *
  * O mapa vivo ocupa a pagina inteira sob a barra do app; tudo o mais flutua
- * sobre ele em vidro (`--ros-glass`): os contadores como controle segmentado
- * (e sao os filtros), o dock de despacho a esquerda com a fila em cartoes de
- * estado, as fichas dos entregadores na base, o trilho de ferramentas do
- * mapa, o seletor de estilo e a legenda. A composicao mudou por completo; a
+ * sobre ele: filtros, fila e equipe ficam na doca; camadas, perspectiva,
+ * aparencia e legenda aparecem nas opcoes do mapa. A composicao mudou; a
  * LOGICA nao: atribuir, trocar, tirar, despachar, entregar, devolver e
  * desistir sao as mesmas mutacoes, com os mesmos guardas de permissao e o
  * mesmo `onError`.
@@ -157,7 +162,7 @@ import {
  * regressiva e confirmacao de chegada. Nao e GPS do entregador — e uma
  * simulacao honesta do tempo prometido, computada do dispatchedAt persistido.
  *
- * DOIS MOTORES, uma so tela: Mapbox GL v3 e preferido; Leaflet + CartoDB e
+ * DOIS MOTORES, uma so tela: Mapbox GL v3 e preferido; Leaflet + OSM e
  * carregado em chunk separado apenas quando necessario. A simulacao e o
  * relogio da lista seguem a mesma base de tempo sincronizada com o servidor.
  *
@@ -236,6 +241,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const [linkPromptPaused, setLinkPromptPaused] = useState(false);
   const linkPromptLeftMs = useRef(LINK_PROMPT_MS);
   const [routePlanningId, setRoutePlanningId] = useState<string | null>(null);
+  const plannerTriggerRef = useRef<HTMLElement | null>(null);
   const [settlementId, setSettlementId] = useState<string | null>(null);
   const [ifoodDriverId, setIfoodDriverId] = useState<string | null>(null);
   /**
@@ -250,7 +256,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   >({});
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   const [showDelivered, setShowDelivered] = useState(false);
-  const [showZones, setShowZones] = useState(true);
+  const [showZones, setShowZones] = useState(false);
   /**
    * F6 — triagem no pico. Estado LOCAL de proposito: filtro que sobrevive ao
    * refetch e nao vai para a URL nem para o servidor. Quem pesquisa "98765" no
@@ -280,6 +286,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const [statusFilter, setStatusFilter] =
     useState<DeliveryStatusFilter>("PENDING");
   const panelRef = useRef<HTMLElement | null>(null);
+  const mapOptionsRef = useRef<HTMLDetailsElement | null>(null);
+  const revealPending = useRef<string | null>(null);
+  const [revealRequest, setRevealRequest] = useState(0);
   /*
    * NO CELULAR O DOCK E UMA FOLHA INFERIOR com alca: fechada mostra as abas e
    * a contagem; aberta (~70 % da altura) mostra a fila inteira. No largo o
@@ -357,13 +366,16 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const [mapboxFailed, setMapboxFailed] = useState(false);
   // Tipo de mapa funcional (operacional/foco/satelite), lembrado por operador.
   const [mapKind, setMapKind] = useState<MapKind>(() => {
-    const stored =
-      typeof window === "undefined"
-        ? null
-        : window.localStorage.getItem("rd-map-kind");
-    return stored === "focus" || stored === "satellite"
-      ? stored
-      : "operational";
+    try {
+      const stored = window.localStorage.getItem("rd-map-kind");
+      return stored === "focus" ||
+        stored === "satellite" ||
+        stored === "operational"
+        ? stored
+        : "focus";
+    } catch {
+      return "focus";
+    }
   });
   const changeMapKind = (kind: MapKind) => {
     setMapKind(kind);
@@ -371,6 +383,23 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       window.localStorage.setItem("rd-map-kind", kind);
     } catch {
       // storage cheio/bloqueado: preferencia so nao persiste.
+    }
+  };
+  const [perspective, setPerspective] = useState<"flat" | "tilted">(() => {
+    try {
+      return window.localStorage.getItem("rd-map-perspective") === "tilted"
+        ? "tilted"
+        : "flat";
+    } catch {
+      return "flat";
+    }
+  });
+  const changePerspective = (value: "flat" | "tilted") => {
+    setPerspective(value);
+    try {
+      window.localStorage.setItem("rd-map-perspective", value);
+    } catch {
+      // A preferencia continua disponivel nesta sessao.
     }
   };
   const canAssign = permissions.includes("delivery.assign");
@@ -458,7 +487,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     preference.addEventListener("change", sync);
     return () => preference.removeEventListener("change", sync);
   }, []);
-  const mapFrame = useMapFrame();
+  const mapFrame = useMapFrame(panelRef, dockOpen, Boolean(token));
   /*
    * O ESPELHO ATRASADO DO CAMPO. A fila filtra na tecla; a rede espera.
    * `trim()` aqui e nao no consumidor: o espaco no fim de "rua sao bento "
@@ -1043,11 +1072,51 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * linha: focar num pedido que a busca filtrou fora deixaria o mapa apontando
    * para uma entrega sem linha correspondente na lista.
    */
-  const focusDelivery = (id: string) => {
-    setQuery("");
-    setCourierFilter("");
-    setSelectedId(id);
-  };
+  const focusDelivery = useCallback(
+    (id: string) => {
+      const delivery = allDeliveries.find((item) => item.id === id);
+      if (!delivery) return;
+      setQuery("");
+      setCourierFilter("");
+      const returned = delivery.status === "DELIVERED" && delivery.returnedAt;
+      setStatusFilter(returned ? "DELIVERED" : "PENDING");
+      if (returned) setShowDelivered(true);
+      if (window.matchMedia("(max-width: 760px)").matches) setDockOpen(true);
+      revealPending.current = id;
+      setSelectedId(id);
+      setRevealRequest((value) => value + 1);
+    },
+    [allDeliveries],
+  );
+
+  useEffect(() => {
+    if (!revealRequest || !selectedId || revealPending.current !== selectedId)
+      return;
+    const frame = window.requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      const row = panel?.querySelector<HTMLElement>(
+        `[data-delivery-id="${CSS.escape(selectedId)}"]`,
+      );
+      const scroll = panel?.querySelector<HTMLElement>(".rd-dock-scroll");
+      if (!row || !scroll) return;
+      revealPending.current = null;
+      const rowRect = row.getBoundingClientRect();
+      const scrollRect = scroll.getBoundingClientRect();
+      if (rowRect.top < scrollRect.top || rowRect.bottom > scrollRect.bottom) {
+        scroll.scrollTo({
+          top: scroll.scrollTop + rowRect.top - scrollRect.top - 8,
+          behavior: reduceMotion ? "auto" : "smooth",
+        });
+      }
+      row.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [revealRequest, selectedId, reduceMotion]);
+
+  const clearMapSelection = useCallback(() => {
+    revealPending.current = null;
+    setSelectedId(null);
+  }, []);
 
   const recenterMap = () => {
     if (usingMapbox) mapboxMapRef.current?.recenter();
@@ -1173,8 +1242,18 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     setIfoodDriverId(id);
   }, []);
   const planDispatch = useCallback((id: string) => {
+    // Capture before hiding the dock: browsers blur a visibility:hidden trigger.
+    plannerTriggerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const options = panelRef.current
+      ?.closest(".rd-page")
+      ?.querySelector<HTMLDetailsElement>(".rd-map-options");
+    if (options) options.open = false;
     setSelectedId(id);
     setSelectedRouteIndex(0);
+    setDockOpen(true);
     setRoutePlanningId(id);
   }, []);
   const confirmReturn = useCallback(
@@ -1185,7 +1264,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   if (!token) return null;
 
   return (
-    <div className="rd-page" data-dock={dockOpen ? "open" : "closed"}>
+    <div
+      className="rd-page"
+      data-dock={dockOpen ? "open" : "closed"}
+      data-perspective={usingMapbox ? perspective : "flat"}
+      data-planning={routePlanningId ? "true" : undefined}
+    >
       {/* O MAPA E A TELA: ocupa a pagina inteira sob a barra do app. Tudo o
           mais flutua sobre ele em vidro. */}
       <div className="rd-map-wrap">
@@ -1203,13 +1287,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             couriers={data.couriers}
             courierColor={courierColor}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={focusDelivery}
+            onClearSelection={clearMapSelection}
             showDelivered={showDelivered}
             showZones={showZones}
             previewGeometry={previewGeometry}
             simRoute={simRoute}
             planningActive={Boolean(routePlanningId)}
             mapKind={mapKind}
+            perspective={perspective}
             clockOffsetMs={clockOffsetMs}
             simSpeed={simSpeed}
             reduceMotion={reduceMotion}
@@ -1224,7 +1310,8 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               data={leafletData}
               courierColor={courierColor}
               selectedId={selectedId}
-              onSelect={setSelectedId}
+              onSelect={focusDelivery}
+              onClearSelection={clearMapSelection}
               showDelivered={showDelivered}
               showZones={showZones}
               routeOptions={routeOptionsQuery.data?.options}
@@ -1340,6 +1427,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         )}
         {routePlanningId && canDispatch && (
           <RoutePlannerPanel
+            returnFocusRef={plannerTriggerRef}
             delivery={planningDelivery}
             options={routeOptionsQuery.data?.options ?? []}
             loading={routeOptionsQuery.isLoading}
@@ -1353,7 +1441,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                 routeIndex: selectedRouteIndex,
               })
             }
-            onClose={() => setRoutePlanningId(null)}
+            onClose={() => {
+              if (!dispatchMut.isPending) setRoutePlanningId(null);
+            }}
           />
         )}
       </div>
@@ -1493,6 +1583,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         >
           <i aria-hidden="true" />
         </button>
+        <header className="rd-dock-header">
+          <div className="rd-dock-heading">
+            <span className="rd-dock-kicker">
+              {t("delivery.routes.dockSubtitle")}
+            </span>
+            <h2>{t("delivery.routes.dockTitle")}</h2>
+          </div>
+          {stats && (
+            <span className="rd-dock-count">
+              {t("delivery.routes.dockCount", {
+                count: stats.pending + stats.assigned,
+              })}
+            </span>
+          )}
+        </header>
         <div
           className="rd-tabs"
           role="group"
@@ -1519,19 +1624,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             active={statusFilter === "DELIVERED"}
             onClick={() => toggleStatusFilter("DELIVERED")}
           />
-          <button
-            type="button"
-            className="rd-tab rd-tab-sort"
-            aria-pressed={sort === "urgency"}
-            aria-label={t("delivery.routes.sortUrgency")}
-            title={t("delivery.routes.sortUrgencyTitle")}
-            onPointerDown={emberPointerDown}
-            onClick={() =>
-              setSort((value) => (value === "urgency" ? "backend" : "urgency"))
-            }
-          >
-            <Clock3 size={16} aria-hidden="true" />
-          </button>
         </div>
         {/*
           O DINHEIRO PARADO, agora encostado na fila que ele conta.
@@ -1548,16 +1640,43 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 
           Zero nao e alerta (`data-zero`): bancada vazia e boa noticia.
         */}
-        {stats && (
-          <div
-            className="rd-dock-money"
-            data-zero={stats.pendingValueCents === 0 ? "" : undefined}
+        <div className="rd-dock-overview">
+          {stats && (
+            <div
+              className="rd-dock-money"
+              data-zero={stats.pendingValueCents === 0 ? "" : undefined}
+            >
+              <strong>
+                <RollingNumber value={brl(stats.pendingValueCents)} />
+              </strong>
+              <span>{t("delivery.routes.statOnTheWay")}</span>
+            </div>
+          )}
+          <label className="rd-dock-sort">
+            <span>{t("delivery.routes.sortLabel")}</span>
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as DeliverySort)}
+            >
+              <option value="backend">
+                {t("delivery.routes.sortBackend")}
+              </option>
+              <option value="urgency">
+                {t("delivery.routes.sortUrgencyOption")}
+              </option>
+            </select>
+          </label>
+        </div>
+        {filteredCourier && (
+          <button
+            type="button"
+            className="rd-active-filter"
+            aria-label={`${t("delivery.routes.clearCourierFilter")}: ${filteredCourier.name}`}
+            onClick={() => setCourierFilter("")}
           >
-            <strong>
-              <RollingNumber value={brl(stats.pendingValueCents)} />
-            </strong>
-            <span>{t("delivery.routes.statOnTheWay")}</span>
-          </div>
+            <span>{filteredCourier.name}</span>
+            <X size={14} aria-hidden="true" />
+          </button>
         )}
 
         <div className="rd-dock-scroll">
@@ -1701,145 +1820,114 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             entregador; "Otimizar" so aparece para quem esta na rua. As
             contagens do eyebrow sao do proprio snapshot (lista inteira da
             filial, sem pagina). */}
-        <section className="rd-couriers ros-cascade">
-          <div className="rd-couriers-head">
-            <span className="rd-eyebrow">
-              {t("delivery.routes.couriersTitle")} ·{" "}
-              {t("delivery.routes.couriersOnStreet", {
-                count: couriersOnStreet,
-              })}{" "}
-              ·{" "}
-              {t("delivery.routes.couriersAvailable", {
-                count: couriersAvailable,
-              })}
+        <details
+          className="rd-couriers rd-team ros-cascade"
+          onKeyDown={closeDisclosureOnEscape}
+        >
+          <summary className="rd-team-toggle">
+            <span className="rd-team-summary">
+              <strong>{t("delivery.routes.couriersTitle")}</strong>
+              <span>
+                {t("delivery.routes.couriersAvailable", {
+                  count: couriersAvailable,
+                })}
+                {" · "}
+                {t("delivery.routes.couriersOnStreet", {
+                  count: couriersOnStreet,
+                })}
+              </span>
             </span>
-            {canDispatch &&
-              filteredCourier &&
-              filteredCourier.activeCount > 0 && (
+            <ChevronDown size={18} aria-hidden="true" />
+          </summary>
+          <div className="rd-team-content">
+            <div className="rd-couriers-head">
+              <span className="rd-eyebrow">
+                {t("delivery.routes.couriersTitle")} ·{" "}
+                {t("delivery.routes.couriersOnStreet", {
+                  count: couriersOnStreet,
+                })}{" "}
+                ·{" "}
+                {t("delivery.routes.couriersAvailable", {
+                  count: couriersAvailable,
+                })}
+              </span>
+              {canDispatch &&
+                filteredCourier &&
+                filteredCourier.activeCount > 0 && (
+                  <button
+                    type="button"
+                    className="rd-btn"
+                    onPointerDown={emberPointerDown}
+                    disabled={busy}
+                    onClick={() => optimizeMut.mutate(filteredCourier.id)}
+                    title={t("delivery.routes.optimizeTitle")}
+                  >
+                    <RouteIcon size={13} aria-hidden="true" />{" "}
+                    {t("delivery.routes.optimize")}
+                  </button>
+                )}
+            </div>
+            <div className="rd-fiches">
+              {couriers.map((c) => (
+                <CourierFiche
+                  key={c.id}
+                  courier={c}
+                  deliveries={allDeliveries}
+                  clock={clock}
+                  pressed={courierFilter === c.id}
+                  optimizable={
+                    canDispatch && c.status === "ON_ROUTE" && c.activeCount > 0
+                  }
+                  onToggle={() =>
+                    withQueueTransition(panelRef.current, () =>
+                      setCourierFilter((value) => (value === c.id ? "" : c.id)),
+                    )
+                  }
+                />
+              ))}
+              {canManageCouriers && (
                 <button
                   type="button"
-                  className="rd-btn"
+                  className="rd-courier is-new"
                   onPointerDown={emberPointerDown}
-                  disabled={busy}
-                  onClick={() => optimizeMut.mutate(filteredCourier.id)}
-                  title={t("delivery.routes.optimizeTitle")}
+                  onClick={() => setCourierModal("team")}
                 >
-                  <RouteIcon size={13} aria-hidden="true" />{" "}
-                  {t("delivery.routes.optimize")}
+                  <span className="rd-courier-av">
+                    <UserPlus size={18} aria-hidden="true" />
+                  </span>
+                  <span className="rd-courier-nm">
+                    {t("delivery.routes.register")}
+                  </span>
                 </button>
               )}
-          </div>
-          <div className="rd-fiches">
-            {couriers.map((c) => (
-              <CourierFiche
-                key={c.id}
-                courier={c}
-                deliveries={allDeliveries}
-                clock={clock}
-                pressed={courierFilter === c.id}
-                optimizable={
-                  canDispatch && c.status === "ON_ROUTE" && c.activeCount > 0
-                }
-                onToggle={() =>
-                  withQueueTransition(panelRef.current, () =>
-                    setCourierFilter((value) => (value === c.id ? "" : c.id)),
-                  )
-                }
-              />
-            ))}
-            {canManageCouriers && (
+              {/* O resumo dos entregadores mora no mesmo dialogo, na aba
+                "Resumo": entra pela fileira como ficha, nao pelo cabecalho
+                (o cabecalho do mockup e so o rotulo). */}
               <button
                 type="button"
                 className="rd-courier is-new"
                 onPointerDown={emberPointerDown}
-                onClick={() => setCourierModal("team")}
+                onClick={() => setCourierModal("summary")}
               >
                 <span className="rd-courier-av">
-                  <UserPlus size={18} aria-hidden="true" />
+                  <BarChart3 size={18} aria-hidden="true" />
                 </span>
                 <span className="rd-courier-nm">
-                  {t("delivery.routes.register")}
+                  {t("delivery.routes.summary")}
                 </span>
               </button>
-            )}
-            {/* O resumo dos entregadores mora no mesmo dialogo, na aba
-                "Resumo": entra pela fileira como ficha, nao pelo cabecalho
-                (o cabecalho do mockup e so o rotulo). */}
-            <button
-              type="button"
-              className="rd-courier is-new"
-              onPointerDown={emberPointerDown}
-              onClick={() => setCourierModal("summary")}
-            >
-              <span className="rd-courier-av">
-                <BarChart3 size={18} aria-hidden="true" />
-              </span>
-              <span className="rd-courier-nm">
-                {t("delivery.routes.summary")}
-              </span>
-            </button>
+            </div>
           </div>
-        </section>
+        </details>
       </section>
 
-      {/* FERRAMENTAS DO MAPA: trilho de vidro no canto superior direito com o
-          que o mapa JA faz — entregues, zonas, alcance (so no motor Mapbox),
-          centralizar e atualizar.
-
-          ICONE DE 16, e nao de 18, desde 19/09/2026. O botao caiu de 56px
-          para 44px (`--rd-tool-h`) e 18px de icone dentro de 44px era o que
-          travava o encolhimento: 16 + 4 de vao + ~11 do rotulo = 31px, e
-          sobram ~6px em cima e embaixo. O `padding` continua zero — o alvo
-          de toque nasce do `min-block-size`, entao nada precisou crescer
-          para o botao seguir acima dos 44px que o portao cobra. */}
       <nav
-        className="rd-map-tools rd-glass"
+        className="rd-map-controls"
         aria-label={t("delivery.routes.mapLayersAria")}
       >
         <button
           type="button"
-          className="rd-tool"
-          aria-pressed={showDelivered}
-          onPointerDown={emberPointerDown}
-          onClick={() => setShowDelivered((value) => !value)}
-          title={t("delivery.routes.toggleDeliveredTitle")}
-        >
-          {showDelivered ? (
-            <Eye size={16} aria-hidden="true" />
-          ) : (
-            <EyeOff size={16} aria-hidden="true" />
-          )}
-          <span>{t("delivery.routes.deliveredToggle")}</span>
-        </button>
-        <button
-          type="button"
-          className="rd-tool"
-          aria-pressed={showZones}
-          onPointerDown={emberPointerDown}
-          onClick={() => setShowZones((value) => !value)}
-          title={t("delivery.routes.toggleZonesTitle")}
-        >
-          <Layers3 size={16} aria-hidden="true" />
-          <span>{t("delivery.routes.zonesToggle")}</span>
-        </button>
-        {/* F13(b): alcance REAL pela rua, nao circulo de raio fixo. So
-            aparece sob o motor que sabe desenhar poligono vetorial. */}
-        {usingMapbox && (
-          <button
-            type="button"
-            className="rd-tool"
-            aria-pressed={showReach}
-            onPointerDown={emberPointerDown}
-            onClick={() => setShowReach((value) => !value)}
-            title={t("delivery.routes.reachToggleTitle")}
-          >
-            <Timer size={16} aria-hidden="true" />
-            <span>{t("delivery.routes.reachToggle")}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          className="rd-tool"
+          className="rd-map-control rd-btn"
           onPointerDown={emberPointerDown}
           onClick={recenterMap}
           title={t("delivery.routes.recenterTitle")}
@@ -1847,123 +1935,220 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           <LocateFixed size={16} aria-hidden="true" />
           <span>{t("delivery.routes.recenter")}</span>
         </button>
-        <button
-          type="button"
-          className="rd-tool"
-          onPointerDown={emberPointerDown}
-          onClick={() => overviewQuery.refetch()}
-          disabled={overviewQuery.isFetching}
-          title={t("delivery.routes.refresh")}
+        <details
+          ref={mapOptionsRef}
+          className="rd-map-options"
+          onKeyDown={closeDisclosureOnEscape}
         >
-          <RefreshCw size={16} aria-hidden="true" />
-          <span>{t("delivery.routes.refresh")}</span>
-        </button>
+          <summary className="rd-map-control">
+            <SlidersHorizontal size={18} aria-hidden="true" />
+            <span>{t("delivery.routes.mapOptions")}</span>
+          </summary>
+          <div className="rd-options-panel rd-glass">
+            <header className="rd-options-head">
+              <h3>{t("delivery.routes.mapOptions")}</h3>
+              <button
+                type="button"
+                aria-label={t("delivery.routes.closeMapOptions")}
+                onClick={() => closeDisclosure(mapOptionsRef.current)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+            <section className="rd-options-section">
+              <h4 className="rd-options-label">
+                {t("delivery.routes.mapLayers")}
+              </h4>
+              <div
+                className="rd-map-tools rd-glass"
+                role="group"
+                aria-label={t("delivery.routes.mapLayersAria")}
+              >
+                <button
+                  type="button"
+                  className="rd-tool"
+                  aria-pressed={showDelivered}
+                  onPointerDown={emberPointerDown}
+                  onClick={() => setShowDelivered((value) => !value)}
+                  title={t("delivery.routes.toggleDeliveredTitle")}
+                >
+                  {showDelivered ? (
+                    <Eye size={16} aria-hidden="true" />
+                  ) : (
+                    <EyeOff size={16} aria-hidden="true" />
+                  )}
+                  <span>{t("delivery.routes.deliveredToggle")}</span>
+                </button>
+                <button
+                  type="button"
+                  className="rd-tool"
+                  aria-pressed={showZones}
+                  onPointerDown={emberPointerDown}
+                  onClick={() => setShowZones((value) => !value)}
+                  title={t("delivery.routes.toggleZonesTitle")}
+                >
+                  <Layers3 size={16} aria-hidden="true" />
+                  <span>{t("delivery.routes.zonesToggle")}</span>
+                </button>
+                {/* F13(b): alcance REAL pela rua, nao circulo de raio fixo. So
+            aparece sob o motor que sabe desenhar poligono vetorial. */}
+                {usingMapbox && (
+                  <button
+                    type="button"
+                    className="rd-tool"
+                    aria-pressed={showReach}
+                    onPointerDown={emberPointerDown}
+                    onClick={() => setShowReach((value) => !value)}
+                    title={t("delivery.routes.reachToggleTitle")}
+                  >
+                    <Timer size={16} aria-hidden="true" />
+                    <span>{t("delivery.routes.reachToggle")}</span>
+                  </button>
+                )}
+              </div>
+            </section>
+            {usingMapbox && (
+              <section className="rd-options-section">
+                <h4 className="rd-options-label">
+                  {t("delivery.routes.mapAppearance")}
+                </h4>
+                <div
+                  className="rd-map-kind rd-glass"
+                  role="group"
+                  aria-label={t("delivery.map.kindAria")}
+                >
+                  {(["operational", "focus", "satellite"] as const).map(
+                    (kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        aria-pressed={mapKind === kind}
+                        onClick={() => changeMapKind(kind)}
+                        title={t(`delivery.map.kind.${kind}Title`)}
+                      >
+                        {t(`delivery.map.kind.${kind}`)}
+                      </button>
+                    ),
+                  )}
+                </div>
+                <div
+                  className="rd-map-perspective"
+                  role="group"
+                  aria-label={t("delivery.routes.mapPerspective")}
+                >
+                  {(["flat", "tilted"] as const).map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={perspective === value}
+                      onClick={() => changePerspective(value)}
+                    >
+                      {t(
+                        `delivery.routes.mapPerspective${value === "flat" ? "Flat" : "Tilted"}`,
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <p className="rd-options-hint">
+                  {t("delivery.routes.mapPerspectiveHint")}
+                </p>
+              </section>
+            )}
+            {stats && stats.dispatched > 0 && (
+              <section className="rd-options-section">
+                <h4 className="rd-options-label">
+                  {t("delivery.routes.mapMotion")}
+                </h4>
+                <div
+                  className="rd-sim rd-glass"
+                  role="group"
+                  aria-label={t("delivery.routes.simulation")}
+                >
+                  {[1, 10, 60].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={simSpeed === s}
+                      onClick={() => setSimSpeed(s)}
+                      title={t("delivery.routes.simulation")}
+                    >
+                      {s}×
+                    </button>
+                  ))}
+                </div>
+
+                <p className="rd-options-hint">
+                  {t("delivery.routes.mapMotionHint")}
+                </p>
+              </section>
+            )}
+            <section className="rd-options-section">
+              <h4 className="rd-options-label">
+                {t("delivery.routes.mapLegend")}
+              </h4>
+              <div className="rd-legend rd-glass">
+                {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const)
+                  .filter((s) => {
+                    if (!stats) return true;
+                    if (s === "PENDING") return stats.pending > 0;
+                    if (s === "ASSIGNED") return stats.assigned > 0;
+                    if (s === "DISPATCHED") return stats.dispatched > 0;
+                    return showDelivered && stats.deliveredToday > 0;
+                  })
+                  .map((s) => (
+                    <span key={s}>
+                      <i
+                        style={{ background: STATUS_META[s].color }}
+                        aria-hidden="true"
+                      />
+                      {t(STATUS_META[s].labelKey)}
+                    </span>
+                  ))}
+                <span>
+                  <i className="rd-legend-wait" aria-hidden="true" />
+                  {t("delivery.routes.legendLongWait")}
+                </span>
+                <span className="rd-legend-live">
+                  <svg
+                    className="rd-legend-line"
+                    viewBox="0 0 18 4"
+                    aria-hidden="true"
+                  >
+                    <line x1="1" y1="2" x2="17" y2="2" />
+                  </svg>
+                  {t("delivery.routes.liveRoute")}
+                </span>
+                {reachabilityFeatures && (
+                  <span>
+                    <i className="rd-legend-reach" aria-hidden="true" />
+                    {t("delivery.routes.reachLegend")}
+                  </span>
+                )}
+                {data && (
+                  <span
+                    className={`rd-traffic${data.liveTraffic ? " is-live" : ""}`}
+                  >
+                    {data.liveTraffic
+                      ? t("delivery.routes.liveTraffic")
+                      : t("delivery.routes.etaEstimated")}
+                  </span>
+                )}
+              </div>
+            </section>
+            <button
+              type="button"
+              className="rd-options-refresh rd-btn"
+              onPointerDown={emberPointerDown}
+              onClick={() => overviewQuery.refetch()}
+              disabled={overviewQuery.isFetching}
+              title={t("delivery.routes.refresh")}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              <span>{t("delivery.routes.mapRefresh")}</span>
+            </button>
+          </div>
+        </details>
       </nav>
-
-      {/* Estilo do mapa: so os que existem hoje, e so no motor Mapbox. */}
-      {usingMapbox && (
-        <div
-          className="rd-map-kind rd-glass"
-          role="group"
-          aria-label={t("delivery.map.kindAria")}
-        >
-          {(["operational", "focus", "satellite"] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={mapKind === kind}
-              onClick={() => changeMapKind(kind)}
-              title={t(`delivery.map.kind.${kind}Title`)}
-            >
-              {t(`delivery.map.kind.${kind}`)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Velocidade da SIMULACAO do trajeto (o ETA e real; aqui so se acelera
-          a visualizacao da moto na rua). So com alguem em rota. */}
-      {stats && stats.dispatched > 0 && (
-        <div
-          className="rd-sim rd-glass"
-          role="group"
-          aria-label={t("delivery.routes.simulation")}
-        >
-          {[1, 10, 60].map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={simSpeed === s}
-              onClick={() => setSimSpeed(s)}
-              title={t("delivery.routes.simulation")}
-            >
-              {s}×
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* LEGENDA compacta: os quatro estados como ponto, "esperando ha muito"
-          como anel (o MESMO sinal que o pino emite), "rota ao vivo" como
-          traco e o selo de transito do servidor. */}
-      {/*
-        A LEGENDA ENSINA O QUE ESTA NA TELA — 20/09/2026, a pedido do dono.
-
-        Ela listava os quatro estados sempre, inclusive os que o mapa nao
-        estava desenhando: num turno com 15 entregues e mais nada, tres das
-        quatro pilulas explicavam cores que nao existiam ali, ocupando rua
-        para isso.
-
-        A PRESENCA VEM DO SERVIDOR (`stats`), nunca da pagina: a pagina
-        mostra o recorte do filtro, e um estado escondido pelo filtro
-        continua desenhado no mapa. Contar a pagina aqui apagaria da legenda
-        exatamente a cor que o operador esta vendo e nao reconhece.
-
-        Sem `stats` (primeira carga), os quatro aparecem: nao saber ainda nao
-        e motivo para ensinar menos.
-      */}
-      <div className="rd-legend rd-glass">
-        {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const)
-          .filter((s) => {
-            if (!stats) return true;
-            if (s === "PENDING") return stats.pending > 0;
-            if (s === "ASSIGNED") return stats.assigned > 0;
-            if (s === "DISPATCHED") return stats.dispatched > 0;
-            return stats.deliveredToday > 0;
-          })
-          .map((s) => (
-            <span key={s}>
-              <i
-                style={{ background: STATUS_META[s].color }}
-                aria-hidden="true"
-              />
-              {t(STATUS_META[s].labelKey)}
-            </span>
-          ))}
-        <span>
-          <i className="rd-legend-wait" aria-hidden="true" />
-          {t("delivery.routes.legendLongWait")}
-        </span>
-        <span className="rd-legend-live">
-          <svg className="rd-legend-line" viewBox="0 0 18 4" aria-hidden="true">
-            <line x1="1" y1="2" x2="17" y2="2" />
-          </svg>
-          {t("delivery.routes.liveRoute")}
-        </span>
-        {reachabilityFeatures && (
-          <span>
-            <i className="rd-legend-reach" aria-hidden="true" />
-            {t("delivery.routes.reachLegend")}
-          </span>
-        )}
-        {data && (
-          <span className={`rd-traffic${data.liveTraffic ? " is-live" : ""}`}>
-            {data.liveTraffic
-              ? t("delivery.routes.liveTraffic")
-              : t("delivery.routes.etaEstimated")}
-          </span>
-        )}
-      </div>
 
       {courierModal && (courierModal === "summary" || canManageCouriers) && (
         <CourierOperationsModal
@@ -2109,19 +2294,9 @@ function withQueueTransition(panel: HTMLElement | null, update: () => void) {
   }
 }
 
-/*
- * A MOLDURA DO MAPA: o que os vidros cobrem em cada largura — dock a esquerda
- * (gutter + dock), contadores no topo, trilho a direita, legenda e pilulas no
- * rodape —, em px CSS, espelhando `delivery-v2.css` (secoes 3, 4, 10, 11 e
- * 18). Os motores usam-na SO como `padding` das chamadas de `fitBounds` que
- * ja existiam, para o enquadramento nao pousar pino, rota ou balao debaixo do
- * vidro. Leitura estatica por media query: nenhum rAF, nenhuma escrita por
- * quadro, nenhum layout lido no render.
- */
-/* `right` caiu de 118 para 84 em 20/09/2026: o trilho perdeu os rotulos e
-   encolheu de 78px para 44px, e o quadro precisa acompanhar — se ele nao
-   acompanhasse, o `fitBounds` continuaria reservando uma faixa de 34px que
-   nao cobre mais nada, e o mapa enquadraria mais apertado do que precisa. */
+// Reservas iniciais antes da montagem. ResizeObserver substitui a reserva
+// da doca pela medida real; os motores usam a area livre para enquadramento
+// e selecao, sem consultar layout no render ou a cada quadro do mapa.
 const MAP_FRAME_WIDE: MapFrame = { top: 92, right: 84, bottom: 76, left: 420 };
 const MAP_FRAME_TABLET: MapFrame = {
   top: 92,
@@ -2188,17 +2363,72 @@ function readMapFrame(): MapFrame {
   return MAP_FRAME_WIDE;
 }
 
-function useMapFrame(): MapFrame {
+function closeDisclosure(disclosure: HTMLDetailsElement | null) {
+  if (!disclosure?.open) return;
+  disclosure.open = false;
+  disclosure.querySelector<HTMLElement>(":scope > summary")?.focus();
+}
+
+function closeDisclosureOnEscape(
+  event: ReactKeyboardEvent<HTMLDetailsElement>,
+) {
+  if (event.key !== "Escape" || !event.currentTarget.open) return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeDisclosure(event.currentTarget);
+}
+
+function useMapFrame(
+  panelRef: RefObject<HTMLElement | null>,
+  dockOpen: boolean,
+  enabled: boolean,
+): MapFrame {
   const [frame, setFrame] = useState(readMapFrame);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const panel = panelRef.current;
+    const page = panel?.closest<HTMLElement>(".rd-page");
     const queries = MAP_FRAME_QUERIES.map((query) => window.matchMedia(query));
-    const sync = () => setFrame(readMapFrame());
+    const sync = () => {
+      const next = { ...readMapFrame() };
+      if (panel && page) {
+        const panelBounds = panel.getBoundingClientRect();
+        const pageBounds = page.getBoundingClientRect();
+        if (queries[0].matches) {
+          next.bottom = Math.max(
+            16,
+            Math.ceil(pageBounds.bottom - panelBounds.top) + 16,
+          );
+        } else {
+          next.left = Math.max(
+            16,
+            Math.ceil(panelBounds.right - pageBounds.left) + 16,
+          );
+          next.bottom = 24;
+        }
+      }
+      setFrame((previous) =>
+        previous.top === next.top &&
+        previous.right === next.right &&
+        previous.bottom === next.bottom &&
+        previous.left === next.left
+          ? previous
+          : next,
+      );
+    };
     sync();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
+    if (panel) observer?.observe(panel);
+    if (page) observer?.observe(page);
+    window.addEventListener("resize", sync);
     for (const query of queries) query.addEventListener("change", sync);
     return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", sync);
       for (const query of queries) query.removeEventListener("change", sync);
     };
-  }, []);
+  }, [panelRef, dockOpen, enabled]);
   return frame;
 }
 
@@ -3271,6 +3501,7 @@ function RouteSimulationPanel({
 }
 
 function RoutePlannerPanel({
+  returnFocusRef,
   delivery,
   options,
   loading,
@@ -3281,6 +3512,7 @@ function RoutePlannerPanel({
   onConfirm,
   onClose,
 }: {
+  returnFocusRef: RefObject<HTMLElement | null>;
   delivery: DeliveryDto | null;
   options: DeliveryRouteOption[];
   loading: boolean;
@@ -3292,6 +3524,20 @@ function RoutePlannerPanel({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const plannerRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const trigger = returnFocusRef.current;
+    plannerRef.current?.focus({ preventScroll: true });
+    return () => {
+      window.requestAnimationFrame(() => {
+        if (trigger instanceof HTMLElement && trigger.isConnected)
+          trigger.focus({ preventScroll: true });
+      });
+    };
+  }, [returnFocusRef]);
+  const close = () => {
+    if (!busy) onClose();
+  };
   const selected =
     options.find((option) => option.index === selectedIndex) ?? options[0];
   const congestionKey: Record<DeliveryRouteOption["congestion"], string> = {
@@ -3302,7 +3548,19 @@ function RoutePlannerPanel({
   };
 
   return (
-    <aside className="rd-route-planner" aria-label={t("delivery.planner.aria")}>
+    <aside
+      ref={plannerRef}
+      className="rd-route-planner"
+      aria-label={t("delivery.planner.aria")}
+      tabIndex={-1}
+      aria-busy={busy}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
+    >
       <header>
         <div>
           <span>
@@ -3314,78 +3572,86 @@ function RoutePlannerPanel({
           </strong>
           <small>{delivery?.neighborhood ?? delivery?.addressLine}</small>
         </div>
-        <button aria-label={t("delivery.planner.closeAria")} onClick={onClose}>
+        <button
+          aria-label={t("delivery.planner.closeAria")}
+          onClick={close}
+          disabled={busy}
+        >
           <X size={16} />
         </button>
       </header>
 
-      {loading && (
-        <div className="rd-route-loading">
-          <i />
-          <span>{t("delivery.planner.calculating")}</span>
-        </div>
-      )}
-      {error && (
-        <div className="rd-route-error">
-          <TriangleAlert size={16} /> {t("delivery.planner.error")}
-        </div>
-      )}
-
-      {options.length > 0 && (
-        <div
-          className="rd-route-options"
-          role="radiogroup"
-          aria-label={t("delivery.planner.optionsAria")}
-        >
-          {options.map((option) => (
-            <button
-              key={option.index}
-              role="radio"
-              aria-checked={option.index === selectedIndex}
-              className={option.index === selectedIndex ? "is-selected" : ""}
-              onClick={() => onSelect(option.index)}
-            >
-              <span className="rd-route-swatch" />
-              <div>
-                <strong>{option.label}</strong>
-                <small>{t(congestionKey[option.congestion])}</small>
-              </div>
-              <b>{Math.max(1, Math.round(option.durationSec / 60))} min</b>
-              <em>
-                {km(option.distanceMeters, i18n.language)} km
-                {option.deltaMinutes ? ` · +${option.deltaMinutes} min` : ""}
-              </em>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {selected && (
-        <div className="rd-route-decision">
-          <div>
-            <Clock3 size={14} />
-            <span>{t("delivery.planner.eta")}</span>
-            <strong>
-              {Math.max(1, Math.round(selected.durationSec / 60))} min
-            </strong>
+      <div className="rd-route-planner-body">
+        {loading && (
+          <div className="rd-route-loading">
+            <i />
+            <span>{t("delivery.planner.calculating")}</span>
           </div>
-          <div>
-            <Navigation size={14} />
-            <span>{t("delivery.planner.distance")}</span>
-            <strong>{km(selected.distanceMeters, i18n.language)} km</strong>
+        )}
+        {error && (
+          <div className="rd-route-error">
+            <TriangleAlert size={16} /> {t("delivery.planner.error")}
           </div>
-          <small>
-            {selected.liveTraffic
-              ? t("delivery.planner.liveTrafficNote")
-              : selected.source === "osrm"
-                ? t("delivery.planner.osrmNote")
-                : t("delivery.planner.fallbackNote")}
-          </small>
-        </div>
-      )}
+        )}
 
+        {options.length > 0 && (
+          <div
+            className="rd-route-options"
+            role="radiogroup"
+            aria-label={t("delivery.planner.optionsAria")}
+          >
+            {options.map((option) => (
+              <button
+                key={option.index}
+                role="radio"
+                aria-checked={option.index === selectedIndex}
+                className={option.index === selectedIndex ? "is-selected" : ""}
+                disabled={busy}
+                onClick={() => onSelect(option.index)}
+              >
+                <span className="rd-route-swatch" />
+                <div>
+                  <strong>{option.label}</strong>
+                  <small>{t(congestionKey[option.congestion])}</small>
+                </div>
+                <b>{Math.max(1, Math.round(option.durationSec / 60))} min</b>
+                <em>
+                  {km(option.distanceMeters, i18n.language)} km
+                  {option.deltaMinutes ? ` · +${option.deltaMinutes} min` : ""}
+                </em>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {selected && (
+          <div className="rd-route-decision">
+            <div>
+              <Clock3 size={14} />
+              <span>{t("delivery.planner.eta")}</span>
+              <strong>
+                {Math.max(1, Math.round(selected.durationSec / 60))} min
+              </strong>
+            </div>
+            <div>
+              <Navigation size={14} />
+              <span>{t("delivery.planner.distance")}</span>
+              <strong>{km(selected.distanceMeters, i18n.language)} km</strong>
+            </div>
+            <small>
+              {selected.liveTraffic
+                ? t("delivery.planner.liveTrafficNote")
+                : selected.source === "osrm"
+                  ? t("delivery.planner.osrmNote")
+                  : t("delivery.planner.fallbackNote")}
+            </small>
+          </div>
+        )}
+      </div>
       <footer>
-        <button onClick={onClose}>{t("delivery.planner.cancel")}</button>
+        <button onClick={close} disabled={busy}>
+          {t("delivery.planner.cancel")}
+        </button>
         <button
           className="is-primary"
           disabled={!selected || busy}
@@ -3441,17 +3707,15 @@ const CourierChooser = memo(function CourierChooser({
       title={
         c.status === "ON_ROUTE"
           ? t("delivery.routes.groupOnRoute")
-          : t("delivery.routes.groupAvailable")
+          : t("delivery.couriers.team.available")
       }
     >
       <span className="rd-courier-av is-sm">{initialsOf(c.name)}</span>
-      {c.name}
-      {c.activeCount > 0 && (
-        <small>
-          {t("delivery.routes.activeCount", { count: c.activeCount })}
-        </small>
-      )}
-      {/*
+      <span className="rd-chooser-identity">
+        <strong className="rd-chooser-name" title={c.name}>
+          {c.name}
+        </strong>
+        {/*
         DESPACHAR SEM SABER QUANTO PAGAR. O overview manda `payConfigured` (e
         so ele: nenhum valor de dinheiro viaja para esta tela), entao a marca
         aparece ANTES de a pessoa sair — ate aqui o sistema so descobria a
@@ -3460,9 +3724,19 @@ const CourierChooser = memo(function CourierChooser({
         Ela NAO desabilita o botao: despachar quem ainda nao tem regua e
         decisao legitima de quem esta no balcao com o pedido pronto.
       */}
-      {courierPayReady(c) === false && (
-        <em className="rd-pay-chip">{t("delivery.couriers.pay.missing")}</em>
-      )}
+        {courierPayReady(c) === false && (
+          <em className="rd-pay-chip">{t("delivery.couriers.pay.missing")}</em>
+        )}
+      </span>
+      <small className="rd-chooser-state">
+        {c.activeCount > 0
+          ? t("delivery.routes.activeCount", { count: c.activeCount })
+          : t(
+              c.status === "ON_ROUTE"
+                ? "delivery.routes.groupOnRoute"
+                : "delivery.couriers.team.available",
+            )}
+      </small>
     </button>
   );
   return (
@@ -3599,6 +3873,7 @@ const DeliveryRow = memo(function DeliveryRow({
       // nascendo uma vez so, em `geo-sim.ts`, entao a legenda do mapa e a
       // lista nao tem como divergir.
       data-status={d.status}
+      data-delivery-id={d.id}
       // Passou do limite de espera: a folha troca o tom para perigo e a
       // coluna respira. O pino do mapa recebe o MESMO atributo (geo-sim.ts,
       // deliveryPinHtml) pelo mesmo limite.
@@ -4496,6 +4771,7 @@ const ActiveRow = memo(function ActiveRow({
       // Mesmo contrato da fila de pendentes: o estado desce como dado e o
       // tom e decidido na folha.
       data-status={d.status}
+      data-delivery-id={d.id}
       // O relato do motoboy desce como dado ao lado do estado: a folha decide
       // o tom (o retorno vencido pinta a coluna esquerda de perigo).
       data-report={report?.kind}
