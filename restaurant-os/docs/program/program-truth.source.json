@@ -4,27 +4,31 @@
     "branch": "main"
   },
   "decisions": {
-    "mergeGate": "FROZEN_RELEASE_CANDIDATE",
-    "mergeSummary": "candidato 41105334 congelado para provas; nenhuma nova promoção ou dispensa de CI autorizada",
-    "mergeReason": "Após os merges #308 e #309, a main observada em 22/09 permanece em 41105334. O titular decidiu manter o GitHub Actions sem pagamento. A documentação de preparação e o conserto do coletor Railway ficam em branch separada; não são uma publicação nova nem prova retroativa do candidato. Qualquer futura correção incorporada muda o SHA e exige reavaliar as provas aplicáveis. A autorização anterior de merge não equivale a GO comercial.",
+    "mergeGate": "MERGED_WITH_LOCAL_VALIDATION",
+    "mergeSummary": "PR #311 incorporada em d003aede; candidato reancorado, sem promoção comercial ou CI aprovado",
+    "mergeReason": "A PR #311 foi incorporada à main em d003aede3342b9c7dfcaf435aa4d9bd96933ad18, após autorização do titular e validação local composta das 50 etapas requeridas. O congelamento de 41105334 passa a ser histórico; suas provas conservam o SHA original. O novo candidato exige observação publicada e inventário próprios, sem reutilizar o snapshot antigo como prova atual. GitHub Actions continua indisponível por decisão do titular. Merge autorizado e pagamento funcional não equivalem a GO comercial.",
     "publicGate": "NO_GO",
     "promotionEligible": false,
     "publicMissing": [
-      "CI e segurança oficiais no candidato: os runs observados em 41105334 terminaram em startup_failure; GitHub Actions permanece indisponível por decisão do titular, sem waiver ou resultado verde fabricado",
-      "inventário formal atualizado e coerente com os manifests, imagens, roster por serviço e perfil de lançamento; snapshot autenticado confirmou 13 serviços e o schema produtivo, mas não prova promoção ou rollback",
-      "reativação do trial Synthetic Sandbox por SuperAdmin, duas execuções naturais completas consecutivas e recebimento humano de alerta; trial expirado desde 20/09 e replay segue PUBLIC_STORE_UNAVAILABLE",
-      "recuperação completa: três backups atuais verificados, restauração/upgrade até schema 254, smoke da aplicação isolada, recuperação da infraestrutura, rollback de artefato e RTO/RPO integrais",
-      "cerimônia financeira completa no escopo aprovado, incluindo 3DS, recusa, replay, conciliação, refund confirmado, chargeback controlado e jobs/DLQ; captura real pontual e testes locais não cobrem todo o ciclo",
-      "CodeQL ou controle equivalente formalmente aceito, demais lanes de segurança, ZAP do candidato e receipt assinado com todas as fontes obrigatórias"
+      "CI e segurança oficiais no candidato d003aede: três runs observados terminaram em startup_failure; GitHub Actions permanece indisponível por decisão do titular, sem waiver ou resultado verde fabricado",
+      "inventário formal atualizado após a publicação de d003aede, coerente com manifests, imagens, roster por serviço e perfil de lançamento; o snapshot histórico de 411 confirmou 13 serviços e schema produtivo, mas não prova a publicação do novo candidato nem rollback",
+      "reconhecimento humano do alerta e correção das divergências de identidade do watchdog após convergência da frota; a conta sintética já foi reativada e duas execuções naturais completas passaram, com recibo técnico de entrega ao Discord",
+      "recuperação completa: verificações profundas dos três backups distintos, recuperação da infraestrutura e chaves produtivas, retomada de jobs, rollback de artefato e RTO/RPO integrais; um backup já foi restaurado e atualizado para schema 254 com leitura HTTP da API isolada",
+      "cerimônia financeira em produção no escopo aprovado, incluindo 3DS, recusa, replay, conciliação, estorno com dinheiro real, chargeback controlado e jobs/DLQ; refund sandbox e recuperação local do domínio já foram confirmados, sem certificar endpoint/worker/webhook produtivos",
+      "CodeQL ou controle equivalente formalmente aceito, demais lanes de segurança, ZAP do candidato e receipt assinado com todas as fontes obrigatórias",
+      "política de armazenamento permanente dos resultados de geocoding conciliada com a conta/contrato Mapbox; a correção de precisão não ativou modalidade paga nem declarou essa licença comprovada"
     ],
     "publicNotes": [
-      "O contrato atual não define GO_CONDITIONED e não aceita waiver silencioso. Falta de orçamento é uma restrição operacional registrada; não muda sozinha os critérios do receipt. Não há mudança para promotionEligible=true nesta preparação.",
-      "Em 22/09 às 16:58 UTC, o banco produtivo tinha 254 migrations concluídas e zero pendentes, head 20260922121000_retention_personal_classes. API e quatro workers responderam saudáveis, com fingerprint sha256:140bd065a03af211 e TENANT_GUARD_MODE=enforce. Não é correto continuar tratando essas observações como totalmente ausentes.",
-      "O painel serve 41105334 e API/workers/cardápio servem 7be9f5b2. O diff entre os dois commits contém somente apps/web, explicando a permanência dos outros artefatos. Serviços de cron e infraestrutura têm identidade própria no roster; sucesso de deploy de cron não comprova execução de backup.",
-      "IFOOD_ENABLED=false, INTEGRATION_WRITES_ENABLED=false e AI_MODE=read-only foram observados. A proposta comercial é manter integrações não certificadas fora do lançamento. Isso não altera automaticamente o perfil full-capability nem remove seu blocker formal.",
-      "O manifesto beta ainda define PUBLIC_DELIVERY/PUBLIC_ADDRESS_MAP/COURIER_LINK=false, enquanto a API observada está true nesses três campos. Nenhuma flag produtiva foi desligada nem o perfil formal foi ampliado nesta preparação; a divergência precisa de escopo revisado e prova correspondente.",
-      "Pix e cartão continuam ativos. A compra real de cartão e os Pix consultados na #305 são provas delimitadas; estorno sandbox HTTP 500 continua sem confirmação externa. O restore já realizado conferiu 433 métricas no schema 251, sem iniciar a aplicação; não deve ser apagado nem promovido a prova de recuperação integral do schema 254.",
-      "A comparação dos 254 checksums aplicados encontrou 247 coincidências LF e sete coincidências exatas com CRLF. As sete diferenças iniciais são exclusivamente quebras de linha, sem divergência SQL inexplicada. Isso não inspeciona drift físico de objetos no PostgreSQL."
+      "O contrato atual não define GO_CONDITIONED e não aceita waiver silencioso. Falta de orçamento é uma restrição operacional registrada; não muda sozinha os critérios do receipt. publicGate=NO_GO e promotionEligible=false permanecem.",
+      "Histórico de 22/09 às 16:58 UTC, candidato 41105334: banco produtivo com 254 migrations concluídas e zero pendentes, head 20260922121000_retention_personal_classes. API e quatro workers estavam saudáveis, fingerprint sha256:140bd065a03af211 e TENANT_GUARD_MODE=enforce. Essa observação não é uma leitura do novo candidato.",
+      "No snapshot histórico de 41105334, o painel servia 41105334 e API/workers/cardápio serviam 7be9f5b2; o diff só em apps/web explicava os demais artefatos. A PR #311 muda API, painel e loja pública: sua publicação precisa de nova leitura de identidade. Crons e infraestrutura conservam identidades próprias; sucesso de deploy de cron não comprova execução de backup.",
+      "IFOOD_ENABLED=false, INTEGRATION_WRITES_ENABLED=false e AI_MODE=read-only foram observados no snapshot histórico. A proposta comercial é manter integrações não certificadas fora do lançamento. Isso não altera automaticamente o perfil full-capability nem remove seu blocker formal. Nenhuma flag foi alterada nesta reancoragem.",
+      "O manifesto beta define PUBLIC_DELIVERY/PUBLIC_ADDRESS_MAP/COURIER_LINK=false, enquanto a API observada no snapshot histórico estava true nesses três campos. Nenhuma flag produtiva foi desligada nem o perfil formal ampliado nesta preparação; a divergência precisa de escopo revisado e prova correspondente.",
+      "Pix e cartão possuem as provas delimitadas da #305. O refund sandbox que antes respondeu HTTP 500 foi retomado com a mesma intenção e chave: POST 201/approved e GET refunded; o domínio financeiro local produziu uma reversão e saldo zero. Não houve outra cobrança, dinheiro real, certificação do endpoint HTTP ou do worker produtivo.",
+      "A recuperação anterior de 433 métricas no schema 251 permanece histórica. Uma nova execução restaurou o backup de 22/09, preservou 439 indicadores no upgrade 251→254 e serviu o cardápio pela API exportada de 41105334. Restore 115,77 s, upgrade 3,80 s e RPO 11,60 h descrevem apenas o ensaio local; não são RTO/RPO de desastre Railway.",
+      "O trial interno do monitor foi reativado pelo SuperAdmin/MFA, até 21/12/2026. As execuções naturais de 17:50 e 18:01 UTC passaram no código 7be9f5b2, incluindo checkout, acompanhamento, cancelamento e heartbeat. Foram pedidos CASH_ON_DELIVERY sem cobrança online; leitura humana do alerta continua sem comprovação.",
+      "O domínio público Mapbox foi incluído e mapa/pino foram conferidos em produção antes da #311. A #311 acrescenta números reais de casas, confirmação da entrada e proteção contra respostas antigas, validados com Mapbox real em prévias isoladas. Não certifica celular físico, precisão GPS ou uma nova transação financeira.",
+      "A comparação histórica dos 254 checksums aplicados encontrou 247 coincidências LF e sete coincidências exatas com CRLF. As diferenças iniciais eram exclusivamente quebras de linha, sem divergência SQL inexplicada; não foi inspeção de drift físico dos objetos PostgreSQL."
     ]
   },
   "gates": {
@@ -88,35 +92,35 @@
       "summary": "A #305 registra uma compra real de cartão com identidade, recebedor, BRL e valor correspondentes, cobrança SETTLED, conta PAID e pedido liberado. Não homologa todos os emissores, 3DS, estornos ou chargebacks."
     },
     {
-      "label": "Backup produtivo restaurado em PostgreSQL local",
+      "label": "Histórico: primeiro backup produtivo restaurado em PostgreSQL local",
       "result": "VERIFIED somente no cluster local isolado; 433 métricas coincidentes",
       "sha": "ec5d886923f37c47002d3f2d37538fdea129554f",
       "evidence": "[restore de 22/09](../releases/evidence/restore-current-local-2026-09-22.md)",
       "summary": "Restauração efetiva do backup selecionado, RTO do motor de 136,21 s e RPO observado de 23,74 h. Não inclui aplicação restaurada ou recuperação Railway."
     },
     {
-      "label": "Estorno: proteção local e limite externo",
+      "label": "Histórico: estorno inicialmente sem confirmação externa",
       "result": "162 testes distintos locais aprovados; POST sandbox HTTP 500, sem estorno confirmado",
       "sha": "79f462a798bb5c7cd94461ea6eb68cd0af30082c",
       "evidence": "[estorno de 22/09](../releases/evidence/mercadopago-refund-validation-2026-09-22.md)",
-      "summary": "O estorno externo permanece não comprovado. A intenção e a chave de idempotência devem ser preservadas; HTTP 500 não é devolução concluída."
+      "summary": "Na primeira tentativa, a confirmação externa não existia e HTTP 500 não significava devolução. O resultado original permanece preservado; a retomada posterior com a mesma intenção/chave é uma prova separada abaixo."
     },
     {
-      "label": "Candidato congelado: preflight oficial",
+      "label": "Histórico 41105334: preflight oficial",
       "result": "FAIL em versioned-candidate-manifest; identidade, toolchain e worktree PASS",
       "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
       "evidence": "[preflight de 22/09](../releases/evidence/release-freeze-preflight-2026-09-22.json)",
       "summary": "Execução na branch main e SHA exato. Inventário stale, manifests e catálogo de variáveis divergentes; release:verify não foi certificado."
     },
     {
-      "label": "Candidato congelado: CI oficial",
+      "label": "Histórico 41105334: CI oficial",
       "result": "startup_failure; nenhuma prova CI aprovada no candidato",
       "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
       "evidence": "[run 35728082658](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35728082658)",
       "summary": "Consulta gh run list no SHA congelado; indisponibilidade permanece explícita e sem alteração de cobrança."
     },
     {
-      "label": "Produção: frota e schema autenticados",
+      "label": "Histórico 41105334: frota e schema autenticados",
       "result": "13 serviços; banco 254/254, frota backend saudável e tenant guard enforce; painel 41105334, backend 7be9f5b2",
       "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
       "evidence": "[snapshot sanitizado](../releases/evidence/release-freeze-observation-2026-09-22.json)",
@@ -130,18 +134,61 @@
       "summary": "Build, lint, bundle, baseline de segurança e navegador local. Evidência registrada no SHA filho anterior ao merge, sem alegar execução completa no candidato final."
     },
     {
-      "label": "Backups recentes: manifestos e presença",
+      "label": "Histórico 41105334: manifestos e presença de três backups",
       "result": "20, 21 e 22/09: três backups distintos, schema 251; HEAD não prova conteúdo restaurável",
       "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
       "evidence": "[inspeção dos três backups](../releases/evidence/backup-latest-three-2026-09-22.json)",
-      "summary": "1 LIST, 3 GETs de manifestos e 6 HEADs. Sem download de dump, escrita ou restore. Último backup anterior às três migrations da integração; schema 254 ainda sem prova de recuperação."
+      "summary": "1 LIST, 3 GETs de manifestos e 6 HEADs, sem download de dump ou restore nessa inspeção. Todos os backups eram anteriores às três migrations novas. A recuperação posterior de um deles até schema 254, com API isolada, está registrada separadamente."
+    },
+    {
+      "label": "Monitor sintético: recuperação e dois ciclos naturais",
+      "result": "HEALTHY em 17:50 e 18:01 UTC; checkout, acompanhamento, cancelamento e heartbeat confirmados",
+      "sha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "evidence": "[monitor recuperado](../releases/evidence/synthetic-restored-2026-09-22.md)",
+      "summary": "SuperAdmin/MFA reativou somente o tenant interno. Dois tickets CASH_ON_DELIVERY cancelados foram conferidos em consulta READ ONLY. Há recibo técnico Discord, sem reconhecimento humano comprovado; não é prova do código d003aede."
+    },
+    {
+      "label": "Estorno sandbox confirmado e recuperação do domínio local",
+      "result": "PSP 201/approved e refunded 100 centavos; intenção local SUCCEEDED/REFUNDED e uma reversão",
+      "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "evidence": "[recuperação do estorno](../releases/evidence/refund-sandbox-recovery-2026-09-22.md)",
+      "summary": "Mesma intenção/chave, sem nova cobrança. Serviços reais sobre PostgreSQL descartável recuperaram via GET do PSP uma fixture local de liquidação reconstruída; replay não duplicou reversão. Endpoint, worker e webhook produtivos e dinheiro real não foram certificados."
+    },
+    {
+      "label": "Backup restaurado, upgrade 254 e leitura pela API isolada",
+      "result": "439 indicadores preservados; upgrade 251→254 e seis verificações HTTP aprovadas",
+      "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "evidence": "[restore e API](../releases/evidence/restore-schema254-and-api-read-smoke-2026-09-22.md)",
+      "summary": "Backup de 22/09 restaurado localmente; aplicação exportada de 41105334, role SELECT_ONLY e integrações/jobs off. Cardápio com 4 categorias/8 itens reconciliados. RTO do motor 115,77 s e RPO 11,60 h; não é recuperação de infraestrutura, chaves, jobs ou validação da alteração de mapas."
+    },
+    {
+      "label": "Mapas e endereços: validação local antes do merge 311",
+      "result": "50 etapas requeridas aprovadas em composição; API 7965, painel 2861 e loja 838 testes",
+      "sha": "a42b191ddb621b0b2a950d13495473af08c8d742",
+      "evidence": "[revisão de mapas](../reviews/map-address-precision-2026-09-22.md)",
+      "summary": "Provas coletadas nos commits de implementação e repetidas conforme correções: build/2861 contratos web/typecheck/lint finais após tokens. Mapbox real em prévias com API fictícia, claros/escuros e 390 px; sem afirmar rodada integral única no SHA do merge, aparelho físico ou nova cobrança."
+    },
+    {
+      "label": "Novo candidato: merge 311",
+      "result": "MERGED na main; merge não equivale a promoção ou a receipt GO",
+      "sha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "evidence": "[PR #311](https://github.com/LuizDanielOliveira/MaWall/pull/311)",
+      "summary": "O novo candidato incorpora mapas, precisão e as provas operacionais delimitadas. O histórico 411 permanece preservado; publicação e inventário serão conferidos separadamente."
+    },
+    {
+      "label": "Novo candidato: CI oficial",
+      "result": "três runs completed/startup_failure; nenhuma aprovação CI no candidato",
+      "sha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "evidence": "[run 35767550752](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767550752), [run 35767551524](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767551524), [run 35767542712](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35767542712)",
+      "summary": "Consulta gh run list no SHA exato confirmou três falhas de inicialização. Não foram convertidas em PASS nem substituídas silenciosamente pela validação local."
     }
   ],
   "evidenceNotes": [
     "As três primeiras linhas preservam o histórico dos runs antigos; não descrevem o resultado de CI da integração de 22/09.",
     "No run de segurança histórico, CodeQL, SBOM, ZAP e as demais lanes separadas ficaram `skipped`; o `success` do workflow não as transforma em provas.",
     "A autorização atual e os resultados locais da integração estão em [integração de 22/09](../audits/integracao-2026-09-22.md). Nenhum deles é apresentado como GitHub Actions verde ou prova operacional same-SHA de todo o sistema.",
-    "As novas observações de 22/09 corrigem a documentação sem converter histórico em prova same-SHA. O checklist e as fronteiras de aprovação estão em [conferência do candidato](../releases/evidence/release-freeze-review-2026-09-22.md)."
+    "As novas observações de 22/09 corrigem a documentação sem converter histórico em prova same-SHA. O checklist e as fronteiras de aprovação estão em [conferência do candidato](../releases/evidence/release-freeze-review-2026-09-22.md).",
+    "A âncora d003aede identifica o novo candidato; cada evidência acima conserva o SHA que foi efetivamente executado ou observado. O inventário 411 de 17:04 UTC está arquivado em [inventário histórico](../releases/evidence/railway-inventory-41105334-2026-09-22.json). A publicação posterior e o inventário canônico precisam de observação própria."
   ],
   "legacyCapabilities": [
     {
@@ -260,8 +307,9 @@
       "Portable Semgrep SAST"
     ],
     "notes": [
-      "Os requisitos acima descrevem o registro histórico, não proteção ativa comprovada hoje: em 22/09 a consulta da main retornou protected=false e as PRs #304/#306/#307 não apresentavam status checks. Nenhuma proteção foi alterada nesta integração.",
-      "O titular autorizou o merge após informar que não reativará a assinatura do Actions por agora. Ausência de checks não foi convertida em aprovação; a validação local e as provas externas continuam separadas."
+      "Os requisitos acima descrevem o registro histórico, não proteção ativa comprovada: a consulta de 22/09 anterior à #311 retornou protected=false e as PRs #304/#306/#307 não apresentavam status checks. Nenhuma proteção foi alterada nesta reancoragem.",
+      "O titular autorizou o merge após informar que não reativará a assinatura do Actions por agora. Ausência de checks não foi convertida em aprovação; a validação local e as provas externas continuam separadas.",
+      "A autorização de incorporar todas as correções resultou no merge #311. Os três runs oficiais de d003aede terminaram em startup_failure. A decisão mantém NO_GO e não altera os critérios de segurança ou promoção."
     ]
   },
   "p0": [
@@ -577,7 +625,7 @@
               ],
               [
                 "Observação de 22/09/2026",
-                "A resolução acima é histórica. A consulta atual da main retornou protected=false e as PRs #304/#306/#307 estavam sem status checks. O titular autorizou merge; isso não restabelece proteção de branch nem equivale a CI verde."
+                "A resolução acima é histórica. A consulta da main anterior à #311 retornou protected=false e as PRs #304/#306/#307 estavam sem status checks. O titular autorizou merge; isso não restabelece proteção de branch nem equivale a CI verde."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -815,7 +863,7 @@
               ],
               [
                 "Observação de 22/09/2026",
-                "Mapbox real foi validado na prévia administrativa em localhost:5173, origem já permitida. O token observado não incluía pedir.mawall.com.br. O mapa do checkout público ainda precisa de correção da restrição e prova no domínio; nenhuma origem foi adicionada para esta prova local."
+                "A restrição que omitia pedir.mawall.com.br foi corrigida no fluxo oficial após autenticação do titular; mapa e ajuste do pino foram conferidos no domínio público. A #311 validou Mapbox real nas origens locais já permitidas, sem ampliar restrições. Permanece a conciliação da política de armazenamento permanente do geocoding com a conta/contrato; não se declara licença ou billing aprovados."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1031,7 +1079,7 @@
               ["Trabalho independente", "adapter token-only e fake."],
               [
                 "Observação de 22/09/2026",
-                "A #305 comprovou uma compra real de cartão de R$ 1,00 capturada e liquidada, com recebedor e referência corretos. Isso substitui a hipótese de cartão totalmente indisponível; não homologa 3DS, chargeback ou refund. O estorno sandbox de 22/09 recebeu HTTP 500 e permanece sem conclusão externa comprovada."
+                "A #305 comprovou uma compra real de cartão de R$ 1,00 capturada e liquidada, com recebedor e referência corretos. O estorno sandbox que inicialmente respondeu HTTP 500 foi confirmado pelo PSP em 22/09 e a recuperação local produziu uma única reversão. Isso não certifica estorno com dinheiro real, endpoint/worker/webhook produtivos, 3DS ou chargeback; as provas originais e seus SHAs permanecem separadas."
               ]
             ]
           }

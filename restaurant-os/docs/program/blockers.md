@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 41105334d072e3f3671e5a11da38c18ed55b7c49
+baseline_sha: d003aede3342b9c7dfcaf435aa4d9bd96933ad18
 generated_at: 2026-09-22
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 761
+source_snapshot_drift: 776
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 761 commits atrás de `41105334`.
+> O snapshot está 776 commits atrás de `d003aede`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -71,10 +71,10 @@ capability que ela travava: as capabilities com prova legada continuam
   declarado. A fonte lavrou essa decisão e o blocker saiu de `OPEN`.
 - **O que isto NÃO fecha:** `PGM-GIT-GOV-001` continua `UNPROVEN` no candidato.
   A parede caiu; a prova same-SHA da capability, não.
-- **Observação de 22/09/2026:** A resolução acima é histórica. A consulta atual
-  da main retornou protected=false e as PRs #304/#306/#307 estavam sem status
-  checks. O titular autorizou merge; isso não restabelece proteção de branch nem
-  equivale a CI verde.
+- **Observação de 22/09/2026:** A resolução acima é histórica. A consulta da
+  main anterior à #311 retornou protected=false e as PRs #304/#306/#307 estavam
+  sem status checks. O titular autorizou merge; isso não restabelece proteção de
+  branch nem equivale a CI verde.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
@@ -219,11 +219,12 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** nenhum `sk.*` em bundle/log, mapas/fallbacks 200 e
   billing aprovado.
 - **O que isto NÃO fecha:** `SEC-MAPBOX-001` continua `UNPROVEN` no candidato.
-- **Observação de 22/09/2026:** Mapbox real foi validado na prévia
-  administrativa em localhost:5173, origem já permitida. O token observado não
-  incluía pedir.mawall.com.br. O mapa do checkout público ainda precisa de
-  correção da restrição e prova no domínio; nenhuma origem foi adicionada para
-  esta prova local.
+- **Observação de 22/09/2026:** A restrição que omitia pedir.mawall.com.br foi
+  corrigida no fluxo oficial após autenticação do titular; mapa e ajuste do pino
+  foram conferidos no domínio público. A #311 validou Mapbox real nas origens
+  locais já permitidas, sem ampliar restrições. Permanece a conciliação da
+  política de armazenamento permanente do geocoding com a conta/contrato; não se
+  declara licença ou billing aprovados.
 
 ### `BLK-EMAIL-001` · Provider de e-mail e DNS
 
@@ -346,10 +347,11 @@ capability que ela travava: as capabilities com prova legada continuam
   homologados.
 - **Trabalho independente:** adapter token-only e fake.
 - **Observação de 22/09/2026:** A #305 comprovou uma compra real de cartão de R$
-  1,00 capturada e liquidada, com recebedor e referência corretos. Isso
-  substitui a hipótese de cartão totalmente indisponível; não homologa 3DS,
-  chargeback ou refund. O estorno sandbox de 22/09 recebeu HTTP 500 e permanece
-  sem conclusão externa comprovada.
+  1,00 capturada e liquidada, com recebedor e referência corretos. O estorno
+  sandbox que inicialmente respondeu HTTP 500 foi confirmado pelo PSP em 22/09 e
+  a recuperação local produziu uma única reversão. Isso não certifica estorno
+  com dinheiro real, endpoint/worker/webhook produtivos, 3DS ou chargeback; as
+  provas originais e seus SHAs permanecem separadas.
 
 ## E — IA, Help e privacidade
 
