@@ -117,8 +117,10 @@ test("rotulo e ancora leem a MESMA funcao de altura", () => {
 });
 
 test("os dois rotulos obedecem a camada, e o de estacao some em movimento", () => {
-  assert.match(cena, /appearance\.kind === 'table' && !suppressed && <Html/);
-  assert.match(cena, /hasStationLabel\(object, selected, editing, stationSignal\) && !suppressed && !\(moving && !selected\) && <Html/);
+  const folha = cena.slice(cena.indexOf('const SceneObjectLabel ='), cena.indexOf('const SceneObject ='));
+  assert.match(folha, /if \(suppressed\) return null;[\s\S]*if \(appearance\.kind === 'table'\) return <Html/);
+  assert.match(folha, /if \(moving && !selected\) return null;[\s\S]*return <Html/);
+  assert.match(cena, /labels && \(appearance\.kind === 'table' \|\| hasStationLabel\(object, selected, editing, stationSignal\)\) && <SceneObjectLabel/);
 });
 
 test("a camada recebe a chave de camera: zoom por botao nao emite evento de controle", () => {

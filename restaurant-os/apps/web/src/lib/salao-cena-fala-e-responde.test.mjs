@@ -79,7 +79,7 @@ test('o anel novo nao acrescenta uma unica chamada de desenho por quadro', () =>
 /* ----------------------------------------------------------------- 6 ----- */
 
 test('o rotulo de estacao e legenda, nao botao — e continua sendo lido em voz alta', () => {
-  const rotulo = /\{labels && hasStationLabel\([^\n]*?<Html[\s\S]*?<\/Html>\}/.exec(cena);
+  const rotulo = /return <Html position=\{\[0, stationLabelLift\(appearance\), 0\]\}[\s\S]*?<\/Html>;/.exec(cena);
   assert.ok(rotulo, 'o rotulo de estacao mudou de forma');
   const fonte = rotulo[0];
   assert.ok(!/<button/.test(fonte), 'o rotulo de estacao voltou a fingir que e botao');

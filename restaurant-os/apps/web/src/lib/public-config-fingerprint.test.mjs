@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
+import { loadCompiledFixture } from "./testing/compiled-fixture.mjs";
 
 import {
   MENU_PUBLIC_CONFIG_KEYS,
@@ -213,8 +214,9 @@ test("cada app declara a propria lista, e listas diferentes carimbam diferente",
  *
  * Agora a lista e mantida por VARREDURA: toda `import.meta.env.VITE_*` que o
  * codigo-fonte do app consome precisa estar declarada, e toda chave declarada
- * precisa ser consumida. A proxima variavel de build nasce dentro do carimbo ou
- * derruba este teste — nao ha terceira opcao.
+ * precisa ser consumida. Identidade gerada pelo build e verificada separadamente:
+ * seu SHA precisa coincidir com version.json, sem virar configuracao do ambiente.
+ * Qualquer outra variavel de build fora do carimbo derruba este teste.
  */
 const CONSUMED_KEY_PATTERN = /import\.meta\.env\??\.(VITE_[A-Z0-9_]+)/g;
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs"]);
@@ -292,13 +294,13 @@ test("a varredura enxerga codigo de verdade — nao um diretorio vazio", async (
   }
 });
 
-test("toda VITE_* consumida pelo app esta declarada no carimbo", async () => {
+test("toda VITE_* consumida e configuracao declarada ou identidade gerada e verificada", async () => {
   const missing = [];
   for (const app of APPS) {
     for (const key of await consumedViteKeys(app.sourceRoot)) {
       // This value is generated from the release stamp, not configurable by
       // a VITE_* environment variable. Its identity is already manifest.commit.
-      if (app.id === "web" && key === "VITE_APP_COMMIT") {
+      if (key === "VITE_APP_COMMIT") {
         const vite = await readFile(new URL("../vite.config.ts", app.sourceRoot), "utf8");
         assert.ok(vite.includes("'import.meta.env.VITE_APP_COMMIT': JSON.stringify(stamp.commit ?? '')"));
         continue;
@@ -313,6 +315,59 @@ test("toda VITE_* consumida pelo app esta declarada no carimbo", async () => {
     "config publica congelada no bundle que o carimbo nao ve: trocar essas variaveis e rebuildar " +
       "produz o MESMO fingerprint, e a pergunta 'o rebuild aconteceu?' volta a nao ter resposta",
   );
+});
+
+test("a identidade compilada acompanha version.json sem contaminar o fingerprint de configuracao", async t => {
+  const names = ["APP_GIT_SHA", "RAILWAY_GIT_COMMIT_SHA", "RELEASE_CANDIDATE", "MAWALL_HERMETIC_VITE_PROFILE_JSON"];
+  const previous = new Map(names.map(name => [name, process.env[name]]));
+  for (const name of names) delete process.env[name];
+  t.after(() => {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
+  const envAccess = ["import", "meta", "env"].join(".");
+  const commitDefine = `${envAccess}.VITE_APP_COMMIT`;
+  const builtAtDefine = `${envAccess}.VITE_APP_BUILT_AT`;
+  for (const app of APPS) {
+    let publicEnv = { VITE_API_URL: "https://api.example", VITE_APP_COMMIT: "c".repeat(40) };
+    const configUrl = new URL("../vite.config.ts", app.sourceRoot);
+    // Execute the real configuration factory. Only plugin setup and env-file IO
+    // are replaced; stamp, CSP, fingerprint and manifest emission stay real.
+    const source = (await readFile(configUrl, "utf8")).replaceAll("import.meta.url", JSON.stringify(configUrl.href));
+    const configModule = await loadCompiledFixture(configUrl, { source, overrides: {
+      vite: { defineConfig: config => config, loadEnv: () => publicEnv },
+      "@vitejs/plugin-react": () => ({ name: "react-fixture" }),
+      "vite-plugin-pwa": { VitePWA: () => ({ name: "pwa-fixture" }) },
+    } });
+    const resolve = () => {
+      const config = configModule.default({ mode: "test", command: "build" });
+      const identity = config.plugins.find(plugin => plugin?.name === "build-identity");
+      assert.ok(identity, `${app.id}: the real build must emit identity`);
+      const assets = [];
+      identity.generateBundle.call({ emitFile: asset => assets.push(asset) });
+      const manifest = JSON.parse(assets.find(asset => asset.fileName === "version.json").source);
+      const html = identity.transformIndexHtml("<title>MaWall</title>");
+      const commit = JSON.parse(config.define[commitDefine]);
+      assert.equal(commit, manifest.commit, `${app.id}: browser diagnostic and manifest must identify the same artifact`);
+      assert.equal(JSON.parse(config.define[builtAtDefine]), manifest.builtAt);
+      assert.ok(html.includes(`name="app-commit" content="${commit}"`));
+      assert.ok(html.includes(`name="app-config-fingerprint" content="${manifest.configFingerprint}"`));
+      return manifest;
+    };
+    process.env.APP_GIT_SHA = "a".repeat(40);
+    const first = resolve();
+    assert.equal(first.commit, process.env.APP_GIT_SHA, `${app.id}: VITE_APP_COMMIT cannot override verified build provenance`);
+    assert.ok(!app.declared.includes("VITE_APP_COMMIT"));
+    process.env.APP_GIT_SHA = "b".repeat(40);
+    const second = resolve();
+    assert.notEqual(second.commit, first.commit);
+    assert.equal(second.configFingerprint, first.configFingerprint, `${app.id}: a code-only release retains its public configuration identity`);
+    publicEnv = { ...publicEnv, VITE_API_URL: "https://api.changed.example" };
+    const changedConfig = resolve();
+    assert.equal(changedConfig.commit, second.commit);
+    assert.notEqual(changedConfig.configFingerprint, second.configFingerprint, `${app.id}: a configuration-only rebuild changes its fingerprint`);
+  }
 });
 
 test("toda chave declarada e consumida — ou tem motivo escrito", async () => {

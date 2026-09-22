@@ -8,7 +8,7 @@ registerTsxHooks({ stubs: {
   "/auth/permissions.ts": `export function usePermissions() { return { can: permission => !['report.view', 'reservation.manage', 'waitlist.manage'].includes(permission) }; }`,
   "/app/use-branch-settings-context.ts": `export function useBranchSettingsContext() { return { regionalization: { locale: 'pt-BR', currency: 'BRL', timeZone: 'America/Sao_Paulo' }, settings: null }; }`,
   "/app/use-effective-feature-flags.ts": `export function useEffectiveFeatureFlags() { return { status: 'ready', releaseCapabilitiesKnown: true, releaseCapabilities: { AI_MODE: 'off' } }; }`,
-  "/realtime/use-realtime.ts": `export function useRealtime() { return { connected: true }; }`,
+  "/realtime/use-realtime.ts": `export function useRealtimeConnection() { return { connected: true }; }`,
   "/lib/api.ts": `export { ApiError } from './api-error.ts'; export const api = new Proxy({}, { get: (_, method) => (...args) => globalThis.__salonOperationRequests(method, args) });`,
   "/components/floor-map/SalonLiveScene.tsx": `import { createElement } from 'react'; export function SalonLiveScene(props) { globalThis.__salonClassicObjectSignals = props.objectSignals; return createElement('div', { 'data-classic-scene': true }, props.geometry.tables.map(table => createElement('button', { key: table.id, onClick: () => props.onSelectTable(table.id) }, 'Classic ' + table.id))); }`,
 } });
@@ -38,6 +38,10 @@ configureFormatting({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_P
 
 async function domHarness(t) {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://mawall.test/dashboard/floor', pretendToBeVisual: true });
+  const intervals = new Map();
+  let intervalId = 0;
+  dom.window.setInterval = (callback, delay) => { const id = ++intervalId; intervals.set(id, { callback, delay }); return id; };
+  dom.window.clearInterval = id => intervals.delete(id);
   dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement,
@@ -60,7 +64,10 @@ async function domHarness(t) {
       if (original) Object.defineProperty(globalThis, key, original); else delete globalThis[key];
     }
   });
-  return { dom, render, click, document: dom.window.document };
+  const tickInterval = delay => React.act(() => {
+    for (const timer of [...intervals.values()]) if (timer.delay === delay) timer.callback();
+  });
+  return { dom, render, click, tickInterval, document: dom.window.document };
 }
 
 test('renderer switch has one tab stop and arrows wrap selection while moving keyboard focus', async t => {
@@ -156,6 +163,45 @@ test('fullscreen owns the only scene and returns to the same renderer', async t 
   await h.click(h.document.querySelector('.salon-fs-exit'));
   assert.equal(h.document.querySelectorAll('[data-studio-scene]').length, 1);
   assert.equal(h.context().fullscreen, false);
+});
+
+test('recommendation rotation keeps both 3D surface contexts stable without losing selection', async t => {
+  const h = await operationHarness(t, { renderer: 'studio' });
+  const initial = h.context();
+  await h.tickInterval(4800);
+  assert.equal(h.context(), initial, 'cosmetic hero rotation does not reconfigure the canvas');
+  const occupied = h.tables.find(table => table.status === 'OCCUPIED');
+  await h.click(h.button('Studio ' + occupied.id));
+  const selected = h.context();
+  assert.notEqual(selected, initial);
+  assert.equal(selected.selectedTableId, occupied.id);
+  await h.tickInterval(4800);
+  assert.equal(h.context(), selected);
+  await h.click(h.document.querySelector('.salon-more-anchor > button'));
+  await h.click([...h.document.querySelectorAll('.salon-more-menu button')].find(node => node.textContent.includes('Tela cheia')));
+  const fullscreen = h.context();
+  assert.equal(fullscreen.fullscreen, true);
+  assert.equal(fullscreen.selectedTableId, occupied.id);
+  await h.tickInterval(4800);
+  assert.equal(h.context(), fullscreen);
+});
+
+test('elapsed table time advances on the clock even when the API snapshot retains its identity', async t => {
+  const now = Date.now;
+  let clock = now();
+  Date.now = () => clock;
+  t.after(() => { Date.now = now; });
+  const h = await operationHarness(t, { renderer: 'studio' });
+  const occupied = h.tables.find(table => table.status === 'OCCUPIED');
+  const before = h.context().telemetry.get(occupied.id);
+  const tables = h.context().tables;
+  clock += 60_000;
+  await h.tickInterval(30_000);
+  const after = h.context().telemetry.get(occupied.id);
+  assert.equal(h.context().tables, tables);
+  assert.notEqual(after.elapsedLabel, before.elapsedLabel);
+  assert.equal(after.stateKey, before.stateKey);
+  assert.equal(after.billLabel, before.billLabel);
 });
 
 test('external selection survives mount without feedback loops and scene context carries operational filters', async t => {
