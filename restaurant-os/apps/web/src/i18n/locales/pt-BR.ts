@@ -6039,6 +6039,8 @@ const ptBR = {
       mapboxError:
         "Não foi possível carregar o mapa. Verifique o token público configurado.",
       kindAria: "Tipo de mapa",
+      accessError:
+        "Não foi possível carregar as ruas do mapa. Verifique o acesso do Mapbox.",
       kind: {
         operational: "Operação",
         operationalTitle: "Mapa completo do despacho",
@@ -6050,6 +6052,27 @@ const ptBR = {
       },
     },
     routes: {
+      dockTitle: "Entregas",
+      dockSubtitle: "Da saída à chegada",
+      dockCount: "{{count}} na fila",
+      sortLabel: "Ordenar",
+      sortBackend: "Ordem da operação",
+      sortUrgencyOption: "Maior urgência",
+      mapOptions: "Opções do mapa",
+      closeMapOptions: "Fechar opções do mapa",
+      mapLayers: "Mostrar no mapa",
+      mapAppearance: "Aparência",
+      mapPerspective: "Perspectiva do mapa",
+      mapPerspectiveFlat: "2D · Visão geral",
+      mapPerspectiveTilted: "3D · Profundidade",
+      mapPerspectiveHint:
+        "Explore em 3D ou volte à visão geral. O tema acompanha o sistema.",
+      mapMotion: "Visualização do trajeto",
+      mapLegend: "Legenda",
+      mapRefresh: "Atualizar entregas",
+      mapMotionHint:
+        "A velocidade altera apenas a animação, não a posição real nem o prazo.",
+      clearCourierFilter: "Limpar filtro de entregador",
       noOrigin:
         "Esta filial ainda não tem coordenadas de origem. Rode o seed de entregas.",
       mapLayersAria: "Camadas do mapa",

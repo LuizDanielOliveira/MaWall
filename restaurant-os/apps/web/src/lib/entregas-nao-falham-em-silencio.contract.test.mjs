@@ -896,11 +896,23 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
   );
 });
 
-test("o mapa continua com UM laco de animacao, e o que acontece uma vez nao usa timer", () => {
+test("o mapa tem um laco estimado e um burst GPS finito; feedback de marcador nao usa timer", () => {
   assert.equal(
     (mapa.match(/requestAnimationFrame\(/g) ?? []).length,
-    2,
-    "um rAF para o viewport e um dentro do laco; um terceiro e outro laco",
+    3,
+    "viewport, laco estimado e um controlador GPS finito compartilhado",
+  );
+  // courier-gps-motion.test executes the scheduler with forty couriers and
+  // proves the 900 ms end, no idle work, reduced motion and raced cleanup.
+  assert.equal(
+    (mapa.match(/const mountedGpsMotion = createCourierGpsMotion\(/g) ?? [])
+      .length,
+    1,
+  );
+  assert.match(mapa, /mountedGpsMotion\.dispose\(\)/);
+  assert.ok(
+    mapa.indexOf("mountedGpsMotion.dispose()") <
+      mapa.indexOf("created.remove()"),
   );
   assert.equal((mapa.match(/createMapAnimationLoop/g) ?? []).length, 3);
   assert.doesNotMatch(mapa, /setInterval\(/);
@@ -955,8 +967,30 @@ test("a rota selecionada acende por expressao, nunca por N setPaintProperty", ()
   assert.match(mapa, /if \(entry\.dimmed === dimmed\) continue;/);
   // A camera so anda se o selecionado nao esta na tela, e pula sob
   // movimento reduzido.
-  assert.match(mapa, /!routeIntersectsViewport\(entry\.bounds, viewport\)/);
-  assert.equal((mapa.match(/animate: !reduceMotion/g) ?? []).length, 2);
+  assert.match(mapa, /pin\.left >= host\.left \+ padding\.left/);
+  assert.match(mapa, /pin\.bottom <= host\.bottom - padding\.bottom/);
+  assert.match(mapa, /lastCameraSelection\.current !== selectedId/);
+  assert.match(mapa, /lastCameraFrame\.current !== cameraFrame/);
+  assert.match(mapa, /if \(!visible\) \{/);
+  const mapSource = ler(
+    lib,
+    "..",
+    "components",
+    "delivery",
+    "MapboxDeliveryMap.tsx",
+  );
+  const selectionEffect = semComentarios(
+    mapSource.slice(
+      mapSource.indexOf("// Selecao: classe do pin"),
+      mapSource.indexOf("// Assinatura de quem esta em movimento"),
+    ),
+  );
+  assert.equal(
+    (selectionEffect.match(/deliveryCameraTransition\(reduceMotion\)/g) ?? [])
+      .length,
+    2,
+    "fit e pan da selecao devem usar a mesma preferencia de movimento",
+  );
   assert.doesNotMatch(
     mapa,
     /map\.panTo\(\[selectedDelivery\.lng, selectedDelivery\.lat\], \{\s*duration: 300,/,
@@ -1532,7 +1566,11 @@ test("'atrasado' no painel tem o desenho da espera longa, e os entregadores cheg
     folha,
     /\.rd-intel-card\.is-late \.rd-intel-body span \{\s*color: var\(--rd-tone\);/,
   );
-  assert.match(tela, /<section className="rd-couriers ros-cascade">/);
+  assert.match(
+    tela,
+    /<details\s+className="rd-couriers rd-team ros-cascade"[\s\S]*?<summary className="rd-team-toggle">/,
+    "a equipe mantem a cascata dentro de uma secao que pode ser expandida por teclado",
+  );
 });
 
 test("o planejador gira na marca e avisa em perigo, por token", () => {
