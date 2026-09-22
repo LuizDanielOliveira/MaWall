@@ -335,7 +335,7 @@ test('CONTRATO: as TRES paredes da loja fechada cederam ao agendado', () => {
   // que nao pode ceder, ou a inversao viraria "loja fechada aceita tudo".
   assert.match(
     checkout,
-    /disabled=\{scheduleForced && option\.value === 'now'\}/,
+    /disabled=\{scheduleForced && option\.value === (['"])now\1\}/,
   );
 
   // E o servidor precisa continuar concordando: a inversao de la e datada e
