@@ -1,0 +1,11 @@
+{
+  "rules": [{
+    "allowed": {
+      "origins": ["https://restaurant-os.up.railway.app", "https://storefront-production-aa20.up.railway.app"],
+      "methods": ["PUT", "GET", "HEAD"],
+      "headers": ["Content-Type", "If-None-Match", "Range"]
+    },
+    "exposeHeaders": ["ETag", "Content-Length", "Content-Range", "Accept-Ranges"],
+    "maxAgeSeconds": 3600
+  }]
+}

@@ -16,6 +16,8 @@ const baseline = JSON.parse(read("../../../../scripts/baselines/i18n-adoption.js
 const deliveryService = read("../../../../services/api/src/delivery/delivery.service.ts");
 const ptBR = read("../i18n/locales/pt-BR.ts");
 const enUS = read("../i18n/locales/en-US.ts");
+const ptBRReservations = read("../i18n/locales/parts/pt-BR.reservations.ts");
+const enUSReservations = read("../i18n/locales/parts/en-US.reservations.ts");
 
 function slice(source, startMarker, endMarker) {
   const start = source.indexOf(startMarker);
@@ -42,8 +44,8 @@ test("as acoes operacionais das reservas nascem em t(), com plural, e a funcao r
     "freeTablesFor_one",
     "searching",
   ]) {
-    assert.match(ptBR, new RegExp(`^\\s+${key}:`, "m"), `pt-BR sem ${key}`);
-    assert.match(enUS, new RegExp(`^\\s+${key}:`, "m"), `en-US sem ${key}`);
+    assert.match(ptBRReservations, new RegExp(`^\\s+${key}:`, "m"), `pt-BR sem ${key}`);
+    assert.match(enUSReservations, new RegExp(`^\\s+${key}:`, "m"), `en-US sem ${key}`);
   }
   assert.doesNotMatch(reservations, /pessoa\(s\)\./);
   assert.doesNotMatch(reservations, /Buscando mesas\.\.\.</);

@@ -59,6 +59,7 @@ import {
   structuralContractDifferences,
 } from "./lib/structural-visual-contract.mjs";
 import { createLayoutShiftRecorder } from "./lib/layout-shift-diagnostics.mjs";
+import { createBrowserColorTools } from "./lib/browser-color-tools.mjs";
 import { browserKdsTabIdentityAudit } from "./lib/kds-visual-identity.mjs";
 import {
   buildBrowserQualityCaseMatrix,
@@ -4285,7 +4286,28 @@ function browserVisualStructureAudit(readySelector) {
   };
 }
 
-function browserAccessibilityAudit() {
+function browserAccessibilityAudit(colorToolsFactory) {
+  // Chromium computes color-mix in Oklab as well as sRGB. Let its own color
+  // engine convert those colors; an unknown color must never become transparent.
+  const convertedColors = new Map();
+  let colorContext;
+  const { parseColor, composite } = colorToolsFactory((value) => {
+    if (convertedColors.has(value)) return convertedColors.get(value);
+    if (!CSS.supports("color", value)) return null;
+    if (!colorContext) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      colorContext = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (!colorContext) return null;
+    colorContext.clearRect(0, 0, 1, 1);
+    colorContext.fillStyle = value;
+    colorContext.fillRect(0, 0, 1, 1);
+    const [red, green, blue, alpha] = colorContext.getImageData(0, 0, 1, 1).data;
+    const color = { red, green, blue, alpha: alpha / 255 };
+    convertedColors.set(value, color);
+    return color;
+  });
   const failures = [];
   const visible = (element) => {
     const style = getComputedStyle(element);
@@ -4491,49 +4513,42 @@ function browserAccessibilityAudit() {
     const style = getComputedStyle(element);
     if (style.backgroundImage !== "none") return null;
     const foreground = parseColor(style.color);
-    if (!foreground || foreground.alpha < 0.99) return null;
+    if (!foreground) {
+      failures.push(`unmeasured text color at ${selector(element)}: ${style.color}`);
+      return null;
+    }
 
     let current = element;
-    let background;
+    let background = { red: 0, green: 0, blue: 0, alpha: 0 };
     while (current) {
       const currentStyle = getComputedStyle(current);
       if (currentStyle.backgroundImage !== "none") return null;
       const candidate = parseColor(currentStyle.backgroundColor);
-      if (candidate && candidate.alpha >= 0.99) {
-        background = candidate;
-        break;
+      if (!candidate) {
+        failures.push(`unmeasured background color at ${selector(current)}: ${currentStyle.backgroundColor}`);
+        return null;
       }
+      background = composite(background, candidate);
+      if (background.alpha >= 1) break;
       current = current.parentElement;
     }
-    background ??= { red: 255, green: 255, blue: 255, alpha: 1 };
+    background = composite(background, { red: 255, green: 255, blue: 255, alpha: 1 });
 
-    const ratio = contrastRatio(foreground, background);
+    const effectiveForeground = composite(foreground, background);
+    const ratio = contrastRatio(effectiveForeground, background);
     const fontSize = Number.parseFloat(style.fontSize);
     const weight = Number.parseInt(style.fontWeight, 10) || 400;
     const large = fontSize >= 24 || (fontSize >= 18.66 && weight >= 700);
     return {
       ratio,
       required: large ? 3 : 4.5,
-      foreground,
+      foreground: effectiveForeground,
       background,
     };
   }
 
   function colorLabel(color) {
     return `rgb(${Math.round(color.red)}, ${Math.round(color.green)}, ${Math.round(color.blue)})`;
-  }
-
-  function parseColor(value) {
-    const match = value.match(
-      /rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?\s*\)/,
-    );
-    if (!match) return null;
-    return {
-      red: Number(match[1]),
-      green: Number(match[2]),
-      blue: Number(match[3]),
-      alpha: match[4] === undefined ? 1 : Number(match[4]),
-    };
   }
 
   function contrastRatio(first, second) {
@@ -4712,8 +4727,11 @@ function findBrowserExecutable() {
 }
 
 async function evaluate(cdp, functionValue) {
+  const argument = functionValue === browserAccessibilityAudit
+    ? createBrowserColorTools.toString()
+    : "";
   const response = await cdp.send("Runtime.evaluate", {
-    expression: `(${functionValue.toString()})()`,
+    expression: `(${functionValue.toString()})(${argument})`,
     returnByValue: true,
     awaitPromise: true,
   });
@@ -5940,6 +5958,7 @@ async function browserInteractionAudit(pathname) {
         ? Math.round(workspace.getBoundingClientRect().height)
         : null,
       viewportHeight: window.innerHeight,
+
       workspaceHasChatClass: Boolean(
         workspace && workspace.classList.contains("is-chat-open"),
       ),
@@ -7792,8 +7811,22 @@ async function browserInteractionAudit(pathname) {
       name: "delivery-dock-fiches",
       fiches: fiches.length,
       clipped: clippedFiches.length,
+      clippedBounds: clippedFiches.map((fiche) => {
+        const { top, bottom, left, right, width, height } = fiche.getBoundingClientRect();
+        return { top, bottom, left, right, width, height, label: fiche.textContent.trim().slice(0, 100) };
+      }),
       dockBottom: dockBox ? Math.round(dockBox.bottom) : null,
       viewportHeight: window.innerHeight,
+      layout: [".rd-panel", ".rd-couriers", ".rd-fiches"].map((selector) => {
+        const node = document.querySelector(selector);
+        if (!node) return null;
+        const box = node.getBoundingClientRect();
+        const style = getComputedStyle(node);
+        return { selector, height: box.height, top: box.top, width: box.width,
+          scrollHeight: node.scrollHeight, clientHeight: node.clientHeight,
+          flex: style.flex, display: style.display, flexDirection: style.flexDirection,
+          maxHeight: style.maxHeight, gridTemplateRows: style.gridTemplateRows };
+      }),
     });
     if (!dockBox) failures.push("delivery renders no dispatch dock");
     if (fiches.length === 0)

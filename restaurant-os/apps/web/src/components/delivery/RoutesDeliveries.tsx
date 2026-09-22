@@ -85,8 +85,7 @@ import {
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
-import { CourierOperationsModal } from "./CourierOperationsModal";
-import { IfoodDriverModal } from "./IfoodDriverModal";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import { joinNoticeLines, whatsAppNoticeHref } from "./customer-notice.js";
@@ -134,6 +133,17 @@ import type {
 const LeafletDeliveryMap = lazy(() =>
   import("./LeafletDeliveryMap").then((module) => ({
     default: module.LeafletDeliveryMap,
+  })),
+);
+// Keep team management and partner logistics out of the map's initial transfer.
+const CourierOperationsModal = retryableLazyComponent(() =>
+  import("./CourierOperationsModal").then((module) => ({
+    default: module.CourierOperationsModal,
+  })),
+);
+const IfoodDriverModal = retryableLazyComponent(() =>
+  import("./IfoodDriverModal").then((module) => ({
+    default: module.IfoodDriverModal,
   })),
 );
 import "./delivery-v2.css";
@@ -2151,32 +2161,49 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       </nav>
 
       {courierModal && (courierModal === "summary" || canManageCouriers) && (
-        <CourierOperationsModal
-          token={token as string}
-          initialTab={courierModal}
-          initialCourierId={courierModalFocusId}
-          canManage={canManageCouriers}
-          canIssueCourierLink={canDispatch && courierLinkOn}
-          canViewCashRegisters={permissions.includes("cash_register.view")}
-          onClose={() => {
-            setCourierModal(null);
-            setCourierModalFocusId(null);
-          }}
-        />
+        <Suspense
+          fallback={
+            <DeliveryDialogLoading
+              onClose={() => {
+                setCourierModal(null);
+                setCourierModalFocusId(null);
+              }}
+            />
+          }
+        >
+          <CourierOperationsModal
+            token={token as string}
+            initialTab={courierModal}
+            initialCourierId={courierModalFocusId}
+            canManage={canManageCouriers}
+            canIssueCourierLink={canDispatch && courierLinkOn}
+            canViewCashRegisters={permissions.includes("cash_register.view")}
+            onClose={() => {
+              setCourierModal(null);
+              setCourierModalFocusId(null);
+            }}
+          />
+        </Suspense>
       )}
       {canCallIfoodDriver && ifoodDriverDelivery && (
-        <IfoodDriverModal
-          token={token as string}
-          delivery={ifoodDriverDelivery}
-          onClose={() => setIfoodDriverId(null)}
-          onState={(status) =>
-            setIfoodDriverStatus((current) =>
-              current[ifoodDriverDelivery.id] === status
-                ? current
-                : { ...current, [ifoodDriverDelivery.id]: status },
-            )
+        <Suspense
+          fallback={
+            <DeliveryDialogLoading onClose={() => setIfoodDriverId(null)} />
           }
-        />
+        >
+          <IfoodDriverModal
+            token={token as string}
+            delivery={ifoodDriverDelivery}
+            onClose={() => setIfoodDriverId(null)}
+            onState={(status) =>
+              setIfoodDriverStatus((current) =>
+                current[ifoodDriverDelivery.id] === status
+                  ? current
+                  : { ...current, [ifoodDriverDelivery.id]: status },
+              )
+            }
+          />
+        </Suspense>
       )}
       {canDeliver && settlementDelivery && (
         <DeliverySettlementModal
@@ -2220,6 +2247,43 @@ function subscribeToThemeAttribute(onChange: () => void) {
     attributeFilter: ["data-theme"],
   });
   return () => observer.disconnect();
+}
+
+function DeliveryDialogLoading({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogLifecycle(dialogRef, onClose);
+  return createPortal(
+    <div
+      className="rd-modal-backdrop"
+      data-ui-version="2"
+      data-ui-scope="portal"
+      role="presentation"
+      onMouseDown={onClose}
+    >
+      <section
+        ref={dialogRef}
+        className="rd-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("common.loading")}
+        tabIndex={-1}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="rd-modal-head">
+          <p role="status">{t("common.loading")}</p>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("common.close")}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
+      </section>
+    </div>,
+    document.body,
+  );
 }
 
 function readThemeName() {

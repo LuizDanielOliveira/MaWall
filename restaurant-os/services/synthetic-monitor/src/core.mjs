@@ -52,6 +52,7 @@ export async function executeSyntheticMonitor({
     };
   } catch (error) {
     const safe = asSyntheticError(error);
+    safe.stage = stage;
     await adapter
       .sendHeartbeat({
         source: "synthetic-monitor",

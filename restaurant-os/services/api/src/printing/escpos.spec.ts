@@ -265,6 +265,104 @@ describe('M4 — renderização de documentos térmicos', () => {
     expect(text).toContain('fiscal');
   });
 
+  function receiptEnvelope(
+    overrides: Record<string, unknown> = {},
+    regionalization = branch,
+  ): DocumentEnvelope {
+    return {
+      type: 'PAYMENT_RECEIPT',
+      title: 'Recibo interno de pagamento',
+      issuedAt: '2026-09-15T01:00:00.000Z',
+      layout: 'thermal-80mm',
+      branch: regionalization,
+      footer: ['Não substitui comprovante fiscal ou bancário.'],
+      data: {
+        table: '01',
+        billCode: 'B-RECIBO',
+        method: 'CASH',
+        amountCents: 1980,
+        tenderedCents: 2000,
+        changeCents: 20,
+        createdAt: '2026-09-15T01:00:00.000Z',
+        registeredBy: 'Operador de teste',
+        cashRegister: 'Caixa teste',
+        note: 'Observação longa preservada até o final do recibo\nSegunda linha preservada',
+        ...overrides,
+      },
+    };
+  }
+
+  it('recibo térmico: valor recebido, entregue e troco usam moeda, não centavos crus', () => {
+    const text = Buffer.from(
+      renderEnvelopeToEscPos(receiptEnvelope()),
+    ).toString('latin1');
+    expect(text).toMatch(/Valor recebido +R\$ 19,80/);
+    expect(text).toMatch(/Valor entregue +R\$ 20,00/);
+    expect(text).toMatch(/Troco +R\$ 0,20/);
+    expect(text).toMatch(/Forma +Dinheiro/);
+    expect(text).toMatch(/Registrado em +14\/09, 22:00/);
+    expect(text).toMatch(/final do\s+recibo/);
+    expect(text).toContain('Segunda linha preservada');
+    expect(text).toContain('fiscal ou');
+    expect(text).not.toMatch(
+      /amountCents|tenderedCents|changeCents|registeredBy|createdAt|CASH/,
+    );
+  });
+
+  it('recibo térmico sem troco não inventa valor entregue nem exige campos opcionais', () => {
+    const text = Buffer.from(
+      renderEnvelopeToEscPos(
+        receiptEnvelope({
+          method: 'PIX_ONLINE',
+          tenderedCents: 1980,
+          changeCents: 0,
+          registeredBy: null,
+          cashRegister: null,
+          note: null,
+        }),
+      ),
+    ).toString('latin1');
+    expect(text).toMatch(/Valor recebido +R\$ 19,80/);
+    expect(text).toMatch(/Forma +Pix online/);
+    expect(text).not.toMatch(
+      /Troco|Valor entregue|Registrado por|Caixa|PIX_ONLINE|null/,
+    );
+  });
+
+  it('recibo térmico respeita moeda e fuso da filial e não assume BRL', () => {
+    const text = Buffer.from(
+      renderEnvelopeToEscPos(
+        receiptEnvelope(
+          { method: 'CARD_ONLINE', changeCents: 0 },
+          { ...branch, currency: 'USD', locale: 'en-US', timezone: 'UTC' },
+        ),
+      ),
+    ).toString('latin1');
+    expect(text).toMatch(/Valor recebido +\$19\.80/);
+    expect(text).not.toContain('R$');
+    expect(text).not.toContain('22:00');
+    expect(text).not.toContain('CARD_ONLINE');
+  });
+
+  it.each([
+    ['CREDIT_MACHINE', 'na maquininha'],
+    ['DEBIT_MACHINE', 'na maquininha'],
+    ['PIX_EXTERNAL', 'Pix externo'],
+    ['CARD_TERMINAL_CREDIT', 'na maquininha do sistema'],
+    ['CARD_TERMINAL_DEBIT', 'na maquininha do sistema'],
+    ['CHANNEL_PREPAID', 'pago no marketplace'],
+    ['VOUCHER', 'Voucher'],
+    ['COURTESY', 'Cortesia'],
+    ['PENDING', 'Pendente'],
+  ])('recibo térmico traduz o método persistido %s', (method, label) => {
+    const text = Buffer.from(
+      renderEnvelopeToEscPos(receiptEnvelope({ method, changeCents: 0 })),
+    ).toString('latin1');
+    expect(text).toContain(label);
+    expect(text).not.toContain(method);
+    expect(text).toMatch(/Valor recebido +R\$ 19,80/);
+  });
+
   it('tipo sem layout dedicado cai no renderizador genérico sem falhar', () => {
     const envelope: DocumentEnvelope = {
       type: 'CASH_REGISTER_SUMMARY',

@@ -22,6 +22,40 @@ const STORE: ResolvedStore = {
 };
 const REQUEST_ID = '253f1258-3b43-4a6d-924c-593c59542ea9';
 
+it.each([
+  [false, 10000, 0],
+  [true, 10000, 10000],
+  [true, 0, 0],
+  [undefined, 10000, 0],
+])(
+  'publica teto de retirada sem expor a configuração interna: %s/%s',
+  async (allowOverpayment, publicOrderMaxChangeCents, expected) => {
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        branchSettings: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValue({ allowOverpayment, publicOrderMaxChangeCents }),
+        },
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { get: () => undefined } as ConfigService,
+    );
+    const payload = await controller.store(STORE);
+    expect(payload).toMatchObject({
+      maxChangeCents: publicOrderMaxChangeCents,
+      pickupMaxChangeCents: expected,
+    });
+    expect(payload).not.toHaveProperty('allowOverpayment');
+  },
+);
+
 function request(): CreatePublicOrderDto {
   return {
     clientRequestId: REQUEST_ID,

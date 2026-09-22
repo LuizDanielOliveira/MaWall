@@ -525,6 +525,107 @@ describe('public voucher: real intake through bill settlement', () => {
     ).toBe(1);
   }
 
+  for (const allowOverpayment of [false, true]) {
+    ti(
+      `cash pickup intake, settlement and replay agree when change is ${allowOverpayment}`,
+      async () => {
+        const fixture = await seed();
+        const where = { tenantId, branchId: fixture.branchId };
+        await prisma.branchSettings.updateMany({
+          where,
+          data: { allowOverpayment, publicOrderMaxChangeCents: 1000 },
+        });
+        const services = buildServices(prisma, config);
+        const { store, request } = await prepare(fixture, services, 'PICKUP');
+        request.paymentIntent = PublicOrderPaymentIntent.CASH_ON_DELIVERY;
+        request.cashTenderedCents = ITEMS_CENTS + 500;
+        if (!allowOverpayment) {
+          await expect(
+            services.orders.create(store, request, '203.0.113.10'),
+          ).rejects.toMatchObject({ status: 400 });
+          expect(await prisma.publicOrderTicket.count({ where })).toBe(0);
+          request.cashTenderedCents = ITEMS_CENTS;
+        }
+        const created = await services.orders.create(
+          store,
+          request,
+          '203.0.113.10',
+        );
+        await services.orders.create(store, request, '203.0.113.10');
+        expect(await prisma.publicOrderTicket.count({ where })).toBe(1);
+        const ticket = await prisma.publicOrderTicket.findFirstOrThrow({
+          where,
+        });
+        expect(created).toBeDefined();
+        expect(ticket.cashChangeCents).toBe(allowOverpayment ? 500 : 0);
+        const accepted = await services.inbox.accept(
+          actor(fixture.branchId),
+          ticket.id,
+        );
+        const bill = await prisma.bill.findFirstOrThrow({
+          where: { ...where, orderId: accepted.orderId },
+        });
+        const body = {
+          method: PaymentMethod.CASH,
+          amountCents: request.cashTenderedCents,
+        };
+        const key = `cash-receipt-${randomUUID()}`;
+        const paid = await services.bills.registerPayment(
+          actor(fixture.branchId),
+          bill.id,
+          body,
+          key,
+        );
+        expect(
+          await services.bills.registerPayment(
+            actor(fixture.branchId),
+            bill.id,
+            body,
+            key,
+          ),
+        ).toEqual(paid);
+        const records = await prisma.externalPaymentRecord.findMany({
+          where: { ...where, billId: bill.id },
+        });
+        expect(records).toHaveLength(1);
+        expect(records[0]).toMatchObject({
+          amountCents: ITEMS_CENTS,
+          tenderedCents: request.cashTenderedCents,
+          changeCents: allowOverpayment ? 500 : 0,
+        });
+        await services.bills.close(actor(fixture.branchId), bill.id, {});
+        expect(
+          await services.bills.registerPayment(
+            actor(fixture.branchId),
+            bill.id,
+            body,
+            key,
+          ),
+        ).toEqual(paid);
+      },
+    );
+  }
+
+  ti(
+    'delivery change does not inherit the counter overpayment policy',
+    async () => {
+      const fixture = await seed();
+      const where = { tenantId, branchId: fixture.branchId };
+      await prisma.branchSettings.updateMany({
+        where,
+        data: { allowOverpayment: false, publicOrderMaxChangeCents: 1000 },
+      });
+      const services = buildServices(prisma, config);
+      const { store, request } = await prepare(fixture, services, 'DELIVERY');
+      request.paymentIntent = PublicOrderPaymentIntent.CASH_ON_DELIVERY;
+      request.cashTenderedCents = ITEMS_CENTS + DELIVERY_CENTS + 500;
+      await services.orders.create(store, request, '203.0.113.10');
+      expect(
+        await prisma.publicOrderTicket.findFirstOrThrow({ where }),
+      ).toMatchObject({ cashChangeCents: 500 });
+    },
+  );
+
   function actor(branchId: string): JwtPayload {
     return {
       tenantId,

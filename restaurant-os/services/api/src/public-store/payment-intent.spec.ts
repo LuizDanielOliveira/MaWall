@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { PublicOrderPaymentIntent } from '@prisma/client';
-import { resolvePaymentIntent } from './payment-intent';
+import { publicCashChangeLimit, resolvePaymentIntent } from './payment-intent';
 
 const LIMITS = {
   maxChangeCents: 10_000,
@@ -14,6 +14,37 @@ const LIMITS = {
  * testes fixam quem faz a conta e o que acontece quando o número não fecha.
  */
 describe('intenção de pagamento do link público', () => {
+  it.each([false, true, undefined])(
+    'retirada respeita allowOverpayment=%s sem mudar a entrega',
+    (allowOverpayment) => {
+      const settings = { publicOrderMaxChangeCents: 500, allowOverpayment };
+      expect(publicCashChangeLimit(settings, 'DELIVERY')).toBe(500);
+      expect(publicCashChangeLimit(settings, 'PICKUP')).toBe(
+        allowOverpayment === true ? 500 : 0,
+      );
+    },
+  );
+
+  it.each([0, 500, 10_000])(
+    'aplica o teto %s inclusive zero e aceita exatamente o limite',
+    (maxChangeCents) => {
+      const input = {
+        paymentIntent: PublicOrderPaymentIntent.CASH_ON_DELIVERY,
+        cashTenderedCents: 4500 + maxChangeCents,
+      };
+      expect(
+        resolvePaymentIntent(input, 4500, { ...LIMITS, maxChangeCents })
+          .cashChangeCents,
+      ).toBe(maxChangeCents);
+      expect(() =>
+        resolvePaymentIntent(
+          { ...input, cashTenderedCents: input.cashTenderedCents + 1 },
+          4500,
+          { ...LIMITS, maxChangeCents },
+        ),
+      ).toThrow(BadRequestException);
+    },
+  );
   it('calcula o troco no servidor a partir do valor entregue', () => {
     expect(
       resolvePaymentIntent(

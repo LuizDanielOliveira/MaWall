@@ -68,6 +68,10 @@ export const LOCALE_PARTS = [
    */
   "cash",
   "customers",
+  "reservations",
+  "menu",
+  "inventory",
+  "onboarding",
   "salonStudio",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
@@ -86,6 +90,10 @@ const partLoaders: Record<
     signup: () => import("./locales/parts/pt-BR.signup"),
     cash: () => import("./locales/parts/pt-BR.cash"),
     customers: () => import("./locales/parts/pt-BR.customers"),
+    reservations: () => import("./locales/parts/pt-BR.reservations"),
+    menu: () => import("./locales/parts/pt-BR.menu"),
+    inventory: () => import("./locales/parts/pt-BR.inventory"),
+    onboarding: () => import("./locales/parts/pt-BR.onboarding"),
     salonStudio: () => import("./locales/parts/pt-BR.salonStudio"),
   },
   "en-US": {
@@ -98,6 +106,10 @@ const partLoaders: Record<
     signup: () => import("./locales/parts/en-US.signup"),
     cash: () => import("./locales/parts/en-US.cash"),
     customers: () => import("./locales/parts/en-US.customers"),
+    reservations: () => import("./locales/parts/en-US.reservations"),
+    menu: () => import("./locales/parts/en-US.menu"),
+    inventory: () => import("./locales/parts/en-US.inventory"),
+    onboarding: () => import("./locales/parts/en-US.onboarding"),
     salonStudio: () => import("./locales/parts/en-US.salonStudio"),
   },
 };

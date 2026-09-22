@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 

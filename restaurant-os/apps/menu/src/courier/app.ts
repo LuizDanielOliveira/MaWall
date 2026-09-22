@@ -35,7 +35,7 @@ import {
   type GeolocationLike,
   type PositionOutcome,
 } from "./position.ts";
-import { focusSelectors, renderApp } from "./render.ts";
+import { focusSelectors, renderApp, renderAppFragment } from "./render.ts";
 import {
   initialState,
   isTab,
@@ -101,7 +101,8 @@ export function mountCourierApp(
   const store = deps.store === undefined ? defaultStore() : deps.store;
   const geolocation =
     deps.geolocation === undefined
-      ? ((globalThis.navigator?.geolocation as GeolocationLike | undefined) ?? null)
+      ? ((globalThis.navigator?.geolocation as GeolocationLike | undefined) ??
+        null)
       : deps.geolocation;
   const now = deps.now ?? (() => performance.now());
   const visible = () => document.visibilityState !== "hidden";
@@ -118,7 +119,8 @@ export function mountCourierApp(
   let destroyed = false;
 
   const render = () => {
-    const html = renderApp(state, { nowPerf: now(), timeZone: deps.timeZone });
+    const env = { nowPerf: now(), timeZone: deps.timeZone };
+    const html = renderApp(state, env);
     if (html === lastHtml) return;
     /*
      * O FOCO DEPOIS DO REDESENHO: o mesmo controle quando ele sobrevive; o
@@ -141,7 +143,8 @@ export function mountCourierApp(
         focused.getAttribute("data-period"))
       : null;
     const focusStop =
-      focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ?? null;
+      focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ??
+      null;
     /*
      * O CARET TAMBEM SOBREVIVE, e nao so o foco.
      *
@@ -156,7 +159,7 @@ export function mountCourierApp(
         ? { start: focused.selectionStart, end: focused.selectionEnd }
         : null;
     lastHtml = html;
-    root.innerHTML = html;
+    root.replaceChildren(renderAppFragment(state, env, root.ownerDocument));
     for (const selector of focusSelectors(focusKey, focusStop)) {
       const again = root.querySelector<HTMLElement>(selector);
       if (again) {
@@ -200,7 +203,8 @@ export function mountCourierApp(
     geolocation,
     now,
     setInterval: (handler, ms) => setInterval(handler, ms),
-    clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+    clearInterval: (handle) =>
+      clearInterval(handle as ReturnType<typeof setInterval>),
     send: (fix): Promise<PositionOutcome> =>
       api.sendPosition(token, fix).then(
         (view) => {
@@ -237,7 +241,10 @@ export function mountCourierApp(
 
   const syncPosition = () => {
     const shouldRun =
-      state.position.consent && state.phase === "ready" && visible() && !destroyed;
+      state.position.consent &&
+      state.phase === "ready" &&
+      visible() &&
+      !destroyed;
     if (shouldRun && !sharer.running()) sharer.start();
     else if (!shouldRun && sharer.running()) sharer.stop();
   };
@@ -252,7 +259,10 @@ export function mountCourierApp(
   function accept(view: CourierRunView, success: string | null = null): void {
     if (destroyed) return;
     dispatch({ type: "view", view, receivedAt: now(), success });
-    writeBranchCache(store, { name: view.branch.name, phone: view.branch.phone });
+    writeBranchCache(store, {
+      name: view.branch.name,
+      phone: view.branch.phone,
+    });
     syncPosition();
   }
 
@@ -271,7 +281,12 @@ export function mountCourierApp(
       if (destroyed) return;
       if (error instanceof CourierRunError) {
         if (error.kind === "gone") gone();
-        else dispatch({ type: "load-failed", kind: error.kind, retryAfterSeconds: error.retryAfterSeconds });
+        else
+          dispatch({
+            type: "load-failed",
+            kind: error.kind,
+            retryAfterSeconds: error.retryAfterSeconds,
+          });
       } else {
         dispatch({ type: "load-failed", kind: "other" });
       }
@@ -372,7 +387,8 @@ export function mountCourierApp(
     const period = target.closest<HTMLElement>("[data-period]");
     if (period) {
       const value = period.getAttribute("data-period");
-      if (PERIODS.includes(value as Period)) dispatch({ type: "period", period: value as Period });
+      if (PERIODS.includes(value as Period))
+        dispatch({ type: "period", period: value as Period });
       return;
     }
     const control = target.closest<HTMLElement>("[data-action]");
@@ -381,10 +397,18 @@ export function mountCourierApp(
     const id = control.getAttribute("data-id") ?? "";
     switch (action) {
       case "arrive":
-        void act(`arrive:${id}`, () => api.reportArrived(token, id), ct.status.arriveOk);
+        void act(
+          `arrive:${id}`,
+          () => api.reportArrived(token, id),
+          ct.status.arriveOk,
+        );
         return;
       case "deliver":
-        void act(`deliver:${id}`, () => api.reportDelivered(token, id), ct.status.deliverOk);
+        void act(
+          `deliver:${id}`,
+          () => api.reportDelivered(token, id),
+          ct.status.deliverOk,
+        );
         return;
       case "return": {
         // A chave do retorno nasce da ULTIMA parada da rota (ver
@@ -393,7 +417,11 @@ export function mountCourierApp(
         const stops = state.view?.run.stops ?? [];
         const last = stops[stops.length - 1];
         if (!last) return;
-        void act("return", () => api.reportReturn(token, last.deliveryId), ct.status.returnOk);
+        void act(
+          "return",
+          () => api.reportReturn(token, last.deliveryId),
+          ct.status.returnOk,
+        );
         return;
       }
       case "retry":
@@ -465,7 +493,9 @@ export function mountCourierApp(
     // codigo na query string — e a query string vira log de proxy.
     event.preventDefault();
     const stopId = form.getAttribute("data-id") ?? "";
-    const field = form.querySelector<HTMLInputElement>('input[data-action="code"]');
+    const field = form.querySelector<HTMLInputElement>(
+      'input[data-action="code"]',
+    );
     // O preenchimento automatico chega ao campo sem passar por `input`, entao
     // a limpeza dos separadores se repete aqui: o que sobe e sempre o que o
     // servidor vai comparar, e nao o texto formatado da tela do cliente.
@@ -495,7 +525,8 @@ export function mountCourierApp(
     );
   };
 
-  const onHashChange = () => dispatch({ type: "tab", tab: tabFromHash(location.hash) });
+  const onHashChange = () =>
+    dispatch({ type: "tab", tab: tabFromHash(location.hash) });
 
   const onVisibility = () => {
     syncPosition();

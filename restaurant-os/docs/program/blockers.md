@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 86258384fbb888b5d2274b993bd075f8974e15e2
-generated_at: 2026-09-19
+baseline_sha: 90fd4160aa7d4f787ab31bd5788afafaa380c3dd
+generated_at: 2026-09-22
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 689
+source_snapshot_drift: 739
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 689 commits atrás de `86258384`.
+> O snapshot está 739 commits atrás de `90fd4160`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -71,6 +71,10 @@ capability que ela travava: as capabilities com prova legada continuam
   declarado. A fonte lavrou essa decisão e o blocker saiu de `OPEN`.
 - **O que isto NÃO fecha:** `PGM-GIT-GOV-001` continua `UNPROVEN` no candidato.
   A parede caiu; a prova same-SHA da capability, não.
+- **Observação de 22/09/2026:** A resolução acima é histórica. A consulta atual
+  da main retornou protected=false e as PRs #304/#306/#307 estavam sem status
+  checks. O titular autorizou merge; isso não restabelece proteção de branch nem
+  equivale a CI verde.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
@@ -108,35 +112,31 @@ capability que ela travava: as capabilities com prova legada continuam
   sem registro aqui até 03/09/2026. Agir como outra pessoa dentro do sistema de
   um cliente é decisão de política e de base legal, não de código.
 
-### `BLK-ACTIONS-DISABLED-001` · GitHub Actions desligado — nenhum check obrigatório consegue reportar
+### `BLK-ACTIONS-DISABLED-001` · GitHub Actions sem execução de jobs — causa administrativa ainda não comprovada
 
-- **Estado/dono:** `BLOCKED_DECISION` · Owner — desligamento deliberado,
-  declarado em 19/09/2026 como valendo por tempo indeterminado.
-- **Destrava:** `CI-COVERAGE-001`, `REL-SHA-001`, `PGM-GIT-GOV-001` e toda prova
-  same-SHA; gates G-1/G1. Enquanto durar, o gate de merge `BLOCKED_CI_EXACT_SHA`
-  é insatisfazível por construção — ele espera um CI que não pode nascer.
-- **Ação humana:** reabilitar o Actions, ou decidir e registrar qual prova passa
-  a valer no ruleset `main-required-gates`, que hoje exige
-  `Static checks and test suites` e `Portable Semgrep SAST` — dois contextos que
-  nenhum PR consegue mais produzir.
-- **Evidência que fecha:** um run de `ci.yml` e um de `security.yml` concluindo
-  no SHA do candidato; ou a decisão escrita que troca a fonte de prova, com o
-  ruleset ajustado a ela.
-- **Trabalho independente:** `pnpm gate:local -- --required --fail-fast` executa
-  as mesmas etapas do job obrigatório e é a prova que resta; o roster do vigia
-  sai de `services/external-watchdog/scripts/emit-release-roster.mjs` e entra
-  por `wrangler deploy --tag`.
-- **Estado medido:** últimos runs que executaram: `ci.yml` 947 e `security.yml`
-  960, ambos em 18/09/2026 07:08 UTC. Os três `workflow_dispatch` seguintes de
-  `ci.yml` (948, 949 e 950) terminaram em `startup_failure`; desde então nenhum
-  run dos dois chega a ser criado, e todo gatilho cai num workflow sem path
-  (`BuildFailed`) — 30 de 30 na amostra de 19/09 entre 17:39 e 19:45 UTC,
-  atravessando `push`, `pull_request` e `deployment_status`. Os 4 arquivos de
-  workflow são YAML válido, então a recusa é do Actions, não do repositório.
-  Consequências medidas: #297, #298, #299 e #300 entraram na `main` sem CI
-  algum, e o `watchdog-release-tag.yml` parou no run 1102 (18/09 07:10 UTC),
-  deixando o vigia externo etiquetado em `a27edc0f` enquanto api, web e menu já
-  servem commits diferentes.
+- **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator/Owner. O
+  identificador histórico foi preservado, mas a leitura de 21/09 confirma
+  enabled=true e workflows active; não se afirma desligamento atual.
+- **Destrava:** `CI-COVERAGE-001`, `REL-SHA-001`, `PGM-GIT-GOV-001` e prova do
+  SHA exigida pelo merge; gates G-1/G1. Run criado sem jobs não certifica os
+  testes.
+- **Ação humana:** conferir a mensagem administrativa da execução,
+  uso/faturamento e políticas da conta; solicitar suporte ao GitHub se
+  necessário. Não afrouxar o ruleset nem atribuir a falha ao budget antigo sem
+  evidência atual.
+- **Evidência que fecha:** um run de `ci.yml` e um de `security.yml` com jobs e
+  checks concluídos no SHA do candidato. Qualquer substituição de autoridade de
+  release exige decisão separada; não é realizada por esta auditoria.
+- **Trabalho independente:** preparar e validar o candidato localmente,
+  preservando resultados, falhas e identidade do artefato. Os testes locais não
+  autorizam sozinhos merge, alteração do ruleset ou publicação do vigia.
+- **Estado medido:** API GitHub em 21/09/2026: enabled=true,
+  sha_pinning_required=true, cinco workflows active e referências uses fixadas
+  em SHA. Run 35609745643, evento schedule, SHA e86a777b, path BuildFailed,
+  conclusion startup_failure; total_count de jobs=0 e nenhum check-run na suíte.
+  Isso não revela o motivo administrativo exato. A hipótese de vigia com roster
+  antigo exige leitura do Worker instalado; SHAs diferentes entre API, web e
+  menu são esperados quando os watchPatterns diferem.
 
 ## B — Operação e infraestrutura
 
@@ -219,6 +219,11 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** nenhum `sk.*` em bundle/log, mapas/fallbacks 200 e
   billing aprovado.
 - **O que isto NÃO fecha:** `SEC-MAPBOX-001` continua `UNPROVEN` no candidato.
+- **Observação de 22/09/2026:** Mapbox real foi validado na prévia
+  administrativa em localhost:5173, origem já permitida. O token observado não
+  incluía pedir.mawall.com.br. O mapa do checkout público ainda precisa de
+  correção da restrição e prova no domínio; nenhuma origem foi adicionada para
+  esta prova local.
 
 ### `BLK-EMAIL-001` · Provider de e-mail e DNS
 
@@ -256,9 +261,10 @@ capability que ela travava: as capabilities com prova legada continuam
 
 ### `BLK-PUBLIC-LINK-001` · Revalidação do link público para cupom e vale
 
-- **Estado/dono:** `AWAITING_SAME_SHA_CI_AND_PUBLICATION` · Luiz / responsável
-  pela integração. Capacidade habilitável em código; ativação e prova publicada
-  ainda pendentes.
+- **Estado/dono:** `AWAITING_PUBLICATION_VALIDATION` · Luiz / responsável pela
+  integração. Merge autorizado em 22/09; capacidade habilitável em código, com
+  ativação e prova publicada ainda pendentes. CI remoto indisponível não foi
+  marcado como aprovado.
 - **Destrava:** `PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`.
 - **Ação humana:** Autorização registrada em 14/09/2026 a partir do pedido do
   usuário nesta conversa: implementar descontos e mais formas de pagamento e
@@ -296,6 +302,10 @@ capability que ela travava: as capabilities com prova legada continuam
   reconciliação D+1.
 - **Trabalho independente:** fake/contract/fault e PaymentIntent
   server-authoritative.
+- **Observação de 22/09/2026:** A #305 registra consultas a Pix reais existentes
+  no PSP. Portanto, ausência geral de credencial ou de pagamento funcional não
+  descreve o estado atual. O ciclo de callback perdido, refund e reconciliação
+  D+1 continua sem certificação integral nesta projeção.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
@@ -335,6 +345,11 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** auth/capture/3DS/refund/chargeback/settlement
   homologados.
 - **Trabalho independente:** adapter token-only e fake.
+- **Observação de 22/09/2026:** A #305 comprovou uma compra real de cartão de R$
+  1,00 capturada e liquidada, com recebedor e referência corretos. Isso
+  substitui a hipótese de cartão totalmente indisponível; não homologa 3DS,
+  chargeback ou refund. O estorno sandbox de 22/09 recebeu HTTP 500 e permanece
+  sem conclusão externa comprovada.
 
 ## E — IA, Help e privacidade
 

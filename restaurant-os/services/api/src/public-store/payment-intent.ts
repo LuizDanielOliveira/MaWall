@@ -20,6 +20,16 @@ export type ResolvedPaymentIntent = {
   cashChangeCents: number | null;
 };
 
+/** A retirada recebe no caixa canônico, que pode proibir qualquer excedente. */
+export function publicCashChangeLimit(
+  settings: { publicOrderMaxChangeCents: number; allowOverpayment?: boolean },
+  fulfillment: 'PICKUP' | 'DELIVERY',
+): number {
+  return fulfillment === 'PICKUP' && settings.allowOverpayment !== true
+    ? 0
+    : settings.publicOrderMaxChangeCents;
+}
+
 /**
  * Resolve a intenção de pagamento e CALCULA o troco.
  *

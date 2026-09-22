@@ -296,6 +296,13 @@ test("toda VITE_* consumida pelo app esta declarada no carimbo", async () => {
   const missing = [];
   for (const app of APPS) {
     for (const key of await consumedViteKeys(app.sourceRoot)) {
+      // This value is generated from the release stamp, not configurable by
+      // a VITE_* environment variable. Its identity is already manifest.commit.
+      if (app.id === "web" && key === "VITE_APP_COMMIT") {
+        const vite = await readFile(new URL("../vite.config.ts", app.sourceRoot), "utf8");
+        assert.ok(vite.includes("'import.meta.env.VITE_APP_COMMIT': JSON.stringify(stamp.commit ?? '')"));
+        continue;
+      }
       if (!app.declared.includes(key)) missing.push(`${app.id}: ${key}`);
     }
   }

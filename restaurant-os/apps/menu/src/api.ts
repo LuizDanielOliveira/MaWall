@@ -93,6 +93,8 @@ export type Store = {
   notice: string | null;
   minOrderCents: number;
   maxChangeCents: number;
+  /** API anterior não publica o teto específico da retirada. */
+  pickupMaxChangeCents?: number;
   /*
    * IDENTIDADE DA LOJA E TETOS DO PEDIDO.
    *

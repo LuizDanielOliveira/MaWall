@@ -120,7 +120,8 @@ const ruleBudgets = Object.freeze({
   // `await` ocuparia sem reprovar ninguem. A folga NAO e desta frente — medi
   // com as fontes da `main` no lugar e a contagem ja dava 299 la.
   '@typescript-eslint/require-await': 299,
-  '@typescript-eslint/no-unsafe-assignment': 167,
+  // 21/09/2026: medicao completa 162; preserva a reducao obtida no lote de midia.
+  '@typescript-eslint/no-unsafe-assignment': 162,
   // 32 -> 30 em 29/08/2026: os dois `where: AnyRecord` do dublê de Prisma em
   // catalog-publication.service.spec.ts ganharam FORMA, e `where.X.in.includes`
   // deixou de ser chamada sobre `any`.

@@ -167,7 +167,7 @@
 }
 
 .ros-overview-opening.is-critical .ros-overview-state-label {
-  color: var(--ros-overview-critical);
+  color: var(--ros-danger-strong);
   background: color-mix(in srgb, var(--ros-overview-critical) 9%, var(--ros-overview-surface));
   border-color: color-mix(in srgb, var(--ros-overview-critical) 30%, transparent);
 }

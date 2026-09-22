@@ -30,6 +30,12 @@ obrigatórios. Mantenha retirada ligada, Pix online desligado, aceite automátic
 desligado e horário aberto para a janela do monitor. Nenhum pedido de pessoa
 real entra nessa filial.
 
+O tenant dessa filial também precisa de uma assinatura interna com período
+vigente. Um trial temporário pode expirar enquanto catálogo, status de horário,
+healthcheck e deploy continuam respondendo normalmente. Registre responsável e
+data de revisão do período; o monitor não renova assinatura nem contorna o
+controle comercial por conta própria.
+
 O processo fica inerte enquanto `SYNTHETIC_MONITOR_ENABLED` não for exatamente
 `true`. Mesmo ligado, ele recusa criar qualquer pedido sem as duas confirmações
 independentes:
@@ -98,6 +104,26 @@ persistência após eviction; staging e production usam objetos distintos.
 5. Se o ticket ainda estiver na caixa da sandbox, recuse/cancele pela operação
    auditada e registre o incidente; nunca ajuste o banco manualmente.
 6. Só então reconheça o alerta no receiver externo.
+
+### HTTP 409 na criação ou no replay
+
+O log do processo inclui `stage` e, quando recebido como JSON válido de até
+4 KiB, um `businessCode` de uma lista fechada. O heartbeat mantém seu contrato
+anterior. Mensagens do servidor e corpos HTTP nunca são copiados para o log.
+Sem um código reconhecido, permanece apenas `SYNTHETIC_HTTP_409` e a etapa.
+
+`PUBLIC_STORE_UNAVAILABLE` também pode indicar bloqueio comercial. Compare,
+em leitura somente, o último pedido concluído, o período da assinatura e a
+avaliação do controle comercial da conta sandbox. `open: true` no status de
+horário não comprova elegibilidade comercial. Não atribua um 409 ao GitHub
+Actions apenas por ele aparecer na aba de deploy da Railway.
+
+Com a causa confirmada e o período interno aprovado, use a operação administrativa
+auditada de reativação da assinatura (`subscription/reactivate`, com step-up,
+motivo e fim de período). Não altere o banco diretamente nem marque pagamento
+fictício. Preserve `pending.json`: a primeira execução deve reconciliar seu
+comando original. Exija duas execuções naturais consecutivas com cancelamento
+confirmado e heartbeat de recuperação antes de declarar o serviço saudável.
 
 ## Drill
 

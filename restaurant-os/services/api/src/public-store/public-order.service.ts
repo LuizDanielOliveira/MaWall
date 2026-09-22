@@ -74,7 +74,7 @@ import { resolveModifiers } from '../orders/modifier-selection';
 import { PublicMenuService } from './public-menu.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
-import { resolvePaymentIntent } from './payment-intent';
+import { publicCashChangeLimit, resolvePaymentIntent } from './payment-intent';
 import type { ResolvedStore } from './public-store-resolver.service';
 import {
   ITEM_NOTE_MAX,
@@ -734,6 +734,7 @@ export class PublicOrderService {
         publicOrderAcceptsDelivery: true,
         publicOrderHourlyCap: true,
         publicOrderMaxChangeCents: true,
+        allowOverpayment: true,
         publicOrderChangeHourlyCapCents: true,
         publicOrderHourlyValueCapCents: true,
         publicOrderOnlinePixMode: true,
@@ -1031,7 +1032,10 @@ export class PublicOrderService {
       });
     }
     const payment = resolvePaymentIntent(dto, totalCents, {
-      maxChangeCents: settings.publicOrderMaxChangeCents,
+      maxChangeCents: publicCashChangeLimit(
+        settings,
+        wantsDelivery ? 'DELIVERY' : 'PICKUP',
+      ),
       onlinePixEnabled:
         onlinePixReleaseEnabled &&
         settings.publicOrderOnlinePixMode !== PublicOrderOnlinePixMode.DISABLED,

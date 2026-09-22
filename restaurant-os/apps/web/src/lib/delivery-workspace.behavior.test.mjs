@@ -13,8 +13,18 @@ registerTsxHooks({
       "export function useEffectiveFeatureFlags() { return {}; }",
     "/lib/effective-feature-flags.js":
       "export function releaseCapabilityQueryPolicy() { return 'unavailable'; }",
-    "/components/delivery/CourierOperationsModal.tsx":
-      "export function CourierOperationsModal() { return null; }",
+    "/components/delivery/CourierOperationsModal.tsx": `import React from 'react';
+      import { createPortal } from 'react-dom';
+      import { useDialogLifecycle } from '../../ui/dialog-lifecycle.ts';
+      globalThis.__courierModuleStarted?.();
+      await globalThis.__courierModuleGate;
+      export function CourierOperationsModal({ onClose }) {
+        const ref = React.useRef(null);
+        useDialogLifecycle(ref, onClose);
+        return createPortal(React.createElement('section', {
+          ref, role: 'dialog', tabIndex: -1, 'aria-label': 'Equipe carregada'
+        }, React.createElement('button', { onClick: onClose }, 'Fechar equipe')), document.body);
+      }`,
     "/components/delivery/IfoodDriverModal.tsx":
       "export function IfoodDriverModal() { return null; }",
     "/components/delivery/MapboxDeliveryMap.tsx": `
@@ -335,6 +345,58 @@ test("selecionar pino revela pedido filtrado na doca móvel sem despachar nem ro
   );
   assert.equal(view.document.querySelector(".rd-row.is-sel"), null);
   assert.ok(view.calls.every(({ method }) => method === "deliveryMapSnapshot"));
+});
+
+test("carregamento lento do modal pode ser cancelado e não reabre quando o chunk chega", async (t) => {
+  let finishModule;
+  let moduleStarted = false;
+  globalThis.__courierModuleGate = new Promise((resolve) => {
+    finishModule = resolve;
+  });
+  globalThis.__courierModuleStarted = () => {
+    moduleStarted = true;
+  };
+  t.after(() => {
+    finishModule();
+    delete globalThis.__courierModuleGate;
+    delete globalThis.__courierModuleStarted;
+  });
+  const view = await mount(t);
+  assert.equal(
+    moduleStarted,
+    false,
+    "the map must not load team operations on entry",
+  );
+  view.window.HTMLElement.prototype.getClientRects = function () {
+    return [this.getBoundingClientRect()];
+  };
+  await view.click(view.document.querySelector(".rd-team > summary"));
+  const trigger = view.document.querySelector(".rd-team .rd-courier.is-new");
+  trigger.focus();
+  await view.click(trigger);
+  assert.equal(moduleStarted, true);
+  assert.ok(view.document.querySelector('[role="dialog"] [role="status"]'));
+  await React.act(async () =>
+    view.document.dispatchEvent(
+      new view.window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+      }),
+    ),
+  );
+  await view.flush();
+  assert.equal(view.document.querySelector('[role="dialog"]'), null);
+  assert.equal(view.document.activeElement, trigger);
+  await React.act(async () => finishModule());
+  await view.flush();
+  assert.equal(view.document.querySelector('[role="dialog"]'), null);
+  await view.click(trigger);
+  assert.ok(view.document.querySelector('[aria-label="Equipe carregada"]'));
+  await view.click(
+    view.document.querySelector('[aria-label="Equipe carregada"] button'),
+  );
+  assert.equal(view.document.querySelector('[role="dialog"]'), null);
+  assert.equal(view.document.activeElement, trigger);
 });
 
 test("Escape fecha opções e equipe devolvendo foco ao controle que abriu, sem mutações", async (t) => {

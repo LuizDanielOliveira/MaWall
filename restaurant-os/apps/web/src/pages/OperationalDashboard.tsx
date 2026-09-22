@@ -173,13 +173,13 @@ const CustomersCenter = retryableLazyComponent(
     ),
   ),
 );
-const ReservationsCenter = retryableLazyComponent(() =>
+const ReservationsCenter = retryableLazyComponent(withLocalePart("reservations", () =>
   loadSectionModule<typeof ReservationsCenterModule>("reservations").then(
     ({ ReservationsCenter }) => ({
       default: ReservationsCenter,
     }),
   ),
-);
+));
 const SettingsCenter = retryableLazyComponent(
   withLocalePart("settings", () =>
     loadSectionModule<typeof SettingsCenterModule>("settings").then(
@@ -204,11 +204,11 @@ const IntegrationCenter = retryableLazyComponent(
     ),
   ),
 );
-const OnboardingChecklist = retryableLazyComponent(() =>
-  loadSectionModule<typeof OnboardingChecklistModule>("onboarding").then(
-    ({ OnboardingChecklist }) => ({
-      default: OnboardingChecklist,
-    }),
+const OnboardingChecklist = retryableLazyComponent(
+  withLocalePart("onboarding", () =>
+    loadSectionModule<typeof OnboardingChecklistModule>("onboarding").then(
+      ({ OnboardingChecklist }) => ({ default: OnboardingChecklist }),
+    ),
   ),
 );
 const AlertsCenter = retryableLazyComponent(() =>
@@ -216,15 +216,19 @@ const AlertsCenter = retryableLazyComponent(() =>
     ({ AlertsCenter }) => ({ default: AlertsCenter }),
   ),
 );
-const InventoryCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof InventoryCenterModule>("inventory").then(
-    ({ InventoryCenter }) => ({ default: InventoryCenter }),
+const InventoryCenter = retryableLazyComponent(
+  withLocalePart("inventory", () =>
+    loadSectionModule<typeof InventoryCenterModule>("inventory").then(
+      ({ InventoryCenter }) => ({ default: InventoryCenter }),
+    ),
   ),
 );
-const MenuCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof MenuCenterModule>("menu").then(({ MenuCenter }) => ({
-    default: MenuCenter,
-  })),
+const MenuCenter = retryableLazyComponent(
+  withLocalePart(["menu", "inventory"], () =>
+    loadSectionModule<typeof MenuCenterModule>("menu").then(({ MenuCenter }) => ({
+      default: MenuCenter,
+    })),
+  ),
 );
 import { StorefrontInbox } from "../features/commerce/StorefrontInbox";
 import { StorefrontAlert } from "../features/commerce/StorefrontAlert";

@@ -1,0 +1,110 @@
+// Carregado com a tela de Reservas; não pesa na entrada do painel.
+const reservations = {
+  reservations: {
+    errors: {
+      unexpected: "Unexpected error.",
+    },
+    stats: {
+      reservationsToday: "Reservations today",
+      activeCount_one: "{{count}} active",
+      activeCount_other: "{{count}} active",
+      arrivingNow: "Arriving now",
+      operationalWindow: "Operational window",
+      activeQueue: "Active queue",
+      longestWait: "Longest wait {{minutes}} min",
+      noWait: "No wait",
+      freeTables: "Free tables",
+      registeredTables_one: "{{count}} table registered",
+      registeredTables_other: "{{count}} tables registered",
+      noTableAccess: "No access to the table map",
+      forecast: "Forecast",
+    },
+    seatDialog: {
+      subtitle_one: "Compatible tables for {{count}} person",
+      subtitle_other: "Compatible tables for {{count}} people",
+      authorityRequired: "Confirm the available tables before continuing.",
+      pickTable: "Pick the table where the guest will be seated.",
+      pickTableHint: "Pick a table to enable the button.",
+      pickTableBlocked:
+        "Seating without a table is impossible: the server would reject it.",
+      noCompatibleTable: "No free compatible table right now.",
+      noTablesRegistered:
+        "No tables registered in this branch. Create the tables in the floor map before seating.",
+      freeTablesFor_one: "Free tables without conflict for {{count}} person.",
+      freeTablesFor_other: "Free tables without conflict for {{count}} people.",
+      searching: "Searching tables...",
+    },
+    actions: {
+      overdueTitle_one: "{{count}} overdue reservation",
+      overdueTitle_other: "{{count}} overdue reservations",
+      overdueDescription: "Confirm arrival, seat the table or mark no-show.",
+      waitlistFreeTitle_one: "{{count}} party waiting with a free table",
+      waitlistFreeTitle_other: "{{count}} parties waiting with a free table",
+      waitlistFreeDescription:
+        "Use Seat to open the table and clear the queue.",
+      arrivingTitle_one: "{{count}} arrival on the radar",
+      arrivingTitle_other: "{{count}} arrivals on the radar",
+      arrivingDescription:
+        "Prepare the front desk and check the suggested table.",
+      waitingTooLongTitle_one: "{{count}} wait over the estimate",
+      waitingTooLongTitle_other: "{{count}} waits over the estimate",
+      waitingTooLongDescription: "Call, update the estimate or mark no-show.",
+      pendingTitle_one: "{{count}} pending reservation",
+      pendingTitle_other: "{{count}} pending reservations",
+      pendingDescription: "Confirm to stabilize the floor schedule.",
+      allClearTitle: "Operation under control",
+      allClearDescription:
+        "No delays, critical queue or apparent conflict right now.",
+    },
+    form: {
+      subtitle: "Time, party size and suggested table",
+      invalidTime:
+        "Choose a valid date and time in the branch time zone. Missing or ambiguous times are not accepted.",
+    },
+    waitlistForm: {
+      subtitle: "Contact, party size and estimated wait",
+    },
+    center: {
+      kicker: "People",
+      title: "Reservations and waitlist",
+      subtitle:
+        "Schedule, waiting, arrival and table connected to the floor in real time.",
+      newReservation: "New reservation",
+      waitlistTab: "Waitlist",
+      filters: {
+        reservationsAria: "Filter reservations by status",
+        waitlistAria: "Filter waitlist by status",
+        all: "All statuses",
+        pending: "Pending",
+        confirmed: "Confirmed",
+        seated: "Seated",
+        cancelled: "Cancelled",
+        noShow: "No-show",
+        active: "Active",
+        waiting: "Waiting",
+        called: "Called",
+        seatedWaitlist: "Seated",
+        cancelledWaitlist: "Cancelled",
+      },
+      nowKicker: "Now",
+      livePriorities: "Real priorities",
+      live: "live",
+      salonKicker: "Floor",
+      capacityNow: "Capacity now",
+      tablePossible: "Table possible",
+      pickSomeone: "Select a person",
+      pickSomeoneHint:
+        "Click a reservation or waitlist entry and the real actions appear here.",
+      reservationSelected: "Selected reservation",
+      seatAndOpen: "Seat and open table",
+      reactivateConfirmed: "Reactivate as confirmed",
+      waitlistSelected: "Selected waitlist entry",
+      freeTables: "Free tables",
+      callCustomer: "Call customer",
+      tableToDefine: "To be set at service",
+      updatingSuggestions: "Updating suggested tables…",
+      waitForecast: "Wait forecast (min)",
+    },
+  },
+} as const;
+export default reservations;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import {
   SETTINGS_CROSS_RULES,

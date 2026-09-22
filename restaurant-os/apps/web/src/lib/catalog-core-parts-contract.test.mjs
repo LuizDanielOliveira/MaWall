@@ -12,6 +12,14 @@ import ptBRCustomers from "../i18n/locales/parts/pt-BR.customers.ts";
 import enUSCustomers from "../i18n/locales/parts/en-US.customers.ts";
 import ptBRSettings from "../i18n/locales/parts/pt-BR.settings.ts";
 import enUSSettings from "../i18n/locales/parts/en-US.settings.ts";
+import ptBRReservations from "../i18n/locales/parts/pt-BR.reservations.ts";
+import enUSReservations from "../i18n/locales/parts/en-US.reservations.ts";
+import ptBRMenu from "../i18n/locales/parts/pt-BR.menu.ts";
+import enUSMenu from "../i18n/locales/parts/en-US.menu.ts";
+import ptBRInventory from "../i18n/locales/parts/pt-BR.inventory.ts";
+import enUSInventory from "../i18n/locales/parts/en-US.inventory.ts";
+import ptBROnboarding from "../i18n/locales/parts/pt-BR.onboarding.ts";
+import enUSOnboarding from "../i18n/locales/parts/en-US.onboarding.ts";
 
 /*
  * O NUCLEO DO CATALOGO E O CHUNK MAIS PERTO DO TETO DO GATE DE BUNDLE.
@@ -33,12 +41,12 @@ function keyPaths(node, prefix = "") {
   );
 }
 
-test("cash, customers e admin nao moram mais no nucleo", () => {
+test("cash, customers, admin e reservations nao moram mais no nucleo", () => {
   for (const [name, core] of [
     ["pt-BR", ptBRCore],
     ["en-US", enUSCore],
   ]) {
-    for (const ns of ["cash", "customers", "admin"]) {
+    for (const ns of ["cash", "customers", "admin", "reservations", "menu", "inventory", "onboarding"]) {
       assert.equal(ns in core, false, `${name}: ${ns} voltou ao nucleo`);
     }
   }
@@ -48,6 +56,10 @@ test("cada parte existe nos dois idiomas com as mesmas chaves", () => {
   const pairs = [
     ["cash", ptBRCash, enUSCash],
     ["customers", ptBRCustomers, enUSCustomers],
+    ["reservations", ptBRReservations, enUSReservations],
+    ["menu", ptBRMenu, enUSMenu],
+    ["inventory", ptBRInventory, enUSInventory],
+    ["onboarding", ptBROnboarding, enUSOnboarding],
     [
       "admin (na parte settings)",
       { admin: ptBRSettings.admin },
@@ -68,7 +80,7 @@ test("cada parte existe nos dois idiomas com as mesmas chaves", () => {
 
 test("as rotas que leem as partes as carregam junto com o chunk", () => {
   const index = read("../i18n/index.ts");
-  for (const part of ["cash", "customers"]) {
+  for (const part of ["cash", "customers", "reservations", "menu", "inventory", "onboarding"]) {
     assert.match(
       index,
       new RegExp(`^  "${part}",$`, "m"),
@@ -84,12 +96,20 @@ test("as rotas que leem as partes as carregam junto com o chunk", () => {
     }
   }
   const dashboard = read("../pages/OperationalDashboard.tsx");
+  assert.match(dashboard, /withLocalePart\("onboarding",\s*\(\) =>\s*loadSectionModule<typeof OnboardingChecklistModule>/);
+  assert.match(dashboard, /withLocalePart\(\["menu", "inventory"\],\s*\(\) =>\s*loadSectionModule<typeof MenuCenterModule>/);
+  assert.match(dashboard, /withLocalePart\("inventory",\s*\(\) =>\s*loadSectionModule<typeof InventoryCenterModule>/);
+  assert.match(
+    dashboard,
+    /withLocalePart\("reservations",\s*\(\) =>\s*loadSectionModule<typeof ReservationsCenterModule>\(\s*"reservations"\s*,?\s*\)/,
+  );
   // Type-only namespace aliases preserve lazy loading and avoid the inline
   // import-query syntax that the portable security parser cannot fully read.
   for (const [alias, path] of [
     ["CashCenterModule", "../components/cash/CashCenter"],
     ["CustomersCenterModule", "../components/customers/CustomersCenter"],
     ["SettingsCenterModule", "../components/settings/SettingsCenter"],
+    ["ReservationsCenterModule", "../components/reservations/ReservationsCenter"],
   ]) {
     assert.ok(
       dashboard.includes(`import type * as ${alias} from "${path}";`),
@@ -132,7 +152,7 @@ test("nenhum t() das partes e chamado fora da fronteira que as carrega", () => {
   // components/cash/ seria renderizada crua por quem nunca abriu o Caixa.
   // Varredura em Node puro (sem shell: o Semgrep do CI reprova `execSync`).
   const srcDir = fileURLToPath(new URL("../../src", import.meta.url));
-  const chave = /"(cash|customers|admin)\./;
+  const chave = /["'](cash|customers|admin|reservations)\./;
   const out = readdirSync(srcDir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
     .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
@@ -143,7 +163,7 @@ test("nenhum t() das partes e chamado fora da fronteira que as carrega", () => {
     .filter(
       (file) => !file.startsWith("src/i18n/") && !file.endsWith(".test.mjs"),
     )
-    .filter((file) => !/^src\/components\/(cash|customers|admin)\//.test(file))
+    .filter((file) => !/^src\/components\/(cash|customers|admin|reservations)\//.test(file))
     // prefixo de EVENTO realtime, nao chave de texto
     .filter((file) => file !== "src/realtime/realtime-query-router.ts");
   assert.deepEqual(offenders, [], "chave de parte lida fora da fronteira lazy");

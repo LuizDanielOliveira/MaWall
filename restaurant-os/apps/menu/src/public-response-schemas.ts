@@ -351,6 +351,9 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     if (store.maxOrderCents !== null && store.maxOrderCents !== undefined) {
       moneyCents(store.maxOrderCents, "store.maxOrderCents");
     }
+    if (store.pickupMaxChangeCents !== undefined) {
+      moneyCents(store.pickupMaxChangeCents, "store.pickupMaxChangeCents", MAX_MONEY_INPUT_CENTS);
+    }
     optionalNonNegativeInteger(store.maxItems, "store.maxItems");
     const prep = record(store.prepMinutes, "store.prepMinutes");
     nonNegativeInteger(prep.min, "store.prepMinutes.min");

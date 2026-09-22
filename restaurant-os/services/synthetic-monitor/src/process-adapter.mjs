@@ -45,6 +45,7 @@ async function requestJson(config, fetchImplementation, path, init = {}) {
       throw new SyntheticMonitorError(
         `SYNTHETIC_HTTP_${response.status}`,
         "Synthetic endpoint rejected the request.",
+        { businessCode: await readPublicFailureCode(response) },
       );
     }
     const contentType = response.headers.get("content-type") ?? "";
@@ -67,6 +68,32 @@ async function requestJson(config, fetchImplementation, path, init = {}) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+// Read a bounded JSON body only to recover its machine code. The error class
+// allowlists that code; messages, identifiers and tracking credentials never
+// become logs. HTML, malformed JSON and oversized responses keep the HTTP code.
+async function readPublicFailureCode(response) {
+  if (!response.headers.get("content-type")?.toLowerCase().includes("application/json")) return null;
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 4096) return null;
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    const body = JSON.parse(new TextDecoder().decode(bytes));
+    return typeof body?.code === "string" ? body.code : null;
+  } catch { return null; }
+  finally { await reader.cancel().catch(() => undefined); }
 }
 
 async function sendHeartbeat(config, fetchImplementation, payload) {
