@@ -1,11 +1,21 @@
 import studioMaterialTokens from './studio-materials/architecture.json';
+import { useEffect, useMemo } from 'react';
 import { StudioSurfaceMaterial } from './StudioSurfaceMaterial';
 import { StudioContactShadow } from './StudioContactShadow';
 import { StudioSign, type StudioSignStyle } from './StudioSign';
 import type { StudioRoom } from './salon-studio-model';
+import { buildStudioWallStiles } from './studio-wall-stiles';
 
 function Panel({ x, y, z, w, h, d, color, order = -989 }: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; order?: number }) {
   return <mesh receiveShadow castShadow renderOrder={order} position={[x, y, z]}><boxGeometry args={[w, h, d]} /><StudioSurfaceMaterial surface="paint" color={color} roughness={.7} /></mesh>;
+}
+
+function WallStiles({ length }: { length: number }) {
+  const geometry = useMemo(() => buildStudioWallStiles(length), [length]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} receiveShadow castShadow renderOrder={-989}>
+    <StudioSurfaceMaterial surface="paint" color={studioMaterialTokens.wallStile} roughness={.7} />
+  </mesh>;
 }
 
 function Sconce({ brightness }: { brightness: number }) {
@@ -25,7 +35,7 @@ export function StudioArchitecture({ room, brand, brightness, subtitle = '', sty
   const wall = (length: number) => <group>
     <Panel x={length / 2} y={wallH / 2} z={-.1} w={length + .15} h={wallH} d={.19} color={room.wallColor} order={-990} />
     <Panel x={length / 2} y={.42} z={.006} w={length} h={.8} d={.028} color={studioMaterialTokens.wallPanel} />
-    {Array.from({ length: Math.min(36, Math.ceil(length / .47)) }, (_, i) => <Panel key={i} x={.05 + i * .47} y={.44} z={.027} w={.027} h={.72} d={.026} color={studioMaterialTokens.wallStile} />)}
+    <WallStiles length={length} />
     <Panel x={length / 2} y={.06} z={.048} w={length} h={.1} d={.07} color={studioMaterialTokens.skirting} />
     <Panel x={length / 2} y={.83} z={.035} w={length} h={.045} d={.055} color={studioMaterialTokens.dadoRail} />
     <Panel x={length / 2} y={wallH} z={-.08} w={length + .22} h={.14} d={.29} color={studioMaterialTokens.cornice} />
