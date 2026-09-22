@@ -10,14 +10,14 @@
   },
   "schemaActual": {
     "source": "candidate-tree",
-    "migrationHead": "20260903120000_o_86_do_complemento",
-    "schemaFingerprint": "sha256:e90d8c80b5f1bf0e",
-    "datamodelFingerprint": "sha256:a9797d52cb08ec782ad31548debbf2a7662875cdf9b3c89adb020124f51034b4",
-    "migrationCount": 243
+    "migrationHead": "20260922121000_retention_personal_classes",
+    "schemaFingerprint": "sha256:140bd065a03af211",
+    "datamodelFingerprint": "sha256:599582923e2e7c0b329afb7ce0727a897d89ef972e876915b7965ea7a2653277",
+    "migrationCount": 254
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
-    "sha256": "sha256:c095ee966eb18b0e124ac3eb7f519876a770a60ca50c13a51985b026f8ab856a",
+    "sha256": "sha256:0815331ebba68237ab3f4fc427fff2d7c173ae053d8cd897048d115f1f4eb512",
     "state": "AUTHENTICATED_PARTIAL"
   },
   "betaProfile": {
@@ -130,7 +130,8 @@
       "FULL_CAPABILITY_SANDBOX_BLOCKED",
       "PROGRAM_GATES_INCONCLUSIVE",
       "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
-      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL"
+      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+      "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
     ],
     "waivers": []
   }
