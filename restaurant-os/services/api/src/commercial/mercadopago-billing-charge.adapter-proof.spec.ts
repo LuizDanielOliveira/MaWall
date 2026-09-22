@@ -14,6 +14,7 @@ import {
   centavosParaReais,
   reaisParaCentavos,
 } from './mercadopago-billing-charge.provider';
+import { chargeErrorDisposition } from './subscription-lifecycle.service';
 
 /**
  * A MENSALIDADE DO MAWALL, COBRADA DE VERDADE.
@@ -255,6 +256,80 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
         status: 'SUCCEEDED',
         externalPaymentId: 'pay-9',
       });
+    });
+
+    it.each([
+      { status: 'authorized', captured: false },
+      { status: 'authorized' },
+      { status: 'approved', captured: false },
+    ])('nao quita nem recusa uma reserva sem captura: %j', async (body) => {
+      const { provider, chamadas } = adapter({
+        respostas: [{ status: 201, body: { id: 'pay-reserved', ...body } }],
+      });
+
+      const error: unknown = await provider
+        .charge(PEDIDO)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BillingChargeProtocolError);
+      // Preserva a tentativa para consulta; FAILED abriria dunning e outra cobranca.
+      expect(chargeErrorDisposition(error)).toBe('RECONCILE_BEFORE_BURN');
+      expect(chamadas).toHaveLength(1);
+    });
+
+    it('so confirma a mesma autorizacao depois que a consulta prova a captura', async () => {
+      const authorized = {
+        id: 1329482041,
+        status: 'authorized',
+        status_detail: 'pending_capture',
+        captured: false,
+      };
+      const { provider, chamadas } = adapter({
+        respostas: [
+          { status: 201, body: authorized },
+          { status: 200, body: { results: [authorized] } },
+          {
+            status: 200,
+            body: {
+              results: [
+                {
+                  ...authorized,
+                  status: 'approved',
+                  status_detail: 'accredited',
+                  captured: true,
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const query = {
+        tenantId: PEDIDO.tenantId,
+        externalInvoiceId: PEDIDO.externalInvoiceId,
+        idempotencyKey: PEDIDO.idempotencyKey,
+      };
+
+      await expect(provider.charge(PEDIDO)).rejects.toBeInstanceOf(
+        BillingChargeProtocolError,
+      );
+      await expect(provider.getCharge(query)).rejects.toBeInstanceOf(
+        BillingChargeProtocolError,
+      );
+      await expect(provider.getCharge(query)).resolves.toEqual({
+        status: 'SUCCEEDED',
+        externalPaymentId: String(authorized.id),
+      });
+      expect(chamadas.map(({ method }) => method)).toEqual([
+        'POST',
+        'GET',
+        'GET',
+      ]);
+      expect(
+        chamadas
+          .slice(1)
+          .map(({ url }) =>
+            new URL(url).searchParams.get('external_reference'),
+          ),
+      ).toEqual([PEDIDO.idempotencyKey, PEDIDO.idempotencyKey]);
     });
 
     it('id NUMERICO do provedor vira id de pagamento em string', async () => {
