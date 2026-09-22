@@ -642,7 +642,7 @@ export const t = {
     // coisas que tiram a dúvida de quem hesita: nada é cobrado nesta tela, e
     // onde o código vai aparecer.
     pixOnlineExpanded:
-      "Nada é cobrado agora: o código Pix aparece na tela de confirmação, com o valor exato do pedido, e você paga pelo app do banco.",
+      "Na próxima etapa, copie o código Pix ou leia o QR Code para pagar no app do banco.",
     // A forma que o VALOR apagou continua na lista — apagada e com o motivo.
     // Sumir com ela faria quem sempre pagou em dinheiro concluir que a página
     // quebrou; mostrá-la ativa prometeria um pagamento que o servidor recusa.
@@ -662,15 +662,15 @@ export const t = {
      *
      * "Cartão de crédito" e não "Cartão agora" (veredito do dono, 28/08):
      * nomear a forma pelo que ela É lê melhor na lista, e o QUANDO já vem na
-     * linha de apoio logo abaixo ("a confirmação sai na hora") e no card de
+     * linha de apoio logo abaixo ("Crédito pelo site") e no card de
      * baixo, que diz "na maquininha".
      */
     cardOnline: "Cartão de crédito",
-    cardOnlineHint: "Crédito pelo site. A confirmação sai na hora.",
+    cardOnlineHint: "Crédito pelo site, com confirmação do banco.",
     // O parcelamento é o que decide o pedido caro, então ele aparece ANTES do
     // toque — descobrir "em até 6x" só dentro do formulário é descobrir tarde.
     cardOnlineInstallmentsHint: (parcelas: number) =>
-      `Crédito pelo site, em até ${parcelas}x. A confirmação sai na hora.`,
+      `Crédito pelo site, em até ${parcelas}x.`,
     // Na confirmação a bandeira e as parcelas já não importam: importa saber
     // que este pedido não se paga de novo na porta.
     cardOnlinePlaced: "Cartão pago pelo site",

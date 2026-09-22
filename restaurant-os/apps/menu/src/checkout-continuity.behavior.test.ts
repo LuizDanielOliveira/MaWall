@@ -5,6 +5,7 @@ import * as apiModule from './api.ts';
 import { createCheckoutDraft } from './state/checkout-draft.ts';
 import {
   React,
+  act,
   click,
   input,
   loadComponent,
@@ -12,6 +13,7 @@ import {
 } from '../../web/src/lib/test-support/component-harness.mjs';
 
 const noop = () => {};
+let pendingCardPreparation: Promise<null> | null = null;
 window.matchMedia = (media: string) => ({
   media,
   matches: false,
@@ -31,7 +33,12 @@ const { CheckoutScreen } = loadComponent(
     '../api.ts': apiModule,
     '../state/lazy-screens': {
       prefetchCardForm: noop,
-      CardPaymentForm: () => null,
+      CardPaymentForm: ({ ref }: { ref: unknown }) => {
+        React.useImperativeHandle(ref, () => ({
+          seal: () => pendingCardPreparation ?? Promise.resolve(null),
+        }));
+        return null;
+      },
     },
   },
 );
@@ -193,9 +200,19 @@ test('voltar do endereço preserva forma, troco, observação e agendamento em m
         )
       : React.createElement(CheckoutScreen, {
           ...props,
+          fulfillment: 'DELIVERY',
+          deliveryForm: { number: '10', complement: '', reference: '' },
+          deliveryQuote: {
+            delivery: { feeCents: 500 },
+            address: {
+              street: 'Rua de teste',
+              district: 'Centro',
+              city: 'Cidade teste',
+            },
+          },
           draft,
           onDraftChange: setDraft,
-          onBack: () => setAway(true),
+          onEditAddress: () => setAway(true),
         });
   }
   const screen = await mount(Journey);
@@ -217,7 +234,7 @@ test('voltar do endereço preserva forma, troco, observação e agendamento em m
       screen.element.querySelector('.shop-change input[inputmode="decimal"]'),
       '50,00',
     );
-    await click(screen.element.querySelector('.shop-co__back'));
+    await click(screen.element.querySelector('.shop-co__alter'));
     await click(screen.element.querySelector('button'));
     assert.equal(
       (
@@ -238,7 +255,7 @@ test('voltar do endereço preserva forma, troco, observação e agendamento em m
     await click(
       screen.element.querySelector('input[name="payment"][value="PIX_ONLINE"]'),
     );
-    await click(screen.element.querySelector('.shop-co__back'));
+    await click(screen.element.querySelector('.shop-co__alter'));
     await click(screen.element.querySelector('button'));
     assert.equal(
       (screen.element.querySelector('textarea') as HTMLTextAreaElement).value,
@@ -270,6 +287,63 @@ test('voltar do endereço preserva forma, troco, observação e agendamento em m
       false,
     );
   } finally {
+    await screen.unmount();
+  }
+});
+
+test('rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido', async () => {
+  let finish!: (value: null) => void;
+  pendingCardPreparation = new Promise<null>((resolve) => {
+    finish = resolve;
+  });
+  let submits = 0;
+  const screen = await mount(CheckoutScreen, {
+    ...props,
+    onSubmit: async () => {
+      submits++;
+    },
+  });
+  try {
+    await click(
+      screen.element.querySelector(
+        'input[name="payment"][value="CARD_ONLINE"]',
+      ),
+    );
+    await click(screen.element.querySelector('.shop-co__consent input'));
+    await click(screen.element.querySelector('button[type="submit"]'));
+    assert.equal(
+      (screen.element.querySelector('.shop-co__back') as HTMLButtonElement)
+        .disabled,
+      true,
+    );
+    assert.equal(
+      (
+        screen.element.querySelector(
+          'input[name="payment"][value="PIX_ONLINE"]',
+        ) as HTMLInputElement
+      ).disabled,
+      true,
+    );
+    assert.equal(
+      (screen.element.querySelector('input[type="tel"]') as HTMLInputElement)
+        .disabled,
+      true,
+    );
+    assert.equal(submits, 0);
+    await act(async () => {
+      finish(null);
+    });
+    assert.equal(
+      (screen.element.querySelector('.shop-co__back') as HTMLButtonElement)
+        .disabled,
+      false,
+    );
+    assert.equal(submits, 0);
+  } finally {
+    await act(async () => {
+      finish(null);
+    });
+    pendingCardPreparation = null;
     await screen.unmount();
   }
 });

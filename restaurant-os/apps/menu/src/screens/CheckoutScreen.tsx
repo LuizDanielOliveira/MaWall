@@ -428,7 +428,8 @@ export function CheckoutScreen({
     cart.subtotalCents,
     store?.minOrderCents ?? 0,
   );
-  const locked = transactionState !== 'idle' || couponBusy;
+  // Tokenization can be waiting on the provider before App freezes the order.
+  const locked = sending || transactionState !== 'idle' || couponBusy;
 
   /*
    * O AGENDAMENTO PASSOU A EXISTIR COM A LOJA FECHADA (29/08/2026) — e isso
