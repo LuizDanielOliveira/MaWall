@@ -867,12 +867,17 @@ a.shop-skip {
 
 .shop-pin__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
 
 .shop-pin__actions .shop-btn {
   flex: 1 1 8rem;
+}
+
+.shop-pin__actions .shop-btn--primary {
+  flex-basis: 100%;
 }
 
 /* A9 da Rodada 2: o mapa entra no padrao dos cards — raio grande, sombra no

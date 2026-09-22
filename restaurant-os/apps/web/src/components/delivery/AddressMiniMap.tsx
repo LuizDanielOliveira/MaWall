@@ -44,6 +44,7 @@ export function AddressMiniMap({
   maxKm,
   outOfRange,
   onPinMove,
+  onReadyChange,
 }: {
   /** Token PUBLICO do Mapbox (`GET /delivery/location`). Ausente → croqui. */
   token: string | null;
@@ -53,9 +54,13 @@ export function AddressMiniMap({
   maxKm: number;
   outOfRange: boolean;
   onPinMove: (next: Point) => void;
+  onReadyChange?: (ready: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [glFailed, setGlFailed] = useState(false);
+  useEffect(() => {
+    if (!token || glFailed) onReadyChange?.(false);
+  }, [token, glFailed, onReadyChange]);
 
   if (token && !glFailed) {
     return (
@@ -67,6 +72,7 @@ export function AddressMiniMap({
         maxKm={maxKm}
         outOfRange={outOfRange}
         onPinMove={onPinMove}
+        onReadyChange={onReadyChange}
         onFail={() => setGlFailed(true)}
       />
     );
@@ -95,6 +101,7 @@ function GlMiniMap({
   outOfRange,
   onPinMove,
   onFail,
+  onReadyChange,
 }: {
   token: string;
   origin: Point | null;
@@ -104,6 +111,7 @@ function GlMiniMap({
   outOfRange: boolean;
   onPinMove: (next: Point) => void;
   onFail: () => void;
+  onReadyChange?: (ready: boolean) => void;
 }) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -116,6 +124,8 @@ function GlMiniMap({
   // vez. A ref e o que impede o listener de chamar uma versao velha da funcao.
   const moveRef = useRef(onPinMove);
   moveRef.current = onPinMove;
+  const readinessCallback = useRef(onReadyChange);
+  readinessCallback.current = onReadyChange;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -158,7 +168,9 @@ function GlMiniMap({
           map.setConfigProperty("basemap", "showPointOfInterestLabels", false);
           map.setConfigProperty("basemap", "showTransitLabels", false);
           map.setConfigProperty("basemap", "show3dObjects", false);
-          applyAddressNumberLabels(map, dark);
+          // Optional number coverage must never prevent the basemap, zones or
+          // draggable entrance from mounting if an extra layer is unavailable.
+          try { applyAddressNumberLabels(map, dark); } catch { /* keep the usable basemap */ }
         };
         themeObserver = new MutationObserver(syncTheme);
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -191,7 +203,9 @@ function GlMiniMap({
           // The map is loaded asynchronously; initial point/origin effects must
           // run again, even if their props did not change during script load.
           setMapEpoch((epoch) => epoch + 1);
+          readinessCallback.current?.(true);
         });
+        map.on("error", () => { if (!disposed) readinessCallback.current?.(false); });
 
         // Clicar no mapa move o pino. E o gesto que um operador tenta primeiro,
         // antes de descobrir que o marcador arrasta.
@@ -207,6 +221,7 @@ function GlMiniMap({
 
     return () => {
       disposed = true;
+      readinessCallback.current?.(false);
       resizeObserver?.disconnect();
       themeObserver?.disconnect();
       readyRef.current = false;
@@ -238,7 +253,7 @@ function GlMiniMap({
         const element = document.createElement("div");
         element.className = "amm-origin";
         element.setAttribute("aria-hidden", "true");
-        originMarkerRef.current = new gl.Marker({ element }).addTo(map);
+        originMarkerRef.current = new gl.Marker({ element }).setLngLat([origin.lng, origin.lat]).addTo(map);
       }
       originMarkerRef.current.setLngLat([origin.lng, origin.lat]);
     });
@@ -275,7 +290,7 @@ function GlMiniMap({
           const next = marker.getLngLat?.();
           if (next) moveRef.current({ lat: next.lat, lng: next.lng });
         });
-        marker.addTo(mapRef.current);
+        marker.setLngLat([point.lng, point.lat]).addTo(map);
         markerRef.current = marker;
       }
       markerRef.current.setLngLat([point.lng, point.lat]);

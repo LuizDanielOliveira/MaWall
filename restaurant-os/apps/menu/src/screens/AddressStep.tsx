@@ -444,18 +444,22 @@ export function AddressStep({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (loading || !complete) return;
+    const submitted = formRef.current;
 
     // A confirmacao SEMPRE termina com um token que corresponde ao que esta na
     // tela. Complemento e referencia digitados depois da ultima cotacao entram
     // aqui — sao eles que o entregador le na porta.
-    const fresh = inSync ? quote : await runQuote(form);
+    const fresh = inSync ? quote : await runQuote(submitted);
     if (!fresh || !fresh.delivery.withinRange) return;
-    if (!fresh.precision.preciseEnough && reviewedAddress !== quoteKeyOf(form, allowMap)) {
+    // Notes do not change the delivery fee, but they still belong to the signed
+    // request. Editing them while confirming must never submit the old draft.
+    if (keyOf(submitted, allowMap) !== keyOf(formRef.current, allowMap)) return;
+    if (!fresh.precision.preciseEnough && reviewedAddress !== quoteKeyOf(submitted, allowMap)) {
       reviewRef.current?.scrollIntoView({ block: "center" });
       reviewRef.current?.querySelector<HTMLInputElement>("input")?.focus();
       return;
     }
-    onConfirm(form, fresh);
+    onConfirm(submitted, fresh);
   }
 
   const resolved = quote?.address;
@@ -887,13 +891,14 @@ function panToCoordinate(
   dx: number,
   dy: number,
   renderedWidth: number,
+  zoom: number,
 ) {
   // Quanto o navegador esticou a imagem: 1 px de tela nao e 1 px do mapa.
   const scale = renderedWidth / MAP_WIDTH || 1;
   // Static Images usa a grade vetorial de 512px, nao a raster de 256px.
   // @2x muda apenas a densidade; `scale` ja inclui o tamanho CSS/ajuste.
   // https://github.com/mapbox/geo-viewport#tile-sizes
-  const world = 512 * 2 ** MAP_ZOOM;
+  const world = 512 * 2 ** zoom;
   const x = ((center.longitude + 180) / 360) * world;
   const sinLatitude = Math.sin((center.latitude * Math.PI) / 180);
   const y =
@@ -919,6 +924,7 @@ function PinConfirm({
   preciseEnough: boolean;
   onPin: (coordinate: Coordinate) => void;
 }) {
+  const [zoom, setZoom] = useState(preciseEnough ? MAP_ZOOM : 14);
   // O tema da loja prevalece sobre o aparelho; sem escolha explicita, usamos
   // a preferencia do sistema. O estilo fica estavel durante este passo.
   const dark = useMemo(() => {
@@ -934,19 +940,26 @@ function PinConfirm({
   }, []);
 
   const source = MAPBOX_TOKEN
-    ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${MAP_ZOOM},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
+    ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${zoom},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
     : null;
 
   // Cada centro tem seu proprio load/erro/arrasto. A cotacao pode atualizar
   // este componente sem desmonta-lo: nao reutilize pino ou imagem anteriores.
   return (
+    <div>
     <PinMap
       key={`${source}:${center.latitude}:${center.longitude}`}
       source={source}
       center={center}
       preciseEnough={preciseEnough}
+      zoom={zoom}
       onPin={onPin}
     />
+    {source ? <div className="shop-pin__actions" aria-label={t.address.mapZoom}>
+      <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom <= 12} onClick={() => setZoom(current => Math.max(12, current - 1))}>{t.address.mapZoomOut}</button>
+      <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom >= 19} onClick={() => setZoom(current => Math.min(19, current + 1))}>{t.address.mapZoomIn}</button>
+    </div> : null}
+    </div>
   );
 }
 
@@ -954,11 +967,13 @@ function PinMap({
   source,
   center,
   preciseEnough,
+  zoom,
   onPin,
 }: {
   source: string | null;
   center: Coordinate;
   preciseEnough: boolean;
+  zoom: number;
   onPin: (coordinate: Coordinate) => void;
 }) {
   const [adjusting, setAdjusting] = useState(false);
@@ -1038,7 +1053,7 @@ function PinMap({
   function commit() {
     if (!mapLoaded || mapFailed) return;
     const width = imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH;
-    onPin(panToCoordinate(center, offset.x, offset.y, width));
+    onPin(panToCoordinate(center, offset.x, offset.y, width, zoom));
     setOffset({ x: 0, y: 0 });
     setAdjusting(false);
   }
@@ -1211,12 +1226,14 @@ function PinMap({
                 offset.x,
                 offset.y,
                 imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH,
+                zoom,
               ).latitude.toFixed(6),
               panToCoordinate(
                 center,
                 offset.x,
                 offset.y,
                 imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH,
+                zoom,
               ).longitude.toFixed(6),
             )}
           </output>

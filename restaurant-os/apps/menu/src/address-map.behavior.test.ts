@@ -442,3 +442,65 @@ test("a location permission answered after changing the house cannot replace the
     else Reflect.deleteProperty(navigator, "geolocation");
   }
 });
+
+test("a reference edited while confirmation is in flight cannot submit the previous delivery instructions", async () => {
+  let finish: ((result: ReturnType<typeof quote>) => void) | undefined;
+  const requests: Array<{ reference?: string }> = [];
+  const confirmed: Array<{ reference: string }> = [];
+  const app = await mount(AddressStep, {
+    slug: "test", currency: "BRL", locale: "pt-BR", allowMap: true,
+    initial: { postalCode: "18070230", number: "111", withoutNumber: false, complement: "", reference: "Portão A", pin: null, gps: null },
+    memory: { quote: async (_call: unknown, request: { reference?: string }) => {
+      requests.push(request);
+      return requests.length === 1 ? new Promise(resolve => { finish = resolve; }) : quote(null);
+    } },
+    onConfirm: (form: { reference: string }) => confirmed.push(form), onPickup: noop, onBack: noop,
+  });
+  try {
+    const submit = () => act(async () => required(app.element, "form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    await submit();
+    await input(required(app.element, `input[placeholder="${t.address.referencePlaceholder}"]`), "Portão B");
+    await act(async () => finish?.(quote(null)));
+    assert.equal(confirmed.length, 0);
+    await submit();
+    assert.equal(requests.at(-1)?.reference, "Portão B");
+    assert.equal(confirmed[0]?.reference, "Portão B");
+  } finally { await app.unmount(); }
+});
+
+test("an approximate point can zoom out over a kilometer without spending a delivery quotation per zoom", async () => {
+  const requests: Array<{ pin?: { latitude: number; longitude: number } }> = [];
+  const center = { latitude: -23.5, longitude: -47.4 };
+  const app = await mount(AddressStep, {
+    slug: "test", currency: "BRL", locale: "pt-BR", allowMap: true,
+    initial: { postalCode: "18070230", number: "111", withoutNumber: false, complement: "", reference: "", pin: null, gps: null },
+    memory: { quote: async (_call: unknown, request: { pin?: { latitude: number; longitude: number } }) => {
+      requests.push(request);
+      return { ...quote(request.pin ?? center), precision: { source: "GEOCODE", meters: 800, preciseEnough: false } };
+    } },
+    onConfirm: noop, onPickup: noop, onBack: noop,
+  });
+  try {
+    await settleQuote();
+    assert.match(required<HTMLImageElement>(app.element, ".shop-map__img").src, /,14,0\//);
+    await click(button(app.element, t.address.mapZoomOut));
+    await click(button(app.element, t.address.mapZoomOut));
+    assert.equal(button(app.element, t.address.mapZoomOut).disabled, true);
+    const image = required<HTMLImageElement>(app.element, ".shop-map__img");
+    assert.match(image.src, /,12,0\//);
+    image.getBoundingClientRect = () => ({ width: 640, height: 360 }) as DOMRect;
+    await imageEvent(image, "load");
+    await click(button(app.element, t.address.pinAdjust));
+    for (let count = 0; count < 10; count += 1) {
+      await act(async () => required<HTMLElement>(app.element, ".shop-map__grab").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+    }
+    assert.equal(requests.length, 1, "zooming and moving the draft do not request a road quote");
+    await click(button(app.element, t.address.pinSave));
+    await settleQuote();
+    assert.equal(requests.length, 2);
+    const pin = requests[1]?.pin;
+    assert.ok(pin);
+    assert.ok(Math.abs(pin.longitude - center.longitude) > 0.01, "coarse zoom can correct a centroid more than one kilometer away in one quotation");
+    assert.ok(Math.abs(pin.latitude - center.latitude) < 1e-8);
+  } finally { await app.unmount(); }
+});
