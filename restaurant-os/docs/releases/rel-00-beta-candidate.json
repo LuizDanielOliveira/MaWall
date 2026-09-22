@@ -17,7 +17,7 @@
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
-    "sha256": "sha256:0815331ebba68237ab3f4fc427fff2d7c173ae053d8cd897048d115f1f4eb512",
+    "sha256": "sha256:d80f5ccbc88aaa12c2769b2fd0776c72c90d0bb8271959a88a72edf94802a411",
     "state": "AUTHENTICATED_PARTIAL"
   },
   "betaProfile": {
@@ -49,7 +49,7 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "db-backup": {
@@ -70,14 +70,14 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "menu": {
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "redpanda": {
@@ -98,28 +98,28 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "worker": {
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "worker-analytics": {
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "worker-outbound": {
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     }
   },
