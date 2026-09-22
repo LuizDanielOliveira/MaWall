@@ -21,8 +21,10 @@ import {
   canonicalCapabilityKeyProblems,
   fullCapabilitySandboxProblems,
   migrationHistoryProblems,
+  migrationPolicyFindings,
   railwayInventoryFreshnessProblems,
   railwayInventoryProblems,
+  sanitizeEvidenceText,
 } from "./release-candidate.mjs";
 import {
   RAILWAY_RELEASE_SERVICE_DEFINITIONS,
@@ -55,6 +57,48 @@ export class CommandFailure extends Error {
     this.exitCode = exitCode || 1;
     this.sanitizedLog = sanitizedLog;
   }
+}
+
+/** Only curated policy metadata may survive a failed phase, never raw SQL. */
+export class MigrationPolicyFailure extends Error {
+  constructor(summary) {
+    const details = summary.findings
+      .map(
+        (finding) =>
+          `${finding.path} [${finding.rule}] ${finding.statementSha256.slice(0, 12)}`,
+      )
+      .join("; ");
+    super(
+      `${summary.findingCount} migration finding(s) bloqueante(s): ${details}`,
+    );
+    this.name = "MigrationPolicyFailure";
+    this.summary = summary;
+  }
+}
+
+/** Shared judgment and complete failure evidence for preflight and verify. */
+export function verifyCandidateMigrationPolicy(files) {
+  const findings = migrationPolicyFindings(files);
+  const filesInspected = files.map((file) => sanitizeEvidenceText(file.path));
+  if (findings.length === 0) return { filesInspected, findings: 0 };
+
+  throw new MigrationPolicyFailure({
+    filesInspected,
+    migrationCount: files.length,
+    findingCount: findings.length,
+    affectedMigrationCount: new Set(findings.map((finding) => finding.path))
+      .size,
+    countByRule: findings.reduce((counts, finding) => {
+      counts[finding.rule] = (counts[finding.rule] ?? 0) + 1;
+      return counts;
+    }, {}),
+    findings: findings.map(({ path, rule, statementSha256, reason }) => ({
+      path: sanitizeEvidenceText(path),
+      rule,
+      statementSha256,
+      reason: sanitizeEvidenceText(reason),
+    })),
+  });
 }
 
 export function runCaptured(
