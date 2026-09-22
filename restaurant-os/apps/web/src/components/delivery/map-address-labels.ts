@@ -1,4 +1,5 @@
 import type { MapboxMap } from "../../lib/mapbox-gl-loader";
+import mapColorTokens from "../../design-system/v2/map-colors.json";
 
 export const ADDRESS_NUMBER_SOURCE = "mawall-address-numbers";
 const SOURCE = ADDRESS_NUMBER_SOURCE;
@@ -33,6 +34,8 @@ export function applyAddressNumberLabels(map: MapboxMap, dark: boolean): void {
       paint: { "text-halo-width": 1.5, "text-halo-blur": 0.5 },
     });
   }
-  map.setPaintProperty(LAYER, "text-color", dark ? "#f4f1eb" : "#37332f");
-  map.setPaintProperty(LAYER, "text-halo-color", dark ? "#21252b" : "#ffffff");
+  // Mapbox receives concrete colour values, never unresolved CSS variables.
+  const colors = mapColorTokens.houseNumber[dark ? "dark" : "light"];
+  map.setPaintProperty(LAYER, "text-color", colors.ink);
+  map.setPaintProperty(LAYER, "text-halo-color", colors.halo);
 }

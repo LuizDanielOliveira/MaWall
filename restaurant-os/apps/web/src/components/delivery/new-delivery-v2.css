@@ -58,8 +58,8 @@
 
 .addr-number { display: grid; gap: 0.4rem; margin-block: 0.75rem; }
 .addr-number > span { font-weight: 600; }
-.addr-number > input { min-height: 44px; width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-muted); color: var(--text); }
-.addr-number > small { color: var(--muted); }
+.addr-number > input { min-height: 44px; width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--ros-border); border-radius: 9px; background: var(--ros-color-ivory-100); color: var(--ros-text); }
+.addr-number > small { color: var(--ros-text-muted); }
 .addr-confirm { display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 0.75rem; font-size: 0.75rem; line-height: 1.45; }
 .addr-confirm > input { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; }
 .rd-new-delivery .amm-sketch { cursor: default; }

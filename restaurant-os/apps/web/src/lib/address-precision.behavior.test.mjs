@@ -180,6 +180,9 @@ test("house-number layer is provider-backed, collision-safe, theme-aware and ide
   const sources = new Map(), layers = new Map(), paints = new Map();
   const map = { getStyle: () => ({ layers: [...layers.values()] }), getSource: key => sources.get(key), getLayer: key => layers.get(key), addSource: (key, value) => sources.set(key, value), addLayer: value => layers.set(value.id, value), setPaintProperty: (id, key, value) => paints.set(`${id}:${key}`, value) };
   applyAddressNumberLabels(map, false);
+  const layerId = [...layers.keys()][0];
+  assert.equal(paints.get(`${layerId}:text-color`), "#37332f");
+  assert.equal(paints.get(`${layerId}:text-halo-color`), "#ffffff");
   applyAddressNumberLabels(map, true);
   assert.equal(sources.size, 1); assert.equal(layers.size, 1);
   const layer = [...layers.values()][0];
@@ -189,6 +192,7 @@ test("house-number layer is provider-backed, collision-safe, theme-aware and ide
   assert.equal(layer.layout["text-allow-overlap"], false);
   assert.equal(layer.minzoom, 17);
   assert.equal(paints.get(`${layer.id}:text-color`), "#f4f1eb");
+  assert.equal(paints.get(`${layer.id}:text-halo-color`), "#21252b");
   const existing = { ...map, getStyle: () => ({ layers: [{ id: "native-numbers", "source-layer": "housenum_label" }] }), addSource: () => assert.fail("do not duplicate native labels") };
   applyAddressNumberLabels(existing, false);
 });

@@ -1,4 +1,5 @@
 import studioMaterialTokens from './studio-materials/equipment-geometry.json';
+import studioBatchMaterialTokens from './studio-materials/seating-batch.json';
 import {
   Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry,
   Matrix4, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3,
@@ -72,7 +73,7 @@ class Assembly {
     // Keep the authored transparent batches intact: their colour and bounds
     // determine their appearance and sorting. Opaque pieces can share a draw
     // when every shader input except colour matches.
-    const bakedFinish = finish.transparent ? finish : { ...finish, color: '#ffffff' };
+    const bakedFinish = finish.transparent ? finish : { ...finish, color: studioBatchMaterialTokens.vertexColorBase };
     const key = finish.transparent ? JSON.stringify(finish)
       : JSON.stringify(Object.entries(bakedFinish).sort(([a], [b]) => a.localeCompare(b)));
     const group = this.pieces.get(key) ?? { finish: bakedFinish, geometries: [] };
