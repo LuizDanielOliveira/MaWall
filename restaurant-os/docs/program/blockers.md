@@ -153,6 +153,12 @@ capability que ela travava: as capabilities com prova legada continuam
   SLA; dead-man switch validado.
 - **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato — a
   prova ativa está em `c1ccaabd`, 214 commits atrás.
+- **Observação 22/09:** Monitor sintético reativado com duas execuções naturais
+  completas. Watchdog publicado às 21:58 UTC, seis checks de identidade
+  healthy/OK em d003aede no ciclo natural das 22:00 UTC e recibo técnico
+  Discord;
+  [prova](../releases/evidence/watchdog-release-identity-2026-09-22.md). Leitura
+  ainda dentro da tolerância; reconhecimento humano não comprovado.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
@@ -165,6 +171,9 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** zero leaks, falso positivo sob limite, enforce em
   coorte e rollback exercitado.
 - **O que isto NÃO fecha:** `TEN-GUARD-001` continua `UNPROVEN` no candidato.
+- **Observação 22/09:** API e quatro workers em d003aede declararam
+  TENANT_GUARD_MODE=enforce no snapshot autenticado de 21:57 UTC. A observação
+  de configuração não substitui a prova integral de isolamento/rollback do gate.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
@@ -191,6 +200,12 @@ capability que ela travava: as capabilities com prova legada continuam
   e reconciliação assinada.
 - **O que isto NÃO fecha:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`,
   `PILOT-JOURNEY-001` e `CERT-RELIABILITY-001` seguem `UNPROVEN` no candidato.
+- **Observação 22/09:** Backup oficial extraordinário já no schema 254
+  restaurado com API d003aede local, 439 indicadores, zero migrations e seis
+  leituras HTTP aprovadas;
+  [prova nativa 254](../releases/evidence/backup-native254-and-api-d003aede-2026-09-22.md).
+  141,93 s locais não são RTO Railway; failover, jobs/chaves e rollback
+  continuam sem prova integral.
 
 ## C — Plataforma e integrações
 
@@ -200,12 +215,23 @@ capability que ela travava: as capabilities com prova legada continuam
   · readiness `D3_PARTIAL`
 - **Destrava:** dez capabilities, incluindo Integration Hub/QA de escala; gates
   G2/G5.
-- **Ação humana:** concluir Order/Logistics/Financial, fornecer IDs/escopos no
-  cofre e habilitar merchant piloto.
-- **Evidência que fecha:** capability matrix aprovada, pedido real controlado,
-  write-back e settlement reconciliados.
-- **Trabalho independente:** fault matrix, journal, UI de reconciliação e flags
-  default-off.
+- **Ação humana:** conferir módulos e credenciais do aplicativo aprovado e
+  autorizar merchant piloto. A rodada Order/Events por polling apresentada em
+  22/09 concluiu 60/60; Logistics/Financial só são necessários quando fizerem
+  parte do escopo a ativar.
+- **Evidência que fecha:** capability matrix por módulo, autorização do merchant
+  e operação publicada comprovada no escopo aprovado. A definição histórica
+  ampla também requer write-back e settlement reconciliados; o resultado
+  Order/Events sozinho não fecha todos os módulos do pacote.
+- **Trabalho independente:** preparar ativação delimitada por módulo, registrar
+  a homologação e corrigir prontidão que hoje força ACTION_REQUIRED; preservar
+  journal, isolamento e flags desligadas até código/configuração coerentes.
+- **Observação 22/09:** Relatório do titular: CONCLUDED, 60/60 em
+  pedidos/eventos por polling;
+  [avaliação iFood](../releases/evidence/ifood-homologation-assessment-2026-09-22.md).
+  API d003aede às 21:57 UTC: IFOOD_ENABLED=false e
+  INTEGRATION_WRITES_ENABLED=false. A parede INT_01_NOT_CERTIFIED ainda existe;
+  não é liberação produtiva nem reprovação da homologação apresentada.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
