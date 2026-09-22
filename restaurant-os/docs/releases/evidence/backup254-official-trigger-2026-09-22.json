@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "scope": "ONE_AUTHORIZED_EXTRAORDINARY_RUN_OF_EXISTING_OFFICIAL_BACKUP_SERVICE",
+  "recordedAt": "2026-09-22T18:45:48.4000057Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environment": "production",
+  "serviceName": "mawall-backup",
+  "serviceId": "f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f",
+  "existingSourceSha": "4a38744e651579be198919149e213fc952656f70",
+  "applicationReadSmokeSourceSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "backupCodeAndManifestDiffExistingSourceToApplicationSha": "EMPTY",
+  "redeploy": {
+    "command": "railway redeploy --project e479532f-934b-48c4-a03b-e4fb52b685e2 --service f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f --environment production --yes --json",
+    "calls": 1,
+    "fromSource": false,
+    "exitCode": 0,
+    "deploymentId": "21681c1f-6897-43a5-b4d2-25793e816f21",
+    "createdAt": "2026-09-22T18:41:06.358Z",
+    "initialObservedStatus": "QUEUED",
+    "initialQueuedReason": "Waiting for build slot",
+    "buildOnly": true
+  },
+  "unchangedConfiguration": {
+    "cronSchedule": "15 6 * * *",
+    "restartPolicyType": "NEVER",
+    "replicas": 1,
+    "retention": {
+      "daily": 7,
+      "weekly": 4,
+      "monthly": 3
+    }
+  },
+  "preflight": "backup254-preflight-2026-09-22T18-39-35.155Z.json",
+  "retentionAuthorization": {
+    "normalAutomaticRetentionAccepted": true,
+    "manualDeleteAuthorized": false,
+    "existingDaily": 8,
+    "existingWeekly": 4,
+    "existingMonthly": 1,
+    "eligibleExistingDailyId": "3840cb91-1def-4a53-8a1b-616319082fa6",
+    "eligibleDailyFinishedAt": "2026-09-15T06:20:19.284Z",
+    "minimumDailyDeletionAgeHours": 169,
+    "eligibleDeletionsExpected": 1
+  },
+  "manualOperations": {
+    "R2_DELETE": 0,
+    "R2_PUT": 0,
+    "DATABASE_CONNECTION": 0,
+    "CONFIGURATION_CHANGE": 0,
+    "MANUAL_ALERT": 0
+  },
+  "limits": [
+    "This record proves a control-plane request only, not execution or backup success.",
+    "A build-only cron deployment may require an explicit start after its image is ready; no start was sent at this record.",
+    "The single authorized manual execution is distinct from naturally scheduled backup cycles.",
+    "The official service may execute its existing retention after committing the new backup; no manual deletion is allowed."
+  ]
+}

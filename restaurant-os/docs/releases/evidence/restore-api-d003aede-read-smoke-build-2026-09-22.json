@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "scope": "TEMPORARY_API_BUILD_FOR_RECOVERY_READ_SMOKE",
+  "observedAt": "2026-09-22T18:41:46.908Z",
+  "sourceSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\restore-api-source-d003aede\\restaurant-os\\services\\api",
+  "repositoryCheckoutChanged": false,
+  "temporaryGitCheckoutCreated": false,
+  "sourceExportMethod": "git archive of committed services/api/src, tsconfig.json, tsconfig.build.json, package.json; second archive for services/api/prisma runtime contracts",
+  "sourceArchiveSha256": "8e190ca9bc37986cb3dcdb3f447e96fa01d87fac69222738d2bb68dad429a84b",
+  "runtimeAssetsArchiveSha256": "603c934e4bb05f1b4021505c437e7406213ef2a7c75e26b7c03908825dde1e9d",
+  "node": "v22.23.2",
+  "typescript": "5.9.3",
+  "compilerCommand": "node typescript/bin/tsc -p <export>/services/api/tsconfig.build.json --incremental false",
+  "compilerExitCode": 0,
+  "dependencies": "Existing local services/api/node_modules through a junction; no package download or production credential",
+  "pnpmLockfileSha256": "0e5b75ccea085b36c18901572154ec83cd5ad0d75d38d3caaf8f7fc4b7bc8ffd",
+  "compiledJsFiles": 836,
+  "compiledJsPathAndHashListSha256": "68c99d28e3418b63eab1675181c0acc3fe725aaf9f5e5d2c34beef5524932e4f",
+  "keyCompiledModules": [
+    {
+      "path": "api.bootstrap.js",
+      "sha256": "f8e0fdbd0039b98c4cacc447db42a1feb0526233ebb11a41c6207511c8be8dee"
+    },
+    {
+      "path": "app.module.js",
+      "sha256": "303cf3b9daa26a30b67dadd8d1730289f5f97d134e697b605571217230d4c015"
+    },
+    {
+      "path": "config/env.schema.js",
+      "sha256": "3d0dff02dfe72b7a3eef162c63b9af76f8ef768a0622c11f7a06ad8842c82af6"
+    },
+    {
+      "path": "database/prisma.service.js",
+      "sha256": "522ceb59a628273c63dd9dd8dd17a21d44ce7edfded1b1deae0e571b2f9ba11e"
+    },
+    {
+      "path": "database/tenant-guard.extension.js",
+      "sha256": "940e79c3616be7bc79ebf4c4f7fe7e6a2a008127e23374763bcb54cdcb124ef5"
+    },
+    {
+      "path": "health/health.controller.js",
+      "sha256": "1c18136dd7aae0b38960a7943f6884ff487c7858b98a42f72a00c1309602b542"
+    },
+    {
+      "path": "public-store/public-menu.service.js",
+      "sha256": "20653ff5fe50672a927db6bc00f9d1ca7a12781e51ccfd50b2dcf58b12239040"
+    },
+    {
+      "path": "public-store/public-store.controller.js",
+      "sha256": "6a5d6670a55b5c17d63b87765857db5439e0cb2f87dec4450bc7790de96c01c8"
+    },
+    {
+      "path": "auth/guards/jwt-auth.guard.js",
+      "sha256": "91e7e0ec016ede8a4861e8bc71b07ea17af5f038908c0b4b574a7cce927aeb4b"
+    },
+    {
+      "path": "background-jobs/background-jobs.service.js",
+      "sha256": "4b2dbb483fb2ca359add241b956d05c86dec0872b72d63c9988e27b0ec8e1948"
+    }
+  ],
+  "runtimeTenantIsolationContractSha256": "b3e448dda22f7887669deab176ce8bbcdc0ede3aa2e5f3d10da24c1d5b8ad766",
+  "limitations": [
+    "Build identity binds published main d003aede; production runtime deployment is verified independently",
+    "Dependencies reuse the existing local installation; this is not a freshly rebuilt production container",
+    "Application runtime is adapted only for controlled local read smoke as described in the linked application report"
+  ]
+}

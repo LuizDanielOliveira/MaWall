@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "scope": "OFFICIAL_BACKUP_SINGLE_DEPLOYMENT_READ_ONLY_OBSERVATION",
+  "observedAt": "2026-09-22T22:00:43.264Z",
+  "deploymentId": "21681c1f-6897-43a5-b4d2-25793e816f21",
+  "operations": {
+    "READ_DEPLOYMENT": 1,
+    "READ_LOGS": 1,
+    "WRITE": 0
+  },
+  "events": [
+    {
+      "timestamp": "2026-09-22T21:58:46.929Z",
+      "level": "info",
+      "event": "backup_started",
+      "backupId": "39e76c34-9895-40f0-a355-fc2b9358c375",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-09-22T22:00:06.653Z",
+      "level": "info",
+      "event": "backup_committed",
+      "status": "COMMITTED",
+      "backupId": "39e76c34-9895-40f0-a355-fc2b9358c375",
+      "manifestKey": "mawall-production/daily/2026/09/20260922T215846Z_4a38744e651579be198919149e213fc952656f70_39e76c34-9895-40f0-a355-fc2b9358c375.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260922T215846Z_4a38744e651579be198919149e213fc952656f70_39e76c34-9895-40f0-a355-fc2b9358c375.dump.age",
+      "finishedAt": "2026-09-22T21:59:25.434Z",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-09-22T22:00:10.114218452Z",
+      "level": "info",
+      "status": "COMMITTED",
+      "backupId": "39e76c34-9895-40f0-a355-fc2b9358c375",
+      "manifestKey": "mawall-production/daily/2026/09/20260922T215846Z_4a38744e651579be198919149e213fc952656f70_39e76c34-9895-40f0-a355-fc2b9358c375.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260922T215846Z_4a38744e651579be198919149e213fc952656f70_39e76c34-9895-40f0-a355-fc2b9358c375.dump.age",
+      "finishedAt": "2026-09-22T21:59:25.434Z",
+      "details": {}
+    }
+  ],
+  "deployment": {
+    "id": "21681c1f-6897-43a5-b4d2-25793e816f21",
+    "status": "SUCCESS",
+    "statusUpdatedAt": "2026-09-22T21:58:46.897Z",
+    "deploymentStopped": true,
+    "sourceSha": "4a38744e651579be198919149e213fc952656f70",
+    "buildOnly": true,
+    "reason": "redeploy",
+    "queuedReason": "Waiting for build slot",
+    "cronSchedule": "15 6 * * *",
+    "restartPolicyType": "NEVER"
+  }
+}
