@@ -31,7 +31,15 @@ import {
 } from './courier-link.service';
 import { CourierPortalNotFoundFilter } from './courier-portal-not-found.filter';
 import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
-import { CourierDeliveryCodeDto, CourierPositionDto } from './delivery.dto';
+import {
+  CourierDeliveryCodeDto,
+  CourierPositionDto,
+  CourierTrackingDto,
+} from './delivery.dto';
+import type {
+  CourierJourneyView,
+  CourierTrackingView,
+} from './courier-journey';
 
 /**
  * Os recibos dos relatos. `domain` porque o handler abre o kernel com o
@@ -51,6 +59,7 @@ const COURIER_RUN_IDEMPOTENCY = {
   delivered: { scope: 'courier-run.delivered' },
   code: { scope: 'courier-run.code' },
   return: { scope: 'courier-run.return' },
+  tracking: { scope: 'courier-run.tracking' },
 } as const;
 
 /**
@@ -141,10 +150,10 @@ const PUBLIC_HEADERS = {
  * `no-referrer` em toda resposta). O corpo nunca carrega o token de volta.
  *
  * O QUE ESTAS ROTAS NAO FAZEM, e e o que as torna aceitaveis como anonimas:
- * nao baixam entrega (`deliveredAt`/`settledAt` sao de `POST /delivery/:id/
- * deliver`, com dinheiro e conta), nao confirmam retorno (`returnedAt` e de
- * `POST /delivery/:id/return`) e nao liberam o entregador. Gravam RELATOS e
- * a posicao. Toda escrita e sobre entrega DO PROPRIO entregador da corrida;
+ * nao fazem o acerto (`settledAt` e de `POST /delivery/:id/deliver`, com
+ * dinheiro e conta), nao confirmam retorno (`returnedAt` e de
+ * `POST /delivery/:id/return`) e nao liberam o entregador. "Entreguei" marca
+ * DELIVERED/deliveredAt desde 19/09/2026. Toda escrita e sobre entrega DO PROPRIO entregador da corrida;
  * a de outro recebe o 404 da inexistente.
  *
  * ===== UM RELATO SAI DA CASA: "CHEGUEI" FALA COM O CANAL =====
@@ -197,11 +206,55 @@ export class CourierLinkPublicController {
     return this.links.readRun(run);
   }
 
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @Get(':token/stops/:deliveryId/journey')
+  journey(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('deliveryId') deliveryId: string,
+  ): Promise<CourierJourneyView> {
+    return this.links.readJourney(run, deliveryId);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.tracking)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/tracking')
+  tracking(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Body() body: CourierTrackingDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierTrackingView> {
+    return runCriticalPublicCommand(
+      this.idempotency,
+      { tenantId: run.tenantId, branchId: run.branchId },
+      {
+        scope: COURIER_RUN_IDEMPOTENCY.tracking.scope,
+        key,
+        request: {
+          courierId: run.courierId,
+          enabled: body.enabled,
+          consentVersion: body.consentVersion,
+        },
+        resourceType: 'CourierRunToken',
+        resourceId: run.runId,
+        serializeResult: () => ({ ok: true }),
+        replayResult: () => this.links.readTracking(run),
+        handler: () => this.links.setTracking(run, body),
+      },
+    );
+  }
+
   /**
-   * A posicao, a cada 30 s enquanto a pagina esta aberta. READ_ONLY_POST pela
-   * mesma leitura do batimento da impressao: grava a ULTIMA posicao na linha
-   * do link e nao toca estado de dominio; repetir e o proposito da rota, e um
-   * recibo devolveria a vista da primeira batida em todas as seguintes.
+   * Telemetria enquanto a pagina esta aberta. Atualiza a ultima posicao e,
+   * somente com opt-in separado, acrescenta amostras limitadas do trajeto.
+   * O timestamp deduplica amostras sob lock por entregador; repeticao nao soma
+   * distancia duas vezes. Nao baixa entrega, altera fluxo nem move dinheiro.
    *
    * RESPONDE BARATO, e nao a vista (18/09/2026): duas batidas por minuto por
    * entregador nao podem custar as seis consultas e os ~3 000 calculos de
@@ -211,9 +264,9 @@ export class CourierLinkPublicController {
    */
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @SkipHttpIdempotency({
-    reason: 'READ_ONLY_POST',
+    reason: 'BOUNDED_TELEMETRY',
     justification:
-      'Telemetria de posicao do entregador: grava a ultima posicao na linha do link e nao toca estado de dominio. Repetir e o proposito.',
+      'Amostras GPS com timestamp, limite e deduplicacao serializada por entregador; sem transicao de entrega ou efeito financeiro. Repeticoes nao somam distancia.',
   })
   @Header(...PUBLIC_HEADERS.cache)
   @Header(...PUBLIC_HEADERS.robots)

@@ -98,6 +98,7 @@ describe('o 404 do portal do entregador e um so', () => {
   it('as escritas do portal contam a mesma historia', async () => {
     for (const caminho of [
       `/public/v1/run/${TOKEN}/position`,
+      `/public/v1/run/${TOKEN}/tracking`,
       `/public/v1/run/${TOKEN}/return`,
       `/public/v1/run/${TOKEN}/stops/qualquer/arrived`,
       `/public/v1/run/${TOKEN}/stops/qualquer/delivered`,
@@ -113,5 +114,16 @@ describe('o 404 do portal do entregador e um so', () => {
       expect(semPortal.status).toBe(404);
       expect(semPortal.body).toEqual(comToken.body);
     }
+  });
+
+  it('o mapa privado nao distingue token invalido de portal desligado', async () => {
+    const path = `/public/v1/run/${TOKEN}/stops/qualquer/journey`;
+    const enabled = await request(ligado.getHttpServer() as Server).get(path);
+    const disabled = await request(desligado.getHttpServer() as Server).get(
+      path,
+    );
+    expect(enabled.status).toBe(404);
+    expect(disabled.status).toBe(404);
+    expect(enabled.body).toEqual(disabled.body);
   });
 });

@@ -111,6 +111,7 @@ describe('retention policy', () => {
       'DeliveryOrder',
       'DeliveryProofPhoto',
       'CourierRunToken',
+      'CourierDeliveryTrace',
       // 30/08/2026 — as quatro tabelas de dado pessoal que ficaram com
       // `retentionKey: null` na onda anterior e agora tem prazo que RODA.
       'Reservation',
@@ -745,7 +746,7 @@ describe('retention policy', () => {
     // que pararam.
     expect(classesPurgaveis()).toContain('PERSONAL_INTAKE');
     expect(classesPurgaveis()).toContain('TECHNICAL_TRANSIENT');
-    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(8);
+    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(9);
     expect(
       resourcesForClass('PERSONAL_INTAKE').every(
         ({ disposition }) => disposition === 'DELETE',

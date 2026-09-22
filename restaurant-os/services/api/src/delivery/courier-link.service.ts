@@ -50,6 +50,13 @@ import {
 } from './delivery-door-code';
 import { DeliveryService } from './delivery.service';
 import type { DeliveryConfig } from './delivery-zones';
+import { CourierJourneyService } from './courier-journey.service';
+import { lockCourierJourney } from './courier-journey-lock';
+import {
+  journeyCoordinate,
+  type CourierTrackingView,
+  type JourneyCoordinate,
+} from './courier-journey';
 
 /*
  * `stopPayment` e os dois tipos dela moram em `courier-stop-payment.ts` desde
@@ -118,6 +125,10 @@ export type CourierPortalStop = {
   address: string;
   neighborhood: string | null;
   phone: string | null;
+  lat: number | null;
+  lng: number | null;
+  note: string | null;
+  dispatchedAt: string | null;
   items: Array<{ name: string; quantity: number }>;
   payment: CourierStopPayment;
   arrivedAt: string | null;
@@ -153,6 +164,7 @@ export type CourierPortalStop = {
 };
 
 export type CourierPortalHistoryItem = {
+  deliveryId: string;
   code: string;
   neighborhood: string | null;
   dispatchedAt: string | null;
@@ -178,7 +190,15 @@ export type CourierPortalView = {
    * despachado 23:52 e entregue 00:07 vira "1 entrega · R$ 8,00" logo acima de
    * "Nenhuma entrega hoje", na tela em que o motoboy confere o que ganhou.
    */
-  branch: { name: string; phone: string | null; timezone: string };
+  branch: {
+    name: string;
+    phone: string | null;
+    timezone: string;
+    address: string | null;
+    lat: number | null;
+    lng: number | null;
+  };
+  tracking: CourierTrackingView;
   run: {
     stops: CourierPortalStop[];
     remaining: number;
@@ -262,10 +282,10 @@ type PayConfig = {
  *     reconstroi o MESMO link — e o que ja esta na conversa do motoboy
  *     continua valendo.
  *   - O PORTAL (anonimo, atras do `CourierLinkGuard`) le a corrida e grava
- *     RELATOS: chegada, entrega relatada, retorno relatado e posicao. Nenhum
- *     relato escreve `deliveredAt`, `settledAt` nem `returnedAt`, nao muda
- *     `status` e nao libera o entregador. Dinheiro e disponibilidade
- *     continuam sendo decisoes do operador, na rota autenticada.
+ *     chegada, entrega, retorno relatado e posicao. Desde 19/09/2026,
+ *     "Entreguei" marca DELIVERED/deliveredAt, mas nao escreve `settledAt`
+ *     nem `returnedAt` e nao libera o entregador. Dinheiro, acerto e
+ *     disponibilidade continuam sendo decisoes do operador autenticado.
  *
  * Toda consulta carrega `tenantId` e `branchId` da corrida resolvida, nunca
  * da URL; a entrega de outro entregador da mesma filial recebe o mesmo 404 da
@@ -274,6 +294,7 @@ type PayConfig = {
 @Injectable()
 export class CourierLinkService {
   private readonly logger = new Logger(CourierLinkService.name);
+  private readonly journeys: CourierJourneyService;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -281,7 +302,24 @@ export class CourierLinkService {
     private readonly audit: AuditLogService,
     private readonly realtime: RealtimeService,
     private readonly delivery: DeliveryService,
-  ) {}
+  ) {
+    this.journeys = new CourierJourneyService(prisma);
+  }
+
+  setTracking(
+    run: CourierRunContext,
+    input: { enabled: boolean; consentVersion: string },
+  ) {
+    return this.journeys.setTracking(run, input);
+  }
+
+  readTracking(run: CourierRunContext) {
+    return this.journeys.tracking(run);
+  }
+
+  readJourney(run: CourierRunContext, deliveryId: string) {
+    return this.journeys.readJourney(run, deliveryId);
+  }
 
   // ======================================================================
   // O PAINEL: emitir, consultar e revogar
@@ -466,14 +504,21 @@ export class CourierLinkService {
   async revoke(user: JwtPayload, courierId: string, now: Date = new Date()) {
     const branchId = this.requireBranch(user);
     const courier = await this.findCourier(user.tenantId, branchId, courierId);
-    const revoked = await this.prisma.courierRunToken.updateMany({
-      where: {
+    const revoked = await this.prisma.$transaction(async (tx) => {
+      await lockCourierJourney(tx, {
         tenantId: user.tenantId,
         branchId,
         courierId: courier.id,
-        revokedAt: null,
-      },
-      data: { revokedAt: now, revokedBy: user.sub },
+      });
+      return tx.courierRunToken.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          courierId: courier.id,
+          revokedAt: null,
+        },
+        data: { revokedAt: now, revokedBy: user.sub },
+      });
     });
     await this.audit.create({
       tenantId: user.tenantId,
@@ -496,7 +541,7 @@ export class CourierLinkService {
     run: CourierRunContext,
     now: Date = new Date(),
   ): Promise<CourierPortalView> {
-    const [courier, branch, active, closed] = await Promise.all([
+    const [courier, branch, active, closed, tracking] = await Promise.all([
       this.prisma.courier.findFirst({
         where: {
           id: run.courierId,
@@ -519,6 +564,7 @@ export class CourierLinkService {
         select: {
           name: true,
           publicStoreContactPhone: true,
+          addressLabel: true,
           latitude: true,
           longitude: true,
           deliveryConfig: true,
@@ -597,6 +643,7 @@ export class CourierLinkService {
         orderBy: [{ deliveredAt: 'desc' }, { id: 'asc' }],
         take: PERIOD_ROWS,
       }),
+      this.journeys.tracking(run),
     ]);
     // Entregador apagado ou desativado depois do envio: o link morre com o
     // mesmo 404 do token inexistente.
@@ -640,6 +687,8 @@ export class CourierLinkService {
                 // Ver a nota de `changeForCents` em `stopPayment`.
                 cashTenderedCents: true,
                 cashChangeCents: true,
+                customerNote: true,
+                addressReference: true,
               },
             }),
             this.prisma.bill.findMany({
@@ -674,6 +723,17 @@ export class CourierLinkService {
         address: stop.addressLine,
         neighborhood: stop.neighborhood,
         phone: stop.phone,
+        lat: journeyCoordinate(row?.latitude, row?.longitude)?.lat ?? null,
+        lng: journeyCoordinate(row?.latitude, row?.longitude)?.lng ?? null,
+        note: row?.orderId
+          ? [
+              ticketByOrder.get(row.orderId)?.customerNote,
+              ticketByOrder.get(row.orderId)?.addressReference,
+            ]
+              .filter(Boolean)
+              .join(' · ') || null
+          : null,
+        dispatchedAt: row?.dispatchedAt?.toISOString() ?? null,
         items: readItemLines(row?.items),
         payment: stopPayment(
           row,
@@ -773,10 +833,14 @@ export class CourierLinkService {
       serverNow: now.toISOString(),
       positionFreshMinutes: Math.round(COURIER_POSITION_FRESH_MS / 60_000),
       courier: { name: courier.name, status: courier.status },
+      tracking,
       branch: {
         name: branch.name,
         phone: branch.publicStoreContactPhone,
         timezone: branch.timezone,
+        address: branch.addressLabel,
+        lat: journeyCoordinate(branch.latitude, branch.longitude)?.lat ?? null,
+        lng: journeyCoordinate(branch.latitude, branch.longitude)?.lng ?? null,
       },
       run: {
         stops,
@@ -791,6 +855,7 @@ export class CourierLinkService {
       history: closed.slice(0, HISTORY_ROWS).map((row) => {
         const pay = payFor(row);
         return {
+          deliveryId: row.id,
           code: row.code,
           neighborhood: row.neighborhood,
           dispatchedAt: row.dispatchedAt?.toISOString() ?? null,
@@ -806,8 +871,9 @@ export class CourierLinkService {
   }
 
   /**
-   * A posicao do motoboy. Fica na LINHA do link (a ultima, nao o rastro) e
-   * avisa a filial para o mapa trocar a simulacao pelo ponto real.
+   * A ultima posicao fica na linha do link. Com autorizacao separada e
+   * versionada, amostras precisas tambem alimentam a trilha limitada; sem
+   * ela, nenhum trajeto e guardado. Distancia observada nunca muda dinheiro.
    *
    * ===== POR QUE ESTA ROTA NAO DEVOLVE A VISTA (18/09/2026) =====
    *
@@ -821,7 +887,12 @@ export class CourierLinkService {
    */
   async reportPosition(
     run: CourierRunContext,
-    input: { lat: unknown; lng: unknown },
+    input: {
+      lat: unknown;
+      lng: unknown;
+      accuracyMeters?: unknown;
+      recordedAt?: unknown;
+    },
     now: Date = new Date(),
   ): Promise<CourierPositionReceipt> {
     const position = usableCourierPosition(input.lat, input.lng);
@@ -840,6 +911,7 @@ export class CourierLinkService {
         lastSeenAt: now,
       },
     });
+    await this.journeys.record(run, input, now);
     this.emit(run, 'courier.position', {
       courierId: run.courierId,
       lat: position.latitude,
@@ -899,8 +971,19 @@ export class CourierLinkService {
           tenantId: run.tenantId,
           branchId: run.branchId,
         },
-        select: { lastLatitude: true, lastLongitude: true },
+        select: {
+          lastLatitude: true,
+          lastLongitude: true,
+          lastPositionAt: true,
+        },
       });
+      const positionAge = link?.lastPositionAt
+        ? now.getTime() - link.lastPositionAt.getTime()
+        : Number.POSITIVE_INFINITY;
+      const arrivalPosition: JourneyCoordinate | null =
+        positionAge >= 0 && positionAge <= COURIER_POSITION_FRESH_MS
+          ? journeyCoordinate(link?.lastLatitude, link?.lastLongitude)
+          : null;
       const updated = await this.prisma.deliveryOrder.updateMany({
         where: {
           id: delivery.id,
@@ -912,8 +995,8 @@ export class CourierLinkService {
         },
         data: {
           arrivedAt: now,
-          arrivedLatitude: link?.lastLatitude ?? null,
-          arrivedLongitude: link?.lastLongitude ?? null,
+          arrivedLatitude: arrivalPosition?.lat ?? null,
+          arrivedLongitude: arrivalPosition?.lng ?? null,
         },
       });
       if (updated.count === 1) {

@@ -503,6 +503,7 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   DeliveryOrder: Object.keys(REDACT_DELIVERY_ORDER),
   DeliveryProofPhoto: ['bytes', 'latitude', 'longitude'],
   CourierRunToken: ['lastLatitude', 'lastLongitude', 'tokenHash'],
+  CourierDeliveryTrace: ['outbound', 'returning'],
   Reservation: Object.keys(REDACT_RESERVATION),
   WaitlistEntry: Object.keys(REDACT_WAITLIST),
   Order: Object.keys(REDACT_ORDER),
@@ -904,6 +905,9 @@ export class TenantLifecycleService {
     ).count;
     rows.CourierRunToken = (
       await tx.courierRunToken.deleteMany({ where: { tenantId } })
+    ).count;
+    rows.CourierDeliveryTrace = (
+      await tx.courierDeliveryTrace.deleteMany({ where: { tenantId } })
     ).count;
 
     rows.Customer = (

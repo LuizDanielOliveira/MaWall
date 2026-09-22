@@ -9,6 +9,8 @@ export type SkipIdempotencyReason =
   | 'CANONICAL_DEFAULT_OFF'
   | 'AUTH_PROTOCOL'
   | 'IDEMPOTENCY_PROTOCOL'
+  /** Bounded timestamped samples with transactionally serialized deduplication, no money or workflow transitions. */
+  | 'BOUNDED_TELEMETRY'
   /**
    * CONVERGENCIA COM PROVEDOR EXTERNO — reconsulta/varredura cuja exatidao ja
    * vem de uma chave DERIVADA e duravel, nao da chave HTTP do cliente.
