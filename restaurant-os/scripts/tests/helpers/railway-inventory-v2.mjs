@@ -4,6 +4,8 @@ import {
   RAILWAY_CRON_SCHEDULES,
   RAILWAY_RELEASE_SERVICE_DEFINITIONS,
   RAILWAY_RELEASE_SERVICES,
+  RAILWAY_RELEASE_PROJECT_ID,
+  RAILWAY_PRODUCTION_ENVIRONMENT_ID,
   canonicalJson,
   railwayRequiredVariableNames,
 } from "../../lib/railway-inventory.mjs";
@@ -15,7 +17,7 @@ export const CAPTURED_AT = "2026-08-20T11:30:00.000Z";
 
 export function completeRailwayInventoryV2({
   environment = "production",
-  environmentId = uuid(8, 1),
+  environmentId = RAILWAY_PRODUCTION_ENVIRONMENT_ID,
   repositoryHead = CANDIDATE_SHA,
   expectedDeploymentSha = CURRENT_SHA,
   capturedAt = CAPTURED_AT,
@@ -133,7 +135,7 @@ export function completeRailwayInventoryV2({
       secretValuesPersisted: false,
       variableProjection: "NAMES_ONLY",
     },
-    project: { name: "zoological-energy", id: uuid(8, 2) },
+    project: { name: "zoological-energy", id: RAILWAY_RELEASE_PROJECT_ID },
     environment: { name: environment, id: environmentId },
     services,
     platformServices,

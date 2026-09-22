@@ -306,7 +306,9 @@ test("rejects secret-shaped keys and values before they can enter evidence", asy
 
 test("reopens Railway through the authenticated collector and binds the full SHA", async () => {
   let invocation;
+  let projectionOptions;
   const inventory = railwayInventory();
+  inventory.project.name = "Mawall Tecnology Sistems";
   const result = await collectAuthenticatedRailwayInventory(
     {
       candidateSha: SHA,
@@ -320,10 +322,28 @@ test("reopens Railway through the authenticated collector and binds the full SHA
         return { stdout: JSON.stringify(inventory) };
       },
       cwd: "C:/workspace/restaurant-os",
-      validateInventory: () => inventory,
+      validateInventory: (_value, options) => {
+        projectionOptions = options;
+        return inventory;
+      },
     },
   );
   assert.equal(invocation.command, process.execPath);
+  assert.ok(invocation.args.includes(`--project=${PROJECT_ID}`));
+  assert.ok(invocation.args.includes(`--expected-project-id=${PROJECT_ID}`));
+  assert.ok(
+    invocation.args.includes(
+      `--expected-environment-id=${PRODUCTION_ENVIRONMENT_ID}`,
+    ),
+  );
+  assert.ok(
+    !invocation.args.some((arg) => arg.startsWith("--expected-project=")),
+  );
+  assert.deepEqual(projectionOptions, {
+    expectedEnvironment: "production",
+    expectedProjectId: PROJECT_ID,
+    expectedEnvironmentId: PRODUCTION_ENVIRONMENT_ID,
+  });
   assert.equal(
     invocation.args.includes(`--expected-deployment-sha=${SHA}`),
     true,
@@ -338,6 +358,45 @@ test("reopens Railway through the authenticated collector and binds the full SHA
   );
   assert.equal(result.inventory.state, "AUTHENTICATED_COMPLETE");
   assert.match(result.sha256, /^sha256:[0-9a-f]{64}$/u);
+});
+
+test("staging usa os UUIDs da politica sem herdar o ambiente de producao", async () => {
+  const stagingId = syntheticUuid(902);
+  const inventory = railwayInventory({
+    environment: { name: "staging", id: stagingId },
+  });
+  for (const [name, record] of Object.entries(inventory.services)) {
+    record.environmentServiceInstanceId =
+      SERVICE_IDENTITIES[name].instances.staging;
+  }
+  for (const record of inventory.platformServices) {
+    record.environmentServiceInstanceId =
+      PLATFORM_IDENTITIES[record.railwayServiceName].instances.staging;
+  }
+  await collectAuthenticatedRailwayInventory(
+    {
+      candidateSha: SHA,
+      capturedAt: NOW,
+      railwayToken: "r".repeat(32),
+      ...RAILWAY_IDENTITY_OPTIONS,
+      environment: "staging",
+      expectedEnvironmentId: stagingId,
+    },
+    {
+      cwd: "C:/workspace/restaurant-os",
+      execute: async (_command, args) => {
+        assert.ok(args.includes(`--expected-environment-id=${stagingId}`));
+        assert.ok(args.includes("--environment=staging"));
+        return { stdout: JSON.stringify(inventory) };
+      },
+      validateInventory: (_value, options) => {
+        assert.equal(options.expectedEnvironmentId, stagingId);
+        assert.equal(options.expectedEnvironment, "staging");
+        assert.equal(options.expectedProjectId, PROJECT_ID);
+        return inventory;
+      },
+    },
+  );
 });
 
 test("Railway fails closed for partial, stale or cross-SHA inventories", async () => {

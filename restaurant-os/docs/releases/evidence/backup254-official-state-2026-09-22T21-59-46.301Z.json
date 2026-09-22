@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scope": "OFFICIAL_BACKUP_SINGLE_DEPLOYMENT_READ_ONLY_OBSERVATION",
+  "observedAt": "2026-09-22T21:59:46.301Z",
+  "deploymentId": "21681c1f-6897-43a5-b4d2-25793e816f21",
+  "operations": {
+    "READ_DEPLOYMENT": 1,
+    "READ_LOGS": 1,
+    "WRITE": 0
+  },
+  "events": [],
+  "deployment": {
+    "id": "21681c1f-6897-43a5-b4d2-25793e816f21",
+    "status": "SUCCESS",
+    "statusUpdatedAt": "2026-09-22T21:58:46.897Z",
+    "deploymentStopped": false,
+    "sourceSha": "4a38744e651579be198919149e213fc952656f70",
+    "buildOnly": true,
+    "reason": "redeploy",
+    "queuedReason": "Waiting for build slot",
+    "cronSchedule": "15 6 * * *",
+    "restartPolicyType": "NEVER"
+  }
+}

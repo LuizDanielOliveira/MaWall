@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "release": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "startedAt": "2026-09-22T18:32:11.605Z",
+  "mode": "plan",
+  "operations": {
+    "deploy": 0,
+    "kvRead": 0,
+    "kvWrite": 0,
+    "manualAlertPost": 0,
+    "manualCron": 0
+  },
+  "limits": [
+    "A receiver HTTP success is not human acknowledgement.",
+    "Worker cron may naturally send recovery notifications after a release correction.",
+    "This script never directly sends an alert or overwrites check states."
+  ],
+  "head": "7ba2c4e948259e3772cd7e6a8c0c165e87e8ba53",
+  "services": {
+    "restaurant-os-api": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+    "restaurant-os-web": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+    "restaurant-os-menu": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+  },
+  "roster": "release=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-api=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-web=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-menu=d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "workerSourceTree": "3a1ce70564b30ba24e23a4d4523108d55cad9159",
+  "keepVars": true,
+  "outcome": "PREPARED_NOT_DEPLOYED",
+  "finishedAt": "2026-09-22T18:32:14.213Z"
+}

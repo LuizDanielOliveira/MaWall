@@ -10,6 +10,8 @@ import {
 import {
   RAILWAY_CRON_SCHEDULES,
   RAILWAY_INVENTORY_SCHEMA_VERSION,
+  RAILWAY_RELEASE_PROJECT_ID,
+  RAILWAY_PRODUCTION_ENVIRONMENT_ID,
   RAILWAY_RELEASE_SERVICE_DEFINITIONS,
   RAILWAY_RELEASE_SERVICES,
   RAILWAY_VERSIONED_INVENTORY_PATH,
@@ -1013,7 +1015,13 @@ export function fullCapabilitySandboxProblems(profile) {
 
 export function railwayInventoryProblems(
   inventory,
-  { expectedEnvironment = "production" } = {},
+  {
+    expectedEnvironment = "production",
+    expectedProjectId = RAILWAY_RELEASE_PROJECT_ID,
+    expectedEnvironmentId = expectedEnvironment === "production"
+      ? RAILWAY_PRODUCTION_ENVIRONMENT_ID
+      : null,
+  } = {},
 ) {
   const problems = [];
   if (!plainObject(inventory))
@@ -1075,10 +1083,21 @@ export function railwayInventoryProblems(
   validateInventoryCollection(inventory.collection, problems);
   validateInventoryScope("project", inventory.project, problems);
   validateInventoryScope("environment", inventory.environment, problems);
-  if (inventory.project?.name !== "zoological-energy") {
-    problems.push(
-      'inventario Railway project.name deve ser "zoological-energy"',
-    );
+  if (!UUID.test(expectedProjectId ?? "")) {
+    problems.push("inventario Railway expectedProjectId deve ser UUID");
+  } else if (inventory.project?.id !== expectedProjectId) {
+    problems.push("inventario Railway project.id diverge do UUID esperado");
+  }
+  // Staging recebe seu UUID da politica autenticada do GO; a verificacao
+  // estrutural de rehearsal nao possui essa autoridade externa.
+  if (expectedEnvironmentId !== null) {
+    if (!UUID.test(expectedEnvironmentId ?? "")) {
+      problems.push("inventario Railway expectedEnvironmentId deve ser UUID");
+    } else if (inventory.environment?.id !== expectedEnvironmentId) {
+      problems.push(
+        "inventario Railway environment.id diverge do UUID esperado",
+      );
+    }
   }
   if (inventory.environment?.name !== expectedEnvironment) {
     problems.push(
@@ -1350,13 +1369,8 @@ export function railwayInventoryFreshnessProblems(
  * neste módulo reutiliza exatamente o mesmo contrato do gate, sem criar o
  * ciclo railway-inventory -> release-candidate -> railway-inventory.
  */
-export function assertValidRailwayInventoryProjection(
-  inventory,
-  { expectedEnvironment = "production" } = {},
-) {
-  const problems = railwayInventoryProblems(inventory, {
-    expectedEnvironment,
-  });
+export function assertValidRailwayInventoryProjection(inventory, options = {}) {
+  const problems = railwayInventoryProblems(inventory, options);
   if (problems.length > 0) {
     /*
      * O ERRO CARREGA A LISTA — 29/08/2026.
