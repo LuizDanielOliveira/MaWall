@@ -154,12 +154,13 @@ capability que ela travava: as capabilities com prova legada continuam
 - **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato — a
   prova ativa está em `c1ccaabd`, 214 commits atrás.
 - **Observação 22/09:** Monitor sintético recuperado com duas execuções naturais
-  completas no SHA 7be9f5b2. Watchdog d003aede passou seis checks de identidade
-  no ciclo natural de 22:00 UTC, observado ainda dentro da tolerância. Às 22:34
-  foi publicado o roster API/painel d003aede e cardápio 3cfcb5cb;
-  [publicação](../releases/evidence/watchdog-3cfcb5cb-publish-2026-09-22T22-33-53-420Z.json).
-  Seu novo ciclo natural e reconhecimento humano ainda não estão comprovados
-  nesse registro.
+  completas no SHA 7be9f5b2. No roster atual API/painel d003aede e cardápio
+  3cfcb5cb, menu-health/menu-version recuperaram naturalmente às 22:45 UTC;
+  [observação](../releases/evidence/watchdog-3cfcb5cb-observe-2026-09-22T22-45-08-258Z.json).
+  Oito estados healthy e seis identidades correspondentes, mas só os dois checks
+  do menu têm timestamp novo; identidades API/painel permanecem de 22:00 e
+  live/ready de 21:45. Tolerância de 20 minutos ainda não expirada; prova
+  posterior à tolerância e reconhecimento humano pendentes.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
