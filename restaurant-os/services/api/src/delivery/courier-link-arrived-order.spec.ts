@@ -91,10 +91,11 @@ describe('"Cheguei" fora de ordem', () => {
       );
       expect(prisma.deliveryOrder.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
+          data: {
+            arrivedAt: new Date('2026-09-22T12:00:00Z'),
             arrivedLatitude: null,
             arrivedLongitude: null,
-          }),
+          },
         }),
       );
     },
@@ -118,10 +119,11 @@ describe('"Cheguei" fora de ordem', () => {
     );
     expect(prisma.deliveryOrder.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
+        data: {
+          arrivedAt: new Date('2026-09-22T12:00:00Z'),
           arrivedLatitude: -23.55,
           arrivedLongitude: -46.62,
-        }),
+        },
       }),
     );
   });

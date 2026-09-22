@@ -23,6 +23,10 @@ import {
   retentionPurgeConfirmation,
 } from '../data-retention/retention.service';
 import { RETENTION_SCHEDULER_SYSTEM_SCOPE } from '../data-retention/retention.monitor';
+import {
+  TenantLifecycleService,
+  tenantLifecycleConfirmation,
+} from '../tenants/tenant-lifecycle.service';
 
 jest.setTimeout(60_000);
 
@@ -451,88 +455,190 @@ describe('observed courier journey on PostgreSQL', () => {
     },
   );
 
-  ti(
-    'anonymization waits for an in-flight fix and removes its route before completing',
-    async () => {
-      await service.setTracking(
-        run,
-        { enabled: true, consentVersion: COURIER_TRACKING_CONSENT_VERSION },
-        at(0),
-      );
-      let releaseSample!: () => void;
-      let sampleLoaded!: () => void;
-      const resume = new Promise<void>((resolve) => {
-        releaseSample = resolve;
-      });
-      const loaded = new Promise<void>((resolve) => {
-        sampleLoaded = resolve;
-      });
-      const pausedRecorder = new CourierJourneyService({
-        $transaction: (
-          callback: (tx: Prisma.TransactionClient) => Promise<void>,
-        ) =>
-          prisma.$transaction(async (tx) =>
-            callback(
-              new Proxy(tx, {
-                get(target, property) {
-                  if (property !== 'deliveryOrder')
-                    return Reflect.get(target, property) as unknown;
-                  return new Proxy(target.deliveryOrder, {
-                    get(deliveries, operation) {
-                      if (operation !== 'findMany')
-                        return Reflect.get(deliveries, operation) as unknown;
-                      return async (args: Prisma.DeliveryOrderFindManyArgs) => {
-                        const result = await deliveries.findMany(args);
-                        sampleLoaded();
-                        await resume;
-                        return result;
-                      };
-                    },
-                  });
-                },
-              }),
+  for (const erasure of ['courier', 'tenant'] as const)
+    ti(
+      `${erasure} anonymization waits for an in-flight fix and removes its route before completing`,
+      async () => {
+        await service.setTracking(
+          run,
+          { enabled: true, consentVersion: COURIER_TRACKING_CONSENT_VERSION },
+          at(0),
+        );
+        let releaseSample!: () => void;
+        let sampleLoaded!: () => void;
+        const resume = new Promise<void>((resolve) => {
+          releaseSample = resolve;
+        });
+        const loaded = new Promise<void>((resolve) => {
+          sampleLoaded = resolve;
+        });
+        const pausedRecorder = new CourierJourneyService({
+          $transaction: (
+            callback: (tx: Prisma.TransactionClient) => Promise<void>,
+          ) =>
+            prisma.$transaction(async (tx) =>
+              callback(
+                new Proxy(tx, {
+                  get(target, property) {
+                    if (property !== 'deliveryOrder')
+                      return Reflect.get(target, property) as unknown;
+                    return new Proxy(target.deliveryOrder, {
+                      get(deliveries, operation) {
+                        if (operation !== 'findMany')
+                          return Reflect.get(deliveries, operation) as unknown;
+                        return async (
+                          args: Prisma.DeliveryOrderFindManyArgs,
+                        ) => {
+                          const result = await deliveries.findMany(args);
+                          sampleLoaded();
+                          await resume;
+                          return result;
+                        };
+                      },
+                    });
+                  },
+                }),
+              ),
             ),
-          ),
-      } as unknown as PrismaService);
-      const recording = pausedRecorder.record(run, sample(0), at(0));
-      await loaded;
-      // A manager closes the trip while a previously valid GPS request is in flight.
-      await prisma.deliveryOrder.updateMany({
-        where: { tenantId, branchId: run.branchId },
-        data: {
-          status: 'DELIVERED',
-          deliveredAt: at(1),
-          returnedAt: at(2),
-        },
-      });
-      const dataSubject = new CourierDataSubjectService(
-        prisma,
-        {
+        } as unknown as PrismaService);
+        const recording = pausedRecorder.record(run, sample(0), at(0));
+        await loaded;
+        // A manager closes the trip while a previously valid GPS request is in flight.
+        await prisma.deliveryOrder.updateMany({
+          where: { tenantId, branchId: run.branchId },
+          data: {
+            status: 'DELIVERED',
+            deliveredAt: at(1),
+            returnedAt: at(2),
+          },
+        });
+        const audit = {
           createWithin: jest.fn().mockResolvedValue({}),
           create: jest.fn().mockResolvedValue({}),
-        } as unknown as AuditLogService,
-        { emitToBranch: jest.fn() } as unknown as RealtimeService,
-      );
-      const erasing = dataSubject.anonymize(
-        { tenantId, branchId: run.branchId, sub: 'test-manager' } as JwtPayload,
-        run.courierId,
-        {
-          confirmation: 'Courier',
-          reason: 'Courier requested erasure after returning.',
-        },
-      );
-      releaseSample();
-      await Promise.all([recording, erasing]);
-      expect(await traces()).toEqual([]);
-      expect(
-        await prisma.courierRunToken.count({
-          where: { tenantId, branchId: run.branchId, courierId: run.courierId },
-        }),
-      ).toBe(0);
-      await service.record(run, sample(30), at(30));
-      expect(await traces()).toEqual([]);
-    },
-  );
+        } as unknown as AuditLogService;
+        const realtime = {
+          emitToBranch: jest.fn(),
+        } as unknown as RealtimeService;
+        if (erasure === 'tenant') {
+          await prisma.tenant.updateMany({
+            where: { id: tenantId },
+            data: { lifecycleStatus: 'INACTIVE' },
+          });
+        }
+        let reachedErasure!: (phase: 'locked' | 'unlocked-delete') => void;
+        const erasureReady = new Promise<'locked' | 'unlocked-delete'>(
+          (resolve) => {
+            reachedErasure = resolve;
+          },
+        );
+        const erasurePrisma = new Proxy(prisma, {
+          get(target, property) {
+            if (property !== '$transaction')
+              return Reflect.get(target, property) as unknown;
+            return (
+              callback: (tx: Prisma.TransactionClient) => Promise<unknown>,
+              options?: { maxWait?: number; timeout?: number },
+            ) =>
+              target.$transaction(
+                async (tx) =>
+                  callback(
+                    new Proxy(tx, {
+                      get(transaction, field) {
+                        if (field === '$queryRaw')
+                          return (
+                            ...args: Parameters<
+                              Prisma.TransactionClient['$queryRaw']
+                            >
+                          ) => {
+                            // The recorder is still paused while holding this same PG lock.
+                            reachedErasure('locked');
+                            return transaction.$queryRaw(...args);
+                          };
+                        if (field === 'courierRunToken')
+                          return new Proxy(transaction.courierRunToken, {
+                            get(tokens, operation) {
+                              if (operation !== 'deleteMany')
+                                return Reflect.get(
+                                  tokens,
+                                  operation,
+                                ) as unknown;
+                              return (
+                                args: Prisma.CourierRunTokenDeleteManyArgs,
+                              ) => {
+                                reachedErasure('unlocked-delete');
+                                return tokens.deleteMany(args);
+                              };
+                            },
+                          });
+                        return Reflect.get(transaction, field) as unknown;
+                      },
+                    }),
+                  ),
+                options,
+              );
+          },
+        });
+        const erasing =
+          erasure === 'courier'
+            ? new CourierDataSubjectService(
+                erasurePrisma,
+                audit,
+                realtime,
+              ).anonymize(
+                {
+                  tenantId,
+                  branchId: run.branchId,
+                  sub: 'test-manager',
+                } as JwtPayload,
+                run.courierId,
+                {
+                  confirmation: 'Courier',
+                  reason: 'Courier requested erasure after returning.',
+                },
+              )
+            : new TenantLifecycleService(
+                erasurePrisma,
+                audit,
+                harness.tenantContext,
+                realtime,
+              ).anonymize({
+                tenantId,
+                actorEmail: 'operator@example.test',
+                actorUserId: 'test-manager',
+                reason:
+                  'Restaurant requested erasure after closing its account.',
+                confirmation: tenantLifecycleConfirmation('ANONYMIZE', {
+                  id: tenantId,
+                  slug: `journey-${tenantId}`,
+                }),
+              });
+        let erasurePhase: 'locked' | 'unlocked-delete';
+        try {
+          // A missing lock reaches DELETE first and fails the assertion below;
+          // failures before the boundary also release the paused transaction.
+          erasurePhase = await Promise.race([
+            erasureReady,
+            erasing.then(() => 'unlocked-delete' as const),
+          ]);
+        } finally {
+          releaseSample();
+        }
+        await Promise.all([recording, erasing]);
+        expect(erasurePhase).toBe('locked');
+        expect(await traces()).toEqual([]);
+        expect(
+          await prisma.courierRunToken.count({
+            where: {
+              tenantId,
+              branchId: run.branchId,
+              courierId: run.courierId,
+            },
+          }),
+        ).toBe(0);
+        await service.record(run, sample(30), at(30));
+        expect(await traces()).toEqual([]);
+      },
+    );
 
   ti(
     'the existing retention engine deletes expired GPS rows and preserves current deliveries',

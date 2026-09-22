@@ -28,6 +28,7 @@ import {
 } from '../data-retention/tenant-offboarding-plan';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { lockCourierJourney } from '../delivery/courier-journey-lock';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RealtimeService } from '../realtime/realtime.service';
 
@@ -896,6 +897,22 @@ export class TenantLifecycleService {
     now: Date,
   ): Promise<Record<string, number>> {
     const rows: Record<string, number> = {};
+
+    // Drain GPS writers before deleting tokens and traces. A request that read
+    // its token before erasure must finish first, or see the deleted token later.
+    // Stable order avoids deadlocks when two erasures overlap for this tenant.
+    const couriers = await tx.courier.findMany({
+      where: { tenantId },
+      select: { id: true, branchId: true },
+      orderBy: [{ branchId: 'asc' }, { id: 'asc' }],
+    });
+    for (const courier of couriers) {
+      await lockCourierJourney(tx, {
+        tenantId,
+        branchId: courier.branchId,
+        courierId: courier.id,
+      });
+    }
 
     rows.CustomerNote = (
       await tx.customerNote.deleteMany({ where: { tenantId } })

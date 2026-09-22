@@ -331,7 +331,7 @@ describe('o link do entregador (integracao)', () => {
         lat: -23.52,
         lng: -46.63,
         note: null,
-        dispatchedAt: expect.any(String),
+        dispatchedAt: expect.any(String) as unknown,
         items: [{ name: 'Burger', quantity: 2 }],
         // Dinheiro na porta: a NOTA que o cliente vai entregar e o total a receber.
         payment: {
