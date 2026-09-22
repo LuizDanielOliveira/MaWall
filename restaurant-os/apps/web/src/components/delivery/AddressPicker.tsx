@@ -46,7 +46,7 @@ export type ChosenAddress = {
   distanceKm: number | null;
   feeCents: number | null;
   outOfRange: boolean;
-  /** Ranking legado do provedor; marcar um ponto não mede sua precisão física. */
+  /** Legacy provider ranking; choosing a pin does not measure physical accuracy. */
   precisionMeters: number;
   /** `true` quando um humano moveu o pino: nada supera isso. */
   pinned: boolean;

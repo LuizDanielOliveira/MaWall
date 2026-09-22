@@ -23,6 +23,14 @@ Prévia isolada com API/pagamento fictícios, componentes atuais e mapas reais d
 
 Isso não certifica aparelho físico, GPS físico, rede móvel real nem nova transação financeira em produção. As simulações de cotação validam comportamento de interface; contratos e testes da API validam separadamente o cálculo autoritativo.
 
+A digitação automatizada no campo de telefone desta prévia não foi conclusiva: o campo permaneceu vazio, embora a máscara do artefato servido e seus testes aceitem os valores usados. Não foi identificada causa no produto e esta observação não conta como aprovação da entrada de telefone pelo navegador.
+
+## Validação local do código
+
+O gate requerido foi executado com Node 22.23.2 e pnpm 11.26.0. As etapas 1–38 passaram, incluindo 603 suítes / 7.965 testes da API e 2.861 contratos do painel, builds, typechecks e orçamentos de lint. A etapa 39 inicialmente parou por falta de `CHROME_BIN`; repetida com o Chrome instalado, passou com WebGL ativo, contexto preservado na troca de tema e resolução adaptativa durante o arraste. Não foi alterado o teste para obter esse resultado.
+
+Revisão independente da recuperação do minimapa: 18 testes passaram. Falhas identificadas na camada opcional de números não bloqueiam a camada de ruas. Falhas de tiles da base exigem a recuperação do mesmo tile/fonte; erros sem fonte identificável continuam exigindo recarregar o mapa.
+
 ## Limites externos
 
 A cobertura dos números varia por região. Mesmo um resultado rooftop não comprova o portão de entrada; o cliente/operador pode corrigir o ponto. Fontes oficiais: [Mapbox Streets v8](https://docs.mapbox.com/data/tilesets/reference/mapbox-streets-v8/) e [Geocoding v6](https://docs.mapbox.com/api/search/geocoding/).

@@ -36,12 +36,12 @@ function validOriginPoint(point: OriginPoint): boolean {
 function hasOriginNumber(address: string): boolean {
   return (
     /[,;]\s*\d{1,6}(?:[-/]?[a-z])?\s*(?=[,;]|$)/i.test(address) ||
-    /(?:\bn(?:[úu]mero|[º°.]|ro\.?)|#)[ ]*\d+[a-z]?\b/i.test(address)
+    /(?:\bn(?:[\u00fau]mero|[º°.]|ro\.?)|#)[ ]*\d+[a-z]?\b/i.test(address)
   );
 }
 
 function hasNoOriginNumber(address: string): boolean {
-  return /\bs\s*\/\s*n\b|\bsem\s+n[úu]mero\b/i.test(address);
+  return /\bs\s*\/\s*n\b|\bsem\s+n[\u00fau]mero\b/i.test(address);
 }
 
 /** The geocoder only previews a point. A map gesture confirms the entrance
