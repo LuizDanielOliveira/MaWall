@@ -1,0 +1,6 @@
+# Preserve the exact bytes of the backup/restore evidence captured on this date.
+restore-fixture-preflight-2026-09-22.json -text
+restore-pg18-fixture-2026-09-22*.json -text
+backup-current-*-2026-09-22.json -text
+restore-current-*-2026-09-22.json -text
+restore-2026-09-22-reproduction/*.mjs -text
