@@ -30,6 +30,16 @@
 .shop-address .shop-map--absent svg { flex: none; width: 1.25rem; height: 1.25rem; }
 .shop-address .shop-map--absent p { margin: 0; max-width: none; }
 
+  /* The generic field fill in the screens layer overrides the checked fill
+     from components. Consent and remembered details share this checkbox. */
+  .shop .shop-co .shop-co__forget input[type='checkbox']:checked {
+    border-color: var(--store-brand);
+    background: var(--store-brand);
+  }
+  .shop .shop-co .shop-co__forget input[type='checkbox']:checked::after {
+    border-color: var(--store-brand-contrast);
+  }
+
   /* Compact rows retain native radio navigation and the store's payment policy.
    Heights can grow for translation, text zoom or installment information. */
   .shop-co .shop-pay--compact,
