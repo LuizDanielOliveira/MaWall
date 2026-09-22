@@ -122,6 +122,7 @@ export function NewDeliveryModal({
   const canSubmit =
     customerName.trim().length >= 2 &&
     address !== null &&
+    address.confirmed !== false &&
     itemCount > 0 &&
     (!needsOverride || overrideReady);
 

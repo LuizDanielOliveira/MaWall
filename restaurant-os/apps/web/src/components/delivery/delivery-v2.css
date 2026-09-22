@@ -4101,6 +4101,14 @@ html:has([data-ui-version="2"] .rd-page) {
   font-weight: 600;
 }
 
+.rd-mbx-address {
+  display: block;
+  max-inline-size: min(16rem, 64vw);
+  margin-block-start: 0.3rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .rd-mbx-tip::after {
   content: "";
   position: absolute;

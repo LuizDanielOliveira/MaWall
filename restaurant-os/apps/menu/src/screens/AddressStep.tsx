@@ -149,6 +149,8 @@ export function AddressStep({
   } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
+  const [reviewedAddress, setReviewedAddress] = useState<string | null>(null);
+  const reviewRef = useRef<HTMLDivElement | null>(null);
   const locationAttempt = useRef(0);
   const mapAllowedRef = useRef(allowMap);
   mapAllowedRef.current = allowMap;
@@ -173,6 +175,21 @@ export function AddressStep({
   const patch = useCallback((fields: Partial<AddressForm>) => {
     const previous = formRef.current;
     const next = { ...previous, ...fields };
+    if (fields.pin) {
+      locationAttempt.current += 1;
+      setLocating(false);
+      setLocationNote(null);
+    }
+    if (previous.postalCode !== next.postalCode || previous.number !== next.number || previous.withoutNumber !== next.withoutNumber) {
+      // A point chosen for one house cannot silently confirm another house.
+      // Complement/reference edits preserve the selected entrance.
+      next.pin = null;
+      next.gps = null;
+      locationAttempt.current += 1;
+      setLocating(false);
+      setLocationNote(null);
+      setReviewedAddress(null);
+    }
     if (quoteKeyOf(previous) !== quoteKeyOf(next)) {
       // Editing the destination invalidates an in-flight result immediately,
       // even before the next number blur starts another lookup.
@@ -184,7 +201,7 @@ export function AddressStep({
       setError(null);
     }
     formRef.current = next;
-    setForm((current) => ({ ...current, ...fields }));
+    setForm(next);
   }, []);
 
   useEffect(() => {
@@ -433,6 +450,11 @@ export function AddressStep({
     // aqui — sao eles que o entregador le na porta.
     const fresh = inSync ? quote : await runQuote(form);
     if (!fresh || !fresh.delivery.withinRange) return;
+    if (!fresh.precision.preciseEnough && reviewedAddress !== quoteKeyOf(form, allowMap)) {
+      reviewRef.current?.scrollIntoView({ block: "center" });
+      reviewRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+      return;
+    }
     onConfirm(form, fresh);
   }
 
@@ -519,7 +541,7 @@ export function AddressStep({
             que o entregador nunca veria. */}
         {resolved ? (
           <p className="shop-resolved shop-step-in" role="status">
-            {resolved.street ? `${resolved.street}, ` : ""}
+            {resolved.street ? `${resolved.street}, ${form.withoutNumber ? "S/N" : form.number.trim()} · ` : ""}
             {resolved.district}
             <span className="shop-resolved__city">
               {resolved.city} · {resolved.state}
@@ -628,6 +650,20 @@ export function AddressStep({
               />
             ) : null}
           </section>
+        ) : null}
+
+        {quote && !quote.precision.preciseEnough ? (
+          <div className="shop-co__block" ref={reviewRef}>
+            <p className="shop-field__hint" role="status">{t.address.approximateReviewHint}</p>
+            <label className="shop-check">
+              <input
+                type="checkbox"
+                checked={reviewedAddress === quoteKeyOf(form, allowMap)}
+                onChange={(event) => setReviewedAddress(event.target.checked ? quoteKeyOf(form, allowMap) : null)}
+              />
+              <span>{t.address.approximateReview}</span>
+            </label>
+          </div>
         ) : null}
 
         {/*
@@ -826,7 +862,7 @@ const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN as
 /** Largura logica pedida a API estatica. A conversao de pixel depende dela. */
 const MAP_WIDTH = 640;
 const MAP_HEIGHT = 360;
-const MAP_ZOOM = 16;
+const MAP_ZOOM = 17;
 /**
  * Limite do arrasto, em fracao da imagem RENDERIZADA.
  *

@@ -5445,6 +5445,9 @@ const enUS: TranslationResource = {
         "Could not create. Check the address (street, number, city).",
     },
     address: {
+      houseNumber: "House or building number",
+      houseNumberHint: "After changing the number, select the address again and check the entrance.",
+      confirmApproximate: "I checked the street and number with the customer. The point is still approximate.",
       searchPlaceholder: "Street and number, or postal code…",
       searchAria: "Search delivery address",
       keepTyping: "Keep typing…",
@@ -5460,7 +5463,7 @@ const enUS: TranslationResource = {
       feeEstimatedHint:
         "Straight-line estimate. The final fee is quoted by route once the address is chosen.",
       chosenDistance: "{{km}} km from the store · fee {{fee}}",
-      chosenNoDistance: "Point confirmed. Distance unavailable.",
+      chosenNoDistance: "Distance unavailable for this point.",
       pinned: "pin dropped on the map",
       pinLabel: "Pin dropped on the map",
       selectedSr: "Address selected",
@@ -5468,7 +5471,7 @@ const enUS: TranslationResource = {
         "The map found the street, not the door. Check the number or drag the pin.",
       map: {
         dragHint: "Drag the pin or click the map to adjust the door.",
-        sketchNote: "Map unavailable: scaled sketch. Click to drop the pin.",
+        sketchNote: "Map unavailable. This sketch only shows distance and cannot identify the entrance.",
       },
     },
   },

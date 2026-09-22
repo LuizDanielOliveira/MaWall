@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -46,10 +46,12 @@ export type ChosenAddress = {
   distanceKm: number | null;
   feeCents: number | null;
   outOfRange: boolean;
-  /** Metros de erro declarados pela origem do ponto. Pino arrastado = 10. */
+  /** Ranking legado do provedor; marcar um ponto não mede sua precisão física. */
   precisionMeters: number;
   /** `true` quando um humano moveu o pino: nada supera isso. */
   pinned: boolean;
+  confirmed?: boolean;
+  approximate?: boolean;
 };
 
 const DEBOUNCE_MS = 320;
@@ -72,6 +74,10 @@ export function AddressPicker({
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [touched, setTouched] = useState(false);
+  const [chosenStreet, setChosenStreet] = useState<AddressCandidate | null>(null);
+  const [houseNumber, setHouseNumber] = useState("");
+  const selectionEpoch = useRef(0);
+  useEffect(() => () => { selectionEpoch.current += 1; }, []);
 
   const locationQuery = useQuery({
     queryKey: ["delivery-location"],
@@ -109,7 +115,7 @@ export function AddressPicker({
   const zones = location?.deliveryConfig?.zones ?? [];
   const maxKm = location?.deliveryConfig?.maxKm ?? 10;
 
-  const candidates = searchQuery.data?.candidates ?? [];
+  const candidates = query.trim() === debounced ? (searchQuery.data?.candidates ?? []) : [];
   const searching = searchQuery.isFetching && debounced.length >= MIN_QUERY;
   const emptyResult =
     !searching &&
@@ -118,7 +124,12 @@ export function AddressPicker({
     candidates.length === 0;
 
   function choose(candidate: AddressCandidate) {
+    selectionEpoch.current += 1;
     setTouched(true);
+    setChosenStreet(candidate);
+    setHouseNumber(candidate.houseNumber ?? "");
+    const approximate = candidate.kind !== "address" || candidate.numberMatched === false ||
+      ["interpolated", "approximate"].includes(candidate.accuracy ?? "") || candidate.precisionMeters > IMPRECISE_ABOVE_METERS;
     onChange({
       label: candidate.fullLabel,
       lat: candidate.lat,
@@ -128,6 +139,8 @@ export function AddressPicker({
       outOfRange: candidate.outOfRange,
       precisionMeters: candidate.precisionMeters,
       pinned: false,
+      approximate,
+      confirmed: !approximate,
     });
   }
 
@@ -137,6 +150,7 @@ export function AddressPicker({
    * cliente ouviria uma taxa no telefone e veria outra na comanda.
    */
   async function movePin(next: { lat: number; lng: number }) {
+    const mine = ++selectionEpoch.current;
     setTouched(true);
     const label =
       value?.label ?? (query.trim() || t("delivery.address.pinLabel"));
@@ -149,10 +163,13 @@ export function AddressPicker({
       outOfRange: value?.outOfRange ?? false,
       precisionMeters: 10,
       pinned: true,
+      approximate: false,
+      confirmed: true,
     };
     onChange(optimistic);
     try {
       const quote = await api.deliveryQuotePoint(token, label, next);
+      if (mine !== selectionEpoch.current) return;
       onChange({
         ...optimistic,
         distanceKm: quote.distanceKm,
@@ -160,6 +177,7 @@ export function AddressPicker({
         outOfRange: quote.outOfRange,
       });
     } catch {
+      if (mine !== selectionEpoch.current) return;
       // A cotacao falhou, o ponto continua valido. O rodape mostra a taxa como
       // desconhecida em vez de mostrar a taxa do ponto anterior, que seria uma
       // mentira silenciosa sobre quanto o cliente vai pagar.
@@ -170,7 +188,7 @@ export function AddressPicker({
   const imprecise =
     value != null &&
     !value.pinned &&
-    value.precisionMeters > IMPRECISE_ABOVE_METERS;
+    (value.approximate || value.precisionMeters > IMPRECISE_ABOVE_METERS);
 
   return (
     <div className="addr-picker">
@@ -184,7 +202,9 @@ export function AddressPicker({
           <input
             value={query}
             onChange={(event) => {
+              selectionEpoch.current += 1;
               setQuery(event.target.value);
+              setChosenStreet(null);
               // Digitar de novo invalida a escolha anterior: manter o ponto
               // velho enquanto o texto muda e como o endereco errado entra sem
               // ninguem notar.
@@ -195,6 +215,25 @@ export function AddressPicker({
             autoComplete="off"
           />
         </div>
+
+        {chosenStreet?.street && (
+          <label className="addr-number">
+            <span>{t("delivery.address.houseNumber")}</span>
+            <input
+              type="text" inputMode="text" maxLength={20} value={houseNumber}
+              onChange={(event) => {
+                selectionEpoch.current += 1;
+                setHouseNumber(event.target.value);
+                onChange(null);
+              }}
+              onBlur={() => {
+                if (houseNumber.trim() === (chosenStreet.houseNumber ?? "")) return;
+                setQuery([`${chosenStreet.street}, ${houseNumber.trim()}`, chosenStreet.city, chosenStreet.state, chosenStreet.postalCode].filter(Boolean).join(", "));
+              }}
+            />
+            <small>{t("delivery.address.houseNumberHint")}</small>
+          </label>
+        )}
 
         {location && origin === null && (
           <p className="addr-warn" role="status">
@@ -301,10 +340,16 @@ export function AddressPicker({
                 {value.pinned ? ` · ${t("delivery.address.pinned")}` : ""}
               </span>
               {imprecise && (
-                <small className="addr-imprecise">
-                  <AlertTriangle size={11} />
-                  {t("delivery.address.imprecise")}
-                </small>
+                <>
+                  <small className="addr-imprecise">
+                    <AlertTriangle size={11} />
+                    {t("delivery.address.imprecise")}
+                  </small>
+                  <label className="addr-confirm">
+                    <input type="checkbox" checked={value.confirmed === true} onChange={(event) => onChange({ ...value, confirmed: event.target.checked })} />
+                    {t("delivery.address.confirmApproximate")}
+                  </label>
+                </>
               )}
             </div>
           </div>

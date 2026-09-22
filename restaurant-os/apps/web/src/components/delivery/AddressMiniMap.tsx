@@ -9,6 +9,7 @@ import {
   type PolygonFeature,
 } from "../../lib/mapbox-gl-loader";
 import { deliveryPalette } from "./geo-sim";
+import { applyAddressNumberLabels } from "./map-address-labels";
 
 /**
  * MINIMAPA DO ENDERECO — o mapa ao lado de quem esta digitando.
@@ -78,7 +79,6 @@ export function AddressMiniMap({
       zones={zones}
       maxKm={maxKm}
       outOfRange={outOfRange}
-      onPinMove={onPinMove}
       note={t("delivery.address.map.sketchNote")}
     />
   );
@@ -111,6 +111,7 @@ function GlMiniMap({
   const markerRef = useRef<MapboxMarker | null>(null);
   const originMarkerRef = useRef<MapboxMarker | null>(null);
   const readyRef = useRef(false);
+  const [mapEpoch, setMapEpoch] = useState(0);
   // O callback muda a cada render do pai; o listener do mapa e registrado uma
   // vez. A ref e o que impede o listener de chamar uma versao velha da funcao.
   const moveRef = useRef(onPinMove);
@@ -124,6 +125,7 @@ function GlMiniMap({
     // Aqui o mapa nasce dentro de um modal que ainda esta abrindo, entao a casca
     // muda de tamanho DEPOIS — sem isto o canvas congela no tamanho da animacao.
     let resizeObserver: ResizeObserver | null = null;
+    let themeObserver: MutationObserver | null = null;
 
     void loadMapboxGl(token)
       .then((gl) => {
@@ -138,7 +140,7 @@ function GlMiniMap({
           container: hostRef.current,
           style: MAP_STYLE,
           center,
-          zoom: 13,
+          zoom: point ? 17.5 : 13,
           attributionControl: { compact: true },
           // O minimapa vive dentro de um modal que rola. Sem isto, a rolagem do
           // formulario vira zoom do mapa e o operador perde o lugar na pagina.
@@ -149,9 +151,22 @@ function GlMiniMap({
         resizeObserver = new ResizeObserver(() => map.resize());
         resizeObserver.observe(host);
 
+        const syncTheme = () => {
+          if (disposed || !readyRef.current) return;
+          const dark = document.documentElement.dataset.theme === "dark";
+          map.setConfigProperty("basemap", "lightPreset", dark ? "night" : "day");
+          map.setConfigProperty("basemap", "showPointOfInterestLabels", false);
+          map.setConfigProperty("basemap", "showTransitLabels", false);
+          map.setConfigProperty("basemap", "show3dObjects", false);
+          applyAddressNumberLabels(map, dark);
+        };
+        themeObserver = new MutationObserver(syncTheme);
+        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
         map.on("style.load", () => {
           if (disposed) return;
           readyRef.current = true;
+          syncTheme();
           map.addSource("zones", { type: "geojson", data: emptyCollection() });
           map.addLayer({
             id: "zones-fill",
@@ -173,6 +188,9 @@ function GlMiniMap({
             },
           });
           syncZones(map, origin, zones, maxKm);
+          // The map is loaded asynchronously; initial point/origin effects must
+          // run again, even if their props did not change during script load.
+          setMapEpoch((epoch) => epoch + 1);
         });
 
         // Clicar no mapa move o pino. E o gesto que um operador tenta primeiro,
@@ -190,6 +208,7 @@ function GlMiniMap({
     return () => {
       disposed = true;
       resizeObserver?.disconnect();
+      themeObserver?.disconnect();
       readyRef.current = false;
       markerRef.current?.remove();
       originMarkerRef.current?.remove();
@@ -206,9 +225,15 @@ function GlMiniMap({
   // Origem (a loja).
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !origin) return;
+    if (!map) return;
+    if (!origin) {
+      originMarkerRef.current?.remove();
+      originMarkerRef.current = null;
+      return;
+    }
+    let cancelled = false;
     void loadMapboxGl(token).then((gl) => {
-      if (!mapRef.current) return;
+      if (cancelled || mapRef.current !== map) return;
       if (!originMarkerRef.current) {
         const element = document.createElement("div");
         element.className = "amm-origin";
@@ -217,7 +242,8 @@ function GlMiniMap({
       }
       originMarkerRef.current.setLngLat([origin.lng, origin.lat]);
     });
-  }, [origin, token]);
+    return () => { cancelled = true; };
+  }, [origin, token, mapEpoch]);
 
   // Pino do cliente: criado sob demanda, arrastavel, e some quando nao ha ponto.
   useEffect(() => {
@@ -230,8 +256,9 @@ function GlMiniMap({
       return;
     }
 
+    let cancelled = false;
     void loadMapboxGl(token).then((gl) => {
-      if (!mapRef.current) return;
+      if (cancelled || mapRef.current !== map) return;
       if (!markerRef.current) {
         const element = document.createElement("div");
         element.className = "amm-pin";
@@ -255,16 +282,20 @@ function GlMiniMap({
       markerRef.current
         .getElement()
         .classList.toggle("is-out", Boolean(outOfRange));
-      mapRef.current.panTo([point.lng, point.lat], { duration: 420 });
+      mapRef.current.easeTo({
+        center: [point.lng, point.lat], zoom: Math.max(17.5, mapRef.current.getZoom()),
+        duration: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 420,
+      });
     });
-  }, [point, outOfRange, token]);
+    return () => { cancelled = true; };
+  }, [point, outOfRange, token, mapEpoch]);
 
   // Aneis de zona: mudam quando a loja muda a configuracao de entrega.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
     syncZones(map, origin, zones, maxKm);
-  }, [origin, zones, maxKm]);
+  }, [origin, zones, maxKm, mapEpoch]);
 
   return (
     <div className="amm-shell">
@@ -345,7 +376,7 @@ function circlePolygon(
 /**
  * Plano local sem provedor: a loja no centro, os aneis em escala, o pino onde a
  * coordenada cai. Escala em metros de verdade (nao e um desenho decorativo), e
- * clicar reposiciona o pino — a mesma afirmacao humana do mapa completo.
+ * Sem ruas nem portas, o croqui apenas orienta: nunca confirma uma entrada.
  */
 function SketchMiniMap({
   origin,
@@ -353,7 +384,6 @@ function SketchMiniMap({
   zones,
   maxKm,
   outOfRange,
-  onPinMove,
   note,
 }: {
   origin: Point | null;
@@ -361,7 +391,6 @@ function SketchMiniMap({
   zones: Array<{ maxKm: number; feeCents: number }>;
   maxKm: number;
   outOfRange: boolean;
-  onPinMove: (next: Point) => void;
   note: string;
 }) {
   const size = 240;
@@ -375,21 +404,6 @@ function SketchMiniMap({
 
   const projected = origin && point ? project(origin, point, pxPerKm) : null;
 
-  function handleClick(event: React.MouseEvent<SVGSVGElement>) {
-    if (!origin) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * size - half;
-    const y = ((event.clientY - rect.top) / rect.height) * size - half;
-    const eastKm = x / pxPerKm;
-    const northKm = -y / pxPerKm;
-    onPinMove({
-      lat: origin.lat + northKm / 111.32,
-      lng:
-        origin.lng +
-        eastKm / (111.32 * Math.cos((origin.lat * Math.PI) / 180) || 1),
-    });
-  }
-
   return (
     <div className="amm-shell">
       <svg
@@ -397,7 +411,6 @@ function SketchMiniMap({
         viewBox={`0 0 ${size} ${size}`}
         role="img"
         aria-label={note}
-        onClick={handleClick}
       >
         <rect width={size} height={size} className="amm-sketch-bg" />
         {[...zones.map((zone) => zone.maxKm), maxKm]

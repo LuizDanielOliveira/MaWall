@@ -5670,6 +5670,10 @@ export type AddressCandidate = {
   lat: number;
   lng: number;
   precisionMeters: number;
+  street?: string | null;
+  houseNumber?: string | null;
+  accuracy?: string | null;
+  numberMatched?: boolean | null;
   kind: "address" | "street" | "place";
   postalCode: string | null;
   city: string | null;

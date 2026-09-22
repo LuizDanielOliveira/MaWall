@@ -509,7 +509,9 @@ export const t = {
     locationDone: "Localização usada para marcar o ponto.",
 
     pinTitle: "Confirme o ponto da entrega",
-    pinHint: "O entregador vai até este ponto.",
+    pinHint: "Confira se o ponto marca a entrada certa. Os números no mapa dependem dos dados disponíveis na região.",
+    approximateReviewHint: "O mapa encontrou uma posição aproximada e não confirmou a porta deste número. Ajuste o ponto quando reconhecer a entrada ou confira o endereço e informe uma referência.",
+    approximateReview: "Conferi a rua e o número. Entendo que a posição no mapa é aproximada.",
     pinAdjust: "Ajustar ponto",
     pinDrag:
       "Arraste o mapa até o pino ficar na entrada. As setas do teclado também movem.",

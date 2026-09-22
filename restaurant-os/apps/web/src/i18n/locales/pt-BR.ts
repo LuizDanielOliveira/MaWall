@@ -5756,6 +5756,9 @@ const ptBR = {
         "Não foi possível criar. Verifique o endereço (rua, número, cidade).",
     },
     address: {
+      houseNumber: "Número da casa ou prédio",
+      houseNumberHint: "Ao alterar o número, escolha novamente o endereço encontrado e confira a entrada.",
+      confirmApproximate: "Conferi rua e número com o cliente. O ponto ainda é aproximado.",
       searchPlaceholder: "Rua e número, ou CEP…",
       searchAria: "Buscar endereço de entrega",
       keepTyping: "Continue digitando…",
@@ -5770,7 +5773,7 @@ const ptBR = {
       feeEstimatedHint:
         "Estimativa em linha reta. A taxa final é cotada por rota quando o endereço é escolhido.",
       chosenDistance: "{{km}} km da loja · taxa {{fee}}",
-      chosenNoDistance: "Ponto confirmado. Distância indisponível.",
+      chosenNoDistance: "Distância indisponível para este ponto.",
       pinned: "ponto marcado no mapa",
       pinLabel: "Ponto marcado no mapa",
       selectedSr: "Endereço selecionado",
@@ -5779,7 +5782,7 @@ const ptBR = {
       map: {
         dragHint: "Arraste o pino ou clique no mapa para ajustar a porta.",
         sketchNote:
-          "Mapa indisponível: croqui em escala. Clique para marcar o ponto.",
+          "Mapa indisponível. O croqui mostra apenas a distância; não permite identificar a porta.",
       },
     },
   },
