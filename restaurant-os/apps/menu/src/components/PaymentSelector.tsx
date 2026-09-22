@@ -71,7 +71,7 @@ export function PaymentSelector({
     : [];
 
   return (
-    <fieldset className="shop-pay">
+    <fieldset className="shop-pay shop-pay--compact">
       {/* O `fieldset` PRECISA de `legend` para o leitor de tela agrupar os
           radios, mas a seção do checkout já mostra o mesmo título logo acima —
           e os dois juntos apareciam como "Como você vai pagar" duas vezes.
@@ -98,6 +98,12 @@ export function PaymentSelector({
       <div className="shop-pay__grid">
         {options.map((option) => {
           const selected = value === option.intent;
+          // Parcelamento ajuda a escolher a forma; os outros detalhes só
+          // precisam aparecer depois da escolha, junto dos campos necessários.
+          const showHint = selected || (
+            option.glyph === 'card-online' &&
+            (online.card?.maxInstallments ?? 1) > 1
+          );
           return (
             <Fragment key={option.intent}>
               <label
@@ -120,7 +126,7 @@ export function PaymentSelector({
                 <Glyph kind={option.glyph} />
                 <span className="shop-pay__text">
                   <strong>{option.label}</strong>
-                  <em>{option.hint}</em>
+                  {showHint ? <em>{option.hint}</em> : null}
                 </span>
                 <span className="shop-pay__tick" aria-hidden="true" />
               </label>

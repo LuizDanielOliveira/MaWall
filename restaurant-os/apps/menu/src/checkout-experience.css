@@ -30,6 +30,179 @@
 .shop-address .shop-map--absent svg { flex: none; width: 1.25rem; height: 1.25rem; }
 .shop-address .shop-map--absent p { margin: 0; max-width: none; }
 
+  /* Compact rows retain native radio navigation and the store's payment policy.
+   Heights can grow for translation, text zoom or installment information. */
+  .shop-co .shop-pay--compact,
+  .shop-co .shop-pay--compact .shop-pay__grid {
+    min-width: 0;
+  }
+  .shop-co .shop-pay--compact .shop-pay__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .shop-co .shop-pay--compact .shop-pay__card {
+    min-width: 0;
+    min-height: 4rem;
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--store-border-ui);
+    border-radius: var(--store-radius-md);
+    background: var(--store-bg);
+    box-shadow: none;
+  }
+  .shop-co .shop-pay--compact .shop-pay__card.is-on {
+    border-color: var(--store-brand-strong);
+    background: var(--store-brand-soft);
+    box-shadow: inset 0 0 0 1px var(--store-brand-strong);
+  }
+  .shop-co .shop-pay--compact .shop-pay__card.is-error {
+    border-color: var(--ros-danger-strong);
+    box-shadow: inset 0 0 0 1px var(--ros-danger-strong);
+  }
+  .shop-co .shop-pay--compact .shop-pay__card.is-off {
+    border-style: dashed;
+    background: var(--store-field);
+  }
+  .shop-co .shop-pay--compact .shop-pay__card:has(input:disabled) {
+    cursor: default;
+  }
+  .shop-co .shop-pay--compact .shop-pay__glyph {
+    width: 2.125rem;
+    height: 2.125rem;
+    padding: 0.4375rem;
+  }
+  .shop-co .shop-pay--compact .shop-pay__text {
+    min-width: 0;
+    gap: 0.1875rem;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .shop-co .shop-pay--compact .shop-pay__text strong {
+    font-weight: 700;
+  }
+  .shop-co .shop-pay--compact .shop-pay__tick {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .shop-co .shop-pay--compact .shop-pay__expand {
+    min-width: 0;
+    padding: 0.125rem 0.25rem 0.5rem;
+  }
+  .shop-co .shop-pay--compact .shop-pay__note {
+    padding: 0.375rem 0.5rem;
+    background: transparent;
+  }
+
+  /* Shared with the compact contact and optional-note markup in CheckoutScreen. */
+  .shop-co__contact-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .shop-co__contact-summary > .shop-icon {
+    flex: none;
+    width: var(--store-icon-lg);
+    height: var(--store-icon-lg);
+    color: var(--store-success);
+  }
+  .shop-co__contact-summary > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .shop-co__contact-summary strong {
+    font-size: var(--store-text-body);
+    line-height: var(--store-lh-title);
+  }
+  .shop-co__contact-summary p {
+    margin: 0.25rem 0 0;
+    color: var(--store-text-muted);
+    font-size: var(--store-text-support);
+    line-height: var(--store-lh-body);
+  }
+  .shop-co__contact-edit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--store-tap-min);
+    padding: 0.5rem 0.625rem;
+    border: 0;
+    border-radius: var(--store-radius-sm);
+    background: transparent;
+    color: var(--store-brand-strong);
+    font: inherit;
+    font-size: var(--store-text-support);
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+  .shop-co__contact-confirm {
+    width: 100%;
+    margin-top: 0.75rem;
+  }
+  .shop-co__optional {
+    min-width: 0;
+    padding-block: 0.25rem;
+  }
+  .shop-co__optional > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: var(--store-tap-min);
+    list-style: none;
+    color: var(--store-brand-strong);
+    font-size: var(--store-text-support);
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .shop-co__optional > summary::-webkit-details-marker {
+    display: none;
+  }
+  .shop-co__optional > summary::after {
+    content: "";
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-inline: 0.25rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+  }
+  .shop-co__optional[open] > summary::after {
+    transform: rotate(225deg);
+  }
+  .shop-co__optional > .shop-field {
+    margin-top: 0.5rem;
+  }
+  .shop-co__mobiletotals {
+    min-width: 0;
+    padding: 1rem;
+    border-radius: var(--store-radius-lg);
+    background: var(--store-surface);
+  }
+  .shop-co__mobiletotals .shop-co__totals {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .shop-co__mobiletotals .shop-co__row {
+    gap: 0.75rem;
+  }
+  .shop-co__mobiletotals .shop-co__row > :first-child {
+    overflow-wrap: anywhere;
+  }
+  .shop-co__mobiletotals .shop-co__row > :last-child {
+    flex: none;
+  }
+  @media (min-width: 62rem) {
+    .shop-co__mobiletotals {
+      display: none;
+    }
+  }
+
 /* The footer owns a layout row, so controls never scroll behind its action.
    Its height follows wrapped copy and the safe area rather than a fixed guess. */
 @media (max-width: 61.9375rem) {
