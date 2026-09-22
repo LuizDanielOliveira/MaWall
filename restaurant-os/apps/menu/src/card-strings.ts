@@ -122,7 +122,7 @@ export const tc = {
   statusLoading: "Abrindo o pagamento seguro.",
   statusPreparing: "Preparando o pagamento com segurança.",
   statusTokenizing: "Confirmando o cartão com o banco de pagamentos.",
-  statusApproved: "Cartão confirmado. Enviando o pedido.",
+  statusApproved: "Dados do cartão preparados. Aguardando confirmação do pagamento.",
 
   /*
    * AS FALHAS QUE NÃO SÃO RECUSA DO BANCO. Elas precisam de frases próprias

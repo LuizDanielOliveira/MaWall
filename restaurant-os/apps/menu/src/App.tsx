@@ -75,6 +75,7 @@ import {
   resolveTheme,
 } from "./state/accent";
 import { checkoutTotals, couponNeedsRefresh, requestedCouponApplied } from "./state/coupon";
+import { createCheckoutDraft } from "./state/checkout-draft";
 import { allowsOrderAtAvailability } from "./state/checkout-rules";
 import { submittedScheduleProblem, scheduleProblemMessage } from "./state/schedule";
 import {
@@ -373,6 +374,7 @@ export function App() {
    * desconto sumir no envio, quando o servidor descobrisse que ele venceu.
    */
   const [couponCode, setCouponCode] = useState("");
+  const [checkoutDraft, setCheckoutDraft] = useState(createCheckoutDraft);
   const couponAttempt = useRef(0);
   const couponContext = JSON.stringify([slug, fulfillment, addressForm,
     store?.capabilities.coupon, store?.capabilities.addressMap]);
@@ -1290,6 +1292,7 @@ export function App() {
         scheduledFor: result.scheduledFor ?? null,
       });
       cart.clear();
+      setCheckoutDraft(createCheckoutDraft());
       setQuote(null);
       setCouponCode("");
       // O tombstone deste pedido ja esta na lista (gravado por `sendFrozen`
@@ -2244,6 +2247,8 @@ export function App() {
             onEditLine={editLine}
             onRemoveLine={removeLine}
             customer={customer}
+            draft={checkoutDraft}
+            onDraftChange={setCheckoutDraft}
             rememberCustomer={rememberCustomer}
             onCustomerChange={updateCustomer}
             onRememberCustomer={(remember) => {
