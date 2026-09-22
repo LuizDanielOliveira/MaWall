@@ -30,6 +30,14 @@ const CREDENCIAL = {
   environment: 'production' as const,
   notificationUrl: 'https://webhook.exemplo.invalid/mp',
 };
+const IDENTITY = {
+  collector_id: 111111111,
+  currency_id: 'BRL',
+  external_reference: 'ref',
+  live_mode: true,
+  transaction_amount: 16,
+};
+const EXPECTED = { referenceId: 'ref', amountCents: 1600 };
 
 function clienteCom(resposta: { status: number; body: unknown }) {
   const pedidos: HttpRequest[] = [];
@@ -57,6 +65,7 @@ describe('consultCharge do cartao', () => {
     const { client, pedidos } = clienteCom({
       status: 200,
       body: {
+        ...IDENTITY,
         id: 'pagamento-1',
         status: 'approved',
         status_detail: 'accredited',
@@ -65,7 +74,7 @@ describe('consultCharge do cartao', () => {
       },
     });
 
-    const estado = await client.consultCharge('pagamento-1');
+    const estado = await client.consultCharge('pagamento-1', EXPECTED);
 
     expect(pedidos[0].method).toBe('GET');
     expect(pedidos[0].url).toContain('/v1/payments/pagamento-1');
@@ -83,6 +92,7 @@ describe('consultCharge do cartao', () => {
     const { client } = clienteCom({
       status: 200,
       body: {
+        ...IDENTITY,
         id: 'p2',
         status: 'approved',
         status_detail: 'pending_capture',
@@ -90,7 +100,7 @@ describe('consultCharge do cartao', () => {
       },
     });
 
-    const estado = await client.consultCharge('p2');
+    const estado = await client.consultCharge('p2', EXPECTED);
 
     expect(estado.paid).toBe(false);
     // Os campos de dinheiro ficam NULOS: preencher `paidCents` de um pagamento
@@ -110,7 +120,7 @@ describe('consultCharge do cartao', () => {
      * passo dela e decidir sobre um pedido que alguem ja pagou.
      */
     const { client } = clienteCom({ status: 502, body: { message: 'oops' } });
-    await expect(client.consultCharge('p3')).rejects.toThrow();
+    await expect(client.consultCharge('p3', EXPECTED)).rejects.toThrow();
   });
 });
 
@@ -133,6 +143,8 @@ describe('findChargeByReference — a cobranca sem id do provedor', () => {
         paging: { total: 1 },
         results: [
           {
+            ...IDENTITY,
+            external_reference: 'cobranca-123',
             id: 'pagamento-achado',
             status: 'approved',
             status_detail: 'accredited',
@@ -143,7 +155,7 @@ describe('findChargeByReference — a cobranca sem id do provedor', () => {
       },
     });
 
-    const achado = await client.findChargeByReference('cobranca-123');
+    const achado = await client.findChargeByReference('cobranca-123', 1600);
 
     expect(pedidos[0].url).toContain('external_reference=cobranca-123');
     expect(achado?.providerChargeId).toBe('pagamento-achado');
@@ -163,7 +175,7 @@ describe('findChargeByReference — a cobranca sem id do provedor', () => {
       body: { paging: { total: 0 }, results: [] },
     });
     await expect(
-      client.findChargeByReference('nao-existe'),
+      client.findChargeByReference('nao-existe', 1600),
     ).resolves.toBeNull();
   });
 
@@ -179,11 +191,13 @@ describe('findChargeByReference — a cobranca sem id do provedor', () => {
       body: {
         results: [
           {
+            ...IDENTITY,
             id: 'recusado',
             status: 'rejected',
             status_detail: 'cc_rejected_high_risk',
           },
           {
+            ...IDENTITY,
             id: 'aprovado',
             status: 'approved',
             status_detail: 'accredited',
@@ -193,7 +207,7 @@ describe('findChargeByReference — a cobranca sem id do provedor', () => {
       },
     });
 
-    const achado = await client.findChargeByReference('ref');
+    const achado = await client.findChargeByReference('ref', 1600);
 
     expect(achado?.providerChargeId).toBe('aprovado');
     expect(achado?.paid).toBe(true);
@@ -206,7 +220,7 @@ describe('findChargeByReference — a cobranca sem id do provedor', () => {
      * paga — e desistir em silencio.
      */
     const { client } = clienteCom({ status: 500, body: { message: 'oops' } });
-    await expect(client.findChargeByReference('ref')).rejects.toThrow();
+    await expect(client.findChargeByReference('ref', 1600)).rejects.toThrow();
   });
 });
 

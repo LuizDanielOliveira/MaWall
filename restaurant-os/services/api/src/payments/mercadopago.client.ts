@@ -28,6 +28,11 @@ import {
   type IntegrationHttpTransport,
 } from '../integrations/contracts/integration-adapter';
 import {
+  isMercadoPagoAccountMismatch,
+  mercadoPagoErrorCauses,
+  PaymentAccountMismatchError,
+} from './payment-account-mismatch';
+import {
   pixOnlineUnavailable,
   type PixOnlineCharge,
   type PixOnlineChargeInput,
@@ -499,6 +504,12 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
     code: string,
     response: HttpResponse,
   ): IntegrationAdapterError {
+    if (
+      code === 'MERCADOPAGO_CHARGE_FAILED' &&
+      isMercadoPagoAccountMismatch(response)
+    ) {
+      return new PaymentAccountMismatchError();
+    }
     const retentavel = response.status >= 500 || response.status === 429;
     const corpo = objeto(response.body);
     const mpCode = corpo ? texto(corpo.error) : null;
@@ -516,12 +527,14 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
       }) as unknown as IntegrationAdapterError;
     }
 
-    return new IntegrationAdapterError(
+    const error = new IntegrationAdapterError(
       code,
       `Provedor recusou com HTTP ${response.status}${
         mpCode ? ` (${mpCode})` : ''
       }.`,
       retentavel,
     );
+    error.providerCauses = mercadoPagoErrorCauses(corpo);
+    return error;
   }
 }

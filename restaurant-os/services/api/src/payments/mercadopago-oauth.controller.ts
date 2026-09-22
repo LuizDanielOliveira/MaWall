@@ -32,6 +32,7 @@ import {
   type MercadoPagoAccountStatus,
 } from './mercadopago-oauth.service';
 import { UnlinkMercadoPagoDto } from './dto/unlink-mercadopago.dto';
+import { LinkMercadoPagoDto } from './dto/link-mercadopago.dto';
 
 /**
  * As duas metades do vinculo, em controllers de AUTORIDADE DIFERENTE.
@@ -59,7 +60,10 @@ export class MercadoPagoLinkController {
       'Cria/reaproveita uma linha PENDING_AUTHORIZATION que nao move dinheiro e nao troca credencial; a autorizacao so vale no callback assinado.',
   })
   @Post('link')
-  async link(@CurrentUser() user: JwtPayload) {
+  async link(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: LinkMercadoPagoDto = {},
+  ) {
     // Segundo fator ANTES de qualquer escrita: ver `payment.account.link` em
     // financial-step-up-policy.service.ts para por que esta acao esta la.
     await this.stepUp.require(user, 'payment.account.link');
@@ -86,6 +90,7 @@ export class MercadoPagoLinkController {
         tenantId: user.tenantId,
         branchId: user.branchId,
         userId: user.sub,
+        environment: body.environment ?? 'production',
       });
     } catch (error) {
       if (

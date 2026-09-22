@@ -12,7 +12,10 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { api, type MercadoPagoAccountStatus } from "../../lib/api";
-import { operatorErrorMessage, serverErrorCode } from "../../lib/operator-error";
+import {
+  operatorErrorMessage,
+  serverErrorCode,
+} from "../../lib/operator-error";
 /*
  * `formatDateTime` e nao `Date#toLocaleString()`.
  *
@@ -108,6 +111,9 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
   // Trocar a conta que recebe e a acao mais consequente da tela: pede a mesma
   // confirmacao que o desvinculo ja pedia, mostrando QUAL conta recebe hoje.
   const [confirmandoTroca, setConfirmandoTroca] = useState(false);
+  const [ambienteEscolhido, setAmbienteEscolhido] = useState<
+    "production" | "sandbox" | null
+  >(null);
   const [notaLocal, setNotaLocal] = useState<string | null>(null);
   const motivoRef = useRef<HTMLInputElement | null>(null);
   const trocaRef = useRef<HTMLDivElement | null>(null);
@@ -174,9 +180,13 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
     staleTime: 60_000,
   });
   const semSegundoFator = mfa.data ? !mfa.data.enabled : false;
+  const ambienteDoVinculo =
+    ambienteEscolhido ??
+    (consulta.data?.environment === "sandbox" ? "sandbox" : "production");
 
   const vincular = useMutation({
-    mutationFn: () => api.paymentAccount.linkMercadoPago(token as string),
+    mutationFn: () =>
+      api.paymentAccount.linkMercadoPago(token as string, ambienteDoVinculo),
     onSuccess: ({ authorizationUrl }) => {
       setFalha(null);
       setConfirmandoTroca(false);
@@ -230,13 +240,19 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
     }
     // Sem codigo conhecido: o tradutor unico (5xx → "nada foi alterado", 429,
     // frase de operador do servidor), nunca "Erro HTTP ... em /path".
-    return operatorErrorMessage(erro, t, t("settings.paymentAccount.errors.generic"));
+    return operatorErrorMessage(
+      erro,
+      t,
+      t("settings.paymentAccount.errors.generic"),
+    );
   }
 
   if (!token) return null;
 
   if (consulta.isLoading) {
-    return <p className="pac__loading">{t("settings.paymentAccount.loading")}</p>;
+    return (
+      <p className="pac__loading">{t("settings.paymentAccount.loading")}</p>
+    );
   }
 
   /*
@@ -258,7 +274,11 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
         >
           {retornoDoProvedor === "vinculado"
             ? consulta.data?.linked
-              ? t("settings.paymentAccount.callback.linked")
+              ? t(
+                  consulta.data.environment === "sandbox"
+                    ? "settings.paymentAccount.callback.linkedSandbox"
+                    : "settings.paymentAccount.callback.linked",
+                )
               : t("settings.paymentAccount.callback.linkedUnverified")
             : t(
                 `settings.paymentAccount.callback.${retornoDoProvedor}`,
@@ -465,59 +485,101 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
         // Suspensa e decisao do MaWall: o botao nao aparece, e o servidor
         // recusa (`MERCADOPAGO_ACCOUNT_SUSPENDED`) se alguem tentar por fora.
         situacao !== "SUSPENSA" ? (
-          <div className="pac__actions">
-            <button
-              type="button"
-              className="pac__btn pac__btn--primary"
-              disabled={emTrabalho || semSegundoFator}
-              aria-describedby={semSegundoFator ? "pac-mfa-required" : undefined}
-              aria-expanded={situacao === "VINCULADA" ? confirmandoTroca : undefined}
-              aria-controls={situacao === "VINCULADA" ? "pac-relink-confirm" : undefined}
-              onClick={() =>
-                situacao === "VINCULADA"
-                  ? setConfirmandoTroca((v) => !v)
-                  : vincular.mutate()
-              }
-            >
-              <ExternalLink size={15} aria-hidden="true" />
-              {vincular.isPending
-                ? t("settings.paymentAccount.actions.opening")
-                : situacao === "VINCULADA"
-                  ? t("settings.paymentAccount.actions.relink")
-                  : t("settings.paymentAccount.actions.link")}
-            </button>
+          <div className="pac__link-options">
+            <label className="pac__field">
+              <span className="pac__label">
+                {t("settings.paymentAccount.environment.label")}
+              </span>
+              <select
+                value={ambienteDoVinculo}
+                disabled={emTrabalho || semSegundoFator}
+                aria-describedby="pac-environment-help"
+                onChange={(event) => {
+                  setAmbienteEscolhido(
+                    event.target.value === "sandbox" ? "sandbox" : "production",
+                  );
+                  setConfirmandoTroca(false);
+                }}
+              >
+                <option value="production">
+                  {t("settings.paymentAccount.environment.production")}
+                </option>
+                <option value="sandbox">
+                  {t("settings.paymentAccount.environment.sandbox")}
+                </option>
+              </select>
+            </label>
+            <p className="pac__hint" id="pac-environment-help">
+              {t("settings.paymentAccount.environment.help")}
+            </p>
+            {ambienteDoVinculo === "sandbox" ? (
+              <p className="pac__warn" role="status">
+                {t("settings.paymentAccount.environment.testNotice")}
+              </p>
+            ) : null}
+            <p className="pac__hint">
+              {t("settings.paymentAccount.environment.sessionHint")}
+            </p>
+            <div className="pac__actions">
+              <button
+                type="button"
+                className="pac__btn pac__btn--primary"
+                disabled={emTrabalho || semSegundoFator}
+                aria-describedby={
+                  semSegundoFator ? "pac-mfa-required" : undefined
+                }
+                aria-expanded={
+                  situacao === "VINCULADA" ? confirmandoTroca : undefined
+                }
+                aria-controls={
+                  situacao === "VINCULADA" ? "pac-relink-confirm" : undefined
+                }
+                onClick={() =>
+                  situacao === "VINCULADA"
+                    ? setConfirmandoTroca((v) => !v)
+                    : vincular.mutate()
+                }
+              >
+                <ExternalLink size={15} aria-hidden="true" />
+                {vincular.isPending
+                  ? t("settings.paymentAccount.actions.opening")
+                  : situacao === "VINCULADA"
+                    ? t("settings.paymentAccount.actions.relink")
+                    : t("settings.paymentAccount.actions.link")}
+              </button>
 
-            {status.state === "ACTIVE" || status.state === "SUSPENDED" ? (
-              <button
-                type="button"
-                className="pac__btn"
-                disabled={emTrabalho}
-                aria-expanded={confirmandoDesvinculo}
-                aria-controls="pac-unlink-confirm"
-                onClick={() => setConfirmandoDesvinculo((v) => !v)}
-              >
-                <Link2Off size={15} aria-hidden="true" />
-                {t("settings.paymentAccount.actions.unlink")}
-              </button>
-            ) : null}
-            {status.state === "PENDING_AUTHORIZATION" ? (
-              /*
-               * Pendente nao e vinculo: o rotulo honesto e "cancelar a
-               * autorizacao em andamento", e o servidor devolve a filial a
-               * "sem conta" em vez de gravar uma revogacao que nao houve.
-               */
-              <button
-                type="button"
-                className="pac__btn"
-                disabled={emTrabalho}
-                onClick={() => desvincular.mutate()}
-              >
-                <Link2Off size={15} aria-hidden="true" />
-                {desvincular.isPending
-                  ? t("settings.paymentAccount.unlink.working")
-                  : t("settings.paymentAccount.actions.cancelPending")}
-              </button>
-            ) : null}
+              {status.state === "ACTIVE" || status.state === "SUSPENDED" ? (
+                <button
+                  type="button"
+                  className="pac__btn"
+                  disabled={emTrabalho}
+                  aria-expanded={confirmandoDesvinculo}
+                  aria-controls="pac-unlink-confirm"
+                  onClick={() => setConfirmandoDesvinculo((v) => !v)}
+                >
+                  <Link2Off size={15} aria-hidden="true" />
+                  {t("settings.paymentAccount.actions.unlink")}
+                </button>
+              ) : null}
+              {status.state === "PENDING_AUTHORIZATION" ? (
+                /*
+                 * Pendente nao e vinculo: o rotulo honesto e "cancelar a
+                 * autorizacao em andamento", e o servidor devolve a filial a
+                 * "sem conta" em vez de gravar uma revogacao que nao houve.
+                 */
+                <button
+                  type="button"
+                  className="pac__btn"
+                  disabled={emTrabalho}
+                  onClick={() => desvincular.mutate()}
+                >
+                  <Link2Off size={15} aria-hidden="true" />
+                  {desvincular.isPending
+                    ? t("settings.paymentAccount.unlink.working")
+                    : t("settings.paymentAccount.actions.cancelPending")}
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -539,6 +601,13 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
             <p className="pac__hint" id="pac-relink-confirm-text">
               {t("settings.paymentAccount.relink.body", {
                 account: status.accountRef ?? "—",
+              })}
+            </p>
+            <p className="pac__hint">
+              {t("settings.paymentAccount.environment.confirm", {
+                environment: t(
+                  `settings.paymentAccount.environment.${ambienteDoVinculo}`,
+                ),
               })}
             </p>
             <div className="pac__actions">
@@ -622,7 +691,9 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
         {consulta.dataUpdatedAt ? (
           <p className="pac__hint pac__updated">
             {t("settings.paymentAccount.updatedAt", {
-              at: formatDateTime(new Date(consulta.dataUpdatedAt).toISOString()),
+              at: formatDateTime(
+                new Date(consulta.dataUpdatedAt).toISOString(),
+              ),
             })}
           </p>
         ) : null}

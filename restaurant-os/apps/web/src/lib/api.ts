@@ -12312,10 +12312,10 @@ export const api = {
      * `MFA_STEP_UP_REQUIRED` e repete o comando depois do codigo, entao aqui
      * nao ha nada de especial a fazer.
      */
-    linkMercadoPago(token: string) {
+    linkMercadoPago(token: string, environment: "production" | "sandbox" = "production") {
       return apiFetch<{ authorizationUrl: string; accountPublicId: string }>(
         "/payments/accounts/mercadopago/link",
-        { method: "POST", token },
+        { method: "POST", token, body: { environment } },
       );
     },
     unlinkMercadoPago(token: string, reason?: string) {

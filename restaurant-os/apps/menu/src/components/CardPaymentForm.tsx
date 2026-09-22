@@ -523,7 +523,9 @@ export function CardPaymentForm({
                 ? tc.errorFields
                 : failure === 'brand'
                   ? tc.errorBrand
-                  : tc.errorTokenize}
+                  : failure === 'timeout'
+                    ? tc.errorTimeout
+                    : tc.errorTokenize}
           </strong>
           <span>
             {failure === 'sdk'
@@ -532,7 +534,9 @@ export function CardPaymentForm({
                 ? tc.errorFieldsHint
                 : failure === 'brand'
                   ? tc.errorBrandHint
-                  : tc.errorTokenizeHint}
+                  : failure === 'timeout'
+                    ? tc.errorTimeoutHint
+                    : tc.errorTokenizeHint}
           </span>
         </p>
       ) : null}

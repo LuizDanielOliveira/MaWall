@@ -654,8 +654,9 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
     await expect(
       service.createPixCharge(USER, 'bill-1', { amountCents: 5000 }),
     ).rejects.toThrow('timeout depois do envio');
-    expect(prisma.paymentCharge.update).toHaveBeenLastCalledWith(
+    expect(prisma.paymentCharge.updateMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
+        where: expect.objectContaining({ status: 'PENDING' }) as unknown,
         data: expect.not.objectContaining({ status: 'FAILED' }) as unknown,
       }),
     );

@@ -18,7 +18,8 @@ import ts from "typescript";
  */
 
 const dir = new URL("../components/delivery/", import.meta.url);
-const read = (rel) => readFile(new URL(rel, dir), "utf8");
+const read = async (rel) =>
+  (await readFile(new URL(rel, dir), "utf8")).replace(/\r\n/g, "\n");
 const geoSimSource = await read("geo-sim.ts");
 const mapbox = await read("MapboxDeliveryMap.tsx");
 const leaflet = await read("LeafletDeliveryMap.tsx");

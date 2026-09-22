@@ -21,6 +21,8 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { PAYMENT_ACCOUNT_MISMATCH_MARKER } from '../payments/payment-account-mismatch';
+import { PAYMENT_METHOD_UNRESOLVED_MARKER } from '../payments/payment-method-unresolved';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
@@ -881,9 +883,120 @@ export class PublicOrderInboxService
     branchId: string,
     ticketId: string,
   ): Promise<void> {
-    const motivo = 'Pagamento com cartao nao autorizado pelo emissor';
-    const recusado = await this.prisma.publicOrderTicket.updateMany({
+    await this.recusarPorPagamento(
+      tenantId,
+      branchId,
+      ticketId,
+      'Pagamento com cartao nao autorizado pelo emissor',
+      AUTOR_RECUSA_CARTAO,
+    );
+  }
+
+  async recusarPorContaPagamentoIncompativel(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+    chargeId: string,
+    refusal: 'ACCOUNT_MISMATCH' | 'METHOD_UNRESOLVED' = 'ACCOUNT_MISMATCH',
+  ): Promise<boolean> {
+    const methodUnresolved = refusal === 'METHOD_UNRESOLVED';
+    const source = methodUnresolved
+      ? 'payment-method-unresolved'
+      : 'payment-account-mismatch';
+    const chargeGuard: Prisma.PublicOrderTicketWhereInput = {
+      paymentCharges: {
+        some: {
+          tenantId,
+          branchId,
+          id: chargeId,
+          status: 'FAILED',
+          providerChargeId: null,
+          paidAt: null,
+          settleError: methodUnresolved
+            ? PAYMENT_METHOD_UNRESOLVED_MARKER
+            : PAYMENT_ACCOUNT_MISMATCH_MARKER,
+          ...(methodUnresolved ? { rail: 'CARD' as const } : {}),
+        },
+        none: { status: { in: ['PENDING', 'PAID', 'SETTLED', 'DISPUTED'] } },
+      },
+    };
+    let rejectedNow = false;
+    const notify = () => {
+      if (rejectedNow) {
+        this.realtime.emitToBranch(
+          tenantId,
+          branchId,
+          'public_order.rejected',
+          {
+            ticketId,
+          },
+        );
+      }
+    };
+    const inheritedAfterCommit = this.prisma.deferAfterCommitIfActive(notify);
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Match acceptance/cancellation lock order: ticket, then its charges.
+      // A relational UPDATE alone can keep the old payment snapshot while
+      // waiting for the ticket lock. Read the guard in a NEW statement after
+      // these locks, so a payment committed during the wait wins.
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "PublicOrderTicket"
+        WHERE "tenantId" = ${tenantId}
+          AND "branchId" = ${branchId}
+          AND "id" = ${ticketId}
+        FOR UPDATE
+      `);
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "PaymentCharge"
+        WHERE "tenantId" = ${tenantId}
+          AND "branchId" = ${branchId}
+          AND "publicOrderTicketId" = ${ticketId}
+        ORDER BY "createdAt", "id"
+        FOR UPDATE
+      `);
+      rejectedNow = await this.recusarPorPagamento(
+        tenantId,
+        branchId,
+        ticketId,
+        methodUnresolved
+          ? 'Pagamento não criado: meio de pagamento não reconhecido pelo provedor'
+          : 'Pagamento não criado por incompatibilidade da conta de recebimento',
+        source,
+        chargeGuard,
+        tx,
+      );
+      if (rejectedNow) return true;
+      // A durable replay of this refusal is terminal. A lost CAS caused by a
+      // payment or another ticket decision is not proof of a failed payment.
+      const previous = await tx.publicOrderTicket.findFirst({
+        where: {
+          ...chargeGuard,
+          tenantId,
+          branchId,
+          id: ticketId,
+          status: PublicOrderTicketStatus.REJECTED,
+          reviewedBy: source,
+        },
+        select: { id: true },
+      });
+      return previous !== null;
+    });
+    if (!inheritedAfterCommit) notify();
+    return result;
+  }
+
+  private async recusarPorPagamento(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+    motivo: string,
+    source: string,
+    chargeGuard: Prisma.PublicOrderTicketWhereInput = {},
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const recusado = await (tx ?? this.prisma).publicOrderTicket.updateMany({
       where: {
+        ...chargeGuard,
         tenantId,
         branchId,
         id: ticketId,
@@ -895,22 +1008,24 @@ export class PublicOrderInboxService
       data: {
         status: PublicOrderTicketStatus.REJECTED,
         rejectReason: motivo,
-        reviewedBy: AUTOR_RECUSA_CARTAO,
+        reviewedBy: source,
         reviewedAt: new Date(),
       },
     });
-    if (recusado.count === 0) return;
+    if (recusado.count === 0) return false;
 
-    await this.audit.create({
+    const audit = {
       tenantId,
       branchId,
       userId: null,
       action: 'public_order.rejected',
       entity: 'PublicOrderTicket',
       entityId: ticketId,
-      metadata: { reason: motivo, source: AUTOR_RECUSA_CARTAO },
-    });
-    await this.events.append({
+      metadata: { reason: motivo, source },
+    };
+    if (tx) await this.audit.createWithin(tx, audit);
+    else await this.audit.create(audit);
+    const event = {
       tenantId,
       branchId,
       aggregateType: 'PublicOrderTicket',
@@ -921,11 +1036,23 @@ export class PublicOrderInboxService
         status: PublicOrderTicketStatus.REJECTED,
         reason: motivo,
       },
-      metadata: { source: 'PublicOrderInboxService.cardDeclined' },
-    });
-    this.realtime.emitToBranch(tenantId, branchId, 'public_order.rejected', {
-      ticketId,
-    });
+      metadata: {
+        source:
+          source === AUTOR_RECUSA_CARTAO
+            ? 'PublicOrderInboxService.cardDeclined'
+            : source === 'payment-method-unresolved'
+              ? 'PublicOrderInboxService.paymentMethodUnresolved'
+              : 'PublicOrderInboxService.paymentAccountMismatch',
+      },
+    };
+    if (tx) await this.events.appendWithin(tx, event);
+    else {
+      await this.events.append(event);
+      this.realtime.emitToBranch(tenantId, branchId, 'public_order.rejected', {
+        ticketId,
+      });
+    }
+    return true;
   }
 
   /**

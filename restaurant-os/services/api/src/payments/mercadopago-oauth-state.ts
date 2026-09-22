@@ -36,11 +36,16 @@ const ROTULO_DERIVACAO = 'mercadopago-oauth-state:v1';
 /** Janela de vida do state. Vinculo e um clique; 15 minutos sobra. */
 export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 
+export type MercadoPagoOAuthEnvironment = 'production' | 'sandbox';
+
 export interface OAuthStatePayload {
   /** `PaymentProviderAccount.id` da linha criada em PENDING_AUTHORIZATION. */
   accountId: string;
   tenantId: string;
   branchId: string;
+  environment: MercadoPagoOAuthEnvironment;
+  /** Versao da conta ao iniciar. Ausente apenas nos states anteriores ao deploy. */
+  accountUpdatedAt?: string;
   /** Epoch em ms. Depois disso o state nao vale mais. */
   expiresAt: number;
   /** Impede que dois vinculos da mesma filial gerem o mesmo state. */
@@ -68,12 +73,19 @@ function assinar(key: Buffer, corpo: string): string {
 
 export function signOAuthState(
   key: Buffer,
-  input: Omit<OAuthStatePayload, 'nonce' | 'expiresAt'> & { now: number },
+  input: Omit<OAuthStatePayload, 'nonce' | 'expiresAt' | 'environment'> & {
+    now: number;
+    environment?: MercadoPagoOAuthEnvironment;
+  },
 ): { state: string; payload: OAuthStatePayload } {
   const payload: OAuthStatePayload = {
     accountId: input.accountId,
     tenantId: input.tenantId,
     branchId: input.branchId,
+    environment: input.environment ?? 'production',
+    ...(input.accountUpdatedAt
+      ? { accountUpdatedAt: input.accountUpdatedAt }
+      : {}),
     expiresAt: input.now + OAUTH_STATE_TTL_MS,
     nonce: randomBytes(16).toString('base64url'),
   };
@@ -121,23 +133,44 @@ export function verifyOAuthState(
     if (!bruto || typeof bruto !== 'object') {
       return { ok: false, reason: 'MALFORMED' };
     }
-    const { accountId, tenantId, branchId, expiresAt, nonce } = bruto as Record<
-      string,
-      unknown
-    >;
+    const {
+      accountId,
+      tenantId,
+      branchId,
+      expiresAt,
+      nonce,
+      environment,
+      accountUpdatedAt,
+    } = bruto as Record<string, unknown>;
     if (
       typeof accountId !== 'string' ||
       typeof tenantId !== 'string' ||
       typeof branchId !== 'string' ||
       typeof nonce !== 'string' ||
       typeof expiresAt !== 'number' ||
+      !Number.isFinite(expiresAt) ||
+      (environment !== undefined &&
+        environment !== 'production' &&
+        environment !== 'sandbox') ||
+      (accountUpdatedAt !== undefined &&
+        (typeof accountUpdatedAt !== 'string' ||
+          !Number.isFinite(Date.parse(accountUpdatedAt)) ||
+          new Date(accountUpdatedAt).toISOString() !== accountUpdatedAt)) ||
       !accountId ||
       !tenantId ||
       !branchId
     ) {
       return { ok: false, reason: 'MALFORMED' };
     }
-    payload = { accountId, tenantId, branchId, expiresAt, nonce };
+    payload = {
+      accountId,
+      tenantId,
+      branchId,
+      expiresAt,
+      nonce,
+      environment: environment ?? 'production',
+      ...(typeof accountUpdatedAt === 'string' ? { accountUpdatedAt } : {}),
+    };
   } catch {
     return { ok: false, reason: 'MALFORMED' };
   }

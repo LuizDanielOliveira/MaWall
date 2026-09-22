@@ -468,7 +468,7 @@ test("runPath codifica o token e o token tem o formato da rota", () => {
 
 test("CONTRATO: a origem da API e a MESMA expressao de src/api.ts, letra a letra", () => {
   const read = (relative: string) =>
-    readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
+    readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8").replace(/\r\n/g, "\n");
   const expression =
     'const API_ROOT = (\n  (import.meta.env?.VITE_API_URL as string | undefined) ?? "/api"\n).replace(/\\/+$/, "");\n\nconst BASE = `${API_ROOT}/public/v1`;';
   assert.ok(read("../api.ts").includes(expression), "src/api.ts mudou a resolucao da origem");

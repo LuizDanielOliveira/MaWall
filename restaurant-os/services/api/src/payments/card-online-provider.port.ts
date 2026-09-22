@@ -326,6 +326,14 @@ export interface CardOnlineChargeStatus {
  * voce tem esta instancia, "de quem e o dinheiro?" ja foi respondido e nao
  * pode mais ser respondido errado.
  */
+export type CardOnlineChargeIdentity = Pick<
+  CardOnlineChargeInput,
+  'referenceId' | 'amountCents'
+> & {
+  /** Persisted capture, including AMOUNT_UNVERIFIED; permits dispute recovery. */
+  hasCapturedPayment?: boolean;
+};
+
 export interface CardOnlineProvider {
   /**
    * RECONSULTA UMA COBRANCA QUE JA EXISTE — a segunda chance do cartao.
@@ -334,7 +342,10 @@ export interface CardOnlineProvider {
    * alem do razoavel. O `providerChargeId` e o id que o provedor devolveu na
    * criacao; sem ele nao ha o que consultar.
    */
-  consultCharge(providerChargeId: string): Promise<CardOnlineChargeStatus>;
+  consultCharge(
+    providerChargeId: string,
+    expected: CardOnlineChargeIdentity,
+  ): Promise<CardOnlineChargeStatus>;
   /**
    * ACHA A COBRANCA QUANDO NEM O ID DELA NOS SOBROU.
    *
@@ -358,6 +369,7 @@ export interface CardOnlineProvider {
    */
   findChargeByReference(
     externalReference: string,
+    amountCents: number,
   ): Promise<(CardOnlineChargeStatus & { providerChargeId: string }) | null>;
   readonly provider: string;
   readonly environment: PixOnlineEnvironment;

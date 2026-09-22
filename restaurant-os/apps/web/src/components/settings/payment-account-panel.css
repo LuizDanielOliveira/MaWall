@@ -262,7 +262,13 @@
   font-weight: 650;
 }
 
-.pac__field input {
+.pac__link-options {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pac__field input,
+.pac__field select {
   min-height: var(--pac-touch);
   padding: 0 0.625rem;
   border: 1px solid var(--ros-border-strong);

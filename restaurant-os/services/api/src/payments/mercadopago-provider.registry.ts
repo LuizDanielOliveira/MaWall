@@ -78,15 +78,14 @@ export const MERCADOPAGO_TOKEN_REFRESHER = Symbol(
 
 export interface MercadoPagoTokenRefresher {
   /**
-   * Devolve um access token valido para a conta, renovando se preciso.
-   * `null` significa "nao consegui renovar" — quem chama trata como vinculo
-   * revogado, nunca como "tenta com o velho mesmo".
+   * Devolve token, chave publica e recebedor da mesma versao da conta.
+   * Renova quando necessario; `null` fecha a cobranca, sem fallback local.
    */
-  freshAccessToken(input: {
+  freshAccount(input: {
     tenantId: string;
     branchId: string;
     accountId: string;
-  }): Promise<string | null>;
+  }): Promise<ContaDoMercadoPago | null>;
 }
 
 /**
@@ -214,6 +213,18 @@ export async function resolverContaDoMercadoPago(
     throw new MercadoPagoAccountError('NO_ACCOUNT_LINKED');
   }
 
+  if (deps.refresher) {
+    // O renovador le e devolve o par inteiro da mesma versao. Combinar somente
+    // o token novo com publicKey/accountRef desta leitura misturava vinculos.
+    const renewed = await deps.refresher.freshAccount({
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      accountId: conta.id,
+    });
+    if (!renewed) throw new MercadoPagoAccountError('ACCOUNT_REVOKED');
+    return renewed;
+  }
+
   const accessToken = await abrirToken(deps, scope, {
     id: conta.id,
     credentialRef: conta.credentialRef,
@@ -232,16 +243,6 @@ async function abrirToken(
   scope: PixOnlineScope,
   conta: { id: string; credentialRef: string },
 ): Promise<string> {
-  if (deps.refresher) {
-    const renovado = await deps.refresher.freshAccessToken({
-      tenantId: scope.tenantId,
-      branchId: scope.branchId,
-      accountId: conta.id,
-    });
-    if (!renovado) throw new MercadoPagoAccountError('ACCOUNT_REVOKED');
-    return renovado;
-  }
-
   let plaintext: string;
   try {
     plaintext = await deps.secrets.resolve(conta.credentialRef, {

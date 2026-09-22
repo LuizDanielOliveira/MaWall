@@ -606,7 +606,7 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
         pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
         '203.0.113.9',
       ),
-    ).rejects.toThrow('Tente enviar o pedido de novo');
+    ).resolves.toMatchObject({ status: 'PENDING_REVIEW' });
 
     // O ticket sobrevive e continua retido para a mesma cobranca terminar.
     expect(criados).toHaveLength(1);
@@ -874,7 +874,7 @@ describe('retencao do pedido ate o pagamento entrar', () => {
 
   it('retido sem QR permanece cobravel para a retentativa idempotente', async () => {
     /*
-     * O cliente recebe 503 em vez de uma tela morta, mas o estado duravel nao
+     * O cliente recebe o acompanhamento, e o estado duravel nao
      * e rasgado: ticket e cobranca seguem retidos para o mesmo `charge.id`
      * terminar na retentativa ou na reconciliacao.
      */
@@ -892,9 +892,7 @@ describe('retencao do pedido ate o pagamento entrar', () => {
         pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
         '203.0.113.9',
       ),
-      // `toThrow` com texto casa SUBSTRING, e e o que se quer aqui: a
-      // mensagem inteira e para o cliente, nao para o teste.
-    ).rejects.toThrow('Tente enviar o pedido de novo');
+    ).resolves.toMatchObject({ status: 'PENDING_REVIEW' });
 
     // Nenhum CAS terminal: rejeitar aqui separaria ticket e cobranca.
     const tickets = prisma.publicOrderTicket as {
@@ -920,7 +918,7 @@ describe('retencao do pedido ate o pagamento entrar', () => {
         pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
         '203.0.113.9',
       ),
-    ).rejects.toThrow('Tente enviar o pedido de novo');
+    ).resolves.toMatchObject({ status: 'PENDING_REVIEW' });
 
     expect(criados).toHaveLength(1);
     expect(criados[0].releasedToStoreAt).toBeNull();
@@ -1116,9 +1114,10 @@ describe('PX-TX — a rede so e tocada depois do commit', () => {
 
     // Primeira emissao: o provedor nao responde.
     issueTicketPixChargeQr.mockRejectedValueOnce(new Error('timeout do PSP'));
-    await expect(service.emitirPixSeNecessario(STORE, recibo)).rejects.toThrow(
-      'Tente enviar o pedido de novo',
+    await expect(service.emitirPixSeNecessario(STORE, recibo)).resolves.toBe(
+      recibo,
     );
+    expect(recibo.payment).toBeUndefined();
 
     /*
      * A falha do PSP NAO pode rejeitar o ticket. O recibo e a cobranca ja

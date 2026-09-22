@@ -29,7 +29,8 @@ import { fileURLToPath } from "node:url";
 
 const lib = dirname(fileURLToPath(import.meta.url));
 const raiz = join(lib, "..", "..", "..", "..");
-const ler = (...partes) => readFileSync(join(...partes), "utf8");
+const ler = (...partes) =>
+  readFileSync(join(...partes), "utf8").replace(/\r\n/g, "\n");
 const semComentarios = (texto) =>
   texto
     .replace(/\/\*[\s\S]*?\*\//g, "")

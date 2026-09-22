@@ -153,4 +153,7 @@ export const tc = {
     "Confira o número do cartão. Se estiver certo, esta loja pode não aceitar essa bandeira.",
   errorTokenize: "Não foi possível preparar o cartão neste aparelho.",
   errorTokenizeHint: "Tente de novo ou escolha outra forma de pagamento.",
+  errorTimeout: "A preparação do cartão demorou demais.",
+  errorTimeoutHint:
+    "O pedido ainda não foi enviado. Confira sua conexão e tente de novo, ou escolha outra forma de pagamento.",
 } as const;
