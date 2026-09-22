@@ -7,7 +7,7 @@ import test from 'node:test';
 
 const sourceUrl = new URL('../components/floor-map/studio-equipment-geometry.ts', import.meta.url);
 const require = createRequire(sourceUrl), ts = require('typescript');
-const { Mesh, MeshBasicMaterial, DoubleSide, Raycaster, Vector3 } = await import(pathToFileURL(require.resolve('three').replace('/build/three.cjs', '/build/three.module.js')).href);
+const { Color, Mesh, MeshBasicMaterial, DoubleSide, Raycaster, Vector3 } = await import(pathToFileURL(require.resolve('three').replace('/build/three.cjs', '/build/three.module.js')).href);
 function compile(source, imports = {}) {
   const output = ts.transpileModule(prepareStudioFixtureSource(source), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   return 'data:text/javascript;base64,' + Buffer.from(output.replace(/from ['"]([^'"]+)['"]/g, (_, specifier) =>
@@ -25,7 +25,13 @@ function ray(model, rawX, rawY, side, opaqueOnly = true) {
   });
   try {
     return new Raycaster(new Vector3(rawX - model.origin[0], rawY - model.origin[1], side * 3), new Vector3(0, 0, -side))
-      .intersectObjects(meshes, false).map(hit => ({ finish: hit.object.userData.finish, z: hit.point.z + model.origin[2] }));
+      .intersectObjects(meshes, false).map(hit => {
+        const finish = hit.object.userData.finish, colors = hit.object.geometry.getAttribute('color');
+        // Every authored triangle has one tint, even when its mesh now holds
+        // several colours. Inspect the intersected face, not the batch label.
+        const color = colors ? `#${new Color(finish.color).multiply(new Color().fromBufferAttribute(colors, hit.face.a)).getHexString()}` : finish.color;
+        return { finish: { ...finish, color }, z: hit.point.z + model.origin[2] };
+      });
   } finally { meshes.forEach(mesh => mesh.material.dispose()); }
 }
 

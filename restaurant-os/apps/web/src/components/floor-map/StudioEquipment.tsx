@@ -22,7 +22,7 @@ export const StudioEquipment = memo(function StudioEquipment({ appearance, width
       e transvazada — as outras duas sao vidro macico, que projeta sombra sim. A
       pergunta certa e "da para ver atraves?", e `transparent` responde. */}
     {model.parts.map(({ geometry, finish }, index) => software && finish.transparent ? null : <mesh key={index} geometry={geometry} castShadow={!finish.transparent} receiveShadow>
-      <StudioSurfaceMaterial {...finish} surface={finish.surface ?? 'paint'} />
+      <StudioSurfaceMaterial {...finish} surface={finish.surface ?? 'paint'} vertexColors={geometry.hasAttribute('color')} />
     </mesh>)}
   </group>;
 });
