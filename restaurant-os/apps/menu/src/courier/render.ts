@@ -179,7 +179,15 @@ function renderRouteOverview(view: CourierRunView): string {
   const contact = branchTel
     ? `<a class="crun-route-contact" href="${esc(branchTel)}">${icon(ICON.phone)}Falar com a loja</a>`
     : "";
-  return `<section class="crun-route-overview"><div><p class="crun-kicker">Seu turno, no seu ritmo</p><h2>${!stops.length ? "Pronto para a próxima" : done === stops.length ? "Hora de voltar à loja" : "Sua próxima entrega"}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</section>`;
+  const title =
+    !stops.length || view.run.returnedAt
+      ? "Pronto para a próxima"
+      : view.run.courierReportedReturnAt
+        ? "Seu retorno foi relatado"
+        : done === stops.length
+          ? "Hora de voltar à loja"
+          : "Sua próxima entrega";
+  return `<section class="crun-route-overview"><div><p class="crun-kicker">Seu turno, no seu ritmo</p><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</section>`;
 }
 
 function renderReturnNavigation(view: CourierRunView): string {

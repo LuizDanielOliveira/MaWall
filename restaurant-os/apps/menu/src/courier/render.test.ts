@@ -400,6 +400,8 @@ test("o relato de retorno encerra o atraso e impede repetir Voltei enquanto a lo
   const html = renderApp(ready(reported), env(1000 + 10 * 60000));
   assert.ok(html.includes('<section class="crun-ret" data-state="reported">'));
   assert.ok(html.includes("Aguardando confirmação da loja"));
+  assert.ok(html.includes("Seu retorno foi relatado"));
+  assert.equal(html.includes("Hora de voltar à loja"), false);
   assert.ok(html.includes("Relatado às 20:12 · o restaurante confirma"));
   assert.doesNotMatch(
     html,
