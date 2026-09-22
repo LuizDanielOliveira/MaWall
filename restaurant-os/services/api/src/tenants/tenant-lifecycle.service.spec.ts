@@ -107,6 +107,12 @@ function montar(
   const tenantRow = overrides.tenant === undefined ? TENANT : overrides.tenant;
 
   const delegates: Record<string, Record<string, unknown>> = {
+    courier: {
+      findMany: (args: unknown) => {
+        registrar('courier', 'findMany', args);
+        return Promise.resolve([{ id: 'courier-1', branchId: 'branch-1' }]);
+      },
+    },
     tenant: {
       findUnique: (args: unknown) => {
         registrar('tenant', 'findUnique', args);

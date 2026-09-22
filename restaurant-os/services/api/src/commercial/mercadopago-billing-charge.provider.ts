@@ -71,8 +71,6 @@ export function reaisParaCentavos(amount: unknown): number | null {
   return Math.round(numero * 100);
 }
 
-/** O que o provedor chama de aprovado. Qualquer outra coisa nao e pago. */
-const STATUS_APROVADO = new Set(['approved', 'authorized']);
 /** Esperando o pagador. Nem sucesso, nem falha — o terceiro desfecho. */
 const STATUS_ESPERANDO = new Set(['pending', 'in_process', 'in_mediation']);
 
@@ -381,7 +379,20 @@ export class MercadoPagoBillingChargeProvider implements BillingChargeProviderPo
     const id = identificador(corpo.id);
     if (!id) throw new BillingChargeProtocolError();
 
-    if (STATUS_APROVADO.has(status)) {
+    // `authorized` reserva limite; so a captura conclui o pagamento.
+    // O contrato de AWAITING_PAYMENT exige artefato Pix/boleto e vencimento,
+    // que uma autorizacao de cartao nao fornece. Mantemos a tentativa em
+    // reconciliacao pelo erro de protocolo, sem quitar, recusar ou cobrar de
+    // novo. `approved` com captura explicitamente falsa tambem e inconsistente.
+    // https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/payment-management/capture-authorized-payment
+    if (
+      status === 'authorized' ||
+      (status === 'approved' && corpo.captured === false)
+    ) {
+      throw new BillingChargeProtocolError();
+    }
+
+    if (status === 'approved') {
       return { status: 'SUCCEEDED', externalPaymentId: id };
     }
 

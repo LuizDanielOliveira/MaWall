@@ -33,13 +33,21 @@ const SP = { timeZone: "America/Sao_Paulo" };
 const view: CourierRunView = parseRunView(fixture);
 const nbsp = (text: string) => text.replace(/ /g, " ");
 
-function withStops(base: CourierRunView, mutate: (stop: CourierStop, index: number) => CourierStop): CourierRunView {
+function withStops(
+  base: CourierRunView,
+  mutate: (stop: CourierStop, index: number) => CourierStop,
+): CourierRunView {
   return { ...base, run: { ...base.run, stops: base.run.stops.map(mutate) } };
 }
 
 const allReported = withStops(view, (stop, index) => ({
   ...stop,
-  courierReportedDeliveredAt: ["2026-09-18T22:51:00.000Z", "2026-09-18T23:01:00.000Z", "2026-09-18T23:05:00.000Z"][index] ?? null,
+  courierReportedDeliveredAt:
+    [
+      "2026-09-18T22:51:00.000Z",
+      "2026-09-18T23:01:00.000Z",
+      "2026-09-18T23:05:00.000Z",
+    ][index] ?? null,
   canArrive: false,
   canDeliver: false,
 }));
@@ -50,21 +58,39 @@ test("a parada ativa e a PRIMEIRA aberta; relatada colapsa; a seguinte e proxima
 
 test("com arrivedAt a ativa vira 'na porta' e continua sendo a unica com acao", () => {
   const arrived = withStops(view, (stop) =>
-    stop.deliveryId === "del-1042" ? { ...stop, arrivedAt: "2026-09-18T23:02:00.000Z", canArrive: false } : stop,
+    stop.deliveryId === "del-1042"
+      ? { ...stop, arrivedAt: "2026-09-18T23:02:00.000Z", canArrive: false }
+      : stop,
   );
-  assert.deepEqual(stopStates(arrived.run.stops), ["reported", "arrived", "next"]);
+  assert.deepEqual(stopStates(arrived.run.stops), [
+    "reported",
+    "arrived",
+    "next",
+  ]);
 });
 
 test("status desconhecido (cancelada) fica encerrada, sem virar ativa", () => {
   const cancelled = withStops(view, (stop) =>
-    stop.deliveryId === "del-1042" ? { ...stop, status: "CANCELLED", canArrive: false, canDeliver: false } : stop,
+    stop.deliveryId === "del-1042"
+      ? { ...stop, status: "CANCELLED", canArrive: false, canDeliver: false }
+      : stop,
   );
-  assert.deepEqual(stopStates(cancelled.run.stops), ["reported", "closed", "active"]);
+  assert.deepEqual(stopStates(cancelled.run.stops), [
+    "reported",
+    "closed",
+    "active",
+  ]);
 });
 
 test("DELIVERED confirmado pelo restaurante tambem e relatada (colapsa)", () => {
   const confirmed = withStops(view, (stop) =>
-    stop.deliveryId === "del-1041" ? { ...stop, status: "DELIVERED", deliveredAt: "2026-09-18T22:55:00.000Z" } : stop,
+    stop.deliveryId === "del-1041"
+      ? {
+          ...stop,
+          status: "DELIVERED",
+          deliveredAt: "2026-09-18T22:55:00.000Z",
+        }
+      : stop,
   );
   assert.equal(stopStates(confirmed.run.stops)[0], "reported");
 });
@@ -86,51 +112,119 @@ test("o pill se mexe a CADA relato: e o elemento mais legivel da tela", () => {
       ? { ...stop, courierReportedDeliveredAt: "2026-09-18T23:06:00.000Z" }
       : stop,
   );
-  assert.deepEqual(routeCounts(entregou), { total: 3, toDeliver: 1, awaiting: 2 });
+  assert.deepEqual(routeCounts(entregou), {
+    total: 3,
+    toDeliver: 1,
+    awaiting: 2,
+  });
   assert.equal(
     headerPill(entregou).text,
     "Em rota · 1 a entregar · 2 aguardando o restaurante",
   );
   // Sem nada relatado, o pill nao inventa a segunda metade.
-  const nenhuma = withStops(view, (stop) => ({ ...stop, courierReportedDeliveredAt: null }));
-  assert.deepEqual(routeCounts(nenhuma), { total: 3, toDeliver: 3, awaiting: 0 });
+  const nenhuma = withStops(view, (stop) => ({
+    ...stop,
+    courierReportedDeliveredAt: null,
+  }));
+  assert.deepEqual(routeCounts(nenhuma), {
+    total: 3,
+    toDeliver: 3,
+    awaiting: 0,
+  });
   assert.equal(headerPill(nenhuma).text, "Em rota · 3 a entregar");
   // Tudo relatado e nada baixado: zero a entregar, e a rota inteira esperando.
   assert.equal(
-    headerPill({ ...allReported, courier: { ...allReported.courier, status: "ON_ROUTE" } }).text,
+    headerPill({
+      ...allReported,
+      courier: { ...allReported.courier, status: "ON_ROUTE" },
+    }).text,
     "Em rota · 0 a entregar · 3 aguardando o restaurante",
   );
 });
 
-test("o pill: voltando quando pode voltar, atrasado vence tudo, na loja e verde", () => {
-  assert.deepEqual(headerPill({ ...allReported, run: { ...allReported.run, canReturn: true } }), {
-    tone: "neutral",
-    text: "Voltando",
-  });
+test("retorno relatado aguarda a loja sem indicar rota ativa ou atraso do motoboy", () => {
+  for (const returnLate of [false, true]) {
+    assert.deepEqual(
+      headerPill({
+        ...allReported,
+        run: {
+          ...allReported.run,
+          courierReportedReturnAt: "2026-09-18T23:12:00.000Z",
+          returnLate,
+          canReturn: false,
+        },
+      }),
+      { tone: "neutral", text: "Retorno relatado · aguardando a loja" },
+    );
+  }
   assert.deepEqual(
-    headerPill({ ...allReported, run: { ...allReported.run, canReturn: true, returnLate: true } }),
+    headerPill({
+      ...allReported,
+      courier: { ...allReported.courier, status: "AVAILABLE" },
+      run: {
+        ...allReported.run,
+        courierReportedReturnAt: "2026-09-18T23:12:00.000Z",
+        returnedAt: "2026-09-18T23:15:00.000Z",
+        returnLate: false,
+      },
+    }),
+    { tone: "ok", text: "Na loja · disponível" },
+    "o retorno confirmado não continua aguardando a loja",
+  );
+});
+
+test("o pill: voltando quando pode voltar, atrasado antes do relato, na loja e verde", () => {
+  assert.deepEqual(
+    headerPill({
+      ...allReported,
+      run: { ...allReported.run, canReturn: true },
+    }),
+    {
+      tone: "neutral",
+      text: "Voltando",
+    },
+  );
+  assert.deepEqual(
+    headerPill({
+      ...allReported,
+      run: { ...allReported.run, canReturn: true, returnLate: true },
+    }),
     { tone: "late", text: "Retorno atrasado" },
   );
-  assert.deepEqual(headerPill({ ...view, courier: { ...view.courier, status: "AVAILABLE" } }), {
-    tone: "ok",
-    text: "Na loja · disponível",
-  });
-  assert.deepEqual(headerPill({ ...view, courier: { ...view.courier, status: "OFFLINE" } }), {
-    tone: "neutral",
-    text: "Fora de turno",
-  });
+  assert.deepEqual(
+    headerPill({ ...view, courier: { ...view.courier, status: "AVAILABLE" } }),
+    {
+      tone: "ok",
+      text: "Na loja · disponível",
+    },
+  );
+  assert.deepEqual(
+    headerPill({ ...view, courier: { ...view.courier, status: "OFFLINE" } }),
+    {
+      tone: "neutral",
+      text: "Fora de turno",
+    },
+  );
 });
 
 test("'Passou N min' conta a partir de serverNow + tempo decorrido, nunca do relogio do celular", () => {
   const late: CourierRunView = {
     ...allReported,
     serverNow: "2026-09-18T23:26:00.000Z",
-    run: { ...allReported.run, canReturn: true, returnDueAt: "2026-09-18T23:14:00.000Z", returnLate: true },
+    run: {
+      ...allReported.run,
+      canReturn: true,
+      returnDueAt: "2026-09-18T23:14:00.000Z",
+      returnLate: true,
+    },
   };
   // A resposta chegou em perf=1000; agora e perf=1000 + 0 s.
   assert.equal(lateMinutes(late, serverNowMs(late, 1000, 1000)), 12);
   // Tres minutos depois, sem nova resposta: 15.
-  assert.equal(lateMinutes(late, serverNowMs(late, 1000, 1000 + 3 * 60_000)), 15);
+  assert.equal(
+    lateMinutes(late, serverNowMs(late, 1000, 1000 + 3 * 60_000)),
+    15,
+  );
   // O relogio do aparelho nao entra: Date.now() adiantado em um dia nao muda nada.
   const realNow = Date.now;
   Date.now = () => realNow() + 24 * 60 * 60 * 1000;
@@ -145,7 +239,12 @@ test("sem returnLate do servidor nao ha atraso, mesmo que a hora ja tenha passad
   const passed: CourierRunView = {
     ...allReported,
     serverNow: "2026-09-18T23:26:00.000Z",
-    run: { ...allReported.run, canReturn: true, returnDueAt: "2026-09-18T23:14:00.000Z", returnLate: false },
+    run: {
+      ...allReported.run,
+      canReturn: true,
+      returnDueAt: "2026-09-18T23:14:00.000Z",
+      returnLate: false,
+    },
   };
   assert.equal(lateMinutes(passed, serverNowMs(passed, 0, 0)), 0);
 });
@@ -153,9 +252,16 @@ test("sem returnLate do servidor nao ha atraso, mesmo que a hora ja tenha passad
 test("a legenda da volta e a distancia entre o ultimo relato e a hora prevista", () => {
   const due: CourierRunView = {
     ...allReported,
-    run: { ...allReported.run, canReturn: true, returnDueAt: "2026-09-18T23:14:00.000Z" },
+    run: {
+      ...allReported.run,
+      canReturn: true,
+      returnDueAt: "2026-09-18T23:14:00.000Z",
+    },
   };
-  assert.deepEqual(returnLegend(due), { minutes: 9, neighborhood: "Pinheiros" });
+  assert.deepEqual(returnLegend(due), {
+    minutes: 9,
+    neighborhood: "Pinheiros",
+  });
   assert.equal(returnLegend(view), null);
 });
 
@@ -172,9 +278,29 @@ test("o historico e recortado por periodo a partir do relogio do servidor", () =
   const now = Date.parse(view.serverNow);
   const codes = (period: "today" | "days7" | "days30") =>
     historyFor(view, period, now, SP).map((entry) => entry.code);
-  assert.deepEqual(codes("today"), ["#D-1038", "#D-1035", "#D-1031", "#D-1029"]);
-  assert.deepEqual(codes("days7"), ["#D-1038", "#D-1035", "#D-1031", "#D-1029", "#D-0996", "#D-0961"]);
-  assert.deepEqual(codes("days30"), ["#D-1038", "#D-1035", "#D-1031", "#D-1029", "#D-0996", "#D-0961", "#D-0842"]);
+  assert.deepEqual(codes("today"), [
+    "#D-1038",
+    "#D-1035",
+    "#D-1031",
+    "#D-1029",
+  ]);
+  assert.deepEqual(codes("days7"), [
+    "#D-1038",
+    "#D-1035",
+    "#D-1031",
+    "#D-1029",
+    "#D-0996",
+    "#D-0961",
+  ]);
+  assert.deepEqual(codes("days30"), [
+    "#D-1038",
+    "#D-1035",
+    "#D-1031",
+    "#D-1029",
+    "#D-0996",
+    "#D-0961",
+    "#D-0842",
+  ]);
 });
 
 /*
@@ -240,7 +366,9 @@ test("a lista de Hoje segue o fuso da filial, nao o do aparelho", () => {
   const now = Date.parse(comFuso.serverNow);
   const zone = timeZoneFor(comFuso, "Asia/Tokyo");
   assert.deepEqual(
-    historyFor(comFuso, "today", now, { timeZone: zone }).map((entry) => entry.code),
+    historyFor(comFuso, "today", now, { timeZone: zone }).map(
+      (entry) => entry.code,
+    ),
     ["#D-1038", "#D-1035", "#D-1031", "#D-1029"],
   );
 });
@@ -254,24 +382,42 @@ test("o dia da entrega: 'hoje' ou dia da semana com numero", () => {
 test("a janela do periodo em palavras", () => {
   const now = Date.parse(view.serverNow);
   assert.equal(periodRangeLabel("days7", now, SP), "12 a 18 de setembro");
-  assert.equal(periodRangeLabel("days30", now, SP), "20 de agosto a 18 de setembro");
+  assert.equal(
+    periodRangeLabel("days30", now, SP),
+    "20 de agosto a 18 de setembro",
+  );
   assert.equal(periodRangeLabel("today", now, SP), "");
 });
 
 test("a linha de pagamento segue a decisao do dono, caso a caso", () => {
-  const line = (method: string, totalCents: number | null, changeForCents: number | null) =>
-    paymentLine({ method, totalCents, changeForCents });
+  const line = (
+    method: string,
+    totalCents: number | null,
+    changeForCents: number | null,
+  ) => paymentLine({ method, totalCents, changeForCents });
   assert.deepEqual(
-    { ...line("CASH", 8490, 10000), details: line("CASH", 8490, 10000)!.details.map(nbsp) },
+    {
+      ...line("CASH", 8490, 10000),
+      details: line("CASH", 8490, 10000)!.details.map(nbsp),
+    },
     { method: "Dinheiro", details: ["R$ 84,90", "troco para R$ 100,00"] },
   );
   assert.deepEqual(line("CASH", 8490, null)!.details.map(nbsp), ["R$ 84,90"]);
   assert.equal(line("PIX", 8490, null)!.method, "Pix na entrega");
-  assert.equal(line("CARD_ON_DELIVERY", 8490, null)!.method, "Cartão na entrega");
-  assert.deepEqual(line("PAID_ONLINE", null, null), { method: "Já pago", details: [] });
+  assert.equal(
+    line("CARD_ON_DELIVERY", 8490, null)!.method,
+    "Cartão na entrega",
+  );
+  assert.deepEqual(line("PAID_ONLINE", null, null), {
+    method: "Já pago",
+    details: [],
+  });
   // totalCents nulo e "ja pago" seja qual for o metodo: o valor so aparece
   // quando o motoboy recebe na porta.
-  assert.deepEqual(line("CASH", null, null), { method: "Já pago", details: [] });
+  assert.deepEqual(line("CASH", null, null), {
+    method: "Já pago",
+    details: [],
+  });
   // Metodo que a tela nao conhece sai cru, nunca escondido atras de um rotulo.
   assert.equal(line("MEAL_TICKET", 1000, null)!.method, "meal ticket");
   // Troco menor que o total nao e troco: a frase para no valor.
@@ -335,7 +481,10 @@ test("parcial: o valor sai, mas o kicker diz 'ate agora' e a legenda diz quantas
   const bloco = pagamento(view.today.pay);
   assert.equal(bloco.kind, "money");
   assert.equal(nbsp(bloco.hero), "R$ 56,52");
-  assert.equal(bloco.kicker, "Seu pagamento até agora · por km rodado");
+  assert.equal(
+    bloco.kicker,
+    "Seu pagamento até agora · por km de rota prevista",
+  );
   assert.equal(bloco.legend, "6 entregas com valor · 1 ainda sem");
 });
 
@@ -350,7 +499,7 @@ test("completo: o total do periodo sai inteiro; zero entrega vale zero de verdad
   });
   assert.equal(completo.kind, "money");
   assert.equal(nbsp(completo.hero), "R$ 56,52");
-  assert.equal(completo.kicker, "Seu pagamento · por km rodado");
+  assert.equal(completo.kicker, "Seu pagamento · por km de rota prevista");
   assert.equal(completo.legend, "7 entregas com valor");
   // Periodo SEM nenhuma entrega: o zero aqui e uma conta que o servidor fez.
   const vazio = pagamento({

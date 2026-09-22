@@ -39,9 +39,12 @@ test("courier DOM keeps hostile server fields and code drafts as text", () => {
     assert.ok(root.querySelector("svg path"));
     assert.ok(root.querySelector('[data-action="code-go"]'));
     assert.ok(
-      [...root.querySelectorAll("a[href]")].every((a) =>
-        /^(#|tel:)/.test(a.getAttribute("href")),
-      ),
+      [...root.querySelectorAll("a[href]")].every((a) => {
+        const href = a.getAttribute("href");
+        if (/^(#|tel:)/.test(href)) return true;
+        const url = new URL(href);
+        return url.protocol === "https:" && ["www.google.com", "waze.com"].includes(url.hostname) && a.getAttribute("referrerpolicy") === "no-referrer" && a.rel.includes("noreferrer");
+      }),
     );
   } finally {
     window.close();

@@ -185,6 +185,8 @@ const EXPECTED_PUBLIC_ROUTES = [
   // um humano autenticado; a escrita externa é desejada (a chegada é
   // exatamente o que o canal quer saber), mas deixa de ser silenciosa.
   'GET /public/v1/run/:token',
+  'GET /public/v1/run/:token/stops/:deliveryId/journey',
+  'POST /public/v1/run/:token/tracking',
   'POST /public/v1/run/:token/position',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered',

@@ -424,6 +424,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // some antes de ler o token. Le a corrida do PROPRIO entregador e o
   // historico dele sem nome, telefone ou endereco de cliente.
   'GET /public/v1/run/:token | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'GET /public/v1/run/:token/stops/:deliveryId/journey | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/session | PUBLIC | PublicStoreGuard',
@@ -792,6 +793,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // deterministica, e um digito errado prenderia a entrega legitima num 409.
   'POST /public/v1/run/:token/stops/:deliveryId/code | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/tracking | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/quote | PUBLIC | PublicStoreGuard',

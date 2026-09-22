@@ -28,6 +28,7 @@ import {
 } from '../data-retention/tenant-offboarding-plan';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { lockCourierJourney } from '../delivery/courier-journey-lock';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RealtimeService } from '../realtime/realtime.service';
 
@@ -503,6 +504,7 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   DeliveryOrder: Object.keys(REDACT_DELIVERY_ORDER),
   DeliveryProofPhoto: ['bytes', 'latitude', 'longitude'],
   CourierRunToken: ['lastLatitude', 'lastLongitude', 'tokenHash'],
+  CourierDeliveryTrace: ['outbound', 'returning'],
   Reservation: Object.keys(REDACT_RESERVATION),
   WaitlistEntry: Object.keys(REDACT_WAITLIST),
   Order: Object.keys(REDACT_ORDER),
@@ -896,6 +898,22 @@ export class TenantLifecycleService {
   ): Promise<Record<string, number>> {
     const rows: Record<string, number> = {};
 
+    // Drain GPS writers before deleting tokens and traces. A request that read
+    // its token before erasure must finish first, or see the deleted token later.
+    // Stable order avoids deadlocks when two erasures overlap for this tenant.
+    const couriers = await tx.courier.findMany({
+      where: { tenantId },
+      select: { id: true, branchId: true },
+      orderBy: [{ branchId: 'asc' }, { id: 'asc' }],
+    });
+    for (const courier of couriers) {
+      await lockCourierJourney(tx, {
+        tenantId,
+        branchId: courier.branchId,
+        courierId: courier.id,
+      });
+    }
+
     rows.CustomerNote = (
       await tx.customerNote.deleteMany({ where: { tenantId } })
     ).count;
@@ -904,6 +922,9 @@ export class TenantLifecycleService {
     ).count;
     rows.CourierRunToken = (
       await tx.courierRunToken.deleteMany({ where: { tenantId } })
+    ).count;
+    rows.CourierDeliveryTrace = (
+      await tx.courierDeliveryTrace.deleteMany({ where: { tenantId } })
     ).count;
 
     rows.Customer = (

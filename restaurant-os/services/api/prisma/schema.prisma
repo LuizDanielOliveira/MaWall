@@ -2585,17 +2585,21 @@ model CourierRunToken {
 
   /// ===== O que o entregador reporta =====
   ///
-  /// Posicao mais recente. Fica NA CORRIDA e nao numa tabela de pontos: a
-  /// pergunta que a tela faz e "onde ele esta AGORA", e guardar o rastro
-  /// inteiro de todo turno acumularia milhoes de linhas para responder uma
-  /// pergunta que so olha a ultima. Historico de rota, quando for preciso,
-  /// sai do `routeGeometry` da entrega, que ja existe.
+  /// Posicao mais recente para a operacao ao vivo. O historico planejado fica
+  /// em DeliveryOrder.routeGeometry; amostras observadas exigem outro opt-in
+  /// e ficam limitadas a 30 dias em CourierDeliveryTrace.
   lastLatitude   Float?
   lastLongitude  Float?
   lastPositionAt DateTime?
   /// Ultima vez que o link foi aberto ou reportou algo. Alimenta o "parado ha
   /// tempo demais" da tela de entregas.
   lastSeenAt     DateTime?
+
+  /// Recording a route is a new opt-in, separate from sharing the latest position.
+  trackingEnabled        Boolean   @default(false)
+  trackingConsentVersion String?
+  trackingConsentAt      DateTime?
+  trackingRevokedAt      DateTime?
 
   /// ===== O envio do link (18/09/2026) =====
   ///
@@ -2621,6 +2625,26 @@ model CourierRunToken {
   /// entregador no dia seguinte.
   @@index([tenantId, branchId])
   @@index([courierId, revokedAt, expiresAt])
+}
+
+/// Bounded observed GPS segments, separate from route quotes and courier pay.
+/// Deleted after 30 days from first recording, regardless of later activity.
+model CourierDeliveryTrace {
+  id         String @id @default(uuid())
+  tenantId   String
+  branchId   String
+  courierId  String
+  deliveryId String
+  outbound   Json
+  returning  Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  delivery DeliveryOrder @relation(fields: [tenantId, branchId, deliveryId], references: [tenantId, branchId, id], onDelete: Cascade, map: "CourierDeliveryTrace_tenantId_branchId_deliveryId_fkey")
+
+  @@unique([deliveryId, courierId])
+  @@index([tenantId, branchId, courierId, createdAt])
+  @@index([createdAt])
 }
 
 /// A FOTO da prova de entrega, guardada no proprio banco.
@@ -2897,6 +2921,7 @@ model DeliveryOrder {
   channelDriverRequest ChannelDriverRequest?
   refundIntents        RefundIntent[]
   proofPhoto           DeliveryProofPhoto?
+  courierTraces        CourierDeliveryTrace[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])

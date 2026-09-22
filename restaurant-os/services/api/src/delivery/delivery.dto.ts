@@ -602,6 +602,25 @@ export class CourierPositionDto {
   @Min(-180)
   @Max(180)
   lng!: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100_000)
+  accuracyMeters?: number;
+
+  @IsOptional()
+  @IsDateString()
+  recordedAt?: string;
+}
+
+export class CourierTrackingDto {
+  @IsBoolean()
+  enabled!: boolean;
+
+  @IsString()
+  @MaxLength(32)
+  consentVersion!: string;
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   reportClientError,
   type ClientErrorDiagnostic,
 } from "../client-error-telemetry";
+import { retryFailedLazyImports } from "../state/lazy-recovery";
 
 type Props = {
   children: ReactNode;
@@ -88,7 +89,10 @@ export class PublicErrorBoundary extends Component<Props, State> {
     }
   }
 
-  private retry = () => this.setState(INITIAL_STATE);
+  private retry = () => {
+    retryFailedLazyImports();
+    this.setState(INITIAL_STATE);
+  };
 
   render() {
     if (this.state.failed) {

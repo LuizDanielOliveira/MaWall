@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { recoverableLazy } from "./lazy-recovery";
 
 /**
  * AS TRÊS TELAS QUE NINGUÉM BAIXA ANTES DE ESCOLHER COMIDA.
@@ -20,18 +20,22 @@ import { lazy } from 'react';
  * A OBJEÇÃO REAL do comentário — uma ida à rede no pior momento possível, que é
  * na hora de pagar — é resolvida por `prefetchCheckout`, não ignorada.
  */
-export const CheckoutScreen = lazy(() =>
-  import('../screens/CheckoutScreen').then((m) => ({
-    default: m.CheckoutScreen,
-  })),
+export const CheckoutScreen = recoverableLazy(
+  () => import("../screens/CheckoutScreen"),
+  (module) => module.CheckoutScreen,
+  "CheckoutScreen",
 );
 
-export const AddressStep = lazy(() =>
-  import('../screens/AddressStep').then((m) => ({ default: m.AddressStep })),
+export const AddressStep = recoverableLazy(
+  () => import("../screens/AddressStep"),
+  (module) => module.AddressStep,
+  "AddressStep",
 );
 
-export const DoneScreen = lazy(() =>
-  import('../screens/DoneScreen').then((m) => ({ default: m.DoneScreen })),
+export const DoneScreen = recoverableLazy(
+  () => import("../screens/DoneScreen"),
+  (module) => module.DoneScreen,
+  "DoneScreen",
 );
 
 /**
@@ -49,10 +53,10 @@ export const DoneScreen = lazy(() =>
  * `state/card-tokenization.ts`, que explica por que hospedá-la seria um
  * problema de escopo PCI e não de bytes.
  */
-export const CardPaymentForm = lazy(() =>
-  import('../components/CardPaymentForm').then((m) => ({
-    default: m.CardPaymentForm,
-  })),
+export const CardPaymentForm = recoverableLazy(
+  () => import("../components/CardPaymentForm"),
+  (module) => module.CardPaymentForm,
+  "CardPaymentForm",
 );
 
 /**
@@ -65,7 +69,7 @@ export const CardPaymentForm = lazy(() =>
  * `Suspense`.
  */
 export function prefetchCardForm(): void {
-  void import('../components/CardPaymentForm').catch(() => undefined);
+  void import("../components/CardPaymentForm").catch(() => undefined);
 }
 
 /** Já foi pedido? Buscar de novo é desperdício, não erro. */
@@ -89,7 +93,7 @@ let asked = false;
 export function prefetchCheckout(): void {
   if (asked) return;
   asked = true;
-  void import('../screens/CheckoutScreen').catch(() => {
+  void import("../screens/CheckoutScreen").catch(() => {
     // Nao houve pedido de tela nenhuma ainda: o `lazy` refaz na montagem.
     asked = false;
   });

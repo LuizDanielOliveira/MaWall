@@ -22,6 +22,7 @@ import {
 } from "./api.ts";
 import type { Period } from "./model.ts";
 import { ct } from "./strings.ts";
+import type { CourierJourney, CourierTracking } from "./journey-types.ts";
 
 export type Tab = "agora" | "hoje" | "posicao";
 
@@ -30,13 +31,7 @@ export const TABS: readonly Tab[] = ["agora", "hoje", "posicao"];
 export type Notice = Readonly<{ tone: "error" | "info"; text: string }> | null;
 
 export type PositionStatus =
-  | "off"
-  | "locating"
-  | "waiting"
-  | "sent"
-  | "denied"
-  | "unsupported"
-  | "failed";
+  "off" | "locating" | "waiting" | "sent" | "denied" | "unsupported" | "failed";
 
 export type BranchCache = Readonly<{ name: string; phone: string | null }>;
 
@@ -98,6 +93,16 @@ export type CodeError = Readonly<{
 }> | null;
 
 export type AppState = Readonly<{
+  journey: {
+    id: string;
+    data: CourierJourney | null;
+    loading: boolean;
+    error: string | null;
+    leg: "all" | "outbound" | "returning";
+    source: "planned" | "observed";
+    mapFailed: boolean;
+  } | null;
+  trackingBusy: boolean;
   phase: "loading" | "ready" | "gone" | "failed";
   view: CourierRunView | null;
   /** `performance.now()` no instante em que `view` chegou. */
@@ -121,6 +126,15 @@ export type AppState = Readonly<{
 }>;
 
 export type Action =
+  | Readonly<{ type: "journey-open"; id: string }>
+  | Readonly<{ type: "journey-loaded"; id: string; data: CourierJourney }>
+  | Readonly<{ type: "journey-failed"; id: string; error: string }>
+  | Readonly<{ type: "journey-close" }>
+  | Readonly<{ type: "journey-leg"; leg: "all" | "outbound" | "returning" }>
+  | Readonly<{ type: "journey-source"; source: "planned" | "observed" }>
+  | Readonly<{ type: "journey-map-failed" }>
+  | Readonly<{ type: "tracking-busy"; busy: boolean }>
+  | Readonly<{ type: "tracking-updated"; tracking: CourierTracking }>
   | Readonly<{
       type: "view";
       view: CourierRunView;
@@ -171,6 +185,8 @@ export function initialState(
   }> = {},
 ): AppState {
   return {
+    journey: null,
+    trackingBusy: false,
     phase: "loading",
     view: null,
     receivedAt: 0,
@@ -289,6 +305,75 @@ export function codeMessage(
 
 export function reduce(state: AppState, action: Action): AppState {
   switch (action.type) {
+    case "journey-open":
+      return {
+        ...state,
+        journey: {
+          id: action.id,
+          data: null,
+          loading: true,
+          error: null,
+          leg: "all",
+          source: "planned",
+          mapFailed: false,
+        },
+      };
+    case "journey-loaded":
+      return state.journey?.id !== action.id
+        ? state
+        : {
+            ...state,
+            journey: {
+              ...state.journey,
+              data: action.data,
+              loading: false,
+              error: null,
+              source: state.journey.data
+                ? state.journey.source
+                : action.data.observed.completeness === "none"
+                  ? "planned"
+                  : "observed",
+            },
+          };
+    case "journey-failed":
+      return state.journey?.id !== action.id
+        ? state
+        : {
+            ...state,
+            journey: { ...state.journey, loading: false, error: action.error },
+          };
+    case "journey-close":
+      return { ...state, journey: null };
+    case "journey-leg":
+      return state.journey
+        ? {
+            ...state,
+            journey: { ...state.journey, leg: action.leg, mapFailed: false },
+          }
+        : state;
+    case "journey-source":
+      return state.journey
+        ? {
+            ...state,
+            journey: {
+              ...state.journey,
+              source: action.source,
+              mapFailed: false,
+            },
+          }
+        : state;
+    case "journey-map-failed":
+      return state.journey
+        ? { ...state, journey: { ...state.journey, mapFailed: true } }
+        : state;
+    case "tracking-busy":
+      return { ...state, trackingBusy: action.busy };
+    case "tracking-updated":
+      return {
+        ...state,
+        trackingBusy: false,
+        view: state.view ? { ...state.view, tracking: action.tracking } : null,
+      };
     case "view":
       return {
         ...state,
@@ -328,6 +413,8 @@ export function reduce(state: AppState, action: Action): AppState {
       return {
         ...state,
         phase: "gone",
+        journey: null,
+        trackingBusy: false,
         view: null,
         busy: null,
         notice: null,
@@ -388,13 +475,20 @@ export function reduce(state: AppState, action: Action): AppState {
       return state.codeDraft?.stopId === action.stopId &&
         state.codeDraft.value === action.value
         ? state
-        : { ...state, codeDraft: { stopId: action.stopId, value: action.value } };
+        : {
+            ...state,
+            codeDraft: { stopId: action.stopId, value: action.value },
+          };
     case "code-blank":
       // Campo vazio: a tela nem chega a mandar, e gastar uma das cinco
       // tentativas com um POST vazio seria cobrar dele um erro da tela.
       return {
         ...state,
-        codeError: { stopId: action.stopId, text: ct.code.empty, locked: false },
+        codeError: {
+          stopId: action.stopId,
+          text: ct.code.empty,
+          locked: false,
+        },
       };
     case "code-busy":
       /*
