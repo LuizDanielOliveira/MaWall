@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-09-22T18:02:23.833Z",
+  "scope": "READ_ONLY_CLOUDFLARE_WATCHDOG_RELEASE_AND_MACHINE_DELIVERY_RECEIPT",
+  "operations": {
+    "deploy": 0,
+    "kvWrite": 0,
+    "alertPost": 0,
+    "kvGet": 5,
+    "versionsRead": 1
+  },
+  "limits": [
+    "Machine receipt does not prove human reading or acknowledgement.",
+    "No deploy or retag performed.",
+    "KV may reflect an earlier periodic observation."
+  ],
+  "deployments": [
+    {
+      "id": "cb4a8f79-5285-4829-a93e-6b9565f69f68",
+      "created_on": "2026-09-17T11:35:59.9036Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "b197c04a-e926-4ef2-b146-ab462046eea3",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "1b067546-e823-408f-9e0c-cf74f563ca61",
+      "created_on": "2026-09-17T13:16:51.555023Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "ada0cf35-80bd-41c1-8eae-823b56c8fdf9",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "708a0fb9-11d2-46bf-9cd3-37dfd3966279",
+      "created_on": "2026-09-17T14:10:51.323765Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "98e46b7a-0dab-4b7f-a716-2d9366fd8254",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "e4692e39-3ffb-4ae9-ac94-41829b35a81e",
+      "created_on": "2026-09-17T16:11:53.050592Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "7fb5eb98-acb6-47a4-aaf7-fc780b617b70",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "1a00e95a-d2c1-4262-b52b-37efd0e3d428",
+      "created_on": "2026-09-17T17:37:34.828322Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "dc3018de-b63f-4190-a83e-4a6290c1894f",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "3d255a17-058a-4458-b28b-ee8955ac6667",
+      "created_on": "2026-09-17T20:36:01.449551Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "e681830c-423d-42e8-9189-3148b7e8c07c",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "56e46c9a-6453-4dea-9981-407a8d1bb9d9",
+      "created_on": "2026-09-17T21:49:25.464695Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "bdabb408-e35f-4a27-8f7e-6a2f6bcc1a0e",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "4b6741cb-f92a-442e-86e7-e0d248c1f83c",
+      "created_on": "2026-09-17T22:17:30.453131Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "9b3095d2-cec6-4dee-8fb1-6f3eff2a1090",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "576d05b2-f17e-4722-b9bd-0cf12bc689cc",
+      "created_on": "2026-09-18T03:10:25.076453Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "9fa69453-30de-4692-971e-877e05ade3cf",
+          "percentage": 100
+        }
+      ]
+    },
+    {
+      "id": "37697601-daa9-4817-982b-668591b1dc95",
+      "created_on": "2026-09-18T07:10:49.362935Z",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "versions": [
+        {
+          "version_id": "9d5a90f9-ef66-488e-a41a-2aa7a02f82d6",
+          "percentage": 100
+        }
+      ]
+    }
+  ],
+  "deploymentShape": "array",
+  "activeVersions": [
+    {
+      "versionId": "9d5a90f9-ef66-488e-a41a-2aa7a02f82d6",
+      "percentage": 100,
+      "createdOn": "2026-09-18T07:10:48.621621Z",
+      "tag": "a27edc0ffcf59b91b2b2f38872ef00b7d883950b",
+      "allowedBindings": [
+        {
+          "name": "WATCHDOG_ENVIRONMENT",
+          "type": "plain_text",
+          "text": "production"
+        },
+        {
+          "name": "WATCHDOG_RELEASE_ROSTER",
+          "type": "plain_text",
+          "text": "release=a27edc0ffcf59b91b2b2f38872ef00b7d883950b,restaurant-os-api=0b9ce6c214167e126b1c15da5187369e94c7ac91,restaurant-os-web=a27edc0ffcf59b91b2b2f38872ef00b7d883950b,restaurant-os-menu=a5355b24700a5765ad903b5fbbddc285bd89fac2"
+        }
+      ],
+      "detailShape": [
+        "id",
+        "number",
+        "metadata",
+        "annotations",
+        "resources"
+      ],
+      "metadataShape": [
+        "created_on",
+        "source",
+        "author_id",
+        "author_email",
+        "has_preview"
+      ]
+    }
+  ],
+  "kv": {
+    "release:production:first-seen": {
+      "version": 3,
+      "releaseSha": "a27edc0ffcf59b91b2b2f38872ef00b7d883950b",
+      "services": {
+        "restaurant-os-api": "0b9ce6c214167e126b1c15da5187369e94c7ac91",
+        "restaurant-os-web": "a27edc0ffcf59b91b2b2f38872ef00b7d883950b",
+        "restaurant-os-menu": "a5355b24700a5765ad903b5fbbddc285bd89fac2"
+      },
+      "previousReleaseSha": "d36bf295d48bb43d1ad3ddece3d158bfb33982b3",
+      "previousServices": {
+        "restaurant-os-api": "0b9ce6c214167e126b1c15da5187369e94c7ac91",
+        "restaurant-os-web": "d36bf295d48bb43d1ad3ddece3d158bfb33982b3",
+        "restaurant-os-menu": "a5355b24700a5765ad903b5fbbddc285bd89fac2"
+      },
+      "at": "2026-09-18T07:15:15.629Z"
+    },
+    "check:production:api-fleet": {
+      "version": 2,
+      "phase": "alerting",
+      "definition": "3f3834a9",
+      "consecutiveFailures": 127,
+      "firstFailureAt": "2026-09-18T15:05:15.513Z",
+      "lastObservedAt": "2026-09-22T17:50:15.509Z",
+      "lastAlertAt": "2026-09-22T10:35:15.526Z",
+      "code": "RELEASE_IDENTITY_DIVERGED",
+      "releaseSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "deploymentId": null
+    },
+    "check:production:admin-version": {
+      "version": 2,
+      "phase": "alerting",
+      "definition": "2adab9ab",
+      "consecutiveFailures": 105,
+      "firstFailureAt": "2026-09-18T12:45:15.518Z",
+      "lastObservedAt": "2026-09-22T17:45:15.508Z",
+      "lastAlertAt": "2026-09-18T13:00:15.517Z",
+      "code": "RELEASE_IDENTITY_DIVERGED",
+      "releaseSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "deploymentId": null
+    },
+    "delivery:production:latest": {
+      "version": 1,
+      "code": "DELIVERED",
+      "observedAt": "2026-09-22T17:50:26.769Z",
+      "status": "delivered",
+      "channel": "discord",
+      "detail": null
+    },
+    "cron:production:last-error": {
+      "version": 1,
+      "code": "WATCHDOG_SCHEDULED_FAILED",
+      "observedAt": "2026-09-17T09:10:43.461Z",
+      "detail": "name=Error"
+    }
+  },
+  "repositoryMain": {
+    "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+    "services": {
+      "restaurant-os-api": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "restaurant-os-web": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "restaurant-os-menu": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    "line": "release=41105334d072e3f3671e5a11da38c18ed55b7c49,restaurant-os-api=7be9f5b228856156cf603b3ca43ed81354cedb72,restaurant-os-web=41105334d072e3f3671e5a11da38c18ed55b7c49,restaurant-os-menu=7be9f5b228856156cf603b3ca43ed81354cedb72"
+  },
+  "publicVersions": [
+    {
+      "service": "restaurant-os-web",
+      "status": 200,
+      "builtAt": "2026-09-22T10:19:08.302Z",
+      "commit": "41105334d072e3f3671e5a11da38c18ed55b7c49"
+    },
+    {
+      "service": "restaurant-os-menu",
+      "status": 200,
+      "builtAt": "2026-09-22T09:34:57.404Z",
+      "commit": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "service": "watchdog-root",
+      "status": 404,
+      "code": "NOT_FOUND"
+    }
+  ]
+}
