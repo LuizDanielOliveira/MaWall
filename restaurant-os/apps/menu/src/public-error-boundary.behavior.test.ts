@@ -58,12 +58,12 @@ registerHooks({
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { PublicErrorBoundary, PublicFailureScreen } = await import(
-  "./components/PublicErrorBoundary.tsx"
-);
-const { buildClientErrorDiagnostic } = await import(
-  "./client-error-telemetry.ts"
-);
+const { PublicErrorBoundary, PublicFailureScreen } =
+  await import("./components/PublicErrorBoundary.tsx");
+const { buildClientErrorDiagnostic } =
+  await import("./client-error-telemetry.ts");
+const { recoverableLazy, retryFailedLazyImports } =
+  await import("./state/lazy-recovery.ts");
 
 /**
  * Fora de uma árvore montada, setState delega para um updater inerte. Este
@@ -159,7 +159,9 @@ test("estado de captura rende a tela segura com retry e identidade de release �
   assert.match(markup, /role="alert"/);
   assert.match(markup, /<button[^>]*>Tentar novamente<\/button>/);
   assert.match(markup, /Versão/);
-  assert.ok(markup.includes(`referência ${instance.state.diagnostic.fingerprint}`));
+  assert.ok(
+    markup.includes(`referência ${instance.state.diagnostic.fingerprint}`),
+  );
   assert.match(markup, /tel:\+5511987654321/);
 
   // Retry: volta ao estado inicial e o filho é renderizado de novo.
@@ -187,4 +189,157 @@ test("a identidade de release publicada aparece truncada em 12 hexas na tela seg
   );
   assert.match(markup, /Versão aabbccddeeff /u);
   assert.doesNotMatch(markup, /aabbccddeeff0011/u);
+});
+
+test("retry recovers a rejected lazy screen without remounting the App or losing checkout choices", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { JSDOM } = createRequire(
+    new URL("../../web/package.json", import.meta.url),
+  )("jsdom");
+  const dom = new JSDOM("<!doctype html><div id='root'></div>", {
+    url: "https://pedir.mawall.com.br/pedir/canalle/endereco",
+  });
+  const previous = new Map<string, PropertyDescriptor | undefined>();
+  for (const [name, value] of Object.entries({
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  })) {
+    previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      value,
+      writable: true,
+    });
+  }
+  const { createRoot } = await import("react-dom/client");
+  const { act, Suspense, useState, useEffect } = await import("react");
+  const container = dom.window.document.getElementById("root")!;
+  const root = createRoot(container);
+  let mounts = 0;
+  let normalImports = 0;
+  const freshImports: string[] = [];
+  let healthy = false;
+  const chunk = "https://pedir.mawall.com.br/assets/AddressStep-j8IwwKwm.js";
+  const Address = ({ draft }: { draft: string }) =>
+    createElement("p", { id: "address-step" }, draft);
+  const LazyAddress = recoverableLazy(
+    async (): Promise<{ Address: typeof Address }> => {
+      normalImports++;
+      throw new TypeError(
+        `Failed to fetch dynamically imported module: ${chunk}`,
+      );
+    },
+    (module: { Address: typeof Address }) => module.Address,
+    "AddressStep",
+    {
+      origin: () => "https://pedir.mawall.com.br",
+      importModule: async (url) => {
+        freshImports.push(url);
+        if (!healthy)
+          throw new TypeError(
+            `Failed to fetch dynamically imported module: ${url}`,
+          );
+        return { Address };
+      },
+    },
+  );
+  let changeDraft!: (value: string) => void;
+  let openAddress!: (value: boolean) => void;
+  function App() {
+    const [draft, setDraft] = useState("cash:exact;cart:one");
+    const [open, setOpen] = useState(false);
+    changeDraft = setDraft;
+    openAddress = setOpen;
+    useEffect(() => {
+      mounts++;
+    }, []);
+    return createElement(
+      PublicErrorBoundary,
+      { surface: "public-address", children: null },
+      open
+        ? createElement(
+            Suspense,
+            { fallback: "Carregando" },
+            createElement(LazyAddress, { draft }),
+          )
+        : createElement("p", null, "Sacola"),
+    );
+  }
+  const retry = async () => {
+    const button = container.querySelector("button");
+    assert.ok(button);
+    await act(async () => {
+      button.click();
+    });
+  };
+  try {
+    await act(async () => {
+      root.render(createElement(App));
+    });
+    await act(async () => {
+      changeDraft("card;cart:two;schedule:19h;coupon:CASA");
+      openAddress(true);
+    });
+    assert.match(container.textContent ?? "", /Esta tela encontrou uma falha/);
+    assert.equal(normalImports, 1);
+    assert.deepEqual(
+      freshImports,
+      [],
+      "failure does not start an automatic import loop",
+    );
+    await retry();
+    assert.equal(
+      normalImports,
+      1,
+      "cached rejected loader is bypassed only for its own chunk",
+    );
+    assert.deepEqual(freshImports, [`${chunk}?mawall_retry=1`]);
+    assert.match(container.textContent ?? "", /Esta tela encontrou uma falha/);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    assert.equal(
+      freshImports.length,
+      1,
+      "a failed explicit attempt waits for another click",
+    );
+    healthy = true;
+    await retry();
+    assert.deepEqual(freshImports, [
+      `${chunk}?mawall_retry=1`,
+      `${chunk}?mawall_retry=2`,
+    ]);
+    assert.equal(
+      container.querySelector("#address-step")?.textContent,
+      "card;cart:two;schedule:19h;coupon:CASA",
+    );
+    assert.equal(mounts, 1, "the checkout's parent App never remounts");
+    assert.equal(container.querySelector("[role=alert]"), null);
+    await act(async () => {
+      changeDraft("pix;cart:two");
+    });
+    assert.equal(
+      container.querySelector("#address-step")?.textContent,
+      "pix;cart:two",
+    );
+    assert.equal(
+      freshImports.length,
+      2,
+      "ordinary rerenders do not refetch a recovered module",
+    );
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    retryFailedLazyImports();
+    dom.window.close();
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  }
 });
