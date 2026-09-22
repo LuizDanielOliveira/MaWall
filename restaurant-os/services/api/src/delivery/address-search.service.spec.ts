@@ -32,6 +32,7 @@ function feature(overrides: Record<string, unknown> = {}) {
       coordinates: { accuracy: 'rooftop' },
       match_code: { street: 'matched', address_number: 'matched' },
       context: {
+        address: { street_name: 'Rua Augusta', address_number: '900' },
         place: { name: 'São Paulo' },
         region: { region_code: 'SP' },
       },
@@ -130,6 +131,79 @@ describe('AddressSearchService', () => {
     );
   });
 
+  it('keeps street and number separate in candidate metadata', async () => {
+    const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
+    expect(candidate).toMatchObject({
+      street: 'Rua Augusta',
+      houseNumber: '900',
+      accuracy: 'rooftop',
+      numberMatched: true,
+    });
+  });
+
+  it.each(['interpolated', 'parcel'])(
+    '%s stays approximate even with matched number',
+    async (accuracy) => {
+      fetchMock.mockResolvedValue(
+        ok({ features: [feature({ coordinates: { accuracy } })] }),
+      );
+      const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
+      expect(candidate.precisionMeters).toBeGreaterThan(120);
+    },
+  );
+
+  it('refining an address never duplicates the old house number into the street', async () => {
+    const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
+    await service.refineWithNumber(candidate, '1200');
+    const calls = fetchMock.mock.calls as Array<[URL]>;
+    const url = new URL(String(calls[1][0]));
+    expect(url.searchParams.get('street')).toBe('Rua Augusta');
+    expect(url.searchParams.get('address_number')).toBe('1200');
+    expect(url.searchParams.get('autocomplete')).toBe('false');
+    expect(url.searchParams.has('address_line1')).toBe(false);
+  });
+
+  it('CEP plus an unpunctuated known street preserves its following house number', async () => {
+    const requests: URL[] = [];
+    fetchMock.mockImplementation((input: string | URL) => {
+      const url = new URL(input);
+      requests.push(url);
+      return Promise.resolve(
+        ok(
+          url.hostname === 'viacep.com.br'
+            ? {
+                cep: '01310-100',
+                logradouro: 'Avenida Paulista',
+                bairro: 'Bela Vista',
+                localidade: 'São Paulo',
+                uf: 'SP',
+              }
+            : { features: [feature()] },
+        ),
+      );
+    });
+    const [candidate] = await service.search(
+      'Avenida Paulista 1578, São Paulo/SP, 01310-100',
+      ORIGIN,
+    );
+    expect(candidate.houseNumber).toBe('1578');
+    expect(candidate.fullLabel).toContain('1578');
+    expect(
+      requests
+        .find((url) => url.hostname === 'api.mapbox.com')
+        ?.searchParams.get('address_number'),
+    ).toBe('1578');
+  });
+
+  it('rejects coordinates outside valid ranges', async () => {
+    const invalid = feature();
+    invalid.geometry.coordinates = [-47, 91];
+    fetchMock.mockResolvedValue(ok({ features: [invalid] }));
+    await expect(service.search('Rua Augusta 900', ORIGIN)).resolves.toEqual(
+      [],
+    );
+  });
+
   it('funciona sem coordenada da filial, apenas sem o vies', async () => {
     const candidates = await service.search('Rua Augusta 900', null);
 
@@ -174,11 +248,7 @@ describe('AddressSearchService', () => {
       expect(candidate.precisionMeters).toBe(150);
     });
 
-    it('ignora a confianca global, que numa busca curta mede a pergunta e nao a resposta', async () => {
-      // `confidence: low` aqui só diz que ninguém digitou CEP, cidade e UF.
-      // Tratar isso como imprecisão (o que a loja pública faz, e está certo lá,
-      // porque a entrada dela é estruturada) marcaria todo endereço de balcão
-      // como "centro de CEP" e a tela gritaria sobre um telhado exato.
+    it('baixa confiança exige revisão mesmo com rua e número correspondentes', async () => {
       fetchMock.mockResolvedValue(
         ok({
           features: [
@@ -194,7 +264,7 @@ describe('AddressSearchService', () => {
       );
 
       const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
-      expect(candidate.precisionMeters).toBe(15);
+      expect(candidate.precisionMeters).toBe(800);
     });
   });
 });
@@ -368,6 +438,13 @@ describe('recorte de CEP e numero na frase', () => {
     // 11 digitos seguidos nao sao um CEP; sem a fronteira, o recorte pegaria
     // oito digitos do meio de um telefone e buscaria um endereco inexistente.
     expect(extractPostalCode('ligar 11987654321')).toBeNull();
+  });
+
+  it('preserves a house-number suffix instead of losing the number', () => {
+    expect(extractNumber('Rua da Prova, 123B, Sorocaba/SP, 18013-280')).toBe(
+      '123B',
+    );
+    expect(extractNumber('Rua 25 de Março, São Paulo/SP, 01021-200')).toBe('');
   });
 
   it('sem CEP devolve null e o fluxo segue para texto livre', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -46,10 +46,14 @@ export type ChosenAddress = {
   distanceKm: number | null;
   feeCents: number | null;
   outOfRange: boolean;
-  /** Metros de erro declarados pela origem do ponto. Pino arrastado = 10. */
+  /** Legacy provider ranking; choosing a pin does not measure physical accuracy. */
   precisionMeters: number;
   /** `true` quando um humano moveu o pino: nada supera isso. */
   pinned: boolean;
+  confirmed?: boolean;
+  approximate?: boolean;
+  quoteStatus?: "pending" | "ready" | "error";
+  addressComplete?: boolean;
 };
 
 const DEBOUNCE_MS = 320;
@@ -72,6 +76,17 @@ export function AddressPicker({
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [touched, setTouched] = useState(false);
+  const [chosenStreet, setChosenStreet] = useState<AddressCandidate | null>(null);
+  const [houseNumber, setHouseNumber] = useState("");
+  const [withoutNumber, setWithoutNumber] = useState(false);
+  const selectionEpoch = useRef(0);
+  const choiceRef = useRef(value);
+  choiceRef.current = value;
+  useEffect(() => () => { selectionEpoch.current += 1; }, []);
+  function publish(next: ChosenAddress | null) {
+    choiceRef.current = next;
+    onChange(next);
+  }
 
   const locationQuery = useQuery({
     queryKey: ["delivery-location"],
@@ -109,7 +124,7 @@ export function AddressPicker({
   const zones = location?.deliveryConfig?.zones ?? [];
   const maxKm = location?.deliveryConfig?.maxKm ?? 10;
 
-  const candidates = searchQuery.data?.candidates ?? [];
+  const candidates = query.trim() === debounced ? (searchQuery.data?.candidates ?? []) : [];
   const searching = searchQuery.isFetching && debounced.length >= MIN_QUERY;
   const emptyResult =
     !searching &&
@@ -118,16 +133,25 @@ export function AddressPicker({
     candidates.length === 0;
 
   function choose(candidate: AddressCandidate) {
+    selectionEpoch.current += 1;
     setTouched(true);
-    onChange({
+    setChosenStreet(candidate);
+    setHouseNumber(candidate.houseNumber ?? "");
+    setWithoutNumber(candidate.houseNumber === "S/N");
+    const approximate = candidate.kind !== "address" || candidate.numberMatched === false ||
+      ["interpolated", "approximate"].includes(candidate.accuracy ?? "") || candidate.precisionMeters > IMPRECISE_ABOVE_METERS;
+    void quoteChosen({
       label: candidate.fullLabel,
       lat: candidate.lat,
       lng: candidate.lng,
-      distanceKm: candidate.distanceKm,
-      feeCents: candidate.feeCents,
+      distanceKm: null,
+      feeCents: null,
       outOfRange: candidate.outOfRange,
       precisionMeters: candidate.precisionMeters,
       pinned: false,
+      approximate,
+      confirmed: !approximate,
+      addressComplete: Boolean(candidate.houseNumber?.trim()),
     });
   }
 
@@ -136,41 +160,55 @@ export function AddressPicker({
    * distancia aqui no navegador daria um numero que o pedido nao usa — e o
    * cliente ouviria uma taxa no telefone e veria outra na comanda.
    */
-  async function movePin(next: { lat: number; lng: number }) {
+  function movePin(next: { lat: number; lng: number }) {
     setTouched(true);
     const label =
-      value?.label ?? (query.trim() || t("delivery.address.pinLabel"));
+      chosenStreet && houseNumber.trim() ? labelWithNumber(chosenStreet, houseNumber.trim()) :
+        value?.label ?? (query.trim() || t("delivery.address.pinLabel"));
     const optimistic: ChosenAddress = {
       label,
       lat: next.lat,
       lng: next.lng,
-      distanceKm: value?.distanceKm ?? null,
-      feeCents: value?.feeCents ?? null,
-      outOfRange: value?.outOfRange ?? false,
-      precisionMeters: 10,
+      distanceKm: null,
+      feeCents: null,
+      outOfRange: false,
+      precisionMeters: value?.precisionMeters ?? chosenStreet?.precisionMeters ?? 0,
       pinned: true,
+      approximate: false,
+      confirmed: true,
+      addressComplete: value?.addressComplete ?? Boolean(chosenStreet && houseNumber.trim()),
     };
-    onChange(optimistic);
+    return quoteChosen(optimistic);
+  }
+
+  async function quoteChosen(chosen: ChosenAddress) {
+    const mine = ++selectionEpoch.current;
+    publish({ ...chosen, feeCents: null, distanceKm: null, quoteStatus: "pending" });
     try {
-      const quote = await api.deliveryQuotePoint(token, label, next);
-      onChange({
-        ...optimistic,
+      const quote = await api.deliveryQuotePoint(token, chosen.label, { lat: chosen.lat, lng: chosen.lng });
+      if (mine !== selectionEpoch.current) return;
+      if (typeof quote.distanceKm !== "number" || !Number.isFinite(quote.distanceKm) || quote.distanceKm < 0 || typeof quote.feeCents !== "number" || !Number.isInteger(quote.feeCents) || quote.feeCents < 0 || typeof quote.outOfRange !== "boolean") throw new Error("Invalid delivery quotation");
+      publish({
+        ...chosen,
+        confirmed: choiceRef.current?.confirmed ?? chosen.confirmed,
         distanceKm: quote.distanceKm,
         feeCents: quote.feeCents,
         outOfRange: quote.outOfRange,
+        quoteStatus: "ready",
       });
     } catch {
+      if (mine !== selectionEpoch.current) return;
       // A cotacao falhou, o ponto continua valido. O rodape mostra a taxa como
       // desconhecida em vez de mostrar a taxa do ponto anterior, que seria uma
       // mentira silenciosa sobre quanto o cliente vai pagar.
-      onChange({ ...optimistic, distanceKm: null, feeCents: null });
+      publish({ ...chosen, confirmed: choiceRef.current?.confirmed ?? chosen.confirmed, distanceKm: null, feeCents: null, quoteStatus: "error" });
     }
   }
 
   const imprecise =
     value != null &&
     !value.pinned &&
-    value.precisionMeters > IMPRECISE_ABOVE_METERS;
+    (value.approximate || value.precisionMeters > IMPRECISE_ABOVE_METERS);
 
   return (
     <div className="addr-picker">
@@ -184,17 +222,56 @@ export function AddressPicker({
           <input
             value={query}
             onChange={(event) => {
+              selectionEpoch.current += 1;
               setQuery(event.target.value);
+              setChosenStreet(null);
               // Digitar de novo invalida a escolha anterior: manter o ponto
               // velho enquanto o texto muda e como o endereco errado entra sem
               // ninguem notar.
-              if (value) onChange(null);
+              if (value) publish(null);
             }}
             placeholder={t("delivery.address.searchPlaceholder")}
             aria-label={t("delivery.address.searchAria")}
             autoComplete="off"
           />
         </div>
+
+        {chosenStreet && (
+          <div>
+          <label className="addr-number">
+            <span>{t("delivery.address.houseNumber")}</span>
+            <input
+              type="text" inputMode="text" maxLength={20} value={houseNumber} disabled={withoutNumber}
+              onChange={(event) => {
+                selectionEpoch.current += 1;
+                setHouseNumber(event.target.value);
+                publish(null);
+              }}
+              onBlur={() => {
+                if (houseNumber.trim() === (chosenStreet.houseNumber ?? "")) return;
+                setQuery(labelWithNumber(chosenStreet, houseNumber.trim()));
+              }}
+            />
+            <small>{t("delivery.address.houseNumberHint")}</small>
+          </label>
+          <label className="addr-confirm">
+            <input type="checkbox" checked={withoutNumber} onChange={(event) => {
+              setWithoutNumber(event.target.checked);
+              setHouseNumber(event.target.checked ? "S/N" : "");
+              selectionEpoch.current += 1;
+              if (!event.target.checked) { publish(null); return; }
+              void quoteChosen({
+                label: labelWithNumber(chosenStreet, "S/N"),
+                lat: value?.lat ?? chosenStreet.lat, lng: value?.lng ?? chosenStreet.lng,
+                distanceKm: null, feeCents: null, outOfRange: false,
+                precisionMeters: chosenStreet.precisionMeters, pinned: false,
+                approximate: true, confirmed: false, addressComplete: true,
+              });
+            }} />
+            {t("delivery.address.withoutNumber")}
+          </label>
+          </div>
+        )}
 
         {location && origin === null && (
           <p className="addr-warn" role="status">
@@ -288,8 +365,9 @@ export function AddressPicker({
             <Crosshair size={14} />
             <div className="addr-chosen-body">
               <strong>{value.label}</strong>
+              {value.addressComplete === false && <small className="addr-imprecise">{t("delivery.address.numberRequired")}</small>}
               <span>
-                {value.distanceKm != null
+                {value.quoteStatus === "pending" ? t("delivery.address.quotePending") : value.quoteStatus === "error" ? t("delivery.address.quoteFailed") : value.distanceKm != null
                   ? t("delivery.address.chosenDistance", {
                       km: value.distanceKm,
                       fee:
@@ -301,11 +379,18 @@ export function AddressPicker({
                 {value.pinned ? ` · ${t("delivery.address.pinned")}` : ""}
               </span>
               {imprecise && (
-                <small className="addr-imprecise">
-                  <AlertTriangle size={11} />
-                  {t("delivery.address.imprecise")}
-                </small>
+                <>
+                  <small className="addr-imprecise">
+                    <AlertTriangle size={11} />
+                    {t("delivery.address.imprecise")}
+                  </small>
+                  <label className="addr-confirm">
+                    <input type="checkbox" checked={value.confirmed === true} disabled={value.addressComplete === false} onChange={(event) => publish({ ...value, confirmed: event.target.checked })} />
+                    {t("delivery.address.confirmApproximate")}
+                  </label>
+                </>
               )}
+              {value.quoteStatus === "error" && <button type="button" className="addr-quote-retry" onClick={() => void quoteChosen(value)}>{t("delivery.address.quoteRetry")}</button>}
             </div>
           </div>
         )}
@@ -322,6 +407,9 @@ export function AddressPicker({
       />
     </div>
   );
+}
+function labelWithNumber(candidate: AddressCandidate, number: string) {
+  return [`${candidate.street ?? candidate.label}, ${number}`, candidate.district, candidate.city, candidate.state, candidate.postalCode].filter(Boolean).join(", ");
 }
 function contextLine(candidate: AddressCandidate) {
   return (

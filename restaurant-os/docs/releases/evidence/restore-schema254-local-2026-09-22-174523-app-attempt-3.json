@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "status": "FAILED",
+  "startedAt": "2026-09-22T17:49:52.814Z",
+  "applicationStarted": true,
+  "scope": "LOCAL_API_READ_SMOKE_OVER_RESTORED_AND_UPGRADED_PRODUCTION_BACKUP",
+  "sourceSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+  "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\restore-api-source-41105334\\restaurant-os\\services\\api",
+  "entrypoint": "Real bootstrapApi + AppModule; bind address forced to 127.0.0.1; telemetry entrypoint not started",
+  "network": {
+    "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+    "osFirewallOrContainer": false,
+    "selfTests": [
+      {
+        "transport": "tcp",
+        "blocked": true
+      },
+      {
+        "transport": "tls",
+        "blocked": true
+      },
+      {
+        "transport": "dns",
+        "blocked": true
+      },
+      {
+        "transport": "udp",
+        "blocked": true
+      },
+      {
+        "transport": "http",
+        "blocked": true
+      },
+      {
+        "transport": "https",
+        "blocked": true
+      },
+      {
+        "transport": "http2",
+        "blocked": true
+      },
+      {
+        "transport": "fetch",
+        "blocked": true
+      },
+      {
+        "transport": "subprocess",
+        "blocked": true
+      },
+      {
+        "transport": "worker",
+        "blocked": true
+      },
+      {
+        "transport": "nonloopback-listen",
+        "blocked": true
+      }
+    ],
+    "blockedDuringApplication": {},
+    "allowedConnections": 7,
+    "literalLoopbackAnswers": 2,
+    "positiveControl": {
+      "literalLoopbackListen": true,
+      "numericStringPort": true,
+      "dnsNetworkRequests": 0
+    },
+    "bindOverride": {
+      "requestedHost": "0.0.0.0",
+      "actualHost": "127.0.0.1",
+      "port": 63193
+    }
+  },
+  "requests": [
+    {
+      "label": "liveness",
+      "method": "GET",
+      "status": 200,
+      "expectedStatus": 200,
+      "matched": true
+    },
+    {
+      "label": "readiness under deliberately disabled jobs",
+      "method": "GET",
+      "status": 503,
+      "expectedStatus": 503,
+      "matched": true
+    },
+    {
+      "label": "restored public menu",
+      "method": "GET",
+      "status": 200,
+      "expectedStatus": 200,
+      "matched": true
+    },
+    {
+      "label": "menu conditional revalidation",
+      "method": "GET",
+      "status": 200,
+      "expectedStatus": 304,
+      "matched": false
+    }
+  ],
+  "limitations": [
+    "HTTP read smoke only; no browser or mobile client",
+    "Not a production-environment startup: jobs, integrations and network providers are explicitly disabled",
+    "Fresh local application keys; does not prove recovery of production secrets",
+    "No payment/refund/notification/queue replay",
+    "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+    "Source is published SHA411, not the parallel geocoder patch"
+  ],
+  "databaseReadOnlyVerified": true,
+  "environment": {
+    "dotenvDisabledByDbSuite": true,
+    "workingDirectoryPrivateAndWithoutDotenv": true,
+    "productionEnvironmentInherited": false,
+    "productionEncryptionKeysLoaded": false,
+    "databaseRole": "SELECT_ONLY",
+    "disabledFlags": [
+      "IFOOD_ENABLED",
+      "INTEGRATION_WRITES_ENABLED",
+      "IMPERSONATION_ENABLED",
+      "DELIVERY_ENABLED",
+      "PARTNER_API_ENABLED",
+      "PARTNER_API_DOCS_ENABLED",
+      "WEBHOOKS_ENABLED",
+      "IFOOD_WEBHOOK_ENABLED",
+      "NUVEM_FISCAL_ENABLED",
+      "WORKER_HEALTH_ENABLED",
+      "BACKGROUND_JOBS_REDRIVE_ENABLED",
+      "BACKGROUND_JOBS_DISCARD_ENABLED",
+      "BACKGROUND_JOB_SCHEDULERS_ENABLED",
+      "DEAD_LETTER_SWEEP_ENABLED",
+      "PROJECTIONS_SCHEDULER_ENABLED",
+      "DEADLINE_MONITOR_ENABLED",
+      "LOAD_MONITOR_ENABLED",
+      "ALERTS_ENGINE_ENABLED",
+      "PUBLIC_ORDER_EXPIRY_ENABLED",
+      "PAYMENT_RECONCILE_ENABLED",
+      "REALTIME_REDIS_ADAPTER_ENABLED",
+      "REALTIME_REDIS_EMITTER_ENABLED",
+      "OUTBOX_RELAY_ENABLED",
+      "OUTBOX_REDRIVE_ENABLED",
+      "KAFKA_ENABLED",
+      "KAFKA_CONSUMER_ENABLED",
+      "INTEGRATION_SYNC_ENABLED",
+      "MAIL_ENABLED",
+      "SELF_SIGNUP_ENABLED",
+      "BILLING_LIFECYCLE_ENABLED",
+      "HTTP_ACCESS_LOG_ENABLED",
+      "METRICS_ENABLED",
+      "RUM_ENABLED",
+      "AI_ANTHROPIC_ROLLBACK_ENABLED",
+      "AUTOPILOT_ENABLED",
+      "PATTERN_MONITOR_ENABLED",
+      "OUTCOME_MONITOR_ENABLED",
+      "INITIATIVE_MONITOR_ENABLED",
+      "INITIATIVE_ROLLOUT_ENABLED",
+      "CONSOLIDATION_MONITOR_ENABLED",
+      "EVENT_COGNITION_ENABLED",
+      "RETENTION_SWEEP_ENABLED",
+      "RETENTION_PURGE_ENABLED",
+      "PIX_CHARGE_RECONCILER_ENABLED",
+      "TEF_ENABLED",
+      "NFCE_ISSUANCE_ENABLED"
+    ],
+    "backgroundJobsMode": "off",
+    "aiProvider": "deterministic"
+  },
+  "listener": {
+    "host": "127.0.0.1",
+    "port": 63193
+  },
+  "backgroundJobs": {
+    "mode": "off",
+    "producerEnabled": false,
+    "workerEnabled": false,
+    "workerQueues": 0
+  },
+  "restoredMenu": {
+    "categoryCount": 4,
+    "itemCount": 8,
+    "everyItemAndBasePriceMatchesRestoredDatabase": true,
+    "tenantBoundary": "public-store enforce guard",
+    "bodySha256": "2f805a897752fc329b1a73fbdbbd7240e4d2b512ab4bb66338b1af2554a0cec5",
+    "productIdentityAndPriceSha256": "05b5aed400f7df76b21127ccacb2ea738333fd630fb8e09870c5e9a5de571ff6"
+  },
+  "error": {
+    "stage": "READ_REQUESTS",
+    "code": "READ_ROUTE_STATUS_MISMATCH",
+    "name": "Error",
+    "messageSha256": "a93855466eff89a8ebe68b40d410bde8ec41e06814572b969775fb0f38534366",
+    "stackFrames": [
+      "at ensure (C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\smoke-restored-app.cjs:33:45)",
+      "at get (C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\smoke-restored-app.cjs:34:377)",
+      "at process.processTicksAndRejections (node:internal/process/task_queues:103:5)",
+      "at async C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\smoke-restored-app.cjs:63:90"
+    ]
+  },
+  "applicationClosed": true,
+  "finishedAt": "2026-09-22T17:50:03.194Z",
+  "harnessSha256": "29bad697bb99126c4a444fe37d8adaf2e415deac1b3aacd7eaf99bd7ce58adce",
+  "runtimeAssetsArchiveSha256": "11db905786de3a66b95bf3313f150e8594847e42934b486c63035b866512b2b9",
+  "sourceArchiveSha256": "9a6a24a6ecae3443a8fd336c2a6e63ee25a33db446523a37fc5c6825e51a1ba2"
+}

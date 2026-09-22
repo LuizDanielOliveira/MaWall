@@ -122,12 +122,15 @@ export function NewDeliveryModal({
   const canSubmit =
     customerName.trim().length >= 2 &&
     address !== null &&
+    address.confirmed !== false &&
+    address.quoteStatus === "ready" &&
+    address.addressComplete === true &&
     itemCount > 0 &&
     (!needsOverride || overrideReady);
 
   // A taxa entra no total mesmo fora do raio: liberada a excecao, e ela que o
   // servidor cobra. O rodape precisa dizer o mesmo numero que a comanda.
-  const feeCents = address?.feeCents ?? 0;
+  const feeCents = address?.quoteStatus === "ready" ? address.feeCents : null;
 
   return createPortal(
     <div
@@ -307,13 +310,13 @@ export function NewDeliveryModal({
           <div className="ndl-total">
             <span>
               {t("delivery.new.items", { count: itemCount })}
-              {feeCents > 0
+              {feeCents !== null && feeCents > 0
                 ? ` ${t("delivery.new.feePart", {
                     fee: formatCurrency(feeCents),
                   })}`
                 : ""}
             </span>
-            <strong>{formatCurrency(total + feeCents)}</strong>
+            <strong>{feeCents === null ? t("delivery.new.totalPending") : formatCurrency(total + feeCents)}</strong>
           </div>
           <button
             type="button"

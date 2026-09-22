@@ -64,6 +64,7 @@ export function loadComponent(file, stubs = {}) {
       if (id.endsWith(".css")) return {};
       if (!id.startsWith(".")) return require(id);
       const base = resolve(dirname(filename), id);
+      if (id.endsWith(".json")) return JSON.parse(readFileSync(base, "utf8"));
       const target = [
         base,
         `${base}.tsx`,

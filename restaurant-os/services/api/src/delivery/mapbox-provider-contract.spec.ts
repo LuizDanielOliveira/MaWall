@@ -455,6 +455,8 @@ describe('SEC-MAPBOX-001 contrato do adaptador Mapbox', () => {
       lat: -23.5614,
       lng: -46.6558,
       label: 'Avenida Paulista, 1578, Sao Paulo',
+      precisionMeters: 15,
+      accuracy: 'rooftop',
       city: 'Sao Paulo',
       state: 'SP',
     });
@@ -581,6 +583,8 @@ describe('SEC-MAPBOX-001 injecao de falha no provedor externo', () => {
       lat: -23.561,
       lng: -46.655,
       label: 'Avenida Paulista (OSM)',
+      precisionMeters: 800,
+      accuracy: null,
       // A RESERVA DESTE FIXTURE NAO DIZ A CIDADE, e isso e um fato util: sem
       // `address` na resposta, `city` volta nula, o endereco e classificado
       // como INCERTO e a tela o mostra MARCADO — nunca escondido e nunca
@@ -842,6 +846,8 @@ describe('SEC-MAPBOX-001 injecao de falha no provedor externo', () => {
       lat: -23.561,
       lng: -46.655,
       label: 'Avenida Paulista (OSM)',
+      precisionMeters: 800,
+      accuracy: null,
       // A RESERVA DESTE FIXTURE NAO DIZ A CIDADE, e isso e um fato util: sem
       // `address` na resposta, `city` volta nula, o endereco e classificado
       // como INCERTO e a tela o mostra MARCADO — nunca escondido e nunca

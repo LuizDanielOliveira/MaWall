@@ -47,6 +47,7 @@ import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
 import { couriersWithLivePosition } from "./courier-report.js";
 import { createCourierGpsMotion } from "./courier-gps-motion";
 import { createDeliveryPreviewHighlight } from "./delivery-preview-highlight";
+import { applyAddressNumberLabels } from "./map-address-labels";
 import {
   STATUS_META,
   brl,
@@ -500,6 +501,12 @@ function applyMapKindConfig(
     );
   } catch {
     // estilo em transicao; o proximo style.load/effect reaplica.
+  }
+  try {
+    applyAddressNumberLabels(target, readThemeAttribute() === "dark");
+  } catch {
+    // An unavailable optional house-number layer must not prevent night mode.
+    // The full address remains visible on the selected destination.
   }
 }
 
@@ -1640,10 +1647,10 @@ export const MapboxDeliveryMap = memo(
             d.status === "PENDING" &&
             (nowMs - Date.parse(d.placedAt)) / 60_000 >=
               PENDING_LONG_WAIT_MINUTES;
-          const markerLabel = `${d.code}, ${d.customerName}, ${t(meta.labelKey)}`;
+          const markerLabel = `${d.code}, ${d.customerName}, ${d.addressLine}, ${t(meta.labelKey)}`;
           // O balao liga o cartao ao pino: codigo em mono (a folha o pinta no tom
           // de pendente), nome e valor — o mesmo trio do cartao selecionado.
-          const markerTooltip = `<b>${escapeHtml(d.code)}</b>${escapeHtml(d.customerName)} · ${brl(d.totalCents)}`;
+          const markerTooltip = `<b>${escapeHtml(d.code)}</b>${escapeHtml(d.customerName)} · ${brl(d.totalCents)}<span class="rd-mbx-address">${escapeHtml(d.addressLine)}</span>`;
           const markerSignature = [
             d.lat,
             d.lng,
@@ -1651,6 +1658,7 @@ export const MapboxDeliveryMap = memo(
             d.routeSeq ?? "",
             d.code,
             d.customerName,
+            d.addressLine,
             d.neighborhood ?? d.addressLine,
             d.totalCents,
             meta.color,
