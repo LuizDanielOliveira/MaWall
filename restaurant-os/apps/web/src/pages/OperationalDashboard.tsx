@@ -1389,7 +1389,7 @@ export function OperationalDashboard() {
     await refreshOperationalData();
   }
 
-  function openTableService(tableId: string, ai?: { decisionId: string }) {
+  const openTableService = useCallback((tableId: string, ai?: { decisionId: string }) => {
     const destination = activeSection === "tables" ? "tables" : "floor";
     if (
       !visibleSections.includes(destination) ||
@@ -1401,7 +1401,7 @@ export function OperationalDashboard() {
     setTableServiceAiDecisionId(ai?.decisionId ?? null);
     setTableServiceOpen(true);
     navigateDashboard(destination, { tableId });
-  }
+  }, [activeSection, visibleSections, sectionAccessContext, navigateDashboard]);
 
   function focusTableInFloor(tableId: string) {
     setTableServiceOpen(false);
