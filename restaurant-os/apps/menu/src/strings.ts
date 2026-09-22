@@ -210,6 +210,8 @@ export const t = {
     stepPayment: "Pagamento",
     // Os titulos dos blocos sao os da Tela 02 do mockup, palavra a palavra.
     whoTitle: "Seus dados",
+    confirmContact: "Confirmar meus dados",
+    noteOptional: "Adicionar observação · opcional",
     payTitle: "Pagamento",
     // O bloco do endereço no fechamento. O título diz O QUE o bloco guarda e o
     // link "Alterar" diz o único gesto possível — o par padrão de todo bloco

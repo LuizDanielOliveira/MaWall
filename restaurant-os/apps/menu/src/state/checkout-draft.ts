@@ -13,6 +13,14 @@ export type CheckoutDraft = {
 };
 
 export function createCheckoutDraft(): CheckoutDraft {
-  return { note: '', intent: 'CASH_ON_DELIVERY', needsChange: null, tendered: '',
-    scheduleMode: 'now', scheduleAt: '', couponDraft: '', contactConfirmed: false };
+  return {
+    note: '',
+    intent: 'CASH_ON_DELIVERY',
+    needsChange: null,
+    tendered: '',
+    scheduleMode: 'now',
+    scheduleAt: '',
+    couponDraft: '',
+    contactConfirmed: false,
+  };
 }

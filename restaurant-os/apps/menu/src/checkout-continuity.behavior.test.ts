@@ -3,46 +3,182 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import * as apiModule from './api.ts';
 import { createCheckoutDraft } from './state/checkout-draft.ts';
-import { React, click, input, loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
+import {
+  React,
+  click,
+  input,
+  loadComponent,
+  mount,
+} from '../../web/src/lib/test-support/component-harness.mjs';
 
 const noop = () => {};
-window.matchMedia = (media: string) => ({ media, matches: false,
-  onchange: null, addEventListener: noop, removeEventListener: noop,
-  addListener: noop, removeListener: noop, dispatchEvent: () => true });
+window.matchMedia = (media: string) => ({
+  media,
+  matches: false,
+  onchange: null,
+  addEventListener: noop,
+  removeEventListener: noop,
+  addListener: noop,
+  removeListener: noop,
+  dispatchEvent: () => true,
+});
 window.scrollTo = noop;
 HTMLElement.prototype.scrollIntoView = noop;
-const { CheckoutScreen } = loadComponent(fileURLToPath(new URL('./screens/CheckoutScreen.tsx', import.meta.url)), {
-  '../api': apiModule, '../api.ts': apiModule,
-  '../state/lazy-screens': { prefetchCardForm: noop, CardPaymentForm: () => null },
+const { CheckoutScreen } = loadComponent(
+  fileURLToPath(new URL('./screens/CheckoutScreen.tsx', import.meta.url)),
+  {
+    '../api': apiModule,
+    '../api.ts': apiModule,
+    '../state/lazy-screens': {
+      prefetchCardForm: noop,
+      CardPaymentForm: () => null,
+    },
+  },
+);
+
+test('conferir dados não esconde campos inválidos nem aceita privacidade automaticamente', async () => {
+  const screen = await mount(CheckoutScreen, {
+    ...props,
+    customer: { name: '', phone: '' },
+  });
+  try {
+    await click(screen.element.querySelector('.shop-co__contact-confirm'));
+    assert.equal(
+      screen.element.querySelector('.shop-co__contact-summary'),
+      null,
+    );
+    assert.equal(
+      document.activeElement,
+      screen.element.querySelector('input[type="tel"]'),
+    );
+    await input(
+      screen.element.querySelector('input[type="tel"]'),
+      '11987654321',
+    );
+    await input(
+      screen.element.querySelector('input[autocomplete="name"]'),
+      'Cliente Teste',
+    );
+    await click(screen.element.querySelector('.shop-co__contact-confirm'));
+    assert.match(
+      screen.element.querySelector('.shop-co__contact-summary')!.textContent!,
+      /Cliente Teste/,
+    );
+    assert.equal(
+      (
+        screen.element.querySelector(
+          '.shop-co__consent input',
+        ) as HTMLInputElement
+      ).checked,
+      false,
+    );
+    assert.equal(
+      (
+        screen.element
+          .querySelector('input[autocomplete="name"]')!
+          .closest('[hidden]') as HTMLElement
+      ).hidden,
+      true,
+    );
+    await click(screen.element.querySelector('.shop-co__contact-edit'));
+    assert.equal(
+      screen.element
+        .querySelector('input[autocomplete="name"]')!
+        .closest('[hidden]'),
+      null,
+    );
+    assert.equal(
+      (
+        screen.element.querySelector(
+          'input[autocomplete="name"]',
+        ) as HTMLInputElement
+      ).value,
+      'Cliente Teste',
+    );
+  } finally {
+    await screen.unmount();
+  }
 });
 const props = {
-  store: { name: 'Minha loja', currency: 'BRL', locale: 'pt-BR', timezone: 'America/Sao_Paulo',
-    capabilities: { coupon: false }, minOrderCents: 0, maxOrderCents: 100000, maxItems: 100,
-    fulfillment: { pickup: true, delivery: true }, prepMinutes: { min: 10, max: 20 },
-    onlinePayment: { pix: 'offered', requiredAboveCents: 0, card: { mode: 'offered',
-      provider: 'mercadopago', publicKey: 'TEST-PUBLIC-KEY', maxInstallments: 1, minInstallmentCents: 0 } },
-    onDeliveryPayment: { cash: true, card: false, pix: false, voucher: false } },
-  cart: { count: 1, subtotalCents: 1000, lines: [
-    { productId: 'test', name: 'Produto', priceCents: 1000, quantity: 1, note: null }],
-    stepQuantity: noop, remove: noop },
-  availability: 'open', fulfillment: 'PICKUP', deliveryForm: null, deliveryQuote: null,
-  couponCode: '', onFulfillmentChange: noop, onApplyCoupon: async () => false,
-  onEditAddress: noop, onBack: noop, onEditLine: noop, onRemoveLine: noop, onForget: noop,
-  customer: { name: 'Cliente Teste', phone: '11987654321' }, rememberCustomer: false,
-  onCustomerChange: noop, onRememberCustomer: noop, transactionState: 'idle',
-  onRecover: async () => {}, onSubmit: async () => {},
+  store: {
+    name: 'Minha loja',
+    currency: 'BRL',
+    locale: 'pt-BR',
+    timezone: 'America/Sao_Paulo',
+    capabilities: { coupon: false },
+    minOrderCents: 0,
+    maxOrderCents: 100000,
+    maxItems: 100,
+    fulfillment: { pickup: true, delivery: true },
+    prepMinutes: { min: 10, max: 20 },
+    onlinePayment: {
+      pix: 'offered',
+      requiredAboveCents: 0,
+      card: {
+        mode: 'offered',
+        provider: 'mercadopago',
+        publicKey: 'TEST-PUBLIC-KEY',
+        maxInstallments: 1,
+        minInstallmentCents: 0,
+      },
+    },
+    onDeliveryPayment: { cash: true, card: false, pix: false, voucher: false },
+  },
+  cart: {
+    count: 1,
+    subtotalCents: 1000,
+    lines: [
+      {
+        productId: 'test',
+        name: 'Produto',
+        priceCents: 1000,
+        quantity: 1,
+        note: null,
+      },
+    ],
+    stepQuantity: noop,
+    remove: noop,
+  },
+  availability: 'open',
+  fulfillment: 'PICKUP',
+  deliveryForm: null,
+  deliveryQuote: null,
+  couponCode: '',
+  onFulfillmentChange: noop,
+  onApplyCoupon: async () => false,
+  onEditAddress: noop,
+  onBack: noop,
+  onEditLine: noop,
+  onRemoveLine: noop,
+  onForget: noop,
+  customer: { name: 'Cliente Teste', phone: '11987654321' },
+  rememberCustomer: false,
+  onCustomerChange: noop,
+  onRememberCustomer: noop,
+  transactionState: 'idle',
+  onRecover: async () => {},
+  onSubmit: async () => {},
 };
 
 test('o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada', async () => {
   const screen = await mount(CheckoutScreen, props);
   try {
     for (const method of ['PIX_ONLINE', 'CARD_ONLINE']) {
-      await click(screen.element.querySelector(`input[name="payment"][value="${method}"]`));
+      await click(
+        screen.element.querySelector(
+          `input[name="payment"][value="${method}"]`,
+        ),
+      );
       const aside = screen.element.querySelector('.shop-co__where')!;
       assert.doesNotMatch(aside.textContent!, /paga na (retirada|entrega)/i);
-      assert.match(aside.textContent!, method === 'PIX_ONLINE' ? /Pix/i : /confirmação do seu banco/i);
+      assert.match(
+        aside.textContent!,
+        method === 'PIX_ONLINE' ? /Pix/i : /confirmação do seu banco/i,
+      );
     }
-  } finally { await screen.unmount(); }
+  } finally {
+    await screen.unmount();
+  }
 });
 
 test('voltar do endereço preserva forma, troco, observação e agendamento em memória', async () => {
@@ -50,29 +186,90 @@ test('voltar do endereço preserva forma, troco, observação e agendamento em m
     const [away, setAway] = React.useState(false);
     const [draft, setDraft] = React.useState(createCheckoutDraft);
     return away
-      ? React.createElement('button', { onClick: () => setAway(false) }, 'Usar endereço')
-      : React.createElement(CheckoutScreen, { ...props, draft, onDraftChange: setDraft,
-          onBack: () => setAway(true) });
+      ? React.createElement(
+          'button',
+          { onClick: () => setAway(false) },
+          'Usar endereço',
+        )
+      : React.createElement(CheckoutScreen, {
+          ...props,
+          draft,
+          onDraftChange: setDraft,
+          onBack: () => setAway(true),
+        });
   }
   const screen = await mount(Journey);
   try {
     const note = screen.element.querySelector('textarea')!;
     await input(note, 'Tocar a campainha');
-    await click(screen.element.querySelector('input[name="schedule"][value="later"]'));
-    const chosenTime = (screen.element.querySelector('input[type="datetime-local"]') as HTMLInputElement).value;
-    await click(screen.element.querySelectorAll('input[name="cash-change"]')[1]);
-    await input(screen.element.querySelector('.shop-change input[inputmode="decimal"]'), '50,00');
+    await click(
+      screen.element.querySelector('input[name="schedule"][value="later"]'),
+    );
+    const chosenTime = (
+      screen.element.querySelector(
+        'input[type="datetime-local"]',
+      ) as HTMLInputElement
+    ).value;
+    await click(
+      screen.element.querySelectorAll('input[name="cash-change"]')[1],
+    );
+    await input(
+      screen.element.querySelector('.shop-change input[inputmode="decimal"]'),
+      '50,00',
+    );
     await click(screen.element.querySelector('.shop-co__back'));
     await click(screen.element.querySelector('button'));
-    assert.equal((screen.element.querySelectorAll('input[name="cash-change"]')[1] as HTMLInputElement).checked, true);
-    assert.equal((screen.element.querySelector('.shop-change input[inputmode="decimal"]') as HTMLInputElement).value, '50,00');
-    await click(screen.element.querySelector('input[name="payment"][value="PIX_ONLINE"]'));
+    assert.equal(
+      (
+        screen.element.querySelectorAll(
+          'input[name="cash-change"]',
+        )[1] as HTMLInputElement
+      ).checked,
+      true,
+    );
+    assert.equal(
+      (
+        screen.element.querySelector(
+          '.shop-change input[inputmode="decimal"]',
+        ) as HTMLInputElement
+      ).value,
+      '50,00',
+    );
+    await click(
+      screen.element.querySelector('input[name="payment"][value="PIX_ONLINE"]'),
+    );
     await click(screen.element.querySelector('.shop-co__back'));
     await click(screen.element.querySelector('button'));
-    assert.equal((screen.element.querySelector('textarea') as HTMLTextAreaElement).value, 'Tocar a campainha');
-    assert.equal((screen.element.querySelector('input[name="payment"]:checked') as HTMLInputElement).value, 'PIX_ONLINE');
-    assert.equal((screen.element.querySelector('input[type="datetime-local"]') as HTMLInputElement).value, chosenTime);
+    assert.equal(
+      (screen.element.querySelector('textarea') as HTMLTextAreaElement).value,
+      'Tocar a campainha',
+    );
+    assert.equal(
+      (
+        screen.element.querySelector(
+          'input[name="payment"]:checked',
+        ) as HTMLInputElement
+      ).value,
+      'PIX_ONLINE',
+    );
+    assert.equal(
+      (
+        screen.element.querySelector(
+          'input[type="datetime-local"]',
+        ) as HTMLInputElement
+      ).value,
+      chosenTime,
+    );
     // The draft never grants a new privacy consent and does not store card fields.
-    assert.equal((screen.element.querySelector('.shop-co__consent input') as HTMLInputElement).checked, false);
-  } finally { await screen.unmount(); }
+    assert.equal(
+      (
+        screen.element.querySelector(
+          '.shop-co__consent input',
+        ) as HTMLInputElement
+      ).checked,
+      false,
+    );
+  } finally {
+    await screen.unmount();
+  }
 });
