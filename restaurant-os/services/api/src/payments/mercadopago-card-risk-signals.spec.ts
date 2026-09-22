@@ -49,6 +49,9 @@ const RESPOSTA_APROVADA = {
   status: 'approved',
   collector_id: 111111111,
   transaction_amount: 5.6,
+  currency_id: 'BRL',
+  external_reference: BASE.referenceId,
+  live_mode: true,
 };
 
 type PostedCardBody = Record<string, unknown> & {
@@ -311,7 +314,10 @@ describe('MercadoPagoCardClient risk signals', () => {
       client.createCardCharge({ ...BASE, referenceId: 'charge-lost-response' }),
     ).rejects.toThrow();
 
-    const found = await client.findChargeByReference('charge-lost-response');
+    const found = await client.findChargeByReference(
+      'charge-lost-response',
+      BASE.amountCents,
+    );
     expect(found).toMatchObject({
       providerChargeId: 'pagamento-1',
       paid: true,
@@ -455,10 +461,9 @@ describe('MercadoPagoCardClient risk signals', () => {
           status: 201,
           headers: {},
           body: {
-            id: 'pagamento-1',
-            status: 'approved',
-            collector_id: 111111111,
-            transaction_amount: 5.6,
+            ...RESPOSTA_APROVADA,
+            transaction_amount:
+              Number(extra.amountCents ?? BASE.amountCents) / 100,
           },
         } as never);
       },

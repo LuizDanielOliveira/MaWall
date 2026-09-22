@@ -148,7 +148,13 @@ describe('MP 2131 — exact creation refusal only', () => {
       request: jest.fn().mockResolvedValue({ status: 400, body: REFUSAL }),
     };
     await expect(
-      new MercadoPagoCardClient(CREDENTIAL, http).consultCharge('provider-123'),
+      new MercadoPagoCardClient(CREDENTIAL, http).consultCharge(
+        'provider-123',
+        {
+          referenceId: 'charge-1',
+          amountCents: 100,
+        },
+      ),
     ).rejects.not.toBeInstanceOf(PaymentMethodUnresolvedError);
   });
 

@@ -175,9 +175,12 @@ describe('MP account mismatch — evidence boundary', () => {
         rail === 'CARD'
           ? new MercadoPagoCardClient(CREDENTIAL, http)
           : new MercadoPagoPixClient(CREDENTIAL, http);
-      await expect(client.consultCharge('987')).rejects.not.toBeInstanceOf(
-        PaymentAccountMismatchError,
-      );
+      await expect(
+        client.consultCharge('987', {
+          referenceId: 'charge-1',
+          amountCents: 400,
+        }),
+      ).rejects.not.toBeInstanceOf(PaymentAccountMismatchError);
     },
   );
 

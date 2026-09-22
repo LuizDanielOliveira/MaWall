@@ -120,7 +120,10 @@ describe('public card reconciliation without a provider payment id', () => {
 
     await target.service.reconcilePublicOrderCharge(CALL);
 
-    expect(target.findChargeByReference).toHaveBeenCalledWith(CALL.chargeId);
+    expect(target.findChargeByReference).toHaveBeenCalledWith(
+      CALL.chargeId,
+      100,
+    );
     expect(target.row.status).toBe('EXPIRED');
     expect(target.prisma.paymentCharge.updateMany).toHaveBeenCalledWith({
       where: {
@@ -182,7 +185,10 @@ describe('public card reconciliation without a provider payment id', () => {
 
     expect(target.row.providerChargeId).toBe('mp-recovered');
     expect(target.row.status).toBe('PENDING');
-    expect(target.consultCharge).toHaveBeenCalledWith('mp-recovered');
+    expect(target.consultCharge).toHaveBeenCalledWith('mp-recovered', {
+      referenceId: CALL.chargeId,
+      amountCents: 100,
+    });
     expect(
       target.prisma.paymentCharge.updateMany.mock.invocationCallOrder[0],
     ).toBeLessThan(target.consultCharge.mock.invocationCallOrder[0]);
@@ -249,7 +255,10 @@ describe('public card reconciliation without a provider payment id', () => {
     await target.service.reconcilePublicOrderCharge(CALL);
 
     expect(target.findChargeByReference).not.toHaveBeenCalled();
-    expect(target.consultCharge).toHaveBeenCalledWith('mp-card');
+    expect(target.consultCharge).toHaveBeenCalledWith('mp-card', {
+      referenceId: CALL.chargeId,
+      amountCents: 100,
+    });
     expect(target.row.status).toBe('PENDING');
   });
 
@@ -309,7 +318,10 @@ describe('public card reconciliation without a provider payment id', () => {
       });
 
       expect(summary).toMatchObject({ scanned: 1, expired: 1, failed: 0 });
-      expect(target.findChargeByReference).toHaveBeenCalledWith(CALL.chargeId);
+      expect(target.findChargeByReference).toHaveBeenCalledWith(
+        CALL.chargeId,
+        100,
+      );
       expect(target.row.status).toBe('EXPIRED');
       expect(target.bills.registerPayment).not.toHaveBeenCalled();
     });

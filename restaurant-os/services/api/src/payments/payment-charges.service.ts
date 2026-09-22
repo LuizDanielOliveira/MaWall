@@ -930,6 +930,11 @@ export class PaymentChargesService {
    * cobranca marcada EXPIRED com dinheiro dentro do provedor.
    */
   private async resolveAuthoritativeProvider(charge: {
+    id: string;
+    amountCents: number;
+    accountRef: string | null;
+    status?: PaymentCharge['status'];
+    settleError?: string | null;
     tenantId: string;
     branchId: string;
     provider: string;
@@ -981,9 +986,24 @@ export class PaymentChargesService {
           tenantId: charge.tenantId,
           branchId: charge.branchId,
         });
+        // A new branch link cannot establish facts about the old receiver.
+        if (!charge.accountRef || charge.accountRef !== cartao.accountRef) {
+          return null;
+        }
         return {
           environment: () => cartao.environment,
-          consultCharge: (id) => cartao.consultCharge(id),
+          consultCharge: (id) =>
+            cartao.consultCharge(id, {
+              referenceId: charge.id,
+              amountCents: charge.amountCents,
+              ...(charge.status === 'PAID' ||
+              charge.status === 'SETTLED' ||
+              charge.status === 'DISPUTED' ||
+              (charge.status === 'PENDING' &&
+                isAmountUnverifiedMarker(charge.settleError ?? null))
+                ? { hasCapturedPayment: true }
+                : {}),
+            }),
           reportsDisputes: true,
         };
       } catch {
@@ -3318,6 +3338,7 @@ export class PaymentChargesService {
         provider: true,
         environment: true,
         accountRef: true,
+        amountCents: true,
         rail: true,
         status: true,
       },
@@ -3333,6 +3354,9 @@ export class PaymentChargesService {
       // provedor nao pode ser declarada ausente consultando esta conta.
       if (charge.provider !== MERCADOPAGO_PROVIDER) return;
       const provider = await this.resolveAuthoritativeProvider({
+        id: charge.id,
+        amountCents: charge.amountCents,
+        accountRef: charge.accountRef,
         tenantId: input.tenantId,
         branchId: input.branchId,
         provider: MERCADOPAGO_PROVIDER,
@@ -3348,11 +3372,15 @@ export class PaymentChargesService {
       if (
         !cartao ||
         charge.environment !== cartao.environment ||
-        (charge.accountRef && charge.accountRef !== cartao.accountRef)
+        !charge.accountRef ||
+        charge.accountRef !== cartao.accountRef
       ) {
         return;
       }
-      const achado = await cartao.findChargeByReference(charge.id);
+      const achado = await cartao.findChargeByReference(
+        charge.id,
+        charge.amountCents,
+      );
 
       /*
        * `updateMany` com `providerChargeId: null` no where: se outro caminho

@@ -768,7 +768,11 @@ describe('o topico de chargebacks do provedor', () => {
     ).resolves.toBe('OK');
 
     expect(provedor.findChargeback).toHaveBeenCalledWith('cb-1');
-    expect(consultCharge).toHaveBeenCalledWith('MP_1');
+    expect(consultCharge).toHaveBeenCalledWith('MP_1', {
+      referenceId: 'ch-1',
+      amountCents: 5000,
+      hasCapturedPayment: true,
+    });
     expect(chargeRow.status).toBe('CHARGED_BACK');
     expect(bills.reversePayment).toHaveBeenCalledTimes(1);
   });

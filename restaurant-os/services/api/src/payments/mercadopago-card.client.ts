@@ -54,6 +54,7 @@ import {
   type CardDeclineReason,
   type CardOnlineCharge,
   type CardOnlineChargeInput,
+  type CardOnlineChargeIdentity,
   type CardOnlineOutcome,
   type CardOnlinePortrait,
   type CardOnlineProvider,
@@ -535,6 +536,7 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
    */
   async consultCharge(
     providerChargeId: string,
+    expected: CardOnlineChargeIdentity,
   ): Promise<CardOnlineChargeStatus> {
     const response = await this.http.request({
       method: 'GET',
@@ -554,6 +556,7 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
       throw this.recusa('MERCADOPAGO_CARD_CONSULT_FAILED', response);
     }
     const corpo = exigeCorpo(response, 'MERCADOPAGO_CARD_CONSULT_MALFORMED');
+    this.assertPaymentIdentity(corpo, expected, providerChargeId);
     const status = texto(corpo.status) ?? '';
     const detalhe = texto(corpo.status_detail);
     const pago = status === STATUS_APROVADO && detalhe === DETALHE_CREDITADO;
@@ -609,6 +612,7 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
    */
   async findChargeByReference(
     externalReference: string,
+    amountCents: number,
   ): Promise<(CardOnlineChargeStatus & { providerChargeId: string }) | null> {
     const response = await this.http.request({
       method: 'GET',
@@ -648,19 +652,21 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
     }
     if (resultados.length === 0) return null;
 
-    const objetos = resultados
-      .map((item) => objeto(item))
-      .filter((item): item is Record<string, unknown> => item !== null);
+    const objetos = resultados.map((item) => {
+      const payment = objeto(item);
+      this.assertPaymentIdentity(payment, {
+        referenceId: externalReference,
+        amountCents,
+      });
+      return payment;
+    });
     const aprovado = objetos.find(
       (item) =>
         texto(item.status) === STATUS_APROVADO &&
         texto(item.status_detail) === DETALHE_CREDITADO,
     );
     const escolhido = aprovado ?? objetos[0];
-    if (!escolhido) return null;
-
-    const id = texto(escolhido.id) ?? String(escolhido.id ?? '');
-    if (!id) return null;
+    const id = String(escolhido.id);
 
     const status = texto(escolhido.status) ?? '';
     const detalhe = texto(escolhido.status_detail);
@@ -685,29 +691,7 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
       throw this.recusa('MERCADOPAGO_CARD_CHARGE_FAILED', response);
     }
     const corpo = exigeCorpo(response, 'MERCADOPAGO_CARD_CHARGE_MALFORMED');
-
-    /*
-     * O accountRef vem da RESPOSTA e nao da credencial guardada — mesma
-     * doutrina de `createPixCharge`, e aqui ela vale ainda mais.
-     *
-     * Se a credencial de uma filial for trocada pela de outra (erro de
-     * migracao, vinculo refeito no lugar errado, copia no cofre), o campo
-     * guardado continuaria dizendo o que esperavamos enquanto a venda iria
-     * para outro lugar. `collector_id` e o provedor dizendo de QUEM e a conta
-     * que acabou de receber. Quem confere, confere contra a resposta.
-     */
-    const collector = corpo.collector_id;
-    const contaQueRecebeu =
-      typeof collector === 'number' || typeof collector === 'string'
-        ? String(collector)
-        : null;
-    if (!contaQueRecebeu) {
-      throw new IntegrationAdapterError(
-        'MERCADOPAGO_CARD_WITHOUT_COLLECTOR',
-        'Provedor nao informou a conta que recebe.',
-        true,
-      );
-    }
+    this.assertPaymentIdentity(corpo, input);
 
     const status = texto(corpo.status) ?? '';
     const detalhe = texto(corpo.status_detail);
@@ -752,8 +736,54 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
       paidCents: pago ? reaisParaCentavos(corpo.transaction_amount) : null,
       feeCents: pago ? somaDasTaxas(corpo) : null,
       settlementDateIso: pago ? texto(corpo.money_release_date) : null,
-      accountRef: contaQueRecebeu,
+      accountRef: String(corpo.collector_id),
     };
+  }
+
+  /** A response is evidence only for this reservation and receiving account. */
+  private assertPaymentIdentity(
+    payment: Record<string, unknown> | null,
+    expected: CardOnlineChargeIdentity,
+    providerChargeId?: string,
+  ): asserts payment is Record<string, unknown> {
+    const identifier = (value: unknown): string | null => {
+      if (typeof value === 'string' && value.trim() && value === value.trim()) {
+        return value;
+      }
+      return typeof value === 'number' &&
+        Number.isSafeInteger(value) &&
+        value > 0
+        ? String(value)
+        : null;
+    };
+    const id = identifier(payment?.id);
+    const captured =
+      payment?.status === STATUS_APROVADO &&
+      payment.status_detail === DETALHE_CREDITADO;
+    const capturedDispute =
+      expected.hasCapturedPayment === true &&
+      disputaDoStatus(texto(payment?.status) ?? '') !== null;
+    if (
+      !payment ||
+      !id ||
+      (providerChargeId !== undefined && id !== providerChargeId) ||
+      identifier(payment.collector_id) !== this.credential.accountRef ||
+      payment.currency_id !== 'BRL' ||
+      payment.external_reference !== expected.referenceId ||
+      payment.live_mode !== (this.credential.environment === 'production') ||
+      // Captured amount divergences retain their provider ID and the existing
+      // AMOUNT_UNVERIFIED path in PaymentChargesService. A non-paid response
+      // of another amount cannot authorize decline, expiry or a challenge.
+      (!captured &&
+        !capturedDispute &&
+        reaisParaCentavos(payment.transaction_amount) !== expected.amountCents)
+    ) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_CARD_IDENTITY_UNVERIFIED',
+        'Nao foi possivel confirmar a identidade financeira do pagamento.',
+        true,
+      );
+    }
   }
 
   /**
