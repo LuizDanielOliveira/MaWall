@@ -438,6 +438,22 @@ export function mountCourierApp(
     const revision = trackingRevision;
     try {
       accept(await call(), success, revision);
+      // Advance only after the server accepts this action. The completed card
+      // moves below the remaining stops; leaving its old scroll offset would
+      // hide the next destination (or the return card) above the viewport.
+      if (
+        !destroyed &&
+        state.tab === "agora" &&
+        !state.journey &&
+        visible() &&
+        (id.startsWith("deliver:") || id === "return")
+      ) {
+        const nextStep = root.querySelector<HTMLElement>(
+          '.crun-stop[data-state="active"], .crun-stop[data-state="arrived"], .crun-ret',
+        );
+        nextStep?.focus({ preventScroll: true });
+        nextStep?.scrollIntoView?.({ block: "start", behavior: "auto" });
+      }
     } catch (error) {
       if (destroyed) return;
       if (error instanceof CourierRunError) {
@@ -544,12 +560,29 @@ export function mountCourierApp(
       case "journey-close": {
         journeyRequest++;
         dispatch({ type: "journey-close" });
-        window.scrollTo({ top: journeyScroll, behavior: "instant" });
-        Array.from(
+        const trigger = Array.from(
           root.querySelectorAll<HTMLElement>('[data-action="journey"]'),
-        )
-          .find((node) => node.dataset.id === journeyTrigger)
-          ?.focus({ preventScroll: true });
+        ).find((node) => node.dataset.id === journeyTrigger);
+        // A server update can move this stop into a collapsed completed card
+        // while its trip is open. Restore its disclosure before restoring focus.
+        let opened = false;
+        for (
+          let detail = trigger?.closest<HTMLDetailsElement>(
+            "details[data-detail]",
+          );
+          detail;
+          detail = detail.parentElement?.closest<HTMLDetailsElement>(
+            "details[data-detail]",
+          )
+        ) {
+          opened ||= !detail.open;
+          detail.open = true;
+          if (detail.dataset.detail) expandedDetails.add(detail.dataset.detail);
+        }
+        window.scrollTo({ top: journeyScroll, behavior: "instant" });
+        trigger?.focus({ preventScroll: true });
+        if (opened)
+          trigger?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
         return;
       }
       case "journey-leg":

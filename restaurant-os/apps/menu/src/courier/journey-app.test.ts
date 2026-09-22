@@ -232,6 +232,118 @@ async function mount(options: HarnessOptions = {}) {
   };
 }
 
+test("accepted delivery advances focus to the next stop and then to the return card", async () => {
+  let view = makeView();
+  const pending = deferred<CourierRunView>();
+  const h = await mount({
+    view,
+    api: { reportDelivered: async () => pending.promise },
+  });
+  try {
+    const action = '[data-action="deliver"][data-id="del-1042"]';
+    const button = h.root.querySelector(action) as HTMLElement;
+    button.focus();
+    h.click(action);
+    await tick();
+    assert.ok(h.root.querySelector(`${action}[aria-busy="true"]`));
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-state="active"]')
+        ?.getAttribute("data-stop"),
+      "del-1042",
+    );
+    view = {
+      ...view,
+      run: {
+        ...view.run,
+        stops: view.run.stops.map((stop) =>
+          stop.deliveryId === "del-1042"
+            ? {
+                ...stop,
+                courierReportedDeliveredAt: view.serverNow,
+                canDeliver: false,
+              }
+            : stop.deliveryId === "del-1045"
+              ? { ...stop, canArrive: true, canDeliver: true }
+              : stop,
+        ),
+      },
+    };
+    pending.resolve(view);
+    await tick();
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-stop"),
+      "del-1045",
+    );
+  } finally {
+    h.close();
+  }
+
+  const finalView = {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) => ({ ...stop, requiresCode: false })),
+    },
+  };
+  const last = await mount({
+    view: finalView,
+    api: {
+      reportDelivered: async () => ({
+        ...finalView,
+        run: {
+          ...finalView.run,
+          canReturn: true,
+          stops: finalView.run.stops.map((stop) => ({
+            ...stop,
+            courierReportedDeliveredAt: view.serverNow,
+            canDeliver: false,
+          })),
+        },
+      }),
+    },
+  });
+  try {
+    last.click('[data-action="deliver"][data-id="del-1045"]');
+    await tick();
+    assert.equal(last.window.document.activeElement?.className, "crun-ret");
+    assert.ok(last.root.querySelector('main .crun-ret [data-action="return"]'));
+    assert.equal(
+      last.root.querySelectorAll(".crun-return-directions").length,
+      1,
+    );
+  } finally {
+    last.close();
+  }
+});
+
+test("a failed delivery keeps its controls and does not advance to a new destination", async () => {
+  const h = await mount({
+    api: {
+      reportDelivered: async () => {
+        throw new Error("offline");
+      },
+    },
+  });
+  try {
+    const action = '[data-action="deliver"][data-id="del-1042"]';
+    (h.root.querySelector(action) as HTMLElement).focus();
+    h.click(action);
+    await tick();
+    assert.ok(h.root.querySelector(`${action}:not([disabled])`));
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-state="active"]')
+        ?.getAttribute("data-stop"),
+      "del-1042",
+    );
+    assert.equal(h.root.querySelector(".crun-ret"), null);
+    assert.ok(h.root.querySelector('[role="alert"]'));
+  } finally {
+    h.close();
+  }
+});
+
 test("opening a trip and going back preserves active tab, arrival guide and original focus", async () => {
   const h = await mount();
   try {
@@ -266,6 +378,60 @@ test("opening a trip and going back preserves active tab, arrival guide and orig
     );
     assert.equal(h.scrolls.at(-1), 325);
     assert.ok(h.root.querySelector('a[href^="https://www.google.com/maps/"]'));
+  } finally {
+    h.close();
+  }
+});
+
+test("trip close reveals its trigger after an in-flight delivery becomes reported", async () => {
+  let view = makeView();
+  const pending = deferred<CourierRunView>();
+  const h = await mount({
+    view,
+    api: {
+      fetchRun: async () => view,
+      reportDelivered: async () => pending.promise,
+    },
+  });
+  try {
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    h.click('[data-action="journey"][data-id="del-1042"]');
+    await tick();
+    view = {
+      ...view,
+      run: {
+        ...view.run,
+        stops: view.run.stops.map((stop) =>
+          stop.deliveryId === "del-1042"
+            ? {
+                ...stop,
+                courierReportedDeliveredAt: view.serverNow,
+                canDeliver: false,
+              }
+            : stop,
+        ),
+      },
+    };
+    pending.resolve(view);
+    await tick();
+    assert.equal(h.app.state().journey?.id, "del-1042");
+    h.click('[data-action="journey-close"]');
+    const disclosure = () =>
+      h.root.querySelector(
+        'details[data-detail="reported:del-1042"]',
+      ) as HTMLDetailsElement;
+    assert.equal(disclosure().open, true);
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-action"),
+      "journey",
+    );
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-id"),
+      "del-1042",
+    );
+    view = { ...view, serverNow: "2026-09-22T20:00:00.000Z" };
+    await h.app.refresh();
+    assert.equal(disclosure().open, true);
   } finally {
     h.close();
   }
@@ -695,7 +861,9 @@ test("external navigation is allowlisted and does not expose the private portal 
   const h = await mount();
   try {
     const links = [
-      ...h.root.querySelectorAll<HTMLAnchorElement>(".crun-navigate a"),
+      ...h.root.querySelectorAll<HTMLAnchorElement>(
+        '.crun-navigate a[href^="https:"]',
+      ),
     ];
     assert.ok(links.length >= 2);
     for (const link of links) {

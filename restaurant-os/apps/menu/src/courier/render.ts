@@ -162,13 +162,19 @@ function journeyButton(id: string): string {
   return `<button class="crun-journey-link" type="button" data-action="journey" data-id="${esc(id)}">${icon(ICON.pin)}<span>Ver viagem e trajeto</span><span aria-hidden="true">↗</span></button>`;
 }
 
-function renderNavigation(place: NavigationPlace, id: string): string {
+function renderNavigation(
+  place: NavigationPlace,
+  id: string,
+  contact = "",
+): string {
   const links = navigationLinks(place);
-  if (!links) return "";
+  if (!links) return contact;
   const external =
     'target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"';
-  const destinationLabel = place.address ? ` até ${place.address}` : " até o ponto no mapa";
-  return `<div class="crun-navigate" aria-label="Navegar até o endereço"><a href="${esc(links.google)}" aria-label="${esc(`Google Maps${destinationLabel}`)}" ${external}>${icon(ICON.pin)}Google Maps</a>${links.waze ? `<a href="${esc(links.waze)}" aria-label="${esc(`Waze${destinationLabel}`)}" ${external}>${icon(ICON.target)}Waze</a>` : ""}${place.address ? `<button type="button" data-action="copy-address" data-id="${esc(id)}" aria-label="Copiar endereço">Copiar</button>` : ""}</div>`;
+  const destinationLabel = place.address
+    ? ` até ${place.address}`
+    : " até o ponto no mapa";
+  return `<div class="crun-navigate${contact ? " crun-navigate--contact" : ""}" aria-label="Navegar até o endereço"><a href="${esc(links.google)}" aria-label="${esc(`Google Maps${destinationLabel}`)}" ${external}>${icon(ICON.pin)}Google Maps</a>${links.waze ? `<a href="${esc(links.waze)}" aria-label="${esc(`Waze${destinationLabel}`)}" ${external}>${icon(ICON.target)}Waze</a>` : ""}${contact}${place.address ? `<button type="button" data-action="copy-address" data-id="${esc(id)}" aria-label="Copiar endereço">Copiar endereço</button>` : ""}</div>`;
 }
 
 function renderRouteOverview(view: CourierRunView): string {
@@ -178,7 +184,7 @@ function renderRouteOverview(view: CourierRunView): string {
   ).length;
   const branchTel = telHref(view.branch.phone);
   const contact = branchTel
-    ? `<a class="crun-route-contact" href="${esc(branchTel)}">${icon(ICON.phone)}Falar com a loja</a>`
+    ? `<a class="crun-route-contact" href="${esc(branchTel)}" aria-label="Falar com a loja" title="Falar com a loja">${icon(ICON.phone, 20)}</a>`
     : "";
   const title =
     !stops.length || view.run.returnedAt
@@ -188,7 +194,7 @@ function renderRouteOverview(view: CourierRunView): string {
         : done === stops.length
           ? "Hora de voltar à loja"
           : "Sua próxima entrega";
-  return `<section class="crun-route-overview"><div><p class="crun-kicker">Seu turno, no seu ritmo</p><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</section>`;
+  return `<section class="crun-route-overview"><div><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</section>`;
 }
 
 function renderReturnNavigation(view: CourierRunView): string {
@@ -198,7 +204,7 @@ function renderReturnNavigation(view: CourierRunView): string {
     address: view.branch.address,
   };
   if (!navigationLinks(place)) return "";
-  return `<section class="crun-card crun-return-directions"><p class="crun-kicker">Seu ponto de retorno</p><h2>${esc(view.branch.name)}</h2>${place.address ? `<p>${esc(place.address)}</p>` : ""}${renderNavigation(place, "branch")}</section>`;
+  return `<div class="crun-return-directions"><p class="crun-kicker">Seu ponto de retorno</p><h2>${esc(view.branch.name)}</h2>${place.address ? `<p>${esc(place.address)}</p>` : ""}${renderNavigation(place, "branch")}</div>`;
 }
 
 /* ── Agora: as paradas ───────────────────────────────────────────────────── */
@@ -285,11 +291,14 @@ function renderReportedStop(
     `<article class="crun-stop crun-stop--done" data-state="reported" aria-label="${esc(ct.stop.ariaReported(position))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1">` +
     `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.customerName)}</span>` +
     `<span class="crun-stop__state">${icon(ICON.check)}${esc(label)}</span></div>` +
+    `<p class="crun-stop__note">${esc(mark)}</p>` +
+    `<details class="crun-stop-details" data-detail="reported:${esc(stop.deliveryId)}"><summary>Detalhes da entrega</summary>` +
     `<p class="crun-stop__note">${note}</p>` +
     (!settled
-      ? `<details class="crun-stop-details" data-detail="reported:${esc(stop.deliveryId)}"><summary>Endereço e contato</summary>${body}${renderNavigation({ lat: stop.lat ?? null, lng: stop.lng ?? null, address: stop.address }, stop.deliveryId)}</details>`
+      ? `${body}${renderNavigation({ lat: stop.lat ?? null, lng: stop.lng ?? null, address: stop.address }, stop.deliveryId)}`
       : "") +
     journeyButton(stop.deliveryId) +
+    `</details>` +
     `</article>`
   );
 }
@@ -467,10 +476,14 @@ function renderOpenStop(
     (stop.neighborhood
       ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>`
       : "") +
-    `</div>${call}</div>` +
+    `</div></div>` +
+    (!isActive
+      ? `<details class="crun-stop-details crun-next-details" data-detail="next:${esc(stop.deliveryId)}"><summary>Ver esta entrega</summary>`
+      : "") +
     renderNavigation(
       { lat: stop.lat ?? null, lng: stop.lng ?? null, address: stop.address },
       stop.deliveryId,
+      call,
     ) +
     (items
       ? `<details class="crun-stop-details" data-detail="items:${esc(stop.deliveryId)}"><summary>${ct.stop.items}<span>${stop.items.length} ${stop.items.length === 1 ? "item" : "itens"}</span></summary><ul class="crun-stop__items" aria-label="${ct.stop.items}">${items}</ul></details>`
@@ -479,11 +492,12 @@ function renderOpenStop(
       ? `<aside class="crun-stop-instructions"><b>Recado para esta entrega</b><p>${esc(stop.note)}</p></aside>`
       : "") +
     renderPayment(stop) +
+    actions +
     (isActive
       ? `<details class="crun-stop-details crun-arrival-guide" data-detail="arrival:${esc(stop.deliveryId)}"><summary>Ao chegar ao endereço${icon(ICON.info)}</summary><ol><li>Confira o endereço e toque em <b>Cheguei</b> quando estiver no local.</li><li>Confira os itens e o pagamento. Se a entrega pedir código, peça ao cliente.</li><li>Toque em <b>Entreguei</b> depois de entregar. Ao chegar à loja, toque em <b>Voltei</b>.</li></ol><p>Você confirma cada etapa. O GPS é opcional e não confirma a entrega sozinho.</p></details>`
       : "") +
-    actions +
     journeyButton(stop.deliveryId) +
+    (!isActive ? `</details>` : "") +
     `</article>`
   );
 }
@@ -509,31 +523,46 @@ function renderStops(
     );
   }
   const states = stopStates(stops);
+  const groups: ReadonlyArray<
+    Readonly<{ title: string; states: readonly StopState[] }>
+  > = [
+    { title: "Agora", states: ["active", "arrived"] },
+    { title: "Depois desta", states: ["next"] },
+    { title: "Finalizadas nesta rota", states: ["reported", "closed"] },
+  ];
   return live(
-    stops
-      .map((stop, index) => ({ stop, index }))
-      .sort(
-        (a, b) =>
-          Number(
-            states[a.index] === "reported" || states[a.index] === "closed",
-          ) -
-          Number(
-            states[b.index] === "reported" || states[b.index] === "closed",
-          ),
-      )
-      .map(({ stop, index }) => {
-        const position = index + 1;
-        const stopState = states[index] ?? "next";
-        if (stopState === "reported")
-          return renderReportedStop(stop, position, options);
-        if (stopState === "closed") return renderClosedStop(stop, position);
-        return renderOpenStop(
-          stop,
-          stopState,
-          position,
-          stops.length,
-          state,
-          options,
+    groups
+      .map((group) => {
+        const entries = stops
+          .map((stop, index) => ({ stop, index }))
+          .filter(({ index }) =>
+            group.states.includes(states[index] ?? "next"),
+          );
+        if (!entries.length) return "";
+        const heading =
+          group.title === "Agora"
+            ? ""
+            : `<h2 class="crun-route-section">${group.title}<span>${entries.length}</span></h2>`;
+        return (
+          heading +
+          entries
+            .map(({ stop, index }) => {
+              const position = index + 1;
+              const stopState = states[index] ?? "next";
+              if (stopState === "reported")
+                return renderReportedStop(stop, position, options);
+              if (stopState === "closed")
+                return renderClosedStop(stop, position);
+              return renderOpenStop(
+                stop,
+                stopState,
+                position,
+                stops.length,
+                state,
+                options,
+              );
+            })
+            .join("")
         );
       })
       .join(""),
@@ -573,7 +602,8 @@ export function focusSelectors(
   return out;
 }
 
-/* ── O retorno: rodapé fixo ──────────────────────────────────────────────── */
+/* Return stays in document flow: neither its address nor completed stops
+ * may be clipped by a fixed panel, including with the mobile keyboard open. */
 
 function renderReturn(
   state: AppState,
@@ -613,7 +643,7 @@ function renderReturn(
   // de sair um POST que o servidor recusaria.
   const button =
     awaitingReturn && run.canReturn && run.stops.length > 0
-      ? `<button type="button" class="crun-btn crun-btn--primary crun-btn--xl" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${state.busy === "return" ? ct.status.sending : `${icon(ICON.store, 24)}${ct.ret.back}`}</button>`
+      ? `<button type="button" class="crun-btn crun-btn--primary" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${state.busy === "return" ? ct.status.sending : `${icon(ICON.store, 22)}${ct.ret.back}`}</button>`
       : "";
   // A NOTA DIZ COISA DIFERENTE ANTES E DEPOIS DO TOQUE. Ate 19/09/2026 ela
   // nascia "Relatado · o restaurante confirma" com o botao "Voltei" ainda
@@ -642,11 +672,12 @@ function renderReturn(
         ? "late"
         : "return";
   return (
-    `<div class="crun-foot"><section class="crun-ret" data-state="${retState}"${late ? ' aria-live="polite"' : ""}>` +
-    head +
+    `<section class="crun-ret" data-state="${retState}"${late ? ' aria-live="polite"' : ""} tabindex="-1">` +
+    (awaitingReturn ? renderReturnNavigation(view) : "") +
+    `<div class="crun-ret__timing">${icon(awaitingReturn ? ICON.clock : ICON.check, 22)}<div>${head}</div></div>` +
     button +
     `<p class="crun-ret__note">${icon(ICON.info)}${esc(note)}</p>` +
-    `</section></div>`
+    `</section>`
   );
 }
 
@@ -877,10 +908,9 @@ export function renderApp(state: AppState, env: RenderEnv): string {
   if (state.journey)
     return `<div class="crun" data-phase="ready" data-journey="true">${renderNotice(state)}${renderJourney(state, options, env.mapToken ?? null, env.dark ?? false)}</div>`;
   let main = "";
-  let foot = "";
   if (state.tab === "agora") {
-    foot = renderReturn(state, view, env, options);
-    main = `<main class="crun-main${foot ? " crun-main--with-foot" : ""}">${renderRouteOverview(view)}${renderStops(state, view, options)}${renderReturnNavigation(view)}</main>`;
+    const returnPanel = renderReturn(state, view, env, options);
+    main = `<main class="crun-main">${renderRouteOverview(view)}${returnPanel}${renderStops(state, view, options)}</main>`;
   } else if (state.tab === "hoje") {
     main =
       `<main class="crun-main">` +
@@ -897,7 +927,6 @@ export function renderApp(state: AppState, env: RenderEnv): string {
     renderNav(state.tab) +
     renderNotice(state) +
     main +
-    foot +
     `</div>`
   );
 }
