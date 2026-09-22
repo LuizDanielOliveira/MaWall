@@ -1760,7 +1760,36 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       if (!betaState.pickupHint) {
         failures.push("checkout beta nao explicou a modalidade de retirada");
       }
-      await capture("checkout");
+      const checkout = await capture("checkout");
+      if (checkout.visibleTextareas !== 0) {
+        failures.push(
+          "checkout: a observacao fechada entrou na medicao de controles",
+        );
+      }
+      await session.tap(".shop-co__optional > summary", {
+        label: "Adicionar observacao ao pedido",
+      });
+      await session.waitFor(".shop-co__optional[open] textarea");
+      const expandedCheckout = await capture("checkout-observacao-aberta");
+      if (expandedCheckout.visibleTextareas !== 1) {
+        failures.push("checkout: o textarea aberto nao foi medido");
+      }
+      await session.fill(
+        ".shop-co__optional textarea",
+        "Sem talheres, por favor.",
+        {
+          label: "Observacao do pedido",
+        },
+      );
+      await session.tap(".shop-co__optional > summary", {
+        label: "Recolher observacao do pedido",
+      });
+      const collapsedCheckout = await capture("checkout-observacao-fechada");
+      if (collapsedCheckout.visibleTextareas !== 0) {
+        failures.push(
+          "checkout: a observacao recolhida entrou na medicao de controles",
+        );
+      }
       await fillIdentityAndSend(session);
       await capture("tracking");
     } else if (scenario.seededCart) {
@@ -2111,6 +2140,11 @@ function pub03RuntimeAudit({ label, expected }) {
   const failures = [];
   const rendered = (element) => {
     if (element.closest("[aria-hidden='true'], [hidden]")) return false;
+    // Chromium can return a nonzero rect and visible computed styles for a
+    // child of closed <details>. Its UA ::details-content still hides it.
+    // Native visibility accounts for that ancestor; reach and hit testing
+    // below remain mandatory after the user opens the disclosure.
+    if (!element.checkVisibility()) return false;
     if (element.matches(".shop-skip") && element !== document.activeElement) {
       return false;
     }
@@ -2368,6 +2402,8 @@ function pub03RuntimeAudit({ label, expected }) {
     overflowSources,
     overflowContext,
     controls: controls.length,
+    visibleTextareas: controls.filter((element) => element.matches("textarea"))
+      .length,
     unnamedControls: unnamed.length,
     undersizedTargets: undersized,
     coveredControls: covered,

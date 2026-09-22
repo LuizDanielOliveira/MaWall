@@ -61,9 +61,9 @@ entrega real, cobrança ou transferência foi executada.
 A primeira invocação do gate executou também a matriz completa PUB-03, apesar do
 filtro de jornadas. Ela registrou um seletor antigo do portal e, separadamente,
 quatro falhas de alcance de `textarea` no checkout claro (320, 360, 390 e desktop).
-O seletor do portal foi corrigido. As quatro falhas do checkout não foram
-silenciadas ou usadas para mudar baseline: estão fora deste diff e precisam de
-diagnóstico próprio. O resultado filtrado não é aprovação da matriz completa.
+O seletor do portal foi corrigido. As quatro falhas do checkout ficaram pendentes
+na revisão inicial; o diagnóstico e a correção posterior do medidor estão
+registrados abaixo. O resultado filtrado não é aprovação da matriz completa.
 
 Logs locais ignorados, no mesmo checkout:
 
@@ -77,3 +77,46 @@ Prévia exclusivamente fictícia: `http://localhost:5196/fixtures/return`.
 Outros estados disponíveis: `route`, `late`, `reported`, `confirmed`, `empty`,
 `code` e `long`, no mesmo prefixo `/fixtures/`. `?theme=light` seleciona o tema
 claro. Esses atalhos só reiniciam a fixture em memória do servidor local.
+
+## Acompanhamento: textarea recolhido no PUB-03
+
+As quatro falhas eram **falsos positivos do medidor**, reproduzidos no Chrome
+153.0.8010.53. O checkout e seus estilos são idênticos aos do artefato M,
+`d003aede3342b9c7dfcaf435aa4d9bd96933ad18`; a correção abaixo muda apenas o gate.
+
+Na medição de 390 × 844, o textarea de observação estava em `<details>` fechado.
+Chromium devolvia `display:block`, `visibility:visible`, `contentVisibility:visible`
+e área 309 × 70,75 px para o filho. Porém, o `::details-content` do navegador
+estava oculto e `checkVisibility()` devolvia `false`. A sonda antiga considerava
+o filho visível e tentava rolar até y=1526, fora da janela. Aberto o acordeão, o
+mesmo textarea ficou em y=364–435, `checkVisibility()` passou a `true` e o hit-test
+atingiu o próprio campo. O diagnóstico preservou a falha original; a alteração
+programática de abertura gerou CLS 0,0742, por isso esse relatório não é um PASS.
+
+O gate agora consulta `checkVisibility()` antes da geometria. Para impedir que
+isso esconda um campo realmente obstruído, o percurso abre a observação por
+toque real, exige que um textarea entre na medição, executa o mesmo alcance por
+`scrollIntoView` e `elementFromPoint`, digita e recolhe o campo antes do envio.
+O algoritmo de alcance, as fixtures e a baseline não foram flexibilizados.
+
+Resultado final: **PASS** nos quatro cenários antes vermelhos — 320 × 568,
+360 × 800, 390 × 844 e desktop 1280 × 800, todos claros — e nas duas jornadas do
+portal, clara e escura, em 390 × 844. Nos quatro checkouts, os contadores foram
+0 fechado → 1 aberto → 0 recolhido, sem controles obstruídos e com CLS 0. O envio
+fictício chegou ao acompanhamento em todos. Os outros perfis PUB-03 não percorrem
+o checkout completo; sua aprovação anterior não era uma comparação claro/escuro.
+Também passaram os 28 testes existentes do gate. A baseline permaneceu no blob
+`226d1bc4fd06e644f7d3a9fb6308b91c291fd093`.
+
+Comando de reprodução, com Node 22.23.2 e `CHROME_BIN` apontando para o Chrome:
+
+```powershell
+node scripts/check-menu-browser-quality.mjs --journey=courier-portal --journey=courier-portal-dark --viewport=mobile --pub03-scenario=mobile-320-light --pub03-scenario=mobile-360-light --pub03-scenario=mobile-390-light --pub03-scenario=desktop-light --report=.tmp/pub03-disclosures-final.json
+```
+
+Evidências locais: `.tmp/pub03-closed-details-diagnostic.json` (diagnóstico),
+`.tmp/pub03-disclosures-final.json` (PASS, `artifactFreshness.stale=false`) e
+`.tmp/pub03-details-tests.log`. O gate final mediu `apps/menu/dist` construído em
+22:14:35 UTC, com revisão-base `62f2760d0ca418ef12e67de7e8e52cb9d5caa3dd` e o diff
+do medidor desta revisão. São provas locais com API fictícia, sem alegar pagamento
+real, validação de aparelhos físicos ou aprovação integral da matriz.
