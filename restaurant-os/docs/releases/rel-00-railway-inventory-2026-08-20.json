@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-09-22T21:58:46.175Z",
+  "capturedAt": "2026-09-22T22:34:52.816Z",
   "collection": {
     "railwayCliVersion": "5.29.0",
     "secretValuesPersisted": false,
@@ -9,7 +9,7 @@
     "id": "462e1f50-6a07-4673-8e63-d3251d91eb78",
     "name": "production"
   },
-  "expectedDeploymentSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "expectedDeploymentSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
   "findings": [
     {
       "code": "CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE",
@@ -22,8 +22,16 @@
     {
       "code": "DEPLOYMENT_SHA_DIVERGES",
       "detail": {
+        "actualSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+      },
+      "service": "api"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
         "actualSha": "4a38744e651579be198919149e213fc952656f70",
-        "expectedSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
       },
       "service": "db-backup"
     },
@@ -31,15 +39,23 @@
       "code": "DEPLOYMENT_SHA_DIVERGES",
       "detail": {
         "actualSha": "4a38744e651579be198919149e213fc952656f70",
-        "expectedSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
       },
       "service": "db-backup-watchdog"
     },
     {
       "code": "DEPLOYMENT_SHA_DIVERGES",
       "detail": {
+        "actualSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+      },
+      "service": "kafka-consumer"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
         "actualSha": "1d88614f460831446a83d0a2de2426ad929a0827",
-        "expectedSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
       },
       "service": "redpanda"
     },
@@ -47,9 +63,41 @@
       "code": "DEPLOYMENT_SHA_DIVERGES",
       "detail": {
         "actualSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
-        "expectedSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
       },
       "service": "synthetic-monitor"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+      },
+      "service": "web"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+      },
+      "service": "worker"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+      },
+      "service": "worker-analytics"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "expectedSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+      },
+      "service": "worker-outbound"
     },
     {
       "code": "ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE",
@@ -63,11 +111,6 @@
       "code": "ROLLBACK_DEPLOYMENT_UNPROVEN",
       "detail": {},
       "service": "db-backup-watchdog"
-    },
-    {
-      "code": "RUNTIME_INSTANCE_UNHEALTHY",
-      "detail": {},
-      "service": "db-backup"
     },
     {
       "code": "VOLUME_RETAINED_WITHOUT_OWNER",
@@ -184,7 +227,7 @@
     "id": "e479532f-934b-48c4-a03b-e4fb52b685e2",
     "name": "Mawall Tecnology Sistems"
   },
-  "repositoryHead": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "repositoryHead": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
   "schemaVersion": 2,
   "services": {
     "api": {
@@ -208,10 +251,10 @@
       "environmentServiceInstanceId": "1c704716-b4c2-4966-861e-f327fa1d0406",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:55.464Z",
-        "deploymentId": "75599445-22cf-4a1b-90a3-95acf90c9c85",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
-        "status": "SUCCESS"
+        "createdAt": "2026-09-22T22:19:19.941Z",
+        "deploymentId": "9f8d5d9f-8d18-48a3-87fd-8b404ab8de3f",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "status": "SKIPPED"
       },
       "manifest": {
         "deployedSha256": "sha256:2ab628ff5803e99560d25aadf651566d167f23d664d208138f9e74f6010546b7",
@@ -451,11 +494,11 @@
       "domains": [],
       "environmentServiceInstanceId": "057fbcbd-0e0f-4586-afd1-a6d18017a089",
       "latestAttempt": {
-        "buildOnly": true,
-        "createdAt": "2026-09-22T18:41:06.358Z",
-        "deploymentId": "21681c1f-6897-43a5-b4d2-25793e816f21",
-        "gitSha": "4a38744e651579be198919149e213fc952656f70",
-        "status": "SUCCESS"
+        "buildOnly": false,
+        "createdAt": "2026-09-22T22:19:19.953Z",
+        "deploymentId": "9b10d82b-d09c-4020-8eba-39cf0d2f98c9",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "status": "SKIPPED"
       },
       "manifest": {
         "deployedSha256": "sha256:3bb20868bdd7e2050741e53ab7553176467aac418dbbf1e07295bce3335eb1d5",
@@ -482,7 +525,7 @@
         "instances": [
           {
             "id": "e7d985f0-ad7b-4bc7-b435-caeb6ab50283",
-            "status": "CREATED"
+            "status": "EXITED"
           }
         ],
         "overlapSeconds": null,
@@ -565,9 +608,9 @@
       "environmentServiceInstanceId": "3238515b-5796-4a68-84ee-a613a2593ebf",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:56.361Z",
-        "deploymentId": "664b83d7-2db0-497c-aaa4-d5f997b7481b",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "createdAt": "2026-09-22T22:19:19.917Z",
+        "deploymentId": "f2651680-f424-4fa1-93f0-d051f1e550de",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
         "status": "SKIPPED"
       },
       "manifest": {
@@ -664,10 +707,10 @@
       "environmentServiceInstanceId": "e559db6b-c7ec-422b-ad9c-f6e08ea730de",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:55.464Z",
-        "deploymentId": "e93d4fb8-5d6d-49a2-baab-874faa9f6936",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
-        "status": "SUCCESS"
+        "createdAt": "2026-09-22T22:19:20.002Z",
+        "deploymentId": "7ece4344-97fa-4bb6-bcaa-f2ca37bf44ce",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "status": "SKIPPED"
       },
       "manifest": {
         "deployedSha256": "sha256:dc1252d2c289a033a00c1d25ede3d310cea54e6c8cce9d416e6083a3f8c5c206",
@@ -857,9 +900,9 @@
       "activeDeploymentCount": 1,
       "currentDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-09-22T18:29:55.464Z",
-        "deploymentId": "a01ca0b3-8cba-4677-8d10-128f1ecbff4c",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "createdAt": "2026-09-22T22:19:19.363Z",
+        "deploymentId": "2995bd44-73e5-408c-821f-a9b9f52d377e",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
         "status": "SUCCESS"
       },
       "deploymentStatus": "SUCCESS",
@@ -880,9 +923,9 @@
       "environmentServiceInstanceId": "fe13114e-949d-43d7-9067-ff8318556250",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:55.464Z",
-        "deploymentId": "a01ca0b3-8cba-4677-8d10-128f1ecbff4c",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "createdAt": "2026-09-22T22:19:19.363Z",
+        "deploymentId": "2995bd44-73e5-408c-821f-a9b9f52d377e",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
         "status": "SUCCESS"
       },
       "manifest": {
@@ -895,9 +938,9 @@
       "observationState": "DEPLOYMENT_SUCCESS",
       "previousSuccessfulDeployment": {
         "canRedeploy": true,
-        "createdAt": "2026-09-22T09:30:35.618Z",
-        "deploymentId": "fa36ddd7-c327-41a4-a99e-fb4af7d50464",
-        "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+        "createdAt": "2026-09-22T18:29:55.464Z",
+        "deploymentId": "a01ca0b3-8cba-4677-8d10-128f1ecbff4c",
+        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
         "status": "REMOVED"
       },
       "railwayServiceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
@@ -909,7 +952,7 @@
         "healthcheckTimeout": 120,
         "instances": [
           {
-            "id": "4869bb7f-95cf-4835-8f5a-ab258b138f86",
+            "id": "45ef3fee-dd99-4ba6-be40-5bbc951ce43f",
             "status": "RUNNING"
           }
         ],
@@ -974,9 +1017,9 @@
       "environmentServiceInstanceId": "4bc6b6de-c083-453e-a739-dd5ad1c6d6bc",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:56.324Z",
-        "deploymentId": "17a294e6-7c7b-4190-aa19-d0dbae22b46f",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "createdAt": "2026-09-22T22:19:19.975Z",
+        "deploymentId": "10aa8bad-4289-4773-923f-297780d2e8f7",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
         "status": "SKIPPED"
       },
       "manifest": {
@@ -1054,9 +1097,9 @@
       "environmentServiceInstanceId": "121467a2-ab08-4002-b5aa-2c3899cfa841",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:56.303Z",
-        "deploymentId": "1450abfe-a213-4145-9a40-93f94abbb9f1",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "createdAt": "2026-09-22T22:19:19.965Z",
+        "deploymentId": "f780f81f-c015-43fe-b201-8ea4aef08c1a",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
         "status": "SKIPPED"
       },
       "manifest": {
@@ -1185,10 +1228,10 @@
       "environmentServiceInstanceId": "1870ee2a-eef8-4d07-b32f-90b834115b20",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:55.708Z",
-        "deploymentId": "cbcc7401-46b3-4c0c-9fc9-a81a9fb12c63",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
-        "status": "SUCCESS"
+        "createdAt": "2026-09-22T22:19:20.380Z",
+        "deploymentId": "bfd3905d-0042-43e5-b784-0b38008bceb8",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "status": "SKIPPED"
       },
       "manifest": {
         "deployedSha256": "sha256:bd3144f609498483333dcde5a62f1bba84cd8926ad83aeec65e392ca71586458",
@@ -1286,10 +1329,10 @@
       "environmentServiceInstanceId": "be660185-3311-4327-afa1-d3a525f151e7",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:55.824Z",
-        "deploymentId": "b48b6844-78d0-4e9f-a0d2-62247d6ba7e1",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
-        "status": "SUCCESS"
+        "createdAt": "2026-09-22T22:19:20.536Z",
+        "deploymentId": "7cf86668-00db-488c-b7e0-060026b6a755",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "status": "SKIPPED"
       },
       "manifest": {
         "deployedSha256": "sha256:4ad049bffb46e4ab211a9e2b33e291c9cd251713ce48b17955a68410612fd4c1",
@@ -1468,10 +1511,10 @@
       "environmentServiceInstanceId": "57ce488f-21b4-482c-8678-18dfbe68c075",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:55.704Z",
-        "deploymentId": "24f20f06-f1e8-45ff-bf51-a764fe53118f",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
-        "status": "SUCCESS"
+        "createdAt": "2026-09-22T22:19:20.064Z",
+        "deploymentId": "53e7bf31-df9e-4586-8437-7b55641de98e",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "status": "SKIPPED"
       },
       "manifest": {
         "deployedSha256": "sha256:747330e977ad5a8f6043e6f55cb564d663619e614c7efc1c6eef12e033781a2d",
@@ -1650,10 +1693,10 @@
       "environmentServiceInstanceId": "29e45d70-1657-41ee-a5fb-735e3aab16e7",
       "latestAttempt": {
         "buildOnly": false,
-        "createdAt": "2026-09-22T18:29:55.465Z",
-        "deploymentId": "1508f9b6-9c4e-48f2-9f46-3e0e476e1539",
-        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
-        "status": "SUCCESS"
+        "createdAt": "2026-09-22T22:19:19.988Z",
+        "deploymentId": "3661b145-f4b7-4e3e-b0cf-46b562a58ebd",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "status": "SKIPPED"
       },
       "manifest": {
         "deployedSha256": "sha256:14f390b77b2b26ba86c62d1cde2ef7dff01084c04d729116b25eb8075d3ba89e",

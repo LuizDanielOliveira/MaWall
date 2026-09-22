@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: d003aede3342b9c7dfcaf435aa4d9bd96933ad18
+baseline_sha: 3cfcb5cb5cde468dd7f2ebf1946ef68f83094788
 generated_at: 2026-09-22
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 776
+source_snapshot_drift: 791
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 776 commits atrás de `d003aede`.
+> O snapshot está 791 commits atrás de `3cfcb5cb`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -153,12 +153,13 @@ capability que ela travava: as capabilities com prova legada continuam
   SLA; dead-man switch validado.
 - **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato — a
   prova ativa está em `c1ccaabd`, 214 commits atrás.
-- **Observação 22/09:** Monitor sintético reativado com duas execuções naturais
-  completas. Watchdog publicado às 21:58 UTC, seis checks de identidade
-  healthy/OK em d003aede no ciclo natural das 22:00 UTC e recibo técnico
-  Discord;
-  [prova](../releases/evidence/watchdog-release-identity-2026-09-22.md). Leitura
-  ainda dentro da tolerância; reconhecimento humano não comprovado.
+- **Observação 22/09:** Monitor sintético recuperado com duas execuções naturais
+  completas no SHA 7be9f5b2. Watchdog d003aede passou seis checks de identidade
+  no ciclo natural de 22:00 UTC, observado ainda dentro da tolerância. Às 22:34
+  foi publicado o roster API/painel d003aede e cardápio 3cfcb5cb;
+  [publicação](../releases/evidence/watchdog-3cfcb5cb-publish-2026-09-22T22-33-53-420Z.json).
+  Seu novo ciclo natural e reconhecimento humano ainda não estão comprovados
+  nesse registro.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
@@ -172,8 +173,9 @@ capability que ela travava: as capabilities com prova legada continuam
   coorte e rollback exercitado.
 - **O que isto NÃO fecha:** `TEN-GUARD-001` continua `UNPROVEN` no candidato.
 - **Observação 22/09:** API e quatro workers em d003aede declararam
-  TENANT_GUARD_MODE=enforce no snapshot autenticado de 21:57 UTC. A observação
-  de configuração não substitui a prova integral de isolamento/rollback do gate.
+  TENANT_GUARD_MODE=enforce no snapshot autenticado de 22:35 UTC do candidato
+  3cfcb5cb. Configuração e identidade por serviço não substituem a prova
+  integral de isolamento/rollback do gate.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
@@ -229,9 +231,10 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Observação 22/09:** Relatório do titular: CONCLUDED, 60/60 em
   pedidos/eventos por polling;
   [avaliação iFood](../releases/evidence/ifood-homologation-assessment-2026-09-22.md).
-  API d003aede às 21:57 UTC: IFOOD_ENABLED=false e
-  INTEGRATION_WRITES_ENABLED=false. A parede INT_01_NOT_CERTIFIED ainda existe;
-  não é liberação produtiva nem reprovação da homologação apresentada.
+  API d003aede às 22:35 UTC: IFOOD_ENABLED=false e
+  INTEGRATION_WRITES_ENABLED=false. A parede INT_01_NOT_CERTIFIED permanece; a
+  checagem autenticada do app aguarda login. A homologação é reconhecida, mas
+  não demonstra ativação produtiva no MaWall.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 

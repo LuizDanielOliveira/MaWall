@@ -80,3 +80,26 @@ Recomendação operacional:
 O PostgreSQL documenta que `max_wal_size` é um limite flexível; o valor atual de 1.024 MB não limita rigidamente o WAL à folga disponível. Também documenta que VACUUM comum normalmente reutiliza espaço sem devolvê-lo ao sistema operacional, e que VACUUM FULL exige espaço adicional e lock exclusivo. Por isso essas operações não são uma solução improvisada para os 300 MB restantes. [WAL](https://www.postgresql.org/docs/18/wal-configuration.html), [manutenção](https://www.postgresql.org/docs/18/routine-vacuuming.html).
 
 **Decisão pendente do titular:** autorizar ou rejeitar a ampliação proposta após conferir preço/limites; aprovar separadamente qualquer alteração de política de retenção. Esta entrega apenas mediu, documentou e preparou a sequência de reparo.
+
+## Preço conferido e limite da autorização solicitada
+
+Em 22/09, a documentação oficial informa **US$ 0,15 por GB usado/mês** para
+volumes, com cobrança proporcional por minuto. A capacidade reservada não é
+cobrada integralmente só por ampliar o limite; existem metadados do filesystem
+que também ocupam espaço. Ocupar 5 GB adicionais durante um mês acrescentaria
+aproximadamente **US$ 0,75 de armazenamento**, antes de créditos e impostos.
+[Preço](https://docs.railway.com/pricing),
+[cobrança de volumes](https://docs.railway.com/volumes/reference).
+
+A operação preparada é ampliar **somente** o volume PostgreSQL
+`6e80189b-17d5-4081-a908-7e8e0946a41f`, de 5 para 10 GB, no ambiente produtivo
+identificado no snapshot, sem trocar plano, réplica ou retenção. Foi solicitada
+autorização específica ao titular, ainda sem resposta neste registro.
+O backup nativo 254 foi restaurado e validado antes dessa proposta.
+
+O Railway documenta live resize em planos pagos, mas a disponibilidade e o
+limite devem ser confirmados na conta antes de aplicar. Se exigir mudança de
+plano, a autorização limitada acima não cobre essa contratação. A CLI instalada
+oferece renomear ou mudar o mount path, não resize; não foi usado `volume update`
+como substituto. Nenhuma expansão ocorreu nesta consulta.
+[Procedimento oficial](https://docs.railway.com/volumes#live-resizing-the-volume).
