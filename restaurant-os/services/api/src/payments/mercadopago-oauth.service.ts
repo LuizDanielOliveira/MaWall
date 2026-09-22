@@ -731,24 +731,20 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     if (
       ambienteDoToken(tokens.accessToken) !== environment ||
       (tokens.liveMode !== null && tokens.liveMode !== !sandbox) ||
-      (sandbox && (tokens.liveMode !== false || !tokens.publicKey)) ||
+      (sandbox && !tokens.publicKey) ||
       (tokens.publicKey !== null &&
         ambienteDaChavePublica(tokens.publicKey) !== environment)
     ) {
-      const credentialKind = (
-        value: string | null,
-      ): 'TEST' | 'APP_USR' | 'OTHER' | 'ABSENT' => {
-        if (value === null) return 'ABSENT';
-        if (value.startsWith('TEST-')) return 'TEST';
-        if (value.startsWith('APP_USR-')) return 'APP_USR';
-        return 'OTHER';
-      };
       this.logger.warn(
         JSON.stringify({
           event: 'mercadopago_oauth_environment_mismatch',
-          requestedEnvironment: environment,
-          tokenKind: credentialKind(tokens.accessToken),
-          publicKeyKind: credentialKind(tokens.publicKey),
+          environment,
+          hasPublicKey: tokens.publicKey !== null,
+          accessIsTest: tokens.accessToken.startsWith('TEST-'),
+          accessIsProduction: tokens.accessToken.startsWith('APP_USR-'),
+          publicKeyIsTest: tokens.publicKey?.startsWith('TEST-') ?? false,
+          publicKeyIsProduction:
+            tokens.publicKey?.startsWith('APP_USR-') ?? false,
           liveMode: tokens.liveMode,
         }),
       );

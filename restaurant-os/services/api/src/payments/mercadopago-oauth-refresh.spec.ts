@@ -119,10 +119,20 @@ describe('Mercado Pago OAuth refresh conserva conta, ambiente e versao do par', 
     },
   );
 
-  it.each([false, true])(
-    'renova o par completo no mesmo ambiente com CAS (sandbox=%s)',
-    async (sandbox) => {
+  it.each([
+    { sandbox: false, omitLiveMode: false },
+    { sandbox: true, omitLiveMode: false },
+    { sandbox: true, omitLiveMode: true },
+  ])(
+    'renova o par completo no mesmo ambiente com CAS (sandbox=$sandbox, omitLiveMode=$omitLiveMode)',
+    async ({ sandbox, omitLiveMode }) => {
       const f = fixture(sandbox);
+      if (omitLiveMode) {
+        f.request.mockResolvedValue({
+          status: 200,
+          body: { ...f.response, live_mode: undefined },
+        });
+      }
       const result = await f.service.freshAccount(scope);
       expect(result).toMatchObject({
         accessToken: f.response.access_token,
@@ -223,8 +233,10 @@ describe('Mercado Pago OAuth refresh conserva conta, ambiente e versao do par', 
     { access_token: 'APP_USR-wrong-mode' },
     { public_key: 'APP_USR-wrong-key' },
     { live_mode: true },
-    { live_mode: undefined },
+    { live_mode: null },
     { live_mode: 'false' },
+    { access_token: 'APP_USR-wrong-mode', live_mode: undefined },
+    { public_key: 'APP_USR-wrong-key', live_mode: undefined },
     { user_id: 'another-seller' },
   ])(
     'nao substitui credencial sandbox com resposta incompativel: %j',

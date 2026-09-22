@@ -5,6 +5,7 @@ import type {
   HttpRequest,
   HttpResponse,
 } from '../integrations/contracts/integration-adapter';
+import { SafeStructuredLogger } from '../observability/structured-logger';
 import { deriveStateKey } from './mercadopago-oauth-state';
 import { MercadoPagoOAuthService } from './mercadopago-oauth.service';
 
@@ -267,7 +268,22 @@ describe('Mercado Pago OAuth: ambiente autorizado e persistido juntos', () => {
       { ...sandboxTokens, public_key: productionTokens.public_key },
     ],
     ['live_mode true', { ...sandboxTokens, live_mode: true }],
-    ['live_mode ausente', { ...sandboxTokens, live_mode: undefined }],
+    [
+      'access token de produção e live_mode omitido',
+      {
+        ...sandboxTokens,
+        access_token: productionTokens.access_token,
+        live_mode: undefined,
+      },
+    ],
+    [
+      'chave pública de produção e live_mode omitido',
+      {
+        ...sandboxTokens,
+        public_key: productionTokens.public_key,
+        live_mode: undefined,
+      },
+    ],
     ['chave pública ausente', { ...sandboxTokens, public_key: undefined }],
   ])(
     'sandbox recusa resposta com %s sem sobrescrever o vínculo anterior',
@@ -282,6 +298,46 @@ describe('Mercado Pago OAuth: ambiente autorizado e persistido juntos', () => {
       expect(h.sealScoped).not.toHaveBeenCalled();
     },
   );
+
+  it('sandbox aceita live_mode omitido quando as duas credenciais são TEST', async () => {
+    const h = harness();
+    h.response({ ...sandboxTokens, live_mode: undefined });
+    const state = await h.begin('sandbox');
+    await h.service.completeLink({ code: 'authorization-fixture', state });
+    expect(h.exchangeBody()).toMatchObject({ test_token: 'true' });
+    expect(h.updateMany).toHaveBeenCalledWith(
+      matching({
+        data: matching({
+          environment: 'sandbox',
+          credentialRef: 'sealed-new-fixture',
+          publicKey: sandboxTokens.public_key,
+          status: 'ACTIVE',
+        }),
+      }),
+    );
+    expect(h.sealScoped).toHaveBeenCalledWith(
+      JSON.stringify({
+        accessToken: sandboxTokens.access_token,
+        refreshToken: sandboxTokens.refresh_token,
+      }),
+      {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        provider: 'mercadopago',
+      },
+    );
+  });
+
+  it('sandbox ainda recusa live_mode explicitamente nulo sem alterar a conta', async () => {
+    const h = harness();
+    h.response({ ...sandboxTokens, live_mode: null });
+    const state = await h.begin('sandbox');
+    await expect(
+      h.service.completeLink({ code: 'authorization-fixture', state }),
+    ).rejects.toMatchObject({ reason: 'EXCHANGE_REFUSED' });
+    expect(h.updateMany).not.toHaveBeenCalled();
+    expect(h.sealScoped).not.toHaveBeenCalled();
+  });
 
   it.each([
     [
@@ -346,7 +402,20 @@ describe('Mercado Pago OAuth: ambiente autorizado e persistido juntos', () => {
   ])(
     'diagnostica divergência $environment/$tokenKind/$publicKeyKind sem registrar credenciais ou identidade',
     async ({ environment, response, tokenKind, publicKeyKind, liveMode }) => {
-      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const productionLines: string[] = [];
+      const releaseSha = 'a'.repeat(40);
+      const timestamp = '2026-09-21T23:00:00.000Z';
+      const productionLogger = new SafeStructuredLogger({
+        environment: { APP_GIT_SHA: releaseSha },
+        now: () => new Date(timestamp),
+        activeSpan: () => undefined,
+        write: (line) => productionLines.push(line),
+      });
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation((message: unknown) =>
+          productionLogger.warn(message),
+        );
       try {
         const h = harness();
         h.response(response);
@@ -354,17 +423,26 @@ describe('Mercado Pago OAuth: ambiente autorizado e persistido juntos', () => {
         await expect(
           h.service.completeLink({ code: 'authorization-fixture', state }),
         ).rejects.toMatchObject({ reason: 'ENVIRONMENT_MISMATCH' });
+        const expectedPayload = {
+          event: 'mercadopago_oauth_environment_mismatch',
+          environment,
+          hasPublicKey: publicKeyKind !== 'ABSENT',
+          accessIsTest: tokenKind === 'TEST',
+          accessIsProduction: tokenKind === 'APP_USR',
+          publicKeyIsTest: publicKeyKind === 'TEST',
+          publicKeyIsProduction: publicKeyKind === 'APP_USR',
+          liveMode,
+        };
         expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn).toHaveBeenCalledWith(
-          JSON.stringify({
-            event: 'mercadopago_oauth_environment_mismatch',
-            requestedEnvironment: environment,
-            tokenKind,
-            publicKeyKind,
-            liveMode,
-          }),
-        );
-        const logs = JSON.stringify(warn.mock.calls);
+        expect(warn).toHaveBeenCalledWith(JSON.stringify(expectedPayload));
+        expect(productionLines).toHaveLength(1);
+        expect(JSON.parse(productionLines[0]) as unknown).toEqual({
+          timestamp,
+          level: 'warn',
+          releaseSha,
+          ...expectedPayload,
+        });
+        const logs = JSON.stringify([warn.mock.calls, productionLines]);
         for (const sensitive of [
           response.access_token,
           response.refresh_token,
