@@ -190,3 +190,22 @@ profundas de backups distintos.
 O projeto não precisa ser refeito. A prioridade é corrigir registros falsamente
 antigos, resolver as falhas operacionais e demonstrar as propriedades restantes,
 sem trocar ausência de evidência por um rótulo de aprovação.
+
+## Smoke público durante o rollout de d003aede
+
+Em 22/09/2026, entre 18:42 e 18:44 UTC, o storefront já apresentava deployment
+SUCCESS de `d003aede`, enquanto o backend ainda executava `7be9f5b2` durante o
+rollout. Esta observação não comprova convergência da frota em d003aede.
+
+No navegador, em `pedir.mawall.com.br/pedir/canalle/endereco`, informar o CEP
+18070-230 e o número 111 exibiu a rua e carregou o mapa real do Mapbox com o
+pino. Em “Ajustar ponto”, a seta para a direita alterou a longitude; confirmar
+recalculou a cotação exibida para R$ 5,00, 1 minuto e 0 km. Esses valores são o
+resultado apresentado pela cotação, não uma medição independente de precisão.
+Apagar o número removeu a taxa anterior e o botão de continuação voltou a pedir
+CEP e número.
+
+Não houve POST de pedido, sacola, pagamento ou consentimento. Ao terminar, os
+campos foram limpos, a retirada foi restaurada e a aba de teste foi fechada.
+A prova cobre a interação pública de endereço e cotação nessa janela de rollout;
+não cria uma nova prova de pagamento, aparelho físico ou publicação do backend.
