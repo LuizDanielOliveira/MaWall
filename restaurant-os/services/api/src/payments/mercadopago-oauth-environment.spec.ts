@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type {
   HttpRequest,
@@ -302,6 +303,87 @@ describe('Mercado Pago OAuth: ambiente autorizado e persistido juntos', () => {
         h.service.completeLink({ code: 'authorization-fixture', state }),
       ).rejects.toMatchObject({ reason: 'ENVIRONMENT_MISMATCH' });
       expect(h.updateMany).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    {
+      environment: 'sandbox' as const,
+      response: productionTokens,
+      tokenKind: 'APP_USR',
+      publicKeyKind: 'APP_USR',
+      liveMode: true,
+    },
+    {
+      environment: 'sandbox' as const,
+      response: {
+        ...sandboxTokens,
+        public_key: undefined,
+        live_mode: undefined,
+      },
+      tokenKind: 'TEST',
+      publicKeyKind: 'ABSENT',
+      liveMode: null,
+    },
+    {
+      environment: 'production' as const,
+      response: sandboxTokens,
+      tokenKind: 'TEST',
+      publicKeyKind: 'TEST',
+      liveMode: false,
+    },
+    {
+      environment: 'sandbox' as const,
+      response: {
+        ...sandboxTokens,
+        access_token: 'unexpected-access-fixture',
+        public_key: 'unexpected-public-fixture',
+      },
+      tokenKind: 'OTHER',
+      publicKeyKind: 'OTHER',
+      liveMode: false,
+    },
+  ])(
+    'diagnostica divergência $environment/$tokenKind/$publicKeyKind sem registrar credenciais ou identidade',
+    async ({ environment, response, tokenKind, publicKeyKind, liveMode }) => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      try {
+        const h = harness();
+        h.response(response);
+        const state = await h.begin(environment);
+        await expect(
+          h.service.completeLink({ code: 'authorization-fixture', state }),
+        ).rejects.toMatchObject({ reason: 'ENVIRONMENT_MISMATCH' });
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(
+          JSON.stringify({
+            event: 'mercadopago_oauth_environment_mismatch',
+            requestedEnvironment: environment,
+            tokenKind,
+            publicKeyKind,
+            liveMode,
+          }),
+        );
+        const logs = JSON.stringify(warn.mock.calls);
+        for (const sensitive of [
+          response.access_token,
+          response.refresh_token,
+          response.public_key,
+          String(response.user_id),
+          'authorization-fixture',
+          'secret-fixture-not-real',
+          'sealed-old-fixture',
+          scope.tenantId,
+          scope.branchId,
+          state,
+        ]) {
+          if (sensitive) expect(logs).not.toContain(sensitive);
+        }
+        expect(h.updateMany).not.toHaveBeenCalled();
+        expect(h.sealScoped).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
     },
   );
 

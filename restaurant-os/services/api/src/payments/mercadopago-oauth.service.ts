@@ -735,6 +735,23 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       (tokens.publicKey !== null &&
         ambienteDaChavePublica(tokens.publicKey) !== environment)
     ) {
+      const credentialKind = (
+        value: string | null,
+      ): 'TEST' | 'APP_USR' | 'OTHER' | 'ABSENT' => {
+        if (value === null) return 'ABSENT';
+        if (value.startsWith('TEST-')) return 'TEST';
+        if (value.startsWith('APP_USR-')) return 'APP_USR';
+        return 'OTHER';
+      };
+      this.logger.warn(
+        JSON.stringify({
+          event: 'mercadopago_oauth_environment_mismatch',
+          requestedEnvironment: environment,
+          tokenKind: credentialKind(tokens.accessToken),
+          publicKeyKind: credentialKind(tokens.publicKey),
+          liveMode: tokens.liveMode,
+        }),
+      );
       throw new MercadoPagoLinkError(
         'ENVIRONMENT_MISMATCH',
         'O provedor nao devolveu credenciais compativeis com o ambiente escolhido. O vinculo anterior foi preservado.',
