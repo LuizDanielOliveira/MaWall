@@ -57,8 +57,10 @@ test("shared source keeps ONE lazy identity across mounts while the loader succe
   });
 
   const first = source.acquire();
-  assert.equal(source.acquire(), first, "identidade estavel antes de resolver");
+  source.retry();
+  assert.equal(source.acquire(), first, "retry nao invalida um payload ainda nao rejeitado");
   assert.equal(await initializeLazy(first), Screen);
+  source.retry();
   assert.equal(
     source.acquire(),
     first,
@@ -67,7 +69,7 @@ test("shared source keeps ONE lazy identity across mounts while the loader succe
   assert.equal(loads, 1, "um unico carregamento serve todas as montagens");
 });
 
-test("shared source recreates the lazy identity only after a real rejection", async () => {
+test("shared source retains a rejection until explicit retry", async () => {
   let loads = 0;
   const Screen = () => null;
   const source = createRetryableLazySource(async () => {
@@ -78,8 +80,10 @@ test("shared source recreates the lazy identity only after a real rejection", as
 
   const first = source.acquire();
   await assert.rejects(initializeLazy(first), /chunk_unavailable/);
+  assert.equal(source.acquire(), first, "rejeicao permanece para o boundary captura-la");
+  source.retry();
   const retried = source.acquire();
-  assert.notEqual(retried, first, "rejeicao descarta a identidade congelada");
+  assert.notEqual(retried, first, "tentativa explicita descarta a rejeicao");
   assert.equal(await initializeLazy(retried), Screen);
   assert.equal(source.acquire(), retried, "sucesso volta a estabilizar");
   assert.equal(loads, 2);

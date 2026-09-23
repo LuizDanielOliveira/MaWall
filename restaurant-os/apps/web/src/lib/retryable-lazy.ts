@@ -35,22 +35,26 @@ export function retryLazyState<Props extends object>(
 
 export type RetryableLazySource<Props extends object> = {
   acquire: () => LazyExoticComponent<ComponentType<Props>>;
+  /** Explicitly discard a rejected payload; pending and resolved loads stay shared. */
+  retry: () => void;
 };
 
+const rejectedLazyRetries = new WeakMap<Error, () => void>();
+
+/** Resets only the failed source captured by an error boundary. */
+export function retryRejectedLazy(error: unknown): void {
+  if (!(error instanceof Error)) return;
+  const retry = rejectedLazyRetries.get(error);
+  rejectedLazyRetries.delete(error);
+  retry?.();
+}
+
 /**
- * Identidade de lazy COMPARTILHADA entre montagens, recriada apenas depois de
- * uma rejeicao real do carregador.
- *
- * Um `lazy()` novo POR MONTAGEM nunca converge quando a montagem acontece
- * dentro de uma subarvore suspensa que ainda nao commitou: o React descarta a
- * tentativa, a proxima tentativa recria o hook, o hook cria OUTRO payload
- * pendente, que suspende de novo — loop infinito com o Suspense preso no
- * fallback (medido no gate de navegador: 101 payloads criados e resolvidos em
- * 12s na mesma rota, tela nunca pronta). Compartilhar a identidade faz a
- * segunda tentativa reencontrar o payload ja resolvido e commitar.
- *
- * A rejeicao continua sendo o unico caso em que reutilizar congelaria um erro
- * para sempre — e so nela a identidade e descartada.
+ * Keep the same lazy identity until an explicit retry, INCLUDING after rejection.
+ * React must revisit the rejected payload to throw it to the error boundary:
+ * https://react.dev/reference/react/lazy#parameters
+ * Replacing it during acquire makes every suspended mount start another pending
+ * load, so neither success nor failure can ever reach a committed boundary.
  */
 export function createRetryableLazySource<Props extends object>(
   loader: LazyLoader<Props>,
@@ -59,27 +63,47 @@ export function createRetryableLazySource<Props extends object>(
   let rejected = false;
   return {
     acquire() {
-      if (!current || rejected) {
-        rejected = false;
-        current = lazy(() =>
-          loader().catch((error: unknown) => {
+      if (!current) {
+        const component = lazy(() =>
+          Promise.resolve().then(loader).catch((reason: unknown) => {
             rejected = true;
+            // An envelope per source keeps two loaders rejecting the SAME Error
+            // independent. It also makes string/null rejections retryable without
+            // a strong global map of arbitrary rejection values.
+            const error = new Error(
+              reason instanceof Error
+                ? reason.message
+                : typeof reason === "string"
+                  ? reason
+                  : "Lazy module failed to load",
+              { cause: reason },
+            );
+            if (reason instanceof Error) {
+              error.name = reason.name;
+              error.stack = reason.stack;
+            }
+            rejectedLazyRetries.set(error, () => {
+              // An old boundary must not invalidate a later successful retry.
+              if (current !== component) return;
+              current = null;
+              rejected = false;
+            });
             throw error;
           }),
         );
+        current = component;
       }
       return current;
+    },
+    retry() {
+      if (!rejected) return;
+      current = null;
+      rejected = false;
     },
   };
 }
 
-/**
- * A module-level lazy wrapper normally keeps a rejected payload forever. This
- * wrapper acquires a shared identity per mount — stable while the loader
- * succeeds (see `createRetryableLazySource`), fresh after a rejection — so
- * remounting an error boundary is a real retry without the infinite-suspense
- * loop of a per-mount payload.
- */
+/** Shared across mounts; only an explicit boundary retry/reset drops a failure. */
 export function retryableLazyComponent<Props extends object>(
   loader: LazyLoader<Props>,
 ): ComponentType<Props> {

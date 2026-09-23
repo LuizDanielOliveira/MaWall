@@ -8,6 +8,7 @@ import {
   isStaleBundleError,
   recoverFromStaleBundle,
 } from "../../lib/stale-bundle-recovery";
+import { retryRejectedLazy } from "../../lib/retryable-lazy";
 import "./safe-error-boundary.css";
 
 type SafeFailureScreenProps = {
@@ -119,6 +120,7 @@ export class SafeErrorBoundary extends Component<
   SafeErrorBoundaryState
 > {
   state: SafeErrorBoundaryState = INITIAL_STATE;
+  private failure: unknown;
 
   static getDerivedStateFromError(
     error: unknown,
@@ -127,6 +129,7 @@ export class SafeErrorBoundary extends Component<
   }
 
   componentDidCatch(error: unknown, _info: ErrorInfo) {
+    this.failure = error;
     this.setState({
       failed: true,
       staleBundle: isStaleBundleError(error),
@@ -136,6 +139,8 @@ export class SafeErrorBoundary extends Component<
 
   componentDidUpdate(previous: SafeErrorBoundaryProps) {
     if (this.state.failed && previous.resetKey !== this.props.resetKey) {
+      retryRejectedLazy(this.failure);
+      this.failure = undefined;
       this.setState(INITIAL_STATE);
     }
   }
@@ -150,6 +155,8 @@ export class SafeErrorBoundary extends Component<
       this.setState({ staleBundleExhausted: true });
       return;
     }
+    retryRejectedLazy(this.failure);
+    this.failure = undefined;
     if (this.props.onRetry) {
       this.props.onRetry();
       return;
