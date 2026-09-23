@@ -5,21 +5,20 @@
   },
   "decisions": {
     "mergeGate": "MERGED_WITH_LOCAL_VALIDATION",
-    "mergeSummary": "Base publicada 6d720b20 (PR #318), schema 256; continuação codex/go-ifood-onboarding-20260923 em validação local, ainda sem publicação comprovada. NO_GO preservado.",
-    "mergeReason": "A PR #318 incorporou 6d720b20a8366733af505ab9eff321d24b9018c9. O roster autenticado de 23/09 às 08:57:47 UTC confirma API e kafka-consumer nesse SHA, SUCCESS e disponíveis para redeploy. O watchdog observado às 08:26–08:27 confirmou oito checks saudáveis, identidades corretas e estados posteriores à tolerância para API/painel 6d720b20 e menu 3cfcb5cb. O backup existente concluído às 06:20 contém schema 256 e foi restaurado com API, três workers e Redis em ambiente privado. A continuação adiciona onboarding iFood gerenciado, recuperação de disputa conhecida sem callback final e fechamento condicionado da política de migrations com fallback exato 6d720b20. Suas provas locais não demonstram essas alterações já publicadas. Preflight/verify devem rodar no candidato final commitado e a publicação deve ganhar observação própria. GitHub Actions permanece indisponível por decisão de orçamento; NO_GO/promotionEligible=false são preservados.",
+    "mergeSummary": "Publicação observada 276921da (PR #321), schema 256; continuação das cinco frentes em codex/close-five-go-gates-20260923. Correções e provas locais versionadas; próximo merge/publicação exigem recibos próprios. NO_GO preservado.",
+    "mergeReason": "A base 276921da teve publicação estrita confirmada e monitor natural pós-carência saudável. Esta continuação corrige bind loopback dos ensaios, coleta de cron em execução e encerramento SEM_CAPTURA incompatível com pagamento. Background, conta nova, Kafka, restore/rollback locais e contratos focados passaram. Luiz confirmou recebimento humano dos alertas e responsabilidade; teste físico foi adiado por disponibilidade. Os relatos/provas têm escopo e SHA próprios. O gate formal ainda deve ser executado no SHA final. Não há mudança de plano, flag de descarte, CI oficial ou decisão GO.",
     "publicGate": "NO_GO",
     "promotionEligible": false,
     "publicMissing": [
-      "CI e segurança oficiais no candidato final: GitHub Actions permanece sem orçamento por decisão do titular. Nenhum teste local é apresentado como execução oficial nem waiver.",
-      "Concluir a proveniência da frota e resolver os nove findings do roster autenticado de 08:57:47 UTC, ainda AUTHENTICATED_PARTIAL. API e kafka-consumer 6d720b20 são alvos observados de rollback; serviços auxiliares têm SHAs próprios, o sintético não está disponível para redeploy e há um volume retido sem proprietário. O inventário de nomes não comprova os valores das flags. A divergência histórica PUBLIC_DELIVERY/PUBLIC_ADDRESS_MAP/COURIER_LINK exige revisão explícita do escopo beta e nova leitura de valores.",
-      "Reconhecimento humano e encerramento do alerta no SLA. A observação natural after-grace de 6d720b20 passou e as últimas duas jornadas sintéticas naturais passaram; não falta mais essa prova para a base publicada. Uma nova publicação exige roster e observação próprios.",
-      "Recuperação integral da frota: imagem/roteamento e volumes Railway, chaves de produção, Kafka, conteúdo Redis produtivo, failover e RTO/RPO integrais. O backup nativo 256 já passou em restore local com API, três workers, reload Redis AOF e 444 métricas financeiras preservadas. Três backups diários históricos 251 também têm restore; os três últimos IDs observados incluem uma execução extraordinária e schemas diferentes, sem nova comprovação de três crons consecutivos no schema 256.",
-      "Completar a cerimônia financeira externa: 3DS/desafio e classificação frictionless, recusa/replay produtivos, conciliação D+1 integral, refund Pix e disputa com evidência do PSP. Quatro Pix reais e o refund integral do cartão de R$ 1,00 foram reconfirmados por leitura. Os 28 testes de banco com provedor simulado fecham cenários controlados, incluindo callback final de disputa perdido, mas não os cenários externos. Nove intenções produtivas e uma sandbox em DEAD_LETTER requerem análise individual antes de qualquer redrive; a DLQ geral de 71.042 envelopes não foi encerrada por amostragem.",
-      "CodeQL ou controle equivalente formalmente aceito, demais lanes de segurança, ZAP do candidato e receipt assinado com todas as fontes obrigatórias.",
-      "Política de armazenamento permanente dos resultados de geocoding conciliada com a conta/contrato Mapbox; a correção de precisão não ativou modalidade paga nem declarou essa licença comprovada.",
-      "Capacidade PostgreSQL: roster de 08:57:47 UTC registra 4.735,21 MB de 5.000 MB (94,70%); Hobby preservado. O checkpoint durável publicado em 6d720b20 passou em captura e replay após reinício na cópia restaurada. Isso não recupera espaço já ocupado nem demonstra redução sustentada em produção. Nenhum DROP de índice, purga, expansão ou mudança de TTL foi aplicado nesta frente.",
-      "Executar preflight/verify no SHA final commitado com as provas condicionadas de migrations. Os 20 findings históricos em 13 migrations têm compatibilidade demonstrada apenas com o fallback publicado 6d720b20, schema/lockfile/histórico idênticos e recibo exato; os testes do gate exigem essas condições e mostram 20 bloqueios sem contexto e zero com contexto verificado. O marco histórico não mudou e SQL aplicado não foi reescrito. Não há aprovação oficial do candidato final ou autorização para voltar a artefatos anteriores.",
-      "Para comercializar iFood Orders/Events: comprovar a liberação do aplicativo, autorização e vínculo do merchant correto, instalar credenciais de plataforma somente no backend e concluir a ativação auditada por conexão. Na última leitura externa, às 03:58 UTC de 23/09, o app ainda estava IN_REVIEW e sem merchants autorizados. Onboarding local DRAFT e homologação 60/60 não provam essas condições; não houve grant ou escrita iFood nesta rodada."
+      "GitHub Actions, CodeQL e segurança oficial continuam pendentes por decisão de orçamento. Provas locais não equivalem ao gate oficial nem constituem waiver.",
+      "Executar preflight/verify no SHA final, observar publicação e gerar receipt assinado quando todas as fontes exigidas existirem. Os três ensaios de processo passaram localmente com PostgreSQL/Redis/Kafka isolados, removendo o impedimento técnico da rodada anterior.",
+      "Recuperação cloud e RTO/RPO integrais: acesso executável à imagem Railway original e isolamento de saída no Hobby não comprovados. Restore local do backup schema 256 e rollback276→efc→276 passaram. Três backups naturais no schema atual ainda não existem; primeira possibilidade 25/09 se as próximas execuções e a origem automática forem comprovadas.",
+      "Frota: nove findings preservados no inventário atual. Cinco SHAs auxiliares têm inputs declarados iguais; isso não dispensa o gate. Redeploy sintético, rollback backup-watchdog e volume retido exigem solução operacional. Escopo das flags produtivas continua separado do inventário de nomes.",
+      "Monitoramento: Luiz reconheceu o alerta Discord e assumiu resposta. Oito checks naturais e jornadas sintéticas passaram em 276921da. Falta encerramento cronometrado de incidente no SLA e observação própria após próxima publicação.",
+      "Financeiro: disposição individual de refunds/outbox pendentes, estorno Pix e conciliação externa restante. Censo dos 71.042 envelopes Redis concluído; o descarte auditado geraria mais de 142 mil linhas no banco quase cheio, portanto permanece sem execução. Provas controladas/sandbox  de 3DS não equivalem a desafio produtivo; emissor decide o desafio, e chargeback não deve ser fabricado.",
+      "Campo móvel: iPhone 12/Safari teve fluxo normal relatado pelo titular; testes físicos de endereço/GPS, teclado e perda de conexão ficaram para depois por disponibilidade. Quatro casos Chromium controlados e roteiro pronto não fecham a prova física.",
+      "Capacidade PostgreSQL quase94,7% e licenciamento de armazenamento de geocoding permanecem pendentes. Hobby preservado; nenhuma expansão/purga foi feita.",
+      "iFood permanece condicionado à liberação externa, configuração correta da plataforma, autorização e vínculo do merchant e operação comprovada. Aprovação externa excluída da execução desta rodada, sem anunciar disponibilidade integral."
     ],
     "publicNotes": [
       "O contrato atual não define GO_CONDITIONED e não aceita waiver silencioso. Falta de orçamento é uma restrição operacional registrada; não muda sozinha os critérios do receipt. publicGate=NO_GO e promotionEligible=false permanecem.",
@@ -434,7 +433,7 @@
       "label": "Backup schema 256 e recuperação isolada da base 6d720b20",
       "result": "VERIFIED: 444 métricas, API, três workers, reload Redis AOF e replay sem duplicação",
       "sha": "6d720b20a8366733af505ab9eff321d24b9018c9",
-      "evidence": "[ensaio e limites](../releases/evidence/recovery-observability-2026-09-23.md), [sumário final](../releases/evidence/recovery-schema256-2026-09-23T08-59-56-380Z-summary.json) e [manifestos recentes](../releases/evidence/recovery-backups-readonly-2026-09-23T09-00-51-857Z.json)",
+      "evidence": "[ensaio e limites](../releases/evidence/recovery-observability-2026-09-23.md), [sumário final](../releases/evidence/recovery-schema 256-2026-09-23T08-59-56-380Z-summary.json) e [manifestos recentes](../releases/evidence/recovery-backups-readonly-2026-09-23T09-00-51-857Z.json)",
       "summary": "Backup existente 06:20:12 UTC do produtor 4a38744e; origem do disparo não atestada pelo manifesto. Aplicação exportada de 6d720b20 com dependências locais, não imagem Railway. Restore 89,52 s, preparação→smoke 189,03 s, cleanup concluído em 191,31 s e idade 2,67 h. Exclui failover, Kafka, Redis/chaves produtivos e RTO/RPO integral."
     },
     {
@@ -470,7 +469,42 @@
       "result": "38/38 componentes/payload e 73/73 unitários API; build, typecheck e lint passaram",
       "sha": "6d720b20a8366733af505ab9eff321d24b9018c9",
       "evidence": "[validação de interface e limites](../releases/evidence/integration-onboarding-ui-2026-09-23.md)",
-      "summary": "SHA é a base do working tree. Navegador embutido 1280×720 escuro e 768×1024 claro/escuro, com API fictícia, sem sobreposição observada. Wizard preserva dados ao voltar e não exibe segredo. Piloto Orders oferece atalho apenas com order.view. O titular relatou compra normal em iPhone 12/Safari, sem ensaio de perda de conexão; não há matriz física completa nem ativação iFood comprovada."
+      "summary": "SHA é a base do working tree. Navegador embutido 1280×720 escuro e 768×1024 claro/escuro, com API fictícia, sem sobreposição observada. Wizard preserva dados ao voltar e não exibe segredo. Piloto Orders oferece atalho apenas com order.view. O titular relatou compra normal em iPhone  12/Safari, sem ensaio de perda de conexão; não há matriz física completa nem ativação iFood comprovada."
+    },
+    {
+      "label": "Cinco frentes: processos locais reais",
+      "result": "Background, conta nova e Kafka/outbox PASS; 97 contratos; 40 chamadas HTTP",
+      "sha": "fd69154b70d382b3ab2adaa25f9ff93363d58793",
+      "evidence": "[evidência](../releases/evidence/go-process-proof-2026-09-23.md)",
+      "summary": "Provas working tree com hashes das fontes/dist. APIs, PostgreSQL, Redis e Redpanda privados; não certifica publicação final ou descarte da DLQ produtiva."
+    },
+    {
+      "label": "Cinco frentes: monitor natural e responsável humano",
+      "result": "8/8 checks e 8 jornadas saudáveis; Luiz recebeu alerta e assumiu resposta",
+      "sha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "evidence": "[evidência](../releases/evidence/recovery-monitor-close-five-2026-09-23.md)",
+      "summary": "Leitura 19:05 UTC, depois da carência; resposta humana registrada 19:06:12 UTC. Sem exercício novo ou SLA medido."
+    },
+    {
+      "label": "Cinco frentes: restore e rollback atualizados",
+      "result": "Backup real 256; 444 métricas; 15 capturas/15 deduplicações; rollback local PASS",
+      "sha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "evidence": "[evidência](../releases/evidence/recovery-monitor-close-five-2026-09-23.md)",
+      "summary": "Restore 276 em API + 3 lanes+Redis e rollback276→efc→276 locais; não imagem/rota Railway nem RTO/RPO cloud."
+    },
+    {
+      "label": "Cinco frentes: encerramento sem captura protegido",
+      "result": "72 unitários e 22 PostgreSQL PASS; censo DLQ completo",
+      "sha": "fd69154b70d382b3ab2adaa25f9ff93363d58793",
+      "evidence": "[evidência](../releases/evidence/financial-exceptions-closure-2026-09-23.md)",
+      "summary": "Correção local com trava, journal e CAS; nenhum refund, cobrança ou descarte produtivo. Publicação e cerimônia externa exigem provas próprias."
+    },
+    {
+      "label": "Cinco frentes: roteiro físico móvel adiado",
+      "result": "PENDING_PHYSICAL_DEVICE; fluxo normal relatado no iPhone 12/Safari",
+      "sha": "fd69154b70d382b3ab2adaa25f9ff93363d58793",
+      "evidence": "[evidência](../releases/evidence/mobile-field-status-2026-09-23.md)",
+      "summary": "Titular só poderá testar depois.4 casos Chromium históricos preservados byte a byte; não Safari/rádio/teclado nativo."
     }
   ],
   "evidenceNotes": [
@@ -483,7 +517,8 @@
     "Capacidade: a leitura histórica das 02:25 registrou 94,47% de 5 GB; o [roster das 08:57](../releases/evidence/railway-inventory-go-onboarding-2026-09-23.json) registra 94,70%. Hobby foi mantido. O checkpoint durável da base 6d720b20 foi exercitado na recuperação isolada, inclusive replay após reinício. Nenhum dado foi apagado nem espaço produtivo recuperado; redução sustentada e dimensionamento continuam pendentes.",
     "A [publicação de 22/09](../releases/evidence/courier-release-publication-2026-09-22.md), sintético natural 7be9f5b2, restore nativo 254/API d003aede, rollback sintético d003aede→7be9f5b2→d003aede e [três restores históricos 251](../releases/evidence/restore-three-natural-2026-09-23.md) têm escopos próprios. A última prova supera a inspeção anterior por manifesto/HEAD para aqueles três IDs; não certifica aplicação, recuperação da frota ou execução automática do cron.",
     "As falhas e leituras anteriores do watchdog estão preservadas por SHA/data. A [leitura das 08:26–08:27 UTC](../releases/evidence/watchdog-recovery-after-grace-2026-09-23T08-26-41-097Z.json) prova oito checks saudáveis, identidade exata e after-grace da base 6d720b20; o [sintético às 09:00](../releases/evidence/synthetic-recovery-natural-2026-09-23T09-00-38-631Z.json) confirma ciclos naturais consecutivos. Não houve cron/alerta manual ou escrita KV; reconhecimento humano não foi comprovado.",
-    "O [restore final nativo 256](../releases/evidence/recovery-schema256-2026-09-23T08-59-56-380Z-summary.json) e a [convergência com rollback 6d720b20](../releases/evidence/migration-convergence-6d720b20-2026-09-23.md) são provas locais diferentes. A primeira usa cópia de backup real; a segunda usa dados sintéticos com o export exato. Nenhuma equivale a rollback/failover Railway ou torna o candidato final aprovado."
+    "O [restore final nativo 256](../releases/evidence/recovery-schema 256-2026-09-23T08-59-56-380Z-summary.json) e a [convergência com rollback 6d720b20](../releases/evidence/migration-convergence-6d720b20-2026-09-23.md) são provas locais diferentes. A primeira usa cópia de backup real; a segunda usa dados sintéticos com o export exato. Nenhuma equivale a rollback/failover Railway ou torna o candidato final aprovado.",
+    "A [consolidação das cinco frentes](../releases/evidence/five-go-fronts-2026-09-23.md) distingue correções, execução local, leitura produtiva e dependências pendentes. Não declara as cinco integralmente concluídas. Os relatórios anteriores permanecem históricos; esta atualização supersede afirmações de falta de reconhecimento humano e de impossibilidade local dos ensaios de processo."
   ],
   "legacyCapabilities": [
     {
@@ -605,7 +640,8 @@
       "Os requisitos acima descrevem o registro histórico, não proteção ativa comprovada: a consulta de 22/09 anterior à #311 retornou protected=false e as PRs #304/#306/#307 não apresentavam status checks. Nenhuma proteção foi alterada nesta reancoragem.",
       "O titular autorizou o merge após informar que não reativará a assinatura do Actions por agora. Ausência de checks não foi convertida em aprovação; a validação local e as provas externas continuam separadas.",
       "A autorização de incorporar todas as correções resultou no merge #311. Os três runs oficiais de d003aede terminaram em startup_failure. A decisão mantém NO_GO e não altera os critérios de segurança ou promoção.",
-      "Em 23/09, a base publicada é a PR #318/6d720b20; esta continuação segue a decisão do titular de não pagar Actions agora. Preflight/verify do candidato final e os demais gates formais continuam necessários. Novas provas locais e leituras produtivas não mudam NO_GO/promotionEligible=false, não alteram regras de proteção e não introduzem waiver."
+      "Em 23/09, a base publicada é a PR #318/6d720b20; esta continuação segue a decisão do titular de não pagar Actions agora. Preflight/verify do candidato final e os demais gates formais continuam necessários. Novas provas locais e leituras produtivas não mudam NO_GO/promotionEligible=false, não alteram regras de proteção e não introduzem waiver.",
+      "23/09, continuação das cinco frentes: manter Hobby/Actions pendentes e não ativar iFood por homologação apenas. Confirmação humana de Luiz fecha recebimento/responsável dos alertas; disponibilidade física adiada. Não criar recursos cloud enquanto imagem/isolamento não forem executáveis, nem habilitar discard global sobre banco quase cheio. Nenhum waiver ou promotionEligible:true."
     ]
   },
   "p0": [
@@ -678,7 +714,7 @@
         "event": "ACCEPTED",
         "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
       },
-      "nextStep": "28 contratos PostgreSQL e 85 unitários passaram com hashes do working tree; publicar e observar correção, concluir cerimônia externa e tratar DLQ por intenção sem inferir ausência de captura no PSP."
+      "nextStep": "Proteção de fechamento SEM_CAPTURA passou 72 unitários/22 PostgreSQL; concluir publicação, decisões individuais das pendências e cerimônia externa sem fabricar desafio/disputa."
     },
     {
       "id": "MNY-SEED-001",
@@ -777,7 +813,7 @@
         "event": "GATE_EVALUATED",
         "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
       },
-      "nextStep": "After-grace e ciclos naturais comprovados para a base publicada 6d720b20; falta reconhecimento humano/encerramento no SLA e observação da próxima publicação."
+      "nextStep": "Recebimento humano/responsável e monitor natural276 comprovados. Falta encerramento de incidente cronometrado e observação da próxima publicação."
     },
     {
       "id": "OPS-DLQ-001",
@@ -799,7 +835,7 @@
         "event": "GATE_EVALUATED",
         "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
       },
-      "nextStep": "Restore nativo 256 com API/três workers e Redis local passou; faltam infraestrutura/chaves, Kafka/Redis produtivos, failover e RTO/RPO integrais."
+      "nextStep": "Restore real256 com276/API/3lanes/Redis passou; comprovar três backups naturais atuais e recuperação integral cloud com imagem/segredos/filas/rota."
     },
     {
       "id": "REL-SHA-001",
@@ -821,7 +857,7 @@
         "event": "GATE_EVALUATED",
         "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
       },
-      "nextStep": "Compatibilidade condicionada ao fallback observado 6d720b20 comprovada; falta executar gate no candidato final e provar rollback de imagem/roteamento Railway."
+      "nextStep": "Rollbacklocal276→efc→276 passou; falta imagem original e roteamento Railway. Gate final por SHA permanece obrigatório."
     },
     {
       "id": "CI-COVERAGE-001",
@@ -851,7 +887,7 @@
       "gate": "G6",
       "historicalExecution": "BLOCKED_BACKUP_OWNER",
       "lastLedgerEvent": null,
-      "nextStep": "Completar matriz W9 com imagem/roteamento Railway, infraestrutura/chaves, Kafka/Redis produtivos e RTO/RPO integrais. API, três workers, Redis AOF local e checkpoint após reinício já passaram no restore 256, sem equivalência a failover produtivo."
+      "nextStep": "Plano de recuperação cloud preparado, ainda sem acesso executável à imagem original nem isolamento de saída comprovado. Não pedir gasto antes de resolver esses pré-requisitos."
     },
     {
       "id": "CERT-SECURITY-001",
@@ -887,7 +923,8 @@
       "As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA do candidato. O lançamento continua `NO_GO` até cada parede relevante ganhar evidência atual.",
       "**O que mudou desde 21/08.** A projeção anterior dizia “todos os 25 têm `resolution_state: OPEN`”. Isso deixou de ser verdade: na releitura de 29/08/2026 a fonte declara **18 `OPEN` e 7 `RESOLVED_PROVEN`**, e o evaluator executado contra `fb55cc9a` confirma os mesmos 18 em `program_complete.active_blocker_ids` e devolve `trusted_cleared: true` para os 7 restantes. Sete paredes caíram de verdade entre 21 e 25/08; copiar o número velho teria escondido isso.",
       "Nenhum blocker fecha apenas com código. O scheduler bloqueia somente dependentes e preserva `independent_work`; portanto, uma parede externa não autoriza promover a capability, mas também não proíbe trabalho local default-off que não produza efeito externo. Simetricamente, uma parede derrubada **não** promove a capability que ela travava: as capabilities com prova legada continuam `UNPROVEN` neste candidato porque a prova é de outro SHA (ver `current-state.md` §3).",
-      "Atualização de 23/09: as observações datadas desta rodada acrescentam provas para a base publicada 6d720b20 e identificam separadamente o working tree em continuação. Não mudam o snapshot/evaluator legado, seus estados RESOLVED_PROVEN ou os candidateState UNPROVEN. Convergência de migrations, recuperação local, monitoramento e onboarding têm limites e gates próprios."
+      "Atualização de 23/09: as observações datadas desta rodada acrescentam provas para a base publicada 6d720b20 e identificam separadamente o working tree em continuação. Não mudam o snapshot/evaluator legado, seus estados RESOLVED_PROVEN ou os candidateState UNPROVEN. Convergência de migrations, recuperação local, monitoramento e onboarding têm limites e gates próprios.",
+      "23/09, cinco frentes: reconhecimento humano e responsabilidade dos alertas foram confirmados; ensaios locais de processo, restore e rollback atuais passaram. Evidência local, controle/sandbox e leitura produtiva continuam separados. Estados legados do evaluator não são reescritos como nova atestação GO."
     ],
     "groups": [
       {
@@ -898,12 +935,18 @@
             "id": "BLK-GITHUB-GOV-001",
             "title": "Proteção de branch e checks obrigatórios",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_AUTHORITY` · Repository Administrator"],
+              [
+                "Estado/dono",
+                "`BLOCKED_AUTHORITY` · Repository Administrator"
+              ],
               [
                 "Destrava",
                 "`CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1."
               ],
-              ["Evidência de resolução", "`EV-20260821-PGM-GIT-GOV-001-001`."],
+              [
+                "Evidência de resolução",
+                "`EV-20260821-PGM-GIT-GOV-001-001`."
+              ],
               [
                 "Evidência que fecha",
                 "export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado."
@@ -932,9 +975,18 @@
             "id": "BLK-RELEASE-SCOPE-001",
             "title": "Escopo W1 ainda é TEMPLATE",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Business"],
-              ["Destrava", "nove capabilities W1; gate G2."],
-              ["Evidência de resolução", "`EV-20260825-PGM-GIT-GOV-001-002`."],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Business"
+              ],
+              [
+                "Destrava",
+                "nove capabilities W1; gate G2."
+              ],
+              [
+                "Evidência de resolução",
+                "`EV-20260825-PGM-GIT-GOV-001-002`."
+              ],
               [
                 "Evidência que fecha",
                 "evaluator carrega o scope LIVE sem erro de `record_kind`."
@@ -959,7 +1011,10 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Founder/Security/Legal — **dono a nomear**"
               ],
-              ["Destrava", "`IMPERSONATION_ENABLED`."],
+              [
+                "Destrava",
+                "`IMPERSONATION_ENABLED`."
+              ],
               [
                 "Ação humana",
                 "aprovar a política de quem pode agir em nome de um usuário do cliente, com consentimento, escopo, prazo e registro auditável — e a base legal disso perante a LGPD."
@@ -1014,7 +1069,10 @@
             "id": "BLK-ALERT-OWNER-001",
             "title": "Destino humano e escala on-call",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Owner/SRE"],
+              [
+                "Estado/dono",
+                "Responsável confirmado: Luiz. Recebimento humano comprovado por resposta direta; SLA de incidente ainda não medido."
+              ],
               [
                 "Destrava",
                 "`OPS-ALERT-001`, `COM-SUPPORT-001`, `INT-RUNTIME-OBS-001`; gates G1/G2/G3."
@@ -1029,7 +1087,7 @@
               ],
               [
                 "O que isto NÃO fecha",
-                "`OPS-ALERT-001` continua `UNPROVEN` no candidato. A prova after-grace da base 6d720b20 agora existe; ainda faltam reconhecimento humano/encerramento do alerta e observação do roster da próxima publicação."
+                "OPS-ALERT-001 continua sem atestação integral do candidato: falta encerramento cronometrado e observação da próxima publicação. Recebimento humano já não é pendência."
               ],
               [
                 "Observação 22/09",
@@ -1038,6 +1096,10 @@
               [
                 "Observação 23/09",
                 "[Watchdog às 08:26–08:27](../releases/evidence/watchdog-recovery-after-grace-2026-09-23T08-26-41-097Z.json): 8/8 checks saudáveis, identidade correta e estados after-grace para API/painel 6d720b20, menu 3cfcb5cb. [Sintético às 09:00](../releases/evidence/synthetic-recovery-natural-2026-09-23T09-00-38-631Z.json): oito ciclos naturais HEALTHY, últimos 08:45:59 e 09:00:33; executável 7be9f5b. Recibo Discord técnico DELIVERED sem reconhecimento humano. Não certifica próximo SHA nem pagamentos online."
+              ],
+              [
+                "Fechamento das cinco frentes",
+                "[Reconhecimento humano](../releases/evidence/monitor-human-acknowledgement-2026-09-23.json), watchdog8/8 e sintético 8 jornadas naturais comprovados no 276921da; [escopo](../releases/evidence/recovery-monitor-close-five-2026-09-23.md)."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1047,8 +1109,14 @@
             "id": "BLK-TENANT-ENFORCE-001",
             "title": "Sair de `TENANT_GUARD_MODE=log`",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_AUTHORITY` · Security/SRE/Owner"],
-              ["Destrava", "`TEN-GUARD-001`; gate G1."],
+              [
+                "Estado/dono",
+                "`BLOCKED_AUTHORITY` · Security/SRE/Owner"
+              ],
+              [
+                "Destrava",
+                "`TEN-GUARD-001`; gate G1."
+              ],
               [
                 "Evidência de resolução",
                 "`EV-20260823-TEN-GUARD-001-003`, `EV-20260824-TEN-GUARD-001-005`, `EV-20260825-TEN-GUARD-001-007`."
@@ -1073,8 +1141,14 @@
             "id": "BLK-DLQ-AUTH-001",
             "title": "Drenagem autorizada da DLQ produtiva",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_AUTHORITY` · Incident Commander/Owner"],
-              ["Destrava", "`OPS-DLQ-001`; gate G1."],
+              [
+                "Estado/dono",
+                "`BLOCKED_AUTHORITY` · Incident Commander/Owner"
+              ],
+              [
+                "Destrava",
+                "`OPS-DLQ-001`; gate G1."
+              ],
               [
                 "Ação humana",
                 "aprovar change record por classe/lote após diagnóstico read-only."
@@ -1119,7 +1193,11 @@
               ],
               [
                 "Observação 23/09",
-                "[Restore nativo 256](../releases/evidence/recovery-schema256-2026-09-23T08-59-56-380Z-summary.json) VERIFIED: backup existente concluído às 06:20, API/três workers exportados de 6d720b20, reload Redis AOF local, checkpoint 15/15 deduplicado após reinício e 444 métricas financeiras intactas. Restore 89,52 s; preparação→smoke 189,03 s; cleanup em 191,31 s; idade do backup 2,67 h. Os [limites](../releases/evidence/recovery-observability-2026-09-23.md) excluem imagem/roteamento/volumes Railway, segredos, Kafka/Redis produtivos, failover e RTO/RPO integral. Origem do disparo não é atestada pelo manifesto; não são três novos crons 256."
+                "[Restore nativo 256](../releases/evidence/recovery-schema 256-2026-09-23T08-59-56-380Z-summary.json) VERIFIED: backup existente concluído às 06:20, API/três workers exportados de 6d720b20, reload Redis AOF local, checkpoint 15/15 deduplicado após reinício e 444 métricas financeiras intactas. Restore 89,52 s; preparação→smoke 189,03 s; cleanup em 191,31 s; idade do backup 2,67 h. Os [limites](../releases/evidence/recovery-observability-2026-09-23.md) excluem imagem/roteamento/volumes Railway, segredos, Kafka/Redis produtivos, failover e RTO/RPO integral. Origem do disparo não é atestada pelo manifesto; não são três novos crons 256."
+              ],
+              [
+                "Fechamento das cinco frentes",
+                "[Restore atual e rollbacklocal](../releases/evidence/recovery-monitor-close-five-2026-09-23.md) passaram. [Plano cloud](../releases/evidence/cloud-recovery-execution-plan-2026-09-23.md) preparado mas sem canal de imagem/isolamento demonstrado; não autoriza gasto. Três backups atuais naturais pendentes."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1169,7 +1247,10 @@
             "id": "BLK-MAPBOX-001",
             "title": "Tokens restritos e política de geocoding",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_EXTERNAL_TOKEN` · Owner/Platform"],
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_TOKEN` · Owner/Platform"
+              ],
               [
                 "Destrava",
                 "`SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`; gates G1/G2."
@@ -1198,9 +1279,18 @@
             "id": "BLK-EMAIL-001",
             "title": "Provider de e-mail e DNS",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform"],
-              ["Destrava", "`MAIL-001`; gates G2/G3."],
-              ["Evidência de resolução", "`EV-20260825-MAIL-001-005`."],
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform"
+              ],
+              [
+                "Destrava",
+                "`MAIL-001`; gates G2/G3."
+              ],
+              [
+                "Evidência de resolução",
+                "`EV-20260825-MAIL-001-005`."
+              ],
               [
                 "Evidência que fecha",
                 "SPF/DKIM/DMARC, bounce, complaint e suppression testados."
@@ -1259,7 +1349,10 @@
                 "Evidência que fecha",
                 "capability matrix, homologação e piloto individual."
               ],
-              ["Trabalho independente", "SDK neutro e harness de contrato."]
+              [
+                "Trabalho independente",
+                "SDK neutro e harness de contrato."
+              ]
             ]
           },
           {
@@ -1270,7 +1363,10 @@
                 "Estado/dono",
                 "`AWAITING_PUBLICATION_VALIDATION` · Luiz / responsável pela integração. Merge autorizado em 22/09; capacidade habilitável em código, com ativação e prova publicada ainda pendentes. CI remoto indisponível não foi marcado como aprovado."
               ],
-              ["Destrava", "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."],
+              [
+                "Destrava",
+                "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."
+              ],
               [
                 "Ação humana",
                 "Autorização registrada em 14/09/2026 a partir do pedido do usuário nesta conversa: implementar descontos e mais formas de pagamento e concluir PR, merge e produção. A autorização cobre o escopo e sua publicação; não declara credenciamento de operadora de vale, pagamento real nem criação de campanhas comerciais. Defaults globais false e adesão explícita da filial permanecem."
@@ -1329,8 +1425,14 @@
             "id": "BLK-BILLING-001",
             "title": "Packaging e cobrança SaaS",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Business/Finance"],
-              ["Destrava", "`BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3."],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Business/Finance"
+              ],
+              [
+                "Destrava",
+                "`BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3."
+              ],
               [
                 "Ação humana",
                 "aprovar provider, planos, limites, dunning, nota e suspensão com Finance/Legal."
@@ -1353,7 +1455,10 @@
                 "Estado/dono",
                 "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Accountant/Fiscal Specialist"
               ],
-              ["Destrava", "cinco capabilities fiscais; gate G6."],
+              [
+                "Destrava",
+                "cinco capabilities fiscais; gate G6."
+              ],
               [
                 "Ação humana",
                 "selecionar provider/especialista, UF/regime e ambiente de homologação."
@@ -1376,7 +1481,10 @@
                 "Estado/dono",
                 "`BLOCKED_HARDWARE` · Owner/Payments/Hardware Partner"
               ],
-              ["Destrava", "`PAY-TEF-001`, `KIOSK-001`; gate G6."],
+              [
+                "Destrava",
+                "`PAY-TEF-001`, `KIOSK-001`; gate G6."
+              ],
               [
                 "Ação humana",
                 "selecionar rail/provider e disponibilizar device/lab."
@@ -1385,7 +1493,10 @@
                 "Evidência que fecha",
                 "venda, cancelamento, queda, retomada e settlement em hardware real."
               ],
-              ["Trabalho independente", "protocolo tipado e terminal fake."]
+              [
+                "Trabalho independente",
+                "protocolo tipado e terminal fake."
+              ]
             ]
           },
           {
@@ -1396,7 +1507,10 @@
                 "Estado/dono",
                 "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Payments/Legal"
               ],
-              ["Destrava", "`PAY-CARD-001`, `CHK-CARD-001`; gate G6."],
+              [
+                "Destrava",
+                "`PAY-CARD-001`, `CHK-CARD-001`; gate G6."
+              ],
               [
                 "Ação humana",
                 "aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI."
@@ -1405,7 +1519,10 @@
                 "Evidência que fecha",
                 "auth/capture/3DS/refund/chargeback/settlement homologados."
               ],
-              ["Trabalho independente", "adapter token-only e fake."],
+              [
+                "Trabalho independente",
+                "adapter token-only e fake."
+              ],
               [
                 "Observação de 22/09/2026",
                 "A #305 comprovou cartão real de R$ 1,00 capturado e liquidado; o refund sandbox de 22/09 permanece histórico. Em [23/09 às 02:54:47 UTC](../releases/evidence/refund-live-confirmation-2026-09-23T02-56-39-717Z.json), o estorno real desse cartão passou pela UI/API/worker d003aede: intent SUCCEEDED/REFUNDED, uma tentativa e uma compensação; GET posterior confirmou PSP live_mode=true/refunded e 100 centavos devolvidos. Não prova 3DS, chargeback, replay produtivo ou crédito final na fatura do emissor; não é prova do novo SHA cea8e2c8."
@@ -1413,6 +1530,10 @@
               [
                 "Observação 23/09",
                 "[Reconfirmação às 08:30 UTC](../releases/evidence/refund-live-confirmation-2026-09-23T08-30-51-736Z.json): refund real anterior de R$ 1,00 SUCCEEDED/REFUNDED, uma tentativa/uma compensação de 100 centavos, PSP refunded. A [correção local de disputa](../releases/evidence/financial-recovery-go-2026-09-23.md) passou 28 testes de banco e 85 unitários com provedor simulado, incluindo callback final perdido. Não certifica publicação da correção, 3DS, disputa real, replay PSP, D+1 ou crédito final na fatura."
+              ],
+              [
+                "Fechamento das cinco frentes",
+                "[Proteção SEM_CAPTURA e censo](../releases/evidence/financial-exceptions-closure-2026-09-23.md) com 72 unitários/22 PostgreSQL. Provas de 3DS conforme sandbox/provedor; nenhum chargeback ou nova cobrança real fabricado. Pendências externas preservadas."
               ]
             ]
           }
@@ -1426,7 +1547,10 @@
             "id": "BLK-PRIVACY-001",
             "title": "Matriz de tratamento e responsável",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Owner/Legal/Privacy"],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Owner/Legal/Privacy"
+              ],
               [
                 "Destrava",
                 "21 capabilities, agora incluindo conversas, provider/tools de IA e Help; gates G3/G5/G6."
@@ -1479,7 +1603,10 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Owner/AI Platform/Security/Release"
               ],
-              ["Destrava", "`AI-ANTHROPIC-RETIRE-001`; gate G6."],
+              [
+                "Destrava",
+                "`AI-ANTHROPIC-RETIRE-001`; gate G6."
+              ],
               [
                 "Ação humana",
                 "após janela aprovada, assinar decisão de remoção e nomear observer do rollback por artefato."
@@ -1582,8 +1709,14 @@
             "id": "BLK-DESIGN-PARTNERS-001",
             "title": "Restaurantes e unidade piloto",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Product/Sales"],
-              ["Destrava", "15 capabilities e gates G2/G3/G4."],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Product/Sales"
+              ],
+              [
+                "Destrava",
+                "15 capabilities e gates G2/G3/G4."
+              ],
               [
                 "Ação humana",
                 "recrutar 3–5 restaurantes, uma unidade e sponsor; assinar desenho de piloto/medição."
@@ -1592,15 +1725,24 @@
                 "Evidência que fecha",
                 "baseline, piloto pago/assistido, métricas antes/depois e revisão."
               ],
-              ["Trabalho independente", "scripts de piloto e demo tenant."]
+              [
+                "Trabalho independente",
+                "scripts de piloto e demo tenant."
+              ]
             ]
           },
           {
             "id": "BLK-PRICING-001",
             "title": "Oferta, limites e suporte",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Business"],
-              ["Destrava", "11 capabilities; gates G3/G4."],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Business"
+              ],
+              [
+                "Destrava",
+                "11 capabilities; gates G3/G4."
+              ],
               [
                 "Ação humana",
                 "aprovar packaging versionado, preço, limites, pass-through e suporte."
@@ -1609,14 +1751,20 @@
                 "Evidência que fecha",
                 "propostas/pilotos, CAC/payback, margem e suporte medidos."
               ],
-              ["Trabalho independente", "entitlement model e metering fake."]
+              [
+                "Trabalho independente",
+                "entitlement model e metering fake."
+              ]
             ]
           },
           {
             "id": "BLK-HARDWARE-LAB-001",
             "title": "Matriz mínima de dispositivos",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_HARDWARE` · Owner/Customer Operations"],
+              [
+                "Estado/dono",
+                "`BLOCKED_HARDWARE` · Owner/Customer Operations"
+              ],
               [
                 "Destrava",
                 "sete capabilities de print/offline/waiter/kiosk/TEF; gates G5/G6."
@@ -1639,8 +1787,14 @@
             "id": "BLK-PENTEST-001",
             "title": "Pentest autenticado independente",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Security"],
-              ["Destrava", "`CERT-SECURITY-001`; gate G6."],
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Security"
+              ],
+              [
+                "Destrava",
+                "`CERT-SECURITY-001`; gate G6."
+              ],
               [
                 "Ação humana",
                 "contratar auditor e aprovar ambiente, escopo, janela e budget."
@@ -1649,7 +1803,10 @@
                 "Evidência que fecha",
                 "relatório, reteste e zero crítico/alto não aceito."
               ],
-              ["Trabalho independente", "threat models e scans automatizados."]
+              [
+                "Trabalho independente",
+                "threat models e scans automatizados."
+              ]
             ]
           },
           {
@@ -1660,7 +1817,10 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Founder/Business — **dono a nomear**"
               ],
-              ["Destrava", "`SELF_SERVICE_ONBOARDING`."],
+              [
+                "Destrava",
+                "`SELF_SERVICE_ONBOARDING`."
+              ],
               [
                 "Ação humana",
                 "decidir se um restaurante entra sozinho, sem contato humano, e com qual oferta, limite, suporte e verificação de identidade."
