@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "scope": "LOCAL_SCRIPT_SAFETY_TESTS",
+  "recordedAt": "2026-09-23T09:01:30.363Z",
+  "command": "node --test scripts/tests/recovery-fleet-local.test.mjs scripts/tests/artifact-rollback-local.test.mjs",
+  "runtime": "v22.23.2",
+  "exitCode": 0,
+  "tests": 18,
+  "passed": 18,
+  "failed": 0,
+  "skipped": 0,
+  "sourceHashes": [
+    {
+      "path": "scripts/tests/recovery-fleet-local.test.mjs",
+      "sha256": "ae455915467a2e8fcd24a790d6da9ab5691f5050616b1d2604584bfb44620e49"
+    },
+    {
+      "path": "scripts/tests/artifact-rollback-local.test.mjs",
+      "sha256": "d77a6335394efeeb479e327ffe6e5f499f5a1c08522fe21eccb5cc53c24f037b"
+    },
+    {
+      "path": "scripts/drill-artifact-rollback-local.mjs",
+      "sha256": "2b19ece1fc139e5b7552e49a8dd275f205a47d261c2a40fe9fdbbe09a859ee66"
+    },
+    {
+      "path": "scripts/lib/recovery-fleet-local.mjs",
+      "sha256": "f2f31a9497f724257093b579da6efdf7f90a8d3b16794d2e84e933c2b76cd1ef"
+    },
+    {
+      "path": "scripts/lib/isolated-recovery-process.cjs",
+      "sha256": "752efbf7c08e6f19a9bf3f713c4ea3e9a0e828b18f5b22adff820f813e888989"
+    }
+  ],
+  "limitations": [
+    "Local Node test result only; not GitHub CI, not a database or cloud failover proof."
+  ]
+}
