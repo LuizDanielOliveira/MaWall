@@ -1,0 +1,153 @@
+{
+  "probe": "published-sha",
+  "mode": "strict",
+  "expectedCommit": null,
+  "expectationSource": "none",
+  "ciCommit": null,
+  "crossOriginConsistency": {
+    "status": "consistent-by-inputs",
+    "commits": [
+      "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "cea8e2c86277fca9ff3197f3e03a2c7db9732d25"
+    ],
+    "detail": "2 origens em commits diferentes, cada uma no ultimo que tocou as ENTRADAS dela (admin=cea8e2c86277fca9ff3197f3e03a2c7db9732d25, storefront=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788) — sob watchPatterns isto e o estado correto, nao deriva"
+  },
+  "targets": [
+    {
+      "id": "admin",
+      "service": "restaurant-os-web",
+      "manifesto": "web",
+      "origin": "https://restaurant-os.up.railway.app",
+      "url": "https://restaurant-os.up.railway.app/version.json",
+      "status": "unknown-expectation",
+      "detail": "publicado cea8e2c86277fca9ff3197f3e03a2c7db9732d25, mas nenhum SHA esperado foi informado",
+      "manifestProblems": [],
+      "publishedCommit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "publishedConfigFingerprint": "sha256:09a65ffe870b80bd",
+      "publishedBuiltAt": "2026-09-23T03:22:29.666Z",
+      "expectedFromInputs": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "inputsIncluded": true
+    },
+    {
+      "id": "storefront",
+      "service": "restaurant-os-menu",
+      "manifesto": "menu",
+      "origin": "https://pedir.mawall.com.br",
+      "url": "https://pedir.mawall.com.br/version.json",
+      "status": "unknown-expectation",
+      "detail": "publicado 3cfcb5cb5cde468dd7f2ebf1946ef68f83094788, mas nenhum SHA esperado foi informado",
+      "manifestProblems": [],
+      "publishedCommit": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "publishedConfigFingerprint": "sha256:bd2bd3c90fa821dd",
+      "publishedBuiltAt": "2026-09-22T22:25:37.983Z",
+      "expectedFromInputs": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "inputsIncluded": true
+    }
+  ],
+  "fleet": {
+    "members": [
+      {
+        "component": "api",
+        "role": "api",
+        "instance": "b5b6eaf8-e5ed-41ce-9ffd-19d8ee09d90e",
+        "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-23T03:14:50.298Z",
+        "configFingerprint": "6f2e22a220a9dc8d",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce",
+        "tenantGuardScopeHash": null,
+        "startedAt": "2026-09-23T03:16:59.823Z",
+        "seenAt": "2026-09-23T03:38:30.135Z",
+        "heartbeatAgeSeconds": 22.133
+      },
+      {
+        "component": "kafka-consumer",
+        "role": "kafka",
+        "instance": "487eef0c-42b6-4f19-9f90-8f92fc1fc914",
+        "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-23T03:19:07.961Z",
+        "configFingerprint": "61188b9f1e9f9146",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce",
+        "tenantGuardScopeHash": null,
+        "startedAt": "2026-09-23T03:21:28.873Z",
+        "seenAt": "2026-09-23T03:38:29.060Z",
+        "heartbeatAgeSeconds": 23.208
+      },
+      {
+        "component": "worker-analytics",
+        "role": "analytics",
+        "instance": "d88cc86e-5a72-40c9-a9cb-997c413657f5",
+        "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-23T03:24:22.455Z",
+        "configFingerprint": "6bb83eb4f9dbe62b",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce",
+        "tenantGuardScopeHash": null,
+        "startedAt": "2026-09-23T03:27:10.184Z",
+        "seenAt": "2026-09-23T03:38:40.450Z",
+        "heartbeatAgeSeconds": 11.818
+      },
+      {
+        "component": "worker-critical",
+        "role": "critical",
+        "instance": "fef355f7-4d04-4403-8cca-2b8ec6a61b43",
+        "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-23T03:18:53.969Z",
+        "configFingerprint": "f0a2b5cdb1a67c51",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce",
+        "tenantGuardScopeHash": null,
+        "startedAt": "2026-09-23T03:22:15.960Z",
+        "seenAt": "2026-09-23T03:38:46.192Z",
+        "heartbeatAgeSeconds": 6.076
+      },
+      {
+        "component": "worker-outbound",
+        "role": "outbound",
+        "instance": "5bf4c3bc-947f-48d7-b714-7386a485c371",
+        "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-23T03:31:41.719Z",
+        "configFingerprint": "0cdc6fc24c74b56c",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce",
+        "tenantGuardScopeHash": null,
+        "startedAt": "2026-09-23T03:34:05.741Z",
+        "seenAt": "2026-09-23T03:38:36.101Z",
+        "heartbeatAgeSeconds": 16.167
+      }
+    ],
+    "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+    "expected": [
+      "api",
+      "worker-critical",
+      "worker-outbound",
+      "worker-analytics",
+      "kafka-consumer"
+    ],
+    "problems": [],
+    "status": "aligned",
+    "detail": "5 processo(s) vivo(s) no mesmo commit cea8e2c86277fca9ff3197f3e03a2c7db9732d25"
+  }
+}
+NOTE admin       unknown-expectation  publicado cea8e2c86277fca9ff3197f3e03a2c7db9732d25, mas nenhum SHA esperado foi informado
+NOTE storefront  unknown-expectation  publicado 3cfcb5cb5cde468dd7f2ebf1946ef68f83094788, mas nenhum SHA esperado foi informado
+OK   entre origens consistent-by-inputs 2 origens em commits diferentes, cada uma no ultimo que tocou as ENTRADAS dela (admin=cea8e2c86277fca9ff3197f3e03a2c7db9732d25, storefront=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788) — sob watchPatterns isto e o estado correto, nao deriva
+OK   frota       aligned              5 processo(s) vivo(s) no mesmo commit cea8e2c86277fca9ff3197f3e03a2c7db9732d25
+                 api               cea8e2c86277fca9ff3197f3e03a2c7db9732d25 visto 2026-09-23T03:38:30.135Z
+                 kafka-consumer    cea8e2c86277fca9ff3197f3e03a2c7db9732d25 visto 2026-09-23T03:38:29.060Z
+                 worker-analytics  cea8e2c86277fca9ff3197f3e03a2c7db9732d25 visto 2026-09-23T03:38:40.450Z
+                 worker-critical   cea8e2c86277fca9ff3197f3e03a2c7db9732d25 visto 2026-09-23T03:38:46.192Z
+                 worker-outbound   cea8e2c86277fca9ff3197f3e03a2c7db9732d25 visto 2026-09-23T03:38:36.101Z
+
+PASS published SHA (strict): 2 origem(ns) coerentes entre si e com o carimbo integro; frota=aligned (5 processo(s) de backend).

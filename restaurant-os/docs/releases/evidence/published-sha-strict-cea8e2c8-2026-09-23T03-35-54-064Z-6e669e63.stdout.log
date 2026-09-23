@@ -1,0 +1,59 @@
+{
+  "probe": "published-sha",
+  "mode": "strict",
+  "expectedCommit": null,
+  "expectationSource": "none",
+  "ciCommit": null,
+  "crossOriginConsistency": {
+    "status": "consistent-by-inputs",
+    "commits": [
+      "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "cea8e2c86277fca9ff3197f3e03a2c7db9732d25"
+    ],
+    "detail": "2 origens em commits diferentes, cada uma no ultimo que tocou as ENTRADAS dela (admin=cea8e2c86277fca9ff3197f3e03a2c7db9732d25, storefront=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788) — sob watchPatterns isto e o estado correto, nao deriva"
+  },
+  "targets": [
+    {
+      "id": "admin",
+      "service": "restaurant-os-web",
+      "manifesto": "web",
+      "origin": "https://restaurant-os.up.railway.app",
+      "url": "https://restaurant-os.up.railway.app/version.json",
+      "status": "unknown-expectation",
+      "detail": "publicado cea8e2c86277fca9ff3197f3e03a2c7db9732d25, mas nenhum SHA esperado foi informado",
+      "manifestProblems": [],
+      "publishedCommit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "publishedConfigFingerprint": "sha256:09a65ffe870b80bd",
+      "publishedBuiltAt": "2026-09-23T03:22:29.666Z",
+      "expectedFromInputs": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "inputsIncluded": true
+    },
+    {
+      "id": "storefront",
+      "service": "restaurant-os-menu",
+      "manifesto": "menu",
+      "origin": "https://pedir.mawall.com.br",
+      "url": "https://pedir.mawall.com.br/version.json",
+      "status": "unknown-expectation",
+      "detail": "publicado 3cfcb5cb5cde468dd7f2ebf1946ef68f83094788, mas nenhum SHA esperado foi informado",
+      "manifestProblems": [],
+      "publishedCommit": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "publishedConfigFingerprint": "sha256:bd2bd3c90fa821dd",
+      "publishedBuiltAt": "2026-09-22T22:25:37.983Z",
+      "expectedFromInputs": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "inputsIncluded": true
+    }
+  ],
+  "fleet": {
+    "members": [],
+    "commit": null,
+    "expected": [],
+    "problems": [],
+    "status": "unreachable",
+    "detail": "HTTP 503 em https://restaurant-os.up.railway.app/api/health/fleet"
+  }
+}
+NOTE admin       unknown-expectation  publicado cea8e2c86277fca9ff3197f3e03a2c7db9732d25, mas nenhum SHA esperado foi informado
+NOTE storefront  unknown-expectation  publicado 3cfcb5cb5cde468dd7f2ebf1946ef68f83094788, mas nenhum SHA esperado foi informado
+OK   entre origens consistent-by-inputs 2 origens em commits diferentes, cada uma no ultimo que tocou as ENTRADAS dela (admin=cea8e2c86277fca9ff3197f3e03a2c7db9732d25, storefront=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788) — sob watchPatterns isto e o estado correto, nao deriva
+NOTE frota       unreachable          HTTP 503 em https://restaurant-os.up.railway.app/api/health/fleet

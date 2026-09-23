@@ -1,0 +1,3 @@
+
+FAIL published SHA (strict): 1 bloqueio(s) de promocao
+- frota: HTTP 503 em https://restaurant-os.up.railway.app/api/health/fleet — em --strict, frota nao verificada bloqueia a promocao

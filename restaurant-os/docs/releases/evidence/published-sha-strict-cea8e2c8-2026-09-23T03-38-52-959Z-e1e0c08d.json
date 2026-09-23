@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_OFFICIAL_PUBLISHED_SHA_STRICT",
+  "candidate": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+  "runnerHead": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+  "startedAt": "2026-09-23T03:38:49.031Z",
+  "finishedAt": "2026-09-23T03:38:52.962Z",
+  "metricsTokenPersisted": false,
+  "sourceDatabaseAccess": false,
+  "productionWrites": false,
+  "method": "GET",
+  "command": [
+    "node",
+    "scripts/check-published-sha.mjs",
+    "--strict",
+    "--timeout=15000"
+  ],
+  "expectationPolicy": "Official frontend watchPatterns mode; supplemental checks anchor both frontend inputs to the pinned checkout and all five backend members to the candidate. This is not global SHA equality.",
+  "origins": {
+    "api": "https://restaurant-os.up.railway.app",
+    "admin": "https://restaurant-os.up.railway.app",
+    "storefront": "https://pedir.mawall.com.br"
+  },
+  "exitCode": 0,
+  "processErrorCode": null,
+  "officialProbeSha256": "16bf002af8047418ce5e9fd940ccdee95b0f28cd9f1162913059dbc8948a864d",
+  "supplementalChecks": {
+    "officialInputBasedMode": true,
+    "bothFrontendInputsIncluded": true,
+    "fiveBackendMembersAtCandidate": true
+  },
+  "verified": true,
+  "stdout": {
+    "path": "published-sha-strict-cea8e2c8-2026-09-23T03-38-52-959Z-e1e0c08d.stdout.log",
+    "sha256": "0a58d3d5940a1686c97e0131cbeadef9abccfc53db9dcc0b5a7e2c35ba65ae0d"
+  },
+  "stderr": {
+    "path": "published-sha-strict-cea8e2c8-2026-09-23T03-38-52-959Z-e1e0c08d.stderr.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

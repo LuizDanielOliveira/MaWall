@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "scope": "POST_RUN_LOCAL_ARTIFACT_AND_CLEANUP_CHECKS",
+  "checkedAt": "2026-09-23T03:24:41.5449612Z",
+  "summarySha256": "8767a1eee38c977a06588a85536b116288842e495f025e48afdd1e5e092088b8",
+  "runnerSha256": "bbd300d36c13186f582d4e82d70043ac64ed8270350a001b838c5060cf5649ba",
+  "engineUnitTests": {
+    "pass": 37,
+    "fail": 0,
+    "skip": 0,
+    "logSha256": "d4a22b2a1ee05b3ce4381bd04f3c9e1fb4e46e8eaaa4cdd6615fa3c7fb87b27d"
+  },
+  "executionLogSha256": "0028a3bf5fc5a7ab70b2ddbc13d185dd32e5c9c097da307e8552f0a2f65b4671",
+  "restoreReports": [
+    {
+      "path": "restore-three-natural-2026-09-23-031739-2026-09-20.json",
+      "sha256": "1a80873a6911e53941e7e2310afb81f6f896712d0cb5f5a2daa316df907cc6d1",
+      "matchesSummary": true
+    },
+    {
+      "path": "restore-three-natural-2026-09-23-031739-2026-09-21.json",
+      "sha256": "128c621b8d9808a069bcde26defaf677ed3a16345e4bc2d04150dfe00022d7c6",
+      "matchesSummary": true
+    },
+    {
+      "path": "restore-three-natural-2026-09-23-031739-2026-09-22.json",
+      "sha256": "0f0a93d29aab5912066f642dd37ea54145330b746588d4aac5d199d40359e7bd",
+      "matchesSummary": true
+    }
+  ],
+  "temporaryPaths": [
+    {
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-scratch-n9lYpH",
+      "exists": false
+    },
+    {
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-cluster-fzyUBp",
+      "exists": false
+    },
+    {
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-scratch-ckGxOy",
+      "exists": false
+    },
+    {
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-cluster-moNjUI",
+      "exists": false
+    },
+    {
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-scratch-MkOKrQ",
+      "exists": false
+    },
+    {
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-cluster-hjwQ4c",
+      "exists": false
+    }
+  ],
+  "remainingListenersOnRestorePorts": [],
+  "productionCredentialsWrittenToDisk": false,
+  "localInitdbPasswordLifecycle": "Random local-only password written in the private cluster directory for initdb then removed; final private clusters removed."
+}
