@@ -2,6 +2,7 @@ import {
   BillStatus,
   PaymentMethod,
   PaymentReversalKind,
+  Prisma,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -117,6 +118,50 @@ describe('BillsService workflow guards', () => {
 
     return { audit, domainEvents, idempotency, prisma, realtime, service };
   }
+
+  it.each(['findOne', 'findBySession'] as const)(
+    '%s exposes the persisted refund outcome without changing the original capture',
+    async (method) => {
+      const refundIntent = {
+        status: 'SUCCEEDED',
+        outcome: 'REFUNDED',
+        providerConfirmedAt: new Date('2026-09-23T02:56:39Z'),
+        providerRefundedCents: 100,
+      };
+      const { service, prisma } = createService();
+      prisma.bill.findFirst.mockResolvedValue({
+        ...bill,
+        paymentCharges: [{ id: 'charge-1', status: 'SETTLED', refundIntent }],
+      });
+
+      const result = await service[method](user as never, 'target-1');
+
+      const calls = prisma.bill.findFirst.mock.calls as [
+        Prisma.BillFindFirstArgs,
+      ][];
+      const query = calls[0]?.[0];
+      expect(query?.where).toEqual({
+        [method === 'findOne' ? 'id' : 'tableSessionId']: 'target-1',
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+      });
+      const charges = query?.include?.paymentCharges;
+      expect(charges).toBeTruthy();
+      if (!charges || typeof charges === 'boolean')
+        throw new Error('Missing charge projection');
+      expect(charges.select?.refundIntent).toEqual({
+        select: {
+          status: true,
+          outcome: true,
+          providerConfirmedAt: true,
+          providerRefundedCents: true,
+        },
+      });
+      expect(result.paymentCharges).toEqual([
+        { id: 'charge-1', status: 'SETTLED', refundIntent },
+      ]);
+    },
+  );
 
   it('uses a permanent minimal domain journal for payment idempotency', async () => {
     const { idempotency, service } = createService();

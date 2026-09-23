@@ -3240,6 +3240,12 @@ const enUS: TranslationResource = {
         "A refund is already under way on this charge. Wait for the outcome before requesting another.",
       registered:
         "Refund registered. The amount shows on the bill once the provider confirms.",
+      confirmed:
+        "Refund confirmed by the provider. The time for credit to reach the customer depends on the payment method.",
+      notCaptured:
+        "Charge closed without capture. There was no money to return.",
+      needsAttention:
+        "This refund needs attention. Check the Payments Center to follow its resolution.",
       queued: "Refund registered. The provider confirms the return shortly.",
       alreadyQueued:
         "This charge already had a refund registered. Nothing was sent again.",

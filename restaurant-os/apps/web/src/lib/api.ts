@@ -7085,6 +7085,13 @@ export type PaymentCharge = {
   settleError: string | null;
   expiresAt: string | null;
   createdAt: string;
+  /** Desfecho persistido; SETTLED continua descrevendo a captura original. */
+  refundIntent?: {
+    status: RefundIntentStatus;
+    outcome: RefundIntentOutcome | null;
+    providerConfirmedAt: string | null;
+    providerRefundedCents: number | null;
+  } | null;
 };
 
 /** Journal da devolucao, do jeito que o servidor o devolve. */

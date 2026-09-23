@@ -26,6 +26,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   api,
   type Bill,
+  type ChargeRefundResult,
   type ExternalPaymentRecord,
   type PaymentCharge,
   type PaymentChargeRail,
@@ -244,15 +245,34 @@ const ESTADOS_QUE_ESTORNAM = new Set<PaymentChargeStatus>(["PAID", "SETTLED"]);
 /** Marcadores que o worker escreve em `settleError` enquanto tenta devolver. */
 const MARCADORES_DE_ESTORNO = ["REFUND_ATTEMPT:", "REFUND_UNSETTLED:"];
 
-/**
- * Tres respostas e nao um booleano: "ja estamos devolvendo" e uma informacao
- * diferente de "nao da para devolver", e colapsar as duas no mesmo nada faria
- * o operador clicar de novo achando que o primeiro clique se perdeu.
- */
-type EstadoDoEstorno = "OFERECE" | "EM_CURSO" | "NENHUM";
+/** O journal prevalece sobre SETTLED, marcadores legados e memoria local. */
+type EstadoDoEstorno =
+  | "OFERECE"
+  | "EM_CURSO"
+  | "CONFIRMADO"
+  | "SEM_CAPTURA"
+  | "ATENCAO"
+  | "NENHUM";
 
-function estadoDoEstorno(charge: PaymentCharge): EstadoDoEstorno {
+type ResumoDoEstorno = Pick<
+  NonNullable<PaymentCharge["refundIntent"]>,
+  "status" | "outcome"
+>;
+
+function estadoDoEstorno(
+  charge: PaymentCharge,
+  intent: ResumoDoEstorno | null | undefined = charge.refundIntent,
+): EstadoDoEstorno {
   if (!PROVEDORES_QUE_ESTORNAM.has(charge.provider)) return "NENHUM";
+  if (intent) {
+    if (intent.status === "SUCCEEDED") {
+      if (intent.outcome === "REFUNDED") return "CONFIRMADO";
+      if (intent.outcome === "NOT_CAPTURED") return "SEM_CAPTURA";
+      return "ATENCAO";
+    }
+    if (intent.status === "DEAD_LETTER") return "ATENCAO";
+    return "EM_CURSO";
+  }
   if (!ESTADOS_QUE_ESTORNAM.has(charge.status)) return "NENHUM";
   const marcador = charge.settleError ?? "";
   if (MARCADORES_DE_ESTORNO.some((prefixo) => marcador.startsWith(prefixo))) {
@@ -304,7 +324,9 @@ function ProviderRefundSection({
   const [motivo, setMotivo] = useState("");
   const [enviandoId, setEnviandoId] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [registradas, setRegistradas] = useState<string[]>([]);
+  const [registradas, setRegistradas] = useState<
+    Record<string, ChargeRefundResult["refundIntent"]>
+  >({});
 
   function nomeDoTrilho(rail?: PaymentChargeRail) {
     if (rail === "PIX") {
@@ -337,14 +359,26 @@ function ProviderRefundSection({
       const desfecho = await api.payments.refundCharge(token, charge.id, {
         reason: razao,
       });
-      setRegistradas((atuais) => [...atuais, charge.id]);
+      setRegistradas((atuais) => ({
+        ...atuais,
+        [charge.id]: desfecho.refundIntent,
+      }));
       setAbertaId(null);
       setMotivo("");
-      toast.success(
-        desfecho.replayed
-          ? t("billing.providerRefund.alreadyQueued")
-          : t("billing.providerRefund.queued"),
-      );
+      const estado = estadoDoEstorno(charge, desfecho.refundIntent);
+      if (estado === "ATENCAO") {
+        toast.danger(t("billing.providerRefund.needsAttention"));
+      } else {
+        toast.success(
+          estado === "CONFIRMADO"
+            ? t("billing.providerRefund.confirmed")
+            : estado === "SEM_CAPTURA"
+              ? t("billing.providerRefund.notCaptured")
+              : desfecho.replayed
+                ? t("billing.providerRefund.alreadyQueued")
+                : t("billing.providerRefund.queued"),
+        );
+      }
       // O lancamento compensatorio entra na conta quando o worker confirmar
       // com o provedor: recarregar aqui e o que faz o estorno aparecer sem F5.
       void queryClient.invalidateQueries({ queryKey: ["bills"] });
@@ -387,8 +421,11 @@ function ProviderRefundSection({
        */}
       <ul className="bil-pay-list">
         {cobrancas.map((charge) => {
-          const estado = estadoDoEstorno(charge);
-          const registrada = registradas.includes(charge.id);
+          const registrada = registradas[charge.id];
+          const estado = estadoDoEstorno(
+            charge,
+            charge.refundIntent ?? registrada,
+          );
           const enviando = enviandoId === charge.id;
           return (
             <li key={charge.id} data-method={tomDoTrilho(charge.rail)}>
@@ -402,10 +439,26 @@ function ProviderRefundSection({
                   status: charge.status,
                 })}
                 {estado === "EM_CURSO" && (
-                  <small>{t("billing.providerRefund.inFlight")}</small>
+                  <small>
+                    {t(
+                      registrada && !charge.refundIntent
+                        ? "billing.providerRefund.registered"
+                        : "billing.providerRefund.inFlight",
+                    )}
+                  </small>
                 )}
-                {registrada && (
-                  <small>{t("billing.providerRefund.registered")}</small>
+                {estado === "CONFIRMADO" && (
+                  <small role="status">
+                    {t("billing.providerRefund.confirmed")}
+                  </small>
+                )}
+                {estado === "SEM_CAPTURA" && (
+                  <small>{t("billing.providerRefund.notCaptured")}</small>
+                )}
+                {estado === "ATENCAO" && (
+                  <small role="alert">
+                    {t("billing.providerRefund.needsAttention")}
+                  </small>
                 )}
               </span>
               <strong className="bil-pay-amount">
@@ -438,7 +491,7 @@ function ProviderRefundSection({
                   </div>
                 )}
 
-              {abertaId === charge.id && (
+              {estado === "OFERECE" && !registrada && abertaId === charge.id && (
                 <div
                   className="billing-confirmation bil-confirm bil-refund-actions"
                   data-tone="danger"
