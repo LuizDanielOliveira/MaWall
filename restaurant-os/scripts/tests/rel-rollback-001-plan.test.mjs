@@ -38,11 +38,13 @@ const VERSIONED_MANIFEST = JSON.parse(
 describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
   it("CONTRACT: o veredito tem shape fixo e so declara estrutura valida com todo alvo observado e ancestral do HEAD", async () => {
     const git = recordingGit();
-    const assessment = await assessRollbackReadiness(
-      manifestoCompleto(),
-      inventarioExecutavel(),
-      { headSha: HEAD_SHA, now: NOW, ...git.port },
-    );
+    const manifest = manifestoCompleto();
+    const inventory = inventarioExecutavel();
+    const assessment = await assessRollbackReadiness(manifest, inventory, {
+      headSha: HEAD_SHA,
+      now: NOW,
+      ...git.port,
+    });
 
     assert.deepEqual(Object.keys(assessment).sort(), [
       "absentServices",
@@ -69,11 +71,64 @@ describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
     assert.deepEqual(assessment.problems, []);
     assert.equal(assessment.ancestry.length, assessment.readyServices.length);
     for (const entry of assessment.ancestry) {
+      const selectedRef = manifest.services[entry.service].rollback.targetRef;
+      const selectedDeployment = inventory.services[entry.service][selectedRef];
       assert.equal(entry.ancestorOfHead, true);
       assert.match(entry.gitSha, /^[0-9a-f]{40}$/u);
-      assert.equal(entry.gitSha, CURRENT_SHA);
-      assert.ok(entry.deploymentId.length > 0);
+      assert.equal(entry.targetRef, selectedRef);
+      assert.equal(entry.gitSha, selectedDeployment.gitSha);
+      assert.equal(entry.deploymentId, selectedDeployment.deploymentId);
     }
+  });
+
+  it("CONTRACT: alvos mistos preservam o deployment escolhido por servico, sem substituir previous pelo current", async () => {
+    const manifest = manifestoCompleto();
+    manifest.services.api.rollback.targetRef = "previousSuccessfulDeployment";
+    manifest.services["kafka-consumer"].rollback.targetRef =
+      "currentDeployment";
+    const inventory = inventarioExecutavel();
+    const git = recordingGit();
+    const assessment = await assessRollbackReadiness(manifest, inventory, {
+      headSha: HEAD_SHA,
+      now: NOW,
+      ...git.port,
+    });
+
+    assert.equal(assessment.result, "ROLLBACK_STRUCTURE_VALID");
+    assert.equal(assessment.promotionDecision, "NO_GO");
+    assert.deepEqual(assessment.problems, []);
+    assert.deepEqual(
+      assessment.ancestry.find((entry) => entry.service === "api"),
+      {
+        service: "api",
+        targetRef: "previousSuccessfulDeployment",
+        deploymentId:
+          inventory.services.api.previousSuccessfulDeployment.deploymentId,
+        gitSha: PREVIOUS_SHA,
+        ancestorOfHead: true,
+      },
+    );
+    assert.deepEqual(
+      assessment.ancestry.find((entry) => entry.service === "kafka-consumer"),
+      {
+        service: "kafka-consumer",
+        targetRef: "currentDeployment",
+        deploymentId:
+          inventory.services["kafka-consumer"].currentDeployment.deploymentId,
+        gitSha: CURRENT_SHA,
+        ancestorOfHead: true,
+      },
+    );
+    assert.ok(
+      git.calls.some(
+        (call) => call.op === "isAncestor" && call.args[0] === PREVIOUS_SHA,
+      ),
+    );
+    assert.ok(
+      git.calls.some(
+        (call) => call.op === "isAncestor" && call.args[0] === CURRENT_SHA,
+      ),
+    );
   });
 
   it("CONTRACT: alvo igual ao proprio HEAD e recusado — rollback no-op nao e rollback", async () => {
@@ -95,6 +150,7 @@ describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
       },
     ];
     const manifest = manifestoCompleto();
+    manifest.services.api.rollback.targetRef = "currentDeployment";
     manifest.railwayInventoryBinding.state = "AUTHENTICATED_PARTIAL";
 
     const assessment = await assessRollbackReadiness(manifest, inventory, {
@@ -119,8 +175,14 @@ describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
 
     const alvos = assessment.readyServices.length;
     assert.ok(alvos > 0);
-    assert.equal(git.calls.filter((call) => call.op === "commitExists").length, alvos);
-    assert.equal(git.calls.filter((call) => call.op === "isAncestor").length, alvos);
+    assert.equal(
+      git.calls.filter((call) => call.op === "commitExists").length,
+      alvos,
+    );
+    assert.equal(
+      git.calls.filter((call) => call.op === "isAncestor").length,
+      alvos,
+    );
     for (const call of git.calls) {
       for (const argument of call.args) {
         assert.match(argument, /^[0-9a-f]{40}$/u);
@@ -130,7 +192,9 @@ describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
     // inventar procedencia para uma peca que nao carrega commit.
     assert.deepEqual(assessment.retainedServices, ["redpanda"]);
     assert.equal(
-      git.calls.some((call) => call.args.includes(HEAD_SHA) && call.op === "commitExists"),
+      git.calls.some(
+        (call) => call.args.includes(HEAD_SHA) && call.op === "commitExists",
+      ),
       false,
       "o HEAD nao precisa ser reconferido; a pergunta e sobre o alvo",
     );
@@ -146,7 +210,10 @@ describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
 
     assert.equal(git.calls.length, 0);
     assert.deepEqual(classification.problems, []);
-    assert.equal(classification.targets.length, classification.readyServices.length);
+    assert.equal(
+      classification.targets.length,
+      classification.readyServices.length,
+    );
     assert.deepEqual(classification.buildOnlyServices, []);
     assert.deepEqual(classification.absentServices, []);
   });
@@ -174,13 +241,19 @@ describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
     const cenarios = [
       {
         nome: "SHA inexistente",
-        options: { commitExists: async () => false, isAncestor: async () => true },
+        options: {
+          commitExists: async () => false,
+          isAncestor: async () => true,
+        },
         inventory: inventarioExecutavel(),
         pattern: /SHA inexistente/u,
       },
       {
         nome: "fora da ancestralidade",
-        options: { commitExists: async () => true, isAncestor: async () => false },
+        options: {
+          commitExists: async () => true,
+          isAncestor: async () => false,
+        },
         inventory: inventarioExecutavel(),
         pattern: /nao e ancestral do HEAD/u,
       },
@@ -214,11 +287,19 @@ describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
 
   it("FAULT_INJECTION: artefato de inventario corrompido vira erro nomeado, nunca objeto meia-boca", () => {
     assert.throws(
-      () => parseStrictJsonBytes(Buffer.from("{ nao e json", "utf8"), "railwayInventory"),
+      () =>
+        parseStrictJsonBytes(
+          Buffer.from("{ nao e json", "utf8"),
+          "railwayInventory",
+        ),
       /railwayInventory: JSON invalido/u,
     );
     assert.throws(
-      () => parseStrictJsonBytes(Buffer.from([0xff, 0xfe, 0xfd]), "railwayInventory"),
+      () =>
+        parseStrictJsonBytes(
+          Buffer.from([0xff, 0xfe, 0xfd]),
+          "railwayInventory",
+        ),
       /railwayInventory: UTF-8 invalido/u,
     );
     assert.throws(
@@ -250,9 +331,15 @@ describe("REL-ROLLBACK-001 plano de rollback contra Railway falsa", () => {
     assert.deepEqual(segundo.calls, primeiro.calls);
     assert.deepEqual(manifest, manifestoAntes);
     assert.deepEqual(inventory, inventarioAntes);
-    // O alvo de rollback continua sendo o deployment observado, nao o HEAD.
-    assert.equal(primeira.ancestry[0].gitSha, CURRENT_SHA);
-    assert.notEqual(primeira.ancestry[0].gitSha, PREVIOUS_SHA);
+    // Repetir o plano preserva o deployment observado escolhido por servico.
+    for (const entry of primeira.ancestry) {
+      const selectedRef = manifest.services[entry.service].rollback.targetRef;
+      const selected = inventory.services[entry.service][selectedRef];
+      assert.equal(entry.targetRef, selectedRef);
+      assert.equal(entry.gitSha, selected.gitSha);
+      assert.equal(entry.deploymentId, selected.deploymentId);
+      assert.notEqual(entry.gitSha, HEAD_SHA);
+    }
   });
 
   it("REPLAY_IDEMPOTENCY: o comando release:rollback-check roda duas vezes com o mesmo veredito e recusa argumento", async () => {
@@ -324,6 +411,9 @@ function vereditoLinha(stderr) {
   return (
     stderr
       .split("\n")
-      .find((line) => line.includes("NO_GO") || line.includes("ROLLBACK_STRUCTURE_VALID")) ?? ""
+      .find(
+        (line) =>
+          line.includes("NO_GO") || line.includes("ROLLBACK_STRUCTURE_VALID"),
+      ) ?? ""
   );
 }
