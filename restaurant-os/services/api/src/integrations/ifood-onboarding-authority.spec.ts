@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { REQUIRE_IDEMPOTENCY } from '../domain-events/require-idempotency.decorator';
+import { handlerMetadata } from '../testing/controller-metadata';
 import { IntegrationsController } from './integrations.controller';
 
 describe('iFood managed onboarding HTTP authority', () => {
@@ -24,15 +25,17 @@ describe('iFood managed onboarding HTTP authority', () => {
       Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, IntegrationsController),
     ).toEqual(['settings.manage']);
     expect(
-      Reflect.getMetadata(
+      handlerMetadata(
         GUARDS_METADATA,
-        IntegrationsController.prototype.createManagedIfoodConnection,
+        IntegrationsController.prototype,
+        'createManagedIfoodConnection',
       ),
     ).toContain(StepUpGuard);
     expect(
-      Reflect.getMetadata(
+      handlerMetadata(
         REQUIRE_IDEMPOTENCY,
-        IntegrationsController.prototype.createManagedIfoodConnection,
+        IntegrationsController.prototype,
+        'createManagedIfoodConnection',
       ),
     ).toMatchObject({
       scope: 'integration.create-managed-ifood-connection',
@@ -40,9 +43,10 @@ describe('iFood managed onboarding HTTP authority', () => {
       execution: 'http',
     });
     expect(
-      Reflect.getMetadata(
+      handlerMetadata(
         REQUIRE_IDEMPOTENCY,
-        IntegrationsController.prototype.ifoodOnboarding,
+        IntegrationsController.prototype,
+        'ifoodOnboarding',
       ),
     ).toBeUndefined();
   });

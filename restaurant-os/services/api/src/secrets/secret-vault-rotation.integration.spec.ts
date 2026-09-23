@@ -807,7 +807,9 @@ describe('secret vault rotation (dual-key rewrap)', () => {
       const connections = new IntegrationConnectionsService(
         prisma,
         { get: () => ({ mode: 'READ_ONLY', contractVersion: 1 }) } as never,
-        { resolveWithin: async () => ({ enabled: true, limit: 1 }) } as never,
+        {
+          resolveWithin: () => Promise.resolve({ enabled: true, limit: 1 }),
+        } as never,
         vaultV2,
         new AuditLogService(prisma),
         undefined,

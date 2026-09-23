@@ -318,11 +318,14 @@ const EXPECTED_UNSAFE_INVENTORY = {
   //    dentro da transacao do kernel desfaria essa cobranca. O codigo digitado
   //    nao entra nem no recibo nem no fingerprint.
   // Explicit versioned GPS recording consent; legacy live position remains separate.
-  total: 291,
-  required: 241,
+  // +1 REQUIRED (23/09/2026): POST /integrations/ifood/connections cadastra
+  // o DRAFT gerenciado e seu segredo auditado na transacao HTTP. Retry nao
+  // deve criar outra conexao ou selar outra credencial; nao e skip de provider.
+  total: 292,
+  required: 242,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '4634116f8b3472b1124d5b43f4133d91d1861c13c096918b1a6dacce689b1b9a',
+  sha256: '7abb561cfd95031b4ddcc5ee7f652227b9d69e161e781bfad932871989fce641',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -613,6 +616,22 @@ describe('HTTP idempotency route inventory', () => {
     };
 
     expect(actual).toEqual(EXPECTED_UNSAFE_INVENTORY);
+  });
+
+  it('requires an HTTP transaction receipt for the managed iFood draft', () => {
+    const route = unsafe.find(
+      (entry) => entry.route === 'POST /integrations/ifood/connections',
+    );
+    expect(route).toMatchObject({
+      controller: 'IntegrationsController',
+      handler: 'createManagedIfoodConnection',
+      required: {
+        scope: 'integration.create-managed-ifood-connection',
+        receiptVersion: 1,
+        execution: 'http',
+      },
+    });
+    expect(route?.skip).toBeNull();
   });
 
   it('keeps every required scope unique to one route', () => {
