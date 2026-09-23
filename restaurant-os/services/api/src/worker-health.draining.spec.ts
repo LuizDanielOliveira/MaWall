@@ -39,6 +39,7 @@ describe('worker /health/ready em draining', () => {
       application,
       {
         PORT: '0',
+        LISTEN_HOST: '127.0.0.1',
         NODE_ENV: 'production',
         BACKGROUND_JOBS_ROLE: 'worker',
         BACKGROUND_JOBS_MODE: 'queue',

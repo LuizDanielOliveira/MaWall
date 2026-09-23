@@ -13,6 +13,7 @@ import {
   resolveFleetRole,
 } from './observability/fleet-registry.service';
 import { resolveReleaseCapabilities } from './config/release-capabilities';
+import { resolveListenHost } from './config/listen-host';
 import {
   processShutdownState,
   type ShutdownState,
@@ -46,6 +47,7 @@ export async function startWorkerHealthServer(
     strict: false,
   });
   const port = safePort(environment.PORT);
+  const listenHost = resolveListenHost(environment.LISTEN_HOST);
   const databaseTimeoutMs = safeTimeout(environment.HEALTH_DATABASE_TIMEOUT_MS);
   const kafkaProfile = environment.KAFKA_CONSUMER_ENABLED === 'true';
   const processRole = resolveComponent(environment);
@@ -148,7 +150,7 @@ export async function startWorkerHealthServer(
       });
     });
   });
-  await listen(server, port);
+  await listen(server, port, listenHost);
   const address = server.address();
   return {
     close: () => close(server),
@@ -239,11 +241,11 @@ function json(
   response.end(JSON.stringify(value));
 }
 
-function listen(server: Server, port: number): Promise<void> {
+function listen(server: Server, port: number, host: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const onError = (error: Error) => reject(error);
     server.once('error', onError);
-    server.listen(port, '0.0.0.0', () => {
+    server.listen(port, host, () => {
       server.off('error', onError);
       resolve();
     });

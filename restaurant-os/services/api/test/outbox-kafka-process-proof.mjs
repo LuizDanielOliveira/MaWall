@@ -1304,6 +1304,7 @@ function kafkaInboxWorkerEnvironment({
     REALTIME_REDIS_ADAPTER_ENABLED: 'true',
     REALTIME_REDIS_EMITTER_ENABLED: 'true',
     WORKER_HEALTH_ENABLED: 'true',
+    LISTEN_HOST: '127.0.0.1',
     PORT: String(port),
     OUTBOX_RELAY_ENABLED: 'false',
     WEBHOOKS_ENABLED: 'false',
