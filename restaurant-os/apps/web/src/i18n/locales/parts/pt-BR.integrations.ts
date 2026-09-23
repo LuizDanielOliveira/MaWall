@@ -301,6 +301,15 @@ const ptBRIntegrations = {
         title: "Prontidão para produção",
         subtitle: "O que ainda falta para atender cliente de verdade no iFood.",
         score: "{{ready}} de {{total}} prontos",
+        readOnly: {
+          subtitle: "Leitura das condições desta conexão, sem ações de configuração.",
+          scopeNote:
+            "Este é um diagnóstico geral. A lista pode incluir módulos opcionais; os requisitos dependem do escopo aprovado para o aplicativo desta conexão. Este diagnóstico não comprova essa aprovação nem habilita operações.",
+          score: "{{ready}} de {{total}} verificações atendidas",
+          nextLabel: "Principal pendência observada",
+          allReady:
+            "Nenhuma pendência nas verificações recebidas. Isso não comprova liberação de produção.",
+        },
         loading: "Verificando cada item…",
         loadError: "Não foi possível montar o checklist agora.",
         empty: "Nenhum item de prontidão para esta conta.",
@@ -368,6 +377,8 @@ const ptBRIntegrations = {
           },
           connection_active: {
             title: "Conexão ativa e sincronizando",
+            readOnlyDetail:
+              "A operação exige conexão ativa e leitura de eventos nos últimos 5 minutos, verificada no item de recebimento de eventos. Teste e sincronização não estão disponíveis neste diagnóstico.",
             detail:
               "A conexão precisa estar ativa e com sincronização nos últimos 5 minutos. Parada: teste a conexão e rode uma sincronização nesta tela.",
           },
@@ -378,16 +389,22 @@ const ptBRIntegrations = {
           },
           catalog_published: {
             title: "Cardápio publicado no iFood",
+            readOnlyDetail:
+              "Verificação da publicação de cardápio pelo MaWall, vinculada ao módulo Catalog. A publicação não está disponível neste diagnóstico.",
             detail:
               "Publique o cardápio no painel de publicação desta tela. Sem publicação o cliente não vê preço nem disponibilidade.",
           },
           products_unmapped: {
             title: "Produtos sem mapeamento",
+            readOnlyDetail:
+              "Produtos sem vínculo podem impedir o processamento local dos pedidos. Os vínculos não podem ser corrigidos neste diagnóstico.",
             detail:
               "Todo produto vendido no canal precisa de mapeamento. Resolva as pendências na lista de divergências desta tela.",
           },
           commission_configured: {
             title: "Comissão configurada",
+            readOnlyDetail:
+              "A comissão configurada sustenta a estimativa financeira dos pedidos. Sua edição não está disponível neste diagnóstico.",
             detail:
               "Informe a comissão do seu contrato no painel de taxas do canal. Sem ela o relatório financeiro estima errado.",
           },
@@ -439,8 +456,14 @@ const ptBRIntegrations = {
           },
           widget_configured: {
             title: "Widget configurado",
+            readOnlyDetail:
+              "Verificação da configuração do Widget. Chat, notificações e rastreio não são carregados neste diagnóstico.",
             detail:
               "Configure o Widget no Portal do Desenvolvedor para embutir chat, notificações e rastreio nesta tela.",
+          },
+          orders_awaiting_reprocess: {
+            readOnlyDetail:
+              "Verificação de pedidos recebidos que ainda aguardam processamento local. O reprocessamento não está disponível neste diagnóstico.",
           },
         },
       },
