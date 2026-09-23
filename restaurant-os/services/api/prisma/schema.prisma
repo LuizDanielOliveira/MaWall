@@ -697,6 +697,28 @@ model OperationalMetricSnapshot {
   @@index([tenantId, branchId, capturedAt, id])
 }
 
+// Durable receipt for every observed slot, including coalesced captures. One
+// row per branch; retained history remains immutable and independently purged.
+model OperationalMetricCaptureCheckpoint {
+  tenantId          String
+  branchId          String
+  observedAt        DateTime
+  lastSnapshotAt    DateTime
+  riskLevel         String
+  pendingItems      Int
+  lateItems         Int
+  breachedDeadlines Int
+  prepP50           Float?
+  prepP90           Float?
+  prepP95           Float?
+  prepP99           Float?
+  sampleSize        Int
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, branchId])
+}
+
 /**
  * =========================
  * TENANT / BRANCH
@@ -827,6 +849,7 @@ model Branch {
   aiChatConversationShares AiChatConversationShare[]
 
   operationalMetricSnapshots OperationalMetricSnapshot[]
+  operationalMetricCaptureCheckpoint OperationalMetricCaptureCheckpoint?
 
   operationalAlerts  OperationalAlert[]
   notifications      Notification[]
@@ -5495,6 +5518,7 @@ model IntegrationConnection {
   webhookReceipts           IntegrationWebhookReceipt[]
   fiscalDocuments           FiscalDocumentMirror[]
   authorityPolicies         IntegrationAuthorityPolicy[]
+  productionGrants          IntegrationProductionGrant[]
   channelPrices             ProductChannelPrice[]
   channelOrderLinks         ChannelOrderLink[]
   channelOrderDisputes      ChannelOrderDispute[]
@@ -5505,6 +5529,34 @@ model IntegrationConnection {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, provider, status])
+}
+
+/// Explicit platform approval for one iFood Orders/Events source generation.
+/// Config, health, authority policy and ACTIVE status never substitute this grant.
+model IntegrationProductionGrant {
+  id                            String   @id @default(uuid())
+  tenantId                      String
+  branchId                      String
+  connectionId                  String
+  provider                      String
+  clientId                      String
+  merchantId                    String
+  adapterVersion                Int
+  executionRevision             Int
+  credentialFingerprint         String
+  applicationApprovalEvidence   String
+  merchantAuthorizationEvidence String
+  reason                        String
+  grantedBy                     String
+  grantedAt                     DateTime @default(now())
+  expiresAt                     DateTime
+  revokedAt                     DateTime?
+  revokedBy                     String?
+  revocationReason              String?
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Restrict, map: "IntegrationProductionGrant_scope_fkey")
+
+  @@index([tenantId, branchId, connectionId, revokedAt])
 }
 
 model IntegrationSyncCursor {
@@ -5926,6 +5978,8 @@ model ProviderCommandJournal {
   tenantId     String
   branchId     String
   connectionId String
+  /// Null on legacy backlog; never eligible for the restricted iFood runtime.
+  executionRevision Int?
   merchantRef  String
   externalId   String
 
