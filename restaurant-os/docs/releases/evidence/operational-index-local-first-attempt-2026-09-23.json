@@ -1,0 +1,52 @@
+{
+  "schema": "mawall-operational-index-local/1",
+  "startedAt": "2026-09-23T05:05:35.296Z",
+  "status": "FAILED",
+  "scope": "Synthetic local fixture only; no production connections, credentials or data",
+  "rowCount": 600000,
+  "tenants": 3,
+  "branches": 15,
+  "planSource": "Actual EXPLAIN ANALYZE BUFFERS, not inferred plans",
+  "productionEstimateSource": "postgres-metrics-storage-readonly-2026-09-23T02-52-40-999Z.json",
+  "historicalProductionShortIndexBytes": 927989760,
+  "limitations": [
+    "600k synthetic rows versus approximately 4.68m estimated production rows",
+    "Warm local plans are not a production latency guarantee",
+    "Removing the index does not change TTL, row data, primary key or isolation FK",
+    "Rebuilding the index needs free disk and WAL; rollback is not instantaneous at production size"
+  ],
+  "postgres": "PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit",
+  "beforeIndexes": [
+    {
+      "name": "OperationalMetricSnapshot_pkey",
+      "bytes": "74924032",
+      "valid": true,
+      "unique": true,
+      "primary": true,
+      "definition": "CREATE UNIQUE INDEX \"OperationalMetricSnapshot_pkey\" ON public.\"OperationalMetricSnapshot\" USING btree (id)"
+    },
+    {
+      "name": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_id_idx",
+      "bytes": "119144448",
+      "valid": true,
+      "unique": false,
+      "primary": false,
+      "definition": "CREATE INDEX \"OperationalMetricSnapshot_tenantId_branchId_capturedAt_id_idx\" ON public.\"OperationalMetricSnapshot\" USING btree (\"tenantId\", \"branchId\", \"capturedAt\", id)"
+    },
+    {
+      "name": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+      "bytes": "68567040",
+      "valid": true,
+      "unique": false,
+      "primary": false,
+      "definition": "CREATE INDEX \"OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx\" ON public.\"OperationalMetricSnapshot\" USING btree (\"tenantId\", \"branchId\", \"capturedAt\")"
+    }
+  ],
+  "failure": {
+    "name": "error",
+    "code": "42804"
+  },
+  "serverStopped": true,
+  "clusterRemoved": true,
+  "finishedAt": "2026-09-23T05:07:07.582Z"
+}
