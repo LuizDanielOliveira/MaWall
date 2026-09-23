@@ -128,7 +128,10 @@ function ReadinessRow({ item }: { item: IntegrationReadinessItem }) {
   const title = t(`integrations.center.readiness.items.${item.key}.title`, {
     defaultValue: item.title,
   });
-  const detail = t(`integrations.center.readiness.items.${item.key}.detail`, {
+  const detailKey = item.detailCode
+    ? `integrations.center.readiness.items.${item.key}.details.${item.detailCode}`
+    : `integrations.center.readiness.items.${item.key}.detail`;
+  const detail = t(detailKey, {
     defaultValue: item.detail,
   });
   return (
@@ -186,7 +189,10 @@ function NextBlocker({
   const title = t(`integrations.center.readiness.items.${item.key}.title`, {
     defaultValue: item.title,
   });
-  const detail = t(`integrations.center.readiness.items.${item.key}.detail`, {
+  const detailKey = item.detailCode
+    ? `integrations.center.readiness.items.${item.key}.details.${item.detailCode}`
+    : `integrations.center.readiness.items.${item.key}.detail`;
+  const detail = t(detailKey, {
     defaultValue: item.detail,
   });
   const action = ITEM_ACTION[item.key];
@@ -325,7 +331,9 @@ export function IntegrationReadinessPanel({
           ) : (
             <div className="integration-readiness-next is-ready">
               <CheckCircle2 size={16} aria-hidden="true" />
-              <strong>{t("integrations.center.readiness.next.allReady")}</strong>
+              <strong>
+                {t("integrations.center.readiness.next.allReady")}
+              </strong>
             </div>
           )}
 

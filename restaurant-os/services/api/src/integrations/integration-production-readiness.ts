@@ -17,6 +17,8 @@
  * culpados sem acao possivel.
  */
 
+import type { IfoodReadinessEvidence } from './ifood-readiness-evidence';
+
 export type ReadinessStatus =
   'READY' | 'BLOCKED' | 'ACTION_REQUIRED' | 'UNKNOWN';
 
@@ -27,6 +29,8 @@ export type ReadinessItem = {
   title: string;
   status: ReadinessStatus;
   detail: string;
+  /** Selects the state-specific translated detail; generic copy must not overwrite it. */
+  detailCode?: string;
   owner: ReadinessOwner;
   evidence?: Record<string, unknown>;
 };
@@ -34,6 +38,12 @@ export type ReadinessItem = {
 export type ReadinessSnapshot = {
   /** Instante da leitura. Entra pelo retrato para o teste fixar o relogio. */
   now: Date;
+  ifood?: {
+    documentaryEvidence: IfoodReadinessEvidence | null;
+    declaredMerchantId: string | null;
+    productionRuntimeEnabled: boolean;
+    environment: string;
+  };
   connection: {
     status: string;
     lastSuccessfulSyncAt: Date | null;
@@ -105,6 +115,7 @@ export function buildProductionReadiness(snapshot: ReadinessSnapshot): {
   totalCount: number;
 } {
   const items: ReadinessItem[] = [
+    ...ifoodApprovalItems(snapshot),
     connectionItem(snapshot),
     pollingItem(snapshot),
     catalogItem(snapshot),
@@ -117,17 +128,124 @@ export function buildProductionReadiness(snapshot: ReadinessSnapshot): {
     financeHomologationHeaderItem(snapshot),
     cancellationReasonsItem(snapshot),
     disputesItem(snapshot),
-    ...homologationItems(),
+    ...homologationItems(snapshot),
     secretRotationItem(),
     webhookUrlItem(snapshot),
     widgetItem(snapshot),
   ];
 
+  // Order/Events by polling does not require publishing a catalog, a Financial
+  // grant, Logistics or a webhook. Keep those separate scopes out of its score.
+  // Product mapping, disputes and order operation checks remain required.
+  const requestedModules =
+    snapshot.ifood?.documentaryEvidence?.requestedModules;
+  const orderEventsOnly =
+    requestedModules?.includes('ORDER') &&
+    requestedModules.includes('EVENTS') &&
+    requestedModules.every((module) =>
+      ['MERCHANT', 'ORDER', 'EVENTS'].includes(module),
+    );
+  const scopedItems = orderEventsOnly
+    ? items.filter((item) => !ORDER_EVENTS_EXCLUDED_ITEMS.has(item.key))
+    : items;
   return {
-    items,
-    readyCount: items.filter((item) => item.status === 'READY').length,
-    totalCount: items.length,
+    items: scopedItems,
+    readyCount: scopedItems.filter((item) => item.status === 'READY').length,
+    totalCount: scopedItems.length,
   };
+}
+
+const ORDER_EVENTS_EXCLUDED_ITEMS = new Set([
+  'catalog_published',
+  'finance_reconciliation',
+  'homologation_logistics',
+  'homologation_financial',
+  'webhook_public_url',
+  'widget_configured',
+]);
+
+function ifoodApprovalItems(snapshot: ReadinessSnapshot): ReadinessItem[] {
+  const observation = snapshot.ifood?.documentaryEvidence;
+  const evidence = observation
+    ? {
+        applicationName: observation.applicationName,
+        declaredClientId: observation.clientId,
+        observedOn: observation.observedOn,
+        source: 'DOCUMENTARY_PORTAL_OBSERVATION',
+        credentialIdentityVerified: false,
+        requestedModules: observation.requestedModules,
+      }
+    : undefined;
+  const appApproved = observation?.applicationStatus === 'APPROVED';
+  const merchantId = snapshot.ifood?.declaredMerchantId;
+  const documentedMerchant = Boolean(
+    merchantId && observation?.authorizedMerchantIds.includes(merchantId),
+  );
+  return [
+    {
+      key: 'ifood_application_review',
+      title: 'Liberacao do aplicativo no iFood',
+      owner: 'MERCHANT',
+      status: !observation ? 'UNKNOWN' : appApproved ? 'READY' : 'BLOCKED',
+      detailCode: !observation
+        ? 'unknown'
+        : appApproved
+          ? 'approved'
+          : 'pending',
+      detail: !observation
+        ? 'Nao ha observacao documentada para o clientId declarado nesta conexao. Confira a identidade e o status do aplicativo no Portal do Desenvolvedor; conexao ativa nao comprova liberacao.'
+        : appApproved
+          ? 'A ultima observacao documentada mostra o aplicativo aprovado. A autorizacao desta loja e a ativacao do sistema continuam sendo verificacoes separadas.'
+          : 'O aplicativo ainda nao tem liberacao produtiva na ultima observacao do Portal. O ensaio Order/Events aprovado e preservado; acompanhe a revisao do aplicativo, sem repetir o ensaio por causa deste aviso.',
+      evidence: observation
+        ? { ...evidence, applicationStatus: observation.applicationStatus }
+        : undefined,
+    },
+    {
+      key: 'ifood_merchant_authorization',
+      title: 'Autorizacao desta loja no aplicativo',
+      owner: 'MERCHANT',
+      status: !observation
+        ? 'UNKNOWN'
+        : documentedMerchant
+          ? 'READY'
+          : 'BLOCKED',
+      detailCode: !observation
+        ? 'unknown'
+        : documentedMerchant
+          ? 'documented'
+          : 'missing',
+      detail: !observation
+        ? 'A autorizacao desta loja pelo aplicativo ainda nao foi documentada. Ter merchantId ou uma conexao ACTIVE no MaWall nao prova a autorizacao no iFood.'
+        : documentedMerchant
+          ? 'Esta loja consta na ultima observacao documentada do aplicativo. Confirme o acesso com a credencial correspondente antes da ativacao; este registro nao faz chamadas ao parceiro.'
+          : 'Esta loja nao consta como autorizada na ultima observacao do aplicativo. Solicite e confirme o acesso no iFood antes de receber pedidos reais.',
+      evidence: observation
+        ? {
+            ...evidence,
+            merchantDocumented: documentedMerchant,
+            authorizedMerchantCount: observation.authorizedMerchantIds.length,
+          }
+        : undefined,
+    },
+    {
+      key: 'ifood_runtime',
+      title: 'Operacao produtiva no MaWall',
+      owner: 'SYSTEM',
+      status: snapshot.ifood?.productionRuntimeEnabled ? 'READY' : 'BLOCKED',
+      detailCode: snapshot.ifood?.productionRuntimeEnabled
+        ? 'enabled'
+        : 'blocked',
+      detail: snapshot.ifood?.productionRuntimeEnabled
+        ? 'O ambiente de producao permite executar a integracao. Isso nao substitui a liberacao do aplicativo, a autorizacao da loja nem as provas de cada modulo.'
+        : 'A operacao produtiva do iFood continua desativada neste ambiente. Homologacao, revisao do aplicativo e permissao da loja sao etapas separadas; esta tela nao liga flags nem libera comandos.',
+      evidence: {
+        environment: snapshot.ifood?.environment ?? 'UNKNOWN',
+        productionRuntimeEnabled:
+          snapshot.ifood?.productionRuntimeEnabled ?? false,
+      },
+    },
+  ];
 }
 
 function connectionItem(snapshot: ReadinessSnapshot): ReadinessItem {
@@ -464,22 +582,35 @@ function disputesItem(snapshot: ReadinessSnapshot): ReadinessItem {
 }
 
 /**
- * Homologacoes: SEMPRE ACTION_REQUIRED, e de proposito.
- *
- * Nada no nosso banco prova que o parceiro homologou — o resultado vive no
- * Portal do Desenvolvedor, sem endpoint que responda por ele. Marcar READY por
- * ausencia de contra-prova seria inventar a aprovacao mais cara do processo.
- * O texto entrega o passo exato para o dono conferir em minutos.
+ * An approved documentary run is not an approved application or store grant.
+ * Missing evidence stays UNKNOWN; a local ACTIVE connection proves none of them.
  */
-function homologationItems(): ReadinessItem[] {
+function homologationItems(snapshot: ReadinessSnapshot): ReadinessItem[] {
+  const observation = snapshot.ifood?.documentaryEvidence;
+  const report = observation?.orderEventsHomologation;
   return [
     {
       key: 'homologation_order',
-      title: 'Homologacao do modulo Order',
-      status: 'ACTION_REQUIRED',
+      title: 'Ensaio de homologacao Order e Events',
+      status: report?.status === 'APPROVED' ? 'READY' : 'UNKNOWN',
       owner: 'MERCHANT',
+      detailCode: report?.status === 'APPROVED' ? 'approved' : 'unknown',
       detail:
-        'Wizard self-service no Portal do Desenvolvedor (Homologacao > Nova homologacao, so o dono do app, conta CNPJ): escolhe app, loja de teste e Polling; testa conectividade, confirmar, cancelar, despachar e concluir pedido; relatorio na hora e analise final de especialistas. Rejeitou: corrigir e tentar de novo so 4 horas depois (1 tentativa por app a cada 4 h). Se o Portal ainda mostrar o processo antigo, e chamado + sessao de ~45 min com analista e 15 dias por reprovacao.',
+        report?.status === 'APPROVED'
+          ? 'O ensaio Order/Events desta aplicacao foi aprovado por polling. A aprovacao do ensaio nao libera outros modulos, nao encerra a revisao do aplicativo e nao autoriza restaurantes automaticamente.'
+          : 'Nao ha relatorio de homologacao identificado para o aplicativo declarado nesta conexao. Confira o resultado em Homologacao no Portal do Desenvolvedor; ausencia de registro aqui nao significa reprovacao nem exige refazer um ensaio aprovado.',
+      evidence: report
+        ? {
+            applicationName: observation?.applicationName,
+            declaredClientId: observation?.clientId,
+            observedOn: report.observedOn,
+            score: report.score,
+            maximumScore: report.maximumScore,
+            transport: report.transport,
+            scope: ['ORDER', 'EVENTS'],
+            source: 'DOCUMENTARY_PORTAL_OBSERVATION',
+          }
+        : undefined,
     },
     {
       key: 'homologation_logistics',

@@ -5,6 +5,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import { resolveAuthority } from './integration-authority';
+import { findIfoodReadinessEvidence } from './ifood-readiness-evidence';
 import {
   buildProductionReadiness,
   type ReadinessSnapshot,
@@ -71,12 +72,33 @@ export class IntegrationProductionReadinessService {
       },
     });
     const connection = pickConnection(connections);
+    const connectionConfig = readConfig(connection?.config);
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    const environment = this.config.get<string>('NODE_ENV', 'UNKNOWN');
+    const ifood = {
+      documentaryEvidence: findIfoodReadinessEvidence(
+        connectionConfig.clientId,
+      ),
+      declaredMerchantId:
+        typeof connectionConfig.merchantId === 'string'
+          ? connectionConfig.merchantId.trim() || null
+          : null,
+      environment,
+      productionRuntimeEnabled:
+        environment === 'production' &&
+        release.IFOOD_ENABLED &&
+        release.INTEGRATION_WRITES_ENABLED &&
+        this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'false') === 'true',
+    };
 
     if (!connection) {
       // Sem conexao nao ha o que consultar do canal, mas o checklist continua
       // util: os itens de homologacao e Portal seguem valendo.
       return {
         now: new Date(),
+        ifood,
         connection: null,
         catalog: { activeMappings: 0, lastPublishedAt: null },
         productsWithoutMapping: null,
@@ -211,6 +233,7 @@ export class IntegrationProductionReadinessService {
 
     return {
       now: new Date(),
+      ifood,
       connection: {
         status: connection.status,
         lastSuccessfulSyncAt: connection.lastSuccessfulSyncAt,

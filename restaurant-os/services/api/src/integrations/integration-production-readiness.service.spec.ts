@@ -34,6 +34,7 @@ function service(
     /** Vinculos espelhados que nunca viraram venda. */
     mirroredNotMaterialized?: number;
     enabled?: boolean;
+    configValues?: Record<string, string>;
   } = {},
 ) {
   const calls: Array<{ model: string; op: string; args: unknown }> = [];
@@ -103,8 +104,8 @@ function service(
   const instance = new IntegrationProductionReadinessService(
     prisma as never,
     {
-      get: (_key: string, fallback: string) =>
-        options.enabled ? 'true' : fallback,
+      get: (key: string, fallback: string) =>
+        options.configValues?.[key] ?? (options.enabled ? 'true' : fallback),
     } as never,
     {
       get: () =>
@@ -119,6 +120,67 @@ function service(
 }
 
 describe('retrato de prontidao', () => {
+  it('documenta o app declarado sem chamar o parceiro, ativar a conexao ou furar a trava produtiva', async () => {
+    const { instance, calls } = service({
+      connections: [
+        {
+          ...CONNECTION,
+          config: {
+            clientId: 'a448a87e-77de-42b8-8be3-4fd2baad0579',
+            merchantId: 'not-authorized',
+          },
+        },
+      ],
+      configValues: {
+        NODE_ENV: 'production',
+        IFOOD_ENABLED: 'true',
+        INTEGRATION_WRITES_ENABLED: 'true',
+        INTEGRATION_SYNC_ENABLED: 'true',
+      },
+      // No callable methods: this read is not testConnection or a provider probe.
+      adapter: {},
+    });
+    const result = await instance.readiness(USER);
+    expect(
+      result.items.find((item) => item.key === 'homologation_order'),
+    ).toMatchObject({ status: 'READY' });
+    expect(
+      result.items.find((item) => item.key === 'ifood_application_review'),
+    ).toMatchObject({ status: 'BLOCKED' });
+    expect(
+      result.items.find((item) => item.key === 'ifood_merchant_authorization'),
+    ).toMatchObject({ status: 'BLOCKED' });
+    expect(
+      result.items.find((item) => item.key === 'ifood_runtime'),
+    ).toMatchObject({
+      status: 'BLOCKED',
+      evidence: { environment: 'production', productionRuntimeEnabled: false },
+    });
+    expect(
+      calls.every((call) =>
+        ['findMany', 'findFirst', 'count'].includes(call.op),
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(result)).not.toMatch(
+      /"(?:clientSecret|secretRef|authorizedMerchantIds)"\s*:/,
+    );
+  });
+
+  it('um app diferente ou clientId apenas no segredo nao herda o ensaio MaWall', async () => {
+    for (const config of [
+      { clientId: 'different-app' },
+      { merchantId: 'store-only' },
+    ]) {
+      const { instance } = service({
+        connections: [{ ...CONNECTION, config }],
+      });
+      const result = await instance.readiness(USER);
+      expect(
+        result.items.find((item) => item.key === 'homologation_order'),
+      ).toMatchObject({ status: 'UNKNOWN' });
+    }
+  });
+
   it('escopa TODA consulta por tenantId', async () => {
     // O gate de escopo de tenant e textual e nao alcanca fake: esta assercao e
     // o que impede uma consulta nova de ler dado de outro restaurante.

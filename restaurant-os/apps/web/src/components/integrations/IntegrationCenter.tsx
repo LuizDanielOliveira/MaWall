@@ -885,14 +885,9 @@ export function IntegrationCenter({
         {t("integrations.center.title")}
       </h2>
 
-      {/* O QUE ESTA TELA DEVE AO DONO, ANTES DE QUALQUER NUMERO.
-          INT-01 nao foi certificado: esta area existe porque o dono destravou
-          por decisao propria em 16/08/2026, avisado do risco por escrito. O
-          badge verde do topo continuava dizendo "Ativa" enquanto a loja nao
-          estava homologada e nenhuma credencial existia — e foi exatamente
-          esse desencontro que custou horas antes. Nao e um aviso que se fecha:
-          ele so deixa de valer quando as tres homologacoes existirem, e nesse
-          dia sai daqui junto do documento de liberacao. */}
+      {/* Evidence belongs to an application/module and is distinct from store
+          authorization or runtime activation. Never assert that every provider
+          lacks homologation or credentials from a static banner. */}
       <section
         className="integration-uncertified"
         role="note"
@@ -912,6 +907,10 @@ export function IntegrationCenter({
           <code>{t("integrations.center.uncertified.docLink")}</code>
         </div>
       </section>
+
+      {/* The read-only diagnosis remains useful when the write-gated connection
+          list is unavailable. It never offers actions without a selected row. */}
+      {!selected && <IntegrationReadinessPanel token={token as string} />}
 
       <div
         className="integration-head"
