@@ -3,6 +3,7 @@ import { BackgroundJobLeaseLostError } from '../background-jobs/background-job-l
 import {
   LoadMonitorService,
   LoadMonitorTickError,
+  loadMetricsEqual,
   operationalLoadSnapshotId,
 } from './load-monitor.service';
 import type { LoadSnapshot } from './load-metrics';
@@ -27,6 +28,15 @@ describe('LoadMonitorService queue semantics', () => {
   });
 
   afterEach(() => jest.restoreAllMocks());
+
+  it.each(Object.keys(snapshot) as Array<keyof LoadSnapshot>)(
+    'persiste a mudanca da metrica %s, mesmo sem mudar de risco',
+    (key) => {
+      const other = { ...snapshot, [key]: key === 'riskLevel' ? 'NORMAL' : 1 };
+      expect(loadMetricsEqual(snapshot, snapshot)).toBe(true);
+      expect(loadMetricsEqual(snapshot, other)).toBe(false);
+    },
+  );
 
   it('deriva identidade estavel por tenant, filial e slot agendado', () => {
     const first = operationalLoadSnapshotId(
@@ -54,6 +64,10 @@ describe('LoadMonitorService queue semantics', () => {
     };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
+      operationalMetricCaptureCheckpoint: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({}),
+      },
       operationalMetricSnapshot: {
         findUnique: jest
           .fn()
@@ -123,6 +137,9 @@ describe('LoadMonitorService queue semantics', () => {
     expect(createInput.data.capturedAt).toBe(scheduledAt);
     expect(domainEvents.appendWithin).toHaveBeenCalledTimes(1);
     expect(domainEvents.appendWithin.mock.calls[0]?.[0]).toBe(tx);
+    expect(tx.operationalMetricCaptureCheckpoint.upsert).toHaveBeenCalledTimes(
+      1,
+    );
     expect(execution.assertOwnedWithin).toHaveBeenCalledTimes(2);
     expect(execution.assertOwnedWithin).toHaveBeenNthCalledWith(1, tx);
   });
@@ -130,6 +147,10 @@ describe('LoadMonitorService queue semantics', () => {
   it('descarta slot tardio quando snapshot mais novo ja existe', async () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
+      operationalMetricCaptureCheckpoint: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn(),
+      },
       operationalMetricSnapshot: {
         findUnique: jest.fn().mockResolvedValue(null),
         findFirst: jest.fn().mockResolvedValue({
@@ -182,6 +203,10 @@ describe('LoadMonitorService queue semantics', () => {
       new LoadMonitorTickError({
         branches: 2,
         captured: 1,
+        calculated: 1,
+        changed: 1,
+        heartbeats: 0,
+        coalesced: 0,
         deduplicated: 0,
         superseded: 0,
         failed: 1,
@@ -197,6 +222,10 @@ describe('LoadMonitorService queue semantics', () => {
     ).resolves.toEqual({
       branches: 2,
       captured: 1,
+      calculated: 1,
+      changed: 1,
+      heartbeats: 0,
+      coalesced: 0,
       deduplicated: 1,
       superseded: 0,
       failed: 0,

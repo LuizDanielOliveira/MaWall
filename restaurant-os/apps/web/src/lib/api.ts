@@ -1018,6 +1018,7 @@ export type IntegrationProvider = {
 
 export type IntegrationConnection = {
   publicId: string;
+  hasSecret?: boolean;
   provider: string;
   adapterVersion: number;
   executionRevision: number;
@@ -1040,6 +1041,8 @@ export type IntegrationConnection = {
    * `paymentFeeBps` = taxa de pagamento online, so em pedido prepaid.
    */
   config?: {
+    merchantId?: string;
+    clientId?: string;
     commissionBps?: number | null;
     commissionBpsIfoodDelivery?: number | null;
     paymentFeeBps?: number | null;

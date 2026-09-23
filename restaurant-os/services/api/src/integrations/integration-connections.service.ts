@@ -11,6 +11,8 @@ import {
   Prisma,
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
+import { ConfigService } from '@nestjs/config';
+import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
@@ -61,14 +63,17 @@ export class IntegrationConnectionsService {
      */
     @Optional()
     private readonly tenantContext: TenantContextService = new TenantContextService(),
+    @Optional() private readonly configService?: ConfigService,
+    @Optional()
+    private readonly productionGrants?: IfoodProductionGrantsService,
   ) {}
 
   providers() {
     return this.registry.list();
   }
 
-  list(tenantId: string, branchId: string) {
-    return this.prisma.integrationConnection.findMany({
+  async list(tenantId: string, branchId: string) {
+    const rows = await this.prisma.integrationConnection.findMany({
       where: { tenantId, branchId },
       orderBy: [{ displayName: 'asc' }, { createdAt: 'asc' }],
       select: {
@@ -81,6 +86,7 @@ export class IntegrationConnectionsService {
         mode: true,
         status: true,
         externalAccountRef: true,
+        secretRef: true,
         lastHealthAt: true,
         lastSuccessfulSyncAt: true,
         lastErrorCode: true,
@@ -94,6 +100,11 @@ export class IntegrationConnectionsService {
         updatedAt: true,
       },
     });
+    return rows.map(({ secretRef, ...row }) => ({
+      ...row,
+      config: publicConnectionConfig(row.config),
+      hasSecret: Boolean(secretRef),
+    }));
   }
 
   async dataHealth(tenantId: string, branchId: string) {
@@ -385,6 +396,8 @@ export class IntegrationConnectionsService {
     });
     return {
       ...created,
+      config: publicConnectionConfig((config ?? null) as Prisma.JsonValue),
+      hasSecret: Boolean(input.secretRef),
       adapterMode: adapter.mode,
       adapterContractVersion: adapter.contractVersion,
     };
@@ -519,6 +532,7 @@ export class IntegrationConnectionsService {
           // recem-salva sumiria do estado e o aviso "sem comissao" persistiria
           // logo depois de o salvamento ser confirmado.
           config: true,
+          secretRef: true,
           updatedAt: true,
         },
       });
@@ -584,12 +598,25 @@ export class IntegrationConnectionsService {
           },
         });
       }
-      return result;
+      const { secretRef, ...publicResult } = result;
+      return {
+        ...publicResult,
+        config: publicConnectionConfig(result.config),
+        hasSecret: Boolean(secretRef),
+      };
     });
   }
 
   async test(tenantId: string, branchId: string, publicId: string) {
     const connection = await this.findScoped(tenantId, branchId, publicId);
+    if (
+      (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+        'production' &&
+      connection.provider !== 'ifood'
+    )
+      throw new ForbiddenException(
+        'Diagnostico externo deste provider indisponivel no release.',
+      );
     this.assertConnectionExecutionPolicy(connection);
     this.assertConnectionSecretScope(connection);
     await this.assertConnectionMayActivate(connection);
@@ -618,6 +645,13 @@ export class IntegrationConnectionsService {
         : {};
     try {
       const health = await adapter.testConnection(this.context(connection));
+      const restrictedProduction =
+        connection.provider === 'ifood' &&
+        (this.configService?.get<string>('NODE_ENV') ??
+          process.env.NODE_ENV) === 'production';
+      const productionAuthorized = restrictedProduction
+        ? ((await this.productionGrants?.hasGrant(connection)) ?? false)
+        : true;
       await this.prisma.$transaction(async (tx) => {
         const current = await this.assertConnectionMayActivateWithin(
           tx,
@@ -634,7 +668,9 @@ export class IntegrationConnectionsService {
           },
           data: {
             status: health.ok
-              ? IntegrationConnectionStatus.ACTIVE
+              ? productionAuthorized
+                ? IntegrationConnectionStatus.ACTIVE
+                : IntegrationConnectionStatus.DRAFT
               : failureStatus(health.code),
             lastHealthAt: new Date(),
             lastErrorCode: health.ok ? null : health.code,
@@ -644,7 +680,16 @@ export class IntegrationConnectionsService {
           throw connectionStateChanged();
         }
       });
-      return health;
+      return restrictedProduction
+        ? {
+            ...health,
+            details: {
+              ...health.details,
+              productionAuthorized,
+              executionRevision: connection.executionRevision,
+            },
+          }
+        : health;
     } catch (error) {
       const code = errorCode(error);
       /*
@@ -1101,6 +1146,7 @@ export class IntegrationConnectionsService {
     branchId: string;
     provider: string;
     adapterVersion: number;
+    executionRevision?: number;
     mode: IntegrationMode;
     secretRef: string | null;
     config: Prisma.JsonValue | null;
@@ -1110,7 +1156,13 @@ export class IntegrationConnectionsService {
       tenantId: connection.tenantId,
       branchId: connection.branchId,
       connectionId: connection.id,
+      adapterVersion: connection.adapterVersion,
+      executionRevision: connection.executionRevision,
       secretRef: connection.secretRef,
+      ifoodProductionExecution:
+        connection.provider === 'ifood' &&
+        (this.configService?.get<string>('NODE_ENV') ??
+          process.env.NODE_ENV) === 'production',
       config: jsonObject(connection.config),
     };
   }
@@ -1258,6 +1310,16 @@ export function normalizeProviderConfig(
     config.documentIds = [...new Set(documentIds)];
   }
   return { ...config, environment: 'sandbox' };
+}
+
+function publicConnectionConfig(value: Prisma.JsonValue): Prisma.JsonValue {
+  if (Array.isArray(value)) return value.map(publicConnectionConfig);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !/secret|password|token|api.?key/i.test(key))
+      .map(([key, child]) => [key, publicConnectionConfig(child ?? null)]),
+  );
 }
 
 function assertNoInlineSecrets(value: Prisma.InputJsonValue | undefined) {

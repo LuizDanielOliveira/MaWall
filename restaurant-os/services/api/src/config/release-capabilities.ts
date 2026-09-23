@@ -29,6 +29,11 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
   },
   AI_MODE: { kind: 'ai-mode', scope: 'global', safeDefault: 'off' },
   IFOOD_ENABLED: { kind: 'boolean', scope: 'global', safeDefault: false },
+  IFOOD_ORDERS_ENABLED: {
+    kind: 'boolean',
+    scope: 'global',
+    safeDefault: false,
+  },
   INTEGRATION_WRITES_ENABLED: {
     kind: 'boolean',
     scope: 'global',
@@ -81,6 +86,7 @@ export type ReleaseCapabilities = {
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: AiMode;
   IFOOD_ENABLED: boolean;
+  IFOOD_ORDERS_ENABLED: boolean;
   INTEGRATION_WRITES_ENABLED: boolean;
   IMPERSONATION_ENABLED: boolean;
   SELF_SERVICE_ONBOARDING: boolean;
@@ -376,6 +382,9 @@ export function resolveReleaseCapabilities(
     AI_MODE: effectiveAiMode,
     IFOOD_ENABLED:
       configuredBoolean(values.IFOOD_ENABLED, false) && integrationWrites,
+    IFOOD_ORDERS_ENABLED:
+      configuredBoolean(values.IFOOD_ORDERS_ENABLED, false) &&
+      values.INTEGRATION_SYNC_ENABLED === 'true',
     INTEGRATION_WRITES_ENABLED: integrationWrites,
     IMPERSONATION_ENABLED: configuredBoolean(
       values.IMPERSONATION_ENABLED,
@@ -595,6 +604,7 @@ function requestedReleaseCapabilities(
     ),
     AI_MODE: aiMode(values.AI_MODE),
     IFOOD_ENABLED: configuredBoolean(values.IFOOD_ENABLED, false),
+    IFOOD_ORDERS_ENABLED: configuredBoolean(values.IFOOD_ORDERS_ENABLED, false),
     INTEGRATION_WRITES_ENABLED: configuredBoolean(
       values.INTEGRATION_WRITES_ENABLED,
       false,

@@ -339,12 +339,14 @@ export const SECTION_ACCESS = Object.freeze({
     loader: () => import("../components/integrations/IntegrationCenter"),
     queries: [
       query("integration-readiness", { allOf: ["settings.view"] }),
+      query("integration-configuration", { allOf: ["settings.manage"] }),
       query("integrations", {
         allOf: ["settings.manage"],
         capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
       }),
     ],
     actions: [
+      action("integration-configure", { allOf: ["settings.manage"] }),
       action("integration-manage", {
         allOf: ["settings.manage"],
         capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),

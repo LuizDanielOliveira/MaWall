@@ -29,6 +29,10 @@ import {
   type TenantLifecycleStatus,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { IfoodProductionGrantsService } from './ifood-production-grants.service';
+import { IFOOD_ORDERS_COMMANDS } from './ifood-production-policy';
 import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
 import { PrismaService } from '../database/prisma.service';
 import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
@@ -282,6 +286,7 @@ const DRAINABLE_CONNECTION_SELECT = {
   branchId: true,
   provider: true,
   adapterVersion: true,
+  executionRevision: true,
   mode: true,
   secretRef: true,
   config: true,
@@ -350,6 +355,9 @@ export class IntegrationSyncService {
      * suites que nada tem a ver com encerramento de conta.
      */
     private readonly posCoreGate: PosCoreGate = OPEN_POS_CORE_GATE,
+    @Optional() private readonly config?: ConfigService,
+    @Optional()
+    private readonly productionGrants?: IfoodProductionGrantsService,
   ) {
     // O "86" da tela precisa refletir no parceiro em ate 2 s, e a varredura
     // roda a cada 5 s. Este servico e quem sabe escoar uma conexao; o de
@@ -376,6 +384,7 @@ export class IntegrationSyncService {
     );
     assertConnectionActiveForRequest(connection.status);
     const stream = normalizeStream(input.stream);
+    await this.assertProductionOrders(connection, stream);
     assertAdapterStream(adapter, stream);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
@@ -564,6 +573,8 @@ export class IntegrationSyncService {
    * `channel-account-quiesce.ts`.
    */
   async enqueueDueConnections(nowValue = new Date()) {
+    if (this.isProduction() && !this.productionEnabled())
+      return { enqueued: 0, connections: 0, quiesced: 0 };
     // 30s e o teto que o iFood aceita para manter a loja online E o piso que
     // ele exige: polling mais rapido que 30 s conta como uso indevido (politica
     // de misuse do parceiro). O piso local e 30 por isso — uma configuracao
@@ -611,6 +622,14 @@ export class IntegrationSyncService {
     let enqueued = 0;
     let quiesced = 0;
     for (const connection of connections) {
+      if (
+        this.isProduction() &&
+        !(
+          connection.provider === 'ifood' &&
+          (await this.productionGrants?.hasGrant(connection))
+        )
+      )
+        continue;
       const adapter = this.registry.get(connection.provider);
       // Sem stream nao ha o que sincronizar. Um adapter so de escrita nao deve
       // gerar execucao vazia a cada ciclo.
@@ -627,7 +646,7 @@ export class IntegrationSyncService {
       // WEBHOOK continua recebendo pedido depois de silenciada, e e justamente
       // ela que mais precisa da loja fechada. Nunca derruba a varredura: uma
       // loja que nao fechou nao pode impedir as outras de sincronizar.
-      if (block || closedByUs) {
+      if (!this.isProduction() && (block || closedByUs)) {
         await this.applyStoreClosure(connection, block, closedByUs, nowValue);
       }
       if (block) {
@@ -1170,6 +1189,7 @@ export class IntegrationSyncService {
     connection: DrainableConnection,
     nowValue: Date,
   ) {
+    await this.assertProductionOrders(connection, 'orders');
     await this.assertEntitled(connection.tenantId, connection.provider);
     this.connections.assertConnectionSecretScope(connection);
     const adapter = this.registry.get(
@@ -1186,6 +1206,7 @@ export class IntegrationSyncService {
   }
 
   async processPending(limit = 10) {
+    if (this.isProduction() && !this.productionEnabled()) return [];
     const take = Math.min(50, Math.max(1, limit));
     const processed: IntegrationSyncRun[] = [];
     for (let index = 0; index < take; index += 1) {
@@ -1202,17 +1223,19 @@ export class IntegrationSyncService {
       // PRIMEIRO, e em todo tick: recibos de webhook que ja responderam 202 e
       // esperam parser + persistencia (P1-4). E o caminho do pedido chegando
       // em tempo real — nada acima dele pode atrasa-lo.
-      await this.processWebhookReceipts();
+      if (!this.isProduction()) await this.processWebhookReceipts();
     } catch {
       /* o proximo tick reencontra os recibos pelo lease vencido */
     }
     try {
-      await this.financeReconciliation?.reconcileDueConnections();
+      if (!this.isProduction())
+        await this.financeReconciliation?.reconcileDueConnections();
     } catch {
       /* proxima varredura tenta de novo; a estimativa segue valendo */
     }
     try {
-      await this.logisticsReporter?.reportRecentTransitions();
+      if (!this.isProduction())
+        await this.logisticsReporter?.reportRecentTransitions();
     } catch {
       /* o diario preserva o que ja foi enfileirado; o resto espera o ciclo */
     }
@@ -1228,7 +1251,7 @@ export class IntegrationSyncService {
       // escrita aqui. 403 (modulo Review nao habilitado no Portal) e 404
       // (caminho REST nao confirmado) sao paredes conhecidas — o servico
       // pula com motivo e loga uma vez, sem barulho a cada ciclo.
-      await this.channelReviews?.syncDueConnections();
+      if (!this.isProduction()) await this.channelReviews?.syncDueConnections();
     } catch {
       /* a proxima varredura tenta de novo; nada do pedido depende disto */
     }
@@ -1266,7 +1289,8 @@ export class IntegrationSyncService {
       // tick, porque `fetchPartnerCatalog` NAO passa pelo cache de 30 s do
       // adapter — puxar o catalogo inteiro a cada 5 s queimaria a cota do
       // parceiro para responder sempre a mesma pergunta.
-      await this.catalogReconciliation?.reconcileDueConnections();
+      if (!this.isProduction())
+        await this.catalogReconciliation?.reconcileDueConnections();
     } catch {
       /* idem: a proxima rodada reconfere */
     }
@@ -1302,8 +1326,29 @@ export class IntegrationSyncService {
   } | null> {
     return this.prisma.$transaction(async (tx) => {
       const now = new Date();
+      const productionRunScope = this.isProduction()
+        ? Prisma.sql`AND "stream" = 'orders' AND EXISTS (
+        SELECT 1 FROM "IntegrationConnection" source JOIN "IntegrationProductionGrant" grant_row
+          ON grant_row."connectionId" = source."id" AND grant_row."tenantId" = source."tenantId" AND grant_row."branchId" = source."branchId"
+        WHERE source."id" = "IntegrationSyncRun"."connectionId" AND source."provider" = 'ifood'
+          AND source."status" IN ('ACTIVE', 'DEGRADED') AND source."executionRevision" = "IntegrationSyncRun"."executionRevision"
+          AND grant_row."executionRevision" = source."executionRevision" AND grant_row."adapterVersion" = source."adapterVersion"
+          AND grant_row."revokedAt" IS NULL AND grant_row."expiresAt" > ${now} AND grant_row."grantedAt" <= "IntegrationSyncRun"."createdAt"
+      )`
+        : Prisma.empty;
       const exhaustedCandidates = await tx.integrationSyncRun.findMany({
         where: {
+          ...(this.isProduction()
+            ? {
+                stream: 'orders',
+                connection: {
+                  provider: 'ifood',
+                  productionGrants: {
+                    some: { revokedAt: null, expiresAt: { gt: now } },
+                  },
+                },
+              }
+            : {}),
           attempts: { gte: MAX_SYNC_ATTEMPTS },
           OR: [
             { status: IntegrationSyncRunStatus.PENDING },
@@ -1342,6 +1387,7 @@ export class IntegrationSyncService {
                 "leaseUntil" = NULL,
                 "updatedAt" = ${now}
             WHERE "attempts" >= ${MAX_SYNC_ATTEMPTS}
+              ${productionRunScope}
               AND (
                 "status" = 'PENDING'::"IntegrationSyncRunStatus"
                 OR (
@@ -1390,6 +1436,7 @@ export class IntegrationSyncService {
           SELECT "id", "connectionId", "startedAt"
           FROM "IntegrationSyncRun"
           WHERE "attempts" < ${MAX_SYNC_ATTEMPTS}
+            ${productionRunScope}
             AND (
               (
                 "status" = 'PENDING'::"IntegrationSyncRunStatus"
@@ -1456,6 +1503,7 @@ export class IntegrationSyncService {
           ? null
           : (cursor?.cursor ?? run.cursorBefore ?? null);
     try {
+      await this.assertProductionOrders(connection, run.stream, run.createdAt);
       await this.assertEntitled(connection.tenantId, connection.provider);
       this.connections.assertConnectionSecretScope(connection);
       this.connections.assertConnectionExecutionPolicy(connection);
@@ -1619,6 +1667,17 @@ export class IntegrationSyncService {
       // Pedidos DRAFT cujo CFM chegou de fora (Gestor de Pedidos, outro
       // sistema): a promocao roda DEPOIS do commit, pelo pipeline do aceite.
       const partnerConfirmedOrderIds: string[] = [];
+      const productionGrantId = this.isProduction()
+        ? await this.productionGrants?.acknowledgementGrantId(
+            connection,
+            run.createdAt,
+          )
+        : undefined;
+      if (this.isProduction() && !productionGrantId)
+        throw new IntegrationAdapterError(
+          'IFOOD_PRODUCTION_GRANT_REQUIRED',
+          'Autorizacao indisponivel.',
+        );
       const result = await this.prisma.$transaction(async (tx) => {
         await assertConnectionRevision(
           tx,
@@ -1626,6 +1685,25 @@ export class IntegrationSyncService {
           run.adapterVersion,
           run.executionRevision,
         );
+        if (
+          productionGrantId &&
+          !(await tx.integrationProductionGrant.findFirst({
+            where: {
+              id: productionGrantId,
+              tenantId: connection.tenantId,
+              branchId: connection.branchId,
+              connectionId: connection.id,
+              executionRevision: run.executionRevision,
+              revokedAt: null,
+              expiresAt: { gt: new Date() },
+            },
+            select: { id: true },
+          }))
+        )
+          throw new IntegrationAdapterError(
+            'IFOOD_PRODUCTION_GRANT_REQUIRED',
+            'Autorizacao revogada antes do commit.',
+          );
         const ownedRun = await assertRunOwned(tx, run.id, leaseToken);
         let tombstoned = run.tombstoned;
         if (
@@ -1758,13 +1836,45 @@ export class IntegrationSyncService {
             lastErrorCode: null,
           },
         });
+        if (productionGrantId) {
+          const configuredMerchant = (
+            connection.config as Record<string, unknown> | null
+          )?.merchantId;
+          for (const ack of pendingAcknowledgements) {
+            const idempotencyKey = `ack:${run.id}:${ack.pageNumber}`;
+            await tx.providerCommandJournal.upsert({
+              where: {
+                connectionId_idempotencyKey: {
+                  connectionId: connection.id,
+                  idempotencyKey,
+                },
+              },
+              create: {
+                tenantId: connection.tenantId,
+                branchId: connection.branchId,
+                connectionId: connection.id,
+                merchantRef:
+                  typeof configuredMerchant === 'string'
+                    ? configuredMerchant
+                    : '',
+                executionRevision: run.executionRevision,
+                type: 'ACKNOWLEDGE_EVENTS',
+                externalId: `sync:${run.id}`,
+                idempotencyKey,
+                payload: { eventIds: ack.eventIds, productionGrantId },
+                requestedBy: 'committed-polling',
+              },
+              update: {},
+            });
+          }
+        }
         return finished;
       });
 
       // Os dados estao COMMITADOS: agora o evento pode ser confirmado. A
       // falha do ack nao derruba a sincronizacao — o unico custo de nao
       // confirmar e reprocessar um evento que o upsert idempotente absorve.
-      if (adapter.sendCommand) {
+      if (adapter.sendCommand && !this.isProduction()) {
         for (const ack of pendingAcknowledgements) {
           try {
             await adapter.sendCommand(this.connections.context(connection), {
@@ -1916,6 +2026,10 @@ export class IntegrationSyncService {
      */
     defer?: boolean;
   }) {
+    if (this.isProduction())
+      throw new ForbiddenException(
+        'Webhook indisponivel neste piloto de Orders/Events.',
+      );
     const connection = await this.connections.findScoped(
       input.tenantId,
       input.branchId,
@@ -2119,6 +2233,7 @@ export class IntegrationSyncService {
    * integracao (ver `processPending`), dentro do escopo de sistema do job.
    */
   async processWebhookReceipts(limit = WEBHOOK_RECEIPT_BATCH_SIZE) {
+    if (this.isProduction()) return { processed: 0 };
     const now = new Date();
     const due = await this.prisma.integrationWebhookReceipt.findMany({
       where: {
@@ -2362,6 +2477,38 @@ export class IntegrationSyncService {
         updatedAt: true,
       },
     });
+  }
+
+  private isProduction() {
+    return (
+      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+      'production'
+    );
+  }
+
+  private productionEnabled() {
+    return resolveReleaseCapabilitiesFrom(
+      (key) => this.config?.get(key) ?? process.env[key],
+    ).IFOOD_ORDERS_ENABLED;
+  }
+
+  private async assertProductionOrders(
+    connection: DrainableConnection,
+    stream: string,
+    workCreatedAt?: Date,
+  ) {
+    if (!this.isProduction()) return;
+    if (
+      !this.productionEnabled() ||
+      connection.provider !== 'ifood' ||
+      stream !== 'orders' ||
+      !(await this.productionGrants?.hasGrant(connection, workCreatedAt))
+    ) {
+      throw new IntegrationAdapterError(
+        'IFOOD_PRODUCTION_GRANT_REQUIRED',
+        'Orders/Events exige autorizacao vigente para esta fonte.',
+      );
+    }
   }
 
   private async assertEntitled(tenantId: string, provider: string) {
@@ -3486,6 +3633,7 @@ function prismaProviderCommandStore(
           id: command.id,
           tenantId,
           status: ProviderCommandStatus.PENDING,
+          executionRevision: command.executionRevision,
         },
         data: { status: ProviderCommandStatus.IN_FLIGHT },
       });
@@ -3499,6 +3647,7 @@ function prismaProviderCommandStore(
           id: command.id,
           tenantId,
           status: ProviderCommandStatus.IN_FLIGHT,
+          executionRevision: command.executionRevision,
         },
         data: providerCommandOutcomeFields(command, transition, now),
       });
@@ -3619,9 +3768,16 @@ export async function drainProviderCommands(
   now: Date,
 ): Promise<void> {
   if (!adapter.sendCommand) return;
-  const supported = adapter.supportedCommands ?? [];
+  const productionExecution =
+    process.env.NODE_ENV === 'production' ||
+    context.ifoodProductionExecution === true;
+  if (productionExecution && adapter.provider !== 'ifood') return;
+  if (productionExecution && !Number.isSafeInteger(context.executionRevision))
+    return;
+  const supported = (adapter.supportedCommands ?? []).filter(
+    (command) => !productionExecution || IFOOD_ORDERS_COMMANDS.has(command),
+  );
   if (supported.length === 0) return;
-
   // KILL SWITCH (INT-KERNEL-001), ANTES de qualquer envio — e com leitura
   // FRESCA de status e politica, nao com a fotografia da eleicao. O drain e o
   // funil unico de TODO comando enfileirado (aceite, preparo, despacho,
@@ -3685,7 +3841,19 @@ export async function drainProviderCommands(
     // construtor esconderia dela o `tenantId` que o construtor de fato aplica.
     // Query tenant-scoped tem de PARECER tenant-scoped para quem audita.
     where: expiredProviderCommandClaimWhere(
-      { tenantId: connection.tenantId, connectionId: connection.id },
+      {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        ...(productionExecution && adapter.provider === 'ifood'
+          ? {
+              executionRevision: context.executionRevision,
+              merchantRef:
+                typeof context.config.merchantId === 'string'
+                  ? context.config.merchantId
+                  : '',
+            }
+          : {}),
+      },
       supported,
       new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
     ),
@@ -3694,7 +3862,19 @@ export async function drainProviderCommands(
 
   const due = await prisma.providerCommandJournal.findMany({
     where: dueProviderCommandsWhere(
-      { tenantId: connection.tenantId, connectionId: connection.id },
+      {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        ...(productionExecution && adapter.provider === 'ifood'
+          ? {
+              executionRevision: context.executionRevision,
+              merchantRef:
+                typeof context.config.merchantId === 'string'
+                  ? context.config.merchantId
+                  : '',
+            }
+          : {}),
+      },
       supported,
       now,
     ),
@@ -3707,6 +3887,13 @@ export async function drainProviderCommands(
   // so o laco do lote e o que exige o banco: a pendencia de cancelamento.
   const store = prismaProviderCommandStore(prisma, connection.tenantId);
   for (const command of due) {
+    if (
+      adapter.provider === 'ifood' &&
+      productionExecution &&
+      (command.executionRevision !== context.executionRevision ||
+        command.merchantRef !== context.config.merchantId)
+    )
+      continue;
     const result = await dispatchProviderCommand({
       adapter,
       context,

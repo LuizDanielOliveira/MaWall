@@ -31,7 +31,8 @@ export class OperationalLoadController {
     return this.loadMonitor.captureBranch(user.tenantId, user.branchId);
   }
 
-  // Histórico recente de snapshots (para gráfico/tendência).
+  // Last 50 changes/heartbeats, an irregular time series. A missing point is
+  // not evidence of continuous sampling; capturedAt is never refreshed in place.
   @RequirePermissions('report.view')
   @Get('history')
   async history(@CurrentUser() user: JwtPayload) {

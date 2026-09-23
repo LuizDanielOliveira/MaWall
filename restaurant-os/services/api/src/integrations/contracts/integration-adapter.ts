@@ -58,6 +58,11 @@ export interface AdapterContext {
   connectionId: string;
   secretRef: string | null;
   config: Record<string, unknown>;
+  executionRevision?: number;
+  adapterVersion?: number;
+  /** Internal diagnostic intent: token + merchant listing only, never polling. */
+  ifoodConnectionTest?: boolean;
+  ifoodProductionExecution?: boolean;
 }
 
 export interface PullRequest {

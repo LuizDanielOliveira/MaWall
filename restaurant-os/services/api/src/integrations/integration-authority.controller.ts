@@ -96,7 +96,7 @@ export class SaveIntegrationAuthorityDto {
  * integracoes. Escrever (que e mudar se a venda do canal baixa estoque e emite
  * nota) segue `settings.manage`.
  */
-@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@RequireReleaseCapability('IFOOD_ORDERS_ENABLED')
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('integrations')
 @RequireTransactionalMutations('integration-authority')

@@ -1,22 +1,85 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Optional,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
-import {
-  ReleaseCapabilityGuard,
-  RequireReleaseCapability,
-} from '../config/release-capability.guard';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import {
+  IfoodProductionGrantsService,
+  type IssueIfoodProductionGrant,
+} from './ifood-production-grants.service';
 
 @RequireTransactionalMutations('integration-platform')
-@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
-@UseGuards(JwtAuthGuard, SuperAdminGuard, ReleaseCapabilityGuard)
+@UseGuards(JwtAuthGuard, SuperAdminGuard)
 @Controller('platform/tenants/:tenantId/integrations')
 export class IntegrationsPlatformController {
-  constructor(private readonly connections: IntegrationConnectionsService) {}
+  constructor(
+    private readonly connections: IntegrationConnectionsService,
+    @Optional() private readonly grants?: IfoodProductionGrantsService,
+  ) {}
+
+  @Post('branches/:branchId/connections/:publicId/ifood-production-grants')
+  @UseGuards(StepUpGuard)
+  async grantIfoodOrders(
+    @CurrentUser() user: JwtPayload,
+    @Param('tenantId') tenantId: string,
+    @Param('branchId') branchId: string,
+    @Param('publicId') publicId: string,
+    @Body()
+    body: Omit<
+      IssueIfoodProductionGrant,
+      'tenantId' | 'branchId' | 'publicId' | 'actorId'
+    >,
+  ) {
+    if (!this.grants)
+      throw new BadRequestException('Autorizacao indisponivel.');
+    const health = await this.connections.test(tenantId, branchId, publicId);
+    if (
+      !health.ok ||
+      health.details?.executionRevision !== body.expectedExecutionRevision
+    )
+      throw new BadRequestException(
+        'Teste atual da fonte e revisao correspondente obrigatorios.',
+      );
+    return this.grants.issue({
+      ...body,
+      tenantId,
+      branchId,
+      publicId,
+      actorId: user.sub,
+    });
+  }
+
+  @Post('branches/:branchId/ifood-production-grants/:grantId/revoke')
+  @UseGuards(StepUpGuard)
+  revokeIfoodOrders(
+    @CurrentUser() user: JwtPayload,
+    @Param('tenantId') tenantId: string,
+    @Param('branchId') branchId: string,
+    @Param('grantId') grantId: string,
+    @Body() body: { reason: string },
+  ) {
+    if (!this.grants)
+      throw new BadRequestException('Autorizacao indisponivel.');
+    return this.grants.revoke({
+      tenantId,
+      branchId,
+      grantId,
+      actorId: user.sub,
+      reason: body.reason,
+    });
+  }
 
   @Get('data-health')
   dataHealth(@Param('tenantId') tenantId: string) {

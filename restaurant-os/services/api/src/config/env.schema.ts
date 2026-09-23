@@ -179,6 +179,8 @@ export const envSchema = z
     PUBLIC_VOUCHER_ON_DELIVERY: z.enum(['true', 'false']).optional(),
     AI_MODE: z.enum(['off', 'shadow', 'read-only', 'autonomous']).optional(),
     IFOOD_ENABLED: z.enum(['true', 'false']).optional(),
+    IFOOD_ORDERS_ENABLED: z.enum(['true', 'false']).optional(),
+    IFOOD_PRODUCTION_GRANT_KEY: z.string().optional(),
     INTEGRATION_WRITES_ENABLED: z.enum(['true', 'false']).optional(),
     IMPERSONATION_ENABLED: z.enum(['true', 'false']).optional(),
     IMPERSONATION_ACCESS_TTL_SECONDS: z.coerce

@@ -1514,7 +1514,11 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // 22 -> 25 em 26/08/2026: os tres `DROP COLUMN` que descartam endereco IP em
   // texto claro (`20260826120000_ip_e_dado_pessoal`). Sao a unica excecao desta
   // lista em que a PERDA DE DADO e o objetivo declarado, e nao um custo aceito.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 25);
+  // 25 -> 30: three transactional CHECK replacements and the additive ledger
+  // function/trigger, with PostgreSQL fixtures and whole-file digest binding.
+  // 30 -> 33: terminal expand-only enums, zero production census and hard-off.
+  // 33 -> 35: source-revision trigger keeps legacy NULL and fences races.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 35);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(
@@ -1527,6 +1531,8 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   for (const exception of REVIEWED_BETA_MIGRATION_EXCEPTIONS) {
     assert.match(exception.path, /^services\/api\/prisma\/migrations\//u);
     assert.match(exception.statementSha256, /^[0-9a-f]{64}$/u);
+    if (exception.migrationSha256)
+      assert.match(exception.migrationSha256, /^[0-9a-f]{64}$/u);
     assert.ok(exception.rationale.length >= 40);
   }
 

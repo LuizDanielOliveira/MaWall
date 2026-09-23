@@ -32,7 +32,7 @@ import {
 import { Handshake, Plus, Printer } from "lucide-react";
 import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
-import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
+import { channelOrdersQueryPolicy } from "../../lib/effective-feature-flags";
 import { PrintButton } from "../documents/PrintButton";
 import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
@@ -375,13 +375,10 @@ export function OrdersCenter({
   }, [canView]);
   const online = useOnlineStatus();
   const { can } = usePermissions();
-  // INTEGRATION_WRITES_ENABLED off = todo /channel-orders atras do guard 404
-  // fail-closed. As consultas de canal (disputas, fila de aceite) nem montam;
-  // resposta sem `releaseCapabilities` (API antiga) mantem o comportamento
-  // atual e nunca esconde uma falha real.
-  const channelReleasePolicy = releaseCapabilityQueryPolicy(
+  // The orders-only capability mirrors the server guard without exposing the
+  // independently gated catalog, finance or logistics surfaces.
+  const channelReleasePolicy = channelOrdersQueryPolicy(
     useEffectiveFeatureFlags(),
-    "INTEGRATION_WRITES_ENABLED",
   );
   const canQueryChannel = channelReleasePolicy === "mount";
   const canPrintKitchen = can("document.print_kitchen");

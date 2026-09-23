@@ -60,6 +60,51 @@
       "service": "synthetic-monitor"
     },
     {
+      "code": "REQUIRED_VARIABLE_NAMES_MISSING",
+      "detail": {
+        "names": [
+          "IFOOD_ORDERS_ENABLED"
+        ]
+      },
+      "service": "api"
+    },
+    {
+      "code": "REQUIRED_VARIABLE_NAMES_MISSING",
+      "detail": {
+        "names": [
+          "IFOOD_ORDERS_ENABLED"
+        ]
+      },
+      "service": "kafka-consumer"
+    },
+    {
+      "code": "REQUIRED_VARIABLE_NAMES_MISSING",
+      "detail": {
+        "names": [
+          "IFOOD_ORDERS_ENABLED"
+        ]
+      },
+      "service": "worker"
+    },
+    {
+      "code": "REQUIRED_VARIABLE_NAMES_MISSING",
+      "detail": {
+        "names": [
+          "IFOOD_ORDERS_ENABLED"
+        ]
+      },
+      "service": "worker-analytics"
+    },
+    {
+      "code": "REQUIRED_VARIABLE_NAMES_MISSING",
+      "detail": {
+        "names": [
+          "IFOOD_ORDERS_ENABLED"
+        ]
+      },
+      "service": "worker-outbound"
+    },
+    {
       "code": "ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE",
       "detail": {
         "deploymentId": "b8ed2053-178f-4117-9ff6-b074010e1b35",
@@ -268,7 +313,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "IFOOD_ORDERS_ENABLED"
+        ],
         "names": [
           "AI_DAILY_COST_CAP_CENTS",
           "AI_MODE",
@@ -408,6 +455,7 @@
           "DELIVERY_ENABLED",
           "FRONTEND_URL",
           "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
           "IMPERSONATION_ENABLED",
           "INTEGRATION_WRITES_ENABLED",
           "JWT_ACCESS_SECRET",
@@ -724,7 +772,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "IFOOD_ORDERS_ENABLED"
+        ],
         "names": [
           "AI_MODE",
           "ALERTS_ENGINE_ENABLED",
@@ -824,6 +874,7 @@
           "DATABASE_URL",
           "DELIVERY_ENABLED",
           "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
           "IMPERSONATION_ENABLED",
           "INTEGRATION_WRITES_ENABLED",
           "JWT_ACCESS_SECRET",
@@ -1346,7 +1397,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "IFOOD_ORDERS_ENABLED"
+        ],
         "names": [
           "AI_MODE",
           "ALERTS_ENGINE_ENABLED",
@@ -1432,6 +1485,7 @@
           "DATABASE_URL",
           "DELIVERY_ENABLED",
           "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
           "IMPERSONATION_ENABLED",
           "INTEGRATION_WRITES_ENABLED",
           "JWT_ACCESS_SECRET",
@@ -1528,7 +1582,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "IFOOD_ORDERS_ENABLED"
+        ],
         "names": [
           "AI_MODE",
           "ALERTS_ENGINE_ENABLED",
@@ -1614,6 +1670,7 @@
           "DATABASE_URL",
           "DELIVERY_ENABLED",
           "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
           "IMPERSONATION_ENABLED",
           "INTEGRATION_WRITES_ENABLED",
           "JWT_ACCESS_SECRET",
@@ -1710,7 +1767,9 @@
         "rootDirectory": "/restaurant-os"
       },
       "variables": {
-        "missingRequiredNames": [],
+        "missingRequiredNames": [
+          "IFOOD_ORDERS_ENABLED"
+        ],
         "names": [
           "AI_MODE",
           "ALERTS_ENGINE_ENABLED",
@@ -1803,6 +1862,7 @@
           "DATABASE_URL",
           "DELIVERY_ENABLED",
           "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
           "IMPERSONATION_ENABLED",
           "INTEGRATION_WRITES_ENABLED",
           "JWT_ACCESS_SECRET",

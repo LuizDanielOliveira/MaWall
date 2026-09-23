@@ -1,5 +1,18 @@
 # Revisão de migrations e rollback isolado — 23/09/2026
 
+Atualização posterior: a [prova PostgreSQL de 23/09](migration-review-local-2026-09-23.md)
+encerrou cinco operações estruturais com exceções exatas vinculadas ao arquivo
+inteiro. A [continuação do terminal](migration-terminal-enum-review-2026-09-23.md)
+encerrou mais três enums, deixando **20 findings em 13 migrations**; as
+limitações e pendências das demais linhas abaixo continuam válidas. O texto
+original registra o estado anterior, de 28 findings, e não foi reescrito como
+se as provas posteriores já existissem naquela execução.
+
+A migration nova de [grant iFood](migration-ifood-grant-review-2026-09-23.md)
+teve função/trigger revisados à parte: 17 grupos PostgreSQL passaram, incluindo
+rollback integral de falha tardia do DDL e preservação do journal legado NULL.
+São duas exceções novas exatas; não alteram a contagem histórica dos 20 restantes.
+
 ## Decisão e escopo
 
 A política de migrations continua **fail-closed**. Os 28 apontamentos em 17

@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { ConfigService } from '@nestjs/config';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import type { JwtPayload } from '../auth/auth.types';
@@ -40,6 +41,8 @@ export class IntegrationProductionReadinessService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly registry: AdapterRegistryService,
+    @Optional()
+    private readonly productionGrants?: IfoodProductionGrantsService,
   ) {}
 
   async readiness(user: JwtPayload) {
@@ -62,6 +65,10 @@ export class IntegrationProductionReadinessService {
       where: { tenantId, branchId, provider: IFOOD_PROVIDER },
       select: {
         id: true,
+        tenantId: true,
+        branchId: true,
+        provider: true,
+        secretRef: true,
         status: true,
         adapterVersion: true,
         executionRevision: true,
@@ -77,6 +84,11 @@ export class IntegrationProductionReadinessService {
       this.config.get(key),
     );
     const environment = this.config.get<string>('NODE_ENV', 'UNKNOWN');
+    const productionAuthorized = Boolean(
+      connection &&
+      ['ACTIVE', 'DEGRADED'].includes(connection.status) &&
+      (await this.productionGrants?.hasGrant(connection)),
+    );
     const ifood = {
       documentaryEvidence: findIfoodReadinessEvidence(
         connectionConfig.clientId,
@@ -88,9 +100,11 @@ export class IntegrationProductionReadinessService {
       environment,
       productionRuntimeEnabled:
         environment === 'production' &&
-        release.IFOOD_ENABLED &&
-        release.INTEGRATION_WRITES_ENABLED &&
+        release.IFOOD_ORDERS_ENABLED &&
+        productionAuthorized &&
         this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'false') === 'true',
+      productionAuthorized,
+      productionOrdersCapabilityEnabled: release.IFOOD_ORDERS_ENABLED,
     };
 
     if (!connection) {

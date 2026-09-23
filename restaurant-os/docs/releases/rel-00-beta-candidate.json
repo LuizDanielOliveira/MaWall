@@ -10,14 +10,14 @@
   },
   "schemaActual": {
     "source": "candidate-tree",
-    "migrationHead": "20260922121000_retention_personal_classes",
-    "schemaFingerprint": "sha256:140bd065a03af211",
-    "datamodelFingerprint": "sha256:599582923e2e7c0b329afb7ce0727a897d89ef972e876915b7965ea7a2653277",
-    "migrationCount": 254
+    "migrationHead": "20260923150000_ifood_orders_production_grants",
+    "schemaFingerprint": "sha256:e9bf64aa9e59664a",
+    "datamodelFingerprint": "sha256:6332640667dda785392193915a2d589b393bef864eb751a67ddb988b7d8edce4",
+    "migrationCount": 256
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
-    "sha256": "sha256:6f305e5746264639313c7dcb55e2c334296e53698fc3d03bd9b2fde294655fed",
+    "sha256": "sha256:e3541991f651746ee56a40614380b8b34e4d8862437788ef66d64acf0c888e66",
     "state": "AUTHENTICATED_PARTIAL"
   },
   "betaProfile": {
@@ -30,6 +30,7 @@
     "PUBLIC_VOUCHER_ON_DELIVERY": "false",
     "AI_MODE": "read-only",
     "IFOOD_ENABLED": "false",
+    "IFOOD_ORDERS_ENABLED": "false",
     "INTEGRATION_WRITES_ENABLED": "false",
     "IMPERSONATION_ENABLED": "false",
     "SELF_SERVICE_ONBOARDING": "false",

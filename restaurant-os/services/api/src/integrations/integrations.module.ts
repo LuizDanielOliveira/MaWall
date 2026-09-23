@@ -58,6 +58,9 @@ import { ChannelOrdersController } from './channel-orders.controller';
 import { MenuStockService } from './menu-stock.service';
 import { IntegrationsController } from './integrations.controller';
 import { IntegrationsPlatformController } from './integrations-platform.controller';
+import { IfoodProductionGrantsService } from './ifood-production-grants.service';
+import { IfoodOrdersScopeGuard } from './ifood-orders-scope.guard';
+import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
 
 @Module({
   imports: [
@@ -127,6 +130,12 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     CsvBrPosAdapter,
     NuvemFiscalAdapter,
     IfoodAdapter,
+    IfoodProductionGrantsService,
+    IfoodOrdersScopeGuard,
+    {
+      provide: IFOOD_PRODUCTION_AUTHORIZATION,
+      useExisting: IfoodProductionGrantsService,
+    },
     {
       provide: INTEGRATION_ADAPTERS,
       inject: [

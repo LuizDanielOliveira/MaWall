@@ -4,6 +4,29 @@ import type { IntegrationsResource } from "./pt-BR.integrations";
 const enUSIntegrations: IntegrationsResource = {
   integrations: {
     center: {
+      setup: {
+        step: "Step {{step}} of 2",
+        title: "Connect your restaurant",
+        subtitle: "Add your store details and check access to iFood.",
+        emptyTitle: "Start with your store",
+        emptyBody: "Select New connection to enter your store ID and the authorized application's credentials.",
+        boundary: "Saving details prepares the connection. To receive and manage real orders, iFood must approve the application, the store must authorize it, and MaWall must enable operations.",
+        saved: "Details saved. Check access to verify the store connection.",
+        checked: "Access checked. Review the conditions below before operating real orders.",
+        checkFailed: "iFood did not confirm access to this store. Check the ID, credentials and authorization in the Partner Portal. Code: {{code}}.",
+        failed: "Could not save or verify the connection. Please try again.",
+        edit: "Edit details",
+        save: "Save details",
+        verify: "Check access",
+        pause: "Pause connection",
+        reopen: "Resume setup",
+        reopened: "Setup reopened. Check access and the requirements before resuming operations.",
+        credentials: "Credentials",
+        credentialsSaved: "Stored securely",
+        credentialsMissing: "Not provided yet",
+        notInformed: "Not provided yet",
+        keepSecret: "Leave blank to keep the stored credential. It is never displayed again.",
+      },
       hub: {
         connectionsTitle: "Connections",
         openConnection: "Open connection",
@@ -856,13 +879,13 @@ const enUSIntegrations: IntegrationsResource = {
           "There is no browser upload. Without CSV_SOURCE_LOADER on the backend, the test will fail closed.",
         sandboxSecret: "Sandbox credential",
         secretHint:
-          "Sent once over TLS to generate a scoped:v* handle. The text is cleared from the wizard memory after the attempt and never enters the config.",
+          "The credential is stored securely on the server and will not be displayed again.",
         clientId: "Sandbox client ID",
         documentIds: "Optional NFC-e IDs",
         documentIdsPlaceholder: "One Nuvem Fiscal generated ID per line",
         ifoodMerchantId: "iFood merchant ID",
         ifoodMerchantIdHint:
-          "The store identifier in the Merchant API. Without it the order polling does not know which store to read.",
+          "Enter the identifier of the store that authorized this application in iFood.",
         ifoodClientId: "Application client ID",
         ifoodSecret: "Application client secret",
         ifoodCommission: "Channel commission (%)",
@@ -880,7 +903,7 @@ const enUSIntegrations: IntegrationsResource = {
           missing: "required — not provided yet",
           commissionUnset: "not configured — the channels report will warn",
           aside:
-            "The server registers the credential with step-up MFA, returns a handle scoped to the tenant, branch and provider, and only that handle goes to the connection.",
+            "Check the store and application before saving. A security confirmation may be required to protect the credentials.",
         },
         back: "Back",
         continue: "Continue",
@@ -916,7 +939,7 @@ const enUSIntegrations: IntegrationsResource = {
           description:
             "Mirror of marketplace orders through the Merchant API. It does not accept, dispatch or cancel orders on iFood.",
           readiness:
-            "Requires an iFood Developer application credential and an approved merchant; without them the connection stays a draft.",
+            "Use the credentials of the application authorized for this store. Saving prepares the connection; operation depends on the readiness checks below.",
         },
       },
       health: {

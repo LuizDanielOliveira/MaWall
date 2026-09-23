@@ -38,6 +38,7 @@ import { ChannelOrderReviewService } from './channel-order-review.service';
 import { AwaitingChannelOrdersQueryDto } from './dto/awaiting-channel-orders-query.dto';
 import { MenuStockService } from './menu-stock.service';
 import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
+import { IfoodOrdersScopeGuard } from './ifood-orders-scope.guard';
 
 export class RejectChannelOrderDto {
   @IsString()
@@ -98,8 +99,13 @@ export class ChannelOrderCodeDto {
  * pedido do iFood parado esperando um administrador.
  */
 @RequireTransactionalMutations('channel-order')
-@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
-@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
+@RequireReleaseCapability('IFOOD_ORDERS_ENABLED')
+@UseGuards(
+  JwtAuthGuard,
+  PermissionGuard,
+  ReleaseCapabilityGuard,
+  IfoodOrdersScopeGuard,
+)
 @Controller('channel-orders')
 export class ChannelOrdersController {
   constructor(

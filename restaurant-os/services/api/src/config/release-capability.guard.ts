@@ -28,6 +28,7 @@ export type RoutedReleaseCapability =
   | 'AI_MODE'
   | 'DELIVERY_ENABLED'
   | 'INTEGRATION_WRITES_ENABLED'
+  | 'IFOOD_ORDERS_ENABLED'
   /** O portal do entregador por link e a emissao do link no painel. */
   | 'COURIER_LINK';
 
@@ -76,7 +77,9 @@ export class ReleaseCapabilityGuard implements CanActivate {
     const enabled =
       requirement.capability === 'AI_MODE'
         ? (requirement.aiModes ?? []).includes(release.AI_MODE)
-        : release[requirement.capability];
+        : requirement.capability === 'IFOOD_ORDERS_ENABLED'
+          ? release.IFOOD_ORDERS_ENABLED || release.INTEGRATION_WRITES_ENABLED
+          : release[requirement.capability];
 
     if (!enabled) {
       // 404, e nao 403/503: a resposta nao revela se o recurso existe e esta
