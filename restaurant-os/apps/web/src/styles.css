@@ -14523,6 +14523,8 @@ textarea:focus-visible {
 .dloc-current.is-empty { background: var(--surface-muted); border-color: var(--border); color: var(--muted); }
 .dloc-form { display: flex; gap: 8px; }
 .dloc-form input { flex: 1; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-muted); color: var(--text); font-size: 0.8125rem; }
+.dloc-without-number { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
+.dloc-without-number input { inline-size: 24px; block-size: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent); }
 .dloc-save { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 9px; border: none; background: var(--accent); color: var(--accent-contrast, #fff); font-size: 0.8125rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .dloc-save:disabled { opacity: 0.55; cursor: default; }
 .dloc-spin { animation: dloc-rot 0.9s linear infinite; }

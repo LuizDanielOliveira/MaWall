@@ -9,6 +9,7 @@ const enUSIntegrations: IntegrationsResource = {
         subtitle: "Choose an integration to set up or review.",
         orders: "Orders",
         payments: "Payments",
+        mercadoPagoName: "Mercado Pago",
         fiscal: "Tax",
         data: "Data",
         ifood: "Connect your restaurant to receive and follow iFood orders.",
