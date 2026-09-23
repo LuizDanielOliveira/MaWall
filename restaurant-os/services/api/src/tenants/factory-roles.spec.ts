@@ -26,10 +26,10 @@ const TODAS_AS_CHAVES = [
 
 function fakeDb(existing: readonly string[]) {
   const idByKey = new Map(existing.map((key, index) => [key, `perm-${index}`]));
-  const upserts: string[] = [];
+  const inserts: string[] = [];
   return {
     idByKey,
-    upserts,
+    inserts,
     permission: {
       findMany: jest.fn((args: { where: { key: { in: string[] } } }) =>
         Promise.resolve(
@@ -38,15 +38,19 @@ function fakeDb(existing: readonly string[]) {
             .map((key) => ({ id: idByKey.get(key) as string, key })),
         ),
       ),
-      upsert: jest.fn(
+      createMany: jest.fn(
         (args: {
-          where: { key: string };
-          create: { key: string; name: string; module: string };
+          data: { key: string; name: string; module: string }[];
+          skipDuplicates: true;
         }) => {
-          upserts.push(args.where.key);
-          const id = `perm-novo-${upserts.length}`;
-          idByKey.set(args.where.key, id);
-          return Promise.resolve({ id, key: args.where.key });
+          let count = 0;
+          for (const { key } of args.data) {
+            if (idByKey.has(key)) continue;
+            inserts.push(key);
+            idByKey.set(key, `perm-novo-${inserts.length}`);
+            count += 1;
+          }
+          return Promise.resolve({ count });
         },
       ),
     },
@@ -76,7 +80,7 @@ describe('fabrica de cargos de conta nova', () => {
     expect(ownerRoleTemplate.id).toBe(factoryRoleId('owner'));
     // UMA consulta, ao catalogo global. Nenhum `tenant.findFirst`.
     expect(db.permission.findMany).toHaveBeenCalledTimes(1);
-    expect(db.permission.upsert).not.toHaveBeenCalled();
+    expect(db.permission.createMany).not.toHaveBeenCalled();
 
     for (const role of SEED_ROLES) {
       const built = roles.find((candidate) => candidate.key === role.key);
@@ -111,19 +115,21 @@ describe('fabrica de cargos de conta nova', () => {
 
     const { roles } = await resolveFactoryRoles(db);
 
-    expect(db.upserts).toEqual(['cash_register.manage']);
+    expect(db.inserts).toEqual(['cash_register.manage']);
     const definicao = PERMISSION_CATALOG.find(
       (permission) => permission.key === 'cash_register.manage',
     );
-    const chamada = db.permission.upsert.mock.calls[0][0];
-    expect(chamada.where).toEqual({ key: 'cash_register.manage' });
+    const chamada = db.permission.createMany.mock.calls[0][0];
+    expect(chamada.skipDuplicates).toBe(true);
     // A linha nasce com o nome e o modulo do catalogo VERSIONADO, nao com um
     // rotulo improvisado a partir da chave.
-    expect(chamada.create).toEqual({
-      key: 'cash_register.manage',
-      name: definicao?.name,
-      module: definicao?.module,
-    });
+    expect(chamada.data).toEqual([
+      {
+        key: 'cash_register.manage',
+        name: definicao?.name,
+        module: definicao?.module,
+      },
+    ]);
     const caixa = roles.find((role) => role.key === 'cashier');
     expect(keysOf(db, caixa?.permissions ?? [])).toContain(
       'cash_register.manage',
@@ -137,13 +143,51 @@ describe('fabrica de cargos de conta nova', () => {
 
     const { roles } = await resolveFactoryRoles(db);
 
-    expect(db.upserts.sort()).toEqual([...TODAS_AS_CHAVES].sort());
+    expect(db.inserts.sort()).toEqual([...TODAS_AS_CHAVES].sort());
     for (const role of SEED_ROLES) {
       const built = roles.find((candidate) => candidate.key === role.key);
       expect(keysOf(db, built?.permissions ?? [])).toEqual(
         [...role.permissions].sort(),
       );
     }
+  });
+
+  it('usa o id persistido pelo concorrente que ganhou a disputa da chave', async () => {
+    const missingKey = 'cash_register.manage';
+    const db = fakeDb(TODAS_AS_CHAVES.filter((key) => key !== missingKey));
+    db.permission.createMany.mockImplementationOnce(() => {
+      db.idByKey.set(missingKey, 'id-persistido-pelo-outro-provisionamento');
+      return Promise.resolve({ count: 0 });
+    });
+
+    const { roles } = await resolveFactoryRoles(db);
+
+    expect(db.permission.findMany).toHaveBeenCalledTimes(2);
+    expect(
+      roles.find((role) => role.key === 'cashier')?.permissions,
+    ).toContainEqual({
+      permissionId: 'id-persistido-pelo-outro-provisionamento',
+    });
+  });
+
+  it('recusa cargos incompletos se a releitura não confirmar a permissão', async () => {
+    const db = fakeDb(
+      TODAS_AS_CHAVES.filter((key) => key !== 'cash_register.manage'),
+    );
+    db.permission.createMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(resolveFactoryRoles(db)).rejects.toThrow(
+      'Catálogo de permissões incompleto após materialização: cash_register.manage.',
+    );
+  });
+
+  it('não mascara falha de escrita como uma concorrência resolvida', async () => {
+    const db = fakeDb([]);
+    const failure = new Error('escrita indisponível');
+    db.permission.createMany.mockRejectedValueOnce(failure);
+
+    await expect(resolveFactoryRoles(db)).rejects.toBe(failure);
+    expect(db.permission.findMany).toHaveBeenCalledTimes(1);
   });
 
   it('SEED_ROLES so pede chaves que o PERMISSION_CATALOG define', () => {
