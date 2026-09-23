@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_DECLARED_BUILD_INPUT_EQUALITY_NOT_GATE_WAIVER",
+  "capturedAt": "2026-09-23T19:12:06.409Z",
+  "inventory": "docs/releases/evidence/railway-inventory-close-five-2026-09-23.json",
+  "findingsRemain": [
+    {
+      "code": "CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE",
+      "detail": {
+        "deploymentId": "61bbf814-a7f3-467c-be90-cfe1ff36f5d2",
+        "status": "SUCCESS"
+      },
+      "service": "synthetic-monitor"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "4a38744e651579be198919149e213fc952656f70",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "db-backup"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "4a38744e651579be198919149e213fc952656f70",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "db-backup-watchdog"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "menu"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "1d88614f460831446a83d0a2de2426ad929a0827",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "redpanda"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "synthetic-monitor"
+    },
+    {
+      "code": "ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE",
+      "detail": {
+        "deploymentId": "7c892f88-394e-481c-846f-e11b0e418fd7",
+        "status": "REMOVED"
+      },
+      "service": "synthetic-monitor"
+    },
+    {
+      "code": "ROLLBACK_DEPLOYMENT_UNPROVEN",
+      "detail": {},
+      "service": "db-backup-watchdog"
+    },
+    {
+      "code": "VOLUME_RETAINED_WITHOUT_OWNER",
+      "detail": {
+        "name": "postgres-volume-gYAq",
+        "volumeId": "fb3de47d-ff31-4bad-8906-c2912a402935"
+      },
+      "service": "platform"
+    }
+  ],
+  "rows": [
+    {
+      "service": "db-backup",
+      "actualSha": "4a38744e651579be198919149e213fc952656f70",
+      "candidateSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "paths": [
+        "restaurant-os/services/db-backup/src",
+        "restaurant-os/deploy/railway/db-backup"
+      ],
+      "changedInputs": [],
+      "inputTreeSha256": {
+        "actual": "837b2c55648fbe48f6c993949c4d4250782614ca1c92b7fb8783eb9340988340",
+        "candidate": "837b2c55648fbe48f6c993949c4d4250782614ca1c92b7fb8783eb9340988340"
+      },
+      "identicalDeclaredBuildInputs": true,
+      "liveManifestEqual": true
+    },
+    {
+      "service": "db-backup-watchdog",
+      "actualSha": "4a38744e651579be198919149e213fc952656f70",
+      "candidateSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "paths": [
+        "restaurant-os/services/db-backup/src",
+        "restaurant-os/deploy/railway/db-backup-watchdog"
+      ],
+      "changedInputs": [],
+      "inputTreeSha256": {
+        "actual": "18baa2c17905076b6784a40314d12a3669e8690ff6019f15ba03802449195adf",
+        "candidate": "18baa2c17905076b6784a40314d12a3669e8690ff6019f15ba03802449195adf"
+      },
+      "identicalDeclaredBuildInputs": true,
+      "liveManifestEqual": true
+    },
+    {
+      "service": "menu",
+      "actualSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "candidateSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "paths": [
+        "restaurant-os/apps/menu",
+        "restaurant-os/packages",
+        "restaurant-os/patches",
+        "restaurant-os/.dockerignore",
+        "restaurant-os/package.json",
+        "restaurant-os/pnpm-lock.yaml",
+        "restaurant-os/pnpm-workspace.yaml",
+        "restaurant-os/turbo.json",
+        "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+        "restaurant-os/deploy/railway/menu/railway.json"
+      ],
+      "changedInputs": [],
+      "inputTreeSha256": {
+        "actual": "c616195e3f4405921850caf1476997c8014a8e6119ca1a27f8dbffda28ef2013",
+        "candidate": "c616195e3f4405921850caf1476997c8014a8e6119ca1a27f8dbffda28ef2013"
+      },
+      "identicalDeclaredBuildInputs": true,
+      "liveManifestEqual": true
+    },
+    {
+      "service": "redpanda",
+      "actualSha": "1d88614f460831446a83d0a2de2426ad929a0827",
+      "candidateSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "paths": [
+        "restaurant-os/deploy/railway/redpanda"
+      ],
+      "changedInputs": [],
+      "inputTreeSha256": {
+        "actual": "275731cf374ac1080ed8ffe873530a082b1516d277c6a067e3665ddb3a77d8db",
+        "candidate": "275731cf374ac1080ed8ffe873530a082b1516d277c6a067e3665ddb3a77d8db"
+      },
+      "identicalDeclaredBuildInputs": true,
+      "liveManifestEqual": true
+    },
+    {
+      "service": "synthetic-monitor",
+      "actualSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "candidateSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "paths": [
+        "restaurant-os/services/synthetic-monitor/src",
+        "restaurant-os/deploy/railway/synthetic-monitor"
+      ],
+      "changedInputs": [],
+      "inputTreeSha256": {
+        "actual": "279b003b0dcb50d0399108438983c120876126b68ce64910becde8e209de550a",
+        "candidate": "279b003b0dcb50d0399108438983c120876126b68ce64910becde8e209de550a"
+      },
+      "identicalDeclaredBuildInputs": true,
+      "liveManifestEqual": true
+    }
+  ],
+  "limitations": [
+    "Only declared watchPatterns and deployed manifest compared; no Docker/image runtime equality inferred.",
+    "Original inventory findings remain unchanged."
+  ]
+}
+

@@ -2480,9 +2480,8 @@ function validateLatestCurrentCoherence(service, value, problems) {
     latest.gitSha !== current.gitSha ||
     latest.status !== current.status ||
     latest.createdAt !== current.createdAt ||
-    latest.buildOnly !==
-      (value.observationState === "BUILD_ONLY" ||
-        Object.hasOwn(RAILWAY_CRON_SCHEDULES, service))
+    (!Object.hasOwn(RAILWAY_CRON_SCHEDULES, service) &&
+      latest.buildOnly !== (value.observationState === "BUILD_ONLY"))
   ) {
     problems.push(
       `inventario Railway services.${service}.latestAttempt igual ao currentDeployment exige id, gitSha, status e createdAt exatos e buildOnly coerente`,
@@ -2635,7 +2634,13 @@ function validateCompleteLatestAttempt(service, value, problems) {
   const sameAsCurrent =
     plainObject(value.currentDeployment) &&
     latest.deploymentId === value.currentDeployment.deploymentId;
-  const expectedBuildOnly = cron && sameAsCurrent;
+  // A cron keeps its built artifact while idle and starts that same deployment
+  // on schedule. Both observed buildOnly values are valid for this identity;
+  // a separate/latest candidate and continuous services still require false.
+  const buildOnlyCoherent =
+    cron && sameAsCurrent
+      ? typeof latest.buildOnly === "boolean"
+      : latest.buildOnly === false;
   const hasMaterial =
     UUID.test(String(latest.deploymentId ?? "")) &&
     (noGitDeployment
@@ -2644,7 +2649,7 @@ function validateCompleteLatestAttempt(service, value, problems) {
     typeof latest.status === "string" &&
     latest.status.trim() !== "" &&
     validIsoUtc(latest.createdAt) &&
-    latest.buildOnly === expectedBuildOnly;
+    buildOnlyCoherent;
   if (!hasMaterial) {
     problems.push(`${label} exige material completo e buildOnly canonico`);
   }

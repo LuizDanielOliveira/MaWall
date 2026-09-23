@@ -1,0 +1,763 @@
+{
+  "schemaVersion": 1,
+  "scope": "LOCAL_SYNTHETIC_RESTORE_AND_ARTIFACT_ROLLBACK",
+  "status": "LOCAL_SYNTHETIC_ARTIFACT_ROLLBACK_VERIFIED",
+  "startedAt": "2026-09-23T19:12:27.906Z",
+  "currentSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+  "targetSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+  "cloudOperations": 0,
+  "productionDatabaseConnections": 0,
+  "productionBackupDownloads": 0,
+  "phase": "roll-forward",
+  "artifacts": [
+    {
+      "role": "current",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "sourceArchiveSha256": "d4a68ed640ca71de3ff120463b403dfb42683db547b0228aad8c22e98f3f7a38",
+      "compiledJsFiles": 840,
+      "compiledJsPathAndHashListSha256": "9d746269f0f9c6bd4c4175107d15e0f81fb1ca9f0dd08a9c9126cdd217043be9",
+      "schema": {
+        "migrationHead": "20260923150000_ifood_orders_production_grants",
+        "schemaFingerprint": "sha256:e9bf64aa9e59664a",
+        "datamodelFingerprint": "sha256:6332640667dda785392193915a2d589b393bef864eb751a67ddb988b7d8edce4",
+        "migrationCount": 256
+      },
+      "lockfileSha256": "42d4d63c8a77424901422cd5087b5de9e0ab9b05a7ed0d1b816d3a68b9ee7c3e"
+    },
+    {
+      "role": "target",
+      "sourceSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+      "sourceArchiveSha256": "e660e281d8438e5ac516c3fcb76f995250a5f83a917453a5a579019d5d163845",
+      "compiledJsFiles": 840,
+      "compiledJsPathAndHashListSha256": "9d746269f0f9c6bd4c4175107d15e0f81fb1ca9f0dd08a9c9126cdd217043be9",
+      "schema": {
+        "migrationHead": "20260923150000_ifood_orders_production_grants",
+        "schemaFingerprint": "sha256:e9bf64aa9e59664a",
+        "datamodelFingerprint": "sha256:6332640667dda785392193915a2d589b393bef864eb751a67ddb988b7d8edce4",
+        "migrationCount": 256
+      },
+      "lockfileSha256": "42d4d63c8a77424901422cd5087b5de9e0ab9b05a7ed0d1b816d3a68b9ee7c3e"
+    }
+  ],
+  "appRuns": [
+    {
+      "label": "current",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "elapsedSeconds": 11.57,
+      "application": {
+        "schemaVersion": 1,
+        "status": "VERIFIED",
+        "startedAt": "2026-09-23T19:16:07.894Z",
+        "applicationStarted": true,
+        "scope": "LOCAL_ARTIFACT_READ_SMOKE_OVER_RESTORED_SYNTHETIC_SCHEMA",
+        "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "sourceExport": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-artifact-rollback-G3kiDl\\current\\restaurant-os\\services\\api",
+        "entrypoint": "Real bootstrapApi + AppModule; bind address forced to 127.0.0.1; telemetry entrypoint not started",
+        "network": {
+          "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+          "osFirewallOrContainer": false,
+          "selfTests": [
+            {
+              "transport": "tcp",
+              "blocked": true
+            },
+            {
+              "transport": "tls",
+              "blocked": true
+            },
+            {
+              "transport": "dns",
+              "blocked": true
+            },
+            {
+              "transport": "udp",
+              "blocked": true
+            },
+            {
+              "transport": "http",
+              "blocked": true
+            },
+            {
+              "transport": "https",
+              "blocked": true
+            },
+            {
+              "transport": "http2",
+              "blocked": true
+            },
+            {
+              "transport": "fetch",
+              "blocked": true
+            },
+            {
+              "transport": "subprocess",
+              "blocked": true
+            },
+            {
+              "transport": "worker",
+              "blocked": true
+            },
+            {
+              "transport": "nonloopback-listen",
+              "blocked": true
+            }
+          ],
+          "blockedDuringApplication": {},
+          "allowedConnections": 6,
+          "literalLoopbackAnswers": 2,
+          "positiveControl": {
+            "literalLoopbackListen": true,
+            "numericStringPort": true,
+            "dnsNetworkRequests": 0
+          },
+          "bindOverride": {
+            "requestedHost": "0.0.0.0",
+            "actualHost": "127.0.0.1",
+            "port": 50726
+          }
+        },
+        "requests": [
+          {
+            "label": "liveness",
+            "method": "GET",
+            "status": 200,
+            "expectedStatus": 200,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "readiness under deliberately disabled jobs",
+            "method": "GET",
+            "status": 503,
+            "expectedStatus": 503,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "restored public menu",
+            "method": "GET",
+            "status": 200,
+            "expectedStatus": 200,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "menu conditional revalidation",
+            "method": "GET",
+            "status": 304,
+            "expectedStatus": 304,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "unknown store rejected",
+            "method": "GET",
+            "status": 404,
+            "expectedStatus": 404,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "protected account route unauthenticated",
+            "method": "GET",
+            "status": 401,
+            "expectedStatus": 401,
+            "matched": true,
+            "client": "node:http explicit headers"
+          }
+        ],
+        "limitations": [
+          "HTTP read smoke only; no browser or mobile client",
+          "Not a production-environment startup: jobs, integrations and network providers are explicitly disabled",
+          "Fresh local application keys; does not prove recovery of production secrets",
+          "No payment/refund/notification/queue replay",
+          "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+          "Build exported from observed committed SHA; local synthetic read smoke does not prove production image runtime or write compatibility"
+        ],
+        "databaseReadOnlyVerified": true,
+        "environment": {
+          "dotenvDisabledByDbSuite": true,
+          "workingDirectoryPrivateAndWithoutDotenv": true,
+          "productionEnvironmentInherited": false,
+          "productionEncryptionKeysLoaded": false,
+          "databaseRole": "SELECT_ONLY",
+          "disabledFlags": [
+            "IFOOD_ENABLED",
+            "IFOOD_ORDERS_ENABLED",
+            "INTEGRATION_WRITES_ENABLED",
+            "IMPERSONATION_ENABLED",
+            "DELIVERY_ENABLED",
+            "PARTNER_API_ENABLED",
+            "PARTNER_API_DOCS_ENABLED",
+            "WEBHOOKS_ENABLED",
+            "IFOOD_WEBHOOK_ENABLED",
+            "NUVEM_FISCAL_ENABLED",
+            "WORKER_HEALTH_ENABLED",
+            "BACKGROUND_JOBS_REDRIVE_ENABLED",
+            "BACKGROUND_JOBS_DISCARD_ENABLED",
+            "BACKGROUND_JOB_SCHEDULERS_ENABLED",
+            "DEAD_LETTER_SWEEP_ENABLED",
+            "PROJECTIONS_SCHEDULER_ENABLED",
+            "DEADLINE_MONITOR_ENABLED",
+            "LOAD_MONITOR_ENABLED",
+            "ALERTS_ENGINE_ENABLED",
+            "PUBLIC_ORDER_EXPIRY_ENABLED",
+            "PAYMENT_RECONCILE_ENABLED",
+            "REALTIME_REDIS_ADAPTER_ENABLED",
+            "REALTIME_REDIS_EMITTER_ENABLED",
+            "OUTBOX_RELAY_ENABLED",
+            "OUTBOX_REDRIVE_ENABLED",
+            "KAFKA_ENABLED",
+            "KAFKA_CONSUMER_ENABLED",
+            "INTEGRATION_SYNC_ENABLED",
+            "MAIL_ENABLED",
+            "SELF_SIGNUP_ENABLED",
+            "BILLING_LIFECYCLE_ENABLED",
+            "HTTP_ACCESS_LOG_ENABLED",
+            "METRICS_ENABLED",
+            "RUM_ENABLED",
+            "AI_ANTHROPIC_ROLLBACK_ENABLED",
+            "AUTOPILOT_ENABLED",
+            "PATTERN_MONITOR_ENABLED",
+            "OUTCOME_MONITOR_ENABLED",
+            "INITIATIVE_MONITOR_ENABLED",
+            "INITIATIVE_ROLLOUT_ENABLED",
+            "CONSOLIDATION_MONITOR_ENABLED",
+            "EVENT_COGNITION_ENABLED",
+            "RETENTION_SWEEP_ENABLED",
+            "RETENTION_PURGE_ENABLED",
+            "PIX_CHARGE_RECONCILER_ENABLED",
+            "TEF_ENABLED",
+            "NFCE_ISSUANCE_ENABLED"
+          ],
+          "backgroundJobsMode": "off",
+          "aiProvider": "deterministic"
+        },
+        "listener": {
+          "host": "127.0.0.1",
+          "port": 50726
+        },
+        "backgroundJobs": {
+          "mode": "off",
+          "producerEnabled": false,
+          "workerEnabled": false,
+          "workerQueues": 0
+        },
+        "restoredMenu": {
+          "categoryCount": 1,
+          "itemCount": 1,
+          "everyItemAndBasePriceMatchesRestoredDatabase": true,
+          "tenantBoundary": "public-store enforce guard",
+          "bodySha256": "f01dbf490d1167257e4e3e7f90a4bf84fe656e24785754f21acdadb133c7b993",
+          "productIdentityAndPriceSha256": "ab76f02aca02542de406691bdef59b8a534335d469616e74dffafd6676b2d7a3"
+        },
+        "applicationClosed": true,
+        "finishedAt": "2026-09-23T19:16:19.172Z",
+        "harnessSha256": "1db29dffaddc668fc7a2051d7977d1d816be8ba148d3058536c0761ea59fe502",
+        "sourceArchiveSha256": "d4a68ed640ca71de3ff120463b403dfb42683db547b0228aad8c22e98f3f7a38"
+      },
+      "reconciliation": {
+        "label": "current",
+        "financialMetricsCompared": 189,
+        "financialCatalogSha256": "afaf6fce2b55281c82e965dd977f632ee5236bd8e1241a7853dca02ba9182aae",
+        "financialFingerprintSha256": "22ef72a2f4592c2b26cf989722106e34fb625ad9d745d480538347c2751eb7c9",
+        "sentinelsMatch": true,
+        "migrationLedgerUnchanged": true
+      }
+    },
+    {
+      "label": "rollback-target",
+      "sourceSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+      "elapsedSeconds": 11.561,
+      "application": {
+        "schemaVersion": 1,
+        "status": "VERIFIED",
+        "startedAt": "2026-09-23T19:16:21.394Z",
+        "applicationStarted": true,
+        "scope": "LOCAL_ARTIFACT_READ_SMOKE_OVER_RESTORED_SYNTHETIC_SCHEMA",
+        "sourceSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "sourceExport": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-artifact-rollback-G3kiDl\\target\\restaurant-os\\services\\api",
+        "entrypoint": "Real bootstrapApi + AppModule; bind address forced to 127.0.0.1; telemetry entrypoint not started",
+        "network": {
+          "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+          "osFirewallOrContainer": false,
+          "selfTests": [
+            {
+              "transport": "tcp",
+              "blocked": true
+            },
+            {
+              "transport": "tls",
+              "blocked": true
+            },
+            {
+              "transport": "dns",
+              "blocked": true
+            },
+            {
+              "transport": "udp",
+              "blocked": true
+            },
+            {
+              "transport": "http",
+              "blocked": true
+            },
+            {
+              "transport": "https",
+              "blocked": true
+            },
+            {
+              "transport": "http2",
+              "blocked": true
+            },
+            {
+              "transport": "fetch",
+              "blocked": true
+            },
+            {
+              "transport": "subprocess",
+              "blocked": true
+            },
+            {
+              "transport": "worker",
+              "blocked": true
+            },
+            {
+              "transport": "nonloopback-listen",
+              "blocked": true
+            }
+          ],
+          "blockedDuringApplication": {},
+          "allowedConnections": 6,
+          "literalLoopbackAnswers": 2,
+          "positiveControl": {
+            "literalLoopbackListen": true,
+            "numericStringPort": true,
+            "dnsNetworkRequests": 0
+          },
+          "bindOverride": {
+            "requestedHost": "0.0.0.0",
+            "actualHost": "127.0.0.1",
+            "port": 63366
+          }
+        },
+        "requests": [
+          {
+            "label": "liveness",
+            "method": "GET",
+            "status": 200,
+            "expectedStatus": 200,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "readiness under deliberately disabled jobs",
+            "method": "GET",
+            "status": 503,
+            "expectedStatus": 503,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "restored public menu",
+            "method": "GET",
+            "status": 200,
+            "expectedStatus": 200,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "menu conditional revalidation",
+            "method": "GET",
+            "status": 304,
+            "expectedStatus": 304,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "unknown store rejected",
+            "method": "GET",
+            "status": 404,
+            "expectedStatus": 404,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "protected account route unauthenticated",
+            "method": "GET",
+            "status": 401,
+            "expectedStatus": 401,
+            "matched": true,
+            "client": "node:http explicit headers"
+          }
+        ],
+        "limitations": [
+          "HTTP read smoke only; no browser or mobile client",
+          "Not a production-environment startup: jobs, integrations and network providers are explicitly disabled",
+          "Fresh local application keys; does not prove recovery of production secrets",
+          "No payment/refund/notification/queue replay",
+          "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+          "Build exported from observed committed SHA; local synthetic read smoke does not prove production image runtime or write compatibility"
+        ],
+        "databaseReadOnlyVerified": true,
+        "environment": {
+          "dotenvDisabledByDbSuite": true,
+          "workingDirectoryPrivateAndWithoutDotenv": true,
+          "productionEnvironmentInherited": false,
+          "productionEncryptionKeysLoaded": false,
+          "databaseRole": "SELECT_ONLY",
+          "disabledFlags": [
+            "IFOOD_ENABLED",
+            "IFOOD_ORDERS_ENABLED",
+            "INTEGRATION_WRITES_ENABLED",
+            "IMPERSONATION_ENABLED",
+            "DELIVERY_ENABLED",
+            "PARTNER_API_ENABLED",
+            "PARTNER_API_DOCS_ENABLED",
+            "WEBHOOKS_ENABLED",
+            "IFOOD_WEBHOOK_ENABLED",
+            "NUVEM_FISCAL_ENABLED",
+            "WORKER_HEALTH_ENABLED",
+            "BACKGROUND_JOBS_REDRIVE_ENABLED",
+            "BACKGROUND_JOBS_DISCARD_ENABLED",
+            "BACKGROUND_JOB_SCHEDULERS_ENABLED",
+            "DEAD_LETTER_SWEEP_ENABLED",
+            "PROJECTIONS_SCHEDULER_ENABLED",
+            "DEADLINE_MONITOR_ENABLED",
+            "LOAD_MONITOR_ENABLED",
+            "ALERTS_ENGINE_ENABLED",
+            "PUBLIC_ORDER_EXPIRY_ENABLED",
+            "PAYMENT_RECONCILE_ENABLED",
+            "REALTIME_REDIS_ADAPTER_ENABLED",
+            "REALTIME_REDIS_EMITTER_ENABLED",
+            "OUTBOX_RELAY_ENABLED",
+            "OUTBOX_REDRIVE_ENABLED",
+            "KAFKA_ENABLED",
+            "KAFKA_CONSUMER_ENABLED",
+            "INTEGRATION_SYNC_ENABLED",
+            "MAIL_ENABLED",
+            "SELF_SIGNUP_ENABLED",
+            "BILLING_LIFECYCLE_ENABLED",
+            "HTTP_ACCESS_LOG_ENABLED",
+            "METRICS_ENABLED",
+            "RUM_ENABLED",
+            "AI_ANTHROPIC_ROLLBACK_ENABLED",
+            "AUTOPILOT_ENABLED",
+            "PATTERN_MONITOR_ENABLED",
+            "OUTCOME_MONITOR_ENABLED",
+            "INITIATIVE_MONITOR_ENABLED",
+            "INITIATIVE_ROLLOUT_ENABLED",
+            "CONSOLIDATION_MONITOR_ENABLED",
+            "EVENT_COGNITION_ENABLED",
+            "RETENTION_SWEEP_ENABLED",
+            "RETENTION_PURGE_ENABLED",
+            "PIX_CHARGE_RECONCILER_ENABLED",
+            "TEF_ENABLED",
+            "NFCE_ISSUANCE_ENABLED"
+          ],
+          "backgroundJobsMode": "off",
+          "aiProvider": "deterministic"
+        },
+        "listener": {
+          "host": "127.0.0.1",
+          "port": 63366
+        },
+        "backgroundJobs": {
+          "mode": "off",
+          "producerEnabled": false,
+          "workerEnabled": false,
+          "workerQueues": 0
+        },
+        "restoredMenu": {
+          "categoryCount": 1,
+          "itemCount": 1,
+          "everyItemAndBasePriceMatchesRestoredDatabase": true,
+          "tenantBoundary": "public-store enforce guard",
+          "bodySha256": "f01dbf490d1167257e4e3e7f90a4bf84fe656e24785754f21acdadb133c7b993",
+          "productIdentityAndPriceSha256": "ab76f02aca02542de406691bdef59b8a534335d469616e74dffafd6676b2d7a3"
+        },
+        "applicationClosed": true,
+        "finishedAt": "2026-09-23T19:16:32.665Z",
+        "harnessSha256": "1db29dffaddc668fc7a2051d7977d1d816be8ba148d3058536c0761ea59fe502",
+        "sourceArchiveSha256": "e660e281d8438e5ac516c3fcb76f995250a5f83a917453a5a579019d5d163845"
+      },
+      "reconciliation": {
+        "label": "rollback-target",
+        "financialMetricsCompared": 189,
+        "financialCatalogSha256": "afaf6fce2b55281c82e965dd977f632ee5236bd8e1241a7853dca02ba9182aae",
+        "financialFingerprintSha256": "22ef72a2f4592c2b26cf989722106e34fb625ad9d745d480538347c2751eb7c9",
+        "sentinelsMatch": true,
+        "migrationLedgerUnchanged": true
+      }
+    },
+    {
+      "label": "roll-forward",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "elapsedSeconds": 14.888,
+      "application": {
+        "schemaVersion": 1,
+        "status": "VERIFIED",
+        "startedAt": "2026-09-23T19:16:35.307Z",
+        "applicationStarted": true,
+        "scope": "LOCAL_ARTIFACT_READ_SMOKE_OVER_RESTORED_SYNTHETIC_SCHEMA",
+        "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "sourceExport": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-artifact-rollback-G3kiDl\\current\\restaurant-os\\services\\api",
+        "entrypoint": "Real bootstrapApi + AppModule; bind address forced to 127.0.0.1; telemetry entrypoint not started",
+        "network": {
+          "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+          "osFirewallOrContainer": false,
+          "selfTests": [
+            {
+              "transport": "tcp",
+              "blocked": true
+            },
+            {
+              "transport": "tls",
+              "blocked": true
+            },
+            {
+              "transport": "dns",
+              "blocked": true
+            },
+            {
+              "transport": "udp",
+              "blocked": true
+            },
+            {
+              "transport": "http",
+              "blocked": true
+            },
+            {
+              "transport": "https",
+              "blocked": true
+            },
+            {
+              "transport": "http2",
+              "blocked": true
+            },
+            {
+              "transport": "fetch",
+              "blocked": true
+            },
+            {
+              "transport": "subprocess",
+              "blocked": true
+            },
+            {
+              "transport": "worker",
+              "blocked": true
+            },
+            {
+              "transport": "nonloopback-listen",
+              "blocked": true
+            }
+          ],
+          "blockedDuringApplication": {},
+          "allowedConnections": 6,
+          "literalLoopbackAnswers": 2,
+          "positiveControl": {
+            "literalLoopbackListen": true,
+            "numericStringPort": true,
+            "dnsNetworkRequests": 0
+          },
+          "bindOverride": {
+            "requestedHost": "0.0.0.0",
+            "actualHost": "127.0.0.1",
+            "port": 62167
+          }
+        },
+        "requests": [
+          {
+            "label": "liveness",
+            "method": "GET",
+            "status": 200,
+            "expectedStatus": 200,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "readiness under deliberately disabled jobs",
+            "method": "GET",
+            "status": 503,
+            "expectedStatus": 503,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "restored public menu",
+            "method": "GET",
+            "status": 200,
+            "expectedStatus": 200,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "menu conditional revalidation",
+            "method": "GET",
+            "status": 304,
+            "expectedStatus": 304,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "unknown store rejected",
+            "method": "GET",
+            "status": 404,
+            "expectedStatus": 404,
+            "matched": true,
+            "client": "node:http explicit headers"
+          },
+          {
+            "label": "protected account route unauthenticated",
+            "method": "GET",
+            "status": 401,
+            "expectedStatus": 401,
+            "matched": true,
+            "client": "node:http explicit headers"
+          }
+        ],
+        "limitations": [
+          "HTTP read smoke only; no browser or mobile client",
+          "Not a production-environment startup: jobs, integrations and network providers are explicitly disabled",
+          "Fresh local application keys; does not prove recovery of production secrets",
+          "No payment/refund/notification/queue replay",
+          "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+          "Build exported from observed committed SHA; local synthetic read smoke does not prove production image runtime or write compatibility"
+        ],
+        "databaseReadOnlyVerified": true,
+        "environment": {
+          "dotenvDisabledByDbSuite": true,
+          "workingDirectoryPrivateAndWithoutDotenv": true,
+          "productionEnvironmentInherited": false,
+          "productionEncryptionKeysLoaded": false,
+          "databaseRole": "SELECT_ONLY",
+          "disabledFlags": [
+            "IFOOD_ENABLED",
+            "IFOOD_ORDERS_ENABLED",
+            "INTEGRATION_WRITES_ENABLED",
+            "IMPERSONATION_ENABLED",
+            "DELIVERY_ENABLED",
+            "PARTNER_API_ENABLED",
+            "PARTNER_API_DOCS_ENABLED",
+            "WEBHOOKS_ENABLED",
+            "IFOOD_WEBHOOK_ENABLED",
+            "NUVEM_FISCAL_ENABLED",
+            "WORKER_HEALTH_ENABLED",
+            "BACKGROUND_JOBS_REDRIVE_ENABLED",
+            "BACKGROUND_JOBS_DISCARD_ENABLED",
+            "BACKGROUND_JOB_SCHEDULERS_ENABLED",
+            "DEAD_LETTER_SWEEP_ENABLED",
+            "PROJECTIONS_SCHEDULER_ENABLED",
+            "DEADLINE_MONITOR_ENABLED",
+            "LOAD_MONITOR_ENABLED",
+            "ALERTS_ENGINE_ENABLED",
+            "PUBLIC_ORDER_EXPIRY_ENABLED",
+            "PAYMENT_RECONCILE_ENABLED",
+            "REALTIME_REDIS_ADAPTER_ENABLED",
+            "REALTIME_REDIS_EMITTER_ENABLED",
+            "OUTBOX_RELAY_ENABLED",
+            "OUTBOX_REDRIVE_ENABLED",
+            "KAFKA_ENABLED",
+            "KAFKA_CONSUMER_ENABLED",
+            "INTEGRATION_SYNC_ENABLED",
+            "MAIL_ENABLED",
+            "SELF_SIGNUP_ENABLED",
+            "BILLING_LIFECYCLE_ENABLED",
+            "HTTP_ACCESS_LOG_ENABLED",
+            "METRICS_ENABLED",
+            "RUM_ENABLED",
+            "AI_ANTHROPIC_ROLLBACK_ENABLED",
+            "AUTOPILOT_ENABLED",
+            "PATTERN_MONITOR_ENABLED",
+            "OUTCOME_MONITOR_ENABLED",
+            "INITIATIVE_MONITOR_ENABLED",
+            "INITIATIVE_ROLLOUT_ENABLED",
+            "CONSOLIDATION_MONITOR_ENABLED",
+            "EVENT_COGNITION_ENABLED",
+            "RETENTION_SWEEP_ENABLED",
+            "RETENTION_PURGE_ENABLED",
+            "PIX_CHARGE_RECONCILER_ENABLED",
+            "TEF_ENABLED",
+            "NFCE_ISSUANCE_ENABLED"
+          ],
+          "backgroundJobsMode": "off",
+          "aiProvider": "deterministic"
+        },
+        "listener": {
+          "host": "127.0.0.1",
+          "port": 62167
+        },
+        "backgroundJobs": {
+          "mode": "off",
+          "producerEnabled": false,
+          "workerEnabled": false,
+          "workerQueues": 0
+        },
+        "restoredMenu": {
+          "categoryCount": 1,
+          "itemCount": 1,
+          "everyItemAndBasePriceMatchesRestoredDatabase": true,
+          "tenantBoundary": "public-store enforce guard",
+          "bodySha256": "f01dbf490d1167257e4e3e7f90a4bf84fe656e24785754f21acdadb133c7b993",
+          "productIdentityAndPriceSha256": "ab76f02aca02542de406691bdef59b8a534335d469616e74dffafd6676b2d7a3"
+        },
+        "applicationClosed": true,
+        "finishedAt": "2026-09-23T19:16:49.891Z",
+        "harnessSha256": "1db29dffaddc668fc7a2051d7977d1d816be8ba148d3058536c0761ea59fe502",
+        "sourceArchiveSha256": "d4a68ed640ca71de3ff120463b403dfb42683db547b0228aad8c22e98f3f7a38"
+      },
+      "reconciliation": {
+        "label": "roll-forward",
+        "financialMetricsCompared": 189,
+        "financialCatalogSha256": "afaf6fce2b55281c82e965dd977f632ee5236bd8e1241a7853dca02ba9182aae",
+        "financialFingerprintSha256": "22ef72a2f4592c2b26cf989722106e34fb625ad9d745d480538347c2751eb7c9",
+        "sentinelsMatch": true,
+        "migrationLedgerUnchanged": true
+      }
+    }
+  ],
+  "cleanup": "STOPPED_AND_REMOVED",
+  "limitations": [
+    "Synthetic fixture, not another production-backup restore",
+    "Locally compiled committed source with existing dependencies, not Railway images",
+    "Read-only HTTP smoke; no payment, refund, jobs, queue or write-compatibility certification",
+    "Node transport guards over trusted code, not an OS firewall",
+    "No production routing, image rollback, volume failover or end-to-end production RTO/RPO"
+  ],
+  "artifactWindow": {
+    "ancestor": true,
+    "changedSchemaPaths": []
+  },
+  "candidateHead": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+  "toolchain": {
+    "node": "v22.23.2",
+    "postgres": "postgres (PostgreSQL) 18.6",
+    "typescript": "5.9.3"
+  },
+  "privateDirectory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-artifact-rollback-G3kiDl",
+  "target": {
+    "host": "127.0.0.1",
+    "port": 50684,
+    "scram": true,
+    "logicalReplicationWorkers": 0,
+    "sourceDatabase": "mawall_test_drill_153b921fd29b4417b85aa66029225d43",
+    "restoredDatabase": "mawall_test_drill_a19958257513441cbe51ad789d620226"
+  },
+  "migrationLedger": {
+    "count": 256,
+    "sha256": "1389c05d0dc06b08beca104ca2167e1bce5c814e8a636ba9f0b82e954884a852"
+  },
+  "syntheticDumpSha256": "9ab26bdaecd2e0f8354dbcee2c5a8f40c9d4463dabdb492c98378a79ae1b2639",
+  "restore": {
+    "label": "restored",
+    "financialMetricsCompared": 189,
+    "financialCatalogSha256": "afaf6fce2b55281c82e965dd977f632ee5236bd8e1241a7853dca02ba9182aae",
+    "financialFingerprintSha256": "22ef72a2f4592c2b26cf989722106e34fb625ad9d745d480538347c2751eb7c9",
+    "sentinelsMatch": true,
+    "migrationLedgerUnchanged": true,
+    "elapsedSeconds": 7.523
+  },
+  "finishedAt": "2026-09-23T19:17:03.624Z",
+  "elapsedSecondsIncludingBuildAndCleanup": 275.718,
+  "runnerSha256": "aedfd7e55c6a5aebff26cf77ab84bfaea07051d4e03fbd334bc1992150638b44"
+}
