@@ -294,6 +294,15 @@ const enUSIntegrations: IntegrationsResource = {
         title: "Production readiness",
         subtitle: "What is still missing to serve real customers on iFood.",
         score: "{{ready}} of {{total}} ready",
+        readOnly: {
+          subtitle: "Read-only conditions for this connection, without configuration actions.",
+          scopeNote:
+            "This is a general diagnostic. The list may include optional modules; requirements depend on the approved scope for this connection's application. This diagnostic does not prove that approval or enable operations.",
+          score: "{{ready}} of {{total}} checks satisfied",
+          nextLabel: "Main observed issue",
+          allReady:
+            "No pending issues in the checks received. This does not prove production approval.",
+        },
         loading: "Checking each item…",
         loadError: "Could not build the checklist right now.",
         empty: "No readiness item for this account.",
@@ -360,6 +369,8 @@ const enUSIntegrations: IntegrationsResource = {
           },
           connection_active: {
             title: "Connection active and syncing",
+            readOnlyDetail:
+              "Operation requires an active connection and an event read within the last 5 minutes, checked in the event intake item. Connection tests and synchronization are not available in this diagnostic.",
             detail:
               "The connection must be active with a sync in the last 5 minutes. If it stalled, test the connection and run a sync on this screen.",
           },
@@ -370,16 +381,22 @@ const enUSIntegrations: IntegrationsResource = {
           },
           catalog_published: {
             title: "Menu published on iFood",
+            readOnlyDetail:
+              "Checks menu publication by MaWall through the Catalog module. Publishing is not available in this diagnostic.",
             detail:
               "Publish the menu in the publication panel on this screen. Without it the customer sees neither price nor availability.",
           },
           products_unmapped: {
             title: "Products without mapping",
+            readOnlyDetail:
+              "Unmapped products may prevent local order processing. Mappings cannot be changed in this diagnostic.",
             detail:
               "Every product sold on the channel needs a mapping. Clear the pending ones in the divergence list on this screen.",
           },
           commission_configured: {
             title: "Commission configured",
+            readOnlyDetail:
+              "The configured commission supports order financial estimates. Editing is not available in this diagnostic.",
             detail:
               "Enter your contract commission in the channel fees panel. Without it the financial report estimates the wrong number.",
           },
@@ -431,8 +448,14 @@ const enUSIntegrations: IntegrationsResource = {
           },
           widget_configured: {
             title: "Widget configured",
+            readOnlyDetail:
+              "Checks the Widget configuration. Chat, notifications and tracking are not loaded in this diagnostic.",
             detail:
               "Configure the Widget in the Developer Portal to embed chat, notifications and tracking on this screen.",
+          },
+          orders_awaiting_reprocess: {
+            readOnlyDetail:
+              "Checks received orders still awaiting local processing. Reprocessing is not available in this diagnostic.",
           },
         },
       },
