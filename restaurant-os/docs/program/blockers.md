@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 6d720b20a8366733af505ab9eff321d24b9018c9
+baseline_sha: fd69154b70d382b3ab2adaa25f9ff93363d58793
 generated_at: 2026-09-23
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 821
+source_snapshot_drift: 837
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 821 commits atrás de `6d720b20`.
+> O snapshot está 837 commits atrás de `fd69154b`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -41,6 +41,11 @@ para a base publicada 6d720b20 e identificam separadamente o working tree em
 continuação. Não mudam o snapshot/evaluator legado, seus estados RESOLVED_PROVEN
 ou os candidateState UNPROVEN. Convergência de migrations, recuperação local,
 monitoramento e onboarding têm limites e gates próprios.
+
+23/09, cinco frentes: reconhecimento humano e responsabilidade dos alertas foram
+confirmados; ensaios locais de processo, restore e rollback atuais passaram.
+Evidência local, controle/sandbox e leitura produtiva continuam separados.
+Estados legados do evaluator não são reescritos como nova atestação GO.
 
 | Grupo editorial                       |  Total | Abertos | `RESOLVED_PROVEN` |
 | ------------------------------------- | -----: | ------: | ----------------: |
@@ -153,16 +158,17 @@ monitoramento e onboarding têm limites e gates próprios.
 
 - **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
   29/08.
-- **Estado/dono:** `BLOCKED_DECISION` · Owner/SRE
+- **Estado/dono:** Responsável confirmado: Luiz. Recebimento humano comprovado
+  por resposta direta; SLA de incidente ainda não medido.
 - **Destrava:** `OPS-ALERT-001`, `COM-SUPPORT-001`, `INT-RUNTIME-OBS-001`; gates
   G1/G2/G3.
 - **Evidência de resolução:** `EV-20260823-OPS-ALERT-001-001`,
   `EV-20260824-OPS-ALERT-001-003`, `EV-20260825-OPS-ALERT-001-005`.
 - **Evidência que fecha:** alerta sintético recebido, reconhecido e encerrado no
   SLA; dead-man switch validado.
-- **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato. A
-  prova after-grace da base 6d720b20 agora existe; ainda faltam reconhecimento
-  humano/encerramento do alerta e observação do roster da próxima publicação.
+- **O que isto NÃO fecha:** OPS-ALERT-001 continua sem atestação integral do
+  candidato: falta encerramento cronometrado e observação da próxima publicação.
+  Recebimento humano já não é pendência.
 - **Observação 22/09:** O sintético passou em dois ciclos naturais 7be9f5b2 em
   22/09; o watchdog 3cfcb5cb teve after-grace comprovado às 03:01 UTC de 23/09.
   O novo roster cea8e2c8 recuperou api-fleet naturalmente às 03:40:09, mas a
@@ -178,6 +184,10 @@ monitoramento e onboarding têm limites e gates próprios.
   oito ciclos naturais HEALTHY, últimos 08:45:59 e 09:00:33; executável 7be9f5b.
   Recibo Discord técnico DELIVERED sem reconhecimento humano. Não certifica
   próximo SHA nem pagamentos online.
+- **Fechamento das cinco frentes:**
+  [Reconhecimento humano](../releases/evidence/monitor-human-acknowledgement-2026-09-23.json),
+  watchdog8/8 e sintético 8 jornadas naturais comprovados no 276921da;
+  [escopo](../releases/evidence/recovery-monitor-close-five-2026-09-23.md).
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
@@ -233,16 +243,23 @@ monitoramento e onboarding têm limites e gates próprios.
   indicadores, sem iniciar aplicação ou provar cron/freshness. Hashes e cleanup
   conferidos. Essas provas não incluem imagem/roteamento Railway,
   infraestrutura/chaves, workers, permissões produtivas ou RTO/RPO integrais.
-- **Observação 23/09:**
-  [Restore nativo 256](../releases/evidence/recovery-schema256-2026-09-23T08-59-56-380Z-summary.json)
-  VERIFIED: backup existente concluído às 06:20, API/três workers exportados de
-  6d720b20, reload Redis AOF local, checkpoint 15/15 deduplicado após reinício e
-  444 métricas financeiras intactas. Restore 89,52 s; preparação→smoke 189,03 s;
-  cleanup em 191,31 s; idade do backup 2,67 h. Os
+- **Observação 23/09:** [Restore nativo
+  256](../releases/evidence/recovery-schema
+  256-2026-09-23T08-59-56-380Z-summary.json) VERIFIED: backup existente
+  concluído às 06:20, API/três workers exportados de 6d720b20, reload Redis AOF
+  local, checkpoint 15/15 deduplicado após reinício e 444 métricas financeiras
+  intactas. Restore 89,52 s; preparação→smoke 189,03 s; cleanup em 191,31 s;
+  idade do backup 2,67 h. Os
   [limites](../releases/evidence/recovery-observability-2026-09-23.md) excluem
   imagem/roteamento/volumes Railway, segredos, Kafka/Redis produtivos, failover
   e RTO/RPO integral. Origem do disparo não é atestada pelo manifesto; não são
   três novos crons 256.
+- **Fechamento das cinco frentes:**
+  [Restore atual e rollbacklocal](../releases/evidence/recovery-monitor-close-five-2026-09-23.md)
+  passaram.
+  [Plano cloud](../releases/evidence/cloud-recovery-execution-plan-2026-09-23.md)
+  preparado mas sem canal de imagem/isolamento demonstrado; não autoriza gasto.
+  Três backups atuais naturais pendentes.
 
 ## C — Plataforma e integrações
 
@@ -446,6 +463,11 @@ monitoramento e onboarding têm limites e gates próprios.
   passou 28 testes de banco e 85 unitários com provedor simulado, incluindo
   callback final perdido. Não certifica publicação da correção, 3DS, disputa
   real, replay PSP, D+1 ou crédito final na fatura.
+- **Fechamento das cinco frentes:**
+  [Proteção SEM_CAPTURA e censo](../releases/evidence/financial-exceptions-closure-2026-09-23.md)
+  com 72 unitários/22 PostgreSQL. Provas de 3DS conforme sandbox/provedor;
+  nenhum chargeback ou nova cobrança real fabricado. Pendências externas
+  preservadas.
 
 ## E — IA, Help e privacidade
 

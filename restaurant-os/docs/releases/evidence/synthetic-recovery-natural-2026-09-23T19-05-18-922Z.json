@@ -1,0 +1,279 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_NATURAL_SYNTHETIC_CRON_LOGS",
+  "startedAt": "2026-09-23T19:05:18.922Z",
+  "manualRuns": 0,
+  "alertsSent": 0,
+  "tenantWrites": 0,
+  "sourceDatabaseConnections": 0,
+  "humanAcknowledgementProven": false,
+  "deploymentReads": 1,
+  "logReads": 1,
+  "observations": [
+    {
+      "timestamp": "2026-09-23T17:16:06.544110796Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-09-23T17:16:02.987Z",
+      "recovered": false,
+      "durationMs": 1463,
+      "code": null
+    },
+    {
+      "timestamp": "2026-09-23T17:31:11.693597998Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-09-23T17:31:01.213Z",
+      "recovered": false,
+      "durationMs": 1188,
+      "code": null
+    },
+    {
+      "timestamp": "2026-09-23T17:45:15.335708165Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-09-23T17:45:05.204Z",
+      "recovered": false,
+      "durationMs": 1740,
+      "code": null
+    },
+    {
+      "timestamp": "2026-09-23T18:01:29.440425743Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-09-23T18:01:20.196Z",
+      "recovered": false,
+      "durationMs": 1792,
+      "code": null
+    },
+    {
+      "timestamp": "2026-09-23T18:15:23.083607075Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-09-23T18:15:15.762Z",
+      "recovered": false,
+      "durationMs": 1082,
+      "code": null
+    },
+    {
+      "timestamp": "2026-09-23T18:30:48.165223505Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-09-23T18:30:41.323Z",
+      "recovered": false,
+      "durationMs": 1267,
+      "code": null
+    },
+    {
+      "timestamp": "2026-09-23T18:46:21.730481801Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-09-23T18:46:20.624Z",
+      "recovered": false,
+      "durationMs": 1247,
+      "code": null
+    },
+    {
+      "timestamp": "2026-09-23T19:01:25.818108676Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-09-23T19:01:23.237Z",
+      "recovered": false,
+      "durationMs": 1550,
+      "code": null
+    }
+  ],
+  "limitations": [
+    "HEALTHY is the monitor contract after tracking, cancellation verification and accepted heartbeat; no fresh customer payment is performed by this observer.",
+    "Log observations do not prove human acknowledgement or production browser/mobile behavior.",
+    "The monitor may retain an older source SHA under watch patterns; it is not the API artifact identity."
+  ],
+  "deployments": [
+    {
+      "id": "61bbf814-a7f3-467c-be90-cfe1ff36f5d2",
+      "status": "SUCCESS",
+      "createdAt": "2026-09-23T14:45:06.431Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "983da5ec-8741-4214-b20e-1b4af7250dd8",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T09:45:11.986Z",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+    },
+    {
+      "id": "3441daa1-c452-41b3-85da-f7b1defdfcb4",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T09:24:10.885Z",
+      "sourceSha": "79d71c06224651e1c918245183d4dab12fc70711"
+    },
+    {
+      "id": "7a7d276f-3c94-4387-82a3-a1008be4804f",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T09:17:30.481Z",
+      "sourceSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc"
+    },
+    {
+      "id": "67685590-959f-4cee-ba2e-cb520eb26807",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T05:39:57.517Z",
+      "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9"
+    },
+    {
+      "id": "aaa938e9-a1ff-4a24-9116-531a83380174",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T04:22:27.855Z",
+      "sourceSha": "f9e80fbe77dd9d130b3da9cb2f81cbfe31ba8e39"
+    },
+    {
+      "id": "5f882a11-745c-4dac-9fea-bc3ff1c369ce",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T04:08:34.158Z",
+      "sourceSha": "6880332b83d9a5a27986ec07458860518c02e76d"
+    },
+    {
+      "id": "0447ad5c-0773-4451-851e-655627a63b6b",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T03:45:57.292Z",
+      "sourceSha": "5f8346331b480a2125e4ff10b38d75c9855632ab"
+    },
+    {
+      "id": "cabb58d0-1c03-4c8e-9a27-473ea0c39ebf",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T03:11:23.248Z",
+      "sourceSha": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25"
+    },
+    {
+      "id": "417fffb7-a4db-44fd-83c5-75359b83836b",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T22:51:39.939Z",
+      "sourceSha": "0fa0374535d722a55a64adacea55c806313c67b4"
+    },
+    {
+      "id": "f780f81f-c015-43fe-b201-8ea4aef08c1a",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T22:19:19.965Z",
+      "sourceSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+    },
+    {
+      "id": "9fe405ff-4bcc-4b3b-976b-c0c1f625fcb4",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T22:14:30.093Z",
+      "sourceSha": "c892da712147a87c332b0e393de059ff3d0f9886"
+    },
+    {
+      "id": "1450abfe-a213-4145-9a40-93f94abbb9f1",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T18:29:56.303Z",
+      "sourceSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+    },
+    {
+      "id": "7c892f88-394e-481c-846f-e11b0e418fd7",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T17:46:24.499Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "b8ed2053-178f-4117-9ff6-b074010e1b35",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T17:31:27.918Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "6178ce12-5b9d-478b-8308-a846e7cf9230",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T17:16:01.565Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "d351c2be-c7a7-441a-9b19-cd4c2a01a0e8",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T17:01:25.958Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "955aa660-6c0b-40de-adb9-df98e6f818d1",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T16:46:11.209Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "d0ca3a6a-291c-4e92-a3bb-82153a783678",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T16:31:08.900Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "f3f4ef96-b2c7-43f4-af99-7c8274d5e5bb",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T16:16:22.803Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "dd05f05e-ddcf-4abd-9fce-58f0edb50da3",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T16:01:11.123Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "3ef8e2af-3ad3-41eb-a5f4-b1657d0079e8",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T15:45:23.663Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "3d168212-842a-4550-abf9-ca00310a84ab",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T15:30:52.068Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "8be633b6-4874-4188-81c1-a20632561bcb",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T15:15:42.582Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "de8d9424-72ef-4b2d-bc2a-d57ef4c6c074",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T15:00:18.204Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "f8bd147d-9f5c-4049-bb1a-64826af8901a",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T14:45:36.044Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "2ea0f1e3-b7a8-4f69-8737-675526133dcf",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T14:30:31.202Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "c8f0c675-7359-476e-83cb-f056f250b6e3",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T14:15:48.002Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "536199a7-4197-46af-911b-ff75bb48784e",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T14:00:34.162Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "445efc46-201b-487f-89ad-c3a0950d34f3",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T13:46:01.991Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    }
+  ],
+  "observedDeploymentId": "61bbf814-a7f3-467c-be90-cfe1ff36f5d2",
+  "twoLatestConsecutiveHealthy": true,
+  "lastSuccessAgeSeconds": 241,
+  "status": "VERIFIED_TWO_RECENT_NATURAL_JOURNEYS",
+  "finishedAt": "2026-09-23T19:05:23.970Z",
+  "runnerSha256": "2020d95fe7905861414c7ed000a43ec10aae1cdfd731afa3231f9015a8268ef3"
+}

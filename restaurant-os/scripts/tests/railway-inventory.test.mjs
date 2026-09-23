@@ -234,6 +234,46 @@ test("cron crashed permanece parcial com status observado sem deployment atual f
   });
 });
 
+test("cron em execucao preserva buildOnly=false e identidade exata no inventario", () => {
+  const fixture = completeFixture();
+  for (const service of Object.keys(RAILWAY_CRON_SCHEDULES)) {
+    const node = environmentNode(fixture).serviceInstances.edges.find(
+      ({ node }) => node.serviceId === fixture.serviceIds[service],
+    ).node;
+    node.latestDeployment.deploymentStopped = false;
+    node.latestDeployment.meta.buildOnly = false;
+    node.latestDeployment.instances[0].status = "RUNNING";
+  }
+  const inventory = buildRailwayInventory(fixture.input);
+  assert.equal(inventory.state, "AUTHENTICATED_COMPLETE");
+  for (const service of Object.keys(RAILWAY_CRON_SCHEDULES)) {
+    assert.equal(inventory.services[service].latestAttempt.buildOnly, false);
+    assert.equal(
+      inventory.services[service].latestAttempt.deploymentId,
+      inventory.services[service].currentDeployment.deploymentId,
+    );
+  }
+  const scope = {
+    expectedProjectId: fixture.projectId,
+    expectedEnvironmentId: fixture.environmentId,
+  };
+  assertValidRailwayInventoryProjection(inventory, scope);
+  for (const field of ["gitSha", "status", "createdAt"]) {
+    const forged = structuredClone(inventory);
+    forged.services["synthetic-monitor"].latestAttempt[field] =
+      field === "gitSha"
+        ? PREVIOUS_SHA
+        : field === "status"
+          ? "CRASHED"
+          : "2026-08-20T14:59:00.000Z";
+    assert.throws(
+      () => assertValidRailwayInventoryProjection(forged, scope),
+      /RAILWAY_INVENTORY_PROJECTION_INVALID/u,
+      field,
+    );
+  }
+});
+
 test("complete exige IDs, proveniencia canonica e runtime material", async (t) => {
   const cases = [
     {

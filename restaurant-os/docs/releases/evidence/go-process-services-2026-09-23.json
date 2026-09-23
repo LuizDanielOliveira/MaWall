@@ -1,0 +1,33 @@
+{
+  "startedAt": "2026-09-23T19:12:04.356Z",
+  "scope": "LOCAL_ISOLATED_DISPOSABLE_SERVICES",
+  "productionReads": false,
+  "productionWrites": false,
+  "containers": [
+    {
+      "name": "mawall-go-process-36052616-redis",
+      "imageId": "sha256:e9b2e45ecd47fbb69b877cf8d045d5cccaaaed52524b6e098b4abe8212994f73",
+      "bindings": {
+        "6379/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "50928"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mawall-go-process-36052616-kafka",
+      "imageId": "sha256:c07c65173ceb323b2dc41fe3d8cb84a501086e5eaf3f52cbcf917255ccc255dc",
+      "bindings": {
+        "50929/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "50929"
+          }
+        ]
+      }
+    }
+  ],
+  "status": "READY"
+}

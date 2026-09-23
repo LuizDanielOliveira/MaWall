@@ -14,6 +14,7 @@ import { parseTrustProxy } from './config/trust-proxy';
 import { BrowserOriginPolicy } from './security/browser-origin-policy';
 import { SafeStructuredLogger } from './observability/structured-logger';
 import { studioLayoutBodyParser } from './floor-maps/studio-layout-body-parser';
+import { resolveListenHost } from './config/listen-host';
 
 export { parseTrustProxy } from './config/trust-proxy';
 
@@ -28,6 +29,9 @@ export async function bootstrapApi() {
   const configService = app.get(ConfigService);
 
   const port = configService.get<number>('PORT', 3333);
+  const listenHost = resolveListenHost(
+    configService.get<string>('LISTEN_HOST'),
+  );
   const trustProxy = configService.get<string>('TRUST_PROXY', '');
   const parsedTrustProxy = parseTrustProxy(trustProxy, {
     allowHopCount: configService.get<string>('NODE_ENV') !== 'production',
@@ -112,7 +116,7 @@ export async function bootstrapApi() {
   }
 
   try {
-    await app.listen(port, '0.0.0.0');
+    await app.listen(port, listenHost);
   } catch (error) {
     try {
       await app.close();

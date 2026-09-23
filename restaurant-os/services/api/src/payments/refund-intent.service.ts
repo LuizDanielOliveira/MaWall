@@ -547,11 +547,10 @@ export class RefundIntentService {
   /**
    * ENCERRAR SEM DEVOLVER — o caso real dos estornos presos hoje.
    *
-   * Todos os oito criticos de producao nasceram sobre cobranca que NUNCA foi
-   * capturada: QR vencido, 3DS abandonado, cartao recusado. Nao ha centavo do
-   * cliente para voltar, e por isso nenhuma quantidade de retentativa jamais
-   * resolveria — o worker ficava pedindo ao PSP que devolvesse dinheiro que
-   * nunca entrou.
+   * O operador deve conferir a ausencia de captura no provedor antes de usar
+   * este caminho. Expiracao local ou falta de providerChargeId nao comprovam
+   * isso. A declaracao tambem nao pode contrariar evidencia local de pagamento:
+   * a cobranca e relida sob lock antes de encerrar a intencao e o alerta.
    *
    * O DESFECHO NAO E INVENTADO AQUI. `NOT_CAPTURED` ja e o que o worker escreve
    * quando o PROVEDOR confirma que nao capturou (`resolveMercadoPagoRefund`), e
@@ -596,6 +595,7 @@ export class RefundIntentService {
 
     return this.prisma.$transaction(async (tx) => {
       const intent = await this.findDeadLetterWithin(tx, user, branchId, id);
+      await this.assertUncapturedChargeWithin(tx, intent);
       await this.auditDeadLetterWithin(tx, user, branchId, intent, {
         action: 'payment.refund.dead_letter_closed',
         reason,
@@ -658,6 +658,76 @@ export class RefundIntentService {
         alertsResolved,
       };
     });
+  }
+
+  private async assertUncapturedChargeWithin(
+    tx: Prisma.TransactionClient,
+    intent: {
+      paymentChargeId: string;
+      tenantId: string;
+      branchId: string;
+      provider: string;
+      amountCents: number;
+      providerRefundedCents: number | null;
+    },
+  ) {
+    // Only Charge -> RefundIntent are locked here; no Bill/Table/Order is
+    // acquired afterwards. Settlement or a webhook that already holds the
+    // charge lock completes before this snapshot is accepted.
+    const [charge] = await tx.$queryRaw<
+      Array<{
+        provider: string;
+        amountCents: number;
+        status: string;
+        paidAt: Date | null;
+        settledAt: Date | null;
+      }>
+    >(Prisma.sql`
+      SELECT "provider", "amountCents", "status", "paidAt", "settledAt"
+      FROM "PaymentCharge"
+      WHERE "id" = ${intent.paymentChargeId}
+        AND "tenantId" = ${intent.tenantId}
+        AND "branchId" = ${intent.branchId}
+      FOR UPDATE
+    `);
+    const conflictingCharge =
+      !charge ||
+      charge.provider !== intent.provider ||
+      charge.amountCents !== intent.amountCents ||
+      !['EXPIRED', 'FAILED', 'CANCELLED'].includes(charge.status) ||
+      charge.paidAt !== null ||
+      charge.settledAt !== null ||
+      (intent.providerRefundedCents ?? 0) > 0;
+    const journal = conflictingCharge
+      ? null
+      : await tx.idempotencyKey.findFirst({
+          where: {
+            tenantId: intent.tenantId,
+            branchId: intent.branchId,
+            scope: MONEY_COMMAND_SCOPES.legacyRegisterPayment,
+            key: `payment-charge:${intent.paymentChargeId}`,
+          },
+          select: { id: true },
+        });
+    const payment = journal
+      ? await tx.externalPaymentRecord.findFirst({
+          where: {
+            tenantId: intent.tenantId,
+            branchId: intent.branchId,
+            idempotencyKeyId: journal.id,
+          },
+          select: { id: true },
+        })
+      : null;
+    // The immutable payment remains evidence of capture even after a reversal
+    // or inconsistent legacy timestamps; it must never become NOT_CAPTURED.
+    if (conflictingCharge || payment) {
+      throw new ConflictException({
+        code: 'REFUND_NO_CAPTURE_DECLARATION_CONFLICT',
+        message:
+          'A cobranca esta pendente, tem registro de pagamento ou mudou de identidade. Concilie com o provedor antes de encerrar o estorno.',
+      });
+    }
   }
 
   /**
@@ -723,6 +793,7 @@ export class RefundIntentService {
         attempts: true,
         lastErrorCode: true,
         deadLetteredAt: true,
+        providerRefundedCents: true,
       },
     });
     if (!intent) {

@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-09-23T19:19:50.441Z",
+  "scope": "FOCUSED_LOCAL_WORKTREE_PROCESS_PROOFS_NOT_FORMAL_FINAL_CANDIDATE",
+  "baseSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+  "productionReads": false,
+  "productionWrites": false,
+  "bind": {
+    "default": "0.0.0.0",
+    "proofOverride": "127.0.0.1",
+    "invalidInputsFailClosed": true
+  },
+  "servicesEvidence": "go-process-services-2026-09-23.json",
+  "apiCompiledJavascript": {
+    "files": 841,
+    "sha256": "807eef64dfe28637cc26399e83ec66e2451071ad4305d3ec045ec99557270c21"
+  },
+  "sourceFiles": [
+    {
+      "path": "services/api/.env.example",
+      "sha256": "9d726c3186b2906cf36ed2cb2e650b1bb8a7b71e2c6b677efe19a17ab31cfa3f"
+    },
+    {
+      "path": "services/api/src/api.bootstrap.ts",
+      "sha256": "8ca3b55dbf38603e87c3fde3a0f119ef67a31135cce099081996e968f3e73888"
+    },
+    {
+      "path": "services/api/src/config/env.schema.ts",
+      "sha256": "77addafa9b569f51893f2878a7e97df466c92a3f02401539dc4011e409f07057"
+    },
+    {
+      "path": "services/api/src/config/listen-host.ts",
+      "sha256": "6347b92fc759b73abe54046143a05a10d79e8f70f17dc12ed7ea76d096155618"
+    },
+    {
+      "path": "services/api/src/config/listen-host.spec.ts",
+      "sha256": "0bb9a75312114466b3d95166294c5bef2cf471eeb5afaf754ff477e0028e8efa"
+    },
+    {
+      "path": "services/api/src/worker-health.ts",
+      "sha256": "cc2f3f60e4e03f28088f6bfdb228732ecd7ccd83556490524e903fac7c3f2552"
+    },
+    {
+      "path": "services/api/src/worker-health.spec.ts",
+      "sha256": "0a95e3e75a92adf12bbac0535d5b401f3a557c1d413d6234f5f2e717188c924a"
+    },
+    {
+      "path": "services/api/src/worker-health.draining.spec.ts",
+      "sha256": "5f6c249f9d5832d244ba8b49e414e19f893de6f92bc20a0525870c61bb3b7239"
+    },
+    {
+      "path": "services/api/test/background-jobs-process-proof.mjs",
+      "sha256": "e1858d765a6ad096c54526c95f5ccfbb5b7282da7cbc32d978db7f11c58e6dd0"
+    },
+    {
+      "path": "services/api/test/fresh-account-process-proof.mjs",
+      "sha256": "2c41d5ef90a7b3f6a439d71ec7cf410e384ecb38884396c3e01769d5ba4d48d4"
+    },
+    {
+      "path": "services/api/test/outbox-kafka-process-proof.mjs",
+      "sha256": "c896507fc54978657c0658ad69f8a0cc95833d80ece5991e63f3ab5db85e6a7b"
+    }
+  ],
+  "validation": [
+    {
+      "kind": "focused-tests",
+      "status": "PASS",
+      "exitCode": 0,
+      "logSha256": "35f9f0f76dd1a277f84d6b2c3bfb9c3c1fbe8983c0551bcbccf9c85c32c7178e",
+      "suites": 4,
+      "tests": 97
+    },
+    {
+      "kind": "api-typecheck",
+      "status": "PASS",
+      "exitCode": 0,
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "kind": "api-build",
+      "status": "PASS",
+      "exitCode": 0,
+      "logSha256": "ce8a02b31290792665e633612519c13adc7789969869f4df75d8a94ace3a5f0c"
+    },
+    {
+      "kind": "api-lint",
+      "status": "PASS",
+      "exitCode": 0,
+      "logSha256": "30232597cc097d2aa2233fb5c705653a3e9f9b2b822885178bf7d057bd339459",
+      "lintBudgetUnchanged": true,
+      "debt": 909
+    }
+  ],
+  "proofs": [
+    {
+      "name": "background",
+      "status": "PASS",
+      "exitCode": 0,
+      "completedAt": "2026-09-23T19:16:53.945Z",
+      "logSha256": "80e4943ac358dc7dde1779b7a68a203eff39f53b8e6a56fed107542f693f5579",
+      "result": {
+        "event": "background_jobs_process_proof_passed",
+        "apiPid": 23904,
+        "workerPids": {
+          "critical": 37788,
+          "outbound": 16032,
+          "analytics": 8312
+        },
+        "workerReadiness": {
+          "critical": {
+            "port": 50712,
+            "status": "ready",
+            "component": "worker-critical",
+            "role": "critical",
+            "queue": "background-critical-v1"
+          },
+          "outbound": {
+            "port": 50713,
+            "status": "ready",
+            "component": "worker-outbound",
+            "role": "outbound",
+            "queue": "background-outbound-v1"
+          },
+          "analytics": {
+            "port": 50714,
+            "status": "ready",
+            "component": "worker-analytics",
+            "role": "analytics",
+            "queue": "background-analytics-v1"
+          }
+        },
+        "producerState": "up",
+        "producerTopology": "lanes",
+        "producerQueues": [
+          "background-v1",
+          "background-critical-v1",
+          "background-outbound-v1",
+          "background-analytics-v1"
+        ],
+        "realtime": {
+          "apiAdapter": "up",
+          "workerEmitters": [
+            "critical",
+            "outbound",
+            "analytics"
+          ]
+        },
+        "completedJob": "deadline.scan",
+        "completedLane": "critical",
+        "logicalSlot": 1790191010284,
+        "scanned": 0,
+        "breached": 0,
+        "sinapse": {
+          "wall": "AI_01_AI_02_NOT_CERTIFIED",
+          "pattern": {
+            "executed": false,
+            "reason": "disabled"
+          },
+          "outcome": {
+            "executed": false,
+            "reason": "disabled"
+          },
+          "consolidation": {
+            "executed": false,
+            "reason": "disabled"
+          },
+          "completedWatermarks": {
+            "scheduler:sinapse.pattern.refresh": null,
+            "scheduler:sinapse.outcome.evaluate": null,
+            "scheduler:sinapse.consolidation.run": null
+          }
+        },
+        "phantomLease": {
+          "lane": "critical",
+          "job": "public-order.expire",
+          "attemptsStarted": 2,
+          "detail": {
+            "branches": 0,
+            "expired": 0,
+            "failed": 0,
+            "chargesReconciled": 0,
+            "chargeReconcileFailed": 0,
+            "released": 0,
+            "releaseRedelivered": 0,
+            "releaseFailed": 0
+          }
+        },
+        "outbound": {
+          "lane": "outbound",
+          "job": "integration.sync",
+          "result": {
+            "executed": false,
+            "reason": "disabled"
+          }
+        },
+        "functionalCanary": {
+          "publicOrderTicketId": "job01-ticket-58ea75ee48934a82b9badd0a05c1f2b8",
+          "publicOrderTicketStatus": "EXPIRED",
+          "publicOrderReviewedAt": "2026-09-23T22:16:50.314Z"
+        }
+      }
+    },
+    {
+      "name": "fresh",
+      "status": "PASS",
+      "exitCode": 0,
+      "completedAt": "2026-09-23T19:17:37.361Z",
+      "logSha256": "83df57451c70c8e5add1d6829f1682857bbebfd26db1ee25a757613c352237ad",
+      "result": {
+        "invariants": 40,
+        "httpCalls": 40,
+        "cleanup": true
+      }
+    },
+    {
+      "name": "kafka",
+      "status": "PASS",
+      "exitCode": 0,
+      "completedAt": "2026-09-23T19:18:26.351Z",
+      "logSha256": "3982dd04d3d3acc7ea944207c7fbc071d87a071f576a8867411b0095c1379781",
+      "result": {
+        "event": "outbox_kafka_process_proof_passed",
+        "eventRef": "e497805784b649e29be0f0e6",
+        "failedAttempts": 1,
+        "publishedAttempts": 2,
+        "matchingDeliveries": 1,
+        "inboxReceipts": 3,
+        "consumerEntrypoint": "dist/worker.js --profile=kafka-consumer",
+        "sourceOffsets": {
+          "start": "0",
+          "committed": "4"
+        },
+        "realtimeInvalidations": 3,
+        "dbCommitCrashWithoutOffset": true,
+        "restartDeduplicatedAndRepublished": true,
+        "poisonQuarantinedSanitized": true,
+        "transientDatabaseFailureRetriedWithoutDlq": true,
+        "transientDatabaseParkedWithoutExit": true,
+        "transientDatabaseSelfRecoveredWithoutRestart": true,
+        "traceparentCanonical": true,
+        "producerTraceContinued": true,
+        "payloadAbsentFromFailureOutput": true
+      }
+    }
+  ],
+  "failedAttempts": [
+    {
+      "proof": "background",
+      "status": "FAILED_INFRASTRUCTURE_NOT_COUNTED",
+      "logSha256": "0535a0680a1a03476b3105c65bc4ff9e6251d5989c7026b1092656b56d979ea0",
+      "failure": "Docker engine restarted at 2026-09-23T19:13:02Z; dedicated Redis and Kafka received SIGTERM and exited 0, OOM=false. BullMQ observers timed out. The stuck runner was terminated after scoped ownership verification; no application children had started."
+    }
+  ],
+  "cleanup": {
+    "abortedAttemptDatabaseRemoved": 1,
+    "remainingProcessProofDatabases": 0,
+    "localServicesRetainedForFinalVerifier": true
+  },
+  "dockerRepair": {
+    "engine": "29.5.2",
+    "action": "Archived stale LocalAppData/Docker/run runtime socket directory to run.go-proof-20260923160557; restarted installed Docker Desktop without reinstall, reset, upgrade or volume/image deletion.",
+    "oldSocketDirectoryPreserved": true,
+    "secretSocketRenameAttempt": "Failed; no secret storage or file was changed. A later normal Docker startup succeeded.",
+    "restartDuringFirstAttempt": "Origin not established; recorded instead of treating failed execution as PASS."
+  },
+  "limitations": [
+    "Disposable local data and local artifact with source hashes; formal release:verify must rerun after commit on the final candidate SHA.",
+    "No production job was redriven, no merchant event was submitted and no money moved.",
+    "Local queue correctness does not certify production DLQ disposition, cloud failover or external PSP/iFood behavior."
+  ]
+}

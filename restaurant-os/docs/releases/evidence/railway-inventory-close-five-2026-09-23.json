@@ -1,0 +1,1901 @@
+{
+  "capturedAt": "2026-09-23T19:10:25.371Z",
+  "collection": {
+    "railwayCliVersion": "5.29.0",
+    "secretValuesPersisted": false,
+    "variableProjection": "NAMES_ONLY"
+  },
+  "environment": {
+    "id": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "name": "production"
+  },
+  "expectedDeploymentSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+  "findings": [
+    {
+      "code": "CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE",
+      "detail": {
+        "deploymentId": "61bbf814-a7f3-467c-be90-cfe1ff36f5d2",
+        "status": "SUCCESS"
+      },
+      "service": "synthetic-monitor"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "4a38744e651579be198919149e213fc952656f70",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "db-backup"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "4a38744e651579be198919149e213fc952656f70",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "db-backup-watchdog"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "menu"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "1d88614f460831446a83d0a2de2426ad929a0827",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "redpanda"
+    },
+    {
+      "code": "DEPLOYMENT_SHA_DIVERGES",
+      "detail": {
+        "actualSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+        "expectedSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+      },
+      "service": "synthetic-monitor"
+    },
+    {
+      "code": "ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE",
+      "detail": {
+        "deploymentId": "7c892f88-394e-481c-846f-e11b0e418fd7",
+        "status": "REMOVED"
+      },
+      "service": "synthetic-monitor"
+    },
+    {
+      "code": "ROLLBACK_DEPLOYMENT_UNPROVEN",
+      "detail": {},
+      "service": "db-backup-watchdog"
+    },
+    {
+      "code": "VOLUME_RETAINED_WITHOUT_OWNER",
+      "detail": {
+        "name": "postgres-volume-gYAq",
+        "volumeId": "fb3de47d-ff31-4bad-8906-c2912a402935"
+      },
+      "service": "platform"
+    }
+  ],
+  "platformServices": [
+    {
+      "activeDeploymentCount": 1,
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "b18c490d-16c7-4f8c-b42f-b1568ce0d621",
+      "latestDeployment": {
+        "createdAt": "2026-08-20T04:48:20.802Z",
+        "deploymentId": "67516b90-57ae-4511-bfa0-a12c4b60f004",
+        "status": "SUCCESS"
+      },
+      "railwayServiceId": "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
+      "railwayServiceName": "Postgres",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": null,
+        "healthcheckPath": null,
+        "healthcheckTimeout": null,
+        "instances": [
+          {
+            "id": "b1f991c1-fa51-4625-901f-2f545e19cda1",
+            "status": "RUNNING"
+          }
+        ],
+        "overlapSeconds": null,
+        "plan": null,
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 10,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "volumes": [
+        {
+          "currentSizeMB": 4737.26976,
+          "id": "6e80189b-17d5-4081-a908-7e8e0946a41f",
+          "mountPath": "/var/lib/postgresql/data",
+          "name": "postgres-volume",
+          "pendingDeletion": false,
+          "retained": false,
+          "serviceName": "Postgres",
+          "sizeMB": 5000,
+          "state": "READY"
+        }
+      ]
+    },
+    {
+      "activeDeploymentCount": 1,
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "544d26a0-0dbf-4bcf-90f3-0f0201efe81b",
+      "latestDeployment": {
+        "createdAt": "2026-09-05T10:45:49.286Z",
+        "deploymentId": "062bfd2f-5d43-49d3-9de3-dde95d21b2b3",
+        "status": "SUCCESS"
+      },
+      "railwayServiceId": "3c6c0e23-e585-4a90-89bd-f86b55268ad2",
+      "railwayServiceName": "Redis",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": null,
+        "healthcheckPath": null,
+        "healthcheckTimeout": null,
+        "instances": [
+          {
+            "id": "0d89bd8f-5b83-4ab5-aef8-9a18b878321d",
+            "status": "RUNNING"
+          }
+        ],
+        "overlapSeconds": null,
+        "plan": null,
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 10,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "volumes": [
+        {
+          "currentSizeMB": 105.529344,
+          "id": "eccbaf54-ad86-4974-9cb4-a6b7cdfb9a50",
+          "mountPath": "/data",
+          "name": "redis-volume",
+          "pendingDeletion": false,
+          "retained": false,
+          "serviceName": "Redis",
+          "sizeMB": 500,
+          "state": "READY"
+        }
+      ]
+    }
+  ],
+  "project": {
+    "id": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "name": "Mawall Tecnology Sistems"
+  },
+  "repositoryHead": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+  "schemaVersion": 2,
+  "services": {
+    "api": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:45:11.407Z",
+        "deploymentId": "f64c2265-97e2-4cc4-b554-94bcc682671f",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [
+        {
+          "domain": "intelligent-charm-production-277c.up.railway.app",
+          "id": "a0871e52-226b-4c92-954c-b15e5a0f4452",
+          "kind": "RAILWAY",
+          "targetPort": null
+        }
+      ],
+      "environmentServiceInstanceId": "1c704716-b4c2-4966-861e-f327fa1d0406",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.407Z",
+        "deploymentId": "f64c2265-97e2-4cc4-b554-94bcc682671f",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:2ab628ff5803e99560d25aadf651566d167f23d664d208138f9e74f6010546b7",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/api/railway.json",
+        "repositorySha256": "sha256:2ab628ff5803e99560d25aadf651566d167f23d664d208138f9e74f6010546b7"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:17:29.611Z",
+        "deploymentId": "800887eb-3dce-4ecb-984c-65d87e3895f3",
+        "gitSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "railwayServiceName": "intelligent-charm",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": 45,
+        "healthcheckPath": "/api/health/ready",
+        "healthcheckTimeout": 180,
+        "instances": [
+          {
+            "id": "3dac8258-9e38-40ba-89ed-9464562ab09d",
+            "status": "RUNNING"
+          },
+          {
+            "id": "c713b395-03e3-4242-8fa7-50f28b68e584",
+            "status": "REMOVED"
+          }
+        ],
+        "overlapSeconds": 30,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 3,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/api/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "AI_DAILY_COST_CAP_CENTS",
+          "AI_MODE",
+          "AI_SAFETY_IDENTIFIER_SECRET",
+          "ALERTS_ENGINE_ENABLED",
+          "AUTOPILOT_ENABLED",
+          "BACKGROUND_JOBS_CONCURRENCY",
+          "BACKGROUND_JOBS_DISCARD_ENABLED",
+          "BACKGROUND_JOBS_DRAIN_LEGACY",
+          "BACKGROUND_JOBS_MODE",
+          "BACKGROUND_JOBS_QUEUE_PREFIX",
+          "BACKGROUND_JOBS_REDRIVE_ENABLED",
+          "BACKGROUND_JOBS_ROLE",
+          "BACKGROUND_JOBS_TOPOLOGY",
+          "CONSOLIDATION_MONITOR_ENABLED",
+          "CORS_ORIGIN",
+          "COURIER_LINK",
+          "DATABASE_POOL_SIZE",
+          "DATABASE_STORAGE_LIMIT_BYTES",
+          "DATABASE_URL",
+          "DEADLINE_MONITOR_ENABLED",
+          "DELIVERY_ENABLED",
+          "FRONTEND_URL",
+          "HTTP_ACCESS_LOG_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IFOOD_WEBHOOK_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INITIATIVE_MONITOR_ENABLED",
+          "INITIATIVE_ROLLOUT_ENABLED",
+          "INTEGRATION_SYNC_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "KAFKA_ALLOW_AUTO_TOPIC_CREATION",
+          "KAFKA_BROKERS",
+          "KAFKA_CONSUMER_ENABLED",
+          "KAFKA_ENABLED",
+          "KAFKA_SASL_MECHANISM",
+          "KAFKA_SASL_PASSWORD",
+          "KAFKA_SASL_USERNAME",
+          "KAFKA_SSL",
+          "KAFKA_SSL_CA",
+          "LOG_PSEUDONYM_KEY",
+          "MAIL_ENABLED",
+          "MAIL_FROM_ADDRESS",
+          "MAIL_FROM_NAME",
+          "MAIL_PROVIDER",
+          "MAIL_PROVIDER_SECRET_REF",
+          "MAPBOX_PUBLIC_TOKEN",
+          "MAPBOX_TOKEN",
+          "MEDIA_PUBLIC_BASE_URL",
+          "MEDIA_R2_ACCESS_KEY_ID",
+          "MEDIA_R2_ACCOUNT_ID",
+          "MEDIA_R2_BUCKET",
+          "MEDIA_R2_SECRET_ACCESS_KEY",
+          "MEDIA_STORAGE_DRIVER",
+          "MERCADOPAGO_CLIENT_ID",
+          "MERCADOPAGO_CLIENT_SECRET",
+          "MERCADOPAGO_REDIRECT_URI",
+          "MERCADOPAGO_WEBHOOK_SECRET",
+          "MERCADOPAGO_WEBHOOK_URL",
+          "METRICS_ENABLED",
+          "METRICS_TOKEN",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_PREVIOUS",
+          "MFA_ENCRYPTION_KEY_PREVIOUS_VERSION",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "NUVEM_FISCAL_ENABLED",
+          "OPENAI_COMPLEX_MODEL",
+          "OPENAI_DEFAULT_MODEL",
+          "OPENAI_DEFAULT_REASONING_EFFORT",
+          "OPENAI_FAST_MODEL",
+          "OPENAI_MAX_RETRIES",
+          "OPENAI_STORE_RESPONSES",
+          "OPENAI_TIMEOUT_MS",
+          "OTEL_ENABLED",
+          "OUTBOX_REDRIVE_ENABLED",
+          "OUTBOX_RELAY_ENABLED",
+          "OUTCOME_MONITOR_ENABLED",
+          "PAGSEGURO_ENV",
+          "PAGSEGURO_PAYER_EMAIL",
+          "PAGSEGURO_PAYER_TAX_ID",
+          "PAGSEGURO_TOKEN",
+          "PAGSEGURO_WEBHOOK_URL",
+          "PARTNER_API_ENABLED",
+          "PATTERN_MONITOR_ENABLED",
+          "PIX_CHARGE_RECONCILER_ENABLED",
+          "PORT",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_STORE_ORIGIN",
+          "PUBLIC_STORE_TOKEN_SECRET",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "RAILPACK_NODE_VERSION",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_PUBLIC_DOMAIN",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL",
+          "RAILWAY_STATIC_URL",
+          "REALTIME_REDIS_ADAPTER_ENABLED",
+          "REALTIME_REDIS_EMITTER_ENABLED",
+          "REDIS_URL",
+          "RETENTION_PURGE_ENABLED",
+          "RETENTION_SWEEP_ENABLED",
+          "SECRETS_MASTER_KEY",
+          "SELF_SERVICE_ONBOARDING",
+          "SUPER_ADMIN_EMAILS",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
+          "TRUST_PROXY",
+          "VAPID_PRIVATE_KEY",
+          "VAPID_PUBLIC_KEY",
+          "VAPID_SUBJECT",
+          "WEBHOOKS_ENABLED"
+        ],
+        "requiredNames": [
+          "AI_MODE",
+          "CORS_ORIGIN",
+          "COURIER_LINK",
+          "DATABASE_STORAGE_LIMIT_BYTES",
+          "DATABASE_URL",
+          "DELIVERY_ENABLED",
+          "FRONTEND_URL",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "LOG_PSEUDONYM_KEY",
+          "METRICS_ENABLED",
+          "METRICS_TOKEN",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_STORE_ORIGIN",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "REDIS_URL",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
+          "TRUST_PROXY",
+          "VAPID_PRIVATE_KEY",
+          "VAPID_PUBLIC_KEY",
+          "VAPID_SUBJECT"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    },
+    "db-backup": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-22T18:41:06.358Z",
+        "deploymentId": "21681c1f-6897-43a5-b4d2-25793e816f21",
+        "gitSha": "4a38744e651579be198919149e213fc952656f70",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "057fbcbd-0e0f-4586-afd1-a6d18017a089",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.972Z",
+        "deploymentId": "9019ee31-38eb-43da-abfb-6914ff372da3",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SKIPPED"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:3bb20868bdd7e2050741e53ab7553176467aac418dbbf1e07295bce3335eb1d5",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/db-backup/railway.json",
+        "repositorySha256": "sha256:3bb20868bdd7e2050741e53ab7553176467aac418dbbf1e07295bce3335eb1d5"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-14T20:52:42.349Z",
+        "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+        "gitSha": "4a38744e651579be198919149e213fc952656f70",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f",
+      "railwayServiceName": "mawall-backup",
+      "runtime": {
+        "cronSchedule": "15 6 * * *",
+        "drainingSeconds": null,
+        "healthcheckPath": null,
+        "healthcheckTimeout": null,
+        "instances": [
+          {
+            "id": "e7d985f0-ad7b-4bc7-b435-caeb6ab50283",
+            "status": "EXITED"
+          }
+        ],
+        "overlapSeconds": null,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": null,
+        "restartPolicyType": "NEVER",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/db-backup/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "BACKUP_AGE_RECIPIENT",
+          "BACKUP_ALERT_WEBHOOK_TOKEN",
+          "BACKUP_ALERT_WEBHOOK_URL",
+          "BACKUP_ENVIRONMENT",
+          "BACKUP_MANIFEST_SCHEMA_VERSION",
+          "BACKUP_MAX_AGE_HOURS",
+          "BACKUP_PREFIX",
+          "BACKUP_RETENTION_DAILY",
+          "BACKUP_RETENTION_MONTHLY",
+          "BACKUP_RETENTION_WEEKLY",
+          "BACKUP_TIMEOUT_SECONDS",
+          "DATABASE_URL",
+          "R2_ACCESS_KEY_ID",
+          "R2_BUCKET",
+          "R2_ENDPOINT",
+          "R2_REGION",
+          "R2_SECRET_ACCESS_KEY",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL"
+        ],
+        "requiredNames": [
+          "BACKUP_AGE_RECIPIENT",
+          "BACKUP_ALERT_WEBHOOK_TOKEN",
+          "BACKUP_ALERT_WEBHOOK_URL",
+          "BACKUP_ENVIRONMENT",
+          "DATABASE_URL",
+          "R2_ACCESS_KEY_ID",
+          "R2_BUCKET",
+          "R2_ENDPOINT",
+          "R2_SECRET_ACCESS_KEY"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    },
+    "db-backup-watchdog": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-14T20:52:42.348Z",
+        "deploymentId": "95ca36b6-e940-487a-a27f-ccfffd96d060",
+        "gitSha": "4a38744e651579be198919149e213fc952656f70",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "3238515b-5796-4a68-84ee-a613a2593ebf",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.987Z",
+        "deploymentId": "dfae49e9-0222-4640-9f53-bbfeb148df78",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SKIPPED"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:bef133472d55f389d938db7403a8c57cb414c27299522e8be3acb14e4753ff99",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/db-backup-watchdog/railway.json",
+        "repositorySha256": "sha256:bef133472d55f389d938db7403a8c57cb414c27299522e8be3acb14e4753ff99"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": null,
+      "railwayServiceId": "17b6d847-3da8-478b-b330-a93c6ac88b0d",
+      "railwayServiceName": "db-backup-watchdog",
+      "runtime": {
+        "cronSchedule": "45 * * * *",
+        "drainingSeconds": null,
+        "healthcheckPath": null,
+        "healthcheckTimeout": null,
+        "instances": [
+          {
+            "id": "f7304468-8dfb-4e2f-95a3-4714dd00e357",
+            "status": "EXITED"
+          }
+        ],
+        "overlapSeconds": null,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": null,
+        "restartPolicyType": "NEVER",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/db-backup-watchdog/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "BACKUP_ALERT_WEBHOOK_TOKEN",
+          "BACKUP_ALERT_WEBHOOK_URL",
+          "BACKUP_ENVIRONMENT",
+          "BACKUP_MANIFEST_SCHEMA_VERSION",
+          "BACKUP_MAX_AGE_HOURS",
+          "BACKUP_PREFIX",
+          "R2_ACCESS_KEY_ID",
+          "R2_BUCKET",
+          "R2_ENDPOINT",
+          "R2_REGION",
+          "R2_SECRET_ACCESS_KEY",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL"
+        ],
+        "requiredNames": [
+          "BACKUP_ALERT_WEBHOOK_TOKEN",
+          "BACKUP_ALERT_WEBHOOK_URL",
+          "BACKUP_ENVIRONMENT",
+          "R2_ACCESS_KEY_ID",
+          "R2_BUCKET",
+          "R2_ENDPOINT",
+          "R2_SECRET_ACCESS_KEY"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    },
+    "kafka-consumer": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:45:11.407Z",
+        "deploymentId": "9a0238cb-0bc8-4520-86a5-3c18b06f5fa0",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "e559db6b-c7ec-422b-ad9c-f6e08ea730de",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.407Z",
+        "deploymentId": "9a0238cb-0bc8-4520-86a5-3c18b06f5fa0",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:dc1252d2c289a033a00c1d25ede3d310cea54e6c8cce9d416e6083a3f8c5c206",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/kafka-consumer/railway.json",
+        "repositorySha256": "sha256:dc1252d2c289a033a00c1d25ede3d310cea54e6c8cce9d416e6083a3f8c5c206"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:17:29.612Z",
+        "deploymentId": "fd7dc082-e348-43dd-8e22-f7497c3cd928",
+        "gitSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "71ea93b4-738c-4037-8254-935104163259",
+      "railwayServiceName": "restaurant-os-kafka-consumer",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": 60,
+        "healthcheckPath": "/health/ready",
+        "healthcheckTimeout": 180,
+        "instances": [
+          {
+            "id": "c7acbcac-1a68-4870-b59e-c6e72fffc443",
+            "status": "RUNNING"
+          },
+          {
+            "id": "e960401c-526d-450f-9aad-a31d91efc037",
+            "status": "REMOVED"
+          }
+        ],
+        "overlapSeconds": 30,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 3,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/kafka-consumer/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "AI_MODE",
+          "ALERTS_ENGINE_ENABLED",
+          "AUTOPILOT_ENABLED",
+          "BACKGROUND_JOBS_CONCURRENCY",
+          "BACKGROUND_JOBS_DISCARD_ENABLED",
+          "BACKGROUND_JOBS_MODE",
+          "BACKGROUND_JOBS_QUEUE_PREFIX",
+          "BACKGROUND_JOBS_REDRIVE_ENABLED",
+          "BACKGROUND_JOBS_ROLE",
+          "CONSOLIDATION_MONITOR_ENABLED",
+          "COURIER_LINK",
+          "DATABASE_POOL_SIZE",
+          "DATABASE_URL",
+          "DEADLINE_MONITOR_ENABLED",
+          "DELIVERY_ENABLED",
+          "HTTP_ACCESS_LOG_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INITIATIVE_MONITOR_ENABLED",
+          "INITIATIVE_ROLLOUT_ENABLED",
+          "INTEGRATION_SYNC_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "KAFKA_ALLOW_AUTO_TOPIC_CREATION",
+          "KAFKA_BROKERS",
+          "KAFKA_CONSUMER_CLIENT_ID",
+          "KAFKA_CONSUMER_DLQ_TOPIC",
+          "KAFKA_CONSUMER_ENABLED",
+          "KAFKA_CONSUMER_FROM_BEGINNING",
+          "KAFKA_CONSUMER_GROUP_ID",
+          "KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS",
+          "KAFKA_CONSUMER_HEARTBEAT_TTL_MS",
+          "KAFKA_CONSUMER_PARTITIONS_CONCURRENTLY",
+          "KAFKA_CONSUMER_SESSION_TIMEOUT_MS",
+          "KAFKA_CONSUMER_TOPICS",
+          "KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT",
+          "KAFKA_ENABLED",
+          "KAFKA_SASL_MECHANISM",
+          "KAFKA_SASL_PASSWORD",
+          "KAFKA_SASL_USERNAME",
+          "KAFKA_SSL",
+          "KAFKA_SSL_CA",
+          "LOG_PSEUDONYM_KEY",
+          "METRICS_TOKEN",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_PREVIOUS",
+          "MFA_ENCRYPTION_KEY_PREVIOUS_VERSION",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "NUVEM_FISCAL_ENABLED",
+          "OTEL_ENABLED",
+          "OUTBOX_REDRIVE_ENABLED",
+          "OUTBOX_RELAY_ENABLED",
+          "OUTCOME_MONITOR_ENABLED",
+          "PARTNER_API_ENABLED",
+          "PATTERN_MONITOR_ENABLED",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_STORE_TOKEN_SECRET",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "RAILPACK_NODE_VERSION",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL",
+          "REALTIME_REDIS_ADAPTER_ENABLED",
+          "REALTIME_REDIS_EMITTER_ENABLED",
+          "REDIS_URL",
+          "RETENTION_PURGE_ENABLED",
+          "RETENTION_SWEEP_ENABLED",
+          "SECRETS_MASTER_KEY",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
+          "TRUST_PROXY",
+          "WEBHOOKS_ENABLED",
+          "WORKER_HEALTH_ENABLED"
+        ],
+        "requiredNames": [
+          "AI_MODE",
+          "COURIER_LINK",
+          "DATABASE_URL",
+          "DELIVERY_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "KAFKA_BROKERS",
+          "KAFKA_CONSUMER_CLIENT_ID",
+          "KAFKA_CONSUMER_DLQ_TOPIC",
+          "KAFKA_CONSUMER_FROM_BEGINNING",
+          "KAFKA_CONSUMER_GROUP_ID",
+          "KAFKA_CONSUMER_TOPICS",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "REALTIME_REDIS_ADAPTER_ENABLED",
+          "REDIS_URL",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    },
+    "menu": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-22T22:19:19.363Z",
+        "deploymentId": "2995bd44-73e5-408c-821f-a9b9f52d377e",
+        "gitSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [
+        {
+          "domain": "pedir.mawall.com.br",
+          "id": "fb1869c8-d4d7-431b-98ad-fa35d52dfec3",
+          "kind": "CUSTOM",
+          "targetPort": 8080
+        },
+        {
+          "domain": "storefront-production-aa20.up.railway.app",
+          "id": "a8b186ac-2a3e-44f9-b2ca-dc7c37c975db",
+          "kind": "RAILWAY",
+          "targetPort": 8080
+        }
+      ],
+      "environmentServiceInstanceId": "fe13114e-949d-43d7-9067-ff8318556250",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.965Z",
+        "deploymentId": "565dede8-28a9-4b2e-bafb-d67d2d26435b",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SKIPPED"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:c57cd20d2c93ebfdd576e1a3ba8f6514ca232ecb2fe9547f28c009c90863e102",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/menu/railway.json",
+        "repositorySha256": "sha256:c57cd20d2c93ebfdd576e1a3ba8f6514ca232ecb2fe9547f28c009c90863e102"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-22T18:29:55.464Z",
+        "deploymentId": "a01ca0b3-8cba-4677-8d10-128f1ecbff4c",
+        "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "railwayServiceName": "storefront",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": 30,
+        "healthcheckPath": "/healthz",
+        "healthcheckTimeout": 120,
+        "instances": [
+          {
+            "id": "45ef3fee-dd99-4ba6-be40-5bbc951ce43f",
+            "status": "RUNNING"
+          }
+        ],
+        "overlapSeconds": 30,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 3,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/menu/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "METRICS_TOKEN",
+          "PORT",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_PUBLIC_DOMAIN",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL",
+          "RAILWAY_STATIC_URL",
+          "VITE_API_URL",
+          "VITE_MAPBOX_PUBLIC_TOKEN"
+        ],
+        "requiredNames": [
+          "VITE_API_URL"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    },
+    "redpanda": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-08-10T11:26:30.121Z",
+        "deploymentId": "f0d267c8-f631-483a-9bff-0b294cbab140",
+        "gitSha": "1d88614f460831446a83d0a2de2426ad929a0827",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "4bc6b6de-c083-453e-a739-dd5ad1c6d6bc",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:12.005Z",
+        "deploymentId": "13837379-8156-4e5e-969a-470a990f642b",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SKIPPED"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:c0b9aac21f34fe9ca7681b4382921311836f8af6efe064e2938629d47c2a31f2",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/redpanda/railway.json",
+        "repositorySha256": "sha256:c0b9aac21f34fe9ca7681b4382921311836f8af6efe064e2938629d47c2a31f2"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": null,
+      "railwayServiceId": "86284862-c4b6-42e8-ac4d-a07087b0902b",
+      "railwayServiceName": "restaurant-os-kafka",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": 120,
+        "healthcheckPath": "/health/ready",
+        "healthcheckTimeout": 180,
+        "instances": [
+          {
+            "id": "d66fb070-aa55-4e2e-92d6-e1e4ce0b1728",
+            "status": "RUNNING"
+          }
+        ],
+        "overlapSeconds": 0,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 3,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/redpanda/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [],
+        "requiredNames": [],
+        "valuesPersisted": false
+      },
+      "volumes": [
+        {
+          "currentSizeMB": 185.442304,
+          "id": "df3c94b8-b93e-4273-b6a2-cc131b61de18",
+          "mountPath": "/var/lib/redpanda/data",
+          "name": "restaurant-os-kafka-volume",
+          "pendingDeletion": false,
+          "retained": false,
+          "serviceName": "restaurant-os-kafka",
+          "sizeMB": 5000,
+          "state": "READY"
+        }
+      ]
+    },
+    "synthetic-monitor": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": false,
+        "createdAt": "2026-09-23T14:45:06.431Z",
+        "deploymentId": "61bbf814-a7f3-467c-be90-cfe1ff36f5d2",
+        "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "121467a2-ab08-4002-b5aa-2c3899cfa841",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T14:45:06.431Z",
+        "deploymentId": "61bbf814-a7f3-467c-be90-cfe1ff36f5d2",
+        "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+        "status": "SUCCESS"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:c7a34294a652c0c630b11baba2b26677dcf14fd79c8269d698ea648bceb8753d",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/synthetic-monitor/railway.json",
+        "repositorySha256": "sha256:c7a34294a652c0c630b11baba2b26677dcf14fd79c8269d698ea648bceb8753d"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": false,
+        "createdAt": "2026-09-22T17:46:24.499Z",
+        "deploymentId": "7c892f88-394e-481c-846f-e11b0e418fd7",
+        "gitSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "f934e2fb-b7ef-4369-8bb6-efb49593aceb",
+      "railwayServiceName": "synthetic-monitor",
+      "runtime": {
+        "cronSchedule": "*/15 * * * *",
+        "drainingSeconds": null,
+        "healthcheckPath": null,
+        "healthcheckTimeout": null,
+        "instances": [
+          {
+            "id": "afb519e8-b0f0-4e2e-a33d-141f96e5ae08",
+            "status": "EXITED"
+          }
+        ],
+        "overlapSeconds": null,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": null,
+        "restartPolicyType": "NEVER",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/synthetic-monitor/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL",
+          "RAILWAY_VOLUME_ID",
+          "RAILWAY_VOLUME_MOUNT_PATH",
+          "RAILWAY_VOLUME_NAME",
+          "SYNTHETIC_API_ORIGIN",
+          "SYNTHETIC_EFFECTS_ACK",
+          "SYNTHETIC_ENVIRONMENT",
+          "SYNTHETIC_EXPECTED_STORE_NAME",
+          "SYNTHETIC_MONITOR_ENABLED",
+          "SYNTHETIC_PRODUCT_ID",
+          "SYNTHETIC_PUBLIC_ORIGIN",
+          "SYNTHETIC_SANDBOX_PROOF",
+          "SYNTHETIC_STORE_SLUG",
+          "SYNTHETIC_WATCHDOG_TOKEN",
+          "SYNTHETIC_WATCHDOG_URL"
+        ],
+        "requiredNames": [
+          "SYNTHETIC_API_ORIGIN",
+          "SYNTHETIC_EFFECTS_ACK",
+          "SYNTHETIC_ENVIRONMENT",
+          "SYNTHETIC_EXPECTED_STORE_NAME",
+          "SYNTHETIC_MONITOR_ENABLED",
+          "SYNTHETIC_PRODUCT_ID",
+          "SYNTHETIC_PUBLIC_ORIGIN",
+          "SYNTHETIC_SANDBOX_PROOF",
+          "SYNTHETIC_STORE_SLUG",
+          "SYNTHETIC_WATCHDOG_TOKEN",
+          "SYNTHETIC_WATCHDOG_URL"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": [
+        {
+          "currentSizeMB": 150.069248,
+          "id": "46bafba6-6b47-4b53-8c7a-c2c8e1e635de",
+          "mountPath": "/var/lib/mawall-synthetic",
+          "name": "synthetic-monitor-volume",
+          "pendingDeletion": false,
+          "retained": false,
+          "serviceName": "synthetic-monitor",
+          "sizeMB": 5000,
+          "state": "READY"
+        }
+      ]
+    },
+    "web": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:45:11.840Z",
+        "deploymentId": "b4623872-fef2-4696-81aa-102bc9b187d1",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [
+        {
+          "domain": "restaurant-os.up.railway.app",
+          "id": "74656998-97c3-4fd1-b345-9b67e9d28b65",
+          "kind": "RAILWAY",
+          "targetPort": 8080
+        }
+      ],
+      "environmentServiceInstanceId": "1870ee2a-eef8-4d07-b32f-90b834115b20",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.840Z",
+        "deploymentId": "b4623872-fef2-4696-81aa-102bc9b187d1",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:bd3144f609498483333dcde5a62f1bba84cd8926ad83aeec65e392ca71586458",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "railway.json",
+        "repositorySha256": "sha256:bd3144f609498483333dcde5a62f1bba84cd8926ad83aeec65e392ca71586458"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:17:29.869Z",
+        "deploymentId": "bc7ccbc6-c305-4778-8a5e-6379c27b8526",
+        "gitSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "railwayServiceName": "MaWall",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": 30,
+        "healthcheckPath": "/healthz",
+        "healthcheckTimeout": 180,
+        "instances": [
+          {
+            "id": "5f28c29c-0970-46f4-a025-d159401dada0",
+            "status": "RUNNING"
+          }
+        ],
+        "overlapSeconds": 30,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 3,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "API_PROXY_UPSTREAM",
+          "METRICS_TOKEN",
+          "PORT",
+          "RAILPACK_SPA_OUTPUT_DIR",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_PUBLIC_DOMAIN",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL",
+          "RAILWAY_STATIC_URL",
+          "VITE_API_URL",
+          "VITE_MAPBOX_PUBLIC_TOKEN",
+          "VITE_REALTIME_URL",
+          "VITE_SOCKET_URL",
+          "VITE_STOREFRONT_ORIGIN"
+        ],
+        "requiredNames": [
+          "API_PROXY_UPSTREAM",
+          "VITE_API_URL",
+          "VITE_REALTIME_URL"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    },
+    "worker": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:45:11.849Z",
+        "deploymentId": "a45ae4d0-fbd5-4f99-8625-f1d23327bf43",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "be660185-3311-4327-afa1-d3a525f151e7",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.849Z",
+        "deploymentId": "a45ae4d0-fbd5-4f99-8625-f1d23327bf43",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:4ad049bffb46e4ab211a9e2b33e291c9cd251713ce48b17955a68410612fd4c1",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/worker/railway.json",
+        "repositorySha256": "sha256:4ad049bffb46e4ab211a9e2b33e291c9cd251713ce48b17955a68410612fd4c1"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:17:29.940Z",
+        "deploymentId": "ad87a23a-d168-4429-86c0-5f176786ceb5",
+        "gitSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "railwayServiceName": "restaurant-os-worker",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": 150,
+        "healthcheckPath": "/health/ready",
+        "healthcheckTimeout": 180,
+        "instances": [
+          {
+            "id": "578aeec6-648a-4e5b-99ea-d9908ec8e234",
+            "status": "REMOVED"
+          },
+          {
+            "id": "661cede3-b690-4085-a7c9-702dbba59103",
+            "status": "RUNNING"
+          }
+        ],
+        "overlapSeconds": 30,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 3,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/worker/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "AI_MODE",
+          "ALERTS_ENGINE_ENABLED",
+          "AUTOPILOT_ENABLED",
+          "BACKGROUND_JOBS_CONCURRENCY",
+          "BACKGROUND_JOBS_DISCARD_ENABLED",
+          "BACKGROUND_JOBS_DRAIN_LEGACY",
+          "BACKGROUND_JOBS_MODE",
+          "BACKGROUND_JOBS_QUEUE_PREFIX",
+          "BACKGROUND_JOBS_REDRIVE_ENABLED",
+          "BACKGROUND_JOBS_ROLE",
+          "BACKGROUND_JOBS_TOPOLOGY",
+          "BACKGROUND_JOBS_WORKER_LANES",
+          "CONSOLIDATION_MONITOR_ENABLED",
+          "COURIER_LINK",
+          "DATABASE_POOL_SIZE",
+          "DATABASE_URL",
+          "DEADLINE_MONITOR_ENABLED",
+          "DELIVERY_ENABLED",
+          "HTTP_ACCESS_LOG_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INITIATIVE_MONITOR_ENABLED",
+          "INITIATIVE_ROLLOUT_ENABLED",
+          "INTEGRATION_SYNC_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "KAFKA_CONSUMER_ENABLED",
+          "KAFKA_ENABLED",
+          "LOG_PSEUDONYM_KEY",
+          "METRICS_TOKEN",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_PREVIOUS",
+          "MFA_ENCRYPTION_KEY_PREVIOUS_VERSION",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "NUVEM_FISCAL_ENABLED",
+          "OTEL_ENABLED",
+          "OUTBOX_REDRIVE_ENABLED",
+          "OUTBOX_RELAY_ENABLED",
+          "OUTCOME_MONITOR_ENABLED",
+          "PARTNER_API_ENABLED",
+          "PATTERN_MONITOR_ENABLED",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_STORE_TOKEN_SECRET",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "RAILPACK_NODE_VERSION",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL",
+          "REALTIME_REDIS_ADAPTER_ENABLED",
+          "REALTIME_REDIS_EMITTER_ENABLED",
+          "REDIS_URL",
+          "RETENTION_PURGE_ENABLED",
+          "RETENTION_SWEEP_ENABLED",
+          "SECRETS_MASTER_KEY",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
+          "TRUST_PROXY",
+          "WEBHOOKS_ENABLED",
+          "WORKER_HEALTH_ENABLED"
+        ],
+        "requiredNames": [
+          "AI_MODE",
+          "COURIER_LINK",
+          "DATABASE_URL",
+          "DELIVERY_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "REDIS_URL",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    },
+    "worker-analytics": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:45:11.837Z",
+        "deploymentId": "63029745-b30f-49a3-b830-0d18066f3719",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "57ce488f-21b4-482c-8678-18dfbe68c075",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.837Z",
+        "deploymentId": "63029745-b30f-49a3-b830-0d18066f3719",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:747330e977ad5a8f6043e6f55cb564d663619e614c7efc1c6eef12e033781a2d",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/worker-analytics/railway.json",
+        "repositorySha256": "sha256:747330e977ad5a8f6043e6f55cb564d663619e614c7efc1c6eef12e033781a2d"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:17:29.870Z",
+        "deploymentId": "9e3dd70f-36f1-43d6-b8f1-82377875952e",
+        "gitSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "railwayServiceName": "restaurant-os-worker-analytics",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": 150,
+        "healthcheckPath": "/health/ready",
+        "healthcheckTimeout": 180,
+        "instances": [
+          {
+            "id": "55d93b4c-3dc3-4a4f-9259-640833131b81",
+            "status": "RUNNING"
+          },
+          {
+            "id": "7943b08b-e90f-4ce6-bd60-dbde0cdf7351",
+            "status": "REMOVED"
+          }
+        ],
+        "overlapSeconds": 30,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 3,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/worker-analytics/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "AI_MODE",
+          "ALERTS_ENGINE_ENABLED",
+          "AUTOPILOT_ENABLED",
+          "BACKGROUND_JOBS_CONCURRENCY",
+          "BACKGROUND_JOBS_DISCARD_ENABLED",
+          "BACKGROUND_JOBS_DRAIN_LEGACY",
+          "BACKGROUND_JOBS_MODE",
+          "BACKGROUND_JOBS_QUEUE_PREFIX",
+          "BACKGROUND_JOBS_REDRIVE_ENABLED",
+          "BACKGROUND_JOBS_ROLE",
+          "BACKGROUND_JOBS_TOPOLOGY",
+          "BACKGROUND_JOBS_WORKER_LANES",
+          "CONSOLIDATION_MONITOR_ENABLED",
+          "COURIER_LINK",
+          "DATABASE_POOL_SIZE",
+          "DATABASE_URL",
+          "DEADLINE_MONITOR_ENABLED",
+          "DELIVERY_ENABLED",
+          "HTTP_ACCESS_LOG_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INITIATIVE_MONITOR_ENABLED",
+          "INITIATIVE_ROLLOUT_ENABLED",
+          "INTEGRATION_SYNC_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "KAFKA_CONSUMER_ENABLED",
+          "KAFKA_ENABLED",
+          "LOG_PSEUDONYM_KEY",
+          "METRICS_TOKEN",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_PREVIOUS",
+          "MFA_ENCRYPTION_KEY_PREVIOUS_VERSION",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "NUVEM_FISCAL_ENABLED",
+          "OTEL_ENABLED",
+          "OUTBOX_REDRIVE_ENABLED",
+          "OUTBOX_RELAY_ENABLED",
+          "OUTCOME_MONITOR_ENABLED",
+          "PARTNER_API_ENABLED",
+          "PATTERN_MONITOR_ENABLED",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_STORE_TOKEN_SECRET",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "RAILPACK_NODE_VERSION",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL",
+          "REALTIME_REDIS_ADAPTER_ENABLED",
+          "REALTIME_REDIS_EMITTER_ENABLED",
+          "REDIS_URL",
+          "RETENTION_PURGE_ENABLED",
+          "RETENTION_SWEEP_ENABLED",
+          "SECRETS_MASTER_KEY",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
+          "TRUST_PROXY",
+          "WEBHOOKS_ENABLED",
+          "WORKER_HEALTH_ENABLED"
+        ],
+        "requiredNames": [
+          "AI_MODE",
+          "COURIER_LINK",
+          "DATABASE_URL",
+          "DELIVERY_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "REDIS_URL",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    },
+    "worker-outbound": {
+      "activeDeploymentCount": 1,
+      "currentDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:45:11.408Z",
+        "deploymentId": "8e2a43e0-0af5-4732-af5a-a0723c5e7985",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "deploymentStatus": "SUCCESS",
+      "domains": [],
+      "environmentServiceInstanceId": "29e45d70-1657-41ee-a5fb-735e3aab16e7",
+      "latestAttempt": {
+        "buildOnly": false,
+        "createdAt": "2026-09-23T09:45:11.408Z",
+        "deploymentId": "8e2a43e0-0af5-4732-af5a-a0723c5e7985",
+        "gitSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "status": "SUCCESS"
+      },
+      "manifest": {
+        "deployedSha256": "sha256:14f390b77b2b26ba86c62d1cde2ef7dff01084c04d729116b25eb8075d3ba89e",
+        "drift": [],
+        "effectiveDrift": [],
+        "path": "deploy/railway/worker-outbound/railway.json",
+        "repositorySha256": "sha256:14f390b77b2b26ba86c62d1cde2ef7dff01084c04d729116b25eb8075d3ba89e"
+      },
+      "observationState": "DEPLOYMENT_SUCCESS",
+      "previousSuccessfulDeployment": {
+        "canRedeploy": true,
+        "createdAt": "2026-09-23T09:17:29.611Z",
+        "deploymentId": "66c6b91a-6826-4be3-819f-bef1cf328106",
+        "gitSha": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "status": "REMOVED"
+      },
+      "railwayServiceId": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "railwayServiceName": "restaurant-os-worker-outbound",
+      "runtime": {
+        "cronSchedule": null,
+        "drainingSeconds": 150,
+        "healthcheckPath": "/health/ready",
+        "healthcheckTimeout": 180,
+        "instances": [
+          {
+            "id": "6f9ade84-f1b6-4444-97f7-9c30dc326373",
+            "status": "RUNNING"
+          },
+          {
+            "id": "fb4da0cd-e932-4ff6-8fa6-22cd7efa7005",
+            "status": "REMOVED"
+          }
+        ],
+        "overlapSeconds": 30,
+        "plan": "hobby",
+        "regions": [
+          {
+            "region": "sfo",
+            "replicas": 1
+          }
+        ],
+        "replicas": 1,
+        "restartPolicyMaxRetries": 3,
+        "restartPolicyType": "ON_FAILURE",
+        "runtime": "V2"
+      },
+      "source": {
+        "branch": "main",
+        "configFile": "/restaurant-os/deploy/railway/worker-outbound/railway.json",
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os"
+      },
+      "variables": {
+        "missingRequiredNames": [],
+        "names": [
+          "AI_MODE",
+          "ALERTS_ENGINE_ENABLED",
+          "AUTOPILOT_ENABLED",
+          "BACKGROUND_JOBS_CONCURRENCY",
+          "BACKGROUND_JOBS_DISCARD_ENABLED",
+          "BACKGROUND_JOBS_DRAIN_LEGACY",
+          "BACKGROUND_JOBS_MODE",
+          "BACKGROUND_JOBS_QUEUE_PREFIX",
+          "BACKGROUND_JOBS_REDRIVE_ENABLED",
+          "BACKGROUND_JOBS_ROLE",
+          "BACKGROUND_JOBS_TOPOLOGY",
+          "BACKGROUND_JOBS_WORKER_LANES",
+          "CONSOLIDATION_MONITOR_ENABLED",
+          "COURIER_LINK",
+          "DATABASE_POOL_SIZE",
+          "DATABASE_URL",
+          "DEADLINE_MONITOR_ENABLED",
+          "DELIVERY_ENABLED",
+          "HTTP_ACCESS_LOG_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INITIATIVE_MONITOR_ENABLED",
+          "INITIATIVE_ROLLOUT_ENABLED",
+          "INTEGRATION_SYNC_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "KAFKA_ALLOW_AUTO_TOPIC_CREATION",
+          "KAFKA_BROKERS",
+          "KAFKA_CONSUMER_ENABLED",
+          "KAFKA_ENABLED",
+          "KAFKA_SASL_MECHANISM",
+          "KAFKA_SASL_PASSWORD",
+          "KAFKA_SASL_USERNAME",
+          "KAFKA_SSL",
+          "KAFKA_SSL_CA",
+          "LOG_PSEUDONYM_KEY",
+          "METRICS_TOKEN",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_PREVIOUS",
+          "MFA_ENCRYPTION_KEY_PREVIOUS_VERSION",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "NUVEM_FISCAL_ENABLED",
+          "OTEL_ENABLED",
+          "OUTBOX_REDRIVE_ENABLED",
+          "OUTBOX_RELAY_ENABLED",
+          "OUTCOME_MONITOR_ENABLED",
+          "PARTNER_API_ENABLED",
+          "PATTERN_MONITOR_ENABLED",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_STORE_TOKEN_SECRET",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "RAILPACK_NODE_VERSION",
+          "RAILWAY_ENVIRONMENT",
+          "RAILWAY_ENVIRONMENT_ID",
+          "RAILWAY_ENVIRONMENT_NAME",
+          "RAILWAY_PRIVATE_DOMAIN",
+          "RAILWAY_PROJECT_ID",
+          "RAILWAY_PROJECT_NAME",
+          "RAILWAY_SERVICE_ID",
+          "RAILWAY_SERVICE_INTELLIGENT_CHARM_URL",
+          "RAILWAY_SERVICE_MAWALL_URL",
+          "RAILWAY_SERVICE_NAME",
+          "RAILWAY_SERVICE_STOREFRONT_URL",
+          "REALTIME_REDIS_ADAPTER_ENABLED",
+          "REALTIME_REDIS_EMITTER_ENABLED",
+          "REDIS_URL",
+          "RETENTION_PURGE_ENABLED",
+          "RETENTION_SWEEP_ENABLED",
+          "SECRETS_MASTER_KEY",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS",
+          "TRUST_PROXY",
+          "WEBHOOKS_ENABLED",
+          "WORKER_HEALTH_ENABLED"
+        ],
+        "requiredNames": [
+          "AI_MODE",
+          "COURIER_LINK",
+          "DATABASE_URL",
+          "DELIVERY_ENABLED",
+          "IFOOD_ENABLED",
+          "IFOOD_ORDERS_ENABLED",
+          "IMPERSONATION_ENABLED",
+          "INTEGRATION_WRITES_ENABLED",
+          "JWT_ACCESS_SECRET",
+          "JWT_REFRESH_SECRET",
+          "MFA_ENCRYPTION_KEY",
+          "MFA_ENCRYPTION_KEY_VERSION",
+          "NODE_ENV",
+          "PUBLIC_ADDRESS_MAP",
+          "PUBLIC_CARD_ONLINE",
+          "PUBLIC_COUPON",
+          "PUBLIC_DELIVERY",
+          "PUBLIC_PICKUP",
+          "PUBLIC_PIX_ONLINE",
+          "PUBLIC_STOREFRONT",
+          "PUBLIC_STORE_ENABLED",
+          "PUBLIC_VOUCHER_ON_DELIVERY",
+          "REDIS_URL",
+          "SELF_SERVICE_ONBOARDING",
+          "TENANT_GUARD_MODE",
+          "TERMINAL_PAYMENTS"
+        ],
+        "valuesPersisted": false
+      },
+      "volumes": []
+    }
+  },
+  "source": "railway-authenticated-cli-read-only",
+  "state": "AUTHENTICATED_PARTIAL",
+  "volumes": [
+    {
+      "currentSizeMB": 136.044544,
+      "id": "fb3de47d-ff31-4bad-8906-c2912a402935",
+      "mountPath": "/var/lib/postgresql/data",
+      "name": "postgres-volume-gYAq",
+      "pendingDeletion": false,
+      "retained": true,
+      "serviceName": null,
+      "sizeMB": 5000,
+      "state": "READY"
+    },
+    {
+      "currentSizeMB": 4737.26976,
+      "id": "6e80189b-17d5-4081-a908-7e8e0946a41f",
+      "mountPath": "/var/lib/postgresql/data",
+      "name": "postgres-volume",
+      "pendingDeletion": false,
+      "retained": false,
+      "serviceName": "Postgres",
+      "sizeMB": 5000,
+      "state": "READY"
+    },
+    {
+      "currentSizeMB": 105.529344,
+      "id": "eccbaf54-ad86-4974-9cb4-a6b7cdfb9a50",
+      "mountPath": "/data",
+      "name": "redis-volume",
+      "pendingDeletion": false,
+      "retained": false,
+      "serviceName": "Redis",
+      "sizeMB": 500,
+      "state": "READY"
+    },
+    {
+      "currentSizeMB": 185.442304,
+      "id": "df3c94b8-b93e-4273-b6a2-cc131b61de18",
+      "mountPath": "/var/lib/redpanda/data",
+      "name": "restaurant-os-kafka-volume",
+      "pendingDeletion": false,
+      "retained": false,
+      "serviceName": "restaurant-os-kafka",
+      "sizeMB": 5000,
+      "state": "READY"
+    },
+    {
+      "currentSizeMB": 150.069248,
+      "id": "46bafba6-6b47-4b53-8c7a-c2c8e1e635de",
+      "mountPath": "/var/lib/mawall-synthetic",
+      "name": "synthetic-monitor-volume",
+      "pendingDeletion": false,
+      "retained": false,
+      "serviceName": "synthetic-monitor",
+      "sizeMB": 5000,
+      "state": "READY"
+    }
+  ]
+}

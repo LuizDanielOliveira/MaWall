@@ -146,10 +146,17 @@ describe('GET /health/version do worker', () => {
   ) {
     handle = await startWorkerHealthServer(fakeApplication(options), {
       PORT: '0',
+      LISTEN_HOST: '127.0.0.1',
       ...environment,
     });
     return handle;
   }
+
+  it('rejects an invalid explicit bind instead of exposing a default listener', async () => {
+    await expect(
+      startServer({ LISTEN_HOST: 'localhost:3000' }),
+    ).rejects.toThrow('LISTEN_HOST');
+  });
 
   it('some em producao quando METRICS_TOKEN nao esta configurado', async () => {
     const { port } = await startServer({ NODE_ENV: 'production' });

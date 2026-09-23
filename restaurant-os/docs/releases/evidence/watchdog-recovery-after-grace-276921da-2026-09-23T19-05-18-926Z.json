@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "release": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+  "startedAt": "2026-09-23T19:05:18.926Z",
+  "mode": "observe",
+  "operations": {
+    "deploy": 0,
+    "kvRead": 11,
+    "kvWrite": 0,
+    "manualAlertPost": 0,
+    "manualCron": 0
+  },
+  "limits": [
+    "A receiver HTTP success is not human acknowledgement.",
+    "Worker cron may naturally send recovery notifications after a release correction.",
+    "This script never directly sends an alert or overwrites check states.",
+    "Healthy unchanged check states are persisted at most hourly; lastObservedAt must be inspected before claiming a post-grace cron observation."
+  ],
+  "head": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+  "services": {
+    "restaurant-os-api": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+    "restaurant-os-web": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+    "restaurant-os-menu": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+  },
+  "roster": "release=276921dadf73e1622a8b99a6f162f77fc5bbc6f4,restaurant-os-api=276921dadf73e1622a8b99a6f162f77fc5bbc6f4,restaurant-os-web=276921dadf73e1622a8b99a6f162f77fc5bbc6f4,restaurant-os-menu=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+  "workerSourceTree": "3a1ce70564b30ba24e23a4d4523108d55cad9159",
+  "keepVars": true,
+  "publication": {
+    "deploymentId": "72f59ade-e0cb-474b-9c2e-7c5d30f95497",
+    "deployedAt": "2026-09-23T09:50:39.558839Z",
+    "versionId": "6ec88bb1-0ac7-4a7d-bece-ecb91a23aacc",
+    "tag": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+    "roster": "release=276921dadf73e1622a8b99a6f162f77fc5bbc6f4,restaurant-os-api=276921dadf73e1622a8b99a6f162f77fc5bbc6f4,restaurant-os-web=276921dadf73e1622a8b99a6f162f77fc5bbc6f4,restaurant-os-menu=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+    "plainBindingsPreservedDigest": "e17391fea529ea17a1b484dffc58b451ff16ac08e81519ca82ffb0338b952c3e",
+    "secretBindingNames": [
+      "API_OBSERVABILITY_TOKEN",
+      "DISCORD_WEBHOOK_URL",
+      "MENU_STATUS_URL",
+      "R2_S3_ACCESS_KEY_ID",
+      "R2_S3_SECRET_ACCESS_KEY",
+      "WATCHDOG_ACTIVATION",
+      "WATCHDOG_INGEST_TOKEN"
+    ],
+    "plainBindingNames": [
+      "ADMIN_BASE_URL",
+      "API_BASE_URL",
+      "API_PATH_PREFIX",
+      "BACKUP_PREFIX",
+      "MENU_BASE_URL",
+      "R2_S3_BUCKET",
+      "R2_S3_ENDPOINT",
+      "WATCHDOG_ENVIRONMENT"
+    ]
+  },
+  "publicVersions": [
+    {
+      "service": "restaurant-os-web",
+      "http": 200,
+      "commit": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "builtAt": "2026-09-23T09:48:59.731Z"
+    },
+    {
+      "service": "restaurant-os-menu",
+      "http": 200,
+      "commit": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "builtAt": "2026-09-22T22:25:37.983Z"
+    }
+  ],
+  "kv": {
+    "release:production:first-seen": {
+      "version": 3,
+      "releaseSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "services": {
+        "restaurant-os-api": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "restaurant-os-web": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+        "restaurant-os-menu": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+      },
+      "previousReleaseSha": "79d71c06224651e1c918245183d4dab12fc70711",
+      "previousServices": {
+        "restaurant-os-api": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "restaurant-os-web": "efc3b53ff1a14a929b76d0947fa41bec54317bdc",
+        "restaurant-os-menu": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+      },
+      "at": "2026-09-23T09:55:15.277Z"
+    },
+    "check:production:api-live": {
+      "version": 2,
+      "phase": "healthy",
+      "consecutiveFailures": 0,
+      "firstFailureAt": null,
+      "lastObservedAt": "2026-09-23T18:40:15.005Z",
+      "lastAlertAt": null,
+      "code": "OK",
+      "releaseSha": null
+    },
+    "check:production:api-ready": {
+      "version": 2,
+      "phase": "healthy",
+      "consecutiveFailures": 0,
+      "firstFailureAt": null,
+      "lastObservedAt": "2026-09-23T18:40:15.005Z",
+      "lastAlertAt": "2026-08-27T00:30:02.006Z",
+      "code": "OK",
+      "releaseSha": null
+    },
+    "check:production:api-fleet": {
+      "version": 2,
+      "phase": "healthy",
+      "consecutiveFailures": 0,
+      "firstFailureAt": null,
+      "lastObservedAt": "2026-09-23T18:30:15.039Z",
+      "lastAlertAt": null,
+      "code": "OK",
+      "releaseSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+    },
+    "check:production:api-version": {
+      "version": 2,
+      "phase": "healthy",
+      "consecutiveFailures": 0,
+      "firstFailureAt": null,
+      "lastObservedAt": "2026-09-23T18:30:15.039Z",
+      "lastAlertAt": null,
+      "code": "OK",
+      "releaseSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+    },
+    "check:production:admin-health": {
+      "version": 2,
+      "phase": "healthy",
+      "consecutiveFailures": 0,
+      "firstFailureAt": null,
+      "lastObservedAt": "2026-09-23T18:15:15.003Z",
+      "lastAlertAt": null,
+      "code": "OK",
+      "releaseSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+    },
+    "check:production:admin-version": {
+      "version": 2,
+      "phase": "healthy",
+      "consecutiveFailures": 0,
+      "firstFailureAt": null,
+      "lastObservedAt": "2026-09-23T18:15:15.003Z",
+      "lastAlertAt": null,
+      "code": "OK",
+      "releaseSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4"
+    },
+    "check:production:menu-health": {
+      "version": 2,
+      "phase": "healthy",
+      "consecutiveFailures": 0,
+      "firstFailureAt": null,
+      "lastObservedAt": "2026-09-23T18:15:15.003Z",
+      "lastAlertAt": null,
+      "code": "OK",
+      "releaseSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+    },
+    "check:production:menu-version": {
+      "version": 2,
+      "phase": "healthy",
+      "consecutiveFailures": 0,
+      "firstFailureAt": null,
+      "lastObservedAt": "2026-09-23T18:15:15.003Z",
+      "lastAlertAt": null,
+      "code": "OK",
+      "releaseSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+    },
+    "delivery:production:latest": {
+      "version": 1,
+      "code": "DELIVERED",
+      "observedAt": "2026-09-23T14:53:08.919Z",
+      "status": "delivered",
+      "channel": "discord",
+      "detail": null
+    },
+    "cron:production:last-error": {
+      "version": 1,
+      "code": "WATCHDOG_SCHEDULED_FAILED",
+      "observedAt": "2026-09-17T09:10:43.461Z",
+      "detail": "name=Error"
+    }
+  },
+  "releaseGraceElapsed": true,
+  "allEightChecksHealthy": true,
+  "expectedIdentityShaByCheck": {
+    "api-fleet": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+    "api-version": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+    "admin-health": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+    "admin-version": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+    "menu-health": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+    "menu-version": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+  },
+  "allIdentityChecksMatchRelease": true,
+  "allIdentityChecksObservedAfterGrace": true,
+  "outcome": "HEALTHY_EXACT_RELEASE_STATES_READ_AFTER_GRACE",
+  "finishedAt": "2026-09-23T19:05:53.402Z"
+}

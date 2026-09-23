@@ -1,0 +1,183 @@
+{
+  "schema": "mawall-dlq-census/1",
+  "startedAt": "2026-09-23T19:12:56.747Z",
+  "databaseWrites": 0,
+  "redisWrites": 0,
+  "jobTriggers": 0,
+  "redrives": 0,
+  "scope": "All IDs returned by one read-only LRANGE of DLQ wait; per-envelope reads use bounded pipelines, no locks or freeze.",
+  "groups": {
+    "outbox.relay": {
+      "count": 45524,
+      "oldest": "2026-07-18T14:07:28.103Z",
+      "newest": "2026-09-07T09:41:14.857Z",
+      "errorCategories": {
+        "PrismaClientKnownRequestError": 125,
+        "DriverAdapterError": 45397,
+        "Error": 2
+      },
+      "sourceLanes": {
+        "background-outbound-v1": 45524
+      },
+      "verdicts": {
+        "TICK_SUPERSEDED": 45524
+      },
+      "schemas": {
+        "2": 45524
+      }
+    },
+    "operational-alerts.scan": {
+      "count": 2,
+      "oldest": "2026-08-27T00:24:13.263Z",
+      "newest": "2026-08-27T00:25:13.367Z",
+      "errorCategories": {
+        "AlertsEngineScanError": 2
+      },
+      "sourceLanes": {
+        "background-critical-v1": 2
+      },
+      "verdicts": {
+        "SLOT_EXPIRED": 2
+      },
+      "schemas": {
+        "2": 2
+      }
+    },
+    "projection.catch-up": {
+      "count": 22754,
+      "oldest": "2026-07-18T14:07:28.729Z",
+      "newest": "2026-07-19T02:55:02.528Z",
+      "errorCategories": {
+        "PrismaClientKnownRequestError": 22749,
+        "Error": 5
+      },
+      "sourceLanes": {
+        "background-critical-v1": 22754
+      },
+      "verdicts": {
+        "TICK_SUPERSEDED": 22754
+      },
+      "schemas": {
+        "2": 22754
+      }
+    },
+    "operational-load.capture": {
+      "count": 2762,
+      "oldest": "2026-07-18T12:26:33.033Z",
+      "newest": "2026-07-19T02:55:02.519Z",
+      "errorCategories": {
+        "PrismaClientKnownRequestError": 2723,
+        "Error": 2,
+        "LoadMonitorTickError": 37
+      },
+      "sourceLanes": {
+        "background-analytics-v1": 2762
+      },
+      "verdicts": {
+        "SLOT_EXPIRED": 2762
+      },
+      "schemas": {
+        "2": 2762
+      }
+    }
+  },
+  "errors": {
+    "9529d40f0dfb1789f4a364ccb7cf47592e971fdfcd6098c1538c6799e2bc9071": {
+      "count": 25597,
+      "category": "PrismaClientKnownRequestError",
+      "jobs": {
+        "outbox.relay": 125,
+        "projection.catch-up": 22749,
+        "operational-load.capture": 2723
+      },
+      "messagePresent": true
+    },
+    "84f837704bb5085eb6a9648dfd6bada8d8b0352b610f97055cbef1dcc22daadb": {
+      "count": 2,
+      "category": "AlertsEngineScanError",
+      "jobs": {
+        "operational-alerts.scan": 2
+      },
+      "messagePresent": true
+    },
+    "c95359b44336d674c994d551430010646a6ff7797d0fee76f06ee25355f7fc0e": {
+      "count": 45397,
+      "category": "DriverAdapterError",
+      "jobs": {
+        "outbox.relay": 45397
+      },
+      "messagePresent": true
+    },
+    "54a0e8c17ebb21a11f8a25b8042786ef7efe52441e6cc87e92c67e0c4c0c6e78": {
+      "count": 9,
+      "category": "Error",
+      "jobs": {
+        "projection.catch-up": 5,
+        "operational-load.capture": 2,
+        "outbox.relay": 2
+      },
+      "messagePresent": true
+    },
+    "ee2a500c27ecb3a78deda04b1e888184932c0c631ed049c3c4d381aaa4ab213a": {
+      "count": 37,
+      "category": "LoadMonitorTickError",
+      "jobs": {
+        "operational-load.capture": 37
+      },
+      "messagePresent": true
+    }
+  },
+  "states": {
+    "active": 0,
+    "paused": 0,
+    "delayed": 0,
+    "failed": 0,
+    "completed": 0
+  },
+  "missing": 0,
+  "malformed": 0,
+  "financialEnvelopeIds": [],
+  "limits": [
+    "Non-atomic observation of a live queue; list identity is checked again after the scan.",
+    "No payload, credentials, raw error messages or personal data are persisted.",
+    "Census does not authorize deletion or replay."
+  ],
+  "waitStartCount": 71042,
+  "uniqueIds": 71042,
+  "waitStartDigest": "45e4577f724740c025de5fd0a540b6a1e6aec7d44e48f78cb44460e62d00deca",
+  "classification": {
+    "scannedEnvelopes": 71042,
+    "groups": 71042,
+    "automaticGroups": 71042,
+    "awaitingHumanGroups": 0,
+    "truncatedByLimit": false,
+    "byRule": {
+      "SLOT_EXPIRED": 2764,
+      "TICK_SUPERSEDED": 68278
+    },
+    "byJob": {
+      "operational-load.capture": {
+        "automatic": 2762,
+        "awaitingHuman": 0
+      },
+      "projection.catch-up": {
+        "automatic": 22754,
+        "awaitingHuman": 0
+      },
+      "operational-alerts.scan": {
+        "automatic": 2,
+        "awaitingHuman": 0
+      },
+      "outbox.relay": {
+        "automatic": 45524,
+        "awaitingHuman": 0
+      }
+    },
+    "awaitingHumanReasons": {}
+  },
+  "classifierSource": "published source functions, pure classification only; no sweep service or mutation invoked",
+  "waitEndCount": 71042,
+  "waitEndDigest": "45e4577f724740c025de5fd0a540b6a1e6aec7d44e48f78cb44460e62d00deca",
+  "waitIdentityUnchanged": true,
+  "finishedAt": "2026-09-23T19:13:34.795Z"
+}
