@@ -3222,6 +3222,22 @@ const enUS: TranslationResource = {
   },
   billing: {
     providerRefund: {
+      review: {
+        title: "Review stopped refund",
+        action: "Review refund",
+        chargeAmount: "Charge: {{amount}}",
+        providerCheck:
+          "Before closing, confirm with the provider that this charge was never paid. An expired payment deadline does not prove that.",
+        explanation: "Check the charge and choose how to handle the refund.",
+        directSessionRequired:
+          "Financial review must use the restaurant account. A support session can only view this queue.",
+        refreshRequired:
+          "Refresh while connected to enable the review. If it remains unavailable, reopen the panel or contact support.",
+        changed:
+          "This refund changed or its current state could not be confirmed. Refresh before continuing.",
+        capturePresent:
+          "This closure requires a request for the full charge amount, with an expired, cancelled or failed charge and no payment record.",
+      },
       title: "Provider refund",
       hint: "Returns through the same rail that charged.",
       action: "Refund with the provider",

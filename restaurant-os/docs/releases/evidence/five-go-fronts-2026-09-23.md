@@ -1,5 +1,10 @@
 # Cinco frentes de GO — entrega e limites de 23/09/2026
 
+**Atualização:** a [continuação das provas](go-closure-followup-2026-09-23.md)
+registra a verificação de `1195aaea` e corrige a interpretação do rollback
+histórico abaixo: `276921da → efc3b53f` usava artefatos iguais e não atendia ao
+fallback do manifesto. A prova válida posterior é `1195aaea → 6d720b20 → 1195aaea`.
+
 Esta rodada executa o trabalho técnico disponível nas cinco frentes solicitadas.
 Capacidade do banco, GitHub Actions sem orçamento e aprovação externa do iFood
 permanecem fora da execução por decisão do titular. Essa exclusão não muda os

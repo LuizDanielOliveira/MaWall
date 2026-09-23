@@ -3364,6 +3364,22 @@ const ptBR = {
      * pode desistir, então ela não economiza palavra.
      */
     providerRefund: {
+      review: {
+        title: "Revisar devolução interrompida",
+        action: "Revisar devolução",
+        chargeAmount: "Cobrança: {{amount}}",
+        providerCheck:
+          "Antes de encerrar, confirme no provedor que não houve pagamento desta cobrança. O prazo de pagamento ter expirado não comprova isso.",
+        explanation: "Confira a cobrança e escolha como tratar a devolução.",
+        directSessionRequired:
+          "A revisão financeira precisa ser feita pela conta do restaurante. A sessão de suporte permite apenas consultar esta fila.",
+        refreshRequired:
+          "Atualize a consulta com conexão para liberar a revisão. Se continuar indisponível, reabra o painel ou procure o suporte.",
+        changed:
+          "A situação desta devolução mudou ou não pôde ser confirmada. Atualize a consulta antes de continuar.",
+        capturePresent:
+          "Este encerramento exige uma solicitação pelo valor integral da cobrança, expirada, cancelada ou falhada e sem registro de pagamento.",
+      },
       title: "Estorno no provedor",
       hint: "Devolve pelo mesmo trilho que cobrou.",
       action: "Estornar no provedor",

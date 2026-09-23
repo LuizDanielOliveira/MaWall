@@ -7215,6 +7215,8 @@ export type ChargeNeedingAttention = {
   disputeDetail?: string | null;
   updatedAt: string;
   refundIntent: {
+    /** Missing on older APIs: review actions must remain unavailable. */
+    id?: string;
     status: RefundIntentStatus;
     outcome: RefundIntentOutcome | null;
     amountCents: number;
@@ -12180,13 +12182,14 @@ export const api = {
     redriveRefundDeadLetter(
       token: string,
       refundIntentId: string,
-      input: { reason: string },
+      input: { reason: string; signal?: AbortSignal },
     ) {
       return apiFetch<RefundDeadLetterResult>(
         `/payments/refund-intents/${refundIntentId}/redrive`,
         {
           method: "POST",
           token,
+          signal: input.signal,
           body: {
             confirmation: `REDRIVE:REFUND:${refundIntentId}`,
             reason: input.reason,
@@ -12198,13 +12201,14 @@ export const api = {
     closeRefundDeadLetter(
       token: string,
       refundIntentId: string,
-      input: { reason: string },
+      input: { reason: string; signal?: AbortSignal },
     ) {
       return apiFetch<RefundDeadLetterResult>(
         `/payments/refund-intents/${refundIntentId}/close`,
         {
           method: "POST",
           token,
+          signal: input.signal,
           body: {
             confirmation: `CLOSE:REFUND:${refundIntentId}`,
             reason: input.reason,
