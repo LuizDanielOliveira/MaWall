@@ -87,3 +87,17 @@ O SHA resultante do merge exige preflight e verificação canônica completos,
 além da conferência do painel publicado e do roster dos serviços. O estado
 de promoção permanece inalterado. GitHub Actions e as provas externas
 pendentes não são substituídos pelos testes locais.
+
+## Conferência do tamanho de CSS após o primeiro merge
+
+O candidato `91f16541ffb375ba73fcc5b9c70d30b1eabdd27e` parou em
+`recovery-contract-tests`: a referência exata de bytes normalizados ainda
+declarava 404.346, enquanto as duas regras do checkbox elevaram o valor
+medido para 404.563. Seu recibo `NO_GO` permanece preservado.
+
+O comando oficial `check-token-adoption.mjs --update-baseline`, sem
+`--allow-regression`, atualizou somente `substrateBytes` (+217 bytes).
+O acréscimo está dentro da tolerância existente de 1 KiB, que não foi
+alterada; métricas de adoção e limites por área permaneceram iguais.
+Os quatro testes de normalização passaram. Nenhuma fonte do produto
+mudou nesse complemento, que precisa de outro SHA e recibo integral.
