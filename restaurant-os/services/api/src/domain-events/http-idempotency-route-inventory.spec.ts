@@ -318,11 +318,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   //    dentro da transacao do kernel desfaria essa cobranca. O codigo digitado
   //    nao entra nem no recibo nem no fingerprint.
   // Explicit versioned GPS recording consent; legacy live position remains separate.
-  total: 289,
-  required: 239,
+  total: 291,
+  required: 241,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'c81ff2d7bcea069497dbbbdebd362d21111d07dd0ae0b4917315bd2088e1c466',
+  sha256: '4634116f8b3472b1124d5b43f4133d91d1861c13c096918b1a6dacce689b1b9a',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

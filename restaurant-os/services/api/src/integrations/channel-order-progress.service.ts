@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { Prisma, ProviderCommandType } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
@@ -70,7 +71,11 @@ type DueLink = {
 
 @Injectable()
 export class ChannelOrderProgressService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly productionGrants?: IfoodProductionGrantsService,
+  ) {}
 
   /**
    * Enfileira `START_PREPARATION` dos pedidos cuja producao ja comecou aqui.
@@ -355,6 +360,11 @@ export class ChannelOrderProgressService {
     payload: Record<string, unknown> | undefined,
     requestedBy: string,
   ): Promise<boolean> {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      !(await this.productionGrants?.mayProcessOrder(link))
+    )
+      return false;
     const idempotencyKey = deriveCommandIdempotencyKey({
       connectionId: link.connectionId,
       merchantRef: link.merchantRef,
@@ -372,6 +382,21 @@ export class ChannelOrderProgressService {
       select: { id: true },
     });
     if (existing) return false;
+    const source =
+      process.env.NODE_ENV === 'production'
+        ? await this.prisma.integrationExternalRecord.findFirst({
+            where: {
+              tenantId: link.tenantId,
+              branchId: link.branchId,
+              connectionId: link.connectionId,
+              entityType: 'ORDER',
+              externalId: link.externalId,
+              committedAt: { not: null },
+            },
+            orderBy: { ingestedAt: 'desc' },
+            select: { executionRevision: true },
+          })
+        : null;
 
     await this.prisma.providerCommandJournal.upsert({
       where: {
@@ -390,6 +415,7 @@ export class ChannelOrderProgressService {
         idempotencyKey,
         payload: payload as Prisma.InputJsonValue,
         requestedBy,
+        executionRevision: source?.executionRevision,
       },
       update: {},
     });

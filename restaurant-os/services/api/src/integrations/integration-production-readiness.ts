@@ -42,6 +42,8 @@ export type ReadinessSnapshot = {
     documentaryEvidence: IfoodReadinessEvidence | null;
     declaredMerchantId: string | null;
     productionRuntimeEnabled: boolean;
+    productionAuthorized?: boolean;
+    productionOrdersCapabilityEnabled?: boolean;
     environment: string;
   };
   connection: {
@@ -243,6 +245,9 @@ function ifoodApprovalItems(snapshot: ReadinessSnapshot): ReadinessItem[] {
         environment: snapshot.ifood?.environment ?? 'UNKNOWN',
         productionRuntimeEnabled:
           snapshot.ifood?.productionRuntimeEnabled ?? false,
+        productionAuthorized: snapshot.ifood?.productionAuthorized ?? false,
+        productionOrdersCapabilityEnabled:
+          snapshot.ifood?.productionOrdersCapabilityEnabled ?? false,
       },
     },
   ];

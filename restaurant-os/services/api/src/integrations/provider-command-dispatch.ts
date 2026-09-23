@@ -36,11 +36,15 @@ import {
 export interface ProviderCommandScope {
   tenantId: string;
   connectionId: string;
+  executionRevision?: number;
+  merchantRef?: string;
 }
 
 /** Os campos da linha do diario que o passo por comando le. */
 export interface ProviderCommandRow {
   id: string;
+  executionRevision?: number | null;
+  merchantRef?: string;
   /**
    * `string`, e nao o enum do client, pelo mesmo motivo do resto do diario: a
    * linha pode ter sido gravada por uma versao do schema que este client ainda
@@ -137,6 +141,8 @@ export function providerCommandOutcomeFields(
 export interface DueProviderCommandsWhere {
   tenantId: string;
   connectionId: string;
+  executionRevision?: number;
+  merchantRef?: string;
   status: ProviderCommandStatus;
   /** O gate real de comando nao declarado: ele nem entra no lote. */
   type: { in: ProviderCommandType[] };
@@ -147,6 +153,8 @@ export interface DueProviderCommandsWhere {
 export interface ExpiredProviderCommandClaimWhere {
   tenantId: string;
   connectionId: string;
+  executionRevision?: number;
+  merchantRef?: string;
   status: ProviderCommandStatus;
   type: { in: ProviderCommandType[] };
   updatedAt: { lt: Date };
@@ -167,6 +175,12 @@ export function dueProviderCommandsWhere(
   return {
     tenantId: scope.tenantId,
     connectionId: scope.connectionId,
+    ...(scope.executionRevision !== undefined
+      ? {
+          executionRevision: scope.executionRevision,
+          merchantRef: scope.merchantRef,
+        }
+      : {}),
     status: ProviderCommandStatus.PENDING,
     type: { in: [...supported] },
     OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
@@ -188,6 +202,12 @@ export function expiredProviderCommandClaimWhere(
   return {
     tenantId: scope.tenantId,
     connectionId: scope.connectionId,
+    ...(scope.executionRevision !== undefined
+      ? {
+          executionRevision: scope.executionRevision,
+          merchantRef: scope.merchantRef,
+        }
+      : {}),
     status: ProviderCommandStatus.IN_FLIGHT,
     type: { in: [...supported] },
     updatedAt: { lt: claimedBefore },
@@ -221,6 +241,14 @@ export async function dispatchProviderCommand(input: {
   now: Date;
 }): Promise<ProviderCommandDispatchResult> {
   const { adapter, context, command, store, now } = input;
+  if (
+    adapter.provider === 'ifood' &&
+    (process.env.NODE_ENV === 'production' ||
+      context.ifoodProductionExecution === true) &&
+    (command.executionRevision !== context.executionRevision ||
+      command.merchantRef !== context.config.merchantId)
+  )
+    return { kind: 'NOT_CLAIMED' };
   const type = command.type as ProviderCommandType;
   const send = adapter.sendCommand?.bind(adapter);
   if (!send) {

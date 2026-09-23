@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ConfigService } from '@nestjs/config';
 import { IntegrationConnectionStatus, IntegrationMode } from '@prisma/client';
 import {
   IntegrationConnectionsService,
@@ -16,6 +17,8 @@ describe('IntegrationConnectionsService activation policy', () => {
     config?: Record<string, unknown>;
     provider?: 'ifood' | 'fixture-br-pos';
     stateful?: boolean;
+    production?: boolean;
+    productionAuthorized?: boolean;
   }) {
     const updatedAt = new Date('2026-07-14T12:00:00.000Z');
     const connection = {
@@ -158,6 +161,15 @@ describe('IntegrationConnectionsService activation policy', () => {
         entitlements as never,
         secrets as never,
         { create: jest.fn().mockResolvedValue(undefined) } as never,
+        undefined,
+        input.production
+          ? new ConfigService({ NODE_ENV: 'production' })
+          : undefined,
+        {
+          hasGrant: jest
+            .fn()
+            .mockResolvedValue(input.productionAuthorized ?? false),
+        } as never,
       ),
       adapter,
       prisma,
@@ -168,6 +180,58 @@ describe('IntegrationConnectionsService activation policy', () => {
   }
 
   describe('initial iFood ownership verification', () => {
+    it('keeps successful production diagnostics DRAFT without a durable grant', async () => {
+      const { service, adapter, connection } = setup({
+        provider: 'ifood',
+        status: 'DRAFT',
+        stateful: true,
+        production: true,
+      });
+      adapter.testConnection.mockResolvedValue({
+        ok: true,
+        code: 'IFOOD_AUTHENTICATED_READ_ONLY',
+      });
+      await expect(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+      ).resolves.toMatchObject({
+        ok: true,
+        details: { productionAuthorized: false, executionRevision: 3 },
+      });
+      expect(connection.status).toBe('DRAFT');
+    });
+
+    it('does not execute another provider diagnostic in the production Orders pilot', async () => {
+      const { service, adapter } = setup({
+        provider: 'fixture-br-pos',
+        status: 'DRAFT',
+        production: true,
+      });
+      await expect(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+      ).rejects.toThrow('Diagnostico externo deste provider indisponivel');
+      expect(adapter.testConnection).not.toHaveBeenCalled();
+    });
+
+    it('serializes only public IDs and presence of the sealed secret', async () => {
+      const { service, connection } = setup({
+        provider: 'ifood',
+        status: 'DRAFT',
+        config: {
+          merchantId: 'merchant',
+          clientId: 'app',
+          nested: { accessToken: 'must-not-leak' },
+        },
+      });
+      connection.secretRef = 'sealed-do-not-return';
+      const rows = await service.list('tenant-1', 'branch-1');
+      expect(rows[0]).toMatchObject({
+        hasSecret: true,
+        config: { merchantId: 'merchant', clientId: 'app', nested: {} },
+      });
+      expect(JSON.stringify(rows)).not.toMatch(
+        /sealed-do-not-return|must-not-leak|secretRef/,
+      );
+    });
     const ifood = (
       status: IntegrationConnectionStatus = IntegrationConnectionStatus.DRAFT,
     ) => setup({ provider: 'ifood', status, stateful: true });

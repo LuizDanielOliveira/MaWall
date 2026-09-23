@@ -48,6 +48,7 @@ describe('production deploy preflight', () => {
     PUBLIC_VOUCHER_ON_DELIVERY: 'false',
     AI_MODE: 'off',
     IFOOD_ENABLED: 'false',
+    IFOOD_ORDERS_ENABLED: 'false',
     INTEGRATION_WRITES_ENABLED: 'false',
     IMPERSONATION_ENABLED: 'false',
     SELF_SERVICE_ONBOARDING: 'false',

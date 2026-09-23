@@ -3930,8 +3930,29 @@ export class ChannelOrderReviewService {
 
     const scope = await tx.integrationConnection.findUniqueOrThrow({
       where: { id: link.connectionId },
-      select: { tenantId: true, branchId: true },
+      select: {
+        tenantId: true,
+        branchId: true,
+        executionRevision: true,
+        provider: true,
+      },
     });
+    const source =
+      scope.provider === 'ifood'
+        ? await tx.integrationExternalRecord.findFirst({
+            where: {
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              connectionId: link.connectionId,
+              entityType: 'ORDER',
+              externalId: link.externalId,
+              executionRevision: scope.executionRevision,
+              committedAt: { not: null },
+            },
+            orderBy: { ingestedAt: 'desc' },
+            select: { executionRevision: true },
+          })
+        : null;
     const idempotencyKey = deriveCommandIdempotencyKey({
       connectionId: link.connectionId,
       merchantRef: link.merchantRef,
@@ -3956,6 +3977,7 @@ export class ChannelOrderReviewService {
         idempotencyKey,
         payload: payload as Prisma.InputJsonValue,
         requestedBy: 'revisao-de-canal',
+        executionRevision: source?.executionRevision,
         ...(disposition
           ? {
               status: ProviderCommandStatus.ABANDONED,

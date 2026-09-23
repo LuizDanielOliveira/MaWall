@@ -35,6 +35,7 @@ function service(
     mirroredNotMaterialized?: number;
     enabled?: boolean;
     configValues?: Record<string, string>;
+    productionAuthorized?: boolean;
   } = {},
 ) {
   const calls: Array<{ model: string; op: string; args: unknown }> = [];
@@ -114,12 +115,43 @@ function service(
           verifyWebhookSignature: () => true,
         },
     } as never,
+    {
+      hasGrant: jest
+        .fn()
+        .mockResolvedValue(options.productionAuthorized ?? false),
+    } as never,
   );
 
   return { instance, calls };
 }
 
 describe('retrato de prontidao', () => {
+  it.each([true, false])(
+    'runtime Orders requires a current scoped grant: %s',
+    async (authorized) => {
+      const { instance } = service({
+        productionAuthorized: authorized,
+        configValues: {
+          NODE_ENV: 'production',
+          IFOOD_ORDERS_ENABLED: 'true',
+          INTEGRATION_SYNC_ENABLED: 'true',
+          IFOOD_ENABLED: 'false',
+          INTEGRATION_WRITES_ENABLED: 'false',
+        },
+      });
+      const result = await instance.readiness(USER);
+      expect(
+        result.items.find((item) => item.key === 'ifood_runtime'),
+      ).toMatchObject({
+        status: authorized ? 'READY' : 'BLOCKED',
+        evidence: {
+          productionAuthorized: authorized,
+          productionOrdersCapabilityEnabled: true,
+          productionRuntimeEnabled: authorized,
+        },
+      });
+    },
+  );
   it('documenta o app declarado sem chamar o parceiro, ativar a conexao ou furar a trava produtiva', async () => {
     const { instance, calls } = service({
       connections: [
