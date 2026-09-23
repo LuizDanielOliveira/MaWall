@@ -24,6 +24,7 @@ import {
   railwayRuntimeHealthProblemCodes,
 } from "./railway-inventory.mjs";
 import { versionManifestProblems } from "./release-identity.mjs";
+import { convergenceExceptions } from "./migration-convergence.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
@@ -851,12 +852,23 @@ export function candidateManifestProblems(manifest) {
   } else {
     exactKeys(
       manifest.migrationPolicy,
-      ["baseSha"],
+      [
+        "baseSha",
+        ...(manifest.migrationPolicy.rollbackTargetSha === undefined
+          ? []
+          : ["rollbackTargetSha"]),
+      ],
       "migrationPolicy",
       problems,
     );
     if (!FULL_SHA.test(String(manifest.migrationPolicy.baseSha ?? ""))) {
       problems.push("migrationPolicy.baseSha deve ser SHA completo");
+    }
+    if (
+      manifest.migrationPolicy.rollbackTargetSha !== undefined &&
+      !FULL_SHA.test(manifest.migrationPolicy.rollbackTargetSha)
+    ) {
+      problems.push("migrationPolicy.rollbackTargetSha deve ser SHA completo");
     }
   }
 
@@ -3101,8 +3113,12 @@ export function canonicalCapabilityKeyProblems({ source, manifestProfile }) {
  * O resultado nunca carrega SQL cru: evidence de release nao e lugar para
  * dados literais de backfill ou comentarios acidentalmente sensiveis.
  */
-export function migrationPolicyFindings(files) {
+export function migrationPolicyFindings(files, convergenceContext) {
   const findings = [];
+  const exceptions = [
+    ...REVIEWED_BETA_MIGRATION_EXCEPTIONS,
+    ...convergenceExceptions(convergenceContext),
+  ];
   for (const file of files) {
     const migrationSha256 = createHash("sha256")
       .update(file.sql.replace(/\r\n/gu, "\n"), "utf8")
@@ -3116,7 +3132,7 @@ export function migrationPolicyFindings(files) {
         .update(entry.statement, "utf8")
         .digest("hex");
       if (
-        REVIEWED_BETA_MIGRATION_EXCEPTIONS.some(
+        exceptions.some(
           (exception) =>
             exception.path === file.path &&
             exception.rule === entry.rule &&

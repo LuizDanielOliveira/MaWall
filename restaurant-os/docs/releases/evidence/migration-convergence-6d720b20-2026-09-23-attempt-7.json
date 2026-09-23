@@ -1,0 +1,31 @@
+{
+  "schema": "mawall-migration-convergence/1",
+  "targetSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+  "status": "FAILED",
+  "startedAt": "2026-09-23T08:37:36.419Z",
+  "checks": [
+    {
+      "name": "published-source-exact-export",
+      "status": "PASS"
+    }
+  ],
+  "externalWrites": false,
+  "limitations": [
+    "Synthetic local PostgreSQL, not production backup contents",
+    "Published source export and installed pinned dependencies, not Railway image execution",
+    "No reversal to pre-August state; irreversible historical SQL remains irreversible",
+    "Provider responses are local test doubles, never production calls"
+  ],
+  "phase": "published-source-exact-export",
+  "archiveSha256": "405f2571530d823314101916c571685e4147cdc65ee189ed1899371756d15be6",
+  "lockfileSha256": "42d4d63c8a77424901422cd5087b5de9e0ab9b05a7ed0d1b816d3a68b9ee7c3e",
+  "failure": {
+    "code": "CONVERGENCE_PROOF_FAILED",
+    "errorCode": "ERR_PACKAGE_PATH_NOT_EXPORTED",
+    "messageSha256": "b05458bd2e48a05bb3843b572f092858ee9d4c1efd31b246353fd6c7385f1272"
+  },
+  "serverStopped": true,
+  "clusterRemoved": true,
+  "finishedAt": "2026-09-23T08:37:50.056Z",
+  "runnerSha256": "cee2565e76fefd4d880dde0611a3faea72987cc61c0c64776583ae4548a7098e"
+}

@@ -13,6 +13,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import process from "node:process";
+import { verifyMigrationConvergence } from "./migration-convergence.mjs";
 import { TextDecoder } from "node:util";
 
 import {
@@ -77,10 +78,15 @@ export class MigrationPolicyFailure extends Error {
 }
 
 /** Shared judgment and complete failure evidence for preflight and verify. */
-export function verifyCandidateMigrationPolicy(files) {
-  const findings = migrationPolicyFindings(files);
+export function verifyCandidateMigrationPolicy(files, convergenceContext) {
+  const findings = migrationPolicyFindings(files, convergenceContext);
   const filesInspected = files.map((file) => sanitizeEvidenceText(file.path));
-  if (findings.length === 0) return { filesInspected, findings: 0 };
+  if (findings.length === 0)
+    return {
+      filesInspected,
+      findings: 0,
+      ...(convergenceContext ? { convergence: convergenceContext } : {}),
+    };
 
   throw new MigrationPolicyFailure({
     filesInspected,
@@ -585,7 +591,14 @@ export async function verifyVersionedCandidateManifest({
   if (capabilityProblems.length > 0) {
     throw new Error(capabilityProblems.join("; "));
   }
+  const migrationConvergence = await verifyMigrationConvergence({
+    manifest: candidateManifest,
+    inventory: railwayInventory,
+    candidateSha,
+    git,
+  });
   return {
+    migrationConvergence,
     candidateManifest,
     actualSchema,
     railwayInventory,

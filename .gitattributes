@@ -16,6 +16,11 @@ restaurant-os/docs/releases/evidence/backup-latest-three-2026-09-22.json text eo
 # Restore receipts and their captured runner are bound by exact byte hashes.
 restaurant-os/docs/releases/evidence/restore-three-natural-*.json text eol=lf
 restaurant-os/docs/releases/evidence/restore-three-natural-*-runner.mjs.txt text eol=lf
+# Migration convergence binds the receipt and local runner by exact hashes.
+restaurant-os/docs/releases/evidence/migration-convergence-*.json text eol=lf
+restaurant-os/scripts/drill-migration-convergence-local.mjs text eol=lf
+restaurant-os/docs/releases/evidence/ifood-managed-onboarding-pg-*.json text eol=lf
+restaurant-os/docs/releases/evidence/ifood-managed-onboarding-pg-*-runner.mjs.txt text eol=lf
 # Published identity receipts/logs retain their original LF bytes and hashes.
 restaurant-os/docs/releases/evidence/published-sha-strict-cea8e2c8-*.json text eol=lf
 restaurant-os/docs/releases/evidence/published-sha-strict-cea8e2c8-*.log text eol=lf

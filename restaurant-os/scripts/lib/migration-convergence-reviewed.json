@@ -1,0 +1,122 @@
+[
+  {
+    "path": "services/api/prisma/migrations/20260822113000_catalog_item_price_command/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "9e5a1815e710c8fe4bee9ac4513bfcc0e8024a7e83201d0168fc141e1e05a964",
+    "migrationSha256": "31a4987c524bc56b9fe62a7a605c3097caa1972b3216d9d1c5661f8f011e722d"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "31077da7ed407aea4a2f1945d03b876bf0147c6f3b1b8483a7c0bdbf38dc4d21",
+    "migrationSha256": "ca9f1af8f709e81bd0ed94c9fb12afd74ded7830b7e52105089a31d5b248afef"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "1965df6141279b53126ee248fccfa2c7912eceb89084893bbebb6c85de3cbbb9",
+    "migrationSha256": "ca9f1af8f709e81bd0ed94c9fb12afd74ded7830b7e52105089a31d5b248afef"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260826170000_pagar_antes_de_a_loja_ver/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "5d110822d8bf40ea65ab9210fc3b2140e02775a789c96f4b77807800c43a4009",
+    "migrationSha256": "facaf625db59f180eac7b0cd616988d80cb08a7b562e8e00ef36ea058f010215"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "97ac38d076d458841d4b8593c6610e3e4c3d108c9986025b1cd47090c4aaff60",
+    "migrationSha256": "e59a46ae6ce4ec365d51d9d04dfb88a44ad7317342cef42713a2abb046247cb2"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "ebdb298add05772214ff5310cf1e1038135837a77f50c834d0cfa6a280069ca7",
+    "migrationSha256": "e59a46ae6ce4ec365d51d9d04dfb88a44ad7317342cef42713a2abb046247cb2"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260827120000_pix_ligado_so_onde_ha_conta/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "86737c2bade4eebe4a4cc41de581deb8352427473dc64392851776e5c473bd45",
+    "migrationSha256": "42b4c4d5a36be60c94662658c7fdef61259f475bca25f2066c489876c0106a8b"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260827140000_o_pedido_so_chega_depois_de_pago/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "45716d151d753196c0b86c6f023abdce2015adebcf8f83f4161bbd5390fd1f72",
+    "migrationSha256": "9aa4c9666bec76536ca719b0bdc4d58e2a38a23199569381a96a9df551586f7f"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260827160000_o_link_aceita_qualquer_valor/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "c3a622e88ac1693e000bcb22fd4f9e5b7cee9d2e93d4457f8ab90a9d53b00598",
+    "migrationSha256": "f61281fd40a29b0dfd33a61217c5e2c9d0d965794d9a96a6849aaa6f8541cb79"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260829120000_logistica_reversa_ate_a_origem/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "531561437f59091f4844e521afb31dcb1f53accd4c127e0eb533ac54ec368b8e",
+    "migrationSha256": "d8b7e2613db9324d62b5e924c1bfdb8eeb054540bc9d91d225b6168ee1a189d4"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260829120000_logistica_reversa_ate_a_origem/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "77ba537d4fd31136b039aaab1b55c33b42f6abc24e627addf1b402bd57a444b9",
+    "migrationSha256": "d8b7e2613db9324d62b5e924c1bfdb8eeb054540bc9d91d225b6168ee1a189d4"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260829130000_pos_core_a_capability_do_produto/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "7c13767852f4632332f18879b1ee1e9008cfd8842beef58d00a09ef0609dd515",
+    "migrationSha256": "5db74eb2da52cc694af40288fc017107da23d8d6f135a571cf4ac2937dbe4938"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260902120000_a_disputa_do_cartao_tem_estado/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "30c4464724aade640aa85a6aa5b024ce5d1474a19179a21bb94fdb3e40d2ba74",
+    "migrationSha256": "b27f133ae2ee6c7c1eaff85f256d031bbf540ae9b50e3dd415cd57c45e5434b1"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260902120000_a_disputa_do_cartao_tem_estado/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "4bec66d8d4c42e234bd38333facddb2b39d51049ed41f4d7e2c088b61094a472",
+    "migrationSha256": "b27f133ae2ee6c7c1eaff85f256d031bbf540ae9b50e3dd415cd57c45e5434b1"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "2b9cc741a519b4eaac77296120b07a330caf2bf6cc8d8413decc57457ee5aa3e",
+    "migrationSha256": "aeb6dbbce5746b56013b6540391baa22654241ad6e708adbd99af49e9126fceb"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "96264acc478199dab1664e80c794c3ddf7ebc9419ffc093eccc67a98c0ac50ad",
+    "migrationSha256": "aeb6dbbce5746b56013b6540391baa22654241ad6e708adbd99af49e9126fceb"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "210d63d75756afd475cdb105f6900ad2e3f8dfd7bc7c5d78992c71cadad1669d",
+    "migrationSha256": "aeb6dbbce5746b56013b6540391baa22654241ad6e708adbd99af49e9126fceb"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260915010000_product_media_upload/migration.sql",
+    "rule": "alter-type-add-value",
+    "statementSha256": "1993ccb140fcdd8e29147eff86f601daa1e148e741ca019ad5bd910d31b202f1",
+    "migrationSha256": "88c014eb974d50db0d00bf9a1568c96fd3f770ab75ff1b23f4659a00289485b8"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "7503d6ded39cf0ebcb29905540cc734785bba9b4a3ac9a9c89238b14805975f9",
+    "migrationSha256": "e936980d2f6300e57b50534692fb6de738964c54864d8eb12c13a578325c71b3"
+  },
+  {
+    "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+    "rule": "data-write",
+    "statementSha256": "90a0671e4ee840c6d8fed76690abc33c73cb942ccf50e631bcc6dd71a317caa0",
+    "migrationSha256": "e936980d2f6300e57b50534692fb6de738964c54864d8eb12c13a578325c71b3"
+  }
+]

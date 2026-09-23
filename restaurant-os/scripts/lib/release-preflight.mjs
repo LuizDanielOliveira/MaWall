@@ -105,6 +105,7 @@ export async function executeReleasePreflight({
   };
 
   let candidateManifest = null;
+  let migrationConvergence;
 
   const phaseActions = {
     "candidate-identity": async () => {
@@ -153,6 +154,7 @@ export async function executeReleasePreflight({
     "versioned-candidate-manifest": async () => {
       const verified = await verifyManifest();
       candidateManifest = verified.candidateManifest;
+      migrationConvergence = verified.migrationConvergence;
       evidence.releaseId = candidateManifest.releaseId;
       evidence.candidate.migrationPolicyBaseSha =
         candidateManifest.migrationPolicy.baseSha;
@@ -186,7 +188,7 @@ export async function executeReleasePreflight({
         baseSha: candidateManifest.migrationPolicy.baseSha,
         headSha: candidateSha,
       });
-      return verifyCandidateMigrationPolicy(files);
+      return verifyCandidateMigrationPolicy(files, migrationConvergence);
     },
     "program-truth": async () => {
       const result = await runProgramTruth();

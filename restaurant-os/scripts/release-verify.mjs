@@ -197,6 +197,7 @@ try {
   });
 
   let candidateManifest;
+  let migrationConvergence;
   await phase("versioned-candidate-manifest", async () => {
     // Validacao completa compartilhada com o release:preflight — snapshot
     // versionado no proprio SHA, ancestralidade, schema e chaves canonicas.
@@ -207,6 +208,7 @@ try {
       projectRoot,
     });
     candidateManifest = verified.candidateManifest;
+    migrationConvergence = verified.migrationConvergence;
     const actualSchema = verified.actualSchema;
     evidence.releaseId = candidateManifest.releaseId;
     evidence.runtimePrerequisites = candidateManifest.runtimePrerequisites;
@@ -246,7 +248,7 @@ try {
       headSha: candidateSha,
       git,
     });
-    return verifyCandidateMigrationPolicy(files);
+    return verifyCandidateMigrationPolicy(files, migrationConvergence);
   });
 
   await pnpmPhase("frozen-lockfile-install", ["install", "--frozen-lockfile"]);

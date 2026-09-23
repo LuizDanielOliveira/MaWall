@@ -96,6 +96,7 @@ test("verify persists complete migration failure evidence and exits NO_GO", asyn
     phaseCursor: 0,
     candidateSha: "a".repeat(40),
     candidateManifest: { migrationPolicy: { baseSha: "b".repeat(40) } },
+    migrationConvergence: undefined,
     REL00_REQUIRED_PHASES: ["candidate-migration-policy"],
     CommandFailure,
     MigrationPolicyFailure,
