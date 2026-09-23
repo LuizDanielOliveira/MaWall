@@ -13,6 +13,13 @@ restaurant-os/docs/releases/evidence/go-tool-01-*.md text eol=lf
 restaurant-os/docs/releases/evidence/release-freeze-*.json text eol=lf
 restaurant-os/docs/releases/evidence/migration-checksum-review-2026-09-22.json text eol=lf
 restaurant-os/docs/releases/evidence/backup-latest-three-2026-09-22.json text eol=lf
+# Restore receipts and their captured runner are bound by exact byte hashes.
+restaurant-os/docs/releases/evidence/restore-three-natural-*.json text eol=lf
+restaurant-os/docs/releases/evidence/restore-three-natural-*-runner.mjs.txt text eol=lf
+# Published identity receipts/logs retain their original LF bytes and hashes.
+restaurant-os/docs/releases/evidence/published-sha-strict-cea8e2c8-*.json text eol=lf
+restaurant-os/docs/releases/evidence/published-sha-strict-cea8e2c8-*.log text eol=lf
+restaurant-os/docs/releases/evidence/fleet-readonly-diagnostic-2026-09-23T03-38-28-353Z.json text eol=lf
 # Contratos de TEXTO: card-tokenization.test.ts compara literais com \n contra
 # estes dois arquivos (a CSP do cartao precisa bater byte a byte entre eles).
 # Sem o pino, autocrlf=true entrega CRLF no checkout do Windows e o teste

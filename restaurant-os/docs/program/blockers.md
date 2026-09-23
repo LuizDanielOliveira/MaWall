@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 3cfcb5cb5cde468dd7f2ebf1946ef68f83094788
-generated_at: 2026-09-22
+baseline_sha: cea8e2c86277fca9ff3197f3e03a2c7db9732d25
+generated_at: 2026-09-23
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 791
+source_snapshot_drift: 804
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 791 commits atrás de `3cfcb5cb`.
+> O snapshot está 804 commits atrás de `cea8e2c8`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -136,7 +136,10 @@ capability que ela travava: as capabilities com prova legada continuam
   conclusion startup_failure; total_count de jobs=0 e nenhum check-run na suíte.
   Isso não revela o motivo administrativo exato. A hipótese de vigia com roster
   antigo exige leitura do Worker instalado; SHAs diferentes entre API, web e
-  menu são esperados quando os watchPatterns diferem.
+  menu são esperados quando os watchPatterns diferem. Em 23/09, os runs
+  35813345691, 35813346476 e 35813341776 do merge cea8e2c8 também terminaram em
+  startup_failure. O titular decidiu manter Actions sem pagamento por enquanto;
+  os testes locais não substituem os gates oficiais.
 
 ## B — Operação e infraestrutura
 
@@ -151,16 +154,16 @@ capability que ela travava: as capabilities com prova legada continuam
   `EV-20260824-OPS-ALERT-001-003`, `EV-20260825-OPS-ALERT-001-005`.
 - **Evidência que fecha:** alerta sintético recebido, reconhecido e encerrado no
   SLA; dead-man switch validado.
-- **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato — a
-  prova ativa está em `c1ccaabd`, 214 commits atrás.
-- **Observação 22/09:** Monitor sintético recuperado com duas execuções naturais
-  completas no SHA 7be9f5b2. No roster atual API/painel d003aede e cardápio
-  3cfcb5cb, menu-health/menu-version recuperaram naturalmente às 22:45 UTC;
-  [observação](../releases/evidence/watchdog-3cfcb5cb-observe-2026-09-22T22-45-08-258Z.json).
-  Oito estados healthy e seis identidades correspondentes, mas só os dois checks
-  do menu têm timestamp novo; identidades API/painel permanecem de 22:00 e
-  live/ready de 21:45. Tolerância de 20 minutos ainda não expirada; prova
-  posterior à tolerância e reconhecimento humano pendentes.
+- **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato. A
+  prova legada c1ccaabd e as observações de 22–23/09 têm identidades próprias;
+  ainda falta reconhecimento humano e prova do roster da nova publicação.
+- **Observação 22/09:** O sintético passou em dois ciclos naturais 7be9f5b2 em
+  22/09; o watchdog 3cfcb5cb teve after-grace comprovado às 03:01 UTC de 23/09.
+  O novo roster cea8e2c8 recuperou api-fleet naturalmente às 03:40:09, mas a
+  [última leitura às 03:42:18](../releases/evidence/watchdog-cea8e2c8-observe-2026-09-23T03-41-47-113Z.json)
+  ainda contém dois estados antigos failing do painel e precede a tolerância de
+  03:55:09. Identidades correspondem; after-grace e reconhecimento humano
+  continuam pendentes.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
@@ -173,10 +176,12 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** zero leaks, falso positivo sob limite, enforce em
   coorte e rollback exercitado.
 - **O que isto NÃO fecha:** `TEN-GUARD-001` continua `UNPROVEN` no candidato.
-- **Observação 22/09:** API e quatro workers em d003aede declararam
-  TENANT_GUARD_MODE=enforce no snapshot autenticado de 22:35 UTC do candidato
-  3cfcb5cb. Configuração e identidade por serviço não substituem a prova
-  integral de isolamento/rollback do gate.
+- **Observação 22/09:** Histórico de 22/09: API e workers d003aede com
+  TENANT_GUARD_MODE=enforce. Em 23/09 às 03:38:28 UTC, a
+  [leitura da frota](../releases/evidence/fleet-readonly-diagnostic-2026-09-23T03-38-28-353Z.json)
+  retornou 200, cinco membros cea8e2c8 e enforce em todos, com
+  schema/head/fingerprint alinhados. Isso não substitui a matriz negativa de
+  isolamento same-SHA.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
@@ -203,12 +208,17 @@ capability que ela travava: as capabilities com prova legada continuam
   e reconciliação assinada.
 - **O que isto NÃO fecha:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`,
   `PILOT-JOURNEY-001` e `CERT-RELIABILITY-001` seguem `UNPROVEN` no candidato.
-- **Observação 22/09:** Backup oficial extraordinário já no schema 254
-  restaurado com API d003aede local, 439 indicadores, zero migrations e seis
-  leituras HTTP aprovadas;
-  [prova nativa 254](../releases/evidence/backup-native254-and-api-d003aede-2026-09-22.md).
-  141,93 s locais não são RTO Railway; failover, jobs/chaves e rollback
-  continuam sem prova integral.
+- **Observação 22/09:** Em 22/09, o
+  [backup produtivo nativo 254](../releases/evidence/backup-native254-and-api-d003aede-2026-09-22.md)
+  passou no restore/API d003aede local, com 439 indicadores e seis GET. Em
+  23/09, o
+  [rollback sintético local](../releases/evidence/artifact-rollback-local-2026-09-23.json)
+  passou em 18 GET/189 indicadores. Os
+  [três backups diários históricos de 20–22/09](../releases/evidence/restore-three-natural-2026-09-23.md)
+  também passaram em restores separados: schema original 251 e 433/433/439
+  indicadores, sem iniciar aplicação ou provar cron/freshness. Hashes e cleanup
+  conferidos. Essas provas não incluem imagem/roteamento Railway,
+  infraestrutura/chaves, workers, permissões produtivas ou RTO/RPO integrais.
 
 ## C — Plataforma e integrações
 
@@ -218,24 +228,25 @@ capability que ela travava: as capabilities com prova legada continuam
   · readiness `D3_PARTIAL`
 - **Destrava:** dez capabilities, incluindo Integration Hub/QA de escala; gates
   G2/G5.
-- **Ação humana:** conferir módulos e credenciais do aplicativo aprovado e
-  autorizar merchant piloto. A rodada Order/Events por polling apresentada em
-  22/09 concluiu 60/60; Logistics/Financial só são necessários quando fizerem
-  parte do escopo a ativar.
+- **Ação humana:** aguardar aprovação do aplicativo em revisão e, depois,
+  conferir módulos/credenciais e autorizar merchant piloto. A rodada
+  Orders/Events por polling concluiu 60/60 em 22/09; Logistics/Financial só são
+  necessários quando fizerem parte do escopo a ativar. Login e cadastro
+  Profissional foram concluídos.
 - **Evidência que fecha:** capability matrix por módulo, autorização do merchant
   e operação publicada comprovada no escopo aprovado. A definição histórica
   ampla também requer write-back e settlement reconciliados; o resultado
   Order/Events sozinho não fecha todos os módulos do pacote.
-- **Trabalho independente:** preparar ativação delimitada por módulo, registrar
-  a homologação e corrigir prontidão que hoje força ACTION_REQUIRED; preservar
-  journal, isolamento e flags desligadas até código/configuração coerentes.
-- **Observação 22/09:** Relatório do titular: CONCLUDED, 60/60 em
-  pedidos/eventos por polling;
-  [avaliação iFood](../releases/evidence/ifood-homologation-assessment-2026-09-22.md).
-  API d003aede às 22:35 UTC: IFOOD_ENABLED=false e
-  INTEGRATION_WRITES_ENABLED=false. A parede INT_01_NOT_CERTIFIED permanece; a
-  checagem autenticada do app aguarda login. A homologação é reconhecida, mas
-  não demonstra ativação produtiva no MaWall.
+- **Trabalho independente:** o diagnóstico implementado na #314 distingue
+  homologação, revisão do app, autorização da loja e runtime, com
+  autenticação/settings.view; conferir a publicação preservando journal,
+  isolamento e flags de escrita desligadas.
+- **Observação 22/09:** Relatório do titular em 22/09: CONCLUDED, 60/60
+  Orders/Events via polling, SHA ensaiado desconhecido. A
+  [consulta autenticada de 23/09](../releases/evidence/ifood-portal-observation-2026-09-23.json)
+  confirmou perfil Profissional após o cadastro pelo titular, app IN_REVIEW e
+  zero merchants autorizados. Nenhuma credencial foi transferida ou flag aberta;
+  homologação e perfil profissional não demonstram operação real no MaWall.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
@@ -327,16 +338,20 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/Finance/Payments
 - **Destrava:** `PAY-PIX-PILOT-001`, `CHK-PIX-001`, `PAY-PIX-PROD-001`; gates
   G2/G5.
-- **Ação humana:** confirmar provider/rail, concluir KYC e colocar a credencial
-  no cofre.
+- **Ação humana:** para novos restaurantes, validar KYC e vínculo da conta
+  recebedora; na filial Design já há pagamentos produtivos comprovados.
+  Completar callback perdido, refund Pix e reconciliação D+1 no escopo aprovado.
 - **Evidência que fecha:** charge limitada, callback perdido, refund e
   reconciliação D+1.
 - **Trabalho independente:** fake/contract/fault e PaymentIntent
   server-authoritative.
-- **Observação de 22/09/2026:** A #305 registra consultas a Pix reais existentes
-  no PSP. Portanto, ausência geral de credencial ou de pagamento funcional não
-  descreve o estado atual. O ciclo de callback perdido, refund e reconciliação
-  D+1 continua sem certificação integral nesta projeção.
+- **Observação de 22/09/2026:** A #305 registra Pix reais existentes. Em
+  [23/09](../releases/evidence/payment-provider-readonly-2026-09-23T02-33-06-109Z.json),
+  quatro Pix de R$ 6, R$ 51, R$ 12 e R$ 13 foram novamente consultados: PSP
+  approved/accredited, live_mode=true, identidade/recebedor/BRL/valor
+  correspondentes e MaWall SETTLED. São pagamentos existentes, sem nova compra
+  nessa inspeção. Callback perdido, refund Pix e reconciliação D+1 permanecem
+  sem certificação integral.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
@@ -376,12 +391,14 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** auth/capture/3DS/refund/chargeback/settlement
   homologados.
 - **Trabalho independente:** adapter token-only e fake.
-- **Observação de 22/09/2026:** A #305 comprovou uma compra real de cartão de R$
-  1,00 capturada e liquidada, com recebedor e referência corretos. O estorno
-  sandbox que inicialmente respondeu HTTP 500 foi confirmado pelo PSP em 22/09 e
-  a recuperação local produziu uma única reversão. Isso não certifica estorno
-  com dinheiro real, endpoint/worker/webhook produtivos, 3DS ou chargeback; as
-  provas originais e seus SHAs permanecem separadas.
+- **Observação de 22/09/2026:** A #305 comprovou cartão real de R$ 1,00
+  capturado e liquidado; o refund sandbox de 22/09 permanece histórico. Em
+  [23/09 às 02:54:47 UTC](../releases/evidence/refund-live-confirmation-2026-09-23T02-56-39-717Z.json),
+  o estorno real desse cartão passou pela UI/API/worker d003aede: intent
+  SUCCEEDED/REFUNDED, uma tentativa e uma compensação; GET posterior confirmou
+  PSP live_mode=true/refunded e 100 centavos devolvidos. Não prova 3DS,
+  chargeback, replay produtivo ou crédito final na fatura do emissor; não é
+  prova do novo SHA cea8e2c8.
 
 ## E — IA, Help e privacidade
 

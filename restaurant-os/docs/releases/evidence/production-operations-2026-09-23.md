@@ -78,6 +78,22 @@ O titular também confirmou nesta tarefa que o dinheiro saiu de sua conta real.
 Esse relato complementa a confirmação do PSP e não é apresentado como leitura
 da fatura do cartão do comprador.
 
+### Resultado do estorno na tela da conta
+
+O GET da conta passa a projetar somente status, outcome, data e valor confirmado
+do journal. A interface usa esse estado persistido para mostrar confirmação,
+inclusive após reload; `NOT_CAPTURED` e `DEAD_LETTER` recebem mensagens distintas.
+Não há nova chamada de estorno ao receber a atualização. A captura `SETTLED`
+permanece preservada. Validação: 75/75 testes web, 48/48 API, TypeScript API/web,
+lint web e do serviço API aprovados. O spec da API conserva os mesmos sete erros
+de lint anteriores ao diff, conferidos contra HEAD; zero novo finding.
+
+A [conferência da UI produtiva em cea8e2c8](refund-ui-production-cea8e2c8-2026-09-23.json)
+mostrou o estorno confirmado e nenhum botão para repeti-lo. A primeira recarga
+carregou o shell PWA anterior; a segunda, após instalação natural da atualização,
+carregou o bundle novo. A sessão e o armazenamento foram preservados, sem novo
+pedido financeiro.
+
 ### Intenções sem captura que caíam na fila de falhas
 
 O [diagnóstico de filas financeiras](payment-operations-readonly-2026-09-23T02-31-25-711Z.json)
@@ -114,6 +130,13 @@ indicadores e cleanup. Total 175,365 s; dump+restore 4,325 s. Não é rollback d
 imagem/roteamento Railway, retomada de workers nem RTO/RPO de desastre da frota.
 A prova anterior do backup produtivo 254/439 indicadores continua separada.
 
+Também foram [restaurados e reconciliados os três backups diários históricos](restore-three-natural-2026-09-23.md)
+de 20, 21 e 22/09: 433, 433 e 439 indicadores financeiros coincidentes, mantendo
+as 251 migrations originais. Hashes cifrados/claros, catálogo e sentinelas passaram;
+os três clusters e arquivos temporários foram removidos. Os tempos de motor de
+97,56/121,11/103,77 s são locais. Essa prova amplia a inspeção anterior por HEAD,
+sem representar failover, freshness do último cron ou RTO/RPO integral da frota.
+
 Foram classificados os 28 findings em 17 migrations: 14 enums, nove escritas,
 três constraints e duas rotinas/trigger. Backfills que substituem preferências
 exigem prova e decisão explícitas; não se alterou SQL aplicado nem se avançou a
@@ -142,6 +165,54 @@ de alerta comprovado.
 
 ## Publicação
 
-Os commits de código, validações locais e recibos desta rodada serão ligados ao
-PR e à identidade efetivamente publicada após o merge. Não se atribui a um novo
-SHA uma transação ou execução que ocorreu na versão anterior.
+A [PR #314](https://github.com/LuizDanielOliveira/MaWall/pull/314) incorporou
+os sete commits desta rodada às 03:11:20 UTC, SHA
+`cea8e2c86277fca9ff3197f3e03a2c7db9732d25`. Às 03:34:27 UTC, API, painel e
+quatro workers estavam em `SUCCESS`. O build inicial do worker outbound ficou
+preso na obtenção do snapshot Railway; uma repetição somente desse serviço,
+verificada no mesmo SHA, concluiu a publicação. Não se alterou plano ou volume.
+O cardápio não teve insumos alterados e seu artefato esperado permanece
+`3cfcb5cb5cde468dd7f2ebf1946ef68f83094788`.
+
+A [coleta autenticada](final-release-observation-2026-09-23T03-36-52-654Z-cea8e2c86277fca9ff3197f3e03a2c7db9732d25.json)
+registrou os 13 serviços, API 200 em CEA8, 254 migrations completas e 254
+checksums correspondentes (247 LF e sete CRLF), com `TENANT_GUARD_MODE=enforce`.
+Nesse instante o endpoint de frota ainda retornava 503: o registro continha
+simultaneamente o outbound antigo D003 e o novo CEA8. O snapshot é preservado
+como observação de transição, sem converter sucesso de deploy em prova de saúde.
+
+A [consulta seguinte, às 03:38:28 UTC](fleet-readonly-diagnostic-2026-09-23T03-38-28-353Z.json),
+retornou HTTP 200, cinco membros CEA8/enforce e zero problemas, sem intervenção
+no registro. A [segunda sonda oficial strict](published-sha-strict-cea8e2c8-2026-09-23T03-38-52-959Z-e1e0c08d.json)
+passou: frontends consistentes por insumos e verificação adicional dos cinco
+componentes backend no candidato. A [primeira tentativa](published-sha-strict-cea8e2c8-2026-09-23T03-35-54-064Z-6e669e63.json),
+reprovada pelo 503 transitório, também foi preservada. A sonda não usou igualdade
+global de SHA para forçar rebuild do cardápio sem alteração.
+
+O [inventário canônico](../rel-00-railway-inventory-2026-08-20.json) foi recolhido
+para CEA8 e [vinculado ao manifesto](final-inventory-binding-cea8e2c8-2026-09-23.json).
+Validações de formato, frescor, vínculo e autoridade passaram. Permanecem nove
+findings: cinco desigualdades de SHA global e quatro limitações independentes
+(redeploy atual/anterior do sintético, rollback do backup-watchdog e volume
+retido sem proprietário operacional). O volume previamente declarado como
+retido foi mantido nominalmente, com seu finding; nenhum owner foi inventado.
+O [inventário anterior](railway-inventory-3cfcb5cb-2026-09-22.json) foi arquivado
+sem alterar seus bytes. Os sete alvos anteriores de API/painel/menu/workers
+continuam reportados como redeployable; isso não executa um rollback Railway.
+
+O [watchdog externo recebeu o roster CEA8](watchdog-cea8e2c8-publish-2026-09-23T03-30-35-862Z.json),
+com código/configurações preservados. A [primeira observação natural](watchdog-cea8e2c8-observe-2026-09-23T03-37-57-425Z.json)
+ainda registrou a transição da frota e estados anteriores do painel, dentro da
+tolerância iniciada às 03:35:09 UTC. Não é uma prova pós-tolerância da nova
+publicação. Nenhum cron manual, alerta manual ou sobrescrita de estados foi usado.
+Na [segunda leitura](watchdog-cea8e2c8-observe-2026-09-23T03-41-47-113Z.json),
+o cron natural das 03:40:09 UTC já havia recuperado `api-fleet`; todas as
+identidades correspondiam ao roster. Os dois estados antigos do painel ainda
+permaneciam registrados e a tolerância só termina às 03:55:09 UTC. Portanto o
+estado saudável dos oito checks e sua observação pós-tolerância continuam pendentes.
+
+Os runs oficiais [35813345691](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35813345691),
+[35813346476](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35813346476)
+e [35813341776](https://github.com/LuizDanielOliveira/MaWall/actions/runs/35813341776)
+terminaram em `startup_failure` no merge. Testes locais não substituem esses
+resultados. Não se atribui ao novo SHA uma transação ou ensaio anterior.

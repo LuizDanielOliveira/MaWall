@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "scope": "THREE_PINNED_HISTORICAL_PRODUCTION_BACKUPS_RESTORED_TO_SEPARATE_PRIVATE_LOCAL_PG18_CLUSTERS",
+  "startedAt": "2026-09-23T03:17:39.119Z",
+  "status": "THREE_HISTORICAL_BACKUPS_RESTORED_AND_RECONCILED",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "selectionEvidence": "backup-latest-three-2026-09-22.json",
+  "selectionSha256": "b14c4e991c6e554cb51ba04fab4988eded446a7d6a856113b2537dac17d1b86c",
+  "selectionPolicy": "Pinned distinct daily backup IDs from 20, 21 and 22 September at 06h UTC; not a latest-backup or cron-attestation check.",
+  "credentialsPersisted": false,
+  "privateAgeKeyCopied": false,
+  "productionWrites": false,
+  "applicationStarted": false,
+  "migrationsApplied": false,
+  "externalIntegrationsStarted": false,
+  "backups": [
+    {
+      "day": "2026-09-20",
+      "backupId": "ed5c0069-8ef8-4ad5-8fdf-20ff87d5368e",
+      "manifestKey": "mawall-production/daily/2026/09/20260920T061955Z_4a38744e651579be198919149e213fc952656f70_ed5c0069-8ef8-4ad5-8fdf-20ff87d5368e.manifest.json",
+      "manifestSha256": "83bb08811e8d8bd9613b4809f57acccce49f5f2b91a20f1e3b4d9f2a7b2a71ab",
+      "startedAt": "2026-09-23T03:17:41.132Z",
+      "status": "VERIFIED",
+      "operations": {
+        "GET_MANIFEST": 1,
+        "GET_CIPHERTEXT": 1,
+        "HEAD": 1,
+        "WRITE_R2": 0,
+        "WRITE_RAILWAY": 0,
+        "CONNECT_SOURCE_DATABASE": 0,
+        "ALERT": 0
+      },
+      "cleanup": {
+        "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-scratch-n9lYpH": "REMOVED",
+        "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-cluster-fzyUBp": "STOPPED_AND_REMOVED"
+      },
+      "schemaUpgraded": false,
+      "applicationStarted": false,
+      "diskFreeBytesBefore": 44099776512,
+      "target": {
+        "host": "127.0.0.1",
+        "port": 62659,
+        "database": "mawall_restore_drill_bc52ddb4c3be4fefa8d223dbba87596c",
+        "scramAuthentication": true,
+        "privateFilesystemAcl": true,
+        "logicalReplicationWorkers": 0
+      },
+      "identityMatchesManifest": true,
+      "restoreEvidence": {
+        "path": "restore-three-natural-2026-09-23-031739-2026-09-20.json",
+        "sha256": "1a80873a6911e53941e7e2310afb81f6f896712d0cb5f5a2daa316df907cc6d1"
+      },
+      "migrationCount": 251,
+      "migrationHead": "20260919170000_a_volta_tem_tracado_proprio",
+      "restoreSeconds": 97.56,
+      "dataRestoreSeconds": 88.54,
+      "historicalBackupAgeHours": 68.96,
+      "financialMetricsCompared": 433,
+      "checks": {
+        "manifestPinnedHash": true,
+        "ciphertextHash": true,
+        "ageDecryption": true,
+        "plaintextHash": true,
+        "archiveStructure": true,
+        "fullRestore": true,
+        "migrationHeadAndCount": true,
+        "sentinels": true,
+        "financialCatalogAndFingerprint": true
+      },
+      "finishedAt": "2026-09-23T03:19:31.339Z",
+      "localPreparationThroughCleanupSeconds": 110.21
+    },
+    {
+      "day": "2026-09-21",
+      "backupId": "9e2f437e-d02e-44d1-8a60-317a84ee198c",
+      "manifestKey": "mawall-production/daily/2026/09/20260921T061604Z_4a38744e651579be198919149e213fc952656f70_9e2f437e-d02e-44d1-8a60-317a84ee198c.manifest.json",
+      "manifestSha256": "ed14d09066d639272c220976e0e503e60d5f1947e3d77d43d5b029c6347328f5",
+      "startedAt": "2026-09-23T03:19:31.339Z",
+      "status": "VERIFIED",
+      "operations": {
+        "GET_MANIFEST": 1,
+        "GET_CIPHERTEXT": 1,
+        "HEAD": 1,
+        "WRITE_R2": 0,
+        "WRITE_RAILWAY": 0,
+        "CONNECT_SOURCE_DATABASE": 0,
+        "ALERT": 0
+      },
+      "cleanup": {
+        "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-scratch-ckGxOy": "REMOVED",
+        "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-cluster-moNjUI": "STOPPED_AND_REMOVED"
+      },
+      "schemaUpgraded": false,
+      "applicationStarted": false,
+      "diskFreeBytesBefore": 46304141312,
+      "target": {
+        "host": "127.0.0.1",
+        "port": 56250,
+        "database": "mawall_restore_drill_f52350d3ccb64062aa4b1f8127e93c08",
+        "scramAuthentication": true,
+        "privateFilesystemAcl": true,
+        "logicalReplicationWorkers": 0
+      },
+      "identityMatchesManifest": true,
+      "restoreEvidence": {
+        "path": "restore-three-natural-2026-09-23-031739-2026-09-21.json",
+        "sha256": "128c621b8d9808a069bcde26defaf677ed3a16345e4bc2d04150dfe00022d7c6"
+      },
+      "migrationCount": 251,
+      "migrationHead": "20260919170000_a_volta_tem_tracado_proprio",
+      "restoreSeconds": 121.11,
+      "dataRestoreSeconds": 115.09,
+      "historicalBackupAgeHours": 45.05,
+      "financialMetricsCompared": 433,
+      "checks": {
+        "manifestPinnedHash": true,
+        "ciphertextHash": true,
+        "ageDecryption": true,
+        "plaintextHash": true,
+        "archiveStructure": true,
+        "fullRestore": true,
+        "migrationHeadAndCount": true,
+        "sentinels": true,
+        "financialCatalogAndFingerprint": true
+      },
+      "finishedAt": "2026-09-23T03:21:46.892Z",
+      "localPreparationThroughCleanupSeconds": 135.55
+    },
+    {
+      "day": "2026-09-22",
+      "backupId": "00d5a3bf-89c5-491d-a796-d95243f8dc6b",
+      "manifestKey": "mawall-production/daily/2026/09/20260922T061510Z_4a38744e651579be198919149e213fc952656f70_00d5a3bf-89c5-491d-a796-d95243f8dc6b.manifest.json",
+      "manifestSha256": "ba3215afb2a6ffb259939619e44d27dfe6deae7a638416810ef95c9055f9fd25",
+      "startedAt": "2026-09-23T03:21:46.893Z",
+      "status": "VERIFIED",
+      "operations": {
+        "GET_MANIFEST": 1,
+        "GET_CIPHERTEXT": 1,
+        "HEAD": 1,
+        "WRITE_R2": 0,
+        "WRITE_RAILWAY": 0,
+        "CONNECT_SOURCE_DATABASE": 0,
+        "ALERT": 0
+      },
+      "cleanup": {
+        "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-scratch-MkOKrQ": "REMOVED",
+        "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-three-restore-cluster-hjwQ4c": "STOPPED_AND_REMOVED"
+      },
+      "schemaUpgraded": false,
+      "applicationStarted": false,
+      "diskFreeBytesBefore": 46076219392,
+      "target": {
+        "host": "127.0.0.1",
+        "port": 59345,
+        "database": "mawall_restore_drill_e1a64eb7f3374e169c2bf24b64a406bd",
+        "scramAuthentication": true,
+        "privateFilesystemAcl": true,
+        "logicalReplicationWorkers": 0
+      },
+      "identityMatchesManifest": true,
+      "restoreEvidence": {
+        "path": "restore-three-natural-2026-09-23-031739-2026-09-22.json",
+        "sha256": "0f0a93d29aab5912066f642dd37ea54145330b746588d4aac5d199d40359e7bd"
+      },
+      "migrationCount": 251,
+      "migrationHead": "20260919170000_a_volta_tem_tracado_proprio",
+      "restoreSeconds": 103.77,
+      "dataRestoreSeconds": 97.66,
+      "historicalBackupAgeHours": 21.1,
+      "financialMetricsCompared": 439,
+      "checks": {
+        "manifestPinnedHash": true,
+        "ciphertextHash": true,
+        "ageDecryption": true,
+        "plaintextHash": true,
+        "archiveStructure": true,
+        "fullRestore": true,
+        "migrationHeadAndCount": true,
+        "sentinels": true,
+        "financialCatalogAndFingerprint": true
+      },
+      "finishedAt": "2026-09-23T03:23:43.115Z",
+      "localPreparationThroughCleanupSeconds": 116.22
+    }
+  ],
+  "notProven": [
+    "APPLICATION_SMOKE_FOR_THESE_THREE_BACKUPS",
+    "LATEST_BACKUP_FRESHNESS",
+    "AUTOMATIC_CRON_EXECUTION_ATTESTATION",
+    "RAILWAY_VOLUME_FAILOVER",
+    "FULL_FLEET_RTO_RPO",
+    "PRODUCTION_KEY_RECOVERY",
+    "FINANCIAL_OPERATION_AFTER_DISASTER",
+    "FULL_RELEASE_APPROVAL"
+  ],
+  "runnerHead": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+  "sources": {
+    "files": [
+      {
+        "path": "scripts/drill-restore-fixture.mjs",
+        "sha256": "3ac9bba36bb793a0dde49898224ada0998d4ce341eb3860b8987bff90dd5a12e"
+      },
+      {
+        "path": "services/db-backup/src/cli.mjs",
+        "sha256": "5c518fe5c1eee87facb80948daf98cfa8597d451a199c3d306a7ac1ee1ce0021"
+      },
+      {
+        "path": "services/db-backup/src/config.mjs",
+        "sha256": "a9023dd96b7347679e32e8d8e2623f985f74d9eadfa8cbdbbfc3b1e193058880"
+      },
+      {
+        "path": "services/db-backup/src/core.mjs",
+        "sha256": "aac9503f9bfa27b2e440c4438a98952d3e7e0e55c0ec561d225e573d9fb1ae14"
+      },
+      {
+        "path": "services/db-backup/src/errors.mjs",
+        "sha256": "a6fc4807223899e127565d895a8b7efef59e05d251ad2ee32111efa0c3d78083"
+      },
+      {
+        "path": "services/db-backup/src/financial-fingerprint.mjs",
+        "sha256": "44f5e7563d8902932d5635a3dbdf7fb38be173ae6bc316af0adc66fbc1b14a3d"
+      },
+      {
+        "path": "services/db-backup/src/manifest.mjs",
+        "sha256": "0bcd23d8e05284d037c49db46e12b4da68061209595f3b3358161f17a1141f8e"
+      },
+      {
+        "path": "services/db-backup/src/process-adapter.mjs",
+        "sha256": "bb06a5d170adcc816988542a5018eb10988a29471399504168aea979154a0767"
+      },
+      {
+        "path": "services/db-backup/src/restore-evidence-cli.mjs",
+        "sha256": "015ee8061d4ec8ab3a271d35e7feeb6b5c9b3501e0fbda0c43334b1244ad0ed0"
+      },
+      {
+        "path": "services/db-backup/src/restore-evidence.mjs",
+        "sha256": "c3657d3109203f7c30ee852a90bad19fe39408624122746f32d87869b78edec4"
+      },
+      {
+        "path": "services/db-backup/src/restore-guards.mjs",
+        "sha256": "02a9633b6c2331c748a3f6d9af214f53da48acd92d24df309479fdcb74f2839b"
+      },
+      {
+        "path": "services/db-backup/src/verify-options.mjs",
+        "sha256": "8cd60e151107f041c70edebc9e173e36d98a313b101269d9de1a92bf2753a98b"
+      },
+      {
+        "path": "services/db-backup/test/alert-delivery.test.mjs",
+        "sha256": "4a66fcd7444962f68b76ee7f0d8ba106679e9ec5f2d42204163145d45c8c644e"
+      },
+      {
+        "path": "services/db-backup/test/backup-restore.test.mjs",
+        "sha256": "6d8e409dbf139593aa9ad0afd11e8ac27761faa0dc9d609e0b6a72e6e87b01d3"
+      },
+      {
+        "path": "services/db-backup/test/deployment-contract.test.mjs",
+        "sha256": "0d01a4468e31750a6ecc8a3df77d15092e46eab983f4e4e71dcf9b47fb394712"
+      },
+      {
+        "path": "services/db-backup/test/drill-mode.test.mjs",
+        "sha256": "23361ce392ec3dc1096a2ccb69418e25efa0ea74ec075d7fe75fa3382334a02f"
+      },
+      {
+        "path": "services/db-backup/test/failure-diagnostics.test.mjs",
+        "sha256": "9ee3e79963f03a768ffa621d264d3672a98a3f0e6cd6f7a56d787757bb06a6d7"
+      },
+      {
+        "path": "services/db-backup/test/fake-adapter.mjs",
+        "sha256": "4e570a32bec716232f8a505192fc75070d7dab0c3058cf429df03b20f14eccfd"
+      },
+      {
+        "path": "services/db-backup/test/integration/full-backup-minio.integration.test.mjs",
+        "sha256": "f4986b5f0d279bd03a43101bb5b8c0de810d30cab9d945f048b7ad3fe860ab66"
+      },
+      {
+        "path": "services/db-backup/test/integration/postgres-fixture.mjs",
+        "sha256": "f3a2521cc58f42910f90db955a48749a001ba22c3d204593f51c4232f96da4f8"
+      },
+      {
+        "path": "services/db-backup/test/integration/postgres-snapshot.integration.test.mjs",
+        "sha256": "0a94aac38729dc1a8e279b76d243c21be6ec78377266cb8dcb11fdc4e0ad89d2"
+      },
+      {
+        "path": "services/db-backup/test/ops-backup-001.test.mjs",
+        "sha256": "661519baaca83be745479c6f3faad16b4e325765ce4a75d919350cb0b6e40b35"
+      },
+      {
+        "path": "services/db-backup/test/restore-evidence.test.mjs",
+        "sha256": "305f86c7a22c7c07a97febb561024f1d27a339bd7a495b3349f5be2108214004"
+      },
+      {
+        "path": "services/db-backup/test/restore-guards.test.mjs",
+        "sha256": "ebf63a8a08df0fdaba5c4e8513c9b830812da0d1c48385fdd61718299d75adf7"
+      },
+      {
+        "path": "services/db-backup/test/storage-budget.test.mjs",
+        "sha256": "90268a3aa5d26f4f0886785d56a63e0b205e0d0104b264a781190727a26b7f1d"
+      },
+      {
+        "path": "services/db-backup/test/verify.test.mjs",
+        "sha256": "3b28e35416cd8fca48845f8f808235249dea388788930d23c5c5ef8fbcb99657"
+      },
+      {
+        "path": "services/db-backup/test/watchdog-config.test.mjs",
+        "sha256": "d44e910debbf093f86e045a34a3d3010ed4739e4de33e6dcb6737455e6544551"
+      }
+    ],
+    "sha256": "e14559805748046494bbf2808299def996fdee5c78ab648832ec55d6a7ad041b"
+  },
+  "toolchain": {
+    "node": "v22.23.2",
+    "postgres": "postgres (PostgreSQL) 18.6",
+    "pgRestore": "pg_restore (PostgreSQL) 18.6",
+    "age": "v1.2.1"
+  },
+  "diskFreeBytesBefore": 44099776512,
+  "finishedAt": "2026-09-23T03:23:43.115Z",
+  "runnerSha256": "bbd300d36c13186f582d4e82d70043ac64ed8270350a001b838c5060cf5649ba",
+  "diskFreeBytesAfter": 46076411904
+}
