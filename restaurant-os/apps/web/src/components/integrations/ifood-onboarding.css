@@ -1,0 +1,849 @@
+.integration-page.integration-setup {
+  gap: 24px;
+  max-inline-size: 1120px;
+  margin-inline: auto;
+  padding-block-end: 32px;
+}
+.integration-setup-header {
+  padding: clamp(24px, 4vw, 48px);
+  border: 1px solid var(--ros-border);
+  border-radius: 26px;
+  background: linear-gradient(
+    115deg,
+    var(--ros-surface),
+    color-mix(in srgb, var(--ros-brand) 7%, var(--ros-surface))
+  );
+}
+.ifood-eyebrow {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+}
+.integration-setup-header > div:first-child {
+  flex: 1 1 430px;
+}
+.integration-setup-header h2 {
+  max-inline-size: 19ch;
+  font-size: clamp(1.625rem, 3vw, 2.25rem);
+  line-height: 1.13;
+  letter-spacing: -0.035em;
+  font-weight: 750;
+  margin: 12px 0;
+}
+.integration-setup-header p {
+  max-inline-size: 49ch;
+  margin: 0;
+}
+.ifood-connection-art {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 12px;
+  padding: 20px 0;
+}
+.ifood-provider-mark,
+.ifood-mawall-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 78px;
+  block-size: 78px;
+  border: 1px solid var(--ros-border);
+  border-radius: 24px;
+  background: var(--ros-surface);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--ros-text) 5%, transparent);
+}
+.ifood-provider-mark {
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: -0.07em;
+  font-style: italic;
+}
+.ifood-mawall-mark {
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+}
+.ifood-art-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ros-text-muted);
+}
+.ifood-art-link i {
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+.ifood-setup-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ifood-setup-toolbar h3 {
+  margin: 0 0 6px;
+  font-size: 1.0625rem;
+  letter-spacing: -0.02em;
+}
+.ifood-setup-toolbar p {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+  line-height: 1.5;
+}
+.ifood-setup-toolbar button,
+.ifood-wizard button,
+.ifood-guide > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 46px;
+}
+.ifood-setup-toolbar button {
+  flex: 0 0 auto;
+  padding-inline: 20px;
+  border-radius: 14px;
+}
+.integration-setup-empty {
+  border: 1px dashed var(--ros-border);
+  border-radius: 22px;
+  padding: 40px 20px;
+}
+.integration-setup-empty > .ifood-store-icon {
+  margin: 0 auto 16px;
+}
+.integration-setup-empty h3 {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+}
+.ifood-store-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  inline-size: 52px;
+  block-size: 52px;
+  border-radius: 16px;
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+}
+.ifood-empty-benefits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 24px;
+  margin-block-start: 24px;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+.ifood-empty-benefits span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ifood-empty-benefits svg {
+  color: var(--ros-success);
+}
+.integration-setup-list > li {
+  padding: 28px;
+  border-radius: 22px;
+}
+.integration-setup-store > div {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.integration-setup-store .ifood-store-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--ros-border);
+  padding: 7px 11px;
+  border-radius: 30px;
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+}
+.ifood-store-badge > span {
+  inline-size: 5px;
+  block-size: 5px;
+  background: var(--ros-text-muted);
+  border-radius: 50%;
+}
+.ifood-connection-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  padding: 24px 0;
+  margin: 26px 0 0;
+  gap: 24px;
+  border-block-start: 1px solid var(--ros-border);
+}
+.ifood-connection-steps li {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  min-inline-size: 0;
+}
+.ifood-connection-steps li > span {
+  display: grid;
+  place-items: center;
+  inline-size: 29px;
+  block-size: 29px;
+  border-radius: 50%;
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text-muted);
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.ifood-connection-steps .is-complete > span {
+  background: var(--ros-success-soft);
+  border-color: transparent;
+  color: var(--ros-success);
+}
+.ifood-connection-steps .is-current > span {
+  background: var(--ros-brand-soft);
+  border-color: var(--ros-brand-strong);
+  color: var(--ros-brand-strong);
+}
+.ifood-connection-steps strong,
+.ifood-connection-steps small {
+  display: block;
+}
+.ifood-connection-steps strong {
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.ifood-connection-steps small {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  margin-block-start: 5px;
+}
+.ifood-next-step {
+  display: flex;
+  align-items: start;
+  gap: 14px;
+  padding: 22px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ros-brand) 5%, var(--ros-surface));
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 17%, var(--ros-border));
+}
+.ifood-next-icon {
+  color: var(--ros-brand-strong);
+  padding-block-start: 5px;
+  flex: 0 0 auto;
+}
+.ifood-next-step h4 {
+  font-size: 1rem;
+  line-height: 1.4;
+  margin: 7px 0;
+  letter-spacing: -0.015em;
+}
+.ifood-next-step p {
+  max-inline-size: 78ch;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.ifood-connection-details {
+  margin-block: 20px;
+}
+.ifood-connection-details > summary,
+.ifood-technical > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  min-block-size: 44px;
+}
+.ifood-connection-details > summary::-webkit-details-marker,
+.ifood-technical > summary::-webkit-details-marker {
+  display: none;
+}
+.ifood-connection-details[open] > summary > svg,
+.ifood-technical[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.integration-setup-actions {
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--ros-border);
+  justify-content: flex-end;
+}
+.integration-setup-actions button {
+  border-radius: 12px;
+  padding-inline: 18px;
+}
+.integration-setup-actions button:first-child {
+  margin-inline-end: auto;
+}
+.ifood-guide {
+  padding: 26px;
+  border: 1px solid var(--ros-border);
+  border-radius: 22px;
+}
+.ifood-guide-heading {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+}
+.ifood-guide-heading > svg {
+  color: var(--ros-text-muted);
+  margin-block-start: 2px;
+  flex: 0 0 auto;
+}
+.ifood-guide h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.ifood-guide-heading p,
+.ifood-guide-grid p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.ifood-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 28px;
+  gap: 26px;
+}
+.ifood-guide-grid article + article {
+  padding-inline-start: 26px;
+  border-inline-start: 1px solid var(--ros-border);
+}
+.ifood-guide-number {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+}
+.ifood-guide-grid h4 {
+  margin: 10px 0 7px;
+  font-size: 0.875rem;
+}
+.ifood-guide-owner {
+  display: inline-block;
+  margin-block-start: 14px;
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+  font-weight: 650;
+}
+.ifood-guide a,
+.ifood-inline-help a {
+  color: var(--ros-brand-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-underline-offset: 4px;
+}
+.ifood-guide > a {
+  justify-content: flex-start;
+}
+.ifood-technical {
+  border: 1px solid var(--ros-border);
+  border-radius: 18px;
+  padding: 10px 22px;
+}
+.ifood-technical > summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.ifood-technical > .integration-readiness {
+  margin-block: 18px 12px;
+}
+.ifood-wizard {
+  border: 1px solid var(--ros-border);
+  border-radius: 22px;
+  background: var(--ros-surface);
+  overflow: clip;
+}
+.ifood-wizard > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 28px 30px 22px;
+}
+.ifood-wizard h2 {
+  margin: 9px 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.ifood-wizard header p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  max-inline-size: 67ch;
+  line-height: 1.6;
+}
+.ifood-icon-button {
+  flex: 0 0 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.ifood-form-progress {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0 30px 24px;
+  gap: 26px;
+  border-block-end: 1px solid var(--ros-border);
+}
+.ifood-form-progress li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.ifood-form-progress li > span {
+  display: grid;
+  place-items: center;
+  inline-size: 25px;
+  block-size: 25px;
+  border: 1px solid var(--ros-border);
+  border-radius: 50%;
+  font-weight: 700;
+}
+.ifood-form-progress .is-current {
+  color: var(--ros-text);
+  font-weight: 650;
+}
+.ifood-form-progress .is-current > span {
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+  border-color: transparent;
+}
+.ifood-form-body {
+  padding: 28px 30px;
+  display: grid;
+  gap: 28px;
+}
+.ifood-wizard fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.ifood-wizard legend {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  margin-block-end: 18px;
+}
+.ifood-wizard legend svg {
+  color: var(--ros-text-muted);
+}
+.ifood-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.ifood-wizard label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--ros-text-soft);
+}
+.ifood-wizard input {
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 12px 14px;
+  background: var(--ros-bg);
+  color: var(--ros-text);
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  font-size: 1rem;
+  box-sizing: border-box;
+}
+.ifood-wizard input:focus-visible {
+  outline: 2px solid var(--ros-brand-strong);
+  outline-offset: 2px;
+}
+.ifood-wizard small {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+  line-height: 1.5;
+}
+.ifood-wizard small[role="alert"] {
+  color: var(--ros-danger);
+}
+.ifood-section-hint {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--ros-text-muted);
+  max-inline-size: 80ch;
+  margin: -6px 0 18px;
+}
+.ifood-inline-help {
+  margin-block-start: 8px;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.ifood-inline-help summary {
+  cursor: pointer;
+  padding-block: 10px;
+}
+.ifood-inline-help p {
+  line-height: 1.6;
+  max-inline-size: 80ch;
+}
+.ifood-inline-help a {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-block-size: 44px;
+}
+.ifood-optional {
+  border-block-start: 1px solid var(--ros-border);
+  padding-block-start: 12px;
+}
+.ifood-optional > summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  padding-block: 12px;
+}
+.ifood-optional > summary > span {
+  font-size: 0.6875rem;
+  color: var(--ros-text-muted);
+  margin-inline-start: 10px;
+}
+.ifood-optional > fieldset {
+  padding-block-start: 16px;
+}
+.ifood-wizard footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 30px;
+  border-block-start: 1px solid var(--ros-border);
+}
+.ifood-wizard footer button {
+  border-radius: 12px;
+  min-inline-size: 140px;
+  padding-inline: 18px;
+}
+.ifood-safe-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.ifood-review {
+  padding: 30px;
+}
+.ifood-review-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ifood-review h3 {
+  margin: 6px 0 0;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.ifood-review dl {
+  margin: 26px 0;
+  display: grid;
+  gap: 20px;
+}
+.ifood-review dt {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  margin-block-end: 7px;
+}
+.ifood-review dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.ifood-safe-note {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  background: var(--ros-brand-soft);
+  border-radius: 14px;
+  padding: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--ros-text-soft);
+  margin: 0;
+}
+.ifood-safe-note svg {
+  flex: 0 0 auto;
+  margin-block-start: 3px;
+  color: var(--ros-brand-strong);
+}
+@media (max-width: 700px) {
+  .integration-page.integration-setup {
+    gap: 20px;
+  }
+  .integration-setup-header {
+    padding: 26px;
+    gap: 8px;
+  }
+  .ifood-connection-art {
+    gap: 10px;
+    padding-block: 10px 0;
+  }
+  .ifood-provider-mark,
+  .ifood-mawall-mark {
+    inline-size: 52px;
+    block-size: 52px;
+    border-radius: 17px;
+  }
+  .ifood-provider-mark {
+    font-size: 1.05rem;
+  }
+  .ifood-mawall-mark > svg {
+    inline-size: 23px;
+  }
+  .ifood-setup-toolbar {
+    flex-wrap: wrap;
+  }
+  .ifood-setup-toolbar button {
+    inline-size: 100%;
+  }
+  .integration-setup-list > li {
+    padding: 20px;
+  }
+  .integration-setup-store .ifood-store-badge {
+    display: none;
+  }
+  .ifood-connection-steps {
+    gap: 18px;
+    grid-template-columns: 1fr;
+    padding-block: 22px;
+    margin-block-start: 22px;
+  }
+  .ifood-connection-steps li {
+    align-items: center;
+  }
+  .ifood-connection-steps small {
+    margin-block-start: 3px;
+  }
+  .ifood-next-step {
+    padding: 18px;
+    gap: 10px;
+  }
+  .ifood-next-step h4 {
+    font-size: 0.9375rem;
+  }
+  .integration-setup-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .integration-setup-actions button:first-child {
+    margin-inline-end: 0;
+  }
+  .integration-setup-actions button:nth-child(2) {
+    grid-row: 1;
+  }
+  .ifood-guide {
+    padding: 22px;
+  }
+  .ifood-guide-grid {
+    grid-template-columns: 1fr;
+    gap: 22px;
+    margin-block: 24px 12px;
+  }
+  .ifood-guide-grid article + article {
+    padding-inline-start: 0;
+    padding-block-start: 20px;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--ros-border);
+  }
+  .ifood-guide-grid h4 {
+    margin-block-start: 7px;
+  }
+  .ifood-guide-owner {
+    margin-block-start: 8px;
+  }
+  .ifood-technical {
+    padding-inline: 18px;
+  }
+  .ifood-wizard > header {
+    padding: 22px 20px;
+    gap: 10px;
+  }
+  .ifood-wizard h2 {
+    font-size: 1.25rem;
+  }
+  .ifood-form-progress {
+    padding: 0 20px 20px;
+    gap: 18px;
+  }
+  .ifood-form-progress li {
+    gap: 7px;
+    font-size: 0.6875rem;
+  }
+  .ifood-form-body,
+  .ifood-review {
+    padding: 22px 20px;
+  }
+  .ifood-field-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .ifood-wizard footer {
+    padding: 18px 20px;
+    flex-wrap: wrap;
+  }
+  .ifood-wizard footer button {
+    flex: 1;
+  }
+  .ifood-safe-caption {
+    flex-basis: 100%;
+    justify-content: center;
+    order: 2;
+  }
+}
+.integration-catalog {
+  max-inline-size: 1120px;
+  margin-inline: auto;
+  padding-block: 8px 32px;
+}
+.integration-catalog > header {
+  margin-block-end: 28px;
+}
+.integration-catalog h2 {
+  margin: 0 0 10px;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.integration-catalog header p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.integration-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 20px;
+}
+.integration-service-card {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  padding: 28px;
+  border: 1px solid var(--ros-border);
+  border-radius: 22px;
+  background: var(--ros-surface);
+  min-inline-size: 0;
+}
+.integration-service-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.integration-service-heading h3 {
+  font-size: 1.25rem;
+  margin: 5px 0 0;
+  letter-spacing: -0.025em;
+}
+.integration-service-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  border-radius: 17px;
+  flex: 0 0 auto;
+}
+.integration-service-card > p {
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.65;
+  margin: 22px 0 26px;
+  max-inline-size: 44ch;
+  flex: 1;
+}
+.integration-service-card > button,
+.integration-service-card > a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding-inline: 16px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  color: var(--ros-text);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.integration-service-card > button:hover,
+.integration-service-card > a:hover {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+}
+.integration-catalog-hint {
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+  margin-block-start: 24px;
+}
+.integration-provider-page {
+  max-inline-size: 1120px;
+  margin-inline: auto;
+}
+.integration-back-catalog {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-block-size: 44px;
+  margin-block-end: 16px;
+}
+.integration-provider-page .integration-setup-header {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.integration-provider-page .integration-setup-header h2 {
+  font-size: 1.875rem;
+  margin-block: 8px;
+}
+.integration-provider-page .integration-setup-header .ifood-eyebrow {
+  display: none;
+}
+.integration-setup-list > li {
+  inline-size: 100%;
+  max-inline-size: none;
+  box-sizing: border-box;
+}
+.ifood-guide > summary {
+  cursor: pointer;
+  min-block-size: 44px;
+  align-content: center;
+  font-weight: 650;
+  font-size: 0.875rem;
+}
+.ifood-guide[open] > section {
+  padding-block-start: 20px;
+}
+.ifood-wizard h2 {
+  scroll-margin-block-start: 110px;
+}
