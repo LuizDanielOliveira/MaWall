@@ -63,6 +63,26 @@ export class IntegrationsController {
     return this.connections.providers();
   }
 
+  @Get('ifood/onboarding')
+  ifoodOnboarding() {
+    return this.connections.ifoodOnboarding();
+  }
+
+  @Post('ifood/connections')
+  @UseGuards(StepUpGuard)
+  createManagedIfoodConnection(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: { displayName?: string; merchantId?: string },
+  ) {
+    return this.connections.createManagedIfoodConnection({
+      tenantId: user.tenantId,
+      branchId: branch(user),
+      actorId: user.sub,
+      displayName: String(body.displayName ?? ''),
+      merchantId: String(body.merchantId ?? ''),
+    });
+  }
+
   @Get('connections')
   list(@CurrentUser() user: JwtPayload) {
     return this.connections.list(user.tenantId, branch(user));

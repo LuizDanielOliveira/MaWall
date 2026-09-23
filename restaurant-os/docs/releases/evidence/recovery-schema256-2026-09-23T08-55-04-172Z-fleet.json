@@ -1,0 +1,710 @@
+{
+  "schemaVersion": 1,
+  "scope": "ISOLATED_COPY_API_THREE_WORKER_LANES_AND_REDIS_RESTART",
+  "startedAt": "2026-09-23T08:56:58.829Z",
+  "status": "FAILED",
+  "processes": [
+    {
+      "schemaVersion": 1,
+      "status": "VERIFIED",
+      "startedAt": "2026-09-23T08:57:17.139Z",
+      "applicationStarted": true,
+      "scope": "LOCAL_API_WORKER_QUEUE_SMOKE_OVER_RESTORED_PRODUCTION_COPY",
+      "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+      "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\recovery-api-source-6d720b20\\restaurant-os\\services\\api",
+      "entrypoint": "Real bootstrapApi/bootstrapWorker + AppModule and worker health; bind forced to 127.0.0.1; telemetry entrypoint not started",
+      "network": {
+        "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API and private Redis ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+        "osFirewallOrContainer": false,
+        "selfTests": [
+          {
+            "transport": "tcp",
+            "blocked": true
+          },
+          {
+            "transport": "tls",
+            "blocked": true
+          },
+          {
+            "transport": "dns",
+            "blocked": true
+          },
+          {
+            "transport": "udp",
+            "blocked": true
+          },
+          {
+            "transport": "http",
+            "blocked": true
+          },
+          {
+            "transport": "https",
+            "blocked": true
+          },
+          {
+            "transport": "http2",
+            "blocked": true
+          },
+          {
+            "transport": "fetch",
+            "blocked": true
+          },
+          {
+            "transport": "subprocess",
+            "blocked": true
+          },
+          {
+            "transport": "worker",
+            "blocked": true
+          },
+          {
+            "transport": "nonloopback-listen",
+            "blocked": true
+          }
+        ],
+        "blockedDuringApplication": {},
+        "allowedConnections": 13,
+        "literalLoopbackAnswers": 2,
+        "positiveControl": {
+          "literalLoopbackListen": true,
+          "numericStringPort": true,
+          "dnsNetworkRequests": 0
+        },
+        "bindOverride": {
+          "requestedHost": "0.0.0.0",
+          "actualHost": "127.0.0.1",
+          "port": 50905
+        }
+      },
+      "profile": "api",
+      "requests": [
+        {
+          "label": "readiness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        },
+        {
+          "label": "liveness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        }
+      ],
+      "limitations": [
+        "No browser or mobile client",
+        "Not a production-environment startup: automatic schedulers, integrations and external network providers are disabled",
+        "Fresh local application keys; does not prove recovery of production secrets",
+        "No payment/refund/notification replay; queue envelopes are synthetic and nonfinancial",
+        "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+        "Application runtime exported from committed source; dependencies reused locally; not the Railway image. Kafka consumer not exercised."
+      ],
+      "environment": {
+        "productionEnvironmentInherited": false,
+        "productionEncryptionKeysLoaded": false,
+        "externalSideEffectsEnabled": false,
+        "dotenvDisabledByDbSuite": true,
+        "backgroundJobsMode": "queue",
+        "schedulersEnabled": false,
+        "loadMonitorEnabled": false,
+        "database": "DISPOSABLE_RESTORED_COPY_ONLY",
+        "redis": "LOOPBACK_AUTHENTICATED_EMPTY_NAMESPACE"
+      },
+      "backgroundJobs": {
+        "mode": "queue",
+        "role": "api",
+        "ready": true,
+        "producerEnabled": true,
+        "workerEnabled": false,
+        "workerQueues": []
+      },
+      "applicationClosed": true,
+      "finishedAt": "2026-09-23T08:57:46.739Z",
+      "harnessSha256": "79cbd0f68e7df6f7085a8e73dd91d511ec767919e7cd18e4ef809483fd87c8dc"
+    },
+    {
+      "schemaVersion": 1,
+      "status": "VERIFIED",
+      "startedAt": "2026-09-23T08:57:25.758Z",
+      "applicationStarted": true,
+      "scope": "LOCAL_API_WORKER_QUEUE_SMOKE_OVER_RESTORED_PRODUCTION_COPY",
+      "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+      "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\recovery-api-source-6d720b20\\restaurant-os\\services\\api",
+      "entrypoint": "Real bootstrapApi/bootstrapWorker + AppModule and worker health; bind forced to 127.0.0.1; telemetry entrypoint not started",
+      "network": {
+        "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API and private Redis ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+        "osFirewallOrContainer": false,
+        "selfTests": [
+          {
+            "transport": "tcp",
+            "blocked": true
+          },
+          {
+            "transport": "tls",
+            "blocked": true
+          },
+          {
+            "transport": "dns",
+            "blocked": true
+          },
+          {
+            "transport": "udp",
+            "blocked": true
+          },
+          {
+            "transport": "http",
+            "blocked": true
+          },
+          {
+            "transport": "https",
+            "blocked": true
+          },
+          {
+            "transport": "http2",
+            "blocked": true
+          },
+          {
+            "transport": "fetch",
+            "blocked": true
+          },
+          {
+            "transport": "subprocess",
+            "blocked": true
+          },
+          {
+            "transport": "worker",
+            "blocked": true
+          },
+          {
+            "transport": "nonloopback-listen",
+            "blocked": true
+          }
+        ],
+        "blockedDuringApplication": {},
+        "allowedConnections": 7,
+        "literalLoopbackAnswers": 2,
+        "positiveControl": {
+          "literalLoopbackListen": true,
+          "numericStringPort": true,
+          "dnsNetworkRequests": 0
+        },
+        "bindOverride": {
+          "requestedHost": "0.0.0.0",
+          "actualHost": "127.0.0.1",
+          "port": 62709
+        }
+      },
+      "profile": "critical",
+      "requests": [
+        {
+          "label": "readiness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        },
+        {
+          "label": "liveness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        }
+      ],
+      "limitations": [
+        "No browser or mobile client",
+        "Not a production-environment startup: automatic schedulers, integrations and external network providers are disabled",
+        "Fresh local application keys; does not prove recovery of production secrets",
+        "No payment/refund/notification replay; queue envelopes are synthetic and nonfinancial",
+        "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+        "Application runtime exported from committed source; dependencies reused locally; not the Railway image. Kafka consumer not exercised."
+      ],
+      "environment": {
+        "productionEnvironmentInherited": false,
+        "productionEncryptionKeysLoaded": false,
+        "externalSideEffectsEnabled": false,
+        "dotenvDisabledByDbSuite": true,
+        "backgroundJobsMode": "queue",
+        "schedulersEnabled": false,
+        "loadMonitorEnabled": false,
+        "database": "DISPOSABLE_RESTORED_COPY_ONLY",
+        "redis": "LOOPBACK_AUTHENTICATED_EMPTY_NAMESPACE"
+      },
+      "backgroundJobs": {
+        "mode": "queue",
+        "role": "worker",
+        "ready": true,
+        "producerEnabled": false,
+        "workerEnabled": true,
+        "workerQueues": [
+          "background-critical-v1"
+        ]
+      },
+      "applicationClosed": true,
+      "finishedAt": "2026-09-23T08:57:46.836Z",
+      "harnessSha256": "79cbd0f68e7df6f7085a8e73dd91d511ec767919e7cd18e4ef809483fd87c8dc"
+    },
+    {
+      "schemaVersion": 1,
+      "status": "VERIFIED",
+      "startedAt": "2026-09-23T08:57:32.629Z",
+      "applicationStarted": true,
+      "scope": "LOCAL_API_WORKER_QUEUE_SMOKE_OVER_RESTORED_PRODUCTION_COPY",
+      "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+      "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\recovery-api-source-6d720b20\\restaurant-os\\services\\api",
+      "entrypoint": "Real bootstrapApi/bootstrapWorker + AppModule and worker health; bind forced to 127.0.0.1; telemetry entrypoint not started",
+      "network": {
+        "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API and private Redis ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+        "osFirewallOrContainer": false,
+        "selfTests": [
+          {
+            "transport": "tcp",
+            "blocked": true
+          },
+          {
+            "transport": "tls",
+            "blocked": true
+          },
+          {
+            "transport": "dns",
+            "blocked": true
+          },
+          {
+            "transport": "udp",
+            "blocked": true
+          },
+          {
+            "transport": "http",
+            "blocked": true
+          },
+          {
+            "transport": "https",
+            "blocked": true
+          },
+          {
+            "transport": "http2",
+            "blocked": true
+          },
+          {
+            "transport": "fetch",
+            "blocked": true
+          },
+          {
+            "transport": "subprocess",
+            "blocked": true
+          },
+          {
+            "transport": "worker",
+            "blocked": true
+          },
+          {
+            "transport": "nonloopback-listen",
+            "blocked": true
+          }
+        ],
+        "blockedDuringApplication": {},
+        "allowedConnections": 7,
+        "literalLoopbackAnswers": 2,
+        "positiveControl": {
+          "literalLoopbackListen": true,
+          "numericStringPort": true,
+          "dnsNetworkRequests": 0
+        },
+        "bindOverride": {
+          "requestedHost": "0.0.0.0",
+          "actualHost": "127.0.0.1",
+          "port": 56702
+        }
+      },
+      "profile": "outbound",
+      "requests": [
+        {
+          "label": "readiness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        },
+        {
+          "label": "liveness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        }
+      ],
+      "limitations": [
+        "No browser or mobile client",
+        "Not a production-environment startup: automatic schedulers, integrations and external network providers are disabled",
+        "Fresh local application keys; does not prove recovery of production secrets",
+        "No payment/refund/notification replay; queue envelopes are synthetic and nonfinancial",
+        "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+        "Application runtime exported from committed source; dependencies reused locally; not the Railway image. Kafka consumer not exercised."
+      ],
+      "environment": {
+        "productionEnvironmentInherited": false,
+        "productionEncryptionKeysLoaded": false,
+        "externalSideEffectsEnabled": false,
+        "dotenvDisabledByDbSuite": true,
+        "backgroundJobsMode": "queue",
+        "schedulersEnabled": false,
+        "loadMonitorEnabled": false,
+        "database": "DISPOSABLE_RESTORED_COPY_ONLY",
+        "redis": "LOOPBACK_AUTHENTICATED_EMPTY_NAMESPACE"
+      },
+      "backgroundJobs": {
+        "mode": "queue",
+        "role": "worker",
+        "ready": true,
+        "producerEnabled": false,
+        "workerEnabled": true,
+        "workerQueues": [
+          "background-outbound-v1"
+        ]
+      },
+      "applicationClosed": true,
+      "finishedAt": "2026-09-23T08:57:46.930Z",
+      "harnessSha256": "79cbd0f68e7df6f7085a8e73dd91d511ec767919e7cd18e4ef809483fd87c8dc"
+    },
+    {
+      "schemaVersion": 1,
+      "status": "VERIFIED",
+      "startedAt": "2026-09-23T08:57:38.136Z",
+      "applicationStarted": true,
+      "scope": "LOCAL_API_WORKER_QUEUE_SMOKE_OVER_RESTORED_PRODUCTION_COPY",
+      "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+      "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\recovery-api-source-6d720b20\\restaurant-os\\services\\api",
+      "entrypoint": "Real bootstrapApi/bootstrapWorker + AppModule and worker health; bind forced to 127.0.0.1; telemetry entrypoint not started",
+      "network": {
+        "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API and private Redis ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+        "osFirewallOrContainer": false,
+        "selfTests": [
+          {
+            "transport": "tcp",
+            "blocked": true
+          },
+          {
+            "transport": "tls",
+            "blocked": true
+          },
+          {
+            "transport": "dns",
+            "blocked": true
+          },
+          {
+            "transport": "udp",
+            "blocked": true
+          },
+          {
+            "transport": "http",
+            "blocked": true
+          },
+          {
+            "transport": "https",
+            "blocked": true
+          },
+          {
+            "transport": "http2",
+            "blocked": true
+          },
+          {
+            "transport": "fetch",
+            "blocked": true
+          },
+          {
+            "transport": "subprocess",
+            "blocked": true
+          },
+          {
+            "transport": "worker",
+            "blocked": true
+          },
+          {
+            "transport": "nonloopback-listen",
+            "blocked": true
+          }
+        ],
+        "blockedDuringApplication": {},
+        "allowedConnections": 8,
+        "literalLoopbackAnswers": 2,
+        "positiveControl": {
+          "literalLoopbackListen": true,
+          "numericStringPort": true,
+          "dnsNetworkRequests": 0
+        },
+        "bindOverride": {
+          "requestedHost": "0.0.0.0",
+          "actualHost": "127.0.0.1",
+          "port": 63746
+        }
+      },
+      "profile": "analytics",
+      "requests": [
+        {
+          "label": "readiness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        },
+        {
+          "label": "liveness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        }
+      ],
+      "limitations": [
+        "No browser or mobile client",
+        "Not a production-environment startup: automatic schedulers, integrations and external network providers are disabled",
+        "Fresh local application keys; does not prove recovery of production secrets",
+        "No payment/refund/notification replay; queue envelopes are synthetic and nonfinancial",
+        "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+        "Application runtime exported from committed source; dependencies reused locally; not the Railway image. Kafka consumer not exercised."
+      ],
+      "environment": {
+        "productionEnvironmentInherited": false,
+        "productionEncryptionKeysLoaded": false,
+        "externalSideEffectsEnabled": false,
+        "dotenvDisabledByDbSuite": true,
+        "backgroundJobsMode": "queue",
+        "schedulersEnabled": false,
+        "loadMonitorEnabled": true,
+        "database": "DISPOSABLE_RESTORED_COPY_ONLY",
+        "redis": "LOOPBACK_AUTHENTICATED_EMPTY_NAMESPACE"
+      },
+      "backgroundJobs": {
+        "mode": "queue",
+        "role": "worker",
+        "ready": true,
+        "producerEnabled": false,
+        "workerEnabled": true,
+        "workerQueues": [
+          "background-analytics-v1"
+        ]
+      },
+      "applicationClosed": true,
+      "finishedAt": "2026-09-23T08:57:47.005Z",
+      "harnessSha256": "79cbd0f68e7df6f7085a8e73dd91d511ec767919e7cd18e4ef809483fd87c8dc"
+    },
+    {
+      "schemaVersion": 1,
+      "status": "VERIFIED",
+      "startedAt": "2026-09-23T08:57:47.232Z",
+      "applicationStarted": true,
+      "scope": "LOCAL_API_WORKER_QUEUE_SMOKE_OVER_RESTORED_PRODUCTION_COPY",
+      "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+      "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\recovery-api-source-6d720b20\\restaurant-os\\services\\api",
+      "entrypoint": "Real bootstrapApi/bootstrapWorker + AppModule and worker health; bind forced to 127.0.0.1; telemetry entrypoint not started",
+      "network": {
+        "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API and private Redis ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+        "osFirewallOrContainer": false,
+        "selfTests": [
+          {
+            "transport": "tcp",
+            "blocked": true
+          },
+          {
+            "transport": "tls",
+            "blocked": true
+          },
+          {
+            "transport": "dns",
+            "blocked": true
+          },
+          {
+            "transport": "udp",
+            "blocked": true
+          },
+          {
+            "transport": "http",
+            "blocked": true
+          },
+          {
+            "transport": "https",
+            "blocked": true
+          },
+          {
+            "transport": "http2",
+            "blocked": true
+          },
+          {
+            "transport": "fetch",
+            "blocked": true
+          },
+          {
+            "transport": "subprocess",
+            "blocked": true
+          },
+          {
+            "transport": "worker",
+            "blocked": true
+          },
+          {
+            "transport": "nonloopback-listen",
+            "blocked": true
+          }
+        ],
+        "blockedDuringApplication": {},
+        "allowedConnections": 8,
+        "literalLoopbackAnswers": 2,
+        "positiveControl": {
+          "literalLoopbackListen": true,
+          "numericStringPort": true,
+          "dnsNetworkRequests": 0
+        },
+        "bindOverride": {
+          "requestedHost": "0.0.0.0",
+          "actualHost": "127.0.0.1",
+          "port": 55791
+        }
+      },
+      "profile": "analytics",
+      "requests": [
+        {
+          "label": "readiness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        },
+        {
+          "label": "liveness",
+          "method": "GET",
+          "status": 200,
+          "expectedStatus": 200,
+          "matched": true,
+          "client": "node:http explicit headers"
+        }
+      ],
+      "limitations": [
+        "No browser or mobile client",
+        "Not a production-environment startup: automatic schedulers, integrations and external network providers are disabled",
+        "Fresh local application keys; does not prove recovery of production secrets",
+        "No payment/refund/notification replay; queue envelopes are synthetic and nonfinancial",
+        "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+        "Application runtime exported from committed source; dependencies reused locally; not the Railway image. Kafka consumer not exercised."
+      ],
+      "environment": {
+        "productionEnvironmentInherited": false,
+        "productionEncryptionKeysLoaded": false,
+        "externalSideEffectsEnabled": false,
+        "dotenvDisabledByDbSuite": true,
+        "backgroundJobsMode": "queue",
+        "schedulersEnabled": false,
+        "loadMonitorEnabled": true,
+        "database": "DISPOSABLE_RESTORED_COPY_ONLY",
+        "redis": "LOOPBACK_AUTHENTICATED_EMPTY_NAMESPACE"
+      },
+      "backgroundJobs": {
+        "mode": "queue",
+        "role": "worker",
+        "ready": true,
+        "producerEnabled": false,
+        "workerEnabled": true,
+        "workerQueues": [
+          "background-analytics-v1"
+        ]
+      },
+      "applicationClosed": true,
+      "finishedAt": "2026-09-23T08:57:56.168Z",
+      "harnessSha256": "79cbd0f68e7df6f7085a8e73dd91d511ec767919e7cd18e4ef809483fd87c8dc"
+    }
+  ],
+  "jobs": [
+    {
+      "name": "payment.reconcile",
+      "state": "completed",
+      "executed": false,
+      "reason": "disabled",
+      "detailKeys": []
+    },
+    {
+      "name": "outbox.relay",
+      "state": "completed",
+      "executed": false,
+      "reason": "disabled",
+      "detailKeys": []
+    },
+    {
+      "name": "operational-load.capture",
+      "state": "completed",
+      "executed": true,
+      "reason": null,
+      "detailKeys": [
+        "branches",
+        "captured",
+        "calculated",
+        "changed",
+        "heartbeats",
+        "coalesced",
+        "deduplicated",
+        "superseded",
+        "failed"
+      ]
+    },
+    {
+      "name": "operational-load.capture",
+      "state": "completed",
+      "executed": true,
+      "reason": null,
+      "detailKeys": [
+        "branches",
+        "captured",
+        "calculated",
+        "changed",
+        "heartbeats",
+        "coalesced",
+        "deduplicated",
+        "superseded",
+        "failed"
+      ]
+    }
+  ],
+  "cleanup": {
+    "redisStopped": true,
+    "privateRedisFilesRemoved": true,
+    "applicationProcessesStopped": true
+  },
+  "externalProviderCalls": 0,
+  "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+  "limitations": [
+    "Synthetic local queue envelopes; not recovery of production Redis content.",
+    "Kafka broker/consumer, production secret recovery, cloud failover and production artifact rollback are not exercised.",
+    "Redis is Ubuntu package 8.0.5; this is not the production image.",
+    "A clean Redis shutdown/restart proves local AOF reload, not host loss or fsync under power failure."
+  ],
+  "redisVersion": "8.0.5",
+  "redisPersistence": {
+    "appendonly": "yes",
+    "appendfsync": "always",
+    "authenticated": true,
+    "bind": "127.0.0.1"
+  },
+  "before": {
+    "snapshots": 4698308,
+    "checkpoints": 15,
+    "outbox": 6287
+  },
+  "backlogQueuedWithConsumersStopped": true,
+  "redisRestartBacklogRecovered": true,
+  "afterCapture": {
+    "snapshots": 4698323,
+    "checkpoints": 15,
+    "outbox": 6287
+  },
+  "errorCode": "DURABLE_REPLAY_NOT_SUPPRESSED",
+  "finishedAt": "2026-09-23T08:57:57.481Z"
+}

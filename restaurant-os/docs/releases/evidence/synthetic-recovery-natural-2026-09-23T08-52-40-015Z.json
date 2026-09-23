@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_NATURAL_SYNTHETIC_CRON_LOGS",
+  "startedAt": "2026-09-23T08:52:40.015Z",
+  "manualRuns": 0,
+  "alertsSent": 0,
+  "tenantWrites": 0,
+  "sourceDatabaseConnections": 0,
+  "humanAcknowledgementProven": false,
+  "deploymentReads": 1,
+  "logReads": 1,
+  "observations": [],
+  "limitations": [
+    "HEALTHY is the monitor contract after tracking, cancellation verification and accepted heartbeat; no fresh customer payment is performed by this observer.",
+    "Log observations do not prove human acknowledgement or production browser/mobile behavior.",
+    "The monitor may retain an older source SHA under watch patterns; it is not the API artifact identity."
+  ],
+  "deployments": [
+    {
+      "id": "67685590-959f-4cee-ba2e-cb520eb26807",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T05:39:57.517Z",
+      "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9"
+    },
+    {
+      "id": "aaa938e9-a1ff-4a24-9116-531a83380174",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T04:22:27.855Z",
+      "sourceSha": "f9e80fbe77dd9d130b3da9cb2f81cbfe31ba8e39"
+    },
+    {
+      "id": "5f882a11-745c-4dac-9fea-bc3ff1c369ce",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T04:08:34.158Z",
+      "sourceSha": "6880332b83d9a5a27986ec07458860518c02e76d"
+    },
+    {
+      "id": "0447ad5c-0773-4451-851e-655627a63b6b",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T03:45:57.292Z",
+      "sourceSha": "5f8346331b480a2125e4ff10b38d75c9855632ab"
+    },
+    {
+      "id": "cabb58d0-1c03-4c8e-9a27-473ea0c39ebf",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-23T03:11:23.248Z",
+      "sourceSha": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25"
+    }
+  ],
+  "twoLatestConsecutiveHealthy": false,
+  "lastSuccessAgeSeconds": null,
+  "status": "INCOMPLETE",
+  "finishedAt": "2026-09-23T08:52:44.314Z",
+  "runnerSha256": "5a14e723ca7941ed4f47297dd7e6839b7ee73eb403ac0c8f816a146f86944513"
+}

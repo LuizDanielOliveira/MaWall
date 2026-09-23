@@ -1043,6 +1043,7 @@ export type IntegrationConnection = {
   config?: {
     merchantId?: string;
     clientId?: string;
+    onboardingMode?: "MAWALL";
     commissionBps?: number | null;
     commissionBpsIfoodDelivery?: number | null;
     paymentFeeBps?: number | null;
@@ -10731,6 +10732,12 @@ export const api = {
     return apiFetch<IntegrationProvider[]>("/integrations/providers", {
       token,
     });
+  },
+  ifoodOnboarding(token: string) {
+    return apiFetch<{ managedCredentialsAvailable: boolean; clientId: string | null }>("/integrations/ifood/onboarding", { token });
+  },
+  createManagedIfoodConnection(token: string, body: { displayName: string; merchantId: string }) {
+    return apiFetch<IntegrationConnectionProvisioned>("/integrations/ifood/connections", { method: "POST", token, body });
   },
   integrationConnections(token: string) {
     return apiFetch<IntegrationConnection[]>("/integrations/connections", {

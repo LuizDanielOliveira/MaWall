@@ -1,0 +1,89 @@
+{
+  "schema": "mawall-menu-payment-recovery/1",
+  "startedAt": "2026-09-23T08:48:06.544Z",
+  "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+  "sourceWorkingTree": true,
+  "proof": "Built menu, production SPA server and Chromium; backend and PSP are controlled doubles. Not a physical iPhone/Safari test.",
+  "realProviderWrites": 0,
+  "cases": [
+    {
+      "journey": "pix-online",
+      "reload": false,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "pix-online",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "beforeUnloadConfirmed": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "card-online",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "beforeUnloadConfirmed": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    }
+  ],
+  "htmlSha256": "6b479090d6a507aa9ca25292f51d81d4332d52edaf2d1a4b1b820138a7793b41",
+  "browser": "Chrome/153.0.8010.53",
+  "status": "PASS",
+  "finishedAt": "2026-09-23T08:48:18.476Z",
+  "harnessSha256": "cad6c32dc8006305e78bde65844bbedbf54cc66b31f5643bf8a0999bfff4cfb7",
+  "limitations": [
+    "Backend/PSP doubles enforce key replay; real financial idempotency is separately covered by PostgreSQL suites",
+    "No physical iPhone/Safari claim",
+    "No real charge, refund or provider call",
+    "Earlier harness reload timeout was the beforeunload confirmation; harness now accepts and records that browser dialog"
+  ]
+}

@@ -1,5 +1,10 @@
 # Terminal: três enums aditivos, escritores fechados
 
+Continuação posterior: os outros 20 findings têm uma
+[prova condicionada ao rollback publicado 6d720b20](migration-convergence-6d720b20-2026-09-23.md).
+As três exceções e os bloqueios produtivos do terminal descritos aqui permanecem
+inalterados; a prova nova não ativa pagamentos de terminal.
+
 Esta continuação encerra três dos 23 findings históricos restantes após a
 [primeira prova](migration-review-local-2026-09-23.md). A janela
 `1dcb53badf370fe3274e380974d97daae2b584f4..f9e80fbe77dd9d130b3da9cb2f81cbfe31ba8e39`

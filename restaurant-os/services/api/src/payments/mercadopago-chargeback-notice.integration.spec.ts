@@ -267,6 +267,143 @@ describe('Topico de chargebacks do Mercado Pago contra Postgres (sem sessao, gua
     expect(consultCharge).not.toHaveBeenCalled();
   });
 
+  async function abrirDisputa(roteiro: PixOnlineChargeStatus[]) {
+    const fixture = await semearFilialComConta();
+    const provider = provedorMercadoPago([APROVADO, MEDIACAO, ...roteiro]);
+    const alerts = alertasDuble();
+    const charges = montaServico(provider.registry, alerts);
+    const charge = await harness.runInTenant(tenantId, () =>
+      charges.createPixCharge(fixture.user, fixture.billId, {
+        amountCents: VALOR,
+      }),
+    );
+    await charges.settleFromWebhook(PAGAMENTO, 'mercadopago');
+    await charges.settleFromWebhook(PAGAMENTO, 'mercadopago');
+    expect(await linha(charge.id)).toMatchObject({ status: 'DISPUTED' });
+    return { fixture, charge, charges, alerts, ...provider };
+  }
+
+  it('recupera disputa ganha sem callback final e nao reconsulta pagamentos liquidados no ciclo seguinte', async () => {
+    const { fixture, charge, charges, consultCharge, alerts } =
+      await abrirDisputa([APROVADO]);
+    const options = {
+      scope: { tenantId, branchId: fixture.branchId },
+      graceMs: 0,
+      now: new Date(Date.now() + 1000),
+    };
+    const result = await charges.reconcileStuckCharges(options);
+    expect(result).toMatchObject({ scanned: 1, settled: 1, failed: 0 });
+    expect(await linha(charge.id)).toMatchObject({ status: 'SETTLED' });
+    expect(await pagamentosDaConta(fixture.billId)).toHaveLength(1);
+    expect(await reversoes(charge.id)).toHaveLength(0);
+    expect(alerts.resolveByReference).toHaveBeenCalled();
+    expect((await charges.reconcileStuckCharges(options)).scanned).toBe(0);
+    expect(consultCharge).toHaveBeenCalledTimes(3);
+  });
+
+  it('recupera chargeback sem callback final e o replay nao duplica a reversao', async () => {
+    const { fixture, charge, charges, consultCharge } = await abrirDisputa([
+      CHARGEBACK,
+    ]);
+    const options = {
+      scope: { tenantId, branchId: fixture.branchId },
+      graceMs: 0,
+      now: new Date(Date.now() + 1000),
+    };
+    expect(await charges.reconcileStuckCharges(options)).toMatchObject({
+      scanned: 1,
+      settled: 1,
+      failed: 0,
+    });
+    expect(await linha(charge.id)).toMatchObject({
+      status: 'CHARGED_BACK',
+      settleError: null,
+    });
+    expect(await reversoes(charge.id)).toHaveLength(1);
+    await charges.settleFromWebhook(PAGAMENTO, 'mercadopago');
+    expect(await reversoes(charge.id)).toHaveLength(1);
+    expect((await charges.reconcileStuckCharges(options)).scanned).toBe(0);
+    expect(consultCharge).toHaveBeenCalledTimes(3);
+  });
+
+  it('mantem disputa aberta quando o provedor nao decidiu, sem afirmar liquidacao ou movimentar dinheiro', async () => {
+    const { fixture, charge, charges } = await abrirDisputa([MEDIACAO]);
+    expect(
+      await charges.reconcileStuckCharges({
+        scope: { tenantId, branchId: fixture.branchId },
+        graceMs: 0,
+        now: new Date(Date.now() + 1000),
+      }),
+    ).toMatchObject({ scanned: 1, requiresManual: 1, settled: 0, failed: 0 });
+    expect(await linha(charge.id)).toMatchObject({ status: 'DISPUTED' });
+    expect(await pagamentosDaConta(fixture.billId)).toHaveLength(1);
+    expect(await reversoes(charge.id)).toHaveLength(0);
+  });
+
+  it('falha de transporte preserva a disputa e a proxima execucao consegue recupera-la', async () => {
+    const { fixture, charge, charges, consultCharge } = await abrirDisputa([
+      APROVADO,
+    ]);
+    const options = {
+      scope: { tenantId, branchId: fixture.branchId },
+      graceMs: 0,
+      now: new Date(Date.now() + 1000),
+    };
+    consultCharge.mockRejectedValueOnce(new Error('provider unavailable'));
+    expect(await charges.reconcileStuckCharges(options)).toMatchObject({
+      scanned: 1,
+      settled: 0,
+      failed: 1,
+    });
+    expect(await linha(charge.id)).toMatchObject({ status: 'DISPUTED' });
+    expect(await reversoes(charge.id)).toHaveLength(0);
+    expect(await charges.reconcileStuckCharges(options)).toMatchObject({
+      scanned: 1,
+      settled: 1,
+      failed: 0,
+    });
+    expect(await pagamentosDaConta(fixture.billId)).toHaveLength(1);
+  });
+
+  it('uma disputa ainda aberta nao monopoliza o lote e bloqueia a consulta da proxima', async () => {
+    const { fixture, charge, charges, consultCharge } = await abrirDisputa([
+      MEDIACAO,
+    ]);
+    await harness.runInTenant(tenantId, async () => {
+      const original = await linha(charge.id);
+      await prisma.paymentCharge.update({
+        where: { id: charge.id },
+        data: { updatedAt: new Date(Date.now() - 120_000) },
+      });
+      await prisma.paymentCharge.create({
+        data: {
+          ...original,
+          id: randomUUID(),
+          providerChargeId: 'MP_SECOND',
+          updatedAt: new Date(Date.now() - 90_000),
+        },
+      });
+    });
+    const options = {
+      scope: { tenantId, branchId: fixture.branchId },
+      limit: 1,
+    };
+    expect(await charges.reconcileStuckCharges(options)).toMatchObject({
+      scanned: 1,
+      requiresManual: 1,
+      failed: 0,
+    });
+    expect(consultCharge).toHaveBeenLastCalledWith(PAGAMENTO);
+    expect(await charges.reconcileStuckCharges(options)).toMatchObject({
+      scanned: 1,
+      requiresManual: 1,
+      failed: 0,
+    });
+    expect(consultCharge).toHaveBeenLastCalledWith('MP_SECOND');
+    expect(await pagamentosDaConta(fixture.billId)).toHaveLength(1);
+    expect(await reversoes(charge.id)).toHaveLength(0);
+  });
+
   it('conta que nenhuma filial vinculou: nada e consultado e a resposta e OK', async () => {
     await semearFilialComConta();
     const { registry, consultCharge, findChargeback } = provedorMercadoPago([
@@ -305,6 +442,14 @@ const CHARGEBACK: PixOnlineChargeStatus = {
   refundedCents: VALOR,
   paidCents: null,
   feeCents: null,
+};
+
+const MEDIACAO: PixOnlineChargeStatus = {
+  ...APROVADO,
+  paid: false,
+  providerStatus: 'in_mediation',
+  dispute: 'MEDIATION',
+  paidCents: null,
 };
 
 /**

@@ -1,0 +1,11 @@
+{
+  "directory": "/var/tmp/mawall-recovery-redis-bbf8f369dd3d4b4895594565bbae3f4b",
+  "systemPackagesInstalled": false,
+  "serviceStarted": false,
+  "version": "Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=9729964261b8fc0f",
+  "packages": [
+    "6a2aae75f9033bad511d093b25f82ab91f64ab20518d7c665066488b5211b711  ./liblzf1_3.6-4build1_amd64.deb",
+    "796bf2bb1a9571d4e6c8bda81ece2ceb695c11e02f0b2fcd1761aa285f181e86  ./redis-server_5%3a8.0.5-1_amd64.deb",
+    "2f048152958913c7f7c3d697c82d2a6325f059a46e85deb13719dde45eb6be8f  ./redis-tools_5%3a8.0.5-1_amd64.deb"
+  ]
+}

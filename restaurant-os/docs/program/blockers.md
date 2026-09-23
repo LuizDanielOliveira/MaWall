@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: e49e696e68d761861afc0f04c1a9f4fd52b3d5f7
+baseline_sha: 6d720b20a8366733af505ab9eff321d24b9018c9
 generated_at: 2026-09-23
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 817
+source_snapshot_drift: 821
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 817 commits atrás de `e49e696e`.
+> O snapshot está 821 commits atrás de `6d720b20`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -35,6 +35,12 @@ produza efeito externo. Simetricamente, uma parede derrubada **não** promove a
 capability que ela travava: as capabilities com prova legada continuam
 `UNPROVEN` neste candidato porque a prova é de outro SHA (ver `current-state.md`
 §3).
+
+Atualização de 23/09: as observações datadas desta rodada acrescentam provas
+para a base publicada 6d720b20 e identificam separadamente o working tree em
+continuação. Não mudam o snapshot/evaluator legado, seus estados RESOLVED_PROVEN
+ou os candidateState UNPROVEN. Convergência de migrations, recuperação local,
+monitoramento e onboarding têm limites e gates próprios.
 
 | Grupo editorial                       |  Total | Abertos | `RESOLVED_PROVEN` |
 | ------------------------------------- | -----: | ------: | ----------------: |
@@ -155,8 +161,8 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** alerta sintético recebido, reconhecido e encerrado no
   SLA; dead-man switch validado.
 - **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato. A
-  prova legada c1ccaabd e as observações de 22–23/09 têm identidades próprias;
-  ainda falta reconhecimento humano e prova do roster da nova publicação.
+  prova after-grace da base 6d720b20 agora existe; ainda faltam reconhecimento
+  humano/encerramento do alerta e observação do roster da próxima publicação.
 - **Observação 22/09:** O sintético passou em dois ciclos naturais 7be9f5b2 em
   22/09; o watchdog 3cfcb5cb teve after-grace comprovado às 03:01 UTC de 23/09.
   O novo roster cea8e2c8 recuperou api-fleet naturalmente às 03:40:09, mas a
@@ -164,6 +170,14 @@ capability que ela travava: as capabilities com prova legada continuam
   ainda contém dois estados antigos failing do painel e precede a tolerância de
   03:55:09. Identidades correspondem; after-grace e reconhecimento humano
   continuam pendentes.
+- **Observação 23/09:**
+  [Watchdog às 08:26–08:27](../releases/evidence/watchdog-recovery-after-grace-2026-09-23T08-26-41-097Z.json):
+  8/8 checks saudáveis, identidade correta e estados after-grace para API/painel
+  6d720b20, menu 3cfcb5cb.
+  [Sintético às 09:00](../releases/evidence/synthetic-recovery-natural-2026-09-23T09-00-38-631Z.json):
+  oito ciclos naturais HEALTHY, últimos 08:45:59 e 09:00:33; executável 7be9f5b.
+  Recibo Discord técnico DELIVERED sem reconhecimento humano. Não certifica
+  próximo SHA nem pagamentos online.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
@@ -219,6 +233,16 @@ capability que ela travava: as capabilities com prova legada continuam
   indicadores, sem iniciar aplicação ou provar cron/freshness. Hashes e cleanup
   conferidos. Essas provas não incluem imagem/roteamento Railway,
   infraestrutura/chaves, workers, permissões produtivas ou RTO/RPO integrais.
+- **Observação 23/09:**
+  [Restore nativo 256](../releases/evidence/recovery-schema256-2026-09-23T08-59-56-380Z-summary.json)
+  VERIFIED: backup existente concluído às 06:20, API/três workers exportados de
+  6d720b20, reload Redis AOF local, checkpoint 15/15 deduplicado após reinício e
+  444 métricas financeiras intactas. Restore 89,52 s; preparação→smoke 189,03 s;
+  cleanup em 191,31 s; idade do backup 2,67 h. Os
+  [limites](../releases/evidence/recovery-observability-2026-09-23.md) excluem
+  imagem/roteamento/volumes Railway, segredos, Kafka/Redis produtivos, failover
+  e RTO/RPO integral. Origem do disparo não é atestada pelo manifesto; não são
+  três novos crons 256.
 
 ## C — Plataforma e integrações
 
@@ -237,16 +261,25 @@ capability que ela travava: as capabilities com prova legada continuam
   e operação publicada comprovada no escopo aprovado. A definição histórica
   ampla também requer write-back e settlement reconciliados; o resultado
   Order/Events sozinho não fecha todos os módulos do pacote.
-- **Trabalho independente:** o diagnóstico implementado na #314 distingue
-  homologação, revisão do app, autorização da loja e runtime, com
-  autenticação/settings.view; conferir a publicação preservando journal,
-  isolamento e flags de escrita desligadas.
+- **Trabalho independente:** Onboarding gerenciado na continuação
+  go-ifood-onboarding pede nome/merchant e usa credencial somente no backend
+  production; cadastro DRAFT sob quota/lock, sem grant automático. Dez testes de
+  banco e 23 de autoridade passaram, sem chamada iFood. Confirmar posse do
+  merchant pelo tenant, autorização externa e publicação antes de ativação
+  auditada; a leitura de merchants do app não prova posse pelo tenant.
 - **Observação 22/09:** Relatório do titular em 22/09: CONCLUDED, 60/60
   Orders/Events via polling, SHA ensaiado desconhecido. A
   [consulta autenticada de 23/09](../releases/evidence/ifood-portal-observation-2026-09-23.json)
   confirmou perfil Profissional após o cadastro pelo titular, app IN_REVIEW e
   zero merchants autorizados. Nenhuma credencial foi transferida ou flag aberta;
   homologação e perfil profissional não demonstram operação real no MaWall.
+- **Observação 23/09:** Na
+  [última observação externa às 03:58 UTC](../releases/evidence/ifood-activation-observation-2026-09-23.json),
+  app IN_REVIEW, zero merchants autorizados e solicitação 33516836 em análise.
+  Homologação 60/60 não equivale a app liberado nem conexão produtiva ativa. O
+  [cadastro concorrente local](../releases/evidence/ifood-managed-onboarding-pg-2026-09-23.json)
+  criou um DRAFT e uma selagem sob quota um, sem grant/comando/sync. Nenhuma
+  credencial real foi configurada nem flag aberta nesta prova.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
@@ -352,6 +385,12 @@ capability que ela travava: as capabilities com prova legada continuam
   correspondentes e MaWall SETTLED. São pagamentos existentes, sem nova compra
   nessa inspeção. Callback perdido, refund Pix e reconciliação D+1 permanecem
   sem certificação integral.
+- **Observação 23/09:**
+  [Leitura do PSP às 08:25 UTC](../releases/evidence/payment-provider-readonly-2026-09-23T08-25-15-565Z.json)
+  reconfirmou os quatro Pix reais históricos de R$ 6, R$ 51, R$ 12 e R$ 13, com
+  identidade/recebedor/BRL/valor alinhados. Contratos privados e recuperação
+  Chromium com provedores simulados passaram; refund Pix e conciliação D+1
+  externos continuam pendentes. Nenhuma nova compra ocorreu nesta leitura.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
@@ -399,6 +438,14 @@ capability que ela travava: as capabilities com prova legada continuam
   PSP live_mode=true/refunded e 100 centavos devolvidos. Não prova 3DS,
   chargeback, replay produtivo ou crédito final na fatura do emissor; não é
   prova do novo SHA cea8e2c8.
+- **Observação 23/09:**
+  [Reconfirmação às 08:30 UTC](../releases/evidence/refund-live-confirmation-2026-09-23T08-30-51-736Z.json):
+  refund real anterior de R$ 1,00 SUCCEEDED/REFUNDED, uma tentativa/uma
+  compensação de 100 centavos, PSP refunded. A
+  [correção local de disputa](../releases/evidence/financial-recovery-go-2026-09-23.md)
+  passou 28 testes de banco e 85 unitários com provedor simulado, incluindo
+  callback final perdido. Não certifica publicação da correção, 3DS, disputa
+  real, replay PSP, D+1 ou crédito final na fatura.
 
 ## E — IA, Help e privacidade
 

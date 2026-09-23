@@ -3944,7 +3944,11 @@ export class PaymentChargesService {
 
   private async settleIfPaidWithinTenant(
     locator: PaymentChargeLocator,
-    opcoes: { viaWebhook?: boolean; recoverPublicCard?: boolean } = {},
+    opcoes: {
+      viaWebhook?: boolean;
+      recoverPublicCard?: boolean;
+      recoverDispute?: boolean;
+    } = {},
   ) {
     const charge = await this.prisma.paymentCharge.findUnique({
       where: {
@@ -3996,10 +4000,9 @@ export class PaymentChargesService {
      * contestado, estornado por forca, devolvido por fora — e todas chegavam
      * aqui como `paid: false` numa cobranca que nem era reconsultada.
      *
-     * A porta e o WEBHOOK, e so ele. E a unica origem que o provedor usa para
-     * avisar mudanca de status de um pagamento liquidado; abrir a porta para o
-     * poll da UI seria uma chamada de rede por tela aberta, e para a varredura
-     * seria uma por cobranca por minuto, para sempre.
+     * O webhook descobre alteracoes em pagamentos liquidados. A varredura
+     * reconsulta apenas disputas ja abertas, para recuperar o callback final
+     * perdido. Pagamentos liquidados continuam fora desse polling.
      *
      * CHARGED_BACK e terminal, e a unica coisa que ainda pode faltar nele e o
      * lancamento no razao que foi recusado na hora — ver
@@ -4013,15 +4016,33 @@ export class PaymentChargesService {
     /*
      * DINHEIRO JA RECONHECIDO: liquidado, em disputa, ou pre-pagamento parado
      * em PAID sobre o ticket (ver o bloco grande da liquidacao provisoria).
-     * Fora do webhook nenhum deles e reconsultado — e mesmo pelo webhook so
-     * quando o provedor tem o que dizer (`reportsDisputes`, decidido depois
-     * de resolver o provedor, abaixo).
+     * Fora do webhook, so uma disputa aberta admite recuperacao explicita.
+     * O provedor ainda precisa oferecer `reportsDisputes`, verificado abaixo.
      */
     const dinheiroJaReconhecido =
       charge.status === 'SETTLED' ||
       charge.status === 'DISPUTED' ||
       (charge.status === 'PAID' && charge.publicOrderTicketId !== null);
-    if (dinheiroJaReconhecido && !viaWebhook) return charge;
+    const recuperarDisputa =
+      opcoes.recoverDispute === true && charge.status === 'DISPUTED';
+    if (dinheiroJaReconhecido && !viaWebhook && !recuperarDisputa)
+      return charge;
+
+    if (recuperarDisputa) {
+      // O lote prioriza updatedAt. Registrar a tentativa evita que disputas
+      // longas ou um PSP indisponivel ocupem para sempre as primeiras vagas.
+      // O CAS preserva qualquer mudanca concorrente do webhook.
+      await this.prisma.paymentCharge.updateMany({
+        where: {
+          id: charge.id,
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          status: 'DISPUTED',
+          updatedAt: charge.updatedAt,
+        },
+        data: { updatedAt: new Date() },
+      });
+    }
 
     /*
      * COBRANCA DE OUTRO AMBIENTE NAO SE CONSULTA — nunca, em nenhuma direcao.
@@ -5399,6 +5420,12 @@ export class PaymentChargesService {
             providerChargeId: { not: null },
             status: { in: ['PENDING', 'PAID'] },
           },
+          // A disputa pode terminar sem a entrega do ultimo webhook. Somente
+          // disputas abertas entram; pagamentos SETTLED nao sao reconsultados.
+          {
+            providerChargeId: { not: null },
+            status: 'DISPUTED',
+          },
           /*
            * RESERVA ABANDONADA. `providerChargeId` saiu do topo do WHERE e
            * virou condicao POR RAMO para este caso caber: a cobranca cuja fase
@@ -5473,6 +5500,7 @@ export class PaymentChargesService {
             async () => {
               const outcome = await this.settleIfPaidWithinTenant(locator, {
                 recoverPublicCard: true,
+                recoverDispute: true,
               });
               const awaitingReview =
                 outcome.status === 'PAID' && outcome.publicOrderTicketId
@@ -5513,6 +5541,8 @@ export class PaymentChargesService {
           } else {
             summary.requiresManual += 1;
           }
+        } else if (outcome.status === 'DISPUTED') {
+          summary.requiresManual += 1;
         } else if (outcome.status === 'CHARGED_BACK') {
           // Com marcador, o razao ainda nao recebeu o estorno forcado (a
           // retentativa acima nao concluiu): dinheiro exigindo humano. Sem

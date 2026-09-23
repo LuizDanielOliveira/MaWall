@@ -1,0 +1,117 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  CreditCard,
+  FileSpreadsheet,
+  ReceiptText,
+  Store,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../lib/api";
+
+/** Discovery only: opening this page does not mount a provider's operational hooks. */
+export function IntegrationCatalog({
+  token,
+  canManage,
+  onSelect,
+}: {
+  token: string;
+  canManage: boolean;
+  onSelect: (provider: string) => void;
+}) {
+  const { t } = useTranslation();
+  const k = "integrations.center.catalog.";
+  const providers = useQuery({
+    queryKey: ["integrations", "providers"],
+    queryFn: () => api.integrationProviders(token),
+    staleTime: 300_000,
+  });
+  const integrations = [
+    {
+      id: "ifood",
+      label: "iFood",
+      icon: Store,
+      category: "orders",
+      body: "ifood",
+      action: "configure",
+    },
+    ...(canManage
+      ? (providers.data ?? [])
+          .filter((provider) =>
+            ["csv-br-pos", "nuvem-fiscal"].includes(provider.provider),
+          )
+          .map((provider) => ({
+            id: provider.provider,
+            label: provider.displayName || provider.provider,
+            icon:
+              provider.provider === "nuvem-fiscal"
+                ? ReceiptText
+                : FileSpreadsheet,
+            category: provider.provider === "nuvem-fiscal" ? "fiscal" : "data",
+            body:
+              provider.provider === "nuvem-fiscal" ? "fiscalBody" : "csvBody",
+            action: "open",
+          }))
+      : []),
+  ];
+  return (
+    <section
+      className="integration-catalog"
+      aria-labelledby="integration-catalog-title"
+    >
+      <header>
+        <h2 id="integration-catalog-title">{t(k + "title")}</h2>
+        <p>{t(k + "subtitle")}</p>
+      </header>
+      <div className="integration-catalog-grid">
+        {integrations.map(
+          ({ id, label, icon: Icon, category, body, action }) => (
+            <article key={id} className="integration-service-card">
+              <div className="integration-service-heading">
+                <span className="integration-service-icon">
+                  <Icon size={26} aria-hidden="true" />
+                </span>
+                <div>
+                  <span className="ifood-eyebrow">{t(k + category)}</span>
+                  <h3>{label}</h3>
+                </div>
+              </div>
+              <p>{t(k + body)}</p>
+              <button className="cust-ghost" onClick={() => onSelect(id)}>
+                {t(k + action)}
+                <ArrowRight size={17} aria-hidden="true" />
+              </button>
+            </article>
+          ),
+        )}
+        <article className="integration-service-card">
+          <div className="integration-service-heading">
+            <span className="integration-service-icon">
+              <CreditCard size={26} aria-hidden="true" />
+            </span>
+            <div>
+              <span className="ifood-eyebrow">{t(k + "payments")}</span>
+              <h3>Mercado Pago</h3>
+            </div>
+          </div>
+          <p>{t(k + "mercadoPago")}</p>
+          <a className="cust-ghost" href="/app/settings/payment-account">
+            {t(k + "paymentAction")}
+            <ArrowRight size={17} aria-hidden="true" />
+          </a>
+        </article>
+      </div>
+      {providers.isError && (
+        <p role="status" className="integration-catalog-hint">
+          {t(k + "partialError")}{" "}
+          <button
+            className="cust-ghost"
+            onClick={() => void providers.refetch()}
+          >
+            {t("integrations.center.retry")}
+          </button>
+        </p>
+      )}
+    </section>
+  );
+}

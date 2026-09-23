@@ -97,6 +97,8 @@ import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
 import { IntegrationSetupCenter } from "./IntegrationSetupCenter";
+import { IfoodConnectionWizard } from "./IfoodConnectionWizard";
+import { IntegrationCatalog } from "./IntegrationCatalog";
 import type { ReadinessAction } from "../../lib/integration-readiness";
 import { WebhookDeliveryPortal } from "./WebhookDeliveryPortal";
 import { IntegrationTabNav } from "./IntegrationTabNav";
@@ -116,12 +118,14 @@ import {
 import { normalizeLegacyCursorPage } from "./legacy-cursor-page.js";
 import "../commercial/commercial.css";
 import "./integrations.css";
+import "./ifood-onboarding.css";
 
 type Props = {
   token: string | null;
   canViewReadiness: boolean;
   canConfigure?: boolean;
   canManage: boolean;
+  canViewChannelOrders?: boolean;
   /** Default is the proven legacy surface; Hub V2 is an explicit canary. */
   experience?: "legacy" | "hub-v2";
   /**
@@ -206,6 +210,8 @@ const providerPresentationKeys: Record<
 
 export function IntegrationCenter(props: Props) {
   const { t } = useTranslation();
+  const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
+  const [operationId, setOperationId] = useState<string | null>(null);
   if (!props.token || !props.canViewReadiness) {
     return (
       <div className="commerce-state">
@@ -213,17 +219,64 @@ export function IntegrationCenter(props: Props) {
       </div>
     );
   }
-  // The diagnostic must remain available when writes are disabled, without
-  // mounting management hooks or reading cached provider/configuration data.
-  if (!props.canManage) {
-    if (props.canConfigure === true) {
-      return (
+  const directlySelected = Boolean(props.initialIntegrationPublicId);
+  if (
+    !selectedProvider &&
+    !directlySelected &&
+    (props.canConfigure || props.canManage)
+  ) {
+    return (
+      <IntegrationCatalog
+        token={props.token}
+        canManage={props.canManage}
+        onSelect={setSelectedProvider}
+      />
+    );
+  }
+  const back = !directlySelected ? (
+    <button
+      className="cust-ghost integration-back-catalog"
+      onClick={() => {
+        setSelectedProvider(null);
+        setOperationId(null);
+      }}
+    >
+      <ArrowLeft size={17} aria-hidden="true" />
+      {t("integrations.center.catalog.back")}
+    </button>
+  ) : null;
+  // Opening iFood keeps the same short setup flow before and after release.
+  // Operational hooks mount only after an explicit connection action/deep link.
+  if (
+    (props.canConfigure || props.canManage) &&
+    (!props.canManage ||
+      (!directlySelected && !operationId && selectedProvider === "ifood"))
+  ) {
+    return (
+      <div className="integration-provider-page">
+        {back}
         <IntegrationSetupCenter
           token={props.token}
-          renderWizard={(wizardProps) => <ConnectionWizard {...wizardProps} />}
+          canViewChannelOrders={props.canViewChannelOrders === true}
+          onOpenOperation={
+            props.canManage
+              ? (publicId) => {
+                  setOperationId(publicId);
+                  if (props.experience === "hub-v2") {
+                    props.onRouteChange?.(publicId, "overview");
+                  }
+                }
+              : undefined
+          }
+          renderWizard={(wizardProps) => (
+            <IfoodConnectionWizard {...wizardProps} />
+          )}
         />
-      );
-    }
+      </div>
+    );
+  }
+  // The diagnostic remains available after configuration authority is revoked.
+  if (!props.canManage) {
     return (
       <section
         className="integration-page"
@@ -234,7 +287,20 @@ export function IntegrationCenter(props: Props) {
       </section>
     );
   }
-  return <IntegrationManagementCenter {...props} />;
+  return (
+    <div className="integration-provider-page">
+      {back}
+      <IntegrationManagementCenter
+        {...props}
+        initialIntegrationPublicId={
+          props.initialIntegrationPublicId ?? operationId
+        }
+        providerFilter={
+          directlySelected ? undefined : (selectedProvider ?? undefined)
+        }
+      />
+    </div>
+  );
 }
 
 function IntegrationManagementCenter({
@@ -245,12 +311,13 @@ function IntegrationManagementCenter({
   initialIntegrationPublicId = null,
   initialIntegrationTab = null,
   onRouteChange,
-}: Props) {
+  providerFilter,
+}: Props & { providerFilter?: string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const hubExperience = experience === "hub-v2";
   const [selectedId, setSelectedId] = useState<string | null>(
-    hubExperience ? initialIntegrationPublicId : null,
+    initialIntegrationPublicId,
   );
   const [activeTab, setActiveTab] = useState<IntegrationTab>(
     initialIntegrationTab ?? "overview",
@@ -299,12 +366,20 @@ function IntegrationManagementCenter({
   const providers = useQuery({
     queryKey: ["integrations", "providers"],
     queryFn: () => api.integrationProviders(token as string),
+    select: (rows) =>
+      providerFilter
+        ? rows.filter((row) => row.provider === providerFilter)
+        : rows,
     enabled: Boolean(token && canManage),
     staleTime: 5 * 60_000,
   });
   const connections = useQuery({
     queryKey: ["integrations", "connections"],
     queryFn: () => api.integrationConnections(token as string),
+    select: (rows) =>
+      providerFilter
+        ? rows.filter((row) => row.provider === providerFilter)
+        : rows,
     enabled: Boolean(token && canManage),
     staleTime: 30_000,
   });
@@ -899,7 +974,11 @@ function IntegrationManagementCenter({
     );
   }
 
-  const dataHealth = health.data ?? [];
+  const dataHealth = (health.data ?? []).filter(
+    (row) =>
+      !providerFilter ||
+      connections.data?.some((item) => item.publicId === row.publicId),
+  );
   const totalRecords = dataHealth.reduce(
     (total, item) => total + item.records,
     0,

@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "scope": "ISOLATED_COPY_API_THREE_WORKER_LANES_AND_REDIS_RESTART",
+  "startedAt": "2026-09-23T08:44:15.706Z",
+  "status": "FAILED",
+  "processes": [
+    {
+      "schemaVersion": 1,
+      "status": "FAILED",
+      "startedAt": "2026-09-23T08:44:41.017Z",
+      "applicationStarted": false,
+      "scope": "LOCAL_API_WORKER_QUEUE_SMOKE_OVER_RESTORED_PRODUCTION_COPY",
+      "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+      "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\recovery-api-source-6d720b20\\restaurant-os\\services\\api",
+      "entrypoint": "Real bootstrapApi + AppModule; bind address forced to 127.0.0.1; telemetry entrypoint not started",
+      "network": {
+        "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API and private Redis ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+        "osFirewallOrContainer": false,
+        "selfTests": [
+          {
+            "transport": "tcp",
+            "blocked": true
+          },
+          {
+            "transport": "tls",
+            "blocked": true
+          },
+          {
+            "transport": "dns",
+            "blocked": true
+          },
+          {
+            "transport": "udp",
+            "blocked": true
+          },
+          {
+            "transport": "http",
+            "blocked": true
+          },
+          {
+            "transport": "https",
+            "blocked": true
+          },
+          {
+            "transport": "http2",
+            "blocked": true
+          },
+          {
+            "transport": "fetch",
+            "blocked": true
+          },
+          {
+            "transport": "subprocess",
+            "blocked": true
+          },
+          {
+            "transport": "worker",
+            "blocked": true
+          },
+          {
+            "transport": "nonloopback-listen",
+            "blocked": true
+          }
+        ],
+        "blockedDuringApplication": {},
+        "allowedConnections": 0,
+        "literalLoopbackAnswers": 1,
+        "positiveControl": {
+          "literalLoopbackListen": true,
+          "numericStringPort": true,
+          "dnsNetworkRequests": 0
+        }
+      },
+      "profile": "critical",
+      "requests": [],
+      "limitations": [
+        "HTTP read smoke only; no browser or mobile client",
+        "Not a production-environment startup: automatic schedulers, integrations and external network providers are disabled",
+        "Fresh local application keys; does not prove recovery of production secrets",
+        "No payment/refund/notification replay; queue envelopes are synthetic and nonfinancial",
+        "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+        "Application runtime exported from committed source; dependencies reused locally; not the Railway image. Kafka consumer not exercised."
+      ],
+      "environment": {
+        "productionEnvironmentInherited": false,
+        "productionEncryptionKeysLoaded": false,
+        "externalSideEffectsEnabled": false,
+        "dotenvDisabledByDbSuite": true,
+        "backgroundJobsMode": "queue",
+        "schedulersEnabled": false,
+        "loadMonitorEnabled": false,
+        "database": "DISPOSABLE_RESTORED_COPY_ONLY",
+        "redis": "LOOPBACK_AUTHENTICATED_EMPTY_NAMESPACE"
+      },
+      "invalidEnvironmentKeys": [
+        {
+          "path": [
+            "BACKGROUND_JOBS_CONCURRENCY"
+          ],
+          "code": "custom"
+        }
+      ],
+      "error": {
+        "stage": "ISOLATED_ENVIRONMENT",
+        "code": "ENVIRONMENT_SCHEMA_INVALID",
+        "name": "Error",
+        "messageSha256": "1cf5423f3042b3aa373f9001cfa3268f7bcf17ec8c490c8eba3905409e5d5943",
+        "stackFrames": [
+          "at C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\scripts\\lib\\isolated-recovery-process.cjs:363:116",
+          "at process.processTicksAndRejections (node:internal/process/task_queues:103:5)"
+        ]
+      },
+      "applicationClosed": true,
+      "finishedAt": "2026-09-23T08:44:41.349Z",
+      "harnessSha256": "8b3e07855093bdd26c8dca2d7252d3021bf3f98debb1a2175313241c92694634"
+    }
+  ],
+  "jobs": [],
+  "cleanup": {
+    "redisStopped": true,
+    "privateRedisFilesRemoved": true,
+    "applicationProcessesStopped": true
+  },
+  "externalProviderCalls": 0,
+  "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+  "limitations": [
+    "Synthetic local queue envelopes; not recovery of production Redis content.",
+    "Kafka broker/consumer, production secret recovery, cloud failover and production artifact rollback are not exercised.",
+    "Redis is Ubuntu package 8.0.5; this is not the production image.",
+    "A clean Redis shutdown/restart proves local AOF reload, not host loss or fsync under power failure."
+  ],
+  "redisVersion": "8.0.5",
+  "redisPersistence": {
+    "appendonly": "yes",
+    "appendfsync": "always",
+    "authenticated": true,
+    "bind": "127.0.0.1"
+  },
+  "before": {
+    "snapshots": 4698308,
+    "checkpoints": 15,
+    "outbox": 6287
+  },
+  "backlogQueuedWithConsumersStopped": true,
+  "redisRestartBacklogRecovered": true,
+  "errorCode": "PROCESS_EXITED_BEFORE_READY",
+  "finishedAt": "2026-09-23T08:44:44.353Z"
+}

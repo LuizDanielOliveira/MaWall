@@ -116,7 +116,7 @@ async function freePort() {
   return port;
 }
 
-async function compiledIdentity(directory) {
+export async function compiledIdentity(directory) {
   const rows = [];
   async function visit(path, prefix = "") {
     for (const entry of await readdir(path, { withFileTypes: true })) {
@@ -146,7 +146,7 @@ async function compiledIdentity(directory) {
   };
 }
 
-async function compileArtifact(command, args, environment) {
+export async function compileArtifact(command, args, environment) {
   return new Promise((ok, no) => {
     const child = spawn(command, args, {
       env: environment,
