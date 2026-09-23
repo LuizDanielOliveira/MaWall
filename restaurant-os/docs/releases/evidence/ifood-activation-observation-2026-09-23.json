@@ -1,0 +1,41 @@
+{
+  "schema": "mawall-ifood-activation-observation/1",
+  "recordedAt": "2026-09-23T03:58:57Z",
+  "source": "AUTHENTICATED_BROWSER_UI_AND_VERSIONED_SOURCE",
+  "sourceCommit": "5f8346331b480a2125e4ff10b38d75c9855632ab",
+  "applicationClientId": "a448a87e-77de-42b8-8be3-4fd2baad0579",
+  "applicationStatus": "IN_REVIEW",
+  "authorizedMerchantCount": 0,
+  "existingSupportTicket": "33516836",
+  "existingSupportTicketStatus": "IN_ANALYSIS",
+  "lastHumanReplyDate": "2026-09-22",
+  "lastHumanReplySummary": "The analyst acknowledged instability in the homologation wizard logs and requested a new homologation run.",
+  "latestReport": {
+    "date": "2026-09-22",
+    "source": "USER_PROVIDED_REPORT",
+    "score": 60,
+    "maximum": 60,
+    "modules": ["ORDER", "EVENTS"],
+    "transport": "POLLING",
+    "applicationApprovalProven": false
+  },
+  "officialStatusReference": "https://developer.ifood.com.br/pt-BR/docs/getting-started/homologation/overview",
+  "mawallRoute": {
+    "url": "https://restaurant-os.up.railway.app/app/integrations",
+    "screenCode": "403",
+    "message": "Recurso não habilitado",
+    "detail": "Este módulo está desativado neste ambiente. Não é falta de permissão do seu usuário.",
+    "meaning": "Reproduction of the disabled outer UI route; does not prove the readiness API is unavailable."
+  },
+  "activation": {
+    "productionFlagsChanged": false,
+    "credentialValuesRecorded": false,
+    "merchantGrantCreated": false,
+    "liveOrdersProcessed": false
+  },
+  "limits": [
+    "A completed automated report is not the application's final approval status.",
+    "No real merchant or MaWall branch mapping has been supplied for activation.",
+    "The support reply was prepared as a draft, not submitted by this observation."
+  ]
+}

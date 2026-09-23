@@ -118,6 +118,7 @@ import "./integrations.css";
 
 type Props = {
   token: string | null;
+  canViewReadiness: boolean;
   canManage: boolean;
   /** Default is the proven legacy surface; Hub V2 is an explicit canary. */
   experience?: "legacy" | "hub-v2";
@@ -201,7 +202,29 @@ const providerPresentationKeys: Record<
   },
 };
 
-export function IntegrationCenter({
+export function IntegrationCenter(props: Props) {
+  const { t } = useTranslation();
+  if (!props.token || !props.canViewReadiness) {
+    return (
+      <div className="commerce-state">
+        <strong>{t("common.accessRestricted")}</strong>
+      </div>
+    );
+  }
+  // The diagnostic must remain available when writes are disabled, without
+  // mounting management hooks or reading cached provider/configuration data.
+  if (!props.canManage) {
+    return (
+      <section className="integration-page" aria-labelledby="integrations-title">
+        <h2 id="integrations-title">{t("integrations.center.title")}</h2>
+        <IntegrationReadinessPanel token={props.token} readOnly />
+      </section>
+    );
+  }
+  return <IntegrationManagementCenter {...props} />;
+}
+
+function IntegrationManagementCenter({
   token,
   canManage,
   canPublishMenu,

@@ -398,7 +398,7 @@ test("blocks capability-disabled navigation and deep links before mounting their
   );
   assert.equal(
     releaseCapabilitiesAllowDashboardSection("integrations", closed),
-    false,
+    true, // Readiness explains the disabled runtime; writes have resource gates.
   );
   assert.equal(
     releaseCapabilitiesAllowDashboardSection("overview", closed),

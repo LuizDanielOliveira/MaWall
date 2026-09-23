@@ -1986,6 +1986,11 @@ export function OperationalDashboard() {
         return (
           <IntegrationCenter
             token={token}
+            canViewReadiness={sectionAllowsQuery(
+              "integrations",
+              "integration-readiness",
+              sectionAccessContext,
+            )}
             canManage={sectionAllowsAction(
               "integrations",
               "integration-manage",

@@ -178,10 +178,12 @@ function NextBlocker({
   item,
   onAction,
   busyAction,
+  readOnly,
 }: {
   item: IntegrationReadinessItem;
   onAction?: (action: ReadinessAction) => void;
   busyAction?: ReadinessAction | null;
+  readOnly: boolean;
 }) {
   const { t } = useTranslation();
   const tone = STATUS_TONE[item.status] ?? "is-unknown";
@@ -195,8 +197,8 @@ function NextBlocker({
   const detail = t(detailKey, {
     defaultValue: item.detail,
   });
-  const action = ITEM_ACTION[item.key];
-  const anchor = ITEM_ANCHOR[item.key];
+  const action = readOnly ? undefined : ITEM_ACTION[item.key];
+  const anchor = readOnly ? undefined : ITEM_ANCHOR[item.key];
   const running = Boolean(action && busyAction === action);
 
   return (
@@ -253,11 +255,13 @@ function NextBlocker({
         {/* Item do lojista sem atalho no sistema: dizer ONDE se resolve vale
             mais do que um botao que nao existe. Homologacao e rotacao de
             segredo vivem no Portal do parceiro e nenhuma API devolve isso. */}
-        {!action && !anchor && item.owner === "MERCHANT" && (
-          <span className="integration-readiness-next-hint">
-            {t("integrations.center.readiness.next.merchantHint")}
-          </span>
-        )}
+        {!ITEM_ACTION[item.key] &&
+          !ITEM_ANCHOR[item.key] &&
+          item.owner === "MERCHANT" && (
+            <span className="integration-readiness-next-hint">
+              {t("integrations.center.readiness.next.merchantHint")}
+            </span>
+          )}
       </div>
     </div>
   );
@@ -267,10 +271,12 @@ export function IntegrationReadinessPanel({
   token,
   onAction,
   busyAction,
+  readOnly = false,
 }: {
   token: string;
   onAction?: (action: ReadinessAction) => void;
   busyAction?: ReadinessAction | null;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const { can } = usePermissions();
@@ -327,6 +333,7 @@ export function IntegrationReadinessPanel({
               item={nextBlocker}
               onAction={onAction}
               busyAction={busyAction}
+              readOnly={readOnly}
             />
           ) : (
             <div className="integration-readiness-next is-ready">

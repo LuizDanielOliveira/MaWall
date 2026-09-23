@@ -12,10 +12,18 @@ const rule = ({ allOf = [], anyOf = [] } = {}) =>
   });
 
 const query = (id, requirements = noRequirements) =>
-  Object.freeze({ id, ...rule(requirements) });
+  Object.freeze({
+    id,
+    ...rule(requirements),
+    capability: requirements.capability ?? null,
+  });
 
 const action = (id, requirements = noRequirements) =>
-  Object.freeze({ id, ...rule(requirements) });
+  Object.freeze({
+    id,
+    ...rule(requirements),
+    capability: requirements.capability ?? null,
+  });
 
 const releaseCapability = (key, allowed) =>
   Object.freeze({
@@ -327,14 +335,23 @@ export const SECTION_ACCESS = Object.freeze({
   }),
   integrations: section({
     id: "integrations",
-    allOf: ["settings.manage"],
-    capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
+    allOf: ["settings.view"],
     loader: () => import("../components/integrations/IntegrationCenter"),
-    queries: [query("integrations", { allOf: ["settings.manage"] })],
+    queries: [
+      query("integration-readiness", { allOf: ["settings.view"] }),
+      query("integrations", {
+        allOf: ["settings.manage"],
+        capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
+      }),
+    ],
     actions: [
-      action("integration-manage", { allOf: ["settings.manage"] }),
+      action("integration-manage", {
+        allOf: ["settings.manage"],
+        capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
+      }),
       action("catalog-publish", {
-        allOf: ["menu.manage", "product.view"],
+        allOf: ["settings.manage", "menu.manage", "product.view"],
+        capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
       }),
     ],
   }),
@@ -558,7 +575,8 @@ export function sectionAllowsQuery(sectionId, queryId, context = {}) {
   const queryDefinition = definition.queries.find(({ id }) => id === queryId);
   return Boolean(
     queryDefinition &&
-    requirementsAllow(queryDefinition, new Set(context.permissions ?? [])),
+    requirementsAllow(queryDefinition, new Set(context.permissions ?? [])) &&
+    capabilityAllows(queryDefinition.capability, context),
   );
 }
 
@@ -574,7 +592,8 @@ export function sectionAllowsAction(sectionId, actionId, context = {}) {
   const actionDefinition = definition.actions.find(({ id }) => id === actionId);
   return Boolean(
     actionDefinition &&
-    requirementsAllow(actionDefinition, new Set(context.permissions ?? [])),
+    requirementsAllow(actionDefinition, new Set(context.permissions ?? [])) &&
+    capabilityAllows(actionDefinition.capability, context),
   );
 }
 

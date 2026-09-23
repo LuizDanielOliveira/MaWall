@@ -14,6 +14,8 @@ describe('IntegrationConnectionsService activation policy', () => {
     limit?: number | null;
     otherConnections?: number;
     config?: Record<string, unknown>;
+    provider?: 'ifood' | 'fixture-br-pos';
+    stateful?: boolean;
   }) {
     const updatedAt = new Date('2026-07-14T12:00:00.000Z');
     const connection = {
@@ -21,15 +23,50 @@ describe('IntegrationConnectionsService activation policy', () => {
       publicId: 'public-1',
       tenantId: 'tenant-1',
       branchId: 'branch-1',
-      provider: 'fixture-br-pos',
+      provider: input.provider ?? 'fixture-br-pos',
       adapterVersion: 1,
       executionRevision: 3,
-      mode: IntegrationMode.SHADOW_READ_ONLY,
-      secretRef: null,
+      mode:
+        input.provider === 'ifood'
+          ? IntegrationMode.READ_ONLY
+          : IntegrationMode.SHADOW_READ_ONLY,
+      secretRef: null as string | null,
       externalAccountRef: null,
       config: input.config ?? {},
       status: input.status,
       updatedAt,
+    };
+    const scopedSnapshot = (args: unknown) => {
+      const where = requireRecord(requireRecord(args, 'query').where, 'where');
+      const persisted: Record<string, unknown> = connection;
+      if (
+        ['id', 'publicId', 'tenantId', 'branchId'].some(
+          (key) => where[key] !== undefined && where[key] !== persisted[key],
+        )
+      ) {
+        return null;
+      }
+      return {
+        ...connection,
+        config: structuredClone(connection.config),
+        updatedAt: new Date(connection.updatedAt),
+      };
+    };
+    const applyStatefulUpdate = (args: unknown) => {
+      const update = requireRecord(args, 'update');
+      const where = requireRecord(update.where, 'where');
+      const persisted: Record<string, unknown> = connection;
+      const matches = Object.entries(where).every(([key, value]) =>
+        value instanceof Date
+          ? persisted[key] instanceof Date &&
+            persisted[key].getTime() === value.getTime()
+          : persisted[key] === value,
+      );
+      if (!matches) return { count: 0 };
+      Object.assign(connection, requireRecord(update.data, 'data'), {
+        updatedAt: new Date(connection.updatedAt.getTime() + 1),
+      });
+      return { count: 1 };
     };
     /**
      * A reivindicacao do merchant (INT-IFOOD-001) e a UNICA consulta deste
@@ -43,7 +80,9 @@ describe('IntegrationConnectionsService activation policy', () => {
         const where =
           (args as { where?: Record<string, unknown> })?.where ?? {};
         if ('config' in where) return Promise.resolve(null);
-        return Promise.resolve(connection);
+        return Promise.resolve(
+          input.stateful ? scopedSnapshot(args) : connection,
+        );
       },
     );
     const captured: {
@@ -57,6 +96,8 @@ describe('IntegrationConnectionsService activation policy', () => {
     };
     const transactionalUpdateMany = jest.fn((updateInput: unknown) => {
       captured.transactionalUpdate = updateInput;
+      if (input.stateful)
+        return Promise.resolve(applyStatefulUpdate(updateInput));
       return Promise.resolve({ count: captured.transactionalCount });
     });
     const tx = {
@@ -76,11 +117,15 @@ describe('IntegrationConnectionsService activation policy', () => {
     };
     const outsideUpdateMany = jest.fn((updateInput: unknown) => {
       captured.outsideUpdate = updateInput;
+      if (input.stateful)
+        return Promise.resolve(applyStatefulUpdate(updateInput));
       return Promise.resolve({ count: 0 });
     });
     const prisma = {
       integrationConnection: {
-        findFirst: jest.fn().mockResolvedValue(connection),
+        findFirst: jest.fn((args: unknown) =>
+          Promise.resolve(input.stateful ? scopedSnapshot(args) : connection),
+        ),
         findMany: jest.fn().mockResolvedValue([connection]),
         updateMany: outsideUpdateMany,
       },
@@ -90,7 +135,7 @@ describe('IntegrationConnectionsService activation policy', () => {
     };
     const adapter = {
       contractVersion: 1,
-      mode: 'SHADOW_READ_ONLY' as const,
+      mode: input.provider === 'ifood' ? 'READ_ONLY' : 'SHADOW_READ_ONLY',
       testConnection: jest.fn(
         (context: unknown): Promise<{ ok: boolean; code: string }> => {
           void context;
@@ -118,8 +163,178 @@ describe('IntegrationConnectionsService activation policy', () => {
       prisma,
       tx,
       captured,
+      connection,
     };
   }
+
+  describe('initial iFood ownership verification', () => {
+    const ifood = (
+      status: IntegrationConnectionStatus = IntegrationConnectionStatus.DRAFT,
+    ) => setup({ provider: 'ifood', status, stateful: true });
+
+    it.each([
+      'IFOOD_AUTH_FAILED',
+      'IFOOD_MERCHANT_PROBE_FAILED',
+      'NETWORK_ERROR',
+    ])(
+      'keeps a new connection DRAFT after repeated %s failures',
+      async (code) => {
+        const { service, adapter, connection, captured } = ifood();
+        const error = Object.assign(new Error('probe failed'), { code });
+        adapter.testConnection.mockRejectedValue(error);
+
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          await expect(
+            service.test('tenant-1', 'branch-1', 'public-1'),
+          ).rejects.toBe(error);
+          expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+        }
+        expect(captured.outsideUpdate).toMatchObject({
+          where: {
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+            status: 'DRAFT',
+            executionRevision: 3,
+          },
+          data: { status: 'DRAFT', lastErrorCode: code },
+        });
+      },
+    );
+
+    it('keeps a new connection DRAFT when the adapter returns ok=false', async () => {
+      const { service, adapter, connection } = ifood();
+      adapter.testConnection.mockResolvedValue({
+        ok: false,
+        code: 'IFOOD_AUTH_FAILED',
+      });
+
+      await expect(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+      ).resolves.toEqual({
+        ok: false,
+        code: 'IFOOD_AUTH_FAILED',
+      });
+      expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+    });
+
+    it('activates after success and preserves the live connection through later transient failures', async () => {
+      const { service, adapter, connection } = ifood();
+      adapter.testConnection.mockResolvedValueOnce({
+        ok: true,
+        code: 'IFOOD_AUTHENTICATED_READ_ONLY',
+      });
+      await service.test('tenant-1', 'branch-1', 'public-1');
+      expect(connection.status).toBe(IntegrationConnectionStatus.ACTIVE);
+
+      const error = Object.assign(new Error('provider unavailable'), {
+        code: 'IFOOD_MERCHANT_PROBE_FAILED',
+      });
+      adapter.testConnection.mockRejectedValue(error);
+      await expect(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+      ).rejects.toBe(error);
+      expect(connection.status).toBe(IntegrationConnectionStatus.DEGRADED);
+
+      adapter.testConnection.mockResolvedValue({
+        ok: false,
+        code: 'PROVIDER_UNAVAILABLE',
+      });
+      await service.test('tenant-1', 'branch-1', 'public-1');
+      expect(connection.status).toBe(IntegrationConnectionStatus.DEGRADED);
+    });
+
+    it.each(['throw', 'return'] as const)(
+      'returns to DRAFT when merchant ownership is revoked (%s)',
+      async (outcome) => {
+        const { service, adapter, connection } = ifood(
+          IntegrationConnectionStatus.ACTIVE,
+        );
+        const code = 'IFOOD_MERCHANT_NOT_OWNED';
+        if (outcome === 'throw') {
+          const error = Object.assign(new Error('not owned'), { code });
+          adapter.testConnection.mockRejectedValue(error);
+          await expect(
+            service.test('tenant-1', 'branch-1', 'public-1'),
+          ).rejects.toBe(error);
+        } else {
+          adapter.testConnection.mockResolvedValue({ ok: false, code });
+          await service.test('tenant-1', 'branch-1', 'public-1');
+        }
+        expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+      },
+    );
+
+    it.each([
+      IntegrationConnectionStatus.PAUSED,
+      IntegrationConnectionStatus.DISCONNECTED,
+    ])(
+      'does not contact the provider for an explicitly %s connection',
+      async (status) => {
+        const { service, adapter } = ifood(status);
+        await expectResponseCode(
+          service.test('tenant-1', 'branch-1', 'public-1'),
+          'INTEGRATION_CONNECTION_INACTIVE',
+        );
+        expect(adapter.testConnection).not.toHaveBeenCalled();
+      },
+    );
+
+    it('does not revive a connection paused while the provider request fails', async () => {
+      const { service, adapter, connection } = ifood(
+        IntegrationConnectionStatus.ACTIVE,
+      );
+      const error = new Error('network unavailable');
+      adapter.testConnection.mockImplementation(() => {
+        connection.status = IntegrationConnectionStatus.PAUSED;
+        connection.updatedAt = new Date(connection.updatedAt.getTime() + 1);
+        return Promise.reject(error);
+      });
+      await expect(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+      ).rejects.toBe(error);
+      expect(connection.status).toBe(IntegrationConnectionStatus.PAUSED);
+    });
+
+    it('does not activate a replacement credential using the old request result', async () => {
+      const { service, adapter, connection, captured } = ifood();
+      adapter.testConnection.mockImplementation(() => {
+        connection.secretRef = 'scoped:v1:replacement';
+        connection.executionRevision += 1;
+        // Same-millisecond update: the source revision must still reject it.
+        return Promise.resolve({
+          ok: true,
+          code: 'IFOOD_AUTHENTICATED_READ_ONLY',
+        });
+      });
+      await expectResponseCode(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+        'INTEGRATION_CONNECTION_STATE_CHANGED',
+      );
+      expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+      expect(connection.secretRef).toBe('scoped:v1:replacement');
+      expect(captured.transactionalUpdate).toMatchObject({
+        where: { executionRevision: 3 },
+      });
+      expect(captured.outsideUpdate).toMatchObject({
+        where: { executionRevision: 3 },
+      });
+    });
+
+    it.each([
+      ['tenant-2', 'branch-1'],
+      ['tenant-1', 'branch-2'],
+    ])(
+      'does not test another tenant or branch (%s/%s)',
+      async (tenantId, branchId) => {
+        const { service, adapter, connection } = ifood();
+        await expect(
+          service.test(tenantId, branchId, 'public-1'),
+        ).rejects.toThrow();
+        expect(adapter.testConnection).not.toHaveBeenCalled();
+        expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+      },
+    );
+  });
 
   it('never lets connection test reactivate a disconnected connection', async () => {
     const { service, adapter } = setup({
@@ -366,7 +581,9 @@ describe('IntegrationConnectionsService activation policy', () => {
         config: { commissionBps: 1250 },
       });
       const patchQuery = requireRecord(
-        tx.integrationConnection.findUniqueOrThrow.mock.calls[0][0],
+        (
+          tx.integrationConnection.findUniqueOrThrow.mock.calls as unknown[][]
+        )[0][0],
         'patch response query',
       );
       // Sem o config na resposta, o cache da tela (`{ ...item, ...updated }`)
@@ -378,7 +595,7 @@ describe('IntegrationConnectionsService activation policy', () => {
 
       await service.list('tenant-1', 'branch-1');
       const listQuery = requireRecord(
-        prisma.integrationConnection.findMany.mock.calls[0][0],
+        (prisma.integrationConnection.findMany.mock.calls as unknown[][])[0][0],
         'list query',
       );
       expect(requireRecord(listQuery.select, 'list select').config).toBe(true);
