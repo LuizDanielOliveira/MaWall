@@ -20,7 +20,7 @@ export type SectionRequirement = Readonly<{
 }>;
 
 export type SectionResourceRequirement = SectionRequirement &
-  Readonly<{ id: string }>;
+  Readonly<{ id: string; capability: SectionCapability | null }>;
 
 export type SectionCapability = Readonly<{
   source: "release" | "feature-flag";
