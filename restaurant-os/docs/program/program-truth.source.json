@@ -5,20 +5,20 @@
   },
   "decisions": {
     "mergeGate": "MERGED_WITH_LOCAL_VALIDATION",
-    "mergeSummary": "PR #314 incorporada e publicada: API/painel/quatro workers cea8e2c8, cardápio 3cfcb5cb; fleet 200 e sonda strict PASS, sem promoção comercial ou CI aprovado",
-    "mergeReason": "A #314 incorporou sete commits às 03:11:20 UTC de 23/09, em cea8e2c86277fca9ff3197f3e03a2c7db9732d25. Os seis deployments de API/painel/quatro workers tiveram SUCCESS; menu permaneceu 3cfcb5cb por insumos inalterados. O snapshot inicial de 03:36 preserva fleet 503 com outbound antigo/novo coexistentes. Às 03:38:28, a leitura posterior retornou 200, cinco membros cea8e2c8, enforce e problems=[]; às 03:38:52 a sonda oficial strict passou por watchPatterns, com verificação adicional dos dois frontends e cinco membros backend. Schema 254 e checksums estão alinhados. Inventário AUTHENTICATED_PARTIAL com nove findings e binding válido. Watchdog cea8e2c8 publicado; o ciclo natural de 03:40 recuperou api-fleet e a leitura de 03:42 confirmou identidades correspondentes, ainda antes da tolerância e com dois estados antigos do painel pendentes; preflight/verify completos e CI oficial permanecem pendentes. NO_GO/promotionEligible=false não mudam.",
+    "mergeSummary": "Base publicada f9e80fbe: painel f9e80fbe, backend 6880332b e cardápio 3cfcb5cb, com sonda strict PASS. Continuação codex/go-operacao-20260923 validada localmente, sem equivalência a GO.",
+    "mergeReason": "A base f9e80fbe77dd9d130b3da9cb2f81cbfe31ba8e39 foi incorporada pela PR #317. Às 04:24:51 UTC de 23/09/2026, a sonda autenticada strict confirmou os dois frontends por insumos e cinco membros backend em 6880332b, com tenant guard enforce. A leitura do watchdog encerrada às 05:24:33 confirmou oito estados saudáveis e identidades corretas após a tolerância; os timestamps de todos os estados ainda não comprovam cron posterior à tolerância, e não há reconhecimento humano. A continuação desta branch separa cadastro de integração da ativação de Orders/Events, adiciona checkpoint durável de métricas e duas migrations aditivas (candidato 256); seus resultados locais não representam essas alterações já publicadas. A publicação do novo SHA exige observação posterior ao merge. GitHub Actions permanece indisponível por decisão de orçamento; NO_GO/promotionEligible=false são preservados.",
     "publicGate": "NO_GO",
     "promotionEligible": false,
     "publicMissing": [
-      "CI e segurança oficiais no candidato cea8e2c8: runs 35813345691, 35813346476 e 35813341776 terminaram em startup_failure; o titular mantém GitHub Actions sem pagamento por enquanto, sem waiver ou resultado verde fabricado",
+      "CI e segurança oficiais no candidato final: GitHub Actions permanece sem orçamento por decisão do titular. Nenhum teste local é apresentado como execução oficial nem waiver.",
       "resolver os nove findings do inventário cea8e2c8 AUTHENTICATED_PARTIAL e a divergência do perfil beta. Publicação, fleet 200 com cinco membros e sonda strict por insumos já passaram, e o binding é válido; isso não completa proveniência, rollback produtivo ou promoção",
-      "reconhecimento humano do alerta e observação natural após a tolerância do watchdog cea8e2c8 (03:55:09 UTC). Na última leitura, encerrada às 03:42:18, api-fleet já havia recuperado naturalmente às 03:40:09 e todas as identidades correspondiam ao roster; dois estados do painel persistiam failing desde 03:30. allEightChecksHealthy=false e allIdentityChecksObservedAfterGrace=false: OBSERVED_NOT_YET_FINAL",
+      "Reconhecimento humano do alerta e observação natural da versão final após a tolerância. O watchdog da base f9e80fbe tinha oito estados saudáveis e identidades corretas às 05:24:33 UTC; faltava comprovar todos os timestamps após a tolerância. A nova publicação precisa de roster e observação próprios.",
       "recuperação completa da frota: infraestrutura/chaves, retomada de jobs, rollback de imagem/roteamento Railway e RTO/RPO integrais. As três cópias diárias históricas de 20–22/09 já foram restauradas e reconciliadas em clusters locais separados, no schema original 251; não houve smoke de aplicação nelas nem atestação autônoma do cron/freshness. Restore produtivo 254/API d003aede e rollback sintético local são provas separadas",
       "completar a cerimônia financeira produtiva: 3DS, recusa/replay, conciliação integral, refund Pix, chargeback controlado e tratamento da DLQ. O estorno real de cartão de R$ 1,00 já passou pela UI/API/worker d003aede, com PSP refunded e uma compensação; isso não prova todos os cenários nem crédito final na fatura do emissor",
       "CodeQL ou controle equivalente formalmente aceito, demais lanes de segurança, ZAP do candidato e receipt assinado com todas as fontes obrigatórias",
       "política de armazenamento permanente dos resultados de geocoding conciliada com a conta/contrato Mapbox; a correção de precisão não ativou modalidade paga nem declarou essa licença comprovada",
-      "capacidade PostgreSQL ainda aberta: 94,47% do volume de 5 GB em 23/09 às 02:25 UTC. O titular decidiu manter Hobby; a expansão 5→10 GB exigiria Pro e não foi aplicada. Não há snapshots vencidos para limpeza, o lote de retenção é inferior à entrada e a proposta de reduzir amostras repetidas depende de marcador durável por filial/retry, ainda sem implementação",
-      "resolver a política de migrations e repetir os comandos oficiais no candidato: 28 findings em 17 das 66 migrations desde 1dcb53ba, classificados em 23/09 como exigências de prova/revisão, não 28 defeitos produtivos demonstrados. SQL aplicado, baseline, política e waivers permanecem intactos"
+      "Capacidade PostgreSQL: último inventário de 02:25 UTC registrou 94,47% de 5 GB; Hobby preservado. Checkpoint durável e redução de histórico idêntico implementados e testados em PostgreSQL isolado (55 unitários, 14 integração). Isso reduz crescimento após publicação, mas não recupera espaço já ocupado. Consolidação do índice de aproximadamente 928 MB ficou como proposta: ensaio preservou dados e concorrência, mas retenção por tenant passou de 73 a 110 ms; nenhum DROP produtivo foi aplicado.",
+      "Política de migrations: 20 findings históricos em 13 migrations (11 enums e nove escritas), após encerrar oito dos 28 com provas exatas. As duas operações de função/trigger do novo grant também foram testadas e vinculadas ao hash integral do SQL, incluindo rollback de falha tardia. SQL histórico e baseline não foram reescritos. Reexecutar preflight/verify no SHA final e manter NO_GO enquanto houver pendências."
     ],
     "publicNotes": [
       "O contrato atual não define GO_CONDITIONED e não aceita waiver silencioso. Falta de orçamento é uma restrição operacional registrada; não muda sozinha os critérios do receipt. publicGate=NO_GO e promotionEligible=false permanecem.",
@@ -37,7 +37,8 @@
       "Capacidade: em 22/09 às 18:43–18:50 UTC o volume estava 93,998% ocupado, sem snapshots vencidos no TTL de 90 dias. Em 23/09 às 02:25 UTC passou a 94,47% (276 MB livres no volume de 5 GB); o titular decidiu manter Hobby e não houve expansão, exclusão, alteração de TTL ou remoção de índice. OperationalMetricSnapshot recebeu 86.400 amostras/dia em 15 filiais; o lote de retenção de 200 por tenant/classe/dia não acompanha 5.760 entradas/dia de uma filial. Coalescer amostras idênticas exige marcador durável por filial; a análise não foi convertida em alteração insegura. Não há prazo de esgotamento comprovado.",
       "Histórico: preflight e verify em main limpa c892da71 passaram identidade, toolchain, worktree e manifesto, parando em candidate-migration-policy. A revisão de 23/09 classificou os mesmos 28 findings em 17 de 66 migrations desde 1dcb53badf370fe3274e380974d97daae2b584f4: 14 enums, três constraints, nove escritas e duas rotinas/trigger. Não são 28 bugs demonstrados. Provas de compatibilidade e backfill continuam necessárias; nenhum SQL aplicado, baseline ou waiver foi alterado, e as fases posteriores/receipt não foram certificados.",
       "Portal Agora da #312: retorno no fluxo normal, parada ativa primeiro, próximas paradas legíveis e entregas finalizadas compactas, preservando identidade da loja e estado do servidor. Validação local composta: 841 testes do menu/portal, incluindo 206 do portal, builds/typecheck e Chromium com API fictícia em 320, 336, 390 e 430 px, claro/escuro conforme a matriz registrada. Não equivale a aparelho físico, teclado nativo, GPS real ou entrega em produção.",
-      "As quatro falhas PUB-03 do checkout eram falsos positivos ao medir textarea dentro de details fechado. A correção posterior do medidor, a7e507d5, exige 0 controles fechado → 1 aberto por toque → 0 recolhido, com hit-test, digitação, nenhum controle obstruído e CLS 0 nos quatro cenários claros; 28 testes do gate passaram. Checkout/CSS e baseline permaneceram intactos. O ensaio mede artefato local construído sobre 62f2760d com o diff do medidor, e não é CI nem teste integral da publicação 3cfcb5cb."
+      "As quatro falhas PUB-03 do checkout eram falsos positivos ao medir textarea dentro de details fechado. A correção posterior do medidor, a7e507d5, exige 0 controles fechado → 1 aberto por toque → 0 recolhido, com hit-test, digitação, nenhum controle obstruído e CLS 0 nos quatro cenários claros; 28 testes do gate passaram. Checkout/CSS e baseline permaneceram intactos. O ensaio mede artefato local construído sobre 62f2760d com o diff do medidor, e não é CI nem teste integral da publicação 3cfcb5cb.",
+      "Continuação de 23/09: 23 testes financeiros em PostgreSQL privado passaram para chargeback, replay, Pix e reconciliação, usando provedores simulados. Não substituem 3DS, recusa, chargeback ou conciliação reais. Cadastro produtivo iFood passa a ter interface própria, mas a última verificação do Portal ainda mostra Em revisão; não foi emitido grant nem ativada operação externa nesta frente."
     ]
   },
   "gates": {
@@ -817,12 +818,18 @@
             "id": "BLK-GITHUB-GOV-001",
             "title": "Proteção de branch e checks obrigatórios",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_AUTHORITY` · Repository Administrator"],
+              [
+                "Estado/dono",
+                "`BLOCKED_AUTHORITY` · Repository Administrator"
+              ],
               [
                 "Destrava",
                 "`CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1."
               ],
-              ["Evidência de resolução", "`EV-20260821-PGM-GIT-GOV-001-001`."],
+              [
+                "Evidência de resolução",
+                "`EV-20260821-PGM-GIT-GOV-001-001`."
+              ],
               [
                 "Evidência que fecha",
                 "export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado."
@@ -851,9 +858,18 @@
             "id": "BLK-RELEASE-SCOPE-001",
             "title": "Escopo W1 ainda é TEMPLATE",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Business"],
-              ["Destrava", "nove capabilities W1; gate G2."],
-              ["Evidência de resolução", "`EV-20260825-PGM-GIT-GOV-001-002`."],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Business"
+              ],
+              [
+                "Destrava",
+                "nove capabilities W1; gate G2."
+              ],
+              [
+                "Evidência de resolução",
+                "`EV-20260825-PGM-GIT-GOV-001-002`."
+              ],
               [
                 "Evidência que fecha",
                 "evaluator carrega o scope LIVE sem erro de `record_kind`."
@@ -878,7 +894,10 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Founder/Security/Legal — **dono a nomear**"
               ],
-              ["Destrava", "`IMPERSONATION_ENABLED`."],
+              [
+                "Destrava",
+                "`IMPERSONATION_ENABLED`."
+              ],
               [
                 "Ação humana",
                 "aprovar a política de quem pode agir em nome de um usuário do cliente, com consentimento, escopo, prazo e registro auditável — e a base legal disso perante a LGPD."
@@ -933,7 +952,10 @@
             "id": "BLK-ALERT-OWNER-001",
             "title": "Destino humano e escala on-call",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Owner/SRE"],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Owner/SRE"
+              ],
               [
                 "Destrava",
                 "`OPS-ALERT-001`, `COM-SUPPORT-001`, `INT-RUNTIME-OBS-001`; gates G1/G2/G3."
@@ -962,8 +984,14 @@
             "id": "BLK-TENANT-ENFORCE-001",
             "title": "Sair de `TENANT_GUARD_MODE=log`",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_AUTHORITY` · Security/SRE/Owner"],
-              ["Destrava", "`TEN-GUARD-001`; gate G1."],
+              [
+                "Estado/dono",
+                "`BLOCKED_AUTHORITY` · Security/SRE/Owner"
+              ],
+              [
+                "Destrava",
+                "`TEN-GUARD-001`; gate G1."
+              ],
               [
                 "Evidência de resolução",
                 "`EV-20260823-TEN-GUARD-001-003`, `EV-20260824-TEN-GUARD-001-005`, `EV-20260825-TEN-GUARD-001-007`."
@@ -988,8 +1016,14 @@
             "id": "BLK-DLQ-AUTH-001",
             "title": "Drenagem autorizada da DLQ produtiva",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_AUTHORITY` · Incident Commander/Owner"],
-              ["Destrava", "`OPS-DLQ-001`; gate G1."],
+              [
+                "Estado/dono",
+                "`BLOCKED_AUTHORITY` · Incident Commander/Owner"
+              ],
+              [
+                "Destrava",
+                "`OPS-DLQ-001`; gate G1."
+              ],
               [
                 "Ação humana",
                 "aprovar change record por classe/lote após diagnóstico read-only."
@@ -1076,7 +1110,10 @@
             "id": "BLK-MAPBOX-001",
             "title": "Tokens restritos e política de geocoding",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_EXTERNAL_TOKEN` · Owner/Platform"],
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_TOKEN` · Owner/Platform"
+              ],
               [
                 "Destrava",
                 "`SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`; gates G1/G2."
@@ -1105,9 +1142,18 @@
             "id": "BLK-EMAIL-001",
             "title": "Provider de e-mail e DNS",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform"],
-              ["Destrava", "`MAIL-001`; gates G2/G3."],
-              ["Evidência de resolução", "`EV-20260825-MAIL-001-005`."],
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform"
+              ],
+              [
+                "Destrava",
+                "`MAIL-001`; gates G2/G3."
+              ],
+              [
+                "Evidência de resolução",
+                "`EV-20260825-MAIL-001-005`."
+              ],
               [
                 "Evidência que fecha",
                 "SPF/DKIM/DMARC, bounce, complaint e suppression testados."
@@ -1166,7 +1212,10 @@
                 "Evidência que fecha",
                 "capability matrix, homologação e piloto individual."
               ],
-              ["Trabalho independente", "SDK neutro e harness de contrato."]
+              [
+                "Trabalho independente",
+                "SDK neutro e harness de contrato."
+              ]
             ]
           },
           {
@@ -1177,7 +1226,10 @@
                 "Estado/dono",
                 "`AWAITING_PUBLICATION_VALIDATION` · Luiz / responsável pela integração. Merge autorizado em 22/09; capacidade habilitável em código, com ativação e prova publicada ainda pendentes. CI remoto indisponível não foi marcado como aprovado."
               ],
-              ["Destrava", "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."],
+              [
+                "Destrava",
+                "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."
+              ],
               [
                 "Ação humana",
                 "Autorização registrada em 14/09/2026 a partir do pedido do usuário nesta conversa: implementar descontos e mais formas de pagamento e concluir PR, merge e produção. A autorização cobre o escopo e sua publicação; não declara credenciamento de operadora de vale, pagamento real nem criação de campanhas comerciais. Defaults globais false e adesão explícita da filial permanecem."
@@ -1232,8 +1284,14 @@
             "id": "BLK-BILLING-001",
             "title": "Packaging e cobrança SaaS",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Business/Finance"],
-              ["Destrava", "`BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3."],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Business/Finance"
+              ],
+              [
+                "Destrava",
+                "`BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3."
+              ],
               [
                 "Ação humana",
                 "aprovar provider, planos, limites, dunning, nota e suspensão com Finance/Legal."
@@ -1256,7 +1314,10 @@
                 "Estado/dono",
                 "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Accountant/Fiscal Specialist"
               ],
-              ["Destrava", "cinco capabilities fiscais; gate G6."],
+              [
+                "Destrava",
+                "cinco capabilities fiscais; gate G6."
+              ],
               [
                 "Ação humana",
                 "selecionar provider/especialista, UF/regime e ambiente de homologação."
@@ -1279,7 +1340,10 @@
                 "Estado/dono",
                 "`BLOCKED_HARDWARE` · Owner/Payments/Hardware Partner"
               ],
-              ["Destrava", "`PAY-TEF-001`, `KIOSK-001`; gate G6."],
+              [
+                "Destrava",
+                "`PAY-TEF-001`, `KIOSK-001`; gate G6."
+              ],
               [
                 "Ação humana",
                 "selecionar rail/provider e disponibilizar device/lab."
@@ -1288,7 +1352,10 @@
                 "Evidência que fecha",
                 "venda, cancelamento, queda, retomada e settlement em hardware real."
               ],
-              ["Trabalho independente", "protocolo tipado e terminal fake."]
+              [
+                "Trabalho independente",
+                "protocolo tipado e terminal fake."
+              ]
             ]
           },
           {
@@ -1299,7 +1366,10 @@
                 "Estado/dono",
                 "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Payments/Legal"
               ],
-              ["Destrava", "`PAY-CARD-001`, `CHK-CARD-001`; gate G6."],
+              [
+                "Destrava",
+                "`PAY-CARD-001`, `CHK-CARD-001`; gate G6."
+              ],
               [
                 "Ação humana",
                 "aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI."
@@ -1308,7 +1378,10 @@
                 "Evidência que fecha",
                 "auth/capture/3DS/refund/chargeback/settlement homologados."
               ],
-              ["Trabalho independente", "adapter token-only e fake."],
+              [
+                "Trabalho independente",
+                "adapter token-only e fake."
+              ],
               [
                 "Observação de 22/09/2026",
                 "A #305 comprovou cartão real de R$ 1,00 capturado e liquidado; o refund sandbox de 22/09 permanece histórico. Em [23/09 às 02:54:47 UTC](../releases/evidence/refund-live-confirmation-2026-09-23T02-56-39-717Z.json), o estorno real desse cartão passou pela UI/API/worker d003aede: intent SUCCEEDED/REFUNDED, uma tentativa e uma compensação; GET posterior confirmou PSP live_mode=true/refunded e 100 centavos devolvidos. Não prova 3DS, chargeback, replay produtivo ou crédito final na fatura do emissor; não é prova do novo SHA cea8e2c8."
@@ -1325,7 +1398,10 @@
             "id": "BLK-PRIVACY-001",
             "title": "Matriz de tratamento e responsável",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Owner/Legal/Privacy"],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Owner/Legal/Privacy"
+              ],
               [
                 "Destrava",
                 "21 capabilities, agora incluindo conversas, provider/tools de IA e Help; gates G3/G5/G6."
@@ -1378,7 +1454,10 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Owner/AI Platform/Security/Release"
               ],
-              ["Destrava", "`AI-ANTHROPIC-RETIRE-001`; gate G6."],
+              [
+                "Destrava",
+                "`AI-ANTHROPIC-RETIRE-001`; gate G6."
+              ],
               [
                 "Ação humana",
                 "após janela aprovada, assinar decisão de remoção e nomear observer do rollback por artefato."
@@ -1481,8 +1560,14 @@
             "id": "BLK-DESIGN-PARTNERS-001",
             "title": "Restaurantes e unidade piloto",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Product/Sales"],
-              ["Destrava", "15 capabilities e gates G2/G3/G4."],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Product/Sales"
+              ],
+              [
+                "Destrava",
+                "15 capabilities e gates G2/G3/G4."
+              ],
               [
                 "Ação humana",
                 "recrutar 3–5 restaurantes, uma unidade e sponsor; assinar desenho de piloto/medição."
@@ -1491,15 +1576,24 @@
                 "Evidência que fecha",
                 "baseline, piloto pago/assistido, métricas antes/depois e revisão."
               ],
-              ["Trabalho independente", "scripts de piloto e demo tenant."]
+              [
+                "Trabalho independente",
+                "scripts de piloto e demo tenant."
+              ]
             ]
           },
           {
             "id": "BLK-PRICING-001",
             "title": "Oferta, limites e suporte",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Business"],
-              ["Destrava", "11 capabilities; gates G3/G4."],
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Business"
+              ],
+              [
+                "Destrava",
+                "11 capabilities; gates G3/G4."
+              ],
               [
                 "Ação humana",
                 "aprovar packaging versionado, preço, limites, pass-through e suporte."
@@ -1508,14 +1602,20 @@
                 "Evidência que fecha",
                 "propostas/pilotos, CAC/payback, margem e suporte medidos."
               ],
-              ["Trabalho independente", "entitlement model e metering fake."]
+              [
+                "Trabalho independente",
+                "entitlement model e metering fake."
+              ]
             ]
           },
           {
             "id": "BLK-HARDWARE-LAB-001",
             "title": "Matriz mínima de dispositivos",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_HARDWARE` · Owner/Customer Operations"],
+              [
+                "Estado/dono",
+                "`BLOCKED_HARDWARE` · Owner/Customer Operations"
+              ],
               [
                 "Destrava",
                 "sete capabilities de print/offline/waiter/kiosk/TEF; gates G5/G6."
@@ -1538,8 +1638,14 @@
             "id": "BLK-PENTEST-001",
             "title": "Pentest autenticado independente",
             "bullets": [
-              ["Estado/dono", "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Security"],
-              ["Destrava", "`CERT-SECURITY-001`; gate G6."],
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Security"
+              ],
+              [
+                "Destrava",
+                "`CERT-SECURITY-001`; gate G6."
+              ],
               [
                 "Ação humana",
                 "contratar auditor e aprovar ambiente, escopo, janela e budget."
@@ -1548,7 +1654,10 @@
                 "Evidência que fecha",
                 "relatório, reteste e zero crítico/alto não aceito."
               ],
-              ["Trabalho independente", "threat models e scans automatizados."]
+              [
+                "Trabalho independente",
+                "threat models e scans automatizados."
+              ]
             ]
           },
           {
@@ -1559,7 +1668,10 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Founder/Business — **dono a nomear**"
               ],
-              ["Destrava", "`SELF_SERVICE_ONBOARDING`."],
+              [
+                "Destrava",
+                "`SELF_SERVICE_ONBOARDING`."
+              ],
               [
                 "Ação humana",
                 "decidir se um restaurante entra sozinho, sem contato humano, e com qual oferta, limite, suporte e verificação de identidade."
