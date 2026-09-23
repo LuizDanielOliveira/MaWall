@@ -1,0 +1,897 @@
+{
+  "schemaVersion": 1,
+  "scope": "LOCAL_CHROMIUM_FIXTURES_ONLY",
+  "startedAt": "2026-09-23T02:44:56.256Z",
+  "sourceSha": "0fa0374535d722a55a64adacea55c806313c67b4",
+  "notProven": [
+    "PHYSICAL_PHONE",
+    "NATIVE_IME",
+    "REAL_PSP",
+    "PRODUCTION_REPLAY",
+    "SAFARI_IOS"
+  ],
+  "conditions": {
+    "assetsNetwork": "CDP150ms/200000Bps in slow case",
+    "apiNetwork": "fixture850ms reads/1800ms commands in slow case",
+    "provider": "existing hermetic SDK and cross-origin fields",
+    "clock": "existing controlled Date",
+    "polling": "existing suppressed long intervals",
+    "timeouts": "native setTimeout restored"
+  },
+  "cases": [
+    {
+      "id": "decline-to-pix-320-light",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "theme": "light",
+      "status": "PASS",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 18,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        },
+        {
+          "label": "card-declined",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 18,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        },
+        {
+          "label": "tracking",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 305,
+              "scrollWidth": 305,
+              "left": 0,
+              "right": 305,
+              "width": 305,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 305,
+              "scrollWidth": 305,
+              "left": 0,
+              "right": 305,
+              "width": 305,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 305,
+              "scrollWidth": 305,
+              "left": 0,
+              "right": 305,
+              "width": 305,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 305,
+              "scrollWidth": 305,
+              "left": 0,
+              "right": 305,
+              "width": 305,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 7,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        }
+      ],
+      "decline": {
+        "done": false,
+        "phone": "(11) 98765-4321",
+        "name": "Cliente Operacao",
+        "note": "Tocar a campainha",
+        "enabled": true,
+        "error": "O pagamento não foi aprovado. Nada foi cobrado. Confira os dados, tente outro cartão ou escolha outra forma de pagamento."
+      },
+      "pixCodePresent": true,
+      "transport": {
+        "requests": [
+          {
+            "hasCard": true,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "3db05b0e700e25d9b5475dcc4c34a4d35863f30698708c6408ff13b169da5ca3",
+            "snapshotSha256": "e85fc7c0a7a62041e12cc7971be669e45cd1e0407b9965ae4f6cdd07cd2b7970"
+          },
+          {
+            "hasCard": false,
+            "paymentIntent": "PIX_ONLINE",
+            "keySha256": "603bbbc23fac397897ce08045517e81721ed080ee16a7a90ba521a35feecd56e",
+            "snapshotSha256": "503bf22fc2e7d5c8e80753623ba3639289318545b754497f4d9f2a085fcef513"
+          }
+        ],
+        "createdOrders": 1
+      },
+      "runtimeErrors": [],
+      "providerRequests": 11
+    },
+    {
+      "id": "lost-response-replay-390-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "status": "PASS",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 18,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        },
+        {
+          "label": "tracking",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 375,
+              "scrollWidth": 375,
+              "left": 0,
+              "right": 375,
+              "width": 375,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 375,
+              "scrollWidth": 375,
+              "left": 0,
+              "right": 375,
+              "width": 375,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 375,
+              "scrollWidth": 375,
+              "left": 0,
+              "right": 375,
+              "width": 375,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 375,
+              "scrollWidth": 375,
+              "left": 0,
+              "right": 375,
+              "width": 375,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 6,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        }
+      ],
+      "unknown": {
+        "submitDisabled": true,
+        "warning": "Não conseguimos confirmar o envio. O pedido pode ter chegado. Verifique com a mesma chave; não edite nem envie outro pedido enquanto isso.Verificar o pedido sem duplicar",
+        "cardSecretsPersisted": false
+      },
+      "transport": {
+        "requests": [
+          {
+            "hasCard": true,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "ee34fefc8511d02a266626aaf51029f488cf258a5b6d7d87a5fef4748184a3a7",
+            "snapshotSha256": "1b2d6fad7351ec78496db75116a4f8603e49445286a0216c747e91e1159e4293"
+          },
+          {
+            "hasCard": false,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "ee34fefc8511d02a266626aaf51029f488cf258a5b6d7d87a5fef4748184a3a7",
+            "snapshotSha256": "1b2d6fad7351ec78496db75116a4f8603e49445286a0216c747e91e1159e4293"
+          }
+        ],
+        "createdOrders": 1
+      },
+      "runtimeErrors": [],
+      "providerRequests": 11
+    },
+    {
+      "id": "lost-response-reload-360-light",
+      "viewport": {
+        "width": 360,
+        "height": 800
+      },
+      "theme": "light",
+      "status": "PASS",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 18,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        },
+        {
+          "label": "tracking",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 345,
+              "scrollWidth": 345,
+              "left": 0,
+              "right": 345,
+              "width": 345,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 345,
+              "scrollWidth": 345,
+              "left": 0,
+              "right": 345,
+              "width": 345,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 345,
+              "scrollWidth": 345,
+              "left": 0,
+              "right": 345,
+              "width": 345,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 345,
+              "scrollWidth": 345,
+              "left": 0,
+              "right": 345,
+              "width": 345,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 6,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        }
+      ],
+      "unknown": {
+        "submitDisabled": true,
+        "warning": "Não conseguimos confirmar o envio. O pedido pode ter chegado. Verifique com a mesma chave; não edite nem envie outro pedido enquanto isso.Verificar o pedido sem duplicar",
+        "cardSecretsPersisted": false
+      },
+      "dialogs": [
+        {
+          "type": "beforeunload"
+        }
+      ],
+      "transport": {
+        "requests": [
+          {
+            "hasCard": true,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "b703a02cca8cdce8fdeb7ccf206be55ee4201c941d2aad40ade5b44903d70562",
+            "snapshotSha256": "acd3cd5654d5245ddd6554d67a0e3cd98ef433160a395633f5ddec88bed968da"
+          },
+          {
+            "hasCard": false,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "b703a02cca8cdce8fdeb7ccf206be55ee4201c941d2aad40ade5b44903d70562",
+            "snapshotSha256": "acd3cd5654d5245ddd6554d67a0e3cd98ef433160a395633f5ddec88bed968da"
+          }
+        ],
+        "createdOrders": 1
+      },
+      "runtimeErrors": [],
+      "providerRequests": 14
+    },
+    {
+      "id": "slow-card-reduced-viewport-430-dark",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "theme": "dark",
+      "status": "PASS",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 18,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        },
+        {
+          "label": "tracking",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 415,
+              "scrollWidth": 415,
+              "left": 0,
+              "right": 415,
+              "width": 415,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 415,
+              "scrollWidth": 415,
+              "left": 0,
+              "right": 415,
+              "width": 415,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 415,
+              "scrollWidth": 415,
+              "left": 0,
+              "right": 415,
+              "width": 415,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 415,
+              "scrollWidth": 415,
+              "left": 0,
+              "right": 415,
+              "width": 415,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 6,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false
+          },
+          "failures": []
+        }
+      ],
+      "reducedViewport": {
+        "focusedElement": "INPUT",
+        "viewport": {
+          "width": 430,
+          "height": 340,
+          "visualHeight": 340
+        },
+        "horizontalOverflow": 0,
+        "fieldReachable": true,
+        "ctaReachable": true,
+        "geometry": {
+          ".shop": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 340,
+              "top": 0,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "340px",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 340,
+              "top": 0,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "340px",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co__head": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 73.46875,
+              "top": 0,
+              "right": 430,
+              "bottom": 73.46875,
+              "left": 0
+            },
+            "height": "73.4688px",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co__grid": {
+            "rect": {
+              "x": 0,
+              "y": 73.46875,
+              "width": 430,
+              "height": 169.9375,
+              "top": 73.46875,
+              "right": 430,
+              "bottom": 243.40625,
+              "left": 0
+            },
+            "height": "169.938px",
+            "position": "relative",
+            "overflow": "auto"
+          },
+          ".shop-bar": {
+            "rect": {
+              "x": 0,
+              "y": 243.40625,
+              "width": 430,
+              "height": 96.59375,
+              "top": 243.40625,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "96.5938px",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-bar button[type=\"submit\"]": {
+            "rect": {
+              "x": 16,
+              "y": 248.40625,
+              "width": 398,
+              "height": 60,
+              "top": 248.40625,
+              "right": 414,
+              "bottom": 308.40625,
+              "left": 16
+            },
+            "height": "60px",
+            "position": "static",
+            "overflow": "visible"
+          }
+        }
+      },
+      "inFlight": {
+        "disabled": true,
+        "done": false
+      },
+      "transport": {
+        "requests": [
+          {
+            "hasCard": true,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "4d7465afe081a0465068e6f9a24258c414f05658c77e676af70899e3e64ea353",
+            "snapshotSha256": "72ee39fa1ddd3134995affe59d2dfef08a62ef7c766e37d0048b4123540f3eee"
+          }
+        ],
+        "createdOrders": 1
+      },
+      "runtimeErrors": [],
+      "providerRequests": 11
+    }
+  ],
+  "artifact": {
+    "version": {
+      "service": "restaurant-os-menu",
+      "commit": null,
+      "builtAt": "2026-09-23T02:25:16.052Z",
+      "configFingerprint": "sha256:05763f816a1492da"
+    },
+    "versionSha256": "c9d02902b1760d89ac748352a515376513483c52700e72fca3513e4665afe5e9",
+    "files": [
+      {
+        "path": "3ds.html",
+        "bytes": 3332,
+        "sha256": "bddaf758fe73a868bb21f1250e59bd4a773db3afa2ea15123558207a69eaf36f"
+      },
+      {
+        "path": "3ds.js",
+        "bytes": 8632,
+        "sha256": "6063edacc8c84a154191419793d6bf1005b6d51ffaa437a8e8f8cc04cec0cf33"
+      },
+      {
+        "path": "assets/AddressStep-cRBM2-TR.js",
+        "bytes": 16768,
+        "sha256": "446f12a703e8c564d2b8b9972432c53b014da0c039cbd1ec12978f49d81b9300"
+      },
+      {
+        "path": "assets/CardPaymentForm-DMO_4GmB.js",
+        "bytes": 15899,
+        "sha256": "a68cc4527ee9df311f7cfb16783ecc158e8da43d9505075f3ecb60959b5ebb81"
+      },
+      {
+        "path": "assets/CheckoutScreen-B6hpUk7Z.js",
+        "bytes": 27990,
+        "sha256": "0c637228b460be6d54b0bc5d954c6408f289dd0f146a113d440e2d6683d491be"
+      },
+      {
+        "path": "assets/DoneScreen-zH1-d-Hm.js",
+        "bytes": 20384,
+        "sha256": "84efa502083d9d13566381c60782897c62fb1926a94fb15ced54b58222c89231"
+      },
+      {
+        "path": "assets/courier-CxVGPrQk.css",
+        "bytes": 45739,
+        "sha256": "ed23dfd338a4a007aa50625380434a8803dec2f3ca6419651cabc957fdc73f3f"
+      },
+      {
+        "path": "assets/courier-Dn8hhPw5.js",
+        "bytes": 69107,
+        "sha256": "ef6aefa587943e7c98f7709e523cc9f516db4375b159fd217058ab0d4f62cdce"
+      },
+      {
+        "path": "assets/index-B5ViI8jP.css",
+        "bytes": 152017,
+        "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+      },
+      {
+        "path": "assets/index-NhF9P6Rf.js",
+        "bytes": 313144,
+        "sha256": "d47c58c858a40a3acedbe154cedec64cbf45b5f2f34c665104ac2b4d6171c583"
+      },
+      {
+        "path": "assets/jsx-runtime-CR7GEmFp.js",
+        "bytes": 13798,
+        "sha256": "4ee961c2d60f0c5961b1fd51a675c4df336c95c85c460baca97a840a0ad6ed6d"
+      },
+      {
+        "path": "assets/schedule-B2rZYz4z.js",
+        "bytes": 49918,
+        "sha256": "6ff6b600e3cf6df855e25fea084ed9e27fc4b73e8516221263a69d471690edb7"
+      },
+      {
+        "path": "courier.html",
+        "bytes": 2135,
+        "sha256": "bb1be24da76f7179c063da9a0e2f02c967e32b9c53814300e13e434e5fc3b737"
+      },
+      {
+        "path": "index.html",
+        "bytes": 2616,
+        "sha256": "2a898ed494d1b5d1f5922d2e38aa32f5d928488f1a1ef9c94ead7345e100f7be"
+      },
+      {
+        "path": "version.json",
+        "bytes": 147,
+        "sha256": "c9d02902b1760d89ac748352a515376513483c52700e72fca3513e4665afe5e9"
+      }
+    ]
+  },
+  "browser": "Chrome/153.0.8010.53",
+  "status": "PASS",
+  "finishedAt": "2026-09-23T02:45:28.209Z"
+}
