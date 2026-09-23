@@ -3381,6 +3381,12 @@ const ptBR = {
         "Já existe um estorno em andamento nesta cobrança. Espere o desfecho antes de pedir outro.",
       registered:
         "Estorno registrado. O valor aparece na conta quando o provedor confirmar.",
+      confirmed:
+        "Estorno confirmado pelo provedor. O prazo de crédito ao cliente depende do meio de pagamento.",
+      notCaptured:
+        "Cobrança encerrada sem captura. Não houve valor a devolver.",
+      needsAttention:
+        "O estorno precisa de atenção. Confira a Central de pagamentos para acompanhar a resolução.",
       queued: "Estorno registrado. O provedor confirma a devolução em seguida.",
       alreadyQueued:
         "Esta cobrança já tinha um estorno registrado. Nada foi enviado de novo.",

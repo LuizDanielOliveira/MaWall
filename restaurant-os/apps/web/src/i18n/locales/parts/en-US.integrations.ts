@@ -323,6 +323,41 @@ const enUSIntegrations: IntegrationsResource = {
           MERCHANT: "You",
         },
         items: {
+          ifood_application_review: {
+            title: "iFood application approval",
+            detail: "Check the application status in the Developer Portal.",
+            details: {
+              unknown:
+                "No documented observation matches the clientId declared in this connection. Check the application's identity and status in the Developer Portal; an active connection does not prove approval.",
+              approved:
+                "The latest documented observation shows an approved application. Store authorization and system activation remain separate checks.",
+              pending:
+                "The latest Portal observation does not show production approval for the application. The approved Order/Events test is preserved; follow the application review without repeating the test because of this notice.",
+            },
+          },
+          ifood_merchant_authorization: {
+            title: "Store authorization for this application",
+            detail: "Confirm the application's access to this store in iFood.",
+            details: {
+              unknown:
+                "Authorization for this store has not been documented. A merchantId or an active MaWall connection does not prove iFood authorization.",
+              documented:
+                "This store appears in the application's latest documented observation. Verify access with the corresponding credential before activation; this read does not contact the partner.",
+              missing:
+                "This store does not appear as authorized in the application's latest observation. Request and confirm iFood access before receiving real orders.",
+            },
+          },
+          ifood_runtime: {
+            title: "Production operation in MaWall",
+            detail:
+              "System activation is separate from application homologation.",
+            details: {
+              blocked:
+                "iFood production operation remains disabled in this environment. Homologation, application review and store authorization are separate steps; this screen does not activate the integration or allow commands.",
+              enabled:
+                "The production environment allows the integration to execute. This does not replace application approval, store authorization or evidence for each module.",
+            },
+          },
           connection_active: {
             title: "Connection active and syncing",
             detail:
@@ -364,9 +399,15 @@ const enUSIntegrations: IntegrationsResource = {
               "Answer the Negotiation Platform disputes before the deadline. After it expires iFood decides alone.",
           },
           homologation_order: {
-            title: "Order module homologation",
+            title: "Order and Events homologation test",
             detail:
-              "Self-service wizard in Developer Portal > Homologation > New homologation (app owner only, company account): app, test store, Polling; tests connectivity, confirm, cancel, dispatch and conclude. Instant report plus a final expert review. Rejected: fix and retry only 4 hours later. If the Portal still shows the legacy process, it is a ticket + ~45 minute session and a 15 day wait per failure.",
+              "Check the application's report under Homologation in the Developer Portal. The test, application review and access to stores are separate steps.",
+            details: {
+              approved:
+                "This application's Order/Events test was approved using polling. Test approval does not enable other modules, finish the application review or automatically authorize restaurants.",
+              unknown:
+                "No homologation report has been identified for the application declared in this connection. Check Homologation in the Developer Portal; a missing local record is not a rejection and does not require repeating an approved test.",
+            },
           },
           homologation_logistics: {
             title: "Logistics module homologation",
@@ -661,17 +702,16 @@ const enUSIntegrations: IntegrationsResource = {
       connectionsNavAria: "Configured connections",
       shadowMode: "Shadow mode · read only",
       uncertified: {
-        title: "Released without certification — read before using",
+        title: "Each integration has its own operating scope",
         decision:
-          "This area was unlocked on 2026-08-16 by the owner's decision, WITHOUT INT-01 certification. No acceptance criteria were proven item by item, unlike the delivery module and read-only AI.",
+          "The checklist separates the homologation test, application review, store access and activation in MaWall.",
         notHomologated:
-          "The store is NOT homologated with iFood. Order, Logistics and Financial are still pending in the Developer Portal — the checklist below lists each one.",
+          "Order/Events approval applies to that scope; other modules need their own permissions and evidence.",
         noCredential:
-          "Without the partner credentials (clientId, clientSecret and merchantId) on the connection, nothing leaves this screen: no command reaches iFood.",
-        cost:
-          "Sending a production command to a store that is not homologated can burn the registration. Order: wizard with 1 attempt every 4 hours; Catalog, Financial, Merchant and Review: analyst session and a 15-day wait per failure.",
+          "The credential must match the application and the authorized store. A connection marked active does not confirm those steps on its own.",
+        cost: "Reading readiness does not activate the integration. Operations remain subject to each environment's permissions and rules.",
         docLink:
-          "Decision record: docs/releases/int01-owner-release-2026-08-16.md",
+          "Documented evidence identifies the date and application it belongs to.",
       },
       refresh: "Refresh",
       newConnection: "New connection",

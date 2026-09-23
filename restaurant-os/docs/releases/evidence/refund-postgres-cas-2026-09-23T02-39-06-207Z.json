@@ -1,0 +1,14 @@
+{
+  "schema": "mawall-refund-db-proof/1",
+  "startedAt": "2026-09-23T02:37:57.184Z",
+  "provider": "local double, no PSP requests",
+  "database": "isolated PostgreSQL 18 SCRAM on loopback",
+  "status": "FAILED",
+  "exitCode": 1,
+  "testSummary": [
+    "Error: Cannot find module 'C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\test\\run-db-suite.mjs'"
+  ],
+  "serverStopped": true,
+  "clusterRemoved": true,
+  "finishedAt": "2026-09-23T02:39:06.207Z"
+}

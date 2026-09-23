@@ -5,15 +5,12 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
-import {
-  ReleaseCapabilityGuard,
-  RequireReleaseCapability,
-} from '../config/release-capability.guard';
 import { IntegrationProductionReadinessService } from './integration-production-readiness.service';
 
 @ApiTags('integrations')
-@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
-@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
+// Readiness must explain a disabled runtime without requiring it to be enabled.
+// No external request, state change or credential is exposed by this endpoint.
+@UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('integrations')
 export class IntegrationProductionReadinessController {
   constructor(

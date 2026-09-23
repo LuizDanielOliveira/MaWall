@@ -15,6 +15,9 @@ import { IntegrationsController } from '../integrations/integrations.controller'
 import { WebhookEndpointsController } from '../webhooks/webhook-endpoints.controller';
 import { WebhooksModule } from '../webhooks/webhooks.module';
 import { handlerOf } from '../testing/controller-metadata';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import {
   ReleaseCapabilityGuard,
   REQUIRED_RELEASE_CAPABILITY,
@@ -30,10 +33,20 @@ const integrationControllers = [
   ChannelReviewsController,
   ChannelShippingController,
   IntegrationAuthorityController,
-  IntegrationProductionReadinessController,
 ] as const;
 
 describe('conditional package route boundary', () => {
+  it('permite diagnostico de prontidao sem abrir escrita ou leitura anonima', () => {
+    const controller = IntegrationProductionReadinessController;
+    expect(requirementOf(controller)).toBeUndefined();
+    expect(guardsOf(controller)).toEqual([JwtAuthGuard, PermissionGuard]);
+    expect(
+      Reflect.getMetadata(
+        REQUIRED_PERMISSIONS_KEY,
+        handlerOf(controller.prototype, 'get'),
+      ),
+    ).toEqual(['settings.view']);
+  });
   it.each(integrationControllers)(
     '%p desaparece junto com INTEGRATION_WRITES_ENABLED',
     (controller) => {

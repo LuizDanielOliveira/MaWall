@@ -59,6 +59,7 @@ import {
 } from "../lib/api";
 import { config } from "../lib/config";
 import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";
+import { platformOverviewVerdict } from "../lib/platform-overview-verdict";
 import { isPlatformConsoleAllowed } from "../lib/section-access";
 import {
   clearProvisionRunKey,
@@ -464,11 +465,9 @@ export function PlatformAccountsPage() {
    * disso.
    *
    * `/dead-letter/summary` conta a fila inteira (`total`) e classifica o que
-   * ela contem. E ele que responde a pergunta que importa, que nao e "quantos
-   * ha" e sim **"quantos exigem uma pessoa"** — `awaitingHumanGroups`. Na
-   * medicao de producao esse numero e ZERO: 100% dos 71 mil sao vencidos, sem
-   * nenhum caso de dinheiro. Depois que a faxina automatica rodar, o estado
-   * permanente desta tela e silencio, e a tela agora e desenhada para isso.
+   * ela contem. `awaitingHumanGroups` conta casos manuais na parte examinada;
+   * com `scanExhausted=false`, zero nao descreve o acervo inteiro. A faixa
+   * tambem precisa saber se a limpeza esta habilitada antes de afirmar calma.
    */
   const deadLetterQuery = useQuery({
     queryKey: ["platform-background-dead-letter-summary"],
@@ -1543,31 +1542,22 @@ export function PlatformAccountsPage() {
    * `pending` existe para separar "ainda chegando" de "nao ha nada": os dois
    * desenham a faixa quieta, mas so um deles pode afirmar que esta tudo bem.
    */
-  /*
-   * O NUMERO QUE VAI PARA A FAIXA E `awaitingHumanGroups`, NAO `total`.
-   *
-   * `total` e o tamanho da fila; ele pode ser 71 mil e nao pedir nada de
-   * ninguem, porque a faxina automatica resolve o que e vencido. Colocar
-   * `total` no veredito treinaria o dono a ver um numero enorme todo dia e a
-   * ignorar a faixa — e ai o caso de DINHEIRO, quando chegasse, passaria batido
-   * junto. O veredito conta o que exige UMA PESSOA.
-   */
+  // Count actionable groups separately from historical receipts. A partial
+  // inventory or disabled cleanup cannot support a global "all clear".
   const dlq = deadLetterQuery.data;
   const deadLetterCount = dlq?.awaitingHumanGroups ?? 0;
-  const readFailed = overviewQuery.isError || tenantsQuery.isError;
+  const readFailed = overviewQuery.isError || tenantsQuery.isError || deadLetterQuery.isError;
   const readPending =
     overviewQuery.isLoading ||
     tenantsQuery.isLoading ||
     deadLetterQuery.isLoading;
-  const verdictTone: "danger" | "warning" | "success" | "neutral" = readFailed
-    ? "danger"
-    : attentionCount > 0
-      ? "warning"
-      : deadLetterCount > 0
-        ? "warning"
-        : readPending
-          ? "neutral"
-          : "success";
+  const verdict = platformOverviewVerdict({
+    commercialAttention: attentionCount,
+    readFailed,
+    readPending,
+    deadLetter: dlq,
+  });
+  const verdictTone = verdict.tone;
 
   return (
     <div
@@ -1647,22 +1637,10 @@ export function PlatformAccountsPage() {
           </span>
           <div className="pc-verdict-text">
             <strong>
-              {readFailed
-                ? t("platformPage.accounts.verdict.unreadable")
-                : attentionCount > 0 || deadLetterCount > 0
-                  ? t("platformPage.accounts.verdict.needsYou")
-                  : readPending
-                    ? t("platformPage.accounts.verdict.reading")
-                    : t("platformPage.accounts.verdict.calm")}
+              {t(`platformPage.accounts.verdict.${verdict.key}`)}
             </strong>
             <span>
-              {readFailed
-                ? t("platformPage.accounts.verdict.unreadableSub")
-                : attentionCount > 0 || deadLetterCount > 0
-                  ? t("platformPage.accounts.verdict.needsYouSub")
-                  : readPending
-                    ? t("platformPage.accounts.verdict.readingSub")
-                    : t("platformPage.accounts.verdict.calmSub")}
+              {t(`platformPage.accounts.verdict.${verdict.key}Sub`)}
             </span>
           </div>
           {/*
@@ -1686,7 +1664,13 @@ export function PlatformAccountsPage() {
                 })}
               </a>
             )}
-            {!readFailed && !readPending && attentionCount === 0 && deadLetterCount === 0 && (
+            {!readFailed && dlq && dlq.total > 0 && deadLetterCount === 0 && (
+              <a className="pc-verdict-fact is-warning" href="#pc-action-zone">
+                <Activity size={14} aria-hidden="true" />
+                {t("platformPage.accounts.verdict.factHistory", { count: dlq.total })}
+              </a>
+            )}
+            {verdict.key === "calm" && (
               <span className="pc-verdict-fact is-success">
                 <ShieldCheck size={14} aria-hidden="true" />
                 {t("platformPage.accounts.verdict.factNothing")}

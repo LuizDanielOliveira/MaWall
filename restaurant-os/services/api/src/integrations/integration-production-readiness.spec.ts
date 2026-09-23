@@ -4,6 +4,10 @@ import {
   type ReadinessItem,
   type ReadinessSnapshot,
 } from './integration-production-readiness';
+import {
+  IFOOD_READINESS_EVIDENCE,
+  findIfoodReadinessEvidence,
+} from './ifood-readiness-evidence';
 
 const NOW = new Date('2026-07-31T12:00:00.000Z');
 
@@ -66,18 +70,18 @@ describe('prontidao para producao — nucleo puro', () => {
     expect(result.readyCount).toBe(
       result.items.filter((entry) => entry.status === 'READY').length,
     );
-    // Homologacoes e rotacao de segredo nunca sao READY, entao o checklist
-    // completo jamais fecha 100% por conta propria.
+    // Este retrato nao traz provas externas nem liberacao de producao.
     expect(result.readyCount).toBeLessThan(result.totalCount);
   });
 
   describe('nada vira READY por omissao', () => {
-    it('retrato vazio nao produz nenhum READY', () => {
+    it('sem conexao apenas contagens zero observadas e header desligado ficam READY', () => {
       const result = buildProductionReadiness({
         now: NOW,
         connection: null,
         catalog: { activeMappings: 0, lastPublishedAt: null },
         productsWithoutMapping: null,
+        ordersAwaitingReprocess: 0,
         finance: {
           partnerSourcedLinks: 0,
           totalLinks: 0,
@@ -88,14 +92,17 @@ describe('prontidao para producao — nucleo puro', () => {
         adapter: null,
       });
 
-      // Disputas e o header de homologacao sao as DUAS excecoes legitimas:
-      // zero disputa aberta e "o ambiente nao pede dado sintetico ao
-      // Financial" sao fatos observados, nao ausencia de informacao.
+      // Contagens zero de pedidos/disputas e o header desligado sao fatos
+      // observados, nao ausencia de informacao nem aprovacao da integracao.
       expect(
         result.items
           .filter((entry) => entry.status === 'READY')
           .map((entry) => entry.key),
-      ).toEqual(['finance_homologation_header', 'disputes_pending']);
+      ).toEqual([
+        'orders_awaiting_reprocess',
+        'finance_homologation_header',
+        'disputes_pending',
+      ]);
     });
 
     it('sem conexao, os itens dependentes ficam BLOCKED e nao UNKNOWN', () => {
@@ -321,11 +328,10 @@ describe('prontidao para producao — nucleo puro', () => {
   });
 
   describe('homologacoes e Portal', () => {
-    it('nunca aprovam sozinhas, porque nada no nosso banco as prova', () => {
+    it('nao converte conexao ACTIVE em homologacao ou autorizacao', () => {
       const result = buildProductionReadiness(snapshot());
 
       for (const key of [
-        'homologation_order',
         'homologation_logistics',
         'homologation_financial',
         'client_secret_rotation',
@@ -335,20 +341,144 @@ describe('prontidao para producao — nucleo puro', () => {
           owner: 'MERCHANT',
         });
       }
+      for (const key of [
+        'homologation_order',
+        'ifood_application_review',
+        'ifood_merchant_authorization',
+      ]) {
+        expect(item(result, key).status).toBe('UNKNOWN');
+      }
+      expect(item(result, 'ifood_runtime').status).toBe('BLOCKED');
     });
 
     it('cada uma entrega o passo exato, nao um "procure no Portal"', () => {
       const result = buildProductionReadiness(snapshot());
 
-      expect(item(result, 'homologation_order').detail).toMatch(/4 h/);
       expect(item(result, 'homologation_order').detail).toMatch(
-        /Nova homologacao/,
+        /ausencia de registro aqui nao significa reprovacao/,
       );
       expect(item(result, 'homologation_logistics').detail).toMatch(
         /verifyDeliveryCode/,
       );
       expect(item(result, 'homologation_logistics').detail).toMatch(/15 dias/);
       expect(item(result, 'homologation_financial').detail).toMatch(/CNPJ/);
+    });
+  });
+
+  describe('ensaio aprovado com aplicativo em revisao e sem lojas autorizadas', () => {
+    const observation = IFOOD_READINESS_EVIDENCE[0];
+    const observedSnapshot = () =>
+      snapshot({
+        ifood: {
+          documentaryEvidence: observation,
+          declaredMerchantId: 'store-not-authorized',
+          productionRuntimeEnabled: false,
+          environment: 'production',
+        },
+      });
+
+    it('reconhece 60/60 apenas para o ensaio Order/Events, sem liberar a operacao', () => {
+      const result = buildProductionReadiness(observedSnapshot());
+      expect(item(result, 'homologation_order')).toMatchObject({
+        status: 'READY',
+        detailCode: 'approved',
+        evidence: { score: 60, maximumScore: 60, scope: ['ORDER', 'EVENTS'] },
+      });
+      expect(item(result, 'ifood_application_review')).toMatchObject({
+        status: 'BLOCKED',
+        detailCode: 'pending',
+        evidence: {
+          applicationStatus: 'IN_REVIEW',
+          credentialIdentityVerified: false,
+        },
+      });
+      expect(item(result, 'ifood_merchant_authorization')).toMatchObject({
+        status: 'BLOCKED',
+        evidence: { authorizedMerchantCount: 0, merchantDocumented: false },
+      });
+      expect(item(result, 'ifood_runtime').status).toBe('BLOCKED');
+      expect(result.readyCount).toBeLessThan(result.totalCount);
+    });
+
+    it('nao exige escopos de Catalog, Financial, Logistics ou webhook para polling Order/Events', () => {
+      const result = buildProductionReadiness(observedSnapshot());
+      for (const key of [
+        'catalog_published',
+        'finance_reconciliation',
+        'homologation_logistics',
+        'homologation_financial',
+        'webhook_public_url',
+        'widget_configured',
+      ]) {
+        expect(result.items.some((entry) => entry.key === key)).toBe(false);
+      }
+      for (const key of [
+        'products_unmapped',
+        'cancellation_reasons',
+        'disputes_pending',
+        'polling_recent',
+      ]) {
+        expect(result.items.some((entry) => entry.key === key)).toBe(true);
+      }
+      expect(result.totalCount).toBe(result.items.length);
+    });
+
+    it('app aprovado nao autoriza merchant diferente nem ativa runtime', () => {
+      const base = observedSnapshot();
+      const result = buildProductionReadiness({
+        ...base,
+        ifood: {
+          ...base.ifood!,
+          documentaryEvidence: {
+            ...observation,
+            applicationStatus: 'APPROVED',
+            authorizedMerchantIds: ['another-store'],
+          },
+        },
+      });
+      expect(item(result, 'ifood_application_review').status).toBe('READY');
+      expect(item(result, 'ifood_merchant_authorization').status).toBe(
+        'BLOCKED',
+      );
+      expect(item(result, 'ifood_runtime').status).toBe('BLOCKED');
+    });
+
+    it.each([[], ['MERCHANT'], ['ORDER'], ['ORDER', 'EVENTS', 'CATALOG']])(
+      'escopo incompleto ou ampliado nao herda o checklist restrito: %j',
+      (...requestedModules: string[]) => {
+        const base = observedSnapshot();
+        const result = buildProductionReadiness({
+          ...base,
+          ifood: {
+            ...base.ifood!,
+            documentaryEvidence: { ...observation, requestedModules },
+          },
+        });
+        expect(
+          result.items.some((entry) => entry.key === 'catalog_published'),
+        ).toBe(true);
+        expect(item(result, 'ifood_runtime').status).toBe('BLOCKED');
+      },
+    );
+
+    it('nao reaproveita a observacao de um app em outro app, segredo ou identidade ausente', () => {
+      expect(findIfoodReadinessEvidence(` ${observation.clientId} `)).toBe(
+        observation,
+      );
+      for (const input of [
+        null,
+        undefined,
+        '',
+        'other-application',
+        { clientId: observation.clientId },
+      ]) {
+        expect(findIfoodReadinessEvidence(input)).toBeNull();
+      }
+      expect(observation.requestedModules).toEqual([
+        'MERCHANT',
+        'ORDER',
+        'EVENTS',
+      ]);
     });
   });
 

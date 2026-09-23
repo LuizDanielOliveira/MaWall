@@ -3174,6 +3174,16 @@ export class BillsService {
           cardLast4: true,
           paidAt: true,
           settledAt: true,
+          // A captura permanece SETTLED depois da devolucao. O journal, e
+          // nao o status original da cobranca, informa o desfecho do estorno.
+          refundIntent: {
+            select: {
+              status: true,
+              outcome: true,
+              providerConfirmedAt: true,
+              providerRefundedCents: true,
+            },
+          },
         },
       },
     } satisfies Prisma.BillInclude;

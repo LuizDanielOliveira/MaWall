@@ -1,0 +1,38 @@
+{
+  "schema": "mawall-ifood-portal-observation/1",
+  "observedAt": "2026-09-23T03:01:33.6173177Z",
+  "source": "AUTHENTICATED_BROWSER_UI",
+  "applicationClientId": "a448a87e-77de-42b8-8be3-4fd2baad0579",
+  "applicationName": "MaWall PDV — Homologação",
+  "applicationStatus": "IN_REVIEW",
+  "authorizedMerchantCount": 0,
+  "professionalProfileConfirmed": true,
+  "organizationCompletionPerformedBy": "USER_IN_PORTAL",
+  "credentialValuesRecorded": false,
+  "applicationMutations": 0,
+  "merchantRequestsSent": 0,
+  "productionActivation": false,
+  "homologation": {
+    "score": 60,
+    "source": "USER_PROVIDED_PORTAL_REPORT",
+    "transport": "POLLING",
+    "maximum": 60,
+    "modules": [
+      "ORDER",
+      "EVENTS"
+    ],
+    "testedCommitUnknown": true,
+    "date": "2026-09-22"
+  },
+  "urls": [
+    "https://developer.ifood.com.br/pt-BR/developer",
+    "https://developer.ifood.com.br/pt-BR/developer/applications",
+    "https://developer.ifood.com.br/pt-BR/developer/applications/a448a87e-77de-42b8-8be3-4fd2baad0579/permissions"
+  ],
+  "limits": [
+    "Professional profile is not application approval.",
+    "No real merchant has been supplied or authorized.",
+    "No production credential was transferred or activated.",
+    "No live iFood order was created or processed."
+  ]
+}

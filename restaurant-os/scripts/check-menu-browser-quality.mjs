@@ -4677,7 +4677,9 @@ function deterministicEnvironment(config, rules) {
   // seguinte herdaria a sacola do anterior — o perfil do navegador e o mesmo — e
   // o numero de passos dependeria da ORDEM da matriz.
   try {
-    localStorage.clear();
+    // O exercicio de recovery opta por preservar o comando entre reloads do
+    // mesmo caso; ele proprio limpa o storage antes de iniciar cada caso.
+    if (!config.preserveStorage) localStorage.clear();
     if (config.seededCart) {
       // O produto e o REAL do cardapio, com o preco REAL. Semear um id
       // inventado faria a reconciliacao (`App.tsx:182-197`, `cart.ts:211-241`)
@@ -6593,14 +6595,20 @@ export {
   QUOTE_FIXTURE,
   STORE_FIXTURE,
   cardSdkDouble,
+  createSession,
   deterministicEnvironmentSource,
   deviceProfileDouble,
   driveDeliveryToCheckout,
+  evaluate,
+  installProviderDouble,
   mergeBaselineEntries,
+  openOrderSurface,
   pub03InpVerdict,
+  pub03RuntimeAudit,
   publicLinkRules,
   providerReplyFor,
   pub03PerformanceVerdict,
   storeFixtureForJourney,
   surfaceProbe,
+  waitForCondition,
 };

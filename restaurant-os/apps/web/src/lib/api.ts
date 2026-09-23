@@ -4666,6 +4666,8 @@ export type IntegrationReadinessItem = {
   title: string;
   status: "READY" | "BLOCKED" | "ACTION_REQUIRED" | "UNKNOWN";
   detail: string;
+  /** State-specific copy selected by the server, with item.detail as fallback. */
+  detailCode?: string;
   owner: "SYSTEM" | "MERCHANT";
   /**
    * O DADO que sustenta o status, como o backend calculou: `{
@@ -7083,6 +7085,13 @@ export type PaymentCharge = {
   settleError: string | null;
   expiresAt: string | null;
   createdAt: string;
+  /** Desfecho persistido; SETTLED continua descrevendo a captura original. */
+  refundIntent?: {
+    status: RefundIntentStatus;
+    outcome: RefundIntentOutcome | null;
+    providerConfirmedAt: string | null;
+    providerRefundedCents: number | null;
+  } | null;
 };
 
 /** Journal da devolucao, do jeito que o servidor o devolve. */

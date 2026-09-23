@@ -1,0 +1,1892 @@
+{
+  "schema": "mawall-queue-incident-readonly/1",
+  "observedAt": "2026-09-23T02:48:05.173Z",
+  "redisWrites": 0,
+  "jobTriggers": 0,
+  "scope": "metadata only; no job payloads, raw IDs, secrets, stack traces or raw error messages",
+  "queues": [
+    {
+      "name": "background-critical-v1",
+      "counts": {
+        "wait": 0,
+        "active": 0,
+        "paused": 0,
+        "prioritized": 0,
+        "failed": 3002,
+        "delayed": 4,
+        "completed": 1000
+      },
+      "failedInspected": 3002,
+      "failedScanExhausted": true,
+      "oldestFailedAt": "2026-07-19T00:08:24.543Z",
+      "newestFailedAt": "2026-08-27T00:25:13.350Z",
+      "failedLastHour": 0,
+      "failedLastDay": 0,
+      "failuresByDay": [
+        {
+          "key": "2026-07-19",
+          "count": 3000
+        },
+        {
+          "key": "2026-08-27",
+          "count": 2
+        }
+      ],
+      "failuresByNameAndCategory": [
+        {
+          "key": "projection.catch-up | UNCLASSIFIED_REDACTED",
+          "count": 2999
+        },
+        {
+          "key": "operational-alerts.scan | UNCLASSIFIED_REDACTED",
+          "count": 2
+        },
+        {
+          "key": "projection.catch-up | DATABASE_CONNECTION_FAILURE",
+          "count": 1
+        }
+      ],
+      "recentFailed": [
+        {
+          "name": "operational-alerts.scan",
+          "finishedAt": "2026-08-27T00:25:13.350Z",
+          "processedAt": "2026-08-27T00:25:12.802Z",
+          "createdAt": "2026-08-27T00:23:55.545Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "bfed1b291783b8b01b13b272836a56da3901af6f16b5a5a72449f27df896a262",
+          "reconciledFingerprint": "877f051864df6cfad73d913e1cc60cacdacb9bf90d13e1a073a4f0160de340d1"
+        },
+        {
+          "name": "operational-alerts.scan",
+          "finishedAt": "2026-08-27T00:24:13.239Z",
+          "processedAt": "2026-08-27T00:24:12.786Z",
+          "createdAt": "2026-08-27T00:22:55.541Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "bfed1b291783b8b01b13b272836a56da3901af6f16b5a5a72449f27df896a262",
+          "reconciledFingerprint": "877f051864df6cfad73d913e1cc60cacdacb9bf90d13e1a073a4f0160de340d1"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:22.858Z",
+          "processedAt": "2026-07-19T01:48:22.811Z",
+          "createdAt": "2026-07-19T01:48:05.414Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:20.730Z",
+          "processedAt": "2026-07-19T01:48:20.691Z",
+          "createdAt": "2026-07-19T01:48:03.403Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:18.799Z",
+          "processedAt": "2026-07-19T01:48:18.782Z",
+          "createdAt": "2026-07-19T01:48:01.393Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:16.668Z",
+          "processedAt": "2026-07-19T01:48:16.652Z",
+          "createdAt": "2026-07-19T01:47:59.381Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:14.777Z",
+          "processedAt": "2026-07-19T01:48:14.762Z",
+          "createdAt": "2026-07-19T01:47:57.370Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:12.676Z",
+          "processedAt": "2026-07-19T01:48:12.650Z",
+          "createdAt": "2026-07-19T01:47:55.363Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:10.691Z",
+          "processedAt": "2026-07-19T01:48:10.670Z",
+          "createdAt": "2026-07-19T01:47:53.358Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:08.572Z",
+          "processedAt": "2026-07-19T01:48:08.539Z",
+          "createdAt": "2026-07-19T01:47:51.341Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:06.556Z",
+          "processedAt": "2026-07-19T01:48:06.526Z",
+          "createdAt": "2026-07-19T01:47:49.330Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:04.562Z",
+          "processedAt": "2026-07-19T01:48:04.545Z",
+          "createdAt": "2026-07-19T01:47:47.421Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:02.663Z",
+          "processedAt": "2026-07-19T01:48:02.631Z",
+          "createdAt": "2026-07-19T01:47:45.416Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:48:00.701Z",
+          "processedAt": "2026-07-19T01:48:00.673Z",
+          "createdAt": "2026-07-19T01:47:43.399Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:58.700Z",
+          "processedAt": "2026-07-19T01:47:58.675Z",
+          "createdAt": "2026-07-19T01:47:41.391Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:56.591Z",
+          "processedAt": "2026-07-19T01:47:56.557Z",
+          "createdAt": "2026-07-19T01:47:39.381Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:54.769Z",
+          "processedAt": "2026-07-19T01:47:54.753Z",
+          "createdAt": "2026-07-19T01:47:37.364Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:52.679Z",
+          "processedAt": "2026-07-19T01:47:52.650Z",
+          "createdAt": "2026-07-19T01:47:35.359Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:50.558Z",
+          "processedAt": "2026-07-19T01:47:50.533Z",
+          "createdAt": "2026-07-19T01:47:33.343Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:48.567Z",
+          "processedAt": "2026-07-19T01:47:48.547Z",
+          "createdAt": "2026-07-19T01:47:31.332Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:46.551Z",
+          "processedAt": "2026-07-19T01:47:46.521Z",
+          "createdAt": "2026-07-19T01:47:29.423Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:44.746Z",
+          "processedAt": "2026-07-19T01:47:44.702Z",
+          "createdAt": "2026-07-19T01:47:27.329Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:42.705Z",
+          "processedAt": "2026-07-19T01:47:42.693Z",
+          "createdAt": "2026-07-19T01:47:25.330Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:40.544Z",
+          "processedAt": "2026-07-19T01:47:40.495Z",
+          "createdAt": "2026-07-19T01:47:23.331Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "projection.catch-up",
+          "finishedAt": "2026-07-19T01:47:38.686Z",
+          "processedAt": "2026-07-19T01:47:38.666Z",
+          "createdAt": "2026-07-19T01:47:21.377Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        }
+      ],
+      "recentCompletedByName": [
+        {
+          "key": "projection.catch-up | executed=true | null",
+          "count": 955
+        },
+        {
+          "key": "operational-alerts.scan | executed=true | null",
+          "count": 32
+        },
+        {
+          "key": "public-order.expire | executed=true | null",
+          "count": 6
+        },
+        {
+          "key": "payment.reconcile | executed=true | null",
+          "count": 6
+        },
+        {
+          "key": "unknown | executed=null | null",
+          "count": 1
+        }
+      ],
+      "recentFinancialCompleted": [
+        {
+          "name": "public-order.expire",
+          "finishedAt": "2026-09-23T02:45:36.789Z",
+          "processedAt": "2026-09-23T02:45:36.775Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "branches": 0,
+            "expired": 0,
+            "chargesReconciled": 0,
+            "chargeReconcileFailed": 0,
+            "released": 0,
+            "releaseRedelivered": 0,
+            "releaseFailed": 0
+          }
+        },
+        {
+          "name": "payment.reconcile",
+          "finishedAt": "2026-09-23T02:44:46.220Z",
+          "processedAt": "2026-09-23T02:44:46.204Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "scanned": 0,
+            "settled": 0,
+            "stillPending": 0,
+            "expired": 0,
+            "requiresManual": 0,
+            "prepaidAwaitingReview": 0,
+            "sweepFailed": 0,
+            "refundsClaimed": 0,
+            "refundsSucceeded": 0,
+            "refundsRetried": 0,
+            "refundsDeadLettered": 0
+          }
+        },
+        {
+          "name": "public-order.expire",
+          "finishedAt": "2026-09-23T02:40:36.794Z",
+          "processedAt": "2026-09-23T02:40:36.779Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "branches": 0,
+            "expired": 0,
+            "chargesReconciled": 0,
+            "chargeReconcileFailed": 0,
+            "released": 0,
+            "releaseRedelivered": 0,
+            "releaseFailed": 0
+          }
+        },
+        {
+          "name": "payment.reconcile",
+          "finishedAt": "2026-09-23T02:39:46.239Z",
+          "processedAt": "2026-09-23T02:39:46.225Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "scanned": 0,
+            "settled": 0,
+            "stillPending": 0,
+            "expired": 0,
+            "requiresManual": 0,
+            "prepaidAwaitingReview": 0,
+            "sweepFailed": 0,
+            "refundsClaimed": 0,
+            "refundsSucceeded": 0,
+            "refundsRetried": 0,
+            "refundsDeadLettered": 0
+          }
+        },
+        {
+          "name": "public-order.expire",
+          "finishedAt": "2026-09-23T02:35:36.795Z",
+          "processedAt": "2026-09-23T02:35:36.778Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "branches": 0,
+            "expired": 0,
+            "chargesReconciled": 0,
+            "chargeReconcileFailed": 0,
+            "released": 0,
+            "releaseRedelivered": 0,
+            "releaseFailed": 0
+          }
+        },
+        {
+          "name": "payment.reconcile",
+          "finishedAt": "2026-09-23T02:34:46.236Z",
+          "processedAt": "2026-09-23T02:34:46.220Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "scanned": 0,
+            "settled": 0,
+            "stillPending": 0,
+            "expired": 0,
+            "requiresManual": 0,
+            "prepaidAwaitingReview": 0,
+            "sweepFailed": 0,
+            "refundsClaimed": 0,
+            "refundsSucceeded": 0,
+            "refundsRetried": 0,
+            "refundsDeadLettered": 0
+          }
+        },
+        {
+          "name": "public-order.expire",
+          "finishedAt": "2026-09-23T02:30:36.795Z",
+          "processedAt": "2026-09-23T02:30:36.781Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "branches": 0,
+            "expired": 0,
+            "chargesReconciled": 0,
+            "chargeReconcileFailed": 0,
+            "released": 0,
+            "releaseRedelivered": 0,
+            "releaseFailed": 0
+          }
+        },
+        {
+          "name": "payment.reconcile",
+          "finishedAt": "2026-09-23T02:29:46.237Z",
+          "processedAt": "2026-09-23T02:29:46.211Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "scanned": 0,
+            "settled": 0,
+            "stillPending": 0,
+            "expired": 0,
+            "requiresManual": 0,
+            "prepaidAwaitingReview": 0,
+            "sweepFailed": 0,
+            "refundsClaimed": 0,
+            "refundsSucceeded": 0,
+            "refundsRetried": 0,
+            "refundsDeadLettered": 0
+          }
+        },
+        {
+          "name": "public-order.expire",
+          "finishedAt": "2026-09-23T02:25:36.848Z",
+          "processedAt": "2026-09-23T02:25:36.831Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "branches": 0,
+            "expired": 0,
+            "chargesReconciled": 0,
+            "chargeReconcileFailed": 0,
+            "released": 0,
+            "releaseRedelivered": 0,
+            "releaseFailed": 0
+          }
+        },
+        {
+          "name": "payment.reconcile",
+          "finishedAt": "2026-09-23T02:24:46.288Z",
+          "processedAt": "2026-09-23T02:24:46.273Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "scanned": 0,
+            "settled": 0,
+            "stillPending": 0,
+            "expired": 0,
+            "requiresManual": 0,
+            "prepaidAwaitingReview": 0,
+            "sweepFailed": 0,
+            "refundsClaimed": 0,
+            "refundsSucceeded": 0,
+            "refundsRetried": 0,
+            "refundsDeadLettered": 0
+          }
+        },
+        {
+          "name": "public-order.expire",
+          "finishedAt": "2026-09-23T02:20:36.850Z",
+          "processedAt": "2026-09-23T02:20:36.835Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "branches": 0,
+            "expired": 0,
+            "chargesReconciled": 0,
+            "chargeReconcileFailed": 0,
+            "released": 0,
+            "releaseRedelivered": 0,
+            "releaseFailed": 0
+          }
+        },
+        {
+          "name": "payment.reconcile",
+          "finishedAt": "2026-09-23T02:19:46.297Z",
+          "processedAt": "2026-09-23T02:19:46.267Z",
+          "executed": true,
+          "skipReason": null,
+          "result": {
+            "scanned": 0,
+            "settled": 0,
+            "stillPending": 0,
+            "expired": 0,
+            "requiresManual": 0,
+            "prepaidAwaitingReview": 0,
+            "sweepFailed": 0,
+            "refundsClaimed": 0,
+            "refundsSucceeded": 0,
+            "refundsRetried": 0,
+            "refundsDeadLettered": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "background-outbound-v1",
+      "counts": {
+        "wait": 0,
+        "active": 0,
+        "paused": 0,
+        "prioritized": 0,
+        "failed": 18,
+        "delayed": 1,
+        "completed": 1000
+      },
+      "failedInspected": 18,
+      "failedScanExhausted": true,
+      "oldestFailedAt": "2026-09-07T08:28:49.778Z",
+      "newestFailedAt": "2026-09-07T09:41:14.855Z",
+      "failedLastHour": 0,
+      "failedLastDay": 0,
+      "failuresByDay": [
+        {
+          "key": "2026-09-07",
+          "count": 18
+        }
+      ],
+      "failuresByNameAndCategory": [
+        {
+          "key": "outbox.relay | UNCLASSIFIED_REDACTED",
+          "count": 18
+        }
+      ],
+      "recentFailed": [
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:41:14.855Z",
+          "processedAt": "2026-09-07T09:41:12.854Z",
+          "createdAt": "2026-09-07T09:40:24.770Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:41:08.847Z",
+          "processedAt": "2026-09-07T09:41:06.843Z",
+          "createdAt": "2026-09-07T09:40:20.765Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:41:03.847Z",
+          "processedAt": "2026-09-07T09:41:01.843Z",
+          "createdAt": "2026-09-07T09:40:16.759Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:40:59.840Z",
+          "processedAt": "2026-09-07T09:40:57.837Z",
+          "createdAt": "2026-09-07T09:40:13.778Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:40:57.837Z",
+          "processedAt": "2026-09-07T09:40:55.832Z",
+          "createdAt": "2026-09-07T09:40:11.775Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:40:53.830Z",
+          "processedAt": "2026-09-07T09:40:51.828Z",
+          "createdAt": "2026-09-07T09:40:10.750Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:40:51.828Z",
+          "processedAt": "2026-09-07T09:40:49.824Z",
+          "createdAt": "2026-09-07T09:40:09.772Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:40:49.824Z",
+          "processedAt": "2026-09-07T09:40:47.822Z",
+          "createdAt": "2026-09-07T09:40:08.746Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T09:40:45.818Z",
+          "processedAt": "2026-09-07T09:40:43.816Z",
+          "createdAt": "2026-09-07T09:40:07.764Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:29:18.908Z",
+          "processedAt": "2026-09-07T08:29:16.906Z",
+          "createdAt": "2026-09-07T08:28:28.827Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:29:13.879Z",
+          "processedAt": "2026-09-07T08:29:11.875Z",
+          "createdAt": "2026-09-07T08:28:24.822Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:29:08.893Z",
+          "processedAt": "2026-09-07T08:29:06.890Z",
+          "createdAt": "2026-09-07T08:28:20.816Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:29:03.863Z",
+          "processedAt": "2026-09-07T08:29:01.850Z",
+          "createdAt": "2026-09-07T08:28:17.724Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:29:01.850Z",
+          "processedAt": "2026-09-07T08:28:59.848Z",
+          "createdAt": "2026-09-07T08:28:15.721Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:28:57.833Z",
+          "processedAt": "2026-09-07T08:28:55.820Z",
+          "createdAt": "2026-09-07T08:28:14.808Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:28:55.820Z",
+          "processedAt": "2026-09-07T08:28:53.814Z",
+          "createdAt": "2026-09-07T08:28:13.718Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:28:51.796Z",
+          "processedAt": "2026-09-07T08:28:49.778Z",
+          "createdAt": "2026-09-07T08:28:12.803Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        },
+        {
+          "name": "outbox.relay",
+          "finishedAt": "2026-09-07T08:28:49.778Z",
+          "processedAt": "2026-09-07T08:28:47.775Z",
+          "createdAt": "2026-09-07T08:28:11.800Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9576fe796defda22945d0db1822b73ed414bd90cb45d414f01276f1e948d53e8",
+          "reconciledFingerprint": "e45a94b8efc361fc5bc6cc76b0dcf7b6e332abac77717961f373cdd4cf23b46e"
+        }
+      ],
+      "recentCompletedByName": [
+        {
+          "key": "outbox.relay | executed=true | null",
+          "count": 999
+        },
+        {
+          "key": "unknown | executed=null | null",
+          "count": 1
+        }
+      ],
+      "recentFinancialCompleted": []
+    },
+    {
+      "name": "background-analytics-v1",
+      "counts": {
+        "wait": 0,
+        "active": 0,
+        "paused": 0,
+        "prioritized": 0,
+        "failed": 2762,
+        "delayed": 1,
+        "completed": 240
+      },
+      "failedInspected": 2762,
+      "failedScanExhausted": true,
+      "oldestFailedAt": "2026-07-18T12:26:33.032Z",
+      "newestFailedAt": "2026-07-19T02:55:02.518Z",
+      "failedLastHour": 0,
+      "failedLastDay": 0,
+      "failuresByDay": [
+        {
+          "key": "2026-07-18",
+          "count": 2133
+        },
+        {
+          "key": "2026-07-19",
+          "count": 629
+        }
+      ],
+      "failuresByNameAndCategory": [
+        {
+          "key": "operational-load.capture | UNCLASSIFIED_REDACTED",
+          "count": 2760
+        },
+        {
+          "key": "operational-load.capture | DATABASE_CONNECTION_FAILURE",
+          "count": 2
+        }
+      ],
+      "recentFailed": [
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:55:02.518Z",
+          "processedAt": "2026-07-19T02:55:02.510Z",
+          "createdAt": "2026-07-19T02:54:32.347Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:54:47.733Z",
+          "processedAt": "2026-07-19T02:54:47.724Z",
+          "createdAt": "2026-07-19T02:54:17.363Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:54:32.555Z",
+          "processedAt": "2026-07-19T02:54:32.547Z",
+          "createdAt": "2026-07-19T02:54:02.388Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:54:17.672Z",
+          "processedAt": "2026-07-19T02:54:17.663Z",
+          "createdAt": "2026-07-19T02:53:47.413Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:54:02.600Z",
+          "processedAt": "2026-07-19T02:54:02.592Z",
+          "createdAt": "2026-07-19T02:53:32.430Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:53:47.814Z",
+          "processedAt": "2026-07-19T02:53:47.806Z",
+          "createdAt": "2026-07-19T02:53:17.345Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:53:32.639Z",
+          "processedAt": "2026-07-19T02:53:32.630Z",
+          "createdAt": "2026-07-19T02:53:02.369Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:53:17.656Z",
+          "processedAt": "2026-07-19T02:53:17.647Z",
+          "createdAt": "2026-07-19T02:52:47.396Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "9fc55df67040e93707f924b1a1a0dec007df540b34b47945e692a50d464d7e83",
+          "reconciledFingerprint": "1f8e0e86e9805878f6cb07a58d39ea080ca0b55f48c507eca5c1e7daab3583b1"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:53:02.587Z",
+          "processedAt": "2026-07-19T02:53:02.580Z",
+          "createdAt": "2026-07-19T02:52:32.413Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:52:47.705Z",
+          "processedAt": "2026-07-19T02:52:47.697Z",
+          "createdAt": "2026-07-19T02:52:17.422Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:52:17.731Z",
+          "processedAt": "2026-07-19T02:52:17.723Z",
+          "createdAt": "2026-07-19T02:51:47.381Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:52:02.572Z",
+          "processedAt": "2026-07-19T02:52:02.565Z",
+          "createdAt": "2026-07-19T02:51:32.397Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:51:32.609Z",
+          "processedAt": "2026-07-19T02:51:32.600Z",
+          "createdAt": "2026-07-19T02:51:02.431Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:51:17.719Z",
+          "processedAt": "2026-07-19T02:51:17.711Z",
+          "createdAt": "2026-07-19T02:50:47.350Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:51:02.538Z",
+          "processedAt": "2026-07-19T02:51:02.529Z",
+          "createdAt": "2026-07-19T02:50:32.362Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:50:32.571Z",
+          "processedAt": "2026-07-19T02:50:32.562Z",
+          "createdAt": "2026-07-19T02:50:02.397Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:50:17.686Z",
+          "processedAt": "2026-07-19T02:50:17.677Z",
+          "createdAt": "2026-07-19T02:49:47.388Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:50:02.605Z",
+          "processedAt": "2026-07-19T02:50:02.596Z",
+          "createdAt": "2026-07-19T02:49:32.343Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:49:47.628Z",
+          "processedAt": "2026-07-19T02:49:47.619Z",
+          "createdAt": "2026-07-19T02:49:17.364Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:49:32.575Z",
+          "processedAt": "2026-07-19T02:49:32.562Z",
+          "createdAt": "2026-07-19T02:49:02.380Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:49:17.673Z",
+          "processedAt": "2026-07-19T02:49:17.664Z",
+          "createdAt": "2026-07-19T02:48:47.398Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:49:02.595Z",
+          "processedAt": "2026-07-19T02:49:02.587Z",
+          "createdAt": "2026-07-19T02:48:32.409Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:48:47.707Z",
+          "processedAt": "2026-07-19T02:48:47.699Z",
+          "createdAt": "2026-07-19T02:48:17.423Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:48:32.726Z",
+          "processedAt": "2026-07-19T02:48:32.718Z",
+          "createdAt": "2026-07-19T02:48:02.342Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        },
+        {
+          "name": "operational-load.capture",
+          "finishedAt": "2026-07-19T02:48:17.632Z",
+          "processedAt": "2026-07-19T02:48:17.623Z",
+          "createdAt": "2026-07-19T02:47:47.363Z",
+          "attempts": 5,
+          "reasonCategories": [
+            "UNCLASSIFIED_REDACTED"
+          ],
+          "reasonCodes": [],
+          "reasonFingerprint": "5f2da0b05144d6b35e5f45514d8025e52f61c5c4bd904dbc390bda4d74ad3493",
+          "reconciledFingerprint": "a7636113d254b3668f83955d19dc1dfcf7fc95cb4f8e9f269e03e8d550a374fa"
+        }
+      ],
+      "recentCompletedByName": [
+        {
+          "key": "operational-load.capture | executed=true | null",
+          "count": 239
+        },
+        {
+          "key": "unknown | executed=null | null",
+          "count": 1
+        }
+      ],
+      "recentFinancialCompleted": []
+    },
+    {
+      "name": "background-v1",
+      "counts": {
+        "wait": 0,
+        "active": 0,
+        "paused": 0,
+        "prioritized": 0,
+        "failed": 0,
+        "delayed": 0,
+        "completed": 1000
+      },
+      "failedInspected": 0,
+      "failedScanExhausted": true,
+      "oldestFailedAt": null,
+      "newestFailedAt": null,
+      "failedLastHour": 0,
+      "failedLastDay": 0,
+      "failuresByDay": [],
+      "failuresByNameAndCategory": [],
+      "recentFailed": [],
+      "recentCompletedByName": [
+        {
+          "key": "projection.catch-up | executed=true | null",
+          "count": 882
+        },
+        {
+          "key": "operational-load.capture | executed=true | null",
+          "count": 118
+        }
+      ],
+      "recentFinancialCompleted": []
+    }
+  ],
+  "deadLetter": {
+    "counts": {
+      "wait": 71042,
+      "active": 0,
+      "paused": 0,
+      "prioritized": 0,
+      "failed": 0,
+      "delayed": 0,
+      "completed": 0
+    },
+    "sampleDesign": {
+      "head": 500,
+      "tail": 100,
+      "stratifiedPositions": [
+        3552,
+        7104,
+        10656,
+        14208,
+        17760,
+        21312,
+        24864,
+        28416,
+        31968,
+        35521,
+        39073,
+        42625,
+        46177,
+        49729,
+        53281,
+        56833,
+        60385,
+        63937,
+        67489
+      ],
+      "perStratum": 5,
+      "deduplicatedInspected": 695,
+      "notAFullCensus": true
+    },
+    "sampleByName": [
+      {
+        "key": "outbox.relay",
+        "count": 431
+      },
+      {
+        "key": "projection.catch-up",
+        "count": 205
+      },
+      {
+        "key": "operational-load.capture",
+        "count": 57
+      },
+      {
+        "key": "operational-alerts.scan",
+        "count": 2
+      }
+    ],
+    "sampleByDay": [
+      {
+        "key": "2026-07-19",
+        "count": 500
+      },
+      {
+        "key": "2026-07-18",
+        "count": 175
+      },
+      {
+        "key": "2026-09-07",
+        "count": 18
+      },
+      {
+        "key": "2026-08-27",
+        "count": 2
+      }
+    ],
+    "sampleByErrorType": [
+      {
+        "key": "DriverAdapterError",
+        "count": 412
+      },
+      {
+        "key": "PrismaClientKnownRequestError",
+        "count": 252
+      },
+      {
+        "key": "LoadMonitorTickError",
+        "count": 29
+      },
+      {
+        "key": "AlertsEngineScanError",
+        "count": 2
+      }
+    ],
+    "sampleByFingerprint": [
+      {
+        "key": "af0ac24a2777e7134305166ba0a23c04744065d9f7a7c72f7e774c6faf98b074",
+        "count": 364
+      },
+      {
+        "key": "46f1922f8d4e3b69ef703157af42603f3d00c4176f59e0adc398ab5340e40bf9",
+        "count": 201
+      },
+      {
+        "key": "9e5f27f4737f627836238be33732c3e129e5845d67c139dae71789562022a034",
+        "count": 44
+      },
+      {
+        "key": "0e3829476172d09d659918ddd04d60ea612815931b756f785c72b0af40ddc5bd",
+        "count": 27
+      },
+      {
+        "key": "1879e3895fb08331fa80d08931a2f75bbeed3abb2c83b06fca063e592fb246e2",
+        "count": 27
+      },
+      {
+        "key": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "count": 18
+      },
+      {
+        "key": "b22c5876a746d03189261be740ca8ec669e381242b6b83f0f32114d9e003b481",
+        "count": 4
+      },
+      {
+        "key": "898d9d003c415025f9e829a354eb9746b5622ed1f64fb00c9d1f0a755123b20a",
+        "count": 3
+      },
+      {
+        "key": "2878708f0432e9fdbc5837e513b36effdc91fa9b5352662764c9706ed01fd57e",
+        "count": 2
+      },
+      {
+        "key": "d8da3bcd8c796264a0847f635f9413b02dac447284e07985fa94f1ad1d52e24f",
+        "count": 2
+      },
+      {
+        "key": "1db2243ab4f6d6724ab6dc731559b3bdbb37845cb26b23122caed8315d7c704c",
+        "count": 1
+      },
+      {
+        "key": "4b76869b74a2709ef25f6586e652f12b304abeb1732216c48d5197f58cf9120b",
+        "count": 1
+      },
+      {
+        "key": "3b9c8e16654c903ef180445758146a15ee8e1302dfbfef32774b194435a81bd4",
+        "count": 1
+      }
+    ],
+    "sampleByMatchedCategory": [
+      {
+        "key": "FINGERPRINT_WITHOUT_RETAINED_SOURCE",
+        "count": 695
+      }
+    ],
+    "headNewestFailedAt": "2026-09-07T09:41:14.857Z",
+    "headOldestFailedAt": "2026-07-19T02:49:55.973Z",
+    "recentEnvelopes": [
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:41:14.859Z",
+        "failedAt": "2026-09-07T09:41:14.857Z",
+        "scheduledAt": "2026-09-07T09:40:25.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:41:08.852Z",
+        "failedAt": "2026-09-07T09:41:08.848Z",
+        "scheduledAt": "2026-09-07T09:40:21.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:41:03.850Z",
+        "failedAt": "2026-09-07T09:41:03.848Z",
+        "scheduledAt": "2026-09-07T09:40:17.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:40:59.843Z",
+        "failedAt": "2026-09-07T09:40:59.841Z",
+        "scheduledAt": "2026-09-07T09:40:14.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:40:57.841Z",
+        "failedAt": "2026-09-07T09:40:57.839Z",
+        "scheduledAt": "2026-09-07T09:40:12.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:40:53.833Z",
+        "failedAt": "2026-09-07T09:40:53.831Z",
+        "scheduledAt": "2026-09-07T09:40:11.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:40:51.830Z",
+        "failedAt": "2026-09-07T09:40:51.829Z",
+        "scheduledAt": "2026-09-07T09:40:10.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:40:49.827Z",
+        "failedAt": "2026-09-07T09:40:49.825Z",
+        "scheduledAt": "2026-09-07T09:40:09.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T09:40:45.822Z",
+        "failedAt": "2026-09-07T09:40:45.820Z",
+        "scheduledAt": "2026-09-07T09:40:08.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:29:18.911Z",
+        "failedAt": "2026-09-07T08:29:18.909Z",
+        "scheduledAt": "2026-09-07T08:28:29.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:29:13.881Z",
+        "failedAt": "2026-09-07T08:29:13.880Z",
+        "scheduledAt": "2026-09-07T08:28:25.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:29:08.896Z",
+        "failedAt": "2026-09-07T08:29:08.894Z",
+        "scheduledAt": "2026-09-07T08:28:21.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:29:03.866Z",
+        "failedAt": "2026-09-07T08:29:03.864Z",
+        "scheduledAt": "2026-09-07T08:28:18.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:29:01.863Z",
+        "failedAt": "2026-09-07T08:29:01.862Z",
+        "scheduledAt": "2026-09-07T08:28:16.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:28:57.847Z",
+        "failedAt": "2026-09-07T08:28:57.845Z",
+        "scheduledAt": "2026-09-07T08:28:15.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:28:55.833Z",
+        "failedAt": "2026-09-07T08:28:55.832Z",
+        "scheduledAt": "2026-09-07T08:28:14.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:28:51.813Z",
+        "failedAt": "2026-09-07T08:28:51.812Z",
+        "scheduledAt": "2026-09-07T08:28:13.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-09-07T08:28:49.796Z",
+        "failedAt": "2026-09-07T08:28:49.794Z",
+        "scheduledAt": "2026-09-07T08:28:12.714Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "d830bb83a9e24c13e8052284636a69c6d3dee85433fc02166e95513fd5d79832",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "operational-alerts.scan",
+        "enqueuedAt": "2026-08-27T00:25:13.374Z",
+        "failedAt": "2026-08-27T00:25:13.367Z",
+        "scheduledAt": "2026-08-27T00:24:55.535Z",
+        "schemaVersion": 2,
+        "errorType": "AlertsEngineScanError",
+        "reasonFingerprint": "2878708f0432e9fdbc5837e513b36effdc91fa9b5352662764c9706ed01fd57e",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "operational-alerts.scan",
+        "enqueuedAt": "2026-08-27T00:24:13.269Z",
+        "failedAt": "2026-08-27T00:24:13.263Z",
+        "scheduledAt": "2026-08-27T00:23:55.535Z",
+        "schemaVersion": 2,
+        "errorType": "AlertsEngineScanError",
+        "reasonFingerprint": "2878708f0432e9fdbc5837e513b36effdc91fa9b5352662764c9706ed01fd57e",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-07-19T02:55:02.919Z",
+        "failedAt": "2026-07-19T02:55:02.918Z",
+        "scheduledAt": "2026-07-19T02:54:47.714Z",
+        "schemaVersion": 2,
+        "errorType": "DriverAdapterError",
+        "reasonFingerprint": "af0ac24a2777e7134305166ba0a23c04744065d9f7a7c72f7e774c6faf98b074",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "projection.catch-up",
+        "enqueuedAt": "2026-07-19T02:55:02.532Z",
+        "failedAt": "2026-07-19T02:55:02.528Z",
+        "scheduledAt": "2026-07-19T02:54:47.324Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "46f1922f8d4e3b69ef703157af42603f3d00c4176f59e0adc398ab5340e40bf9",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "operational-load.capture",
+        "enqueuedAt": "2026-07-19T02:55:02.520Z",
+        "failedAt": "2026-07-19T02:55:02.519Z",
+        "scheduledAt": "2026-07-19T02:54:47.339Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "46f1922f8d4e3b69ef703157af42603f3d00c4176f59e0adc398ab5340e40bf9",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-07-19T02:55:01.907Z",
+        "failedAt": "2026-07-19T02:55:01.907Z",
+        "scheduledAt": "2026-07-19T02:54:46.714Z",
+        "schemaVersion": 2,
+        "errorType": "DriverAdapterError",
+        "reasonFingerprint": "af0ac24a2777e7134305166ba0a23c04744065d9f7a7c72f7e774c6faf98b074",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-07-19T02:55:00.803Z",
+        "failedAt": "2026-07-19T02:55:00.802Z",
+        "scheduledAt": "2026-07-19T02:54:45.714Z",
+        "schemaVersion": 2,
+        "errorType": "DriverAdapterError",
+        "reasonFingerprint": "af0ac24a2777e7134305166ba0a23c04744065d9f7a7c72f7e774c6faf98b074",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      }
+    ],
+    "oldestListEnvelopes": [
+      {
+        "name": "operational-load.capture",
+        "enqueuedAt": "2026-07-18T14:08:17.817Z",
+        "failedAt": "2026-07-18T14:08:17.816Z",
+        "scheduledAt": "2026-07-18T14:08:02.339Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "0e3829476172d09d659918ddd04d60ea612815931b756f785c72b0af40ddc5bd",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-07-18T14:08:11.882Z",
+        "failedAt": "2026-07-18T14:08:11.881Z",
+        "scheduledAt": "2026-07-18T14:07:56.714Z",
+        "schemaVersion": 2,
+        "errorType": "DriverAdapterError",
+        "reasonFingerprint": "9e5f27f4737f627836238be33732c3e129e5845d67c139dae71789562022a034",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-07-18T14:08:11.004Z",
+        "failedAt": "2026-07-18T14:08:11.003Z",
+        "scheduledAt": "2026-07-18T14:07:55.714Z",
+        "schemaVersion": 2,
+        "errorType": "DriverAdapterError",
+        "reasonFingerprint": "9e5f27f4737f627836238be33732c3e129e5845d67c139dae71789562022a034",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "projection.catch-up",
+        "enqueuedAt": "2026-07-18T14:08:10.796Z",
+        "failedAt": "2026-07-18T14:08:10.791Z",
+        "scheduledAt": "2026-07-18T14:07:55.324Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "0e3829476172d09d659918ddd04d60ea612815931b756f785c72b0af40ddc5bd",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-07-18T14:08:08.970Z",
+        "failedAt": "2026-07-18T14:08:08.969Z",
+        "scheduledAt": "2026-07-18T14:07:53.714Z",
+        "schemaVersion": 2,
+        "errorType": "DriverAdapterError",
+        "reasonFingerprint": "9e5f27f4737f627836238be33732c3e129e5845d67c139dae71789562022a034",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "projection.catch-up",
+        "enqueuedAt": "2026-07-18T14:08:08.684Z",
+        "failedAt": "2026-07-18T14:08:08.680Z",
+        "scheduledAt": "2026-07-18T14:07:53.324Z",
+        "schemaVersion": 2,
+        "errorType": "PrismaClientKnownRequestError",
+        "reasonFingerprint": "0e3829476172d09d659918ddd04d60ea612815931b756f785c72b0af40ddc5bd",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-07-18T14:08:07.953Z",
+        "failedAt": "2026-07-18T14:08:07.952Z",
+        "scheduledAt": "2026-07-18T14:07:52.714Z",
+        "schemaVersion": 2,
+        "errorType": "DriverAdapterError",
+        "reasonFingerprint": "9e5f27f4737f627836238be33732c3e129e5845d67c139dae71789562022a034",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      },
+      {
+        "name": "outbox.relay",
+        "enqueuedAt": "2026-07-18T14:08:06.948Z",
+        "failedAt": "2026-07-18T14:08:06.947Z",
+        "scheduledAt": "2026-07-18T14:07:51.714Z",
+        "schemaVersion": 2,
+        "errorType": "DriverAdapterError",
+        "reasonFingerprint": "9e5f27f4737f627836238be33732c3e129e5845d67c139dae71789562022a034",
+        "matchedReasonCategories": [
+          "FINGERPRINT_WITHOUT_RETAINED_SOURCE"
+        ],
+        "attempts": 5
+      }
+    ]
+  },
+  "finishedAt": "2026-09-23T02:48:22.495Z"
+}

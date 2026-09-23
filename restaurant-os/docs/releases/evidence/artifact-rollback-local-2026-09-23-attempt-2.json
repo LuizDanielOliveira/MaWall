@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "scope": "LOCAL_SYNTHETIC_RESTORE_AND_ARTIFACT_ROLLBACK",
+  "status": "FAILED",
+  "startedAt": "2026-09-23T02:34:38.367Z",
+  "currentSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "targetSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+  "cloudOperations": 0,
+  "productionDatabaseConnections": 0,
+  "productionBackupDownloads": 0,
+  "phase": "build-current",
+  "artifacts": [],
+  "appRuns": [],
+  "cleanup": "STOPPED_AND_REMOVED",
+  "limitations": [
+    "Synthetic fixture, not another production-backup restore",
+    "Locally compiled committed source with existing dependencies, not Railway images",
+    "Read-only HTTP smoke; no payment, refund, jobs, queue or write-compatibility certification",
+    "Node transport guards over trusted code, not an OS firewall",
+    "No production routing, image rollback, volume failover or end-to-end production RTO/RPO"
+  ],
+  "artifactWindow": {
+    "ancestor": true,
+    "changedSchemaPaths": []
+  },
+  "candidateHead": "0fa0374535d722a55a64adacea55c806313c67b4",
+  "toolchain": {
+    "node": "v22.23.2",
+    "postgres": "postgres (PostgreSQL) 18.6",
+    "typescript": "5.9.3"
+  },
+  "privateDirectory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-artifact-rollback-fZhfkM",
+  "errorCode": "PROCESS_OUTPUT_LIMIT",
+  "errorMessageSha256": "d3414031a7f7cc7454d34d44f592cc22194f15c2ec5a0de45631717519cd3289",
+  "finishedAt": "2026-09-23T02:35:51.489Z",
+  "elapsedSecondsIncludingBuildAndCleanup": 73.123,
+  "runnerSha256": "2fb9ea22594b180d3c583b8cbfc9243d32d382060090dac8317fd29af43a9bb9"
+}

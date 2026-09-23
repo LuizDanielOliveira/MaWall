@@ -330,6 +330,42 @@ const ptBRIntegrations = {
           MERCHANT: "Você",
         },
         items: {
+          ifood_application_review: {
+            title: "Liberação do aplicativo no iFood",
+            detail:
+              "Confira o status do aplicativo no Portal do Desenvolvedor.",
+            details: {
+              unknown:
+                "Não há observação documentada para o clientId declarado nesta conexão. Confira a identidade e o status do aplicativo no Portal do Desenvolvedor; conexão ativa não comprova liberação.",
+              approved:
+                "A última observação documentada mostra o aplicativo aprovado. A autorização desta loja e a ativação do sistema continuam sendo verificações separadas.",
+              pending:
+                "O aplicativo ainda não tem liberação produtiva na última observação do Portal. O ensaio Order/Events aprovado é preservado; acompanhe a revisão do aplicativo, sem repetir o ensaio por causa deste aviso.",
+            },
+          },
+          ifood_merchant_authorization: {
+            title: "Autorização desta loja no aplicativo",
+            detail: "Confirme o acesso da loja pelo aplicativo no iFood.",
+            details: {
+              unknown:
+                "A autorização desta loja pelo aplicativo ainda não foi documentada. Ter merchantId ou uma conexão ativa no MaWall não prova a autorização no iFood.",
+              documented:
+                "Esta loja consta na última observação documentada do aplicativo. Confirme o acesso com a credencial correspondente antes da ativação; esta leitura não consulta o parceiro.",
+              missing:
+                "Esta loja não consta como autorizada na última observação do aplicativo. Solicite e confirme o acesso no iFood antes de receber pedidos reais.",
+            },
+          },
+          ifood_runtime: {
+            title: "Operação produtiva no MaWall",
+            detail:
+              "A ativação do sistema é independente da homologação do aplicativo.",
+            details: {
+              blocked:
+                "A operação produtiva do iFood continua desativada neste ambiente. Homologação, revisão do aplicativo e permissão da loja são etapas separadas; esta tela não ativa a integração nem libera comandos.",
+              enabled:
+                "O ambiente de produção permite executar a integração. Isso não substitui a liberação do aplicativo, a autorização da loja nem as provas de cada módulo.",
+            },
+          },
           connection_active: {
             title: "Conexão ativa e sincronizando",
             detail:
@@ -371,9 +407,15 @@ const ptBRIntegrations = {
               "Responda as disputas da Plataforma de Negociação antes do prazo. Passado o prazo quem decide é o iFood.",
           },
           homologation_order: {
-            title: "Homologação do módulo Order",
+            title: "Ensaio de homologação Order e Events",
             detail:
-              "Wizard self-service em Portal do Desenvolvedor > Homologação > Nova homologação (só o dono do app, conta CNPJ): app, loja de teste, Polling; testa conectividade, confirmar, cancelar, despachar e concluir. Relatório na hora e análise final de especialistas. Rejeitou: corrige e tenta de novo só 4 horas depois. Se o Portal mostrar o processo antigo, é chamado + sessão de ~45 min e 15 dias por reprovação.",
+              "Confira o relatório do aplicativo em Homologação no Portal do Desenvolvedor. O ensaio, a revisão do aplicativo e o acesso às lojas são etapas separadas.",
+            details: {
+              approved:
+                "O ensaio Order/Events desta aplicação foi aprovado por polling. A aprovação do ensaio não libera outros módulos, não encerra a revisão do aplicativo e não autoriza restaurantes automaticamente.",
+              unknown:
+                "Não há relatório de homologação identificado para o aplicativo declarado nesta conexão. Confira o resultado em Homologação no Portal do Desenvolvedor; ausência de registro aqui não significa reprovação nem exige refazer um ensaio aprovado.",
+            },
           },
           homologation_logistics: {
             title: "Homologação do módulo Logistics",
@@ -677,16 +719,16 @@ const ptBRIntegrations = {
        * do parceiro nada sai, e a homologação tem custo em tentativa perdida.
        */
       uncertified: {
-        title: "Liberado sem homologação — leia antes de usar",
+        title: "Cada integração tem seu escopo de operação",
         decision:
-          "Esta área foi destravada em 16/08/2026 por decisão do dono, SEM certificação INT-01. Nenhum aceite foi provado item a item, diferente do módulo de entregas e da IA em leitura.",
+          "O checklist separa o ensaio de homologação, a revisão do aplicativo, o acesso à loja e a ativação no MaWall.",
         notHomologated:
-          "A loja NÃO está homologada no iFood. Order, Logistics e Financial continuam pendentes no Portal do Desenvolvedor — o checklist abaixo lista cada uma.",
+          "Uma aprovação de Order/Events vale para esse escopo; os demais módulos precisam de suas próprias permissões e provas.",
         noCredential:
-          "Sem credencial do parceiro (clientId, clientSecret e merchantId) na conexão, nada sai desta tela: nenhum comando chega ao iFood.",
-        cost:
-          "Mandar comando de produção para uma loja não homologada pode queimar o cadastro. Order: wizard com 1 tentativa a cada 4 horas; Catalog, Financial, Merchant e Review: sessão com analista e 15 dias por reprovação.",
-        docLink: "Registro da decisão: docs/releases/int01-owner-release-2026-08-16.md",
+          "A credencial precisa corresponder ao aplicativo e à loja autorizada. Uma conexão marcada como ativa não confirma essas etapas sozinha.",
+        cost: "Consultar a prontidão não ativa a integração. As operações continuam sujeitas às permissões e às regras de cada ambiente.",
+        docLink:
+          "As evidências documentadas mostram a data e o aplicativo a que pertencem.",
       },
       refresh: "Atualizar",
       newConnection: "Nova conexão",
