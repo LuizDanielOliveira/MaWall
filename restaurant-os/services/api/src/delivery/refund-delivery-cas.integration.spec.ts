@@ -464,6 +464,110 @@ describe('PX-02 + DL-01 durable refund and delivery CAS', () => {
     },
   );
 
+  for (const race of ['none', 'paid', 'paid-at'] as const) {
+    tenantIt(
+      `finishes an expired unpaid intent only with terminal PSP evidence (${race})`,
+      async () => {
+        const fixture = await seedPaidPublicCharge(prismaControl);
+        tenantIds.add(fixture.tenantId);
+        await prismaControl.paymentCharge.update({
+          where: { id: fixture.chargeId },
+          data: {
+            provider: 'mercadopago',
+            accountRef: 'test-collector',
+            status: 'PENDING',
+            paidAt: null,
+          },
+        });
+        const charge = await prismaControl.paymentCharge.findUniqueOrThrow({
+          where: { id: fixture.chargeId },
+        });
+        const provider = {
+          provider: 'mercadopago',
+          environment: 'sandbox',
+          accountRef: 'test-collector',
+          consultCharge: jest.fn(async () => {
+            if (race !== 'none') {
+              await prismaB.paymentCharge.update({
+                where: { id: fixture.chargeId },
+                data: {
+                  paidAt: new Date(),
+                  ...(race === 'paid' ? { status: 'PAID' as const } : {}),
+                },
+              });
+            }
+            return {
+              providerChargeId: charge.providerChargeId,
+              providerStatus: 'cancelled',
+              paid: false,
+              refundableChargeId: null,
+              refundedChargeId: null,
+              refundedCents: 0,
+            };
+          }),
+          refundPixCharge: jest.fn(),
+        };
+        const reversePayment = jest.fn();
+        const service = new RefundIntentService(
+          prismaA,
+          { enabled: () => false } as never,
+          { reversePayment } as never,
+          tenantContext,
+          { for: async () => provider } as never,
+        );
+        const [created] = await service.createForPublicOrderTicket({
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+          publicOrderTicketId: fixture.ticketId,
+          reason: 'Pedido expirou sem pagamento',
+          createdBy: 'test-expiry',
+        });
+        await prismaControl.paymentCharge.update({
+          where: { id: fixture.chargeId },
+          data: { status: 'EXPIRED' },
+        });
+        const result = await service.processDue(1);
+        const completed = await prismaControl.refundIntent.findUniqueOrThrow({
+          where: { id: created.id },
+        });
+        const after = await prismaControl.paymentCharge.findUniqueOrThrow({
+          where: { id: fixture.chargeId },
+        });
+        expect(provider.refundPixCharge).not.toHaveBeenCalled();
+        expect(reversePayment).not.toHaveBeenCalled();
+        if (race === 'none') {
+          expect(result).toMatchObject({
+            claimed: 1,
+            succeeded: 1,
+            retried: 0,
+          });
+          expect(completed).toMatchObject({
+            status: 'SUCCEEDED',
+            outcome: 'NOT_CAPTURED',
+            providerRefundedCents: 0,
+          });
+          expect(completed.providerConfirmedAt).not.toBeNull();
+          expect(after).toMatchObject({ status: 'EXPIRED', paidAt: null });
+          expect(await service.processDue(1)).toMatchObject({ claimed: 0 });
+          expect(provider.consultCharge).toHaveBeenCalledTimes(1);
+        } else {
+          expect(result).toMatchObject({
+            claimed: 1,
+            succeeded: 0,
+            retried: 1,
+          });
+          expect(completed).toMatchObject({
+            status: 'RETRYING',
+            outcome: null,
+            lastErrorCode: 'REFUND_CHARGE_TARGET_CHANGED',
+          });
+          expect(after.paidAt).not.toBeNull();
+          expect(after.status).toBe(race === 'paid' ? 'PAID' : 'EXPIRED');
+        }
+      },
+    );
+  }
+
   tenantIt(
     'recovers a real rollback after PSP success without a second refund',
     async () => {

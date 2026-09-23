@@ -1224,7 +1224,15 @@ export class RefundIntentService {
             branchId: intent.branchId,
             billId: null,
             publicOrderTicketId: charge.publicOrderTicketId,
-            status: { in: ['PENDING', 'PAID', 'SETTLED'] },
+            // Expiry can win before the worker consults the PSP. A terminal
+            // no-capture receipt may close that intent, but never overwrite
+            // a payment recorded while the provider request was in flight.
+            ...(outcome === RefundIntentOutcome.NOT_CAPTURED
+              ? {
+                  status: { in: ['PENDING', 'EXPIRED'] as const },
+                  paidAt: null,
+                }
+              : { status: { in: ['PENDING', 'PAID', 'SETTLED'] as const } }),
           },
           data: {
             status:
