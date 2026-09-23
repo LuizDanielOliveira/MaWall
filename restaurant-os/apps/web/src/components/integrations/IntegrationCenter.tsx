@@ -96,6 +96,7 @@ import { ChannelFinancePanel } from "./ChannelFinancePanel";
 import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
+import { IntegrationSetupCenter } from "./IntegrationSetupCenter";
 import type { ReadinessAction } from "../../lib/integration-readiness";
 import { WebhookDeliveryPortal } from "./WebhookDeliveryPortal";
 import { IntegrationTabNav } from "./IntegrationTabNav";
@@ -119,6 +120,7 @@ import "./integrations.css";
 type Props = {
   token: string | null;
   canViewReadiness: boolean;
+  canConfigure?: boolean;
   canManage: boolean;
   /** Default is the proven legacy surface; Hub V2 is an explicit canary. */
   experience?: "legacy" | "hub-v2";
@@ -214,8 +216,19 @@ export function IntegrationCenter(props: Props) {
   // The diagnostic must remain available when writes are disabled, without
   // mounting management hooks or reading cached provider/configuration data.
   if (!props.canManage) {
+    if (props.canConfigure === true) {
+      return (
+        <IntegrationSetupCenter
+          token={props.token}
+          renderWizard={(wizardProps) => <ConnectionWizard {...wizardProps} />}
+        />
+      );
+    }
     return (
-      <section className="integration-page" aria-labelledby="integrations-title">
+      <section
+        className="integration-page"
+        aria-labelledby="integrations-title"
+      >
         <h2 id="integrations-title">{t("integrations.center.title")}</h2>
         <IntegrationReadinessPanel token={props.token} readOnly />
       </section>
@@ -1842,6 +1855,9 @@ function ConnectionWizard({
   step,
   draft,
   pending,
+  editing = false,
+  configurationOnly = false,
+  storedSecret = false,
   onDraft,
   onStep,
   onClose,
@@ -1851,6 +1867,9 @@ function ConnectionWizard({
   step: number;
   draft: WizardDraft;
   pending: boolean;
+  editing?: boolean;
+  configurationOnly?: boolean;
+  storedSecret?: boolean;
   onDraft: (draft: WizardDraft) => void;
   onStep: (step: number) => void;
   onClose: () => void;
@@ -1858,10 +1877,18 @@ function ConnectionWizard({
 }) {
   const { t } = useTranslation();
   const presentation = providerPresentationKeys[draft.provider];
+  const stepLabel = t(
+    configurationOnly
+      ? "integrations.center.setup.step"
+      : "integrations.center.wizard.step",
+    { step: configurationOnly ? step - 1 : step },
+  );
   const catalogued = providers.find(
     (entry) => entry.provider === draft.provider,
   );
-  const configReady = isIntegrationConfigReady(draft);
+  const configReady = isIntegrationConfigReady(
+    storedSecret && !draft.secret ? { ...draft, secret: "stored" } : draft,
+  );
   const secretRequired = integrationRequiresSealedSecret(draft.provider);
   const ready = Boolean(draft.displayName.trim()) && configReady;
   const canContinue =
@@ -1877,24 +1904,30 @@ function ConnectionWizard({
     >
       <header>
         <div>
-          <span>{t("integrations.center.wizard.step", { step })}</span>
+          <span>{stepLabel}</span>
           <h2 id="integration-wizard-title">
-            {t("integrations.center.wizard.title")}
+            {t(
+              editing
+                ? "integrations.center.setup.edit"
+                : "integrations.center.wizard.title",
+            )}
           </h2>
         </div>
         <button
           className="cust-ghost"
           onClick={onClose}
+          disabled={pending}
           aria-label={t("integrations.center.wizard.closeAria")}
         >
           <X size={17} />
         </button>
       </header>
-      <div
-        className="wizard-progress"
-        aria-label={t("integrations.center.wizard.step", { step })}
-      >
-        <span style={{ width: `${step * 33.333}%` }} />
+      <div className="wizard-progress" aria-label={stepLabel}>
+        <span
+          style={{
+            width: `${configurationOnly ? (step - 1) * 50 : step * 33.333}%`,
+          }}
+        />
       </div>
 
       {step === 1 && (
@@ -2021,7 +2054,13 @@ function ConnectionWizard({
                     onDraft({ ...draft, secret: event.target.value })
                   }
                 />
-                <small>{t("integrations.center.wizard.secretHint")}</small>
+                <small>
+                  {t(
+                    storedSecret
+                      ? "integrations.center.setup.keepSecret"
+                      : "integrations.center.wizard.secretHint",
+                  )}
+                </small>
               </label>
               <label>
                 {t("integrations.center.wizard.ifoodCommission")}
@@ -2104,34 +2143,38 @@ function ConnectionWizard({
               <dt>{t("integrations.center.wizard.review.provider")}</dt>
               <dd>{draft.provider}</dd>
             </div>
-            <div>
-              <dt>{t("integrations.center.wizard.review.mode")}</dt>
-              {/*
+            {!configurationOnly && (
+              <div>
+                <dt>{t("integrations.center.wizard.review.mode")}</dt>
+                {/*
                 Vem do catalogo, nunca escrito fixo. Enquanto era
                 `SHADOW_READ_ONLY` literal, a revisao afirmava um modo e o
                 payload enviava outro — o iFood opera em READ_ONLY.
               */}
-              <dd>{catalogued?.mode ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("integrations.center.wizard.review.environment")}</dt>
-              {/*
+                <dd>{catalogued?.mode ?? "—"}</dd>
+              </div>
+            )}
+            {!configurationOnly && (
+              <div>
+                <dt>{t("integrations.center.wizard.review.environment")}</dt>
+                {/*
                 Sem cair em "csv" por omissao: um provider fora da lista
                 aparecia como ambiente csv, que nao quer dizer nada para quem
                 esta conectando um marketplace.
               */}
-              <dd>
-                {draft.provider === "nuvem-fiscal"
-                  ? "sandbox"
-                  : draft.provider === "fixture-br-pos"
-                    ? "fixture"
-                    : draft.provider === "csv-br-pos"
-                      ? "csv"
-                      : draft.provider === "ifood"
-                        ? "merchant-api"
-                        : "—"}
-              </dd>
-            </div>
+                <dd>
+                  {draft.provider === "nuvem-fiscal"
+                    ? "sandbox"
+                    : draft.provider === "fixture-br-pos"
+                      ? "fixture"
+                      : draft.provider === "csv-br-pos"
+                        ? "csv"
+                        : draft.provider === "ifood"
+                          ? "merchant-api"
+                          : "—"}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>{t("integrations.center.wizard.review.credential")}</dt>
               {/*
@@ -2141,11 +2184,13 @@ function ConnectionWizard({
                 recusar com 400.
               */}
               <dd>
-                {draft.secret
-                  ? t("integrations.center.wizard.review.sealed")
-                  : secretRequired
-                    ? t("integrations.center.wizard.review.missing")
-                    : t("integrations.center.wizard.review.notRequired")}
+                {storedSecret && !draft.secret
+                  ? t("integrations.center.setup.credentialsSaved")
+                  : draft.secret
+                    ? t("integrations.center.wizard.review.sealed")
+                    : secretRequired
+                      ? t("integrations.center.wizard.review.missing")
+                      : t("integrations.center.wizard.review.notRequired")}
               </dd>
             </div>
             {draft.provider === "ifood" && (
@@ -2176,8 +2221,12 @@ function ConnectionWizard({
       )}
 
       <footer>
-        {step > 1 && (
-          <button className="cust-ghost" onClick={() => onStep(step - 1)}>
+        {step > (editing || configurationOnly ? 2 : 1) && (
+          <button
+            className="cust-ghost"
+            disabled={pending}
+            onClick={() => onStep(step - 1)}
+          >
             <ArrowLeft size={14} /> {t("integrations.center.wizard.back")}
           </button>
         )}
@@ -2186,7 +2235,7 @@ function ConnectionWizard({
           <button
             className="cust-primary"
             onClick={() => onStep(step + 1)}
-            disabled={!canContinue}
+            disabled={!canContinue || pending}
           >
             {t("integrations.center.wizard.continue")} <ArrowRight size={14} />
           </button>
@@ -2194,11 +2243,15 @@ function ConnectionWizard({
           <button
             className="cust-primary"
             onClick={onCreate}
-            disabled={pending}
+            disabled={pending || !ready}
           >
             {pending
               ? t("integrations.center.wizard.creating")
-              : t("integrations.center.wizard.create")}{" "}
+              : t(
+                  editing
+                    ? "integrations.center.setup.save"
+                    : "integrations.center.wizard.create",
+                )}{" "}
             <Check size={14} />
           </button>
         )}
@@ -3787,7 +3840,9 @@ function ChannelMerchantPanel({
                               {merchantOperationLabel(t, operation.name)}
                             </span>
                             {operation.salesChannels.length > 0 && (
-                              <small>{operation.salesChannels.join(", ")}</small>
+                              <small>
+                                {operation.salesChannels.join(", ")}
+                              </small>
                             )}
                           </li>
                         ))}
@@ -3897,7 +3952,9 @@ function ChannelMerchantPanel({
                         <small>{listing.corporateName}</small>
                       )}
                       {merchantDetails && listing.id === merchantDetails.id && (
-                        <em>{t("integrations.center.merchant.profile.linked")}</em>
+                        <em>
+                          {t("integrations.center.merchant.profile.linked")}
+                        </em>
                       )}
                     </li>
                   ))}
@@ -4428,11 +4485,14 @@ function IfoodApiUsageCard({
           received: violation.received,
         });
       case "ORDER_DETAIL_OVERREAD":
-        return t("integrations.center.misuse.violations.ORDER_DETAIL_OVERREAD", {
-          orders: violation.orders,
-          limit: violation.limit,
-          max: violation.maxReads,
-        });
+        return t(
+          "integrations.center.misuse.violations.ORDER_DETAIL_OVERREAD",
+          {
+            orders: violation.orders,
+            limit: violation.limit,
+            max: violation.maxReads,
+          },
+        );
       case "POLLING_TOO_FAST":
         return t("integrations.center.misuse.violations.POLLING_TOO_FAST", {
           limit: Math.round(violation.limitMs / 1000),
@@ -4546,7 +4606,9 @@ function IfoodApiUsageCard({
             </span>
             <span>
               <strong>
-                {formatNumber(report.totals.errors4xx + report.totals.errors5xx)}
+                {formatNumber(
+                  report.totals.errors4xx + report.totals.errors5xx,
+                )}
               </strong>{" "}
               {t("integrations.center.misuse.stats.errors")}
             </span>
@@ -4668,9 +4730,7 @@ function IfoodApiUsageCard({
                 })}
                 {" · "}
                 {t("integrations.center.misuse.application.requests", {
-                  requests: formatNumber(
-                    application.report.totals.requests,
-                  ),
+                  requests: formatNumber(application.report.totals.requests),
                 })}
                 {" · "}
                 {t("integrations.center.misuse.application.ref", {
@@ -4713,12 +4773,22 @@ function IfoodApiUsageCard({
                     <th>{t("integrations.center.misuse.families.requests")}</th>
                     {/* 400 e 403 tem coluna propria: a politica NOMEIA as duas
                         como infracoes distintas, e "4xx" nao diz qual. */}
-                    <th>{t("integrations.center.misuse.families.status400")}</th>
-                    <th>{t("integrations.center.misuse.families.status403")}</th>
-                    <th>{t("integrations.center.misuse.families.errors4xx")}</th>
-                    <th>{t("integrations.center.misuse.families.errors5xx")}</th>
+                    <th>
+                      {t("integrations.center.misuse.families.status400")}
+                    </th>
+                    <th>
+                      {t("integrations.center.misuse.families.status403")}
+                    </th>
+                    <th>
+                      {t("integrations.center.misuse.families.errors4xx")}
+                    </th>
+                    <th>
+                      {t("integrations.center.misuse.families.errors5xx")}
+                    </th>
                     <th>{t("integrations.center.misuse.families.rate")}</th>
-                    <th>{t("integrations.center.misuse.families.threshold")}</th>
+                    <th>
+                      {t("integrations.center.misuse.families.threshold")}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4748,7 +4818,9 @@ function IfoodApiUsageCard({
                         </td>
                         <td>
                           {stats.thresholdPct === null
-                            ? t("integrations.center.misuse.families.noThreshold")
+                            ? t(
+                                "integrations.center.misuse.families.noThreshold",
+                              )
                             : t("integrations.center.misuse.families.limits", {
                                 warn: stats.warnThresholdPct ?? "—",
                                 threshold: stats.thresholdPct,
@@ -5483,16 +5555,17 @@ function IssueList({
                     sentido para o produtor de pedido. Uma pendencia de catalogo
                     tambem tem `productName`, e sem esta guarda ela ganharia um
                     "1 un. no pedido —" que nunca existiu. */}
-                {issue.expected?.productName && !isCatalogIssue(issue.issueType) && (
-                  <small>
-                    {t("integrations.center.issues.productEvidence", {
-                      quantity: issue.actual?.quantity ?? 1,
-                      order:
-                        issue.actual?.externalOrderId?.slice(0, 8) ??
-                        t("integrations.center.issues.noExternalId"),
-                    })}
-                  </small>
-                )}
+                {issue.expected?.productName &&
+                  !isCatalogIssue(issue.issueType) && (
+                    <small>
+                      {t("integrations.center.issues.productEvidence", {
+                        quantity: issue.actual?.quantity ?? 1,
+                        order:
+                          issue.actual?.externalOrderId?.slice(0, 8) ??
+                          t("integrations.center.issues.noExternalId"),
+                      })}
+                    </small>
+                  )}
                 {issue.expected?.mappableByReference === false && (
                   <small className="issue-warn">
                     {t("integrations.center.issues.noReferenceWarning")}
@@ -5526,27 +5599,27 @@ function IssueList({
                   (mesma pergunta, mesma acao), e sem esta troca a unica
                   pendencia acionavel do produtor novo nascia sem botao. */}
               {canMapIssue(issue) && (
-                  <button
-                    className="cust-ghost"
-                    onClick={() =>
-                      setMapping({
-                        issueId: issue.id,
-                        entityType: issue.entityType as string,
-                        externalId: issue.externalId as string,
-                        // Ja abre buscando pelo nome que veio do parceiro: na
-                        // maioria dos casos o produto local se chama quase
-                        // igual, e o operador so confirma em vez de adivinhar
-                        // o que digitar.
-                        search: issue.expected?.productName ?? "",
-                        targetId: "",
-                        confirm: "",
-                        reason: "",
-                      })
-                    }
-                  >
-                    {t("integrations.center.issues.map")}
-                  </button>
-                )}
+                <button
+                  className="cust-ghost"
+                  onClick={() =>
+                    setMapping({
+                      issueId: issue.id,
+                      entityType: issue.entityType as string,
+                      externalId: issue.externalId as string,
+                      // Ja abre buscando pelo nome que veio do parceiro: na
+                      // maioria dos casos o produto local se chama quase
+                      // igual, e o operador so confirma em vez de adivinhar
+                      // o que digitar.
+                      search: issue.expected?.productName ?? "",
+                      targetId: "",
+                      confirm: "",
+                      reason: "",
+                    })
+                  }
+                >
+                  {t("integrations.center.issues.map")}
+                </button>
+              )}
               {mapping?.issueId === issue.id && (
                 <div className="integration-mapping-form">
                   <label>

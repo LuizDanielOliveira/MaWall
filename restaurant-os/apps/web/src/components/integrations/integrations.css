@@ -2059,7 +2059,11 @@
   border: 1px solid
     color-mix(in srgb, var(--ros-brand-action) 40%, var(--ros-border));
   border-radius: 11px;
-  background: color-mix(in srgb, var(--ros-brand-action) 6%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 6%,
+    var(--ros-surface)
+  );
 }
 .catalog-import__confirm label {
   display: grid;
@@ -2197,7 +2201,11 @@
   border: 1px solid
     color-mix(in srgb, var(--ros-brand-action) 40%, var(--ros-border));
   border-radius: 10px;
-  background: color-mix(in srgb, var(--ros-brand-action) 8%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 8%,
+    var(--ros-surface)
+  );
 }
 .catalog-import__claim > svg {
   flex: 0 0 auto;
@@ -2291,9 +2299,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .catalog-import__table td:first-child > strong,
-  .catalog-import__table
-    td:first-child
-    > span:not(.catalog-import__cellLabel) {
+  .catalog-import__table td:first-child > span:not(.catalog-import__cellLabel) {
     grid-row: auto;
     grid-column: 1;
     text-align: left;
@@ -2612,8 +2618,7 @@
   align-items: center;
   gap: 8px;
   padding: 9px 10px;
-  border: 1px solid
-    color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border));
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border));
   border-radius: 9px;
   background: var(--ros-danger-soft);
   color: var(--ros-text);
@@ -3170,8 +3175,7 @@
 
 /* Fechada por penalidade do parceiro: nem o dono reabre daqui. */
 .integration-merchant .integration-merchant-penalty {
-  border: 1px solid
-    color-mix(in srgb, var(--ros-danger) 45%, var(--ros-border));
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 45%, var(--ros-border));
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
 }
@@ -3963,7 +3967,16 @@
 
 .integration-readiness {
   display: grid;
-  gap: 10px;
+  gap: 16px;
+  min-inline-size: 0;
+  padding: clamp(16px, 2vw, 24px);
+}
+
+.integration-readiness > header {
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
 }
 
 .integration-readiness > header > svg {
@@ -3971,10 +3984,23 @@
 }
 
 .integration-readiness > header > div {
-  flex: 1 1 auto;
+  display: grid;
+  gap: 6px;
+  flex: 1 1 240px;
+  min-inline-size: 0;
+}
+
+.integration-readiness > header > div > span,
+.integration-readiness > p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  max-inline-size: 75ch;
 }
 
 .integration-readiness-score {
+  max-inline-size: 100%;
   padding: 3px 10px;
   border: 1px solid var(--ros-border);
   border-radius: 999px;
@@ -3995,7 +4021,7 @@
 .integration-readiness-item {
   display: flex;
   gap: 9px;
-  padding: 9px 11px;
+  padding: 16px;
   border: 1px solid var(--ros-border);
   border-radius: 10px;
   background: var(--ros-surface);
@@ -4035,8 +4061,8 @@
    treze, senao volta a ser uma lista chapada onde nada chama. */
 .integration-readiness-next {
   display: grid;
-  gap: 5px;
-  padding: 12px 13px;
+  gap: 10px;
+  padding: 18px;
   border: 1px solid var(--ros-border);
   border-inline-start-width: 3px;
   border-radius: 10px;
@@ -4071,7 +4097,7 @@
 
 .integration-readiness-next-label {
   color: var(--ros-text-muted);
-  font-size: 0.5625rem;
+  font-size: 0.6875rem;
   font-weight: 750;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -4080,7 +4106,7 @@
 .integration-readiness-next p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 0.71875rem;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -4106,9 +4132,9 @@
 /* Os 14 continuam inteiros, so que fechados: auditoria sob demanda. */
 .integration-readiness-rest > summary {
   cursor: pointer;
-  padding-block: 4px;
+  padding-block: 12px;
   color: var(--ros-text-soft);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
@@ -4129,7 +4155,7 @@
 
 .integration-readiness-line strong {
   color: var(--ros-text);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 
 .integration-readiness-chip {
@@ -4182,7 +4208,7 @@
 .integration-readiness-item p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -4197,7 +4223,8 @@
   background: var(--ros-canvas-soft);
   color: var(--ros-text-muted);
   font-family: var(--ros-font-mono);
-  font-size: 0.59375rem;
+  font-size: 0.6875rem;
+  max-inline-size: 100%;
   overflow-wrap: anywhere;
 }
 
@@ -4216,6 +4243,137 @@
   margin: 0;
   color: var(--ros-text-muted);
   font-size: 0.6875rem;
+}
+
+.integration-setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.integration-setup-header h2 {
+  margin: 8px 0;
+}
+.integration-setup-header p,
+.integration-setup-empty p,
+.integration-setup-boundary {
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  max-inline-size: 75ch;
+}
+.integration-setup-empty {
+  padding: 32px 20px;
+  text-align: center;
+}
+.integration-setup-empty p {
+  margin-inline: auto;
+}
+.integration-setup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.integration-setup-list > li {
+  min-inline-size: 0;
+  padding: 24px;
+  border-radius: 18px;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.integration-setup-store {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.integration-setup-store h3 {
+  margin: 0 0 4px;
+  font-size: 1.125rem;
+}
+.integration-setup-store span {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+}
+.integration-setup-list dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 16px;
+  margin-block: 24px;
+}
+.integration-setup-list dt {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  margin-block-end: 6px;
+}
+.integration-setup-list dd {
+  margin: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.integration-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.integration-setup-actions button,
+.integration-setup-header > button {
+  min-block-size: 44px;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.integration-setup-boundary {
+  margin-block: 4px;
+}
+.integration-setup .wizard-fields {
+  gap: 24px 18px;
+}
+.integration-setup .wizard-fields > label {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+.integration-setup .wizard-fields input {
+  min-block-size: 48px;
+  inline-size: 100%;
+  font-size: 1rem;
+}
+.integration-setup .wizard-fields small,
+.integration-setup .wizard-provider-note,
+.integration-setup .wizard-review p,
+.integration-setup .wizard-review aside {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.integration-setup .wizard-review dt {
+  font-size: 0.75rem;
+}
+.integration-setup .wizard-review dd {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .integration-setup-header > button {
+    inline-size: 100%;
+  }
+  .integration-setup-list > li {
+    padding: 18px;
+  }
+  .integration-setup-actions > button {
+    flex: 1 1 140px;
+  }
+  .integration-readiness > header > svg {
+    display: none;
+  }
+  .integration-readiness-score {
+    border-radius: 8px;
+  }
 }
 
 /* ------------------------------------------------------------ widget ---- */

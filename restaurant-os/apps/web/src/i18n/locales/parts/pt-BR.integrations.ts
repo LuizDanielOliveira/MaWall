@@ -7,6 +7,27 @@
 const ptBRIntegrations = {
   integrations: {
     center: {
+      setup: {
+        step: "Etapa {{step}} de 2",
+        title: "Conecte seu restaurante",
+        subtitle: "Cadastre os dados da loja e confira o acesso ao iFood.",
+        emptyTitle: "Sua loja começa por aqui",
+        emptyBody: "Use Nova conexão para informar o ID da loja e as credenciais do aplicativo autorizado.",
+        boundary: "Salvar os dados prepara a conexão. Para receber e operar pedidos reais, o aplicativo precisa estar aprovado pelo iFood, a loja deve autorizá-lo e a operação precisa estar liberada no MaWall.",
+        saved: "Dados salvos. Verifique o acesso para conferir o vínculo com a loja.",
+        checked: "Acesso verificado. Consulte abaixo as condições para operar pedidos reais.",
+        checkFailed: "O iFood não confirmou o acesso desta loja. Confira o ID, as credenciais e a autorização no Portal do Parceiro. Código: {{code}}.",
+        failed: "Não foi possível salvar ou verificar a conexão. Tente novamente.",
+        edit: "Editar dados",
+        save: "Salvar dados",
+        verify: "Verificar acesso",
+        pause: "Pausar conexão",
+        credentials: "Credenciais",
+        credentialsSaved: "Salvas com proteção",
+        credentialsMissing: "Ainda não informadas",
+        notInformed: "Ainda não informado",
+        keepSecret: "Deixe vazio para manter a credencial salva. Ela não é exibida novamente.",
+      },
       hub: {
         connectionsTitle: "Conexões",
         openConnection: "Abrir conexão",
@@ -876,13 +897,13 @@ const ptBRIntegrations = {
           "Não há upload no navegador. Sem CSV_SOURCE_LOADER no backend, o teste falhará fechado.",
         sandboxSecret: "Credencial do sandbox",
         secretHint:
-          "Enviada uma vez por TLS para gerar um handle scoped:v*. O texto é limpo da memória do wizard após a tentativa e nunca entra no config.",
+          "A credencial é protegida no servidor e não será exibida novamente.",
         clientId: "Client ID do sandbox",
         documentIds: "IDs da NFC-e opcionais",
         documentIdsPlaceholder: "Um ID gerado pela Nuvem Fiscal por linha",
         ifoodMerchantId: "ID do merchant no iFood",
         ifoodMerchantIdHint:
-          "O identificador da loja na Merchant API. Sem ele o polling de pedidos não sabe de qual loja ler.",
+          "Informe o identificador da loja que autorizou este aplicativo no iFood.",
         ifoodClientId: "Client ID do aplicativo",
         ifoodSecret: "Client Secret do aplicativo",
         ifoodCommission: "Comissão do canal (%)",
@@ -900,7 +921,7 @@ const ptBRIntegrations = {
           missing: "obrigatória — ainda não informada",
           commissionUnset: "não configurada — o relatório de canais vai avisar",
           aside:
-            "O servidor registra a credencial com step-up MFA, devolve um handle scoped ao tenant, filial e provider, e só esse handle segue para a conexão.",
+            "Confira a loja e o aplicativo antes de salvar. Pode ser solicitada uma confirmação de segurança para proteger as credenciais.",
         },
         back: "Voltar",
         continue: "Continuar",
@@ -938,7 +959,7 @@ const ptBRIntegrations = {
           description:
             "Espelho dos pedidos do marketplace pela Merchant API. Não aceita, não despacha e não cancela pedido no iFood.",
           readiness:
-            "Exige credencial de aplicação do iFood Developer e o merchant já homologado; sem elas a conexão não sai de rascunho.",
+            "Use as credenciais do aplicativo autorizado a acessar esta loja. O cadastro prepara o vínculo; a operação depende da liberação indicada no diagnóstico.",
         },
       },
       health: {

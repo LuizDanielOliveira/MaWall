@@ -45,6 +45,7 @@ export type ReleaseCapabilities = Readonly<{
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: "off" | "shadow" | "read-only" | "autonomous";
   IFOOD_ENABLED: boolean;
+  IFOOD_ORDERS_ENABLED: boolean;
   INTEGRATION_WRITES_ENABLED: boolean;
   IMPERSONATION_ENABLED: boolean;
   SELF_SERVICE_ONBOARDING: boolean;
@@ -98,6 +99,13 @@ export function releaseCapabilitiesAllowDashboardSection(
 ): boolean;
 
 export type ReleaseCapabilityQueryPolicy = "mount" | "hold" | "unavailable";
+
+export function channelOrdersQueryPolicy(
+  state: Pick<
+    EffectiveFeatureFlagsState,
+    "status" | "releaseCapabilitiesKnown" | "releaseCapabilities"
+  >,
+): ReleaseCapabilityQueryPolicy;
 
 export function releaseCapabilityQueryPolicy(
   state: Pick<

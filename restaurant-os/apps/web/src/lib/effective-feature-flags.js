@@ -30,6 +30,7 @@ export const CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE = Object.freeze({
     PUBLIC_VOUCHER_ON_DELIVERY: false,
     AI_MODE: "off",
     IFOOD_ENABLED: false,
+    IFOOD_ORDERS_ENABLED: false,
     INTEGRATION_WRITES_ENABLED: false,
     IMPERSONATION_ENABLED: false,
     SELF_SERVICE_ONBOARDING: false,
@@ -79,6 +80,7 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
     "TERMINAL_PAYMENTS",
     "PUBLIC_VOUCHER_ON_DELIVERY",
     "IFOOD_ENABLED",
+    "IFOOD_ORDERS_ENABLED",
     "INTEGRATION_WRITES_ENABLED",
     "IMPERSONATION_ENABLED",
     "SELF_SERVICE_ONBOARDING",
@@ -192,6 +194,16 @@ export function releaseCapabilityQueryPolicy(state, key, allowed = [true]) {
     return "mount";
   }
   return allowed.includes(capabilities[key]) ? "mount" : "unavailable";
+}
+
+/** Orders-only activation does not grant catalog, financial or logistics UI. */
+export function channelOrdersQueryPolicy(state) {
+  return releaseCapabilityQueryPolicy(
+    state,
+    state?.releaseCapabilities?.IFOOD_ORDERS_ENABLED === true
+      ? "IFOOD_ORDERS_ENABLED"
+      : "INTEGRATION_WRITES_ENABLED",
+  );
 }
 
 /**
