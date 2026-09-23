@@ -534,7 +534,7 @@ const ptBRReports = {
         REFUND_IN_FLIGHT:
           "A devolução foi pedida e o desfecho no provedor ainda é desconhecido, ou já foi confirmado lá e ainda não foi compensado aqui.",
         REFUND_DEAD_LETTER:
-          "A devolução esgotou as tentativas automáticas. O cliente pediu o dinheiro de volta e ele não voltou.",
+          "A devolução precisa de revisão após esgotar as tentativas automáticas.",
         DISPUTE:
           "O cliente contestou o pagamento no Mercado Pago (disputa aberta: o valor pode ficar retido e voltar) ou o chargeback já foi consumado (o dinheiro saiu da conta e o razão recebeu um estorno forçado).",
       },
@@ -546,7 +546,7 @@ const ptBRReports = {
         REFUND_IN_FLIGHT:
           "Confira no provedor se o dinheiro já saiu. A próxima tentativa é automática.",
         REFUND_DEAD_LETTER:
-          "Estorne no painel do provedor e registre o estorno na conta — nenhuma tentativa automática vai acontecer.",
+          "Abra Revisar devolução e confira a cobrança no provedor antes de repetir ou encerrar a solicitação.",
         DISPUTE:
           "Responda no painel do Mercado Pago dentro do prazo, com os comprovantes do pedido. Não estorne por cima nem aceite pedido novo por esta cobrança. Runbook: docs/runbooks/chargeback.md.",
       },

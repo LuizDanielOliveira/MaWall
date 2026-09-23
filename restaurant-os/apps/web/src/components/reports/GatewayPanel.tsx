@@ -6,6 +6,12 @@ import "../../reports.css";
 import { AlertTriangle, Landmark, RefreshCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { StuckRefundReview } from "./StuckRefundReview";
+import { useOnlineStatus } from "../remote-data/use-online-status";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+} from "../../lib/remote-data-state";
 import { usePermissions } from "../../auth/permissions";
 import {
   api,
@@ -270,7 +276,10 @@ export function StuckChargesSection({
   quiet?: boolean;
 }) {
   const { t } = useTranslation();
-  const { can } = usePermissions();
+  const { can, user } = usePermissions();
+  const online = useOnlineStatus();
+  const scopeKey = `${user?.id}:${user?.tenantId}:${user?.branchId}:${user?.supportSession?.id ?? "direct"}`;
+  const [reviewId, setReviewId] = useState<string | null>(null);
   /*
    * A ROTA EXIGE `bill.payment.register`, e os relatorios exigem `report.view`:
    * um perfil de leitura chega aqui sem poder ler as cobrancas. Perguntar antes
@@ -292,7 +301,7 @@ export function StuckChargesSection({
   ).current;
 
   const query = useQuery({
-    queryKey: ["payment-charges-attention", kind, STUCK_PAGE_LIMIT],
+    queryKey: ["payment-charges-attention", scopeKey, kind, STUCK_PAGE_LIMIT],
     queryFn: () =>
       api.payments.chargesNeedingAttention(token as string, {
         kind: kind ?? undefined,
@@ -315,9 +324,38 @@ export function StuckChargesSection({
      * a ultima leitura de verdade, e o resumo por classe (que ignora o filtro)
      * continua igual nas duas.
      */
-    placeholderData: keepPreviousData,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === scopeKey
+        ? keepPreviousData(previousData)
+        : undefined,
   });
 
+  function canReview() {
+    return (
+      Boolean(token) &&
+      podeVer &&
+      can("bill.payment.reverse") &&
+      !user?.supportSession &&
+      online &&
+      navigator.onLine &&
+      query.isSuccess &&
+      !query.isPlaceholderData &&
+      query.dataUpdatedAt > 0 &&
+      isRemoteAuthorityKnown(
+        deriveRemoteDataState({
+          signals: [query],
+          hasData: query.data !== undefined,
+          isEmpty: false,
+          online,
+          staleAfterMs: STUCK_REFRESH_MS,
+        }),
+      )
+    );
+  }
+  const reviewCharge = query.data?.data.find(
+    (charge) => charge.id === reviewId,
+  );
+  useEffect(() => setReviewId(null), [scopeKey]);
   const contagens = query.data?.summary.byKind;
   const linhas = useMemo(() => query.data?.data ?? [], [query.data]);
 
@@ -455,6 +493,46 @@ export function StuckChargesSection({
         )}
       </div>
 
+      {reviewCharge && (
+        <StuckRefundReview
+          key={`${scopeKey}:${reviewCharge.id}:${reviewCharge.refundIntent?.id}`}
+          token={token}
+          scopeKey={scopeKey}
+          charge={reviewCharge}
+          canReview={canReview}
+          reloadCharge={async () => {
+            const fresh = await query.refetch({ throwOnError: true });
+            if (
+              !fresh.isSuccess ||
+              fresh.isPlaceholderData ||
+              fresh.dataUpdatedAt <= 0
+            )
+              return undefined;
+            return fresh.data?.data.find((charge) => charge.id === reviewId);
+          }}
+          onClose={() => setReviewId(null)}
+        />
+      )}
+      {query.isSuccess && !canReview() && can("bill.payment.reverse") && (
+        <p className="rep-stuck-note">
+          {t(
+            user?.supportSession
+              ? "billing.providerRefund.review.directSessionRequired"
+              : "billing.providerRefund.review.refreshRequired",
+          )}{" "}
+          {!user?.supportSession && (
+            <button
+              type="button"
+              className="ds-btn ds-btn-secondary ds-btn-sm"
+              disabled={!online || query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              {t("alerts.control.refresh")}
+            </button>
+          )}
+        </p>
+      )}
+
       {query.isPending && (
         <div className="cust-muted">{t("reports.stuck.loading")}</div>
       )}
@@ -506,7 +584,27 @@ export function StuckChargesSection({
             rowRef={(indice) =>
               linhas[indice]?.id === chargeFocado ? linhaFocada : undefined
             }
-            rows={linhas.map((cobranca) => stuckRow(t, cobranca))}
+            rows={linhas.map((cobranca) =>
+              stuckRow(
+                t,
+                cobranca,
+                cobranca.refundIntent?.status === "DEAD_LETTER" &&
+                  can("bill.payment.reverse") ? (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                    disabled={!canReview() || !cobranca.refundIntent.id}
+                    onClick={() => setReviewId(cobranca.id)}
+                  >
+                    {t(
+                      cobranca.refundIntent.id
+                        ? "billing.providerRefund.review.action"
+                        : "billing.providerRefund.review.refreshRequired",
+                    )}
+                  </button>
+                ) : null,
+              ),
+            )}
           />
           {query.data.total > linhas.length && (
             <p className="rep-stuck-note">
@@ -536,6 +634,7 @@ function StuckHeader({ t }: { t: Translator }) {
 function stuckRow(
   t: Translator,
   cobranca: ChargeNeedingAttention,
+  reviewAction?: React.ReactNode,
 ): React.ReactNode[] {
   const naoInformado = t("reports.gateway.notInformed");
   const dicaNulo = t("reports.gateway.notInformedHint");
@@ -589,7 +688,10 @@ function stuckRow(
     </span>,
     cardLabel(cobranca),
     linkLabel(t, cobranca),
-    refundLabel(t, cobranca),
+    <div key="refund-review">
+      {refundLabel(t, cobranca)}
+      {reviewAction}
+    </div>,
     formatDateTime(cobranca.updatedAt),
     <span key="reason" className="rep-stuck-reason">
       {cobranca.settleError ?? t("reports.stuck.noReason")}

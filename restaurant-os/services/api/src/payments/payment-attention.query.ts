@@ -166,6 +166,7 @@ const ROW_SELECT = {
   updatedAt: true,
   refundIntent: {
     select: {
+      id: true,
       status: true,
       outcome: true,
       amountCents: true,

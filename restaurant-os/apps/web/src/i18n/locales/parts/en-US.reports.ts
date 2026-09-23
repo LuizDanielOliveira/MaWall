@@ -521,7 +521,7 @@ const enUSReports: ReportsResource = {
         REFUND_IN_FLIGHT:
           "The refund was requested and the outcome at the provider is still unknown, or was confirmed there and not compensated here yet.",
         REFUND_DEAD_LETTER:
-          "The refund exhausted the automatic attempts. The customer asked for the money back and it did not come back.",
+          "The refund needs review after exhausting its automatic attempts.",
         DISPUTE:
           "The customer disputed the payment at Mercado Pago (dispute open: the amount may be held and come back) or the chargeback was already consumed (the money left the account and the ledger received a forced reversal).",
       },
@@ -533,7 +533,7 @@ const enUSReports: ReportsResource = {
         REFUND_IN_FLIGHT:
           "Check at the provider whether the money already left. The next attempt is automatic.",
         REFUND_DEAD_LETTER:
-          "Refund it in the provider dashboard and record the reversal on the bill — no automatic attempt will happen.",
+          "Open Review refund and check the charge with the provider before retrying or closing the request.",
         DISPUTE:
           "Answer in the Mercado Pago dashboard within the deadline, with the order evidence. Do not refund on top of it and do not accept a new order on this charge. Runbook: docs/runbooks/chargeback.md.",
       },
