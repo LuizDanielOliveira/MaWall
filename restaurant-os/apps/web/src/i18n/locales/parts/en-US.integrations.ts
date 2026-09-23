@@ -134,6 +134,7 @@ const enUSIntegrations: IntegrationsResource = {
         failed: "Could not save or verify the connection. Please try again.",
         edit: "Edit details",
         openOperation: "Open operations",
+        viewOrders: "View orders",
         save: "Save details",
         verify: "Check access",
         pause: "Pause connection",

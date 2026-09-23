@@ -663,3 +663,98 @@ test("an active or degraded connection points to its operation without asserting
     }
   }
 });
+
+test("the iFood Orders pilot links to real orders while broad integration management stays closed", async () => {
+  const context = {
+    permissions: ["settings.view", "settings.manage", "order.view"],
+    releaseCapabilities: {
+      IFOOD_ORDERS_ENABLED: true,
+      INTEGRATION_WRITES_ENABLED: false,
+    },
+  };
+  for (const status of ["ACTIVE", "DEGRADED"]) {
+    const props = {
+      canManage: sectionAllowsAction(
+        "integrations",
+        "integration-manage",
+        context,
+      ),
+      canViewChannelOrders:
+        context.releaseCapabilities.IFOOD_ORDERS_ENABLED === true &&
+        sectionAllowsQuery("orders", "orders", context),
+    };
+    const view = await setup({ rows: [{ ...connection, status }], props });
+    try {
+      assert.equal(props.canManage, false);
+      assert.equal(props.canViewChannelOrders, true);
+      assert.ok(view.element.querySelector(".integration-setup"));
+      assert.equal(
+        view.element.querySelector('a[href="/app/orders"]')?.textContent,
+        prefix + "setup.viewOrders",
+      );
+      assert.ok(
+        view.element.textContent.includes(prefix + "onboarding.operationTitle"),
+      );
+      assert.equal(
+        view.element.textContent.includes(prefix + "onboarding.ordersHint"),
+        false,
+      );
+      assert.equal(button(view, "setup.openOperation"), undefined);
+      assert.equal(
+        view.calls.some(({ method }) =>
+          /DataHealth|sync|catalog|finance/i.test(String(method)),
+        ),
+        false,
+      );
+      await view.render({ ...view.props, canViewChannelOrders: false });
+      assert.equal(view.element.querySelector('a[href="/app/orders"]'), null);
+      await click(button(view, "catalog.back"));
+      assert.equal(view.element.textContent.includes("csv-br-pos"), false);
+      assert.equal(view.element.textContent.includes("nuvem-fiscal"), false);
+    } finally {
+      await view.cleanup();
+    }
+  }
+});
+
+test("the Orders shortcut needs its exact release flag, read permission and a live connection", async () => {
+  for (const [flag, canRead, status] of [
+    [false, true, "ACTIVE"],
+    [undefined, true, "ACTIVE"],
+    ["true", true, "ACTIVE"],
+    [true, false, "ACTIVE"],
+    [true, true, "DRAFT"],
+    [true, true, "PAUSED"],
+    [true, true, "DISCONNECTED"],
+  ]) {
+    const context = {
+      permissions: [
+        "settings.view",
+        "settings.manage",
+        ...(canRead ? ["order.view"] : []),
+      ],
+      releaseCapabilities: {
+        IFOOD_ORDERS_ENABLED: flag,
+        INTEGRATION_WRITES_ENABLED: false,
+      },
+    };
+    const view = await setup({
+      rows: [{ ...connection, status }],
+      props: {
+        canManage: false,
+        canViewChannelOrders:
+          flag === true && sectionAllowsQuery("orders", "orders", context),
+      },
+    });
+    try {
+      assert.equal(view.element.querySelector('a[href="/app/orders"]'), null);
+      assert.equal(button(view, "setup.openOperation"), undefined);
+      assert.equal(
+        view.element.textContent.includes(prefix + "onboarding.operationTitle"),
+        false,
+      );
+    } finally {
+      await view.cleanup();
+    }
+  }
+});

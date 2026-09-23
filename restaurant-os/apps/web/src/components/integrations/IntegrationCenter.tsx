@@ -125,6 +125,7 @@ type Props = {
   canViewReadiness: boolean;
   canConfigure?: boolean;
   canManage: boolean;
+  canViewChannelOrders?: boolean;
   /** Default is the proven legacy surface; Hub V2 is an explicit canary. */
   experience?: "legacy" | "hub-v2";
   /**
@@ -256,6 +257,7 @@ export function IntegrationCenter(props: Props) {
         {back}
         <IntegrationSetupCenter
           token={props.token}
+          canViewChannelOrders={props.canViewChannelOrders === true}
           onOpenOperation={
             props.canManage
               ? (publicId) => {

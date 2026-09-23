@@ -64,10 +64,12 @@ export function IntegrationSetupCenter({
   token,
   renderWizard,
   onOpenOperation,
+  canViewChannelOrders = false,
 }: {
   token: string;
   renderWizard: (props: SetupWizardProps) => ReactNode;
   onOpenOperation?: (publicId: string) => void;
+  canViewChannelOrders?: boolean;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -428,7 +430,7 @@ export function IntegrationSetupCenter({
             const terminal = connection.status === "DISCONNECTED";
             const paused = connection.status === "PAUSED";
             const operational = Boolean(
-              onOpenOperation &&
+              (onOpenOperation || canViewChannelOrders) &&
               (connection.status === "ACTIVE" ||
                 connection.status === "DEGRADED"),
             );
@@ -550,6 +552,12 @@ export function IntegrationSetupCenter({
                   </dl>
                 </details>
                 <div className="integration-setup-actions">
+                  {operational && canViewChannelOrders && (
+                    <a className="cust-ghost" href="/app/orders">
+                      <ExternalLink size={15} aria-hidden="true" />
+                      {t("integrations.center.setup.viewOrders")}
+                    </a>
+                  )}
                   {onOpenOperation && !terminal && (
                     <button
                       className="cust-ghost"

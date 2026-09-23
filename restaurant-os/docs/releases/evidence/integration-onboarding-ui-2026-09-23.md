@@ -11,6 +11,9 @@ com escrita e origens externas bloqueadas. Não é prova de ativação iFood.
   inventados provedores disponíveis ou estados conectados.
 - iFood abre cadastro/configuração mesmo quando a operação está liberada.
   A operação existente tem ação explícita, com filtro por serviço.
+- O piloto exclusivo `IFOOD_ORDERS_ENABLED=true`, com permissão `order.view`,
+  oferece **Ver pedidos** nas conexões ACTIVE/DEGRADED. Não libera gestão ampla,
+  catálogo ou fiscal; revogação da permissão remove o atalho.
 - O modo padrão pede nome e ID da loja; o segredo da plataforma fica no servidor.
   Falta de preparação da plataforma aparece como pendência, não como sucesso.
 - Wizard em duas etapas; ao abrir, oculta lista, nova conexão e diagnósticos.
@@ -25,9 +28,9 @@ observada; na largura de tablet, campos com fonte **16 px**, altura **50,8 px** 
 largura **282 px**. Foco vai ao título da etapa. A revisão e suas ações couberam
 na tela de tablet. Override de viewport removido ao concluir.
 
-**36/36 testes de componentes/payload**, typecheck, ESLint focado e build web
+**38/38 testes de componentes/payload**, typecheck, ESLint focado e build web
 production (Vite + PWA) passaram. API: **73/73 testes unitários** de onboarding,
-lifecycle e política produtiva; typecheck e ESLint focado passaram. A prova
+lifecycle e política produtiva; build, typecheck e ESLint focado passaram. A prova
 concorrente PostgreSQL e as 23 verificações de autoridade estão em
 [ifood-managed-onboarding-pg-2026-09-23.json](ifood-managed-onboarding-pg-2026-09-23.json).
 

@@ -140,6 +140,7 @@ const ptBRIntegrations = {
           "Não foi possível salvar ou verificar a conexão. Tente novamente.",
         edit: "Editar dados",
         openOperation: "Abrir operação",
+        viewOrders: "Ver pedidos",
         save: "Salvar dados",
         verify: "Verificar acesso",
         pause: "Pausar conexão",
