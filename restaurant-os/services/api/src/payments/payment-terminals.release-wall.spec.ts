@@ -38,7 +38,7 @@ describe('parede de release do pareamento da maquininha', () => {
     authVersion: 1,
   } as unknown as JwtPayload;
 
-  function build(terminalPayments: 'true' | 'false') {
+  function build(terminalPayments: 'true' | 'false', nodeEnv = 'test') {
     const terminals = {
       panel: jest.fn().mockResolvedValue({ terminals: [] }),
       discover: jest.fn().mockResolvedValue({ devices: [] }),
@@ -49,7 +49,7 @@ describe('parede de release do pareamento da maquininha', () => {
     const controller = new PaymentTerminalsController(
       terminals as unknown as PaymentTerminalsService,
       new ConfigService({
-        NODE_ENV: 'test',
+        NODE_ENV: nodeEnv,
         TERMINAL_PAYMENTS: terminalPayments,
       }),
     );
@@ -86,6 +86,23 @@ describe('parede de release do pareamento da maquininha', () => {
     expect(terminals.panel).toHaveBeenCalledTimes(1);
     expect(terminals.unpair).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['false', 'true'] as const)(
+    'produção preserva o hard-off com TERMINAL_PAYMENTS=%s',
+    (configured) => {
+      const { controller, terminals } = build(configured, 'production');
+      expect(() => controller.discover(USER)).toThrow(NotFoundException);
+      expect(() =>
+        controller.pair(USER, { deviceId: 'PAX-A910', label: 'Salao' }),
+      ).toThrow(NotFoundException);
+      expect(() => controller.activate(USER, 'pt_1')).toThrow(
+        NotFoundException,
+      );
+      expect(terminals.discover).not.toHaveBeenCalled();
+      expect(terminals.pair).not.toHaveBeenCalled();
+      expect(terminals.activate).not.toHaveBeenCalled();
+    },
+  );
 
   it('com a capacidade ligada, as tres rotas chegam ao servico', async () => {
     const { controller, terminals } = build('true');

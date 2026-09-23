@@ -170,7 +170,10 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
    * de unidade la embaixo tem valor: o corpo que o teste inspeciona e o corpo
    * que sairia pelo fio.
    */
-  function terminalHarness(script: ProviderScript) {
+  function terminalHarness(
+    script: ProviderScript,
+    releaseOverrides: Record<string, string> = {},
+  ) {
     const transport = new FakeMercadoPagoTransport(script);
     const credential: MercadoPagoCredential = {
       accessToken: FAKE_TOKEN,
@@ -217,10 +220,49 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
             PUBLIC_PIX_ONLINE: 'true',
             PUBLIC_STORE_ENABLED: 'true',
             PUBLIC_STOREFRONT: 'true',
+            ...releaseOverrides,
           })[key],
       } as never,
     );
     return { transport, charges, controller };
+  }
+
+  for (const configured of ['false', 'true']) {
+    for (const kind of ['credit', 'debit'] as const) {
+      ti(
+        `produção bloqueia enum terminal ${kind} com flag ${configured} antes do journal`,
+        async () => {
+          const fixture = await seedRequestedBillComMaquininha();
+          const { transport, controller } = terminalHarness(
+            { criarIntencao: [intencaoCriada()] },
+            { NODE_ENV: 'production', TERMINAL_PAYMENTS: configured },
+          );
+          const key = `terminal-production-gate-${randomUUID()}`;
+          await expect(
+            controller.createTerminalCharge(
+              fixture.user,
+              fixture.billId,
+              { amountCents: BILL_TOTAL_CENTS, kind },
+              key,
+            ),
+          ).rejects.toThrow('Cartao na maquininha indisponivel');
+          expect(transport.calls).toHaveLength(0);
+          expect(
+            await chargesOf(fixture.tenantId, fixture.billId),
+          ).toHaveLength(0);
+          expect(
+            await prismaControl.idempotencyKey.count({
+              where: { tenantId: fixture.tenantId, key },
+            }),
+          ).toBe(0);
+          expect(
+            await prismaControl.externalPaymentRecord.count({
+              where: { tenantId: fixture.tenantId },
+            }),
+          ).toBe(0);
+        },
+      );
+    }
   }
 
   async function seedRequestedBillComMaquininha(options?: {

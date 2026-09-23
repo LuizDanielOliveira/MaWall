@@ -1,0 +1,159 @@
+{
+  "schema": "mawall-migration-review/1",
+  "status": "LOCAL_MIGRATION_BEHAVIOR_VERIFIED",
+  "startedAt": "2026-09-23T04:54:02.778Z",
+  "checks": [
+    {
+      "name": "cash-original-migration-boundaries",
+      "status": "PASS"
+    },
+    {
+      "name": "cash-validation-failure-restores-prior-check",
+      "status": "PASS"
+    },
+    {
+      "name": "cash-no-concurrent-unprotected-window",
+      "status": "PASS"
+    },
+    {
+      "name": "historical-cash-calculator-zero-and-signed-adjustment",
+      "status": "PASS"
+    },
+    {
+      "name": "retention-all-domains-and-rejected-unknown",
+      "status": "PASS"
+    },
+    {
+      "name": "retention-validation-rollback-and-lock-protection",
+      "status": "PASS"
+    },
+    {
+      "name": "historical-retention-policy-already-recognizes-all-classes",
+      "status": "PASS"
+    },
+    {
+      "name": "ledger-append-only-update-delete-truncate-and-uniqueness",
+      "status": "PASS"
+    },
+    {
+      "name": "historical-ledger-is-additive-with-no-previous-table-consumer",
+      "status": "PASS"
+    },
+    {
+      "name": "ticket-release-preserves-history-and-old-writer-default",
+      "status": "PASS"
+    },
+    {
+      "name": "pix-backfill-tenant-branch-account-matrix-and-replay",
+      "status": "PASS"
+    },
+    {
+      "name": "permission-backfill-role-matrix-idempotent-and-existing-id",
+      "status": "PASS"
+    }
+  ],
+  "migrations": {
+    "cash": {
+      "path": "services/api/prisma/migrations/20260826135000_money01_caixa_zerado/migration.sql",
+      "fileSha256": "09a8b2d105efd0ef2a3273ddd114619a37bd64d077b6e27f6df44b27ab4f4ebd",
+      "policyFindingsBeforeReview": []
+    },
+    "release": {
+      "path": "services/api/prisma/migrations/20260826170000_pagar_antes_de_a_loja_ver/migration.sql",
+      "fileSha256": "facaf625db59f180eac7b0cd616988d80cb08a7b562e8e00ef36ea058f010215",
+      "policyFindingsBeforeReview": [
+        {
+          "path": "services/api/prisma/migrations/20260826170000_pagar_antes_de_a_loja_ver/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "5d110822d8bf40ea65ab9210fc3b2140e02775a789c96f4b77807800c43a4009",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "pix": {
+      "path": "services/api/prisma/migrations/20260827120000_pix_ligado_so_onde_ha_conta/migration.sql",
+      "fileSha256": "42b4c4d5a36be60c94662658c7fdef61259f475bca25f2066c489876c0106a8b",
+      "policyFindingsBeforeReview": [
+        {
+          "path": "services/api/prisma/migrations/20260827120000_pix_ligado_so_onde_ha_conta/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "86737c2bade4eebe4a4cc41de581deb8352427473dc64392851776e5c473bd45",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "ledger": {
+      "path": "services/api/prisma/migrations/20260829160000_livro_do_repasse_do_canal/migration.sql",
+      "fileSha256": "75fec2a737345cf775b82abdc0625f4b72b8a8e05674d445adc29241c6def586",
+      "policyFindingsBeforeReview": []
+    },
+    "rbac": {
+      "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+      "fileSha256": "e936980d2f6300e57b50534692fb6de738964c54864d8eb12c13a578325c71b3",
+      "policyFindingsBeforeReview": [
+        {
+          "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "7503d6ded39cf0ebcb29905540cc734785bba9b4a3ac9a9c89238b14805975f9",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        },
+        {
+          "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "90a0671e4ee840c6d8fed76690abc33c73cb942ccf50e631bcc6dd71a317caa0",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "retention": {
+      "path": "services/api/prisma/migrations/20260922121000_retention_personal_classes/migration.sql",
+      "fileSha256": "a27ec41d6a395daceb14c81b8b4a1a2d2090b106623a5dcc3532a8e87da52512",
+      "policyFindingsBeforeReview": []
+    }
+  },
+  "compatibility": {
+    "cash": {
+      "revision": "653e144d9c675e6174c8be04c3d75b7311660974",
+      "sourceSha256": "f25934010b8f3dc12f82e2820c04ef2f5c7c455e44e7f3fbc5cbc71db6a3f614",
+      "methodSha256": "a291274074f83d9372ed3bc03183dfc078449740489c0a99e510109ddeace1fd",
+      "expectedCashCents": 3,
+      "mode": "original-method-executed-with-synthetic-record-adapter"
+    },
+    "retention": {
+      "revision": "3989319fb5cf41e5533042c2ecf67924fe689c0c",
+      "sourceSha256": "dd6fd67a77c263157eb1f404b8ae105606edc166dab0ca94bf070e31ed78bb39",
+      "dependencySha256": "e0d30c76df878effe3b5cb4d5b8050ce12032a108a8ba4277853254806069999",
+      "classesRecognized": 12,
+      "policyVersion": "2026-08-30.v9",
+      "mode": "original-policy-module-executed"
+    },
+    "ledger": {
+      "revision": "4081573c0a4c21a5b1521ee0b686da898d42dd1a",
+      "previousSourceReferences": 0,
+      "mode": "historical-git-grep-not-full-worker-execution"
+    },
+    "ticket": {
+      "arbitraryBackfillReplaySafe": false,
+      "reason": "Replaying UPDATE after new writers created explicit holds releases those tickets"
+    }
+  },
+  "cleanup": "STOPPED_AND_REMOVED",
+  "limitations": [
+    "Synthetic minimal pre-migration fixtures; not production data",
+    "Original migration bytes; no down migration, no production credentials or network endpoints",
+    "Historical source method/policy execution is not an N-1 full application or fleet certification",
+    "No claim of merchant preference approval, external payment replay or financial provider certification"
+  ],
+  "sourceHead": "f9e80fbe77dd9d130b3da9cb2f81cbfe31ba8e39",
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "node": "v22.23.2",
+  "database": {
+    "host": "127.0.0.1",
+    "port": 65098,
+    "scram": true,
+    "ownCluster": true
+  },
+  "phase": "permission-backfill-role-matrix-idempotent-and-existing-id",
+  "finishedAt": "2026-09-23T04:54:13.575Z",
+  "runnerSha256": "29f3223b9cbe7f06b5bc7e20af15821d64e513362302425ffbb4139ae03b9bdb"
+}
