@@ -597,6 +597,25 @@ export class IntegrationConnectionsService {
       connection.provider,
       connection.adapterVersion,
     );
+    // DEGRADED is live. An initial iFood failure must not activate a draft.
+    // Existing live rows are preserved; their historical status is not proof
+    // of application approval or a durable merchant authorization grant.
+    const failureStatus = (code: string) =>
+      CONNECTION_UNPROVEN_OWNERSHIP_CODES.has(code) ||
+      (connection.provider === 'ifood' &&
+        connection.status === IntegrationConnectionStatus.DRAFT)
+        ? IntegrationConnectionStatus.DRAFT
+        : IntegrationConnectionStatus.DEGRADED;
+    const testedIfoodSource =
+      connection.provider === 'ifood'
+        ? {
+            tenantId,
+            branchId,
+            status: connection.status,
+            updatedAt: connection.updatedAt,
+            executionRevision: connection.executionRevision,
+          }
+        : {};
     try {
       const health = await adapter.testConnection(this.context(connection));
       await this.prisma.$transaction(async (tx) => {
@@ -609,11 +628,14 @@ export class IntegrationConnectionsService {
             id: connection.id,
             status: current.status,
             updatedAt: current.updatedAt,
+            // The health result belongs to the source read before the call.
+            // Re-reading a changed credential does not validate that source.
+            ...testedIfoodSource,
           },
           data: {
             status: health.ok
               ? IntegrationConnectionStatus.ACTIVE
-              : IntegrationConnectionStatus.DEGRADED,
+              : failureStatus(health.code),
             lastHealthAt: new Date(),
             lastErrorCode: health.ok ? null : health.code,
           },
@@ -636,7 +658,6 @@ export class IntegrationConnectionsService {
        * exatamente o defeito. Volta para DRAFT: o cadastro precisa de um
        * humano antes de valer.
        */
-      const proven = !CONNECTION_UNPROVEN_OWNERSHIP_CODES.has(code);
       await this.prisma.integrationConnection.updateMany({
         where: {
           id: connection.id,
@@ -648,11 +669,10 @@ export class IntegrationConnectionsService {
             ],
           },
           updatedAt: connection.updatedAt,
+          ...testedIfoodSource,
         },
         data: {
-          status: proven
-            ? IntegrationConnectionStatus.DEGRADED
-            : IntegrationConnectionStatus.DRAFT,
+          status: failureStatus(code),
           lastHealthAt: new Date(),
           lastErrorCode: code,
         },
