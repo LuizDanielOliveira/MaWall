@@ -1,0 +1,97 @@
+{
+  "schema": "mawall-financial-queue-classification/1",
+  "observedAt": "2026-09-23T08:28:51.233Z",
+  "redisWrites": 0,
+  "jobTriggers": 0,
+  "scope": "bounded samples; counts are not a full backlog certification",
+  "samples": [
+    {
+      "queue": "dead-letter",
+      "label": "newest",
+      "records": 50,
+      "groups": {
+        "outbox.relay": 37,
+        "operational-alerts.scan": 2,
+        "projection.catch-up": 9,
+        "operational-load.capture": 2
+      },
+      "oldestFailedAt": "2026-07-19T02:54:44.820Z",
+      "newestFailedAt": "2026-09-07T09:41:14.857Z"
+    },
+    {
+      "queue": "dead-letter",
+      "label": "oldest",
+      "records": 50,
+      "groups": {
+        "outbox.relay": 13,
+        "projection.catch-up": 6,
+        "operational-load.capture": 31
+      },
+      "oldestFailedAt": "2026-07-18T12:26:33.033Z",
+      "newestFailedAt": "2026-07-18T14:07:39.897Z"
+    },
+    {
+      "queue": "critical",
+      "label": "latest failed",
+      "records": 100,
+      "groups": {
+        "operational-alerts.scan": 2,
+        "projection.catch-up": 98
+      },
+      "oldestFailedAt": "2026-07-19T01:45:08.601Z",
+      "newestFailedAt": "2026-08-27T00:25:13.350Z"
+    },
+    {
+      "queue": "outbound",
+      "label": "latest failed",
+      "records": 18,
+      "groups": {
+        "outbox.relay": 18
+      },
+      "oldestFailedAt": "2026-09-07T08:28:49.778Z",
+      "newestFailedAt": "2026-09-07T09:41:14.855Z"
+    }
+  ],
+  "completedFinancialJobs": [
+    {
+      "queue": "critical",
+      "name": "public-order.expire",
+      "finishedAt": "2026-09-23T08:25:36.814Z",
+      "executed": true,
+      "skipped": false,
+      "detail": {
+        "branches": 0,
+        "expired": 0,
+        "failed": 0,
+        "chargesReconciled": 0,
+        "chargeReconcileFailed": 0,
+        "released": 0,
+        "releaseRedelivered": 0,
+        "releaseFailed": 0
+      },
+      "outer": {}
+    },
+    {
+      "queue": "critical",
+      "name": "payment.reconcile",
+      "finishedAt": "2026-09-23T08:24:46.222Z",
+      "executed": true,
+      "skipped": false,
+      "detail": {
+        "scanned": 0,
+        "settled": 0,
+        "stillPending": 0,
+        "expired": 0,
+        "requiresManual": 0,
+        "prepaidAwaitingReview": 0,
+        "sweepFailed": 0,
+        "refundsClaimed": 0,
+        "refundsSucceeded": 0,
+        "refundsRetried": 0,
+        "refundsDeadLettered": 0
+      },
+      "outer": {}
+    }
+  ],
+  "finishedAt": "2026-09-23T08:28:54.400Z"
+}
