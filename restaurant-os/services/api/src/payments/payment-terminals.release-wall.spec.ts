@@ -56,7 +56,7 @@ describe('parede de release do pareamento da maquininha', () => {
     return { controller, terminals };
   }
 
-  it('recusa 404 nas tres rotas que tocam o aparelho, sem chamar o servico', async () => {
+  it('recusa 404 nas tres rotas que tocam o aparelho, sem chamar o servico', () => {
     const { controller, terminals } = build('false');
 
     expect(() => controller.discover(USER)).toThrow(NotFoundException);

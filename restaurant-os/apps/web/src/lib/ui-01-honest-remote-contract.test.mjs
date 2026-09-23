@@ -3,7 +3,12 @@ import { readFileSync as bytesDoArquivo } from "node:fs";
 import test from "node:test";
 import { deriveRemoteDataState } from "./remote-data-state.ts";
 import { DASHBOARD_SECTION_IDS } from "./dashboard-route.js";
-import { SECTION_ACCESS, sectionCapabilityAllows } from "./section-access.js";
+import {
+  SECTION_ACCESS,
+  sectionCapabilityAllows,
+  sectionAllowsAction,
+  sectionAllowsQuery,
+} from "./section-access.js";
 import { CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE } from "./effective-feature-flags.js";
 
 /*
@@ -73,7 +78,7 @@ const sectionHonesty = Object.freeze({
   reservations: { kind: "honest", source: reservations },
   alerts: { kind: "honest", source: surfaces[3][1] },
   reports: { kind: "honest", source: reports },
-  integrations: { kind: "hard-off" },
+  integrations: { kind: "configuration-only" },
   onboarding: { kind: "honest", source: onboarding },
   delivery: { kind: "hard-off" },
   ai: { kind: "hard-off" },
@@ -117,14 +122,16 @@ test("UI-01 batch B surfaces use the shared state kernel and preserve retryable 
   }
 });
 
-test("all 21 canonical sections are explicitly honest, hard-off, or local-only", () => {
+test("all 21 canonical sections are explicitly honest, hard-off, configuration-only, or local-only", () => {
   assert.deepEqual(Object.keys(sectionHonesty), [...DASHBOARD_SECTION_IDS]);
 
   for (const section of DASHBOARD_SECTION_IDS) {
     const contract = sectionHonesty[section];
     assert.ok(contract, section);
     assert.ok(
-      ["honest", "hard-off", "local-only"].includes(contract.kind),
+      ["honest", "hard-off", "configuration-only", "local-only"].includes(
+        contract.kind,
+      ),
       section,
     );
 
@@ -157,6 +164,50 @@ test("all 21 canonical sections are explicitly honest, hard-off, or local-only",
           section,
         );
       }
+      continue;
+    }
+
+    if (contract.kind === "configuration-only") {
+      assert.equal(section, "integrations");
+      const manager = {
+        ...CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE,
+        permissions: [
+          "settings.view",
+          "settings.manage",
+          "menu.manage",
+          "product.view",
+        ],
+      };
+      assert.equal(
+        sectionAllowsQuery(section, "integration-configuration", manager),
+        true,
+      );
+      assert.equal(
+        sectionAllowsAction(section, "integration-configure", manager),
+        true,
+      );
+      assert.equal(sectionAllowsQuery(section, "integrations", manager), false);
+      assert.equal(
+        sectionAllowsAction(section, "integration-manage", manager),
+        false,
+      );
+      assert.equal(
+        sectionAllowsAction(section, "catalog-publish", manager),
+        false,
+      );
+      const reader = { ...manager, permissions: ["settings.view"] };
+      assert.equal(
+        sectionAllowsQuery(section, "integration-readiness", reader),
+        true,
+      );
+      assert.equal(
+        sectionAllowsQuery(section, "integration-configuration", reader),
+        false,
+      );
+      assert.equal(
+        sectionAllowsAction(section, "integration-configure", reader),
+        false,
+      );
       continue;
     }
 
