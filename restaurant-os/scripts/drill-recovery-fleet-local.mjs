@@ -237,6 +237,12 @@ try {
   cluster = await privateDirectory("mawall-artifact-rollback-");
   summary.clusterDirectory = cluster;
   summary.processConfigurationPreflight = [];
+  const validationDatabaseUrl = new URL(
+    "postgresql://drill@127.0.0.1:1/mawall_test_drill_00000000000000000000000000000000",
+  );
+  validationDatabaseUrl.password = randomBytes(32).toString("hex");
+  const validationRedisUrl = new URL("redis://127.0.0.1:2");
+  validationRedisUrl.password = randomBytes(32).toString("hex");
   for (const profile of ["api", "critical", "outbound", "analytics"]) {
     const validation = await runProcess(
       process.execPath,
@@ -249,11 +255,10 @@ try {
           RESTORE_PROOF_SOURCE_SHA: build.sourceSha,
           RESTORE_PROOF_CWD: cluster,
           RESTORE_PROOF_API_PORT: String(await freePort()),
-          DATABASE_URL:
-            "postgresql://drill:synthetic@127.0.0.1:1/mawall_test_drill_00000000000000000000000000000000",
+          DATABASE_URL: validationDatabaseUrl.href,
           RECOVERY_PROFILE: profile,
           RECOVERY_VALIDATE_ONLY: "true",
-          RECOVERY_REDIS_URL: "redis://:synthetic@127.0.0.1:2",
+          RECOVERY_REDIS_URL: validationRedisUrl.href,
           RECOVERY_QUEUE_PREFIX: "recovery-" + marker,
         },
         timeoutMs: 30000,
