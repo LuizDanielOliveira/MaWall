@@ -210,6 +210,23 @@ intenção financeira. O gate de `1195aaea` não inclui automaticamente este pat
 
 ## O que este registro mantém pendente
 
+### Repetição integral em `aba3c090` e correção de cadência
+
+A execução integral de `aba3c090fa46061aaf1b8228dc1db7b32366a446` passou nos
+8.068 testes unitários da API, lint, typecheck e build, mas parou em
+`admin-contract-tests`: o contrato existente UI-01 detectou que a nova revisão
+usava refetch de 60 segundos com validade também de 60 segundos. Isso deixava
+a ação sujeita a bloqueio entre atualizações. O recibo integral permanece NO_GO
+em `artifacts/release/aba3c090fa46061aaf1b8228dc1db7b32366a446/evidence.json`.
+
+A correção reduz a atualização para 30 segundos e mantém a autoridade máxima
+em 60 segundos. Nenhum teste ou limiar de autoridade foi relaxado. A suíte
+completa do painel passou **2.947/2.947** após a correção; recibo local:
+[contratos completos após a correção](../../../.tmp/refund-review-full-web-after-cadence-20260923.log).
+Essa alteração é somente web. As provas de API/restore/rollback de `aba3c090`
+continuam identificadas por seu SHA de entrada; não afirmam que um próximo
+painel ou gate integral já foi certificado.
+
 - **Cloud:** restauração de volumes/serviços Railway, recuperação dos dados de
   Redis e Kafka produtivos, segredos, roteamento, failover e RTO/RPO completos.
   Os ensaios locais não certificam essas operações.

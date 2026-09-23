@@ -55,7 +55,8 @@ import {
 type Translator = (key: string, options?: Record<string, unknown>) => string;
 
 /** Cobrancas com dinheiro preso mudam em minutos, nao em segundos. */
-const STUCK_REFRESH_MS = 60_000;
+const STUCK_REFRESH_MS = 30_000;
+const STUCK_AUTHORITY_MS = 60_000;
 const STUCK_PAGE_LIMIT = 50;
 
 const KIND_TONE: Record<ChargeAttentionKind, "danger" | "attention"> = {
@@ -294,7 +295,7 @@ export function StuckChargesSection({
   );
   // Uma vez so, na montagem: a URL nao muda debaixo desta tela (trocar de aba
   // reescreve o caminho, e o `popstate` remonta o painel), e reler a cada
-  // render faria o aviso de foco piscar junto com o refetch de 60 s.
+  // render faria o aviso de foco piscar junto com o refetch de 30 s.
   const veioDeAlerta = useRef(
     stuckKindFromSearch(window.location.search) !== null ||
       stuckChargeIdFromSearch(window.location.search) !== null,
@@ -347,7 +348,7 @@ export function StuckChargesSection({
           hasData: query.data !== undefined,
           isEmpty: false,
           online,
-          staleAfterMs: STUCK_REFRESH_MS,
+          staleAfterMs: STUCK_AUTHORITY_MS,
         }),
       )
     );
