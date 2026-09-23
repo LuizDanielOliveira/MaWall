@@ -9,6 +9,7 @@ import { CommercialProvisioningService } from '../commercial/commercial-provisio
 import type { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { resolveFactoryRoles } from './factory-roles';
 import { TenantsService } from './tenants.service';
 
 jest.setTimeout(60_000);
@@ -124,6 +125,119 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
     await guardedPrismaB.onModuleDestroy();
   });
 
+  it('catalogo global incompleto: duas conexoes leem as mesmas lacunas e convergem sem trocar ids ou metadados', async () => {
+    // Isola somente o catálogo desta disputa. Nenhuma Permission da suite ou
+    // cargo do tenant vizinho precisa ser apagado para produzir a lacuna.
+    const schema = `mawall_test_factory_${randomUUID().replace(/-/g, '')}`;
+    const isolatedUrl = new URL(process.env.DATABASE_URL as string);
+    isolatedUrl.searchParams.set('schema', schema);
+    const fixtureConfig = configService(isolatedUrl.toString(), 'off');
+    const firstClient = new PrismaService(fixtureConfig);
+    const secondClient = new PrismaService(fixtureConfig);
+    await prismaA.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+    let barrierTimeout: ReturnType<typeof setTimeout> | undefined;
+
+    try {
+      await prismaA.$executeRawUnsafe(
+        `CREATE TABLE "${schema}"."Permission" (LIKE "Permission" INCLUDING ALL)`,
+      );
+      await firstClient.onModuleInit();
+      await secondClient.onModuleInit();
+      const existing = await firstClient.permission.create({
+        data: {
+          id: randomUUID(),
+          key: 'system.access',
+          name: 'Nome existente preservado',
+          module: 'modulo-existente',
+          description: 'Metadados que o provisionamento não pode sobrescrever',
+        },
+      });
+
+      const initialReads: Array<Array<{ id: string; key: string }>> = [];
+      let releaseBarrier: () => void = () => undefined;
+      const bothRead = new Promise<void>((resolve, reject) => {
+        releaseBarrier = resolve;
+        barrierTimeout = setTimeout(
+          () =>
+            reject(
+              new Error(
+                'As duas conexões não alcançaram a barreira de leitura',
+              ),
+            ),
+          5_000,
+        );
+      });
+      const synchronizeFirstRead = (client: PrismaService) => {
+        let firstRead = true;
+        return client.$extends({
+          query: {
+            permission: {
+              async findMany({ args, query }) {
+                const rows = await query(args);
+                if (firstRead) {
+                  firstRead = false;
+                  initialReads.push(rows);
+                  if (initialReads.length === 2) releaseBarrier();
+                  await bothRead;
+                }
+                return rows;
+              },
+            },
+          },
+        });
+      };
+
+      // allSettled impede que uma perdedora deixe a vencedora escrevendo
+      // depois da limpeza ou durante o próximo teste.
+      const results = await Promise.allSettled([
+        resolveFactoryRoles(synchronizeFirstRead(firstClient)),
+        resolveFactoryRoles(synchronizeFirstRead(secondClient)),
+      ]);
+      expect(initialReads).toEqual([
+        [{ id: existing.id, key: existing.key }],
+        [{ id: existing.id, key: existing.key }],
+      ]);
+      expect(results.map((result) => result.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+      ]);
+      if (
+        results[0].status !== 'fulfilled' ||
+        results[1].status !== 'fulfilled'
+      ) {
+        throw new Error('A disputa real do catálogo não convergiu');
+      }
+      expect(results[1].value).toEqual(results[0].value);
+
+      const persisted = await firstClient.permission.findMany();
+      const wanted = [
+        ...new Set(SEED_ROLES.flatMap((role) => [...role.permissions])),
+      ];
+      expect(persisted.map((row) => row.key).sort()).toEqual(wanted.sort());
+      const persistedIds = new Map(persisted.map((row) => [row.key, row.id]));
+      for (const definition of SEED_ROLES) {
+        expect(
+          results[0].value.roles.find((role) => role.key === definition.key)
+            ?.permissions,
+        ).toEqual(
+          definition.permissions.map((key) => ({
+            permissionId: persistedIds.get(key),
+          })),
+        );
+      }
+      expect(persisted.find((row) => row.id === existing.id)).toEqual(existing);
+      await expect(resolveFactoryRoles(secondClient)).resolves.toEqual(
+        results[0].value,
+      );
+      await expect(firstClient.permission.count()).resolves.toBe(wanted.length);
+    } finally {
+      clearTimeout(barrierTimeout);
+      await firstClient.onModuleDestroy();
+      await secondClient.onModuleDestroy();
+      await prismaA.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);
+    }
+  });
+
   it('corrida: duas conexoes com a mesma chave convergem para UM tenant, sem orfaos', async () => {
     const serviceA = tenantsService(guardedPrismaA, config);
     const serviceB = tenantsService(guardedPrismaB, config);
@@ -162,6 +276,80 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
         where: { slug: { startsWith: first.slug.slice(0, 20) } },
       }),
     ).resolves.toBe(1);
+  });
+
+  it('runs distintos criam duas contas usando os mesmos ids globais sem alterar cargos existentes', async () => {
+    const templateBefore = await prismaA.role.findMany({
+      where: { tenantId: templateTenantId },
+      include: { permissions: { orderBy: { permissionId: 'asc' } } },
+      orderBy: { id: 'asc' },
+    });
+    const permissionsBefore = await prismaA.permission.findMany({
+      orderBy: { key: 'asc' },
+    });
+    const inputs = [
+      provisionInput(`run-${randomUUID()}`),
+      provisionInput(`run-${randomUUID()}`),
+    ];
+    const results = await Promise.allSettled([
+      tenantsService(guardedPrismaA, config).provision(
+        inputs[0],
+        'admin@mawall.invalid',
+      ),
+      tenantsService(guardedPrismaB, config).provision(
+        inputs[1],
+        'admin@mawall.invalid',
+      ),
+    ]);
+    for (const result of results) {
+      if (result.status === 'fulfilled') tenantIds.add(result.value.id);
+    }
+    expect(results.map((result) => result.status)).toEqual([
+      'fulfilled',
+      'fulfilled',
+    ]);
+    if (
+      results[0].status !== 'fulfilled' ||
+      results[1].status !== 'fulfilled'
+    ) {
+      throw new Error('Os dois runs independentes não foram provisionados');
+    }
+    const tenants = results.map((result) => {
+      if (result.status !== 'fulfilled')
+        throw new Error('Provisionamento incompleto');
+      return result.value;
+    });
+    expect(tenants[0].id).not.toBe(tenants[1].id);
+    expect(tenants.map((tenant) => tenant.replayed)).toEqual([false, false]);
+    const persisted = await prismaA.permission.findMany({
+      orderBy: { key: 'asc' },
+    });
+    const persistedById = new Map(persisted.map((row) => [row.id, row]));
+    for (const existing of permissionsBefore)
+      expect(persistedById.get(existing.id)).toEqual(existing);
+    const idByKey = new Map(persisted.map((row) => [row.key, row.id]));
+    for (const tenant of tenants) {
+      const roles = await prismaA.role.findMany({
+        where: { tenantId: tenant.id },
+        include: { permissions: true },
+      });
+      expect(roles).toHaveLength(SEED_ROLES.length);
+      for (const definition of SEED_ROLES) {
+        expect(
+          roles
+            .find((role) => role.key === definition.key)
+            ?.permissions.map((row) => row.permissionId)
+            .sort(),
+        ).toEqual(definition.permissions.map((key) => idByKey.get(key)).sort());
+      }
+    }
+    await expect(
+      prismaA.role.findMany({
+        where: { tenantId: templateTenantId },
+        include: { permissions: { orderBy: { permissionId: 'asc' } } },
+        orderBy: { id: 'asc' },
+      }),
+    ).resolves.toEqual(templateBefore);
   });
 
   it('replay apos o commit devolve o tenant original e reemite o convite mantendo UM token valido', async () => {
