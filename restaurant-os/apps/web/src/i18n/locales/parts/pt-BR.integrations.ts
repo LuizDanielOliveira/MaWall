@@ -12,6 +12,7 @@ const ptBRIntegrations = {
         subtitle: "Escolha uma integração para configurar ou acompanhar.",
         orders: "Pedidos",
         payments: "Pagamentos",
+        mercadoPagoName: "Mercado Pago",
         fiscal: "Fiscal",
         data: "Dados",
         ifood:

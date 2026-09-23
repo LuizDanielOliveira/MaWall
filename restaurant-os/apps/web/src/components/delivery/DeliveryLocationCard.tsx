@@ -304,7 +304,7 @@ export function DeliveryLocationCard({
                 : t("delivery.location.preview")}
             </button>
           </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44 }}>
+          <label className="dloc-without-number">
             <input
               type="checkbox"
               checked={withoutNumber}

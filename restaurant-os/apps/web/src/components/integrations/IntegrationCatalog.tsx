@@ -91,7 +91,7 @@ export function IntegrationCatalog({
             </span>
             <div>
               <span className="ifood-eyebrow">{t(k + "payments")}</span>
-              <h3>Mercado Pago</h3>
+              <h3>{t(k + "mercadoPagoName")}</h3>
             </div>
           </div>
           <p>{t(k + "mercadoPago")}</p>

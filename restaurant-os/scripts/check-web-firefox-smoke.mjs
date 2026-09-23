@@ -37,7 +37,7 @@
  *                   absoluto, canvas de salao, popover ancorado com rAF.
  *   /app/orders     workspace de dados denso: tabelas, dialogos, listas
  *                   virtualizadas — a familia de telas comerciais.
- *   /app/integrations Hub de conexoes, tabs por capability e leitura paginada.
+ *   /app/integrations Catalogo de servicos antes da configuracao/operacao.
  *   /app/help       catalogo compartilhado, busca e primitivas de Help.
  *   /waiter/tables  o subtree do garcom: OUTRO router, outro shell, PWA. Nada
  *                   dele passa pelo shell administrativo.
@@ -137,7 +137,7 @@ const AUDITED_ROUTES = [
   },
   {
     path: "/app/integrations",
-    readySelector: "#integrations-title",
+    readySelector: "#integration-catalog-title",
     authenticated: true,
     viewports: ["desktop"],
   },
