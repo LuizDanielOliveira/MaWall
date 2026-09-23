@@ -72,6 +72,68 @@ export class IntegrationConnectionsService {
     return this.registry.list();
   }
 
+  /** Only public setup metadata leaves the server; the platform key never does. */
+  ifoodOnboarding() {
+    const clientId = this.configService
+      ?.get<string>('IFOOD_PLATFORM_CLIENT_ID')
+      ?.trim();
+    const secret = this.configService?.get<string>(
+      'IFOOD_PLATFORM_CLIENT_SECRET',
+    );
+    const production =
+      (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+      'production';
+    const configured = production && Boolean(clientId && secret?.trim());
+    return {
+      managedCredentialsAvailable: configured,
+      clientId: configured ? clientId : null,
+    };
+  }
+
+  async createManagedIfoodConnection(input: {
+    tenantId: string;
+    branchId: string;
+    displayName: string;
+    merchantId: string;
+    actorId: string;
+  }) {
+    const merchantId = input.merchantId.trim().toLowerCase();
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        merchantId,
+      )
+    ) {
+      throw new BadRequestException({
+        code: 'IFOOD_MERCHANT_ID_INVALID',
+        message: 'Informe o ID completo da loja no iFood.',
+      });
+    }
+    const metadata = this.ifoodOnboarding();
+    const secret = metadata.managedCredentialsAvailable
+      ? this.configService?.get<string>('IFOOD_PLATFORM_CLIENT_SECRET')
+      : undefined;
+    // Provision an ordinary scoped draft. Claim ownership, quota, branch scope
+    // and production grants remain enforced by the existing lifecycle.
+    // When platform credentials are unavailable, saving is still useful but
+    // explicitly leaves a draft without credentials for the MaWall operator.
+    return this.createConnection(
+      {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: 'ifood',
+        mode: IntegrationMode.READ_ONLY,
+        displayName: input.displayName,
+        createdBy: input.actorId,
+        config: {
+          merchantId,
+          ...(metadata.clientId ? { clientId: metadata.clientId } : {}),
+          onboardingMode: 'MAWALL',
+        },
+      },
+      { merchantId, secret },
+    );
+  }
+
   async list(tenantId: string, branchId: string) {
     const rows = await this.prisma.integrationConnection.findMany({
       where: { tenantId, branchId },
@@ -302,6 +364,13 @@ export class IntegrationConnectionsService {
   }
 
   async create(input: CreateConnectionInput) {
+    return this.createConnection(input);
+  }
+
+  private async createConnection(
+    input: CreateConnectionInput,
+    managed?: { merchantId: string; secret?: string },
+  ) {
     const adapter = this.registry.get(input.provider);
     const mode = input.mode ?? integrationMode(adapter.mode);
     assertAdapterMode(mode, adapter.mode);
@@ -329,6 +398,40 @@ export class IntegrationConnectionsService {
         'integrations.connections.max',
       );
       assertCapability(capability.enabled, 'integrations.connections.max');
+      if (managed) {
+        // Retries resume only this branch's registration, under the same lock
+        // as creation. A matching app merchant is not proof of tenant ownership.
+        // Existing choices, pause state, credentials and grants stay untouched.
+        const existing = await tx.integrationConnection.findFirst({
+          where: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            provider: 'ifood',
+            status: { not: IntegrationConnectionStatus.DISCONNECTED },
+            config: { path: ['merchantId'], equals: managed.merchantId },
+          },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            publicId: true,
+            provider: true,
+            adapterVersion: true,
+            displayName: true,
+            mode: true,
+            status: true,
+            createdAt: true,
+            config: true,
+            secretRef: true,
+          },
+        });
+        if (existing) {
+          const { config: existingConfig, secretRef, ...connection } = existing;
+          return {
+            connection,
+            config: existingConfig,
+            hasSecret: Boolean(secretRef),
+          };
+        }
+      }
       if (input.provider === 'nuvem-fiscal') {
         const fiscal = await this.entitlements.resolveWithin(
           tx,
@@ -369,7 +472,19 @@ export class IntegrationConnectionsService {
         connectionId: null,
         config,
       });
-      return tx.integrationConnection.create({
+      const secretRef = managed?.secret
+        ? (
+            await this.registerSecret({
+              tenantId: input.tenantId,
+              branchId: input.branchId,
+              provider: 'ifood',
+              secret: managed.secret,
+              actorId: input.createdBy,
+              via: 'environment-import',
+            })
+          ).secretRef
+        : input.secretRef;
+      const connection = await tx.integrationConnection.create({
         data: {
           tenantId: input.tenantId,
           branchId: input.branchId,
@@ -379,7 +494,7 @@ export class IntegrationConnectionsService {
           mode,
           status: IntegrationConnectionStatus.DRAFT,
           externalAccountRef,
-          secretRef: input.secretRef,
+          secretRef,
           config,
           createdBy: input.createdBy,
         },
@@ -393,11 +508,16 @@ export class IntegrationConnectionsService {
           createdAt: true,
         },
       });
+      return {
+        connection,
+        config: (config ?? null) as Prisma.JsonValue,
+        hasSecret: Boolean(secretRef),
+      };
     });
     return {
-      ...created,
-      config: publicConnectionConfig((config ?? null) as Prisma.JsonValue),
-      hasSecret: Boolean(input.secretRef),
+      ...created.connection,
+      config: publicConnectionConfig(created.config),
+      hasSecret: created.hasSecret,
       adapterMode: adapter.mode,
       adapterContractVersion: adapter.contractVersion,
     };

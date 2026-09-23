@@ -26,7 +26,7 @@ describe('Onda 3 privileged boundaries', () => {
     );
   });
 
-  it.each(['create', 'update'])(
+  it.each(['create', 'update', 'createManagedIfoodConnection'])(
     'requires step-up for IntegrationsController.%s',
     (method) => {
       expect(guards(IntegrationsController.prototype, method)).toContain(

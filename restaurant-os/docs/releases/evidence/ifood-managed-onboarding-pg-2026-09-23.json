@@ -1,0 +1,41 @@
+{
+  "schema": "mawall-ifood-managed-onboarding-db-proof/1",
+  "startedAt": "2026-09-23T08:58:32.947Z",
+  "database": "Disposable PostgreSQL 18 on loopback, SCRAM, private directory",
+  "externalWrites": false,
+  "status": "PASS",
+  "tests": [
+    "src/secrets/secret-vault-rotation.integration.spec.ts"
+  ],
+  "exitCode": 0,
+  "testSummary": [
+    "Test Suites: 1 passed, 1 total",
+    "Tests:       10 passed, 10 total"
+  ],
+  "serverStopped": true,
+  "clusterRemoved": true,
+  "finishedAt": "2026-09-23T08:59:58.941Z",
+  "runnerSnapshot": "ifood-managed-onboarding-pg-2026-09-23-runner.mjs.txt",
+  "runnerSha256": "adef954d8d80361ff69bccff67106dbdf52befade287f5987390d638afb6daed",
+  "logSha256": "df09d93dd764da871e7d7853d523689a7a19a6afd9567016c839df4dfebe56ae",
+  "sourceHead": "6d720b20a8366733af505ab9eff321d24b9018c9",
+  "workingTreeUnderReview": true,
+  "sourceHashesRecordedAt": "2026-09-23T09:01:20.671Z",
+  "sourceHashes": {
+    "services/api/src/secrets/secret-vault-rotation.integration.spec.ts": "2f2cf36a810f97789ae5ea2d67a18716c0de9a59af1951c60922a0ad794279f5",
+    "services/api/src/integrations/integration-connections.service.ts": "760665f3b767bbaae39db10b687726f96dd513b5469289860553ff61b916c1b9",
+    "services/api/src/integrations/integrations.controller.ts": "e1cf28e74dbbb9e1b85655b1e0d3f27f47b8b316ef7bad2d58729f5f253e15df"
+  },
+  "proved": [
+    "Two concurrent creates under quota one produce exactly one DRAFT and one secret.sealed audit",
+    "UUID case canonicalization converges to the same registration",
+    "No production grant, provider command or sync run created",
+    "Encrypted scoped secret resolves only locally; no plaintext or sealed reference in response",
+    "Retry preserves PAUSED state and prior display name without new sealing"
+  ],
+  "limitations": [
+    "Local PostgreSQL and synthetic platform credentials; no iFood network call",
+    "Real quota lock/count; entitlement resolution stub provides enabled limit one",
+    "Working tree proof, not a deployed production artifact"
+  ]
+}
