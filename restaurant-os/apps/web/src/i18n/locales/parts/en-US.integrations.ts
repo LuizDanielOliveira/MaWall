@@ -19,6 +19,8 @@ const enUSIntegrations: IntegrationsResource = {
         save: "Save details",
         verify: "Check access",
         pause: "Pause connection",
+        reopen: "Resume setup",
+        reopened: "Setup reopened. Check access and the requirements before resuming operations.",
         credentials: "Credentials",
         credentialsSaved: "Stored securely",
         credentialsMissing: "Not provided yet",

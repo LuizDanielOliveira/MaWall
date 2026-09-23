@@ -22,6 +22,8 @@ const ptBRIntegrations = {
         save: "Salvar dados",
         verify: "Verificar acesso",
         pause: "Pausar conexão",
+        reopen: "Retomar configuração",
+        reopened: "Configuração reaberta. Verifique o acesso e as condições para voltar a operar.",
         credentials: "Credenciais",
         credentialsSaved: "Salvas com proteção",
         credentialsMissing: "Ainda não informadas",

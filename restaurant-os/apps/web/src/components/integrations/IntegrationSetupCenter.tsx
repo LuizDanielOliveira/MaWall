@@ -123,19 +123,21 @@ export function IntegrationSetupCenter({
             ),
           );
           const externalAccountRef = payload.externalAccountRef ?? null;
+          const patch = {
+            ...(payload.displayName !== editing.displayName
+              ? { displayName: payload.displayName }
+              : {}),
+            ...(externalAccountRef !== (editing.externalAccountRef ?? null)
+              ? { externalAccountRef }
+              : {}),
+            ...(sealed ? { secretRef: sealed.secretRef } : {}),
+            ...(Object.keys(config).length ? { config } : {}),
+          };
+          if (!Object.keys(patch).length) return editing;
           return await api.updateIntegrationConnection(
             token,
             editing.publicId,
-            {
-              ...(payload.displayName !== editing.displayName
-                ? { displayName: payload.displayName }
-                : {}),
-              ...(externalAccountRef !== (editing.externalAccountRef ?? null)
-                ? { externalAccountRef }
-                : {}),
-              ...(sealed ? { secretRef: sealed.secretRef } : {}),
-              ...(Object.keys(config).length ? { config } : {}),
-            },
+            patch,
           );
         }
         return await api.createIntegrationConnection(token, payload);
@@ -185,7 +187,20 @@ export function IntegrationSetupCenter({
     },
     onError: showError,
   });
-  const busy = save.isPending || check.isPending || pause.isPending;
+  const reopen = useMutation({
+    mutationFn: (connection: IntegrationConnection) =>
+      api.updateIntegrationConnection(token, connection.publicId, {
+        status: "DRAFT",
+      }),
+    onSuccess: () => {
+      setNotice(t("integrations.center.setup.reopened"));
+      setError(null);
+      void refresh();
+    },
+    onError: showError,
+  });
+  const busy =
+    save.isPending || check.isPending || pause.isPending || reopen.isPending;
   const start = (connection?: IntegrationConnection) => {
     setError(null);
     setNotice(null);
@@ -354,7 +369,7 @@ export function IntegrationSetupCenter({
               <div className="integration-setup-actions">
                 <button
                   className="cust-ghost"
-                  disabled={busy}
+                  disabled={busy || connection.status === "DISCONNECTED"}
                   onClick={() => start(connection)}
                 >
                   <Pencil size={15} aria-hidden="true" />
@@ -362,22 +377,36 @@ export function IntegrationSetupCenter({
                 </button>
                 <button
                   className="cust-ghost"
-                  disabled={busy || !connection.hasSecret}
+                  disabled={
+                    busy ||
+                    !connection.hasSecret ||
+                    connection.status === "PAUSED" ||
+                    connection.status === "DISCONNECTED"
+                  }
                   onClick={() => check.mutate(connection)}
                 >
                   <RefreshCcw size={15} aria-hidden="true" />
                   {t("integrations.center.setup.verify")}
                 </button>
-                {connection.status !== "PAUSED" &&
-                  connection.status !== "DISCONNECTED" && (
-                    <button
-                      className="cust-ghost"
-                      disabled={busy}
-                      onClick={() => pause.mutate(connection)}
-                    >
-                      {t("integrations.center.setup.pause")}
-                    </button>
-                  )}
+                {(connection.status === "ACTIVE" ||
+                  connection.status === "DEGRADED") && (
+                  <button
+                    className="cust-ghost"
+                    disabled={busy}
+                    onClick={() => pause.mutate(connection)}
+                  >
+                    {t("integrations.center.setup.pause")}
+                  </button>
+                )}
+                {connection.status === "PAUSED" && (
+                  <button
+                    className="cust-ghost"
+                    disabled={busy}
+                    onClick={() => reopen.mutate(connection)}
+                  >
+                    {t("integrations.center.setup.reopen")}
+                  </button>
+                )}
               </div>
             </li>
           ))}

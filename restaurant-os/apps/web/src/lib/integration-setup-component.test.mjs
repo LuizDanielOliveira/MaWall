@@ -262,6 +262,58 @@ test("editing preserves the stored secret and access verification does not claim
   }
 });
 
+test("paused setup can be reopened as draft without activating or probing the paused source", async () => {
+  const view = await setup({ rows: [{ ...connection, status: "PAUSED" }] });
+  try {
+    assert.equal(button(view, "setup.verify").disabled, true);
+    await click(button(view, "setup.reopen"));
+    await waitFor(() =>
+      view.element.textContent.includes(prefix + "setup.reopened"),
+    );
+    assert.deepEqual(
+      view.calls.find((call) => call.method === "updateIntegrationConnection")
+        .args[2],
+      { status: "DRAFT" },
+    );
+    assert.equal(
+      view.calls.some((call) => call.method === "testIntegrationConnection"),
+      false,
+    );
+    assert.ok(view.element.textContent.includes(prefix + "status.draft"));
+    assert.equal(button(view, "setup.verify").disabled, false);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("unchanged edit makes no empty PATCH and disconnected connections remain terminal", async () => {
+  const view = await setup({ rows: [connection] });
+  try {
+    await click(button(view, "setup.edit"));
+    await click(button(view, "wizard.continue"));
+    await click(button(view, "setup.save"));
+    await waitFor(() =>
+      view.element.textContent.includes(prefix + "setup.saved"),
+    );
+    assert.equal(
+      view.calls.some((call) => call.method === "updateIntegrationConnection"),
+      false,
+    );
+  } finally {
+    await view.cleanup();
+  }
+  const terminal = await setup({
+    rows: [{ ...connection, status: "DISCONNECTED" }],
+  });
+  try {
+    assert.equal(button(terminal, "setup.edit").disabled, true);
+    assert.equal(button(terminal, "setup.verify").disabled, true);
+    assert.equal(button(terminal, "setup.reopen"), undefined);
+  } finally {
+    await terminal.cleanup();
+  }
+});
+
 test("failed creation clears the secret and returns to editable details", async () => {
   const view = await setup({ rejectCreate: true });
   try {
