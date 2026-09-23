@@ -1,0 +1,409 @@
+{
+  "schema": "mawall-sweep-preflight-readonly/1",
+  "startedAt": "2026-09-23T19:21:10.556Z",
+  "databaseTimestampEncoding": "TIMESTAMP WITHOUT TIME ZONE preserved as database text; not parsed in observer local timezone",
+  "writes": 0,
+  "triggers": 0,
+  "flags": [
+    {
+      "service": "intelligent-charm",
+      "values": {
+        "BACKGROUND_JOBS_ENABLED": null,
+        "BACKGROUND_JOBS_ROLE": "api",
+        "BACKGROUND_JOBS_LANE": null,
+        "BACKGROUND_JOBS_TOPOLOGY": "lanes",
+        "BACKGROUND_JOBS_DISCARD_ENABLED": "false",
+        "DEAD_LETTER_SWEEP_ENABLED": null,
+        "DEAD_LETTER_SWEEP_INTERVAL_MS": null,
+        "TENANT_GUARD_MODE": "enforce"
+      }
+    },
+    {
+      "service": "restaurant-os-worker",
+      "values": {
+        "BACKGROUND_JOBS_ENABLED": null,
+        "BACKGROUND_JOBS_ROLE": "worker",
+        "BACKGROUND_JOBS_LANE": null,
+        "BACKGROUND_JOBS_TOPOLOGY": "lanes",
+        "BACKGROUND_JOBS_DISCARD_ENABLED": "false",
+        "DEAD_LETTER_SWEEP_ENABLED": null,
+        "DEAD_LETTER_SWEEP_INTERVAL_MS": null,
+        "TENANT_GUARD_MODE": "enforce"
+      }
+    },
+    {
+      "service": "restaurant-os-worker-outbound",
+      "values": {
+        "BACKGROUND_JOBS_ENABLED": null,
+        "BACKGROUND_JOBS_ROLE": "worker",
+        "BACKGROUND_JOBS_LANE": null,
+        "BACKGROUND_JOBS_TOPOLOGY": "lanes",
+        "BACKGROUND_JOBS_DISCARD_ENABLED": "false",
+        "DEAD_LETTER_SWEEP_ENABLED": null,
+        "DEAD_LETTER_SWEEP_INTERVAL_MS": null,
+        "TENANT_GUARD_MODE": "enforce"
+      }
+    },
+    {
+      "service": "restaurant-os-worker-analytics",
+      "values": {
+        "BACKGROUND_JOBS_ENABLED": null,
+        "BACKGROUND_JOBS_ROLE": "worker",
+        "BACKGROUND_JOBS_LANE": null,
+        "BACKGROUND_JOBS_TOPOLOGY": "lanes",
+        "BACKGROUND_JOBS_DISCARD_ENABLED": "false",
+        "DEAD_LETTER_SWEEP_ENABLED": null,
+        "DEAD_LETTER_SWEEP_INTERVAL_MS": null,
+        "TENANT_GUARD_MODE": "enforce"
+      }
+    }
+  ],
+  "database": {
+    "outboxStatus": [
+      {
+        "status": "PENDING",
+        "count": 8,
+        "oldest": "2026-08-27 23:54:46.531",
+        "newest": "2026-08-28 23:19:46.552",
+        "lastPublishedAt": null
+      },
+      {
+        "status": "PUBLISHED",
+        "count": 6343,
+        "oldest": "2026-08-24 10:00:47.921",
+        "newest": "2026-09-23 19:16:28.173",
+        "lastPublishedAt": "2026-09-23 19:16:28.876"
+      },
+      {
+        "status": "DEAD_LETTER",
+        "count": 8,
+        "oldest": "2026-08-27 06:42:22.938",
+        "newest": "2026-08-28 22:43:16.481",
+        "lastPublishedAt": null
+      }
+    ],
+    "unpublishedOutboxByEvent": [
+      {
+        "status": "PENDING",
+        "eventType": "payment.refund.dead_lettered",
+        "count": 8,
+        "oldest": "2026-08-27 23:54:46.531",
+        "newest": "2026-08-28 23:19:46.552"
+      },
+      {
+        "status": "DEAD_LETTER",
+        "eventType": "payment.refund.requested",
+        "count": 8,
+        "oldest": "2026-08-27 06:42:22.938",
+        "newest": "2026-08-28 22:43:16.481"
+      }
+    ],
+    "recentOutbox": [
+      {
+        "status": "PUBLISHED",
+        "count": 4,
+        "lastPublishedAt": "2026-09-23 19:16:28.876"
+      }
+    ],
+    "watermarks": [
+      {
+        "name": "operational-alerts.scan:21ba1a0342b27ebcafb72cf4",
+        "lastClaimedAt": "2026-09-23 19:19:55.535",
+        "lastCompletedAt": "2026-09-23 19:19:55.535",
+        "updatedAt": "2026-09-23 19:20:18.277"
+      },
+      {
+        "name": "operational-alerts.scan:299152ff2f8a261576a17604",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:20:59.747"
+      },
+      {
+        "name": "operational-alerts.scan:32dc0d76674ef7a4587c5186",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:21:05.142"
+      },
+      {
+        "name": "operational-alerts.scan:333e24c3a75d85488b0335f4",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:21:07.535"
+      },
+      {
+        "name": "operational-alerts.scan:69442804a5c3667c02e9b097",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:21:09.282"
+      },
+      {
+        "name": "operational-alerts.scan:71ed72556775fe3d38d9661b",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:20:56.886"
+      },
+      {
+        "name": "operational-alerts.scan:87f9db44e6d117b46963e25f",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:21:00.971"
+      },
+      {
+        "name": "operational-alerts.scan:8c5f55406e72e380da13a467",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:21:03.824"
+      },
+      {
+        "name": "operational-alerts.scan:8eb28583a916dfa00999f98e",
+        "lastClaimedAt": "2026-09-23 19:19:55.535",
+        "lastCompletedAt": "2026-09-23 19:19:55.535",
+        "updatedAt": "2026-09-23 19:20:16.895"
+      },
+      {
+        "name": "operational-alerts.scan:92c32ee9ca0b67c8d92f9d65",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:20:58.621"
+      },
+      {
+        "name": "operational-alerts.scan:9dd89395e085a28225a14bc4",
+        "lastClaimedAt": "2026-09-23 19:19:55.535",
+        "lastCompletedAt": "2026-09-23 19:19:55.535",
+        "updatedAt": "2026-09-23 19:20:15.611"
+      },
+      {
+        "name": "operational-alerts.scan:a8d96c73bda271f241eb8f0e",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:21:06.349"
+      },
+      {
+        "name": "operational-alerts.scan:bb7d65f6b97a3d01154760ae",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:21:02.496"
+      },
+      {
+        "name": "operational-alerts.scan:c6c978487511ae40cd427d8c",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:19:55.535",
+        "updatedAt": "2026-09-23 19:21:10.907"
+      },
+      {
+        "name": "operational-alerts.scan:d1a018bb982f518ffaac2d06",
+        "lastClaimedAt": "2026-09-23 19:20:55.535",
+        "lastCompletedAt": "2026-09-23 19:20:55.535",
+        "updatedAt": "2026-09-23 19:21:10.851"
+      }
+    ],
+    "projections": [
+      {
+        "name": "bill_state",
+        "lastGlobalSeq": "7983",
+        "updatedAt": "2026-09-23 02:54:47.439"
+      },
+      {
+        "name": "cash_register_state",
+        "lastGlobalSeq": "7897",
+        "updatedAt": "2026-09-22 08:52:23.364"
+      },
+      {
+        "name": "order_deadlines",
+        "lastGlobalSeq": "7928",
+        "updatedAt": "2026-09-22 20:12:11.42"
+      },
+      {
+        "name": "order_item_state",
+        "lastGlobalSeq": "7928",
+        "updatedAt": "2026-09-22 20:12:11.4"
+      },
+      {
+        "name": "order_state",
+        "lastGlobalSeq": "7928",
+        "updatedAt": "2026-09-22 20:12:11.389"
+      },
+      {
+        "name": "table_session_state",
+        "lastGlobalSeq": "7780",
+        "updatedAt": "2026-09-20 00:34:11.54"
+      }
+    ],
+    "resolutionJournal": [
+      {
+        "status": "REDIS_FENCED",
+        "outcome": "DISCARD",
+        "count": 1,
+        "latest": "2026-08-24 17:04:54.562"
+      },
+      {
+        "status": "REQUESTED",
+        "outcome": "DISCARD",
+        "count": 2,
+        "latest": "2026-08-24 17:04:56.253"
+      },
+      {
+        "status": "COMPLETED",
+        "outcome": "DISCARD",
+        "count": 337,
+        "latest": "2026-08-24 17:04:55.055"
+      }
+    ],
+    "journalSpace": [
+      {
+        "relname": "AuditLog",
+        "bytes": "20045824",
+        "rows": "22405"
+      },
+      {
+        "relname": "BackgroundDeadLetterResolution",
+        "bytes": "475136",
+        "rows": "340"
+      },
+      {
+        "relname": "BackgroundDeadLetterResolutionItem",
+        "bytes": "417792",
+        "rows": "680"
+      }
+    ],
+    "financialReceivers": [
+      {
+        "environment": "production",
+        "rail": "PIX",
+        "receiverMissing": false,
+        "anyOriginalCredentialPresent": true,
+        "count": 2
+      },
+      {
+        "environment": "production",
+        "rail": "CARD",
+        "receiverMissing": false,
+        "anyOriginalCredentialPresent": false,
+        "count": 6
+      },
+      {
+        "environment": "production",
+        "rail": "CARD",
+        "receiverMissing": false,
+        "anyOriginalCredentialPresent": true,
+        "count": 1
+      },
+      {
+        "environment": "sandbox",
+        "rail": "CARD",
+        "receiverMissing": false,
+        "anyOriginalCredentialPresent": true,
+        "count": 1
+      }
+    ]
+  },
+  "queues": [
+    {
+      "lane": "critical",
+      "latest": {
+        "projection.catch-up": {
+          "finishedAt": "2026-09-23T19:21:13.559Z",
+          "executed": true,
+          "outer": {},
+          "detail": {
+            "projections": 6,
+            "applied": 0
+          }
+        },
+        "public-order.expire": {
+          "finishedAt": "2026-09-23T19:20:36.832Z",
+          "executed": true,
+          "outer": {},
+          "detail": {
+            "branches": 0,
+            "expired": 0,
+            "failed": 0,
+            "chargesReconciled": 0,
+            "chargeReconcileFailed": 0,
+            "released": 0,
+            "releaseRedelivered": 0,
+            "releaseFailed": 0
+          }
+        },
+        "operational-alerts.scan": {
+          "finishedAt": "2026-09-23T19:20:18.342Z",
+          "executed": true,
+          "outer": {},
+          "detail": {
+            "branches": 15,
+            "checked": 15,
+            "disabled": 0,
+            "superseded": 0,
+            "failed": 0
+          }
+        },
+        "payment.reconcile": {
+          "finishedAt": "2026-09-23T19:19:46.210Z",
+          "executed": true,
+          "outer": {},
+          "detail": {
+            "scanned": 0,
+            "settled": 0,
+            "stillPending": 0,
+            "expired": 0,
+            "requiresManual": 0,
+            "prepaidAwaitingReview": 0,
+            "sweepFailed": 0,
+            "refundsClaimed": 0,
+            "refundsSucceeded": 0,
+            "refundsRetried": 0,
+            "refundsDeadLettered": 0
+          }
+        }
+      },
+      "waiting": 0,
+      "active": 1,
+      "failed": 3002
+    },
+    {
+      "lane": "outbound",
+      "latest": {
+        "outbox.relay": {
+          "finishedAt": "2026-09-23T19:21:15.779Z",
+          "executed": true,
+          "outer": {},
+          "detail": {
+            "claimed": 0,
+            "published": 0,
+            "failed": 0,
+            "ownershipLost": 0
+          }
+        }
+      },
+      "waiting": 0,
+      "active": 0,
+      "failed": 18
+    },
+    {
+      "lane": "analytics",
+      "latest": {
+        "operational-load.capture": {
+          "finishedAt": "2026-09-23T19:21:03.085Z",
+          "executed": true,
+          "outer": {},
+          "detail": {
+            "branches": 15,
+            "captured": 0,
+            "calculated": 15,
+            "changed": 0,
+            "heartbeats": 0,
+            "coalesced": 15,
+            "deduplicated": 0,
+            "superseded": 0,
+            "failed": 0
+          }
+        }
+      },
+      "waiting": 0,
+      "active": 1,
+      "failed": 2762
+    }
+  ],
+  "readOnly": true,
+  "finishedAt": "2026-09-23T19:21:20.349Z"
+}

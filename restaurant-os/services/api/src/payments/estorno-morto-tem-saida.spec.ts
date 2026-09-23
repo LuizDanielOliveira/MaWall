@@ -21,11 +21,9 @@ import { RefundIntentService } from './refund-intent.service';
  *     segue contado como preso em `payment-attention.query.ts` e o alerta
  *     segue com causa ativa. E `attempts` precisa voltar a zero, senao o
  *     primeiro erro re-mata o intent (o teto e `attempts >= MAX_ATTEMPTS`).
- *   - ENCERRAR SEM DEVOLVER: o caso real dos oito presos hoje — a cobranca
- *     nunca foi capturada, entao nao ha centavo para voltar. O desfecho
- *     `NOT_CAPTURED` ja existia no dominio (e o que o worker escreve quando o
- *     PSP confirma que nao capturou); o que faltava era um humano poder
- *     declara-lo.
+ *   - ENCERRAR SEM DEVOLVER: declaracao humana apos conferencia individual
+ *     no PSP. `NOT_CAPTURED` nao pode contradizer captura registrada no
+ *     dominio, nem ser deduzido somente da expiracao local.
  *
  * A DISCIPLINA E COPIADA DE `outbox-admin.controller.ts` + `redriveDeadLetter`,
  * e cada peca dela e provada aqui: confirmacao DERIVADA (nao ha corpo generico
@@ -66,6 +64,7 @@ function morto(overrides: Registro = {}) {
     provider: 'mercadopago',
     providerChargeId: 'MP-1',
     status: RefundIntentStatus.DEAD_LETTER,
+    providerRefundedCents: null,
     outcome: null,
     attempts: 8,
     lastErrorCode: 'REFUND_PROVIDER_NOT_TERMINAL',
@@ -81,9 +80,35 @@ function morto(overrides: Registro = {}) {
  * `_data` que a tela usava — apaga o unico lugar onde o compilador ainda podia
  * discordar da gente.
  */
-function harness(intentRow: Registro | null = morto()) {
+function harness(
+  intentRow: Registro | null = morto(),
+  chargeOverrides: Registro = {},
+) {
   const ordem: string[] = [];
   const tx = {
+    idempotencyKey: {
+      findFirst: jest.fn<Promise<{ id: string } | null>, [Registro]>(() =>
+        Promise.resolve(null),
+      ),
+    },
+    externalPaymentRecord: {
+      findFirst: jest.fn<Promise<{ id: string } | null>, [Registro]>(() =>
+        Promise.resolve(null),
+      ),
+    },
+    $queryRaw: jest.fn(() =>
+      Promise.resolve([
+        {
+          id: 'charge-1',
+          provider: 'mercadopago',
+          amountCents: 4200,
+          status: 'EXPIRED',
+          paidAt: null,
+          settledAt: null,
+          ...chargeOverrides,
+        },
+      ]),
+    ),
     refundIntent: {
       findFirst: jest.fn<Promise<Registro | null>, [{ where: Registro }]>(
         () => {
@@ -234,6 +259,86 @@ describe('estorno morto: o operador tem saida', () => {
   });
 
   describe('encerrar sem devolver', () => {
+    it('nao declara nao captura quando o intent ja tem valor devolvido', async () => {
+      const { service, tx } = harness(morto({ providerRefundedCents: 4200 }));
+      await expect(
+        service.closeDeadLetter(USER, INTENT_ID, {
+          confirmation: `CLOSE:REFUND:${INTENT_ID}`,
+          reason: 'conferencia individual no provedor',
+          closeReason: 'SEM_CAPTURA',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.refundIntent.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('registro financeiro impede encerramento mesmo com charge sem timestamps de captura', async () => {
+      const { service, tx } = harness(morto(), { status: 'CANCELLED' });
+      tx.idempotencyKey.findFirst.mockResolvedValue({ id: 'command-1' });
+      tx.externalPaymentRecord.findFirst.mockResolvedValue({ id: 'payment-1' });
+      await expect(
+        service.closeDeadLetter(USER, INTENT_ID, {
+          confirmation: `CLOSE:REFUND:${INTENT_ID}`,
+          reason: 'conferencia individual no provedor',
+          closeReason: 'SEM_CAPTURA',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.refundIntent.updateMany).not.toHaveBeenCalled();
+      expect(tx.idempotencyKey.findFirst.mock.calls[0]?.[0]).toMatchObject({
+        where: {
+          tenantId: TENANT,
+          branchId: BRANCH,
+          key: 'payment-charge:charge-1',
+        },
+      });
+      expect(tx.externalPaymentRecord.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            tenantId: TENANT,
+            branchId: BRANCH,
+            idempotencyKeyId: 'command-1',
+          },
+        }),
+      );
+    });
+
+    it.each(['PENDING', 'PAID', 'SETTLED', 'DISPUTED', 'CHARGED_BACK'])(
+      'recusa declaracao de nao captura sobre cobranca %s sem alterar intent ou aviso',
+      async (status) => {
+        const { service, tx } = harness(morto(), { status });
+        await expect(
+          service.closeDeadLetter(USER, INTENT_ID, {
+            confirmation: `CLOSE:REFUND:${INTENT_ID}`,
+            reason: 'conferencia individual no provedor',
+            closeReason: 'SEM_CAPTURA',
+          }),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(tx.refundIntent.updateMany).not.toHaveBeenCalled();
+        expect(tx.auditLog.create).not.toHaveBeenCalled();
+        expect(tx.operationalAlert.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { paidAt: new Date('2026-09-23T10:00:00Z') },
+      { settledAt: new Date('2026-09-23T10:00:00Z') },
+      { provider: 'outro-provedor' },
+      { amountCents: 4300 },
+    ])(
+      'recusa evidencia de captura ou identidade divergente: %j',
+      async (change) => {
+        const { service, tx } = harness(morto(), change);
+        await expect(
+          service.closeDeadLetter(USER, INTENT_ID, {
+            confirmation: `CLOSE:REFUND:${INTENT_ID}`,
+            reason: 'conferencia individual no provedor',
+            closeReason: 'SEM_CAPTURA',
+          }),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(tx.refundIntent.updateMany).not.toHaveBeenCalled();
+        expect(tx.operationalAlert.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
     it('fecha como NOT_CAPTURED, com completedAt e sem deadLetteredAt', async () => {
       const { service, tx } = harness();
 

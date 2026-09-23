@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
+import { ConflictException } from '@nestjs/common';
 import {
   BillStatus,
   OrderChannel,
@@ -11,6 +12,7 @@ import {
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
+import { Client } from 'pg';
 import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
@@ -275,6 +277,156 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       where: { tenantId, billId },
     });
   }
+
+  async function seedUncapturedDeadLetter() {
+    const fixture = await seedRequestedBill();
+    const { charges, refunds } = pixHarness({
+      createOrder: [pagseguroGoldenReplies.orderCreated()],
+    });
+    const charge = await charges.createPixCharge(fixture.user, fixture.billId, {
+      amountCents: BILL_TOTAL_CENTS,
+    });
+    await prismaControl.paymentCharge.updateMany({
+      where: { id: charge.id, tenantId },
+      data: { status: 'EXPIRED' },
+    });
+    const intent = await prismaControl.refundIntent.create({
+      data: {
+        tenantId,
+        branchId: fixture.branchId,
+        billId: fixture.billId,
+        paymentChargeId: charge.id,
+        provider: 'pagseguro',
+        amountCents: BILL_TOTAL_CENTS,
+        commandId: `refund:${charge.id}`,
+        reason: 'Conferencia individual do provedor',
+        createdBy: fixture.user.sub,
+        status: 'DEAD_LETTER',
+        attempts: 8,
+        deadLetteredAt: new Date(),
+      },
+    });
+    return {
+      ...fixture,
+      charge,
+      intent,
+      refunds,
+      command: {
+        confirmation: `CLOSE:REFUND:${intent.id}`,
+        reason: 'Provedor confirmou cancelamento sem aprovacao',
+        closeReason: 'SEM_CAPTURA' as const,
+      },
+    };
+  }
+
+  ti(
+    'encerramento humano sem captura concorre sem duplicar auditoria ou outbox',
+    async () => {
+      const f = await seedUncapturedDeadLetter();
+      const results = await Promise.allSettled([
+        f.refunds.closeDeadLetter(f.user, f.intent.id, f.command),
+        f.refunds.closeDeadLetter(f.user, f.intent.id, f.command),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
+      expect(
+        await prismaControl.auditLog.count({
+          where: {
+            tenantId,
+            entityId: f.intent.id,
+            action: 'payment.refund.dead_letter_closed',
+          },
+        }),
+      ).toBe(1);
+      expect(
+        await prismaControl.outboxEvent.count({
+          where: {
+            tenantId,
+            aggregateId: f.intent.id,
+            eventType: 'payment.refund.dead_letter_closed',
+          },
+        }),
+      ).toBe(1);
+      const closed = await prismaControl.refundIntent.findFirstOrThrow({
+        where: { tenantId, id: f.intent.id },
+      });
+      expect(closed.outcome).toBe('NOT_CAPTURED');
+      expect(closed.providerReceiptDigest).toBeNull();
+      expect(await paymentsOf(tenantId, f.billId)).toHaveLength(0);
+      expect(
+        await prismaControl.paymentReversal.count({ where: { tenantId } }),
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    'encerramento espera captura concorrente e recusa snapshot antigo',
+    async () => {
+      const f = await seedUncapturedDeadLetter();
+      let unlock = () => {};
+      let locked = () => {};
+      const release = new Promise<void>((resolve) => {
+        unlock = resolve;
+      });
+      const acquired = new Promise<void>((resolve) => {
+        locked = resolve;
+      });
+      const capture = prismaControl.$transaction(
+        async (tx) => {
+          await tx.paymentCharge.updateMany({
+            where: { tenantId, id: f.charge.id },
+            data: { status: 'PAID', paidAt: new Date() },
+          });
+          locked();
+          await release;
+        },
+        { timeout: 15_000 },
+      );
+      await acquired;
+      const closing = f.refunds.closeDeadLetter(f.user, f.intent.id, f.command);
+      const closingResult = closing.then(
+        () => null,
+        (error: unknown) => error,
+      );
+      const observer = new Client({
+        connectionString: process.env.DATABASE_URL,
+      });
+      try {
+        await observer.connect();
+        let blocked = false;
+        for (let attempt = 0; attempt < 100 && !blocked; attempt += 1) {
+          const result = await observer.query<{ waiting: boolean }>(`
+          SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND cardinality(pg_blocking_pids(pid)) > 0) AS waiting
+        `);
+          blocked = result.rows[0].waiting;
+          if (!blocked) await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        expect(blocked).toBe(true);
+      } finally {
+        unlock();
+        await observer.end();
+        await capture;
+      }
+      expect(await closingResult).toBeInstanceOf(ConflictException);
+      const untouched = await prismaControl.refundIntent.findFirstOrThrow({
+        where: { tenantId, id: f.intent.id },
+      });
+      expect(untouched.status).toBe('DEAD_LETTER');
+      expect(untouched.outcome).toBeNull();
+      expect(
+        await prismaControl.auditLog.count({
+          where: { tenantId, entityId: f.intent.id },
+        }),
+      ).toBe(0);
+      expect(
+        await prismaControl.outboxEvent.count({
+          where: { tenantId, aggregateId: f.intent.id },
+        }),
+      ).toBe(0);
+    },
+  );
 
   // Adapter MP e dominio reais; apenas HTTP e falso. Nenhuma credencial/rede
   // externa e utilizada, e o banco pertence ao runner descartavel.
