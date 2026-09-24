@@ -78,6 +78,7 @@
 .rep-quick-reports button > span { flex: 1; }
 .rep-quick-reports button > svg { flex-shrink: 0; }
 .rep-explorer .rep-body { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.rep-explorer .rep-metric-top { flex-wrap: wrap; }
 .rep-data-table { min-width: 0; border: 1px solid var(--ros-border); border-radius: 14px; background: var(--ros-surface); overflow: hidden; }
 .rep-table-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border-bottom: 1px solid var(--ros-border); }
 .rep-table-tools > span { font-size: .6875rem; color: var(--ros-text-muted); white-space: nowrap; }
