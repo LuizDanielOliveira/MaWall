@@ -272,6 +272,8 @@ test('every WebContents is hardened: title bar, panel, opening, Dispositivos and
   assert.equal(chromeView.options.webPreferences.partition, 'persist:mawall-local');
   assert.equal(bootView.options.webPreferences.partition, 'persist:mawall-local');
   assert.equal(settings.options.parent, main);
+  assert.equal(settings.options.titleBarStyle, 'hidden');
+  assert.equal(settings.options.titleBarOverlay.height, 40);
   const local = [[chromeView.webContents, TITLEBAR_URL], [bootView.webContents, BOOT_URL], [settings.webContents, SETTINGS_URL]];
   for (const [contents, own] of local) {
     for (const url of [APP_URL, `${own}?x=1`, 'mawall-local://desktop/unavailable.html', 'file:///C:/secret']) {
@@ -616,7 +618,7 @@ test('local protocol serves the new pages, fonts and generated theme with the sa
     const expected = [['titlebar.html', 'text/html; charset=utf-8', /mawallChrome|titlebar\.js/], ['titlebar.js', 'text/javascript; charset=utf-8', /mawallChrome/],
       ['titlebar.css', 'text/css; charset=utf-8', /app-region/], ['boot.html', 'text/html; charset=utf-8', /Abrindo o MaWall…/],
       ['boot.css', 'text/css; charset=utf-8', /prefers-reduced-motion/], ['unavailable.html', 'text/html; charset=utf-8', /Tentar novamente/],
-      ['unavailable.js', 'text/javascript; charset=utf-8', /mawallUnavailable/], ['local.css', 'text/css; charset=utf-8', /\.notice/],
+      ['unavailable.js', 'text/javascript; charset=utf-8', /online/], ['local.css', 'text/css; charset=utf-8', /--ml-canvas/],
       ['theme.css', 'text/css; charset=utf-8', /--ml-canvas: #171719/],
       ['fonts/hanken-grotesk-latin-wght-normal.woff2', 'font/woff2', null], ['fonts/space-grotesk-latin-wght-normal.woff2', 'font/woff2', null]];
     for (const [file, type, body] of expected) {

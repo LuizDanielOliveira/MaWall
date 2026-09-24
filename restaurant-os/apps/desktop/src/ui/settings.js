@@ -35,6 +35,7 @@ async function updateJournal() {
   for (const entry of entries) {
     const row = document.createElement('div');
     row.className = 'attempt';
+    row.dataset.status = entry.status;
     const title = document.createElement('strong');
     const kind = { receipt: 'Documento', 'printer-test': 'Teste de impressora', drawer: 'Gaveta física' }[entry.kind] || 'Documento';
     title.textContent = `${kind} · ${names[entry.role]} · ${entry.printerName}`;

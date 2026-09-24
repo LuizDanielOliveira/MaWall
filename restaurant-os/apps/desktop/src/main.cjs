@@ -336,9 +336,11 @@ async function openSettings() {
     return;
   }
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  // Dispositivos keeps the theme of the moment it opens; its page is never reloaded mid-operation.
   settingsWindow = new BrowserWindow({ title: 'Dispositivos — MaWall', width: 880, height: 760,
     minWidth: 620, minHeight: 540, parent: mainWindow, autoHideMenuBar: true,
-    backgroundColor: PALETTES[theme].canvas, icon, webPreferences: preferences('persist:mawall-local') });
+    backgroundColor: PALETTES[theme].canvas, icon, titleBarStyle: 'hidden', titleBarOverlay: overlayFor(theme),
+    webPreferences: preferences('persist:mawall-local') });
   settingsWindow.setMenu(null);
   protectContents(settingsWindow.webContents, 'settings');
   settingsWindow.on('closed', () => { settingsWindow = null; });
