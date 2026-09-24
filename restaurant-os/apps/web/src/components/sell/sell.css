@@ -74,6 +74,29 @@
   outline: none;
 }
 
+/* O ANEL MORA NA PILULA, NAO NO CAMPO. O `outline: none` acima apaga so o
+   contorno do navegador; o anel que `design-system.css` da a todo campo
+   focado e um `box-shadow`, e ele era desenhado em volta do <input>, por
+   dentro da pilula, a 0,8 rem da aresta dela — o anel de dentro. A pilula,
+   que e o que o olho le como "o campo", nao acendia. */
+.sell-search:focus-within {
+  box-shadow: var(--ros-focus-ring);
+}
+
+.sell-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Alto Contraste: o navegador zera `box-shadow`, o anel da pilula some e o
+   campo de dentro esta apagado. O contorno do modo vai para a pilula. */
+@media (forced-colors: active) {
+  .sell-search:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+}
+
 /* Categorias: filtro de um toque, um chip por categoria com contagem. */
 .sell-categories {
   display: flex;
@@ -772,6 +795,16 @@
 .sell-receive :where(button, input, select, textarea):focus-visible {
   outline: none;
   box-shadow: var(--ros-focus-ring);
+}
+
+/* Alto Contraste: sem `box-shadow`, o `outline: none` acima deixava o campo,
+   o seletor e a observacao do recebimento sem foco nenhum (o botao ja tinha o
+   contorno forcado do painel). */
+@media (forced-colors: active) {
+  .sell-receive :where(button, input, select, textarea):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
 }
 
 /* ==========================================================================
