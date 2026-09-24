@@ -229,10 +229,12 @@ piloto, e o aceite no último campo.
 
 ## Critério de reversão, escrito antes
 
-**Freio rápido** — não é a reversão definitiva: `PUBLIC_COUPON=false` e/ou
-`PUBLIC_VOUCHER_ON_DELIVERY=false` nos cinco serviços, com deploy. Por desenho
-isso **não invalida a evidência de release** (`BETA_PROFILE_CANARY_REVERSIBLE`).
-Puxe se qualquer uma destas acontecer:
+**Freio rápido** — não é a reversão definitiva, e é **só virar as variáveis**:
+`PUBLIC_COUPON=false` e/ou `PUBLIC_VOUCHER_ON_DELIVERY=false` nos cinco
+serviços, deixando a Railway reimplantar para a variável chegar ao container.
+Nenhum commit, nenhum PR, nenhuma mudança de código. Por desenho isso **não
+invalida a evidência de release** (`BETA_PROFILE_CANARY_REVERSIBLE`). Puxe se
+qualquer uma destas acontecer:
 
 1. **Desconto divergente**: o total com cupom difere, em qualquer centavo, entre
    a cotação mostrada, o ticket, o pedido e a conta; ou o cupom vale fora da
@@ -246,21 +248,46 @@ Puxe se qualquer uma destas acontecer:
    vence sozinha").
 5. **Prova de navegador vermelha** no SHA publicado.
 
-**Reversão definitiva**, sem pressa: reverter os commits da tarefa 22 — perfil
-volta a `"false"` e as duas saem do mapa (`scripts/lib/release-candidate.mjs`,
-`scripts/tests/release-candidate.test.mjs`,
-`scripts/tests/release-rehearsal.test.mjs`,
-`docs/releases/rel-00-beta-candidate.json`,
-`docs/releases/rel-01-rehearsal.template.json`,
-`docs/runbooks/rel-01-field-01.md`). Se a decisão for devolver também a trava
-de código, somam-se: a entrada de volta em `BETA_BLOCKED_CONDITIONAL_CAPABILITIES`
-(`release-capabilities.ts`), o par código → `BLK-PUBLIC-LINK-001` no `REGISTRO`
-de `scripts/check-wall-blocker-registry.mjs`, e a troca das verdades que hoje
-afirmam o opt-in: `release-capabilities.spec.ts` ("cupom e vale habilitaveis no
-link publico em producao"), `production-deploy-preflight.spec.ts` ("cupom e vale
-na porta nao acrescentam exigencia..."), `coupons-admin.service.spec.ts` ("em
-producao as mesmas tres chaves bastam...") e
-`public-store.controller.contract.spec.ts`.
+**Reversão definitiva**, sem pressa e depois do freio: é uma **troca de
+verdades**, num commit novo. **Não é `git revert` dos commits da tarefa 22.**
+Reverter `1a0080fc` apagaria testes que protegem mais do que cupom e vale: o
+invariante do mapa reversível (que também segura Pix e cartão), o caso do
+terceiro valor e o caso do manifesto exato. Reverter `d37b1617` ou `f13f0014`
+traria de volta afirmações falsas (o vigia "lê" os flags, "hard-off durante
+N-1", a trava "de pé") e apagaria a asserção de produção do admin de cupons.
+Regra da casa: asserção não se remove, troca-se pela verdade nova.
+
+Antes: as duas variáveis já em `false` (o freio). Depois da reversão, `true` no
+ambiente passa a reprovar o ensaio. A troca, arquivo por arquivo:
+
+| Arquivo | Verdade atual | Verdade depois da reversão |
+| --- | --- | --- |
+| `scripts/lib/release-candidate.mjs` | `BETA_PROFILE` declara `"true"` para `PUBLIC_VOUCHER_ON_DELIVERY` e `PUBLIC_COUPON`; as duas estão em `BETA_PROFILE_CANARY_REVERSIBLE` | as duas voltam a `"false"` no perfil e **saem do mapa**. Os comentários registram a data e o critério que disparou |
+| `docs/releases/rel-00-beta-candidate.json`, `docs/releases/rel-01-rehearsal.template.json` | `"true"` | `"false"` |
+| `scripts/tests/release-candidate.test.mjs`, "manifesto v2..." | `assert.equal(..., "true")` para as duas; manifesto com `"false"` reprova | `assert.equal(..., "false")` para as duas; o laço passa a provar que manifesto com `"true"` reprova (`deve ser "false"`) |
+| `scripts/tests/release-candidate.test.mjs`, "mapa reversivel so aceita o desligado..." | lista `[PUBLIC_CARD_ONLINE, PUBLIC_COUPON, PUBLIC_PIX_ONLINE, PUBLIC_VOUCHER_ON_DELIVERY]` | **o caso continua**, com a lista `[PUBLIC_CARD_ONLINE, PUBLIC_PIX_ONLINE]`. O laço (reversão sempre `"false"`, perfil sempre `"true"`) não muda |
+| `scripts/tests/release-rehearsal.test.mjs`, "cupom e vale ligados ou desligados no ambiente não custam evidência" | as quatro combinações liga/desliga passam | vira o caso oposto: com o perfil prendendo `"false"`, o ambiente em `"false"` passa, e `"true"` em cada uma **reprova** com `RELEASE_FEATURE_FLAG_MISMATCH:<chave>` e `RELEASE_CANDIDATE_MANIFEST_FLAGS_MISMATCH` |
+| `scripts/tests/release-rehearsal.test.mjs`, "cupom e vale com um terceiro valor continuam reprovando" | `"on"`, `"TRUE"` e vazio reprovam | **fica como está** |
+| `scripts/tests/release-rehearsal.test.mjs`, "divergência em capacidade NÃO reversível..." (`TERMINAL_PAYMENTS`) | reprova | fica como está |
+| `docs/runbooks/rel-01-field-01.md` | os dois valores são aceitos | só `false` é aceito a partir da data da reversão, com o motivo |
+| este arquivo | aceite PENDENTE | registra a reversão, a data e o critério que disparou |
+
+Continua valendo depois da reversão, e por isso não é tocado: a correção sobre
+o vigia e a justificativa de convergência da migration (`d37b1617`), os
+comentários sobre a trava que caiu e a asserção de produção de
+`coupons-admin.service.spec.ts` (`f13f0014`). Sem a trava de código, o resolver
+continua deixando a env decidir, e essas afirmações seguem verdadeiras.
+
+**Se a decisão for devolver também a trava de código**, a troca de verdades
+cresce: a entrada volta para `BETA_BLOCKED_CONDITIONAL_CAPABILITIES`
+(`release-capabilities.ts`) e o par código → `BLK-PUBLIC-LINK-001` volta ao
+`REGISTRO` de `scripts/check-wall-blocker-registry.mjs`. As asserções que hoje
+afirmam o opt-in em produção passam a afirmar o bloqueio, sem ser apagadas:
+`release-capabilities.spec.ts` ("cupom e vale habilitaveis no link publico em
+producao"), `production-deploy-preflight.spec.ts` ("cupom e vale na porta nao
+acrescentam exigencia..."), `coupons-admin.service.spec.ts` ("em producao as
+mesmas tres chaves bastam...": a lista passa a dizer `coupon: false` mesmo com
+as três chaves) e `public-store.controller.contract.spec.ts`.
 
 ---
 
