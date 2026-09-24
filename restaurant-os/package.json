@@ -68,6 +68,7 @@
     "check:web:tokens": "node ./scripts/check-token-adoption.mjs",
     "check:web:tokens:update": "node ./scripts/check-token-adoption.mjs --update-baseline",
     "check:web:browser": "node ./scripts/check-web-browser-quality.mjs",
+    "check:web:deploy-recovery": "node ./scripts/check-web-deploy-recovery.mjs",
     "check:web:browser:update": "node ./scripts/check-web-browser-quality.mjs --update-baseline",
     "check:web:browser:dark": "node ./scripts/check-web-browser-quality.mjs --theme=dark",
     "check:web:browser:dark:update": "node ./scripts/check-web-browser-quality.mjs --theme=dark --update-baseline",

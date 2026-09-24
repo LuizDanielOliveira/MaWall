@@ -114,6 +114,9 @@
 	@spa path_regexp ^/([^.]*|.*\.html)$
 	header @spa Cache-Control "no-store"
 	header /sw.js Cache-Control "no-cache"
+	header /registerSW.js Cache-Control "no-cache"
+	header /push-sw.js Cache-Control "no-cache"
+	header /theme-boot.js Cache-Control "no-cache"
 	# Carimbo de release do artefato (emitido pelo vite.config.ts). Tem extensao,
 	# entao NAO cai no @spa; sem esta regra ele sairia sem politica e um cache
 	# intermediario poderia congelar o commit antigo — a sonda de deploy passaria
@@ -139,6 +142,24 @@
 	# sao reordenadas pelo Caddy e o fallback do SPA poderia capturar /health.
 	handle /health {
 		respond 200
+	}
+
+	# Recovery of tabs controlled by the old cache-first navigation worker.
+	# That worker excludes /api, so this exact public GET reaches today's HTML.
+	# Keep the API proxy intact for every other path; never mutate a session.
+	handle /api/app-recovery {
+		@recovery_not_read not method GET HEAD
+		handle @recovery_not_read {
+			header Cache-Control "no-store"
+			header Allow "GET, HEAD"
+			respond 405
+		}
+		handle {
+			root * apps/web/dist
+			header Cache-Control "no-store"
+			rewrite * /index.html
+			file_server
+		}
 	}
 
 	# Readiness do PROPRIO web-admin. O healthcheck anterior atravessava o proxy

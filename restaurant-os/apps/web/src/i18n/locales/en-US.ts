@@ -171,6 +171,11 @@ const enUS: TranslationResource = {
     stopError: "Could not end support access.",
   },
   safeError: {
+    staleBundleBody: "Some files for this screen could not be loaded. Reload the latest version to continue. Unsaved changes on this screen may need to be entered again.",
+    reloadLatest: "Reload screen",
+    checkingUpdate: "Checking the latest version…",
+    offline: "You are offline. Reconnect and try again; this tab has not been reloaded.",
+    updateUnavailable: "The latest version is temporarily unavailable. Try again in a moment; this tab has not been reloaded.",
     eyebrow: "Restaurant OS · safe mode",
     title: "This screen encountered a failure",
     body: "The screen stopped before running new actions. Server-confirmed data remains preserved; review local drafts after trying again.",

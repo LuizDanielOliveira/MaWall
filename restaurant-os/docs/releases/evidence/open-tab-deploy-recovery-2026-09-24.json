@@ -1,0 +1,381 @@
+{
+  "schemaVersion": 1,
+  "scope": "FOCUSED_DEPLOY_RECOVERY_NOT_GENERAL_GO",
+  "baseline": {
+    "sourceSha": "bb49e387f81b5bb4e34e0230096ba062eab77073",
+    "startedAt": "2026-09-24T03:13:37.283Z",
+    "completedAt": "2026-09-24T03:13:50.043Z",
+    "result": "FAIL",
+    "artifactSha256": "a9263eff7bbe9f77ff0345513428e271e63f0f352d9ce08434070824d1f82d48",
+    "scenarios": [
+      {
+        "name": "open-A-deploy-B-C-preserves-unvisited-routes-draft-and-offline",
+        "result": "FAIL",
+        "error": "AssertionError [ERR_ASSERTION]: an open document must not silently change release"
+      },
+      {
+        "name": "real404-preserves-form-until-explicit-online-recovery",
+        "result": "FAIL",
+        "error": "AssertionError [ERR_ASSERTION]: chunk failure must not automatically reload a form"
+      },
+      {
+        "name": "offline-retry-preserves-form-and-recovers-after-reconnection",
+        "result": "FAIL",
+        "error": "AssertionError [ERR_ASSERTION]: chunk failure must not automatically reload a form"
+      }
+    ]
+  },
+  "corrected": {
+    "sourceSha": "bb49e387f81b5bb4e34e0230096ba062eab77073",
+    "sourceHashes": {
+      "apps/web/vite.config.ts": "d3fe5a3039b9c1e0ea652a34cba1a312340abe03c3fdbd77ac68fdd338171d1c",
+      "apps/web/pwa-policy.mjs": "9909bd7cd203c9cc3e76f607235b29128f7f8e0a7daaf0884367c3144c875e4a",
+      "apps/web/src/lib/stale-bundle-recovery.ts": "dc19e2b0ee81778f6ff1fe105c5c89e37c69de2d1ff23c85a5bd5f521f6d24af",
+      "apps/web/src/lib/retryable-lazy.ts": "02a2c15417f8815fada5c48cb60686e6ca8b0d1caf7e3c8719736dd5137970c0",
+      "apps/web/src/components/errors/SafeErrorBoundary.tsx": "3e4612332eea172efd4ac578e07dcd7e35fbbd956a98087f3265c3821742f460",
+      "scripts/check-web-deploy-recovery.mjs": "aa94290d0ba86bba4bc4a6d7fa8955d0232b09841c111f435fbce29b79f3ee80",
+      "apps/web/test-fixtures/deploy-recovery/main.tsx": "1caf628bea69673a3278ef7cd2a49a66da8ee9fd07e364317893ac01188cfbf0"
+    },
+    "startedAt": "2026-09-24T03:13:02.674Z",
+    "completedAt": "2026-09-24T03:13:28.416Z",
+    "browser": "Chrome/153.0.8010.53",
+    "result": "PASS",
+    "artifactSha256": "5227909c4aa7d996689174cd382e333027a6d9ffbf658a03852febb88813ef5e",
+    "scenarios": [
+      {
+        "name": "open-A-deploy-B-C-preserves-unvisited-routes-draft-and-offline",
+        "result": "PASS",
+        "updateB": {
+          "waiting": true,
+          "controller": true
+        },
+        "aAfterB": {
+          "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "screen": "alpha",
+          "screenRelease": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "draft": "Draft A must remain",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:62337/app/fixture"
+        },
+        "updateC": {
+          "waiting": true,
+          "controller": true
+        },
+        "bAfterC": {
+          "release": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "screen": "beta",
+          "screenRelease": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "draft": "Draft B must remain",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:62337/app/fixture"
+        },
+        "aAfterC": {
+          "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "screen": "beta",
+          "screenRelease": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "draft": "Draft A must remain",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:62337/app/fixture"
+        },
+        "offlineA": {
+          "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "screen": "gamma",
+          "screenRelease": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "draft": "Draft A must remain",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:62337/app/fixture"
+        },
+        "offlineDocument": {
+          "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "screen": "alpha",
+          "screenRelease": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "draft": "",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:62337/app/offline"
+        },
+        "onlineC": {
+          "release": "cccccccccccccccccccccccccccccccccccccccc",
+          "draft": "",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:62337/app/fixture"
+        },
+        "retainedData": {
+          "cookie": true,
+          "cart": {
+            "item": "fixture-item",
+            "quantity": 2
+          },
+          "session": "preserved",
+          "pending": {
+            "id": "fixture-command",
+            "status": "pending"
+          }
+        },
+        "workerErrors": [
+          {
+            "errorMessage": "The Content-Security-Policy directive 'form-action' contains 'child-src' as a source expression. Did you want to add it as a directive and forget a semicolon?",
+            "registrationId": "1",
+            "versionId": "1",
+            "sourceURL": "",
+            "lineNumber": 0,
+            "columnNumber": -1
+          },
+          {
+            "errorMessage": "The Content-Security-Policy directive 'form-action' contains 'child-src' as a source expression. Did you want to add it as a directive and forget a semicolon?",
+            "registrationId": "1",
+            "versionId": "2",
+            "sourceURL": "",
+            "lineNumber": 0,
+            "columnNumber": -1
+          },
+          {
+            "errorMessage": "The Content-Security-Policy directive 'form-action' contains 'child-src' as a source expression. Did you want to add it as a directive and forget a semicolon?",
+            "registrationId": "1",
+            "versionId": "3",
+            "sourceURL": "",
+            "lineNumber": 0,
+            "columnNumber": -1
+          },
+          {
+            "errorMessage": "The Content-Security-Policy directive 'form-action' contains 'child-src' as a source expression. Did you want to add it as a directive and forget a semicolon?",
+            "registrationId": "1",
+            "versionId": "3",
+            "sourceURL": "",
+            "lineNumber": 0,
+            "columnNumber": -1
+          }
+        ]
+      },
+      {
+        "name": "real404-preserves-form-until-explicit-online-recovery",
+        "result": "PASS",
+        "beforeRetry": {
+          "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "draft": "Do not erase my note",
+          "error": true,
+          "controller": false,
+          "url": "http://127.0.0.1:55293/app/fixture"
+        },
+        "afterRetry": {
+          "release": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "draft": "",
+          "error": false,
+          "controller": false,
+          "url": "http://127.0.0.1:55293/app/fixture"
+        },
+        "retainedData": {
+          "cookie": true,
+          "cart": {
+            "item": "fixture-item",
+            "quantity": 2
+          },
+          "session": "preserved",
+          "pending": {
+            "id": "fixture-command",
+            "status": "pending"
+          }
+        },
+        "openedAfterRecovery": {
+          "release": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "screen": "alpha",
+          "screenRelease": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "draft": "",
+          "error": false,
+          "controller": false,
+          "url": "http://127.0.0.1:55293/app/fixture"
+        }
+      },
+      {
+        "name": "offline-retry-preserves-form-and-recovers-after-reconnection",
+        "result": "PASS",
+        "beforeRetry": {
+          "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "draft": "Do not erase my note",
+          "error": true,
+          "controller": false,
+          "url": "http://127.0.0.1:64729/app/fixture"
+        },
+        "afterRetry": {
+          "release": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "draft": "",
+          "error": false,
+          "controller": false,
+          "url": "http://127.0.0.1:64729/app/fixture"
+        },
+        "retainedData": {
+          "cookie": true,
+          "cart": {
+            "item": "fixture-item",
+            "quantity": 2
+          },
+          "session": "preserved",
+          "pending": {
+            "id": "fixture-command",
+            "status": "pending"
+          }
+        },
+        "openedAfterRecovery": {
+          "release": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "screen": "alpha",
+          "screenRelease": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "draft": "",
+          "error": false,
+          "controller": false,
+          "url": "http://127.0.0.1:64729/app/fixture"
+        }
+      },
+      {
+        "name": "legacy-A-stuck-on-old-shell-escapes-by-explicit-recovery-link",
+        "result": "PASS",
+        "workersBeforePublish": [
+          {
+            "versionId": "4",
+            "registrationId": "2",
+            "status": "activated",
+            "runningStatus": "running",
+            "controlledClients": []
+          }
+        ],
+        "update": {
+          "waiting": true,
+          "controller": true
+        },
+        "legacyStuck": {
+          "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "draft": "",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:65001/app/fixture"
+        },
+        "legacyDraftWasLostByOldAutomaticReload": true,
+        "afterExplicitLink": {
+          "release": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "draft": "",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:65001/app/fixture?recovered=legacy#note"
+        },
+        "retainedData": {
+          "cookie": true,
+          "cart": {
+            "item": "fixture-item",
+            "quantity": 2
+          },
+          "session": "preserved",
+          "pending": {
+            "id": "fixture-command",
+            "status": "pending"
+          }
+        },
+        "openedAfterRecovery": {
+          "release": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "screen": "alpha",
+          "screenRelease": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "draft": "",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:65001/app/fixture?recovered=legacy#note"
+        },
+        "workersAfterBridge": [
+          {
+            "versionId": "4",
+            "registrationId": "2",
+            "status": "activated",
+            "runningStatus": "running",
+            "controlledClients": []
+          },
+          {
+            "versionId": "5",
+            "registrationId": "2",
+            "status": "installed",
+            "runningStatus": "running",
+            "controlledClients": []
+          }
+        ],
+        "updateAfterBridge": {
+          "waiting": true,
+          "controller": true
+        },
+        "bridgeBWhenCDeploys": {
+          "release": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "screen": "beta",
+          "screenRelease": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "draft": "Bridge B draft",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:65001/app/fixture?recovered=legacy#note"
+        },
+        "workersBeforeClosingLegacyClients": [
+          {
+            "versionId": "4",
+            "registrationId": "2",
+            "status": "activated",
+            "runningStatus": "running",
+            "controlledClients": []
+          },
+          {
+            "versionId": "5",
+            "registrationId": "2",
+            "status": "redundant",
+            "runningStatus": "stopped",
+            "controlledClients": []
+          },
+          {
+            "versionId": "6",
+            "registrationId": "2",
+            "status": "installed",
+            "runningStatus": "running",
+            "controlledClients": []
+          }
+        ],
+        "legacyWorkerMigrationRequiresClosingItsClients": true,
+        "afterClosingLegacyClients": {
+          "release": "cccccccccccccccccccccccccccccccccccccccc",
+          "draft": "",
+          "error": false,
+          "controller": true,
+          "url": "http://127.0.0.1:65001/app/fixture"
+        }
+      }
+    ]
+  },
+  "boundaries": {
+    "real": [
+      "Chromium with active service workers and HTTP cache",
+      "Vite-built real recovery/lazy/error boundary modules",
+      "production VitePWA/Workbox policy",
+      "real hashed asset404 and release replacement",
+      "pointer/keyboard input, cookies, local/session storage and IndexedDB"
+    ],
+    "simulated": [
+      "reduced form and route fixture",
+      "loopback release deployment",
+      "network interruption"
+    ],
+    "notProven": [
+      "full product journey or backend",
+      "payments",
+      "physical Safari/iPhone",
+      "production CDN/Caddy behaviour"
+    ]
+  },
+  "additionalChecks": {
+    "webTests": 3028,
+    "webTestsPassed": 3028,
+    "settingsChromiumViewportsLight": 7,
+    "settingsChromiumViewportsDark": 7,
+    "firefoxSmokeCases": 8,
+    "build": "PASS",
+    "lint": "PASS",
+    "i18n": "PASS",
+    "caddy": "2.11.4 GET_HEAD_200_POST_405_PROXY_PRESERVED"
+  },
+  "legacyTransition": "Explicit recovery refreshes the document. Close legacy tabs or installed PWA after saving unsaved work to complete worker migration. Never force activation across active tabs.",
+  "warnings": "Chromium reported CSP form-action/child-src warnings, retained in workerErrors. Origin was not isolated; this is not a zero-warning or security certification claim."
+}

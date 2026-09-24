@@ -194,7 +194,7 @@ test("estado de captura rende a tela segura com retry e identidade de release �
     failed: false,
     diagnostic: null,
     staleBundle: false,
-    staleBundleExhausted: false,
+    recoveryStatus: "idle",
   });
   assert.equal(instance.render(), children);
 
@@ -205,69 +205,39 @@ test("estado de captura rende a tela segura com retry e identidade de release �
   assert.equal(instance.state.failed, false);
 });
 
-test("bundle velho depois do deploy: retry recarrega UMA vez e depois assume a falha", (t) => {
+test("bundle failure checks the network only after an explicit click and can retry later", async (t) => {
   t.mock.method(console, "error", () => {});
-  // Deploy no meio do serviço: o SW novo apagou o chunk que esta aba ainda
-  // pede. Refazer o mesmo loader é comprovadamente inútil — o module map do
-  // HTML devolve o registro que já falhou, sem nova requisição —, então o
-  // "Tentar novamente" precisa recarregar.
-  const store = new Map();
-  let reloads = 0;
   const previousWindow = globalThis.window;
+  let navigations = 0;
   globalThis.window = {
-    location: {
-      reload: () => {
-        reloads += 1;
-      },
-    },
-    sessionStorage: {
-      getItem: (key) => store.get(key) ?? null,
-      setItem: (key, value) => store.set(key, String(value)),
-    },
-    addEventListener: () => {},
-    dispatchEvent: () => true,
+    navigator: { onLine: false },
+    location: { origin: "https://mawall.test", pathname: "/app/settings", search: "", hash: "", replace: () => navigations++ },
+    addEventListener: () => {}, dispatchEvent: () => true,
   };
-
-  try {
-    let delegated = 0;
-    const instance = mounted(
-      new SafeErrorBoundary({
-        children: createElement("div"),
-        surface: "lazy-route",
-        onRetry: () => {
-          delegated += 1;
-        },
-      }),
-    );
-    const dead = new TypeError(
-      "Failed to fetch dynamically imported module: /assets/WaiterApp-abc.js",
-    );
-    instance.state = {
-      ...instance.state,
-      ...SafeErrorBoundary.getDerivedStateFromError(dead),
-    };
-    instance.componentDidCatch(dead, { componentStack: "" });
-
-    instance.render().props.onRetry();
-    assert.equal(reloads, 1, "a primeira tentativa recarrega de verdade");
-    assert.equal(
-      delegated,
-      0,
-      "refazer o mesmo loader morto nunca pode ser o caminho",
-    );
-
-    // A recarga não resolveu (asset 404 no servidor também): a tela precisa
-    // parar de prometer e mandar fechar e reabrir o app.
-    instance.render().props.onRetry();
-    assert.equal(reloads, 1, "orçamento de UMA recarga por superfície");
-    assert.equal(instance.state.staleBundleExhausted, true);
-    const markup = renderToStaticMarkup(instance.render());
-    assert.match(markup, /Close the app and open it again/);
-  } finally {
-    globalThis.window = previousWindow;
-  }
+  t.after(() => { globalThis.window = previousWindow; });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return calls % 2 === 1
+      ? new Response('<script type="module" src="/assets/index-new.js"></script>', { headers: { "content-type": "text/html" } })
+      : new Response('', { headers: { "content-type": "text/javascript" } });
+  });
+  const instance = mounted(new SafeErrorBoundary({ children: createElement("div"), surface: "lazy-route" }));
+  const dead = new TypeError("Failed to fetch dynamically imported module: /assets/old.js");
+  instance.state = { ...instance.state, ...SafeErrorBoundary.getDerivedStateFromError(dead) };
+  instance.componentDidCatch(dead, { componentStack: "" });
+  assert.equal(navigations, 0);
+  assert.equal(calls, 0);
+  assert.match(renderToStaticMarkup(instance.render()), /Reload screen/);
+  await instance.render().props.onRetry();
+  assert.equal(instance.state.recoveryStatus, "offline");
+  assert.match(renderToStaticMarkup(instance.render()), /You are offline/);
+  window.navigator.onLine = true;
+  await instance.render().props.onRetry();
+  assert.equal(navigations, 1);
+  assert.equal(instance.state.recoveryStatus, "navigating");
+  assert.match(renderToStaticMarkup(instance.render()), /disabled=""/);
 });
-
 test("onRetry externo é delegado (rota lazy) e a identidade de release publicada sai truncada em 12 hexas", (t) => {
   t.mock.method(console, "error", () => {});
   let delegated = 0;

@@ -7,6 +7,7 @@ import {
 import {
   isStaleBundleError,
   recoverFromStaleBundle,
+  type BundleRecoveryResult,
 } from "../../lib/stale-bundle-recovery";
 import { retryRejectedLazy } from "../../lib/retryable-lazy";
 import "./safe-error-boundary.css";
@@ -16,8 +17,8 @@ type SafeFailureScreenProps = {
   onRetry: () => void;
   contactHref?: string;
   bootstrap?: boolean;
-  /** Falha de carregamento de modulo cuja recarga ja foi gasta. */
-  staleBundleExhausted?: boolean;
+  staleBundle?: boolean;
+  recoveryStatus?: "idle" | "checking" | BundleRecoveryResult;
 };
 
 function releaseLabel(
@@ -33,7 +34,8 @@ export function SafeFailureScreen({
   onRetry,
   contactHref = "/app/help",
   bootstrap = false,
-  staleBundleExhausted = false,
+  staleBundle = false,
+  recoveryStatus = "idle",
 }: SafeFailureScreenProps) {
   const { t } = useTranslation();
   return (
@@ -50,21 +52,29 @@ export function SafeFailureScreen({
           })}
         </h1>
         <p>
-          {staleBundleExhausted
-            ? // A recarga ja foi tentada e a rota continua morta. Repetir o
-              // mesmo botao seria prometer uma recuperacao que nao existe.
-              t("safeError.staleBundleBody", {
+          {staleBundle
+            ? t("safeError.staleBundleBody", {
                 defaultValue:
-                  "The app was updated while this tab was open and this screen no longer loads. Close the app and open it again.",
+                  "Some files for this screen could not be loaded. Reload the latest version to continue. Unsaved changes on this screen may need to be entered again.",
               })
             : t("safeError.body", {
                 defaultValue:
                   "The screen stopped before running new actions. Server-confirmed data remains preserved; review local drafts after trying again.",
               })}
         </p>
+        {recoveryStatus === "offline" && <p role="status">{t("safeError.offline", {
+          defaultValue: "You are offline. Reconnect and try again; this tab has not been reloaded.",
+        })}</p>}
+        {recoveryStatus === "unavailable" && <p role="status">{t("safeError.updateUnavailable", {
+          defaultValue: "The latest version is temporarily unavailable. Try again in a moment; this tab has not been reloaded.",
+        })}</p>}
         <div className="ros-safe-error__actions">
-          <button type="button" onClick={onRetry}>
-            {t("safeError.retry", { defaultValue: "Try again" })}
+          <button type="button" onClick={onRetry} disabled={recoveryStatus === "checking" || recoveryStatus === "navigating"}>
+            {recoveryStatus === "checking" || recoveryStatus === "navigating"
+              ? t("safeError.checkingUpdate", { defaultValue: "Checking the latest version…" })
+              : staleBundle
+                ? t("safeError.reloadLatest", { defaultValue: "Reload screen" })
+                : t("safeError.retry", { defaultValue: "Try again" })}
           </button>
           <a href={contactHref}>
             {t("safeError.help", { defaultValue: "Open help and support" })}
@@ -104,16 +114,20 @@ type SafeErrorBoundaryState = {
   diagnostic: ClientErrorDiagnostic | null;
   /** A falha capturada foi de carregamento de modulo (bundle velho). */
   staleBundle: boolean;
-  /** A recarga de recuperacao ja foi gasta para esta superficie. */
-  staleBundleExhausted: boolean;
+  recoveryStatus: "idle" | "checking" | BundleRecoveryResult;
 };
 
 const INITIAL_STATE: SafeErrorBoundaryState = {
   failed: false,
   diagnostic: null,
   staleBundle: false,
-  staleBundleExhausted: false,
+  recoveryStatus: "idle",
 };
+
+/** Bootstrap failures use the same explicit recovery as lazy routes. */
+export function BootstrapFailure({ error }: { error: unknown }): never {
+  throw error;
+}
 
 export class SafeErrorBoundary extends Component<
   SafeErrorBoundaryProps,
@@ -121,6 +135,9 @@ export class SafeErrorBoundary extends Component<
 > {
   state: SafeErrorBoundaryState = INITIAL_STATE;
   private failure: unknown;
+  private recoveryAttempt = 0;
+  private recovering = false;
+  private recoveryController?: AbortController;
 
   static getDerivedStateFromError(
     error: unknown,
@@ -139,20 +156,34 @@ export class SafeErrorBoundary extends Component<
 
   componentDidUpdate(previous: SafeErrorBoundaryProps) {
     if (this.state.failed && previous.resetKey !== this.props.resetKey) {
+      this.recoveryAttempt += 1;
+      this.recoveryController?.abort();
+      this.recovering = false;
       retryRejectedLazy(this.failure);
       this.failure = undefined;
       this.setState(INITIAL_STATE);
     }
   }
 
-  private retry = () => {
-    // Bundle velho depois de um deploy: refazer o MESMO loader e comprovadamente
-    // inutil (o module map devolve o registro que ja falhou, sem requisicao
-    // nova). A recuperacao real e recarregar; quando o orcamento de recarga
-    // acaba, a tela passa a dizer a verdade em vez de repetir o botao.
+  componentWillUnmount() {
+    this.recoveryAttempt += 1;
+    this.recoveryController?.abort();
+  }
+
+  private retry = async () => {
+    // A failed module URL is memoized by the browser. Recovery needs a fresh
+    // document, explicitly requested by the user, not the same rejected import.
     if (this.state.staleBundle) {
-      if (recoverFromStaleBundle(this.props.surface)) return;
-      this.setState({ staleBundleExhausted: true });
+      if (this.recovering) return;
+      this.recovering = true;
+      const attempt = ++this.recoveryAttempt;
+      this.recoveryController = new AbortController();
+      this.setState({ recoveryStatus: "checking" });
+      const result = await recoverFromStaleBundle(this.recoveryController.signal);
+      if (attempt === this.recoveryAttempt) {
+        this.recovering = false;
+        this.setState({ recoveryStatus: result });
+      }
       return;
     }
     retryRejectedLazy(this.failure);
@@ -172,7 +203,8 @@ export class SafeErrorBoundary extends Component<
           onRetry={this.retry}
           contactHref={this.props.contactHref}
           bootstrap={this.props.bootstrap}
-          staleBundleExhausted={this.state.staleBundleExhausted}
+          staleBundle={this.state.staleBundle}
+          recoveryStatus={this.state.recoveryStatus}
         />
       );
     }

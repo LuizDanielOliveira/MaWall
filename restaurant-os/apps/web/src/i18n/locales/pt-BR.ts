@@ -176,6 +176,11 @@ const ptBR = {
     stopError: "Não foi possível encerrar o acesso de suporte.",
   },
   safeError: {
+    staleBundleBody: "Não foi possível carregar alguns arquivos desta tela. Recarregue a versão mais recente para continuar. Alterações não salvas nesta tela podem precisar ser preenchidas novamente.",
+    reloadLatest: "Recarregar tela",
+    checkingUpdate: "Verificando a versão mais recente…",
+    offline: "Você está sem conexão. Reconecte e tente novamente; esta aba não foi recarregada.",
+    updateUnavailable: "A versão mais recente está temporariamente indisponível. Tente novamente em instantes; esta aba não foi recarregada.",
     eyebrow: "Restaurant OS · modo seguro",
     title: "Esta tela encontrou uma falha",
     body: "O conteúdo foi interrompido antes de executar novas ações. Dados já confirmados no servidor permanecem preservados; revise rascunhos locais depois de tentar novamente.",

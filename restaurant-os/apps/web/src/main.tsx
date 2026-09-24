@@ -10,9 +10,8 @@ import { initI18n } from "./i18n";
 import { Providers } from "./app/providers";
 import {
   SafeErrorBoundary,
-  SafeFailureScreen,
+  BootstrapFailure,
 } from "./components/errors/SafeErrorBoundary";
-import { reportClientError } from "./lib/client-error-telemetry";
 import { config } from "./lib/config";
 import { armRum, type RumSample } from "./lib/rum";
 import { installStaleBundleRecovery } from "./lib/stale-bundle-recovery";
@@ -26,10 +25,8 @@ import "./ui/components.css";
 import "./design-system/v2/design-100.css";
 
 initTheme();
-// Deploy no meio do servico: o SW novo (skipWaiting/clientsClaim) apaga os
-// chunks com hash antigo enquanto a aba continua rodando o JS velho. Registrar
-// isto antes do primeiro render cobre tambem os imports que nao passam pelo
-// boundary de rota.
+// Restore an explicit recovery navigation before the router reads its URL.
+// Background preload failures never reload an active form or order.
 installStaleBundleRecovery();
 
 /*
@@ -82,14 +79,11 @@ void initI18n()
     );
   })
   .catch((error: unknown) => {
-    const diagnostic = reportClientError(error, "i18n-bootstrap");
     root.render(
       <StrictMode>
-        <SafeFailureScreen
-          diagnostic={diagnostic}
-          bootstrap
-          onRetry={() => window.location.reload()}
-        />
+        <SafeErrorBoundary surface="i18n-bootstrap" bootstrap onRetry={() => window.location.reload()}>
+          <BootstrapFailure error={error} />
+        </SafeErrorBoundary>
       </StrictMode>,
     );
   });
