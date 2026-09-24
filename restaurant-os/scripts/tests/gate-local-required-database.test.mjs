@@ -21,7 +21,7 @@ const gate = readFileSync(
 ).replaceAll("\r\n", "\n");
 
 const DATABASE_STAGES =
-  /if \(comBanco \|\| requiredMode\) \{\s*etapas\.push\(\{\s*nome: "integracao \(Postgres real\)",\s*comando: "pnpm",\s*args: \["--filter", "api", "test:integration"\],\s*exige: \["TEST_DATABASE_URL"\],\s*\}\);\s*etapas\.push\(\{\s*nome: "conta nova ponta a ponta \(Postgres \+ Redis reais\)",\s*comando: "pnpm",\s*args: \["test:fresh-account:gate"\],\s*exige: \["TEST_DATABASE_URL", "REDIS_URL"\],\s*\}\);\s*\}\n/;
+  /if \(comBanco \|\| requiredMode\) \{\s*etapas\.push\(\{\s*nome: "integracao \(Postgres real\)",\s*comando: "pnpm",\s*args: \[\s*"--filter",\s*"api",\s*"--fail-if-no-match",\s*"test:integration",?\s*\],\s*exige: \["TEST_DATABASE_URL"\],\s*\}\);\s*etapas\.push\(\{\s*nome: "conta nova ponta a ponta \(Postgres \+ Redis reais\)",\s*comando: "pnpm",\s*args: \["test:fresh-account:gate"\],\s*exige: \["TEST_DATABASE_URL", "REDIS_URL"\],\s*\}\);\s*\}\n/;
 const STAGE_LOOP = "for (const [indice, etapa] of etapas.entries()) {";
 
 test("`--required` e `--com-banco` acrescentam as duas etapas de banco", () => {

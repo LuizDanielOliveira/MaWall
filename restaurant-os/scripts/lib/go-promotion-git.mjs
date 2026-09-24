@@ -38,8 +38,11 @@ const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 // corrigida para 185/370 e o agregador renomeado para "Aggregate exact
 // 370-case Chromium evidence", junto de CI_JOB_NAMES (tarefa 107). Nenhum
 // passo removido, nenhuma condicao nova, nenhum continue-on-error novo.
+// 24/09/2026 (revisao do PR #336): o passo do app desktop passa a rodar
+// `pnpm --filter @restaurant-os/desktop --fail-if-no-match test` (filtro sem
+// pacote saia 0) e seu comentario muda; nenhum outro byte muda desde d3b41261.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:d3b41261f84a9f6055dea3d11ece3c68bd61a868a683aaa4e5a4d815902cc4b7";
+  "sha256:375c21440577b74071c76c3e29823a4e8ac730fa5a02bbefe95ff3c440ca27b8";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.

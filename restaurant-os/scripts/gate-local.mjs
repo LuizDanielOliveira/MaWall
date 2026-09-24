@@ -915,13 +915,15 @@ const selfTestPlanner = () => {
       "ci.yml: o passo dos testes do app desktop sumiu de full-quality; os testes do Electron voltariam a nao rodar em lugar nenhum do CI",
     );
   }
+  // `--fail-if-no-match` e parte do comando: sem ela, um filtro que nao casa
+  // pacote nenhum sai 0 e o passo fica verde sem ter executado teste algum.
   if (
-    !/^ {8}run: pnpm --filter @restaurant-os\/desktop test\s*$/m.test(
+    !/^ {8}run: pnpm --filter @restaurant-os\/desktop --fail-if-no-match test\s*$/m.test(
       desktopStep.body,
     )
   ) {
     throw new Error(
-      "ci.yml: o passo do app desktop nao executa mais `pnpm --filter @restaurant-os/desktop test`",
+      "ci.yml: o passo do app desktop nao executa mais `pnpm --filter @restaurant-os/desktop --fail-if-no-match test`",
     );
   }
   if (/^ {8}(?:if|continue-on-error):/m.test(desktopStep.body)) {
@@ -1095,6 +1097,12 @@ if (!Number.isFinite(stepTimeoutMs) || stepTimeoutMs <= 0) {
  * - fixture credentials: 7 URLs legadas ainda usam senha literal; o ratchet
  *   abaixo aceita somente os sete achados exatos e reprova qualquer alteracao;
  * - recovery: 1 coluna sem fingerprint e 1 baseline de tokens desatualizada.
+ *
+ * TODA etapa com `--filter` leva `--fail-if-no-match` (24/09/2026). Sem a
+ * flag, o pnpm 11.26.0 imprime "No projects matched the filters" e sai 0: um
+ * pacote renomeado, ou excluido do workspace, viraria etapa verde que nao
+ * executou nada. Com ela a falta de pacote sai 1. O teste
+ * `scripts/tests/gate-local-filter-no-match.test.mjs` prende a regra.
  */
 const etapas = [
   {
@@ -1201,7 +1209,7 @@ const etapas = [
   {
     nome: "avaliacao offline deterministica da IA",
     comando: "pnpm",
-    args: ["--filter", "api", "eval:ai:offline"],
+    args: ["--filter", "api", "--fail-if-no-match", "eval:ai:offline"],
   },
   {
     nome: "contrato operacional",
@@ -1248,41 +1256,43 @@ const etapas = [
   {
     nome: "contratos canonicos compartilhados",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/contracts", "test"],
+    args: ["--filter", "@restaurant-os/contracts", "--fail-if-no-match", "test"],
   },
   {
     nome: "SDK publico",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/api-client", "test"],
+    args: ["--filter", "@restaurant-os/api-client", "--fail-if-no-match", "test"],
   },
   {
     nome: "catalogo compartilhado",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/help-catalog", "test"],
+    args: ["--filter", "@restaurant-os/help-catalog", "--fail-if-no-match", "test"],
   },
   {
     nome: "nucleo monetario",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/money-core", "test"],
+    args: ["--filter", "@restaurant-os/money-core", "--fail-if-no-match", "test"],
   },
   {
     nome: "sincronizacao offline",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/offline-sync", "test"],
+    args: ["--filter", "@restaurant-os/offline-sync", "--fail-if-no-match", "test"],
   },
   {
     // Ate 24/09/2026 os 29 testes de `apps/desktop` nao rodavam em portao
     // nenhum, nem aqui nem no CI: isolamento do preload, IPC por origem,
     // permissoes e o spooler que decide se um cupom saiu ou ficou incerto.
     // O Electron e simulado; nao precisa do binario, que o workspace nem baixa.
+    // `node --test` com glob vazio tambem sai 0 ("# tests 0"): o teste da
+    // etapa exige ao menos um `test/*.test.cjs` no pacote.
     nome: "app desktop (Electron com runtime simulado)",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/desktop", "test"],
+    args: ["--filter", "@restaurant-os/desktop", "--fail-if-no-match", "test"],
   },
   {
     nome: "cliente Prisma gerado no clone limpo",
     comando: "pnpm",
-    args: ["--filter", "api", "db:generate"],
+    args: ["--filter", "api", "--fail-if-no-match", "db:generate"],
     env: {
       // Prisma 7 carrega a configuracao antes de gerar o client, embora nao
       // conecte ao banco. Preserve uma URL real quando fornecida e use um valor
@@ -1294,7 +1304,7 @@ const etapas = [
   {
     nome: "build da API (typecheck do back)",
     comando: "pnpm",
-    args: ["--filter", "api", "build"],
+    args: ["--filter", "api", "--fail-if-no-match", "build"],
   },
   {
     nome: "unitarios da API",
@@ -1320,17 +1330,17 @@ const etapas = [
   {
     nome: "orcamento de lint da API",
     comando: "pnpm",
-    args: ["--filter", "api", "lint"],
+    args: ["--filter", "api", "--fail-if-no-match", "lint"],
   },
   {
     nome: "typecheck do front",
     comando: "pnpm",
-    args: ["--filter", "web", "typecheck"],
+    args: ["--filter", "web", "--fail-if-no-match", "typecheck"],
   },
   {
     nome: "orcamento de lint do front",
     comando: "pnpm",
-    args: ["--filter", "web", "lint"],
+    args: ["--filter", "web", "--fail-if-no-match", "lint"],
   },
   {
     nome: "build do front",
@@ -1440,7 +1450,7 @@ if (comBanco || requiredMode) {
   etapas.push({
     nome: "integracao (Postgres real)",
     comando: "pnpm",
-    args: ["--filter", "api", "test:integration"],
+    args: ["--filter", "api", "--fail-if-no-match", "test:integration"],
     exige: ["TEST_DATABASE_URL"],
   });
   etapas.push({

@@ -501,10 +501,11 @@ jobs:
 
       # Ate 24/09/2026 os testes de `apps/desktop` nao rodavam em CI nenhum.
       # Electron simulado: nao precisa do binario (o workspace nem o baixa).
-      # O autoteste do roteador prende este passo sem `if:` nem
-      # `continue-on-error:`.
+      # `--fail-if-no-match`: sem ela, filtro sem pacote sai 0 e o passo fica
+      # verde sem testar nada. O autoteste do roteador prende este comando e
+      # recusa `if:` e `continue-on-error:` aqui.
       - name: Desktop app (Electron) contract tests
-        run: pnpm --filter @restaurant-os/desktop test
+        run: pnpm --filter @restaurant-os/desktop --fail-if-no-match test
 
       - name: Build
         run: pnpm build
