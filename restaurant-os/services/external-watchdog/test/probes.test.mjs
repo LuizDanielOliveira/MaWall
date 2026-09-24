@@ -594,3 +594,272 @@ test("backup listing accepts multiple pages only after an explicit terminal page
   assert.equal(results.find(({ check }) => check === "backup-r2").ok, true);
   assert.equal(calls, 2);
 });
+
+// ---------------------------------------------------------------------------
+// Tarefa 138: da resposta da API ate o celular do dono, QUAL peca caiu.
+// ---------------------------------------------------------------------------
+
+// O corpo que `/health/fleet` devolve com 503 (`health.controller.ts`,
+// `fleet()`): o veredito de `fleetVerdict` mais o problema da fila, se houver.
+function fleetBody(problems, extra = {}) {
+  return {
+    service: "restaurant-os-api",
+    registryConfigured: true,
+    registryError: null,
+    ok: false,
+    commit: SHA,
+    commits: [SHA],
+    migrationHeads: [],
+    schemaFingerprints: [],
+    expected: [
+      "api",
+      "worker-critical",
+      "worker-outbound",
+      "worker-analytics",
+      "kafka-consumer",
+    ],
+    members: [],
+    oldestPendingAgeSeconds: null,
+    schedulerLagSeconds: null,
+    problems,
+    timestamp: NOW.toISOString(),
+    ...extra,
+  };
+}
+
+/**
+ * Duas rodadas de sonda, cinco minutos entre elas, com o MESMO estado: a
+ * primeira falha so conta, a segunda avisa (regra geral de `alerts.mjs`).
+ * Devolve o que chegou ao Discord sobre a frota e o codigo de cada rodada.
+ */
+async function fleetThroughChain(respond) {
+  const environment = enabledEnvironment();
+  seedBackup(environment.BACKUPS);
+  const config = readWatchdogConfig(environment);
+  const deliveries = [];
+  const codes = [];
+  for (const now of [NOW, new Date(NOW.getTime() + 5 * 60 * 1_000)]) {
+    const results = await runDueProbes(config, {
+      now,
+      force: true,
+      fetcher: healthyFetcher({
+        clock: () => now,
+        override: async (url, init) => {
+          if (url.includes("discord.com")) {
+            deliveries.push(JSON.parse(init.body).content);
+            return new Response(null, { status: 204 });
+          }
+          return url.endsWith("/health/fleet") ? respond() : undefined;
+        },
+      }),
+    });
+    codes.push(results.find(({ check }) => check === "api-fleet").code);
+  }
+  return {
+    codes,
+    messages: deliveries.filter((text) => text.includes("verificação=api-fleet")),
+  };
+}
+
+const fleet503 = (problems, extra) => () =>
+  Response.json(fleetBody(problems, extra), { status: 503 });
+
+test("cada peca do elenco que some chega ao dono pelo nome", async () => {
+  // Os cinco `component` do FLEET_ROSTER da API, com o `detail` que o
+  // `fleetVerdict` escreve de verdade — o detalhe nao viaja, so o nome.
+  for (const [component, role] of [
+    ["api", /a API \(o servidor que atende as telas/u],
+    ["worker-critical", /o worker crítico \(prazos/u],
+    ["worker-outbound", /o worker de saída \(envio/u],
+    ["worker-analytics", /o worker de análises \(indicadores/u],
+    ["kafka-consumer", /o consumidor do Kafka \(eventos/u],
+  ]) {
+    const { codes, messages } = await fleetThroughChain(
+      fleet503([
+        {
+          kind: "missing",
+          component,
+          detail: `nenhum processo vivo declarando "${component}" (servico Railway "x")`,
+        },
+      ]),
+    );
+    // Gravidade e limiar de sempre: mesmo codigo, aviso so na 2a observacao.
+    assert.deepEqual(codes, ["HTTP_UNAVAILABLE", "HTTP_UNAVAILABLE"]);
+    assert.equal(messages.length, 1, component);
+    assert.match(messages[0], /^🔴 URGENTE — Uma peça interna do sistema está com defeito: /u);
+    assert.match(messages[0], role, component);
+    assert.match(messages[0], /não está dando sinal de vida/u);
+    assert.match(messages[0], new RegExp(`peças=${component}:missing \\|`, "u"));
+    assert.doesNotMatch(messages[0], /Railway|declarando/u, "o detail vazou");
+  }
+});
+
+test("cada estado que a API publica vira o texto dele", async () => {
+  for (const [kind, component, expected] of [
+    ["stale", "worker-analytics", /o worker de análises .* parou de dar sinal/u],
+    ["role-mismatch", "worker-outbound", /subiu no papel errado/u],
+    ["no-commit", "worker-critical", /roda sem dizer a própria versão/u],
+    ["no-schema", "kafka-consumer", /roda sem dizer a versão do banco/u],
+    ["config-drift", "api", /cópias com configurações diferentes/u],
+    ["commit-drift", "*", /o conjunto das peças roda versões diferentes/u],
+    ["schema-drift", "*", /o conjunto das peças discorda sobre a versão do banco/u],
+    ["unexpected", "worker-critical", /apareceu fora do esperado/u],
+  ]) {
+    const { messages } = await fleetThroughChain(
+      fleet503([{ kind, component, instance: "abc123", detail: "x" }]),
+    );
+    assert.equal(messages.length, 1, kind);
+    assert.match(messages[0], expected, kind);
+    const token = `${component === "*" ? "fleet" : component}:${kind}`;
+    assert.match(messages[0], new RegExp(`peças=${token} \\|`, "u"), kind);
+  }
+});
+
+test("varias pecas caidas: o dono le todas, na ordem do dano", async () => {
+  const { messages } = await fleetThroughChain(
+    fleet503([
+      { kind: "commit-drift", component: "*", detail: "x" },
+      { kind: "stale", component: "worker-analytics", instance: "a" },
+      { kind: "stale", component: "worker-analytics", instance: "b" },
+      { kind: "missing", component: "worker-critical" },
+      {
+        kind: "jobs-unready",
+        component: "background-jobs",
+        detail: "pipeline de jobs nao esta pronto: causa=fleet-not-ready",
+      },
+    ]),
+  );
+  assert.equal(messages.length, 1);
+  const [title, what, , , technical] = messages[0].split("\n");
+  assert.equal(
+    title,
+    "🔴 URGENTE — Mais de uma peça interna do sistema está com defeito",
+  );
+  // Sumido antes de velho, velho antes de fila, fila antes de versao; duas
+  // replicas velhas do mesmo worker sao UMA linha.
+  assert.match(
+    what,
+    /o worker crítico .* não está dando sinal de vida; o worker de análises .* parou de dar sinal .*; o sistema de tarefas automáticas .* filas não prontas; o conjunto das peças roda versões diferentes/u,
+  );
+  assert.equal(what.match(/worker de análises/gu).length, 1);
+  assert.match(
+    technical,
+    /peças=worker-critical:missing,worker-analytics:stale,background-jobs:jobs-unready,fleet:commit-drift \|/u,
+  );
+});
+
+test("nome de peca desconhecido nunca e repassado ao Discord", async () => {
+  // O `unexpected` da API carrega, por definicao, um nome que nao esta no
+  // elenco. E exatamente o texto remoto que o vigia nao pode ecoar.
+  const hostis = [
+    "worker-ghost",
+    "@everyone",
+    "https://evil.example/phish",
+    "<script>alert(1)</script>",
+    "WORKER-CRITICAL",
+    "worker-critical ",
+    "a".repeat(500),
+  ];
+  const { messages } = await fleetThroughChain(
+    fleet503([
+      ...hostis.map((component) => ({
+        kind: "unexpected",
+        component,
+        detail: `componente "${component}" esta no registro`,
+      })),
+      { kind: "hacked-by-@everyone", component: "worker-critical" },
+    ]),
+  );
+  assert.equal(messages.length, 1);
+  const [message] = messages;
+  for (const hostil of ["ghost", "@everyone", "evil", "script", "WORKER", "aaaa", "hacked"]) {
+    assert.doesNotMatch(message, new RegExp(hostil, "u"), `vazou: ${hostil}`);
+  }
+  assert.match(message, /uma peça não identificada apareceu fora do esperado/u);
+  assert.match(message, /o worker crítico .* tem um problema que o vigia não reconhece/u);
+  assert.match(message, /peças=unknown:unexpected,worker-critical:unknown \|/u);
+});
+
+test("payload malformado: o vigia diz o que sabe e so isso", async () => {
+  // Lista que nao e lista, corpo que nao e JSON: nenhum nome, e a mensagem
+  // diz que nao sabe qual peca.
+  for (const respond of [
+    fleet503("worker-critical caiu"),
+    fleet503({ component: "worker-critical", kind: "missing" }),
+    fleet503(undefined),
+    () => new Response("<html>502 Bad Gateway</html>", { status: 503 }),
+    () => Response.json(["worker-critical:missing"], { status: 503 }),
+    () => Response.json(null, { status: 503 }),
+  ]) {
+    const { codes, messages } = await fleetThroughChain(respond);
+    assert.deepEqual(codes, ["HTTP_UNAVAILABLE", "HTTP_UNAVAILABLE"]);
+    assert.equal(messages.length, 1);
+    assert.match(messages[0], /O vigia não conseguiu conferir as peças internas/u);
+    assert.doesNotMatch(messages[0], /peças=/u);
+    assert.doesNotMatch(messages[0], /worker crítico/u);
+  }
+
+  // Itens que nem sao objeto: a API AFIRMOU que ha problema, entao ele conta
+  // — como desconhecido. Componente que nao e texto tambem.
+  const { messages } = await fleetThroughChain(
+    fleet503([
+      null,
+      42,
+      "worker-critical",
+      { kind: "missing", component: { name: "worker-critical" } },
+      { kind: ["missing"], component: "worker-outbound" },
+    ]),
+  );
+  assert.match(
+    messages[0],
+    /uma peça não identificada não está dando sinal de vida; o worker de saída .* tem um problema que o vigia não reconhece; uma peça não identificada tem um problema que o vigia não reconhece\./u,
+  );
+  assert.match(
+    messages[0],
+    /peças=unknown:missing,worker-outbound:unknown,unknown:unknown \|/u,
+  );
+});
+
+test("registro ilegivel nao vira 'todas as pecas cairam'", async () => {
+  // Sem registro a API le zero membros e acusa os cinco de `missing` — a
+  // propria API inclusive, que acabou de responder. O texto do erro do Redis
+  // (remoto) tambem nao viaja.
+  const everyone = [
+    "api",
+    "worker-critical",
+    "worker-outbound",
+    "worker-analytics",
+    "kafka-consumer",
+  ].map((component) => ({ kind: "missing", component, detail: "x" }));
+  const { messages } = await fleetThroughChain(
+    fleet503(everyone, {
+      registryError: "ECONNREFUSED redis://default:hunter2@redis.internal:6379",
+    }),
+  );
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /o registro onde cada peça avisa que está viva não pôde ser lido/u);
+  assert.doesNotMatch(messages[0], /não está dando sinal de vida/u);
+  assert.doesNotMatch(messages[0], /hunter2|redis|ECONNREFUSED/u);
+  assert.match(messages[0], /peças=registry:registry-error \|/u);
+
+  // Registro desligado (ambiente sem Redis): mesma leitura.
+  const off = await fleetThroughChain(
+    fleet503(everyone, { registryConfigured: false }),
+  );
+  assert.match(off.messages[0], /não está ligado/u);
+  assert.match(off.messages[0], /peças=registry:registry-off \|/u);
+});
+
+test("um 200 fora do contrato com problemas tambem diz qual peca", async () => {
+  // A API responde 503 quando ha problema; um 200 com `problems` e contrato
+  // quebrado e sai como FLEET_UNHEALTHY, como antes — agora com o nome.
+  const { codes, messages } = await fleetThroughChain(() =>
+    Response.json({
+      ...fleetBody([{ kind: "stale", component: "kafka-consumer" }]),
+      members: [{ component: "api" }],
+    }),
+  );
+  assert.deepEqual(codes, ["FLEET_UNHEALTHY", "FLEET_UNHEALTHY"]);
+  assert.match(messages[0], /Uma peça interna do sistema está com defeito: o consumidor do Kafka/u);
+  assert.match(messages[0], /erro=FLEET_UNHEALTHY .* peças=kafka-consumer:stale \|/u);
+});

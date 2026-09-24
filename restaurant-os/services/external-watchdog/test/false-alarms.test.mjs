@@ -12,7 +12,12 @@ import test from "node:test";
 
 import { recordObservation, stateKey } from "../src/alerts.mjs";
 import { renderAlertMessage } from "../src/message.mjs";
-import { PROBES, classifyFleet, runDueProbes } from "../src/probes.mjs";
+import {
+  PROBES,
+  classifyFleet,
+  classifyFleetUnavailable,
+  runDueProbes,
+} from "../src/probes.mjs";
 import {
   API_VERSION_EXTRAS,
   NOW,
@@ -637,4 +642,148 @@ test("a impressao digital da sonda nao carrega segredo nenhum", () => {
   const version = PROBES.find(({ check }) => check === "api-version");
   assert.notEqual(version.definition(config), version.definition(withPrefix));
   assert.equal(version.definition(config), version.definition(withOtherToken));
+});
+
+// ---------------------------------------------------------------------------
+// 4. Tarefa 138: dizer QUAL peca caiu sem mudar QUANDO o dono e acordado.
+// ---------------------------------------------------------------------------
+
+test("nomear a peca nao antecipa, nao agrava e nao multiplica o aviso", async () => {
+  const { MemoryKv } = await import("./helpers.mjs");
+  const fleetDown = {
+    service: "restaurant-os-api",
+    ok: false,
+    registryConfigured: true,
+    registryError: null,
+    commit: "0".repeat(40),
+    members: [{ component: "api" }],
+    problems: [{ kind: "missing", component: "worker-analytics", detail: "x" }],
+    timestamp: NOW.toISOString(),
+  };
+
+  // Mesma regra de sempre: a primeira observacao so conta, sem aviso...
+  const state = new MemoryKv();
+  const first = await probe(
+    enabledEnvironment({ WATCHDOG_STATE: state }),
+    (url) =>
+      url.endsWith("/health/fleet")
+        ? json(fleetDown, { status: 503 })
+        : undefined,
+  );
+  assert.equal(
+    first.results.find(({ check }) => check === "api-fleet").code,
+    "HTTP_UNAVAILABLE",
+  );
+  assert.equal(
+    first.deliveries.filter(({ content }) => content.includes("api-fleet"))
+      .length,
+    0,
+    "o nome da peca antecipou o aviso",
+  );
+  const stored = JSON.parse(state.values.get(stateKey("production", "api-fleet")));
+  assert.equal(stored.phase, "failing");
+  // ...e o NOME nao vai para o KV: o estado continua sendo so codigo e placar.
+  assert.doesNotMatch(JSON.stringify(stored), /worker|peç|fleetProblems/u);
+
+  // ...e a segunda sai com a MESMA gravidade que saia sem o nome.
+  const second = await observe(state, null, {
+    check: "api-fleet",
+    ok: false,
+    observedAt: new Date(NOW.getTime() + 5 * 60 * 1_000).toISOString(),
+    definition: stored.definition,
+    code: "HTTP_UNAVAILABLE",
+    fleetProblems: ["worker-analytics:missing"],
+  });
+  assert.equal(second.deliveries.length, 1);
+  assert.match(second.deliveries[0].content, /^🔴 URGENTE — Uma peça interna do sistema está com defeito: o worker de análises/u);
+  assert.match(second.deliveries[0].content, /gravidade=SEV1/u);
+
+  // Trocar QUAL peca caiu, com o mesmo codigo e a mesma gravidade, NAO e um
+  // aviso novo dentro da hora: a deduplicacao e por codigo, como antes.
+  const third = await observe(state, null, {
+    check: "api-fleet",
+    ok: false,
+    observedAt: new Date(NOW.getTime() + 10 * 60 * 1_000).toISOString(),
+    definition: stored.definition,
+    code: "HTTP_UNAVAILABLE",
+    fleetProblems: ["worker-critical:missing"],
+  });
+  assert.equal(third.deliveries.length, 0, "a troca de peca virou aviso extra");
+  assert.equal(third.stored.phase, "alerting");
+});
+
+test("a fila sozinha continua amarela e sem coluna nova", async () => {
+  const body = {
+    service: "restaurant-os-api",
+    ok: false,
+    registryConfigured: true,
+    registryError: null,
+    commit: "0".repeat(40),
+    members: [{ component: "api" }],
+    problems: [
+      {
+        kind: "jobs-unready",
+        component: "background-jobs",
+        detail: "pipeline de jobs nao esta pronto: causa=producer-down",
+      },
+    ],
+    timestamp: NOW.toISOString(),
+  };
+  const { MemoryKv } = await import("./helpers.mjs");
+  const state = new MemoryKv();
+  const environment = enabledEnvironment({ WATCHDOG_STATE: state });
+  const respond = (url) =>
+    url.endsWith("/health/fleet") ? json(body, { status: 503 }) : undefined;
+  await probe(environment, respond);
+  const { results, deliveries } = await probe(environment, respond);
+  assert.equal(
+    results.find(({ check }) => check === "api-fleet").code,
+    "FLEET_JOBS_DOWN",
+  );
+  const fleet = deliveries.filter(({ content }) => content.includes("api-fleet"));
+  assert.equal(fleet.length, 1);
+  assert.match(fleet[0].content, /^🟡 ATENÇÃO — As tarefas automáticas do sistema pararam/u);
+  assert.doesNotMatch(fleet[0].content, /peças=/u);
+  assert.match(
+    fleet[0].content,
+    /falhas seguidas=2 \| motivo=causa=producer-down \| guia=observability-watchdog$/u,
+  );
+});
+
+test("frota saudavel continua muda — nenhum nome inventado", async () => {
+  const { MemoryKv } = await import("./helpers.mjs");
+  const environment = enabledEnvironment({ WATCHDOG_STATE: new MemoryKv() });
+  await probe(environment);
+  const { results, deliveries } = await probe(environment);
+  assert.equal(results.find(({ check }) => check === "api-fleet").ok, true);
+  assert.equal(deliveries.length, 0);
+});
+
+test("registro fora do ar nao acusa a propria API de estar morta", async () => {
+  // Sem registro, a API le zero membros e o veredito lista os cinco
+  // processos como `missing` — inclusive ela, que acabou de responder. Dizer
+  // ao dono "a API nao da sinal de vida" com as telas funcionando e o tipo
+  // de alarme falso que ensina a ignorar o canal.
+  const body = {
+    service: "restaurant-os-api",
+    ok: false,
+    registryConfigured: true,
+    registryError: "READONLY You can't write against a read only replica.",
+    commit: null,
+    members: [],
+    problems: ["api", "worker-critical", "worker-outbound", "worker-analytics", "kafka-consumer"].map(
+      (component) => ({ kind: "missing", component, detail: "x" }),
+    ),
+    timestamp: NOW.toISOString(),
+  };
+  const classified = classifyFleetUnavailable(body);
+  assert.equal(classified.code, "HTTP_UNAVAILABLE");
+  assert.deepEqual(classified.fleetProblems, ["registry:registry-error"]);
+
+  const message = renderAlertMessage(
+    alert({ check: "api-fleet", fleetProblems: classified.fleetProblems }),
+  );
+  assert.doesNotMatch(message, /A API .*não está dando sinal/u);
+  assert.doesNotMatch(message, /READONLY|replica/u);
+  assert.match(message, /o vigia não sabe quais peças estão de pé/u);
 });

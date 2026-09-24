@@ -5,6 +5,10 @@ import test from "node:test";
 
 import { buildAlert } from "../src/alerts.mjs";
 import {
+  FLEET_COMPONENTS,
+  FLEET_PROBLEM_STATES,
+} from "../src/fleet-problems.mjs";
+import {
   renderAlertMessage,
   renderScheduledFailureMessage,
 } from "../src/message.mjs";
@@ -335,4 +339,288 @@ test("o arquivo de mensagens continua em UTF-8 — acento quebrado e defeito", (
     assert.ok(source.includes(expected), `codificacao perdeu "${expected}"`);
   }
   assert.doesNotMatch(source, /Ã[£©¡§ ]|â€|ï¿½/u);
+});
+
+// ---------------------------------------------------------------------------
+// Tarefa 138: o alerta da frota diz QUAL peca caiu.
+// ---------------------------------------------------------------------------
+
+function fleetAlert(fleetProblems, overrides = {}) {
+  return buildAlert(
+    { environment: "production" },
+    {
+      severity: "SEV1",
+      check: "api-fleet",
+      observedAt: NOW,
+      code: "HTTP_UNAVAILABLE",
+      firstFailureAt: "2026-08-15T21:40:44.000Z",
+      consecutiveFailures: 2,
+      fleetProblems,
+      ...overrides,
+    },
+  );
+}
+
+// O rotulo que o dono le, por peca do elenco. Conferido contra o que cada
+// processo roda (`background-jobs.types.ts`, `deploy/railway/*/railway.json`).
+const PECAS = [
+  ["api", "a API", /o servidor que atende as telas e o cardápio/u],
+  ["worker-critical", "o worker crítico", /acerto de Pix/u],
+  ["worker-outbound", "o worker de saída", /webhooks e integrações/u],
+  ["worker-analytics", "o worker de análises", /análises automáticas/u],
+  [
+    "kafka-consumer",
+    "o consumidor do Kafka",
+    /atualizam as telas em tempo real/u,
+  ],
+];
+
+test("cada peca do elenco chega ao dono pelo nome, no titulo e na frase", () => {
+  for (const [component, short, role] of PECAS) {
+    const lines = renderAlertMessage(
+      fleetAlert([`${component}:missing`]),
+    ).split("\n");
+    assert.equal(lines.length, 5, component);
+    assert.equal(
+      lines[0],
+      `🔴 URGENTE — Uma peça interna do sistema está com defeito: ${short}`,
+    );
+    assert.match(lines[1], /^O sistema ainda responde e informou/u);
+    assert.match(lines[1], role, `rotulo fraco para ${component}`);
+    assert.match(lines[1], /não está dando sinal de vida\.$/u);
+    // A acao que o dono ja conhece nao mudou.
+    assert.match(lines[3], /comanda está saindo na cozinha/u);
+    assert.match(lines[4], new RegExp(`peças=${component}:missing \\|`, "u"));
+    assert.doesNotMatch(lines.join("\n"), /não identificada/u);
+  }
+});
+
+test("o texto exato de uma peca caida — o antes e o depois da tarefa 138", () => {
+  // ANTES: "Uma peça interna do sistema está com defeito" / "uma parte interna
+  // (fila de pedidos, impressão ou processamento) está degradada" — sem nome.
+  assert.equal(
+    renderAlertMessage(fleetAlert(["worker-critical:missing"])),
+    [
+      "🔴 URGENTE — Uma peça interna do sistema está com defeito: o worker crítico",
+      "O sistema ainda responde e informou o que está com problema: o worker crítico (prazos e alertas dos pedidos, expiração de pedidos online e acerto de Pix) não está dando sinal de vida.",
+      "Desde 15/08 às 18:40, há 10 min.",
+      "O que fazer: Confira se a comanda está saindo na cozinha e se os pedidos de delivery estão entrando. Chame o suporte.",
+      "Detalhe técnico: verificação=api-fleet | erro=HTTP_UNAVAILABLE | gravidade=SEV1 | ambiente=production | falhas seguidas=2 | peças=worker-critical:missing | guia=observability-watchdog",
+    ].join("\n"),
+  );
+});
+
+test("cada estado da API tem texto proprio e honesto", () => {
+  const cases = [
+    ["missing", /não está dando sinal de vida/u],
+    ["stale", /parou de dar sinal \(o último aviso ficou velho\)/u],
+    ["jobs-unready", /está com as filas não prontas/u],
+    ["role-mismatch", /subiu no papel errado/u],
+    ["no-commit", /roda sem dizer a própria versão/u],
+    ["no-schema", /roda sem dizer a versão do banco/u],
+    ["commit-drift", /versões diferentes ao mesmo tempo/u],
+    ["schema-drift", /discorda sobre a versão do banco/u],
+    ["config-drift", /cópias com configurações diferentes/u],
+    ["unexpected", /apareceu fora do esperado/u],
+    ["registry-error", /não pôde ser lido, então o vigia não sabe/u],
+    ["registry-off", /não está ligado/u],
+    ["unknown", /tem um problema que o vigia não reconhece/u],
+  ];
+  // Todo estado da lista fechada tem texto — um estado novo sem texto cairia
+  // no generico e este teste acusa.
+  assert.deepEqual(
+    cases.map(([state]) => state).sort(),
+    [...FLEET_PROBLEM_STATES].sort(),
+  );
+  for (const [state, expected] of cases) {
+    const message = renderAlertMessage(
+      fleetAlert([`worker-outbound:${state}`]),
+    );
+    assert.match(message, expected, `texto fraco para ${state}`);
+    if (state !== "unknown") {
+      assert.doesNotMatch(message, /não reconhece/u, state);
+    }
+  }
+});
+
+test("todo componente da lista fechada tem rotulo; so `unknown` e nao identificado", () => {
+  for (const component of FLEET_COMPONENTS) {
+    const message = renderAlertMessage(fleetAlert([`${component}:missing`]));
+    if (component === "unknown") {
+      assert.match(message, /uma peça não identificada não está dando sinal/u);
+    } else {
+      assert.doesNotMatch(message, /não identificada/u, component);
+    }
+  }
+});
+
+test("varias pecas: todas listadas ate cinco, o resto resumido em 'e mais N'", () => {
+  const two = renderAlertMessage(
+    fleetAlert(["worker-critical:missing", "worker-analytics:stale"]),
+  ).split("\n");
+  assert.equal(
+    two[0],
+    "🔴 URGENTE — Mais de uma peça interna do sistema está com defeito",
+  );
+  assert.match(
+    two[1],
+    /o worker crítico .* não está dando sinal de vida; o worker de análises .* parou de dar sinal/u,
+  );
+  assert.match(
+    two[4],
+    /peças=worker-critical:missing,worker-analytics:stale \|/u,
+  );
+
+  const seven = [
+    "api:missing",
+    "worker-critical:missing",
+    "worker-outbound:missing",
+    "worker-analytics:missing",
+    "kafka-consumer:missing",
+    "background-jobs:jobs-unready",
+    "fleet:commit-drift",
+  ];
+  const lines = renderAlertMessage(fleetAlert(seven)).split("\n");
+  assert.equal(lines.length, 5);
+  for (const [, , role] of PECAS) assert.match(lines[1], role);
+  assert.doesNotMatch(lines[1], /tarefas automáticas|versões diferentes/u);
+  assert.match(lines[1], /; e mais 2 problemas\.$/u);
+  assert.match(
+    lines[4],
+    /peças=api:missing,worker-critical:missing,worker-outbound:missing,worker-analytics:missing,kafka-consumer:missing,\+2 \|/u,
+  );
+  // Um so a mais tambem e dito, no singular.
+  assert.match(
+    renderAlertMessage(fleetAlert(seven.slice(0, 6))),
+    /; e mais 1 problema\./u,
+  );
+});
+
+test("problema que nao e de uma maquina nao ganha nome de maquina no titulo", () => {
+  const drift = renderAlertMessage(fleetAlert(["fleet:commit-drift"])).split(
+    "\n",
+  );
+  assert.equal(
+    drift[0],
+    "🔴 URGENTE — O sistema informou um problema nas peças internas",
+  );
+  assert.match(drift[1], /o conjunto das peças roda versões diferentes/u);
+
+  const registry = renderAlertMessage(
+    fleetAlert(["registry:registry-error"]),
+  ).split("\n");
+  assert.match(registry[1], /o vigia não sabe quais peças estão de pé/u);
+});
+
+test("sem lista de pecas, o alerta diz que nao sabe qual", () => {
+  // Timeout, pagina de erro do proxy, corpo sem `problems`: o vigia NAO sabe
+  // qual peca esta com problema — nem se alguma esta. Ate a tarefa 138 esse
+  // caso afirmava "uma parte interna esta degradada".
+  for (const missing of [undefined, null, []]) {
+    const lines = renderAlertMessage(fleetAlert(missing)).split("\n");
+    assert.equal(
+      lines[0],
+      "🔴 URGENTE — O vigia não conseguiu conferir as peças internas do sistema",
+    );
+    assert.match(lines[1], /O vigia não sabe se é uma peça parada/u);
+    assert.doesNotMatch(lines[1], /está degradada/u);
+    assert.match(lines[3], /comanda está saindo na cozinha/u);
+    assert.doesNotMatch(lines[4], /peças=/u);
+  }
+  // O "resolvido" continua com o titulo que o dono ja conhece.
+  assert.match(
+    renderAlertMessage(
+      fleetAlert(null, { code: "RECOVERED", severity: "SEV3" }),
+    ),
+    /^🟢 NORMALIZADO — Uma peça interna do sistema está com defeito: resolvido/u,
+  );
+});
+
+test("nome remoto nunca chega a mensagem, nem entregue direto ao renderizador", () => {
+  // `buildAlert` ja peneira; o renderizador peneira de novo, porque e o
+  // ultimo ponto antes do celular do dono.
+  const hostis = [
+    "worker-ghost:missing",
+    "@everyone:missing",
+    "worker-critical:caiu-tudo",
+    "https://evil.example/x",
+    "worker-critical:missing:extra",
+  ];
+  const direct = renderAlertMessage({
+    severity: "SEV1",
+    environment: "production",
+    check: "api-fleet",
+    observedAt: NOW,
+    code: "HTTP_UNAVAILABLE",
+    firstFailureAt: NOW,
+    consecutiveFailures: 2,
+    runbook: "observability-watchdog",
+    fleetProblems: hostis,
+  });
+  for (const hostil of [
+    "worker-ghost",
+    "@everyone",
+    "caiu-tudo",
+    "evil",
+    "extra",
+  ]) {
+    assert.doesNotMatch(direct, new RegExp(hostil, "u"));
+  }
+  assert.match(direct, /O vigia não conseguiu conferir/u);
+});
+
+test("a lista da readiness antiga tambem diz qual peca, ou diz que nao sabe", () => {
+  const readiness = (fleetProblems) =>
+    renderAlertMessage(
+      fleetAlert(fleetProblems, {
+        check: "api-ready",
+        code: "READY_FLEET_DOWN",
+        severity: "SEV2",
+      }),
+    ).split("\n");
+  const named = readiness(["kafka-consumer:stale"]);
+  assert.equal(
+    named[0],
+    "🟡 ATENÇÃO — Uma peça interna do sistema não está respondendo",
+  );
+  assert.match(
+    named[1],
+    /Por trás, o sistema informou: o consumidor do Kafka/u,
+  );
+  assert.match(named[3], /Continue vendendo normalmente/u);
+  assert.match(named[4], /peças=kafka-consumer:stale \|/u);
+
+  const blind = readiness(undefined);
+  assert.match(blind[1], /esta verificação não diz qual\.$/u);
+  assert.doesNotMatch(blind[4], /peças=/u);
+});
+
+test("a fila sozinha continua com o texto e a linha tecnica de sempre", () => {
+  // FLEET_JOBS_DOWN ja diz qual peca (a fila) e tem o seu proprio texto; a
+  // tarefa 138 nao lhe deu coluna nova.
+  const lines = renderAlertMessage(
+    fleetAlert(undefined, {
+      severity: "SEV2",
+      code: "FLEET_JOBS_DOWN",
+      diagnostic: "causa=producer-down",
+    }),
+  ).split("\n");
+  assert.equal(
+    lines[0],
+    "🟡 ATENÇÃO — As tarefas automáticas do sistema pararam",
+  );
+  assert.equal(
+    lines[4],
+    "Detalhe técnico: verificação=api-fleet | erro=FLEET_JOBS_DOWN | gravidade=SEV2 | ambiente=production | falhas seguidas=2 | motivo=causa=producer-down | guia=observability-watchdog",
+  );
+});
+
+test("a pior lista possivel ainda cabe no Discord", () => {
+  const all = FLEET_COMPONENTS.flatMap((component) =>
+    FLEET_PROBLEM_STATES.map((state) => `${component}:${state}`),
+  );
+  const message = renderAlertMessage(fleetAlert(all));
+  assert.ok(message.length <= 2_000, `${message.length} caracteres`);
+  assert.match(message, /guia=observability-watchdog$/u);
+  assert.match(message, new RegExp(`e mais ${all.length - 5} problemas`, "u"));
 });

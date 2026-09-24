@@ -313,11 +313,39 @@ describe("OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)", () =
       // quando a rota que reprovou nao soube explicar. Um alerta sem motivo
       // continua com exatamente o texto que o dono ja aprendeu a ler.
       diagnostic: null,
+      // Qual peca da frota caiu (tarefa 138). Mesma regra: existe no envelope
+      // e sai `null` quando a rota nao trouxe lista reconhecivel.
+      fleetProblems: null,
       firstFailureAt: minutesAfter(-10).toISOString(),
       consecutiveFailures: 3,
       runbook: "observability-watchdog",
     });
     assert.ok(Object.isFrozen(alert));
+    // A LISTA DE PECAS ATRAVESSA A MESMA PENEIRA: so token
+    // `componente:estado` de lista fechada. Nome remoto cru, frase, URL ou
+    // objeto nao chegam ao canal do dono.
+    assert.deepEqual(
+      buildAlert(config, {
+        ...alert,
+        fleetProblems: ["worker-critical:missing", "unknown:unexpected"],
+      }).fleetProblems,
+      ["worker-critical:missing", "unknown:unexpected"],
+    );
+    for (const hostil of [
+      ["worker-ghost:missing"],
+      ["worker-critical:morreu"],
+      ["worker-critical:missing:extra"],
+      ["https://exemplo/segredo"],
+      [{ component: "worker-critical", kind: "missing" }],
+      "worker-critical:missing",
+      [],
+    ]) {
+      assert.equal(
+        buildAlert(config, { ...alert, fleetProblems: hostil }).fleetProblems,
+        null,
+        `lista hostil tem de virar null: ${JSON.stringify(hostil)}`,
+      );
+    }
     // O MOTIVO ATRAVESSA UMA PENEIRA. So `chave=valor` em minusculas passa;
     // texto remoto com espaco, dois-pontos ou barra vira `null` antes de
     // chegar ao canal do dono.
