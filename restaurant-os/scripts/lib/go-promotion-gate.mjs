@@ -41,7 +41,7 @@ const CI_JOB_NAMES = Object.freeze([
   ...["light", "dark"].flatMap((theme) =>
     [1, 2, 3, 4].map((shard) => `Chromium ${theme} shard ${shard}/4`),
   ),
-  "Aggregate exact 356-case Chromium evidence",
+  "Aggregate exact 370-case Chromium evidence",
 ]);
 const SECURITY_JOB_NAMES = Object.freeze([
   "Portable Semgrep SAST (manual dispatch)",
