@@ -114,11 +114,14 @@ export function couponReachesSomeone(draft) {
 /**
  * A PAREDE. O estado mais importante desta tela.
  *
- * `PUBLIC_COUPON` e capacidade de release com `safeDefault: false`, e em
- * producao ela esta em `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` sob o codigo
- * `PUBLIC_LINK_NOT_REVALIDATED`: nem com a env ligada o cupom vale hoje.
- * Enquanto isso a loja publica recusa `couponCode` e nem encaminha o subtotal
- * para a promocao automatica.
+ * `PUBLIC_COUPON` e capacidade de release com `safeDefault: false`. Ate
+ * 14/09/2026 ela tambem estava em `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` sob
+ * o codigo `PUBLIC_LINK_NOT_REVALIDATED` e nem com a env ligada o cupom valia
+ * em producao; essa trava de codigo caiu, e hoje quem decide e a env,
+ * desligada ate o dono vira-la (decisao de 24/09/2026, tarefa 22). Com ela
+ * off, a loja publica recusa `couponCode` e nem encaminha o subtotal para a
+ * promocao automatica. O estado vem sempre do servidor: esta funcao nao sabe
+ * nada da env, so le o que a lista trouxe.
  *
  * Tres estados e nao dois. "Nao sei ainda" existe porque a tela renderiza antes
  * da resposta chegar, e um `false` otimista faria o aviso piscar em toda

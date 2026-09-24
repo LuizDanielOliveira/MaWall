@@ -7,29 +7,172 @@ const os = require('node:os');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const { EventEmitter } = require('node:events');
+const { THEME_CSS } = require('../src/chrome.cjs');
 
-async function boot(t) {
+const APP_URL = 'https://restaurant-os.up.railway.app/';
+const TITLEBAR_URL = 'mawall-local://desktop/titlebar.html';
+const BOOT_URL = 'mawall-local://desktop/boot.html';
+const SETTINGS_URL = 'mawall-local://desktop/settings.html';
+const UNAVAILABLE_URL = 'mawall-local://desktop/unavailable.html';
+const HARDENED_TRUE = ['sandbox', 'contextIsolation', 'webSecurity'];
+const HARDENED_FALSE = ['nodeIntegration', 'nodeIntegrationInWorker', 'nodeIntegrationInSubFrames', 'webviewTag', 'allowRunningInsecureContent'];
+
+function makeContents() {
+  const contents = new EventEmitter();
+  Object.assign(contents, {
+    mainFrame: { url: '' }, destroyed: false, sent: [], loads: [], zoom: 0, reloads: 0, focusCalls: 0, printers: [], closeCalls: [],
+    getURL: () => contents.mainFrame.url,
+    setWindowOpenHandler: (handler) => { contents.open = handler; },
+    getPrintersAsync: async () => contents.printers,
+    loadURL: (url) => {
+      contents.loads.push(url);
+      // Every committed navigation is a new document in a new top frame: the old page is gone.
+      if (contents.failing?.(url)) {
+        // Like Chromium: an error page commits at the failed address, then the failure is reported.
+        contents.mainFrame = { url };
+        contents.emit('did-fail-load', {}, -106, 'ERR_INTERNET_DISCONNECTED', url, true);
+        return Promise.reject(new Error('ERR_INTERNET_DISCONNECTED'));
+      }
+      const finish = () => { contents.mainFrame = { url }; contents.emit('did-finish-load'); };
+      if (contents.holding?.(url)) return new Promise((resolve) => { contents.release = () => { finish(); resolve(); }; });
+      finish();
+      return Promise.resolve();
+    },
+    isDestroyed: () => contents.destroyed,
+    close: (options) => {
+      contents.closeCalls.push(options);
+      const destroy = () => {
+        if (contents.destroyed) return;
+        contents.destroyed = true;
+        contents.emit('destroyed');
+      };
+      if (!options?.waitForBeforeUnload) { destroy(); return; }
+      // beforeunload runs in the renderer; a page with pending changes asks to stay.
+      setImmediate(() => {
+        if (contents.hung) return;
+        if (!contents.preventsUnload) { destroy(); return; }
+        let allowed = false;
+        contents.emit('will-prevent-unload', { preventDefault() { allowed = true; } });
+        if (allowed) destroy();
+      });
+    },
+    send: (channel, value) => { contents.sent.push([channel, value]); },
+    getZoomLevel: () => contents.zoom,
+    setZoomLevel: (level) => { contents.zoom = level; },
+    setVisualZoomLevelLimits: async (minimum, maximum) => { contents.visualZoom = [minimum, maximum]; },
+    reload: () => { contents.reloads++; },
+    focus: () => { contents.focusCalls++; },
+  });
+  return contents;
+}
+
+async function settle(rounds = 20) {
+  for (let i = 0; i < rounds; i++) await new Promise((resolve) => setImmediate(resolve));
+}
+
+async function boot(t, options = {}) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'mawall-main-test-'));
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
-  const windows = []; const sessions = new Map(); const ipc = new Map(); const external = [];
-  let menu;
-  const app = new EventEmitter();
-  Object.assign(app, { enableSandbox() {}, setAppUserModelId() {}, requestSingleInstanceLock: () => true,
-    whenReady: () => Promise.resolve(), getPath: () => temporary, getVersion: () => 'test', quit() {} });
-  class BrowserWindow extends EventEmitter {
-    constructor(options) {
-      super(); this.options = options; windows.push(this);
-      this.webContents = new EventEmitter(); this.webContents.mainFrame = { url: '' };
-      this.webContents.getURL = () => this.webContents.mainFrame.url;
-      this.webContents.setWindowOpenHandler = (handler) => { this.open = handler; };
-      this.webContents.getPrintersAsync = async () => [];
-    }
-    loadURL(url) { this.webContents.mainFrame.url = url; return Promise.resolve(); }
-    isDestroyed() { return false; }
-    show() {} setMenu() {} focus() {}
+  if (options.windowState) fs.writeFileSync(path.join(temporary, 'window-state.json'), JSON.stringify(options.windowState));
+  if (options.devices) {
+    fs.mkdirSync(path.join(temporary, 'devices'));
+    fs.writeFileSync(path.join(temporary, 'devices', 'devices-v1.json'), JSON.stringify(options.devices));
   }
-  const electron = { app, BrowserWindow, Menu: { buildFromTemplate: (value) => value, setApplicationMenu: (value) => { menu = value; } },
-    dialog: { showMessageBox: async () => ({ response: 0 }), showErrorBox: (...args) => { throw new Error(args.join(' ')); } },
+  const windows = []; const views = []; const sessions = new Map(); const ipc = new Map(); const external = [];
+  const trays = []; const notifications = []; const popups = []; const dialogs = []; const responses = []; const timers = [];
+  const menus = { application: 'unset' };
+  const app = new EventEmitter();
+  Object.assign(app, { quitCalls: 0, isPackaged: true, tasks: null,
+    enableSandbox() {}, setAppUserModelId() {}, requestSingleInstanceLock: () => true,
+    whenReady: () => Promise.resolve(), getPath: () => temporary, getVersion: () => 'test',
+    setUserTasks: (tasks) => { app.tasks = tasks; return true; },
+    quit() {
+      app.quitCalls++;
+      let prevented = false;
+      app.emit('before-quit', { preventDefault() { prevented = true; } });
+      if (prevented) return;
+      for (const win of [...windows].reverse()) if (!win.destroyed && !win.close()) return;
+      app.quitted = true;
+    } });
+  class View extends EventEmitter {
+    constructor() { super(); this.children = []; this.bounds = { x: 0, y: 0, width: 0, height: 0 }; this.visible = true; }
+    addChildView(view) { this.children = [...this.children.filter((child) => child !== view), view]; }
+    removeChildView(view) { this.children = this.children.filter((child) => child !== view); }
+    setBounds(bounds) { this.bounds = { ...bounds }; }
+    getBounds() { return { ...this.bounds }; }
+    setVisible(visible) { this.visible = visible; }
+    setBackgroundColor(color) { this.background = color; }
+  }
+  class WebContentsView extends View {
+    constructor(viewOptions) { super(); this.options = viewOptions; this.webContents = makeContents(); views.push(this); }
+  }
+  class BaseWindow extends EventEmitter {
+    constructor(windowOptions) {
+      super(); this.options = windowOptions; windows.push(this);
+      this.contentView = new View();
+      Object.assign(this, { visible: false, destroyed: false, minimized: false, maximized: false, fullScreen: false,
+        focused: false, overlays: [], overlayIcons: [], titles: [] });
+      this.bounds = { x: windowOptions.x ?? 0, y: windowOptions.y ?? 0, width: windowOptions.width ?? 800, height: windowOptions.height ?? 600 };
+    }
+    getContentBounds() { return { ...this.bounds }; }
+    getNormalBounds() { return { ...(this.normalBounds ?? this.bounds) }; }
+    setTitleBarOverlay(overlay) { this.overlays.push(overlay); }
+    setBackgroundColor(color) { this.background = color; }
+    setTitle(title) { this.titles.push(title); }
+    setOverlayIcon(image, description) { this.overlayIcons.push([image, description]); }
+    hide() { this.visible = false; }
+    show() { this.visible = true; this.emit('show'); }
+    isVisible() { return this.visible; }
+    isMinimized() { return this.minimized; }
+    restore() { this.minimized = false; }
+    focus() { this.focused = true; this.emit('focus'); }
+    isFocused() { return this.focused; }
+    isFullScreen() { return this.fullScreen; }
+    setFullScreen(flag) { this.fullScreen = flag; this.emit(flag ? 'enter-full-screen' : 'leave-full-screen'); }
+    isMaximized() { return this.maximized; }
+    maximize() { this.maximized = true; this.visible = true; this.emit('maximize'); }
+    isDestroyed() { return this.destroyed; }
+    resize(width, height) { this.bounds = { ...this.bounds, width, height }; this.emit('resize'); }
+    close() {
+      let prevented = false;
+      this.emit('close', { preventDefault() { prevented = true; } });
+      if (prevented) return false;
+      this.destroyed = true;
+      this.emit('closed');
+      if (windows.every((win) => win.destroyed)) app.emit('window-all-closed');
+      return true;
+    }
+  }
+  class BrowserWindow extends BaseWindow {
+    constructor(windowOptions) { super(windowOptions); this.webContents = makeContents(); this.visible = windowOptions.show !== false; }
+    loadURL(url) { return this.webContents.loadURL(url); }
+    setMenu(menu) { this.menu = menu; }
+  }
+  class Tray extends EventEmitter {
+    constructor(image) {
+      super();
+      if (options.trayFails) throw new Error('Shell_NotifyIcon failed');
+      this.image = image; this.balloons = []; trays.push(this);
+    }
+    setToolTip(tooltip) { this.tooltip = tooltip; }
+    setContextMenu(menu) { this.menu = menu; }
+    displayBalloon(balloon) { this.balloons.push(balloon); }
+  }
+  class Notification extends EventEmitter {
+    static isSupported() { return options.notifications !== false; }
+    constructor(notificationOptions) { super(); this.options = notificationOptions; }
+    show() { notifications.push(this); }
+  }
+  const displays = options.displays ?? [{ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }];
+  const electron = { app, BaseWindow, BrowserWindow, WebContentsView, Tray, Notification,
+    Menu: { buildFromTemplate: (template) => ({ template, popup: (popupOptions) => popups.push({ template, options: popupOptions }) }),
+      setApplicationMenu: (value) => { menus.application = value; } },
+    nativeImage: { createFromPath: (file) => ({ file }) },
+    nativeTheme: { shouldUseDarkColors: options.dark !== false },
+    screen: { getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0] },
+    dialog: { showMessageBox: async (...args) => { dialogs.push(args); return { response: responses.shift() ?? 0 }; },
+      showMessageBoxSync: (...args) => { dialogs.push(args.length === 2 ? args : [undefined, args[0]]); return responses.shift() ?? 0; },
+      showErrorBox: (...args) => { throw new Error(args.join(' ')); } },
     ipcMain: { handle: (name, handler) => ipc.set(name, handler) }, protocol: { registerSchemesAsPrivileged() {} },
     shell: { openExternal: async (url) => external.push(url) }, session: { fromPartition: (name) => {
       if (!sessions.has(name)) {
@@ -42,48 +185,88 @@ async function boot(t) {
       }
       return sessions.get(name);
     } } };
+  const originalWebContentsView = WebContentsView;
+  const heldViews = options.holdApp ? class extends originalWebContentsView {
+    constructor(viewOptions) {
+      super(viewOptions);
+      if (viewOptions.webPreferences.partition === 'persist:mawall') options.holdApp(this.webContents);
+    }
+  } : originalWebContentsView;
+  electron.WebContentsView = heldViews;
   const filename = path.join(__dirname, '../src/main.cjs');
   const nativeRequire = createRequire(filename);
+  const spooler = options.submitRaw
+    ? { createRawSubmitter: () => options.submitRaw, unpackedScriptPath: () => 'raw-print.ps1' } : null;
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
-    require: (name) => name === 'electron' ? electron : nativeRequire(name), __dirname: path.dirname(filename),
-    process: { platform: 'win32', env: {} }, URL, Response,
+    require: (name) => {
+      if (name === 'electron') return electron;
+      if (name === './spooler.cjs' && spooler) return spooler;
+      return nativeRequire(name);
+    },
+    __dirname: path.dirname(filename),
+    process: { platform: 'win32', env: {}, argv: options.argv ?? ['C:\\MaWall\\MaWall.exe'], execPath: 'C:\\MaWall\\MaWall.exe' },
+    URL, Response, setImmediate,
+    setTimeout: (fn, ms, ...args) => { const handle = setTimeout(fn, ms, ...args); timers.push({ fn, ms, handle }); return handle; },
+    clearTimeout: (handle) => { const timer = timers.find((entry) => entry.handle === handle); if (timer) timer.cleared = true; clearTimeout(handle); },
   }, { filename });
-  await new Promise((resolve) => setImmediate(resolve));
-  return { windows, sessions, ipc, external, menu };
+  await settle();
+  const main = windows[0];
+  const local = views.filter((view) => view.options.webPreferences.partition === 'persist:mawall-local');
+  const appView = views.find((view) => view.options.webPreferences.partition === 'persist:mawall');
+  const chromeView = local.find((view) => view.options.webPreferences.preload);
+  const bootView = local.find((view) => !view.options.webPreferences.preload);
+  const settingsWindow = () => windows.find((win) => win.options.title === 'Dispositivos — MaWall' && !win.destroyed);
+  const lastState = () => plain([...chromeView.webContents.sent].reverse().find(([channel]) => channel === 'mawall:chrome:state')?.[1]);
+  const stateFile = path.join(temporary, 'window-state.json');
+  // Runs the newest pending timer of this duration now (for multi-second waits).
+  const fire = (ms) => {
+    const timer = [...timers].reverse().find((entry) => entry.ms === ms && !entry.cleared && !entry.fired);
+    assert.ok(timer, `pending ${ms} ms timer`);
+    timer.fired = true;
+    clearTimeout(timer.handle);
+    timer.fn();
+  };
+  return { app, windows, views, sessions, ipc, external, trays, notifications, popups, dialogs, responses, menus, fire,
+    main, appView, chromeView, bootView, settingsWindow, lastState, stateFile, userData: temporary };
 }
 
+// Objects built inside the vm context have another realm's prototypes; compare their data.
+function plain(value) { return value === undefined ? value : JSON.parse(JSON.stringify(value)); }
+function eventFor(contents, frame = contents.mainFrame) { return { sender: contents, senderFrame: frame }; }
+
 test('client boots fixed origin with secure window and safe payment-frame navigation', async (t) => {
-  const { windows } = await boot(t); const main = windows[0];
-  assert.equal(main.webContents.getURL(), 'https://restaurant-os.up.railway.app/');
-  for (const name of ['sandbox', 'contextIsolation', 'webSecurity']) assert.equal(main.options.webPreferences[name], true);
-  for (const name of ['nodeIntegration', 'nodeIntegrationInSubFrames', 'webviewTag']) assert.equal(main.options.webPreferences[name], false);
+  const { windows, appView } = await boot(t); const main = appView.webContents;
+  assert.equal(main.getURL(), 'https://restaurant-os.up.railway.app/');
+  for (const name of ['sandbox', 'contextIsolation', 'webSecurity']) assert.equal(appView.options.webPreferences[name], true);
+  for (const name of ['nodeIntegration', 'nodeIntegrationInSubFrames', 'webviewTag']) assert.equal(appView.options.webPreferences[name], false);
   let prevented = false;
   const event = (url, isMainFrame) => ({ url, isMainFrame, preventDefault() { prevented = true; } });
-  main.webContents.emit('will-frame-navigate', event('https://payment.example.test/3ds', false));
+  main.emit('will-frame-navigate', event('https://payment.example.test/3ds', false));
   assert.equal(prevented, false);
-  main.webContents.emit('will-frame-navigate', event('file:///C:/secret', false));
+  main.emit('will-frame-navigate', event('file:///C:/secret', false));
   assert.equal(prevented, true);
   prevented = false;
-  main.webContents.emit('will-redirect', event('https://evil.test/', true));
+  main.emit('will-redirect', event('https://evil.test/', true));
   assert.equal(prevented, true);
   assert.equal(main.open({ url: 'javascript:alert(1)' }).action, 'deny');
   const approved = main.open({ url: 'https://restaurant-os.up.railway.app/reports' });
   assert.equal(approved.action, 'allow');
   approved.createWindow({ webPreferences: { nodeIntegration: true, preload: 'evil.cjs' } });
-  assert.equal(windows[1].options.webPreferences.nodeIntegration, false);
-  assert.equal(windows[1].options.webPreferences.preload, undefined);
+  const auxiliary = windows.at(-1);
+  assert.equal(auxiliary.options.webPreferences.nodeIntegration, false);
+  assert.equal(auxiliary.options.webPreferences.preload, undefined);
 });
 
 test('trusted document downloads retain SaveDialog; executable and untrusted downloads denied', async (t) => {
-  const { windows, sessions } = await boot(t); const main = windows[0];
+  const { sessions, appView } = await boot(t); const main = appView.webContents;
   const ses = sessions.get('persist:mawall');
   let prevented = false; let saveOptions;
   const event = { preventDefault() { prevented = true; } };
   const item = (filename) => ({ getFilename: () => filename,
     getURLChain: () => ['blob:https://restaurant-os.up.railway.app/id'], setSaveDialogOptions: (value) => { saveOptions = value; } });
-  ses.emit('will-download', event, item('report.csv'), main.webContents);
+  ses.emit('will-download', event, item('report.csv'), main);
   assert.equal(prevented, false); assert.equal(saveOptions.buttonLabel, 'Salvar');
-  ses.emit('will-download', event, item('report.exe'), main.webContents);
+  ses.emit('will-download', event, item('report.exe'), main);
   assert.equal(prevented, true);
   prevented = false;
   ses.emit('will-download', event, item('report.csv'), { getURL: () => 'https://evil.test' });
@@ -100,4 +283,620 @@ test('local protocol serves only fixed packaged UI with CSP and no arbitrary pat
   for (const url of ['mawall-local://evil/settings.html', 'mawall-local://desktop/main.cjs', 'mawall-local://desktop/settings.html?secret']) {
     assert.equal((await serve({ method: 'GET', url })).status, 404);
   }
+});
+
+test('every WebContents is hardened: title bar, panel, opening, Dispositivos and auxiliary (without preload)', async (t) => {
+  const { main, appView, chromeView, bootView, views, windows, ipc, menus, settingsWindow } = await boot(t);
+  assert.equal(views.length, 3);
+  assert.equal(menus.application, null);
+  assert.equal(main.options.titleBarStyle, 'hidden');
+  assert.deepEqual(main.options.titleBarOverlay, { color: '#171719', symbolColor: '#f5f1eb', height: 40 });
+  assert.equal(main.options.show, false); assert.equal(main.options.minWidth, 960); assert.equal(main.options.minHeight, 640);
+  await ipc.get('mawall:settings:open')(eventFor(appView.webContents));
+  appView.webContents.open({ url: 'https://restaurant-os.up.railway.app/print' })
+    .createWindow({ webPreferences: { sandbox: false, contextIsolation: false, webSecurity: false, preload: 'evil.cjs' } });
+  const settings = settingsWindow();
+  const auxiliary = windows.at(-1);
+  const all = [['app', appView.options.webPreferences], ['chrome', chromeView.options.webPreferences],
+    ['boot', bootView.options.webPreferences], ['settings', settings.options.webPreferences], ['auxiliary', auxiliary.options.webPreferences]];
+  for (const [kind, preferences] of all) {
+    for (const name of HARDENED_TRUE) assert.equal(preferences[name], true, `${kind}.${name}`);
+    for (const name of HARDENED_FALSE) assert.equal(preferences[name], false, `${kind}.${name}`);
+  }
+  // Tray mode prints only if the panel is not throttled or marked hidden.
+  assert.equal(appView.options.webPreferences.backgroundThrottling, false);
+  for (const [kind, preferences] of all.filter(([kind]) => kind !== 'app')) {
+    assert.notEqual(preferences.backgroundThrottling, false, `${kind} keeps the default throttling`);
+  }
+  assert.match(appView.options.webPreferences.preload, /preload\.cjs$/);
+  assert.match(chromeView.options.webPreferences.preload, /preload\.cjs$/);
+  assert.equal(bootView.options.webPreferences.preload, undefined);
+  assert.equal(auxiliary.options.webPreferences.preload, undefined);
+  assert.equal(chromeView.options.webPreferences.partition, 'persist:mawall-local');
+  assert.equal(bootView.options.webPreferences.partition, 'persist:mawall-local');
+  assert.equal(settings.options.parent, main);
+  assert.equal(settings.options.titleBarStyle, 'hidden');
+  assert.equal(settings.options.titleBarOverlay.height, 40);
+  const local = [[chromeView.webContents, TITLEBAR_URL], [bootView.webContents, BOOT_URL], [settings.webContents, SETTINGS_URL]];
+  for (const [contents, own] of local) {
+    for (const url of [APP_URL, `${own}?x=1`, 'mawall-local://desktop/unavailable.html', 'file:///C:/secret']) {
+      let prevented = false;
+      contents.emit('will-navigate', { preventDefault() { prevented = true; } }, url);
+      assert.equal(prevented, true, `${own} -> ${url}`);
+    }
+    let attached = false;
+    contents.emit('will-attach-webview', { preventDefault() { attached = true; } });
+    assert.equal(attached, true);
+    assert.equal(contents.open({ url: APP_URL }).action, 'deny');
+  }
+});
+
+test('title bar IPC accepts only the bar view at its exact URL and top frame; actions and anchors are closed', async (t) => {
+  const { ipc, appView, chromeView, main, popups, settingsWindow } = await boot(t);
+  const chrome = chromeView.webContents;
+  const state = plain(await ipc.get('mawall:chrome:state')(eventFor(chrome)));
+  assert.deepEqual(Object.keys(state).sort(), ['connection', 'focused', 'fullScreen', 'printers', 'theme', 'title', 'zoomPercent']);
+  assert.deepEqual(state.printers, { configured: 0, total: 3, uncertain: 0 });
+  await assert.rejects(ipc.get('mawall:chrome:state')(eventFor(chrome), 'extra'));
+  await assert.rejects(ipc.get('mawall:chrome:state')(eventFor(appView.webContents)));
+  await assert.rejects(ipc.get('mawall:chrome:state')(eventFor(chrome, { url: TITLEBAR_URL })));
+  await assert.rejects(ipc.get('mawall:printers:list')(eventFor(chrome)));
+  chrome.mainFrame.url = `${TITLEBAR_URL}?fake=1`;
+  await assert.rejects(ipc.get('mawall:chrome:state')(eventFor(chrome)));
+  await assert.rejects(ipc.get('mawall:chrome:action')(eventFor(chrome), 'devices'));
+  chrome.mainFrame.url = TITLEBAR_URL;
+  const action = (...args) => ipc.get('mawall:chrome:action')(eventFor(chrome), ...args);
+  for (const name of ['reload', 'quit', '', 'menu ', 'DEVICES', 42, null, undefined, {}]) await assert.rejects(action(name), String(name));
+  await assert.rejects(action('devices', { x: 1, y: 1 }));
+  await assert.rejects(action('zoom-reset', { x: 1, y: 1 }));
+  await assert.rejects(action('menu', { x: 1, y: 1 }, 'extra'));
+  for (const anchor of [{ x: 1.5, y: 2 }, { x: -1, y: 2 }, { x: 2, y: -1 }, { x: 1441, y: 2 }, { x: 2, y: 41 }, { x: Number.NaN, y: 1 },
+    { x: '1', y: 1 }, '10,10', [1, 2], { x: 1, y: 1, z: 1 }, { x: 1 }, null, { x: Number.MAX_SAFE_INTEGER + 1, y: 1 }]) {
+    await assert.rejects(action('menu', anchor), JSON.stringify(anchor));
+  }
+  assert.equal(popups.length, 0);
+  await action('menu', { x: 1296, y: 40 });
+  assert.equal(popups.length, 1);
+  assert.equal(popups[0].options.window, main);
+  assert.deepEqual([popups[0].options.x, popups[0].options.y], [1296, 40]);
+  assert.deepEqual(plain(popups[0].template.map((item) => item.label ?? '—')), ['Dispositivos…', 'Recarregar tela…', '—', 'Ampliar',
+    'Reduzir', 'Tamanho original', 'Tela cheia', '—', 'Sobre o MaWall', '—', 'Sair do MaWall']);
+  // Retry only replaces the unavailable screen; it never reloads a loaded panel.
+  const loads = appView.webContents.loads.length;
+  await action('retry');
+  assert.equal(appView.webContents.loads.length, loads); assert.equal(appView.webContents.reloads, 0);
+  assert.equal(settingsWindow(), undefined);
+  await action('devices');
+  assert.ok(settingsWindow());
+});
+
+test('opening screen covers the panel until the official page loads, then is removed and closed', async (t) => {
+  const { main, appView, chromeView, bootView, lastState } = await boot(t, {
+    holdApp: (contents) => { contents.holding = (url) => url === APP_URL; } });
+  assert.equal(bootView.webContents.getURL(), BOOT_URL);
+  assert.deepEqual(main.contentView.children, [appView, chromeView, bootView]);
+  assert.deepEqual(bootView.bounds, appView.bounds);
+  assert.deepEqual(chromeView.bounds, { x: 0, y: 0, width: main.bounds.width, height: 40 });
+  assert.equal(main.visible, true, 'the window appears with the bar and the opening screen');
+  assert.equal(lastState().connection, 'loading');
+  // A same-document or subframe navigation does not end the opening.
+  appView.webContents.emit('did-start-navigation', { url: APP_URL, isMainFrame: false, isSameDocument: false });
+  assert.equal(bootView.webContents.destroyed, false);
+  appView.webContents.release();
+  await settle();
+  assert.equal(bootView.webContents.destroyed, true);
+  assert.deepEqual(main.contentView.children, [appView, chromeView]);
+  assert.equal(lastState().connection, 'ready');
+  assert.ok(appView.webContents.focusCalls >= 1, 'keyboard goes to the panel');
+});
+
+test('unreachable server shows the local unavailable page, drops the opening screen and marks the bar', async (t) => {
+  const { appView, bootView, main, lastState, ipc, chromeView } = await boot(t, {
+    holdApp: (contents) => { contents.failing = (url) => url === APP_URL; } });
+  assert.equal(appView.webContents.getURL(), UNAVAILABLE_URL);
+  assert.equal(lastState().connection, 'unavailable');
+  assert.equal(bootView.webContents.destroyed, true);
+  assert.equal(main.contentView.children.includes(bootView), false);
+  // The bar's retry is allowed here, and a failed attempt returns to the same local page.
+  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry');
+  await settle();
+  assert.equal(appView.webContents.getURL(), UNAVAILABLE_URL);
+  assert.equal(lastState().connection, 'unavailable');
+  appView.webContents.failing = null;
+  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry');
+  assert.equal(appView.webContents.getURL(), APP_URL);
+  assert.equal(lastState().connection, 'ready');
+  appView.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  await settle();
+  assert.equal(appView.webContents.getURL(), UNAVAILABLE_URL);
+});
+
+test('layout keeps the bar at 0–40 and the panel below; full screen hides the bar', async (t) => {
+  const { main, appView, chromeView, lastState } = await boot(t);
+  main.resize(1280, 800);
+  assert.deepEqual(chromeView.bounds, { x: 0, y: 0, width: 1280, height: 40 });
+  assert.deepEqual(appView.bounds, { x: 0, y: 40, width: 1280, height: 760 });
+  appView.webContents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: 'F11' });
+  assert.equal(main.fullScreen, true);
+  assert.equal(chromeView.visible, false);
+  assert.deepEqual(appView.bounds, { x: 0, y: 0, width: 1280, height: 800 });
+  assert.equal(lastState().fullScreen, true);
+  chromeView.webContents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: 'F11' });
+  assert.equal(main.fullScreen, false);
+  assert.equal(chromeView.visible, true);
+  assert.deepEqual(appView.bounds, { x: 0, y: 40, width: 1280, height: 760 });
+});
+
+test('shortcuts: reload asks first, zoom is limited to -3..+3, the bar never zooms', async (t) => {
+  const { appView, chromeView, dialogs, responses, lastState, ipc } = await boot(t);
+  const press = (contents, input) => {
+    let prevented = false;
+    contents.emit('before-input-event', { preventDefault() { prevented = true; } }, { type: 'keyDown', ...input });
+    return prevented;
+  };
+  assert.equal(press(appView.webContents, { key: 'F5' }), true);
+  await settle();
+  assert.equal(dialogs.at(-1)[1].title, 'Recarregar MaWall');
+  assert.equal(appView.webContents.reloads, 0);
+  responses.push(1);
+  press(chromeView.webContents, { key: 'r', control: true });
+  await settle();
+  assert.equal(appView.webContents.reloads, 1);
+  assert.equal(press(appView.webContents, { key: '=', control: true }), true);
+  assert.equal(appView.webContents.zoom, 0.5);
+  assert.equal(lastState().zoomPercent, 110);
+  for (let i = 0; i < 20; i++) press(appView.webContents, { key: '+', control: true, shift: true });
+  assert.equal(appView.webContents.zoom, 3);
+  for (let i = 0; i < 20; i++) press(chromeView.webContents, { key: '-', control: true });
+  assert.equal(appView.webContents.zoom, -3);
+  appView.webContents.emit('zoom-changed', {}, 'in');
+  assert.equal(appView.webContents.zoom, -2.5);
+  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'zoom-reset');
+  assert.equal(appView.webContents.zoom, 0);
+  assert.equal(lastState().zoomPercent, 100);
+  chromeView.webContents.zoom = 2;
+  chromeView.webContents.emit('zoom-changed', {}, 'in');
+  assert.equal(chromeView.webContents.zoom, 0);
+  assert.deepEqual(chromeView.webContents.visualZoom, [1, 1]);
+  assert.equal(press(appView.webContents, { key: 'c', control: true }), false);
+});
+
+test('panel title reaches the bar and taskbar as plain text without the brand suffix', async (t) => {
+  const { main, appView, lastState } = await boot(t);
+  appView.webContents.emit('page-title-updated', {}, 'Caixa · Restaurant OS', true);
+  assert.equal(lastState().title, 'Caixa');
+  assert.equal(main.titles.at(-1), 'Caixa — MaWall');
+  appView.webContents.emit('page-title-updated', {}, `<img src=x onerror=alert(1)>${'x'.repeat(200)}`, true);
+  assert.equal(Array.from(lastState().title).length, 80);
+  appView.webContents.emit('page-title-updated', {}, 'Restaurant OS', true);
+  assert.equal(lastState().title, '');
+  assert.equal(main.titles.at(-1), 'MaWall');
+});
+
+test('panel theme-color picks dark or light only; invalid colors are ignored; theme.css stays fixed', async (t) => {
+  const { main, appView, chromeView, sessions, lastState, app, stateFile } = await boot(t);
+  const serve = sessions.get('persist:mawall-local').serve;
+  const css = async () => (await serve({ method: 'GET', url: 'mawall-local://desktop/theme.css' })).text();
+  assert.equal(await css(), THEME_CSS.dark);
+  for (const color of ['#fff', 'red', 'rgb(255,255,255)', '#f3efe7ff', '#f3efe', 'url(x)', null, 42, ' #f3efe7']) {
+    appView.webContents.emit('did-change-theme-color', {}, color);
+  }
+  assert.equal(main.overlays.length, 0);
+  appView.webContents.emit('did-change-theme-color', {}, '#f3efe7');
+  assert.deepEqual(main.overlays.at(-1), { color: '#f3efe7', symbolColor: '#201c18', height: 40 });
+  assert.equal(main.background, '#f3efe7');
+  assert.equal(chromeView.background, '#f3efe7');
+  assert.equal(lastState().theme, 'light');
+  assert.equal(await css(), THEME_CSS.light);
+  appView.webContents.emit('did-change-theme-color', {}, '#123456');
+  assert.equal(lastState().theme, 'dark');
+  const served = await css();
+  assert.equal(served, THEME_CSS.dark);
+  assert.ok(!served.includes('#123456'));
+  appView.webContents.mainFrame.url = UNAVAILABLE_URL;
+  appView.webContents.emit('did-change-theme-color', {}, '#f3efe7');
+  assert.equal(lastState().theme, 'dark');
+  appView.webContents.mainFrame.url = APP_URL;
+  appView.webContents.emit('did-change-theme-color', {}, '#f3efe7');
+  app.quit();
+  await settle();
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).theme, 'light');
+});
+
+test('first theme comes from the saved state, then from Windows', async (t) => {
+  const saved = await boot(t, { windowState: { version: 1, theme: 'light' } });
+  assert.equal(saved.main.options.titleBarOverlay.color, '#f3efe7');
+  const system = await boot(t, { dark: false });
+  assert.equal(system.main.options.backgroundColor, '#f3efe7');
+  const dark = await boot(t, { dark: true });
+  assert.equal(dark.main.options.backgroundColor, '#171719');
+});
+
+test('closing hides in the tray; the first-time notice appears once; Sair really closes everything', async (t) => {
+  const { main, trays, notifications, app, appView, chromeView, stateFile, lastState } = await boot(t);
+  const tray = trays[0];
+  assert.equal(tray.tooltip, 'MaWall');
+  assert.deepEqual(tray.menu.template.map((item) => item.label ?? '—'), ['Abrir o MaWall', 'Dispositivos…', '—', 'Sair do MaWall']);
+  assert.equal(main.close(), false);
+  assert.equal(main.visible, false); assert.equal(main.destroyed, false);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].options.title, 'O MaWall continua aberto');
+  assert.equal(notifications[0].options.body, 'Ele fica na bandeja do Windows e segue conectado enquanto houver rede. A impressão automática só continua se a tela de Pedidos estiver aberta com ela ligada. Para sair, use Sair do MaWall no menu da bandeja.');
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).trayNoticeShown, true);
+  tray.emit('double-click');
+  assert.equal(main.visible, true);
+  assert.equal(main.close(), false);
+  assert.equal(notifications.length, 1);
+  tray.emit('click');
+  assert.equal(main.visible, true);
+  main.emit('blur');
+  assert.equal(lastState().focused, false);
+  tray.menu.template.at(-1).click();
+  await settle();
+  assert.equal(app.quitted, true);
+  assert.equal(main.destroyed, true);
+  assert.deepEqual(plain(appView.webContents.closeCalls[0]), { waitForBeforeUnload: true });
+  assert.equal(appView.webContents.destroyed, true);
+  assert.equal(chromeView.webContents.destroyed, true);
+});
+
+test('notice falls back to a tray balloon and is not repeated after a restart', async (t) => {
+  const first = await boot(t, { notifications: false });
+  first.main.close();
+  assert.equal(first.notifications.length, 0);
+  assert.equal(first.trays[0].balloons[0].title, 'O MaWall continua aberto');
+  const again = await boot(t, { windowState: { version: 1, trayNoticeShown: true } });
+  again.main.close();
+  assert.equal(again.main.visible, false);
+  assert.equal(again.notifications.length, 0);
+});
+
+async function bootWithPrinter(t, options = {}) {
+  let release;
+  const submissions = [];
+  const context = await boot(t, { ...options, submitRaw: (request) => {
+    submissions.push(request);
+    return options.outcome ? Promise.resolve({ status: options.outcome }) : new Promise((resolve) => { release = resolve; });
+  } });
+  const app = context.appView.webContents;
+  app.printers = [{ name: 'Cashier B', status: 0 }];
+  await context.ipc.get('mawall:routes:set')(eventFor(app), 'cashier', 'Cashier B');
+  const print = () => context.ipc.get('mawall:print:escpos')(eventFor(app), Buffer.from('MESA 4\n').toString('base64'), 'cashier');
+  return { ...context, print, submissions, release: (value) => release(value) };
+}
+
+test('quitting with a print in flight still asks; waiting keeps the app in the tray', async (t) => {
+  const { main, app, dialogs, responses, trays, print, release } = await bootWithPrinter(t);
+  const printing = print();
+  await settle();
+  main.close();
+  assert.equal(main.visible, false);
+  trays[0].menu.template.at(-1).click();
+  await settle();
+  assert.equal(dialogs.at(-1)[1].title, 'Impressão em andamento');
+  assert.equal(dialogs.at(-1)[0], main);
+  assert.equal(main.visible, true, 'the question is shown with its window');
+  assert.equal(main.destroyed, false); assert.equal(app.quitted, undefined);
+  assert.equal(main.close(), false);
+  responses.push(1);
+  app.quit();
+  await settle();
+  assert.equal(app.quitted, true); assert.equal(main.destroyed, true);
+  release({ status: 'submitted' });
+  await printing.catch(() => {});
+});
+
+test('Windows log-off (session-end) never waits: no print question, no unload question, close really closes', async (t) => {
+  const ended = await bootWithPrinter(t);
+  void ended.print();
+  await settle();
+  ended.appView.webContents.preventsUnload = true;
+  ended.main.emit('session-end', { reasons: ['logoff'] });
+  const before = ended.dialogs.length;
+  ended.app.quit();
+  await settle();
+  assert.equal(ended.dialogs.length, before);
+  assert.equal(ended.app.quitted, true);
+  assert.equal(ended.main.destroyed, true);
+  assert.ok(fs.existsSync(ended.stateFile));
+  ended.release({ status: 'submitted' });
+});
+
+test('a shutdown query only lets a close through briefly; a cancelled shutdown keeps the tray and the questions', async (t) => {
+  const context = await bootWithPrinter(t);
+  const { main, app, dialogs, trays, fire } = context;
+  void context.print();
+  await settle();
+  // Cancelled shutdown, noticed when the grace period ends.
+  main.emit('query-session-end', { reasons: ['shutdown'] });
+  fire(10_000);
+  assert.equal(main.close(), false);
+  assert.equal(main.visible, false, 'still hides in the tray');
+  trays[0].menu.template.at(-1).click();
+  await settle();
+  assert.equal(dialogs.at(-1)[1].title, 'Impressão em andamento', 'leaving still asks about the print');
+  assert.equal(app.quitted, undefined);
+  // Cancelled shutdown, noticed when the operator comes back to the window.
+  main.emit('query-session-end', { reasons: ['shutdown'] });
+  main.focus();
+  assert.equal(main.close(), false);
+  assert.equal(main.destroyed, false);
+  main.emit('query-session-end', { reasons: ['close-app'] });
+  main.show();
+  assert.equal(main.close(), false);
+  // Shutdown going ahead: the close that follows the query really closes, without questions.
+  const before = dialogs.length;
+  main.emit('query-session-end', { reasons: ['shutdown'] });
+  assert.equal(main.close(), true);
+  await settle();
+  assert.equal(dialogs.length, before);
+  assert.equal(app.quitted, true);
+  context.release({ status: 'submitted' });
+});
+
+test('Sair gives the panel its beforeunload: no pending changes, stay, or leave without saving', async (t) => {
+  const clean = await boot(t);
+  clean.trays[0].menu.template.at(-1).click();
+  await settle();
+  assert.deepEqual(plain(clean.appView.webContents.closeCalls[0]), { waitForBeforeUnload: true });
+  assert.equal(clean.app.quitted, true);
+  assert.equal(clean.dialogs.filter(([, options]) => options.title === 'Alterações não salvas').length, 0);
+
+  const stay = await boot(t);
+  stay.appView.webContents.preventsUnload = true;
+  stay.main.close();
+  stay.trays[0].menu.template.at(-1).click();
+  await settle();
+  const [parent, question] = stay.dialogs.at(-1);
+  assert.equal(parent, stay.main);
+  assert.equal(stay.main.visible, true, 'the question comes with its window');
+  assert.deepEqual(plain({ title: question.title, message: question.message, buttons: question.buttons, cancelId: question.cancelId }),
+    { title: 'Alterações não salvas', message: 'O painel tem alterações não salvas. Sair mesmo assim?',
+      buttons: ['Continuar no MaWall', 'Sair sem salvar'], cancelId: 0 });
+  assert.equal(stay.app.quitted, undefined);
+  assert.equal(stay.main.destroyed, false);
+  assert.equal(stay.appView.webContents.destroyed, false);
+  stay.app.quit();
+  await settle();
+  assert.equal(stay.dialogs.filter(([, options]) => options.title === 'Alterações não salvas').length, 2, 'asks again next time');
+
+  const leave = await boot(t);
+  leave.appView.webContents.preventsUnload = true;
+  leave.responses.push(1);
+  leave.app.quit();
+  await settle();
+  assert.equal(leave.appView.webContents.destroyed, true);
+  assert.equal(leave.app.quitted, true);
+  assert.equal(leave.main.destroyed, true);
+});
+
+test('a print in flight is asked first, then pending panel changes; a hung panel cannot hold the exit forever', async (t) => {
+  const both = await bootWithPrinter(t);
+  void both.print();
+  await settle();
+  both.appView.webContents.preventsUnload = true;
+  both.responses.push(1, 1);
+  both.app.quit();
+  await settle();
+  assert.deepEqual(both.dialogs.slice(-2).map(([, options]) => options.title), ['Impressão em andamento', 'Alterações não salvas']);
+  assert.equal(both.app.quitted, true);
+  both.release({ status: 'submitted' });
+
+  const hung = await boot(t);
+  hung.appView.webContents.hung = true;
+  hung.app.quit();
+  await settle();
+  assert.equal(hung.app.quitted, undefined);
+  hung.fire(10_000);
+  await settle();
+  assert.equal(hung.app.quitted, true);
+  assert.equal(hung.main.destroyed, true);
+});
+
+test('uncertain prints show in the bar and as a taskbar badge until acknowledged', async (t) => {
+  const context = await bootWithPrinter(t, { outcome: 'uncertain' });
+  const { main, ipc, lastState, responses, settingsWindow, appView } = context;
+  assert.deepEqual(lastState().printers, { configured: 1, total: 3, uncertain: 0 });
+  const result = await context.print();
+  assert.equal(result.status, 'uncertain');
+  assert.deepEqual(lastState().printers, { configured: 1, total: 3, uncertain: 1 });
+  assert.equal(main.overlayIcons.at(-1)[1], 'Impressão incerta — confira em Dispositivos');
+  assert.match(main.overlayIcons.at(-1)[0].file, /overlay-uncertain\.png$/);
+  assert.ok(!JSON.stringify(lastState()).includes('Cashier B'));
+  assert.ok(!JSON.stringify(lastState()).includes('MESA'));
+  await ipc.get('mawall:settings:open')(eventFor(appView.webContents));
+  const settings = settingsWindow().webContents;
+  responses.push(1);
+  await ipc.get('mawall:journal:acknowledge')(eventFor(settings), result.attemptId);
+  assert.equal(lastState().printers.uncertain, 0);
+  assert.deepEqual(main.overlayIcons.at(-1), [null, '']);
+});
+
+test('--mawall-open=devices opens Dispositivos only on exact match, at start and from a second instance', async (t) => {
+  const exact = await boot(t, { argv: ['C:\\MaWall\\MaWall.exe', '--mawall-open=devices'] });
+  assert.ok(exact.settingsWindow());
+  assert.deepEqual(exact.app.tasks, [{ program: 'C:\\MaWall\\MaWall.exe', arguments: '--mawall-open=devices',
+    iconPath: 'C:\\MaWall\\MaWall.exe', iconIndex: 0, title: 'Dispositivos', description: 'Abrir Dispositivos do MaWall' }]);
+  const variants = ['--mawall-open=devices2', '--mawall-open=Devices', '--mawall-open=devices ', '--MAWALL-OPEN=devices',
+    '--mawall-open', '-mawall-open=devices', '--mawall-open=devices=1', 'x--mawall-open=devices', '--mawall-open=devices\0'];
+  const other = await boot(t, { argv: ['C:\\MaWall\\MaWall.exe', ...variants] });
+  assert.equal(other.settingsWindow(), undefined);
+  other.main.close();
+  other.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', ...variants], 'C:\\');
+  await settle();
+  assert.equal(other.main.visible, true);
+  assert.equal(other.settingsWindow(), undefined);
+  other.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', '--original-process-start-time=1', '--mawall-open=devices'], 'C:\\');
+  await settle();
+  assert.ok(other.settingsWindow());
+});
+
+test('window state: saved maximized window keeps its normal size; off-screen position is centered', async (t) => {
+  const { main, app, stateFile } = await boot(t, { windowState: { version: 1,
+    bounds: { x: 5000, y: 3000, width: 1200, height: 800 }, maximized: false } });
+  assert.deepEqual([main.options.x, main.options.y, main.options.width, main.options.height], [360, 120, 1200, 800]);
+  main.normalBounds = { x: 100, y: 80, width: 1300, height: 850 };
+  main.bounds = { x: 0, y: 0, width: 1920, height: 1040 };
+  main.maximize();
+  app.quit();
+  await settle();
+  const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  assert.deepEqual(saved.bounds, { x: 100, y: 80, width: 1300, height: 850 });
+  assert.equal(saved.maximized, true);
+  const restored = await boot(t, { windowState: saved });
+  assert.equal(restored.main.maximized, true);
+  assert.deepEqual([restored.main.options.x, restored.main.options.width], [100, 1300]);
+});
+
+test('local protocol serves the new pages, fonts and generated theme with the same CSP; everything else stays 404', async (t) => {
+  const { sessions } = await boot(t);
+  for (const partition of ['persist:mawall-local', 'persist:mawall']) {
+    const serve = sessions.get(partition).serve;
+    const expected = [['titlebar.html', 'text/html; charset=utf-8', /mawallChrome|titlebar\.js/], ['titlebar.js', 'text/javascript; charset=utf-8', /mawallChrome/],
+      ['titlebar.css', 'text/css; charset=utf-8', /app-region/], ['boot.html', 'text/html; charset=utf-8', /Abrindo o MaWall…/],
+      ['boot.css', 'text/css; charset=utf-8', /prefers-reduced-motion/], ['unavailable.html', 'text/html; charset=utf-8', /Tentar novamente/],
+      ['unavailable.js', 'text/javascript; charset=utf-8', /online/], ['local.css', 'text/css; charset=utf-8', /--ml-canvas/],
+      ['theme.css', 'text/css; charset=utf-8', /--ml-canvas: #171719/],
+      ['fonts/hanken-grotesk-latin-wght-normal.woff2', 'font/woff2', null], ['fonts/space-grotesk-latin-wght-normal.woff2', 'font/woff2', null]];
+    for (const [file, type, body] of expected) {
+      const response = await serve({ method: 'GET', url: `mawall-local://desktop/${file}` });
+      assert.equal(response.status, 200, file);
+      assert.equal(response.headers.get('content-type'), type, file);
+      assert.equal(response.headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (body) assert.match(bytes.toString('utf8'), body, file);
+      else assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', file);
+    }
+    for (const url of ['mawall-local://desktop/fonts/hanken-grotesk-OFL.txt', 'mawall-local://desktop/fonts/', 'mawall-local://desktop/fonts/../main.cjs',
+      'mawall-local://desktop/fonts/%2e%2e/main.cjs', 'mawall-local://desktop/theme.css?theme=light', 'mawall-local://desktop/titlebar.html?',
+      'mawall-local://desktop/THEME.css', 'mawall-local://desktop/preload.cjs', 'mawall-local://desktop/chrome.cjs', 'mawall-local://desktop/ui/titlebar.js',
+      'mawall-local://desktop:8080/titlebar.html', 'mawall-local://user@desktop/titlebar.html', 'mawall-local://evil/theme.css', 'not a url']) {
+      assert.equal((await serve({ method: 'GET', url })).status, 404, url);
+    }
+    for (const method of ['POST', 'PUT', 'HEAD', 'OPTIONS']) {
+      assert.equal((await serve({ method, url: 'mawall-local://desktop/titlebar.html' })).status, 404, method);
+    }
+  }
+});
+
+test('after a failed retry the unavailable page is loaded again and can read when it failed', async (t) => {
+  const { appView, ipc, lastState } = await boot(t, { holdApp: (contents) => { contents.failing = (url) => url === APP_URL; } });
+  const app = appView.webContents;
+  const status = (page = eventFor(app)) => ipc.get('mawall:unavailable:status')(page).then(plain);
+  assert.equal(app.getURL(), UNAVAILABLE_URL);
+  const first = await status();
+  assert.deepEqual(Object.keys(first).sort(), ['crashedAt', 'failedAttempts', 'lastFailedAt', 'reason']);
+  assert.equal(first.reason, 'load-failed'); assert.equal(first.failedAttempts, 1); assert.equal(typeof first.lastFailedAt, 'number');
+  await assert.rejects(ipc.get('mawall:unavailable:status')(eventFor(app), 'extra'));
+  // The page that asks for the retry is replaced (error page, then a fresh unavailable page).
+  const asking = eventFor(app);
+  const loads = app.loads.length;
+  await ipc.get('mawall:retry')(asking).catch(() => {});
+  assert.deepEqual(app.loads.slice(loads), [APP_URL, UNAVAILABLE_URL]);
+  assert.notEqual(app.mainFrame, asking.senderFrame, 'the page that asked is gone');
+  await assert.rejects(ipc.get('mawall:unavailable:status')(asking), /não autorizada/);
+  const second = await status();
+  assert.equal(second.failedAttempts, 2);
+  assert.ok(second.lastFailedAt >= first.lastFailedAt);
+  assert.equal(lastState().connection, 'unavailable');
+  app.failing = null;
+  await ipc.get('mawall:retry')(eventFor(app)).catch(() => {});
+  assert.equal(app.getURL(), APP_URL);
+  assert.equal(lastState().connection, 'ready');
+  await assert.rejects(status(), /não autorizada/);
+});
+
+test('a stopped panel is reported as stopped, not as a network problem, until it reopens', async (t) => {
+  const { appView, ipc, chromeView, lastState } = await boot(t);
+  const app = appView.webContents;
+  app.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+  await settle();
+  assert.equal(app.getURL(), UNAVAILABLE_URL);
+  assert.equal(lastState().connection, 'crashed');
+  const facts = plain(await ipc.get('mawall:unavailable:status')(eventFor(app)));
+  assert.equal(facts.reason, 'crashed'); assert.equal(typeof facts.crashedAt, 'number'); assert.equal(facts.failedAttempts, 0);
+  const states = [];
+  const send = chromeView.webContents.send;
+  chromeView.webContents.send = (channel, value) => { states.push(value.connection); send(channel, value); };
+  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry');
+  assert.deepEqual(states, ['reopening', 'ready']);
+});
+test('without a tray icon, closing leaves through the normal quit path instead of hiding', async (t) => {
+  const { main, app, notifications } = await boot(t, { trayFails: true });
+  assert.equal(main.close(), false);
+  await settle();
+  assert.ok(app.quitCalls >= 1);
+  assert.equal(app.quitted, true);
+  assert.equal(main.destroyed, true);
+  assert.equal(notifications.length, 0);
+});
+
+test('tray Dispositivos brings the main window back before opening the child window', async (t) => {
+  const { main, trays, settingsWindow } = await boot(t);
+  main.close();
+  assert.equal(main.visible, false);
+  trays[0].menu.template[1].click();
+  await settle();
+  assert.equal(main.visible, true);
+  assert.equal(settingsWindow().options.parent, main);
+});
+
+test('taskbar badge is applied again whenever the window shows and whenever the count changes', async (t) => {
+  const attempt = (id, status) => ({ attemptId: `0000000${id}-0000-4000-8000-000000000000`, fingerprint: String(id).repeat(64),
+    role: 'cashier', kind: 'receipt', printerName: 'Cashier B', status, createdAt: 1000, updatedAt: 1000 });
+  const context = await boot(t, { devices: { version: 1, routes: { cashier: 'Cashier B' }, journal: [attempt(1, 'uncertain')] } });
+  const { main, trays, ipc, responses, appView, settingsWindow } = context;
+  const badges = () => main.overlayIcons.filter(([image]) => image).length;
+  assert.equal(main.overlayIcons[0][1], 'Impressão incerta — confira em Dispositivos', 'set before the first show');
+  assert.ok(badges() >= 2, 'set again once the window is shown');
+  main.close();
+  const hidden = badges();
+  trays[0].emit('click');
+  assert.ok(badges() > hidden, 'set again when it comes back from the tray');
+  const shown = badges();
+  main.emit('restore');
+  assert.equal(badges(), shown + 1);
+  main.emit('show');
+  assert.equal(badges(), shown + 2, 'any show, not only ours, sets it again');
+  await ipc.get('mawall:settings:open')(eventFor(appView.webContents));
+  responses.push(1);
+  await ipc.get('mawall:journal:acknowledge')(eventFor(settingsWindow().webContents), attempt(1).attemptId);
+  assert.deepEqual(plain(main.overlayIcons.at(-1)), [null, '']);
+  main.show();
+  assert.deepEqual(plain(main.overlayIcons.at(-1)), [null, ''], 'showing never brings back a cleared badge');
+});
+
+test('menu ⋯ gives the keyboard back to the panel unless the choice opened another window or a dialog', async (t) => {
+  const { ipc, chromeView, appView, popups, settingsWindow, dialogs } = await boot(t);
+  const open = async () => {
+    await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'menu', { x: 10, y: 40 });
+    const popup = popups.at(-1);
+    const item = (label) => popup.template.find((entry) => entry.label === label);
+    return { item, close: popup.options.callback };
+  };
+  let menu = await open();
+  let focus = appView.webContents.focusCalls;
+  menu.close();
+  menu.item('Dispositivos…').click();
+  await settle();
+  assert.ok(settingsWindow());
+  assert.equal(appView.webContents.focusCalls, focus, 'Dispositivos keeps its activation');
+  menu = await open();
+  menu.item('Sobre o MaWall').click();
+  menu.close();
+  await settle();
+  assert.equal(dialogs.at(-1)[1].title, 'Sobre o MaWall');
+  assert.equal(appView.webContents.focusCalls, focus);
+  menu = await open();
+  menu.item('Ampliar').click();
+  menu.close();
+  await settle();
+  assert.equal(appView.webContents.focusCalls, focus + 1);
+  focus = appView.webContents.focusCalls;
+  menu = await open();
+  menu.close();
+  await settle();
+  assert.equal(appView.webContents.focusCalls, focus + 1, 'dismissed menu returns the keyboard to the panel');
 });

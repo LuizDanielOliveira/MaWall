@@ -1039,9 +1039,11 @@ export class PublicOrderService {
       onlinePixEnabled:
         onlinePixReleaseEnabled &&
         settings.publicOrderOnlinePixMode !== PublicOrderOnlinePixMode.DISABLED,
-      // A capability global e temporaria e protege a convivencia N-1: o enum
-      // VOUCHER_ON_DELIVERY entrou depois da base e o Prisma antigo nao sabe
-      // desserializa-lo. A politica da filial continua sendo a segunda chave.
+      // A capability global nasceu para proteger a convivencia N-1 (o enum
+      // VOUCHER_ON_DELIVERY entrou depois da base e um Prisma antigo nao o
+      // desserializaria). Essa janela fechou por convergencia; a global ficou
+      // como a chave e o freio do dono. A politica da filial continua sendo a
+      // segunda chave.
       voucherEnabled:
         release.PUBLIC_VOUCHER_ON_DELIVERY &&
         settings.publicOrderAcceptsVoucher,

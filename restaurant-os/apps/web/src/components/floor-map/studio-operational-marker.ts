@@ -7,32 +7,26 @@ import { normalizeFloorObjectType } from './floor-object-types';
  * A COR DE ESTADO E DO SISTEMA — aqui so se LE.
  *
  * Os nove hex abaixo sao, byte a byte, os tokens do tema escuro de
- * `design-system/v2/tokens.css`: `--ros-table-*` para sete estados, mais os
- * dois emprestimos que o proprio sistema ja faz (`--ros-success` para pronto,
- * `--ros-danger` para atencao). Three aceita cor concreta e nunca a var de CSS
- * que a telemetria do DOM usa — por isso a copia existe. Nao ha uma quarta
- * paleta: mudou o token, muda este arquivo.
+ * `design-system/v2/tokens.css`: `--ros-table-*` para oito estados, mais o
+ * unico emprestimo que o proprio sistema faz (`--ros-danger` para atencao,
+ * que e defeito, nao estado de mesa). Three aceita cor concreta e nunca a var
+ * de CSS que a telemetria do DOM usa — por isso a copia existe. Nao ha uma
+ * quarta paleta: mudou o token, muda este arquivo.
  *
- * O QUE ESTE ANEL AINDA NAO DIZ (18/09/2026). O anel do chao foi engrossado,
+ * O ANEL SEPARA LIVRE DE PRONTO (24/09/2026). O anel do chao foi engrossado,
  * subido de opacidade e tirado do mapeamento de tons justamente para ser o
- * canal que sobrevive quando o dono apagar os baloes. Pois ele NAO distingue
- * mesa LIVRE de mesa PRONTA: `free` desenha #4cbe85 e `ready` desenha #55d39a
- * — 1,24 para 1 de contraste WCAG e 7,7 de deltaE, o par mais apertado de toda
- * a paleta (o segundo mais apertado, waiting/attention, esta em 12,0). Um
- * salao tranquilo e um salao com sete pratos esfriando desenham o mesmo verde,
- * agora so que mais forte.
+ * canal que sobrevive quando o dono apagar os baloes. Ate esta data `ready`
+ * emprestava `--ros-success` (#55d39a), a 1,24:1 e 7,7 de deltaE do `free`
+ * (#4cbe85): o anel amplificava a confusao em vez de desfaze-la. O dono
+ * escolheu para "pronto" um token proprio, `--ros-table-ready` (Lima), e o
+ * anel passou a le-lo: #a6db43 fica a 48,3 de deltaE do livre, e nenhum outro
+ * estado chega mais perto dele do que isso — folga de sobra sobre o par mais
+ * apertado da paleta sem pronto (waiting/attention, 12,0).
  *
- * E nao se conserta daqui. Os dois hex JA sao os tokens certos, e o sistema
- * nao tem um verde de "pronto" separado do verde de "livre" — nem o mapa 2D,
- * que le esses mesmos dois tokens e carrega a mesma colisao. O unico "pronto"
- * com cor propria na casa e a fila de mesas (`tables-v2.css`,
- * `data-reason="ready"`), que empresta `--ros-gold`; e esse ouro fica a 2,2 de
- * deltaE do `--ros-table-occupied` que este mesmo anel ja usa para mesa
- * ocupada, ou seja, adotar ele aqui mudaria a colisao de lugar em vez de
- * acabar com ela. Separar pronto de livre e decisao de PALETA, do dono, em
- * tokens.css. Ate la esta declaracao fica aqui em voz alta, e
- * `salao-pronto-nao-e-livre.test.mjs` cobra que ela saia no dia em que os dois
- * tons se separarem.
+ * O mapa 2D, a fila de Mesas e o garcom leem o MESMO token, entao "pronto" e
+ * uma cor so no salao inteiro. `salao-pronto-nao-e-livre.test.mjs` cobra que,
+ * se um dia os dois tons voltarem a colar, este modulo volte a declarar a
+ * colisao em voz alta.
  */
 const STATE_HEX: Record<SalonTableTelemetry['stateKey'], string> = {
   free: studioMaterialTokens.stateHexFree, occupied: studioMaterialTokens.stateHexOccupied, waiting: studioMaterialTokens.stateHexWaiting, producing: studioMaterialTokens.stateHexProducing,

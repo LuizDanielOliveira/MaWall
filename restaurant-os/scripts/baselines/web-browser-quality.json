@@ -17091,7 +17091,7 @@
       }
     },
     "compact:/waiter/orders": {
-      "signatureSha256": "49146ff558cac9fe67c8d6a93ff5d256732a63abfa5847df7534ef1d1b894106",
+      "signatureSha256": "fb9fc93248607c1219bccb9964173706f1f267ef0631ba579593cdfb6895960d",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "compact",
@@ -17411,9 +17411,9 @@
               "width": 164,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -17572,7 +17572,7 @@
       }
     },
     "compact:/waiter/tables": {
-      "signatureSha256": "2b318a1ad46d09b275e9e2ea345dc364a2fe343306fc76ae46feaaa8b1a7e0b2",
+      "signatureSha256": "544199a515cdbd177f12ebb9b989fd1e09266c8fd6acf22a93998668706ac884",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "compact",
@@ -18048,9 +18048,9 @@
               "width": 104,
               "height": 84
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {
@@ -35280,7 +35280,7 @@
       }
     },
     "desktop:/waiter/orders": {
-      "signatureSha256": "28a9618d899b9a57e003c0f55fba122b1d309e1b72ce6f0fafdce65dbe780dce",
+      "signatureSha256": "f21220de9eb356af1472935fa09cfdf82991aba552534804d34f90014efe037c",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "desktop",
@@ -35600,9 +35600,9 @@
               "width": 164,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -35761,7 +35761,7 @@
       }
     },
     "desktop:/waiter/tables": {
-      "signatureSha256": "d9db76d275d913351bf7a57d35eee7f0f3f6b9a36194c5d6adc43f7f9c210a8c",
+      "signatureSha256": "b0255e1f8a0d4e2ea1679cfd101154de766d7ac8335c7546a9682342e2f2bf5f",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "desktop",
@@ -36237,9 +36237,9 @@
               "width": 104,
               "height": 84
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {
@@ -39963,7 +39963,7 @@
       }
     },
     "mobile:/waiter/orders": {
-      "signatureSha256": "b4bcc3baddb332ea86092e2f0c8f770f9b699e8d2aeb9934f0680ce993f2ce59",
+      "signatureSha256": "da1192b9cfd35743d87bd0b409fba2f6383ed7e75f8e76c59e9c4ae7449f9ac8",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "mobile",
@@ -40283,9 +40283,9 @@
               "width": 308,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -40444,7 +40444,7 @@
       }
     },
     "mobile:/waiter/tables": {
-      "signatureSha256": "f08a9226d615a0642eaf7a9c54dbf83cd3c383de4ee861eae3320106c0102e44",
+      "signatureSha256": "a99352360dc42a5d3c210f2dbcc38ef2d9b644b83651959bb3792240fc81141f",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "mobile",
@@ -40920,9 +40920,9 @@
               "width": 104,
               "height": 84
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {
@@ -41506,7 +41506,7 @@
       }
     },
     "mobile:/waiter/tables/quality-waiter-table-5": {
-      "signatureSha256": "fe176982fdc8853d31fece80866d4ff9a5839e41b8867b6770498c0ad9ce1752",
+      "signatureSha256": "9f2c0594a0b731842a1376a1e5f580ea87f19372809bd079d750e2ecc59d1001",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-5",
         "viewport": "mobile",
@@ -41629,9 +41629,9 @@
               "width": 368,
               "height": 156
             },
-            "backgroundColor": "color(srgb 0.943451 0.955255 0.970353)",
+            "backgroundColor": "color(srgb 0.956902 0.967608 0.937137)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "color(srgb 0.181526 0.289915 0.431188 / 0.314824)",
+            "borderColor": "color(srgb 0.315806 0.413233 0.0995985 / 0.314824)",
             "borderRadius": "12px"
           },
           {
@@ -59427,7 +59427,7 @@
       }
     },
     "short:/waiter/orders": {
-      "signatureSha256": "1267db18ab86cde908725833e161f2e859840fe432f10f61f553f5fcc82b6c01",
+      "signatureSha256": "277b2a5a40776d7c5c1c789904cba2ae39b911fdeacd7939e68d7631daee1eda",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "short",
@@ -59747,9 +59747,9 @@
               "width": 164,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -59908,7 +59908,7 @@
       }
     },
     "short:/waiter/tables": {
-      "signatureSha256": "fc08653c142eb513bebf8bc54572354383de398de9d6a6c783ee62a14a9ae68e",
+      "signatureSha256": "af2009671c3f106c81b0f7f584bbd132f0b5fc8996001c6fd7f3bf05b9d322e2",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "short",
@@ -60384,9 +60384,9 @@
               "width": 104,
               "height": 84
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {
@@ -77599,7 +77599,7 @@
       }
     },
     "tablet-landscape:/waiter/orders": {
-      "signatureSha256": "ae9edbf430e991752e61523cb97959625016e780591a1455258e199800e29147",
+      "signatureSha256": "15478a917e0ec034ed48a8d7c48d8f5109f95ecd60559be50af6d3196ffa8f16",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "tablet-landscape",
@@ -77919,9 +77919,9 @@
               "width": 164,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -78080,7 +78080,7 @@
       }
     },
     "tablet-landscape:/waiter/tables": {
-      "signatureSha256": "d62acf9cb956ace2b8f61fdfc5bb549475977ac6cc5c4e357ec807a1048e097c",
+      "signatureSha256": "15755e4f11e87b9db979b2279c91bad7a9b5685cc74ff7608b0d5db1966ede17",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "tablet-landscape",
@@ -78556,9 +78556,9 @@
               "width": 104,
               "height": 84
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {
@@ -95753,7 +95753,7 @@
       }
     },
     "tablet-portrait:/waiter/orders": {
-      "signatureSha256": "1599c12f347d6f4e125d6d89997974dc6542a627a6b8ec67ca9bffc591bfd3f3",
+      "signatureSha256": "afa9ef365542ce199f1b1410d758e66699655cd55e0edfe927b0f03f8abf5121",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "tablet-portrait",
@@ -96073,9 +96073,9 @@
               "width": 164,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -96234,7 +96234,7 @@
       }
     },
     "tablet-portrait:/waiter/tables": {
-      "signatureSha256": "fb41935f1d00a06d28aa23897af505aee35db6444870857841578dfe3815500d",
+      "signatureSha256": "d874bf9b6e057322c83477bd802a5557bc68ff273fb3f94336e2114e91ae36c5",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "tablet-portrait",
@@ -96710,9 +96710,9 @@
               "width": 104,
               "height": 84
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {
@@ -96856,7 +96856,7 @@
       }
     },
     "waiter-360:/waiter/orders": {
-      "signatureSha256": "f02051cb52b5b6f91a7188dcc1ede9636e1b85aba4df1924fcc509068822fa82",
+      "signatureSha256": "94bf32a06aa3189f3d0989489208f42d4055a09812b8854a913c7b1c3fe65bba",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "waiter-360",
@@ -97176,9 +97176,9 @@
               "width": 276,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -97337,7 +97337,7 @@
       }
     },
     "waiter-360:/waiter/tables": {
-      "signatureSha256": "1ff845152dead90caf0a824bb957d1226f8d529d6e6d9d1bcc5f1690178aee95",
+      "signatureSha256": "30fc9ab970c92f43920dcc8937ecc3052f4e9e615c340763fff714e999005b52",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "waiter-360",
@@ -97813,9 +97813,9 @@
               "width": 104,
               "height": 108
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {
@@ -98399,7 +98399,7 @@
       }
     },
     "waiter-360:/waiter/tables/quality-waiter-table-5": {
-      "signatureSha256": "2f9e99bb65854bd25b5c3d97fa541c5defaef8dcfa4f0291976ff4c5380d7fe6",
+      "signatureSha256": "1b9ce550300d04c62c708dbf67217a5c160c5aad2dd083b94f68983a52ad967b",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-5",
         "viewport": "waiter-360",
@@ -98522,9 +98522,9 @@
               "width": 336,
               "height": 156
             },
-            "backgroundColor": "color(srgb 0.943451 0.955255 0.970353)",
+            "backgroundColor": "color(srgb 0.956902 0.967608 0.937137)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "color(srgb 0.181526 0.289915 0.431188 / 0.314824)",
+            "borderColor": "color(srgb 0.315806 0.413233 0.0995985 / 0.314824)",
             "borderRadius": "12px"
           },
           {
@@ -99234,7 +99234,7 @@
       }
     },
     "waiter-430:/waiter/orders": {
-      "signatureSha256": "e0dce9c1bf5c78689b5ebb17a12042502576535074297cfb397bf4a1794362ef",
+      "signatureSha256": "a653f6ea703c246a4bd078408333677f448867f076880ea84009ea1d986bb7b6",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "waiter-430",
@@ -99554,9 +99554,9 @@
               "width": 348,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -99715,7 +99715,7 @@
       }
     },
     "waiter-430:/waiter/tables": {
-      "signatureSha256": "d7abfe4d8f05d2324442caec37a97dff8dbdc66f539ce6fd7e1f1cae58b6cbdc",
+      "signatureSha256": "134918118b93de9b88be15888f5526b8c2b270bdfd8de8f32a90793879b0c20a",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "waiter-430",
@@ -100191,9 +100191,9 @@
               "width": 104,
               "height": 84
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {
@@ -100777,7 +100777,7 @@
       }
     },
     "waiter-430:/waiter/tables/quality-waiter-table-5": {
-      "signatureSha256": "f0a80be5ca36e81cdc56adfea54bb49c61ed17dca3324152bc93c0dc18e1ff95",
+      "signatureSha256": "12b22d58329f62c514bce7fbaaf8edb2af6585b52a1a5e022f49905112b33264",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-5",
         "viewport": "waiter-430",
@@ -100900,9 +100900,9 @@
               "width": 408,
               "height": 156
             },
-            "backgroundColor": "color(srgb 0.943451 0.955255 0.970353)",
+            "backgroundColor": "color(srgb 0.956902 0.967608 0.937137)",
             "color": "rgb(32, 28, 24)",
-            "borderColor": "color(srgb 0.181526 0.289915 0.431188 / 0.314824)",
+            "borderColor": "color(srgb 0.315806 0.413233 0.0995985 / 0.314824)",
             "borderRadius": "12px"
           },
           {
@@ -118698,7 +118698,7 @@
       }
     },
     "wide:/waiter/orders": {
-      "signatureSha256": "0ce9a173d43fbdd588c4aae13afb6f9cc13e7ed21331876d2887b71fcc5d8a07",
+      "signatureSha256": "9d8d04c2493c57872d622a7980a532efcd91d1033bd479578e1b1212241be142",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "wide",
@@ -119018,9 +119018,9 @@
               "width": 164,
               "height": 44
             },
-            "backgroundColor": "color(srgb 0.141176 0.478431 0.333333 / 0.07)",
-            "color": "rgb(36, 122, 85)",
-            "borderColor": "color(srgb 0.145209 0.387704 0.271841 / 0.349961)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.325845 0.431407 0.0999446 / 0.349961)",
             "borderRadius": "8px"
           },
           {
@@ -119179,7 +119179,7 @@
       }
     },
     "wide:/waiter/tables": {
-      "signatureSha256": "4c3ee2ae6679fbcedd23e6772dfe2ed97b2b6d65c8bdb1bdee7df9046afc99b9",
+      "signatureSha256": "25c66bacb8f2532e75d12b8a8759a1e901c605dd8401d02428dbbcbe707b1752",
       "contract": {
         "path": "/waiter/tables",
         "viewport": "wide",
@@ -119655,9 +119655,9 @@
               "width": 104,
               "height": 84
             },
-            "backgroundColor": "color(srgb 0.156863 0.392157 0.560784 / 0.07)",
-            "color": "rgb(40, 100, 143)",
-            "borderColor": "rgb(40, 100, 143) rgb(40, 100, 143) rgb(40, 100, 143) rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "color(srgb 0.384314 0.537255 0.101961 / 0.07)",
+            "color": "color(srgb 0.332549 0.451765 0.100392)",
+            "borderColor": "color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) color(srgb 0.332549 0.451765 0.100392) rgba(40, 32, 24, 0.12)",
             "borderRadius": "0px"
           },
           {

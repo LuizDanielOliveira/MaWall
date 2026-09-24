@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OFFLINE_SHELL_URL, offlineShellManifest, webWorkboxPolicy } from '../../pwa-policy.mjs';
+import { HEAVY_STUDIO_CHUNK, STUDIO_ENTRY } from '../../../../scripts/check-salon-studio-bundle.mjs';
+import { OFFLINE_SHELL_URL, offlineShellManifest, webWorkboxPolicy, withoutOptionalStudio } from '../../pwa-policy.mjs';
 
 const [navigation, code, fonts] = webWorkboxPolicy.runtimeCaching;
 
@@ -14,6 +15,51 @@ test('the whole immutable route graph survives including unvisited lazy routes',
   assert.equal(entries[0].url, 'index.html', 'do not mutate the build manifest');
   assert.equal(webWorkboxPolicy.directoryIndex, null);
   assert.equal(webWorkboxPolicy.navigateFallback, null, 'disable the VitePWA default navigation route explicitly');
+});
+
+test('the optional 3D salon never enters the precache, and nothing else leaves it', () => {
+  // Real chunk names from the integrated build, including the entry-aware
+  // suffixes Rolldown appends. Unnamed, the scene chunk was useSalonArcade-*,
+  // which no rule knew, so 158 KB of 3D-only code was precached. studio-copy
+  // (0.2 KB) and studio-webgl-renderer (1.2 KB) stay precached although only 3D
+  // chunks import them (not the classic map): they hold no Three code of their
+  // own, and each also serves a path outside the scene (the GLTF importer, the
+  // software preview), so the scene group leaves them out.
+  const studio = [
+    'assets/studio-three-namespace-PlatformUniverse-FloorStudioBridge-SalonStudio-a1.js',
+    'assets/studio-three-core-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-a2.js',
+    'assets/studio-three-shaders-PlatformUniverse-FloorStudioBridge-SalonStudio-studio-renderer-StudioI-a3.js',
+    'assets/studio-fiber-PlatformUniverse-FloorStudioBridge-SalonStudio-a4.js',
+    'assets/studio-fiber~a5.js',
+    'assets/studio-react-reconciler-a6.js',
+    'assets/studio-scene-controls-PlatformUniverse-a7.js',
+    'assets/studio-art-seating-a8.js',
+    'assets/studio-renderer-a9.js',
+    'assets/studio-scene-FloorStudioBridge-SalonStudio-a10.js',
+    'assets/studio-scene~FloorStudioBridge~SalonStudio-a11.css',
+    'assets/FloorStudioBridge-b1.js',
+    'assets/SalonStudio-b2.js',
+    'assets/StudioImportedModel-b3.js',
+  ];
+  const kept = [
+    'index.html', 'assets/index-c1.js', 'assets/WaiterApp-c2.js', 'assets/FloorSection-c3.js',
+    'assets/studio-copy-c4.js', 'assets/studio-webgl-renderer-c5.js', 'assets/PlatformUniverse-c6.js',
+    'assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-c7.js',
+    'assets/realtime-transport-c8.js', 'assets/pt-BR-c9.js', 'assets/route-c10.css',
+    // The classic map's own scene, not the 3D one.
+    'assets/SalonLiveScene-c11.js',
+  ];
+  for (const url of studio) {
+    assert.ok(HEAVY_STUDIO_CHUNK.test(`/${url}`) || STUDIO_ENTRY.test(`/${url}`), `the 3D gate must also recognize ${url}`);
+  }
+  for (const url of kept.filter(url => url.endsWith('.js'))) {
+    assert.ok(!HEAVY_STUDIO_CHUNK.test(`/${url}`) && !STUDIO_ENTRY.test(`/${url}`), `the 3D gate must not claim ${url}`);
+  }
+  const entries = [...kept, ...studio].map(url => ({ url, revision: null, size: 100 }));
+  const transformed = withoutOptionalStudio(entries);
+  assert.deepEqual(transformed.manifest.map(entry => entry.url), kept);
+  assert.equal(entries.length, kept.length + studio.length, 'do not mutate the build manifest');
+  assert.deepEqual(webWorkboxPolicy.manifestTransforms, [withoutOptionalStudio, offlineShellManifest]);
 });
 
 test('only same-origin document navigation has an offline shell, never API or sockets', () => {

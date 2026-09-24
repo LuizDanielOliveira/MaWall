@@ -18,7 +18,7 @@ const apiPackage = JSON.parse(
 test("o portao tem a etapa de orcamento de lint da API, com o comando do CI", () => {
   assert.match(
     gate,
-    /nome: "orcamento de lint da API",\s*comando: "pnpm",\s*args: \["--filter", "api", "lint"\],/,
+    /nome: "orcamento de lint da API",\s*comando: "pnpm",\s*args: \["--filter", "api", "--fail-if-no-match", "lint"\],/,
   );
   // e a etapa do front continua ao lado: os dois lados do monorepo, nao um so
   assert.match(gate, /nome: "orcamento de lint do front"/);

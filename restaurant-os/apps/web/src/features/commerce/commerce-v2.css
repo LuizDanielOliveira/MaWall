@@ -231,13 +231,51 @@
     box-shadow var(--ros-duration-fast) var(--ros-ease-standard);
 }
 
+/* O FOCO DA BARRA E UM ANEL SO, E ELE MORA NA PILULA.
+   Aqui havia TRES coisas ao mesmo tempo: a borda pintada na marca
+   (`--ros-brand-action` e o mesmo #c63817 do foco), um halo caseiro de
+   0,2 rem em `--ros-highlight` (vermelho a 14 %, que nem chega a contraste de
+   anel) e, DENTRO da pilula, o anel que `design-system.css` e
+   `operation-workspace.css` dao a todo campo focado. Duas linhas vermelhas
+   concentricas e um retangulo vermelho no meio do texto — a foto do dono em
+   Entregas, repetida em Pedidos.
+   Agora: a aresta fica neutra, a pilula (ou o select, que e a propria caixa)
+   ganha o anel do sistema, e o campo de dentro apaga o dele logo abaixo. A
+   chave "So atrasados" e pilula tambem (mesma caixa, mesma altura, a regra de
+   cima), e o quadradinho dela desenhava o anel por dentro. */
 .commerce-v2
   :where(.orders-toolbar)
-  :where(select, .orders-search):focus-within,
+  :where(select, .orders-search, .orders-late-toggle):focus-within,
 .commerce-v2 :where(.orders-toolbar) select:focus-visible {
-  border-color: var(--ros-brand-action);
+  outline: none;
   background: var(--ros-surface);
-  box-shadow: 0 0 0 0.2rem var(--ros-highlight);
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* `box-shadow: none` apaga o anel de `design-system.css`; `outline: none`
+   apaga o de `operation-workspace.css` (0,2,0), que esta regra (0,2,1)
+   vence. Sem os dois, o anel de dentro volta. */
+.commerce-v2
+  :where(.orders-toolbar)
+  :where(.orders-search, .orders-late-toggle)
+  input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* ALTO CONTRASTE. Em cores forcadas o navegador zera `box-shadow`: o anel
+   acima some. O `outline: none` que as regras acima precisam no modo normal
+   pesa mais que o contorno de `foundations.css` para esse modo, entao a
+   pilula e o select o recebem de volta aqui — um contorno so, porque o campo
+   de dentro continua apagado. */
+@media (forced-colors: active) {
+  .commerce-v2
+    :where(.orders-toolbar)
+    :where(select, .orders-search, .orders-late-toggle):focus-within,
+  .commerce-v2 :where(.orders-toolbar) select:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
 }
 
 .commerce-v2 :where(.orders-search) {
@@ -2879,9 +2917,36 @@
   cursor: pointer;
 }
 
+/* UM ANEL, NA PILULA. O `outline` daqui cercava a pilula e, dentro dela, o
+   quadradinho ganhava o anel de todo campo focado (`design-system.css` e
+   `operation-workspace.css`): dois aneis, um dentro do outro. Com a chave
+   LIGADA eram tres, porque a aresta da pilula ligada e da marca — o mesmo
+   vermelho do foco, colado no anel. O anel agora e o do sistema, na pilula;
+   o quadradinho apaga o dele; e, so enquanto ha foco, a aresta volta ao
+   neutro (o fundo e o tique continuam dizendo "ligada"). */
 .commerce-v2 .orders-autoprint:focus-within {
-  outline: 2px solid var(--ros-brand-action);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* Regra SEPARADA, e nao mais um seletor na lista de cima: o navegador que nao
+   entende `:has()` descarta a lista inteira, e a pilula ficaria sem anel. */
+.commerce-v2 .orders-autoprint:has(input:checked):focus-within {
+  border-color: var(--ros-border);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.commerce-v2 .orders-autoprint input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Alto Contraste: o anel de sombra some; a pilula leva o contorno do modo. */
+@media (forced-colors: active) {
+  .commerce-v2 .orders-autoprint:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
 }
 
 /* Faixa da fila: a previa abre sozinha, entao a tela precisa dizer por que. */

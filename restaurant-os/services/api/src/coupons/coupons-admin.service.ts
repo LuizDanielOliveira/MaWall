@@ -179,18 +179,25 @@ export class CouponsAdminService {
       /*
        * A PAREDE, DITA EM VOZ ALTA — e o campo mais importante desta resposta.
        *
-       * `PUBLIC_COUPON` e uma capacidade de release com `safeDefault: false`, e
-       * em producao ela esta em `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` com o
-       * codigo `PUBLIC_LINK_NOT_REVALIDATED`: nem com a env ligada o cupom vale
-       * hoje. Enquanto isso, `public-store.controller.ts` recusa
-       * `dto.couponCode` e nem sequer encaminha o subtotal para a promocao
-       * automatica quando ela esta off.
+       * `PUBLIC_COUPON` e uma capacidade de release com `safeDefault: false`,
+       * resolvida `&& PUBLIC_STOREFRONT`. Ate 14/09/2026 ela tambem estava em
+       * `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` (`PUBLIC_LINK_NOT_REVALIDATED`)
+       * e nem com a env ligada o cupom valia em producao; essa trava de codigo
+       * caiu, e hoje quem decide e a env — desligada ate o dono vira-la
+       * (decisao de 24/09/2026, tarefa 22: "preparar tudo; eu ligo depois").
+       * Com ela off, `public-store.controller.ts` recusa `dto.couponCode` e nem
+       * sequer encaminha o subtotal para a promocao automatica.
        *
        * O cadastro NAO e bloqueado por isso, e a escolha e deliberada: promocao
-       * preparada antes de a parede cair e trabalho legitimo, e esconder a tela
+       * preparada antes de a chave virar e trabalho legitimo, e esconder a tela
        * so faria o dono cadastrar por outro caminho. O que nao pode acontecer e
        * ele anunciar no Instagram um cupom que a loja recusa em silencio —
-       * entao a tela recebe o estado da parede junto da lista e avisa.
+       * entao a tela recebe o estado efetivo da capacidade junto da lista e
+       * avisa.
+       *
+       * O LADO INVERSO VALE NO DIA DE VIRAR: toda promocao ATIVA cadastrada
+       * enquanto a chave estava off — inclusive a automatica, que nao pede
+       * codigo — passa a valer no mesmo instante em que a env liga.
        *
        * A licao que este campo carrega ja custou caro uma vez, no `onlinePixMode`
        * de uma filial: configuracao escrita atras de uma parede nao e inofensiva,

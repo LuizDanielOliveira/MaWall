@@ -332,13 +332,14 @@ function fontPreloadPlugin(): Plugin {
  * O TRANSPORTE DO REALTIME NUM CHUNK PROPRIO.
  *
  * `socket.io-client` (com `engine.io` e `@socket.io/*`) so e necessario depois
- * do login e nunca entra no precache do service worker (ver
- * `criticalOfflineManifest`). Ate o Vite 7 isto era uma funcao em
+ * do login, entao fica fora do entry. Desde o #330 ele ENTRA no precache, como
+ * todo o grafo de codigo do painel (`pwa-policy.mjs`): uma aba aberta continua
+ * reconectando depois de um deploy. Ate o Vite 7 isto era uma funcao em
  * `manualChunks`; no Vite 8 o bundler e o Rolldown e o mecanismo e
  * `output.codeSplitting.groups`: o `test` sobre o id do modulo e o mesmo
  * criterio de antes (qualquer segmento `socket.io*`, `engine.io*` ou
  * `@socket.io/`), e o chunk continua a sair como `realtime-transport-<hash>.js`
- * (`realtime-loading-contract.test.mjs` prende o nome e a exclusao do precache).
+ * (`realtime-loading-contract.test.mjs` prende o nome).
  */
 const REALTIME_TRANSPORT_CHUNK = {
   name: 'realtime-transport',
@@ -346,12 +347,15 @@ const REALTIME_TRANSPORT_CHUNK = {
   priority: 10,
 };
 
-/** The optional salon has stable runtime and artwork domains. Use Three's
+/** The optional salon has stable runtime, scene and artwork domains. Use Three's
  * published source entry instead of its two prebundled monoliths, so those
  * domains can be cached independently without changing renderer or geometry.
  * Dependencies stay in their own groups: capturing React here would make the
  * public shell/waiter download 3D code before the user requests the salon. */
 const STUDIO_RUNTIME_CHUNKS = [
+  // The `import * as THREE` namespace lives in the barrel itself. Unnamed, it
+  // lands in a generic `dist-*` chunk that the service worker would precache.
+  { name: 'studio-three-namespace', test: /[\\/]three[\\/]src[\\/]Three\.js$/ },
   { name: 'studio-three-math', test: /[\\/]three[\\/]src[\\/](?:math[\\/]|constants\.js|utils\.js)/ },
   { name: 'studio-three-core', test: /[\\/]three[\\/]src[\\/]core[\\/]/ },
   { name: 'studio-three-geometry', test: /[\\/]three[\\/]src[\\/](?:geometries|extras)[\\/]/ },
@@ -363,12 +367,22 @@ const STUDIO_RUNTIME_CHUNKS = [
   { name: 'studio-three-addons', test: /[\\/](?:three[\\/]examples[\\/]jsm|three-stdlib)[\\/]/ },
   { name: 'studio-react-reconciler', test: /[\\/]react-reconciler[\\/]/ },
   { name: 'react-dom-runtime', test: /[\\/]react-dom[\\/]/ },
-  { name: 'studio-fiber', test: /[\\/]@react-three[\\/]fiber[\\/]/ },
+  // react-use-measure is a Fiber-only dependency; the panel never imports it.
+  { name: 'studio-fiber', test: /[\\/](?:@react-three[\\/]fiber|react-use-measure)[\\/]/ },
   { name: 'studio-scene-controls', test: /[\\/]@react-three[\\/]drei[\\/]/ },
   { name: 'studio-art-equipment', test: /[\\/]floor-map[\\/](?:StudioEquipment|StudioAccessories|studio-equipment-geometry|studio-accessory-geometry)\.tsx?$/ },
   { name: 'studio-art-seating', test: /[\\/]floor-map[\\/](?:SalonFurniture|StudioSeating|StudioSeatingBatch|StudioArcadeAvatar|studio-arcade-geometry|studio-seating-layout|studio-seating-batch)\.tsx?$/ },
   { name: 'studio-art-architecture', test: /[\\/]floor-map[\\/](?:SalonStudioFloor|StudioArchitecture|StudioStructure|StudioDecor|StudioFoliageGeometry|StudioSurfaceMaterial|StudioMaterialLighting|StudioSign|studio-surface-maps|studio-reflection-environment)\.tsx?$/ },
   { name: 'studio-art-staff', test: /[\\/]floor-map[\\/](?:StudioStaffAvatar|studio-staff-geometry)\.tsx?$/ },
+  // What SalonStudioScene draws with (the scene, arcade and staff models,
+  // overlays, materials and label font), shared by the operational bridge and
+  // the editor. Unnamed, Rolldown called that chunk useSalonArcade-* and the
+  // worker precached 158 KB of 3D-only code. minShareCount leaves modules that
+  // only one 3D entry uses in that entry's chunk; the art groups above win ties.
+  // The renderer factories keep their own chunks: studio-renderer is the
+  // software-preview entry the bundle gate names, and the ~1 KB WebGL factory
+  // and renderer-kind marker also serve that preview, not only the scene.
+  { name: 'studio-scene', minShareCount: 2, test: /[\\/](?:floor-map[\\/](?!studio-(?:renderer|webgl-renderer|renderer-kind)\.ts$|studio-materials[\\/]renderer\.json$)(?:[Ss]tudio|SalonStudio|salon-studio-|salon-(?:staff|arcade)-model\.ts$|useSalonArcade\.ts$|subdivide-furniture-faces\.ts$)|three[\\/]examples[\\/]fonts[\\/])/ },
 ].map(group => ({ ...group, priority: 20, entriesAware: true, includeDependenciesRecursively: false }));
 
 export default defineConfig(({ mode }) => {

@@ -1,7 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { APP_URL, SETTINGS_URL, authorizeSender, isAppUrl, isExternalHttps, decodeEscPos, validateRoutes, MAX_PRINT_BYTES } = require('../src/security.cjs');
+const { APP_URL, SETTINGS_URL, UNAVAILABLE_URL, TITLEBAR_URL, BOOT_URL, authorizeSender, validateChromeAction, isAppUrl,
+  isExternalHttps, decodeEscPos, validateRoutes, MAX_PRINT_BYTES } = require('../src/security.cjs');
 const { registerIpc } = require('../src/ipc.cjs');
 const { installPermissions } = require('../src/permissions.cjs');
 
@@ -140,4 +141,43 @@ test('drawer IPC is local-only, zero-argument and requires explicit confirmation
   confirmed = true;
   assert.equal((await handler(eventFor(settings))).status, 'submitted');
   assert.equal(prompts, 2); assert.equal(opens, 1);
+});
+
+test('title bar IPC requires its own view, top frame and the exact titlebar URL', () => {
+  const bar = windowAt(TITLEBAR_URL);
+  const windows = { chrome: () => bar, settings: () => windowAt(SETTINGS_URL), unavailable: () => windowAt(UNAVAILABLE_URL) };
+  assert.doesNotThrow(() => authorizeSender(eventFor(bar), windows, ['chrome']));
+  assert.throws(() => authorizeSender({ ...eventFor(bar), senderFrame: { url: TITLEBAR_URL } }, windows, ['chrome']));
+  assert.throws(() => authorizeSender(eventFor(windowAt(TITLEBAR_URL)), windows, ['chrome']));
+  assert.throws(() => authorizeSender(eventFor(bar), { chrome: () => ({ ...bar, isDestroyed: () => true }) }, ['chrome']));
+  for (const url of [`${TITLEBAR_URL}?x=1`, `${TITLEBAR_URL}#x`, BOOT_URL, SETTINGS_URL, UNAVAILABLE_URL, APP_URL, 'mawall-local://evil/titlebar.html']) {
+    const other = windowAt(url);
+    assert.throws(() => authorizeSender(eventFor(other), { chrome: () => other }, ['chrome']), url);
+  }
+  // A local page only matches its own kind; unknown kinds never match anything.
+  const settings = windowAt(SETTINGS_URL);
+  assert.throws(() => authorizeSender(eventFor(settings), { chrome: () => settings }, ['chrome']));
+  assert.throws(() => authorizeSender(eventFor(bar), { boot: () => bar, toString: () => bar, constructor: () => bar },
+    ['boot', 'toString', 'constructor']), /não autorizada/);
+});
+
+test('title bar actions are a closed list; only the menu takes a bounded integer anchor', () => {
+  const bar = { width: 1440, height: 40 };
+  for (const name of ['devices', 'menu', 'zoom-reset', 'retry']) assert.deepEqual(validateChromeAction([name], bar), { name, anchor: null });
+  assert.deepEqual(validateChromeAction(['menu', { x: 0, y: 0 }], bar), { name: 'menu', anchor: { x: 0, y: 0 } });
+  assert.deepEqual(validateChromeAction(['menu', { x: 1440, y: 40 }], bar), { name: 'menu', anchor: { x: 1440, y: 40 } });
+  assert.deepEqual(validateChromeAction(['menu', Object.assign(Object.create(null), { x: 3, y: 4 })], bar).anchor, { x: 3, y: 4 });
+  for (const args of [[], ['reload'], ['Menu'], [' menu'], ['toString'], ['__proto__'], [1], [null], [['menu']], ['devices', { x: 1, y: 1 }],
+    ['retry', undefined], ['menu', { x: 1, y: 1 }, 'extra']]) {
+    assert.throws(() => validateChromeAction(args, bar), JSON.stringify(args));
+  }
+  class Point { constructor() { this.x = 1; this.y = 1; } }
+  for (const anchor of [{ x: 1.5, y: 1 }, { x: 1, y: 0.5 }, { x: -1, y: 1 }, { x: 1, y: -1 }, { x: 1441, y: 1 }, { x: 1, y: 41 },
+    { x: Number.NaN, y: 1 }, { x: Infinity, y: 1 }, { x: '1', y: 1 }, { x: 1n, y: 1 }, { x: 2 ** 53, y: 1 }, { x: 1 }, { y: 1 },
+    { x: 1, y: 1, z: 1 }, [1, 1], '1,1', 11, null, new Point(), new Date()]) {
+    assert.throws(() => validateChromeAction(['menu', anchor], bar), String(anchor?.x ?? anchor));
+  }
+  assert.throws(() => validateChromeAction(['menu', { x: 1, y: 1 }], undefined));
+  assert.throws(() => validateChromeAction(['menu', { x: 1, y: 1 }], { width: Number.NaN, height: 40 }));
+  assert.throws(() => validateChromeAction('menu', bar));
 });

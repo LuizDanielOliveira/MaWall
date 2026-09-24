@@ -9,6 +9,8 @@
 // codificacao em `test/message.test.mjs` fica vermelho ANTES de o dono receber
 // um alerta cheio de simbolos quebrados.
 
+import { FLEET_MACHINES, safeFleetProblems } from "./fleet-problems.mjs";
+
 // Limite duro do campo `content` de um webhook do Discord. O Telegram aceita
 // 4096, entao o mesmo texto serve para os dois canais.
 const DISCORD_CONTENT_LIMIT = 2_000;
@@ -301,6 +303,125 @@ const BY_CODE = new Map([
   ],
 ]);
 
+// QUAL PECA CAIU, NA LINGUA DO DONO (tarefa 138).
+//
+// A API diz em `/health/fleet` qual processo reprovou; o vigia traz esse nome
+// ate aqui como token de lista fechada (`fleet-problems.mjs`). Cada token tem
+// um rotulo abaixo, conferido contra o que o processo faz no codigo:
+//  - `worker-critical` roda a lane critica: prazos (`deadline-scan`), alertas
+//    operacionais, expiracao de pedido online (`public-order-expire`),
+//    conciliacao/estorno de Pix (`payment-reconcile`) e projecoes;
+//  - `worker-outbound` roda outbox relay, entrega de webhook e sync de
+//    integracao;
+//  - `worker-analytics` roda captura de carga e as analises do Sinapse;
+//  - `kafka-consumer` le os eventos do Kafka e publica o efeito realtime que
+//    atualiza as telas.
+// (`background-jobs.types.ts` e `deploy/railway/<servico>/railway.json`.)
+//
+// Token sem rotulo aqui cai no rotulo de `unknown`: o dono le "uma peca nao
+// identificada", nunca um nome que ninguem traduziu.
+const FLEET_PART_LABELS = new Map([
+  [
+    "api",
+    {
+      short: "a API",
+      long: "a API (o servidor que atende as telas e o cardápio)",
+    },
+  ],
+  [
+    "worker-critical",
+    {
+      short: "o worker crítico",
+      long: "o worker crítico (prazos e alertas dos pedidos, expiração de pedidos online e acerto de Pix)",
+    },
+  ],
+  [
+    "worker-outbound",
+    {
+      short: "o worker de saída",
+      long: "o worker de saída (envio de eventos, webhooks e integrações)",
+    },
+  ],
+  [
+    "worker-analytics",
+    {
+      short: "o worker de análises",
+      long: "o worker de análises (indicadores de movimento e análises automáticas)",
+    },
+  ],
+  [
+    "kafka-consumer",
+    {
+      short: "o consumidor do Kafka",
+      long: "o consumidor do Kafka (eventos que atualizam as telas em tempo real)",
+    },
+  ],
+  [
+    "background-jobs",
+    {
+      short: "o sistema de tarefas automáticas",
+      long: "o sistema de tarefas automáticas (a fila que roda por trás das telas)",
+    },
+  ],
+  ["fleet", { short: "o conjunto das peças", long: "o conjunto das peças" }],
+  [
+    "registry",
+    {
+      short: "o registro de peças",
+      long: "o registro onde cada peça avisa que está viva",
+    },
+  ],
+  [
+    "unknown",
+    { short: "uma peça não identificada", long: "uma peça não identificada" },
+  ],
+]);
+
+// O estado e o `kind` que a API deu ao problema. O texto diz o que o vigia
+// SABE, e nao mais: `missing` e "nao da sinal de vida", nao "caiu" — o
+// processo pode estar de pe e sem conseguir avisar.
+const FLEET_STATE_TEXT = new Map([
+  [
+    "registry-error",
+    "não pôde ser lido, então o vigia não sabe quais peças estão de pé",
+  ],
+  [
+    "registry-off",
+    "não está ligado, então não há lista de peças para conferir",
+  ],
+  ["missing", "não está dando sinal de vida"],
+  // `stale` NAO e "parou de bater": quem para expira do registro (TTL de
+  // 90 s) e aparece como `missing`. `stale` e um aviso de vida que ainda esta
+  // la mas e mais velho que o TTL, ou cujo horario nem se le — relogio fora
+  // de hora ou TTL nao aplicado (`fleetVerdict`, `fleet-registry.ts`). O
+  // vigia so sabe isso, entao so diz isso.
+  [
+    "stale",
+    "tem um aviso de vida mais velho que o devido ou ilegível (relógio fora de hora ou registro que não expirou)",
+  ],
+  ["role-mismatch", "subiu no papel errado (erro de configuração)"],
+  ["jobs-unready", "está com as filas não prontas"],
+  [
+    "unexpected",
+    "apareceu fora do esperado (peça sem cadastro ou cópia antiga ainda saindo)",
+  ],
+  ["no-commit", "roda sem dizer a própria versão"],
+  ["no-schema", "roda sem dizer a versão do banco que espera"],
+  [
+    "commit-drift",
+    "roda versões diferentes ao mesmo tempo (publicação em andamento ou travada no meio)",
+  ],
+  ["schema-drift", "discorda sobre a versão do banco"],
+  ["config-drift", "tem cópias com configurações diferentes"],
+  ["unknown", "tem um problema que o vigia não reconhece"],
+]);
+
+// Quantas pecas a mensagem lista antes de resumir em "e mais N". Cinco cabe
+// numa linha que o dono le no celular. A lista ja chega deduplicada, entao o
+// que passa de cinco sao problemas DISTINTOS — so ficam fora da frase, e a
+// contagem diz quantos (a linha tecnica corta no mesmo ponto, com "+N").
+const FLEET_LISTED = 5;
+
 const BACKUP_DEFAULT = Object.freeze({
   title: "A cópia de segurança falhou na conferência",
   what: "O vigia não conseguiu confirmar que existe um backup íntegro e recente.",
@@ -381,13 +502,98 @@ export function renderScheduledFailureMessage({
 function describe(alert) {
   const check = typeof alert.check === "string" ? alert.check : "";
   const byCheckAndCode = BY_CHECK_AND_CODE.get(`${check}:${alert.code}`);
-  if (byCheckAndCode) return byCheckAndCode;
+  if (byCheckAndCode) {
+    return check === "api-ready" && alert.code === "READY_FLEET_DOWN"
+      ? readinessFleet(byCheckAndCode, alert)
+      : byCheckAndCode;
+  }
   const byCode = BY_CODE.get(alert.code);
   if (byCode) return byCode;
   if (check === "backup-r2") return BACKUP_DEFAULT;
   if (check.startsWith("deadman-"))
     return deadman(check.slice("deadman-".length));
+  if (check === "api-fleet") {
+    return alert.code === "RECOVERED"
+      ? FLEET_RECOVERED
+      : fleet(BY_CHECK.get(check), alert);
+  }
   return BY_CHECK.get(ALIASES.get(check) ?? check) ?? FALLBACK;
+}
+
+// O "resolvido" da frota nao pode afirmar defeito: o aviso que ele fecha pode
+// ter sido o neutro "o vigia nao conseguiu conferir as pecas", e um fecho que
+// diz "esta com defeito: resolvido" contaria ao dono algo que ninguem viu.
+const FLEET_RECOVERED = Object.freeze({
+  title: "As peças internas do sistema voltaram a responder",
+});
+
+/**
+ * A SONDA DA FROTA DIZ QUAL PECA — OU DIZ QUE NAO SABE.
+ *
+ * Com a lista, o dono le o nome e o estado de cada peca. Sem ela (timeout,
+ * pagina de erro do proxy, corpo sem `problems`), o vigia NAO sabe qual peca
+ * esta com problema, nem se alguma esta: a consulta pode ter falhado sozinha.
+ * Ate a tarefa 138 esse caso afirmava "uma parte interna esta degradada" —
+ * uma certeza que o vigia nunca teve.
+ */
+function fleet(base, alert) {
+  const tokens = safeFleetProblems(alert.fleetProblems);
+  if (!tokens) {
+    return {
+      title: "O vigia não conseguiu conferir as peças internas do sistema",
+      what: "A consulta que lista as peças internas (fila de pedidos, impressão, integrações e processamento) falhou ou voltou sem dizer qual está com problema. O vigia não sabe se é uma peça parada ou só a própria consulta.",
+      action: base.action,
+    };
+  }
+  const machines = [
+    ...new Set(
+      tokens
+        .map((token) => token.split(":")[0])
+        .filter((component) => FLEET_MACHINES.includes(component)),
+    ),
+  ];
+  const title =
+    machines.length === 1
+      ? `${base.title}: ${fleetLabel(machines[0]).short}`
+      : machines.length > 1
+        ? "Mais de uma peça interna do sistema está com defeito"
+        : "O sistema informou um problema nas peças internas";
+  return {
+    title,
+    what: `O sistema ainda responde e informou o que está com problema: ${fleetList(tokens)}.`,
+    action: base.action,
+  };
+}
+
+/**
+ * A readiness de hoje nao publica a frota; a de antes publicava. Com lista,
+ * ela diz qual peca; sem lista, diz que esta verificacao nao sabe qual.
+ */
+function readinessFleet(base, alert) {
+  const tokens = safeFleetProblems(alert.fleetProblems);
+  return {
+    ...base,
+    what: tokens
+      ? `As telas e o caixa continuam funcionando e o pedido lançado é gravado. Por trás, o sistema informou: ${fleetList(tokens)}.`
+      : "As telas e o caixa continuam funcionando e o pedido lançado é gravado. Um dos processos internos que o sistema usa por trás não está dando sinal, e esta verificação não diz qual.",
+  };
+}
+
+function fleetList(tokens) {
+  const shown = tokens.slice(0, FLEET_LISTED).map((token) => {
+    const [component, state] = token.split(":");
+    const text = FLEET_STATE_TEXT.get(state) ?? FLEET_STATE_TEXT.get("unknown");
+    return `${fleetLabel(component).long} ${text}`;
+  });
+  const rest = tokens.length - shown.length;
+  if (rest > 0) {
+    shown.push(`e mais ${rest} ${rest === 1 ? "problema" : "problemas"}`);
+  }
+  return shown.join("; ");
+}
+
+function fleetLabel(component) {
+  return FLEET_PART_LABELS.get(component) ?? FLEET_PART_LABELS.get("unknown");
 }
 
 function deadman(source) {
@@ -445,6 +651,17 @@ function technical(alert) {
   // diagnostico. O campo so entra quando a rota soube explicar; alerta sem
   // motivo continua com o texto que o dono ja aprendeu a ler.
   if (alert.diagnostic) parts.push(`motivo=${alert.diagnostic}`);
+  // Os mesmos tokens da frase do dono, crus, para quem for consertar: o nome
+  // do servico e o `kind` da API, os dois de lista fechada. So entra quando a
+  // lista existe; o corte e o mesmo da frase, e o "+N" diz que ha mais.
+  const fleetProblems = safeFleetProblems(alert.fleetProblems);
+  if (fleetProblems) {
+    const shown = fleetProblems.slice(0, FLEET_LISTED);
+    const rest = fleetProblems.length - shown.length;
+    parts.push(
+      `peças=${[...shown, ...(rest > 0 ? [`+${rest}`] : [])].join(",")}`,
+    );
+  }
   if (alert.releaseSha) parts.push(`versão=${alert.releaseSha}`);
   // SEM O ESPERADO, "versao=" NAO E INFORMACAO — E UM NUMERO SOLTO.
   //

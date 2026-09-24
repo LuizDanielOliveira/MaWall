@@ -3,7 +3,7 @@
   "stateHexOccupied": "#e0ae52",
   "stateHexWaiting": "#ec7e72",
   "stateHexProducing": "#66a6d6",
-  "stateHexReady": "#55d39a",
+  "stateHexReady": "#a6db43",
   "stateHexPayment": "#a499ed",
   "stateHexCleaning": "#beb4a0",
   "stateHexBlocked": "#a6adb6",

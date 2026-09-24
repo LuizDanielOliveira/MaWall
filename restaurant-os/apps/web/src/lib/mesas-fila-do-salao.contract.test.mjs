@@ -281,6 +281,7 @@ test("a folha usa a paleta operacional do salao e nenhum hex cru", () => {
     "--ros-table-available",
     "--ros-table-dirty",
     "--ros-table-blocked",
+    "--ros-table-ready",
   ]) {
     assert.ok(
       semComentariosCss.includes(token),
@@ -312,11 +313,15 @@ test("a linha do salao respeita o piso de toque e o contraste da casa", () => {
    *    `touch-targets-contract.test.mjs` com a historia do bump de 28px do
    *    KDS. Eu escrevi o chip e a acao com 2.25rem (36px) numa tela de salao,
    *    para usar em pe e com a mao molhada.
-   * 2. CONTRASTE DO OURO. O botao cheio da faixa "agora" usa texto invertido
-   *    sobre `--tbl-fill`. Com o tom cru, ouro (#c8890c) com branco da 2,84:1
-   *    e reprova AA — justamente no motivo mais importante, o item esfriando
-   *    no passe. `--ros-gold-ink` existe para isso: 6,71:1 no claro, 8,02:1 no
-   *    escuro. Os outros motivos passam com o tom cru (servico 6,45:1).
+   * 2. CONTRASTE DO PRONTO. O botao cheio da faixa "agora" usa texto
+   *    invertido sobre `--tbl-fill`. Com o tom cru, o motivo mais importante
+   *    da tela — o item esfriando no passe — reprovava AA: primeiro o ouro
+   *    (#c8890c com branco, 2,84:1), agora o Lima que o dono escolheu em
+   *    24/09/2026 (`--ros-table-ready`, #62891a com branco, 4,11:1). O
+   *    preenchimento e o texto no tom saem da tinta da casa, 80 % de tom +
+   *    20 % de `--ros-text`: 5,44:1 com branco no claro, 11,10:1 com o texto
+   *    invertido do escuro. Os outros motivos passam com o tom cru (servico
+   *    6,45:1), e para eles a tinta E o tom.
    */
   const bloco = (seletor) => {
     const inicio = semComentariosCss.indexOf(`${seletor} {`);
@@ -338,8 +343,18 @@ test("a linha do salao respeita o piso de toque e o contraste da casa", () => {
 
   assert.match(
     semComentariosCss,
-    /\.tbl-row\[data-reason="ready"\] \{[^}]*--tbl-fill: var\(--ros-gold-ink\);/,
-    "o ouro cru no preenchimento reprova AA; o par de tinta existe para isso",
+    /\.tbl-row\[data-reason="ready"\] \{[^}]*--tbl-ink: color-mix\(in srgb, var\(--ros-table-ready\) 80%, var\(--ros-text\)\);/,
+    "o Lima cru como texto ou preenchimento reprova AA no claro; a tinta da casa existe para isso",
+  );
+  assert.match(
+    bloco(".tbl-row"),
+    /--tbl-ink: var\(--tbl-tone\);\s*--tbl-fill: var\(--tbl-ink\);/,
+    "o preenchimento herda a tinta legivel do motivo; para os motivos sem tinta propria, tinta e o tom",
+  );
+  assert.match(
+    bloco('.tbl-wait[data-late="true"]'),
+    /color: var\(--tbl-ink\);/,
+    "a espera atrasada e texto: pinta pela tinta, nao pelo tom da borda",
   );
   assert.match(
     semComentariosCss,

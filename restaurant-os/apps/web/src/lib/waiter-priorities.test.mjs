@@ -325,6 +325,9 @@ test("same table retains ready, call and payment as three independent stable nee
     "/tables/t1/checkout",
   );
   assert.equal(data.resolveWaiterTable(subject, ALL, NOW).state, "ready");
+  // Pronto tem tom proprio (24/09/2026): a lista de mesas do garcom pinta com
+  // `--ros-table-ready`, nao mais com o azul de "Em preparo".
+  assert.equal(data.resolveWaiterTable(subject, ALL, NOW).tone, "ready");
 });
 
 test("mixed ready and preparation remain visible while a paid close stays blocked", () => {

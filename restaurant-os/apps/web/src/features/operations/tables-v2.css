@@ -9,11 +9,17 @@
  * PALETA. Nada de hex. O sistema e Aurora (papel quente + terracota) e ja tem
  * uma paleta OPERACIONAL propria para estado de mesa (`--ros-table-*`,
  * tokens.css): disponivel, ocupada, servico, producao, pagamento, suja,
- * bloqueada. Ela existe exatamente para o salao nao reusar success/warning/
- * danger genericos, e e ela que pinta cada motivo abaixo. Os dois unicos
- * emprestimos de fora sao deliberados: `--ros-gold` para item pronto no passe
- * (o token nasceu para "producao / requer atencao") e `--ros-danger` para
- * sessao esquecida, que e defeito, nao estado.
+ * bloqueada e pronto. Ela existe exatamente para o salao nao reusar success/
+ * warning/danger genericos, e e ela que pinta cada motivo abaixo. O unico
+ * emprestimo de fora e deliberado: `--ros-danger` para sessao esquecida, que
+ * e defeito, nao estado.
+ *
+ * Ate 24/09/2026 havia um segundo: item pronto no passe emprestava
+ * `--ros-gold`. No escuro esse ouro (#e6b457) fica a 2,2 de deltaE do
+ * `--ros-table-occupied` (#e0ae52) que pinta "sentou" e "parada" nesta mesma
+ * fila — o motivo mais urgente da tela tinha a mesma borda que uma mesa
+ * quieta. Pronto agora e `--ros-table-ready` (Lima, escolha do dono), o mesmo
+ * "pronto" do mapa, da maquete 3D e do garcom.
  *
  * MOVIMENTO. Linguagem Brasa, tokens de `tokens.css`: chegada em fila
  * (`ros-cascade`, ja no entry), brasa no toque (`press-ember`) e a mola
@@ -239,17 +245,21 @@
 .tbl-row {
   --tbl-tone: var(--ros-table-occupied);
   /*
-   * O TOM PINTA A BORDA; O PREENCHIMENTO PRECISA DE OUTRO NUMERO.
+   * O TOM PINTA A BORDA; O TEXTO E O PREENCHIMENTO PRECISAM DE OUTRO NUMERO.
    *
-   * O botao cheio da faixa "agora" usa `--tbl-fill` com texto invertido. Para
-   * quase todos os motivos o proprio tom serve (servico da 6,45:1 com branco).
-   * O OURO nao: `--ros-gold` (#c8890c) com branco da 2,84:1 e reprova AA — e
-   * ouro e justamente o motivo mais importante da tela, o item esfriando no
-   * passe. O par `--ros-gold-ink` existe no design system para este caso, e
-   * vira 6,71:1 no claro e 8,02:1 no escuro (onde o token inverte junto com o
-   * tema). Medido, nao estimado.
+   * O botao cheio da faixa "agora" usa `--tbl-fill` com texto invertido, e o
+   * texto no tom (a espera atrasada, a acao primaria fora da faixa) usa
+   * `--tbl-ink`. Para quase todos os motivos o proprio tom serve (servico da
+   * 6,45:1 com branco). O LIMA de pronto nao: `--ros-table-ready` (#62891a)
+   * com branco da 4,11:1 e reprova AA — e pronto e justamente o motivo mais
+   * importante da tela, o item esfriando no passe. A tinta da casa (80 % de
+   * tom + 20 % de `--ros-text`, a mesma do selo de pagamento e do rotulo de
+   * categoria) vira 5,44:1 com branco no claro, 5,02:1 sobre o fundo da faixa
+   * "agora", e 11,10:1 com o texto invertido do escuro. Medido, nao estimado:
+   * lib/mesa-pronta-tem-cor-propria.contract.test.mjs.
    */
-  --tbl-fill: var(--tbl-tone);
+  --tbl-ink: var(--tbl-tone);
+  --tbl-fill: var(--tbl-ink);
   display: grid;
   grid-template-columns: 3rem minmax(0, 1fr) auto auto auto;
   gap: var(--ros-space-3);
@@ -281,8 +291,8 @@
  * mesa; sem cor inventada e sem reuso do generico.
  */
 .tbl-row[data-reason="ready"] {
-  --tbl-tone: var(--ros-gold);
-  --tbl-fill: var(--ros-gold-ink);
+  --tbl-tone: var(--ros-table-ready);
+  --tbl-ink: color-mix(in srgb, var(--ros-table-ready) 80%, var(--ros-text));
 }
 .tbl-row[data-reason="payment"] {
   --tbl-tone: var(--ros-table-payment);
@@ -389,7 +399,7 @@
  * respira — devagar, uma vez a cada tres segundos, e so ela.
  */
 .tbl-wait[data-late="true"] {
-  color: var(--tbl-tone);
+  color: var(--tbl-ink);
   font-weight: 700;
   animation: tbl-late-breath 3s var(--ros-ease-standard) infinite;
 }
@@ -431,7 +441,7 @@
 .tbl-act.is-primary {
   border-color: var(--tbl-tone);
   background: color-mix(in srgb, var(--tbl-tone) 14%, var(--ros-surface));
-  color: var(--tbl-tone);
+  color: var(--tbl-ink);
 }
 
 .tbl-row[data-band="now"] .tbl-act.is-primary {

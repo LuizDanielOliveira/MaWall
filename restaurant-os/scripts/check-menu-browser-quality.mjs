@@ -2627,6 +2627,17 @@ async function driveDeliveryToCheckout(session, { adjustPin }) {
     // consulta paga a mais no teto da loja, e o gate conta as duas coisas.
     await session.waitForQuote(quotesBeforePin + 1, { requireCta: true });
   }
+  // POSICAO APROXIMADA pede o aceite do cliente (`AddressStep.tsx`, bloco
+  // `reviewRef`, desde `ff60d025` de 22/09): sem marcar "Conferi a rua e o
+  // numero", o envio so rola a tela ate a caixa e o percurso para no endereco.
+  // E um passo de verdade para o cliente, entao e contado; quando o mapa
+  // confirma a porta a caixa nao existe e nada e tocado.
+  const approximateReview = ".shop-check:not(.shop-address__without-number)";
+  if (await session.visible(approximateReview)) {
+    await session.tap(approximateReview, {
+      label: "Conferi a rua e o numero (posicao aproximada)",
+    });
+  }
   await session.tap(".shop-bar button[type='submit']", {
     label: "Usar este endereco",
   });
@@ -4073,6 +4084,15 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
   const layerScope = layer ?? document;
   for (const element of layerScope.querySelectorAll(INTERACTIVE)) {
     if (!visible(element)) continue;
+    // CONTEUDO QUE O NAVEGADOR NAO DESENHA nao pode perder o toque. O campo de
+    // observacao mora num `<details>` fechado; no Chromium 141 o conteudo
+    // fechado continua com caixa de layout (`content-visibility: hidden`), e
+    // `elementFromPoint` devolve o aviso de privacidade logo abaixo. Medido em
+    // 24/09 no percurso do vale: os dois "cobertos" tinham
+    // `closest("details:not([open])")` e `checkVisibility()` falso.
+    if (element.checkVisibility?.({ contentVisibilityAuto: true }) === false) {
+      continue;
+    }
     if (element.matches(":disabled, [aria-disabled='true']")) continue;
     // Controle que delega o toque ao proprio `<label>` (radio e checkbox
     // visualmente escondidos, `shop-checkout.css:561`) e padrao deliberado, nao

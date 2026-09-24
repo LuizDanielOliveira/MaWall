@@ -10,7 +10,7 @@ function load(name, overrides = {}) {
 }
 const lifecycle = await load('studio-renderer-lifecycle.ts'), { studioOperationalTone, studioOperationalStationSignal, studioStationSignalAnchors } = await load('studio-operational-marker.ts');
 const { StudioTableBadge } = await load('StudioTableBadge.tsx', { './studio-table-badge.css': {} });
-const telemetry = { id: 't1', code: '01', name: 'Mesa da janela', statusLabel: 'Pronto para servir', capacity: 4, partySize: 2, stateKey: 'ready', tone: 'var(--ros-success)', detailLabel: '18 min · R$ 95,00', riskLevel: 'high', riskScore: 73, heat: .8, predictionLabel: 'Atenção ao atendimento', customerName: 'Nome protegido', showCustomer: false };
+const telemetry = { id: 't1', code: '01', name: 'Mesa da janela', statusLabel: 'Pronto para servir', capacity: 4, partySize: 2, stateKey: 'ready', tone: 'var(--status-ready)', detailLabel: '18 min · R$ 95,00', riskLevel: 'high', riskScore: 73, heat: .8, predictionLabel: 'Atenção ao atendimento', customerName: 'Nome protegido', showCustomer: false };
 const table = { id: 't1', code: '01', status: 'OCCUPIED', sessions: [] };
 
 test('operational marker uses real derived state, transfer eligibility, risk and details without leaking a hidden customer name', () => {
@@ -25,7 +25,8 @@ test('Three status, risks and heat colors are finite hex values independent of D
   for (const stateKey of ['free', 'occupied', 'waiting', 'producing', 'ready', 'payment', 'cleaning', 'blocked', 'attention']) {
     const color = studioOperationalTone({ ...telemetry, stateKey }, 'operation'); assert.match(color, /^#[0-9a-f]{6}$/);
   }
-  assert.equal(studioOperationalTone(telemetry, 'operation'), '#55d39a');
+  // Pronto e Lima desde 24/09/2026 (`--ros-table-ready` do tema escuro), nao mais o verde de sucesso.
+  assert.equal(studioOperationalTone(telemetry, 'operation'), '#a6db43');
   assert.equal(studioOperationalTone(telemetry, 'xray'), '#f36a67');
   assert.equal(studioOperationalTone({ ...telemetry, riskLevel: 'attention' }, 'xray'), '#e9ae46');
   for (const heat of [-Infinity, Infinity, NaN, -4, 0, .5, 1, 5]) assert.match(studioOperationalTone({ ...telemetry, heat }, 'heatmap'), /^#[0-9a-f]{6}$/);

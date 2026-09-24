@@ -268,10 +268,27 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
    * terminal fake" — cabe inteiro atras desta parede, e e o que existe hoje.
    */
   TERMINAL_PAYMENTS: 'BLK_TEF_001_NOT_CERTIFIED',
-  // Cupom e vale na entrega passam a admitir opt-in nesta entrega (14/09/2026).
-  // Defaults globais false, dependencia de storefront e politica da filial
-  // permanecem. Isto nao ativa ambientes nem comprova liquidacao de vale:
-  // BLK-PUBLIC-LINK-001 registra autorizacao e provas ainda pendentes no SHA.
+  /*
+   * O QUE EXISTIA AQUI, E POR QUE SAIU EM 14/09/2026.
+   *
+   * Duas entradas, `PUBLIC_VOUCHER_ON_DELIVERY` e `PUBLIC_COUPON`, ambas com o
+   * codigo `PUBLIC_LINK_NOT_REVALIDATED`, instaladas em `a4867302`
+   * (20/08/2026) e retiradas em `2996baed` (14/09/2026), que entrou no main
+   * pelo PR 250. Desde entao as duas admitem opt-in por env em producao.
+   *
+   * O QUE NAO AFROUXOU JUNTO: safeDefault false (ausencia de env nunca liga);
+   * a cascata `&& PUBLIC_STOREFRONT` no resolver e o
+   * `PUBLIC_STOREFRONT_REQUIRED` no preflight; e, para o vale, a politica da
+   * filial (`publicOrderAcceptsVoucher`) como segunda chave.
+   *
+   * EM 24/09/2026 (tarefa 22) o dono decidiu "preparar tudo; eu ligo depois":
+   * o perfil beta passou a declarar "true" para as duas, com o freio em
+   * `BETA_PROFILE_CANARY_REVERSIBLE` (scripts/lib/release-candidate.mjs), e
+   * nenhuma env foi ligada. ISTO NAO E CERTIFICADO: BLK-PUBLIC-LINK-001 segue
+   * aguardando a prova de navegador no SHA final e a publicacao, e vale na
+   * porta nunca prova liquidacao externa. Decisao, pendencias e criterio de
+   * reversao: docs/releases/cupom-vale-decisao-do-dono-PENDENTE-2026-09-24.md.
+   */
   IMPERSONATION_ENABLED: 'SUP_01_NOT_CERTIFIED',
   SELF_SERVICE_ONBOARDING: 'SELF_SERVICE_ONBOARDING_NOT_CERTIFIED',
 } as const satisfies Partial<Record<ReleaseCapabilityKey, string>>;

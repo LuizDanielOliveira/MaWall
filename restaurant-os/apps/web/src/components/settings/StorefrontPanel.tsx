@@ -459,9 +459,18 @@ export function StorefrontPanel({ token, canManage }: Props) {
 
           Fica ABAIXO do Pix online e nao dentro dele porque nao e a mesma
           decisao: o Pix online move dinheiro antes do aceite, o vale e a mesma
-          maquininha que ja sai com o entregador. E o interruptor nao carrega o
-          aviso de release que o Pix carrega — aqui nao ha capacidade global
-          esperando certificacao, entao ligar aqui LIGA de verdade, hoje.
+          maquininha que ja sai com o entregador.
+
+          ESTE INTERRUPTOR E A SEGUNDA CHAVE, NAO A UNICA. Ate 24/09/2026 este
+          comentario dizia que aqui "nao ha capacidade global", e que ligar
+          aqui "LIGA de verdade, hoje". Ha: `PUBLIC_VOUCHER_ON_DELIVERY`, na
+          env do servidor, e o cliente so ve o vale com as DUAS ligadas
+          (public-store.controller.ts, `onDeliveryPayment.voucher`). A trava de
+          certificacao dela caiu em 14/09/2026 e o dono decidiu ligar a global
+          depois (tarefa 22); enquanto ela estiver desligada, ligar aqui GUARDA
+          a politica e nada aparece para o cliente — e esta tela ainda nao diz
+          isso ao dono. No dia em que a global virar, toda filial com este
+          interruptor ligado passa a oferecer o vale na mesma hora.
 
           O texto do lado desligado diz o custo, e nao so o estado: "esta
           desligado" nao informa nada a quem nunca soube que podia ligar.
