@@ -521,7 +521,7 @@ test('closing hides in the tray; the first-time notice appears once; Sair really
   assert.equal(main.visible, false); assert.equal(main.destroyed, false);
   assert.equal(notifications.length, 1);
   assert.equal(notifications[0].options.title, 'O MaWall continua aberto');
-  assert.equal(notifications[0].options.body, 'Ele fica na bandeja do Windows para continuar imprimindo pedidos. Para sair, use Sair do MaWall no menu da bandeja.');
+  assert.equal(notifications[0].options.body, 'Ele fica na bandeja do Windows e segue conectado enquanto houver rede. A impressão automática só continua se a tela de Pedidos estiver aberta com ela ligada. Para sair, use Sair do MaWall no menu da bandeja.');
   assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).trayNoticeShown, true);
   tray.emit('double-click');
   assert.equal(main.visible, true);

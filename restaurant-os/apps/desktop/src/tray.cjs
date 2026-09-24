@@ -6,7 +6,7 @@
 const DEVICES_ARGUMENT = '--mawall-open=devices';
 const TRAY_NOTICE = Object.freeze({
   title: 'O MaWall continua aberto',
-  body: 'Ele fica na bandeja do Windows para continuar imprimindo pedidos. Para sair, use Sair do MaWall no menu da bandeja.',
+  body: 'Ele fica na bandeja do Windows e segue conectado enquanto houver rede. A impressão automática só continua se a tela de Pedidos estiver aberta com ela ligada. Para sair, use Sair do MaWall no menu da bandeja.',
 });
 const UNCERTAIN_BADGE_DESCRIPTION = 'Impressão incerta — confira em Dispositivos';
 

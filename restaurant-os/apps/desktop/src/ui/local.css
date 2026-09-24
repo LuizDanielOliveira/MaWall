@@ -55,7 +55,7 @@ button.primary { color: var(--ml-on-brand); background: var(--ml-brand); border-
 button.primary:hover { border-color: var(--ml-text); }
 button:disabled, select:disabled { opacity: .55; cursor: wait; }
 button:focus, select:focus { outline: none; }
-/* Focus is the brand ring in both themes; it is not a state. */
+/* Focus follows the panel's focus token for each theme; it is not a state. */
 button:focus-visible, select:focus-visible { outline: 2px solid var(--ml-focus); outline-offset: 2px; }
 #refresh { margin-top: 14px; }
 

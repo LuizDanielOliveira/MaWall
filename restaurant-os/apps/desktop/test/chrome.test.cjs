@@ -30,7 +30,9 @@ test('theme.css is one of two fixed stylesheets and never echoes page input', ()
   for (const css of Object.values(THEME_CSS)) {
     assert.match(css, /:root\[data-theme="dark"\] \{[^}]*--ml-brand: #ff6b4a;/);
     assert.match(css, /:root\[data-theme="light"\] \{[^}]*--ml-brand: #c63817;/);
-    assert.match(css, /--ml-focus: #c63817;/);
+    // Focus follows the panel: --ros-focus-color is #ff6b4a in the dark theme, #c63817 in the light one.
+    assert.match(css, /:root\[data-theme="dark"\] \{[^}]*--ml-focus: #ff6b4a;/);
+    assert.match(css, /:root\[data-theme="light"\] \{[^}]*--ml-focus: #c63817;/);
     assert.doesNotMatch(css, BLENDS);
     assert.doesNotMatch(css, /@import|url\((?!\/fonts\/)/i);
   }

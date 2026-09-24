@@ -17,16 +17,17 @@ Esta versão não inclui operação integral offline, agente de impressão ativo
 ## Janela do MaWall (0.1.0-beta.2)
 
 - **Barra de título própria**, com os botões nativos do Windows (minimizar, maximizar com Snap Layouts, fechar) desenhados pelo sistema na cor do tema. A barra mostra a marca, o nome da tela atual do painel, a conexão, as impressoras, o zoom (quando diferente de 100%) e um menu (⋯) com Dispositivos, recarregar, zoom, tela cheia, Sobre e Sair.
-  - Conexão: "Online" só quando o painel oficial carregou e o Windows informa rede; "Conectando…" durante a carga; "Sem conexão" na tela indisponível ou sem rede. O estado do servidor continua aparecendo no próprio painel.
+  - Conexão, só com o que este computador sabe: "Rede ok" (o Windows informa rede e o painel abriu), "Conectando…", "Sem rede", "Painel não abriu" (tela indisponível) e "Painel parou" / "Reabrindo o painel" quando o processo do painel cai. O estado do servidor continua aparecendo no próprio painel.
   - Impressoras: quantas das três funções estão configuradas, ou quantas tentativas estão incertas. A entrega à fila do Windows não confirma o papel. Com tentativa incerta, a barra de tarefas também mostra um selo âmbar.
 - **Tema sincronizado com o painel**: o painel informa só escuro ou claro (`theme-color`); a barra, a abertura, a tela indisponível e Dispositivos usam uma paleta fixa copiada dos tokens do painel. Dispositivos mantém o tema do momento em que foi aberta.
 - **Abertura** com a marca enquanto o painel carrega; depois de alguns segundos avisa para conferir a internet.
-- **Fechar = bandeja**: o botão fechar (ou Alt+F4) esconde a janela e mantém o MaWall aberto na bandeja do Windows; na primeira vez, uma notificação explica isso. Para encerrar, use **Sair do MaWall** (bandeja ou menu ⋯). Com impressão em andamento, sair continua pedindo confirmação. Desligar ou sair da conta do Windows nunca fica esperando o MaWall.
+- **Tela indisponível**: quando uma nova tentativa falha, a tela é aberta de novo e mostra a hora da última tentativa e quantas falharam (o processo principal guarda só esses fatos); se o painel parou, diz isso e a hora.
+- **Fechar = bandeja**: o botão fechar (ou Alt+F4) esconde a janela e mantém o MaWall aberto na bandeja do Windows; na primeira vez, uma notificação explica isso. Para encerrar, use **Sair do MaWall** (bandeja ou menu ⋯). Com impressão em andamento, sair continua pedindo confirmação; depois o painel recebe o seu `beforeunload` e, se tiver alterações não salvas, o MaWall pergunta "Sair mesmo assim?" (Continuar no MaWall | Sair sem salvar). Desligar ou sair da conta do Windows nunca fica esperando o MaWall; um desligamento cancelado não transforma o fechar em sair.
 - **Atalhos** sem menu nativo: F5/Ctrl+R (pede confirmação), Ctrl+= / Ctrl+- / Ctrl+0 (zoom de 58% a 173%), F11 (tela cheia, esconde a barra). Copiar e colar funcionam normalmente.
 - **Lista de atalhos da barra de tarefas**: "Dispositivos" abre a janela de dispositivos (argumento exato `--mawall-open=devices`).
 - **Tamanho e posição** da janela são lembrados em `window-state.json` (no perfil do usuário); se o monitor salvo não existir mais, a janela volta centralizada.
 
-Com a janela na bandeja, o painel continua carregado, mas o Chromium pode reduzir timers de páginas ocultas e o painel pode pausar atualizações periódicas quando não está visível. Impressão automática com a janela escondida **não foi validada**; confira em piloto antes de depender dela.
+Com a janela na bandeja, o painel continua carregado e sem redução de timers: só a view do painel usa `backgroundThrottling: false`, então a página não é tratada como oculta e as atualizações periódicas seguem. A impressão automática só acontece se a tela de Pedidos estiver aberta com a opção ligada (ela vem desligada). Isso ainda **não foi validado** em Windows real; confira em piloto antes de depender dela.
 
 ## Preparar e gerar
 
