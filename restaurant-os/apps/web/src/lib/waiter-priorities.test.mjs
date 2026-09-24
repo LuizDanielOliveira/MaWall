@@ -3,9 +3,11 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import * as readyToServe from "./ready-to-serve.js";
 
 // Execute the complete production module. Only rendering/transport/translation
-// dependencies are substituted; no decision or comparator is copied here.
+// dependencies are substituted; no decision or comparator is copied here. The
+// "ready to serve" rule is a decision, so the REAL shared module is handed in.
 function load(options = {}) {
   const effects = [],
     ticks = [],
@@ -44,6 +46,7 @@ function load(options = {}) {
         ["OPEN", "IN_PREPARATION", "READY"].includes(status),
     },
     "../lib/waiter-app-access": { canOperateFloorApp: () => false },
+    "../lib/ready-to-serve.js": readyToServe,
     "./waiter-demo-data": {
       useWaiterDemo: () => ({ demoMode: Boolean(options.demo), tables: [] }),
     },

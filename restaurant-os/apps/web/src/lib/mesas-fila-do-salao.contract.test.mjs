@@ -63,9 +63,15 @@ const mesa = (over = {}) => ({
   sessions: over.sessions ?? [],
 });
 
+/*
+ * `status: "OPEN"` e o que a lista de mesas da API manda (`where: OPEN`). A
+ * fila nao lia esse campo ate 24/09/2026; desde entao "pronto" vem de
+ * `lib/ready-to-serve`, que procura a sessao ABERTA, como o mapa e o garcom.
+ */
 const sessao = ({ horasAberta = 1, pedidos = [], totalCents = 0 } = {}) => [
   {
     id: "s1",
+    status: "OPEN",
     openedAt: new Date(AGORA - horasAberta * HORA).toISOString(),
     partySize: 4,
     bill: { totalCents },

@@ -48,6 +48,7 @@ import {
   type TableStatus,
 } from "../../lib/api";
 import { forecastRefetchDelayMs } from "../../lib/forecast-refresh";
+import { ordersHaveReadyToServe } from "../../lib/ready-to-serve.js";
 import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
@@ -2705,9 +2706,9 @@ export function SalonView({
                         order.status === "IN_PREPARATION" ||
                         order.status === "PARTIALLY_READY",
                     );
-                    const ready = orders.some(
-                      (order) => order.status === "READY",
-                    );
+                    // A mesma regra do no e da fila: um prato no passe
+                    // basta, mesmo com o pedido `PARTIALLY_READY`.
+                    const ready = ordersHaveReadyToServe(orders);
                     return (
                       <p className="salon-table-drawer-orders">
                         <strong>
