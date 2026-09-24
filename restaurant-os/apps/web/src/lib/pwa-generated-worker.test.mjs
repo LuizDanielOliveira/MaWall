@@ -19,19 +19,23 @@ test('the actual VitePWA worker registers online navigation without its default 
   await mkdir(join(directory, 'public'));
   await Promise.all([
     writeFile(join(directory, 'index.html'), '<!doctype html><html><head></head><body><script type="module" src="/entry.js"></script></body></html>'),
-    writeFile(join(directory, 'entry.js'), 'document.addEventListener("click", () => import("./screen.js"));'),
+    writeFile(join(directory, 'entry.js'), 'document.addEventListener("click", () => import("./screen.js"));\ndocument.addEventListener("dblclick", () => import("./studio-three-core.js"));'),
     writeFile(join(directory, 'screen.js'), 'document.body.dataset.screen = "lazy-screen";'),
+    writeFile(join(directory, 'studio-three-core.js'), 'document.body.dataset.salon = "optional-3d";'),
     writeFile(join(directory, 'public', 'push-sw.js'), 'self.addEventListener("push", () => {});'),
   ]);
   const [{ build }, { VitePWA }] = await Promise.all([
     import(pathToFileURL(require.resolve('vite')).href),
     import(pathToFileURL(require.resolve('vite-plugin-pwa')).href),
   ]);
+  // The gate runs node --test with NODE_ENV=test, which VitePWA would copy
+  // into an unminified development worker. Production ships the minified one.
   await build({
     configFile: false,
     root: directory,
+    mode: 'production',
     logLevel: 'silent',
-    plugins: VitePWA({ registerType: 'prompt', injectRegister: 'script', manifest: false, includeAssets: ['push-sw.js'], workbox: webWorkboxPolicy }),
+    plugins: VitePWA({ mode: 'production', registerType: 'prompt', injectRegister: 'script', manifest: false, includeAssets: ['push-sw.js'], workbox: webWorkboxPolicy }),
   });
   const generated = await readFile(join(directory, 'dist', 'sw.js'), 'utf8');
   assert.doesNotMatch(generated, /new\s+\w+\.NavigationRoute\(/, 'VitePWA must not inject a route ahead of our NetworkOnly strategy');
@@ -43,4 +47,7 @@ test('the actual VitePWA worker registers online navigation without its default 
   const lazyChunk = files.find(file => /^screen-.*\.js$/.test(file));
   assert.ok(lazyChunk, 'the test must emit a genuinely lazy chunk');
   assert.ok(generated.includes(`assets/${lazyChunk}`), 'an unvisited route must already be precached');
+  const studioChunk = files.find(file => /^studio-three-core-.*\.js$/.test(file));
+  assert.ok(studioChunk, 'the test must emit a genuinely lazy 3D chunk');
+  assert.ok(!generated.includes(`assets/${studioChunk}`), 'the optional 3D salon is fetched on use, never precached');
 });

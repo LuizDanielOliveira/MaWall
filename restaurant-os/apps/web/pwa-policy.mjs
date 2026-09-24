@@ -5,6 +5,19 @@
  */
 export const OFFLINE_SHELL_URL = '/index.html?__mawall_offline_shell=1';
 
+/**
+ * The 3D salon is optional (#227): its runtime, artwork and entry modules are
+ * fetched on first use and then kept by the runtime code cache, never
+ * precached on every installed device. Names follow STUDIO_RUNTIME_CHUNKS in
+ * vite.config.ts; scripts/check-salon-studio-bundle.mjs independently checks
+ * the built worker by name and by 3D source signatures.
+ */
+export const OPTIONAL_STUDIO_ASSET = /^assets\/(?:studio-(?:three-|fiber[-~]|react-reconciler[-~]|scene-controls[-~]|art-|renderer-)|FloorStudioBridge-|SalonStudio-|StudioImportedModel-)/;
+
+export function withoutOptionalStudio(manifest) {
+  return { manifest: manifest.filter((entry) => !OPTIONAL_STUDIO_ASSET.test(entry.url)), warnings: [] };
+}
+
 export function offlineShellManifest(manifest) {
   return {
     manifest: manifest.map((entry) => entry.url === 'index.html'
@@ -18,9 +31,10 @@ export function offlineShellManifest(manifest) {
 export const webWorkboxPolicy = {
   importScripts: ['/push-sw.js'],
   // Code only: no API responses, customer data, drafts or large media assets.
-  // Lazy routes are included so an open A tab still works after B replaces A.
+  // Lazy routes are included so an open A tab still works after B replaces A;
+  // the optional 3D salon is the one exception (see OPTIONAL_STUDIO_ASSET).
   globPatterns: ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}'],
-  manifestTransforms: [offlineShellManifest],
+  manifestTransforms: [withoutOptionalStudio, offlineShellManifest],
   // The query alias stops precacheAndRoute from capturing / or /index.html
   // before our online navigation route. It is fetched from the same index file.
   directoryIndex: null,

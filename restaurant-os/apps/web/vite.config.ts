@@ -352,6 +352,9 @@ const REALTIME_TRANSPORT_CHUNK = {
  * Dependencies stay in their own groups: capturing React here would make the
  * public shell/waiter download 3D code before the user requests the salon. */
 const STUDIO_RUNTIME_CHUNKS = [
+  // The `import * as THREE` namespace lives in the barrel itself. Unnamed, it
+  // lands in a generic `dist-*` chunk that the service worker would precache.
+  { name: 'studio-three-namespace', test: /[\\/]three[\\/]src[\\/]Three\.js$/ },
   { name: 'studio-three-math', test: /[\\/]three[\\/]src[\\/](?:math[\\/]|constants\.js|utils\.js)/ },
   { name: 'studio-three-core', test: /[\\/]three[\\/]src[\\/]core[\\/]/ },
   { name: 'studio-three-geometry', test: /[\\/]three[\\/]src[\\/](?:geometries|extras)[\\/]/ },
@@ -363,7 +366,8 @@ const STUDIO_RUNTIME_CHUNKS = [
   { name: 'studio-three-addons', test: /[\\/](?:three[\\/]examples[\\/]jsm|three-stdlib)[\\/]/ },
   { name: 'studio-react-reconciler', test: /[\\/]react-reconciler[\\/]/ },
   { name: 'react-dom-runtime', test: /[\\/]react-dom[\\/]/ },
-  { name: 'studio-fiber', test: /[\\/]@react-three[\\/]fiber[\\/]/ },
+  // react-use-measure is a Fiber-only dependency; the panel never imports it.
+  { name: 'studio-fiber', test: /[\\/](?:@react-three[\\/]fiber|react-use-measure)[\\/]/ },
   { name: 'studio-scene-controls', test: /[\\/]@react-three[\\/]drei[\\/]/ },
   { name: 'studio-art-equipment', test: /[\\/]floor-map[\\/](?:StudioEquipment|StudioAccessories|studio-equipment-geometry|studio-accessory-geometry)\.tsx?$/ },
   { name: 'studio-art-seating', test: /[\\/]floor-map[\\/](?:SalonFurniture|StudioSeating|StudioSeatingBatch|StudioArcadeAvatar|studio-arcade-geometry|studio-seating-layout|studio-seating-batch)\.tsx?$/ },
