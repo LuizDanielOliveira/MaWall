@@ -460,6 +460,13 @@ jobs:
           pnpm --filter @restaurant-os/api-client test
           pnpm --filter @restaurant-os/offline-sync test
 
+      # Ate 24/09/2026 os testes de `apps/desktop` nao rodavam em CI nenhum.
+      # Electron simulado: nao precisa do binario (o workspace nem o baixa).
+      # O autoteste do roteador prende este passo sem `if:` nem
+      # `continue-on-error:`.
+      - name: Desktop app (Electron) contract tests
+        run: pnpm --filter @restaurant-os/desktop test
+
       - name: Build
         run: pnpm build
 

@@ -556,6 +556,12 @@ const selfTestPlanner = () => {
       deps: "false",
     },
     {
+      path: "restaurant-os/apps/desktop/src/main.cjs",
+      ci: "gate",
+      semgrep: "true",
+      deps: "false",
+    },
+    {
       path: "restaurant-os/pnpm-lock.yaml",
       ci: "gate",
       semgrep: "false",
@@ -891,6 +897,35 @@ const selfTestPlanner = () => {
       "ci.yml: o provisionamento do Firefox voltou a ser continue-on-error; falhar em provisionar passaria por sucesso e o segundo motor deixaria de ser medido",
     );
   }
+
+  // O APP DESKTOP ENTROU NO CI EM 24/09/2026, num passo proprio de
+  // full-quality; ate entao os testes de `apps/desktop` nao rodavam em lugar
+  // nenhum. O passo precisa existir, EXECUTAR o comando (`run:` ancorado, nao
+  // prosa) e nao ter `if:` nem `continue-on-error:`: qualquer um dos tres o
+  // tiraria da medicao com o job continuando verde e com o mesmo nome.
+  const desktopStep = fullQualitySteps.find(
+    (step) => step.name === "Desktop app (Electron) contract tests",
+  );
+  if (!desktopStep) {
+    throw new Error(
+      "ci.yml: o passo dos testes do app desktop sumiu de full-quality; os testes do Electron voltariam a nao rodar em lugar nenhum do CI",
+    );
+  }
+  if (
+    !/^ {8}run: pnpm --filter @restaurant-os\/desktop test\s*$/m.test(
+      desktopStep.body,
+    )
+  ) {
+    throw new Error(
+      "ci.yml: o passo do app desktop nao executa mais `pnpm --filter @restaurant-os/desktop test`",
+    );
+  }
+  if (/^ {8}(?:if|continue-on-error):/m.test(desktopStep.body)) {
+    throw new Error(
+      "ci.yml: o passo do app desktop ganhou if: ou continue-on-error:; ele deixaria de medir em pull_request com o job continuando verde",
+    );
+  }
+
   if (
     !workflowJobBlock(ciWorkflow, "browser-quality-build").includes(
       "needs: full-quality",
@@ -1230,6 +1265,15 @@ const etapas = [
     nome: "sincronizacao offline",
     comando: "pnpm",
     args: ["--filter", "@restaurant-os/offline-sync", "test"],
+  },
+  {
+    // Ate 24/09/2026 os 29 testes de `apps/desktop` nao rodavam em portao
+    // nenhum, nem aqui nem no CI: isolamento do preload, IPC por origem,
+    // permissoes e o spooler que decide se um cupom saiu ou ficou incerto.
+    // O Electron e simulado; nao precisa do binario, que o workspace nem baixa.
+    nome: "app desktop (Electron com runtime simulado)",
+    comando: "pnpm",
+    args: ["--filter", "@restaurant-os/desktop", "test"],
   },
   {
     nome: "cliente Prisma gerado no clone limpo",
