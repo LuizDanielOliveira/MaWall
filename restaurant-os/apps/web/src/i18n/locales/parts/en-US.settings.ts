@@ -46,6 +46,28 @@ const enUSSettings = {
      * role goes to, and how to undo a wrong pairing.
      */
     printers: {
+      native: {
+        title: "Printers on this computer",
+        description:
+          "Select ESC/POS-compatible thermal printers installed in Windows. Routes apply only to this computer.",
+        refresh: "Refresh list",
+        openSettings: "MaWall devices",
+        loading: "Loading printers…",
+        loadError: "Could not load printers on this computer.",
+        empty:
+          "No printers installed. Add one in Windows and refresh the list.",
+        unassigned: "No printer selected",
+        unavailable: "unavailable",
+        missing:
+          "The saved printer is unavailable. Refresh the list or select another printer.",
+        save: "Save",
+        saving: "Saving…",
+        saveError: "Could not save. The previous route was kept.",
+        saved: "Route saved on this computer.",
+        settingsError: "Could not open MaWall devices.",
+        submittedHint:
+          "Submission confirms acceptance by the Windows queue. Check the paper output.",
+      },
       title: "Printers on this terminal",
       description:
         "Each kind of document prints on the printer you picked here, on this device. The pairing belongs to this terminal's browser: it does not apply to the branch's other terminals and is never sent to the server.",

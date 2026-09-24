@@ -1,0 +1,76 @@
+.native-printer-routes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.native-printer-routes-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+}
+
+.native-printer-routes-row label {
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.native-printer-routes-row select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.native-printer-routes-save {
+  justify-content: center;
+}
+
+.native-printer-routes-feedback {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.native-printer-routes-feedback:empty {
+  display: none;
+}
+
+.native-printer-routes-error {
+  margin: 0;
+  color: var(--ros-danger, #be3434);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.native-printer-routes :is(button, select):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.native-printer-routes :is(button, select):focus-visible {
+  outline: 2px solid var(--ros-focus, var(--ros-text));
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .native-printer-routes-row {
+    grid-template-columns: minmax(0, 1fr) 96px;
+  }
+
+  .native-printer-routes-row label {
+    grid-column: 1 / -1;
+  }
+}
