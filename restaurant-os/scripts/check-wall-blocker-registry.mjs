@@ -134,8 +134,10 @@ const registrados = new Set(
 );
 
 /*
- * Uma parede pode fechar mais de uma capacidade — `PUBLIC_LINK_NOT_REVALIDATED`
- * fecha duas. O relato e POR PAREDE, nomeando as capacidades que ela tranca:
+ * Uma parede pode fechar mais de uma capacidade — `INT_01_NOT_CERTIFIED` fecha
+ * duas (iFood e escritas de integracao); `PUBLIC_LINK_NOT_REVALIDATED` fechava
+ * cupom e vale ate cair em 14/09/2026. O relato e POR PAREDE, nomeando as
+ * capacidades que ela tranca:
  * reportar por capacidade repetiria a mesma linha, e portao que se repete
  * ensina a ler o relato na diagonal.
  */

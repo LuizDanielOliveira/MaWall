@@ -35,13 +35,17 @@ import {
  * chamava. Este bloco e o chamador.
  *
  * A PAREDE, E POR QUE ELA E DITA E NAO OBEDECIDA. `PUBLIC_COUPON` e capacidade
- * de release com `safeDefault: false`, e em producao ela esta em
- * `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` sob `PUBLIC_LINK_NOT_REVALIDATED`:
- * nem com a env ligada o cupom vale hoje. O cadastro segue liberado de proposito
- * — preparar promocao antes de a parede cair e trabalho legitimo, e esconder a
- * tela so faria o dono cadastrar por outro caminho. O que nao pode acontecer e
- * ele anunciar no Instagram um codigo que a loja recusa em silencio. Por isso a
- * tela nasce funcional E honesta: quando a capacidade esta desligada, ela diz.
+ * de release com `safeDefault: false`. Ate 14/09/2026 ela tambem estava em
+ * `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` sob `PUBLIC_LINK_NOT_REVALIDATED` e
+ * nem com a env ligada o cupom valia em producao; essa trava de codigo caiu, e
+ * hoje quem decide e a env, desligada ate o dono vira-la (decisao de
+ * 24/09/2026, tarefa 22). O estado que a tela mostra vem do servidor
+ * (`capabilities.coupon`, o valor efetivo), nunca de uma suposicao daqui. O
+ * cadastro segue liberado de proposito — preparar promocao antes de a chave
+ * virar e trabalho legitimo, e esconder a tela so faria o dono cadastrar por
+ * outro caminho. O que nao pode acontecer e ele anunciar no Instagram um codigo
+ * que a loja recusa em silencio. Por isso a tela nasce funcional E honesta:
+ * quando a capacidade esta desligada, ela diz.
  *
  * ONDE ESTE BLOCO MORA. No painel da Loja online, ao lado de horario e pausa,
  * porque e onde o SERVIDOR ja disse que cupom mora ("configuracao da loja
