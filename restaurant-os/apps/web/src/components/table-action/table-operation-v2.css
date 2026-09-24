@@ -1102,11 +1102,16 @@
   flex: 0 0 auto;
   margin: var(--to-band) var(--to-gutter) 0;
   padding: 9px 10px 9px 13px;
-  /* "Itens prontos" é sinal positivo → verde success, não acento de marca. */
-  border: 1px solid color-mix(in srgb, var(--ros-success) 30%, transparent);
+  /* "Itens prontos" é o estado PRONTO da mesa (prato esperando o garçom), não
+     acento de marca nem o verde genérico de sucesso: desde 24/09/2026 usa
+     `--ros-table-ready` (Lima), o mesmo pronto do mapa, da fila de Mesas e do
+     garçom. O texto usa a tinta da casa (80 % de tom + 20 % de texto): o Lima
+     cru mede 4,11:1 no branco; a tinta mede 4,84:1 sobre este fundo no claro
+     e 7,27:1 no escuro. */
+  border: 1px solid color-mix(in srgb, var(--ros-table-ready) 30%, transparent);
   border-radius: 13px;
-  background: var(--ros-success-soft);
-  color: var(--ros-success-strong);
+  background: color-mix(in srgb, var(--ros-table-ready) 10%, var(--to-paper));
+  color: color-mix(in srgb, var(--ros-table-ready) 80%, var(--ros-text));
 }
 
 /* Command: menu and current draft deliberately use different surfaces. */

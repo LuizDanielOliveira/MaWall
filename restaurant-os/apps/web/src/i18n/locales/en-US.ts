@@ -767,6 +767,7 @@ const enUS: TranslationResource = {
       available: "Available",
       occupied: "Occupied",
       preparing: "Preparing",
+      ready: "Ready",
       payment: "Payment",
       dirty: "Dirty",
       blocked: "Blocked",

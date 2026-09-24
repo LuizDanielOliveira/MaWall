@@ -35,6 +35,7 @@
   --status-payment: var(--ros-table-payment);
   --status-cleaning: var(--ros-table-dirty);
   --status-blocked: var(--ros-table-blocked);
+  --status-ready: var(--ros-table-ready);
   --status-attention: var(--ros-danger);
   --floor-ink: var(--map-text-primary);
   --floor-muted: var(--map-text-secondary);

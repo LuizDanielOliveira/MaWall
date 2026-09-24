@@ -807,6 +807,7 @@ const ptBR = {
       available: "Disponível",
       occupied: "Ocupada",
       preparing: "Em preparo",
+      ready: "Pronto",
       payment: "Pagamento",
       dirty: "Suja",
       blocked: "Bloqueada",
