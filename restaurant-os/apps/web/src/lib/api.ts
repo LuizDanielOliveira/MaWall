@@ -3054,7 +3054,25 @@ export type GatewayStatement = {
   unscheduledNetCents: number;
 };
 
+/** Confirmed canonical reversals, selected by refund date within the branch. */
+export type RefundReport = {
+  basis: "REVERSAL_DATE";
+  count: number;
+  totalCents: number;
+  cashCents: number;
+  electronicCents: number;
+  cashFromOtherRegistersCents: number;
+  items: Array<{
+    id: string; billId: string; paymentId: string; kind: string;
+    amountCents: number; reason: string; createdAt: string; method: string;
+    originalCashRegisterId: string | null;
+  }>;
+  truncated: boolean;
+};
+
 export type PaymentsReport = {
+  grossCents?: number;
+  refunds?: RefundReport;
   period: ReportPeriod;
   /** Ja LIQUIDO de estorno. Ver `reversedCents`, que diz quanto foi abatido. */
   totalCents: number;
@@ -3084,6 +3102,7 @@ export type PaymentsReport = {
     count: number;
     /** LIQUIDO do estorno deste mesmo metodo. Pode ser NEGATIVO. */
     amountCents: number;
+    grossCents?: number;
     /** Quanto deste metodo voltou para o cliente no periodo. */
     reversedCents: number;
     percent: number;
@@ -3204,6 +3223,7 @@ export type CategoriesReport = {
 };
 
 export type CashReport = {
+  refunds?: RefundReport;
   period: ReportPeriod;
   registers: Array<{
     id: string;
@@ -6739,6 +6759,9 @@ export type PaymentMethodSummary = Record<
   {
     count: number;
     amountCents: number;
+    grossCents?: number;
+    reversedCents?: number;
+    reversedCount?: number;
   }
 >;
 
@@ -6831,6 +6854,7 @@ export type CashWalletOverview = {
 };
 
 export type CashRegisterSummary = {
+  refunds?: RefundReport;
   cashRegister: CashRegister;
   period: {
     openedAt: string;
@@ -6850,6 +6874,10 @@ export type CashRegisterSummary = {
   };
   totals: {
     grossPaymentsCents: number;
+    receivedPaymentsCents?: number;
+    reversedPaymentsCents?: number;
+    reversedPaymentsCount?: number;
+    netPaymentsCents?: number;
     paymentRecordsCount: number;
     closedBillsCount: number;
     openBillsCount: number;
@@ -7516,6 +7544,13 @@ export type PaymentReceiptDocumentData = {
 };
 
 export type CashSummaryDocumentData = {
+  refunds?: RefundReport;
+  totals?: {
+    receivedPaymentsCents: number;
+    reversedPaymentsCents: number;
+    reversedPaymentsCount: number;
+    netPaymentsCents: number;
+  };
   registerCode: string;
   name: string;
   partial: boolean;
@@ -7537,7 +7572,7 @@ export type CashSummaryDocumentData = {
     counted: number | null;
     difference: number | null;
   };
-  payments: { method: PaymentMethod; amountCents: number }[];
+  payments: { method: PaymentMethod; amountCents: number; grossCents?: number; reversedCents?: number; reversedCount?: number }[];
   note: string | null;
 };
 

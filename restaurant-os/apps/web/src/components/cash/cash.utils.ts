@@ -31,8 +31,9 @@ const paymentMethodKey: Record<PaymentMethod, string> = {
   PENDING: "cash.paymentMethod.pending",
 };
 
-export function paymentMethodLabel(t: Translator, method: PaymentMethod) {
-  return t(paymentMethodKey[method]);
+export function paymentMethodLabel(t: Translator, method: PaymentMethod | string) {
+  const key = paymentMethodKey[method as PaymentMethod];
+  return key ? t(key) : method;
 }
 
 const cashMovementKey: Record<CashMovementType, string> = {

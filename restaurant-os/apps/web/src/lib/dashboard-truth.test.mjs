@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { authenticatedQualityFixtureScript } from '../../../../scripts/check-web-browser-quality.mjs';
+import { registerTsxHooks } from './testing/mount-tsx.mjs';
+registerTsxHooks({ stubs: { '/i18n/index.ts': 'export default { t: key => key };' } });
+const { resolveReportPreset } = await import('../components/reports/report-explorer-state.ts');
+const { configureFormatting } = await import('../ui/formatters.ts');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const web = 'apps/web/src/';
 const backend = 'services/api/src/';
@@ -209,13 +213,11 @@ test('A5 backend propagates failed refresh instead of returning arbitrarily old 
   assert.equal((await service.latest('tenant', 'branch', new Date('2026-09-05T10:09Z'))).freshness, 'fresh');
 });
 test('D5 report presets follow branch calendar across midnight, DST and month boundaries', () => {
-  let timeZone = 'America/Sao_Paulo';
-  const code = source(web + 'components/reports/ReportsCenter.tsx'); const a = code.indexOf('function resolvePreset('); const b = code.indexOf('function money(', a);
-  const { resolvePreset } = run(code.slice(a, b), ['resolvePreset'], { currentBranchDateKey: date => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date), addCalendarDays: (key, days) => { const date = new Date(`${key}T12:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); } });
-  assert.equal(resolvePreset('today', {}, new Date('2026-09-06T01:00Z')).from, '2026-09-05');
-  timeZone = 'America/New_York';
-  assert.equal(resolvePreset('7d', {}, new Date('2026-03-09T01:00Z')).from, '2026-03-02');
-  const lastMonth = resolvePreset('lastMonth', {}, new Date('2026-03-01T15:00Z'));
+  configureFormatting({ locale: 'pt-BR', currency: 'BRL', timeZone: 'America/Sao_Paulo' });
+  assert.equal(resolveReportPreset('today', {}, new Date('2026-09-06T01:00Z')).from, '2026-09-05');
+  configureFormatting({ locale: 'pt-BR', currency: 'BRL', timeZone: 'America/New_York' });
+  assert.equal(resolveReportPreset('7d', {}, new Date('2026-03-09T01:00Z')).from, '2026-03-02');
+  const lastMonth = resolveReportPreset('lastMonth', {}, new Date('2026-03-01T15:00Z'));
   assert.equal(lastMonth.from, '2026-02-01'); assert.equal(lastMonth.to, '2026-02-28');
 });
 

@@ -191,7 +191,9 @@ const SettingsCenter = retryableLazyComponent(
 );
 // Ver `withLocalePart`: a parte do catalogo viaja com o chunk da rota.
 const ReportsCenter = retryableLazyComponent(
-  withLocalePart("reports", () =>
+  // ChannelReviewsPanel also needs the integrations catalog on this route.
+  // As duas partes precisam chegar antes do primeiro render desta rota.
+  withLocalePart(["reports", "integrations"], () =>
     loadSectionModule<typeof ReportsCenterModule>("reports").then(
       ({ ReportsCenter }) => ({ default: ReportsCenter }),
     ),

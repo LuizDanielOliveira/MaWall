@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import type {
-  DocumentEnvelope,
-  CashSummaryDocumentData,
-} from "../../lib/api";
-import { formatDateTime, formatMoney, paymentMethodLabel } from "./documents.utils";
+import type { DocumentEnvelope, CashSummaryDocumentData } from "../../lib/api";
+import {
+  formatDateTime,
+  formatMoney,
+  paymentMethodLabel,
+} from "./documents.utils";
 
 /** Resumo de caixa — gaveta, pagamentos e diferenca. */
 export function CashSummaryDocument({
@@ -16,6 +17,7 @@ export function CashSummaryDocument({
   const currency = envelope.branch.currency;
   const tz = envelope.branch.timezone;
   const drawer = d.drawer;
+  const payments = d.payments.filter((payment) => payment.method !== "PENDING");
 
   return (
     <div className="doc-body doc-cash">
@@ -45,19 +47,20 @@ export function CashSummaryDocument({
       </dl>
 
       {d.partial && (
-        <p className="doc-badge-warn">
-          {t("documents.cash.partial")}
-        </p>
+        <p className="doc-badge-warn">{t("documents.cash.partial")}</p>
       )}
 
       <p className="doc-section-title">{t("documents.cash.drawer")}</p>
+      {!d.partial && (
+        <p className="doc-note">{t("documents.cash.closedDrawerBasis")}</p>
+      )}
       <dl className="doc-totals">
         <div>
           <dt>{t("documents.cash.opening")}</dt>
           <dd>{formatMoney(drawer.opening, currency)}</dd>
         </div>
         <div>
-          <dt>{t("documents.cash.cashReceived")}</dt>
+          <dt>{t("documents.cash.cashReceivedNet")}</dt>
           <dd>{formatMoney(drawer.cashReceived, currency)}</dd>
         </div>
         <div>
@@ -98,17 +101,100 @@ export function CashSummaryDocument({
         </div>
       </dl>
 
-      {d.payments.length > 0 && (
+      <p className="doc-section-title">{t("documents.cash.receipts")}</p>
+      <p className="doc-note">{t("documents.cash.linkedBasis")}</p>
+      <dl className="doc-totals">
+        <div>
+          <dt>{t("documents.cash.grossReceived")}</dt>
+          <dd>
+            {d.totals
+              ? formatMoney(d.totals.receivedPaymentsCents, currency)
+              : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("documents.cash.confirmedReversals")}</dt>
+          <dd>
+            {d.totals
+              ? formatMoney(d.totals.reversedPaymentsCents, currency)
+              : "—"}
+          </dd>
+        </div>
+        <div className="doc-totals-grand">
+          <dt>{t("documents.cash.netReceived")}</dt>
+          <dd>
+            {d.totals ? formatMoney(d.totals.netPaymentsCents, currency) : "—"}
+          </dd>
+        </div>
+      </dl>
+      {!d.totals && (
+        <p className="doc-note">{t("documents.cash.breakdownUnavailable")}</p>
+      )}
+
+      {payments.length > 0 && (
         <>
-          <p className="doc-section-title">{t("documents.cash.paymentsByMethod")}</p>
+          <p className="doc-section-title">
+            {t("documents.cash.paymentsByMethod")}
+          </p>
           <dl className="doc-totals">
-            {d.payments.map((payment, index) => (
-              <div key={index}>
-                <dt>{paymentMethodLabel(payment.method)}</dt>
+            {payments.map((payment) => (
+              <div key={payment.method}>
+                <dt>
+                  {paymentMethodLabel(payment.method)}
+                  <br />
+                  <small>
+                    {t("documents.cash.methodBreakdown", {
+                      gross:
+                        payment.grossCents == null
+                          ? "—"
+                          : formatMoney(payment.grossCents, currency),
+                      refunded:
+                        payment.reversedCents == null
+                          ? "—"
+                          : formatMoney(payment.reversedCents, currency),
+                    })}
+                  </small>
+                </dt>
                 <dd>{formatMoney(payment.amountCents, currency)}</dd>
               </div>
             ))}
           </dl>
+        </>
+      )}
+
+      <p className="doc-note">{t("documents.cash.drawerHint")}</p>
+      {d.refunds && (
+        <>
+          <p className="doc-section-title">
+            {t("documents.cash.periodReversals")}
+          </p>
+          <p className="doc-note">{t("documents.cash.periodBasis")}</p>
+          <dl className="doc-totals">
+            <div>
+              <dt>
+                {t("documents.cash.reversalsCount", { count: d.refunds.count })}
+              </dt>
+              <dd>{formatMoney(d.refunds.totalCents, currency)}</dd>
+            </div>
+            <div>
+              <dt>{t("documents.cash.electronicReversals")}</dt>
+              <dd>{formatMoney(d.refunds.electronicCents, currency)}</dd>
+            </div>
+            <div>
+              <dt>{t("documents.cash.cashReversals")}</dt>
+              <dd>{formatMoney(d.refunds.cashCents, currency)}</dd>
+            </div>
+          </dl>
+          {d.refunds.cashFromOtherRegistersCents > 0 && (
+            <p className="doc-note">
+              {t("documents.cash.otherDrawer", {
+                amount: formatMoney(
+                  d.refunds.cashFromOtherRegistersCents,
+                  currency,
+                ),
+              })}
+            </p>
+          )}
         </>
       )}
 
