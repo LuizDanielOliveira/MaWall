@@ -1,8 +1,8 @@
 {
   "name": "@restaurant-os/desktop",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "private": true,
-  "description": "MaWall Desktop para Windows — piloto conectado com impressao nativa",
+  "description": "MaWall Desktop para Windows — piloto conectado com impressão nativa",
   "author": "MaWall Tecnologia",
   "main": "src/main.cjs",
   "scripts": {
@@ -37,6 +37,7 @@
     "files": [
       "src/**/*",
       "assets/**/*",
+      "!assets/installer-*.bmp",
       "package.json"
     ],
     "win": {
@@ -54,6 +55,11 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "MaWall",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeader": "assets/installer-header.bmp",
+      "installerSidebar": "assets/installer-sidebar.bmp",
+      "uninstallerSidebar": "assets/installer-sidebar.bmp",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": false,
       "installerLanguages": [

@@ -5,6 +5,11 @@ const APP_URL = `${APP_ORIGIN}/`;
 const LOCAL_ORIGIN = 'mawall-local://desktop';
 const SETTINGS_URL = `${LOCAL_ORIGIN}/settings.html`;
 const UNAVAILABLE_URL = `${LOCAL_ORIGIN}/unavailable.html`;
+const TITLEBAR_URL = `${LOCAL_ORIGIN}/titlebar.html`;
+const BOOT_URL = `${LOCAL_ORIGIN}/boot.html`;
+// Local pages that may call native IPC, each bound to one exact URL.
+const LOCAL_PAGES = Object.freeze({ settings: SETTINGS_URL, unavailable: UNAVAILABLE_URL, chrome: TITLEBAR_URL });
+const CHROME_ACTIONS = Object.freeze(['devices', 'menu', 'zoom-reset', 'retry']);
 const ROLES = Object.freeze(['kitchen', 'bar', 'cashier']);
 const MAX_PRINT_BYTES = 256 * 1024;
 
@@ -31,11 +36,38 @@ function authorizeSender(event, windows, allowed) {
     if (!event.senderFrame || event.senderFrame !== contents.mainFrame) continue;
     const frameUrl = event.senderFrame.url;
     const contentsUrl = contents.getURL();
-    if (kind === 'app' && isAppUrl(frameUrl) && isAppUrl(contentsUrl)) return;
-    const required = kind === 'settings' ? SETTINGS_URL : UNAVAILABLE_URL;
-    if (kind !== 'app' && frameUrl === required && contentsUrl === required) return;
+    if (kind === 'app') {
+      if (isAppUrl(frameUrl) && isAppUrl(contentsUrl)) return;
+      continue;
+    }
+    const required = Object.hasOwn(LOCAL_PAGES, kind) ? LOCAL_PAGES[kind] : null;
+    if (required && frameUrl === required && contentsUrl === required) return;
   }
   throw new Error('Origem da solicitação nativa não autorizada.');
+}
+
+/**
+ * Title bar actions: closed list; an anchor only for the menu, as safe integers
+ * inside the current bar. Anything else throws before any native effect.
+ */
+function validateChromeAction(args, bar) {
+  if (!Array.isArray(args) || args.length < 1 || args.length > 2) throw new Error('Argumentos nativos inválidos.');
+  const [name, anchor] = args;
+  if (typeof name !== 'string' || !CHROME_ACTIONS.includes(name)) throw new Error('Ação da barra inválida.');
+  if (args.length === 1) return { name, anchor: null };
+  if (name !== 'menu') throw new Error('Ação da barra inválida.');
+  const prototype = anchor && typeof anchor === 'object' ? Object.getPrototypeOf(anchor) : undefined;
+  if (!anchor || typeof anchor !== 'object' || Array.isArray(anchor) ||
+      (prototype !== Object.prototype && prototype !== null)) throw new Error('Posição do menu inválida.');
+  const keys = Object.keys(anchor).sort();
+  if (keys.length !== 2 || keys[0] !== 'x' || keys[1] !== 'y') throw new Error('Posição do menu inválida.');
+  const { x, y } = anchor;
+  const width = bar?.width;
+  const height = bar?.height;
+  if (![x, y, width, height].every(Number.isSafeInteger) || x < 0 || y < 0 || x > width || y > height) {
+    throw new Error('Posição do menu inválida.');
+  }
+  return { name, anchor: { x, y } };
 }
 
 function requireArgs(args, count) {
@@ -105,6 +137,7 @@ function decodeEscPos(base64, role) {
   return bytes;
 }
 
-module.exports = { APP_ORIGIN, APP_URL, LOCAL_ORIGIN, SETTINGS_URL, UNAVAILABLE_URL, ROLES,
-  MAX_PRINT_BYTES, isAppUrl, isExternalHttps, authorizeSender, requireArgs,
+module.exports = { APP_ORIGIN, APP_URL, LOCAL_ORIGIN, SETTINGS_URL, UNAVAILABLE_URL, TITLEBAR_URL, BOOT_URL,
+  LOCAL_PAGES, CHROME_ACTIONS, ROLES, MAX_PRINT_BYTES, isAppUrl, isExternalHttps, authorizeSender,
+  validateChromeAction, requireArgs,
   validateRole, validatePrinterName, validateRoutes, decodeEscPos };
