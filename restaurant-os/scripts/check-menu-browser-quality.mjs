@@ -4084,6 +4084,15 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
   const layerScope = layer ?? document;
   for (const element of layerScope.querySelectorAll(INTERACTIVE)) {
     if (!visible(element)) continue;
+    // CONTEUDO QUE O NAVEGADOR NAO DESENHA nao pode perder o toque. O campo de
+    // observacao mora num `<details>` fechado; no Chromium 141 o conteudo
+    // fechado continua com caixa de layout (`content-visibility: hidden`), e
+    // `elementFromPoint` devolve o aviso de privacidade logo abaixo. Medido em
+    // 24/09 no percurso do vale: os dois "cobertos" tinham
+    // `closest("details:not([open])")` e `checkVisibility()` falso.
+    if (element.checkVisibility?.({ contentVisibilityAuto: true }) === false) {
+      continue;
+    }
     if (element.matches(":disabled, [aria-disabled='true']")) continue;
     // Controle que delega o toque ao proprio `<label>` (radio e checkbox
     // visualmente escondidos, `shop-checkout.css:561`) e padrao deliberado, nao
