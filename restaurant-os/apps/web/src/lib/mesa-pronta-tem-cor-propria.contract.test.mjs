@@ -257,15 +257,44 @@ test("o mapa 2D e o feed do salao leem --ros-table-ready, pela ponte da planta",
     "var(--ros-table-ready)",
     `stateToneVar.ready (${modelo.stateToneVar.ready}) nao chega em --ros-table-ready`,
   );
-  // Nenhum outro estado do mapa pode cair no Lima: pronto e so de pronto.
+  // Nenhum outro estado do mapa pode cair no Lima: pronto e so de pronto. E
+  // cada estado chega, pela ponte, no token que o anel 3D tambem le.
+  assert.deepEqual(
+    Object.keys(modelo.stateToneVar).sort(),
+    Object.keys(TOKEN_DE_ESTADO).sort(),
+  );
   for (const [estado, valor] of Object.entries(modelo.stateToneVar)) {
-    if (estado === "ready") continue;
-    assert.notEqual(
+    assert.equal(
       pelaPonte(valor),
-      "var(--ros-table-ready)",
-      `${estado} pinta com o Lima de pronto`,
+      `var(--${TOKEN_DE_ESTADO[estado]})`,
+      `${estado} (${valor}) nao chega em --${TOKEN_DE_ESTADO[estado]}`,
     );
   }
+
+  // O comentario de `stateToneVar` lista o token de cada estado; ele tem de
+  // dizer a verdade da ponte (a lista de matizes que morava ali ja mentia).
+  const fonteModelo = ler("../components/floor-map/salon-view-model.ts");
+  const doc =
+    /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*export const stateToneVar/.exec(
+      fonteModelo,
+    )?.[1];
+  assert.ok(doc, "stateToneVar perdeu o comentario que explica a paleta");
+  const declarados = Object.fromEntries(
+    [...doc.matchAll(/\b([a-z]+)\s+->\s+--([a-z-]+)/g)].map((m) => [
+      m[1],
+      m[2],
+    ]),
+  );
+  assert.deepEqual(
+    declarados,
+    TOKEN_DE_ESTADO,
+    "o comentario de stateToneVar nao bate com a ponte",
+  );
+  assert.doesNotMatch(
+    doc,
+    /ocupada=azul|aguardando=amarelo|producao=laranja/,
+    "a lista velha de matizes voltou ao comentario",
+  );
 
   const atividade = ler("../components/floor-map/salon-activity.ts");
   const cores = /export const salonActivityColor[^=]*=\s*\{([\s\S]*?)\};/.exec(
@@ -311,7 +340,7 @@ test("a fila de Mesas pinta pronto com o Lima e escreve com a tinta da casa", ()
   );
 });
 
-test("a operacao de mesa anuncia itens prontos com o mesmo Lima", () => {
+test("a operacao de mesa anuncia itens prontos com o mesmo Lima, na faixa e no ponto do pedido", () => {
   const operacao = semComentarios(
     ler("../components/table-action/table-operation-v2.css"),
   );
@@ -338,6 +367,87 @@ test("a operacao de mesa anuncia itens prontos com o mesmo Lima", () => {
     "o texto da faixa usa a tinta da casa",
   );
   assert.doesNotMatch(bloco, /--ros-success/);
+
+  // O mesmo modal lista os pedidos enviados com um ponto de estado. "Pronto,
+  // aguardando entrega" era o vermelho da marca — marca e acao, nao estado.
+  const pad = semComentarios(ler("../components/table-action/order-pad.css"));
+  const ponto = /\.pad-sent-dot\.is-ready \{([^}]*)\}/.exec(pad)?.[1];
+  assert.ok(ponto, "o ponto de pedido pronto sumiu de order-pad.css");
+  assert.match(ponto, /background: var\(--ros-table-ready\);/);
+  assert.doesNotMatch(
+    ponto,
+    /--ros-brand/,
+    "pedido pronto voltou a usar a cor da marca",
+  );
+  // Nenhum outro estado do bloco de pedidos enviados pode pintar com a marca.
+  for (const [, estado, corpo] of pad.matchAll(
+    /\.pad-sent-dot\.is-([a-z]+) \{([^}]*)\}/g,
+  )) {
+    assert.doesNotMatch(
+      corpo,
+      /--ros-brand/,
+      `o ponto ${estado} usa a cor da marca`,
+    );
+  }
+  // E ponto, nao texto: o piso e o de componente grafico, sobre a linha.
+  for (const tema of TEMAS) {
+    const medida = contraste(
+      token(tema, "ros-table-ready"),
+      token(tema, "ros-surface"),
+    );
+    assert.ok(
+      medida >= 3,
+      `${tema}: o ponto pronto mede ${medida.toFixed(2)}:1`,
+    );
+  }
+});
+
+test("o codigo da mesa na visao rapida escreve com a tinta da casa e passa AA em todo estado", () => {
+  /*
+   * `.salon-live-inspector-code` escreve no tom do estado (`--table-tone`,
+   * que e o `stateToneVar` da telemetria). Ate 24/09/2026 misturava o tom com
+   * um verde-escuro fixo sobre um quase-branco fixo: no escuro, onde os tons
+   * clareiam, TODO estado caia entre 2,4:1 e 4,0:1 — pronto em 2,40:1.
+   */
+  const planta = semComentarios(ler("../features/floor/floor-v2.css"));
+  const blocos = [
+    ...planta.matchAll(
+      /\.ros-floor-v3 \.salon-live-inspector-code \{([^}]*)\}/g,
+    ),
+  ].map((m) => m[1].replace(/\s+/g, " "));
+  assert.equal(blocos.length, 1, "o codigo da visao rapida tem um bloco so");
+  const [codigo] = blocos;
+  assert.match(
+    codigo,
+    /color: color-mix\(in srgb, var\(--table-tone\) 80%, var\(--ros-text\)\);/,
+    "o texto usa a tinta da casa",
+  );
+  assert.match(
+    codigo,
+    /background: color-mix\( ?in srgb, var\(--table-tone\) 7%, var\(--ros-surface-raised\) ?\);/,
+    "o fundo segue o tema, nunca um branco fixo",
+  );
+  assert.doesNotMatch(
+    codigo,
+    /#[0-9a-fA-F]{3,8}\b/,
+    "hex fixo nao segue o tema",
+  );
+
+  for (const tema of TEMAS) {
+    const texto = token(tema, "ros-text");
+    const fundo = token(tema, "ros-surface-raised");
+    for (const [estado, nome] of Object.entries(TOKEN_DE_ESTADO)) {
+      const tom = token(tema, nome);
+      const medida = contraste(
+        mistura(tom, texto, 0.8),
+        mistura(tom, fundo, 0.07),
+      );
+      assert.ok(
+        medida >= 4.5,
+        `${tema}: codigo da mesa ${estado} (--${nome} ${tom}) mede ${medida.toFixed(2)}:1`,
+      );
+    }
+  }
 });
 
 test("o garcom pinta pronto com o Lima na fila de prioridades, na lista de mesas e na acao da mesa", () => {

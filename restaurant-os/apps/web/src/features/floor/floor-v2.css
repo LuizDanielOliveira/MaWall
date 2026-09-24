@@ -2595,6 +2595,15 @@
   border-bottom: 1px solid rgba(20, 57, 45, 0.1);
 }
 
+/*
+ * O codigo da mesa na visao rapida escreve no tom do estado. Ate 24/09/2026
+ * ele misturava o tom com um verde-escuro fixo sobre um quase-branco fixo:
+ * no claro passava, mas no escuro — onde os tons de mesa clareiam — todo
+ * estado caia entre 2,4:1 e 4,0:1 (pronto, 2,40). Agora o fundo segue o tema
+ * (`--ros-surface-raised` com 7 % do tom) e o texto usa a tinta da casa, 80 %
+ * de tom + 20 % de `--ros-text`: os nove estados medem >= 5,0:1 no claro e
+ * >= 5,1:1 no escuro. Preso em lib/mesa-pronta-tem-cor-propria.contract.
+ */
 .ros-floor-v3 .salon-live-inspector-code {
   display: grid;
   place-items: center;
@@ -2602,11 +2611,15 @@
   height: 44px;
   border: 1.5px solid var(--table-tone);
   border-radius: 13px;
-  color: color-mix(in srgb, var(--table-tone) 78%, #10231d);
+  color: color-mix(in srgb, var(--table-tone) 80%, var(--ros-text));
   font-family: var(--ros-font-display);
   font-size: 0.75rem;
   font-weight: 820;
-  background: color-mix(in srgb, var(--table-tone) 7%, #fff);
+  background: color-mix(
+    in srgb,
+    var(--table-tone) 7%,
+    var(--ros-surface-raised)
+  );
 }
 
 .ros-floor-v3 .salon-live-inspector-title,
