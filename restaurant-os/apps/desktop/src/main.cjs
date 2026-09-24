@@ -50,7 +50,7 @@ let panelReleased = false;
 let panelRelease = null;
 let quitPromptOpen = false;
 let externalPromptOpen = false;
-let badgeShown = false;
+let uncertainCount = -1;
 let unavailableLoading;
 let appLoading;
 const chromeFields = { title: '', connection: 'loading', printers: { configured: 0, total: 3, uncertain: 0 },
@@ -80,6 +80,7 @@ function showMainWindow() {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+  applyTaskbarBadge();
 }
 
 /** Dialogs attach to the main window, which is brought back first if it is in the tray. */
@@ -283,12 +284,15 @@ function dismissBoot() {
   if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) focusApp();
 }
 
-function updateTaskbarBadge(uncertain) {
-  const show = uncertain > 0;
-  if (show === badgeShown || !mainWindow || mainWindow.isDestroyed()) return;
+/**
+ * Windows drops an overlay set before the first show or while the window is hidden,
+ * so the badge is applied on every count change and again whenever the window shows.
+ */
+function applyTaskbarBadge() {
+  if (!mainWindow || mainWindow.isDestroyed() || uncertainCount < 0) return;
+  const show = uncertainCount > 0;
   try {
     mainWindow.setOverlayIcon(show ? nativeImage.createFromPath(uncertainBadge) : null, show ? UNCERTAIN_BADGE_DESCRIPTION : '');
-    badgeShown = show;
   } catch { /* The badge is only a hint; Dispositivos keeps the record. */ }
 }
 
@@ -296,7 +300,10 @@ function refreshPrinterSummary() {
   if (!store) return;
   const summary = printerSummary(store.getRoutes(), store.getJournal());
   updateChrome({ printers: summary });
-  updateTaskbarBadge(summary.uncertain);
+  if (summary.uncertain !== uncertainCount) {
+    uncertainCount = summary.uncertain;
+    applyTaskbarBadge();
+  }
 }
 
 async function showUnavailable() {
@@ -362,26 +369,33 @@ function showAbout() {
     detail: 'Cliente online. A operação exige conexão com o servidor.\nImpressão nativa usa as impressoras instaladas neste Windows.\nA aceitação pelo Windows não confirma a saída física do papel.\nAtualizações deste cliente são instaladas manualmente, fora da operação.' });
 }
 
-function appMenuTemplate() {
+/** `handOff` marks items that open another window or a dialog, which keeps the focus. */
+function appMenuTemplate(handOff = () => {}) {
+  const away = (action) => () => { handOff(); action(); };
   return [
-    { label: 'Dispositivos…', click: () => { void openSettings(); } },
-    { label: 'Recarregar tela…', accelerator: 'Ctrl+R', click: () => { void confirmReload(); } },
+    { label: 'Dispositivos…', click: away(() => { void openSettings(); }) },
+    { label: 'Recarregar tela…', accelerator: 'Ctrl+R', click: away(() => { void confirmReload(); }) },
     { type: 'separator' },
     { label: 'Ampliar', accelerator: 'Ctrl+=', click: () => zoomApp('in') },
     { label: 'Reduzir', accelerator: 'Ctrl+-', click: () => zoomApp('out') },
     { label: 'Tamanho original', accelerator: 'Ctrl+0', click: () => zoomApp('reset') },
     { label: 'Tela cheia', accelerator: 'F11', click: () => toggleFullScreen() },
     { type: 'separator' },
-    { label: 'Sobre o MaWall', click: () => { void showAbout(); } },
+    { label: 'Sobre o MaWall', click: away(() => { void showAbout(); }) },
     { type: 'separator' },
-    { label: 'Sair do MaWall', click: () => app.quit() },
+    { label: 'Sair do MaWall', click: away(() => app.quit()) },
   ];
 }
 
 function popupAppMenu(anchor) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const options = { window: mainWindow, callback: focusApp };
-  Menu.buildFromTemplate(appMenuTemplate()).popup(anchor ? { ...options, x: anchor.x, y: anchor.y } : options);
+  let handedOff = false;
+  // The click may arrive just after the menu closes: decide on the next turn, and give the
+  // keyboard back to the panel only when nothing else (Dispositivos, a dialog) took it.
+  const callback = () => setImmediate(() => { if (!handedOff) focusApp(); });
+  const options = { window: mainWindow, callback };
+  Menu.buildFromTemplate(appMenuTemplate(() => { handedOff = true; }))
+    .popup(anchor ? { ...options, x: anchor.x, y: anchor.y } : options);
 }
 
 function barSize() {
@@ -511,7 +525,11 @@ function createMainWindow() {
     clearSessionEnding();
     updateChrome({ focused: true });
   });
-  mainWindow.on('show', () => clearSessionEnding());
+  mainWindow.on('show', () => {
+    clearSessionEnding();
+    applyTaskbarBadge();
+  });
+  mainWindow.on('restore', applyTaskbarBadge);
   mainWindow.on('blur', () => updateChrome({ focused: false }));
   mainWindow.on('close', onMainClose);
   // Never hold a Windows shutdown or log-off. The query can still be cancelled (another
@@ -542,6 +560,7 @@ function revealMainWindow() {
   if (windowState.maximized) mainWindow.maximize();
   mainWindow.show();
   mainWindow.focus();
+  applyTaskbarBadge();
   updateChrome({ focused: mainWindow.isFocused() });
 }
 

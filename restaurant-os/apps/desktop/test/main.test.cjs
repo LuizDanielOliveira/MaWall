@@ -68,6 +68,10 @@ async function boot(t, options = {}) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'mawall-main-test-'));
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
   if (options.windowState) fs.writeFileSync(path.join(temporary, 'window-state.json'), JSON.stringify(options.windowState));
+  if (options.devices) {
+    fs.mkdirSync(path.join(temporary, 'devices'));
+    fs.writeFileSync(path.join(temporary, 'devices', 'devices-v1.json'), JSON.stringify(options.devices));
+  }
   const windows = []; const views = []; const sessions = new Map(); const ipc = new Map(); const external = [];
   const trays = []; const notifications = []; const popups = []; const dialogs = []; const responses = []; const timers = [];
   const menus = { application: 'unset' };
@@ -800,4 +804,62 @@ test('tray Dispositivos brings the main window back before opening the child win
   await settle();
   assert.equal(main.visible, true);
   assert.equal(settingsWindow().options.parent, main);
+});
+
+test('taskbar badge is applied again whenever the window shows and whenever the count changes', async (t) => {
+  const attempt = (id, status) => ({ attemptId: `0000000${id}-0000-4000-8000-000000000000`, fingerprint: String(id).repeat(64),
+    role: 'cashier', kind: 'receipt', printerName: 'Cashier B', status, createdAt: 1000, updatedAt: 1000 });
+  const context = await boot(t, { devices: { version: 1, routes: { cashier: 'Cashier B' }, journal: [attempt(1, 'uncertain')] } });
+  const { main, trays, ipc, responses, appView, settingsWindow } = context;
+  const badges = () => main.overlayIcons.filter(([image]) => image).length;
+  assert.equal(main.overlayIcons[0][1], 'Impressão incerta — confira em Dispositivos', 'set before the first show');
+  assert.ok(badges() >= 2, 'set again once the window is shown');
+  main.close();
+  const hidden = badges();
+  trays[0].emit('click');
+  assert.ok(badges() > hidden, 'set again when it comes back from the tray');
+  const shown = badges();
+  main.emit('restore');
+  assert.equal(badges(), shown + 1);
+  main.emit('show');
+  assert.equal(badges(), shown + 2, 'any show, not only ours, sets it again');
+  await ipc.get('mawall:settings:open')(eventFor(appView.webContents));
+  responses.push(1);
+  await ipc.get('mawall:journal:acknowledge')(eventFor(settingsWindow().webContents), attempt(1).attemptId);
+  assert.deepEqual(plain(main.overlayIcons.at(-1)), [null, '']);
+  main.show();
+  assert.deepEqual(plain(main.overlayIcons.at(-1)), [null, ''], 'showing never brings back a cleared badge');
+});
+
+test('menu ⋯ gives the keyboard back to the panel unless the choice opened another window or a dialog', async (t) => {
+  const { ipc, chromeView, appView, popups, settingsWindow, dialogs } = await boot(t);
+  const open = async () => {
+    await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'menu', { x: 10, y: 40 });
+    const popup = popups.at(-1);
+    const item = (label) => popup.template.find((entry) => entry.label === label);
+    return { item, close: popup.options.callback };
+  };
+  let menu = await open();
+  let focus = appView.webContents.focusCalls;
+  menu.close();
+  menu.item('Dispositivos…').click();
+  await settle();
+  assert.ok(settingsWindow());
+  assert.equal(appView.webContents.focusCalls, focus, 'Dispositivos keeps its activation');
+  menu = await open();
+  menu.item('Sobre o MaWall').click();
+  menu.close();
+  await settle();
+  assert.equal(dialogs.at(-1)[1].title, 'Sobre o MaWall');
+  assert.equal(appView.webContents.focusCalls, focus);
+  menu = await open();
+  menu.item('Ampliar').click();
+  menu.close();
+  await settle();
+  assert.equal(appView.webContents.focusCalls, focus + 1);
+  focus = appView.webContents.focusCalls;
+  menu = await open();
+  menu.close();
+  await settle();
+  assert.equal(appView.webContents.focusCalls, focus + 1, 'dismissed menu returns the keyboard to the panel');
 });
