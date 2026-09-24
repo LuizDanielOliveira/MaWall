@@ -161,5 +161,8 @@ export const salonActivityColor: Record<SalonActivityKind, string> = {
   pay: "var(--ros-table-payment)",
   closed: "var(--ros-table-payment)",
   clean: "var(--ros-success)",
-  ready: "var(--ros-success)",
+  // Prato pronto esperando o garcom: o mesmo Lima do mapa, da maquete e da
+  // fila de Mesas. `clean` fica no verde generico de proposito — "limpou" e
+  // outro evento, nao "pronto".
+  ready: "var(--ros-table-ready)",
 };

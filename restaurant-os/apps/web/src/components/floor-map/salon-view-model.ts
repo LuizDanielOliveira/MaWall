@@ -101,16 +101,33 @@ export const statusToneVar: Record<TableStatus, string> = {
 };
 
 /**
- * Paleta OPERACIONAL por estado (spec): livre=verde, ocupada=azul,
- * aguardando=amarelo, producao=laranja, conta=roxo, limpeza=cinza-azulado,
- * atencao=vermelho. Nunca so cor: texto+icone acompanham.
+ * Paleta OPERACIONAL por estado. A cor NAO se decide aqui: cada estado le a
+ * ponte `--status-*` de `features/floor/floor-v2.css`, que aponta para a
+ * paleta de mesa de `design-system/v2/tokens.css` —
+ *
+ *   free      -> --ros-table-available    producing -> --ros-table-progress
+ *   occupied  -> --ros-table-occupied     ready     -> --ros-table-ready
+ *   waiting   -> --ros-table-service      payment   -> --ros-table-payment
+ *   cleaning  -> --ros-table-dirty        blocked   -> --ros-table-blocked
+ *   attention -> --ros-danger (defeito, nao estado de mesa)
+ *
+ * Os nomes de matiz ficam em tokens.css, nao aqui: a lista de matizes que
+ * morava neste comentario ja nao batia com os tokens (dava azul a ocupada,
+ * que e ocre; amarelo a aguardando, que e coral; laranja a producao, que e
+ * azul), e comentario velho tambem mente. Nunca so cor: texto+icone
+ * acompanham (`salonStateIcon`, `statusLabelOf`).
+ *
+ * `ready` era o unico que pulava a ponte, emprestando `--ros-success` — o
+ * verde que, no escuro, ficava colado no de `free`. Desde 24/09/2026 ele le
+ * `--status-ready` -> `--ros-table-ready` (Lima, escolha do dono): o mesmo
+ * "pronto" da maquete 3D, da fila de Mesas e do garcom.
  */
 export const stateToneVar: Record<SalonTableTelemetry["stateKey"], string> = {
   free: "var(--status-free)",
   occupied: "var(--status-occupied)",
   waiting: "var(--status-waiting)",
   producing: "var(--status-production)",
-  ready: "var(--ros-success)",
+  ready: "var(--status-ready)",
   payment: "var(--status-payment)",
   cleaning: "var(--status-cleaning)",
   blocked: "var(--status-blocked)",

@@ -758,8 +758,15 @@
   background: var(--ros-warning);
 }
 
+/*
+  "Pronto, aguardando entrega" e o estado PRONTO da mesa, o mesmo da faixa de
+  itens prontos deste modal: `--ros-table-ready` (Lima, 24/09/2026).
+  Antes era o vermelho da marca — e marca e acao, nao estado. E ponto, nao
+  texto: o Lima passa os 3:1 de componente grafico sobre `--ros-surface` nos
+  dois temas (4,11:1 no claro, 9,33:1 no escuro).
+*/
 .pad-sent-dot.is-ready {
-  background: var(--ros-brand-action);
+  background: var(--ros-table-ready);
 }
 
 .pad-sent-dot.is-served {

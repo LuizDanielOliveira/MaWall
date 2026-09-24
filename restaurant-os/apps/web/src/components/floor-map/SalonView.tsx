@@ -3870,6 +3870,10 @@ export function SalonView({
             label={t("floor.legend.preparing")}
           />
           <LegendDot
+            tone="var(--ros-table-ready)"
+            label={t("floor.legend.ready")}
+          />
+          <LegendDot
             tone="var(--ros-table-payment)"
             label={t("floor.legend.payment")}
           />
