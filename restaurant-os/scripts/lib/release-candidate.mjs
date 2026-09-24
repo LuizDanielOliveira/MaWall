@@ -64,8 +64,17 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  *     cede, e só para as chaves listadas abaixo.
  *
  * Quem conta o estado de FATO não é este arquivo: `/health/version` publica
- * `featureFlags`, e o watchdog o lê. Aceitar aqui não esconde nada — move a
- * pergunta para quem sabe respondê-la.
+ * `featureFlags` (o valor RESOLVIDO no processo) e `/health/fleet` publica o
+ * `configFingerprint` de cada membro da frota. NINGUÉM confere isso sozinho.
+ * Até 24/09/2026 esta nota dizia que "o watchdog o lê" — e não lê: o vigia
+ * externo (`services/external-watchdog/src/contracts.mjs`,
+ * `validateApiVersion`) só varre os NOMES das chaves à procura de dado
+ * pessoal (`assertNoSensitiveKeys`) e extrai commit/deployment; nenhum valor
+ * de `featureFlags` vira sinal, alerta ou comparação com o manifesto. Aceitar
+ * aqui não esconde nada, mas também não entrega a pergunta a um vigia: o
+ * estado de fato fica disponível para quem PERGUNTA (operador, com
+ * METRICS_TOKEN). Quem vira uma destas chaves precisa conferir
+ * `/health/version` e `/health/fleet` à mão depois — nada vai avisar sozinho.
  *
  * O CARTÃO ENTROU EM 26/08/2026, e entrou porque a decisão do dono nomeou
  * exatamente este mecanismo: *"kill-switch rápido, que não é reversão
@@ -529,13 +538,20 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "adiciona PIX_ONLINE sem default nem backfill; a janela N-1 desta migracao fechou por CONVERGENCIA (a frota inteira roda SHA posterior a 17/08/2026 e conhece o valor), nao pela flag — por isso o canario de 25/08 que liga PUBLIC_PIX_ONLINE nao a reabre: nenhum leitor vivo desconhece PIX_ONLINE",
   },
+  // Ate 24/09/2026 a justificativa terminava em "a global fica hard-off
+  // durante N-1". Deixou de ser verdade quando `PUBLIC_LINK_NOT_REVALIDATED`
+  // saiu do catalogo: a global passou a ser opt-in por env, sem hard-off. O
+  // argumento que segura a excecao e outro, e e o mesmo do enum irmao logo
+  // abaixo: o commit que trouxe esta migration (fd517386) e ANCESTRAL do que
+  // trouxe CARD_ONLINE (45e65d00), entao toda instancia que conhece
+  // CARD_ONLINE conhece VOUCHER_ON_DELIVERY.
   {
     path: "services/api/prisma/migrations/20260818010000_vale_refeicao_no_link/migration.sql",
     rule: "alter-type-add-value",
     statementSha256:
       "a8a5df359faaecd5f5786220aa0d07c97e4e87a763779dae6556a8e5b426ba7f",
     rationale:
-      "adiciona VOUCHER_ON_DELIVERY sem tocar linhas existentes; PUBLIC_VOUCHER_ON_DELIVERY e a politica da filial precisam estar ligadas e a global fica hard-off durante N-1",
+      "adiciona VOUCHER_ON_DELIVERY sem tocar linhas existentes; a janela N-1 desta migracao fechou por CONVERGENCIA, nao pela flag: o commit dela (fd517386) e ancestral do que trouxe CARD_ONLINE (45e65d00), cuja convergencia de frota esta registrada na excecao irma abaixo — por isso ligar PUBLIC_VOUCHER_ON_DELIVERY (decisao do dono de 24/09/2026) nao a reabre; a politica da filial continua sendo a segunda chave",
   },
   {
     path: "services/api/prisma/migrations/20260818020000_cartao_online_no_link/migration.sql",
