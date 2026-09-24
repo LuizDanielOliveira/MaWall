@@ -19,6 +19,7 @@ import {
   thermalPrintingSupported,
 } from "../../lib/thermal-printer";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
+import { getDesktopBridge } from "../../lib/desktop-bridge";
 
 type PrintButtonProps = {
   /** Carrega o documento (recebe o token de auth). */
@@ -91,6 +92,7 @@ export function PrintButton({
   const [thermalState, setThermalState] = useState<
     "idle" | "printing" | "done" | "error"
   >("idle");
+  const [thermalError, setThermalError] = useState<string | null>(null);
   /** O papel deste documento foi desemparelhado nesta previa. */
   const [printerForgotten, setPrinterForgotten] = useState(false);
   /**
@@ -104,6 +106,7 @@ export function PrintButton({
   const autoOpenedRef = useRef(false);
   /** Papel (cozinha, bar, caixa) derivado do proprio caminho do documento. */
   const printerRole = printerRoleForDocument(escposPath);
+  const nativePrinting = Boolean(getDesktopBridge());
 
   const allowed = enabled && (!permission || can(permission));
 
@@ -146,8 +149,10 @@ export function PrintButton({
     setError(null);
     setPrintedOnce(false);
     setPrintStage("idle");
+    setThermalState("idle");
     setPrinterForgotten(false);
     setPrinterAmbiguity(0);
+    setThermalError(null);
     try {
       const env = await load(token);
       setEnvelope(env);
@@ -155,9 +160,7 @@ export function PrintButton({
       logPrint("document.previewed", env);
     } catch (err) {
       setEnvelope(null);
-      setError(
-        operatorErrorMessage(err, t, t("documents.print.openError")),
-      );
+      setError(operatorErrorMessage(err, t, t("documents.print.openError")));
       setOpen(true);
     } finally {
       setLoading(false);
@@ -174,10 +177,17 @@ export function PrintButton({
    * `window.print()`, que nao devolve nada.
    */
   async function handlePrintThermal() {
-    if (!token || !escposPath || !envelope || thermalState === "printing") {
+    if (
+      !token ||
+      !escposPath ||
+      !envelope ||
+      thermalState === "printing" ||
+      shouldAskForPaper(printStage)
+    ) {
       return;
     }
     setThermalState("printing");
+    setThermalError(null);
     try {
       const payload = await api.documents.escpos(token, escposPath);
       // Cada documento vai para a impressora do SEU papel (cozinha, bar,
@@ -188,14 +198,52 @@ export function PrintButton({
         // seletor sem motivo aparente.
         onRouteNotice: (notice) => setPrinterAmbiguity(notice.matches),
       });
+      if (nativePrinting) {
+        // Windows accepting a job is not evidence that paper left the printer.
+        setPrintStage(
+          nextPrintStage(
+            nextPrintStage("idle", "print-requested"),
+            "afterprint",
+          ),
+        );
+        setThermalState("idle");
+        return;
+      }
       logPrint(
         printedOnce ? "document.reprinted" : "document.printed",
         envelope,
       );
       setPrintedOnce(true);
       setThermalState("done");
-    } catch {
+    } catch (err) {
       setThermalState("error");
+      if (nativePrinting) {
+        const uncertain =
+          err instanceof Error &&
+          "code" in err &&
+          err.code === "DESKTOP_PRINT_UNCERTAIN";
+        const blocked =
+          err instanceof Error &&
+          "code" in err &&
+          err.code === "DESKTOP_PRINT_BLOCKED";
+        setThermalError(
+          t(
+            uncertain
+              ? "documents.preview.nativeUncertain"
+              : blocked
+                ? "documents.preview.nativeBlocked"
+                : "documents.preview.nativeFailed",
+          ),
+        );
+        if (uncertain) {
+          setPrintStage(
+            nextPrintStage(
+              nextPrintStage("idle", "print-requested"),
+              "afterprint",
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -211,7 +259,12 @@ export function PrintButton({
    * depois do `afterprint` (ver `print-paper-confirmation.ts`).
    */
   function handlePrint() {
-    if (!envelope) return;
+    if (
+      !envelope ||
+      thermalState === "printing" ||
+      shouldAskForPaper(printStage)
+    )
+      return;
     setPrintStage((stage) => nextPrintStage(stage, "print-requested"));
     // Marca o body para isolar o documento na impressao (ver documents.print.css).
     const cleanup = () => {
@@ -233,6 +286,7 @@ export function PrintButton({
     const stage = nextPrintStage(printStage, "paper-confirmed");
     setPrintStage(stage);
     if (!paperConfirmed(stage) || !envelope) return;
+    setThermalError(null);
     logPrint(printedOnce ? "document.reprinted" : "document.printed", envelope);
     setPrintedOnce(true);
   }
@@ -244,6 +298,7 @@ export function PrintButton({
    */
   function handleDenyPaper() {
     setPrintStage((stage) => nextPrintStage(stage, "paper-denied"));
+    setThermalError(null);
   }
 
   /**
@@ -259,6 +314,13 @@ export function PrintButton({
    */
   function handleForgetPrinter() {
     if (!printerRole) return;
+    const desktop = getDesktopBridge();
+    if (desktop) {
+      void desktop.printing.openSettings().catch(() => {
+        setThermalError(t("documents.preview.nativeFailed"));
+      });
+      return;
+    }
     forgetPrinterRoute(printerRole);
     setPrinterForgotten(true);
     setPrinterAmbiguity(0);
@@ -299,6 +361,7 @@ export function PrintButton({
               : undefined
           }
           thermalState={thermalState}
+          thermalError={thermalError}
           askingForPaper={shouldAskForPaper(printStage)}
           onConfirmPaper={handleConfirmPaper}
           onDenyPaper={handleDenyPaper}
@@ -310,6 +373,7 @@ export function PrintButton({
           printerForgotten={printerForgotten}
           printerAmbiguity={printerAmbiguity}
           onClose={() => {
+            if (thermalState === "printing") return;
             const proximo = nextPrintStage(printStage, "preview-closed");
             setPrintStage(proximo);
             // A pergunta SEGURA a previa: fechar sem responder apagava a

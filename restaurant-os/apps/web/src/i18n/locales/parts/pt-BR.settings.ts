@@ -51,6 +51,28 @@ const ptBRSettings = {
      * como desfazer um vínculo errado.
      */
     printers: {
+      native: {
+        title: "Impressoras deste computador",
+        description:
+          "Escolha impressoras térmicas compatíveis com ESC/POS, instaladas no Windows. As rotas valem apenas neste computador.",
+        refresh: "Atualizar lista",
+        openSettings: "Dispositivos do MaWall",
+        loading: "Carregando impressoras…",
+        loadError: "Não foi possível carregar as impressoras deste computador.",
+        empty:
+          "Nenhuma impressora instalada. Adicione uma no Windows e atualize a lista.",
+        unassigned: "Sem impressora definida",
+        unavailable: "indisponível",
+        missing:
+          "A impressora salva não está disponível na lista. Atualize a lista ou escolha outra.",
+        save: "Salvar",
+        saving: "Salvando…",
+        saveError: "Não foi possível salvar. A rota anterior foi mantida.",
+        saved: "Rota salva neste computador.",
+        settingsError: "Não foi possível abrir os dispositivos do MaWall.",
+        submittedHint:
+          "O envio confirma a entrada na fila do Windows. Confira a saída do papel.",
+      },
       title: "Impressoras deste terminal",
       description:
         "Cada tipo de documento sai na impressora que você escolheu aqui neste aparelho. O vínculo é do navegador deste terminal: não vale para os outros terminais da filial e não é enviado ao servidor.",

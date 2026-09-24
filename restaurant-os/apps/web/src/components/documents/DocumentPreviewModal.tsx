@@ -22,6 +22,7 @@ type DocumentPreviewModalProps = {
   /** M4: impressao termica direta (WebSerial); ausente = sem suporte. */
   onPrintThermal?: () => void;
   thermalState?: "idle" | "printing" | "done" | "error";
+  thermalError?: string | null;
   /**
    * O dialogo do sistema fechou e ninguem sabe se saiu papel. Enquanto isto e
    * verdade a previa PERGUNTA, porque `afterprint` dispara igual em impressao
@@ -58,6 +59,7 @@ export function DocumentPreviewModal({
   onPrint,
   onPrintThermal,
   thermalState = "idle",
+  thermalError = null,
   askingForPaper = false,
   onConfirmPaper,
   onDenyPaper,
@@ -126,7 +128,9 @@ export function DocumentPreviewModal({
 
         <div className="doc-modal-scroll">
           {error ? (
-            <p className="doc-modal-error" role="alert">{error}</p>
+            <p className="doc-modal-error" role="alert">
+              {error}
+            </p>
           ) : envelope ? (
             <PrintableDocument envelope={envelope} reprint={reprint} />
           ) : null}
@@ -141,6 +145,11 @@ export function DocumentPreviewModal({
           </p>
         )}
 
+        {thermalError && (
+          <p className="doc-modal-error no-print" role="alert">
+            {thermalError}
+          </p>
+        )}
         {askingForPaper && (
           <div className="doc-modal-paper-check no-print" role="status">
             <strong>{t("documents.preview.paperQuestion")}</strong>
@@ -175,6 +184,7 @@ export function DocumentPreviewModal({
               type="button"
               className="doc-btn doc-btn-primary"
               onClick={onPrint}
+              disabled={askingForPaper || thermalState === "printing"}
               data-autofocus
             >
               {reprint ? <RotateCcw size={16} /> : <Printer size={16} />}
@@ -189,7 +199,7 @@ export function DocumentPreviewModal({
               className="doc-btn doc-btn-ghost"
               onClick={onPrintThermal}
               aria-busy={thermalState === "printing"}
-              aria-disabled={thermalState === "printing"}
+              disabled={askingForPaper || thermalState === "printing"}
             >
               <ReceiptText size={16} />
               {thermalState === "printing"
@@ -202,7 +212,11 @@ export function DocumentPreviewModal({
             </button>
           )}
           {thermalState === "error" && !askingForPaper && trocarImpressora}
-          <button type="button" className="doc-btn doc-btn-ghost" onClick={onClose}>
+          <button
+            type="button"
+            className="doc-btn doc-btn-ghost"
+            onClick={onClose}
+          >
             {t("documents.preview.close")}
           </button>
         </footer>

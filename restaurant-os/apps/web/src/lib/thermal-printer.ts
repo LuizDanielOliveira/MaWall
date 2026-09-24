@@ -1,9 +1,17 @@
+import {
+  DesktopPrintBlockedError,
+  DesktopPrintUncertainError,
+  getDesktopBridge,
+} from "./desktop-bridge.ts";
+
 /**
- * M4 — transporte de impressao termica direto do navegador (WebSerial).
+ * Transporte termico: ponte nativa no desktop Windows e WebSerial no browser.
  *
- * Os bytes ESC/POS vem prontos do API (/documents/... /escpos); aqui so
- * abrimos a porta serial da impressora e fazemos o stream. Chrome/Edge
- * possuem navigator.serial; sem suporte, o chamador cai no print HTML.
+ * Os bytes ESC/POS vem prontos do API (/documents/... /escpos). No desktop,
+ * o processo principal os envia ao spool do Windows. No browser, abrimos a
+ * porta serial e fazemos o stream; sem suporte, o chamador usa print HTML.
+ * Um envio nativo nunca tenta WebSerial como fallback: o primeiro pode ter
+ * sido aceito mesmo quando sua confirmacao falhou.
  *
  * ROTEAMENTO POR PAPEL (02/09/2026) — o defeito que este arquivo tinha.
  *
@@ -351,9 +359,10 @@ export function matchPortForRoute<T extends { getInfo?(): SerialPortInfoLike }>(
 
 export function thermalPrintingSupported(): boolean {
   return (
-    typeof navigator !== "undefined" &&
-    "serial" in navigator &&
-    Boolean((navigator as Navigator & { serial?: SerialLike }).serial)
+    getDesktopBridge() !== null ||
+    (typeof navigator !== "undefined" &&
+      "serial" in navigator &&
+      Boolean((navigator as Navigator & { serial?: SerialLike }).serial))
   );
 }
 
@@ -468,6 +477,25 @@ export async function printEscPosBase64(
   role: PrinterRole | null = null,
   options: { onRouteNotice?: (notice: PrinterRouteNotice) => void } = {},
 ): Promise<void> {
+  const desktop = getDesktopBridge();
+  if (desktop) {
+    if (!role) {
+      throw new Error("DESKTOP_PRINT_ROLE_REQUIRED");
+    }
+    // Once native submission starts, no second transport may send these bytes.
+    // An acknowledgement means Windows accepted the job, not that paper exited.
+    const result = await desktop.printing.printEscPos(base64, role);
+    if (result?.status === "blocked") throw new DesktopPrintBlockedError();
+    if (
+      result?.status !== "submitted" ||
+      typeof result.attemptId !== "string" ||
+      result.attemptId.length === 0 ||
+      typeof result.duplicate !== "boolean"
+    ) {
+      throw new DesktopPrintUncertainError();
+    }
+    return;
+  }
   const serial = (navigator as Navigator & { serial?: SerialLike }).serial;
   if (!serial) {
     throw new Error("WebSerial indisponivel neste navegador");

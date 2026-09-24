@@ -1,0 +1,83 @@
+/** The renderer only receives this versioned, purpose-specific preload API. */
+export type DesktopPrinterRole = "kitchen" | "bar" | "cashier";
+
+export type DesktopPrinter = {
+  name: string;
+  displayName: string;
+  isDefault: boolean;
+  status: number;
+};
+
+export type DesktopPrinterRoutes = Partial<Record<DesktopPrinterRole, string>>;
+
+export type DesktopPrintResult = {
+  attemptId: string;
+  status: "submitted" | "uncertain" | "blocked";
+  duplicate: boolean;
+};
+
+export type DesktopBridge = {
+  version: "1";
+  platform: "win32";
+  printing: {
+    listPrinters(): Promise<DesktopPrinter[]>;
+    getRoutes(): Promise<DesktopPrinterRoutes>;
+    setRoute(
+      role: DesktopPrinterRole,
+      printerName: string | null,
+    ): Promise<DesktopPrinterRoutes>;
+    printEscPos(
+      base64: string,
+      role: DesktopPrinterRole,
+    ): Promise<DesktopPrintResult>;
+    openSettings(): Promise<void>;
+  };
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Presence is a capability check, never an authorization boundary. */
+export function getDesktopBridge(): DesktopBridge | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as Window & { mawallDesktop?: unknown }).mawallDesktop;
+  if (
+    !isRecord(bridge) ||
+    bridge.version !== "1" ||
+    bridge.platform !== "win32" ||
+    !isRecord(bridge.printing)
+  ) {
+    return null;
+  }
+  for (const method of [
+    "listPrinters",
+    "getRoutes",
+    "setRoute",
+    "printEscPos",
+    "openSettings",
+  ]) {
+    if (typeof bridge.printing[method] !== "function") return null;
+  }
+  return bridge as DesktopBridge;
+}
+
+/** A failed acknowledgement may follow a real submission: never retry it. */
+export class DesktopPrintUncertainError extends Error {
+  readonly code = "DESKTOP_PRINT_UNCERTAIN";
+
+  constructor() {
+    super("DESKTOP_PRINT_UNCERTAIN");
+    this.name = "DesktopPrintUncertainError";
+  }
+}
+
+/** A previous receipt needs review; this document was never submitted. */
+export class DesktopPrintBlockedError extends Error {
+  readonly code = "DESKTOP_PRINT_BLOCKED";
+
+  constructor() {
+    super("DESKTOP_PRINT_BLOCKED");
+    this.name = "DesktopPrintBlockedError";
+  }
+}
