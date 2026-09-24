@@ -7,8 +7,10 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 test("bootstrap trata falha de initI18n em tela segura", async () => {
   const main = await read("../main.tsx");
   assert.match(main, /initI18n\(\)[\s\S]*\.catch\(\(error: unknown\)/);
-  assert.match(main, /SafeFailureScreen/);
-  assert.match(main, /reportClientError\(error, "i18n-bootstrap"\)/);
+  assert.match(main, /SafeErrorBoundary surface="i18n-bootstrap"/);
+  assert.match(main, /BootstrapFailure error=\{error\}/);
+  const boundary = await read("../components/errors/SafeErrorBoundary.tsx");
+  assert.match(boundary, /reportClientError\(error, this\.props\.surface\)/);
 });
 
 test("boundary global e lazy-route impedem branco por render ou chunk", async () => {

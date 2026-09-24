@@ -1,32 +1,9 @@
-/**
- * RECUPERACAO DE ABA VELHA DEPOIS DE UM DEPLOY.
- *
- * O service worker usa `skipWaiting()` + `clientsClaim()`: o worker novo assume
- * a aba JA ABERTA e, na ativacao, remove do Cache API as entradas com o hash
- * antigo. A aba continua rodando o JS velho — no primeiro `import()` de uma
- * rota ainda nao carregada (checkout do garcom, ajuda, uma parte de locale) a
- * URL antiga nao esta mais nem no precache nem no servidor. A importacao
- * rejeita, o boundary abre em "Esta tela encontrou uma falha" e o botao
- * "Tentar novamente" refaz o MESMO loader, para a MESMA URL morta: o module
- * map do HTML devolve o registro que ja falhou, sem sequer emitir uma
- * requisicao nova. Loop permanente ate alguem saber que precisa fechar o app.
- *
- * A recuperacao real e recarregar a pagina, que baixa o HTML novo e com ele o
- * grafo de chunks novo. O contador em `sessionStorage` existe para que uma
- * falha que NAO seja de bundle velho (um 500 do proprio asset, por exemplo)
- * nao vire loop de reload: recarrega no maximo uma vez por chave e, na
- * segunda, devolve false para a tela poder dizer a verdade — "o app foi
- * atualizado, feche e reabra".
- */
+/** Recovery is an explicit user action. Never reload an active order or form
+ * because a background preload failed. The normal SW lifecycle keeps the
+ * current release available; this path also repairs tabs with the legacy SW. */
+export const RECOVERY_PATH = "/api/app-recovery";
+export type BundleRecoveryResult = "navigating" | "offline" | "unavailable" | "cancelled";
 
-const RELOAD_MARKER_PREFIX = "ros-stale-bundle-reload:";
-
-/**
- * Assinaturas de falha ao carregar um modulo, por navegador. Nao existe tipo
- * de erro dedicado: o casamento e por mensagem mesmo, e por isso ele e
- * deliberadamente amplo — errar para o lado de recarregar e barato; errar para
- * o lado de nao recarregar deixa o operador preso na tela de falha.
- */
 const MODULE_LOAD_FAILURE = [
   "dynamically imported module",
   "importing a module script failed",
@@ -34,50 +11,73 @@ const MODULE_LOAD_FAILURE = [
   "expected a javascript module script",
   "error loading dynamically imported module",
   "failed to fetch dynamically imported module",
+  "unable to preload css for",
 ];
 
 export function isStaleBundleError(error: unknown): boolean {
-  const message =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-        ? error
-        : "";
-  if (!message) return false;
-  const normalized = message.toLowerCase();
-  return MODULE_LOAD_FAILURE.some((needle) => normalized.includes(needle));
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return MODULE_LOAD_FAILURE.some((needle) => message.toLowerCase().includes(needle));
 }
 
-/**
- * Recarrega uma unica vez por chave. Devolve `true` quando a recarga foi
- * disparada e `false` quando o orcamento ja foi gasto — nesse caso quem chama
- * PRECISA mostrar um estado honesto, nunca repetir o mesmo retry inutil.
- */
-export function recoverFromStaleBundle(key: string): boolean {
-  if (typeof window === "undefined") return false;
-  const marker = `${RELOAD_MARKER_PREFIX}${key}`;
+/** A local route only: recovery must never become an open redirect or loop. */
+export function recoveryDestination(value: string | null, origin: string): string {
+  if (!value?.startsWith("/") || value.startsWith("//") || value.includes("\\") || Array.from(value).some((char) => char.charCodeAt(0) < 32)) return "/";
   try {
-    if (window.sessionStorage.getItem(marker)) return false;
-    window.sessionStorage.setItem(marker, String(Date.now()));
+    const url = new URL(value, origin);
+    if (url.origin !== origin || /^\/(?:api|realtime|socket\.io)(?:\/|$)/.test(url.pathname)) return "/";
+    return `${url.pathname}${url.search}${url.hash}`;
   } catch {
-    // Sem sessionStorage (navegacao privada antiga) nao ha como contar as
-    // tentativas — e sem contador, recarregar seria arriscar um loop.
-    return false;
+    return "/";
   }
-  window.location.reload();
-  return true;
 }
 
-/**
- * O Vite emite `vite:preloadError` exatamente para este caso, e ele cobre os
- * imports que nao passam pelo boundary de rota (os `retryableLazyComponent` de
- * AppShell, dashboard, salao...), que hoje caem no mesmo beco.
- */
+/** The bridge is served from the network even by legacy workers (their API
+ * denylist already excludes it). Restore the route BEFORE mounting the router.
+ * Cookies, storage, offline queues and push registrations are untouched. */
 export function installStaleBundleRecovery(): void {
-  if (typeof window === "undefined") return;
-  window.addEventListener("vite:preloadError", (event) => {
-    // `preventDefault` impede que o Vite relance o erro e derrube a arvore
-    // antes de a recarga acontecer.
-    if (recoverFromStaleBundle("preload")) event.preventDefault();
-  });
+  if (typeof window === "undefined" || window.location.pathname !== RECOVERY_PATH) return;
+  const url = new URL(window.location.href);
+  const destination = recoveryDestination(url.searchParams.get("returnTo"), url.origin);
+  window.history.replaceState(window.history.state, "", destination);
+}
+
+function isOffline(): boolean {
+  return window.navigator.onLine === false;
+}
+
+/** No session-long retry budget: failed network checks remain retryable and a
+ * later release can be recovered in the same tab. One click starts one request
+ * sequence; nothing retries or reloads automatically. */
+export async function recoverFromStaleBundle(signal?: AbortSignal): Promise<BundleRecoveryResult> {
+  if (typeof window === "undefined") return "unavailable";
+  if (signal?.aborted) return "cancelled";
+  if (isOffline()) return "offline";
+  const initialHref = window.location.href;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const options: RequestInit = { cache: "no-store", credentials: "omit", signal: controller.signal };
+    const response = await fetch(RECOVERY_PATH, options);
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return "unavailable";
+    const html = await response.text();
+    // A misrouted API/SPA response must not create another broken navigation.
+    const entry = html.match(/<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']([^"']+)["']/i)?.[1];
+    if (!entry || !/^\/assets\/[A-Za-z0-9_.-]+\.js$/.test(entry)) return "unavailable";
+    const asset = await fetch(entry, { ...options, method: "HEAD" });
+    if (!asset.ok || !/(?:javascript|ecmascript)/i.test(asset.headers.get("content-type") ?? "")) return "unavailable";
+    // A slow check must not navigate after the user left this error screen.
+    if (signal?.aborted || window.location.href !== initialHref) return "cancelled";
+    const { pathname, search, hash, origin } = window.location;
+    const destination = recoveryDestination(`${pathname}${search}${hash}`, origin);
+    window.location.replace(`${RECOVERY_PATH}?returnTo=${encodeURIComponent(destination)}`);
+    return "navigating";
+  } catch {
+    if (signal?.aborted) return "cancelled";
+    return isOffline() ? "offline" : "unavailable";
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
 }

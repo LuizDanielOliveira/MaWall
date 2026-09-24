@@ -216,18 +216,20 @@ test("successful StrictMode renders and modal remounts never restart the loader"
   assert.equal(app.dom.window.sessionStorage.length, 0);
 });
 
-test("stale bundle rejection preserves the existing exhausted-reload branch", async t => {
+test("stale bundle rejection offers explicit online recovery without repeating the dead import", async t => {
   const app = await mount(t);
   const loader = controlledLoader();
   const Screen = retryableLazyComponent(loader.load);
   app.dom.window.sessionStorage.setItem("ros-stale-bundle-reload:lazy-test", "1");
+  t.mock.method(globalThis, "fetch", async () => new Response("unavailable", { status: 503 }));
   await app.render(screenTree(Screen));
   await React.act(async () => loader.attempts[0].reject(
     new TypeError("Failed to fetch dynamically imported module: /assets/old.js"),
   ));
   assert.ok(app.container.querySelector('[role="alert"]'));
   await app.clickRetry();
-  assert.match(app.container.textContent, /Close the app and open it again/);
+  assert.match(app.container.textContent, /temporarily unavailable/);
+  assert.equal(app.container.querySelector('button').disabled, false, "network failure remains retryable");
   assert.equal(loader.attempts.length, 1, "stale module recovery does not retry the cached failed URL");
 });
 

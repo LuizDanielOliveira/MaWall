@@ -520,30 +520,16 @@ test("sair com fila pendente avisa, e o flush termina ANTES do logout", () => {
   );
 });
 
-test("deploy no meio do servico: chunk morto recarrega uma vez e depois diz a verdade", () => {
+test("deploy recovery is explicit, fresh and never clears offline orders", () => {
   assert.match(staleBundle, /dynamically imported module/);
-  assert.match(
-    staleBundle,
-    /window\.location\.reload\(\)/,
-    "refazer o mesmo loader nao emite requisicao nova — so a recarga recupera",
-  );
-  assert.match(
-    staleBundle,
-    /sessionStorage\.getItem\(marker\)[\s\S]*?return false/,
-    "orcamento de UMA recarga por chave evita loop",
-  );
-  assert.match(staleBundle, /vite:preloadError/);
-  assert.match(
-    boundary,
-    /if \(this\.state\.staleBundle\) \{[\s\S]*?recoverFromStaleBundle\(this\.props\.surface\)/,
-  );
-  assert.match(
-    boundary,
-    /staleBundleExhausted[\s\S]*?safeError\.staleBundleBody/,
-    "recarga gasta e rota ainda morta = mensagem honesta, nao o mesmo botao",
-  );
+  assert.doesNotMatch(staleBundle, /sessionStorage\.(?:setItem|removeItem|clear)|localStorage\.(?:removeItem|clear)|\.unregister\(/);
+  assert.doesNotMatch(staleBundle, /addEventListener\("vite:preloadError"/);
+  assert.match(staleBundle, /window\.location\.replace/);
+  assert.match(staleBundle, /cache: "no-store"/);
+  assert.match(boundary, /await recoverFromStaleBundle\(this\.recoveryController\.signal\)/);
+  assert.match(boundary, /safeError\.offline/);
+  assert.match(boundary, /safeError\.updateUnavailable/);
 });
-
 test("impressao termica: bytes do API + WebSerial com fallback HTML", () => {
   assert.match(
     thermal,
