@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_FLEET_DIAGNOSIS_NOT_PROMOTION_PROOF",
+  "candidate": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+  "startedAt": "2026-09-23T03:38:27.946Z",
+  "observedAt": "2026-09-23T03:38:28.353Z",
+  "method": "GET",
+  "url": "https://restaurant-os.up.railway.app/api/health/fleet",
+  "httpStatus": 200,
+  "secretValuesPersisted": false,
+  "sourceDatabaseAccess": false,
+  "productionWrites": false,
+  "registryConfigured": true,
+  "ok": true,
+  "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+  "commits": [
+    "cea8e2c86277fca9ff3197f3e03a2c7db9732d25"
+  ],
+  "migrationHeads": [
+    "20260922121000_retention_personal_classes"
+  ],
+  "schemaFingerprints": [
+    "sha256:140bd065a03af211"
+  ],
+  "expected": [
+    "api",
+    "worker-critical",
+    "worker-outbound",
+    "worker-analytics",
+    "kafka-consumer"
+  ],
+  "oldestPendingAgeSeconds": 219.067,
+  "schedulerLagSeconds": {
+    "projection.catch-up": 0,
+    "operational-load.capture": 0,
+    "operational-alerts.scan": 0,
+    "public-order.expire": 0,
+    "payment.reconcile": 0,
+    "outbox.relay": 0
+  },
+  "timestamp": "2026-09-23T03:38:27.715Z",
+  "registryErrorPresent": false,
+  "members": [
+    {
+      "component": "api",
+      "role": "api",
+      "instance": "b5b6eaf8-e5ed-41ce-9ffd-19d8ee09d90e",
+      "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+      "builtAt": "2026-09-23T03:14:50.298Z",
+      "configFingerprint": "6f2e22a220a9dc8d",
+      "migrationHead": "20260922121000_retention_personal_classes",
+      "schemaFingerprint": "sha256:140bd065a03af211",
+      "tenantGuardMode": "enforce",
+      "startedAt": "2026-09-23T03:16:59.823Z",
+      "seenAt": "2026-09-23T03:38:00.133Z",
+      "heartbeatAgeSeconds": 27.536
+    },
+    {
+      "component": "kafka-consumer",
+      "role": "kafka",
+      "instance": "487eef0c-42b6-4f19-9f90-8f92fc1fc914",
+      "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+      "builtAt": "2026-09-23T03:19:07.961Z",
+      "configFingerprint": "61188b9f1e9f9146",
+      "migrationHead": "20260922121000_retention_personal_classes",
+      "schemaFingerprint": "sha256:140bd065a03af211",
+      "tenantGuardMode": "enforce",
+      "startedAt": "2026-09-23T03:21:28.873Z",
+      "seenAt": "2026-09-23T03:37:59.060Z",
+      "heartbeatAgeSeconds": 28.609
+    },
+    {
+      "component": "worker-analytics",
+      "role": "analytics",
+      "instance": "d88cc86e-5a72-40c9-a9cb-997c413657f5",
+      "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+      "builtAt": "2026-09-23T03:24:22.455Z",
+      "configFingerprint": "6bb83eb4f9dbe62b",
+      "migrationHead": "20260922121000_retention_personal_classes",
+      "schemaFingerprint": "sha256:140bd065a03af211",
+      "tenantGuardMode": "enforce",
+      "startedAt": "2026-09-23T03:27:10.184Z",
+      "seenAt": "2026-09-23T03:38:10.446Z",
+      "heartbeatAgeSeconds": 17.223
+    },
+    {
+      "component": "worker-critical",
+      "role": "critical",
+      "instance": "fef355f7-4d04-4403-8cca-2b8ec6a61b43",
+      "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+      "builtAt": "2026-09-23T03:18:53.969Z",
+      "configFingerprint": "f0a2b5cdb1a67c51",
+      "migrationHead": "20260922121000_retention_personal_classes",
+      "schemaFingerprint": "sha256:140bd065a03af211",
+      "tenantGuardMode": "enforce",
+      "startedAt": "2026-09-23T03:22:15.960Z",
+      "seenAt": "2026-09-23T03:38:16.192Z",
+      "heartbeatAgeSeconds": 11.477
+    },
+    {
+      "component": "worker-outbound",
+      "role": "outbound",
+      "instance": "5bf4c3bc-947f-48d7-b714-7386a485c371",
+      "commit": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+      "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+      "builtAt": "2026-09-23T03:31:41.719Z",
+      "configFingerprint": "0cdc6fc24c74b56c",
+      "migrationHead": "20260922121000_retention_personal_classes",
+      "schemaFingerprint": "sha256:140bd065a03af211",
+      "tenantGuardMode": "enforce",
+      "startedAt": "2026-09-23T03:34:05.741Z",
+      "seenAt": "2026-09-23T03:38:06.101Z",
+      "heartbeatAgeSeconds": 21.568
+    }
+  ],
+  "problems": []
+}

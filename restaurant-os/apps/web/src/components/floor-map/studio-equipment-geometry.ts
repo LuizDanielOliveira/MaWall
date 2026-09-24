@@ -1,6 +1,7 @@
 import studioMaterialTokens from './studio-materials/equipment-geometry.json';
+import studioBatchMaterialTokens from './studio-materials/seating-batch.json';
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, LatheGeometry,
+  Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry,
   Matrix4, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -56,8 +57,9 @@ export const STUDIO_EQUIPMENT_VARIANTS = new Set([
   'bar-cafe', 'bar-cocktail',
 ]);
 
-/** Real geometry, merged by finish. All variants face +Z and stand on y=0.
- * Clear display panes form a separate finish and are omitted by the SVG
+/** Real geometry, merged by finish with opaque colours baked into vertices.
+ * All variants face +Z and stand on y=0. Clear display panes keep their
+ * original colour/finish groups and are omitted by the SVG
  * compatibility renderer, retaining readable contents. Small details are
  * bounded independently of a restaurant's chosen object dimensions. */
 class Assembly {
@@ -68,10 +70,22 @@ class Assembly {
       geometry.rotateX(rotation[0]); geometry.rotateY(rotation[1]); geometry.rotateZ(rotation[2]);
     }
     geometry.translate(...at);
-    const key = JSON.stringify(finish);
-    const group = this.pieces.get(key) ?? { finish, geometries: [] };
+    // Keep the authored transparent batches intact: their colour and bounds
+    // determine their appearance and sorting. Opaque pieces can share a draw
+    // when every shader input except colour matches.
+    const bakedFinish = finish.transparent ? finish : { ...finish, color: studioBatchMaterialTokens.vertexColorBase };
+    const key = finish.transparent ? JSON.stringify(finish)
+      : JSON.stringify(Object.entries(bakedFinish).sort(([a], [b]) => a.localeCompare(b)));
+    const group = this.pieces.get(key) ?? { finish: bakedFinish, geometries: [] };
     // Primitives and custom extrusions share only these attributes.
     for (const attribute of Object.keys(geometry.attributes)) if (!['position', 'normal', 'uv'].includes(attribute)) geometry.deleteAttribute(attribute);
+    if (!finish.transparent) {
+      // Color performs the same sRGB-to-linear conversion as the material.
+      const tint = new Color(finish.color), count = geometry.getAttribute('position').count;
+      const colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) { colors[i * 3] = tint.r; colors[i * 3 + 1] = tint.g; colors[i * 3 + 2] = tint.b; }
+      geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    }
     group.geometries.push(geometry.index ? geometry.toNonIndexed() : geometry);
     if (geometry.index) geometry.dispose();
     this.pieces.set(key, group);

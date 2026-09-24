@@ -77,6 +77,17 @@ const ITEM_ANCHOR: Record<string, string> = {
   webhook_public_url: "integration-webhook-url-title",
 };
 
+// Only generic instructions change in the diagnostic. State-specific details
+// from the server keep priority, including new detail codes unknown to this UI.
+const READ_ONLY_DETAIL_ITEMS = new Set([
+  "connection_active",
+  "catalog_published",
+  "products_unmapped",
+  "commission_configured",
+  "orders_awaiting_reprocess",
+  "widget_configured",
+]);
+
 /**
  * Evidencia do servidor -> linhas `chave: valor`.
  *
@@ -121,14 +132,25 @@ function focusPanel(anchorId: string) {
   target.focus({ preventScroll: true });
 }
 
-function ReadinessRow({ item }: { item: IntegrationReadinessItem }) {
+function ReadinessRow({
+  item,
+  readOnly,
+}: {
+  item: IntegrationReadinessItem;
+  readOnly: boolean;
+}) {
   const { t } = useTranslation();
   const Icon = STATUS_ICON[item.status] ?? CircleHelp;
   const tone = STATUS_TONE[item.status] ?? "is-unknown";
   const title = t(`integrations.center.readiness.items.${item.key}.title`, {
     defaultValue: item.title,
   });
-  const detail = t(`integrations.center.readiness.items.${item.key}.detail`, {
+  const detailKey = item.detailCode
+    ? `integrations.center.readiness.items.${item.key}.details.${item.detailCode}`
+    : readOnly && READ_ONLY_DETAIL_ITEMS.has(item.key)
+      ? `integrations.center.readiness.items.${item.key}.readOnlyDetail`
+      : `integrations.center.readiness.items.${item.key}.detail`;
+  const detail = t(detailKey, {
     defaultValue: item.detail,
   });
   return (
@@ -175,10 +197,12 @@ function NextBlocker({
   item,
   onAction,
   busyAction,
+  readOnly,
 }: {
   item: IntegrationReadinessItem;
   onAction?: (action: ReadinessAction) => void;
   busyAction?: ReadinessAction | null;
+  readOnly: boolean;
 }) {
   const { t } = useTranslation();
   const tone = STATUS_TONE[item.status] ?? "is-unknown";
@@ -186,17 +210,26 @@ function NextBlocker({
   const title = t(`integrations.center.readiness.items.${item.key}.title`, {
     defaultValue: item.title,
   });
-  const detail = t(`integrations.center.readiness.items.${item.key}.detail`, {
+  const detailKey = item.detailCode
+    ? `integrations.center.readiness.items.${item.key}.details.${item.detailCode}`
+    : readOnly && READ_ONLY_DETAIL_ITEMS.has(item.key)
+      ? `integrations.center.readiness.items.${item.key}.readOnlyDetail`
+      : `integrations.center.readiness.items.${item.key}.detail`;
+  const detail = t(detailKey, {
     defaultValue: item.detail,
   });
-  const action = ITEM_ACTION[item.key];
-  const anchor = ITEM_ANCHOR[item.key];
+  const action = readOnly ? undefined : ITEM_ACTION[item.key];
+  const anchor = readOnly ? undefined : ITEM_ANCHOR[item.key];
   const running = Boolean(action && busyAction === action);
 
   return (
     <div className={`integration-readiness-next ${tone}`}>
       <span className="integration-readiness-next-label">
-        {t("integrations.center.readiness.next.label")}
+        {t(
+          readOnly
+            ? "integrations.center.readiness.readOnly.nextLabel"
+            : "integrations.center.readiness.next.label",
+        )}
       </span>
       <div className="integration-readiness-line">
         <Icon size={16} aria-hidden="true" />
@@ -247,11 +280,13 @@ function NextBlocker({
         {/* Item do lojista sem atalho no sistema: dizer ONDE se resolve vale
             mais do que um botao que nao existe. Homologacao e rotacao de
             segredo vivem no Portal do parceiro e nenhuma API devolve isso. */}
-        {!action && !anchor && item.owner === "MERCHANT" && (
-          <span className="integration-readiness-next-hint">
-            {t("integrations.center.readiness.next.merchantHint")}
-          </span>
-        )}
+        {!ITEM_ACTION[item.key] &&
+          !ITEM_ANCHOR[item.key] &&
+          item.owner === "MERCHANT" && (
+            <span className="integration-readiness-next-hint">
+              {t("integrations.center.readiness.next.merchantHint")}
+            </span>
+          )}
       </div>
     </div>
   );
@@ -261,10 +296,12 @@ export function IntegrationReadinessPanel({
   token,
   onAction,
   busyAction,
+  readOnly = false,
 }: {
   token: string;
   onAction?: (action: ReadinessAction) => void;
   busyAction?: ReadinessAction | null;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const { can } = usePermissions();
@@ -286,15 +323,30 @@ export function IntegrationReadinessPanel({
           <strong id="integration-readiness-title">
             {t("integrations.center.readiness.title")}
           </strong>
-          <span>{t("integrations.center.readiness.subtitle")}</span>
+          <span>
+            {t(
+              readOnly
+                ? "integrations.center.readiness.readOnly.subtitle"
+                : "integrations.center.readiness.subtitle",
+            )}
+          </span>
         </div>
         <span className="integration-readiness-score">
-          {t("integrations.center.readiness.score", {
-            ready: readyCount,
-            total: totalCount,
-          })}
+          {t(
+            readOnly
+              ? "integrations.center.readiness.readOnly.score"
+              : "integrations.center.readiness.score",
+            {
+              ready: readyCount,
+              total: totalCount,
+            },
+          )}
         </span>
       </header>
+
+      {readOnly && (
+        <p>{t("integrations.center.readiness.readOnly.scopeNote")}</p>
+      )}
 
       {readiness.isLoading ? (
         <p role="status">{t("integrations.center.readiness.loading")}</p>
@@ -321,11 +373,18 @@ export function IntegrationReadinessPanel({
               item={nextBlocker}
               onAction={onAction}
               busyAction={busyAction}
+              readOnly={readOnly}
             />
           ) : (
             <div className="integration-readiness-next is-ready">
               <CheckCircle2 size={16} aria-hidden="true" />
-              <strong>{t("integrations.center.readiness.next.allReady")}</strong>
+              <strong>
+                {t(
+                  readOnly
+                    ? "integrations.center.readiness.readOnly.allReady"
+                    : "integrations.center.readiness.next.allReady",
+                )}
+              </strong>
             </div>
           )}
 
@@ -340,7 +399,7 @@ export function IntegrationReadinessPanel({
             </summary>
             <ul className="integration-readiness-list">
               {items.map((item) => (
-                <ReadinessRow key={item.key} item={item} />
+                <ReadinessRow key={item.key} item={item} readOnly={readOnly} />
               ))}
             </ul>
           </details>

@@ -40,6 +40,7 @@ import {
   quoteInputsFingerprint,
 } from './delivery-quote.service';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { publicCashChangeLimit } from './payment-intent';
 import { PublicQuoteDto } from './dto/public-quote.dto';
 import {
   StorefrontBeaconDto,
@@ -325,6 +326,7 @@ export class PublicStoreController {
         publicStoreNotice: true,
         publicOrderMinTotalCents: true,
         publicOrderMaxChangeCents: true,
+        allowOverpayment: true,
         publicOrderAcceptsPickup: true,
         publicOrderAcceptsDelivery: true,
         publicOrderMaxTotalCents: true,
@@ -448,6 +450,14 @@ export class PublicStoreController {
       // A tela precisa do teto para mostrar o limite ANTES de o cliente digitar
       // um valor que sera recusado no envio.
       maxChangeCents: settings?.publicOrderMaxChangeCents ?? 10_000,
+      pickupMaxChangeCents: publicCashChangeLimit(
+        {
+          publicOrderMaxChangeCents:
+            settings?.publicOrderMaxChangeCents ?? 10_000,
+          allowOverpayment: settings?.allowOverpayment,
+        },
+        'PICKUP',
+      ),
       /*
        * OS TETOS DO PEDIDO, PELO MESMO MOTIVO DO TROCO — e o troco ja tinha
        * resolvido isso, o pedido nao.

@@ -8,6 +8,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  IFOOD_PRODUCTION_AUTHORIZATION,
+  IfoodProductionDenied,
+  readIfoodCredentials,
+  type IfoodProductionAuthorization,
+} from '../ifood-production-policy';
+import {
   commandOutcomeFromError,
   INTEGRATION_HTTP_TRANSPORT,
   INTEGRATION_SECRET_RESOLVER,
@@ -1957,7 +1963,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
      */
     @Optional()
     @Inject(ConfigService)
-    config?: ConfigService,
+    private readonly config?: ConfigService,
     /**
      * Livro-caixa injetavel. Existe para o spec exercitar o orcamento sem
      * Redis e sem relogio — e para uma instalacao poder trocar o espelho sem
@@ -1965,6 +1971,9 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
      */
     @Optional()
     orderReads?: IfoodOrderReadStore,
+    @Optional()
+    @Inject(IFOOD_PRODUCTION_AUTHORIZATION)
+    private readonly productionAuthorization?: IfoodProductionAuthorization,
   ) {
     this.orderReads = orderReads ?? new IfoodOrderReadLedger(config);
   }
@@ -1984,6 +1993,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
   }
 
   async testConnection(context: AdapterContext) {
+    context = { ...context, ifoodConnectionTest: true };
     const accessToken = await this.accessToken(context, true);
     const response = await this.http(context).request({
       method: 'GET',
@@ -2034,7 +2044,9 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     // Sonda de CATALOGO separada: autenticar prova que a credencial vale, nao
     // que ela alcanca o modulo de cardapio. Sem medir isso, a unica forma de
     // descobrir que falta permissao seria uma publicacao falhando no meio.
-    const catalog = await this.probeCatalogAccess(context, accessToken);
+    const catalog = this.isProduction()
+      ? { access: 'NOT_PROBED', status: null }
+      : await this.probeCatalogAccess(context, accessToken);
     return {
       ok: true,
       code: 'IFOOD_AUTHENTICATED_READ_ONLY',
@@ -2363,6 +2375,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
    * pode vir de 30 s atras.
    */
   private async cachedPartnerCatalog(context: AdapterContext) {
+    if (this.isProduction())
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_ENDPOINT_DENIED');
     const key = context.connectionId;
     const nowMs = Date.now();
     const cached = this.catalogSnapshotCache.get(key);
@@ -3421,7 +3435,10 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         'Resposta de eventos nao e uma lista.',
       );
     }
-    return response.body.map((entry) => normalizeIfoodEvent(entry));
+    const events = response.body.map((entry) => normalizeIfoodEvent(entry));
+    return this.isProduction()
+      ? events.filter((event) => event.merchantId === merchantId)
+      : events;
   }
 
   /**
@@ -6017,6 +6034,20 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         response.status >= 500 || response.status === 429,
       );
     }
+    if (this.isProduction()) {
+      const merchant =
+        response.body && typeof response.body === 'object'
+          ? (response.body as Record<string, unknown>).merchant
+          : null;
+      if (
+        !merchant ||
+        typeof merchant !== 'object' ||
+        (merchant as Record<string, unknown>).id !== this.merchantId(context)
+      )
+        throw new IfoodProductionDenied(
+          'IFOOD_PRODUCTION_ORDER_MERCHANT_MISMATCH',
+        );
+    }
     const record = this.toCanonical(orderId, response.body, eventCode);
     // Aprende o horario de entrega da UNICA leitura que a politica autoriza.
     // Sem isto o corte de 8 h nunca teria referencia — e a referencia e a
@@ -6467,7 +6498,11 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
   }
 
   private tokenCacheKey(context: AdapterContext) {
-    return `${context.connectionId}:${context.secretRef}`;
+    const clientId =
+      typeof context.config.clientId === 'string'
+        ? context.config.clientId
+        : '';
+    return `${context.tenantId}:${context.branchId}:${context.connectionId}:${context.executionRevision ?? 0}:${context.adapterVersion ?? this.contractVersion}:${clientId}:${context.secretRef}`;
   }
 
   /**
@@ -6546,37 +6581,21 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       branchId: context.branchId,
       provider: this.provider,
     });
-    let clientId: string;
-    let clientSecret: string;
-    if (rawSecret.trim().startsWith('{')) {
-      try {
-        const parsed = JSON.parse(rawSecret) as Record<string, unknown>;
-        clientId =
-          typeof parsed.clientId === 'string' ? parsed.clientId.trim() : '';
-        clientSecret =
-          typeof parsed.clientSecret === 'string'
-            ? parsed.clientSecret.trim()
-            : '';
-      } catch {
-        throw new IntegrationAdapterError(
-          'IFOOD_SECRET_INVALID',
-          'O segredo referenciado possui formato invalido.',
-        );
-      }
-    } else {
-      clientId =
-        typeof context.config.clientId === 'string'
-          ? context.config.clientId.trim()
-          : '';
-      clientSecret = rawSecret.trim();
-    }
-    if (!clientId || !clientSecret) {
+    try {
+      return readIfoodCredentials(rawSecret, context.config);
+    } catch {
       throw new IntegrationAdapterError(
         'IFOOD_SECRET_INVALID',
         'clientId/clientSecret do iFood ausentes.',
       );
     }
-    return { clientId, clientSecret };
+  }
+
+  private isProduction() {
+    return (
+      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+      'production'
+    );
   }
 
   private async requestAccessToken(context: AdapterContext, cacheKey: string) {
@@ -6672,6 +6691,15 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     const connectionId = context?.connectionId;
 
     const send = async (request: HttpRequest): Promise<HttpResponse> => {
+      if (this.isProduction()) {
+        if (!context || !this.productionAuthorization)
+          throw new IfoodProductionDenied('IFOOD_PRODUCTION_GRANT_REQUIRED');
+        await this.productionAuthorization.assertRequest(
+          context,
+          await this.resolveCredentials(context),
+          request,
+        );
+      }
       const startedAtMs = Date.now();
       try {
         const response = await transport.request(request);

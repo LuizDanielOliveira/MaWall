@@ -6,6 +6,7 @@ import { StudioSurfaceMaterial } from './StudioSurfaceMaterial';
 import { FurnitureModel, type FurnitureModelProps } from './SalonFurniture';
 import { MATERIALS, type StudioAppearance, type StudioKind } from './salon-studio-model';
 import { StudioSeating } from './StudioSeating';
+import { StudioSeatingBatch } from './StudioSeatingBatch';
 import { SEATING_VARIANTS } from './studio-seating-layout';
 import { StudioEquipment } from './StudioEquipment';
 import { STUDIO_EQUIPMENT_VARIANTS } from './studio-equipment-geometry';
@@ -30,7 +31,9 @@ export function StudioFoliage({ width = .65, height = .75, color = studioMateria
 
 function Planter({ width, depth, height = .72, color = studioMaterialTokens.planter, accent = studioMaterialTokens.planter2 }: Props) {
   const h = Math.min(height * .49, .61), clumps = Math.min(7, Math.max(2, Math.round(width / .66)));
-  return <group>
+  // The planter is entirely static and opaque. Keep its finishes and foliage,
+  // but draw one baked mesh per finish instead of every trim and leaf cluster.
+  return <StudioSeatingBatch cacheKey={JSON.stringify([width, depth, height, color, accent])}>
     <mesh castShadow receiveShadow position={[0, h / 2, 0]}><boxGeometry args={[width, h, depth]} /><StudioSurfaceMaterial surface="paint" color={color} roughness={.64} /></mesh>
     <Block at={[0, h + .008, 0]} size={[width - .07, .02, Math.max(.05, depth - .07)]} color={studioMaterialTokens.planterBlockColor} />
     {[-1, 1].map((side) => <group key={side}>
@@ -42,7 +45,7 @@ function Planter({ width, depth, height = .72, color = studioMaterialTokens.plan
     {Array.from({ length: clumps }, (_, i) => <group key={i} position={[-width / 2 + width * (i + .5) / clumps, h, (i % 2 ? 1 : -1) * depth * .08]}>
       <StudioFoliage width={Math.max(depth * 1.7, width / clumps * 1.42)} height={Math.max(.16, height - h) * (.91 + i % 3 * .045)} color={accent} seed={i * 1.73} />
     </group>)}
-  </group>;
+  </StudioSeatingBatch>;
 }
 
 function PottedPlant({ width, depth, height = 1.5, color = studioMaterialTokens.pottedPlant, accent = studioMaterialTokens.pottedPlant2 }: Props) {

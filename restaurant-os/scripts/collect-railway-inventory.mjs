@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 import {
   RAILWAY_RELEASE_SERVICE_DEFINITIONS,
   RAILWAY_RELEASE_SERVICES,
+  RAILWAY_RELEASE_PROJECT_ID,
+  RAILWAY_PRODUCTION_ENVIRONMENT_ID,
+  assertRailwayInventoryScope,
   assertPhysicalProjectConfinement,
   authorizeRailwayInventoryOutput,
   buildRailwayInventory,
@@ -71,7 +74,12 @@ try {
     options.environment,
     "--json",
   ]);
-  const environmentId = selectedEnvironmentId(status, options.environment);
+  const environmentId = assertRailwayInventoryScope(status, {
+    expectedProject: options.expectedProject,
+    expectedProjectId: options.expectedProjectId,
+    expectedEnvironment: options.environment,
+    expectedEnvironmentId: options.expectedEnvironmentId,
+  }).id;
   const serviceIds = railwayReleaseServiceIds(status, {
     expectedEnvironment: options.environment,
   });
@@ -138,7 +146,9 @@ try {
     capturedAt,
     railwayCliVersion,
     expectedProject: options.expectedProject,
+    expectedProjectId: options.expectedProjectId,
     expectedEnvironment: options.environment,
+    expectedEnvironmentId: options.expectedEnvironmentId,
     expectedRepository: options.expectedRepository,
     expectedBranch: options.expectedBranch,
     expectedRootDirectory: options.expectedRootDirectory,
@@ -147,6 +157,8 @@ try {
   });
   assertValidRailwayInventoryProjection(inventory, {
     expectedEnvironment: options.environment,
+    expectedProjectId: options.expectedProjectId,
+    expectedEnvironmentId: options.expectedEnvironmentId,
   });
   const serialized = canonicalJson(inventory);
   if (options.output) {
@@ -197,8 +209,10 @@ function assertLiveCaptureTime(capturedAt, verificationNow) {
 
 function parseArguments(args) {
   const values = {
-    project: "zoological-energy",
-    expectedProject: "zoological-energy",
+    project: RAILWAY_RELEASE_PROJECT_ID,
+    expectedProject: null,
+    expectedProjectId: RAILWAY_RELEASE_PROJECT_ID,
+    expectedEnvironmentId: null,
     environment: "production",
     expectedRepository: "LuizDanielOliveira/MaWall",
     expectedBranch: "main",
@@ -238,6 +252,8 @@ function parseArguments(args) {
     const key = {
       "--project": "project",
       "--expected-project": "expectedProject",
+      "--expected-project-id": "expectedProjectId",
+      "--expected-environment-id": "expectedEnvironmentId",
       "--environment": "environment",
       "--expected-repository": "expectedRepository",
       "--expected-branch": "expectedBranch",
@@ -253,8 +269,24 @@ function parseArguments(args) {
   if (!/^[A-Za-z0-9_-]+$/u.test(values.project)) {
     failUsage("--project invalido");
   }
-  if (!/^[A-Za-z0-9_-]+$/u.test(values.expectedProject)) {
+  if (
+    values.expectedProject !== null &&
+    !/^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/u.test(values.expectedProject)
+  ) {
     failUsage("--expected-project invalido");
+  }
+  values.expectedEnvironmentId ??=
+    values.environment === "production"
+      ? RAILWAY_PRODUCTION_ENVIRONMENT_ID
+      : null;
+  for (const name of ["expectedProjectId", "expectedEnvironmentId"]) {
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+        values[name] ?? "",
+      )
+    ) {
+      failUsage(`${name} deve ser UUID explicito valido`);
+    }
   }
   if (!/^[A-Za-z0-9_-]+$/u.test(values.environment)) {
     failUsage("--environment invalido");
@@ -337,18 +369,6 @@ async function railwayDeploymentHistory(
     throw new Error("RAILWAY_DEPLOYMENT_PROOFS_INVALID");
   }
   return edges.map((edge) => edge?.node);
-}
-
-function selectedEnvironmentId(status, expectedEnvironment) {
-  const matches = Array.isArray(status?.environments?.edges)
-    ? status.environments.edges
-        .map((edge) => edge?.node)
-        .filter((environment) => environment?.name === expectedEnvironment)
-    : [];
-  if (matches.length !== 1 || typeof matches[0].id !== "string") {
-    throw new Error("RAILWAY_ENVIRONMENT_ID_INVALID");
-  }
-  return matches[0].id;
 }
 
 async function railwayJson(invocation, args) {

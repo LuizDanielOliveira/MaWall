@@ -3,6 +3,95 @@ import type { ReportsResource } from "./pt-BR.reports";
 /** English (US) — mesma arvore de chaves de pt-BR.reports. */
 const enUSReports: ReportsResource = {
   reports: {
+    explorer: {
+      "eyebrow": "BUSINESS INSIGHT",
+      "title": "Clarity to decide.",
+      "subtitle": "Understand results. Check the source. Find your next step.",
+      "start": "Your overview",
+      "export": "Export",
+      "exportView": "CSV for this view",
+      "exportScope": "The file includes the period and all available data in this view. Table searches do not limit the CSV.",
+      "exportDenied": "Your role allows viewing reports, without exporting.",
+      "from": "From",
+      "to": "To",
+      "chooseReport": "Explore reports",
+      "searchReports": "Find a report",
+      "searchRows": "Search this table",
+      "clearSearch": "Clear search",
+      "resultCount": "{{count}} of {{total}} records",
+      "scrollTable": "Report data. Scroll horizontally to see every column.",
+      "noMatches": "No records match your search.",
+      "pageCount": "Page {{page}} of {{pages}}",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "compare": "Compare period",
+      "previousPeriod": "Change from {{from}} to {{to}} · same duration",
+      "noBaseline": "No percentage baseline",
+      "percentChange": "{{value}}% versus previous",
+      "comparison": {
+        "sales": "Closed sales",
+        "receipts": "Net receipts",
+        "refunds": "Refunds",
+        "bills": "Closed bills"
+      },
+      "rangeError": {
+        "required": "Enter both dates to run the report.",
+        "invalid-date": "Choose valid dates.",
+        "reversed": "End date must be on or after start date.",
+        "too-long": "Query up to 366 days at a time."
+      },
+      "printError": "Unable to prepare printing. Please try again.",
+      "netReceipts": "Net receipts",
+      "grossReceipts": "Received before refunds",
+      "refunds": "Confirmed refunds",
+      "netDescription": "Receipts in the period minus confirmed refunds. Provider fees are detailed in the statement.",
+      "checkReceipts": "Review payments",
+      "refundDateNote": "Refunds appear on the date the reversal was recorded, even when the sale occurred before this period.",
+      "salesClosed": "Sales on closed bills",
+      "averageTicket": "Average ticket",
+      "ticketBasis": "Net sales divided by closed bills in the period.",
+      "estimatedMargin": "Estimated gross margin",
+      "noCost": "No inventory cost recorded: margin does not yet have a reliable basis.",
+      "marginBasis": "After {{cost}} in estimated costs. This is not net profit.",
+      "attention": "PERIOD SIGNALS",
+      "methodNote": "Gross receipts, refunds and net amounts for each payment method. Negative net values may represent refunds of older sales.",
+      "destination": "Receipt destination",
+      "reviewedOutside": "Reviewed outside the register",
+      "destinationNote": "Payment attribution in the system. Register-linked payments may also be electronic; this is not physical cash in the drawer.",
+      "refundLedger": "Refunds in this period",
+      "refundsUnavailable": "Refund details have not been provided for this query yet.",
+      "refundCount": "{{count}} confirmed refunds",
+      "cashRefunds": "Cash",
+      "otherRefunds": "Other methods",
+      "drawerNote": "Electronic refunds do not leave the drawer. Physical cash and the closing count are shown separately.",
+      "refundedAt": "Recorded at",
+      "reference": "Original bill",
+      "reason": "Reason",
+      "noRefunds": "No confirmed refunds in this period.",
+      "refundLimit": "Showing the {{count}} most recent refunds. Totals include all refunds; narrow the period to review others.",
+      "csvRecord": "Record",
+      "yes": "Yes",
+      "no": "No",
+      "descriptions": {
+        "day": "What came in, what was returned, and what needs attention.",
+        "ask": "Quick answers with a defined source and period.",
+        "overview": "Indicators and calculation sources for reviewing results.",
+        "full": "All available sections in one report.",
+        "impact": "Observed outcomes and the evidence behind each metric.",
+        "reconciliation": "Compare sources and investigate differences.",
+        "consistency": "Current system conditions, independent of the selected period.",
+        "payments": "Receipts, refunds and net amounts by payment method.",
+        "gateway": "Fees, settlements and charges needing attention.",
+        "channels": "Results by order source and channel reviews.",
+        "products": "Sales, costs and margin by product.",
+        "cash": "Period refunds and closed register reconciliation.",
+        "tables": "Sales and visit duration by table.",
+        "production": "Preparation and delivery times with sample sizes.",
+        "inventory": "Consumption, purchases, waste and inventory cost.",
+        "customers": "Customer frequency, spending and average ticket.",
+        "reservations": "Reservations, attendance and conversion in the period."
+      }
+    },
     channels: {
       empty: "No orders in this period.",
       estimateNote:
@@ -39,7 +128,7 @@ const enUSReports: ReportsResource = {
       pauseHint: "Pause to review without the number changing.",
       resumeHint: "Resume auto-refresh.",
       closedPeriod: "Closed period",
-      closedHint: "Period closed: the numbers no longer change.",
+      closedHint: "Past period. Refresh to include corrections recorded later.",
     },
     full: {
       branchFallback: "Branch",
@@ -72,6 +161,7 @@ const enUSReports: ReportsResource = {
       last30: "30 days",
       month: "This month",
       lastMonth: "Last month",
+      custom: "Custom",
     },
     range: {
       fromAria: "Report start date",
@@ -521,7 +611,7 @@ const enUSReports: ReportsResource = {
         REFUND_IN_FLIGHT:
           "The refund was requested and the outcome at the provider is still unknown, or was confirmed there and not compensated here yet.",
         REFUND_DEAD_LETTER:
-          "The refund exhausted the automatic attempts. The customer asked for the money back and it did not come back.",
+          "The refund needs review after exhausting its automatic attempts.",
         DISPUTE:
           "The customer disputed the payment at Mercado Pago (dispute open: the amount may be held and come back) or the chargeback was already consumed (the money left the account and the ledger received a forced reversal).",
       },
@@ -533,7 +623,7 @@ const enUSReports: ReportsResource = {
         REFUND_IN_FLIGHT:
           "Check at the provider whether the money already left. The next attempt is automatic.",
         REFUND_DEAD_LETTER:
-          "Refund it in the provider dashboard and record the reversal on the bill — no automatic attempt will happen.",
+          "Open Review refund and check the charge with the provider before retrying or closing the request.",
         DISPUTE:
           "Answer in the Mercado Pago dashboard within the deadline, with the order evidence. Do not refund on top of it and do not accept a new order on this charge. Runbook: docs/runbooks/chargeback.md.",
       },

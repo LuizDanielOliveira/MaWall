@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isIP } from 'node:net';
 import {
   RedisConfigurationError,
   resolveRedisConnection,
@@ -121,6 +122,13 @@ export const envSchema = z
       .enum(['development', 'test', 'production'])
       .default('development'),
     PORT: z.coerce.number().default(3333),
+    LISTEN_HOST: z
+      .string()
+      .refine(
+        (value) => isIP(value) !== 0,
+        'LISTEN_HOST must be an IPv4 or IPv6 address',
+      )
+      .default('0.0.0.0'),
 
     // RASTREABILIDADE DE RELEASE. Precisam existir no schema porque o Zod
     // DESCARTA chave não declarada: `validateEnv` devolve `parsed.data`, então
@@ -179,6 +187,8 @@ export const envSchema = z
     PUBLIC_VOUCHER_ON_DELIVERY: z.enum(['true', 'false']).optional(),
     AI_MODE: z.enum(['off', 'shadow', 'read-only', 'autonomous']).optional(),
     IFOOD_ENABLED: z.enum(['true', 'false']).optional(),
+    IFOOD_ORDERS_ENABLED: z.enum(['true', 'false']).optional(),
+    IFOOD_PRODUCTION_GRANT_KEY: z.string().optional(),
     INTEGRATION_WRITES_ENABLED: z.enum(['true', 'false']).optional(),
     IMPERSONATION_ENABLED: z.enum(['true', 'false']).optional(),
     IMPERSONATION_ACCESS_TTL_SECONDS: z.coerce

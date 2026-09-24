@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { webWorkboxPolicy } from "../../pwa-policy.mjs";
 
 const providerSource = readFileSync(
   new URL("../realtime/RealtimeProvider.tsx", import.meta.url),
@@ -118,28 +119,14 @@ test("reconnection refreshes active operational truth after missed events", () =
   assert.match(queryRouterSource, /refetchType: "active"/);
 });
 
-test("PWA precaches only the shell and caches authenticated assets on demand", () => {
-  const globStart = viteSource.indexOf("globPatterns:");
-  const navigationStart = viteSource.indexOf("navigateFallback:", globStart);
-  const precacheBlock = viteSource.slice(globStart, navigationStart);
-
-  assert.ok(globStart >= 0 && navigationStart > globStart);
-  assert.match(precacheBlock, /'index\.html'/);
-  assert.match(precacheBlock, /'assets\/\*\.\{js,css\}'/);
-  assert.doesNotMatch(precacheBlock, /\*\*\/\*/);
-  assert.doesNotMatch(precacheBlock, /realtime-transport/);
-  assert.match(viteSource, /manifestTransforms: \[criticalOfflineManifest\]/);
-  assert.match(viteSource, /assets\\\/WaiterApp-/);
-  assert.match(viteSource, /source\.matchAll/);
-  assert.match(
-    viteSource,
-    /\(\?:\\bfrom\\s\*\|\\bimport\\s\*\)/,
-    "offline dependency graph must follow static imports only",
-  );
-  assert.match(viteSource, /cacheName: 'restaurant-os-runtime-code-v1'/);
-  assert.match(viteSource, /cacheName: 'restaurant-os-runtime-fonts-v1'/);
-  assert.equal((viteSource.match(/handler: 'CacheFirst'/g) ?? []).length, 2);
-  assert.match(viteSource, /navigateFallback: '\/index\.html'/);
+test("PWA preserves the complete code graph until its last client leaves", () => {
+  assert.match(viteSource, /workbox: webWorkboxPolicy/);
+  assert.match(viteSource, /registerType: 'prompt'/);
+  assert.deepEqual(webWorkboxPolicy.globPatterns, ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}']);
+  assert.equal(webWorkboxPolicy.skipWaiting, false);
+  assert.equal(webWorkboxPolicy.clientsClaim, false);
+  assert.equal(webWorkboxPolicy.navigateFallback, null);
+  assert.deepEqual(webWorkboxPolicy.importScripts, ['/push-sw.js']);
   assert.match(viteSource, /start_url: '\/waiter'/);
   assert.match(viteSource, /name: 'realtime-transport'/);
   assert.match(

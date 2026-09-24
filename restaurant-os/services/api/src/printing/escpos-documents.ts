@@ -40,6 +40,105 @@ interface BillData {
   payments?: Array<{ method: string; amountCents: number }>;
 }
 
+interface PaymentReceiptData {
+  table: string;
+  billCode: string;
+  method: string;
+  amountCents: number;
+  tenderedCents: number;
+  changeCents: number;
+  createdAt: string;
+  registeredBy: string | null;
+  note: string | null;
+  cashRegister: string | null;
+}
+
+interface ReceiptMethodData {
+  method: string;
+  amountCents: number;
+  grossCents?: number;
+  reversedCents?: number;
+}
+
+interface ReversalSummaryData {
+  count: number;
+  totalCents: number;
+  cashCents: number;
+  electronicCents: number;
+  cashFromOtherRegistersCents: number;
+  items: Array<{
+    method: string;
+    kind: string;
+    amountCents: number;
+    createdAt: string;
+    reason: string;
+  }>;
+  truncated: boolean;
+}
+
+interface CashSummaryData {
+  name: string;
+  registerCode: string;
+  partial: boolean;
+  openedAt: string | null;
+  closedAt: string | null;
+  openedBy: string | null;
+  closedBy: string | null;
+  drawer: {
+    opening: number;
+    cashReceived: number;
+    entradas: number;
+    saidas: number;
+    sangrias: number;
+    ajustes: number;
+    expected: number;
+    counted: number | null;
+    difference: number | null;
+  };
+  totals?: {
+    receivedPaymentsCents: number;
+    reversedPaymentsCents: number;
+    netPaymentsCents: number;
+  };
+  payments: ReceiptMethodData[];
+  refunds?: ReversalSummaryData;
+  note: string | null;
+}
+
+interface DailyReportData {
+  overview: {
+    period: { from: string; to: string };
+    sales: {
+      grossSalesCents: number;
+      serviceFeeCents: number;
+      discountCents: number;
+      netSalesCents: number;
+      billsClosed: number;
+      itemsSold: number;
+      averageTicketCents: number;
+    };
+    operations: {
+      sessionsCount: number;
+      averageSessionMinutes: number;
+      ticketsDelivered: number;
+      reservationsCount: number;
+    };
+    inventory: { cmvCents: number; cmvPercent: number; wasteCostCents: number };
+  };
+  payments: {
+    grossCents?: number;
+    totalCents: number;
+    reversedCents: number;
+    methods: ReceiptMethodData[];
+    refunds?: ReversalSummaryData;
+  };
+  topProducts: Array<{
+    name: string;
+    quantitySold: number;
+    revenueCents: number;
+  }>;
+}
+
 function money(cents: number, branch: DocumentBranchInfo): string {
   return formatMoney(cents, branch, { whitespace: 'ascii' });
 }
@@ -162,6 +261,28 @@ function paymentMethodLabel(method: string | null): string {
       return 'Dinheiro';
     case 'PIX':
       return 'Pix';
+    case 'CREDIT_MACHINE':
+      return 'Crédito na maquininha';
+    case 'DEBIT_MACHINE':
+      return 'Débito na maquininha';
+    case 'PIX_EXTERNAL':
+      return 'Pix externo';
+    case 'PIX_ONLINE':
+      return 'Pix online';
+    case 'CARD_ONLINE':
+      return 'Cartão online';
+    case 'CARD_TERMINAL_CREDIT':
+      return 'Crédito na maquininha do sistema';
+    case 'CARD_TERMINAL_DEBIT':
+      return 'Débito na maquininha do sistema';
+    case 'CHANNEL_PREPAID':
+      return 'Pré-pago no marketplace';
+    case 'VOUCHER':
+      return 'Voucher';
+    case 'COURTESY':
+      return 'Cortesia';
+    case 'PENDING':
+      return 'Pendente';
     case 'MEAL_VOUCHER':
       return 'Vale-refeição';
     case 'FOOD_VOUCHER':
@@ -342,6 +463,251 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
   }
 }
 
+/** Valores deste recibo vêm do pagamento persistido, sem recalcular pela conta. */
+function renderPaymentReceipt(
+  builder: EscPosBuilder,
+  envelope: DocumentEnvelope,
+): void {
+  const data = envelope.data as PaymentReceiptData;
+  builder
+    .row('Mesa/canal', data.table)
+    .row('Conta', data.billCode)
+    .row('Forma', paymentMethodLabel(data.method))
+    .hr()
+    .bold(true)
+    .row('Valor recebido', money(data.amountCents, envelope.branch))
+    .bold(false);
+
+  if (data.changeCents > 0) {
+    builder
+      .row('Valor entregue', money(data.tenderedCents, envelope.branch))
+      .row('Troco', money(data.changeCents, envelope.branch));
+  }
+
+  builder.hr().row('Registrado em', clock(data.createdAt, envelope.branch));
+  const details: Array<[string, string | null]> = [
+    ['Registrado por', data.registeredBy],
+    ['Caixa', data.cashRegister],
+    ['Observação', data.note],
+  ];
+  for (const [label, value] of details) {
+    if (!value) continue;
+    builder.bold(true).line(label).bold(false);
+    for (const line of wrapText(value)) builder.line(line);
+  }
+}
+
+/** Printed reports consume canonical cents; missing data is never a zero. */
+function amount(cents: number | null | undefined, branch: DocumentBranchInfo) {
+  return typeof cents === 'number' && Number.isSafeInteger(cents)
+    ? money(cents, branch)
+    : '--';
+}
+
+function reportText(builder: EscPosBuilder, text: string) {
+  // Notes and reversal reasons are user text, never printer control commands.
+  const safe = [...text]
+    .map((char) => {
+      const code = char.codePointAt(0) ?? 0;
+      return (code < 32 && code !== 10) || code === 127 ? ' ' : char;
+    })
+    .join('');
+  for (const line of wrapText(safe)) builder.line(line);
+}
+
+function reportSection(builder: EscPosBuilder, title: string) {
+  builder.hr().bold(true).line(title).bold(false);
+}
+
+function renderReceiptMethods(
+  builder: EscPosBuilder,
+  methods: ReceiptMethodData[],
+  branch: DocumentBranchInfo,
+) {
+  const received = methods.filter((item) => item.method !== 'PENDING');
+  if (received.length === 0) return;
+  reportSection(builder, 'POR FORMA DE PAGAMENTO');
+  for (const method of received) {
+    builder.bold(true);
+    reportText(builder, paymentMethodLabel(method.method));
+    builder
+      .bold(false)
+      .row('Recebido bruto', amount(method.grossCents, branch))
+      .row('Estornos confirmados', amount(method.reversedCents, branch))
+      .row('Recebido após estornos', amount(method.amountCents, branch));
+  }
+}
+
+function renderReversalSummary(
+  builder: EscPosBuilder,
+  refunds: ReversalSummaryData | undefined,
+  branch: DocumentBranchInfo,
+  registerBasis: boolean,
+) {
+  if (!refunds) return;
+  reportSection(builder, 'ESTORNOS NO PERÍODO');
+  reportText(
+    builder,
+    registerBasis
+      ? 'Pela data do estorno, inclusive de pagamentos de outros caixas. Não desconte este total novamente dos recebimentos acima.'
+      : 'Pela data do estorno. Estes valores já estão descontados dos recebimentos líquidos.',
+  );
+  builder
+    .row(
+      `${refunds.count} estorno(s) confirmado(s)`,
+      amount(refunds.totalCents, branch),
+    )
+    .row('Pix, cartão e outros meios', amount(refunds.electronicCents, branch))
+    .row('Devoluções em dinheiro', amount(refunds.cashCents, branch));
+  if (registerBasis && refunds.cashFromOtherRegistersCents > 0) {
+    reportText(
+      builder,
+      `${amount(refunds.cashFromOtherRegistersCents, branch)} em devoluções de pagamentos de outro caixa ou sem caixa. Confira a origem do dinheiro: não há saída automática nesta gaveta.`,
+    );
+  }
+  const visible = refunds.items.slice(0, 10);
+  for (const refund of visible) {
+    builder.hr('.');
+    reportText(
+      builder,
+      `${refund.kind === 'VOID' ? 'Anulação' : 'Devolução'} - ${paymentMethodLabel(refund.method)}`,
+    );
+    builder.row(
+      clock(refund.createdAt, branch),
+      amount(refund.amountCents, branch),
+    );
+    if (refund.reason) reportText(builder, refund.reason);
+  }
+  if (refunds.truncated || visible.length < refunds.count) {
+    reportText(
+      builder,
+      `Exibindo ${visible.length} de ${refunds.count} estornos. Os totais incluem todos os registros do período.`,
+    );
+  }
+}
+
+function renderCashSummary(builder: EscPosBuilder, envelope: DocumentEnvelope) {
+  const data = envelope.data as CashSummaryData | null;
+  // Older persisted envelopes may have a different schema; preserve their fallback.
+  if (!data?.drawer || !Array.isArray(data.payments)) {
+    renderGeneric(builder, envelope);
+    return;
+  }
+  const branch = envelope.branch;
+  reportText(builder, `${data.name} - ${data.registerCode}`);
+  if (data.openedAt) builder.row('Aberto em', clock(data.openedAt, branch));
+  if (data.openedBy) reportText(builder, `Aberto por: ${data.openedBy}`);
+  if (data.closedAt) builder.row('Fechado em', clock(data.closedAt, branch));
+  if (data.closedBy) reportText(builder, `Fechado por: ${data.closedBy}`);
+  if (data.partial) reportText(builder, 'Resumo parcial: caixa ainda aberto.');
+  reportSection(builder, 'DINHEIRO FÍSICO DA GAVETA');
+  if (!data.partial)
+    reportText(
+      builder,
+      'Gaveta consolidada no fechamento. Estornos posteriores aparecem nos recebimentos sem reescrever a contagem encerrada.',
+    );
+  const drawer = data.drawer;
+  builder
+    .row('Abertura', amount(drawer.opening, branch))
+    .row('Dinheiro após estornos', amount(drawer.cashReceived, branch))
+    .row('Entradas', amount(drawer.entradas, branch))
+    .row('Saídas', amount(drawer.saidas, branch))
+    .row('Sangrias', amount(drawer.sangrias, branch))
+    .row('Ajustes líquidos', amount(drawer.ajustes, branch))
+    .bold(true)
+    .row('Esperado na gaveta', amount(drawer.expected, branch))
+    .bold(false)
+    .row('Contado na gaveta', amount(drawer.counted, branch))
+    .row('Diferença da gaveta', amount(drawer.difference, branch));
+  reportSection(builder, 'RECEBIMENTOS DESTE CAIXA');
+  reportText(
+    builder,
+    'Pagamentos vinculados a este caixa, com seus estornos confirmados. Não é o saldo da gaveta.',
+  );
+  builder
+    .row('Recebido bruto', amount(data.totals?.receivedPaymentsCents, branch))
+    .row(
+      'Estornos confirmados',
+      amount(data.totals?.reversedPaymentsCents, branch),
+    )
+    .bold(true)
+    .row(
+      'Recebido após estornos',
+      amount(data.totals?.netPaymentsCents, branch),
+    )
+    .bold(false);
+  if (!data.totals)
+    reportText(
+      builder,
+      'Detalhamento de estornos indisponível nesta consulta.',
+    );
+  renderReceiptMethods(builder, data.payments, branch);
+  reportText(
+    builder,
+    'Estornos de Pix e cartão não retiram dinheiro físico da gaveta.',
+  );
+  renderReversalSummary(builder, data.refunds, branch, true);
+  if (data.note) reportText(builder, `Observação: ${data.note}`);
+}
+
+function renderDailyReport(builder: EscPosBuilder, envelope: DocumentEnvelope) {
+  const data = envelope.data as DailyReportData | null;
+  if (!data?.overview?.sales || !Array.isArray(data.payments?.methods)) {
+    renderGeneric(builder, envelope);
+    return;
+  }
+  const branch = envelope.branch;
+  const { sales, period, operations, inventory } = data.overview;
+  if (period) {
+    builder
+      .row('De', clock(period.from, branch))
+      .row('Até', clock(period.to, branch));
+  }
+  reportSection(builder, 'VENDAS');
+  builder
+    .row('Vendas brutas', amount(sales.grossSalesCents, branch))
+    .row('Taxa de serviço', amount(sales.serviceFeeCents, branch))
+    .row('Descontos', amount(sales.discountCents, branch))
+    .row('Vendas líquidas', amount(sales.netSalesCents, branch))
+    .row('Contas fechadas', String(sales.billsClosed))
+    .row('Itens vendidos', String(sales.itemsSold))
+    .row('Ticket médio', amount(sales.averageTicketCents, branch));
+  reportSection(builder, 'RECEBIMENTOS');
+  reportText(
+    builder,
+    'Recebimentos pela data do pagamento; estornos pela data da devolução ou anulação. O líquido pode ser negativo.',
+  );
+  builder
+    .row('Recebido bruto', amount(data.payments.grossCents, branch))
+    .row('Estornos confirmados', amount(data.payments.reversedCents, branch))
+    .bold(true)
+    .row('Recebido após estornos', amount(data.payments.totalCents, branch))
+    .bold(false);
+  renderReceiptMethods(builder, data.payments.methods, branch);
+  renderReversalSummary(builder, data.payments.refunds, branch, false);
+  if (data.topProducts?.length) {
+    reportSection(builder, 'PRODUTOS MAIS VENDIDOS');
+    for (const product of data.topProducts) {
+      reportText(builder, `${product.quantitySold}x ${product.name}`);
+      builder.row('Receita', amount(product.revenueCents, branch));
+    }
+  }
+  if (operations) {
+    reportSection(builder, 'OPERAÇÃO');
+    builder
+      .row('Sessões atendidas', String(operations.sessionsCount))
+      .row('Tempo médio de mesa', `${operations.averageSessionMinutes} min`)
+      .row('Comandas entregues', String(operations.ticketsDelivered))
+      .row('Reservas', String(operations.reservationsCount));
+  }
+  if (inventory) {
+    builder
+      .row('CMV', amount(inventory.cmvCents, branch))
+      .row('CMV sobre vendas', `${inventory.cmvPercent}%`)
+      .row('Perdas', amount(inventory.wasteCostCents, branch));
+  }
+}
+
 function renderGeneric(
   builder: EscPosBuilder,
   envelope: DocumentEnvelope,
@@ -400,6 +766,15 @@ export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
     case 'CUSTOMER_PRE_BILL':
     case 'CUSTOMER_FINAL_BILL':
       renderBill(builder, envelope);
+      break;
+    case 'PAYMENT_RECEIPT':
+      renderPaymentReceipt(builder, envelope);
+      break;
+    case 'CASH_REGISTER_SUMMARY':
+      renderCashSummary(builder, envelope);
+      break;
+    case 'DAILY_REPORT':
+      renderDailyReport(builder, envelope);
       break;
     default:
       renderGeneric(builder, envelope);

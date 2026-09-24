@@ -10,6 +10,8 @@ import {
 import {
   RAILWAY_CRON_SCHEDULES,
   RAILWAY_INVENTORY_SCHEMA_VERSION,
+  RAILWAY_RELEASE_PROJECT_ID,
+  RAILWAY_PRODUCTION_ENVIRONMENT_ID,
   RAILWAY_RELEASE_SERVICE_DEFINITIONS,
   RAILWAY_RELEASE_SERVICES,
   RAILWAY_VERSIONED_INVENTORY_PATH,
@@ -22,6 +24,7 @@ import {
   railwayRuntimeHealthProblemCodes,
 } from "./railway-inventory.mjs";
 import { versionManifestProblems } from "./release-identity.mjs";
+import { convergenceExceptions } from "./migration-convergence.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
@@ -162,6 +165,7 @@ export const BETA_PROFILE = Object.freeze({
   // stop-ship: decisao de risco e credencial ausente nao substituem homologacao
   // nem evidence same-SHA de provider real.
   IFOOD_ENABLED: "false",
+  IFOOD_ORDERS_ENABLED: "false",
   INTEGRATION_WRITES_ENABLED: "false",
   IMPERSONATION_ENABLED: "false",
   SELF_SERVICE_ONBOARDING: "false",
@@ -193,6 +197,7 @@ export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
   PUBLIC_VOUCHER_ON_DELIVERY: "true",
   AI_MODE: "autonomous",
   IFOOD_ENABLED: "true",
+  IFOOD_ORDERS_ENABLED: "true",
   INTEGRATION_WRITES_ENABLED: "true",
   IMPERSONATION_ENABLED: "true",
   SELF_SERVICE_ONBOARDING: "true",
@@ -234,6 +239,116 @@ const SANDBOX_ADAPTER_MODES = new Set([
 // statement normalizado pelo mesmo parser da policy: qualquer byte semantico
 // diferente volta a ser bloqueado. Nunca adicione curingas aqui.
 export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
+  // Grant migration reviewed with the actual SQL on private PostgreSQL 18.
+  // Legacy rows/writers stay NULL (unproven); supplied revisions are fenced
+  // against concurrent source changes. This does not approve provider writes.
+  {
+    path: "services/api/prisma/migrations/20260923150000_ifood_orders_production_grants/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "29733d70c00ce7a2a734abe8029f0b2f6221760fbd7b73016caeb06ca4181e12",
+    migrationSha256:
+      "dfaa3f27860c80331591798835a04dcb22e8d7ab691d7cd24ec65c39fec1ec05",
+    rationale:
+      "Trigger valida revisao fornecida e escopo sem carimbar legado NULL; PG18 comprova escrita antiga, conflito de revisao, lock concorrente e rollback atomico; nao autoriza operacao externa",
+  },
+  {
+    path: "services/api/prisma/migrations/20260923150000_ifood_orders_production_grants/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "8cd5e07870c7198439bbec8801f2b846b2aa1f867450923ac1a88658f2f7a43e",
+    migrationSha256:
+      "dfaa3f27860c80331591798835a04dcb22e8d7ab691d7cd24ec65c39fec1ec05",
+    rationale:
+      "Instalacao BEFORE INSERT preserva comandos existentes e escritores sem revisao; testes no SQL integral impedem escopo alheio e revisao vencida; grants falhos revertem junto com journal",
+  },
+  // The production census is zero and TERMINAL_PAYMENTS remains a hard-off.
+  // Historical Prisma rejects the new value when forcibly persisted: these
+  // are expand-only schema exceptions, not permission to start terminal writes.
+  {
+    path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "d42f275ae524b8fad8a0891af333701e2f0e00f3c1960504c39b73bcb4d6f132",
+    migrationSha256:
+      "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
+    rationale:
+      "TERMINAL aditivo sem default/backfill; censo produtivo zero e hard-off desde introducao; PG prova old-reader/writer e controller/kernel bloqueado antes do journal",
+  },
+  {
+    path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "de5ce9fa92992fce8ecc1325bd016a96d8ba6b4cec3d958686bf0e949d6aad3b",
+    migrationSha256:
+      "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
+    rationale:
+      "CARD_TERMINAL_CREDIT sem linha produtiva; emissao e recebimento humano bloqueados inclusive env=true em producao; ledger so converge cobranca terminal preexistente",
+  },
+  {
+    path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "59a5f695af68306ffc279a4ac409ccf014885f31c3c6bfe8a84c4678ceee094b",
+    migrationSha256:
+      "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
+    rationale:
+      "CARD_TERMINAL_DEBIT sem linha produtiva; gate fechado comprovado por controller/kernel PG com zero cobranca/ledger/rede; ativacao de hardware continua fora do escopo",
+  },
+  // PG18 pre-migration fixtures and historical readers: see
+  // docs/releases/evidence/migration-review-local-2026-09-23.md.
+  // These exceptions bind the entire migration, not only DROP/CREATE: changing
+  // the paired ADD, validation, transaction or trigger returns to fail-closed.
+  {
+    path: "services/api/prisma/migrations/20260826135000_money01_caixa_zerado/migration.sql",
+    rule: "drop-constraint",
+    statementSha256:
+      "49e6764aed66916ccd9c700fad733368b86e607ccc68ab15d9598461d8648990",
+    migrationSha256:
+      "09a8b2d105efd0ef2a3273ddd114619a37bd64d077b6e27f6df44b27ab4f4ebd",
+    rationale:
+      "CHECK recomposto e validado na mesma transacao; PG18 confirma 42 fronteiras, rollback e bloqueio concorrente; calculadora N-1 aceita zero e ajuste assinado",
+  },
+  {
+    path: "services/api/prisma/migrations/20260922121000_retention_personal_classes/migration.sql",
+    rule: "drop-constraint",
+    statementSha256:
+      "4641b18281021ecbee887ba411a8fa2772817564e75a7fb409f99c5ec84c102d",
+    migrationSha256:
+      "a27ec41d6a395daceb14c81b8b4a1a2d2090b106623a5dcc3532a8e87da52512",
+    rationale:
+      "Run CHECK recomposto na mesma transacao; PG18 prova dominios, rollback e lock; politica N-1 executada ja reconhece as 12 classes",
+  },
+  {
+    path: "services/api/prisma/migrations/20260922121000_retention_personal_classes/migration.sql",
+    rule: "drop-constraint",
+    statementSha256:
+      "c4a0ce11895739c169640d4e48227552993a5c24ce810e2dead8bca672cb4fca",
+    migrationSha256:
+      "a27ec41d6a395daceb14c81b8b4a1a2d2090b106623a5dcc3532a8e87da52512",
+    rationale:
+      "Hold CHECK recomposto na mesma transacao; falha de validacao do segundo CHECK reverte ambos; politica N-1 reconhece todas as classes preservadas",
+  },
+  {
+    path: "services/api/prisma/migrations/20260829160000_livro_do_repasse_do_canal/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "6ba190eb6cfdde3246e063bf98af80018b6ff6f35afacca1baab40529b1b92ab",
+    migrationSha256:
+      "75fec2a737345cf775b82abdc0625f4b72b8a8e05674d445adc29241c6def586",
+    rationale:
+      "Funcao nova protege tabela aditiva sem consumidor N-1; PG18 recusa UPDATE DELETE TRUNCATE com 55000 e preserva atomicidade/unicidade de revisoes concorrentes",
+  },
+  {
+    path: "services/api/prisma/migrations/20260829160000_livro_do_repasse_do_canal/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "9086695077712982ea7d8b3c9f6487cf07fc046e8390144a94eaefa5e21ae29c",
+    migrationSha256:
+      "75fec2a737345cf775b82abdc0625f4b72b8a8e05674d445adc29241c6def586",
+    rationale:
+      "Trigger novo somente na tabela aditiva append-only; prova PG18 das tres operacoes, rejeicao de revisao duplicada e rollback preservando vinculo",
+  },
   /*
    * IP E DADO PESSOAL (LGPD), e tres colunas o guardavam em texto claro.
    *
@@ -737,12 +852,23 @@ export function candidateManifestProblems(manifest) {
   } else {
     exactKeys(
       manifest.migrationPolicy,
-      ["baseSha"],
+      [
+        "baseSha",
+        ...(manifest.migrationPolicy.rollbackTargetSha === undefined
+          ? []
+          : ["rollbackTargetSha"]),
+      ],
       "migrationPolicy",
       problems,
     );
     if (!FULL_SHA.test(String(manifest.migrationPolicy.baseSha ?? ""))) {
       problems.push("migrationPolicy.baseSha deve ser SHA completo");
+    }
+    if (
+      manifest.migrationPolicy.rollbackTargetSha !== undefined &&
+      !FULL_SHA.test(manifest.migrationPolicy.rollbackTargetSha)
+    ) {
+      problems.push("migrationPolicy.rollbackTargetSha deve ser SHA completo");
     }
   }
 
@@ -1013,7 +1139,13 @@ export function fullCapabilitySandboxProblems(profile) {
 
 export function railwayInventoryProblems(
   inventory,
-  { expectedEnvironment = "production" } = {},
+  {
+    expectedEnvironment = "production",
+    expectedProjectId = RAILWAY_RELEASE_PROJECT_ID,
+    expectedEnvironmentId = expectedEnvironment === "production"
+      ? RAILWAY_PRODUCTION_ENVIRONMENT_ID
+      : null,
+  } = {},
 ) {
   const problems = [];
   if (!plainObject(inventory))
@@ -1075,10 +1207,21 @@ export function railwayInventoryProblems(
   validateInventoryCollection(inventory.collection, problems);
   validateInventoryScope("project", inventory.project, problems);
   validateInventoryScope("environment", inventory.environment, problems);
-  if (inventory.project?.name !== "zoological-energy") {
-    problems.push(
-      'inventario Railway project.name deve ser "zoological-energy"',
-    );
+  if (!UUID.test(expectedProjectId ?? "")) {
+    problems.push("inventario Railway expectedProjectId deve ser UUID");
+  } else if (inventory.project?.id !== expectedProjectId) {
+    problems.push("inventario Railway project.id diverge do UUID esperado");
+  }
+  // Staging recebe seu UUID da politica autenticada do GO; a verificacao
+  // estrutural de rehearsal nao possui essa autoridade externa.
+  if (expectedEnvironmentId !== null) {
+    if (!UUID.test(expectedEnvironmentId ?? "")) {
+      problems.push("inventario Railway expectedEnvironmentId deve ser UUID");
+    } else if (inventory.environment?.id !== expectedEnvironmentId) {
+      problems.push(
+        "inventario Railway environment.id diverge do UUID esperado",
+      );
+    }
   }
   if (inventory.environment?.name !== expectedEnvironment) {
     problems.push(
@@ -1350,13 +1493,8 @@ export function railwayInventoryFreshnessProblems(
  * neste módulo reutiliza exatamente o mesmo contrato do gate, sem criar o
  * ciclo railway-inventory -> release-candidate -> railway-inventory.
  */
-export function assertValidRailwayInventoryProjection(
-  inventory,
-  { expectedEnvironment = "production" } = {},
-) {
-  const problems = railwayInventoryProblems(inventory, {
-    expectedEnvironment,
-  });
+export function assertValidRailwayInventoryProjection(inventory, options = {}) {
+  const problems = railwayInventoryProblems(inventory, options);
   if (problems.length > 0) {
     /*
      * O ERRO CARREGA A LISTA — 29/08/2026.
@@ -2342,9 +2480,8 @@ function validateLatestCurrentCoherence(service, value, problems) {
     latest.gitSha !== current.gitSha ||
     latest.status !== current.status ||
     latest.createdAt !== current.createdAt ||
-    latest.buildOnly !==
-      (value.observationState === "BUILD_ONLY" ||
-        Object.hasOwn(RAILWAY_CRON_SCHEDULES, service))
+    (!Object.hasOwn(RAILWAY_CRON_SCHEDULES, service) &&
+      latest.buildOnly !== (value.observationState === "BUILD_ONLY"))
   ) {
     problems.push(
       `inventario Railway services.${service}.latestAttempt igual ao currentDeployment exige id, gitSha, status e createdAt exatos e buildOnly coerente`,
@@ -2497,7 +2634,13 @@ function validateCompleteLatestAttempt(service, value, problems) {
   const sameAsCurrent =
     plainObject(value.currentDeployment) &&
     latest.deploymentId === value.currentDeployment.deploymentId;
-  const expectedBuildOnly = cron && sameAsCurrent;
+  // A cron keeps its built artifact while idle and starts that same deployment
+  // on schedule. Both observed buildOnly values are valid for this identity;
+  // a separate/latest candidate and continuous services still require false.
+  const buildOnlyCoherent =
+    cron && sameAsCurrent
+      ? typeof latest.buildOnly === "boolean"
+      : latest.buildOnly === false;
   const hasMaterial =
     UUID.test(String(latest.deploymentId ?? "")) &&
     (noGitDeployment
@@ -2506,7 +2649,7 @@ function validateCompleteLatestAttempt(service, value, problems) {
     typeof latest.status === "string" &&
     latest.status.trim() !== "" &&
     validIsoUtc(latest.createdAt) &&
-    latest.buildOnly === expectedBuildOnly;
+    buildOnlyCoherent;
   if (!hasMaterial) {
     problems.push(`${label} exige material completo e buildOnly canonico`);
   }
@@ -2975,9 +3118,16 @@ export function canonicalCapabilityKeyProblems({ source, manifestProfile }) {
  * O resultado nunca carrega SQL cru: evidence de release nao e lugar para
  * dados literais de backfill ou comentarios acidentalmente sensiveis.
  */
-export function migrationPolicyFindings(files) {
+export function migrationPolicyFindings(files, convergenceContext) {
   const findings = [];
+  const exceptions = [
+    ...REVIEWED_BETA_MIGRATION_EXCEPTIONS,
+    ...convergenceExceptions(convergenceContext),
+  ];
   for (const file of files) {
+    const migrationSha256 = createHash("sha256")
+      .update(file.sql.replace(/\r\n/gu, "\n"), "utf8")
+      .digest("hex");
     const entries = splitSqlStatements(file.sql)
       .flatMap((statement) => alterTableActions(statement) ?? [statement])
       .map(classifyStatement);
@@ -2987,11 +3137,13 @@ export function migrationPolicyFindings(files) {
         .update(entry.statement, "utf8")
         .digest("hex");
       if (
-        REVIEWED_BETA_MIGRATION_EXCEPTIONS.some(
+        exceptions.some(
           (exception) =>
             exception.path === file.path &&
             exception.rule === entry.rule &&
-            exception.statementSha256 === statementSha256,
+            exception.statementSha256 === statementSha256 &&
+            (!exception.migrationSha256 ||
+              exception.migrationSha256 === migrationSha256),
         )
       ) {
         continue;

@@ -51,6 +51,28 @@ const ptBRSettings = {
      * como desfazer um vínculo errado.
      */
     printers: {
+      native: {
+        title: "Impressoras deste computador",
+        description:
+          "Escolha impressoras térmicas compatíveis com ESC/POS, instaladas no Windows. As rotas valem apenas neste computador.",
+        refresh: "Atualizar lista",
+        openSettings: "Dispositivos do MaWall",
+        loading: "Carregando impressoras…",
+        loadError: "Não foi possível carregar as impressoras deste computador.",
+        empty:
+          "Nenhuma impressora instalada. Adicione uma no Windows e atualize a lista.",
+        unassigned: "Sem impressora definida",
+        unavailable: "indisponível",
+        missing:
+          "A impressora salva não está disponível na lista. Atualize a lista ou escolha outra.",
+        save: "Salvar",
+        saving: "Salvando…",
+        saveError: "Não foi possível salvar. A rota anterior foi mantida.",
+        saved: "Rota salva neste computador.",
+        settingsError: "Não foi possível abrir os dispositivos do MaWall.",
+        submittedHint:
+          "O envio confirma a entrada na fila do Windows. Confira a saída do papel.",
+      },
       title: "Impressoras deste terminal",
       description:
         "Cada tipo de documento sai na impressora que você escolheu aqui neste aparelho. O vínculo é do navegador deste terminal: não vale para os outros terminais da filial e não é enviado ao servidor.",
@@ -85,6 +107,15 @@ const ptBRSettings = {
       loadFailed:
         "Não foi possível carregar o estado da conta de recebimento. Nada aqui foi alterado — tente de novo.",
       sandbox: "Conta de teste",
+      environment: {
+        label: "Ambiente da próxima autorização",
+        production: "Produção — vendas reais",
+        sandbox: "Teste — sem dinheiro real",
+        help: "A escolha só entra em vigor depois de concluir a autorização. Vale para Pix, cartão e Point desta filial.",
+        testNotice: "Use contas e cartões de teste. Pagamentos simulados não representam dinheiro recebido; volte para produção antes de vender.",
+        sessionHint: "O Mercado Pago usa a conta que estiver aberta no navegador. Entre na conta vendedora desejada antes de continuar.",
+        confirm: "Esta autorização será para: {{environment}}.",
+      },
       branchHint:
         "Entre em uma filial para ver e alterar a conta que recebe. Cada filial tem a sua.",
       /*
@@ -99,7 +130,7 @@ const ptBRSettings = {
         "Esta conta recebe por Pix, mas ainda não recebe por cartão: a autorização foi feita antes de o cartão existir aqui. Refaça o vínculo para habilitar — o Pix continua funcionando durante todo o processo.",
       state: {
         VINCULADA: "Recebendo",
-        VINCULADA_SANDBOX: "Conta de teste recebendo",
+        VINCULADA_SANDBOX: "Modo de teste",
         VINCULADA_VENCIDA: "Autorização vencida",
         PENDENTE: "Autorização não concluída",
         REVOGADA: "Vínculo revogado",
@@ -112,7 +143,7 @@ const ptBRSettings = {
         VINCULADA:
           "O Pix online desta filial credita a conta abaixo. Refazer o vínculo troca a conta que recebe a partir da próxima venda; as cobranças já emitidas continuam apontando para a conta anterior.",
         VINCULADA_SANDBOX:
-          "Esta é uma conta de TESTE do Mercado Pago. Os QR Codes nascem normalmente e nenhum pagamento chega de verdade — refaça o vínculo com a conta de produção antes de vender.",
+          "Este vínculo usa o ambiente de teste do Mercado Pago. Pagamentos simulados não movimentam dinheiro real. Refaça a autorização em produção antes de vender.",
         PENDENTE:
           "Você começou o vínculo mas não terminou a autorização no Mercado Pago. Enquanto isso, esta filial não consegue cobrar por Pix online. Clique de novo para retomar.",
         REVOGADA:
@@ -143,6 +174,9 @@ const ptBRSettings = {
           "A autorização desta conta venceu. O Pix online desta filial não cobra até o vínculo ser refeito.",
       },
       callback: {
+        linkedSandbox: "Vínculo de teste concluído. Os pagamentos desta filial serão simulados.",
+        environment_mismatch: "O Mercado Pago devolveu credenciais de um ambiente diferente do solicitado. O vínculo anterior foi preservado; confira a conta e refaça a autorização.",
+        state_stale: "O vínculo mudou enquanto a autorização estava aberta. A conta atual foi preservada. Recarregue o painel e comece novamente.",
         linked:
           "Conta vinculada. As próximas vendas online desta filial caem nela.",
         linkedUnverified:

@@ -48,8 +48,10 @@ export interface MapboxGeoJSONSource {
 
 export interface LayerSpec {
   id: string;
-  type: "line" | "fill";
+  type: "line" | "fill" | "symbol";
   source: string;
+  "source-layer"?: string;
+  minzoom?: number;
   slot?: string;
   filter?: unknown[];
   layout?: Record<string, unknown>;
@@ -64,6 +66,11 @@ export interface CameraOptions {
   maxZoom?: number;
   center?: LngLatLike;
   zoom?: number;
+  pitch?: number;
+  bearing?: number;
+  easing?: (progress: number) => number;
+  essential?: boolean;
+  retainPadding?: boolean;
 }
 
 export interface MapboxMapOptions {
@@ -105,7 +112,7 @@ export interface MapboxMap {
    * sozinho de forma confiavel e o mapa fica desenhando num retangulo menor.
    */
   resize(): void;
-  addSource(id: string, source: GeoJsonSourceSpec): void;
+  addSource(id: string, source: GeoJsonSourceSpec | { type: "vector"; url: string }): void;
   getSource(id: string): MapboxGeoJSONSource | undefined;
   removeSource(id: string): void;
   addLayer(layer: LayerSpec, beforeId?: string): void;
@@ -134,12 +141,14 @@ export interface MapboxMap {
     bearing?: number;
   }): void;
   panTo(center: LngLatLike, options?: CameraOptions): void;
+  easeTo(options: CameraOptions): void;
   getBounds(): MapboxLngLatBounds | null;
   getCenter(): { lng: number; lat: number };
   getZoom(): number;
   getPitch(): number;
   getBearing(): number;
   isStyleLoaded(): boolean;
+  loaded(): boolean;
   /** Alguma transicao de camera (arraste, zoom, rotacao, easeTo) em curso. */
   isMoving(): boolean;
 }

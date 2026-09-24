@@ -46,12 +46,10 @@ export type FactoryRolesDb = {
       where: { key: { in: string[] } };
       select: { id: true; key: true };
     }): Promise<{ id: string; key: string }[]>;
-    upsert(args: {
-      where: { key: string };
-      update: Record<string, never>;
-      create: { key: string; name: string; module: string };
-      select: { id: true; key: true };
-    }): Promise<{ id: string; key: string }>;
+    createMany(args: {
+      data: { key: string; name: string; module: string }[];
+      skipDuplicates: true;
+    }): Promise<{ count: number }>;
   };
 };
 
@@ -91,21 +89,37 @@ export async function resolveFactoryRoles(
         `Cargo de fábrica pede permissão fora do catálogo: ${unknown.join(', ')}.`,
       );
     }
-    for (const key of missing) {
-      const definition = catalog.get(
-        key,
-      ) as (typeof PERMISSION_CATALOG)[number];
-      const row = await db.permission.upsert({
-        where: { key },
-        update: {},
-        create: {
+    // O catálogo é global: provisionamentos de runs/tenants diferentes também
+    // disputam estas chaves. Um upsert com update vazio pode virar SELECT +
+    // INSERT no Prisma e perder a corrida. ON CONFLICT DO NOTHING converge no
+    // banco sem trocar o id ou os metadados de uma permissão já persistida.
+    await db.permission.createMany({
+      data: missing.map((key) => {
+        const definition = catalog.get(
+          key,
+        ) as (typeof PERMISSION_CATALOG)[number];
+        return {
           key,
           name: definition.name,
           module: definition.module,
-        },
-        select: { id: true, key: true },
-      });
+        };
+      }),
+      skipDuplicates: true,
+    });
+    // Uma chamada concorrente pode ter criado a linha. Só os ids lidos depois
+    // do INSERT são autoridade para os vínculos RolePermission da conta nova.
+    const persisted = await db.permission.findMany({
+      where: { key: { in: missing } },
+      select: { id: true, key: true },
+    });
+    for (const row of persisted) {
       idByKey.set(row.key, row.id);
+    }
+    const unresolved = missing.filter((key) => !idByKey.has(key));
+    if (unresolved.length > 0) {
+      throw new BadRequestException(
+        `Catálogo de permissões incompleto após materialização: ${unresolved.join(', ')}.`,
+      );
     }
   }
 

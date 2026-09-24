@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_CLOUD_IMAGE_AND_BACKUP_CRON_LOGS",
+  "capturedAt": "2026-09-23T19:14:11.511Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+  "services": [
+    {
+      "serviceId": "f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f",
+      "serviceName": "mawall-backup",
+      "deploymentId": "21681c1f-6897-43a5-b4d2-25793e816f21",
+      "status": "SUCCESS",
+      "sourceSha": "4a38744e651579be198919149e213fc952656f70",
+      "imageDigest": "sha256:e9be20b4a4fa8e88d466eec6b9c00a51adf5e77eeb8c91316ef20109763051b2",
+      "cronSchedule": "15 6 * * *",
+      "configFile": "/restaurant-os/deploy/railway/db-backup/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "f934e2fb-b7ef-4369-8bb6-efb49593aceb",
+      "serviceName": "synthetic-monitor",
+      "deploymentId": "61bbf814-a7f3-467c-be90-cfe1ff36f5d2",
+      "status": "SUCCESS",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+      "imageDigest": "sha256:21316c08df6b1cee608c8d68ad12a0c2c9eca14dc128c737bba6c4461bd5946c",
+      "cronSchedule": "*/15 * * * *",
+      "configFile": "/restaurant-os/deploy/railway/synthetic-monitor/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "serviceName": "MaWall",
+      "deploymentId": "b4623872-fef2-4696-81aa-102bc9b187d1",
+      "status": "SUCCESS",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "imageDigest": "sha256:cc6b94fb093a808179e58813ce20372d64785e7c659a4c52e6f1ae422f3e60bf",
+      "cronSchedule": null,
+      "configFile": "/restaurant-os/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "serviceName": "intelligent-charm",
+      "deploymentId": "f64c2265-97e2-4cc4-b554-94bcc682671f",
+      "status": "SUCCESS",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "imageDigest": "sha256:7cc32a98f4a48acff91c703a9aa9123673defa30d9ecb5e6835b277ac1d2e075",
+      "cronSchedule": null,
+      "configFile": "/restaurant-os/deploy/railway/api/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "serviceName": "restaurant-os-worker-outbound",
+      "deploymentId": "8e2a43e0-0af5-4732-af5a-a0723c5e7985",
+      "status": "SUCCESS",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "imageDigest": "sha256:564c0a22d8e52ac949e70ec4d0ba980794e2b034a143bd7bba26cb84c80472cf",
+      "cronSchedule": null,
+      "configFile": "/restaurant-os/deploy/railway/worker-outbound/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "17b6d847-3da8-478b-b330-a93c6ac88b0d",
+      "serviceName": "db-backup-watchdog",
+      "deploymentId": "95ca36b6-e940-487a-a27f-ccfffd96d060",
+      "status": "SUCCESS",
+      "sourceSha": "4a38744e651579be198919149e213fc952656f70",
+      "imageDigest": "sha256:bb3e8879f511bf818346bc75f80eb0d22ce925f53c10b4dd7aa72fa28a472ab8",
+      "cronSchedule": "45 * * * *",
+      "configFile": "/restaurant-os/deploy/railway/db-backup-watchdog/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "86284862-c4b6-42e8-ac4d-a07087b0902b",
+      "serviceName": "restaurant-os-kafka",
+      "deploymentId": "f0d267c8-f631-483a-9bff-0b294cbab140",
+      "status": "SUCCESS",
+      "sourceSha": "1d88614f460831446a83d0a2de2426ad929a0827",
+      "imageDigest": "sha256:d97d317efc461a39120c03dd0fd868498ec48189611fe91d4306abb3d69eaa9e",
+      "cronSchedule": null,
+      "configFile": "/restaurant-os/deploy/railway/redpanda/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "3c6c0e23-e585-4a90-89bd-f86b55268ad2",
+      "serviceName": "Redis",
+      "deploymentId": "062bfd2f-5d43-49d3-9de3-dde95d21b2b3",
+      "status": "SUCCESS",
+      "sourceSha": null,
+      "imageDigest": "sha256:7d1e4ce8b9395088377ab382d1f6cfdbd13b3690795198a0399ab8d683064d6d",
+      "cronSchedule": null,
+      "configFile": null,
+      "sourceImage": "redis:8.2.9"
+    },
+    {
+      "serviceId": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "serviceName": "restaurant-os-worker-analytics",
+      "deploymentId": "63029745-b30f-49a3-b830-0d18066f3719",
+      "status": "SUCCESS",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "imageDigest": "sha256:a4a8e7c7918b45ad689aa0f4a2ed69a1d49e94ac12ab3973977ed2cbc2a1c6c8",
+      "cronSchedule": null,
+      "configFile": "/restaurant-os/deploy/railway/worker-analytics/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
+      "serviceName": "Postgres",
+      "deploymentId": "67516b90-57ae-4511-bfa0-a12c4b60f004",
+      "status": "SUCCESS",
+      "sourceSha": null,
+      "imageDigest": "sha256:17228329cc15c431e829a5dee5db42dd771637bcbb530055987cb9f223c51f51",
+      "cronSchedule": null,
+      "configFile": null,
+      "sourceImage": "ghcr.io/railwayapp-templates/postgres-ssl:18"
+    },
+    {
+      "serviceId": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "serviceName": "restaurant-os-worker",
+      "deploymentId": "a45ae4d0-fbd5-4f99-8625-f1d23327bf43",
+      "status": "SUCCESS",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "imageDigest": "sha256:a9e099759f5670800f40f823baf97ed37a2fe55dca97053f8a033431f7ed6049",
+      "cronSchedule": null,
+      "configFile": "/restaurant-os/deploy/railway/worker/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "71ea93b4-738c-4037-8254-935104163259",
+      "serviceName": "restaurant-os-kafka-consumer",
+      "deploymentId": "9a0238cb-0bc8-4520-86a5-3c18b06f5fa0",
+      "status": "SUCCESS",
+      "sourceSha": "276921dadf73e1622a8b99a6f162f77fc5bbc6f4",
+      "imageDigest": "sha256:bdb44aa889688b4bce40a4dbe4ea15379805b2a5ee10112080f9a4c439a6e450",
+      "cronSchedule": null,
+      "configFile": "/restaurant-os/deploy/railway/kafka-consumer/railway.json",
+      "sourceImage": null
+    },
+    {
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "serviceName": "storefront",
+      "deploymentId": "2995bd44-73e5-408c-821f-a9b9f52d377e",
+      "status": "SUCCESS",
+      "sourceSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "imageDigest": "sha256:467a5103dfa7e4cf8fc59ea9db743db5cb7b7788bbcbe3c9736ff81ca6cda6f7",
+      "cronSchedule": null,
+      "configFile": "/restaurant-os/deploy/railway/menu/railway.json",
+      "sourceImage": null
+    }
+  ],
+  "backupEvents": [
+    {
+      "timestamp": "2026-09-22T21:58:46.929Z",
+      "event": "backup_started",
+      "backupId": "39e76c34-9895-40f0-a355-fc2b9358c375",
+      "keys": [
+        "backupId",
+        "environment",
+        "event",
+        "level",
+        "message",
+        "mode",
+        "timestamp"
+      ],
+      "schemaMigration": null
+    },
+    {
+      "timestamp": "2026-09-22T22:00:06.653Z",
+      "event": "backup_committed",
+      "backupId": "39e76c34-9895-40f0-a355-fc2b9358c375",
+      "keys": [
+        "backupId",
+        "environment",
+        "event",
+        "finishedAt",
+        "level",
+        "manifestKey",
+        "message",
+        "mode",
+        "objectKey",
+        "promoted",
+        "status",
+        "timestamp"
+      ],
+      "schemaMigration": null
+    },
+    {
+      "timestamp": "2026-09-23T06:19:31.042Z",
+      "event": "backup_started",
+      "backupId": "b753ce24-30ee-40da-bc41-1ef37e1f4c01",
+      "keys": [
+        "backupId",
+        "environment",
+        "event",
+        "level",
+        "message",
+        "mode",
+        "timestamp"
+      ],
+      "schemaMigration": null
+    },
+    {
+      "timestamp": "2026-09-23T06:20:49.872Z",
+      "event": "backup_committed",
+      "backupId": "b753ce24-30ee-40da-bc41-1ef37e1f4c01",
+      "keys": [
+        "backupId",
+        "environment",
+        "event",
+        "finishedAt",
+        "level",
+        "manifestKey",
+        "message",
+        "mode",
+        "objectKey",
+        "promoted",
+        "status",
+        "timestamp"
+      ],
+      "schemaMigration": null
+    }
+  ],
+  "selectedBackupIds": [
+    "b753ce24-30ee-40da-bc41-1ef37e1f4c01",
+    "39e76c34-9895-40f0-a355-fc2b9358c375",
+    "00d5a3bf-89c5-491d-a796-d95243f8dc6b"
+  ],
+  "selectedBackupIdsSeenCommitted": [
+    {
+      "backupId": "b753ce24-30ee-40da-bc41-1ef37e1f4c01",
+      "seen": true
+    },
+    {
+      "backupId": "39e76c34-9895-40f0-a355-fc2b9358c375",
+      "seen": true
+    },
+    {
+      "backupId": "00d5a3bf-89c5-491d-a796-d95243f8dc6b",
+      "seen": false
+    }
+  ],
+  "cloudWrites": 0,
+  "triggeredRuns": 0,
+  "secretsPersisted": false,
+  "limitations": [
+    "Deployment creation reason is not the origin of each later scheduled execution.",
+    "Recorded images are metadata only, not proof of pulling or running the exact Railway image.",
+    "A matching time/log does not distinguish an external manual trigger from a natural cron."
+  ]
+}

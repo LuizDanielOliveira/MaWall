@@ -10,15 +10,19 @@ import { studioTheme, type StudioTheme } from './studio-theme';
 const CATALOG_THEME = studioTheme('light');
 
 export function StudioMaterialLighting({ theme = CATALOG_THEME }: { theme?: StudioTheme } = {}) {
-  const { gl, scene, invalidate } = useThree();
+  const gl = useThree(state => state.gl), scene = useThree(state => state.scene), invalidate = useThree(state => state.invalidate);
   useEffect(() => {
     if (isStudioSVGRenderer(gl)) return;
     const source = createStudioReflectionEnvironment(), generator = new PMREMGenerator(gl);
-    const environment = generator.fromScene(source.scene, .035);
-    const previous = scene.environment, intensity = scene.environmentIntensity;
-    const mapping = gl.toneMapping, exposure = gl.toneMappingExposure, shadowType = gl.shadowMap.type;
-    scene.environment = environment.texture; scene.environmentIntensity = theme.environmentIntensity;
-    gl.toneMapping = ACESFilmicToneMapping; gl.toneMappingExposure = theme.exposure;
+    // The reflection studio is identical in both themes. Generate its filtered
+    // cubemap once per renderer/scene; the theme only changes scalar lighting.
+    const environment = (() => {
+      try { return generator.fromScene(source.scene, .035); }
+      finally { source.dispose(); generator.dispose(); }
+    })();
+    const previous = scene.environment, mapping = gl.toneMapping, shadowType = gl.shadowMap.type;
+    scene.environment = environment.texture;
+    gl.toneMapping = ACESFilmicToneMapping;
     // three 0.184 removeu o PCFSoftShadowMap: WebGLShadowMap.render() avisa e
     // rebaixa para PCFShadowMap TODO frame. Como o configure() do fiber e um
     // layout effect sem lista de dependencias, ele reescreve o tipo pedido a
@@ -26,15 +30,23 @@ export function StudioMaterialLighting({ theme = CATALOG_THEME }: { theme?: Stud
     // 2048x2048 e redesenhado inteiro, anulando o StudioShadowCache. Pedir o
     // tipo que o three de fato usa fecha o laco: os dois lados concordam.
     gl.shadowMap.type = PCFShadowMap;
-    source.dispose(); generator.dispose(); invalidate();
+    invalidate();
     return () => {
-      scene.environment = previous; scene.environmentIntensity = intensity;
-      gl.toneMapping = mapping; gl.toneMappingExposure = exposure; gl.shadowMap.type = shadowType;
+      scene.environment = previous;
+      gl.toneMapping = mapping; gl.shadowMap.type = shadowType;
       environment.dispose();
     };
-    // O tema entra aqui, e nao num renderer novo: trocar claro/escuro repete
-    // este efeito (reflexo e exposicao) e nada mais. O contexto WebGL, as
-    // texturas e a arvore da cena continuam de pe.
+  }, [gl, scene, invalidate]);
+  useEffect(() => {
+    if (isStudioSVGRenderer(gl)) return;
+    const intensity = scene.environmentIntensity, exposure = gl.toneMappingExposure;
+    scene.environmentIntensity = theme.environmentIntensity;
+    gl.toneMappingExposure = theme.exposure;
+    invalidate();
+    return () => {
+      scene.environmentIntensity = intensity;
+      gl.toneMappingExposure = exposure;
+    };
   }, [gl, scene, invalidate, theme.environmentIntensity, theme.exposure]);
   return null;
 }

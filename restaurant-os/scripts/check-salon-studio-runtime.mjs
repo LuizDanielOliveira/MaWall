@@ -16,12 +16,11 @@ try {
 
   for (const name of roots) {
     const dependencies = graph.closure([name]);
-    // The strict build shares Three's namespace initializer with the plain
-    // react-use-measure module (and React itself). These verified vendor modules
-    // define hooks; importing them neither calls those hooks nor mounts an app.
-    const pureVendor = dependency => /\/studio-three-|\/rolldown-runtime-|\/react-[^/]+\.js$/.test(dependency)
-      || (/\/dist-[^/]+\.js$/.test(dependency)
-        && graph.read(dependency).includes("https://github.com/react-spring/react-use-measure/#resize-observer-polyfills"));
+    // An engine chunk may import only other Three chunks and Rolldown's
+    // runtime. The THREE namespace barrel has its own chunk
+    // (studio-three-namespace) and react-use-measure moved into studio-fiber,
+    // so no generic dist-* chunk, and with it no React, is exempt any more.
+    const pureVendor = dependency => /\/studio-three-|\/rolldown-runtime-/.test(dependency);
     const forbidden = [...dependencies].filter(dependency => !pureVendor(dependency));
     if (forbidden.length) throw new Error(`Engine-only initialization would load unrelated code: ${name} -> ${forbidden.join(", ")}`);
     const entry = pathToFileURL(join(graph.dist, name)).href;

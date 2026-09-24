@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "scope": "ISOLATED_COPY_API_THREE_WORKER_LANES_AND_REDIS_RESTART",
+  "startedAt": "2026-09-23T08:52:23.721Z",
+  "status": "FAILED",
+  "processes": [],
+  "jobs": [
+    {
+      "name": "payment.reconcile",
+      "state": "completed",
+      "executed": false,
+      "reason": "disabled",
+      "detailKeys": []
+    },
+    {
+      "name": "outbox.relay",
+      "state": "completed",
+      "executed": false,
+      "reason": "disabled",
+      "detailKeys": []
+    },
+    {
+      "name": "operational-load.capture",
+      "state": "completed",
+      "executed": false,
+      "reason": "lease-held",
+      "detailKeys": []
+    }
+  ],
+  "cleanup": {
+    "redisStopped": true,
+    "privateRedisFilesRemoved": true,
+    "applicationProcessesStopped": true
+  },
+  "externalProviderCalls": 0,
+  "sourceSha": "6d720b20a8366733af505ab9eff321d24b9018c9",
+  "limitations": [
+    "Synthetic local queue envelopes; not recovery of production Redis content.",
+    "Kafka broker/consumer, production secret recovery, cloud failover and production artifact rollback are not exercised.",
+    "Redis is Ubuntu package 8.0.5; this is not the production image.",
+    "A clean Redis shutdown/restart proves local AOF reload, not host loss or fsync under power failure."
+  ],
+  "redisVersion": "8.0.5",
+  "redisPersistence": {
+    "appendonly": "yes",
+    "appendfsync": "always",
+    "authenticated": true,
+    "bind": "127.0.0.1"
+  },
+  "before": {
+    "snapshots": 4698308,
+    "checkpoints": 15,
+    "outbox": 6287
+  },
+  "backlogQueuedWithConsumersStopped": true,
+  "redisRestartBacklogRecovered": true,
+  "errorCode": "ANALYTICS_HANDLER_NOT_EXECUTED",
+  "finishedAt": "2026-09-23T08:53:11.987Z"
+}

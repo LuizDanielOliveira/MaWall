@@ -7,6 +7,7 @@ import {
 } from "./remote-data-state.ts";
 import {
   releaseCapabilityQueryPolicy,
+  channelOrdersQueryPolicy,
   resolveEffectiveFeatureFlagsState,
 } from "./effective-feature-flags.js";
 
@@ -38,6 +39,44 @@ const orders = read("../components/orders/OrdersCenter.tsx");
 const provider = read("../app/feature-flags-context.tsx");
 const signals = read("../components/layout/ShellSignalStrip.tsx");
 
+test("orders-only activation mounts order reads without granting broad integration writes", () => {
+  for (const scoped of [undefined, false, "true", true]) {
+    const state = resolveEffectiveFeatureFlagsState({
+      authenticated: true,
+      queryStatus: "success",
+      response: {
+        flags: {},
+        releaseCapabilities: {
+          IFOOD_ORDERS_ENABLED: scoped,
+          INTEGRATION_WRITES_ENABLED: false,
+        },
+      },
+    });
+    assert.equal(
+      channelOrdersQueryPolicy(state),
+      scoped === true ? "mount" : "unavailable",
+    );
+    assert.equal(
+      releaseCapabilityQueryPolicy(state, "INTEGRATION_WRITES_ENABLED"),
+      "unavailable",
+    );
+  }
+  const pending = resolveEffectiveFeatureFlagsState({
+    authenticated: true,
+    queryStatus: "pending",
+  });
+  assert.equal(channelOrdersQueryPolicy(pending), "hold");
+  const broad = resolveEffectiveFeatureFlagsState({
+    authenticated: true,
+    queryStatus: "success",
+    response: {
+      flags: {},
+      releaseCapabilities: { INTEGRATION_WRITES_ENABLED: true },
+    },
+  });
+  assert.equal(channelOrdersQueryPolicy(broad), "mount");
+});
+
 const readyWith = (releaseCapabilities) =>
   resolveEffectiveFeatureFlagsState({
     authenticated: true,
@@ -47,7 +86,10 @@ const readyWith = (releaseCapabilities) =>
 
 test("provider exposes whether the capability map is server-known", () => {
   assert.match(provider, /releaseCapabilitiesKnown: boolean/);
-  assert.match(provider, /releaseCapabilitiesKnown,\s*\n\s*releaseCapabilities,/);
+  assert.match(
+    provider,
+    /releaseCapabilitiesKnown,\s*\n\s*releaseCapabilities,/,
+  );
 });
 
 test("dashboard gates delivery and channel queries at the origin", () => {
@@ -56,10 +98,7 @@ test("dashboard gates delivery and channel queries at the origin", () => {
     dashboard,
     /releaseCapabilityQueryPolicy\(\s*effectiveFlags,\s*"DELIVERY_ENABLED",?\s*\)/,
   );
-  assert.match(
-    dashboard,
-    /releaseCapabilityQueryPolicy\(\s*effectiveFlags,\s*"INTEGRATION_WRITES_ENABLED",?\s*\)/,
-  );
+  assert.match(dashboard, /channelOrdersQueryPolicy\(effectiveFlags\)/);
 
   // /delivery/overview: capability off => a query do dashboard nem monta.
   assert.match(
@@ -191,14 +230,15 @@ test("capability on and legacy responses keep today's behavior intact", () => {
     queryStatus: "success",
     response: { flags: {} },
   });
-  assert.equal(releaseCapabilityQueryPolicy(legacy, "DELIVERY_ENABLED"), "mount");
+  assert.equal(
+    releaseCapabilityQueryPolicy(legacy, "DELIVERY_ENABLED"),
+    "mount",
+  );
 
   // ...e um 404 do guard SEM capability conhecida continua falha visivel.
   assert.equal(
     deriveRemoteDataState({
-      signals: [
-        { isError: true, error: { kind: "validation", status: 404 } },
-      ],
+      signals: [{ isError: true, error: { kind: "validation", status: 404 } }],
       hasData: false,
       isEmpty: false,
       online: true,

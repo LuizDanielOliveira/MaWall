@@ -7,7 +7,7 @@ import test from 'node:test';
 
 const sourceUrl = new URL('../components/floor-map/studio-equipment-geometry.ts', import.meta.url);
 const require = createRequire(sourceUrl), ts = require('typescript');
-const { Mesh, MeshBasicMaterial, Raycaster, Vector3 } = await import(pathToFileURL(require.resolve('three').replace('/build/three.cjs', '/build/three.module.js')).href);
+const { Box3, Color, Mesh, MeshBasicMaterial, Raycaster, Vector3 } = await import(pathToFileURL(require.resolve('three').replace('/build/three.cjs', '/build/three.module.js')).href);
 function compile(source, imports = {}) {
   const output = ts.transpileModule(prepareStudioFixtureSource(source), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   return 'data:text/javascript;base64,' + Buffer.from(output.replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => {
@@ -20,10 +20,17 @@ const source = (await readFile(sourceUrl, 'utf8')).split('export const StudioEqu
 const { buildStudioEquipmentGeometry } = await import(compile(source, { './subdivide-furniture-faces': helperUrl }));
 
 function centroid(parts, color) {
-  const matching = parts.filter(part => part.finish.color === color);
-  assert.ok(matching.length, `Missing actual geometry for ${color}`);
-  const bounds = matching[0].geometry.boundingBox.clone();
-  for (const part of matching.slice(1)) bounds.union(part.geometry.boundingBox);
+  const wanted = new Color(color), bounds = new Box3(), point = new Vector3(), tint = new Color();
+  for (const { geometry, finish } of parts) {
+    const positions = geometry.getAttribute('position'), colors = geometry.getAttribute('color'), material = new Color(finish.color);
+    for (let i = 0; i < positions.count; i++) {
+      if (colors) tint.fromBufferAttribute(colors, i).multiply(material); else tint.copy(material);
+      if (Math.abs(tint.r - wanted.r) < 1e-6 && Math.abs(tint.g - wanted.g) < 1e-6 && Math.abs(tint.b - wanted.b) < 1e-6) {
+        bounds.expandByPoint(point.fromBufferAttribute(positions, i));
+      }
+    }
+  }
+  assert.ok(!bounds.isEmpty(), `Missing actual geometry for ${color}`);
   return { x: (bounds.min.x + bounds.max.x) / 2, y: (bounds.min.y + bounds.max.y) / 2,
     z: (bounds.min.z + bounds.max.z) / 2, bounds };
 }
@@ -46,12 +53,14 @@ for (const variant of ['cashier-classic', 'cashier-compact']) {
       // Shoot through the real triangles from the employee's eyes. A reversed
       // monitor would expose its dark rear housing before any display pixels.
       const meshes = model.parts.map(({ geometry, finish }) => {
-        const mesh = new Mesh(geometry, new MeshBasicMaterial()); mesh.userData.finish = finish.color; return mesh;
+        const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: finish.color, vertexColors: geometry.hasAttribute('color') })); return mesh;
       });
       const ray = new Raycaster(new Vector3(screen.x, screen.y, -3), new Vector3(0, 0, 1));
       const first = ray.intersectObjects(meshes, false)[0];
       assert.ok(first, 'operator has direct view of monitor');
-      assert.ok(['#435c52', '#7e9a80', '#b8a373', '#b7c7b1'].includes(first.object.userData.finish), 'operator sees display instead of rear casing');
+      const colors = first.object.geometry.getAttribute('color'), visibleColor = first.object.material.color.clone();
+      if (colors) visibleColor.multiply(new Color().fromBufferAttribute(colors, first.face.a));
+      assert.ok(['#435c52', '#7e9a80', '#b8a373', '#b7c7b1'].includes(`#${visibleColor.getHexString()}`), 'operator sees display instead of rear casing');
       meshes.forEach(mesh => mesh.material.dispose());
       assert.ok(payment.z > .07, 'card terminal stays on +Z customer side');
       assert.ok(printerLed.x > .2, 'receipt printer stays on right without blocking keyboard');

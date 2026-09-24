@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import ts from "typescript";
 
@@ -18,7 +18,8 @@ import ts from "typescript";
  */
 
 const dir = new URL("../components/delivery/", import.meta.url);
-const read = (rel) => readFile(new URL(rel, dir), "utf8");
+const read = async (rel) =>
+  (await readFile(new URL(rel, dir), "utf8")).replace(/\r\n/g, "\n");
 const geoSimSource = await read("geo-sim.ts");
 const mapbox = await read("MapboxDeliveryMap.tsx");
 const leaflet = await read("LeafletDeliveryMap.tsx");
@@ -65,6 +66,50 @@ function js(fragmento) {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
 }
+
+/** Compile only named probes from the two fixed local source files.
+ * The existing TS module loader supplies module scope and strict semantics;
+ * no Function/eval constructor or runtime/user-provided source is accepted.
+ * The extracted production expressions and their behavioral assertions remain.
+ */
+const mapProbes = await importarTs(
+  [
+    "export function fracMapbox(now, simSpeed, entry) {\n" +
+      `${ate(mapbox, "const elapsed = ((now - entry.dispatchedMs)", "if (!Number.isFinite(frac))")}\nreturn frac;` +
+      "\n}",
+    "export function fracLeaflet(now, simSpeed, vehicle) {\n" +
+      `let moving = false;\n${trecho(leaflet, "const elapsed = ((now - vehicle.dispatchedMs)", "moving ||= fraction < 1;")}\nreturn fraction;` +
+      "\n}",
+    "export function arrivalMapbox(simSpeed, entry) {\n" +
+      `${ate(mapbox, "const arrivalMs =", "entry.marker.setParked(")}\nreturn arrivalMs;` +
+      "\n}",
+    "export function arrivalLeaflet(simSpeed, vehicle) {\n" +
+      `${ate(leaflet, "const arrivalMs =", "setVehicleParked(")}\nreturn arrivalMs;` +
+      "\n}",
+    "export function assinaturaMapbox(deliveryId, movement, color, vehName, d, geometrySignature, stateLabel, placed, t) {\n" +
+      `${trecho(mapbox, "const vehicleSignature = [", '].join(":");')}\nreturn vehicleSignature;` +
+      "\n}",
+    "export function assinaturaLeaflet(d, placed, path, returning, movementStartedAt, durationSec, color, vehName, stateLabel, routeGeometrySignature) {\n" +
+      `${trecho(leaflet, "const vehicleSignature = [", '].join(":");')}\nreturn vehicleSignature;` +
+      "\n}",
+    "export function portaoMapbox(movementStart, runPlan, liveCourierIds, d, deliveryId, desiredVehicleIds) {\n" +
+      `${trecho(mapbox, "const placed = runPlan.byDelivery.get(deliveryId) ?? null;", "desiredVehicleIds.add(deliveryId);")}\n}\nreturn desiredVehicleIds;` +
+      "\n}",
+    "export function portaoLeaflet(movementStart, runPlan, liveCourierIds, d, desiredVehicleIds) {\n" +
+      `${trecho(leaflet, "const placed = runPlan.byDelivery.get(d.id) ?? null;", "desiredVehicleIds.add(d.id);")}\n}\nreturn desiredVehicleIds;` +
+      "\n}",
+    "export function limpeza(vehicles, desiredVehicleIds, removeVehicleEntry, map, setVehicleEpoch) {\n" +
+      `let routesChanged = false;\nlet vehiclesChanged = false;\n${ate(
+        mapbox,
+        "for (const [id, entry] of vehicles.current) {\n          if (desiredVehicleIds.has(id)) continue;",
+        "if (vehiclesChanged) setVehicleEpoch(",
+      )}\nreturn { routesChanged, vehiclesChanged };` +
+      "\n}",
+    "export function setVehicleLive(setVehicleMoving, setVehicleParked) {\n" +
+      `${js(trecho(leaflet, "function setVehicleLive(", "\n}\n"))}\nreturn setVehicleLive;` +
+      "\n}",
+  ].join("\n"),
+);
 
 const T0 = Date.parse("2026-09-18T12:16:00.000Z");
 const MIN = 60_000;
@@ -242,12 +287,7 @@ test("com o carimbo do motoboy a fracao do percurso e 1 nos dois motores", () =>
   // o mapa aos 11. Sem o conserto a moto estaria em 73% do caminho.
   const agora = T0 + 11 * MIN;
 
-  const fracMapbox = new Function(
-    "now",
-    "simSpeed",
-    "entry",
-    `${ate(mapbox, "const elapsed = ((now - entry.dispatchedMs)", "if (!Number.isFinite(frac))")}\nreturn frac;`,
-  );
+  const fracMapbox = mapProbes.fracMapbox;
   const entryBase = {
     dispatchedMs: T0,
     durationSec: 900,
@@ -260,12 +300,7 @@ test("com o carimbo do motoboy a fracao do percurso e 1 nos dois motores", () =>
     1,
   );
 
-  const fracLeaflet = new Function(
-    "now",
-    "simSpeed",
-    "vehicle",
-    `let moving = false;\n${trecho(leaflet, "const elapsed = ((now - vehicle.dispatchedMs)", "moving ||= fraction < 1;")}\nreturn fraction;`,
-  );
+  const fracLeaflet = mapProbes.fracLeaflet;
   assert.ok(Math.abs(fracLeaflet(agora, 1, entryBase) - 11 / 15) < 1e-9);
   assert.equal(
     fracLeaflet(agora, 1, { ...entryBase, haltMs: T0 + 10 * MIN }),
@@ -277,11 +312,7 @@ test("o halo de parado conta desde o carimbo, nao desde o ETA", () => {
   const agora = T0 + 20 * MIN;
   const parou = T0 + 10 * MIN;
 
-  const arrivalMapbox = new Function(
-    "simSpeed",
-    "entry",
-    `${ate(mapbox, "const arrivalMs =", "entry.marker.setParked(")}\nreturn arrivalMs;`,
-  );
+  const arrivalMapbox = mapProbes.arrivalMapbox;
   assert.equal(
     arrivalMapbox(1, { dispatchedMs: T0, durationSec: 900, haltMs: parou }),
     parou,
@@ -292,11 +323,7 @@ test("o halo de parado conta desde o carimbo, nao desde o ETA", () => {
     T0 + 15 * MIN,
   );
 
-  const arrivalLeaflet = new Function(
-    "simSpeed",
-    "vehicle",
-    `${ate(leaflet, "const arrivalMs =", "setVehicleParked(")}\nreturn arrivalMs;`,
-  );
+  const arrivalLeaflet = mapProbes.arrivalLeaflet;
   assert.equal(
     arrivalLeaflet(1, { dispatchedMs: T0, durationSec: 900, haltMs: parou }),
     parou,
@@ -319,31 +346,8 @@ test("a assinatura do veiculo muda quando SO o carimbo do relato muda", () => {
    * O conserto pareceria funcionar no teste e falharia na rua.
    */
   const t = (chave) => `#${chave}`;
-  const assinaturaMapbox = new Function(
-    "deliveryId",
-    "movement",
-    "color",
-    "vehName",
-    "d",
-    "geometrySignature",
-    "stateLabel",
-    "placed",
-    "t",
-    `${trecho(mapbox, "const vehicleSignature = [", '].join(":");')}\nreturn vehicleSignature;`,
-  );
-  const assinaturaLeaflet = new Function(
-    "d",
-    "placed",
-    "path",
-    "returning",
-    "movementStartedAt",
-    "durationSec",
-    "color",
-    "vehName",
-    "stateLabel",
-    "routeGeometrySignature",
-    `${trecho(leaflet, "const vehicleSignature = [", '].join(":");')}\nreturn vehicleSignature;`,
-  );
+  const assinaturaMapbox = mapProbes.assinaturaMapbox;
+  const assinaturaLeaflet = mapProbes.assinaturaLeaflet;
   const geometria = () => "-46.63,-23.55;-46.64,-23.56;-46.65,-23.57";
 
   const assinar = (d) => {
@@ -423,15 +427,7 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
   const liveCourierIds = new Set([comLive.courierId]);
 
   const runPlan = planRuns([comLive], LOJA);
-  const portaoMapbox = new Function(
-    "movementStart",
-    "runPlan",
-    "liveCourierIds",
-    "d",
-    "deliveryId",
-    "desiredVehicleIds",
-    `${trecho(mapbox, "const placed = runPlan.byDelivery.get(deliveryId) ?? null;", "desiredVehicleIds.add(deliveryId);")}\n}\nreturn desiredVehicleIds;`,
-  );
+  const portaoMapbox = mapProbes.portaoMapbox;
   const desejadosMapbox = portaoMapbox(
     movementStart,
     runPlan,
@@ -445,14 +441,7 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
     "Mapbox: a entrega saiu da malha por causa da posicao ao vivo",
   );
 
-  const portaoLeaflet = new Function(
-    "movementStart",
-    "runPlan",
-    "liveCourierIds",
-    "d",
-    "desiredVehicleIds",
-    `${trecho(leaflet, "const placed = runPlan.byDelivery.get(d.id) ?? null;", "desiredVehicleIds.add(d.id);")}\n}\nreturn desiredVehicleIds;`,
-  );
+  const portaoLeaflet = mapProbes.portaoLeaflet;
   const desejadosLeaflet = portaoLeaflet(
     movementStart,
     runPlan,
@@ -470,18 +459,7 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
    * era ele (removeLayer + removeSource, e a `routesCollection` remontada a
    * partir da colecao de veiculos) que apagava a linha inteira do OSRM.
    */
-  const limpeza = new Function(
-    "vehicles",
-    "desiredVehicleIds",
-    "removeVehicleEntry",
-    "map",
-    "setVehicleEpoch",
-    `let routesChanged = false;\nlet vehiclesChanged = false;\n${ate(
-      mapbox,
-      "for (const [id, entry] of vehicles.current) {\n          if (desiredVehicleIds.has(id)) continue;",
-      "if (vehiclesChanged) setVehicleEpoch(",
-    )}\nreturn { routesChanged, vehiclesChanged };`,
-  );
+  const limpeza = mapProbes.limpeza;
   const destruidos = [];
   const entradaViva = { live: true, baseSourceId: "rd-veh-d-1-base" };
   const vehicles = { current: new Map([[comLive.id, entradaViva]]) };
@@ -497,12 +475,7 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
 });
 
 test("ao vivo tira o MARCADOR simulado da camada e deixa as polilinhas de pe", () => {
-  const fonte = js(trecho(leaflet, "function setVehicleLive(", "\n}\n"));
-  const setVehicleLive = new Function(
-    "setVehicleMoving",
-    "setVehicleParked",
-    `${fonte}\nreturn setVehicleLive;`,
-  )(
+  const setVehicleLive = mapProbes.setVehicleLive(
     (vehicle, moving) => {
       vehicle.moving = moving;
     },

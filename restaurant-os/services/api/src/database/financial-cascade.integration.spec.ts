@@ -76,6 +76,7 @@ const FINANCIAL_EDGES = [
 
 describe('financial ledger cascade boundary', () => {
   let client: Client;
+  let restrictViolationCode: string;
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
@@ -93,6 +94,15 @@ describe('financial ledger cascade boundary', () => {
     client = new Client({ connectionString: url.toString() });
     await client.connect();
     await client.query(`SET search_path TO public`);
+    const version = await client.query<{ server_version_num: string }>(
+      'SHOW server_version_num',
+    );
+    expect(version.rows[0].server_version_num).toMatch(/^\d{6}$/);
+    // PostgreSQL 18 separates RESTRICT (23001) from NO ACTION (23503).
+    // Require the server's exact code, not either integrity error.
+    // https://github.com/postgres/postgres/commit/086c84b23
+    restrictViolationCode =
+      Number(version.rows[0].server_version_num) >= 180000 ? '23001' : '23503';
   });
 
   afterEach(async () => {
@@ -148,7 +158,7 @@ describe('financial ledger cascade boundary', () => {
     const fixture = await seedLedger();
 
     expect(await attemptDelete('TableSession', fixture.sessionId)).toEqual({
-      code: '23503',
+      code: restrictViolationCode,
       constraint: 'ExternalPaymentRecord_tenantId_branchId_billId_fkey',
     });
 
@@ -161,7 +171,7 @@ describe('financial ledger cascade boundary', () => {
     const fixture = await seedLedger();
 
     expect(await attemptDelete('Bill', fixture.billId)).toMatchObject({
-      code: '23503',
+      code: restrictViolationCode,
     });
 
     await expectRowCount('ExternalPaymentRecord', fixture.paymentId, 1);
@@ -174,7 +184,7 @@ describe('financial ledger cascade boundary', () => {
     expect(
       await attemptDelete('ExternalPaymentRecord', fixture.paymentId),
     ).toEqual({
-      code: '23503',
+      code: restrictViolationCode,
       constraint: 'CashWalletEntry_tenantId_branchId_paymentId_fkey',
     });
 
@@ -186,7 +196,7 @@ describe('financial ledger cascade boundary', () => {
 
     expect(
       await attemptDelete('CashRegister', fixture.cashRegisterId),
-    ).toMatchObject({ code: '23503' });
+    ).toMatchObject({ code: restrictViolationCode });
 
     await expectRowCount('CashMovement', fixture.movementId, 1);
     await expectRowCount(
@@ -200,7 +210,7 @@ describe('financial ledger cascade boundary', () => {
     const fixture = await seedLedger();
 
     expect(await attemptDelete('Branch', fixture.branchId)).toMatchObject({
-      code: '23503',
+      code: restrictViolationCode,
     });
 
     await expectRowCount('ExternalPaymentRecord', fixture.paymentId, 1);
@@ -228,6 +238,11 @@ describe('financial ledger cascade boundary', () => {
       failure = { code: error.code, constraint: error.constraint };
     }
     await client.query('ROLLBACK TO SAVEPOINT attempt');
+    if (failure) {
+      expect(FINANCIAL_EDGES.map((edge) => edge.constraint)).toContain(
+        failure.constraint,
+      );
+    }
     return failure;
   }
 

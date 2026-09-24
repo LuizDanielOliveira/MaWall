@@ -1,0 +1,103 @@
+{
+  "evidenceVersion": 1,
+  "sourceSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+  "status": "PSP_SANDBOX_REFUND_AND_RECONSTRUCTED_LOCAL_RECOVERY_PROVEN",
+  "psp": {
+    "startedAt": "2026-09-22T17:27:41.277Z",
+    "sandboxOnly": true,
+    "originalIntent": true,
+    "sameIdempotencyKey": true,
+    "sameAmountCents": 100,
+    "paymentPosts": 0,
+    "refundPosts": 1,
+    "productionWrites": 0,
+    "localDatabaseAccess": false,
+    "outcome": "PROVIDER_REFUND_CONFIRMED_LOCAL_COMPENSATION_NOT_PROVEN",
+    "before": {
+      "http": 200,
+      "identityVerified": true,
+      "status": "approved",
+      "captured": true,
+      "refundedCents": 0
+    },
+    "refund": {
+      "http": 201,
+      "status": "approved",
+      "paymentMatches": true,
+      "amountCents": 100,
+      "receiptPresent": true,
+      "error": null,
+      "causeCodes": [],
+      "bodySha256": "eed470fbc9d4923568fce082f7449328c95127f7c99455493d33e72fd5a44f58"
+    },
+    "after": {
+      "http": 200,
+      "identityVerified": true,
+      "status": "refunded",
+      "captured": true,
+      "refundedCents": 100
+    },
+    "completedAt": "2026-09-22T17:27:43.312Z"
+  },
+  "localDomain": {
+    "startedAt": "2026-09-22T17:51:54.803Z",
+    "scope": "RECONSTRUCTED_LOCAL_SETTLED_FIXTURE_REAL_SANDBOX_GET",
+    "productionWrites": 0,
+    "paymentPosts": 0,
+    "refundPosts": 0,
+    "providerGets": 1,
+    "credentialsPersisted": false,
+    "checks": [
+      "refund command journals without provider or compensation",
+      "real sandbox refunded GET drives exactly one local reversal and zero wallet balance",
+      "replay creates no second compensation or provider POST"
+    ],
+    "limitations": [
+      "The earlier disposable DB was dropped. Settled ledger fixture is reconstructed from the prior successful settlement evidence, not a new capture or an uninterrupted end-to-end payment.",
+      "Real domain refund worker and PostgreSQL; only PSP GET allowed. No HTTP endpoint, browser, webhook delivery, production worker or real-money refund certified."
+    ],
+    "builtModuleSha256": {
+      "payments/refund-intent.service": "9fb8926bf73fdd77672d18abbda1a8e9bab60acce823e679cf3adb9fabb8f9b1",
+      "payments/mercadopago.client": "999ff2d3b7ce401ac69421a75af076106bc46ef617bce841d48c09d074154940",
+      "payments/mercadopago-provider.registry": "de26057d7966bf9ab39f2977bff597112cb3efb23e77c5a1445fc19938743e7e",
+      "payments/payment-charges.service": "b7694e6ec0fc9d2948a0066f626c4e56a742afd9f63fe459794097de3915c95e",
+      "bills/bills.service": "4e6611a8be4c67d17e4f633bf12e04fdc1b5e4bcf6fd33054fc51a444a0a846f"
+    },
+    "phase": "charge",
+    "worker": {
+      "claimed": 1,
+      "succeeded": 1,
+      "retried": 0,
+      "deadLettered": 0
+    },
+    "intent": {
+      "status": "SUCCEEDED",
+      "outcome": "REFUNDED",
+      "refundedCents": 100,
+      "lastErrorCode": null
+    },
+    "final": {
+      "reversals": 1,
+      "refundedCents": 100,
+      "billPaidCents": 0,
+      "walletNetCents": 0
+    },
+    "outcome": "LOCAL_REFUND_RECOVERY_FROM_REAL_SANDBOX_GET_PROVEN",
+    "completedAt": "2026-09-22T17:51:56.738Z"
+  },
+  "cleanup": {
+    "disposableDatabaseDropped": true,
+    "localClusterStopped": true
+  },
+  "harnessSha256": {
+    "runner": "8dceb5343f6eb708de38e70b7169abe768d4a4515c4b38a10e923f170ea4db34",
+    "provider": "ff6c0bea9b139bf3767a9aecc8d192a6cc005f2637690016214f6e088ce25b73",
+    "domain": "aed6dec972a5179e326b11e354c63e53d9f57b271ced6ada9e3f60788b667b23"
+  },
+  "remaining": [
+    "Production HTTP and worker refund ceremony",
+    "Real-money refund",
+    "Webhook delivery and PSP-independent recovery",
+    "3DS challenge and chargeback proof"
+  ]
+}

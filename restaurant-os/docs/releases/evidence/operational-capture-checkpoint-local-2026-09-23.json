@@ -1,0 +1,22 @@
+{
+  "schema": "mawall-operational-capture-db-proof/1",
+  "startedAt": "2026-09-23T05:05:45.375Z",
+  "database": "Disposable PostgreSQL 18 on loopback, SCRAM, private directory",
+  "externalWrites": false,
+  "status": "PASS",
+  "tests": [
+    "src/operational-load/load-monitor.integration.spec.ts",
+    "src/integrations/channel-finance-ledger.integration.spec.ts"
+  ],
+  "exitCode": 0,
+  "testSummary": [
+    "Test Suites: 2 passed, 2 total",
+    "Tests: 14 passed, 14 total",
+    "Expected injected crash logged; transactional rollback and retry assertions passed."
+  ],
+  "serverStopped": true,
+  "clusterRemoved": true,
+  "finishedAt": "2026-09-23T05:07:10.465Z",
+  "sourceBase": "f9e80fbe77dd9d130b3da9cb2f81cbfe31ba8e39",
+  "validationMode": "local-uncommitted-working-tree"
+}

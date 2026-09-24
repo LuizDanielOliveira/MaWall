@@ -499,17 +499,15 @@ export function CardPaymentForm({
         </p>
       ) : null}
 
-      {phase === 'approved' ? (
+      {phase === 'approved' && disabled ? (
         /*
-         * "Cartão confirmado", e NUNCA "pagamento aprovado".
-         *
-         * Neste ponto o que existe é um token: o provedor reconheceu o cartão e
-         * emitiu um identificador de uso único. Ninguém cobrou nada ainda — a
-         * cobrança acontece no servidor, depois do envio, e pode ser recusada
-         * ou virar desafio do emissor. A frase antiga dizia "Pagamento
-         * aprovado" aqui, e era mentira em qualquer trilho.
+         * O token só prepara os dados; a confirmação financeira vem do
+         * servidor e ainda pode resultar em recusa ou desafio do emissor.
+         * Este aviso neutro acompanha apenas o envio ativo do checkout.
+         * Ao liberar o formulário após uma recusa, o pai retira disabled:
+         * não podemos manter um aviso de envio ao lado do erro do pedido.
          */
-        <p className="shop-cardpay__status is-ok" role="status">
+        <p className="shop-cardpay__status" role="status">
           <strong>{tc.statusApproved}</strong>
         </p>
       ) : null}
@@ -523,7 +521,9 @@ export function CardPaymentForm({
                 ? tc.errorFields
                 : failure === 'brand'
                   ? tc.errorBrand
-                  : tc.errorTokenize}
+                  : failure === 'timeout'
+                    ? tc.errorTimeout
+                    : tc.errorTokenize}
           </strong>
           <span>
             {failure === 'sdk'
@@ -532,7 +532,9 @@ export function CardPaymentForm({
                 ? tc.errorFieldsHint
                 : failure === 'brand'
                   ? tc.errorBrandHint
-                  : tc.errorTokenizeHint}
+                  : failure === 'timeout'
+                    ? tc.errorTimeoutHint
+                    : tc.errorTokenizeHint}
           </span>
         </p>
       ) : null}

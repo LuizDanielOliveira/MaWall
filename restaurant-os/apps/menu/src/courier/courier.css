@@ -13,8 +13,8 @@
  * BORDA ESQUERDA = ESTADO. Cada cartao de parada e o cartao do retorno levam
  * `data-state`, e o estado vira UMA variavel (`--tone`) que pinta a borda de
  * 5px e o selo. O vermelho da marca NAO e estado: aparece so no botao
- * principal ("Entreguei", "Voltei", "Ligar para a filial") e no traco do
- * titulo. Verde = relatado/ligado; ambar = na porta e "sem valor"; perigo =
+ * principal ('Entreguei', 'Voltei', 'Ligar para a filial') e no traco do
+ * titulo. Verde = relatado/ligado; ambar = na porta e 'sem valor'; perigo =
  * retorno atrasado.
  *
  * TONS SUAVES DE ESTADO. A loja publica so o suave de sucesso e de marca; o
@@ -29,8 +29,6 @@
   :root {
     --crun-warning-soft: #f0e8db;
     --crun-danger-soft: #f4e5e4;
-    /* Espaco que o rodape fixo do retorno reserva no fim da lista. */
-    --crun-foot-space: 23rem;
     --crun-max-width: 30rem;
   }
   :root[data-theme='dark'] {
@@ -266,9 +264,6 @@
   .crun-main {
     padding-bottom: 1.5rem;
   }
-  .crun-main--with-foot {
-    padding-bottom: var(--crun-foot-space);
-  }
 
   /* ── PARADA: cartao da loja. Borda ESQUERDA = ESTADO, um tom por data-state ── */
   .crun-stop {
@@ -312,12 +307,12 @@
     --tone: var(--store-success);
     --tone-ink: var(--store-success);
   }
-  /* A LINHA DO "ENTREGUE" GANHA O MESMO CONSERTO DO CABECALHO — e ate hoje
+  /* A LINHA DO 'ENTREGUE' GANHA O MESMO CONSERTO DO CABECALHO — e ate hoje
      nao tinha. O #286 poS `flex-wrap: wrap` em `.crun-hd__row` e escreveu,
-     doze linhas abaixo daqui, um comentario dizendo "MESMA CADEIA DO
-     CABECALHO, mesmo conserto". Aquele comentario fala do CORPO do cartao
+     doze linhas abaixo daqui, um comentario dizendo 'MESMA CADEIA DO
+     CABECALHO, mesmo conserto'. Aquele comentario fala do CORPO do cartao
      (`.crun-stop__who`), nao desta linha. Esta aqui — a que carrega o nome do
-     cliente A ESQUERDA e o selo de estado ("Entreguei 02:18") A DIREITA —
+     cliente A ESQUERDA e o selo de estado ('Entreguei 02:18') A DIREITA —
      ficou com a estrutura antiga: flex de uma linha so, com um `b` que nao
      cede porque `min-width` nasce `auto`.
      No celular, com nome comprido e o selo no estado entregue, o espaco
@@ -487,31 +482,31 @@
   }
 
   /* ── EM VOO: o toque tem de aparecer NO SOL, nao so no CSS ─────────────
-     Enquanto o POST viaja (ate 25 s na classe "command"), `button:disabled`
+     Enquanto o POST viaja (ate 25 s na classe 'command'), `button:disabled`
      apagava TODOS os botoes em 0,6 de opacidade — imperceptivel de luva, ao
      sol, com o celular a meio metro. O botao que recebeu o dedo fica inteiro
-     e sozinho aceso, com o rotulo "Enviando…" no lugar do verbo; os irmaos
+     e sozinho aceso, com o rotulo 'Enviando…' no lugar do verbo; os irmaos
      continuam apagados. O anel do pulso (`crun-pulso`, o mesmo do ponto vivo
      da posicao) entra so para quem aceita movimento. */
   .crun [aria-busy='true'] {
     opacity: 1;
   }
 
-  /* ── O CODIGO DA PORTA: o campo que ocupa o lugar do "Entreguei" ───────
+  /* ── O CODIGO DA PORTA: o campo que ocupa o lugar do 'Entreguei' ───────
      Nem borda esquerda nem borda de cima: o cartao ja declarou o estado da
      parada, e este bloco NAO e um estado novo nem uma categoria — e o mesmo
      gesto de chip da linha de pagamento, uma superficie dentro do cartao.
-     O campo e o "Conferir" repetem o piso de 56px dos botoes do motoboy, bem
+     O campo e o 'Conferir' repetem o piso de 56px dos botoes do motoboy, bem
      acima dos 44 px que um dedo de luva exige, e a linha quebra em vez de
      espremer o campo quando a frase do botao cresce.
 
      ESTE BLOCO VEM DEPOIS DA FAMILIA `.crun-btn`, e a ordem e carga: o
-     `width: auto` do "Conferir" tem a MESMA especificidade do `width: 100%`
+     `width: auto` do 'Conferir' tem a MESMA especificidade do `width: 100%`
      de `.crun-btn`, entao quem vence e quem vem por ultimo. Movido para cima
      dali, o botao volta a ocupar a linha inteira sem nenhum aviso. */
   /* Sem `margin-top`: o bloco e filho de `.crun-stop__actions`, que ja e uma
      coluna com `gap` — a margem aqui somaria ao espaco e abriria um buraco
-     entre o "Cheguei" e o campo. */
+     entre o 'Cheguei' e o campo. */
   .crun-code {
     display: block;
     padding: 0.875rem;
@@ -587,19 +582,10 @@
     display: none;
   }
 
-  /* ── RETORNO: cartao fixo no rodape (o gesto do trkfooter da loja) ────── */
-  .crun-foot {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    max-width: var(--crun-max-width);
-    margin: 0 auto;
-    padding: 1.75rem 1rem calc(1.125rem + env(safe-area-inset-bottom));
-    background: linear-gradient(180deg, transparent, var(--store-bg) 26%);
-    pointer-events: none;
-  }
+  /* Return uses the same width and normal document flow as every stop. */
   .crun-ret {
+    margin: 0 1rem 1.25rem;
+    min-inline-size: 0;
     position: relative;
     overflow: hidden;
     padding: 1rem 1rem 1rem 1.25rem;
@@ -674,58 +660,6 @@
     color: var(--store-text);
   }
 
-  /* ── O PAINEL DO RETORNO GANHA LUGAR PROPRIO, em vez de morar EM CIMA ───
-     Enquanto o painel esta fora, a lista e a pagina inteira e o rodape nem
-     existe — nada aqui vale. Quando ele entra (rota fechada), a tela vira
-     casca: cabecalho e abas em cima, painel embaixo, e quem rola e a LISTA.
-
-     O MOTIVO E CONCRETO, medido em 390x844. O painel fixo tem 295 px de
-     altura; o cabecalho com as abas e o aviso comem 225. Sobram 324 px de
-     lista para tres paradas de ~177 px cada — ou seja, a TERCEIRA parada
-     inteira, com o "Ligar" dela, nascia debaixo do painel. Com a pagina no
-     topo (que e onde ela abre) aquele "Ligar" estava na janela, pintado, e
-     nao recebia toque nenhum: o dedo batia no cartao do retorno. Rolar
-     resolvia, mas "rolar resolve" e a desculpa que esconde um controle morto
-     — e foi assim que o portao do navegador pegou.
-
-     `padding-bottom` nao conserta isso: ele reserva espaco no FIM da lista,
-     e o problema acontece no COMECO dela. O unico conserto estrutural e o
-     painel deixar de flutuar: com `position: static` dentro de uma coluna de
-     altura fixa, ele ocupa o espaco que usa, e a lista recebe o resto. Nada
-     mais fica atras de nada.
-
-     O gradiente sai junto — ele existia para dissolver o conteudo que
-     passava por tras, e agora nao passa ninguem. O recorte do topo cai de
-     1.75rem para 0.75rem pelo mesmo motivo.
-
-     `:has` porque a casca depende de o painel EXISTIR, e so o HTML sabe
-     disso; num navegador sem `:has` a tela volta ao rodape flutuante de
-     antes, que e a degradacao certa: o "Voltei" continua la. */
-  .crun:has(> .crun-foot) {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    height: 100dvh;
-  }
-  .crun:has(> .crun-foot) > .crun-main {
-    flex: 1 1 auto;
-    /* Sem o piso zero um filho flex se recusa a encolher abaixo do conteudo,
-       e a lista empurraria o painel para fora da tela. */
-    min-height: 0;
-    overflow-y: auto;
-    /* A rolagem da lista nao vira rolagem da pagina atras dela. */
-    overscroll-behavior: contain;
-    /* O espaco reservado para o rodape flutuante deixa de fazer sentido: o
-       painel agora tem o proprio lugar. */
-    padding-bottom: 1.5rem;
-  }
-  .crun:has(> .crun-foot) > .crun-foot {
-    position: static;
-    flex: none;
-    padding-top: 0.75rem;
-    background: none;
-  }
   @media (prefers-reduced-motion: no-preference) {
     .crun-ret[data-state='late']::before {
       animation: crun-respira 2.4s ease-in-out infinite;

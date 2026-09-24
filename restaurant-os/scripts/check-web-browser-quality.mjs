@@ -59,6 +59,7 @@ import {
   structuralContractDifferences,
 } from "./lib/structural-visual-contract.mjs";
 import { createLayoutShiftRecorder } from "./lib/layout-shift-diagnostics.mjs";
+import { createBrowserColorTools } from "./lib/browser-color-tools.mjs";
 import { browserKdsTabIdentityAudit } from "./lib/kds-visual-identity.mjs";
 import {
   buildBrowserQualityCaseMatrix,
@@ -149,7 +150,7 @@ const testedPages = [
     readySelector: "#impact-title",
     consultation: true,
   },
-  { path: "/app/integrations", readySelector: "#integrations-title" },
+  { path: "/app/integrations", readySelector: "#integration-catalog-title" },
   {
     path: "/app/help",
     readySelector: "#help-center-title",
@@ -3331,10 +3332,15 @@ function authenticatedQualityFixtureScript() {
         setupSchema: { version: 1, fields: [] },
       },
     ],
+    "/api/integrations/ifood/onboarding": {
+      managedCredentialsAvailable: true,
+      clientId: "00000000-0000-4000-8000-000000000111",
+    },
     "/api/integrations/connections": [
       {
         publicId: "quality-ifood",
         provider: "ifood",
+        hasSecret: true,
         adapterVersion: 1,
         executionRevision: 7,
         reconciliationRevision: 3,
@@ -3653,9 +3659,9 @@ function authenticatedQualityFixtureScript() {
               INTEGRATION_HUB_V2_ENABLED: false,
               HELP_CENTER_ENABLED: false,
             },
-            // AUTHZ-01: sem a capability o App nega a secao inteira (403)
-            // antes de qualquer fallback — o caso "flag false" precisa dela
-            // concedida para exercitar o centro LEGADO, que e o que se prova.
+            // A capability exata permite exercitar a operacao LEGADA quando
+            // o Hub v2 esta resolvido como false. Uma resposta de flags com
+            // erro nao pode concede-la, embora settings.manage permita setup.
             releaseCapabilities: { INTEGRATION_WRITES_ENABLED: true },
           };
           if (qualityFeatureFlagStatus !== null) {
@@ -4285,7 +4291,28 @@ function browserVisualStructureAudit(readySelector) {
   };
 }
 
-function browserAccessibilityAudit() {
+function browserAccessibilityAudit(colorToolsFactory) {
+  // Chromium computes color-mix in Oklab as well as sRGB. Let its own color
+  // engine convert those colors; an unknown color must never become transparent.
+  const convertedColors = new Map();
+  let colorContext;
+  const { parseColor, composite } = colorToolsFactory((value) => {
+    if (convertedColors.has(value)) return convertedColors.get(value);
+    if (!CSS.supports("color", value)) return null;
+    if (!colorContext) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      colorContext = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (!colorContext) return null;
+    colorContext.clearRect(0, 0, 1, 1);
+    colorContext.fillStyle = value;
+    colorContext.fillRect(0, 0, 1, 1);
+    const [red, green, blue, alpha] = colorContext.getImageData(0, 0, 1, 1).data;
+    const color = { red, green, blue, alpha: alpha / 255 };
+    convertedColors.set(value, color);
+    return color;
+  });
   const failures = [];
   const visible = (element) => {
     const style = getComputedStyle(element);
@@ -4491,49 +4518,42 @@ function browserAccessibilityAudit() {
     const style = getComputedStyle(element);
     if (style.backgroundImage !== "none") return null;
     const foreground = parseColor(style.color);
-    if (!foreground || foreground.alpha < 0.99) return null;
+    if (!foreground) {
+      failures.push(`unmeasured text color at ${selector(element)}: ${style.color}`);
+      return null;
+    }
 
     let current = element;
-    let background;
+    let background = { red: 0, green: 0, blue: 0, alpha: 0 };
     while (current) {
       const currentStyle = getComputedStyle(current);
       if (currentStyle.backgroundImage !== "none") return null;
       const candidate = parseColor(currentStyle.backgroundColor);
-      if (candidate && candidate.alpha >= 0.99) {
-        background = candidate;
-        break;
+      if (!candidate) {
+        failures.push(`unmeasured background color at ${selector(current)}: ${currentStyle.backgroundColor}`);
+        return null;
       }
+      background = composite(background, candidate);
+      if (background.alpha >= 1) break;
       current = current.parentElement;
     }
-    background ??= { red: 255, green: 255, blue: 255, alpha: 1 };
+    background = composite(background, { red: 255, green: 255, blue: 255, alpha: 1 });
 
-    const ratio = contrastRatio(foreground, background);
+    const effectiveForeground = composite(foreground, background);
+    const ratio = contrastRatio(effectiveForeground, background);
     const fontSize = Number.parseFloat(style.fontSize);
     const weight = Number.parseInt(style.fontWeight, 10) || 400;
     const large = fontSize >= 24 || (fontSize >= 18.66 && weight >= 700);
     return {
       ratio,
       required: large ? 3 : 4.5,
-      foreground,
+      foreground: effectiveForeground,
       background,
     };
   }
 
   function colorLabel(color) {
     return `rgb(${Math.round(color.red)}, ${Math.round(color.green)}, ${Math.round(color.blue)})`;
-  }
-
-  function parseColor(value) {
-    const match = value.match(
-      /rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?\s*\)/,
-    );
-    if (!match) return null;
-    return {
-      red: Number(match[1]),
-      green: Number(match[2]),
-      blue: Number(match[3]),
-      alpha: match[4] === undefined ? 1 : Number(match[4]),
-    };
   }
 
   function contrastRatio(first, second) {
@@ -4712,8 +4732,11 @@ function findBrowserExecutable() {
 }
 
 async function evaluate(cdp, functionValue) {
+  const argument = functionValue === browserAccessibilityAudit
+    ? createBrowserColorTools.toString()
+    : "";
   const response = await cdp.send("Runtime.evaluate", {
-    expression: `(${functionValue.toString()})()`,
+    expression: `(${functionValue.toString()})(${argument})`,
     returnByValue: true,
     awaitPromise: true,
   });
@@ -5940,6 +5963,7 @@ async function browserInteractionAudit(pathname) {
         ? Math.round(workspace.getBoundingClientRect().height)
         : null,
       viewportHeight: window.innerHeight,
+
       workspaceHasChatClass: Boolean(
         workspace && workspace.classList.contains("is-chat-open"),
       ),
@@ -7752,57 +7776,114 @@ async function browserInteractionAudit(pathname) {
     }
 
     /*
-     * O DOCK NUNCA CORTA AS FICHAS; A ROTA NAO INVADE A CALHA (18/09/2026).
-     *
-     * Duas capturas do dono em producao: as fichas dos entregadores (44px)
-     * cortadas ao meio na base do dock, e uma faixa de ~12px no extremo
-     * direito da janela fora do mapa — a calha que `scrollbar-gutter: stable`
-     * reserva no `html` para as outras telas (medido: html de 1428px numa
-     * janela de 1440). Aqui se mede o retangulo, nao a folha: cada ficha
-     * inteira dentro do dock e dentro da janela, e o `html` da largura da
-     * janela, em todo viewport e nos dois temas.
-     *
-     * O QUE ESTA MEDIDA NAO VE, e e bom estar escrito: ela compara CAIXAS.
-     * No fim do mesmo dia veio outra foto do dono, com o icone do entregador
-     * cortado em cima, e esta conferencia estava VERDE — porque o que
-     * aparecia cortado nao era a caixa da ficha, era a TINTA que ela poe fora
-     * da caixa: o anel de estado, `box-shadow` de ate 7px, recortado pelo
-     * `overflow-y` da faixa, que reservava 2px. Medir o retangulo nunca ia
-     * enxergar isso, por mais vermelho que este portao soubesse ficar. Quem
-     * cobra o espaco do anel e `o-anel-da-ficha-cabe-na-faixa.contract.test`,
-     * lendo a fonte do CSS e rodando no portao obrigatorio — onde esta matriz
-     * nao roda.
+     * The team is a disclosure with a bounded, scrollable list. Open it through
+     * its visible summary, then make each card reachable before measuring it.
+     * Requiring all cards to fit simultaneously measures hidden/offscreen DOM,
+     * not whether the operator can reach the full card. Clipping and occlusion
+     * remain failures after the user-equivalent disclosure/scroll interaction.
+     * Avatar ink outside its box remains covered by the existing CSS contract.
      */
     const dock = document.querySelector(".rd-panel");
+    const team = dock?.querySelector("details.rd-couriers");
+    const teamToggle = team?.querySelector(":scope > summary");
+    const courierHitReachable = (element) => {
+      if (!(element instanceof HTMLElement) || !isVisible(element)) return false;
+      const box = element.getBoundingClientRect();
+      const dx = Math.min(6, box.width / 4);
+      const dy = Math.min(6, box.height / 4);
+      return [
+        [box.left + box.width / 2, box.top + box.height / 2],
+        [box.left + dx, box.top + dy],
+        [box.right - dx, box.top + dy],
+        [box.left + dx, box.bottom - dy],
+        [box.right - dx, box.bottom - dy],
+      ].every(([x, y]) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit === element || (hit && element.contains(hit));
+      });
+    };
+    const teamInitiallyOpen = team instanceof HTMLDetailsElement && team.open;
+    let teamToggleReachable = false;
+    if (!(team instanceof HTMLDetailsElement) || !(teamToggle instanceof HTMLElement)) {
+      failures.push("delivery dock exposes no courier disclosure");
+    } else {
+      teamToggle.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      await settle();
+      teamToggleReachable = courierHitReachable(teamToggle);
+      if (!teamToggleReachable) {
+        failures.push("delivery courier disclosure is clipped or covered");
+      } else if (!team.open) {
+        teamToggle.click();
+        await settle();
+      }
+      if (!team.open) failures.push("delivery courier disclosure did not open");
+    }
+
     const fiches = [...document.querySelectorAll(".rd-panel .rd-courier")];
+    const ficheChecks = [];
+    if (team instanceof HTMLDetailsElement && team.open) {
+      for (const fiche of fiches) {
+        fiche.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        await settle();
+        const box = fiche.getBoundingClientRect();
+        const clip = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+        for (let ancestor = fiche.parentElement; ancestor; ancestor = ancestor.parentElement) {
+          const bounds = ancestor.getBoundingClientRect();
+          const style = getComputedStyle(ancestor);
+          if (ancestor === dock || /^(auto|scroll|hidden|clip)$/.test(style.overflowX)) {
+            clip.left = Math.max(clip.left, bounds.left + ancestor.clientLeft);
+            clip.right = Math.min(clip.right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
+          }
+          if (ancestor === dock || /^(auto|scroll|hidden|clip)$/.test(style.overflowY)) {
+            clip.top = Math.max(clip.top, bounds.top + ancestor.clientTop);
+            clip.bottom = Math.min(clip.bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
+          }
+          if (ancestor === dock) break;
+        }
+        const clipped = !isVisible(fiche) ||
+          box.top < clip.top - 0.5 || box.bottom > clip.bottom + 0.5 ||
+          box.left < clip.left - 0.5 || box.right > clip.right + 0.5;
+        ficheChecks.push({
+          label: fiche.textContent.trim().slice(0, 100),
+          bounds: rect(fiche), clip, clipped,
+          hitReachable: !clipped && courierHitReachable(fiche),
+        });
+      }
+    }
     const dockBox = dock?.getBoundingClientRect();
-    const clippedFiches = dockBox
-      ? fiches.filter((fiche) => {
-          const box = fiche.getBoundingClientRect();
-          return (
-            box.top < dockBox.top - 0.5 ||
-            box.bottom > dockBox.bottom + 0.5 ||
-            box.left < dockBox.left - 0.5 ||
-            box.right > dockBox.right + 0.5 ||
-            box.bottom > window.innerHeight + 0.5
-          );
-        })
-      : fiches;
+    const clippedFiches = ficheChecks.filter((fiche) => fiche.clipped);
+    const occludedFiches = ficheChecks.filter((fiche) => !fiche.clipped && !fiche.hitReachable);
     result.checks.push({
       name: "delivery-dock-fiches",
-      fiches: fiches.length,
-      clipped: clippedFiches.length,
+      teamInitiallyOpen, teamToggleReachable,
+      teamOpen: team instanceof HTMLDetailsElement && team.open,
+      fiches: fiches.length, inspected: ficheChecks.length,
+      clipped: clippedFiches.length, occluded: occludedFiches.length,
+      ficheChecks,
       dockBottom: dockBox ? Math.round(dockBox.bottom) : null,
       viewportHeight: window.innerHeight,
+      layout: [".rd-panel", ".rd-couriers", ".rd-fiches"].map((selector) => {
+        const node = document.querySelector(selector);
+        if (!node) return null;
+        const box = node.getBoundingClientRect();
+        const style = getComputedStyle(node);
+        return { selector, height: box.height, top: box.top, width: box.width,
+          scrollHeight: node.scrollHeight, clientHeight: node.clientHeight,
+          scrollTop: node.scrollTop, overflowY: style.overflowY,
+          flex: style.flex, display: style.display, flexDirection: style.flexDirection,
+          maxHeight: style.maxHeight, gridTemplateRows: style.gridTemplateRows };
+      }),
     });
     if (!dockBox) failures.push("delivery renders no dispatch dock");
-    if (fiches.length === 0)
-      failures.push("delivery dock renders no courier fiche");
+    if (fiches.length === 0) failures.push("delivery dock renders no courier fiche");
+    if (ficheChecks.length !== fiches.length) failures.push("delivery dock could not inspect every courier fiche");
     if (clippedFiches.length > 0) {
-      failures.push(
-        `delivery dock clips ${clippedFiches.length} of ${fiches.length} courier fiche(s)`,
-      );
+      failures.push(`delivery dock clips ${clippedFiches.length} of ${fiches.length} courier fiche(s) after scrolling`);
     }
+    if (occludedFiches.length > 0) {
+      failures.push(`delivery dock covers ${occludedFiches.length} of ${fiches.length} courier fiche(s) after scrolling`);
+    }
+
     const rootWidth = document.documentElement.getBoundingClientRect().width;
     const pageBox = document.querySelector(".rd-page")?.getBoundingClientRect();
     const rightBand = Math.round(window.innerWidth - rootWidth);
@@ -7833,7 +7914,13 @@ async function browserInteractionAudit(pathname) {
     if (!(registerCourier instanceof HTMLElement)) {
       failures.push("delivery exposes no courier registration action");
     } else {
-      registerCourier.click();
+      registerCourier.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      await settle();
+      if (!courierHitReachable(registerCourier)) {
+        failures.push("delivery courier registration action is clipped or covered");
+      } else {
+        registerCourier.click();
+      }
       await settle();
       const courierDialog = document.querySelector(
         '.rd-modal[role="dialog"][aria-modal="true"]',
@@ -8107,14 +8194,47 @@ async function browserInteractionAudit(pathname) {
 
   if (pathname === "/app/integrations") {
     const requestLog = globalThis.__restaurantOsQuality?.requests ?? [];
+    const catalogRequests = requestLog.filter((request) =>
+      request.path.startsWith("/api/integrations/"),
+    );
+    const ifoodCard = Array.from(document.querySelectorAll(".integration-service-card"))
+      .find((card) => card.querySelector("h3")?.textContent?.trim() === "iFood");
+    const configureButton = ifoodCard?.querySelector("button");
+    if (!(configureButton instanceof HTMLButtonElement)) {
+      failures.push("integration catalog exposes no iFood setup action");
+    } else {
+      configureButton.click();
+      await waitFor(() => document.querySelector(".integration-setup-list > li"));
+      await waitFor(() => document.querySelector(".integration-setup .integration-readiness-next"));
+      await settle();
+    }
     const integrationRequestsBefore = requestLog.filter((request) =>
       request.path.startsWith("/api/integrations/"),
     );
-    const connectionButton = document.querySelector(
-      ".integration-list > button",
-    );
+    const setupRequests = integrationRequestsBefore.slice(catalogRequests.length);
+    result.checks.push({
+      name: "integration-catalog-setup-request-budget",
+      catalogRequests: catalogRequests.map(({ method, path }) => ({ method, path })),
+      setupRequests: setupRequests.map(({ method, path }) => ({ method, path })),
+    });
+    if (catalogRequests.length !== 1 || catalogRequests[0]?.path !== "/api/integrations/providers") {
+      failures.push("integration catalog must only discover providers before selection");
+    }
+    const expectedSetupPaths = [
+      "/api/integrations/connections",
+      "/api/integrations/ifood/onboarding",
+      "/api/integrations/readiness",
+    ].sort();
+    if (JSON.stringify(setupRequests.map(({ path }) => path).sort()) !== JSON.stringify(expectedSetupPaths)) {
+      failures.push("integration setup emitted an unexpected request set");
+    }
+    if (integrationRequestsBefore.some(({ method }) => method !== "GET")) {
+      failures.push("integration discovery/setup sent a mutation without an explicit action");
+    }
+    const connectionButton = Array.from(document.querySelectorAll(".integration-setup-list > li:first-child .integration-setup-actions button"))
+      .find((button) => button.textContent?.trim() === "Abrir operação");
     if (!(connectionButton instanceof HTMLButtonElement)) {
-      failures.push("integration Hub fixture exposes no connected provider");
+      failures.push("integration setup fixture exposes no explicit operation action");
     } else {
       connectionButton.click();
       const workspace = await waitFor(() =>
@@ -8157,7 +8277,8 @@ async function browserInteractionAudit(pathname) {
 
       result.checks.push({
         name: "integration-hub-request-dom-budget",
-        hubSpecificRequests: integrationRequestsBefore.length,
+        catalogSpecificRequests: catalogRequests.length,
+        setupSpecificRequests: setupRequests.length,
         detailAdditionalRequests: newlyRequested.map(
           ({ method, path, search }) => ({ method, path, search }),
         ),
@@ -8169,14 +8290,11 @@ async function browserInteractionAudit(pathname) {
         workspaceVisible: workspace instanceof HTMLElement,
       });
 
-      if (integrationRequestsBefore.length > 3) {
-        failures.push(
-          `integration Hub emitted ${integrationRequestsBefore.length} specific requests before opening a connection`,
-        );
-      }
+      // Health hooks mount only after the explicit operation action. The
+      // setup's readiness and connection reads remain fresh for 30 seconds.
       if (
-        newlyRequested.length !== 1 ||
-        newlyRequested[0]?.path !== "/api/integrations/readiness"
+        JSON.stringify(newlyRequested.map(({ path }) => path).sort()) !==
+        JSON.stringify(["/api/integrations/data-health"])
       ) {
         failures.push(
           `integration overview emitted an unexpected request set (${newlyRequested.map((item) => item.path).join(", ")})`,
@@ -8456,14 +8574,22 @@ async function browserInteractionAudit(pathname) {
         await settle();
       }
 
-      const connectionButtons = document.querySelectorAll(
-        ".integration-list > button",
+      // Unknown providers are not promoted as services in the catalog. Their
+      // existing deep links still need the same fail-closed capability proof.
+      globalThis.history.pushState(
+        { restaurantOsDashboard: true },
+        "",
+        "/app/integrations/quality-unknown/overview",
       );
-      const unknownConnection = connectionButtons[1];
-      if (!(unknownConnection instanceof HTMLButtonElement)) {
-        failures.push("integration Hub fixture exposes no unknown provider");
+      globalThis.dispatchEvent(new PopStateEvent("popstate", {
+        state: { restaurantOsDashboard: true },
+      }));
+      const unknownWorkspace = await waitFor(() =>
+        document.querySelector(".integration-detail .integration-tab-nav"),
+      );
+      if (!(unknownWorkspace instanceof HTMLElement)) {
+        failures.push("integration deep link exposes no unknown provider workspace");
       } else {
-        unknownConnection.click();
         await waitFor(
           () =>
             globalThis.location.pathname ===
@@ -8613,21 +8739,34 @@ async function browserInteractionAudit(pathname) {
         pendingWindow.__resolveQualityFeatureFlags(flagCase.status);
 
         if (flagCase.label === "error") {
-          // AUTHZ-01: decisao de capability INDISPONIVEL falha fechado — a
-          // secao vira 403 sem montar arvore nem fan-out. O fallback legado e
-          // reservado para a decisao RESOLVIDA com o Hub v2 desligado; um 500
-          // que rendesse o centro legado seria porta pintada.
-          const deniedWindow = await waitFor(() => {
+          // retry: 1 usa backoff inicial de 1000ms no TanStack Query. O
+          // catalogo autorizado pode renderizar antes da repeticao; espere
+          // as duas respostas para provar erro final, nao so o intervalo.
+          const flagRetrySettled = await waitFor(() => {
+            const requests = (
+              legacyFrame.contentWindow?.__restaurantOsQuality?.requests ?? []
+            ).filter((request) => request.path === "/api/feature-flags/effective");
+            return requests.length >= 2 && requests.every((request) => request.status !== null);
+          }, 8_000);
+          if (!flagRetrySettled) {
+            failures.push("integration error flag retry did not complete before configuration assertions");
+            legacyFrame.remove();
+            continue;
+          }
+          // Configuracao tem autoridade settings.manage independente das
+          // capabilities. Erro nas flags deve fechar SOMENTE a operacao:
+          // nem workspace, atalhos operacionais ou consultas de operacao.
+          const configurationWindow = await waitFor(() => {
             const candidate = legacyFrame.contentWindow;
             return candidate?.document.querySelector(
-              '[data-access-denied="true"] [data-access-reason="capability"]',
+              "#integration-catalog-title",
             )
               ? candidate
               : null;
           }, 8_000);
-          if (!deniedWindow) {
+          if (!configurationWindow) {
             failures.push(
-              `integration error flag decision did not fail closed: ${JSON.stringify(
+              `integration error flag decision did not preserve authorized configuration: ${JSON.stringify(
                 {
                   pathname: legacyFrame.contentWindow?.location.pathname,
                   body:
@@ -8641,42 +8780,135 @@ async function browserInteractionAudit(pathname) {
             legacyFrame.remove();
             continue;
           }
-          const deniedRequests =
-            deniedWindow.__restaurantOsQuality?.requests ?? [];
-          const deniedIntegrationRequests = deniedRequests.filter(
-            (request) =>
-              request.path.startsWith("/api/integrations") ||
-              request.path.startsWith("/api/webhook") ||
-              request.path.startsWith("/api/orders"),
-          );
-          const deniedFlagRequests = deniedRequests.filter(
-            (request) => request.path === "/api/feature-flags/effective",
-          );
-          const deniedState = {
-            flagCase: flagCase.label,
-            pendingIntegrationRequestCount: prematureIntegrationRequests.length,
-            failClosed: true,
-            integrationRequestCount: deniedIntegrationRequests.length,
-            integrationShellMounted: Boolean(
-              deniedWindow.document.querySelector(".integration-shell"),
-            ),
-            flagRequestCount: deniedFlagRequests.length,
-          };
-          legacyCases.push(deniedState);
+          const isIntegrationRequest = (request) =>
+            request.path.startsWith("/api/integrations") ||
+            request.path.startsWith("/api/webhook") ||
+            request.path.startsWith("/api/orders");
+          const catalogRequests = (
+            configurationWindow.__restaurantOsQuality?.requests ?? []
+          ).filter(isIntegrationRequest);
           if (
-            deniedState.integrationRequestCount > 0 ||
-            deniedState.integrationShellMounted ||
-            // retry: 1 do provider — pedido original + uma repeticao.
-            deniedState.flagRequestCount !== 2
+            catalogRequests.length !== 1 ||
+            catalogRequests[0]?.method !== "GET" ||
+            catalogRequests[0]?.path !== "/api/integrations/providers" ||
+            catalogRequests[0]?.search !== ""
           ) {
             failures.push(
-              "integration error flag denial mounted the workspace or fanned out requests",
+              "integration error flag catalog mounted hooks beyond service discovery",
+            );
+          }
+          const configurationIfoodCard = Array.from(
+            configurationWindow.document.querySelectorAll(
+              ".integration-service-card",
+            ),
+          ).find((card) => card.querySelector("h3")?.textContent?.trim() === "iFood");
+          const configurationAction = configurationIfoodCard?.querySelector("button");
+          if (!configurationAction) {
+            failures.push("integration error flag catalog exposes no authorized setup action");
+            legacyFrame.remove();
+            continue;
+          }
+          configurationAction.click();
+          const configurationReady = await waitFor(() =>
+            configurationWindow.document.querySelector(".integration-setup-list > li") &&
+            configurationWindow.document.querySelector(".integration-setup .integration-readiness-next"),
+          8_000);
+          if (!configurationReady) {
+            failures.push("integration error flag setup did not render its saved connection and readiness");
+            legacyFrame.remove();
+            continue;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          const configurationRequests =
+            configurationWindow.__restaurantOsQuality?.requests ?? [];
+          const allowedConfigurationPaths = [
+            "/api/integrations/providers",
+            "/api/integrations/connections",
+            "/api/integrations/ifood/onboarding",
+            "/api/integrations/readiness",
+          ].sort();
+          const integrationRequests = configurationRequests.filter(isIntegrationRequest);
+          const operationalRequests = integrationRequests.filter(
+            (request) =>
+              request.method !== "GET" ||
+              request.search !== "" ||
+              !allowedConfigurationPaths.includes(request.path),
+          );
+          const mutations = integrationRequests.filter((request) => request.method !== "GET");
+          const flagRequests = configurationRequests.filter(
+            (request) => request.path === "/api/feature-flags/effective",
+          );
+          const setup = configurationWindow.document.querySelector(".integration-setup");
+          const operationalControls = Array.from(setup?.querySelectorAll("button") ?? [])
+            .filter((button) => button.textContent?.trim() === "Abrir operação").length +
+            (setup?.querySelectorAll('a[href="/app/orders"]').length ?? 0);
+          const configurationState = {
+            flagCase: flagCase.label,
+            pendingIntegrationRequestCount: prematureIntegrationRequests.length,
+            configurationOnly: true,
+            configurationRequests: integrationRequests.map(({ method, path, search }) => ({ method, path, search })),
+            operationalRequests,
+            mutations,
+            operationalControls,
+            operationalWorkspaceMounted: Boolean(
+              configurationWindow.document.querySelector(
+                ".integration-shell, .integration-detail, .integration-tab-nav, .integration-actions",
+              ),
+            ),
+            flagStatuses: flagRequests.map((request) => request.status),
+          };
+          legacyCases.push(configurationState);
+          if (
+            JSON.stringify(integrationRequests.map((request) => request.path).sort()) !==
+              JSON.stringify(allowedConfigurationPaths) ||
+            operationalRequests.length > 0 ||
+            mutations.length > 0 ||
+            operationalControls > 0 ||
+            configurationState.operationalWorkspaceMounted ||
+            // retry: 1 do provider — pedido original + uma repeticao.
+            flagRequests.length !== 2 ||
+            flagRequests.some((request) => request.status !== 500)
+          ) {
+            failures.push(
+              "integration error flag configuration exceeded its read budget or exposed operation",
             );
           }
           legacyFrame.remove();
           continue;
         }
 
+        const legacyCatalogWindow = await waitFor(() => {
+          const candidate = legacyFrame.contentWindow;
+          return candidate?.document.querySelector("#integration-catalog-title") ? candidate : null;
+        }, 8_000);
+        if (!legacyCatalogWindow) {
+          failures.push("integration false flag fallback did not expose service discovery");
+          legacyFrame.remove();
+          continue;
+        }
+        const catalogOnlyRequests = (legacyCatalogWindow.__restaurantOsQuality?.requests ?? [])
+          .filter((request) => request.path.startsWith("/api/integrations/"));
+        if (catalogOnlyRequests.length !== 1 || catalogOnlyRequests[0]?.path !== "/api/integrations/providers") {
+          failures.push("legacy catalog mounted operational hooks before explicit selection");
+        }
+        const legacyIfoodCard = Array.from(legacyCatalogWindow.document.querySelectorAll(".integration-service-card"))
+          .find((card) => card.querySelector("h3")?.textContent?.trim() === "iFood");
+        const legacySetupAction = legacyIfoodCard?.querySelector("button");
+        if (!legacySetupAction) {
+          failures.push("legacy catalog exposes no iFood setup action");
+          legacyFrame.remove();
+          continue;
+        }
+        legacySetupAction.click();
+        const legacyOperationAction = await waitFor(() => Array.from(
+          legacyCatalogWindow.document.querySelectorAll(".integration-setup-list > li:first-child .integration-setup-actions button"),
+        ).find((button) => button.textContent?.trim() === "Abrir operação"), 8_000);
+        if (!legacyOperationAction) {
+          failures.push("legacy setup exposes no explicit operation action");
+          legacyFrame.remove();
+          continue;
+        }
+        legacyOperationAction.click();
         const legacyWindow = await waitFor(() => {
           const candidate = legacyFrame.contentWindow;
           return candidate?.document.querySelector(

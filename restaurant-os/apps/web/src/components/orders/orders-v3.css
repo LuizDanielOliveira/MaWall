@@ -169,7 +169,17 @@
   box-shadow: inset 0 0 0 1px var(--ros-origin-house-ink);
 }
 
+/* O SEGUNDO SELETOR NAO E REDUNDANCIA. As tres regras de canal acima pesam
+   (0,4,0) e a de foco pesava (0,3,0): com iFood, Link ou Casa em vigor, a
+   linha interna de 1 px na tinta do canal (vermelha, no iFood) sobrevivia ao
+   foco, e o `outline` de `operations-shell-v2.css` (que ninguem tira de um
+   botao) desenhava o segundo anel em volta — duas linhas vermelhas. "Todos"
+   nunca teve isso: a regra dele pesa o mesmo que a de foco e vem antes. Com
+   (0,5,0), o canal em vigor recebe o mesmo anel que "Todos"; o fundo no tom
+   do canal continua dizendo qual e. */
 .orders-center .orders-origin-option:focus-visible,
+.orders-center
+  .orders-origin-option[data-origin][aria-pressed="true"]:focus-visible,
 .orders-center .orders-filters-button:focus-visible {
   outline: none;
   box-shadow: var(--ros-focus-ring);
@@ -435,6 +445,17 @@
   box-shadow:
     inset 0 0 0 2px var(--ros-brand),
     var(--ros-shadow-md);
+}
+
+/* ABERTO E FOCADO, O ANEL DE DENTRO CEDE. A linha e um <button>, e todo
+   botao do painel recebe no foco o `outline` de `operations-shell-v2.css`
+   (com `!important`: nenhuma folha de tela o tira). Por cima do anel interno
+   da selecao, eram dois aneis vermelhos, um dentro e outro fora da linha.
+   Enquanto o teclado esta nela, fica so o de foco — o anel do sistema, que
+   coincide com aquele `outline` — e a sombra que levanta o pedido aberto.
+   Quando o foco sai, o anel da selecao volta. */
+.orders-center .order-row[data-selected="true"]:focus-visible {
+  box-shadow: var(--ros-focus-ring), var(--ros-shadow-md);
 }
 
 .orders-center .order-row-body {
@@ -2326,3 +2347,17 @@
  * (`use-orders-row-flip.ts`). Antes ele so ia para o chip do proximo passo. A
  * viagem entre grupos e FLIP em WAAPI (so transform), sem regra de CSS.
  */
+
+/*
+ * ALTO CONTRASTE. Os dois gatilhos recolhiveis do detalhe sao <summary>: nao
+ * sao botao (o contorno forcado do painel nao os alcanca) nem estao na lista
+ * de `foundations.css`. Com `outline: none` e o `box-shadow` zerado pelo
+ * navegador, ficavam sem foco visivel. O contorno do modo volta aqui.
+ */
+@media (forced-colors: active) {
+  .orders-center .channel-events > summary:focus-visible,
+  .orders-center .order-detail-body > .order-timeline > summary:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+}

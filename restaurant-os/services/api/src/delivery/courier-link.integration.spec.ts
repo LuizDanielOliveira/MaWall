@@ -283,6 +283,7 @@ describe('o link do entregador (integracao)', () => {
         'serverNow',
         'positionFreshMinutes',
         'courier',
+        'tracking',
         'branch',
         'run',
         'today',
@@ -310,6 +311,9 @@ describe('o link do entregador (integracao)', () => {
         name: 'Cantina Integrada',
         phone: '+55 11 4000-0000',
         timezone: FUSO_DA_FILIAL,
+        address: null,
+        lat: -23.55,
+        lng: -46.63,
       });
       // So as duas paradas ativas, na ordem da rota; a de ontem nao esta aqui.
       expect(view.run.stops.map((stop) => stop.code)).toEqual(
@@ -324,6 +328,10 @@ describe('o link do entregador (integracao)', () => {
         address: 'Rua Um, 100',
         neighborhood: 'Centro',
         phone: '11999990001',
+        lat: -23.52,
+        lng: -46.63,
+        note: null,
+        dispatchedAt: expect.any(String) as unknown,
         items: [{ name: 'Burger', quantity: 2 }],
         // Dinheiro na porta: a NOTA que o cliente vai entregar e o total a receber.
         payment: {

@@ -44,8 +44,8 @@ export function prepareStudioFixtureSource(source) {
   return source
     .replace(/import\s*\{\s*useTranslation\s*\}\s*from\s*['"]react-i18next['"];?/g,
       () => `const { useTranslation } = globalThis[${JSON.stringify(fixtureKey)}];`)
-    .replace(/import\s+studioMaterialTokens\s+from\s+['"]\.\/studio-materials\/([^'"]+\.json)['"];?/g,
-      (_, file) => `const studioMaterialTokens = ${JSON.stringify(JSON.parse(readFileSync(new URL(`studio-materials/${file}`, studioRoot), 'utf8')))};`)
+    .replace(/import\s+([\w$]+)\s+from\s+['"]\.\/studio-materials\/([^'"]+\.json)['"];?/g,
+      (_, binding, file) => `const ${binding} = ${JSON.stringify(JSON.parse(readFileSync(new URL(`studio-materials/${file}`, studioRoot), 'utf8')))};`)
     .replace(/import\s*\{\s*studioT\s*\}\s*from\s*['"](?:\.\.\/)+i18n\/studio-copy['"];?/g,
       () => `const { studioT } = globalThis[${JSON.stringify(fixtureKey)}];`);
 }

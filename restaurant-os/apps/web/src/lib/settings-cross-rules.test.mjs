@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import {
   SETTINGS_CROSS_RULES,
@@ -101,7 +101,7 @@ test("a lista da tela e a lista do servidor sao a mesma: cinco recusas, os mesmo
       import.meta.url,
     ),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const start = service.indexOf("private validateSettings(");
   assert.notEqual(start, -1, "validateSettings nao encontrado no servidor");
   const body = service.slice(start, service.indexOf("\n  }\n", start));

@@ -13,7 +13,8 @@ name: restaurant-os-ci
 #
 # O caminho automatico usa um unico runner: docs irrelevantes encerram verde
 # sem pnpm, workflows/deploy validam somente o contrato, e codigo executa o
-# gate rapido com cache.
+# gate requerido com cache — desde 24/09/2026 com a integracao e a conta nova
+# contra o Postgres e o Redis de servico do proprio job (tarefa 149).
 #
 # A SUITE DE BANCO VOLTOU A SER VIGIADA — 29/08/2026. Banco, Redis, Redpanda,
 # E2E e observabilidade em Docker (`full-quality`) rodavam SO no dispatch
@@ -49,10 +50,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A INTEGRACAO ENTROU NO GATE REQUERIDO — 24/09/2026 (tarefa 149).
+  # `pnpm gate:local -- --required` passou a rodar a integracao com Postgres
+  # real e a prova de conta nova (Postgres + Redis). Os servicos e as tres
+  # variaveis abaixo sao copia exata dos de `full-quality`; sem elas o gate
+  # recusa antes da primeira etapa (saida 2) em vez de pular. Os passos que
+  # nao sao o gate (planner, actionlint, contrato de deploy, Program Truth) nao
+  # leem essas variaveis; a instalacao ja roda com as de Postgres em
+  # `full-quality`. O teto sobe de 25 para 40 min pela suite de integracao
+  # (~4 min de relogio medidos em 29/08) e pela conta nova.
   quality:
     name: Static checks and test suites${{ github.event_name == 'workflow_dispatch' && ' (manual dispatch)' || '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: restaurant
+          POSTGRES_PASSWORD: restaurant
+          POSTGRES_DB: restaurant_os_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U restaurant -d restaurant_os_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
+      TEST_DATABASE_URL: postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
+      REDIS_URL: redis://127.0.0.1:6379
+
     defaults:
       run:
         working-directory: restaurant-os
@@ -170,6 +210,7 @@ jobs:
             echo "- reason: \`${{ steps.plan.outputs.reason || 'planner-failed' }}\`"
             echo "- workflow lint: \`${{ steps.plan.outputs.workflow_lint || 'planner-failed' }}\`"
             echo "- Program Truth: \`${{ steps.plan.outputs.program_truth || 'planner-failed' }}\`"
+            echo "- database integration and fresh-account proof: inside the required gate when mode is \`gate\`"
             echo "- full database and broker suites: automatic (job \`Full static, database and integration suite\`)"
             echo "- 8 Chromium shards: workflow_dispatch ou PR com marcador mawall-full-ci"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -211,7 +252,7 @@ jobs:
   # solta-lo. O teto do job continua em 40 min, que e folga larga sobre isso.
   #
   # O QUE CONTINUA MANUAL, E POR QUE. Os 8 shards Chromium (`browser-quality-*`
-  # abaixo) — 356 casos, dois temas, um build dedicado. Eles guardam contraste,
+  # abaixo) — 370 casos, dois temas, um build dedicado. Eles guardam contraste,
   # tokens e a11y, e nao invariante de dinheiro; sao o que de fato pesa na cota.
   # Dentro DESTE job, dois passos seguem presos ao dispatch: `check:program-truth`
   # (gate de ENVELHECIMENTO de documento, que o job `quality` ja roteia pelo
@@ -219,15 +260,13 @@ jobs:
   # de vermelho todo PR no dia em que a documentacao atrasasse) e a sonda de SHA
   # publicado (fala com producao pela rede; nao e assunto de PR).
   #
-  # DIVIDA CONHECIDA, DEIXADA A DESCOBERTO DE PROPOSITO. `scripts/gate-local.mjs`
-  # (linhas 695-707) afirma que os QUATRO jobs caros — este incluido — estao
-  # restritos ao dispatch manual, e o faz procurando a string
-  # `github.event_name == 'workflow_dispatch'` no bloco INTEIRO do job. Com o
-  # `if:` do job removido, a asserção continua verde por causa dos dois passos
-  # condicionados acima: ela passa sem ser verdade. E uma prova que nao prova, e
-  # o conserto é tirar `full-quality` daquela lista e afirmar no lugar que ele
-  # roda em `pull_request` — mudanca de UMA linha naquele arquivo, que nao cabia
-  # nesta entrega.
+  # O QUE O AUTOTESTE AFIRMA SOBRE ESTE JOB (revisto em 24/09/2026). O
+  # autoteste do roteador (`scripts/gate-local.mjs --self-test-plan`) ja tirou
+  # `full-quality` da lista de jobs presos ao dispatch e afirma o inverso: sem
+  # `if:` de job, nome exato do check exigido, `run: pnpm test:integration` e
+  # `run: pnpm test:e2e` presentes, os dois passos acima como os UNICOS que
+  # podem exigir dispatch e o passo do app desktop sem `if:` nem
+  # `continue-on-error:`. A divida que este paragrafo descrevia esta paga.
   full-quality:
     name: Full static, database and integration suite
     runs-on: ubuntu-latest
@@ -438,7 +477,7 @@ jobs:
         run: pnpm typecheck
 
       - name: Frontend contract tests
-        run: pnpm --filter @restaurant-os/web test
+        run: node ./scripts/check-frontend-contracts.mjs --app=web
 
       # O storefront publico e a UNICA superficie de escrita anonima no ar, e
       # ate 07/08/2026 a palavra "menu" nao aparecia neste arquivo: seus
@@ -449,13 +488,24 @@ jobs:
       # rodavam no CI. `pnpm build` e `pnpm typecheck` acima ja cobrem o app
       # pelo turbo — o que faltava era a suite.
       - name: Public storefront (apps/menu) contract tests
-        run: pnpm --filter @restaurant-os/menu test
+        run: node ./scripts/check-frontend-contracts.mjs --app=menu
+
+      - name: Public storefront isolation
+        run: pnpm check:public-store-isolation
 
       - name: Public SDK and canonical integration contract tests
         run: |
           pnpm --filter @restaurant-os/contracts test
           pnpm --filter @restaurant-os/api-client test
           pnpm --filter @restaurant-os/offline-sync test
+
+      # Ate 24/09/2026 os testes de `apps/desktop` nao rodavam em CI nenhum.
+      # Electron simulado: nao precisa do binario (o workspace nem o baixa).
+      # `--fail-if-no-match`: sem ela, filtro sem pacote sai 0 e o passo fica
+      # verde sem testar nada. O autoteste do roteador prende este comando e
+      # recusa `if:` e `continue-on-error:` aqui.
+      - name: Desktop app (Electron) contract tests
+        run: pnpm --filter @restaurant-os/desktop --fail-if-no-match test
 
       - name: Build
         run: pnpm build
@@ -525,13 +575,13 @@ jobs:
           echo "FIREFOX_BIN=$binary" >> "$GITHUB_ENV"
           "$binary" --version
 
-      # The two 178-case Chromium matrices run in independent fail-closed
-      # shards below. Keeping them here as well would duplicate 356 cases and
+      # The two 185-case Chromium matrices run in independent fail-closed
+      # shards below. Keeping them here as well would duplicate 370 cases and
       # would make the old single process the timeout authority again.
       - name: Enforce non-sharded frontend quality gates
         run: >-
           node ./scripts/check-web-quality.mjs
-          --only=bundle,security,secrets,release-identity,a11y,design,tokens,i18n,integration-budget,journey,firefox
+          --only=bundle,security,secrets,release-identity,a11y,design,tokens,i18n,platform-console,integration-budget,journey,firefox
 
       # O GATE DE NAVEGADOR DA LOJA PUBLICA ENTRA NO CI — 02/09/2026 (GO-TOOL-04).
       #
@@ -953,7 +1003,7 @@ jobs:
           retention-days: 7
 
   browser-quality-aggregate:
-    name: Aggregate exact 356-case Chromium evidence
+    name: Aggregate exact 370-case Chromium evidence
     if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->'))) && needs.browser-quality-build.result == 'success' }}
     needs: [browser-quality-build, browser-quality-shard]
     runs-on: ubuntu-latest

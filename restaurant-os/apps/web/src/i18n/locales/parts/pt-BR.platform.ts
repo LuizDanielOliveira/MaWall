@@ -610,7 +610,13 @@ const ptBRPlatform = {
         aria: "Situação geral da plataforma",
         calm: "Tudo estável",
         calmSub:
-          "Nenhum cliente em situação comercial crítica e nenhum trabalho parado.",
+          "Nenhum cliente em situação comercial crítica e nenhuma pendência na fila examinada.",
+        partial: "A leitura da fila ainda é parcial",
+        partialSub: "O histórico não foi classificado por inteiro. Ainda não é possível afirmar que não há pendências.",
+        historyDisabled: "Histórico aguardando revisão",
+        historyDisabledSub: "A limpeza está desativada. Estes registros de falhas anteriores não significam, por si só, que o trabalho atual está parado.",
+        history: "Há histórico aguardando limpeza",
+        historySub: "Nenhum caso manual foi identificado na leitura completa. A fila histórica ainda contém registros; isso não comprova falha no trabalho atual.",
         needsYou: "Há coisas esperando você",
         needsYouSub:
           "Cada fato abre o bloco que resolve aquele assunto.",
@@ -622,8 +628,10 @@ const ptBRPlatform = {
         factCommercial_one: "{{count}} cliente em situação comercial crítica",
         factCommercial_other:
           "{{count}} clientes em situação comercial crítica",
-        factQueue_one: "{{count}} trabalho parado na fila de mortos",
-        factQueue_other: "{{count}} trabalhos parados na fila de mortos",
+        factQueue_one: "{{count}} caso da fila aguardando análise",
+        factQueue_other: "{{count}} casos da fila aguardando análise",
+        factHistory_one: "{{count}} registro na fila histórica",
+        factHistory_other: "{{count}} registros na fila histórica",
         factNothing: "Nada exige ação agora",
       },
       support: {

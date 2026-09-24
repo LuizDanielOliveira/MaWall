@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "gate": "REL-00-preflight",
+  "releaseId": null,
+  "candidate": {
+    "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+    "branch": "main",
+    "migrationPolicyBaseSha": null,
+    "schema": null,
+    "railwayInventory": null
+  },
+  "validationScope": "LOCAL_PRECONDITIONS",
+  "promotion": null,
+  "startedAt": "2026-09-22T16:52:53.650Z",
+  "finishedAt": "2026-09-22T16:52:55.567Z",
+  "result": "NO_GO",
+  "failedPhase": "versioned-candidate-manifest",
+  "runner": {
+    "node": "22.23.2",
+    "pnpm": "11.26.0",
+    "platform": "win32",
+    "arch": "x64",
+    "postgresClient": {
+      "tool": "pg_dump",
+      "source": "pg_dump --version",
+      "version": null,
+      "reason": "pg_dump indisponivel: ENOENT"
+    }
+  },
+  "phases": [
+    {
+      "name": "candidate-identity",
+      "candidateSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "startedAt": "2026-09-22T16:52:53.655Z",
+      "finishedAt": "2026-09-22T16:52:53.758Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "sha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+        "branch": "main"
+      }
+    },
+    {
+      "name": "exact-toolchain",
+      "candidateSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "startedAt": "2026-09-22T16:52:53.758Z",
+      "finishedAt": "2026-09-22T16:52:54.405Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "expected": {
+          "node": "22.23.2",
+          "pnpm": "11.26.0"
+        },
+        "actual": {
+          "node": "22.23.2",
+          "pnpm": "11.26.0"
+        }
+      }
+    },
+    {
+      "name": "clean-worktree",
+      "candidateSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "startedAt": "2026-09-22T16:52:54.405Z",
+      "finishedAt": "2026-09-22T16:52:54.703Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "dirtyEntries": 0,
+        "allowlistedEntries": []
+      }
+    },
+    {
+      "name": "versioned-candidate-manifest",
+      "candidateSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+      "startedAt": "2026-09-22T16:52:54.703Z",
+      "finishedAt": "2026-09-22T16:52:55.567Z",
+      "status": "FAIL",
+      "failure": "inventario Railway capturedAt esta stale; candidate: services.worker.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.worker-analytics.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.worker-outbound.manifest.repositorySha256 diverge do manifesto no candidateSha; services.api.variables.requiredNames diverge do catalogo operacional: esperado [\"AI_MODE\",\"CORS_ORIGIN\",\"COURIER_LINK\",\"DATABASE_STORAGE_LIMIT_BYTES\",\"DATABASE_URL\",\"",
+      "summary": null
+    }
+  ]
+}

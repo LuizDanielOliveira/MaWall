@@ -74,7 +74,7 @@ import {
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { applyPressOrigin } from "../../ui/press-origin";
 import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
-import { useRealtime } from "../../realtime/use-realtime";
+import { useRealtimeConnection } from "../../realtime/use-realtime";
 import { trapTabKey } from "../../lib/focus-trap";
 import {
   floorMapRemoteState,
@@ -302,7 +302,7 @@ export function SalonView({
     (permission: string) => permissionReadRef.current(permission),
     [],
   );
-  const { connected: realtimeActive } = useRealtime();
+  const { connected: realtimeActive } = useRealtimeConnection();
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<SalonViewMode>("operation");
   const [heatMode, setHeatMode] = useState<HeatMode>("consumo");
@@ -619,7 +619,7 @@ export function SalonView({
   });
 
   // Relogio de 30s: mantem tempos ("2h13") vivos mesmo sem evento novo.
-  const [, setClockTick] = useState(0);
+  const [clockTick, setClockTick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(
       () => setClockTick((tick) => tick + 1),
@@ -671,8 +671,10 @@ export function SalonView({
   }, [selectedTableId, tables, setSelectedTableId]);
 
   const rows = useMemo(
-    () =>
-      sortedTables.map((table) => {
+    () => {
+      // Equal API snapshots keep their identity. Elapsed times still advance.
+      void clockTick;
+      return sortedTables.map((table) => {
         const meta = tableMeta(table);
         return {
           table,
@@ -685,8 +687,9 @@ export function SalonView({
             expectedStayFor(table, meta) ?? EXPECTED_STAY_MIN,
           ),
         };
-      }),
-    [sortedTables, heatMode, expectedStayFor],
+      });
+    },
+    [sortedTables, heatMode, expectedStayFor, clockTick],
   );
 
   const rowByTableId = useMemo(
@@ -695,10 +698,10 @@ export function SalonView({
   );
 
   const kpis = useMemo(
-    () => salonKpis(tables, expectedStayFor),
-    [tables, expectedStayFor],
+    () => { void clockTick; return salonKpis(tables, expectedStayFor); },
+    [tables, expectedStayFor, clockTick],
   );
-  const cockpit = useMemo(() => buildFloorCockpit(tables), [tables]);
+  const cockpit = useMemo(() => { void clockTick; return buildFloorCockpit(tables); }, [tables, clockTick]);
 
   // Hero: recomendacoes REAIS do cerebro (guard + aprendizado aplicados);
   // regras locais entram so como fallback quando o briefing nao tem nada.
@@ -1776,25 +1779,26 @@ export function SalonView({
   }, []);
 
   const studioVisible = spatialRenderer === "studio" && Boolean(renderStudioScene);
+  // Recommendation rotation and socket diagnostics do not change the room.
+  // Keep each mounted surface's context stable until an actual scene input changes.
+  const studioContexts = useMemo(() => {
+    const shared = {
+      tables, selectedTableId, onSelectTable: handleSceneSelect, onOpenTable,
+      viewMode, telemetry: liveTelemetry, objectSignals: liveObjectSignals,
+      stationSignals: cockpit.areaSignals, dimmedTableIds,
+      eligibleTableIds: eligibleTableIds ?? undefined, pulsingTableIds,
+      locateRequest, fitNonce,
+    };
+    return {
+      normal: { ...shared, fullscreen: false, drawerOpen: Boolean(selectedTable) },
+      fullscreen: { ...shared, fullscreen: true, drawerOpen: false },
+    } satisfies Record<'normal' | 'fullscreen', SalonStudioSceneContext>;
+  }, [tables, selectedTableId, handleSceneSelect, onOpenTable, viewMode,
+    liveTelemetry, liveObjectSignals, cockpit.areaSignals, dimmedTableIds,
+    eligibleTableIds, pulsingTableIds, locateRequest, fitNonce, selectedTable]);
   function renderSpatialScene(fullscreen: boolean) {
     if (studioVisible && renderStudioScene) {
-      return renderStudioScene({
-        tables,
-        selectedTableId,
-        onSelectTable: handleSceneSelect,
-        onOpenTable,
-        viewMode,
-        telemetry: liveTelemetry,
-        objectSignals: liveObjectSignals,
-        stationSignals: cockpit.areaSignals,
-        dimmedTableIds,
-        eligibleTableIds: eligibleTableIds ?? undefined,
-        pulsingTableIds,
-        locateRequest,
-        fitNonce,
-        fullscreen,
-        drawerOpen: !fullscreen && Boolean(selectedTable),
-      });
+      return renderStudioScene(studioContexts[fullscreen ? 'fullscreen' : 'normal']);
     }
     return <SalonLiveScene
       geometry={liveGeometry}
@@ -3864,6 +3868,10 @@ export function SalonView({
           <LegendDot
             tone="var(--ros-table-progress)"
             label={t("floor.legend.preparing")}
+          />
+          <LegendDot
+            tone="var(--ros-table-ready)"
+            label={t("floor.legend.ready")}
           />
           <LegendDot
             tone="var(--ros-table-payment)"

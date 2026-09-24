@@ -37,6 +37,7 @@ describe('CashRegistersService', () => {
     settingOverrides: Record<string, unknown> = {},
   ) {
     const prisma = {
+      paymentReversal: { findMany: jest.fn().mockResolvedValue([]) },
       cashRegister: {
         findFirst: jest.fn().mockResolvedValue(cashRegister),
         count: jest.fn().mockResolvedValue(1),
@@ -75,7 +76,12 @@ describe('CashRegistersService', () => {
             { id: user.sub, name: 'Admin', email: 'admin@demo.com' },
           ]),
       },
-      $queryRaw: jest.fn().mockResolvedValue([{ id: cashRegister.id }]),
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          id: cashRegister.id,
+          closedAt: new Date('2026-06-10T18:00:00Z'),
+        },
+      ]),
       $transaction: jest.fn(),
       ...overrides,
     };
@@ -334,6 +340,60 @@ describe('CashRegistersService', () => {
       prisma.cashMovement.findMany.mock.invocationCallOrder[0],
     );
   });
+
+  it.each([
+    ['2026-06-10T17:00:00Z', '2026-06-10T18:00:00Z'],
+    ['2026-06-10T19:00:00Z', '2026-06-10T19:00:00Z'],
+  ])(
+    'closes at database time %s without excluding any included reversal',
+    async (databaseTime, expectedTime) => {
+      const { prisma, service } = createService({
+        $queryRaw: jest.fn().mockResolvedValue([
+          {
+            id: cashRegister.id,
+            closedAt: new Date(databaseTime),
+          },
+        ]),
+        externalPaymentRecord: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 'receipt',
+              method: PaymentMethod.CASH,
+              amountCents: 10000,
+              reversals: [
+                {
+                  amountCents: 2000,
+                  createdAt: new Date('2026-06-10T18:00:00Z'),
+                },
+              ],
+            },
+          ]),
+        },
+      });
+      const result = await service.close(user as never, cashRegister.id, {
+        countedCashCents: 28000,
+      });
+      expect(result.cash).toMatchObject({
+        cashPaymentsCents: 8000,
+        expectedCashCents: 28000,
+        differenceCents: 0,
+      });
+      expect(prisma.cashRegister.update).toHaveBeenCalledWith({
+        where: { id: cashRegister.id },
+        data: expect.objectContaining({
+          closedAt: new Date(expectedTime),
+        }) as unknown,
+      });
+      expect(prisma.cashMovement.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          createdAt: new Date(expectedTime),
+        }) as unknown,
+      });
+      expect(prisma.$queryRaw.mock.invocationCallOrder[1]).toBeGreaterThan(
+        prisma.externalPaymentRecord.findMany.mock.invocationCallOrder[0],
+      );
+    },
+  );
 
   it('reopens append-only without deleting the prior closing evidence', async () => {
     const closed = {

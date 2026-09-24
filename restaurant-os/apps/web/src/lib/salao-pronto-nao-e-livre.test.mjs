@@ -34,7 +34,7 @@ const { StudioTableBadge } = await loadCompiledFixture(new URL('StudioTableBadge
 const ESTADOS = ['free', 'occupied', 'waiting', 'producing', 'ready', 'payment', 'cleaning', 'blocked', 'attention'];
 const telemetria = (stateKey) => ({
   id: 't1', code: '01', name: 'Mesa da janela', statusLabel: 'Pronto para servir', capacity: 4,
-  partySize: 2, stateKey, tone: 'var(--ros-success)', detailLabel: '', riskLevel: 'calm', riskScore: 2,
+  partySize: 2, stateKey, tone: 'var(--status-ready)', detailLabel: '', riskLevel: 'calm', riskScore: 2,
   heat: 0, predictionLabel: null, customerName: null, showCustomer: false,
 });
 const mesa = { id: 't1', code: '01', status: 'OCCUPIED', sessions: [] };
@@ -130,10 +130,19 @@ test('as duas telas do salao leem a MESMA tabela — nenhuma mantem a sua', () =
  *
  * A regua da metade 2 nao e um numero inventado: e a propria paleta. `ready`
  * precisa guardar de todo outro estado pelo menos a mesma distancia que o par
- * mais apertado que a casa ja aceita SEM ele. Hoje o par mais apertado sem
- * `ready` e waiting/attention, a 12,0 de deltaE; `free`/`ready` estao a 7,7.
- * A mesma regua reprova o atalho obvio: dar a `ready` o `--ros-gold` que a
- * fila de mesas usa para "pronto no passe" o deixaria a 2,2 de `occupied`.
+ * mais apertado que a casa ja aceita SEM ele. O par mais apertado sem `ready`
+ * e waiting/attention, a 12,0 de deltaE. Ate 24/09/2026 `ready` emprestava
+ * `--ros-success` e `free`/`ready` ficavam a 7,7 — este teste passava pelo
+ * ramo "o modulo declara". A mesma regua reprovava o atalho obvio: dar a
+ * `ready` o `--ros-gold` que a fila de mesas usava para "pronto no passe" o
+ * deixaria a 2,2 de `occupied`.
+ *
+ * Em 24/09/2026 o dono escolheu o oitavo token da paleta de mesa,
+ * `--ros-table-ready` (Lima, #a6db43 no escuro): `free`/`ready` foram para
+ * 48,3, que passa a ser tambem o pior par com `ready`. O teste agora passa
+ * pelo ramo "separados", e cobra que a declaracao de colisao tenha saido do
+ * modulo. As duas metades continuam de pe: se alguem devolver `ready` a um
+ * verde colado no livre, o ramo antigo volta a exigir a frase.
  */
 
 const tokens = ler('../../design-system/v2/tokens.css');
@@ -176,7 +185,7 @@ const distancia = (a, b) => {
 /** O token do sistema por tras de cada estado do anel. */
 const TOKEN_DE_ESTADO = {
   free: 'ros-table-available', occupied: 'ros-table-occupied', waiting: 'ros-table-service',
-  producing: 'ros-table-progress', ready: 'ros-success', payment: 'ros-table-payment',
+  producing: 'ros-table-progress', ready: 'ros-table-ready', payment: 'ros-table-payment',
   cleaning: 'ros-table-dirty', blocked: 'ros-table-blocked', attention: 'ros-danger',
 };
 const hexDoAnel = (estado) => marcador[`stateHex${estado[0].toUpperCase()}${estado.slice(1)}`];

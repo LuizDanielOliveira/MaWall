@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { KitchenTicketStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -58,6 +59,8 @@ export class ChannelScheduledOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
+    @Optional()
+    private readonly productionGrants?: IfoodProductionGrantsService,
   ) {}
 
   /**
@@ -110,6 +113,11 @@ export class ChannelScheduledOrdersService {
 
     let opened = 0;
     for (const link of due) {
+      if (
+        process.env.NODE_ENV === 'production' &&
+        !(await this.productionGrants?.mayProcessOrder(link))
+      )
+        continue;
       // A matriz de autoridade decide se ESTA conexao pode abrir comanda —
       // mesma regra do aceite. Sem politica, sem efeito. O vinculo e marcado
       // como tratado: reelege-lo a cada tick por 24h so roubaria as vagas dos

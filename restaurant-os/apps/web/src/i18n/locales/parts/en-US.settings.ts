@@ -46,6 +46,28 @@ const enUSSettings = {
      * role goes to, and how to undo a wrong pairing.
      */
     printers: {
+      native: {
+        title: "Printers on this computer",
+        description:
+          "Select ESC/POS-compatible thermal printers installed in Windows. Routes apply only to this computer.",
+        refresh: "Refresh list",
+        openSettings: "MaWall devices",
+        loading: "Loading printers…",
+        loadError: "Could not load printers on this computer.",
+        empty:
+          "No printers installed. Add one in Windows and refresh the list.",
+        unassigned: "No printer selected",
+        unavailable: "unavailable",
+        missing:
+          "The saved printer is unavailable. Refresh the list or select another printer.",
+        save: "Save",
+        saving: "Saving…",
+        saveError: "Could not save. The previous route was kept.",
+        saved: "Route saved on this computer.",
+        settingsError: "Could not open MaWall devices.",
+        submittedHint:
+          "Submission confirms acceptance by the Windows queue. Check the paper output.",
+      },
       title: "Printers on this terminal",
       description:
         "Each kind of document prints on the printer you picked here, on this device. The pairing belongs to this terminal's browser: it does not apply to the branch's other terminals and is never sent to the server.",
@@ -80,13 +102,22 @@ const enUSSettings = {
       loadFailed:
         "Could not load the receiving account. Nothing here was changed — try again.",
       sandbox: "Test account",
+      environment: {
+        label: "Environment for the next authorization",
+        production: "Production — real sales",
+        sandbox: "Test — no real money",
+        help: "The choice takes effect after authorization is completed. It applies to Pix, cards and Point for this branch.",
+        testNotice: "Use test accounts and test cards. Simulated payments do not represent money received; switch to production before selling.",
+        sessionHint: "Mercado Pago uses the account signed in to this browser. Sign in to the intended seller account before continuing.",
+        confirm: "This authorization will use: {{environment}}.",
+      },
       branchHint:
         "Enter a branch to see and change its receiving account. Each branch has its own.",
       cardPending:
         "This account receives by Pix but not yet by card: it was authorized before card existed here. Re-link to enable it — Pix keeps working the whole time.",
       state: {
         VINCULADA: "Receiving",
-        VINCULADA_SANDBOX: "Test account receiving",
+        VINCULADA_SANDBOX: "Test mode",
         VINCULADA_VENCIDA: "Authorization expired",
         PENDENTE: "Authorization not finished",
         REVOGADA: "Link revoked",
@@ -99,7 +130,7 @@ const enUSSettings = {
         VINCULADA:
           "Online Pix for this branch credits the account below. Re-linking changes the receiving account from the next sale on; charges already issued still point at the previous account.",
         VINCULADA_SANDBOX:
-          "This is a Mercado Pago TEST account. QR Codes are generated normally and no payment really arrives — re-link with the production account before selling.",
+          "This link uses the Mercado Pago test environment. Simulated payments do not move real money. Authorize in production before selling.",
         PENDENTE:
           "You started the link but did not finish authorizing on Mercado Pago. Until then this branch cannot charge by online Pix. Click again to resume.",
         REVOGADA:
@@ -130,6 +161,9 @@ const enUSSettings = {
           "This account's authorization expired. Online Pix for this branch will not charge until the link is redone.",
       },
       callback: {
+        linkedSandbox: "Test account linked. Payments for this branch will be simulated.",
+        environment_mismatch: "Mercado Pago returned credentials for a different environment. The previous link was preserved; check the account and authorize again.",
+        state_stale: "The account link changed while authorization was open. The current account was preserved. Reload the panel and start again.",
         linked:
           "Account linked. The next online sales from this branch land in it.",
         linkedUnverified:

@@ -1,10 +1,12 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { ConfigService } from '@nestjs/config';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import { resolveAuthority } from './integration-authority';
+import { findIfoodReadinessEvidence } from './ifood-readiness-evidence';
 import {
   buildProductionReadiness,
   type ReadinessSnapshot,
@@ -39,6 +41,8 @@ export class IntegrationProductionReadinessService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly registry: AdapterRegistryService,
+    @Optional()
+    private readonly productionGrants?: IfoodProductionGrantsService,
   ) {}
 
   async readiness(user: JwtPayload) {
@@ -61,6 +65,10 @@ export class IntegrationProductionReadinessService {
       where: { tenantId, branchId, provider: IFOOD_PROVIDER },
       select: {
         id: true,
+        tenantId: true,
+        branchId: true,
+        provider: true,
+        secretRef: true,
         status: true,
         adapterVersion: true,
         executionRevision: true,
@@ -71,12 +79,40 @@ export class IntegrationProductionReadinessService {
       },
     });
     const connection = pickConnection(connections);
+    const connectionConfig = readConfig(connection?.config);
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    const environment = this.config.get<string>('NODE_ENV', 'UNKNOWN');
+    const productionAuthorized = Boolean(
+      connection &&
+      ['ACTIVE', 'DEGRADED'].includes(connection.status) &&
+      (await this.productionGrants?.hasGrant(connection)),
+    );
+    const ifood = {
+      documentaryEvidence: findIfoodReadinessEvidence(
+        connectionConfig.clientId,
+      ),
+      declaredMerchantId:
+        typeof connectionConfig.merchantId === 'string'
+          ? connectionConfig.merchantId.trim() || null
+          : null,
+      environment,
+      productionRuntimeEnabled:
+        environment === 'production' &&
+        release.IFOOD_ORDERS_ENABLED &&
+        productionAuthorized &&
+        this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'false') === 'true',
+      productionAuthorized,
+      productionOrdersCapabilityEnabled: release.IFOOD_ORDERS_ENABLED,
+    };
 
     if (!connection) {
       // Sem conexao nao ha o que consultar do canal, mas o checklist continua
       // util: os itens de homologacao e Portal seguem valendo.
       return {
         now: new Date(),
+        ifood,
         connection: null,
         catalog: { activeMappings: 0, lastPublishedAt: null },
         productsWithoutMapping: null,
@@ -211,6 +247,7 @@ export class IntegrationProductionReadinessService {
 
     return {
       now: new Date(),
+      ifood,
       connection: {
         status: connection.status,
         lastSuccessfulSyncAt: connection.lastSuccessfulSyncAt,

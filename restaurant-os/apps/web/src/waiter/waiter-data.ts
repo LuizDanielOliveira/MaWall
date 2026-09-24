@@ -38,10 +38,19 @@ export function isWaiterOnly(user: AuthUser | null): boolean {
  */
 export { canOperateFloorApp as canUseWaiterApp } from "../lib/waiter-app-access";
 
+/**
+ * `ready` nao e status cru de mesa (a API nao tem READY para mesa): nasce da
+ * resolucao operacional quando ha item pronto esperando entrega. Ate
+ * 24/09/2026 esse caso emprestava o tom `production`, e a lista de mesas do
+ * garcom pintava "Pronto" com o azul de "Em preparo" enquanto o mapa, a
+ * maquete e a fila de Mesas ja diziam pronto com outra cor. Agora ele tem tom
+ * proprio, que a folha liga a `--ros-table-ready`.
+ */
 export type WaiterTone =
   | "available"
   | "occupied"
   | "production"
+  | "ready"
   | "payment"
   | "attention"
   | "dirty"
@@ -795,7 +804,7 @@ export function resolveWaiterNeeds(
     rows.push(
       build(
         "ready",
-        "production",
+        "ready",
         "ready",
         3,
         [

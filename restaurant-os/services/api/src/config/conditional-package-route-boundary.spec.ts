@@ -8,6 +8,7 @@ import { ChannelOrdersController } from '../integrations/channel-orders.controll
 import { ChannelReviewsController } from '../integrations/channel-reviews.controller';
 import { ChannelShippingController } from '../integrations/channel-shipping.controller';
 import { IntegrationAuthorityController } from '../integrations/integration-authority.controller';
+import { IfoodOrdersScopeGuard } from '../integrations/ifood-orders-scope.guard';
 import { IntegrationProductionReadinessController } from '../integrations/integration-production-readiness.controller';
 import { IntegrationReadinessModule } from '../integrations/integration-readiness.module';
 import { IntegrationsPlatformController } from '../integrations/integrations-platform.controller';
@@ -15,6 +16,11 @@ import { IntegrationsController } from '../integrations/integrations.controller'
 import { WebhookEndpointsController } from '../webhooks/webhook-endpoints.controller';
 import { WebhooksModule } from '../webhooks/webhooks.module';
 import { handlerOf } from '../testing/controller-metadata';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { StepUpGuard } from '../auth/guards/step-up.guard';
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import {
   ReleaseCapabilityGuard,
   REQUIRED_RELEASE_CAPABILITY,
@@ -22,18 +28,24 @@ import {
 } from './release-capability.guard';
 
 const integrationControllers = [
-  IntegrationsController,
-  IntegrationsPlatformController,
-  ChannelOrdersController,
   CatalogPublicationController,
   ChannelMerchantController,
   ChannelReviewsController,
   ChannelShippingController,
-  IntegrationAuthorityController,
-  IntegrationProductionReadinessController,
 ] as const;
 
 describe('conditional package route boundary', () => {
+  it('permite diagnostico de prontidao sem abrir escrita ou leitura anonima', () => {
+    const controller = IntegrationProductionReadinessController;
+    expect(requirementOf(controller)).toBeUndefined();
+    expect(guardsOf(controller)).toEqual([JwtAuthGuard, PermissionGuard]);
+    expect(
+      Reflect.getMetadata(
+        REQUIRED_PERMISSIONS_KEY,
+        handlerOf(controller.prototype, 'get'),
+      ),
+    ).toEqual(['settings.view']);
+  });
   it.each(integrationControllers)(
     '%p desaparece junto com INTEGRATION_WRITES_ENABLED',
     (controller) => {
@@ -44,6 +56,89 @@ describe('conditional package route boundary', () => {
       expect(guardsOf(controller)).toContain(ReleaseCapabilityGuard);
     },
   );
+
+  it.each([ChannelOrdersController, IntegrationAuthorityController])(
+    '%p exige o gate do piloto Orders sem liberar o pacote amplo',
+    (controller) => {
+      expect(requirementOf(controller)).toEqual({
+        capability: 'IFOOD_ORDERS_ENABLED',
+        aiModes: undefined,
+      });
+      expect(guardsOf(controller)).toEqual([
+        JwtAuthGuard,
+        PermissionGuard,
+        ReleaseCapabilityGuard,
+        ...(controller === ChannelOrdersController
+          ? [IfoodOrdersScopeGuard]
+          : []),
+      ]);
+    },
+  );
+
+  it('permite preparar a conexao com autenticacao, permissao e MFA sem abrir a operacao', () => {
+    expect(requirementOf(IntegrationsController)).toBeUndefined();
+    expect(guardsOf(IntegrationsController)).toEqual([
+      JwtAuthGuard,
+      PermissionGuard,
+    ]);
+    expect(
+      Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, IntegrationsController),
+    ).toEqual(['settings.manage']);
+    for (const method of [
+      'createManagedIfoodConnection',
+      'registerSecret',
+      'create',
+      'update',
+      'test',
+    ] as const) {
+      const handler = handlerOf(IntegrationsController.prototype, method);
+      expect(requirementOf(handler)).toBeUndefined();
+      expect(guardsOf(handler)).toEqual([StepUpGuard]);
+    }
+    for (const method of [
+      'changeAdapterVersion',
+      'replay',
+      'reconcile',
+      'applyMappingSuggestions',
+      'mapIssue',
+    ] as const) {
+      const handler = handlerOf(IntegrationsController.prototype, method);
+      expect(requirementOf(handler)).toEqual({
+        capability: 'INTEGRATION_WRITES_ENABLED',
+        aiModes: undefined,
+      });
+      expect(guardsOf(handler)).toContain(ReleaseCapabilityGuard);
+    }
+    const synchronize = handlerOf(
+      IntegrationsController.prototype,
+      'synchronize',
+    );
+    expect(requirementOf(synchronize)).toEqual({
+      capability: 'IFOOD_ORDERS_ENABLED',
+      aiModes: undefined,
+    });
+    expect(guardsOf(synchronize)).toContain(ReleaseCapabilityGuard);
+  });
+
+  it('mantem preparo e revogacao pela plataforma exclusivos ao superadmin com MFA', () => {
+    expect(requirementOf(IntegrationsPlatformController)).toBeUndefined();
+    expect(guardsOf(IntegrationsPlatformController)).toEqual([
+      JwtAuthGuard,
+      SuperAdminGuard,
+    ]);
+    for (const method of [
+      'grantIfoodOrders',
+      'revokeIfoodOrders',
+      'importEnvironmentSecret',
+    ] as const) {
+      const handler = handlerOf(
+        IntegrationsPlatformController.prototype,
+        method,
+      );
+      expect(requirementOf(handler)).toBeUndefined();
+      expect(guardsOf(handler)).toEqual([StepUpGuard]);
+    }
+  });
 
   it('fecha toda a central de delivery no gate global', () => {
     expect(requirementOf(DeliveryController)).toEqual({

@@ -588,7 +588,13 @@ const enUSPlatform: PlatformResource = {
         aria: "Overall platform situation",
         calm: "Everything steady",
         calmSub:
-          "No customer in a critical commercial state and no work stuck.",
+          "No customer in a critical commercial state and no pending cases in the inspected queue.",
+        partial: "The queue inventory is still partial",
+        partialSub: "The full history has not been classified. The absence of pending cases cannot be confirmed yet.",
+        historyDisabled: "History awaiting review",
+        historyDisabledSub: "Cleanup is disabled. These past failure records do not, by themselves, mean current work is stalled.",
+        history: "History awaiting cleanup",
+        historySub: "No manual case was found in the complete inventory. Historical records remain; this does not establish a current processing failure.",
         needsYou: "Some things are waiting for you",
         needsYouSub: "Each fact opens the block that deals with it.",
         reading: "Reading the platform state…",
@@ -599,8 +605,10 @@ const enUSPlatform: PlatformResource = {
         factCommercial_one: "{{count}} customer in a critical commercial state",
         factCommercial_other:
           "{{count}} customers in a critical commercial state",
-        factQueue_one: "{{count}} job stuck in the dead-letter queue",
-        factQueue_other: "{{count}} jobs stuck in the dead-letter queue",
+        factQueue_one: "{{count}} queue case awaiting review",
+        factQueue_other: "{{count}} queue cases awaiting review",
+        factHistory_one: "{{count}} historical queue record",
+        factHistory_other: "{{count}} historical queue records",
         factNothing: "Nothing needs action right now",
       },
       support: {

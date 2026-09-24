@@ -141,6 +141,7 @@ type ConsultaDeCobranca = {
   skip?: number;
   take?: number;
   orderBy?: unknown;
+  select?: { refundIntent?: { select?: { id?: boolean } } };
 };
 
 function prismaFake(rows: unknown[] = []) {
@@ -254,6 +255,33 @@ describe('listagem de cobranças que exigem atenção', () => {
     expect(Object.keys(page.summary.byKind).sort()).toEqual(
       [...ATTENTION_KINDS].sort(),
     );
+  });
+
+  it('expõe o id vigente do estorno na listagem escopada, sem depender de alertas', async () => {
+    const { prisma, consultas } = prismaFake([
+      {
+        id: 'charge-ticket',
+        publicOrderTicketId: 'ticket-1',
+        billId: null,
+        refundIntent: {
+          id: 'refund-1',
+          status: 'DEAD_LETTER',
+          deadLetteredAt: new Date(),
+        },
+      },
+    ]);
+    const page = await listChargesNeedingAttention(prisma, USER, {
+      page: 1,
+      limit: 50,
+    });
+    expect(consultas[0].where).toMatchObject({
+      tenantId: 't1',
+      branchId: 'b1',
+    });
+    expect(consultas[0].select?.refundIntent?.select?.id).toBe(true);
+    expect(page.data[0].refundIntent?.id).toBe('refund-1');
+    expect(page.data[0].publicOrderTicketId).toBe('ticket-1');
+    expect(consultas[0].where).not.toHaveProperty('operationalAlerts');
   });
 
   it('usuário sem filial ativa não lista o dinheiro de ninguém', async () => {

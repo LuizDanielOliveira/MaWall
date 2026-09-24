@@ -1,0 +1,62 @@
+{
+  "observedAt": "2026-09-22T17:53:33.501Z",
+  "mode": "NATURAL_CRON_OBSERVATION",
+  "manualRuns": 0,
+  "tenantReactivationUntil": "2026-12-21",
+  "deployments": [
+    {
+      "id": "7c892f88-394e-481c-846f-e11b0e418fd7",
+      "status": "SUCCESS",
+      "createdAt": "2026-09-22T17:46:24.499Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "b8ed2053-178f-4117-9ff6-b074010e1b35",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T17:31:27.918Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "6178ce12-5b9d-478b-8308-a846e7cf9230",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T17:16:01.565Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "d351c2be-c7a7-441a-9b19-cd4c2a01a0e8",
+      "status": "REMOVED",
+      "createdAt": "2026-09-22T17:01:25.958Z",
+      "sourceSha": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    }
+  ],
+  "logs": [
+    "2026-09-22T17:50:28.586475935Z [INFO]  event=\"synthetic_monitor_completed\" status=\"HEALTHY\" observedAt=\"2026-09-22T17:50:26.769Z\" recovered=true durationMs=1725"
+  ],
+  "watchdogHttpStatus": 200,
+  "metrics": [
+    "mawall_external_check_healthy{environment=\"production\",check=\"api-live\",status=\"healthy\"} 1",
+    "mawall_external_check_healthy{environment=\"production\",check=\"api-ready\",status=\"healthy\"} 1",
+    "mawall_external_check_healthy{environment=\"production\",check=\"api-fleet\",status=\"alerting\"} 0",
+    "mawall_external_check_healthy{environment=\"production\",check=\"api-version\",status=\"alerting\"} 0",
+    "mawall_external_check_healthy{environment=\"production\",check=\"admin-health\",status=\"alerting\"} 0",
+    "mawall_external_check_healthy{environment=\"production\",check=\"admin-version\",status=\"alerting\"} 0",
+    "mawall_external_check_healthy{environment=\"production\",check=\"menu-health\",status=\"alerting\"} 0",
+    "mawall_external_check_healthy{environment=\"production\",check=\"menu-version\",status=\"alerting\"} 0",
+    "mawall_external_check_healthy{environment=\"production\",check=\"site\",status=\"not-configured\"} 0",
+    "mawall_external_check_healthy{environment=\"production\",check=\"menu-status\",status=\"healthy\"} 1",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"api-live\",status=\"healthy\"} 792",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"api-ready\",status=\"healthy\"} 792",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"api-fleet\",status=\"alerting\"} 192",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"api-version\",status=\"alerting\"} 3192",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"admin-health\",status=\"alerting\"} 492",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"admin-version\",status=\"alerting\"} 492",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"menu-health\",status=\"alerting\"} 492",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"menu-version\",status=\"alerting\"} 492",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"site\",status=\"not-configured\"} +Inf",
+    "mawall_external_check_age_seconds{environment=\"production\",check=\"menu-status\",status=\"healthy\"} 492",
+    "mawall_kv_request_write_ok{environment=\"production\",check=\"kv-write-selftest\",status=\"ok\"} 1",
+    "mawall_synthetic_last_success_age_seconds{environment=\"production\",check=\"synthetic-monitor\",status=\"healthy\"} 181"
+  ],
+  "metricsEndpointSideEffect": "Existing watchdog endpoint performs its own KV write/read self-test; no alert POST or tenant write by this observer.",
+  "humanAlertReceiptProven": false
+}

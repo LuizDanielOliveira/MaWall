@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { webWorkboxPolicy } from './pwa-policy.mjs';
 import {
   WEB_PUBLIC_CONFIG_KEYS,
   publicConfigFingerprint,
@@ -137,6 +137,7 @@ function buildCsp(env: Record<string, string>): string {
     "font-src 'self' data:",
     // imageUrl de produtos pode apontar para qualquer host https.
     "img-src 'self' data: blob: https:",
+    "media-src 'self' https:",
     `connect-src ${connectSources(env).join(' ')}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
@@ -331,13 +332,14 @@ function fontPreloadPlugin(): Plugin {
  * O TRANSPORTE DO REALTIME NUM CHUNK PROPRIO.
  *
  * `socket.io-client` (com `engine.io` e `@socket.io/*`) so e necessario depois
- * do login e nunca entra no precache do service worker (ver
- * `criticalOfflineManifest`). Ate o Vite 7 isto era uma funcao em
+ * do login, entao fica fora do entry. Desde o #330 ele ENTRA no precache, como
+ * todo o grafo de codigo do painel (`pwa-policy.mjs`): uma aba aberta continua
+ * reconectando depois de um deploy. Ate o Vite 7 isto era uma funcao em
  * `manualChunks`; no Vite 8 o bundler e o Rolldown e o mecanismo e
  * `output.codeSplitting.groups`: o `test` sobre o id do modulo e o mesmo
  * criterio de antes (qualquer segmento `socket.io*`, `engine.io*` ou
  * `@socket.io/`), e o chunk continua a sair como `realtime-transport-<hash>.js`
- * (`realtime-loading-contract.test.mjs` prende o nome e a exclusao do precache).
+ * (`realtime-loading-contract.test.mjs` prende o nome).
  */
 const REALTIME_TRANSPORT_CHUNK = {
   name: 'realtime-transport',
@@ -345,12 +347,15 @@ const REALTIME_TRANSPORT_CHUNK = {
   priority: 10,
 };
 
-/** The optional salon has stable runtime and artwork domains. Use Three's
+/** The optional salon has stable runtime, scene and artwork domains. Use Three's
  * published source entry instead of its two prebundled monoliths, so those
  * domains can be cached independently without changing renderer or geometry.
  * Dependencies stay in their own groups: capturing React here would make the
  * public shell/waiter download 3D code before the user requests the salon. */
 const STUDIO_RUNTIME_CHUNKS = [
+  // The `import * as THREE` namespace lives in the barrel itself. Unnamed, it
+  // lands in a generic `dist-*` chunk that the service worker would precache.
+  { name: 'studio-three-namespace', test: /[\\/]three[\\/]src[\\/]Three\.js$/ },
   { name: 'studio-three-math', test: /[\\/]three[\\/]src[\\/](?:math[\\/]|constants\.js|utils\.js)/ },
   { name: 'studio-three-core', test: /[\\/]three[\\/]src[\\/]core[\\/]/ },
   { name: 'studio-three-geometry', test: /[\\/]three[\\/]src[\\/](?:geometries|extras)[\\/]/ },
@@ -362,75 +367,23 @@ const STUDIO_RUNTIME_CHUNKS = [
   { name: 'studio-three-addons', test: /[\\/](?:three[\\/]examples[\\/]jsm|three-stdlib)[\\/]/ },
   { name: 'studio-react-reconciler', test: /[\\/]react-reconciler[\\/]/ },
   { name: 'react-dom-runtime', test: /[\\/]react-dom[\\/]/ },
-  { name: 'studio-fiber', test: /[\\/]@react-three[\\/]fiber[\\/]/ },
+  // react-use-measure is a Fiber-only dependency; the panel never imports it.
+  { name: 'studio-fiber', test: /[\\/](?:@react-three[\\/]fiber|react-use-measure)[\\/]/ },
   { name: 'studio-scene-controls', test: /[\\/]@react-three[\\/]drei[\\/]/ },
   { name: 'studio-art-equipment', test: /[\\/]floor-map[\\/](?:StudioEquipment|StudioAccessories|studio-equipment-geometry|studio-accessory-geometry)\.tsx?$/ },
   { name: 'studio-art-seating', test: /[\\/]floor-map[\\/](?:SalonFurniture|StudioSeating|StudioSeatingBatch|StudioArcadeAvatar|studio-arcade-geometry|studio-seating-layout|studio-seating-batch)\.tsx?$/ },
   { name: 'studio-art-architecture', test: /[\\/]floor-map[\\/](?:SalonStudioFloor|StudioArchitecture|StudioStructure|StudioDecor|StudioFoliageGeometry|StudioSurfaceMaterial|StudioMaterialLighting|StudioSign|studio-surface-maps|studio-reflection-environment)\.tsx?$/ },
   { name: 'studio-art-staff', test: /[\\/]floor-map[\\/](?:StudioStaffAvatar|studio-staff-geometry)\.tsx?$/ },
+  // What SalonStudioScene draws with (the scene, arcade and staff models,
+  // overlays, materials and label font), shared by the operational bridge and
+  // the editor. Unnamed, Rolldown called that chunk useSalonArcade-* and the
+  // worker precached 158 KB of 3D-only code. minShareCount leaves modules that
+  // only one 3D entry uses in that entry's chunk; the art groups above win ties.
+  // The renderer factories keep their own chunks: studio-renderer is the
+  // software-preview entry the bundle gate names, and the ~1 KB WebGL factory
+  // and renderer-kind marker also serve that preview, not only the scene.
+  { name: 'studio-scene', minShareCount: 2, test: /[\\/](?:floor-map[\\/](?!studio-(?:renderer|webgl-renderer|renderer-kind)\.ts$|studio-materials[\\/]renderer\.json$)(?:[Ss]tudio|SalonStudio|salon-studio-|salon-(?:staff|arcade)-model\.ts$|useSalonArcade\.ts$|subdivide-furniture-faces\.ts$)|three[\\/]examples[\\/]fonts[\\/])/ },
 ].map(group => ({ ...group, priority: 20, entriesAware: true, includeDependenciesRecursively: false }));
-
-type WorkboxManifestEntry = {
-  url: string;
-  revision?: string | null;
-  integrity?: string;
-  size: number;
-};
-
-/**
- * Mantem no precache apenas o shell publico e o grafo estatico do garcom.
- * Assim, uma instalacao nova ainda abre `/waiter` sem rede, enquanto as telas
- * administrativas continuam sendo baixadas e cacheadas somente quando usadas.
- *
- * O catalogo pt-BR e nucleo + partes por rota. As DUAS entradas que o garcom
- * precisa (o nucleo e a parte `waiter`) tem de estar listadas explicitamente: o
- * caminhador abaixo so segue import RELATIVO ESTATICO lido do texto do bundle,
- * e as partes entram por import() dinamico. Esquecer a parte deixa o app do
- * garcom abrir offline mostrando chave crua — e nenhum gate acusa isso.
- *
- * `motion-features` entra pela mesma razao: o LazyMotion do provider raiz o
- * busca por import() dinamico (para tirar o pacote de animacoes do entry), e o
- * caminhador NAO segue import dinamico — por design, senao ele arrastaria as
- * areas administrativas inteiras para o precache. Sem esta entrada, uma
- * instalacao nova offline abre o garcom com as animacoes mortas para sempre.
- */
-function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
-  const entries = new Map(manifest.map((entry) => [entry.url, entry]));
-  const selected = new Set<string>();
-  const pending = manifest
-    .map((entry) => entry.url)
-    .filter((url) =>
-      /^(?:index\.html|registerSW\.js|theme-boot\.js|assets\/index-[^/]+\.(?:js|css)|assets\/pt-BR-[^/]+\.js|assets\/pt-BR\.waiter-[^/]+\.js|assets\/motion-features-[^/]+\.js|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
-        url,
-      ),
-    );
-
-  while (pending.length > 0) {
-    const url = pending.pop();
-    if (!url || selected.has(url) || !entries.has(url)) continue;
-    selected.add(url);
-    if (!url.endsWith('.js')) continue;
-
-    const source = readFileSync(resolve(process.cwd(), 'dist', url), 'utf8');
-    const imports = source.matchAll(
-      /(?:\bfrom\s*|\bimport\s*)["'](\.[^"']+)["']/g,
-    );
-    for (const match of imports) {
-      const dependency = new URL(
-        match[1],
-        `https://pwa.local/${url}`,
-      ).pathname.slice(1);
-      if (entries.has(dependency) && !selected.has(dependency)) {
-        pending.push(dependency);
-      }
-    }
-  }
-
-  return {
-    manifest: manifest.filter((entry) => selected.has(entry.url)),
-    warnings: [],
-  };
-}
 
 export default defineConfig(({ mode }) => {
   const hermetic = loadHermeticPublicProfile();
@@ -480,7 +433,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         // Injeta um registerSW.js EXTERNO (de 'self') — respeita a CSP e dispensa
         // o virtual:pwa-register (que puxaria workbox-window pro bundle).
         injectRegister: 'script',
@@ -513,59 +466,7 @@ export default defineConfig(({ mode }) => {
             },
           ],
         },
-        workbox: {
-          // O handler de Push mora fora daqui porque este service worker é
-          // GERADO, e arquivo gerado não aceita código escrito à mão. O
-          // importScripts o traz para dentro do MESMO worker — que é o que o
-          // Push exige: a inscrição pertence ao registro, não à aba.
-          importScripts: ['/push-sw.js'],
-          // O install baixa apenas o shell e o grafo estático do garçom.
-          // Outras áreas autenticadas entram no cache quando forem usadas.
-          globPatterns: [
-            'index.html',
-            'registerSW.js',
-            'theme-boot.js',
-            'assets/*.{js,css}',
-          ],
-          manifestTransforms: [criticalOfflineManifest],
-          // SPA: navegações caem no index.html — exceto API e realtime.
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api/, /^\/realtime/, /^\/socket\.io/],
-          // Assets possuem hash no nome: CacheFirst evita downloads repetidos e
-          // mantém as demais áreas disponíveis depois do primeiro uso online.
-          // API/realtime não casam com /assets/ e permanecem sempre na rede.
-          runtimeCaching: [
-            {
-              urlPattern: /\/assets\/.*\.(?:js|css)$/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'restaurant-os-runtime-code-v1',
-                cacheableResponse: { statuses: [200] },
-                expiration: {
-                  maxEntries: 128,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                  purgeOnQuotaError: true,
-                },
-              },
-            },
-            {
-              urlPattern: /\/assets\/.*\.(?:woff2?|ttf|otf)$/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'restaurant-os-runtime-fonts-v1',
-                cacheableResponse: { statuses: [200] },
-                expiration: {
-                  maxEntries: 16,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                  purgeOnQuotaError: true,
-                },
-              },
-            },
-          ],
-          cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
-        },
+        workbox: webWorkboxPolicy,
         devOptions: { enabled: false },
       }),
       cspPlugin(csp),

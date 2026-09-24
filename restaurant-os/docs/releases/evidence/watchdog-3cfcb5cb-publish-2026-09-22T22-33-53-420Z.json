@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "release": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+  "startedAt": "2026-09-22T22:33:53.420Z",
+  "mode": "publish",
+  "operations": {
+    "deploy": 1,
+    "kvRead": 0,
+    "kvWrite": 0,
+    "manualAlertPost": 0,
+    "manualCron": 0
+  },
+  "limits": [
+    "A receiver HTTP success is not human acknowledgement.",
+    "Worker cron may naturally send recovery notifications after a release correction.",
+    "This script never directly sends an alert or overwrites check states."
+  ],
+  "head": "a7e507d5b55712de7a93b6380e7ab6b1cddff772",
+  "services": {
+    "restaurant-os-api": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+    "restaurant-os-web": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+    "restaurant-os-menu": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788"
+  },
+  "roster": "release=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788,restaurant-os-api=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-web=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-menu=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+  "workerSourceTree": "3a1ce70564b30ba24e23a4d4523108d55cad9159",
+  "keepVars": true,
+  "publicVersionsBefore": [
+    {
+      "service": "restaurant-os-web",
+      "http": 200,
+      "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "builtAt": "2026-09-22T18:42:52.957Z"
+    },
+    {
+      "service": "restaurant-os-menu",
+      "http": 200,
+      "commit": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "builtAt": "2026-09-22T22:25:37.983Z"
+    }
+  ],
+  "before": {
+    "deploymentId": "08cd6102-a854-40e1-a0b5-cbddabee8b31",
+    "deployedAt": "2026-09-22T21:58:17.223897Z",
+    "versionId": "9fe6d007-cb41-4f19-999f-80cf9243af1f",
+    "tag": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+    "roster": "release=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-api=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-web=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-menu=d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+    "plainBindingsPreservedDigest": "e17391fea529ea17a1b484dffc58b451ff16ac08e81519ca82ffb0338b952c3e",
+    "secretBindingNames": [
+      "API_OBSERVABILITY_TOKEN",
+      "DISCORD_WEBHOOK_URL",
+      "MENU_STATUS_URL",
+      "R2_S3_ACCESS_KEY_ID",
+      "R2_S3_SECRET_ACCESS_KEY",
+      "WATCHDOG_ACTIVATION",
+      "WATCHDOG_INGEST_TOKEN"
+    ],
+    "plainBindingNames": [
+      "ADMIN_BASE_URL",
+      "API_BASE_URL",
+      "API_PATH_PREFIX",
+      "BACKUP_PREFIX",
+      "MENU_BASE_URL",
+      "R2_S3_BUCKET",
+      "R2_S3_ENDPOINT",
+      "WATCHDOG_ENVIRONMENT"
+    ]
+  },
+  "after": {
+    "deploymentId": "9248a937-81df-461e-8c3e-58102356bf7e",
+    "deployedAt": "2026-09-22T22:34:11.701617Z",
+    "versionId": "500859c9-826b-4b5d-971e-07c7b6d9dad6",
+    "tag": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+    "roster": "release=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788,restaurant-os-api=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-web=d003aede3342b9c7dfcaf435aa4d9bd96933ad18,restaurant-os-menu=3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+    "plainBindingsPreservedDigest": "e17391fea529ea17a1b484dffc58b451ff16ac08e81519ca82ffb0338b952c3e",
+    "secretBindingNames": [
+      "API_OBSERVABILITY_TOKEN",
+      "DISCORD_WEBHOOK_URL",
+      "MENU_STATUS_URL",
+      "R2_S3_ACCESS_KEY_ID",
+      "R2_S3_SECRET_ACCESS_KEY",
+      "WATCHDOG_ACTIVATION",
+      "WATCHDOG_INGEST_TOKEN"
+    ],
+    "plainBindingNames": [
+      "ADMIN_BASE_URL",
+      "API_BASE_URL",
+      "API_PATH_PREFIX",
+      "BACKUP_PREFIX",
+      "MENU_BASE_URL",
+      "R2_S3_BUCKET",
+      "R2_S3_ENDPOINT",
+      "WATCHDOG_ENVIRONMENT"
+    ]
+  },
+  "rootHttp": 404,
+  "outcome": "PUBLISHED_IDENTITY_CONFIRMED_AWAIT_NATURAL_CRON",
+  "finishedAt": "2026-09-22T22:34:23.469Z"
+}

@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-09-23T03:38:01.006Z",
+  "candidateSha": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+  "collectorCode": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+  "oldHash": "sha256:15f559ed825d65ee3692fe2f92d5985ff90f56bc556abd444f817c40605e03b1",
+  "newHash": "sha256:6f305e5746264639313c7dcb55e2c334296e53698fc3d03bd9b2fde294655fed",
+  "state": "AUTHENTICATED_PARTIAL",
+  "findings": 9,
+  "selectedRollback": [
+    {
+      "service": "api",
+      "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "deploymentId": "75599445-22cf-4a1b-90a3-95acf90c9c85",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "web",
+      "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "deploymentId": "cbcc7401-46b3-4c0c-9fc9-a81a9fb12c63",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "menu",
+      "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "deploymentId": "a01ca0b3-8cba-4677-8d10-128f1ecbff4c",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "worker",
+      "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "deploymentId": "b48b6844-78d0-4e9f-a0d2-62247d6ba7e1",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "worker-outbound",
+      "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "deploymentId": "1508f9b6-9c4e-48f2-9f46-3e0e476e1539",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "worker-analytics",
+      "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "deploymentId": "24f20f06-f1e8-45ff-bf51-a764fe53118f",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    },
+    {
+      "service": "kafka-consumer",
+      "gitSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "deploymentId": "e93d4fb8-5d6d-49a2-baab-874faa9f6936",
+      "canRedeploy": true,
+      "status": "REMOVED"
+    }
+  ],
+  "validations": {
+    "manifest": [],
+    "inventory": [],
+    "freshness": [],
+    "binding": [],
+    "authority": []
+  },
+  "promotion": {
+    "decision": "NO_GO",
+    "promotionEligible": false,
+    "blockerCodes": [
+      "FULL_CAPABILITY_SANDBOX_BLOCKED",
+      "PROGRAM_GATES_INCONCLUSIVE",
+      "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+      "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
+    ],
+    "waivers": []
+  },
+  "limits": [
+    "Rollback targets are observed as redeployable, but no production rollback has been executed.",
+    "Historical inventory preserved separately.",
+    "Source and schema equality are not full deployment provenance or promotion evidence."
+  ]
+}

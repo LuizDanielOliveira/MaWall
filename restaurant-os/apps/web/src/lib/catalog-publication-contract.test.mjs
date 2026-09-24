@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync as bytesDoArquivo } from "node:fs";
 import { test } from "node:test";
 import { readCatalogSource } from "./locale-catalog.mjs";
+import { SECTION_ACCESS, sectionAllowsAction } from "./section-access.js";
 
 /*
  * CRLF NORMALIZADO NA LEITURA (29/08/2026). A arvore no Windows vem em CRLF
@@ -37,7 +38,6 @@ const read = (relativePath) =>
 const panel = read("../components/integrations/CatalogPublicationPanel.tsx");
 const center = read("../components/integrations/IntegrationCenter.tsx");
 const dashboard = read("../pages/OperationalDashboard.tsx");
-const sectionAccess = read("./section-access.js");
 const rules = read("./catalog-publication-ui.js");
 const apiClient = read("./api.ts");
 const formatters = read("../ui/formatters.ts");
@@ -650,11 +650,37 @@ test("publicar exige autoridade de cardapio, nao so acesso a tela", () => {
     /canPublishMenu=\{sectionAllowsAction\(\s*"integrations",\s*"catalog-publish",\s*sectionAccessContext,\s*\)\}/,
     "quem monta o centro precisa passar a permissao real de cardapio",
   );
-  assert.match(
-    sectionAccess,
-    /action\("catalog-publish", \{\s*allOf: \["menu\.manage", "product\.view"\],\s*\}\)/,
-    "a mesma autoridade precisa morar no manifesto canonico",
+  const publication = SECTION_ACCESS.integrations.actions.find(
+    ({ id }) => id === "catalog-publish",
   );
+  assert.deepEqual(publication.allOf, [
+    "settings.manage",
+    "menu.manage",
+    "product.view",
+  ]);
+  const permissions = ["settings.view", ...publication.allOf];
+  for (const flag of [undefined, false, "true", true]) {
+    const context = {
+      permissions,
+      releaseCapabilities: { INTEGRATION_WRITES_ENABLED: flag },
+    };
+    assert.equal(
+      sectionAllowsAction("integrations", "catalog-publish", context),
+      flag === true,
+    );
+    for (const missing of permissions) {
+      assert.equal(
+        sectionAllowsAction("integrations", "catalog-publish", {
+          ...context,
+          permissions: permissions.filter(
+            (permission) => permission !== missing,
+          ),
+        }),
+        false,
+        `publicar continua exigindo ${missing}`,
+      );
+    }
+  }
   assert.match(center, /canPublishMenu=\{canPublishMenu\}/);
   // Sem permissao a tela mostra a faixa que explica, em vez do formulario.
   assert.match(

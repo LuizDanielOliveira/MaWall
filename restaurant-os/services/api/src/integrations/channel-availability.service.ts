@@ -1,4 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import {
   IntegrationConnectionStatus,
   IntegrationEntityType,
@@ -251,7 +253,20 @@ export class ChannelAvailabilityService {
     // argumento so continua valido — e propagacao sem trilha e melhor que
     // propagacao que nao acontece.
     @Optional() private readonly audit?: AuditLogService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
+
+  private catalogWritesEnabled() {
+    if (
+      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+      'production'
+    )
+      return false;
+    return this.config
+      ? resolveReleaseCapabilitiesFrom((key) => this.config?.get(key))
+          .INTEGRATION_WRITES_ENABLED
+      : process.env.INTEGRATION_WRITES_ENABLED !== 'false';
+  }
 
   /**
    * Propaga a disponibilidade LOCAL destes produtos para os canais que os
@@ -279,6 +294,7 @@ export class ChannelAvailabilityService {
       requestedBy: string;
     },
   ): Promise<ChannelAvailabilityResult> {
+    if (!this.catalogWritesEnabled()) return EMPTY_RESULT;
     const uniqueIds = [...new Set(productIds.filter((id) => Boolean(id)))];
     if (uniqueIds.length === 0) return EMPTY_RESULT;
 
@@ -440,6 +456,7 @@ export class ChannelAvailabilityService {
     priceCents: number,
     context: { reason: string; actorId?: string | null; requestedBy: string },
   ): Promise<ChannelAvailabilityResult> {
+    if (!this.catalogWritesEnabled()) return EMPTY_RESULT;
     if (!productId || !Number.isSafeInteger(priceCents) || priceCents < 0) {
       return EMPTY_RESULT;
     }
@@ -588,6 +605,7 @@ export class ChannelAvailabilityService {
       requestedBy: string;
     },
   ): Promise<ChannelOptionAvailabilityResult> {
+    if (!this.catalogWritesEnabled()) return EMPTY_OPTION_RESULT;
     const optionId = input.optionId?.trim();
     if (!optionId || !input.modifierGroupId) return EMPTY_OPTION_RESULT;
 
@@ -713,6 +731,7 @@ export class ChannelAvailabilityService {
     priceCents: number,
     context: { reason: string; actorId?: string | null; requestedBy: string },
   ): Promise<ChannelOptionAvailabilityResult> {
+    if (!this.catalogWritesEnabled()) return EMPTY_OPTION_RESULT;
     const optionId = input.optionId?.trim();
     if (
       !optionId ||

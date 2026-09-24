@@ -31,6 +31,95 @@ const context = (permissions, overrides = {}) => ({
   ...overrides,
 });
 
+test("integration readiness loads with settings.view while writes fail closed", async () => {
+  for (const flag of [undefined, false, "true", true]) {
+    const reader = context(["settings.view", "menu.manage", "product.view"], {
+      releaseCapabilities: { INTEGRATION_WRITES_ENABLED: flag },
+    });
+    let loads = 0;
+    await loadSectionModule("integrations", reader, async () => {
+      loads += 1;
+      return {};
+    });
+    assert.equal(loads, 1);
+    assert.ok(authorizedDashboardSections(reader).includes("integrations"));
+    assert.equal(
+      sectionAllowsQuery("integrations", "integration-readiness", reader),
+      true,
+    );
+    assert.equal(
+      sectionAllowsQuery("integrations", "integrations", reader),
+      false,
+    );
+    assert.equal(
+      sectionAllowsAction("integrations", "integration-manage", reader),
+      false,
+    );
+    assert.equal(
+      sectionAllowsAction("integrations", "catalog-publish", reader),
+      false,
+    );
+  }
+});
+
+test("integration management still requires a strict server write capability", () => {
+  const permissions = [
+    "settings.view",
+    "settings.manage",
+    "menu.manage",
+    "product.view",
+  ];
+  for (const flag of [undefined, false, "true", true]) {
+    const admin = context(permissions, {
+      releaseCapabilities: { INTEGRATION_WRITES_ENABLED: flag },
+    });
+    assert.equal(
+      sectionAllowsQuery("integrations", "integration-readiness", admin),
+      true,
+    );
+    assert.equal(
+      sectionAllowsQuery("integrations", "integrations", admin),
+      flag === true,
+    );
+    assert.equal(
+      sectionAllowsAction("integrations", "integration-manage", admin),
+      flag === true,
+    );
+    assert.equal(
+      sectionAllowsAction("integrations", "catalog-publish", admin),
+      flag === true,
+    );
+  }
+});
+
+test("integration lazy route and every resource deny users without settings.view", async () => {
+  for (const permissions of [
+    [],
+    ["settings.manage", "menu.manage", "product.view"],
+  ]) {
+    const denied = context(permissions);
+    let loads = 0;
+    await assert.rejects(
+      loadSectionModule("integrations", denied, async () => {
+        loads += 1;
+        return {};
+      }),
+      /Forbidden dashboard section/,
+    );
+    assert.equal(loads, 0);
+    assert.equal(
+      authorizedDashboardSections(denied).includes("integrations"),
+      false,
+    );
+    for (const query of ["integration-readiness", "integrations"]) {
+      assert.equal(sectionAllowsQuery("integrations", query, denied), false);
+    }
+    for (const action of ["integration-manage", "catalog-publish"]) {
+      assert.equal(sectionAllowsAction("integrations", action, denied), false);
+    }
+  }
+});
+
 test("SECTION_ACCESS cobre exatamente as 21 rotas com contrato completo", () => {
   assert.deepEqual(Object.keys(SECTION_ACCESS), [...DASHBOARD_SECTION_IDS]);
   assert.equal(Object.keys(SECTION_ACCESS).length, 21);

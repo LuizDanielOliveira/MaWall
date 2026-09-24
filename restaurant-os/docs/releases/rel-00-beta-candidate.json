@@ -6,18 +6,19 @@
     "shaBinding": "operator-supplied-full-sha"
   },
   "migrationPolicy": {
-    "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4"
+    "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+    "rollbackTargetSha": "6d720b20a8366733af505ab9eff321d24b9018c9"
   },
   "schemaActual": {
     "source": "candidate-tree",
-    "migrationHead": "20260903120000_o_86_do_complemento",
-    "schemaFingerprint": "sha256:e90d8c80b5f1bf0e",
-    "datamodelFingerprint": "sha256:a9797d52cb08ec782ad31548debbf2a7662875cdf9b3c89adb020124f51034b4",
-    "migrationCount": 243
+    "migrationHead": "20260923150000_ifood_orders_production_grants",
+    "schemaFingerprint": "sha256:e9bf64aa9e59664a",
+    "datamodelFingerprint": "sha256:6332640667dda785392193915a2d589b393bef864eb751a67ddb988b7d8edce4",
+    "migrationCount": 256
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
-    "sha256": "sha256:c095ee966eb18b0e124ac3eb7f519876a770a60ca50c13a51985b026f8ab856a",
+    "sha256": "sha256:8d49d590693f7d33e996e505c59caa6bb6699e8785b9541d6c7b39f4c10279b9",
     "state": "AUTHENTICATED_PARTIAL"
   },
   "betaProfile": {
@@ -30,6 +31,7 @@
     "PUBLIC_VOUCHER_ON_DELIVERY": "false",
     "AI_MODE": "read-only",
     "IFOOD_ENABLED": "false",
+    "IFOOD_ORDERS_ENABLED": "false",
     "INTEGRATION_WRITES_ENABLED": "false",
     "IMPERSONATION_ENABLED": "false",
     "SELF_SERVICE_ONBOARDING": "false",
@@ -77,7 +79,7 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "redpanda": {
@@ -98,28 +100,28 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "worker": {
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "worker-analytics": {
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "worker-outbound": {
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     }
   },
@@ -130,7 +132,8 @@
       "FULL_CAPABILITY_SANDBOX_BLOCKED",
       "PROGRAM_GATES_INCONCLUSIVE",
       "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
-      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL"
+      "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+      "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
     ],
     "waivers": []
   }

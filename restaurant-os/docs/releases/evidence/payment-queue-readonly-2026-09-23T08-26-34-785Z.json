@@ -1,0 +1,61 @@
+{
+  "schema": "mawall-payment-queue-readonly/1",
+  "observedAt": "2026-09-23T08:25:10.336Z",
+  "redisWrites": 0,
+  "jobTriggers": 0,
+  "queues": [
+    {
+      "name": "background-critical-v1",
+      "counts": {
+        "wait": 0,
+        "active": 0,
+        "failed": 3002,
+        "delayed": 4,
+        "completed": 1000
+      },
+      "recentFinancialJobs": [
+        {
+          "name": "payment.reconcile",
+          "finishedAt": "2026-09-23T08:24:46.222Z",
+          "processedAt": "2026-09-23T08:24:46.199Z",
+          "result": {}
+        },
+        {
+          "name": "public-order.expire",
+          "finishedAt": "2026-09-23T08:20:36.816Z",
+          "processedAt": "2026-09-23T08:20:36.794Z",
+          "result": {}
+        },
+        {
+          "name": "payment.reconcile",
+          "finishedAt": "2026-09-23T08:19:46.231Z",
+          "processedAt": "2026-09-23T08:19:46.210Z",
+          "result": {}
+        }
+      ]
+    },
+    {
+      "name": "background-outbound-v1",
+      "counts": {
+        "wait": 0,
+        "active": 0,
+        "failed": 18,
+        "delayed": 1,
+        "completed": 1000
+      },
+      "recentFinancialJobs": []
+    },
+    {
+      "name": "background-dead-letter-v1",
+      "counts": {
+        "wait": 71042,
+        "active": 0,
+        "failed": 0,
+        "delayed": 0,
+        "completed": 0
+      },
+      "recentFinancialJobs": []
+    }
+  ],
+  "finishedAt": "2026-09-23T08:26:34.785Z"
+}

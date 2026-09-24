@@ -75,7 +75,8 @@ import {
   resolveTheme,
 } from "./state/accent";
 import { checkoutTotals, couponNeedsRefresh, requestedCouponApplied } from "./state/coupon";
-import { allowsOrderAtAvailability } from "./state/checkout-rules";
+import { createCheckoutDraft } from "./state/checkout-draft";
+import { allowsOrderAtAvailability, changeLimitFor } from "./state/checkout-rules";
 import { submittedScheduleProblem, scheduleProblemMessage } from "./state/schedule";
 import {
   addCartLine,
@@ -373,6 +374,7 @@ export function App() {
    * desconto sumir no envio, quando o servidor descobrisse que ele venceu.
    */
   const [couponCode, setCouponCode] = useState("");
+  const [checkoutDraft, setCheckoutDraft] = useState(createCheckoutDraft);
   const couponAttempt = useRef(0);
   const couponContext = JSON.stringify([slug, fulfillment, addressForm,
     store?.capabilities.coupon, store?.capabilities.addressMap]);
@@ -1290,6 +1292,7 @@ export function App() {
         scheduledFor: result.scheduledFor ?? null,
       });
       cart.clear();
+      setCheckoutDraft(createCheckoutDraft());
       setQuote(null);
       setCouponCode("");
       // O tombstone deste pedido ja esta na lista (gravado por `sendFrozen`
@@ -1607,8 +1610,7 @@ export function App() {
             (!Number.isSafeInteger(tendered) ||
               tendered < totals.totalCents ||
               tendered > MAX_MONEY_INPUT_CENTS ||
-              (freshStore.maxChangeCents > 0 &&
-                tendered - totals.totalCents > freshStore.maxChangeCents))
+              tendered - totals.totalCents > changeLimitFor(freshStore, fulfillment))
           ) {
             throw new ShopError(400, t.payment.changeInvalid);
           }
@@ -2244,6 +2246,8 @@ export function App() {
             onEditLine={editLine}
             onRemoveLine={removeLine}
             customer={customer}
+            draft={checkoutDraft}
+            onDraftChange={setCheckoutDraft}
             rememberCustomer={rememberCustomer}
             onCustomerChange={updateCustomer}
             onRememberCustomer={(remember) => {

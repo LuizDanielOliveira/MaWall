@@ -1018,6 +1018,7 @@ export type IntegrationProvider = {
 
 export type IntegrationConnection = {
   publicId: string;
+  hasSecret?: boolean;
   provider: string;
   adapterVersion: number;
   executionRevision: number;
@@ -1040,6 +1041,9 @@ export type IntegrationConnection = {
    * `paymentFeeBps` = taxa de pagamento online, so em pedido prepaid.
    */
   config?: {
+    merchantId?: string;
+    clientId?: string;
+    onboardingMode?: "MAWALL";
     commissionBps?: number | null;
     commissionBpsIfoodDelivery?: number | null;
     paymentFeeBps?: number | null;
@@ -3050,7 +3054,25 @@ export type GatewayStatement = {
   unscheduledNetCents: number;
 };
 
+/** Confirmed canonical reversals, selected by refund date within the branch. */
+export type RefundReport = {
+  basis: "REVERSAL_DATE";
+  count: number;
+  totalCents: number;
+  cashCents: number;
+  electronicCents: number;
+  cashFromOtherRegistersCents: number;
+  items: Array<{
+    id: string; billId: string; paymentId: string; kind: string;
+    amountCents: number; reason: string; createdAt: string; method: string;
+    originalCashRegisterId: string | null;
+  }>;
+  truncated: boolean;
+};
+
 export type PaymentsReport = {
+  grossCents?: number;
+  refunds?: RefundReport;
   period: ReportPeriod;
   /** Ja LIQUIDO de estorno. Ver `reversedCents`, que diz quanto foi abatido. */
   totalCents: number;
@@ -3080,6 +3102,7 @@ export type PaymentsReport = {
     count: number;
     /** LIQUIDO do estorno deste mesmo metodo. Pode ser NEGATIVO. */
     amountCents: number;
+    grossCents?: number;
     /** Quanto deste metodo voltou para o cliente no periodo. */
     reversedCents: number;
     percent: number;
@@ -3200,6 +3223,7 @@ export type CategoriesReport = {
 };
 
 export type CashReport = {
+  refunds?: RefundReport;
   period: ReportPeriod;
   registers: Array<{
     id: string;
@@ -4666,6 +4690,8 @@ export type IntegrationReadinessItem = {
   title: string;
   status: "READY" | "BLOCKED" | "ACTION_REQUIRED" | "UNKNOWN";
   detail: string;
+  /** State-specific copy selected by the server, with item.detail as fallback. */
+  detailCode?: string;
   owner: "SYSTEM" | "MERCHANT";
   /**
    * O DADO que sustenta o status, como o backend calculou: `{
@@ -5670,6 +5696,10 @@ export type AddressCandidate = {
   lat: number;
   lng: number;
   precisionMeters: number;
+  street?: string | null;
+  houseNumber?: string | null;
+  accuracy?: string | null;
+  numberMatched?: boolean | null;
   kind: "address" | "street" | "place";
   postalCode: string | null;
   city: string | null;
@@ -6729,6 +6759,9 @@ export type PaymentMethodSummary = Record<
   {
     count: number;
     amountCents: number;
+    grossCents?: number;
+    reversedCents?: number;
+    reversedCount?: number;
   }
 >;
 
@@ -6821,6 +6854,7 @@ export type CashWalletOverview = {
 };
 
 export type CashRegisterSummary = {
+  refunds?: RefundReport;
   cashRegister: CashRegister;
   period: {
     openedAt: string;
@@ -6840,6 +6874,10 @@ export type CashRegisterSummary = {
   };
   totals: {
     grossPaymentsCents: number;
+    receivedPaymentsCents?: number;
+    reversedPaymentsCents?: number;
+    reversedPaymentsCount?: number;
+    netPaymentsCents?: number;
     paymentRecordsCount: number;
     closedBillsCount: number;
     openBillsCount: number;
@@ -7079,6 +7117,13 @@ export type PaymentCharge = {
   settleError: string | null;
   expiresAt: string | null;
   createdAt: string;
+  /** Desfecho persistido; SETTLED continua descrevendo a captura original. */
+  refundIntent?: {
+    status: RefundIntentStatus;
+    outcome: RefundIntentOutcome | null;
+    providerConfirmedAt: string | null;
+    providerRefundedCents: number | null;
+  } | null;
 };
 
 /** Journal da devolucao, do jeito que o servidor o devolve. */
@@ -7198,6 +7243,8 @@ export type ChargeNeedingAttention = {
   disputeDetail?: string | null;
   updatedAt: string;
   refundIntent: {
+    /** Missing on older APIs: review actions must remain unavailable. */
+    id?: string;
     status: RefundIntentStatus;
     outcome: RefundIntentOutcome | null;
     amountCents: number;
@@ -7497,6 +7544,13 @@ export type PaymentReceiptDocumentData = {
 };
 
 export type CashSummaryDocumentData = {
+  refunds?: RefundReport;
+  totals?: {
+    receivedPaymentsCents: number;
+    reversedPaymentsCents: number;
+    reversedPaymentsCount: number;
+    netPaymentsCents: number;
+  };
   registerCode: string;
   name: string;
   partial: boolean;
@@ -7518,7 +7572,7 @@ export type CashSummaryDocumentData = {
     counted: number | null;
     difference: number | null;
   };
-  payments: { method: PaymentMethod; amountCents: number }[];
+  payments: { method: PaymentMethod; amountCents: number; grossCents?: number; reversedCents?: number; reversedCount?: number }[];
   note: string | null;
 };
 
@@ -9651,13 +9705,17 @@ export const api = {
   deliveryLocation(token: string) {
     return apiFetch<DeliveryLocation>("/delivery/location", { token });
   },
-  deliverySetLocation(token: string, address: string) {
+  deliverySetLocation(
+    token: string,
+    address: string,
+    point?: { lat: number; lng: number },
+  ) {
     return apiFetch<{ lat: number; lng: number; addressLabel: string }>(
       "/delivery/location",
       {
         token,
         method: "POST",
-        body: { address },
+        body: { address, ...(point ? { lat: point.lat, lng: point.lng } : {}) },
       },
     );
   },
@@ -10711,6 +10769,12 @@ export const api = {
     return apiFetch<IntegrationProvider[]>("/integrations/providers", {
       token,
     });
+  },
+  ifoodOnboarding(token: string) {
+    return apiFetch<{ managedCredentialsAvailable: boolean; clientId: string | null }>("/integrations/ifood/onboarding", { token });
+  },
+  createManagedIfoodConnection(token: string, body: { displayName: string; merchantId: string }) {
+    return apiFetch<IntegrationConnectionProvisioned>("/integrations/ifood/connections", { method: "POST", token, body });
   },
   integrationConnections(token: string) {
     return apiFetch<IntegrationConnection[]>("/integrations/connections", {
@@ -12153,13 +12217,14 @@ export const api = {
     redriveRefundDeadLetter(
       token: string,
       refundIntentId: string,
-      input: { reason: string },
+      input: { reason: string; signal?: AbortSignal },
     ) {
       return apiFetch<RefundDeadLetterResult>(
         `/payments/refund-intents/${refundIntentId}/redrive`,
         {
           method: "POST",
           token,
+          signal: input.signal,
           body: {
             confirmation: `REDRIVE:REFUND:${refundIntentId}`,
             reason: input.reason,
@@ -12171,13 +12236,14 @@ export const api = {
     closeRefundDeadLetter(
       token: string,
       refundIntentId: string,
-      input: { reason: string },
+      input: { reason: string; signal?: AbortSignal },
     ) {
       return apiFetch<RefundDeadLetterResult>(
         `/payments/refund-intents/${refundIntentId}/close`,
         {
           method: "POST",
           token,
+          signal: input.signal,
           body: {
             confirmation: `CLOSE:REFUND:${refundIntentId}`,
             reason: input.reason,
@@ -12312,10 +12378,10 @@ export const api = {
      * `MFA_STEP_UP_REQUIRED` e repete o comando depois do codigo, entao aqui
      * nao ha nada de especial a fazer.
      */
-    linkMercadoPago(token: string) {
+    linkMercadoPago(token: string, environment: "production" | "sandbox" = "production") {
       return apiFetch<{ authorizationUrl: string; accountPublicId: string }>(
         "/payments/accounts/mercadopago/link",
-        { method: "POST", token },
+        { method: "POST", token, body: { environment } },
       );
     },
     unlinkMercadoPago(token: string, reason?: string) {

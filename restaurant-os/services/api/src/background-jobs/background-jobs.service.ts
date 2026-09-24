@@ -3453,8 +3453,10 @@ return 0
         );
       case BackgroundJobName.IntegrationSync:
         return (
-          resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
-            .INTEGRATION_WRITES_ENABLED &&
+          (resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+            .INTEGRATION_WRITES_ENABLED ||
+            resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+              .IFOOD_ORDERS_ENABLED) &&
           this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'false') ===
             'true'
         );

@@ -1276,6 +1276,7 @@ function processEnvironment(databaseUrl, redis) {
   return {
     ...process.env,
     NODE_ENV: 'production',
+    LISTEN_HOST: '127.0.0.1',
     TENANT_GUARD_MODE: 'enforce',
     DATABASE_URL: databaseUrl.toString(),
     DATABASE_POOL_SIZE: '8',

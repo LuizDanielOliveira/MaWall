@@ -1,6 +1,7 @@
 import { Printer, TriangleAlert, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { getDesktopBridge } from "../../lib/desktop-bridge";
 import {
   PRINTER_ROLES,
   forgetPrinterRoute,
@@ -11,6 +12,7 @@ import {
   type PrinterRole,
 } from "../../lib/thermal-printer";
 import "./printer-routes-panel.css";
+import { NativePrinterRoutesPanel } from "./NativePrinterRoutesPanel";
 
 /** O rotulo de cada papel, estatico: chave de i18n nao se monta em runtime. */
 const ROLE_LABEL_KEY: Record<PrinterRole, string> = {
@@ -44,6 +46,15 @@ const ROLE_LABEL_KEY: Record<PrinterRole, string> = {
  * de exibir um vinculo que a proxima impressao nao consegue cumprir.
  */
 export function PrinterRoutesPanel() {
+  const desktop = getDesktopBridge();
+  return desktop ? (
+    <NativePrinterRoutesPanel bridge={desktop} />
+  ) : (
+    <BrowserPrinterRoutesPanel />
+  );
+}
+
+function BrowserPrinterRoutesPanel() {
   const { t } = useTranslation();
   /** {papel -> identidade formatada}; papel ausente = nao pareado. */
   const [routes, setRoutes] = useState<Partial<Record<PrinterRole, string>>>(

@@ -74,6 +74,22 @@ export function checkProductionDeploy(
   // remocao revisada do stop-ship nao libera comando sem recibo e desfecho
   // classificado para cada tipo de escrita externa.
   checkConditionalExternalProviders(environment, issues);
+  if (environment.IFOOD_ORDERS_ENABLED === 'true') {
+    if (environment.INTEGRATION_SYNC_ENABLED !== 'true')
+      addIssue(
+        issues,
+        'IFOOD_ORDERS_SYNC_REQUIRED',
+        'INTEGRATION_SYNC_ENABLED',
+      );
+    if (
+      !/^[A-Za-z0-9+/]{43}=$/.test(text(environment.IFOOD_PRODUCTION_GRANT_KEY))
+    )
+      addIssue(
+        issues,
+        'IFOOD_PRODUCTION_GRANT_KEY_REQUIRED',
+        'IFOOD_PRODUCTION_GRANT_KEY',
+      );
+  }
   checkProviderWriteDurability(environment, issues);
   checkTenantGuardRollout(environment, profile, issues);
   for (const issue of releaseCapabilityIssues({
@@ -458,7 +474,11 @@ function checkProviderWriteDurability(
   environment: Record<string, unknown>,
   issues: ProductionDeployIssue[],
 ) {
-  if (environment.INTEGRATION_WRITES_ENABLED !== 'true') return;
+  if (
+    environment.INTEGRATION_WRITES_ENABLED !== 'true' &&
+    environment.IFOOD_ORDERS_ENABLED !== 'true'
+  )
+    return;
   if (unclassifiedProviderCommandTypes().length > 0) {
     addIssue(
       issues,

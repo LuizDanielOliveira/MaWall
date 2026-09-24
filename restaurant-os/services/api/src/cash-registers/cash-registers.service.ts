@@ -20,12 +20,17 @@ import { effectiveActorId, withAuditSubject } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
 import { OPEN_POS_CORE_GATE, PosCoreGate } from '../commercial/pos-core.gate';
 import { PrismaService } from '../database/prisma.service';
+import {
+  readPaymentReversals,
+  summarizePaymentReceipts,
+} from '../payments/payment-reversal-report';
 import { lockCashRegisterForUpdate } from '../database/transaction-locks';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { dinheiroEmEspecie } from '../reports/caixa-esperado';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { SettingsService } from '../settings/settings.service';
 import {
@@ -350,7 +355,10 @@ export class CashRegistersService {
           sum +
           payment.amountCents -
           payment.reversals.reduce(
-            (reversed, reversal) => reversed + reversal.amountCents,
+            (reversed, reversal) =>
+              reg.closedAt && reversal.createdAt > reg.closedAt
+                ? reversed
+                : reversed + reversal.amountCents,
             0,
           ),
         0,
@@ -869,7 +877,24 @@ export class CashRegistersService {
         };
       });
 
-      const now = new Date();
+      // Use the same database clock as refunds, after the locked snapshot.
+      // A host clock behind PostgreSQL would exclude a refund already summed
+      // above from the closed-drawer cutoff. Keep legacy/future timestamps
+      // included too, so reopening or a clock correction cannot move it back.
+      const [clock] = await tx.$queryRaw<{ closedAt: Date }[]>(Prisma.sql`
+        SELECT clock_timestamp() AS "closedAt"
+        FROM "CashRegister"
+        WHERE "id" = ${id}
+          AND "tenantId" = ${user.tenantId}
+          AND "branchId" = ${branchId}
+      `);
+      const now = new Date(
+        Math.max(
+          clock.closedAt.getTime(),
+          current.openedAt?.getTime() ?? 0,
+          before.latestReversalAtMs,
+        ),
+      );
       await tx.cashMovement.create({
         data: {
           tenantId: user.tenantId,
@@ -1117,7 +1142,7 @@ export class CashRegistersService {
         select: {
           method: true,
           amountCents: true,
-          reversals: { select: { amountCents: true } },
+          reversals: { select: { amountCents: true, createdAt: true } },
         },
       }),
       tx.cashMovement.findMany({
@@ -1166,8 +1191,18 @@ export class CashRegistersService {
       withdrawalsCents +
       adjustmentsCents;
 
+    const latestReversalAtMs = paymentRecords.reduce(
+      (latest, payment) =>
+        payment.reversals.reduce(
+          (instant, reversal) =>
+            Math.max(instant, reversal.createdAt.getTime()),
+          latest,
+        ),
+      0,
+    );
     return {
       payments,
+      latestReversalAtMs,
       cash: {
         openingAmountCents: cashRegister.openingAmountCents,
         cashPaymentsCents,
@@ -1215,6 +1250,7 @@ export class CashRegistersService {
       partiallyPaidBillsCount,
       paidUnclosedBillsCount,
       openSessionsCount,
+      periodReversals,
     ] = await Promise.all([
       this.prisma.externalPaymentRecord.findMany({
         where: {
@@ -1223,7 +1259,7 @@ export class CashRegistersService {
           cashRegisterId: cashRegister.id,
         },
         include: {
-          reversals: { select: { amountCents: true } },
+          reversals: { select: { amountCents: true, createdAt: true } },
         },
         orderBy: { createdAt: 'asc' },
       }),
@@ -1282,29 +1318,16 @@ export class CashRegistersService {
           status: TableSessionStatus.OPEN,
         },
       }),
+      readPaymentReversals(
+        this.prisma,
+        { tenantId: user.tenantId, branchId: cashRegister.branchId },
+        { gte: start, lte: end },
+        cashRegister.id,
+      ),
     ]);
 
-    const payments = Object.fromEntries(
-      paymentMethods.map((method) => [
-        method,
-        {
-          count: paymentRecords.filter((record) => record.method === method)
-            .length,
-          amountCents: paymentRecords
-            .filter((record) => record.method === method)
-            .reduce(
-              (total, record) =>
-                total +
-                record.amountCents -
-                record.reversals.reduce(
-                  (reversed, reversal) => reversed + reversal.amountCents,
-                  0,
-                ),
-              0,
-            ),
-        },
-      ]),
-    ) as Record<PaymentMethod, { count: number; amountCents: number }>;
+    const receiptTotals = summarizePaymentReceipts(paymentRecords);
+    const { payments } = receiptTotals;
     const sumMovement = (type: CashMovementType) =>
       movements
         .filter((movement) => movement.type === type)
@@ -1313,7 +1336,12 @@ export class CashRegistersService {
     const manualOutCents = sumMovement(CashMovementType.OUT);
     const withdrawalsCents = sumMovement(CashMovementType.WITHDRAWAL);
     const adjustmentsCents = sumMovement(CashMovementType.ADJUSTMENT);
-    const cashPaymentsCents = payments.CASH.amountCents;
+    const cashPaymentsCents = dinheiroEmEspecie(
+      paymentRecords,
+      cashRegister.status === CashRegisterStatus.CLOSED
+        ? cashRegister.closedAt
+        : null,
+    );
     const calculatedExpectedCashCents =
       cashRegister.openingAmountCents +
       cashPaymentsCents +
@@ -1335,18 +1363,6 @@ export class CashRegistersService {
         ? (cashRegister.differenceCents ??
           cashRegister.closingAmountCents - expectedCashCents)
         : null;
-    const grossPaymentsCents = paymentRecords
-      .filter((record) => record.method !== PaymentMethod.PENDING)
-      .reduce(
-        (total, record) =>
-          total +
-          record.amountCents -
-          record.reversals.reduce(
-            (reversed, reversal) => reversed + reversal.amountCents,
-            0,
-          ),
-        0,
-      );
     const users = await this.userMap([
       cashRegister.openedBy,
       cashRegister.closedBy,
@@ -1376,8 +1392,16 @@ export class CashRegistersService {
         countedCashCents,
         differenceCents,
       },
+      // Branch-wide compensations in this register's time window, including
+      // older/unlinked payments. These are not added again to drawer totals.
+      refunds: periodReversals.detail,
       totals: {
-        grossPaymentsCents,
+        /** @deprecated Historical API name; value remains NET for old clients. */
+        grossPaymentsCents: receiptTotals.netPaymentsCents,
+        receivedPaymentsCents: receiptTotals.receivedPaymentsCents,
+        reversedPaymentsCents: receiptTotals.reversedPaymentsCents,
+        reversedPaymentsCount: receiptTotals.reversedPaymentsCount,
+        netPaymentsCents: receiptTotals.netPaymentsCents,
         paymentRecordsCount: paymentRecords.length,
         closedBillsCount,
         openBillsCount,

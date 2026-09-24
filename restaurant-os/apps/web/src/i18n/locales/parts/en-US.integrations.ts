@@ -4,6 +4,151 @@ import type { IntegrationsResource } from "./pt-BR.integrations";
 const enUSIntegrations: IntegrationsResource = {
   integrations: {
     center: {
+      catalog: {
+        title: "Connect your store's services",
+        subtitle: "Choose an integration to set up or review.",
+        orders: "Orders",
+        payments: "Payments",
+        mercadoPagoName: "Mercado Pago",
+        fiscal: "Tax",
+        data: "Data",
+        ifood: "Connect your restaurant to receive and follow iFood orders.",
+        mercadoPago: "Link the account that receives Pix and card payments.",
+        fiscalBody:
+          "Review the tax integration and features available to your store.",
+        csvBody: "Import data from your system using a file.",
+        configure: "Set up iFood",
+        open: "Open integration",
+        paymentAction: "Set up payments",
+        back: "All integrations",
+        partialError: "Other services could not be loaded right now.",
+      },
+      onboarding: {
+        operationTitle: "Follow operations",
+        operationHint: "Open orders and check synchronization for this store.",
+        managedTitle: "Connect through MaWall",
+        managedReady:
+          "The server prepares application access. You only need to authorize your store on iFood.",
+        managedPending:
+          "MaWall still needs to prepare application access. You can save the store now; it will wait for that setup.",
+        managedReadyLabel: "Prepared by MaWall",
+        managedPendingLabel: "Waiting for MaWall setup",
+        ownApp: "Use your own application's credentials",
+        useMawall: "Connect through MaWall",
+        credentialsPendingTitle:
+          "Store saved. Application access still needs setup.",
+        credentialsPendingHint:
+          "MaWall's integration administrator handles this step. Once the application is prepared, you can check store authorization.",
+        eyebrow: "IFOOD + MAWALL",
+        title: "iFood",
+        subtitle: "Set up your store and follow its connection.",
+        connectionsTitle: "Your restaurant on iFood",
+        connectionsHint:
+          "Add the store, check access and follow each step here.",
+        preparing: "Setup",
+        benefitOrders: "Orders in one place",
+        benefitFlow: "From confirmation to delivery",
+        progressAria: "Steps to connect iFood",
+        savedStep: "Store details",
+        savedHint: "Details saved",
+        accessStep: "iFood access",
+        accessHint: "Check authorization",
+        accessChecked: "Checked this session",
+        ordersStep: "Receive orders",
+        ordersHint: "After activation",
+        nextStep: "NEXT STEP",
+        verifyTitle: "Let's check your store's access",
+        verifyHint:
+          "This checks whether the application can access the restaurant you entered. Run it again after the store authorizes the connection.",
+        waitingTitle: "Access checked. Operations still need activation.",
+        waitingHint:
+          "Receiving orders requires application approval, store authorization on iFood and activation by MaWall. Checking access does not start operations.",
+        pausedTitle: "This connection is paused",
+        pausedHint:
+          "Resume setup to check access before returning to operations.",
+        disconnectedTitle: "This connection was closed",
+        disconnectedHint:
+          "Create a new connection to link the restaurant again.",
+        verifying: "Checking access…",
+        connectionDetails: "Connection details",
+        guideTitle: "What needs to happen before starting?",
+        guideHint: "Each step has an owner. Follow the process here.",
+        guide: {
+          application: {
+            title: "Approved application",
+            body: "iFood reviews and approves the application connecting the systems. MaWall follows this step.",
+            owner: "iFood and MaWall",
+          },
+          permission: {
+            title: "Your store authorizes",
+            body: "The restaurant owner authorizes the application on iFood. The store ID must match the connection.",
+            owner: "Store owner",
+          },
+          operation: {
+            title: "Verified operation",
+            body: "MaWall activates the authorized connection and verifies order receipt and progress with the store.",
+            owner: "MaWall and your store",
+          },
+        },
+        openPartner: "Open Partner Portal",
+        diagnostics: "Detailed integration diagnostics",
+        formTitle: "Let's connect your store",
+        formHint:
+          "Enter your store name and iFood ID. MaWall handles application access.",
+        formProgress: "Connection setup",
+        detailsStep: "Enter details",
+        reviewStep: "Review and save",
+        storeSection: "Your restaurant",
+        merchantHint:
+          "This ID identifies your store on iFood. It is not the business tax ID.",
+        findId: "Where can I find the store ID?",
+        findIdHelp:
+          "Sign in to the Partner Portal with the restaurant account and check its store details. If you cannot find the ID, ask the person managing the integration. Copy the entire identifier, including dashes.",
+        appSection: "Application access",
+        appHint:
+          "These are the integration application's credentials, not the restaurant's iFood password. If MaWall manages the application, ask the technical administrator to complete this section.",
+        secretHint:
+          "The server protects the key. It will not be displayed again after saving.",
+        optionalTitle: "Internal reference and commission",
+        optionalTag: "Optional",
+        reviewTitle: "Do these details look right?",
+        reviewHint:
+          "Check the restaurant before saving. You can then verify iFood access.",
+        afterSave:
+          "Saving keeps the connection in setup. Orders start arriving only after authorization and operational activation.",
+        protected: "Key protected when saved",
+      },
+      setup: {
+        step: "Step {{step}} of 2",
+        title: "Connect your restaurant",
+        subtitle: "Add your store details and check access to iFood.",
+        emptyTitle: "Start with your store",
+        emptyBody:
+          "Select New connection to enter your store name and iFood store ID.",
+        boundary:
+          "Saving details prepares the connection. To receive and manage real orders, iFood must approve the application, the store must authorize it, and MaWall must enable operations.",
+        saved: "Details saved. Check access to verify the store connection.",
+        checked:
+          "Access checked. Review the conditions below before operating real orders.",
+        checkFailed:
+          "iFood did not confirm access to this store. Check the ID, credentials and authorization in the Partner Portal. Code: {{code}}.",
+        failed: "Could not save or verify the connection. Please try again.",
+        edit: "Edit details",
+        openOperation: "Open operations",
+        viewOrders: "View orders",
+        save: "Save details",
+        verify: "Check access",
+        pause: "Pause connection",
+        reopen: "Resume setup",
+        reopened:
+          "Setup reopened. Check access and the requirements before resuming operations.",
+        credentials: "Credentials",
+        credentialsSaved: "Stored securely",
+        credentialsMissing: "Not provided yet",
+        notInformed: "Not provided yet",
+        keepSecret:
+          "Leave blank to keep the stored credential. It is never displayed again.",
+      },
       hub: {
         connectionsTitle: "Connections",
         openConnection: "Open connection",
@@ -27,8 +172,7 @@ const enUSIntegrations: IntegrationsResource = {
       },
       catalogUnavailable: {
         title: "Catalog available, publishing not supported",
-        body:
-          "This adapter declares catalog capabilities, but it does not yet provide a safe publishing operation on this screen.",
+        body: "This adapter declares catalog capabilities, but it does not yet provide a safe publishing operation on this screen.",
       },
       orders: {
         title: "Orders for this connection",
@@ -54,8 +198,7 @@ const enUSIntegrations: IntegrationsResource = {
         webhooks: "Public webhooks",
         receiptsTitle: "Events received from the provider",
         commandsTitle: "Commands sent to the provider",
-        filteredJournal:
-          "Sanitized journal, limited to 25 items per snapshot.",
+        filteredJournal: "Sanitized journal, limited to 25 items per snapshot.",
         loading: "Loading journal…",
         reload: "Try again",
         empty: "No records on this page.",
@@ -82,17 +225,22 @@ const enUSIntegrations: IntegrationsResource = {
           financialUnavailable:
             "This connection's credential has no Financial module enabled (production requires its own homologation; sandbox requires the homologation header).",
           adapterUnsupported: "This partner does not offer finance reads.",
-          fileNotFound: "iFood has not generated the reconciliation file for this month yet.",
+          fileNotFound:
+            "iFood has not generated the reconciliation file for this month yet.",
           other: "iFood did not answer ({{reason}}). {{detail}}",
         },
         sales: {
           title: "Sales",
-          clamped: "Showing {{begin}} to {{end}}: iFood limits sales queries to {{days}} days.",
+          clamped:
+            "Showing {{begin}} to {{end}}: iFood limits sales queries to {{days}} days.",
           exportCsv: "Export CSV",
-          truncated: "Read {{read}} pages and iFood still announced more — shorten the period to see everything.",
+          truncated:
+            "Read {{read}} pages and iFood still announced more — shorten the period to see everything.",
           empty: "No sales in the period.",
-          unmatched_one: "{{count}} iFood sale has no matching order here (before the connection or from another system).",
-          unmatched_other: "{{count}} iFood sales have no matching order here (before the connection or from another system).",
+          unmatched_one:
+            "{{count}} iFood sale has no matching order here (before the connection or from another system).",
+          unmatched_other:
+            "{{count}} iFood sales have no matching order here (before the connection or from another system).",
           ourOrder: "Our order {{code}}",
           notOurs: "No order of ours",
           noEstimate: "No estimate of ours",
@@ -120,8 +268,10 @@ const enUSIntegrations: IntegrationsResource = {
         },
         events: {
           title: "Financial events",
-          clamped: "Showing {{begin}} to {{end}}: iFood limits event queries to {{days}} days.",
-          truncated: "There are more events than fit in one read — shorten the period.",
+          clamped:
+            "Showing {{begin}} to {{end}}: iFood limits event queries to {{days}} days.",
+          truncated:
+            "There are more events than fit in one read — shorten the period.",
           empty: "No financial events in the period.",
           noImpact: "no payout impact",
           impactYes: "Yes",
@@ -183,7 +333,8 @@ const enUSIntegrations: IntegrationsResource = {
           generatedAt: "File generated by iFood on {{at}}.",
           generated: "File generated by iFood.",
           download: "Download iFood CSV",
-          noSummary: "Could not read the file ({{reason}}). The download link still works.",
+          noSummary:
+            "Could not read the file ({{reason}}). The download link still works.",
           showSample_one: "Show the file row",
           showSample_other: "Show the first {{count}} rows of the file",
           summary: {
@@ -198,12 +349,15 @@ const enUSIntegrations: IntegrationsResource = {
           body: "Asks iFood for a reconciliation file from {{begin}} to {{end}}. It takes a few minutes to be ready.",
           request: "Request reconciliation for the period",
           check: "Check",
-          noPermission: "Requesting reconciliation requires the integrations settings permission.",
+          noPermission:
+            "Requesting reconciliation requires the integrations settings permission.",
           status: "Request {{id}} · status: {{status}} · month {{competence}}",
-          pending: "iFood is still generating the file. Check again in a few minutes.",
+          pending:
+            "iFood is still generating the file. Check again in a few minutes.",
           listTitle: "Reconciliation requests for this connection",
           listEmpty: "No on-demand reconciliation requests yet.",
-          polling: "A request has no file yet — checking iFood every {{seconds}} s.",
+          polling:
+            "A request has no file yet — checking iFood every {{seconds}} s.",
           rowPeriod: "{{begin}} to {{end}}",
           rowRequestedAt: "requested at {{at}}",
           rowPending: "waiting for the file",
@@ -268,7 +422,8 @@ const enUSIntegrations: IntegrationsResource = {
           "iFood rules: the store has {{days}} days to answer each review; a published answer can be edited for {{minutes}} minutes, in the iFood app.",
         deadline: "Answer by {{at}} ({{days}} days)",
         deadlineOver: "Answer deadline passed on {{at}}",
-        deadlineUnknown: "{{days}}-day deadline from publication (date not provided)",
+        deadlineUnknown:
+          "{{days}}-day deadline from publication (date not provided)",
         editWindow:
           "Once published, the answer can be edited for {{minutes}} minutes — in the iFood app.",
         partnerCheck: "Check on iFood",
@@ -276,7 +431,8 @@ const enUSIntegrations: IntegrationsResource = {
         partnerAnswered: "On iFood, at {{at}}: already has a published answer",
         partnerUnanswered: "On iFood, at {{at}}: still unanswered",
         partnerUnavailable: "iFood could not be checked ({{reason}}).",
-        partnerGone: "iFood did not find this review (it may have been removed).",
+        partnerGone:
+          "iFood did not find this review (it may have been removed).",
         partnerError: "Could not check iFood right now.",
         alreadyAnswered:
           "This review already has an answer sent — reload to see it.",
@@ -294,6 +450,16 @@ const enUSIntegrations: IntegrationsResource = {
         title: "Production readiness",
         subtitle: "What is still missing to serve real customers on iFood.",
         score: "{{ready}} of {{total}} ready",
+        readOnly: {
+          subtitle:
+            "Read-only conditions for this connection, without configuration actions.",
+          scopeNote:
+            "This is a general diagnostic. The list may include optional modules; requirements depend on the approved scope for this connection's application. This diagnostic does not prove that approval or enable operations.",
+          score: "{{ready}} of {{total}} checks satisfied",
+          nextLabel: "Main observed issue",
+          allReady:
+            "No pending issues in the checks received. This does not prove production approval.",
+        },
         loading: "Checking each item…",
         loadError: "Could not build the checklist right now.",
         empty: "No readiness item for this account.",
@@ -323,8 +489,45 @@ const enUSIntegrations: IntegrationsResource = {
           MERCHANT: "You",
         },
         items: {
+          ifood_application_review: {
+            title: "iFood application approval",
+            detail: "Check the application status in the Developer Portal.",
+            details: {
+              unknown:
+                "No documented observation matches the clientId declared in this connection. Check the application's identity and status in the Developer Portal; an active connection does not prove approval.",
+              approved:
+                "The latest documented observation shows an approved application. Store authorization and system activation remain separate checks.",
+              pending:
+                "The latest Portal observation does not show production approval for the application. The approved Order/Events test is preserved; follow the application review without repeating the test because of this notice.",
+            },
+          },
+          ifood_merchant_authorization: {
+            title: "Store authorization for this application",
+            detail: "Confirm the application's access to this store in iFood.",
+            details: {
+              unknown:
+                "Authorization for this store has not been documented. A merchantId or an active MaWall connection does not prove iFood authorization.",
+              documented:
+                "This store appears in the application's latest documented observation. Verify access with the corresponding credential before activation; this read does not contact the partner.",
+              missing:
+                "This store does not appear as authorized in the application's latest observation. Request and confirm iFood access before receiving real orders.",
+            },
+          },
+          ifood_runtime: {
+            title: "Production operation in MaWall",
+            detail:
+              "System activation is separate from application homologation.",
+            details: {
+              blocked:
+                "iFood production operation remains disabled in this environment. Homologation, application review and store authorization are separate steps; this screen does not activate the integration or allow commands.",
+              enabled:
+                "The production environment allows the integration to execute. This does not replace application approval, store authorization or evidence for each module.",
+            },
+          },
           connection_active: {
             title: "Connection active and syncing",
+            readOnlyDetail:
+              "Operation requires an active connection and an event read within the last 5 minutes, checked in the event intake item. Connection tests and synchronization are not available in this diagnostic.",
             detail:
               "The connection must be active with a sync in the last 5 minutes. If it stalled, test the connection and run a sync on this screen.",
           },
@@ -335,16 +538,22 @@ const enUSIntegrations: IntegrationsResource = {
           },
           catalog_published: {
             title: "Menu published on iFood",
+            readOnlyDetail:
+              "Checks menu publication by MaWall through the Catalog module. Publishing is not available in this diagnostic.",
             detail:
               "Publish the menu in the publication panel on this screen. Without it the customer sees neither price nor availability.",
           },
           products_unmapped: {
             title: "Products without mapping",
+            readOnlyDetail:
+              "Unmapped products may prevent local order processing. Mappings cannot be changed in this diagnostic.",
             detail:
               "Every product sold on the channel needs a mapping. Clear the pending ones in the divergence list on this screen.",
           },
           commission_configured: {
             title: "Commission configured",
+            readOnlyDetail:
+              "The configured commission supports order financial estimates. Editing is not available in this diagnostic.",
             detail:
               "Enter your contract commission in the channel fees panel. Without it the financial report estimates the wrong number.",
           },
@@ -364,9 +573,15 @@ const enUSIntegrations: IntegrationsResource = {
               "Answer the Negotiation Platform disputes before the deadline. After it expires iFood decides alone.",
           },
           homologation_order: {
-            title: "Order module homologation",
+            title: "Order and Events homologation test",
             detail:
-              "Self-service wizard in Developer Portal > Homologation > New homologation (app owner only, company account): app, test store, Polling; tests connectivity, confirm, cancel, dispatch and conclude. Instant report plus a final expert review. Rejected: fix and retry only 4 hours later. If the Portal still shows the legacy process, it is a ticket + ~45 minute session and a 15 day wait per failure.",
+              "Check the application's report under Homologation in the Developer Portal. The test, application review and access to stores are separate steps.",
+            details: {
+              approved:
+                "This application's Order/Events test was approved using polling. Test approval does not enable other modules, finish the application review or automatically authorize restaurants.",
+              unknown:
+                "No homologation report has been identified for the application declared in this connection. Check Homologation in the Developer Portal; a missing local record is not a rejection and does not require repeating an approved test.",
+            },
           },
           homologation_logistics: {
             title: "Logistics module homologation",
@@ -390,8 +605,14 @@ const enUSIntegrations: IntegrationsResource = {
           },
           widget_configured: {
             title: "Widget configured",
+            readOnlyDetail:
+              "Checks the Widget configuration. Chat, notifications and tracking are not loaded in this diagnostic.",
             detail:
               "Configure the Widget in the Developer Portal to embed chat, notifications and tracking on this screen.",
+          },
+          orders_awaiting_reprocess: {
+            readOnlyDetail:
+              "Checks received orders still awaiting local processing. Reprocessing is not available in this diagnostic.",
           },
         },
       },
@@ -507,7 +728,8 @@ const enUSIntegrations: IntegrationsResource = {
       },
       merchant: {
         title: "Store on iFood",
-        subtitle: "Store state, pause and hours — without opening the partner portal.",
+        subtitle:
+          "Store state, pause and hours — without opening the partner portal.",
         brand: "iFood",
         statusAria: "iFood store state by operation",
         statusEmpty: "iFood returned no operation for this store.",
@@ -591,7 +813,8 @@ const enUSIntegrations: IntegrationsResource = {
           sunday: "Sunday",
         },
         pause: {
-          notReopenable: "Pause applied by iFood — only the partner portal can reopen it.",
+          notReopenable:
+            "Pause applied by iFood — only the partner portal can reopen it.",
           activeNow: "Store paused right now, until {{end}}.",
           alreadyGone:
             "That pause no longer existed on iFood — the store was not paused.",
@@ -648,8 +871,7 @@ const enUSIntegrations: IntegrationsResource = {
         },
         autoAccept: {
           title: "Automatic acceptance",
-          body:
-            "iFood cancels an unconfirmed order after 8 minutes, with a penalty for the store. With automatic acceptance the order goes straight to production — only turn it on when menu and stock are up to date.",
+          body: "iFood cancels an unconfirmed order after 8 minutes, with a penalty for the store. With automatic acceptance the order goes straight to production — only turn it on when menu and stock are up to date.",
           on: "On",
           off: "Off",
           enabled: "Automatic acceptance on.",
@@ -661,17 +883,16 @@ const enUSIntegrations: IntegrationsResource = {
       connectionsNavAria: "Configured connections",
       shadowMode: "Shadow mode · read only",
       uncertified: {
-        title: "Released without certification — read before using",
+        title: "Each integration has its own operating scope",
         decision:
-          "This area was unlocked on 2026-08-16 by the owner's decision, WITHOUT INT-01 certification. No acceptance criteria were proven item by item, unlike the delivery module and read-only AI.",
+          "The checklist separates the homologation test, application review, store access and activation in MaWall.",
         notHomologated:
-          "The store is NOT homologated with iFood. Order, Logistics and Financial are still pending in the Developer Portal — the checklist below lists each one.",
+          "Order/Events approval applies to that scope; other modules need their own permissions and evidence.",
         noCredential:
-          "Without the partner credentials (clientId, clientSecret and merchantId) on the connection, nothing leaves this screen: no command reaches iFood.",
-        cost:
-          "Sending a production command to a store that is not homologated can burn the registration. Order: wizard with 1 attempt every 4 hours; Catalog, Financial, Merchant and Review: analyst session and a 15-day wait per failure.",
+          "The credential must match the application and the authorized store. A connection marked active does not confirm those steps on its own.",
+        cost: "Reading readiness does not activate the integration. Operations remain subject to each environment's permissions and rules.",
         docLink:
-          "Decision record: docs/releases/int01-owner-release-2026-08-16.md",
+          "Documented evidence identifies the date and application it belongs to.",
       },
       refresh: "Refresh",
       newConnection: "New connection",
@@ -751,8 +972,7 @@ const enUSIntegrations: IntegrationsResource = {
       },
       commission: {
         title: "Channel fees",
-        body:
-          "Estimate used by the channels report — iFood does not expose the real commission through the API. Applies to upcoming orders: already recorded orders keep the commission from their time.",
+        body: "Estimate used by the channels report — iFood does not expose the real commission through the API. Applies to upcoming orders: already recorded orders keep the commission from their time.",
         label: "Commission — own delivery (%)",
         unset:
           "No commission configured: iFood orders come in without a fee estimate and the channels report warns about it.",
@@ -793,13 +1013,13 @@ const enUSIntegrations: IntegrationsResource = {
           "There is no browser upload. Without CSV_SOURCE_LOADER on the backend, the test will fail closed.",
         sandboxSecret: "Sandbox credential",
         secretHint:
-          "Sent once over TLS to generate a scoped:v* handle. The text is cleared from the wizard memory after the attempt and never enters the config.",
+          "The credential is stored securely on the server and will not be displayed again.",
         clientId: "Sandbox client ID",
         documentIds: "Optional NFC-e IDs",
         documentIdsPlaceholder: "One Nuvem Fiscal generated ID per line",
         ifoodMerchantId: "iFood merchant ID",
         ifoodMerchantIdHint:
-          "The store identifier in the Merchant API. Without it the order polling does not know which store to read.",
+          "Enter the identifier of the store that authorized this application in iFood.",
         ifoodClientId: "Application client ID",
         ifoodSecret: "Application client secret",
         ifoodCommission: "Channel commission (%)",
@@ -817,7 +1037,7 @@ const enUSIntegrations: IntegrationsResource = {
           missing: "required — not provided yet",
           commissionUnset: "not configured — the channels report will warn",
           aside:
-            "The server registers the credential with step-up MFA, returns a handle scoped to the tenant, branch and provider, and only that handle goes to the connection.",
+            "Check the store and application before saving. A security confirmation may be required to protect the credentials.",
         },
         back: "Back",
         continue: "Continue",
@@ -853,7 +1073,7 @@ const enUSIntegrations: IntegrationsResource = {
           description:
             "Mirror of marketplace orders through the Merchant API. It does not accept, dispatch or cancel orders on iFood.",
           readiness:
-            "Requires an iFood Developer application credential and an approved merchant; without them the connection stays a draft.",
+            "Use the credentials of the application authorized for this store. Saving prepares the connection; operation depends on the readiness checks below.",
         },
       },
       health: {
@@ -903,7 +1123,8 @@ const enUSIntegrations: IntegrationsResource = {
           pollingMinInterval: "shortest polling interval",
           pollingRequests: "polls",
           orderReads: "order reads",
-          orderReadsDetail: "{{reads}} reads across {{orders}} orders · max {{max}}",
+          orderReadsDetail:
+            "{{reads}} reads across {{orders}} orders · max {{max}}",
           overRead: "orders read > {{limit}}x",
           notMeasured: "—",
           seconds: "{{value}} s",
@@ -953,7 +1174,8 @@ const enUSIntegrations: IntegrationsResource = {
             "{{orders}} order(s) read more than {{limit}} times (max {{max}}).",
           POLLING_TOO_FAST:
             "Polling under {{limit}} s on {{count}} interval(s); the shortest was {{min}} s.",
-          INACTIVITY: "Integration unused for more than {{days}} days; the partner deactivates the app.",
+          INACTIVITY:
+            "Integration unused for more than {{days}} days; the partner deactivates the app.",
           unknown: "Unknown violation.",
         },
         warnings: {
@@ -1018,7 +1240,8 @@ const enUSIntegrations: IntegrationsResource = {
             "It is at the partner for {{price}} and has no product here. Point it at the local product.",
         },
         productEvidence: "{{quantity}}x · order {{order}}",
-        noReferenceWarning: "The partner sent no code for this item: the link applies to this name only.",
+        noReferenceWarning:
+          "The partner sent no code for this item: the link applies to this name only.",
         title: "Reconciliation",
         subtitle: "Real mapping issues",
         exactMatches_one: "{{count}} exact match",
@@ -1166,9 +1389,9 @@ const enUSIntegrations: IntegrationsResource = {
         blockers: {
           title_one: "{{count}} partner item will be skipped",
           title_other: "{{count}} partner items will be skipped",
-          body:
-            "These items cannot become products here. The rest of the import proceeds normally — fix them in the partner's portal if you want to bring them later.",
-          withoutName: "An item without a name at the partner cannot become a product.",
+          body: "These items cannot become products here. The rest of the import proceeds normally — fix them in the partner's portal if you want to bring them later.",
+          withoutName:
+            "An item without a name at the partner cannot become a product.",
           invalidPrice: "Invalid price at the partner: {{name}}.",
           duplicateName:
             "Another partner item already uses this name: {{name}}. Two products with the same name cannot coexist in the menu.",
@@ -1178,8 +1401,7 @@ const enUSIntegrations: IntegrationsResource = {
             "{{count}} product will be born with the partner's price as its house price",
           title_other:
             "{{count}} products will be born with the partner's price as their house price",
-          body:
-            "There is no other price source for a product that does not exist here yet. Marketplace prices usually already carry the commission — if the same product also sells in the dining room, review the house price after importing. The partner's price is stored as the channel price and will not change when you adjust the dining-room one.",
+          body: "There is no other price source for a product that does not exist here yet. Marketplace prices usually already carry the commission — if the same product also sells in the dining room, review the house price after importing. The partner's price is stored as the channel price and will not change when you adjust the dining-room one.",
           fixInMenu: "Open the menu",
           acknowledge:
             "I understand the house price will be born equal to the partner's and that I need to review it.",
@@ -1189,35 +1411,32 @@ const enUSIntegrations: IntegrationsResource = {
             "{{count}} item will be matched to one of your products by name",
           title_other:
             "{{count}} items will be matched to your products by name",
-          body:
-            "A similar name is not proof. Check in the table below that each match is really the right product: a wrong match writes the channel price and the link onto the wrong product, and undoing it means going through reconciliation.",
+          body: "A similar name is not proof. Check in the table below that each match is really the right product: a wrong match writes the channel price and the link onto the wrong product, and undoing it means going through reconciliation.",
           acknowledge: "I reviewed the name matches in the table.",
         },
         stockless: {
           title_one: "{{count}} product will sell without drawing down stock",
-          title_other: "{{count}} products will sell without drawing down stock",
-          body:
-            "These products have no recipe, so a sale on iFood goes out without deducting a single ingredient — and it is silent: the order comes in, the kitchen cooks, and the gap only shows up in the end-of-month inventory. iFood does not know your ingredients; the recipe can only be entered here. You can import now and enter them later, but the sooner the less wrong stock.",
+          title_other:
+            "{{count}} products will sell without drawing down stock",
+          body: "These products have no recipe, so a sale on iFood goes out without deducting a single ingredient — and it is silent: the order comes in, the kitchen cooks, and the gap only shows up in the end-of-month inventory. iFood does not know your ingredients; the recipe can only be entered here. You can import now and enter them later, but the sooner the less wrong stock.",
           fixInStock: "Set up recipes",
         },
         divergence: {
-          title_one: "{{count}} product has a channel price different from the partner's",
+          title_one:
+            "{{count}} product has a channel price different from the partner's",
           title_other:
             "{{count}} products have channel prices different from the partner's",
-          body:
-            "Someone already decided a channel price for these products and it does not match what is published at the partner. The import does not overwrite that decision — the number stays. Publish to push your price, or adjust it in the menu.",
+          body: "Someone already decided a channel price for these products and it does not match what is published at the partner. The import does not overwrite that decision — the number stays. Publish to push your price, or adjust it in the menu.",
         },
         paused: {
           title_one: "{{count}} item arrives unavailable",
           title_other: "{{count}} items arrive unavailable",
-          body:
-            "They are paused at the partner, so they come in here as unavailable. Enable them in the menu when they sell again.",
+          body: "They are paused at the partner, so they come in here as unavailable. Enable them in the menu when they sell again.",
         },
         overCap: {
           title_one: "{{count}} item will be left out of this import",
           title_other: "{{count}} items will be left out of this import",
-          body:
-            "The import is capped per round: only the first {{limit}} come in now. Import, read the plan again, and bring the rest.",
+          body: "The import is capped per round: only the first {{limit}} come in now. Import, read the plan again, and bring the rest.",
         },
         items: {
           title: "Item by item",
@@ -1260,7 +1479,8 @@ const enUSIntegrations: IntegrationsResource = {
         },
         localOnly: {
           title: "Exist only in your menu",
-          body_one: "{{count}} of your products has no counterpart at the partner.",
+          body_one:
+            "{{count}} of your products has no counterpart at the partner.",
           body_other:
             "{{count}} of your products have no counterpart at the partner.",
           keepNotice:
@@ -1269,8 +1489,7 @@ const enUSIntegrations: IntegrationsResource = {
         station: {
           label: "Production station for the new products",
           placeholder: "Choose the station…",
-          help:
-            "A product without a station never reaches the kitchen: the order comes in and nobody prepares it. Pick one for all new products now — you can change it product by product later, in the menu.",
+          help: "A product without a station never reaches the kitchen: the order comes in and nobody prepares it. Pick one for all new products now — you can change it product by product later, in the menu.",
           noneTitle: "This branch has no production station registered",
           noneBody:
             "The products will be created without production routing, and the iFood order will not show up in the kitchen. Register the stations in Settings and set each product's station in the menu.",
@@ -1300,8 +1519,7 @@ const enUSIntegrations: IntegrationsResource = {
           claim: {
             title_one: "One step left: publish to close the link",
             title_other: "{{count}} items left to close: publish the menu",
-            body:
-              "The items are linked here, but the partner does not carry this system's code yet. Publish the menu to stamp it onto the items that already exist there — publishing now updates those items instead of creating copies. Until that happens the link depends on this connection and is lost if it is reset.",
+            body: "The items are linked here, but the partner does not carry this system's code yet. Publish the menu to stamp it onto the items that already exist there — publishing now updates those items instead of creating copies. Until that happens the link depends on this connection and is lost if it is reset.",
           },
           outcome: {
             created: "Product created",
@@ -1325,7 +1543,8 @@ const enUSIntegrations: IntegrationsResource = {
         confirmMismatch:
           "The typed value does not match the id above — use the Copy button instead of typing.",
         title: "Publish the menu to the partner",
-        subtitle: "Mandatory review: this is the only operation here that writes to the store",
+        subtitle:
+          "Mandatory review: this is the only operation here that writes to the store",
         brandLabel: "iFood",
         intro:
           "Nothing is sent before you review the plan item by item. Reading the partner catalog is a live call and only happens when you ask for it.",
@@ -1386,35 +1605,30 @@ const enUSIntegrations: IntegrationsResource = {
         housePrice: {
           title_one: "{{count}} item with no channel price",
           title_other: "{{count}} items with no channel price",
-          body:
-            "They would go up with the dining-room price. The marketplace withholds a commission on every sale, so the counter price sells there with the margin cut by the fee.",
+          body: "They would go up with the dining-room price. The marketplace withholds a commission on every sale, so the counter price sells there with the margin cut by the fee.",
           acknowledge:
             "I understand I am publishing dining-room prices to a channel that charges a commission.",
           fixInMenu: "Set a channel price in the menu",
         },
         priceRisk: {
           title: "Largest price swing: {{amount}}",
-          body:
-            "A price going down is a loss you do not get back: the store sells cheaper until someone notices. Check the swing column before confirming.",
+          body: "A price going down is a loss you do not get back: the store sells cheaper until someone notices. Check the swing column before confirming.",
           acknowledge: "I reviewed the price swings in the list.",
         },
         paused: {
           title_one: "{{count}} item would go up paused",
           title_other: "{{count}} items would go up paused",
-          body:
-            "An item unavailable here goes up as unavailable there: it stays visible at the partner without taking orders, instead of vanishing from the menu.",
+          body: "An item unavailable here goes up as unavailable there: it stays visible at the partner without taking orders, instead of vanishing from the menu.",
         },
         partnerPaused: {
           title_one: "{{count}} target section is paused at the partner",
           title_other: "{{count}} target sections are paused at the partner",
-          body:
-            "The partner hides the items of a paused section: they would go up invisible to customers until someone reactivates the section in the portal.",
+          body: "The partner hides the items of a paused section: they would go up invisible to customers until someone reactivates the section in the portal.",
         },
         overCap: {
           title_one: "{{count}} item will be left out of this publication",
           title_other: "{{count}} items will be left out of this publication",
-          body:
-            "The write to the partner is capped per publication: only the first {{limit}} items go up now. The rest will come back as “Not sent” — publish, read the plan again, and publish what is left.",
+          body: "The write to the partner is capped per publication: only the first {{limit}} items go up now. The rest will come back as “Not sent” — publish, read the plan again, and publish what is left.",
         },
         items: {
           title: "Item by item",
@@ -1450,8 +1664,10 @@ const enUSIntegrations: IntegrationsResource = {
         },
         orphans: {
           title: "Only at the partner",
-          body_one: "{{count}} item is published there and is not in your menu.",
-          body_other: "{{count}} items are published there and are not in your menu.",
+          body_one:
+            "{{count}} item is published there and is not in your menu.",
+          body_other:
+            "{{count}} items are published there and are not in your menu.",
           keepNotice:
             "Nothing will be deleted. Publishing removes no item from the store: if one of these should stop selling, pause it in the partner portal.",
         },

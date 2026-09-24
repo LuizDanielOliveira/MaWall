@@ -61,10 +61,8 @@ export function buildClientErrorDiagnostic(input: {
 }
 
 function compiledReleaseSha(): string {
-  const meta = import.meta as ImportMeta & {
-    env?: { VITE_APP_COMMIT?: string };
-  };
-  return meta.env?.VITE_APP_COMMIT ?? "";
+  // Keep this expression direct: Vite replaces it with the build's commit.
+  return import.meta.env?.VITE_APP_COMMIT ?? "";
 }
 
 export function reportClientError(

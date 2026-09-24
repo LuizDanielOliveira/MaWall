@@ -210,6 +210,34 @@ test("volume retido por decisao do dono e declarado, nunca escondido", () => {
   );
 });
 
+test("inventario prende UUIDs de producao e aceita renome de exibicao", () => {
+  const inventory = completeRailwayInventoryV2();
+  inventory.project.name = "Mawall Tecnology Sistems";
+  assert.deepEqual(railwayInventoryProblems(inventory), []);
+  for (const [scope, field] of [
+    ["project", "project.id"],
+    ["environment", "environment.id"],
+  ]) {
+    const wrong = structuredClone(inventory);
+    wrong[scope].id = "90000000-0000-4000-8000-000000000999";
+    assert.ok(
+      railwayInventoryProblems(wrong).some((message) =>
+        message.includes(`${field} diverge`),
+      ),
+    );
+    assert.throws(
+      () => assertValidRailwayInventoryProjection(wrong),
+      /RAILWAY_INVENTORY_PROJECTION_INVALID/u,
+    );
+  }
+  inventory.project.name = "Mawall?token=secret";
+  assert.ok(
+    railwayInventoryProblems(inventory).some((message) =>
+      message.includes("project.name"),
+    ),
+  );
+});
+
 test("inventario Railway aceita somente schema v2 sanitizado e fechado", () => {
   assert.deepEqual(railwayInventoryProblems(completeRailwayInventoryV2()), []);
   // O snapshot versionado passou a ser uma captura v2 autenticada real
@@ -1347,7 +1375,10 @@ test("adapter obrigatorio nao-real reprova em TODOS os modos, um por um", () => 
 test("promotion.waivers nao aceita waiver silencioso", async () => {
   const manifest = JSON.parse(
     await readFile(
-      new URL("../../docs/releases/rel-00-beta-candidate.json", import.meta.url),
+      new URL(
+        "../../docs/releases/rel-00-beta-candidate.json",
+        import.meta.url,
+      ),
       "utf8",
     ),
   );
@@ -1356,7 +1387,10 @@ test("promotion.waivers nao aceita waiver silencioso", async () => {
 
   const waived = structuredClone(manifest);
   waived.promotion.waivers = [
-    { code: "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL", reason: "depois eu vejo" },
+    {
+      code: "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
+      reason: "depois eu vejo",
+    },
   ];
   assert.match(
     candidateManifestProblems(waived).join("\n"),
@@ -1480,7 +1514,11 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // 22 -> 25 em 26/08/2026: os tres `DROP COLUMN` que descartam endereco IP em
   // texto claro (`20260826120000_ip_e_dado_pessoal`). Sao a unica excecao desta
   // lista em que a PERDA DE DADO e o objetivo declarado, e nao um custo aceito.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 25);
+  // 25 -> 30: three transactional CHECK replacements and the additive ledger
+  // function/trigger, with PostgreSQL fixtures and whole-file digest binding.
+  // 30 -> 33: terminal expand-only enums, zero production census and hard-off.
+  // 33 -> 35: source-revision trigger keeps legacy NULL and fences races.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 35);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(
@@ -1493,6 +1531,8 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   for (const exception of REVIEWED_BETA_MIGRATION_EXCEPTIONS) {
     assert.match(exception.path, /^services\/api\/prisma\/migrations\//u);
     assert.match(exception.statementSha256, /^[0-9a-f]{64}$/u);
+    if (exception.migrationSha256)
+      assert.match(exception.migrationSha256, /^[0-9a-f]{64}$/u);
     assert.ok(exception.rationale.length >= 40);
   }
 

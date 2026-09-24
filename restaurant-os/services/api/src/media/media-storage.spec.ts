@@ -189,8 +189,13 @@ describe('teto de tamanho', () => {
 });
 
 describe('uso declarado', () => {
-  it('aceita apenas os tres usos do enum', () => {
-    for (const uso of ['STORE_LOGO', 'STORE_COVER', 'PRODUCT_PHOTO']) {
+  it('aceita apenas os quatro usos do enum', () => {
+    for (const uso of [
+      'STORE_LOGO',
+      'STORE_COVER',
+      'PRODUCT_PHOTO',
+      'PRODUCT_VIDEO',
+    ]) {
       expect(assertMediaKind(uso)).toBe(uso);
     }
   });
@@ -198,6 +203,65 @@ describe('uso declarado', () => {
   it('recusa qualquer outro', () => {
     for (const uso of ['BANNER', 'store_logo', '', undefined, 7]) {
       expect(codeOf(() => assertMediaKind(uso))).toBe(MEDIA_ERROR.KIND_INVALID);
+    }
+  });
+});
+
+describe('product media boundaries', () => {
+  it('allows video only for PRODUCT_VIDEO, keeping images for other kinds', () => {
+    expect(assertMediaContentType('video/mp4', 'PRODUCT_VIDEO')).toBe(
+      'video/mp4',
+    );
+    expect(assertMediaContentType('video/webm', 'PRODUCT_VIDEO')).toBe(
+      'video/webm',
+    );
+    for (const kind of [
+      'PRODUCT_PHOTO',
+      'STORE_LOGO',
+      'STORE_COVER',
+    ] as const) {
+      expect(() => assertMediaContentType('video/mp4', kind)).toThrow(
+        MediaStorageError,
+      );
+    }
+    expect(() => assertMediaContentType('image/png', 'PRODUCT_VIDEO')).toThrow(
+      MediaStorageError,
+    );
+  });
+
+  it('does not increase the photo limit while allowing a 50MiB video', () => {
+    expect(assertMediaByteSize(50 * 1024 * 1024, 'PRODUCT_VIDEO')).toBe(
+      50 * 1024 * 1024,
+    );
+    expect(() =>
+      assertMediaByteSize(50 * 1024 * 1024 + 1, 'PRODUCT_VIDEO'),
+    ).toThrow(MediaStorageError);
+    expect(() =>
+      assertMediaByteSize(4 * 1024 * 1024 + 1, 'PRODUCT_PHOTO'),
+    ).toThrow(MediaStorageError);
+  });
+
+  it('binds the confirmation kind and rejects arbitrary same-branch paths', () => {
+    const key = buildStorageKey({
+      scope: TENANT_A,
+      kind: 'STORE_LOGO',
+      contentType: 'image/png',
+      randomId: RANDOM,
+    });
+    expect(() =>
+      assertStorageKeyBelongsTo(key, TENANT_A, 'PRODUCT_PHOTO'),
+    ).toThrow(MediaStorageError);
+    for (const suffix of [
+      'product_photo/mine.png',
+      'product_photo/a.png?ignored',
+      'product_photo/x/foto.png',
+    ]) {
+      expect(() =>
+        assertStorageKeyBelongsTo(
+          storageKeyPrefix(TENANT_A) + suffix,
+          TENANT_A,
+        ),
+      ).toThrow(MediaStorageError);
     }
   });
 });

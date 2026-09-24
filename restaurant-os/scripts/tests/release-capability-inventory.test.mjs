@@ -67,7 +67,7 @@ test("a arvore de verdade passa — senao os casos vermelhos nao valem nada", as
   t.after(() => rm(destino, { recursive: true, force: true }));
   const { code, saida } = rodar(destino);
   assert.equal(code, 0, saida);
-  assert.match(saida, /16 capacidades declaradas nos 5 servicos/);
+  assert.match(saida, /17 capacidades declaradas nos 5 servicos/);
 });
 
 test("O INCIDENTE DE 18/09: capacidade na API e ausente nos quatro workers", async (t) => {

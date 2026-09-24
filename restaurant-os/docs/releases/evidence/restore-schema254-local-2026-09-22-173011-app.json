@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "status": "FAILED",
+  "startedAt": "2026-09-22T17:35:43.744Z",
+  "applicationStarted": false,
+  "scope": "LOCAL_API_READ_SMOKE_OVER_RESTORED_AND_UPGRADED_PRODUCTION_BACKUP",
+  "sourceSha": "41105334d072e3f3671e5a11da38c18ed55b7c49",
+  "sourceExport": "C:\\Users\\Luiz\\.codex\\worktrees\\auditoria-main-20260921\\MaWall\\restaurant-os\\.tmp\\restore-api-source-41105334\\restaurant-os\\services\\api",
+  "entrypoint": "Real bootstrapApi + AppModule; bind address forced to 127.0.0.1; telemetry entrypoint not started",
+  "network": {
+    "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
+    "osFirewallOrContainer": false,
+    "selfTests": [
+      {
+        "transport": "tcp",
+        "blocked": true
+      },
+      {
+        "transport": "tls",
+        "blocked": true
+      },
+      {
+        "transport": "dns",
+        "blocked": true
+      },
+      {
+        "transport": "udp",
+        "blocked": true
+      },
+      {
+        "transport": "http",
+        "blocked": true
+      },
+      {
+        "transport": "https",
+        "blocked": true
+      },
+      {
+        "transport": "http2",
+        "blocked": true
+      },
+      {
+        "transport": "fetch",
+        "blocked": true
+      },
+      {
+        "transport": "subprocess",
+        "blocked": true
+      },
+      {
+        "transport": "worker",
+        "blocked": true
+      },
+      {
+        "transport": "nonloopback-listen",
+        "blocked": true
+      }
+    ],
+    "blockedDuringApplication": {},
+    "allowedConnections": 1
+  },
+  "requests": [],
+  "limitations": [
+    "HTTP read smoke only; no browser or mobile client",
+    "Not a production-environment startup: jobs, integrations and network providers are explicitly disabled",
+    "Fresh local application keys; does not prove recovery of production secrets",
+    "No payment/refund/notification/queue replay",
+    "Process-level defensive hooks over trusted application code, not an operating-system security sandbox",
+    "Source is published SHA411, not the parallel geocoder patch"
+  ],
+  "environment": {
+    "dotenvDisabledByDbSuite": true,
+    "workingDirectoryPrivateAndWithoutDotenv": true,
+    "productionEnvironmentInherited": false,
+    "productionEncryptionKeysLoaded": false,
+    "databaseRole": "SELECT_ONLY",
+    "disabledFlags": [
+      "IFOOD_ENABLED",
+      "INTEGRATION_WRITES_ENABLED",
+      "IMPERSONATION_ENABLED",
+      "DELIVERY_ENABLED",
+      "PARTNER_API_ENABLED",
+      "PARTNER_API_DOCS_ENABLED",
+      "WEBHOOKS_ENABLED",
+      "IFOOD_WEBHOOK_ENABLED",
+      "NUVEM_FISCAL_ENABLED",
+      "WORKER_HEALTH_ENABLED",
+      "BACKGROUND_JOBS_REDRIVE_ENABLED",
+      "BACKGROUND_JOBS_DISCARD_ENABLED",
+      "BACKGROUND_JOB_SCHEDULERS_ENABLED",
+      "DEAD_LETTER_SWEEP_ENABLED",
+      "PROJECTIONS_SCHEDULER_ENABLED",
+      "DEADLINE_MONITOR_ENABLED",
+      "LOAD_MONITOR_ENABLED",
+      "ALERTS_ENGINE_ENABLED",
+      "PUBLIC_ORDER_EXPIRY_ENABLED",
+      "PAYMENT_RECONCILE_ENABLED",
+      "REALTIME_REDIS_ADAPTER_ENABLED",
+      "REALTIME_REDIS_EMITTER_ENABLED",
+      "OUTBOX_RELAY_ENABLED",
+      "OUTBOX_REDRIVE_ENABLED",
+      "KAFKA_ENABLED",
+      "KAFKA_CONSUMER_ENABLED",
+      "INTEGRATION_SYNC_ENABLED",
+      "MAIL_ENABLED",
+      "SELF_SIGNUP_ENABLED",
+      "BILLING_LIFECYCLE_ENABLED",
+      "HTTP_ACCESS_LOG_ENABLED",
+      "METRICS_ENABLED",
+      "RUM_ENABLED",
+      "AI_ANTHROPIC_ROLLBACK_ENABLED",
+      "AUTOPILOT_ENABLED",
+      "PATTERN_MONITOR_ENABLED",
+      "OUTCOME_MONITOR_ENABLED",
+      "INITIATIVE_MONITOR_ENABLED",
+      "INITIATIVE_ROLLOUT_ENABLED",
+      "CONSOLIDATION_MONITOR_ENABLED",
+      "EVENT_COGNITION_ENABLED",
+      "RETENTION_SWEEP_ENABLED",
+      "RETENTION_PURGE_ENABLED",
+      "PIX_CHARGE_RECONCILER_ENABLED",
+      "TEF_ENABLED",
+      "NFCE_ISSUANCE_ENABLED"
+    ],
+    "backgroundJobsMode": "off",
+    "aiProvider": "deterministic"
+  },
+  "error": {
+    "stage": "BOOTSTRAP",
+    "code": "ISOLATED_APP_SMOKE_FAILED",
+    "name": "Error",
+    "messageSha256": "ddaf645cff89afcac09ebae69afbc521fe82ec35b30baddde657077cd833616a"
+  },
+  "applicationClosed": true,
+  "finishedAt": "2026-09-22T17:35:55.823Z",
+  "harnessSha256": "ff79fda3e5ebe5a8ed7e78f68777a728d5c3fafeb63437b4e786a2d107844a97",
+  "sourceArchiveSha256": "9a6a24a6ecae3443a8fd336c2a6e63ee25a33db446523a37fc5c6825e51a1ba2"
+}

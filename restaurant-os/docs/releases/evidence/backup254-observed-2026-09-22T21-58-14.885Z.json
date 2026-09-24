@@ -1,0 +1,411 @@
+{
+  "schemaVersion": 1,
+  "scope": "OFFICIAL_BACKUP_254_READ_ONLY_PREFLIGHT",
+  "startedAt": "2026-09-22T21:58:14.886Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environment": "production",
+  "serviceId": "f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f",
+  "serviceName": "mawall-backup",
+  "status": "OFFICIAL_RUN_WOULD_APPLY_EXISTING_RETENTION",
+  "operations": {
+    "LIST": 1,
+    "GET_MANIFEST": 13,
+    "HEAD": 13,
+    "GET_CIPHERTEXT": 0,
+    "WRITE_R2": 0,
+    "WRITE_RAILWAY": 0,
+    "DATABASE_CONNECTION": 0,
+    "MANUAL_ALERT": 0
+  },
+  "backups": [
+    {
+      "backupId": "ed5c0069-8ef8-4ad5-8fdf-20ff87d5368e",
+      "retentionClass": "weekly",
+      "manifestKey": "mawall-production/weekly/2026/09/20260920T061955Z_4a38744e651579be198919149e213fc952656f70_ed5c0069-8ef8-4ad5-8fdf-20ff87d5368e.manifest.json",
+      "objectKey": "mawall-production/weekly/2026/09/20260920T061955Z_4a38744e651579be198919149e213fc952656f70_ed5c0069-8ef8-4ad5-8fdf-20ff87d5368e.dump.age",
+      "manifestSha256": "74749381aeba3497490c8aa2c773a6dd1896994c889a80113e3e0d35176feb7c",
+      "backupStartedAt": "2026-09-20T06:19:55.931Z",
+      "backupFinishedAt": "2026-09-20T06:20:17.754Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 251,
+      "migration": "20260919170000_a_volta_tem_tracado_proprio",
+      "encryptedBytes": 196095625,
+      "plaintextBytes": 196047569,
+      "encryptedSha256": "eac036b0bd2d24356e54f2ab2beea6b57d1293985f402a4dfbe8455938e3fda1",
+      "plaintextSha256": "74391b602183283df79f8dd04c6b33816c02b74aed2724e8712b7be282ed2f94",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "3e9e299a-f39b-4e54-9703-abd3c3aaffc8",
+      "retentionClass": "weekly",
+      "manifestKey": "mawall-production/weekly/2026/09/20260913T061707Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_3e9e299a-f39b-4e54-9703-abd3c3aaffc8.manifest.json",
+      "objectKey": "mawall-production/weekly/2026/09/20260913T061707Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_3e9e299a-f39b-4e54-9703-abd3c3aaffc8.dump.age",
+      "manifestSha256": "2a9f29bbddd7db9764a8123322be3d9a9004c8184142c4385705cf09ef3aa519",
+      "backupStartedAt": "2026-09-13T06:17:07.453Z",
+      "backupFinishedAt": "2026-09-13T06:17:33.244Z",
+      "gitSha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f",
+      "deploymentId": "78bdc6b5-c861-4701-9c66-82819a18e311",
+      "migrationCountDeclared": 244,
+      "migration": "20260908143000_floor_map_studio",
+      "encryptedBytes": 168270894,
+      "plaintextBytes": 168229638,
+      "encryptedSha256": "0ae54cfd9584a92d1f27dd066a5e7c27d2c65a52e300597a419e714c67fb3599",
+      "plaintextSha256": "ae14508372fd0ddcb3a4f215266b141659762d6a9b0eb952a07effa633b820f0",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "03b91c47-2e16-49a2-bebb-63e48209e2b4",
+      "retentionClass": "weekly",
+      "manifestKey": "mawall-production/weekly/2026/09/20260906T061546Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_03b91c47-2e16-49a2-bebb-63e48209e2b4.manifest.json",
+      "objectKey": "mawall-production/weekly/2026/09/20260906T061546Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_03b91c47-2e16-49a2-bebb-63e48209e2b4.dump.age",
+      "manifestSha256": "ebb9f89250b5d49a9aba57ec2cee38c51f199c0e8fa2310b4b9f98810c771f15",
+      "backupStartedAt": "2026-09-06T06:15:46.778Z",
+      "backupFinishedAt": "2026-09-06T06:16:09.155Z",
+      "gitSha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f",
+      "deploymentId": "78bdc6b5-c861-4701-9c66-82819a18e311",
+      "migrationCountDeclared": 243,
+      "migration": "20260903120000_o_86_do_complemento",
+      "encryptedBytes": 142401567,
+      "plaintextBytes": 142366615,
+      "encryptedSha256": "11352e5c011ba06efb3e58169c1c6378af4028ec6a1c05c613fb9a74a048562f",
+      "plaintextSha256": "c5d8971fde4707a21517bea538e3faa9c5229edd45802f697bbc046159a1b17c",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "9f0ed168-4d60-4402-9b35-a9d35daf4acc",
+      "retentionClass": "weekly",
+      "manifestKey": "mawall-production/weekly/2026/08/20260830T061711Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_9f0ed168-4d60-4402-9b35-a9d35daf4acc.manifest.json",
+      "objectKey": "mawall-production/weekly/2026/08/20260830T061711Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_9f0ed168-4d60-4402-9b35-a9d35daf4acc.dump.age",
+      "manifestSha256": "afb664705dc58797ef11dc9ebaf653bb14c7918ed4a0cdbb07269eadc9175246",
+      "backupStartedAt": "2026-08-30T06:17:11.778Z",
+      "backupFinishedAt": "2026-08-30T06:17:32.454Z",
+      "gitSha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f",
+      "deploymentId": "78bdc6b5-c861-4701-9c66-82819a18e311",
+      "migrationCountDeclared": 234,
+      "migration": "20260829140000_livro_diario_do_uso_da_api_do_ifood",
+      "encryptedBytes": 116916785,
+      "plaintextBytes": 116888057,
+      "encryptedSha256": "345c16bea2f2308e52e61a836b329e58f1d8a94c7382ed26f14bc6f8fd56fbcd",
+      "plaintextSha256": "7022376caa441aa7d6559f864400faa5b1a302700e8bb6ff80b75822e8fb5ae7",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "4517f6f3-278e-454b-bc3b-1938314c86b3",
+      "retentionClass": "monthly",
+      "manifestKey": "mawall-production/monthly/2026/09/20260901T061642Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_4517f6f3-278e-454b-bc3b-1938314c86b3.manifest.json",
+      "objectKey": "mawall-production/monthly/2026/09/20260901T061642Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_4517f6f3-278e-454b-bc3b-1938314c86b3.dump.age",
+      "manifestSha256": "a6a510ca2055bff376c8fba2cf5deadba67b14c2185d306c95fb7090836dc802",
+      "backupStartedAt": "2026-09-01T06:16:42.141Z",
+      "backupFinishedAt": "2026-09-01T06:17:02.796Z",
+      "gitSha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f",
+      "deploymentId": "78bdc6b5-c861-4701-9c66-82819a18e311",
+      "migrationCountDeclared": 238,
+      "migration": "20260830120000_a_purga_sem_tenant_e_os_indices_que_a_sustentam",
+      "encryptedBytes": 123728020,
+      "plaintextBytes": 123697628,
+      "encryptedSha256": "a0804fe580c90ab0520ed1c4fb60b294da5704ef89860181774e7575628166da",
+      "plaintextSha256": "d5348c6eccbb37ec7606e322ce4283191200e41216bd26a7ea902a1e8a241cde",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "00d5a3bf-89c5-491d-a796-d95243f8dc6b",
+      "retentionClass": "daily",
+      "manifestKey": "mawall-production/daily/2026/09/20260922T061510Z_4a38744e651579be198919149e213fc952656f70_00d5a3bf-89c5-491d-a796-d95243f8dc6b.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260922T061510Z_4a38744e651579be198919149e213fc952656f70_00d5a3bf-89c5-491d-a796-d95243f8dc6b.dump.age",
+      "manifestSha256": "ba3215afb2a6ffb259939619e44d27dfe6deae7a638416810ef95c9055f9fd25",
+      "backupStartedAt": "2026-09-22T06:15:10.745Z",
+      "backupFinishedAt": "2026-09-22T06:15:51.088Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 251,
+      "migration": "20260919170000_a_volta_tem_tracado_proprio",
+      "encryptedBytes": 203782113,
+      "plaintextBytes": 203732185,
+      "encryptedSha256": "56808506e9005327f91da9a33312b120fa65f92e90bc7ceecf911ec13ee02a69",
+      "plaintextSha256": "743ac339dcdc6ed506431b66afe8ad160f733ebf6afab61eee0b16d9c928d655",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "9e2f437e-d02e-44d1-8a60-317a84ee198c",
+      "retentionClass": "daily",
+      "manifestKey": "mawall-production/daily/2026/09/20260921T061604Z_4a38744e651579be198919149e213fc952656f70_9e2f437e-d02e-44d1-8a60-317a84ee198c.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260921T061604Z_4a38744e651579be198919149e213fc952656f70_9e2f437e-d02e-44d1-8a60-317a84ee198c.dump.age",
+      "manifestSha256": "ed14d09066d639272c220976e0e503e60d5f1947e3d77d43d5b029c6347328f5",
+      "backupStartedAt": "2026-09-21T06:16:04.234Z",
+      "backupFinishedAt": "2026-09-21T06:16:32.791Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 251,
+      "migration": "20260919170000_a_volta_tem_tracado_proprio",
+      "encryptedBytes": 199900429,
+      "plaintextBytes": 199851445,
+      "encryptedSha256": "53a4917a368e209b6f3d789ddecadf965cea091c59ff93165ddfe517b560ee51",
+      "plaintextSha256": "40769aa5626bf970736d6e2dd77f563edfcd59caf2cf41b51ac711715b2e8a4a",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "ed5c0069-8ef8-4ad5-8fdf-20ff87d5368e",
+      "retentionClass": "daily",
+      "manifestKey": "mawall-production/daily/2026/09/20260920T061955Z_4a38744e651579be198919149e213fc952656f70_ed5c0069-8ef8-4ad5-8fdf-20ff87d5368e.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260920T061955Z_4a38744e651579be198919149e213fc952656f70_ed5c0069-8ef8-4ad5-8fdf-20ff87d5368e.dump.age",
+      "manifestSha256": "83bb08811e8d8bd9613b4809f57acccce49f5f2b91a20f1e3b4d9f2a7b2a71ab",
+      "backupStartedAt": "2026-09-20T06:19:55.931Z",
+      "backupFinishedAt": "2026-09-20T06:20:17.754Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 251,
+      "migration": "20260919170000_a_volta_tem_tracado_proprio",
+      "encryptedBytes": 196095625,
+      "plaintextBytes": 196047569,
+      "encryptedSha256": "eac036b0bd2d24356e54f2ab2beea6b57d1293985f402a4dfbe8455938e3fda1",
+      "plaintextSha256": "74391b602183283df79f8dd04c6b33816c02b74aed2724e8712b7be282ed2f94",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "1b11d9d5-e34c-495f-b2fa-8d3f39b4e658",
+      "retentionClass": "daily",
+      "manifestKey": "mawall-production/daily/2026/09/20260919T061821Z_4a38744e651579be198919149e213fc952656f70_1b11d9d5-e34c-495f-b2fa-8d3f39b4e658.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260919T061821Z_4a38744e651579be198919149e213fc952656f70_1b11d9d5-e34c-495f-b2fa-8d3f39b4e658.dump.age",
+      "manifestSha256": "2ff6600b1f4edbad0214ea5cb75132e017ee2123ff9354e5b9282c45303b05a1",
+      "backupStartedAt": "2026-09-19T06:18:21.320Z",
+      "backupFinishedAt": "2026-09-19T06:18:42.658Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 248,
+      "migration": "20260919000000_courier_photo_url",
+      "encryptedBytes": 191559211,
+      "plaintextBytes": 191512259,
+      "encryptedSha256": "b5512a01aa7cd61e66a61139e80edfb598f7b337ba0d42cdb6670942126b19b0",
+      "plaintextSha256": "0d281a233294c34fbd9dbc70552888d3a99c797be833a05e6c6c2fa3c25d651d",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "f77c2d40-e595-4940-a14d-cafe2349266f",
+      "retentionClass": "daily",
+      "manifestKey": "mawall-production/daily/2026/09/20260918T061638Z_4a38744e651579be198919149e213fc952656f70_f77c2d40-e595-4940-a14d-cafe2349266f.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260918T061638Z_4a38744e651579be198919149e213fc952656f70_f77c2d40-e595-4940-a14d-cafe2349266f.dump.age",
+      "manifestSha256": "7371f11c76e2dcb8f4bb9d04805438ad0deaf2fa2905ecff203ba4449a3f45df",
+      "backupStartedAt": "2026-09-18T06:16:38.180Z",
+      "backupFinishedAt": "2026-09-18T06:17:04.098Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 246,
+      "migration": "20260914130000_product_gallery",
+      "encryptedBytes": 187387049,
+      "plaintextBytes": 187341121,
+      "encryptedSha256": "b9f77c9a5c7a2ff8df1e9534401dc13825e319d9b90a5d6b92be46ecc4d4b25f",
+      "plaintextSha256": "8ee7b082b2c515fcac066dd92226c2bd77baaa34c851f9fde81684ad1c796cc5",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "3b7e015b-7fce-4902-9557-fdae3f77a7d9",
+      "retentionClass": "daily",
+      "manifestKey": "mawall-production/daily/2026/09/20260917T061911Z_4a38744e651579be198919149e213fc952656f70_3b7e015b-7fce-4902-9557-fdae3f77a7d9.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260917T061911Z_4a38744e651579be198919149e213fc952656f70_3b7e015b-7fce-4902-9557-fdae3f77a7d9.dump.age",
+      "manifestSha256": "2f29c9166e8f00fa58289047309787528e50fd9c2cff7a760115d30690bc7527",
+      "backupStartedAt": "2026-09-17T06:19:11.946Z",
+      "backupFinishedAt": "2026-09-17T06:19:39.289Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 246,
+      "migration": "20260914130000_product_gallery",
+      "encryptedBytes": 183411759,
+      "plaintextBytes": 183366807,
+      "encryptedSha256": "7ee35a04b2d588fa5155db872c3202d22c94720585f91e0f0a8a4b53ac17f3fe",
+      "plaintextSha256": "1001eb6203f99929a4b5c506812c81b12b85f867ca185b738147494ada284b92",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "45a424e1-2f93-4d05-b923-fccad913c161",
+      "retentionClass": "daily",
+      "manifestKey": "mawall-production/daily/2026/09/20260916T061632Z_4a38744e651579be198919149e213fc952656f70_45a424e1-2f93-4d05-b923-fccad913c161.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260916T061632Z_4a38744e651579be198919149e213fc952656f70_45a424e1-2f93-4d05-b923-fccad913c161.dump.age",
+      "manifestSha256": "8739bf761457208118109f4dc966ed676ec26ba1ccec785a42fb917327bc36ac",
+      "backupStartedAt": "2026-09-16T06:16:32.636Z",
+      "backupFinishedAt": "2026-09-16T06:17:02.340Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 246,
+      "migration": "20260914130000_product_gallery",
+      "encryptedBytes": 179524093,
+      "plaintextBytes": 179480085,
+      "encryptedSha256": "edf72c16aaeef8e45999c6f2a1f92651e03a965df74e2f0ecde717375350db74",
+      "plaintextSha256": "53282b8c31a4fae6b6487487414385d2b9c11dd2b71ac8674a72dd9b6eccec25",
+      "headMetadataMatch": true
+    },
+    {
+      "backupId": "3840cb91-1def-4a53-8a1b-616319082fa6",
+      "retentionClass": "daily",
+      "manifestKey": "mawall-production/daily/2026/09/20260915T061957Z_4a38744e651579be198919149e213fc952656f70_3840cb91-1def-4a53-8a1b-616319082fa6.manifest.json",
+      "objectKey": "mawall-production/daily/2026/09/20260915T061957Z_4a38744e651579be198919149e213fc952656f70_3840cb91-1def-4a53-8a1b-616319082fa6.dump.age",
+      "manifestSha256": "e4355c291ae071c938e437d3d514b9ca43d383bfdf9350ad6af5d749a2f6d8f1",
+      "backupStartedAt": "2026-09-15T06:19:57.656Z",
+      "backupFinishedAt": "2026-09-15T06:20:19.284Z",
+      "gitSha": "4a38744e651579be198919149e213fc952656f70",
+      "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+      "migrationCountDeclared": 246,
+      "migration": "20260914130000_product_gallery",
+      "encryptedBytes": 175745241,
+      "plaintextBytes": 175702145,
+      "encryptedSha256": "e910e5eff1c21cc35e909ce416ab14ba9d31e2a5f7b47a9836db8c144f62b6da",
+      "plaintextSha256": "6ccf3ab2e49e883f72f8601b453000254807a8d3557cadab0c7952ae4f4d6673",
+      "headMetadataMatch": true
+    }
+  ],
+  "retention": {
+    "daily": 7,
+    "weekly": 4,
+    "monthly": 3
+  },
+  "deployments": [
+    {
+      "id": "21681c1f-6897-43a5-b4d2-25793e816f21",
+      "status": "SUCCESS",
+      "createdAt": "2026-09-22T18:41:06.358Z",
+      "commitHash": "4a38744e651579be198919149e213fc952656f70",
+      "cronSchedule": "15 6 * * *"
+    },
+    {
+      "id": "431d00c1-04ad-4c04-b12a-ba4170b6b235",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T18:29:56.285Z",
+      "commitHash": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+    },
+    {
+      "id": "6ce3e28e-0623-4bc3-b6eb-c0df727f0093",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T10:17:28.758Z",
+      "commitHash": "41105334d072e3f3671e5a11da38c18ed55b7c49"
+    },
+    {
+      "id": "4a2553cd-5851-4c44-af5e-18ba2ff790ab",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T09:30:36.182Z",
+      "commitHash": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    },
+    {
+      "id": "991c4d8c-c691-4394-97c9-d68c9d107274",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T08:02:05.328Z",
+      "commitHash": "4592acbdee81241700e6c2f1cd61840a68098004"
+    },
+    {
+      "id": "9f07b207-1944-4e01-88c4-7cb4eb951a13",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T08:00:59.259Z",
+      "commitHash": "59cf9da3a2f4377cb3178d5051446ab1c833974f"
+    },
+    {
+      "id": "0492b6bb-e0a7-4d45-8b2a-a0be978134fd",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T08:00:55.602Z",
+      "commitHash": "5806ced0c62193eb55c4204e3ce5135aab80a3b7"
+    },
+    {
+      "id": "c06e80db-302f-4079-8dee-11b1ac07b40f",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T02:07:27.590Z",
+      "commitHash": "74339ecb89581eb70e0adce96af77026038d2d7c"
+    },
+    {
+      "id": "89c6a944-36ed-4f12-ace9-1cff1d59691a",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-20T01:33:09.306Z",
+      "commitHash": "e86a777b92f8f4787f6055214abec9bc78145957"
+    },
+    {
+      "id": "62f3478f-4028-4cce-8dec-ce8bbd228e65",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-20T00:01:49.836Z",
+      "commitHash": "304a1a909e7eee708142ae7b2b38c06e764ea212"
+    },
+    {
+      "id": "6ae482c9-c281-4cf4-9025-3d3efbb94b27",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-19T18:28:45.579Z",
+      "commitHash": "51aafd869fb6561eed3c268365cd1ad56526cadd"
+    },
+    {
+      "id": "e9f419e7-dcd0-4754-83f9-3c812388d84f",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-19T17:30:42.914Z",
+      "commitHash": "a1846d8d4dd2f8232b7501a0ebe042b5d45a093a"
+    },
+    {
+      "id": "a2374d9f-829a-4d87-97ec-23748d6f67e7",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-19T15:18:09.991Z",
+      "commitHash": "e1222d296111d10ea31e5d6af64e7d675395ceca"
+    },
+    {
+      "id": "ca97b114-4910-4376-84c9-8b2d0700be55",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-19T14:50:28.611Z",
+      "commitHash": "5f5d18c34c33d2997dd202087b6f375d2b6e661e"
+    },
+    {
+      "id": "b130a298-8d83-4e72-85c0-63e3775b680e",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-19T09:47:32.647Z",
+      "commitHash": "862c94e9032cf0f6323e4d06efc75ac42b27c451"
+    }
+  ],
+  "retentionSimulation": [
+    {
+      "retentionClass": "daily",
+      "existingValid": 8,
+      "keep": 7,
+      "newCopies": 1,
+      "eligibleDeletesWithinThirtyMinutes": [
+        {
+          "backupId": "3840cb91-1def-4a53-8a1b-616319082fa6",
+          "manifestKey": "mawall-production/daily/2026/09/20260915T061957Z_4a38744e651579be198919149e213fc952656f70_3840cb91-1def-4a53-8a1b-616319082fa6.manifest.json",
+          "backupFinishedAt": "2026-09-15T06:20:19.284Z"
+        }
+      ],
+      "deferredByMinimumAge": 1
+    },
+    {
+      "retentionClass": "weekly",
+      "existingValid": 4,
+      "keep": 4,
+      "newCopies": 0,
+      "eligibleDeletesWithinThirtyMinutes": [],
+      "deferredByMinimumAge": 0
+    },
+    {
+      "retentionClass": "monthly",
+      "existingValid": 1,
+      "keep": 3,
+      "newCopies": 0,
+      "eligibleDeletesWithinThirtyMinutes": [],
+      "deferredByMinimumAge": 0
+    }
+  ],
+  "latestDaily": {
+    "backupId": "00d5a3bf-89c5-491d-a796-d95243f8dc6b",
+    "retentionClass": "daily",
+    "manifestKey": "mawall-production/daily/2026/09/20260922T061510Z_4a38744e651579be198919149e213fc952656f70_00d5a3bf-89c5-491d-a796-d95243f8dc6b.manifest.json",
+    "objectKey": "mawall-production/daily/2026/09/20260922T061510Z_4a38744e651579be198919149e213fc952656f70_00d5a3bf-89c5-491d-a796-d95243f8dc6b.dump.age",
+    "manifestSha256": "ba3215afb2a6ffb259939619e44d27dfe6deae7a638416810ef95c9055f9fd25",
+    "backupStartedAt": "2026-09-22T06:15:10.745Z",
+    "backupFinishedAt": "2026-09-22T06:15:51.088Z",
+    "gitSha": "4a38744e651579be198919149e213fc952656f70",
+    "deploymentId": "491862d2-a2ee-4b61-9104-f05fb5333f99",
+    "migrationCountDeclared": 251,
+    "migration": "20260919170000_a_volta_tem_tracado_proprio",
+    "encryptedBytes": 203782113,
+    "plaintextBytes": 203732185,
+    "encryptedSha256": "56808506e9005327f91da9a33312b120fa65f92e90bc7ceecf911ec13ee02a69",
+    "plaintextSha256": "743ac339dcdc6ed506431b66afe8ad160f733ebf6afab61eee0b16d9c928d655",
+    "headMetadataMatch": true
+  },
+  "notProven": [
+    "HEAD metadata is not ciphertext content integrity",
+    "Extraordinary manual execution is not an automatic cron cycle",
+    "Preflight cannot guarantee platform state remains unchanged indefinitely"
+  ],
+  "finishedAt": "2026-09-22T21:58:26.832Z",
+  "runnerSha256": "d21499e26bed787885706f694022da18c1d29bc5ed9a720f1d9222008d9c06f2"
+}

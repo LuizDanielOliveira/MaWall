@@ -14,6 +14,7 @@ import {
 } from '../data-retention/retention-policy';
 import { TENANT_OFFBOARDING_PLAN } from '../data-retention/tenant-offboarding-plan';
 import { PrismaService } from '../database/prisma.service';
+import { lockCourierJourney } from '../delivery/courier-journey-lock';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { AnonymizeCourierDto } from './dto/anonymize-courier.dto';
 
@@ -186,7 +187,7 @@ export class CourierDataSubjectService {
     const branchId = this.getBranchId(actor);
     const courier = await this.getCourier(actor, courierId);
 
-    const [runs, deliveries, deliveryTally] = await Promise.all([
+    const [runs, deliveries, deliveryTally, traces] = await Promise.all([
       this.prisma.courierRunToken.findMany({
         where: {
           tenantId: actor.tenantId,
@@ -209,6 +210,10 @@ export class CourierDataSubjectService {
           sentAt: true,
           sentVia: true,
           sentCount: true,
+          trackingEnabled: true,
+          trackingConsentVersion: true,
+          trackingConsentAt: true,
+          trackingRevokedAt: true,
         },
       }),
       this.prisma.deliveryOrder.findMany({
@@ -265,6 +270,22 @@ export class CourierDataSubjectService {
           courierId: courier.id,
         },
         _count: { _all: true },
+      }),
+      this.prisma.courierDeliveryTrace.findMany({
+        where: {
+          tenantId: actor.tenantId,
+          branchId,
+          courierId: courier.id,
+          createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: {
+          deliveryId: true,
+          createdAt: true,
+          outbound: true,
+          returning: true,
+        },
       }),
     ]);
 
@@ -339,7 +360,16 @@ export class CourierDataSubjectService {
         enviadoEm: run.sentAt,
         enviadoPor: run.sentVia,
         envios: run.sentCount,
+        trajetoConsentido: run.trackingEnabled,
+        versaoConsentimentoTrajeto: run.trackingConsentVersion,
+        consentimentoTrajetoEm: run.trackingConsentAt,
+        revogacaoTrajetoEm: run.trackingRevokedAt,
       })),
+      trajetosGps: {
+        aviso:
+          'Amostras consentidas dos ultimos 30 dias, ate 200 entregas. Podem conter lacunas; nao alteram remuneracao.',
+        registros: traces,
+      },
       entregas: {
         aviso:
           'Cada entrega guarda tambem o nome, o telefone e o endereco do CLIENTE. Esses campos NAO saem aqui: eles sao dado pessoal de outra pessoa, que nao fez este pedido. O que segue e o trabalho do entregador — quando, quanto rodou, quanto rendeu, se acertou e se voltou.',
@@ -484,6 +514,11 @@ export class CourierDataSubjectService {
 
     const now = new Date();
     const written = await this.prisma.$transaction(async (tx) => {
+      await lockCourierJourney(tx, {
+        tenantId: actor.tenantId,
+        branchId,
+        courierId: courier.id,
+      });
       /*
        * A TRILHA VAI NA MESMA TRANSACAO: se a auditoria falhar, a anonimizacao
        * desfaz. `metadata` NAO carrega nome, telefone nem documento — a rede de
@@ -542,8 +577,14 @@ export class CourierDataSubjectService {
           courierId: courier.id,
         },
       });
+      const traces = await tx.courierDeliveryTrace.deleteMany({
+        where: { tenantId: actor.tenantId, branchId, courierId: courier.id },
+      });
 
-      return { CourierRunToken: runs.count };
+      return {
+        CourierRunToken: runs.count,
+        CourierDeliveryTrace: traces.count,
+      };
     });
 
     this.realtimeService.emitToBranch(

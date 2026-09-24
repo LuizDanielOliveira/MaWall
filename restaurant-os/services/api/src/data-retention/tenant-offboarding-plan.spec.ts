@@ -37,7 +37,7 @@ describe('plano de encerramento de conta', () => {
     const inventoried = PERSONAL_DATA_MODELS.map((entry) => entry.model).sort();
 
     expect(decided).toEqual(inventoried);
-    expect(decided).toHaveLength(21);
+    expect(decided).toHaveLength(22);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -110,6 +110,7 @@ describe('plano de encerramento de conta', () => {
       'ChannelReview',
       'CouponRedemption',
       'Courier',
+      'CourierDeliveryTrace',
       'CourierRunToken',
       'Customer',
       'CustomerNote',

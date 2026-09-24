@@ -143,6 +143,7 @@ function montar(overrides: Overrides = {}) {
     (args as { where?: Record<string, unknown> } | undefined)?.where ?? {};
 
   const delegates = {
+    $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
     courier: {
       findFirst: (args: unknown) => {
         registrar('courier', 'findFirst', args);
@@ -174,6 +175,16 @@ function montar(overrides: Overrides = {}) {
       deleteMany: (args: unknown) => {
         registrar('courierRunToken', 'deleteMany', args);
         return Promise.resolve({ count: overrides.corridas ?? 1 });
+      },
+    },
+    courierDeliveryTrace: {
+      findMany: (args: unknown) => {
+        registrar('courierDeliveryTrace', 'findMany', args);
+        return Promise.resolve([]);
+      },
+      deleteMany: (args: unknown) => {
+        registrar('courierDeliveryTrace', 'deleteMany', args);
+        return Promise.resolve({ count: 2 });
       },
     },
     deliveryOrder: {
@@ -487,7 +498,17 @@ describe('eliminacao = anonimizacao do entregador', () => {
     expect(
       (apagou?.args as { where: Record<string, unknown> }).where.tenantId,
     ).toBe(TENANT);
-    expect(relatorio.deletedRows).toEqual({ CourierRunToken: 1 });
+    expect(relatorio.deletedRows).toEqual({
+      CourierRunToken: 1,
+      CourierDeliveryTrace: 2,
+    });
+    const traceDelete = chamadas.find(
+      (call) =>
+        call.model === 'courierDeliveryTrace' && call.op === 'deleteMany',
+    );
+    expect(traceDelete?.args).toEqual({
+      where: { tenantId: TENANT, branchId: FILIAL, courierId: TITULAR.id },
+    });
 
     const trilha = auditoria.find(
       (linha) => linha.action === 'courier.personal_data.anonymized',

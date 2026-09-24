@@ -1,0 +1,29 @@
+{
+  "schema": "mawall-psp-payment-readonly/1",
+  "observedAt": "2026-09-23T02:40:58.657Z",
+  "scope": "existing expired payments with REFUND_CHARGE_TARGET_CHANGED and an active production receiver",
+  "codeForSecretResolver": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "providerRequests": "GET only",
+  "databaseReadOnly": true,
+  "providerWrites": 0,
+  "secretValuesPersisted": false,
+  "results": [
+    {
+      "chargeRefSha256": "fb45343fa6c2e1a87032a9a80ed7bbcafe634369a2350121368f6c2da8e596f0",
+      "providerReferenceSha256": "7ce4d95f5596ac6f06e383101552663e4ed7db6e88630f089821251705abbc1e",
+      "rail": "PIX",
+      "localStatus": "EXPIRED",
+      "amountCents": 1200,
+      "paidAt": null,
+      "settledAt": null,
+      "httpStatus": 200,
+      "verifiedIdentity": true,
+      "liveMode": true,
+      "status": "cancelled",
+      "statusDetail": "expired",
+      "refundedCents": 0,
+      "responseSha256": "1004cd49011c317c5843ce8a20f846b65937f246e907dd51dbbf0473a7cb42d2",
+      "observedAt": "2026-09-23T02:40:58.657Z"
+    }
+  ]
+}

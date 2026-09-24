@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-09-22",
+  "verdict": "LOCAL_FINANCIAL_SAFETY_VALIDATED_EXTERNAL_REFUND_NOT_PROVEN",
+  "baseCommit": "74339ecb89581eb70e0adce96af77026038d2d7c",
+  "codeCommits": [
+    "013957d499a67e1b143d3790a6bd64cd78955ac8",
+    "42ab308b97c11e55ee87f0390027e9f5d9b277ee"
+  ],
+  "sandboxRunnerHead": "13fb2c521750b7ac0801bddac53b819ba52b518c",
+  "validation": {
+    "distinctUnitTestsPassed": 124,
+    "unitSuites": 5,
+    "firstUnitRunPassed": 121,
+    "subsequentCaptureCasesAdded": 3,
+    "changedSuiteRerunPassed": 43,
+    "postgresTestsPassed": 38,
+    "postgresSuites": 4,
+    "totalDistinctTestsPassed": 162,
+    "typecheckExit": 0,
+    "apiBuildExit": 0,
+    "focalEslint": {
+      "diagnostics": 8,
+      "provenExistingInBase": 8,
+      "newDiagnostics": 0,
+      "scope": "FOCAL_ONLY_NOT_GLOBAL_LINT_CERTIFICATION"
+    },
+    "postgresTransport": "REAL_DATABASE_REAL_ADAPTER_SIMULATED_PSP_HTTP"
+  },
+  "sandbox": {
+    "startedAt": "2026-09-22T05:57:27.497Z",
+    "completedAt": "2026-09-22T05:57:31.793Z",
+    "mode": "EXISTING_PSP_SANDBOX_REFUND_LOCAL_DOMAIN",
+    "amountCents": 100,
+    "currency": "BRL",
+    "environment": "sandbox",
+    "productionWrites": 0,
+    "credentialsPersisted": false,
+    "paymentPostCount": 0,
+    "refundPostCount": 1,
+    "providerGetCount": 5,
+    "checks": [
+      {
+        "name": "1_local_scope_snapshot_single_pending_charge_and_retained_ticket",
+        "passed": true
+      },
+      {
+        "name": "2_original_sandbox_capture_owner_reference_verified_by_GET",
+        "passed": true
+      },
+      {
+        "name": "3_no_tokenization_no_new_payment_existing_reference_reused",
+        "passed": true
+      },
+      {
+        "name": "4_real_PSP_capture_and_durable_PAID",
+        "passed": true
+      },
+      {
+        "name": "5_independent_PSP_GET_status_amount_currency_owner_reference",
+        "passed": true
+      },
+      {
+        "name": "6_real_release_hub_inbox_notification_and_audit",
+        "passed": true
+      },
+      {
+        "name": "7_real_order_bill_payment_and_wallet_exactly_100_cents",
+        "passed": true
+      },
+      {
+        "name": "8_duplicate_replays_no_second_PSP_POST_payment_order_or_wallet",
+        "passed": true
+      },
+      {
+        "name": "9_official_refund_command_journals_only_no_provider_or_ledger_write",
+        "passed": true
+      }
+    ],
+    "preRefundLocalSnapshot": {
+      "ticket": "ACCEPTED",
+      "charge": "SETTLED",
+      "orderCount": 1,
+      "paymentCount": 1,
+      "walletCount": 1,
+      "amountCents": 100,
+      "currency": "BRL",
+      "environment": "sandbox"
+    },
+    "refundResponse": {
+      "http": 500,
+      "confirmedStatus": null,
+      "confirmedRefundIdPresent": false,
+      "confirmedAmountCents": null
+    },
+    "workerBatch": {
+      "claimed": 1,
+      "succeeded": 0,
+      "retried": 1,
+      "deadLettered": 0
+    },
+    "intentAfterFailure": {
+      "status": "RETRYING",
+      "outcome": null,
+      "providerRefundedCents": null,
+      "lastErrorCode": "MERCADOPAGO_REFUND_FAILED"
+    },
+    "status": "NOT_PROVEN",
+    "failedPhase": "execute_single_authorized_sandbox_refund",
+    "failureCode": "REFUND_NOT_CONFIRMED_BY_REAL_WORKER",
+    "postFailureLedgerCountObserved": false,
+    "originalPaymentProofUsesDifferentDatabase": true,
+    "disposableDatabaseDropped": true,
+    "localClusterStopped": true,
+    "builtModuleSha256": {
+      "payments/refund-intent.service": "9fb8926bf73fdd77672d18abbda1a8e9bab60acce823e679cf3adb9fabb8f9b1",
+      "payments/mercadopago.client": "999ff2d3b7ce401ac69421a75af076106bc46ef617bce841d48c09d074154940",
+      "payments/mercadopago-provider.registry": "de26057d7966bf9ab39f2977bff597112cb3efb23e77c5a1445fc19938743e7e",
+      "payments/payment-charges.service": "b7694e6ec0fc9d2948a0066f626c4e56a742afd9f63fe459794097de3915c95e",
+      "payments/mercadopago-card.client": "7842a7792eca306c407ba72df0d500bd7c86cf57456568d39f40adcf23b0b7d2",
+      "payments/mercadopago-card.registry": "f29c0c49e250030fb29fb824915a86c419a463264bda71ea128e6ce8b83c30a7",
+      "public-store/public-order-inbox.service": "a868cf9c91be5ce5e71a19940e4c7b2a4778eb4db2e6c3b0554ac8f3885d5b27",
+      "orders/direct-order.service": "ef80d390d873adc141de34a92f00b7a2700a1cc3d872e511a74ca8cdda2d4970",
+      "bills/bills.service": "4e6611a8be4c67d17e4f633bf12e04fdc1b5e4bcf6fd33054fc51a444a0a846f"
+    }
+  },
+  "readbacks": [
+    {
+      "startedAt": "2026-09-22T06:02:30.095Z",
+      "completedAt": "2026-09-22T06:02:31.104Z",
+      "methods": [
+        "GET",
+        "GET"
+      ],
+      "providerPosts": 0,
+      "databaseAccess": false,
+      "credentialsPersisted": false,
+      "tombstonePreserved": true,
+      "outcome": "PROVIDER_STATE_UNRESOLVED",
+      "identityVerified": true,
+      "payment": {
+        "http": 200,
+        "idMatches": true,
+        "collectorMatches": true,
+        "referenceMatches": true,
+        "currencyMatches": true,
+        "amountMatches": true,
+        "liveMode": false,
+        "captured": true,
+        "status": "approved",
+        "detail": "accredited",
+        "refundedCents": 0
+      },
+      "refundList": {
+        "endpoint": "/v1/payments/{id}/refunds",
+        "http": 405,
+        "listShapeValid": false,
+        "count": null
+      }
+    },
+    {
+      "startedAt": "2026-09-22T06:04:14.859Z",
+      "completedAt": "2026-09-22T06:04:15.626Z",
+      "methods": [
+        "GET",
+        "GET"
+      ],
+      "providerPosts": 0,
+      "databaseAccess": false,
+      "credentialsPersisted": false,
+      "tombstonePreserved": true,
+      "outcome": "PROVIDER_STATE_UNRESOLVED",
+      "identityVerified": true,
+      "payment": {
+        "http": 200,
+        "idMatches": true,
+        "collectorMatches": true,
+        "referenceMatches": true,
+        "currencyMatches": true,
+        "amountMatches": true,
+        "liveMode": false,
+        "captured": true,
+        "status": "approved",
+        "detail": "accredited",
+        "refundedCents": 0
+      },
+      "refundList": {
+        "endpoint": "/v1/payments/{id}/refunds/",
+        "http": 404,
+        "listShapeValid": false,
+        "count": null
+      }
+    }
+  ],
+  "limitations": [
+    "The provider did not confirm a refund; HTTP 500 is not a definitive rejection or proof of success.",
+    "Payment GETs showed approved/accredited, captured true, live_mode false, and zero refunded cents at read time.",
+    "Refund-list HTTP 405 and 404 responses are not authoritative empty lists.",
+    "No official source consulted established that Payments API sandbox refunds are unsupported.",
+    "No new POST or payload variation was attempted; original refund tombstone and idempotency metadata remain private.",
+    "The sandbox harness stopped before post-refund ledger assertions; pre-refund snapshot is labeled accordingly.",
+    "Local tests establish no premature compensation on ambiguous responses; they do not certify a real PSP refund.",
+    "Direct domain services with local PostgreSQL do not certify browser, HTTP authentication, OAuth, webhook delivery, real-money processing, production merchant activation or production deployment.",
+    "The original capture and local reconstruction used separate disposable databases.",
+    "Credentials, raw PSP bodies, card data, customer contacts, account/payment/reference IDs and request IDs are omitted from this repository copy."
+  ],
+  "officialSources": [
+    {
+      "url": "https://www.mercadopago.com.br/developers/pt/reference/online-payments/checkout-api-payments/create-refund/post",
+      "supports": "Refund endpoint, required idempotency, receipt identity/value, amount versus omitted amount semantics."
+    },
+    {
+      "url": "https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/payment-management/cancellations-and-refunds/introduction",
+      "supports": "180-day refund period and sufficient available balance requirements."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/mercadopago/sdk-nodejs/master/src/clients/paymentRefund/list/index.ts",
+      "supports": "Official SDK uses GET /v1/payments/{payment_id}/refunds/."
+    }
+  ],
+  "privateArtifactSha256": {
+    "refund-contract-unit.log": "609692902fd71b751fd58f00e3de08cbd3b98aaf40050a26a95aa0ba0aa1b9c0",
+    "refund-capture-contract-unit.log": "7e621922a6444ee68bdd25dd06080e516b182a21669a82a6b65b7d2609819290",
+    "refund-cancel-postgres.log": "c0d2e2e08e44fbcd9557cf7dade513311e48b6b2a13f92c7c8926eadf9dfdf4c",
+    "refund-typecheck.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "refund-api-build.log": "ce8a02b31290792665e633612519c13adc7789969869f4df75d8a94ace3a5f0c",
+    "refund-eslint.log": "b1e65f9e240b9d67126e2e87554f8fc9237337c7550264102db29f4527352cf1",
+    "refund-baseline-lint.json": "f379f70849e3893f5ca7f47e7c573918826d25950d9f9ba31db469050e6b88f3",
+    "local-sandbox-refund-proof.json": "8dcbb10f2057de02604b4132af2a24f1d5d8851697f465879ae8b6ba6318c791",
+    "local-sandbox-refund-proof-runner.json": "c0f625329f6120d4fc5b49a5eb063d8af6aef1fc4556ec4d53c67090591a93fc",
+    "local-sandbox-refund-once.json": "8bf24a5c73a553f89abaa85a35bf5cc3315561485a5778bf1de2aa6c4db50cec",
+    "local-sandbox-refund-after-500-readonly.json": "f76dbe428503a618bd981d31f3f5eaf5b40da3b66721557fd5adc54a7f0076be",
+    "local-sandbox-refund-canonical-readonly.json": "6989e0920ba21809a489dc32dc24163d392a9b036f183d5bc17e2210dc3f5ed6",
+    "local-sandbox-refund-proof.mjs": "03c0b33f1f64942ef828491de6bdfb5ed5503b3e96ae6478b9acb74908355346",
+    "local-sandbox-refund-child.mjs": "ad9234c3775d7a0f9c275e9a57577514532866e4cb51fc892a30f5f5e14b988d"
+  }
+}

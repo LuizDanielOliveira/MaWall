@@ -76,6 +76,9 @@ const READINESS_ITEM_KEYS = [
   "client_secret_rotation",
   "webhook_public_url",
   "widget_configured",
+  "ifood_application_review",
+  "ifood_merchant_authorization",
+  "ifood_runtime",
 ];
 
 test("api.ts declares the readiness route exactly as the backend serves it", () => {
@@ -115,8 +118,9 @@ test("NO checklist copy is hardcoded in the component — everything comes by ke
   );
   assert.match(
     panel,
-    /t\(`integrations\.center\.readiness\.items\.\$\{item\.key\}\.detail`, \{\s*defaultValue: item\.detail,\s*\}\)/,
+    /item\.detailCode[\s\S]*?items\.\$\{item\.key\}\.details\.\$\{item\.detailCode\}/,
   );
+  assert.match(panel, /t\(detailKey, \{\s*defaultValue: item\.detail,\s*\}\)/);
   assert.match(
     panel,
     /t\(`integrations\.center\.readiness\.status\.\$\{item\.status\}`\)/,
@@ -161,7 +165,9 @@ test("UNKNOWN never counts as ready and never wears the success tone", () => {
     assert.ok(start >= 0, `regra ausente no css: ${selector}`);
     return css.slice(start, css.indexOf("}", start) + 1);
   };
-  const unknownIcon = ruleBody(".integration-readiness-item.is-unknown > svg {");
+  const unknownIcon = ruleBody(
+    ".integration-readiness-item.is-unknown > svg {",
+  );
   assert.match(unknownIcon, /var\(--ros-text-muted\)/);
   assert.ok(
     !unknownIcon.includes("--ros-success"),
@@ -175,7 +181,10 @@ test("UNKNOWN never counts as ready and never wears the success tone", () => {
 });
 
 test("who resolves it is always on screen, and evidence is shown as data", () => {
-  assert.match(panel, /integration-readiness-owner is-\$\{item\.owner\.toLowerCase\(\)\}/);
+  assert.match(
+    panel,
+    /integration-readiness-owner is-\$\{item\.owner\.toLowerCase\(\)\}/,
+  );
   assert.match(panel, /item\.owner === "MERCHANT" \? \(/);
   // `evidence` e o objeto que o servidor mediu: a tela achata em `chave: valor`
   // sem interpretar. Objeto aninhado vira JSON em vez de `[object Object]`, e
@@ -246,7 +255,10 @@ test("the widget url is read from the connection config, not invented", () => {
   // O painel continua sendo renderizado pelo centro com o token. A lista de
   // props NAO entra no contrato: prende-la aqui fez este teste quebrar quando o
   // painel ganhou `onAction`, sem que nada do comportamento protegido mudasse.
-  assert.match(center, /<IntegrationReadinessPanel\s+token=\{token as string\}/);
+  assert.match(
+    center,
+    /<IntegrationReadinessPanel\s+token=\{token as string\}/,
+  );
 });
 
 /**
@@ -261,7 +273,10 @@ test("the widget panel WRITES the url it reads", () => {
     widget,
     /api\.updateIntegrationConnection\(token, connection\.publicId, \{/,
   );
-  assert.match(widget, /config: \{ widgetUrl: trimmed\.length > 0 \? trimmed : null \}/);
+  assert.match(
+    widget,
+    /config: \{ widgetUrl: trimmed\.length > 0 \? trimmed : null \}/,
+  );
   // Campo vazio LIMPA (null); string vazia viraria "URL invalida" no slot.
   assert.ok(
     !/widgetUrl: trimmed\b(?!\.length)/.test(widget),
@@ -278,10 +293,7 @@ test("the widget panel WRITES the url it reads", () => {
   assert.match(widget, /disabled=\{!valid \|\| !dirty \|\| save\.isPending\}/);
   // O checklist le o MESMO campo: salvar sem invalidar deixaria o item vermelho
   // ao lado de um widget ja configurado.
-  assert.match(
-    widget,
-    /queryKey: \["integrations", "readiness"\]/,
-  );
+  assert.match(widget, /queryKey: \["integrations", "readiness"\]/);
   // Estados honestos, cada um com nome proprio.
   assert.match(widget, /widget\.urlInvalid/);
   assert.match(widget, /widget\.saveError/);
@@ -515,10 +527,14 @@ test("the uncertified notice exists in BOTH catalogues", () => {
     for (const key of keys) {
       assert.ok(block.includes(key), `${name} sem a chave ${key}`);
     }
-    // A tela nao pode prometer homologacao que nao existe.
+    // A static banner explains scope; it must not reject every application.
     assert.ok(
-      /homologad|homologat/i.test(block),
-      `${name}: o aviso precisa dizer que a loja nao esta homologada`,
+      /homologa/i.test(block),
+      `${name}: o aviso precisa distinguir homologacao e ativacao`,
+    );
+    assert.doesNotMatch(
+      block,
+      /NÃO está homologada|NOT homologated|Liberado sem homologação|Released without certification/,
     );
   }
 });
@@ -584,10 +600,14 @@ test("every shortcut of the next blocker points at an anchor that exists", () =>
   const anchors = [...anchorBlock.matchAll(/"([a-z-]+)",?\s*$/gm)].map(
     (match) => match[1],
   );
-  assert.ok(anchors.length >= 4, "o mapa de ancoras nao pode esvaziar em silencio");
+  assert.ok(
+    anchors.length >= 4,
+    "o mapa de ancoras nao pode esvaziar em silencio",
+  );
   for (const anchor of anchors) {
     assert.ok(
-      center.includes(`id="${anchor}"`) || catalogPanel.includes(`id="${anchor}"`),
+      center.includes(`id="${anchor}"`) ||
+        catalogPanel.includes(`id="${anchor}"`),
       `ancora sem destino no DOM: ${anchor}`,
     );
   }

@@ -28,6 +28,7 @@ import { ORDER_ITEM_COGS_SELECT, resolveOrderItemCogs } from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
 import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { caixaEsperadoCents } from './caixa-esperado';
+import { readPaymentReversals } from '../payments/payment-reversal-report';
 import { ReportQueryDto } from './dto/report-query.dto';
 
 type Range = {
@@ -39,32 +40,6 @@ type Range = {
 };
 
 const CLOSED_BILL = { status: BillStatus.CLOSED } as const;
-
-/**
- * O QUE VOLTOU PARA O CLIENTE NO PERÍODO, já repartido pelos MESMOS baldes que
- * o relatório usa para o dinheiro que entrou. Ver `reversalsInRange`.
- */
-type PeriodReversals = {
-  count: number;
-  totalCents: number;
-  byMethod: Map<PaymentMethod, number>;
-  inCashRegisterCents: number;
-  reviewedOutsideCents: number;
-  inWalletCents: number;
-  pendingOutsideCents: number;
-};
-
-function emptyReversals(): PeriodReversals {
-  return {
-    count: 0,
-    totalCents: 0,
-    byMethod: new Map(),
-    inCashRegisterCents: 0,
-    reviewedOutsideCents: 0,
-    inWalletCents: 0,
-    pendingOutsideCents: 0,
-  };
-}
 
 /**
  * QUAL LINHA DO RELATÓRIO A COBRANÇA ALIMENTA — espelho de `lancamentoDoTrilho`
@@ -141,54 +116,12 @@ export class ReportsService {
     tenantId: string,
     branchId: string,
     range: Range,
-  ): Promise<PeriodReversals> {
-    const rows = await this.prisma.paymentReversal.findMany({
-      // `tenantId`/`branchId` explícitos, e não herdados do pagamento por
-      // relação: consulta de dinheiro é o último lugar onde vale confiar que
-      // outra tabela vai carregar o escopo.
-      where: { tenantId, branchId, createdAt: this.between(range) },
-      select: {
-        amountCents: true,
-        payment: {
-          select: {
-            method: true,
-            cashRegisterId: true,
-            reviewedOutsideCashAt: true,
-            ignoredAt: true,
-            walletEntry: { select: { id: true } },
-          },
-        },
-      },
-    });
-
-    const totals = emptyReversals();
-    for (const row of rows) {
-      const payment = row.payment;
-      totals.count += 1;
-      totals.totalCents += row.amountCents;
-      totals.byMethod.set(
-        payment.method,
-        (totals.byMethod.get(payment.method) ?? 0) + row.amountCents,
-      );
-      // A MESMA ORDEM dos quatro destinos de `payment-destination.ts`, e ela
-      // não é arbitrária: os filtros de leitura de lá são excludentes só nesta
-      // sequência (gaveta primeiro, carteira por último antes do pendente).
-      // Trocar a ordem aqui faria um estorno abater num balde e o pagamento
-      // dele em outro — a partição pararia de fechar sem nada ficar vermelho.
-      if (payment.cashRegisterId !== null) {
-        totals.inCashRegisterCents += row.amountCents;
-      } else if (
-        payment.reviewedOutsideCashAt !== null ||
-        payment.ignoredAt !== null
-      ) {
-        totals.reviewedOutsideCents += row.amountCents;
-      } else if (payment.walletEntry !== null) {
-        totals.inWalletCents += row.amountCents;
-      } else {
-        totals.pendingOutsideCents += row.amountCents;
-      }
-    }
-    return totals;
+  ) {
+    return readPaymentReversals(
+      this.prisma,
+      { tenantId, branchId },
+      this.between(range),
+    );
   }
 
   // ---- Overview ----------------------------------------------------------
@@ -419,6 +352,7 @@ export class ReportsService {
       tenantId: user.tenantId,
       branchId,
       createdAt: this.between(range),
+      method: { not: PaymentMethod.PENDING },
     };
     const [
       grouped,
@@ -492,8 +426,10 @@ export class ReportsService {
        * esta linha o dono veria um total menor sem nenhuma explicação na folha,
        * que é a segunda pior forma de errar depois de mostrar o bruto.
        */
+      grossCents: total + reversals.totalCents,
       reversedCents: reversals.totalCents,
       reversedCount: reversals.count,
+      refunds: reversals.detail,
       /**
        * O EXTRATO DO GATEWAY: quanto ele reteve, quanto sobra e quando cai.
        * Ver `gatewayStatement`.
@@ -523,6 +459,7 @@ export class ReportsService {
             method,
             count: row?._count._all ?? 0,
             amountCents: amount,
+            grossCents: row?._sum.amountCents ?? 0,
             reversedCents,
             percent: total > 0 ? Math.round((amount / total) * 1000) / 10 : 0,
           };
@@ -788,7 +725,11 @@ export class ReportsService {
     }
 
     // 2. Pagamentos no período
-    const paymentsWhere = { ...where, createdAt: this.between(range) };
+    const paymentsWhere = {
+      ...where,
+      createdAt: this.between(range),
+      method: { not: PaymentMethod.PENDING },
+    };
     const [payAll, payInCash, payOutCash, periodReversals] = await Promise.all([
       this.prisma.externalPaymentRecord.aggregate({
         where: paymentsWhere,
@@ -1082,6 +1023,12 @@ export class ReportsService {
       },
     });
 
+    const reversals = await this.reversalsInRange(
+      user.tenantId,
+      branchId,
+      range,
+    );
+
     const userIds = [
       ...new Set(
         registers
@@ -1113,6 +1060,7 @@ export class ReportsService {
     return {
       period: { from: range.from, to: range.to },
       registers: rows,
+      refunds: reversals.detail,
       summary: {
         closedCount: rows.length,
         positiveDifferenceCents: rows

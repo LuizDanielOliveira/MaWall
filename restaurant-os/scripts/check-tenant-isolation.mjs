@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasTenantBranchIndex } from "./lib/tenant-index-contract.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const prismaDir = join(root, "services", "api", "prisma");
@@ -297,13 +298,9 @@ function requireField(modelName, fieldName, optional) {
 
 function requireCompoundScopeIndex(name) {
   const body = models.get(name)?.body ?? "";
-  if (
-    !/@@(?:index|unique)\(\[\s*tenantId\s*,\s*branchId(?:\s*,|\s*\])/m.test(
-      body,
-    )
-  ) {
+  if (!hasTenantBranchIndex(body)) {
     fail(
-      `${name} lacks an @@index/@@unique beginning with [tenantId, branchId]`,
+      `${name} lacks an @@index/@@unique/@@id beginning with [tenantId, branchId]`,
     );
   }
 }

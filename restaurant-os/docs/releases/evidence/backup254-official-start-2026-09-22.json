@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "scope": "ONE_AUTHORIZED_MANUAL_START_OF_EXISTING_BUILT_BACKUP_IMAGE",
+  "recordedAt": "2026-09-22T21:59:18.7220006Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+  "serviceId": "f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f",
+  "deploymentId": "21681c1f-6897-43a5-b4d2-25793e816f21",
+  "sourceSha": "4a38744e651579be198919149e213fc952656f70",
+  "command": "railway restart --project e479532f-934b-48c4-a03b-e4fb52b685e2 --service f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f --environment 462e1f50-6a07-4673-8e63-d3251d91eb78 --yes --json",
+  "calls": 1,
+  "exitCode": 0,
+  "rebuildRequested": false,
+  "configurationChanged": false,
+  "manualObjectDelete": false,
+  "cronSchedule": "15 6 * * *",
+  "beforeReadObservation": "backup254-official-state-2026-09-22T21-58-14.279Z.json",
+  "beforeR2Observation": "backup254-observed-2026-09-22T21-58-14.885Z.json",
+  "proofBoundary": "Control-plane start acknowledgement only; does not yet prove a committed backup",
+  "automaticRetentionAuthorized": true
+}

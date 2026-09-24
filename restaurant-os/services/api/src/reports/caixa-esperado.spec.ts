@@ -18,6 +18,44 @@ const semEstorno = (method: string, amountCents: number) => ({
 });
 
 describe('dinheiroEmEspecie', () => {
+  it('freezes a closed drawer at the inclusive closure instant, leaving later refunds to their own period', () => {
+    const closedAt = new Date('2026-09-23T20:00:00Z');
+    const records = [
+      {
+        method: 'CASH',
+        amountCents: 10000,
+        reversals: [
+          { amountCents: 1500, createdAt: closedAt },
+          { amountCents: 2500, createdAt: new Date('2026-09-24T10:00:00Z') },
+        ],
+      },
+    ];
+    expect(dinheiroEmEspecie(records)).toBe(6000);
+    expect(dinheiroEmEspecie(records, closedAt)).toBe(8500);
+    expect(
+      caixaEsperadoCents({
+        openingAmountCents: 1000,
+        closedAt,
+        paymentRecords: records,
+        movements: [],
+      }),
+    ).toBe(9500);
+  });
+
+  it('requires reversal timestamps to certify a closed snapshot', () => {
+    expect(() =>
+      dinheiroEmEspecie(
+        [
+          {
+            method: 'CASH',
+            amountCents: 1000,
+            reversals: [{ amountCents: 100 }],
+          },
+        ],
+        new Date('2026-09-23T20:00:00Z'),
+      ),
+    ).toThrow('CASH_REFUND_TIMESTAMP_REQUIRED');
+  });
   it('só CASH entra: cartão e Pix não passam pela gaveta', () => {
     expect(
       dinheiroEmEspecie([

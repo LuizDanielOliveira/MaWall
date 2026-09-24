@@ -1,0 +1,79 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, writeFile, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep, delimiter, dirname } from 'node:path';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { childEnvironment, runProcess } from '../scripts/drill-restore-fixture.mjs';
+
+const exec = promisify(execFile);
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const pg = 'C:/Users/Luiz/.codex/worktrees/checkout-publico-20260922/MaWall/.tmp/restore-drill-20260922/postgresql-18.6/runtime/pgsql/bin';
+const taskRoot = await mkdtemp(join(tmpdir(), 'mawall-ifood-managed-onboarding-'));
+const data = join(taskRoot, 'data');
+const password = randomBytes(24).toString('hex');
+const owner = randomUUID();
+const env = childEnvironment({ ...process.env, PATH: [pg, dirname(process.execPath), process.env.PATH].join(delimiter) });
+const command = (binary, args) => exec(binary, args, { env, windowsHide: true, timeout: 60000, maxBuffer: 2e6 });
+const pgcmd = (name, args) => command(join(pg, `${name}.exe`), args);
+const report = {
+  schema: 'mawall-ifood-managed-onboarding-db-proof/1',
+  startedAt: new Date().toISOString(),
+  database: 'Disposable PostgreSQL 18 on loopback, SCRAM, private directory',
+  externalWrites: false,
+  status: 'FAILED',
+};
+let started = false;
+try {
+  const identity = (await command('whoami.exe', ['/user', '/fo', 'csv', '/nh'])).stdout.match(/S-1-[0-9-]+/)[0];
+  await command('icacls.exe', [taskRoot, '/inheritance:r', '/grant:r', `*${identity}:(OI)(CI)F`]);
+  await writeFile(join(taskRoot, 'owner'), owner, { flag: 'wx' });
+  const server = createServer();
+  await new Promise((res, rej) => server.once('error', rej).listen(0, '127.0.0.1', res));
+  const port = server.address().port;
+  await new Promise((res) => server.close(res));
+  const pwfile = join(taskRoot, 'pw');
+  await writeFile(pwfile, password, { mode: 0o600, flag: 'wx' });
+  await pgcmd('initdb', ['-D', data, '-U', 'operational_proof', '--auth-local=scram-sha-256', '--auth-host=scram-sha-256', '--pwfile=' + pwfile, '--encoding=UTF8', '--locale=C']);
+  await rm(pwfile);
+  await pgcmd('pg_ctl', ['-D', data, '-l', join(taskRoot, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port} -c max_logical_replication_workers=0`, '-w', 'start']);
+  started = true;
+  console.log('Private loopback PostgreSQL ready; canonical disposable database suite starting.');
+  process.chdir(join(root, 'services/api'));
+  const tests = ['src/secrets/secret-vault-rotation.integration.spec.ts'];
+  report.tests = tests;
+  const result = await runProcess(process.execPath, ['test/run-db-suite.mjs', './test/jest-integration.json', '--runTestsByPath', ...tests, '--runInBand'], {
+    env: {
+      ...env,
+      npm_execpath: 'C:/Users/Luiz/Documents/GitHub/MaWall/.tmp/tools/pnpm-11.26.0/package/bin/pnpm.cjs',
+      TEST_DATABASE_URL: `postgresql://operational_proof:${password}@127.0.0.1:${port}/postgres`,
+      DATABASE_URL: '', REDIS_URL: '', DOTENV_CONFIG_PATH: join(taskRoot, 'absent-env'),
+    },
+    timeoutMs: 600000,
+  });
+  const log = (result.stdout + '\n' + result.stderr).replace(/postgres(?:ql)?:\/\/[^\s"']+/g, 'postgresql://[LOCAL_REDACTED]').replaceAll(password, '[LOCAL_PASSWORD_REDACTED]');
+  await writeFile(join(root, '.tmp/ifood-managed-onboarding-pg-proof.log'), log);
+  report.exitCode = result.exitCode;
+  report.status = result.exitCode === 0 ? 'PASS' : 'FAILED';
+  report.testSummary = log.split(/\r?\n/).filter((line) => /Tests:|Test Suites:|passed|failed|TS\d{4}|Error:|●/.test(line)).slice(-45);
+  console.log(JSON.stringify({ status: report.status, testSummary: report.testSummary }));
+} catch (error) {
+  report.errorCode = /^[A-Z0-9_]{1,80}$/.test(error.code ?? '') ? error.code : 'ISOLATED_OPERATIONAL_PROOF_FAILED';
+  console.log(JSON.stringify({ status: 'FAILED', errorCode: report.errorCode }));
+} finally {
+  if (started) {
+    await pgcmd('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
+    report.serverStopped = true;
+  }
+  const actual = await realpath(taskRoot);
+  const allowed = (await realpath(tmpdir())) + sep;
+  if (!actual.startsWith(allowed) || !actual.split(sep).at(-1).startsWith('mawall-ifood-managed-onboarding-') || (await readFile(join(taskRoot, 'owner'), 'utf8')) !== owner) throw new Error('CLEANUP_TARGET_INVALID');
+  await rm(actual, { recursive: true, force: true });
+  report.clusterRemoved = true;
+  report.finishedAt = new Date().toISOString();
+  await writeFile(join(root, '.tmp/ifood-managed-onboarding-pg-proof-result.json'), JSON.stringify(report, null, 2) + '\n');
+  console.log(JSON.stringify({ status: report.status, clusterRemoved: true }));
+  if (report.status !== 'PASS') process.exitCode = 1;
+}

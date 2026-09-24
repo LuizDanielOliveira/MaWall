@@ -5,6 +5,7 @@ import test from "node:test";
 import { readSyntheticConfig, targetProof } from "../src/config.mjs";
 import { executeSyntheticMonitor } from "../src/core.mjs";
 import { createProcessAdapter } from "../src/process-adapter.mjs";
+import { syntheticFailureLog } from "../src/errors.mjs";
 import { validateHeartbeat } from "../../external-watchdog/src/ingest.mjs";
 
 const FIRST_ID = "11111111-2222-4333-8444-555555555555";
@@ -629,4 +630,46 @@ test("reconciles a prior journal before making a new order", async () => {
   });
   assert.equal(result.recovered, true);
   assert.equal(adapter.state, null);
+});
+
+test("commercial 409 identifies its stage while preserving the exact pending journal", async () => {
+  const adapter = new FakeAdapter();
+  const originalPost = adapter.postJson.bind(adapter);
+  const http = createProcessAdapter(config(), async () => new Response(JSON.stringify({
+    code: "PUBLIC_STORE_UNAVAILABLE", message: "sensitive commercial context", token: "secret-tracking-token",
+  }), { status: 409, headers: { "content-type": "application/json" } }));
+  adapter.postJson = http.postJson;
+  const ids = [FIRST_ID, CANCEL_ID];
+  await assert.rejects(executeSyntheticMonitor({ config: config(), adapter, createId: () => ids.shift() }), error => {
+    assert.deepEqual(syntheticFailureLog(error), {
+      event: "synthetic_monitor_failed", code: "SYNTHETIC_HTTP_409", stage: "submit", businessCode: "PUBLIC_STORE_UNAVAILABLE",
+    });
+    assert.doesNotMatch(JSON.stringify(syntheticFailureLog(error)), /sensitive|secret|token/);
+    return true;
+  });
+  const pending = structuredClone(adapter.state);
+  assert.equal(pending.key, FIRST_ID);
+  assert.equal(adapter.heartbeats.at(-1).status, "failed");
+  assert.equal(adapter.heartbeats.at(-1).stage, "submit");
+  adapter.postJson = originalPost;
+  const result = await executeSyntheticMonitor({ config: config(), adapter, createId: () => { throw Error("must replay, not recreate"); } });
+  assert.equal(result.recovered, true);
+  assert.equal(adapter.posts[0].body, pending.snapshot);
+  assert.equal(adapter.posts[0].headers["Idempotency-Key"], FIRST_ID);
+  assert.equal(adapter.state, null);
+});
+
+test("rejected bodies cannot inject logs or force an unbounded JSON read", async () => {
+  for (const [body, contentType] of [
+    [JSON.stringify({ code: "SECRET_CUSTOMER_TOKEN", message: "private" }), "application/json"],
+    [JSON.stringify({ code: "PUBLIC_STORE_UNAVAILABLE", padding: "x".repeat(4096) }), "application/json"],
+    ["not-json private content", "application/json"],
+    ["<html>private content</html>", "text/html"],
+  ]) {
+    const adapter = createProcessAdapter(config(), async () => new Response(body, { status: 409, headers: { "content-type": contentType } }));
+    await assert.rejects(adapter.getJson("/diagnostic"), error => {
+      assert.deepEqual(syntheticFailureLog(error), { event: "synthetic_monitor_failed", code: "SYNTHETIC_HTTP_409" });
+      return true;
+    });
+  }
 });

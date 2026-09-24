@@ -1,8 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type {
-  DocumentEnvelope,
-  DailyReportDocumentData,
-} from "../../lib/api";
+import type { DocumentEnvelope, DailyReportDocumentData } from "../../lib/api";
 import { formatDate, formatMoney, paymentMethodLabel } from "./documents.utils";
 
 /** Relatorio diario imprimivel — resumo gerencial. */
@@ -16,6 +13,9 @@ export function DailyReportDocument({
   const currency = envelope.branch.currency;
   const tz = envelope.branch.timezone;
   const sales = overview.sales;
+  const methods = payments.methods.filter(
+    (method) => method.method !== "PENDING",
+  );
 
   return (
     <div className="doc-body doc-report">
@@ -58,27 +58,63 @@ export function DailyReportDocument({
         </div>
       </dl>
 
-      {payments.methods.length > 0 && (
+      <p className="doc-section-title">{t("documents.report.payments")}</p>
+      <p className="doc-note">{t("documents.report.paymentBasis")}</p>
+      <dl className="doc-totals">
+        <div>
+          <dt>{t("documents.report.grossReceived")}</dt>
+          <dd>
+            {payments.grossCents == null
+              ? "—"
+              : formatMoney(payments.grossCents, currency)}
+          </dd>
+        </div>
+        <div>
+          <dt>
+            {t("documents.report.confirmedReversals", {
+              count: payments.reversedCount,
+            })}
+          </dt>
+          <dd>{formatMoney(payments.reversedCents, currency)}</dd>
+        </div>
+        <div className="doc-totals-grand">
+          <dt>{t("documents.report.netReceived")}</dt>
+          <dd>{formatMoney(payments.totalCents, currency)}</dd>
+        </div>
+      </dl>
+      {methods.length > 0 && (
         <>
-          <p className="doc-section-title">{t("documents.report.payments")}</p>
+          <p className="doc-section-title">
+            {t("documents.cash.paymentsByMethod")}
+          </p>
           <dl className="doc-totals">
-            {payments.methods.map((method) => (
+            {methods.map((method) => (
               <div key={method.method}>
-                <dt>{paymentMethodLabel(method.method)}</dt>
+                <dt>
+                  {paymentMethodLabel(method.method)}
+                  <br />
+                  <small>
+                    {t("documents.cash.methodBreakdown", {
+                      gross:
+                        method.grossCents == null
+                          ? "—"
+                          : formatMoney(method.grossCents, currency),
+                      refunded: formatMoney(method.reversedCents, currency),
+                    })}
+                  </small>
+                </dt>
                 <dd>{formatMoney(method.amountCents, currency)}</dd>
               </div>
             ))}
-            <div className="doc-totals-grand">
-              <dt>{t("documents.report.totalReceived")}</dt>
-              <dd>{formatMoney(payments.totalCents, currency)}</dd>
-            </div>
           </dl>
         </>
       )}
 
       {topProducts.length > 0 && (
         <>
-          <p className="doc-section-title">{t("documents.report.topProducts")}</p>
+          <p className="doc-section-title">
+            {t("documents.report.topProducts")}
+          </p>
           <table className="doc-table">
             <thead>
               <tr>

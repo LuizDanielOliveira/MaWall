@@ -697,6 +697,28 @@ model OperationalMetricSnapshot {
   @@index([tenantId, branchId, capturedAt, id])
 }
 
+// Durable receipt for every observed slot, including coalesced captures. One
+// row per branch; retained history remains immutable and independently purged.
+model OperationalMetricCaptureCheckpoint {
+  tenantId          String
+  branchId          String
+  observedAt        DateTime
+  lastSnapshotAt    DateTime
+  riskLevel         String
+  pendingItems      Int
+  lateItems         Int
+  breachedDeadlines Int
+  prepP50           Float?
+  prepP90           Float?
+  prepP95           Float?
+  prepP99           Float?
+  sampleSize        Int
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, branchId])
+}
+
 /**
  * =========================
  * TENANT / BRANCH
@@ -827,6 +849,7 @@ model Branch {
   aiChatConversationShares AiChatConversationShare[]
 
   operationalMetricSnapshots OperationalMetricSnapshot[]
+  operationalMetricCaptureCheckpoint OperationalMetricCaptureCheckpoint?
 
   operationalAlerts  OperationalAlert[]
   notifications      Notification[]
@@ -2585,17 +2608,21 @@ model CourierRunToken {
 
   /// ===== O que o entregador reporta =====
   ///
-  /// Posicao mais recente. Fica NA CORRIDA e nao numa tabela de pontos: a
-  /// pergunta que a tela faz e "onde ele esta AGORA", e guardar o rastro
-  /// inteiro de todo turno acumularia milhoes de linhas para responder uma
-  /// pergunta que so olha a ultima. Historico de rota, quando for preciso,
-  /// sai do `routeGeometry` da entrega, que ja existe.
+  /// Posicao mais recente para a operacao ao vivo. O historico planejado fica
+  /// em DeliveryOrder.routeGeometry; amostras observadas exigem outro opt-in
+  /// e ficam limitadas a 30 dias em CourierDeliveryTrace.
   lastLatitude   Float?
   lastLongitude  Float?
   lastPositionAt DateTime?
   /// Ultima vez que o link foi aberto ou reportou algo. Alimenta o "parado ha
   /// tempo demais" da tela de entregas.
   lastSeenAt     DateTime?
+
+  /// Recording a route is a new opt-in, separate from sharing the latest position.
+  trackingEnabled        Boolean   @default(false)
+  trackingConsentVersion String?
+  trackingConsentAt      DateTime?
+  trackingRevokedAt      DateTime?
 
   /// ===== O envio do link (18/09/2026) =====
   ///
@@ -2621,6 +2648,26 @@ model CourierRunToken {
   /// entregador no dia seguinte.
   @@index([tenantId, branchId])
   @@index([courierId, revokedAt, expiresAt])
+}
+
+/// Bounded observed GPS segments, separate from route quotes and courier pay.
+/// Deleted after 30 days from first recording, regardless of later activity.
+model CourierDeliveryTrace {
+  id         String @id @default(uuid())
+  tenantId   String
+  branchId   String
+  courierId  String
+  deliveryId String
+  outbound   Json
+  returning  Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  delivery DeliveryOrder @relation(fields: [tenantId, branchId, deliveryId], references: [tenantId, branchId, id], onDelete: Cascade, map: "CourierDeliveryTrace_tenantId_branchId_deliveryId_fkey")
+
+  @@unique([deliveryId, courierId])
+  @@index([tenantId, branchId, courierId, createdAt])
+  @@index([createdAt])
 }
 
 /// A FOTO da prova de entrega, guardada no proprio banco.
@@ -2897,6 +2944,7 @@ model DeliveryOrder {
   channelDriverRequest ChannelDriverRequest?
   refundIntents        RefundIntent[]
   proofPhoto           DeliveryProofPhoto?
+  courierTraces        CourierDeliveryTrace[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
@@ -5470,6 +5518,7 @@ model IntegrationConnection {
   webhookReceipts           IntegrationWebhookReceipt[]
   fiscalDocuments           FiscalDocumentMirror[]
   authorityPolicies         IntegrationAuthorityPolicy[]
+  productionGrants          IntegrationProductionGrant[]
   channelPrices             ProductChannelPrice[]
   channelOrderLinks         ChannelOrderLink[]
   channelOrderDisputes      ChannelOrderDispute[]
@@ -5480,6 +5529,34 @@ model IntegrationConnection {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, provider, status])
+}
+
+/// Explicit platform approval for one iFood Orders/Events source generation.
+/// Config, health, authority policy and ACTIVE status never substitute this grant.
+model IntegrationProductionGrant {
+  id                            String   @id @default(uuid())
+  tenantId                      String
+  branchId                      String
+  connectionId                  String
+  provider                      String
+  clientId                      String
+  merchantId                    String
+  adapterVersion                Int
+  executionRevision             Int
+  credentialFingerprint         String
+  applicationApprovalEvidence   String
+  merchantAuthorizationEvidence String
+  reason                        String
+  grantedBy                     String
+  grantedAt                     DateTime @default(now())
+  expiresAt                     DateTime
+  revokedAt                     DateTime?
+  revokedBy                     String?
+  revocationReason              String?
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Restrict, map: "IntegrationProductionGrant_scope_fkey")
+
+  @@index([tenantId, branchId, connectionId, revokedAt])
 }
 
 model IntegrationSyncCursor {
@@ -5901,6 +5978,8 @@ model ProviderCommandJournal {
   tenantId     String
   branchId     String
   connectionId String
+  /// Null on legacy backlog; never eligible for the restricted iFood runtime.
+  executionRevision Int?
   merchantRef  String
   externalId   String
 
@@ -6889,16 +6968,17 @@ model EmailDeliveryAttempt {
   @@index([tenantId, createdAt], map: "EmailDeliveryAttempt_tenant_created_idx")
 }
 
-/// Os tres usos legitimos de imagem enviada. Deliberadamente FECHADO: cada
+/// Usos legítimos de mídia enviada. Deliberadamente FECHADO: cada
 /// valor novo implica uma tela que sabe exibir aquele recorte, entao a lista
 /// cresce por decisao, nao por conveniencia de quem esta fazendo upload.
 enum MediaAssetKind {
   STORE_LOGO
   STORE_COVER
   PRODUCT_PHOTO
+  PRODUCT_VIDEO
 }
 
-/// Imagem enviada pelo dono, guardada em armazenamento de objeto (R2).
+/// Mídia enviada pelo dono, guardada em armazenamento de objeto (R2).
 ///
 /// A linha nasce DEPOIS do arquivo existir: o navegador sobe direto para o
 /// bucket com URL assinada e so entao a API confere o objeto gravado e grava

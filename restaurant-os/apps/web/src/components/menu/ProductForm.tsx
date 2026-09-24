@@ -11,6 +11,7 @@ import { useImageProbe } from '../../lib/image-probe';
 import { adviseImage, formatImageBytes } from '../../lib/image-weight';
 import { isProductVideoUrl } from '../../lib/product-video';
 import {
+  MAX_PRODUCT_GALLERY_IMAGES,
   productGalleryInput,
   validateProductGallery,
 } from '../../lib/product-gallery';
@@ -18,6 +19,7 @@ import { moneyInputErrorKey } from '../../ui/formatters';
 import type { ProductFormValues } from './menu.types';
 import { menuFormShellRef } from './menu-form-shell';
 import { ProductGalleryField } from './ProductGalleryField';
+import { ProductMediaUpload } from './ProductMediaUpload';
 import { formatMenuMoney, moneyInputValue, parseMenuMoney } from './menu.utils';
 
 /**
@@ -62,6 +64,7 @@ export function ProductForm({
   const [galleryDraft, setGalleryDraft] = useState('');
   const [galleryError, setGalleryError] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState('');
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [isAvailable, setIsAvailable] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +89,7 @@ export function ProductForm({
     setGalleryDraft('');
     setGalleryError(null);
     setVideoUrl(product?.videoUrl ?? '');
+    setMediaBusy(false);
     setIsActive(product?.isActive ?? true);
     setIsAvailable(product?.isAvailable ?? true);
     setError(null);
@@ -106,6 +110,11 @@ export function ProductForm({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+
+    if (mediaBusy) {
+      setError(t('menu.productForm.upload.wait'));
+      return;
+    }
 
     const parsedPrice = parseMenuMoney(price);
     const parsedCost = parseMenuMoney(cost);
@@ -313,19 +322,29 @@ export function ProductForm({
           />
         </label>
 
-        <label className="is-wide">
-          {t('menu.productForm.imageUrl')}
-          <input
-            value={imageUrl}
-            onChange={(event) => setImageUrl(event.target.value)}
-            placeholder="https://..."
-            type="url"
-            inputMode="url"
-            spellCheck={false}
-            autoCapitalize="off"
-            aria-describedby="menu-product-image-note"
+        <div className="product-media-section is-wide">
+          <ProductMediaUpload
+            kind="PRODUCT_PHOTO"
+            scope={product}
+            disabled={saving || mediaBusy}
+            onBusyChange={setMediaBusy}
+            onUploaded={setImageUrl}
           />
-        </label>
+          <label>
+            {t('menu.productForm.imageUrl')}
+            <input
+              value={imageUrl}
+              disabled={saving || mediaBusy}
+              onChange={(event) => setImageUrl(event.target.value)}
+              placeholder="https://..."
+              type="url"
+              inputMode="url"
+              spellCheck={false}
+              autoCapitalize="off"
+              aria-describedby="menu-product-image-note"
+            />
+          </label>
+        </div>
 
         <ImageWeightNote id="menu-product-image-note" url={imageUrl} />
 
@@ -333,7 +352,20 @@ export function ProductForm({
           images={galleryImageUrls}
           cover={imageUrl}
           draft={galleryDraft}
-          disabled={saving}
+          disabled={saving || mediaBusy}
+          upload={
+            <ProductMediaUpload
+              kind="PRODUCT_PHOTO"
+              multiple
+              scope={product}
+              remaining={MAX_PRODUCT_GALLERY_IMAGES - galleryImageUrls.length}
+              disabled={saving || mediaBusy}
+              onBusyChange={setMediaBusy}
+              onUploaded={(url) =>
+                setGalleryImageUrls((current) => [...current, url])
+              }
+            />
+          }
           error={galleryError}
           onErrorChange={setGalleryError}
           onDraftChange={setGalleryDraft}
@@ -344,24 +376,45 @@ export function ProductForm({
           }}
         />
 
-        <label className="is-wide">
-          {t('menu.productForm.videoUrl')}
-          <input
-            value={videoUrl}
-            onChange={(event) => setVideoUrl(event.target.value)}
-            placeholder="https://cdn.exemplo.com/prato.mp4"
-            type="url"
-            inputMode="url"
-            maxLength={2048}
-            spellCheck={false}
-            autoCapitalize="off"
-            aria-invalid={!isProductVideoUrl(videoUrl)}
-            aria-describedby="menu-product-video-note"
+        <div className="product-media-section is-wide">
+          <ProductMediaUpload
+            kind="PRODUCT_VIDEO"
+            scope={product}
+            disabled={saving || mediaBusy}
+            onBusyChange={setMediaBusy}
+            onUploaded={setVideoUrl}
           />
-          <span id="menu-product-video-note">
+          <label>
+            {t('menu.productForm.videoUrl')}
+            <input
+              value={videoUrl}
+              disabled={saving || mediaBusy}
+              onChange={(event) => setVideoUrl(event.target.value)}
+              placeholder="https://cdn.exemplo.com/prato.mp4"
+              type="url"
+              inputMode="url"
+              maxLength={2048}
+              spellCheck={false}
+              autoCapitalize="off"
+              aria-invalid={!isProductVideoUrl(videoUrl)}
+              aria-describedby="menu-product-video-note"
+            />
+          </label>
+          <p id="menu-product-video-note" className="product-media-upload__hint">
             {t('menu.productForm.videoHint')}
-          </span>
-        </label>
+          </p>
+          {videoUrl.trim() && isProductVideoUrl(videoUrl) && (
+            <video
+              key={videoUrl}
+              src={videoUrl}
+              poster={imageUrl || undefined}
+              controls
+              playsInline
+              preload="none"
+              aria-label={t('menu.productForm.upload.preview')}
+            />
+          )}
+        </div>
 
         {marginPreview && (
           <div className="menu-margin-preview is-wide">
@@ -417,9 +470,17 @@ export function ProductForm({
           <button type="button" onClick={onCancel}>
             {t('menu.common.cancel')}
           </button>
-          <button type="submit" className="is-primary" disabled={saving}>
+          <button
+            type="submit"
+            className="is-primary"
+            disabled={saving || mediaBusy}
+          >
             <Save size={16} />
-            {saving ? t('menu.common.saving') : t('menu.productForm.save')}
+            {mediaBusy
+              ? t('menu.productForm.upload.wait')
+              : saving
+                ? t('menu.common.saving')
+                : t('menu.productForm.save')}
           </button>
         </footer>
       </form>
@@ -430,12 +491,9 @@ export function ProductForm({
 /**
  * O QUE A FOTO VAI CUSTAR AO CLIENTE — dito ANTES de ela ir ao ar.
  *
- * O DEFEITO. O campo acima e um `input` de texto porque nao existe upload em
- * lugar nenhum deste sistema: o dono cola um endereco e o servidor entrega ao
- * cliente aquele arquivo, do tamanho que ele tiver. A loja mostra a foto do
- * produto com 160 px no card e 900 px no detalhe; o celular baixa os 4000 px
- * originais assim mesmo. Ate aqui ninguem no sistema sabia o peso do que ia ao
- * ar — quem descobria era o cliente, quando o cardapio nao abria.
+ * Uploads do aparelho sao reduzidos antes do envio. Links externos continuam
+ * aceitos e podem apontar para originais grandes; a medicao tambem cobre esses
+ * arquivos, cuja compressao nao esta sob controle do cadastro.
  *
  * NAO BLOQUEIA, E ISSO E DELIBERADO. O aviso e informacao, nao catraca: pode
  * ser a unica foto que o dono tem hoje, e recusar o salvamento trocaria uma

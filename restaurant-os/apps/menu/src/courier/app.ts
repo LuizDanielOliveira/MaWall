@@ -23,6 +23,8 @@
 import {
   CourierRunError,
   fetchRun,
+  fetchJourney,
+  setTracking,
   reportArrived,
   reportDelivered,
   reportReturn,
@@ -35,7 +37,7 @@ import {
   type GeolocationLike,
   type PositionOutcome,
 } from "./position.ts";
-import { focusSelectors, renderApp } from "./render.ts";
+import { focusSelectors, renderApp, renderAppFragment } from "./render.ts";
 import {
   initialState,
   isTab,
@@ -54,6 +56,7 @@ import {
 } from "./storage.ts";
 import { PERIODS, type Period } from "./model.ts";
 import { ct } from "./strings.ts";
+import { TRACKING_CONSENT_VERSION } from "./journey-types.ts";
 
 export const REFRESH_INTERVAL_MS = 60_000;
 /** O "ha N s" da posicao anda sozinho, sem re-render da pagina inteira. */
@@ -67,11 +70,14 @@ export type CourierAppDeps = Readonly<{
     reportReturn: typeof reportReturn;
     sendPosition: typeof sendPosition;
     verifyDeliveryCode: typeof verifyDeliveryCode;
+    fetchJourney?: typeof fetchJourney;
+    setTracking?: typeof setTracking;
   }>;
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
   now?: () => number;
   timeZone?: string;
+  mapToken?: string | null;
 }>;
 
 export type CourierApp = Readonly<{
@@ -97,11 +103,14 @@ export function mountCourierApp(
     reportReturn,
     sendPosition,
     verifyDeliveryCode,
+    fetchJourney,
+    setTracking,
   };
   const store = deps.store === undefined ? defaultStore() : deps.store;
   const geolocation =
     deps.geolocation === undefined
-      ? ((globalThis.navigator?.geolocation as GeolocationLike | undefined) ?? null)
+      ? ((globalThis.navigator?.geolocation as GeolocationLike | undefined) ??
+        null)
       : deps.geolocation;
   const now = deps.now ?? (() => performance.now());
   const visible = () => document.visibilityState !== "hidden";
@@ -116,9 +125,24 @@ export function mountCourierApp(
   let liveTimer: ReturnType<typeof setInterval> | null = null;
   let loading = false;
   let destroyed = false;
+  let journeyRequest = 0;
+  let journeyScroll = 0;
+  let journeyTrigger: string | null = null;
+  let trackingRevision = 0;
+  let positionChoice = 0;
+  const expandedDetails = new Set<string>();
+  const darkQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
 
   const render = () => {
-    const html = renderApp(state, { nowPerf: now(), timeZone: deps.timeZone });
+    const theme = document.documentElement.dataset.theme;
+    const env = {
+      nowPerf: now(),
+      timeZone: deps.timeZone,
+      mapToken: deps.mapToken ?? null,
+      dark:
+        theme === "dark" || (theme !== "light" && Boolean(darkQuery?.matches)),
+    };
+    const html = renderApp(state, env);
     if (html === lastHtml) return;
     /*
      * O FOCO DEPOIS DO REDESENHO: o mesmo controle quando ele sobrevive; o
@@ -141,7 +165,8 @@ export function mountCourierApp(
         focused.getAttribute("data-period"))
       : null;
     const focusStop =
-      focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ?? null;
+      focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ??
+      null;
     /*
      * O CARET TAMBEM SOBREVIVE, e nao so o foco.
      *
@@ -155,9 +180,26 @@ export function mountCourierApp(
       focused instanceof HTMLInputElement && focused.selectionStart !== null
         ? { start: focused.selectionStart, end: focused.selectionEnd }
         : null;
+    root
+      .querySelectorAll<HTMLDetailsElement>("details[data-detail]")
+      .forEach((node) => {
+        if (!node.dataset.detail) return;
+        if (node.open) expandedDetails.add(node.dataset.detail);
+        else expandedDetails.delete(node.dataset.detail);
+      });
     lastHtml = html;
-    root.innerHTML = html;
-    for (const selector of focusSelectors(focusKey, focusStop)) {
+    root.replaceChildren(renderAppFragment(state, env, root.ownerDocument));
+    root
+      .querySelectorAll<HTMLDetailsElement>("details[data-detail]")
+      .forEach((node) => {
+        if (node.dataset.detail && expandedDetails.has(node.dataset.detail))
+          node.open = true;
+      });
+    for (const selector of focusSelectors(
+      focusKey,
+      focusStop,
+      focused?.getAttribute("data-id") ?? null,
+    )) {
       const again = root.querySelector<HTMLElement>(selector);
       if (again) {
         again.focus({ preventScroll: true });
@@ -199,16 +241,19 @@ export function mountCourierApp(
   const sharer = createPositionSharer({
     geolocation,
     now,
+    precise: () => state.view?.tracking?.enabled === true,
     setInterval: (handler, ms) => setInterval(handler, ms),
-    clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
-    send: (fix): Promise<PositionOutcome> =>
-      api.sendPosition(token, fix).then(
+    clearInterval: (handle) =>
+      clearInterval(handle as ReturnType<typeof setInterval>),
+    send: (fix): Promise<PositionOutcome> => {
+      const revision = trackingRevision;
+      return api.sendPosition(token, fix).then(
         (view) => {
           // A posicao pode responder a view inteira ou so uma confirmacao
           // barata (ver `sendPosition`). Veio view, a tela se atualiza de
           // graca; nao veio, a posicao foi gravada do mesmo jeito e a recarga
           // de 60 s traz o estado.
-          if (view) accept(view);
+          if (view) accept(view, null, revision);
           return "sent" as const;
         },
         (error) => {
@@ -223,7 +268,8 @@ export function mountCourierApp(
           }
           throw error;
         },
-      ),
+      );
+    },
     onStatus: (status, at) => {
       if (status === "denied" || status === "unsupported") {
         // Sem como compartilhar, o interruptor volta a desligado — a frase
@@ -237,7 +283,10 @@ export function mountCourierApp(
 
   const syncPosition = () => {
     const shouldRun =
-      state.position.consent && state.phase === "ready" && visible() && !destroyed;
+      state.position.consent &&
+      state.phase === "ready" &&
+      visible() &&
+      !destroyed;
     if (shouldRun && !sharer.running()) sharer.start();
     else if (!shouldRun && sharer.running()) sharer.stop();
   };
@@ -249,29 +298,128 @@ export function mountCourierApp(
    * visivel de um toque que deu certo. Leitura de rotina e posicao nao trazem
    * nenhuma: nada aqui inventa um desfecho que o servidor nao devolveu.
    */
-  function accept(view: CourierRunView, success: string | null = null): void {
-    if (destroyed) return;
+  function accept(
+    view: CourierRunView,
+    success: string | null = null,
+    revision = trackingRevision,
+  ): void {
+    if (destroyed || state.phase === "gone") return;
+    if (state.view && (state.trackingBusy || revision !== trackingRevision))
+      view = { ...view, tracking: state.view.tracking };
     dispatch({ type: "view", view, receivedAt: now(), success });
-    writeBranchCache(store, { name: view.branch.name, phone: view.branch.phone });
+    writeBranchCache(store, {
+      name: view.branch.name,
+      phone: view.branch.phone,
+    });
     syncPosition();
   }
 
   function gone(): void {
     if (destroyed) return;
     sharer.stop();
+    journeyRequest++;
     dispatch({ type: "gone" });
+  }
+
+  async function openJourney(id: string, refresh = false): Promise<void> {
+    if (!id || destroyed) return;
+    const request = ++journeyRequest;
+    if (!refresh) {
+      journeyScroll = window.scrollY;
+      journeyTrigger = id;
+      dispatch({ type: "journey-open", id });
+      root
+        .querySelector<HTMLElement>('[data-action="journey-close"]')
+        ?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+    try {
+      const data = await (api.fetchJourney ?? fetchJourney)(token, id);
+      if (destroyed || request !== journeyRequest) return;
+      if (data.deliveryId !== id) throw new CourierRunError("malformed", 200);
+      dispatch({ type: "journey-loaded", id, data });
+    } catch {
+      if (!destroyed && request === journeyRequest)
+        dispatch({
+          type: "journey-failed",
+          id,
+          error:
+            "Não foi possível carregar esta viagem. Sua rota continua disponível ao voltar.",
+        });
+    }
+  }
+
+  async function toggleTracking(): Promise<void> {
+    if (state.trackingBusy || !state.view?.tracking) return;
+    const enabled = !state.view.tracking.enabled;
+    const choice = positionChoice;
+    if (
+      enabled &&
+      state.view.tracking.consentVersion !== TRACKING_CONSENT_VERSION
+    ) {
+      dispatch({
+        type: "notice",
+        notice: {
+          tone: "info",
+          text: "Recarregue esta página para conferir o aviso de localização atualizado.",
+        },
+      });
+      return;
+    }
+    // Revocation stops device reads immediately, even if the network fails.
+    if (!enabled) {
+      writeConsent(store, false);
+      dispatch({ type: "position-consent", consent: false });
+      sharer.stop();
+    }
+    dispatch({ type: "tracking-busy", busy: true });
+    trackingRevision++;
+    try {
+      const tracking = await (api.setTracking ?? setTracking)(
+        token,
+        enabled,
+        TRACKING_CONSENT_VERSION,
+      );
+      if (destroyed || state.phase === "gone") return;
+      trackingRevision++;
+      dispatch({ type: "tracking-updated", tracking });
+      if (tracking.enabled && choice === positionChoice) {
+        writeConsent(store, true);
+        dispatch({ type: "position-consent", consent: true });
+      }
+      syncPosition();
+    } catch {
+      if (destroyed) return;
+      trackingRevision++;
+      dispatch({ type: "tracking-busy", busy: false });
+      dispatch({
+        type: "notice",
+        notice: {
+          tone: "error",
+          text: enabled
+            ? "Não foi possível ativar o registro. Tente novamente com conexão."
+            : "A localização parou neste aparelho. Falta confirmar a desativação no servidor; tente novamente com conexão.",
+        },
+      });
+    }
   }
 
   async function load(): Promise<void> {
     if (loading || destroyed || state.phase === "gone") return;
     loading = true;
+    const revision = trackingRevision;
     try {
-      accept(await api.fetchRun(token));
+      accept(await api.fetchRun(token), null, revision);
     } catch (error) {
       if (destroyed) return;
       if (error instanceof CourierRunError) {
         if (error.kind === "gone") gone();
-        else dispatch({ type: "load-failed", kind: error.kind, retryAfterSeconds: error.retryAfterSeconds });
+        else
+          dispatch({
+            type: "load-failed",
+            kind: error.kind,
+            retryAfterSeconds: error.retryAfterSeconds,
+          });
       } else {
         dispatch({ type: "load-failed", kind: "other" });
       }
@@ -287,8 +435,25 @@ export function mountCourierApp(
   ): Promise<void> {
     if (state.busy !== null || destroyed) return;
     dispatch({ type: "busy", id });
+    const revision = trackingRevision;
     try {
-      accept(await call(), success);
+      accept(await call(), success, revision);
+      // Advance only after the server accepts this action. The completed card
+      // moves below the remaining stops; leaving its old scroll offset would
+      // hide the next destination (or the return card) above the viewport.
+      if (
+        !destroyed &&
+        state.tab === "agora" &&
+        !state.journey &&
+        visible() &&
+        (id.startsWith("deliver:") || id === "return")
+      ) {
+        const nextStep = root.querySelector<HTMLElement>(
+          '.crun-stop[data-state="active"], .crun-stop[data-state="arrived"], .crun-ret',
+        );
+        nextStep?.focus({ preventScroll: true });
+        nextStep?.scrollIntoView?.({ block: "start", behavior: "auto" });
+      }
     } catch (error) {
       if (destroyed) return;
       if (error instanceof CourierRunError) {
@@ -340,10 +505,15 @@ export function mountCourierApp(
       return;
     }
     dispatch({ type: "busy", id: `code:${stopId}` });
+    const revision = trackingRevision;
     try {
       // A view devolvida ja vem com `requiresCode` falso naquela parada: e ela
       // que troca o campo pelo botao "Entreguei", sem a tela adivinhar nada.
-      accept(await api.verifyDeliveryCode(token, stopId, typed), ct.code.ok);
+      accept(
+        await api.verifyDeliveryCode(token, stopId, typed),
+        ct.code.ok,
+        revision,
+      );
     } catch (error) {
       if (destroyed) return;
       if (error instanceof CourierRunError) {
@@ -372,7 +542,8 @@ export function mountCourierApp(
     const period = target.closest<HTMLElement>("[data-period]");
     if (period) {
       const value = period.getAttribute("data-period");
-      if (PERIODS.includes(value as Period)) dispatch({ type: "period", period: value as Period });
+      if (PERIODS.includes(value as Period))
+        dispatch({ type: "period", period: value as Period });
       return;
     }
     const control = target.closest<HTMLElement>("[data-action]");
@@ -380,11 +551,98 @@ export function mountCourierApp(
     const action = control.getAttribute("data-action");
     const id = control.getAttribute("data-id") ?? "";
     switch (action) {
+      case "journey":
+        void openJourney(id);
+        return;
+      case "journey-retry":
+        if (state.journey) void openJourney(state.journey.id, true);
+        return;
+      case "journey-close": {
+        journeyRequest++;
+        dispatch({ type: "journey-close" });
+        const trigger = Array.from(
+          root.querySelectorAll<HTMLElement>('[data-action="journey"]'),
+        ).find((node) => node.dataset.id === journeyTrigger);
+        // A server update can move this stop into a collapsed completed card
+        // while its trip is open. Restore its disclosure before restoring focus.
+        let opened = false;
+        for (
+          let detail = trigger?.closest<HTMLDetailsElement>(
+            "details[data-detail]",
+          );
+          detail;
+          detail = detail.parentElement?.closest<HTMLDetailsElement>(
+            "details[data-detail]",
+          )
+        ) {
+          opened ||= !detail.open;
+          detail.open = true;
+          if (detail.dataset.detail) expandedDetails.add(detail.dataset.detail);
+        }
+        window.scrollTo({ top: journeyScroll, behavior: "instant" });
+        trigger?.focus({ preventScroll: true });
+        if (opened)
+          trigger?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
+        return;
+      }
+      case "journey-leg":
+        if (id === "all" || id === "outbound" || id === "returning")
+          dispatch({ type: "journey-leg", leg: id });
+        return;
+      case "journey-source":
+        if (id === "planned" || id === "observed")
+          dispatch({ type: "journey-source", source: id });
+        return;
+      case "toggle-tracking":
+        void toggleTracking();
+        return;
+      case "copy-address": {
+        const stop = state.view?.run.stops.find(
+          (entry) => entry.deliveryId === id,
+        );
+        const address =
+          id === "branch" ? state.view?.branch.address : stop?.address;
+        if (!address) return;
+        const copy = navigator.clipboard?.writeText(address);
+        if (!copy)
+          dispatch({
+            type: "notice",
+            notice: {
+              tone: "info",
+              text: "Selecione o endereço na tela para copiar.",
+            },
+          });
+        else
+          void copy.then(
+            () =>
+              dispatch({
+                type: "notice",
+                notice: { tone: "info", text: "Endereço copiado." },
+              }),
+            () =>
+              dispatch({
+                type: "notice",
+                notice: {
+                  tone: "info",
+                  text: "Selecione o endereço na tela para copiar.",
+                },
+              }),
+          );
+        return;
+      }
       case "arrive":
-        void act(`arrive:${id}`, () => api.reportArrived(token, id), ct.status.arriveOk);
+        void act(
+          `arrive:${id}`,
+          () => api.reportArrived(token, id),
+          ct.status.arriveOk,
+        );
         return;
       case "deliver":
-        void act(`deliver:${id}`, () => api.reportDelivered(token, id), ct.status.deliverOk);
+        void act(
+          `deliver:${id}`,
+          () => api.reportDelivered(token, id),
+          ct.status.deliverOk,
+        );
         return;
       case "return": {
         // A chave do retorno nasce da ULTIMA parada da rota (ver
@@ -393,7 +651,11 @@ export function mountCourierApp(
         const stops = state.view?.run.stops ?? [];
         const last = stops[stops.length - 1];
         if (!last) return;
-        void act("return", () => api.reportReturn(token, last.deliveryId), ct.status.returnOk);
+        void act(
+          "return",
+          () => api.reportReturn(token, last.deliveryId),
+          ct.status.returnOk,
+        );
         return;
       }
       case "retry":
@@ -406,6 +668,7 @@ export function mountCourierApp(
         dispatch({ type: "notice", notice: null });
         return;
       case "toggle-position": {
+        positionChoice++;
         const consent = !state.position.consent;
         writeConsent(store, consent);
         dispatch({ type: "position-consent", consent });
@@ -465,7 +728,9 @@ export function mountCourierApp(
     // codigo na query string — e a query string vira log de proxy.
     event.preventDefault();
     const stopId = form.getAttribute("data-id") ?? "";
-    const field = form.querySelector<HTMLInputElement>('input[data-action="code"]');
+    const field = form.querySelector<HTMLInputElement>(
+      'input[data-action="code"]',
+    );
     // O preenchimento automatico chega ao campo sem passar por `input`, entao
     // a limpeza dos separadores se repete aqui: o que sobe e sempre o que o
     // servidor vai comparar, e nao o texto formatado da tela do cliente.
@@ -495,7 +760,8 @@ export function mountCourierApp(
     );
   };
 
-  const onHashChange = () => dispatch({ type: "tab", tab: tabFromHash(location.hash) });
+  const onHashChange = () =>
+    dispatch({ type: "tab", tab: tabFromHash(location.hash) });
 
   const onVisibility = () => {
     syncPosition();
@@ -507,6 +773,13 @@ export function mountCourierApp(
   };
 
   const onPageHide = () => sharer.stop();
+  const onImageError = (event: Event) => {
+    if (
+      event.target instanceof HTMLImageElement &&
+      event.target.hasAttribute("data-journey-map")
+    )
+      dispatch({ type: "journey-map-failed" });
+  };
 
   const tickLive = () => {
     const node = root.querySelector<HTMLElement>("[data-live-seconds]");
@@ -521,12 +794,17 @@ export function mountCourierApp(
   root.addEventListener("click", onClick);
   root.addEventListener("input", onInput);
   root.addEventListener("submit", onSubmit);
+  root.addEventListener("error", onImageError, true);
+  darkQuery?.addEventListener("change", render);
   window.addEventListener("hashchange", onHashChange);
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("focus", onFocus);
   window.addEventListener("pagehide", onPageHide);
   refreshTimer = setInterval(() => {
-    if (visible() && !typingCode()) void load();
+    if (visible() && !typingCode()) {
+      void load();
+      if (state.journey?.data) void openJourney(state.journey.id, true);
+    }
   }, REFRESH_INTERVAL_MS);
   liveTimer = setInterval(tickLive, LIVE_TICK_MS);
 
@@ -538,10 +816,13 @@ export function mountCourierApp(
     refresh: load,
     destroy() {
       destroyed = true;
+      journeyRequest++;
       sharer.stop();
       root.removeEventListener("click", onClick);
       root.removeEventListener("input", onInput);
       root.removeEventListener("submit", onSubmit);
+      root.removeEventListener("error", onImageError, true);
+      darkQuery?.removeEventListener("change", render);
       window.removeEventListener("hashchange", onHashChange);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { submitBlock, validateChange } from './checkout-rules.ts';
+import { changeLimitFor, submitBlock, validateChange } from './checkout-rules.ts';
 import { money } from '../format.ts';
 import { t } from '../strings.ts';
 
@@ -13,6 +13,21 @@ import { t } from '../strings.ts';
  */
 
 const BRL = { currency: 'BRL', locale: 'pt-BR' };
+
+test('teto zero só aceita valor exato; limite exato passa e um centavo acima não', () => {
+  for (const maxChangeCents of [0, 500, 10_000]) {
+    const base = { needsChange: true, totalCents: 4_500, maxChangeCents, ...BRL };
+    assert.equal(validateChange({ ...base, tendered: ((4_500 + maxChangeCents) / 100).toFixed(2).replace('.', ',') }), null);
+    assert.notEqual(validateChange({ ...base, tendered: ((4_501 + maxChangeCents) / 100).toFixed(2).replace('.', ',') }), null);
+  }
+});
+
+test('retirada usa política do caixa; entrega conserva teto e API N-1 é compatível', () => {
+  const store = { maxChangeCents: 10_000, pickupMaxChangeCents: 0 };
+  assert.equal(changeLimitFor(store, 'PICKUP'), 0);
+  assert.equal(changeLimitFor(store, 'DELIVERY'), 10_000);
+  assert.equal(changeLimitFor({ maxChangeCents: 500 }, 'PICKUP'), 500);
+});
 
 test('dinheiro sem escolha de troco bloqueia o envio', () => {
   // `needsChange === null` = o cliente escolheu dinheiro e NAO respondeu se

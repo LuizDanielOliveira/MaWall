@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_CURRENT_R2_MANIFEST",
+  "startedAt": "2026-09-22T05:56:04.624Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environment": "production",
+  "credentialService": "db-backup-watchdog",
+  "operations": {
+    "LIST": 1,
+    "GET_MANIFEST": 1,
+    "HEAD": 2,
+    "GET_CIPHERTEXT": 0,
+    "WRITE": 0
+  },
+  "privateKeyLocated": false,
+  "credentialPresence": {
+    "r2": true,
+    "privateAge": false
+  },
+  "dailyManifestsListed": 8,
+  "manifestKey": "mawall-production/daily/2026/09/20260921T061604Z_4a38744e651579be198919149e213fc952656f70_9e2f437e-d02e-44d1-8a60-317a84ee198c.manifest.json",
+  "manifestBytes": 35111,
+  "manifestSha256": "ed14d09066d639272c220976e0e503e60d5f1947e3d77d43d5b029c6347328f5",
+  "status": "VERIFIED_MANIFEST_ONLY",
+  "reportSha256": "8721fd85326e41cb08608a1c26cb36d44f0b18e3e60fae6ebf7e676cf786d5bf",
+  "backupFinishedAt": "2026-09-21T06:16:32.791Z",
+  "ageHours": 23.66,
+  "maxAgeHours": 25,
+  "notProven": [
+    "CIPHERTEXT_BYTES",
+    "AGE_DECRYPTION",
+    "ARCHIVE_STRUCTURE",
+    "PG_RESTORE_INTO_DATABASE",
+    "RESTORED_DATA_RECONCILIATION"
+  ],
+  "finishedAt": "2026-09-22T05:56:07.570Z",
+  "runnerSha256": "dd34337c9209093b727ea1d8c6f7a20f6aac580b53180e2796957d6112f988ba"
+}

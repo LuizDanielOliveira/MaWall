@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "../../../../scripts/lib/read-contract-source.mjs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,7 @@ const lib = dirname(fileURLToPath(import.meta.url));
 const raiz = join(lib, "..", "..", "..", "..");
 const semComentarios = (texto) =>
   texto
+    .replace(/\r\n/g, "\n")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .split("\n")
     .filter((linha) => !linha.trimStart().startsWith("//"))

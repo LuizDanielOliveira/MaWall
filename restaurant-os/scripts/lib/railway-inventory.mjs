@@ -7,6 +7,11 @@ const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 export const RAILWAY_INVENTORY_SCHEMA_VERSION = 2;
+// UUIDs sobrevivem a renomes; nomes de exibicao nunca autenticam o projeto.
+export const RAILWAY_RELEASE_PROJECT_ID =
+  "e479532f-934b-48c4-a03b-e4fb52b685e2";
+export const RAILWAY_PRODUCTION_ENVIRONMENT_ID =
+  "462e1f50-6a07-4673-8e63-d3251d91eb78";
 export const RAILWAY_VERSIONED_INVENTORY_PATH =
   "docs/releases/rel-00-railway-inventory-2026-08-20.json";
 export const RAILWAY_INVENTORY_ARTIFACT_DIRECTORY =
@@ -206,8 +211,12 @@ export function buildRailwayInventory({
   expectedDeploymentSha,
   capturedAt,
   railwayCliVersion,
-  expectedProject = "zoological-energy",
+  expectedProject = null,
+  expectedProjectId = RAILWAY_RELEASE_PROJECT_ID,
   expectedEnvironment = "production",
+  expectedEnvironmentId = expectedEnvironment === "production"
+    ? RAILWAY_PRODUCTION_ENVIRONMENT_ID
+    : null,
   expectedRepository = "LuizDanielOliveira/MaWall",
   expectedBranch = "main",
   expectedRootDirectory = "/restaurant-os",
@@ -232,10 +241,12 @@ export function buildRailwayInventory({
     throw new Error("RAILWAY_EXPECTED_ROOT_DIRECTORY_INVALID");
   }
 
-  const environment = selectEnvironment(status, expectedEnvironment);
-  if (status.name !== expectedProject) {
-    throw new Error("RAILWAY_PROJECT_MISMATCH");
-  }
+  const environment = assertRailwayInventoryScope(status, {
+    expectedProject,
+    expectedProjectId,
+    expectedEnvironment,
+    expectedEnvironmentId,
+  });
   const instances = serviceInstances(environment);
   const statusIdentityProblems = statusInstanceIdentityProblems(instances);
   if (statusIdentityProblems.length > 0) {
@@ -565,7 +576,9 @@ export function buildRailwayInventory({
       railwayServiceId: serviceId,
       environmentServiceInstanceId,
       observationState,
-      deploymentStatus: safeStatusToken(current?.status),
+      deploymentStatus: safeStatusToken(
+        currentDeployment?.status ?? latestAttempt?.status,
+      ),
       latestAttempt: deploymentAttemptRecord(latestAttempt),
       currentDeployment,
       previousSuccessfulDeployment,
@@ -1120,6 +1133,46 @@ function serviceDefinition({
   variables = null,
 }) {
   return Object.freeze({ railwayName, configFile, manifestPath, variables });
+}
+
+/** Valida o escopo antes de ler variaveis ou deployments de qualquer servico. */
+export function assertRailwayInventoryScope(
+  status,
+  {
+    expectedProject = null,
+    expectedProjectId,
+    expectedEnvironment,
+    expectedEnvironmentId,
+  },
+) {
+  if (!UUID.test(expectedProjectId ?? "")) {
+    throw new Error("RAILWAY_EXPECTED_PROJECT_ID_INVALID");
+  }
+  if (!UUID.test(expectedEnvironmentId ?? "")) {
+    throw new Error("RAILWAY_EXPECTED_ENVIRONMENT_ID_INVALID");
+  }
+  if (status?.id !== expectedProjectId) {
+    throw new Error("RAILWAY_PROJECT_ID_MISMATCH");
+  }
+  if (!safeRailwayLabel(status.name)) {
+    throw new Error("RAILWAY_PROJECT_NAME_INVALID");
+  }
+  if (expectedProject !== null) {
+    if (!safeRailwayLabel(expectedProject)) {
+      throw new Error("RAILWAY_EXPECTED_PROJECT_NAME_INVALID");
+    }
+    if (status.name !== expectedProject) {
+      throw new Error("RAILWAY_PROJECT_MISMATCH");
+    }
+  }
+  if (!safeRailwayLabel(expectedEnvironment)) {
+    throw new Error("RAILWAY_EXPECTED_ENVIRONMENT_NAME_INVALID");
+  }
+  const environment = selectEnvironment(status, expectedEnvironment);
+  if (environment.id !== expectedEnvironmentId) {
+    throw new Error("RAILWAY_ENVIRONMENT_ID_MISMATCH");
+  }
+  return environment;
 }
 
 function selectEnvironment(status, expectedEnvironment) {

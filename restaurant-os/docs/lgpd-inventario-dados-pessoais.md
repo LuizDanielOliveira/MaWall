@@ -1,7 +1,40 @@
 # Inventário de dados pessoais — tabela, campo, base legal, prazo, acesso
 
+## Incremento do portal do entregador — 22/09/2026
+
+`CourierDeliveryTrace` guarda `outbound` e `returning`: amostras GPS observadas,
+com hora, precisão, segmentos e metros informativos. O entregador deve autorizar
+separadamente o aviso `2026-09-22`; o antigo aceite de compartilhar a última
+posição não autoriza gravar o trajeto. `CourierRunToken` registra
+`trackingEnabled`, `trackingConsentVersion`, `trackingConsentAt` e
+`trackingRevokedAt`. Desligar interrompe novas gravações; ligar novamente inicia
+outro segmento, sem ligar os pontos do intervalo.
+
+| Modelo | Prazo | Corte e acesso |
+| --- | --- | --- |
+| `CourierDeliveryTrace` | 30 dias | `createdAt` do primeiro ponto; atualização não prorroga. A leitura do portal recusa dados vencidos, a purga `PERSONAL_INTAKE` apaga a linha, e a anonimização do entregador ou da conta também a elimina. |
+
+Cada coordenada fica em uma única perna de entrega; o retorno pertence à última
+parada efetivamente entregue, inclusive fora da sequência planejada. Distâncias
+de amostras, sujeitas a lacunas e precisão do aparelho, não
+substituem preço, distância cobrada nem remuneração. O detalhe de mapa é privado,
+limitado ao token válido do próprio entregador, tenant e filial, e aos últimos
+30 dias. Histórico não inclui nome, telefone ou endereço textual do cliente.
+O titular pode obter as amostras pelo fluxo autenticado de portabilidade operado
+pelo restaurante. O portal não registra GPS enquanto está oculto; abrir outro
+aplicativo de navegação pode interromper a coleta. Não há promessa de GPS em
+segundo plano de um navegador móvel.
+
+A prova em PostgreSQL revelou que os `CHECK`s de `DataRetentionRun` e
+`DataRetentionHold` ainda recusavam as classes pessoais já declaradas pela
+política. A migração `20260922121000_retention_personal_classes` alinha esses
+valores; o teste de integração executa a purga real do GPS com o mesmo escopo
+do relógio de retenção. A execução em produção continua condicionada às flags
+de retenção e aos bloqueios legais existentes.
+
 > **Versão 2 — 30/08/2026.** Política de retenção executável correspondente:
-> `2026-08-30.v9` (`services/api/src/data-retention/retention-policy.ts`).
+> `2026-09-22.v10` (`services/api/src/data-retention/retention-policy.ts`),
+> com o incremento de trajetos descrito acima.
 >
 > A versão 1 (29/08) deixou **catorze** modelos sem prazo nenhum. A versão 2
 > fecha os catorze: **seis** com prazo executável, um com cobertura por cascata

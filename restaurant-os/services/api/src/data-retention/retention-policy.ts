@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-08-30.v9';
+export const RETENTION_POLICY_VERSION = '2026-09-22.v10';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -784,6 +784,19 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Ultima posicao conhecida do entregador (lastLatitude/lastLongitude) — dado pessoal de FUNCIONARIO, nao de cliente. O corte e por updatedAt, o carimbo de ATIVIDADE: o envio do link, a batida de posicao e cada abertura do portal escrevem na MESMA linha (issue faz updateMany, nao cria outra), entao createdAt nao mede uso nenhum e apagaria por idade um link ainda valido. Com updatedAt, os 30 dias comecam na ultima atividade — nunca antes de o link vencer, ja que o envio renova expiresAt e updatedAt juntos — e apagam a linha parada, cobrindo a investigacao de um turno contestado.',
   },
   {
+    key: 'courier-delivery-trace',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'CourierDeliveryTrace',
+    table: 'CourierDeliveryTrace',
+    timestampColumn: 'createdAt',
+    retentionDays: 30,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Trajeto GPS observado com opt-in separado e versionado. A guarda maxima e de 30 dias desde o primeiro ponto; novas posicoes nunca renovam a janela. Metricas informativas, sem alterar remuneracao. A consulta publica tambem aplica o corte antes da purga.',
+  },
+  {
     /*
      * 30/08/2026 — A RESERVA GANHA A COLUNA QUE O CADASTRO NAO TEM.
      *
@@ -1147,6 +1160,13 @@ export type PersonalDataModelDeclaration = {
 };
 
 export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
+  {
+    model: 'CourierDeliveryTrace',
+    subject: 'COURIER',
+    fields: ['outbound', 'returning'],
+    retentionKey: 'courier-delivery-trace',
+    note: 'GPS observado, com consentimento explicito versionado. Apagado integralmente depois de 30 dias e na anonimizacao; nunca substitui distancia cobrada ou remuneracao.',
+  },
   {
     model: 'Customer',
     subject: 'CUSTOMER',

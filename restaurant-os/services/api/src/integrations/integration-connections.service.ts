@@ -11,6 +11,8 @@ import {
   Prisma,
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
+import { ConfigService } from '@nestjs/config';
+import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
@@ -61,14 +63,79 @@ export class IntegrationConnectionsService {
      */
     @Optional()
     private readonly tenantContext: TenantContextService = new TenantContextService(),
+    @Optional() private readonly configService?: ConfigService,
+    @Optional()
+    private readonly productionGrants?: IfoodProductionGrantsService,
   ) {}
 
   providers() {
     return this.registry.list();
   }
 
-  list(tenantId: string, branchId: string) {
-    return this.prisma.integrationConnection.findMany({
+  /** Only public setup metadata leaves the server; the platform key never does. */
+  ifoodOnboarding() {
+    const clientId = this.configService
+      ?.get<string>('IFOOD_PLATFORM_CLIENT_ID')
+      ?.trim();
+    const secret = this.configService?.get<string>(
+      'IFOOD_PLATFORM_CLIENT_SECRET',
+    );
+    const production =
+      (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+      'production';
+    const configured = production && Boolean(clientId && secret?.trim());
+    return {
+      managedCredentialsAvailable: configured,
+      clientId: configured ? clientId : null,
+    };
+  }
+
+  async createManagedIfoodConnection(input: {
+    tenantId: string;
+    branchId: string;
+    displayName: string;
+    merchantId: string;
+    actorId: string;
+  }) {
+    const merchantId = input.merchantId.trim().toLowerCase();
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        merchantId,
+      )
+    ) {
+      throw new BadRequestException({
+        code: 'IFOOD_MERCHANT_ID_INVALID',
+        message: 'Informe o ID completo da loja no iFood.',
+      });
+    }
+    const metadata = this.ifoodOnboarding();
+    const secret = metadata.managedCredentialsAvailable
+      ? this.configService?.get<string>('IFOOD_PLATFORM_CLIENT_SECRET')
+      : undefined;
+    // Provision an ordinary scoped draft. Claim ownership, quota, branch scope
+    // and production grants remain enforced by the existing lifecycle.
+    // When platform credentials are unavailable, saving is still useful but
+    // explicitly leaves a draft without credentials for the MaWall operator.
+    return this.createConnection(
+      {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: 'ifood',
+        mode: IntegrationMode.READ_ONLY,
+        displayName: input.displayName,
+        createdBy: input.actorId,
+        config: {
+          merchantId,
+          ...(metadata.clientId ? { clientId: metadata.clientId } : {}),
+          onboardingMode: 'MAWALL',
+        },
+      },
+      { merchantId, secret },
+    );
+  }
+
+  async list(tenantId: string, branchId: string) {
+    const rows = await this.prisma.integrationConnection.findMany({
       where: { tenantId, branchId },
       orderBy: [{ displayName: 'asc' }, { createdAt: 'asc' }],
       select: {
@@ -81,6 +148,7 @@ export class IntegrationConnectionsService {
         mode: true,
         status: true,
         externalAccountRef: true,
+        secretRef: true,
         lastHealthAt: true,
         lastSuccessfulSyncAt: true,
         lastErrorCode: true,
@@ -94,6 +162,11 @@ export class IntegrationConnectionsService {
         updatedAt: true,
       },
     });
+    return rows.map(({ secretRef, ...row }) => ({
+      ...row,
+      config: publicConnectionConfig(row.config),
+      hasSecret: Boolean(secretRef),
+    }));
   }
 
   async dataHealth(tenantId: string, branchId: string) {
@@ -291,6 +364,13 @@ export class IntegrationConnectionsService {
   }
 
   async create(input: CreateConnectionInput) {
+    return this.createConnection(input);
+  }
+
+  private async createConnection(
+    input: CreateConnectionInput,
+    managed?: { merchantId: string; secret?: string },
+  ) {
     const adapter = this.registry.get(input.provider);
     const mode = input.mode ?? integrationMode(adapter.mode);
     assertAdapterMode(mode, adapter.mode);
@@ -318,6 +398,40 @@ export class IntegrationConnectionsService {
         'integrations.connections.max',
       );
       assertCapability(capability.enabled, 'integrations.connections.max');
+      if (managed) {
+        // Retries resume only this branch's registration, under the same lock
+        // as creation. A matching app merchant is not proof of tenant ownership.
+        // Existing choices, pause state, credentials and grants stay untouched.
+        const existing = await tx.integrationConnection.findFirst({
+          where: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            provider: 'ifood',
+            status: { not: IntegrationConnectionStatus.DISCONNECTED },
+            config: { path: ['merchantId'], equals: managed.merchantId },
+          },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            publicId: true,
+            provider: true,
+            adapterVersion: true,
+            displayName: true,
+            mode: true,
+            status: true,
+            createdAt: true,
+            config: true,
+            secretRef: true,
+          },
+        });
+        if (existing) {
+          const { config: existingConfig, secretRef, ...connection } = existing;
+          return {
+            connection,
+            config: existingConfig,
+            hasSecret: Boolean(secretRef),
+          };
+        }
+      }
       if (input.provider === 'nuvem-fiscal') {
         const fiscal = await this.entitlements.resolveWithin(
           tx,
@@ -358,7 +472,19 @@ export class IntegrationConnectionsService {
         connectionId: null,
         config,
       });
-      return tx.integrationConnection.create({
+      const secretRef = managed?.secret
+        ? (
+            await this.registerSecret({
+              tenantId: input.tenantId,
+              branchId: input.branchId,
+              provider: 'ifood',
+              secret: managed.secret,
+              actorId: input.createdBy,
+              via: 'environment-import',
+            })
+          ).secretRef
+        : input.secretRef;
+      const connection = await tx.integrationConnection.create({
         data: {
           tenantId: input.tenantId,
           branchId: input.branchId,
@@ -368,7 +494,7 @@ export class IntegrationConnectionsService {
           mode,
           status: IntegrationConnectionStatus.DRAFT,
           externalAccountRef,
-          secretRef: input.secretRef,
+          secretRef,
           config,
           createdBy: input.createdBy,
         },
@@ -382,9 +508,16 @@ export class IntegrationConnectionsService {
           createdAt: true,
         },
       });
+      return {
+        connection,
+        config: (config ?? null) as Prisma.JsonValue,
+        hasSecret: Boolean(secretRef),
+      };
     });
     return {
-      ...created,
+      ...created.connection,
+      config: publicConnectionConfig(created.config),
+      hasSecret: created.hasSecret,
       adapterMode: adapter.mode,
       adapterContractVersion: adapter.contractVersion,
     };
@@ -519,6 +652,7 @@ export class IntegrationConnectionsService {
           // recem-salva sumiria do estado e o aviso "sem comissao" persistiria
           // logo depois de o salvamento ser confirmado.
           config: true,
+          secretRef: true,
           updatedAt: true,
         },
       });
@@ -584,12 +718,25 @@ export class IntegrationConnectionsService {
           },
         });
       }
-      return result;
+      const { secretRef, ...publicResult } = result;
+      return {
+        ...publicResult,
+        config: publicConnectionConfig(result.config),
+        hasSecret: Boolean(secretRef),
+      };
     });
   }
 
   async test(tenantId: string, branchId: string, publicId: string) {
     const connection = await this.findScoped(tenantId, branchId, publicId);
+    if (
+      (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+        'production' &&
+      connection.provider !== 'ifood'
+    )
+      throw new ForbiddenException(
+        'Diagnostico externo deste provider indisponivel no release.',
+      );
     this.assertConnectionExecutionPolicy(connection);
     this.assertConnectionSecretScope(connection);
     await this.assertConnectionMayActivate(connection);
@@ -597,8 +744,34 @@ export class IntegrationConnectionsService {
       connection.provider,
       connection.adapterVersion,
     );
+    // DEGRADED is live. An initial iFood failure must not activate a draft.
+    // Existing live rows are preserved; their historical status is not proof
+    // of application approval or a durable merchant authorization grant.
+    const failureStatus = (code: string) =>
+      CONNECTION_UNPROVEN_OWNERSHIP_CODES.has(code) ||
+      (connection.provider === 'ifood' &&
+        connection.status === IntegrationConnectionStatus.DRAFT)
+        ? IntegrationConnectionStatus.DRAFT
+        : IntegrationConnectionStatus.DEGRADED;
+    const testedIfoodSource =
+      connection.provider === 'ifood'
+        ? {
+            tenantId,
+            branchId,
+            status: connection.status,
+            updatedAt: connection.updatedAt,
+            executionRevision: connection.executionRevision,
+          }
+        : {};
     try {
       const health = await adapter.testConnection(this.context(connection));
+      const restrictedProduction =
+        connection.provider === 'ifood' &&
+        (this.configService?.get<string>('NODE_ENV') ??
+          process.env.NODE_ENV) === 'production';
+      const productionAuthorized = restrictedProduction
+        ? ((await this.productionGrants?.hasGrant(connection)) ?? false)
+        : true;
       await this.prisma.$transaction(async (tx) => {
         const current = await this.assertConnectionMayActivateWithin(
           tx,
@@ -609,11 +782,16 @@ export class IntegrationConnectionsService {
             id: connection.id,
             status: current.status,
             updatedAt: current.updatedAt,
+            // The health result belongs to the source read before the call.
+            // Re-reading a changed credential does not validate that source.
+            ...testedIfoodSource,
           },
           data: {
             status: health.ok
-              ? IntegrationConnectionStatus.ACTIVE
-              : IntegrationConnectionStatus.DEGRADED,
+              ? productionAuthorized
+                ? IntegrationConnectionStatus.ACTIVE
+                : IntegrationConnectionStatus.DRAFT
+              : failureStatus(health.code),
             lastHealthAt: new Date(),
             lastErrorCode: health.ok ? null : health.code,
           },
@@ -622,7 +800,16 @@ export class IntegrationConnectionsService {
           throw connectionStateChanged();
         }
       });
-      return health;
+      return restrictedProduction
+        ? {
+            ...health,
+            details: {
+              ...health.details,
+              productionAuthorized,
+              executionRevision: connection.executionRevision,
+            },
+          }
+        : health;
     } catch (error) {
       const code = errorCode(error);
       /*
@@ -636,7 +823,6 @@ export class IntegrationConnectionsService {
        * exatamente o defeito. Volta para DRAFT: o cadastro precisa de um
        * humano antes de valer.
        */
-      const proven = !CONNECTION_UNPROVEN_OWNERSHIP_CODES.has(code);
       await this.prisma.integrationConnection.updateMany({
         where: {
           id: connection.id,
@@ -648,11 +834,10 @@ export class IntegrationConnectionsService {
             ],
           },
           updatedAt: connection.updatedAt,
+          ...testedIfoodSource,
         },
         data: {
-          status: proven
-            ? IntegrationConnectionStatus.DEGRADED
-            : IntegrationConnectionStatus.DRAFT,
+          status: failureStatus(code),
           lastHealthAt: new Date(),
           lastErrorCode: code,
         },
@@ -1081,6 +1266,7 @@ export class IntegrationConnectionsService {
     branchId: string;
     provider: string;
     adapterVersion: number;
+    executionRevision?: number;
     mode: IntegrationMode;
     secretRef: string | null;
     config: Prisma.JsonValue | null;
@@ -1090,7 +1276,13 @@ export class IntegrationConnectionsService {
       tenantId: connection.tenantId,
       branchId: connection.branchId,
       connectionId: connection.id,
+      adapterVersion: connection.adapterVersion,
+      executionRevision: connection.executionRevision,
       secretRef: connection.secretRef,
+      ifoodProductionExecution:
+        connection.provider === 'ifood' &&
+        (this.configService?.get<string>('NODE_ENV') ??
+          process.env.NODE_ENV) === 'production',
       config: jsonObject(connection.config),
     };
   }
@@ -1238,6 +1430,16 @@ export function normalizeProviderConfig(
     config.documentIds = [...new Set(documentIds)];
   }
   return { ...config, environment: 'sandbox' };
+}
+
+function publicConnectionConfig(value: Prisma.JsonValue): Prisma.JsonValue {
+  if (Array.isArray(value)) return value.map(publicConnectionConfig);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !/secret|password|token|api.?key/i.test(key))
+      .map(([key, child]) => [key, publicConnectionConfig(child ?? null)]),
+  );
 }
 
 function assertNoInlineSecrets(value: Prisma.InputJsonValue | undefined) {

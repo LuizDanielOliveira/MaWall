@@ -158,6 +158,9 @@ test("recusa a travessia que sobrevive a normalizacao da URL", () => {
 test("o HTML de entrada nunca e cacheado; asset com hash e imutavel", () => {
   assert.equal(cacheControlFor(".html", "/index.html"), "no-store");
   assert.equal(cacheControlFor(".js", "/sw.js"), "no-cache");
+  for (const script of ["/registerSW.js", "/push-sw.js", "/theme-boot.js"]) {
+    assert.equal(cacheControlFor(".js", script), "no-cache");
+  }
   assert.match(cacheControlFor(".js", "/assets/index-abc123.js"), /immutable/);
   assert.match(cacheControlFor(".css", "/assets/main-abc.css"), /immutable/);
   // O robots.txt nao tem hash no nome: `immutable` por um ano congelaria a
@@ -183,6 +186,7 @@ test("toda resposta real carrega os cabecalhos de seguranca", async (t) => {
   await withServer(async (base) => {
     const index = await fetch(`${base}/`);
     if (index.status === 500) {
+      assert.notEqual(process.env.WEB_ARTIFACT_REQUIRED, "1", "dist obrigatorio ausente");
       t.skip("dist ausente — rode `vite build` antes deste contrato");
       return;
     }
@@ -292,6 +296,30 @@ test("healthz prova o manifesto local sem cair no fallback do SPA", async () => 
       assert.equal(await head.text(), "");
     }, distribution);
   });
+});
+
+test("recovery serves the current public shell without cookies or writes", async () => {
+  await withTemporaryDist(async distribution => {
+    await withServer(async base => {
+      for (const method of ["GET", "HEAD"]) {
+        const response = await fetch(`${base}/api/app-recovery?returnTo=%2Fapp%2Fcash`, { method, headers: { Cookie: "session=keep-me" } });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("cache-control"), "no-store");
+        assert.match(response.headers.get("content-type"), /text\/html/);
+        assert.equal(response.headers.get("set-cookie"), null);
+        assert.equal(await response.text(), method === "GET" ? "<!doctype html><title>SPA fallback</title>" : "");
+      }
+      for (const method of ["POST", "PUT", "DELETE"]) {
+        const response = await fetch(`${base}/api/app-recovery`, { method });
+        assert.equal(response.status, 405);
+        assert.equal(response.headers.get("allow"), "GET, HEAD");
+      }
+    }, distribution);
+  });
+  const caddy = await readFile(new URL("../../../../Caddyfile", import.meta.url), "utf8");
+  assert.match(caddy, /handle \/api\/app-recovery \{/);
+  assert.match(caddy, /@recovery_not_read not method GET HEAD/);
+  assert.match(caddy, /@session_backend path \/api \/api\/\* \/socket\.io \/socket\.io\/\*/);
 });
 
 test("healthz falha fechado quando version.json esta ausente ou malformado", async () => {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 
 const source = await readFile(
@@ -579,7 +579,7 @@ test("o mapa ocupado desliga o vidro: data-map-busy nasce dos eventos certos, no
   assert.match(mapboxSource, /busy\.set\("camera", moving\);/);
   assert.match(
     mapboxSource,
-    /if \(moving\) animationLoop\.current\?\.suspend\(\);\s*else animationLoop\.current\?\.wake\(\);/,
+    /if \(moving\) \{\s*animationLoop\.current\?\.suspend\(\);\s*gpsMotion\.current\?\.settle\(\);\s*\} else animationLoop\.current\?\.wake\(\);/,
   );
   assert.match(
     mapboxSource,
@@ -858,7 +858,11 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   // ...e a aba oculta derruba a superficie (o effect do laco nem monta).
   assert.match(
     mapboxSource,
-    /setSurfaceVisible\(\s*document\.visibilityState === "visible" &&/,
+    /const visible =\s*document\.visibilityState === "visible" &&\s*intersects &&\s*host\.clientWidth > 0 &&\s*host\.clientHeight > 0;/,
+  );
+  assert.match(
+    mapboxSource,
+    /if \(!visible\) gpsMotion\.current\?\.settle\(\);\s*setSurfaceVisible\(visible\);/,
   );
   assert.match(
     mapboxSource,
@@ -880,11 +884,23 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   );
 });
 
-test("nenhum requestAnimationFrame novo, e o setPaintProperty fora do laco continua em 2 (d36bf295)", () => {
+test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcamento", () => {
+  // One new scheduler is shared by every real courier, bounded to 900 ms per
+  // confirmed movement. courier-gps-motion.test exercises idle/hidden/cleanup
+  // and a forty-courier burst; no per-courier or perpetual loop is permitted.
   assert.equal(
     (mapboxSource.match(/requestAnimationFrame\(/g) ?? []).length,
-    2,
+    3,
   );
+  assert.equal(
+    (
+      mapboxSource.match(
+        /const mountedGpsMotion = createCourierGpsMotion\(/g,
+      ) ?? []
+    ).length,
+    1,
+  );
+  assert.match(mapboxSource, /mountedGpsMotion\.dispose\(\)/);
   assert.equal(
     (leafletSource.match(/requestAnimationFrame\(/g) ?? []).length,
     2,
@@ -1096,10 +1112,10 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
   /* ELA DEIXOU DE SER `flex: none` EM 20/09/2026. As fichas tinham teto fixo
      de 13.25rem e rolavam dentro dele mesmo com a doca livre — foto do dono,
      com meia doca em branco ao lado de uma lista rolada. Agora a secao pede a
-     altura do conteudo (`flex: 0 1 auto`) e cede quando a fila cresce, com
+     altura do conteudo (`flex: 0 0 auto`); a fila cede espaco, com
      teto de 55% para uma equipe grande nao empurrar a fila para fora.
      O que o contrato guarda e o mesmo: a base do dock nao corta ficha. */
-  assert.match(couriers, /flex: 0 1 auto;/);
+  assert.match(couriers, /flex: 0 0 auto;/);
   assert.match(couriers, /max-block-size: 55%;/);
   assert.match(couriers, /min-block-size: 0;/);
   assert.match(couriers, /margin: auto 0 0;/);

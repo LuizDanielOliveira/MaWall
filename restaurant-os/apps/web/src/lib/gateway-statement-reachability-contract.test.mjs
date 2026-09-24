@@ -326,7 +326,7 @@ test("o alerta de dinheiro preso abre a linha, e nao a propria central", () => {
 
 /* ----------------------------------------------- 5. quanto voltou, na tela */
 
-test("o estorno descontado aparece com nome na tela de pagamentos", () => {
+test("o estorno, o bruto e o liquido aparecem com nome na tela de pagamentos", async (t) => {
   assert.match(
     relatorios,
     /reversedCents: reversals\.totalCents,/,
@@ -337,20 +337,25 @@ test("o estorno descontado aparece com nome na tela de pagamentos", () => {
     /reversedCents: number;\n\s*reversedCount: number;/,
     "o tipo do cliente nao declara a linha de devolucoes",
   );
-  assert.ok(
-    centro.includes("d.reversedCents"),
-    "o total ja vem liquido e nenhuma linha da folha explica o abatimento",
-  );
-  assert.ok(
-    centro.includes("reports.payments.reversed"),
-    "falta o rotulo da devolucao: o numero apareceria sem nome",
-  );
-  // Por metodo tambem: sem o bruto ao lado, quem confere contra o extrato do
-  // provedor nao tem como fechar a linha.
-  assert.ok(
-    centro.includes("reports.payments.grossHint"),
-    "o bruto por metodo sumiu: a conferencia contra o extrato fica sem base",
-  );
+  const { mountReportsCenter } = await import("./testing/reports-center-harness.mjs");
+  const app = await mountReportsCenter(t, {
+    path: "/app/reports/payments",
+    methods: { reportPayments: async () => ({
+      totalCents: 8000, grossCents: 10000, reversedCents: 2000, reversedCount: 1,
+      methods: [{ method: "CASH", count: 2, amountCents: 8000, reversedCents: 2000 }],
+    }) },
+  });
+  await app.settle(() => app.container.querySelector(".rep-table"));
+  const normalize = (text) => text.replace(/\s+/g, " ").trim();
+  const metrics = [...app.container.querySelectorAll(".rep-metric")].map((item) => normalize(item.textContent));
+  for (const [label, value] of [["grossReceipts", "R$ 100,00"], ["refunds", "R$ 20,00"], ["netReceipts", "R$ 80,00"]]) {
+    assert.ok(metrics.some((item) => item.includes("reports.explorer." + label) && item.includes(value)), `${label} precisa estar visivel e identificado`);
+  }
+  const table = app.container.querySelector(".rep-table");
+  const headers = [...table.querySelectorAll("th")].map((item) => normalize(item.textContent));
+  for (const key of ["gross", "reversed", "net"]) assert.ok(headers.includes("reports.columns." + key), key);
+  const cells = [...table.querySelectorAll("tbody tr:first-child td")].map((item) => normalize(item.textContent));
+  assert.deepEqual(cells.slice(2), ["R$ 100,00", "-R$ 20,00", "R$ 80,00"], "a mesma linha apresenta bruto, devolucao e liquido, sem depender de tooltip");
 });
 
 test("nenhuma linha de metodo sai com a chave crua do enum", () => {

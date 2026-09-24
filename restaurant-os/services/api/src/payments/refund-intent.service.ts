@@ -547,11 +547,10 @@ export class RefundIntentService {
   /**
    * ENCERRAR SEM DEVOLVER — o caso real dos estornos presos hoje.
    *
-   * Todos os oito criticos de producao nasceram sobre cobranca que NUNCA foi
-   * capturada: QR vencido, 3DS abandonado, cartao recusado. Nao ha centavo do
-   * cliente para voltar, e por isso nenhuma quantidade de retentativa jamais
-   * resolveria — o worker ficava pedindo ao PSP que devolvesse dinheiro que
-   * nunca entrou.
+   * O operador deve conferir a ausencia de captura no provedor antes de usar
+   * este caminho. Expiracao local ou falta de providerChargeId nao comprovam
+   * isso. A declaracao tambem nao pode contrariar evidencia local de pagamento:
+   * a cobranca e relida sob lock antes de encerrar a intencao e o alerta.
    *
    * O DESFECHO NAO E INVENTADO AQUI. `NOT_CAPTURED` ja e o que o worker escreve
    * quando o PROVEDOR confirma que nao capturou (`resolveMercadoPagoRefund`), e
@@ -596,6 +595,7 @@ export class RefundIntentService {
 
     return this.prisma.$transaction(async (tx) => {
       const intent = await this.findDeadLetterWithin(tx, user, branchId, id);
+      await this.assertUncapturedChargeWithin(tx, intent);
       await this.auditDeadLetterWithin(tx, user, branchId, intent, {
         action: 'payment.refund.dead_letter_closed',
         reason,
@@ -658,6 +658,76 @@ export class RefundIntentService {
         alertsResolved,
       };
     });
+  }
+
+  private async assertUncapturedChargeWithin(
+    tx: Prisma.TransactionClient,
+    intent: {
+      paymentChargeId: string;
+      tenantId: string;
+      branchId: string;
+      provider: string;
+      amountCents: number;
+      providerRefundedCents: number | null;
+    },
+  ) {
+    // Only Charge -> RefundIntent are locked here; no Bill/Table/Order is
+    // acquired afterwards. Settlement or a webhook that already holds the
+    // charge lock completes before this snapshot is accepted.
+    const [charge] = await tx.$queryRaw<
+      Array<{
+        provider: string;
+        amountCents: number;
+        status: string;
+        paidAt: Date | null;
+        settledAt: Date | null;
+      }>
+    >(Prisma.sql`
+      SELECT "provider", "amountCents", "status", "paidAt", "settledAt"
+      FROM "PaymentCharge"
+      WHERE "id" = ${intent.paymentChargeId}
+        AND "tenantId" = ${intent.tenantId}
+        AND "branchId" = ${intent.branchId}
+      FOR UPDATE
+    `);
+    const conflictingCharge =
+      !charge ||
+      charge.provider !== intent.provider ||
+      charge.amountCents !== intent.amountCents ||
+      !['EXPIRED', 'FAILED', 'CANCELLED'].includes(charge.status) ||
+      charge.paidAt !== null ||
+      charge.settledAt !== null ||
+      (intent.providerRefundedCents ?? 0) > 0;
+    const journal = conflictingCharge
+      ? null
+      : await tx.idempotencyKey.findFirst({
+          where: {
+            tenantId: intent.tenantId,
+            branchId: intent.branchId,
+            scope: MONEY_COMMAND_SCOPES.legacyRegisterPayment,
+            key: `payment-charge:${intent.paymentChargeId}`,
+          },
+          select: { id: true },
+        });
+    const payment = journal
+      ? await tx.externalPaymentRecord.findFirst({
+          where: {
+            tenantId: intent.tenantId,
+            branchId: intent.branchId,
+            idempotencyKeyId: journal.id,
+          },
+          select: { id: true },
+        })
+      : null;
+    // The immutable payment remains evidence of capture even after a reversal
+    // or inconsistent legacy timestamps; it must never become NOT_CAPTURED.
+    if (conflictingCharge || payment) {
+      throw new ConflictException({
+        code: 'REFUND_NO_CAPTURE_DECLARATION_CONFLICT',
+        message:
+          'A cobranca esta pendente, tem registro de pagamento ou mudou de identidade. Concilie com o provedor antes de encerrar o estorno.',
+      });
+    }
   }
 
   /**
@@ -723,6 +793,7 @@ export class RefundIntentService {
         attempts: true,
         lastErrorCode: true,
         deadLetteredAt: true,
+        providerRefundedCents: true,
       },
     });
     if (!intent) {
@@ -965,8 +1036,13 @@ export class RefundIntentService {
   private async resolveMercadoPagoRefund(
     intent: ClaimedRefund,
     charge: {
+      id: string;
       tenantId: string;
       branchId: string;
+      accountRef: string | null;
+      environment: string;
+      amountCents: number;
+      providerChargeId: string | null;
       paidAt: Date | null;
       status: string;
     },
@@ -995,7 +1071,29 @@ export class RefundIntentService {
       throw new RefundWorkerError('REFUND_PROVIDER_UNSUPPORTED');
     }
 
-    const consulted = await provedor.consultCharge(providerChargeId);
+    if (
+      provedor.provider !== MERCADOPAGO_PROVIDER ||
+      !charge.accountRef ||
+      provedor.accountRef !== charge.accountRef ||
+      provedor.environment !== charge.environment
+    ) {
+      throw new RefundWorkerError('REFUND_PROVIDER_ACCOUNT_CHANGED');
+    }
+    if (
+      intent.amountCents !== charge.amountCents ||
+      (charge.providerChargeId !== null &&
+        charge.providerChargeId !== providerChargeId)
+    ) {
+      throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+    }
+
+    const consulted = await provedor.consultCharge(providerChargeId, {
+      referenceId: charge.id,
+      amountCents: charge.amountCents,
+    });
+    if (consulted.providerChargeId !== providerChargeId) {
+      throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+    }
 
     if (consulted.refundedChargeId) {
       /*
@@ -1003,7 +1101,10 @@ export class RefundIntentService {
        * linha no razao — sem isso, a retentativa de uma resposta perdida
        * aceitaria como prova um estorno de OUTRO valor.
        */
-      if (consulted.refundedCents !== intent.amountCents) {
+      if (
+        consulted.refundedChargeId !== providerChargeId ||
+        consulted.refundedCents !== intent.amountCents
+      ) {
         throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
       }
       return {
@@ -1015,6 +1116,12 @@ export class RefundIntentService {
     }
 
     if (consulted.paid && consulted.refundableChargeId) {
+      if (
+        consulted.refundableChargeId !== providerChargeId ||
+        consulted.paidCents !== charge.amountCents
+      ) {
+        throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+      }
       const refund = await provedor.refundPixCharge({
         refundableChargeId: consulted.refundableChargeId,
         amountCents: intent.amountCents,
@@ -1022,6 +1129,15 @@ export class RefundIntentService {
         // e ela nao pode mudar por causa do provedor.
         idempotencyKey: `refund-intent:${intent.id}`,
       });
+      if (
+        !refund.providerRefundId ||
+        refund.refundedCents !== intent.amountCents
+      ) {
+        throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+      }
+      if (refund.status !== 'approved') {
+        throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
+      }
       return {
         outcome: RefundIntentOutcome.REFUNDED,
         providerRefundId: refund.providerRefundId,
@@ -1179,7 +1295,15 @@ export class RefundIntentService {
             branchId: intent.branchId,
             billId: null,
             publicOrderTicketId: charge.publicOrderTicketId,
-            status: { in: ['PENDING', 'PAID', 'SETTLED'] },
+            // Expiry can win before the worker consults the PSP. A terminal
+            // no-capture receipt may close that intent, but never overwrite
+            // a payment recorded while the provider request was in flight.
+            ...(outcome === RefundIntentOutcome.NOT_CAPTURED
+              ? {
+                  status: { in: ['PENDING', 'EXPIRED'] as const },
+                  paidAt: null,
+                }
+              : { status: { in: ['PENDING', 'PAID', 'SETTLED'] as const } }),
           },
           data: {
             status:

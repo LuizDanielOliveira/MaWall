@@ -347,7 +347,7 @@ export function WaiterTables() {
           icon={<ChefHat size={16} />}
           label={t("waiter.tables.metricReady")}
           value={summary.ready}
-          tone={summary.ready > 0 ? "success" : undefined}
+          tone={summary.ready > 0 ? "ready" : undefined}
         />
         <SummaryItem
           icon={<AlertCircle size={16} />}
@@ -656,7 +656,7 @@ function SummaryItem({
   icon: ReactNode;
   label: string;
   value: number;
-  tone?: "success" | "warning" | "danger";
+  tone?: "ready" | "warning" | "danger";
 }) {
   return (
     <div className={tone ? `is-${tone}` : undefined}>

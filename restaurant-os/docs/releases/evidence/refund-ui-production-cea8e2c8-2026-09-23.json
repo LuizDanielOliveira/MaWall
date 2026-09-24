@@ -1,0 +1,24 @@
+{
+  "schema": "mawall-refund-ui-observation/1",
+  "observedAt": "2026-09-23T03:26:26.3330735Z",
+  "release": "cea8e2c86277fca9ff3197f3e03a2c7db9732d25",
+  "scope": "AUTHENTICATED_PRODUCTION_UI_READ_ONLY_AFTER_DEPLOY",
+  "origin": "https://restaurant-os.up.railway.app/app/billing",
+  "matchingRefundEvidence": "refund-live-confirmation-2026-09-23T02-56-39-717Z.json",
+  "steps": [
+    "Reload existing authenticated Design tab",
+    "First reload retained old PWA shell index-CQhZEoSr.js; no financial action performed",
+    "Second reload after natural service-worker update loaded index-C0vR2fDQ.js, matching public current index",
+    "Selected the same refunded R$1 bill; waited for server response"
+  ],
+  "observedMessage": "Estorno confirmado pelo provedor. O prazo de crédito ao cliente depende do meio de pagamento.",
+  "originalCaptureStatus": "SETTLED",
+  "refundActionVisible": false,
+  "existingCompensationVisible": true,
+  "additionalRefundSubmitted": false,
+  "sessionOrStorageCleared": false,
+  "limits": [
+    "UI verification of an earlier completed refund, not a new financial transaction",
+    "No buyer card statement or credit settlement inspected"
+  ]
+}

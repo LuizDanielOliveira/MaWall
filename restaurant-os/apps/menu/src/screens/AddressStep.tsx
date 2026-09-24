@@ -149,6 +149,8 @@ export function AddressStep({
   } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
+  const [reviewedAddress, setReviewedAddress] = useState<string | null>(null);
+  const reviewRef = useRef<HTMLDivElement | null>(null);
   const locationAttempt = useRef(0);
   const mapAllowedRef = useRef(allowMap);
   mapAllowedRef.current = allowMap;
@@ -173,6 +175,21 @@ export function AddressStep({
   const patch = useCallback((fields: Partial<AddressForm>) => {
     const previous = formRef.current;
     const next = { ...previous, ...fields };
+    if (fields.pin) {
+      locationAttempt.current += 1;
+      setLocating(false);
+      setLocationNote(null);
+    }
+    if (previous.postalCode !== next.postalCode || previous.number !== next.number || previous.withoutNumber !== next.withoutNumber) {
+      // A point chosen for one house cannot silently confirm another house.
+      // Complement/reference edits preserve the selected entrance.
+      next.pin = null;
+      next.gps = null;
+      locationAttempt.current += 1;
+      setLocating(false);
+      setLocationNote(null);
+      setReviewedAddress(null);
+    }
     if (quoteKeyOf(previous) !== quoteKeyOf(next)) {
       // Editing the destination invalidates an in-flight result immediately,
       // even before the next number blur starts another lookup.
@@ -184,7 +201,7 @@ export function AddressStep({
       setError(null);
     }
     formRef.current = next;
-    setForm((current) => ({ ...current, ...fields }));
+    setForm(next);
   }, []);
 
   useEffect(() => {
@@ -427,13 +444,22 @@ export function AddressStep({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (loading || !complete) return;
+    const submitted = formRef.current;
 
     // A confirmacao SEMPRE termina com um token que corresponde ao que esta na
     // tela. Complemento e referencia digitados depois da ultima cotacao entram
     // aqui — sao eles que o entregador le na porta.
-    const fresh = inSync ? quote : await runQuote(form);
+    const fresh = inSync ? quote : await runQuote(submitted);
     if (!fresh || !fresh.delivery.withinRange) return;
-    onConfirm(form, fresh);
+    // Notes do not change the delivery fee, but they still belong to the signed
+    // request. Editing them while confirming must never submit the old draft.
+    if (keyOf(submitted, allowMap) !== keyOf(formRef.current, allowMap)) return;
+    if (!fresh.precision.preciseEnough && reviewedAddress !== quoteKeyOf(submitted, allowMap)) {
+      reviewRef.current?.scrollIntoView({ block: "center" });
+      reviewRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+      return;
+    }
+    onConfirm(submitted, fresh);
   }
 
   const resolved = quote?.address;
@@ -519,7 +545,7 @@ export function AddressStep({
             que o entregador nunca veria. */}
         {resolved ? (
           <p className="shop-resolved shop-step-in" role="status">
-            {resolved.street ? `${resolved.street}, ` : ""}
+            {resolved.street ? `${resolved.street}, ${form.withoutNumber ? "S/N" : form.number.trim()} · ` : ""}
             {resolved.district}
             <span className="shop-resolved__city">
               {resolved.city} · {resolved.state}
@@ -628,6 +654,20 @@ export function AddressStep({
               />
             ) : null}
           </section>
+        ) : null}
+
+        {quote && !quote.precision.preciseEnough ? (
+          <div className="shop-co__block" ref={reviewRef}>
+            <p className="shop-field__hint" role="status">{t.address.approximateReviewHint}</p>
+            <label className="shop-check">
+              <input
+                type="checkbox"
+                checked={reviewedAddress === quoteKeyOf(form, allowMap)}
+                onChange={(event) => setReviewedAddress(event.target.checked ? quoteKeyOf(form, allowMap) : null)}
+              />
+              <span>{t.address.approximateReview}</span>
+            </label>
+          </div>
         ) : null}
 
         {/*
@@ -826,7 +866,7 @@ const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN as
 /** Largura logica pedida a API estatica. A conversao de pixel depende dela. */
 const MAP_WIDTH = 640;
 const MAP_HEIGHT = 360;
-const MAP_ZOOM = 16;
+const MAP_ZOOM = 17;
 /**
  * Limite do arrasto, em fracao da imagem RENDERIZADA.
  *
@@ -851,13 +891,14 @@ function panToCoordinate(
   dx: number,
   dy: number,
   renderedWidth: number,
+  zoom: number,
 ) {
   // Quanto o navegador esticou a imagem: 1 px de tela nao e 1 px do mapa.
   const scale = renderedWidth / MAP_WIDTH || 1;
   // Static Images usa a grade vetorial de 512px, nao a raster de 256px.
   // @2x muda apenas a densidade; `scale` ja inclui o tamanho CSS/ajuste.
   // https://github.com/mapbox/geo-viewport#tile-sizes
-  const world = 512 * 2 ** MAP_ZOOM;
+  const world = 512 * 2 ** zoom;
   const x = ((center.longitude + 180) / 360) * world;
   const sinLatitude = Math.sin((center.latitude * Math.PI) / 180);
   const y =
@@ -883,6 +924,7 @@ function PinConfirm({
   preciseEnough: boolean;
   onPin: (coordinate: Coordinate) => void;
 }) {
+  const [zoom, setZoom] = useState(preciseEnough ? MAP_ZOOM : 14);
   // O tema da loja prevalece sobre o aparelho; sem escolha explicita, usamos
   // a preferencia do sistema. O estilo fica estavel durante este passo.
   const dark = useMemo(() => {
@@ -898,19 +940,26 @@ function PinConfirm({
   }, []);
 
   const source = MAPBOX_TOKEN
-    ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${MAP_ZOOM},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
+    ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${zoom},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
     : null;
 
   // Cada centro tem seu proprio load/erro/arrasto. A cotacao pode atualizar
   // este componente sem desmonta-lo: nao reutilize pino ou imagem anteriores.
   return (
+    <div>
     <PinMap
       key={`${source}:${center.latitude}:${center.longitude}`}
       source={source}
       center={center}
       preciseEnough={preciseEnough}
+      zoom={zoom}
       onPin={onPin}
     />
+    {source ? <div className="shop-pin__actions" aria-label={t.address.mapZoom}>
+      <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom <= 12} onClick={() => setZoom(current => Math.max(12, current - 1))}>{t.address.mapZoomOut}</button>
+      <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom >= 19} onClick={() => setZoom(current => Math.min(19, current + 1))}>{t.address.mapZoomIn}</button>
+    </div> : null}
+    </div>
   );
 }
 
@@ -918,11 +967,13 @@ function PinMap({
   source,
   center,
   preciseEnough,
+  zoom,
   onPin,
 }: {
   source: string | null;
   center: Coordinate;
   preciseEnough: boolean;
+  zoom: number;
   onPin: (coordinate: Coordinate) => void;
 }) {
   const [adjusting, setAdjusting] = useState(false);
@@ -1002,7 +1053,7 @@ function PinMap({
   function commit() {
     if (!mapLoaded || mapFailed) return;
     const width = imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH;
-    onPin(panToCoordinate(center, offset.x, offset.y, width));
+    onPin(panToCoordinate(center, offset.x, offset.y, width, zoom));
     setOffset({ x: 0, y: 0 });
     setAdjusting(false);
   }
@@ -1175,12 +1226,14 @@ function PinMap({
                 offset.x,
                 offset.y,
                 imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH,
+                zoom,
               ).latitude.toFixed(6),
               panToCoordinate(
                 center,
                 offset.x,
                 offset.y,
                 imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH,
+                zoom,
               ).longitude.toFixed(6),
             )}
           </output>

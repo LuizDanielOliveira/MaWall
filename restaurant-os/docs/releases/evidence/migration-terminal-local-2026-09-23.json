@@ -1,0 +1,453 @@
+{
+  "schema": "mawall-migration-review/1",
+  "status": "LOCAL_MIGRATION_BEHAVIOR_VERIFIED",
+  "startedAt": "2026-09-23T05:09:42.077Z",
+  "checks": [
+    {
+      "name": "cash-original-migration-boundaries",
+      "status": "PASS"
+    },
+    {
+      "name": "cash-validation-failure-restores-prior-check",
+      "status": "PASS"
+    },
+    {
+      "name": "cash-no-concurrent-unprotected-window",
+      "status": "PASS"
+    },
+    {
+      "name": "historical-cash-calculator-zero-and-signed-adjustment",
+      "status": "PASS"
+    },
+    {
+      "name": "retention-all-domains-and-rejected-unknown",
+      "status": "PASS"
+    },
+    {
+      "name": "retention-validation-rollback-and-lock-protection",
+      "status": "PASS"
+    },
+    {
+      "name": "historical-retention-policy-already-recognizes-all-classes",
+      "status": "PASS"
+    },
+    {
+      "name": "ledger-append-only-update-delete-truncate-and-uniqueness",
+      "status": "PASS"
+    },
+    {
+      "name": "historical-ledger-is-additive-with-no-previous-table-consumer",
+      "status": "PASS"
+    },
+    {
+      "name": "ticket-release-preserves-history-and-old-writer-default",
+      "status": "PASS"
+    },
+    {
+      "name": "pix-backfill-tenant-branch-account-matrix-and-replay",
+      "status": "PASS"
+    },
+    {
+      "name": "permission-backfill-role-matrix-idempotent-and-existing-id",
+      "status": "PASS"
+    },
+    {
+      "name": "payment-default-backfills-expose-preference-overwrite",
+      "status": "PASS"
+    },
+    {
+      "name": "pos-core-backfill-preserves-explicit-disabled-entitlement",
+      "status": "PASS"
+    },
+    {
+      "name": "terminal-additive-schema-historical-enum-client",
+      "status": "PASS"
+    }
+  ],
+  "migrations": {
+    "cash": {
+      "path": "services/api/prisma/migrations/20260826135000_money01_caixa_zerado/migration.sql",
+      "fileSha256": "09a8b2d105efd0ef2a3273ddd114619a37bd64d077b6e27f6df44b27ab4f4ebd",
+      "policyFindingsAtExecution": []
+    },
+    "release": {
+      "path": "services/api/prisma/migrations/20260826170000_pagar_antes_de_a_loja_ver/migration.sql",
+      "fileSha256": "facaf625db59f180eac7b0cd616988d80cb08a7b562e8e00ef36ea058f010215",
+      "policyFindingsAtExecution": [
+        {
+          "path": "services/api/prisma/migrations/20260826170000_pagar_antes_de_a_loja_ver/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "5d110822d8bf40ea65ab9210fc3b2140e02775a789c96f4b77807800c43a4009",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "pix": {
+      "path": "services/api/prisma/migrations/20260827120000_pix_ligado_so_onde_ha_conta/migration.sql",
+      "fileSha256": "42b4c4d5a36be60c94662658c7fdef61259f475bca25f2066c489876c0106a8b",
+      "policyFindingsAtExecution": [
+        {
+          "path": "services/api/prisma/migrations/20260827120000_pix_ligado_so_onde_ha_conta/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "86737c2bade4eebe4a4cc41de581deb8352427473dc64392851776e5c473bd45",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "ledger": {
+      "path": "services/api/prisma/migrations/20260829160000_livro_do_repasse_do_canal/migration.sql",
+      "fileSha256": "75fec2a737345cf775b82abdc0625f4b72b8a8e05674d445adc29241c6def586",
+      "policyFindingsAtExecution": []
+    },
+    "rbac": {
+      "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+      "fileSha256": "e936980d2f6300e57b50534692fb6de738964c54864d8eb12c13a578325c71b3",
+      "policyFindingsAtExecution": [
+        {
+          "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "7503d6ded39cf0ebcb29905540cc734785bba9b4a3ac9a9c89238b14805975f9",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        },
+        {
+          "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "90a0671e4ee840c6d8fed76690abc33c73cb942ccf50e631bcc6dd71a317caa0",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "retention": {
+      "path": "services/api/prisma/migrations/20260922121000_retention_personal_classes/migration.sql",
+      "fileSha256": "a27ec41d6a395daceb14c81b8b4a1a2d2090b106623a5dcc3532a8e87da52512",
+      "policyFindingsAtExecution": []
+    },
+    "paymentDefaults": {
+      "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+      "fileSha256": "e59a46ae6ce4ec365d51d9d04dfb88a44ad7317342cef42713a2abb046247cb2",
+      "policyFindingsAtExecution": [
+        {
+          "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "97ac38d076d458841d4b8593c6610e3e4c3d108c9986025b1cd47090c4aaff60",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        },
+        {
+          "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "ebdb298add05772214ff5310cf1e1038135837a77f50c834d0cfa6a280069ca7",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "paymentFirst": {
+      "path": "services/api/prisma/migrations/20260827140000_o_pedido_so_chega_depois_de_pago/migration.sql",
+      "fileSha256": "9aa4c9666bec76536ca719b0bdc4d58e2a38a23199569381a96a9df551586f7f",
+      "policyFindingsAtExecution": [
+        {
+          "path": "services/api/prisma/migrations/20260827140000_o_pedido_so_chega_depois_de_pago/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "45716d151d753196c0b86c6f023abdce2015adebcf8f83f4161bbd5390fd1f72",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "orderLimit": {
+      "path": "services/api/prisma/migrations/20260827160000_o_link_aceita_qualquer_valor/migration.sql",
+      "fileSha256": "f61281fd40a29b0dfd33a61217c5e2c9d0d965794d9a96a6849aaa6f8541cb79",
+      "policyFindingsAtExecution": [
+        {
+          "path": "services/api/prisma/migrations/20260827160000_o_link_aceita_qualquer_valor/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "c3a622e88ac1693e000bcb22fd4f9e5b7cee9d2e93d4457f8ab90a9d53b00598",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "posCore": {
+      "path": "services/api/prisma/migrations/20260829130000_pos_core_a_capability_do_produto/migration.sql",
+      "fileSha256": "5db74eb2da52cc694af40288fc017107da23d8d6f135a571cf4ac2937dbe4938",
+      "policyFindingsAtExecution": [
+        {
+          "path": "services/api/prisma/migrations/20260829130000_pos_core_a_capability_do_produto/migration.sql",
+          "rule": "data-write",
+          "statementSha256": "7c13767852f4632332f18879b1ee1e9008cfd8842beef58d00a09ef0609dd515",
+          "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+        }
+      ]
+    },
+    "terminal": {
+      "path": "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
+      "fileSha256": "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
+      "policyFindingsAtExecution": []
+    }
+  },
+  "compatibility": {
+    "cash": {
+      "revision": "653e144d9c675e6174c8be04c3d75b7311660974",
+      "sourceSha256": "f25934010b8f3dc12f82e2820c04ef2f5c7c455e44e7f3fbc5cbc71db6a3f614",
+      "methodSha256": "a291274074f83d9372ed3bc03183dfc078449740489c0a99e510109ddeace1fd",
+      "expectedCashCents": 3,
+      "mode": "original-method-executed-with-synthetic-record-adapter"
+    },
+    "retention": {
+      "revision": "3989319fb5cf41e5533042c2ecf67924fe689c0c",
+      "sourceSha256": "dd6fd67a77c263157eb1f404b8ae105606edc166dab0ca94bf070e31ed78bb39",
+      "dependencySha256": "e0d30c76df878effe3b5cb4d5b8050ce12032a108a8ba4277853254806069999",
+      "classesRecognized": 12,
+      "policyVersion": "2026-08-30.v9",
+      "mode": "original-policy-module-executed"
+    },
+    "ledger": {
+      "revision": "4081573c0a4c21a5b1521ee0b686da898d42dd1a",
+      "previousSourceReferences": 0,
+      "mode": "historical-git-grep-not-full-worker-execution"
+    },
+    "ticket": {
+      "arbitraryBackfillReplaySafe": false,
+      "reason": "Replaying UPDATE after new writers created explicit holds releases those tickets"
+    },
+    "paymentDefaults": {
+      "sqlReplayIdempotent": true,
+      "preferencePreserving": false,
+      "factoryAndExplicitSameValuesIndistinguishable": true,
+      "customLimitPreserved": true,
+      "exactReversalWithoutPriorState": false
+    },
+    "terminal": {
+      "revision": "baf3ac0ec842a6f0cfb6841e811f52587a91b9d7",
+      "enumSourceSha256": "26de195be4934fad8d44c77d28a2f8c7460d55155dbc759e8511d6ea2eb5efe8",
+      "generatedProjectionSha256": "5f2c39ae596e25c22b05d11b244b97c472dc3afa7cb5605822dd2a5bf2249480",
+      "prismaVersion": "7.10.0",
+      "oldRowsPreserved": true,
+      "oldWriterSucceeds": true,
+      "unknownValueBehavior": "REJECTS_UNKNOWN_ENUM",
+      "mode": "Historical enum declarations in minimal model projections, generated with installed Prisma; not full historical application",
+      "introductionGateSourceSha256": "ce83b4bb4abd920429a7791c8f5651e682cbc98d2e41186dfb18ee20f833bee5",
+      "currentGateSourceSha256": "0815cb63528ed8c386503d4fc91949d59ff379d44982751ab9dccd55a6726634"
+    }
+  },
+  "cleanup": "STOPPED_AND_REMOVED",
+  "limitations": [
+    "Synthetic minimal pre-migration fixtures; not production data",
+    "Original migration bytes; no down migration, no production credentials or network endpoints",
+    "Historical source method/policy execution is not an N-1 full application or fleet certification",
+    "No claim of merchant preference approval, external payment replay or financial provider certification"
+  ],
+  "sourceHead": "f9e80fbe77dd9d130b3da9cb2f81cbfe31ba8e39",
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "node": "v22.23.2",
+  "policyEvaluation": {
+    "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+    "sourceHead": "f9e80fbe77dd9d130b3da9cb2f81cbfe31ba8e39",
+    "status": "BLOCKED",
+    "filesInspected": [
+      "services/api/prisma/migrations/20260812010000_tenant_isolation_public_coupon_relations/migration.sql",
+      "services/api/prisma/migrations/20260812020000_idempotency_transaction_kernel/migration.sql",
+      "services/api/prisma/migrations/20260812043000_money01_regionalization_expand/migration.sql",
+      "services/api/prisma/migrations/20260812044000_money01_money_constraints_expand/migration.sql",
+      "services/api/prisma/migrations/20260812045000_pub01_public_order_idempotency/migration.sql",
+      "services/api/prisma/migrations/20260813010000_px02_refund_intent_dl01_delivery_cas/migration.sql",
+      "services/api/prisma/migrations/20260813020000_ai01_ai02_private_chat/migration.sql",
+      "services/api/prisma/migrations/20260815060000_backfill_default_floor_objects/migration.sql",
+      "services/api/prisma/migrations/20260815130000_document_permissions_backfill/migration.sql",
+      "services/api/prisma/migrations/20260815160000_bill_courtesy_authority/migration.sql",
+      "services/api/prisma/migrations/20260815170000_money01_cash_adjustment_signed_amount/migration.sql",
+      "services/api/prisma/migrations/20260816120000_recibo_da_secao_do_catalogo/migration.sql",
+      "services/api/prisma/migrations/20260817140000_courier_run_link/migration.sql",
+      "services/api/prisma/migrations/20260817160000_media_assets/migration.sql",
+      "services/api/prisma/migrations/20260817180000_public_store_theme/migration.sql",
+      "services/api/prisma/migrations/20260817200000_categoria_em_destaque/migration.sql",
+      "services/api/prisma/migrations/20260817220000_visitas_da_loja/migration.sql",
+      "services/api/prisma/migrations/20260817230000_pix_online_metodo_proprio/migration.sql",
+      "services/api/prisma/migrations/20260817233000_taxa_e_liquidacao_da_cobranca/migration.sql",
+      "services/api/prisma/migrations/20260818010000_vale_refeicao_no_link/migration.sql",
+      "services/api/prisma/migrations/20260818020000_cartao_online_no_link/migration.sql",
+      "services/api/prisma/migrations/20260818050000_cartao_online_politica_e_trilho/migration.sql",
+      "services/api/prisma/migrations/20260822113000_catalog_item_price_command/migration.sql",
+      "services/api/prisma/migrations/20260822150000_channel_finance_on_demand_request/migration.sql",
+      "services/api/prisma/migrations/20260822150100_partner_created_at_and_last_poll/migration.sql",
+      "services/api/prisma/migrations/20260822160000_webhook_receipt_payload/migration.sql",
+      "services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql",
+      "services/api/prisma/migrations/20260825120000_regua_de_inadimplencia_limited_e_agendada/migration.sql",
+      "services/api/prisma/migrations/20260825120100_regua_de_inadimplencia_invariantes/migration.sql",
+      "services/api/prisma/migrations/20260825140000_conta_que_recebe_por_filial/migration.sql",
+      "services/api/prisma/migrations/20260825140100_conta_de_recebimento_por_filial/migration.sql",
+      "services/api/prisma/migrations/20260825170000_cobranca_esperando_o_pagador/migration.sql",
+      "services/api/prisma/migrations/20260826120000_ip_e_dado_pessoal/migration.sql",
+      "services/api/prisma/migrations/20260826130000_cliente_de_cobranca_do_mawall/migration.sql",
+      "services/api/prisma/migrations/20260826135000_money01_caixa_zerado/migration.sql",
+      "services/api/prisma/migrations/20260826140000_money01_validacao/migration.sql",
+      "services/api/prisma/migrations/20260826150000_chave_publica_da_conta/migration.sql",
+      "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
+      "services/api/prisma/migrations/20260826170000_pagar_antes_de_a_loja_ver/migration.sql",
+      "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+      "services/api/prisma/migrations/20260827120000_pix_ligado_so_onde_ha_conta/migration.sql",
+      "services/api/prisma/migrations/20260827140000_o_pedido_so_chega_depois_de_pago/migration.sql",
+      "services/api/prisma/migrations/20260827160000_o_link_aceita_qualquer_valor/migration.sql",
+      "services/api/prisma/migrations/20260829120000_logistica_reversa_ate_a_origem/migration.sql",
+      "services/api/prisma/migrations/20260829130000_pos_core_a_capability_do_produto/migration.sql",
+      "services/api/prisma/migrations/20260829140000_livro_diario_do_uso_da_api_do_ifood/migration.sql",
+      "services/api/prisma/migrations/20260829160000_livro_do_repasse_do_canal/migration.sql",
+      "services/api/prisma/migrations/20260829180000_a_escada_do_encerramento/migration.sql",
+      "services/api/prisma/migrations/20260829180000_credencial_entregue_pela_plataforma/migration.sql",
+      "services/api/prisma/migrations/20260830120000_a_purga_sem_tenant_e_os_indices_que_a_sustentam/migration.sql",
+      "services/api/prisma/migrations/20260902120000_a_disputa_do_cartao_tem_estado/migration.sql",
+      "services/api/prisma/migrations/20260902120000_o_aviso_do_pedido_pago_nao_se_perde/migration.sql",
+      "services/api/prisma/migrations/20260902160000_o_aviso_de_privacidade_do_link/migration.sql",
+      "services/api/prisma/migrations/20260902220000_segundo_fator_errado_conta_tentativas/migration.sql",
+      "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+      "services/api/prisma/migrations/20260908143000_floor_map_studio/migration.sql",
+      "services/api/prisma/migrations/20260914120000_product_video/migration.sql",
+      "services/api/prisma/migrations/20260914130000_product_gallery/migration.sql",
+      "services/api/prisma/migrations/20260915010000_product_media_upload/migration.sql",
+      "services/api/prisma/migrations/20260918120000_courier_link_portal/migration.sql",
+      "services/api/prisma/migrations/20260919000000_courier_photo_url/migration.sql",
+      "services/api/prisma/migrations/20260919090000_delivery_door_code/migration.sql",
+      "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+      "services/api/prisma/migrations/20260919170000_a_volta_tem_tracado_proprio/migration.sql",
+      "services/api/prisma/migrations/20260922120000_courier_observed_journey/migration.sql",
+      "services/api/prisma/migrations/20260922121000_retention_personal_classes/migration.sql"
+    ],
+    "migrationCount": 66,
+    "findingCount": 20,
+    "affectedMigrationCount": 13,
+    "countByRule": {
+      "alter-type-add-value": 11,
+      "data-write": 9
+    },
+    "findings": [
+      {
+        "path": "services/api/prisma/migrations/20260822113000_catalog_item_price_command/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "9e5a1815e710c8fe4bee9ac4513bfcc0e8024a7e83201d0168fc141e1e05a964",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "31077da7ed407aea4a2f1945d03b876bf0147c6f3b1b8483a7c0bdbf38dc4d21",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260822160100_consumer_cancellation_commands/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "1965df6141279b53126ee248fccfa2c7912eceb89084893bbebb6c85de3cbbb9",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826170000_pagar_antes_de_a_loja_ver/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "5d110822d8bf40ea65ab9210fc3b2140e02775a789c96f4b77807800c43a4009",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "97ac38d076d458841d4b8593c6610e3e4c3d108c9986025b1cd47090c4aaff60",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260826180000_pix_e_cartao_ja_vem_ligados/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "ebdb298add05772214ff5310cf1e1038135837a77f50c834d0cfa6a280069ca7",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260827120000_pix_ligado_so_onde_ha_conta/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "86737c2bade4eebe4a4cc41de581deb8352427473dc64392851776e5c473bd45",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260827140000_o_pedido_so_chega_depois_de_pago/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "45716d151d753196c0b86c6f023abdce2015adebcf8f83f4161bbd5390fd1f72",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260827160000_o_link_aceita_qualquer_valor/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "c3a622e88ac1693e000bcb22fd4f9e5b7cee9d2e93d4457f8ab90a9d53b00598",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260829120000_logistica_reversa_ate_a_origem/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "531561437f59091f4844e521afb31dcb1f53accd4c127e0eb533ac54ec368b8e",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260829120000_logistica_reversa_ate_a_origem/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "77ba537d4fd31136b039aaab1b55c33b42f6abc24e627addf1b402bd57a444b9",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260829130000_pos_core_a_capability_do_produto/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "7c13767852f4632332f18879b1ee1e9008cfd8842beef58d00a09ef0609dd515",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260902120000_a_disputa_do_cartao_tem_estado/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "30c4464724aade640aa85a6aa5b024ce5d1474a19179a21bb94fdb3e40d2ba74",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260902120000_a_disputa_do_cartao_tem_estado/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "4bec66d8d4c42e234bd38333facddb2b39d51049ed41f4d7e2c088b61094a472",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "2b9cc741a519b4eaac77296120b07a330caf2bf6cc8d8413decc57457ee5aa3e",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "96264acc478199dab1664e80c794c3ddf7ebc9419ffc093eccc67a98c0ac50ad",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260903120000_o_86_do_complemento/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "210d63d75756afd475cdb105f6900ad2e3f8dfd7bc7c5d78992c71cadad1669d",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260915010000_product_media_upload/migration.sql",
+        "rule": "alter-type-add-value",
+        "statementSha256": "1993ccb140fcdd8e29147eff86f601daa1e148e741ca019ad5bd910d31b202f1",
+        "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "7503d6ded39cf0ebcb29905540cc734785bba9b4a3ac9a9c89238b14805975f9",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20260919160000_delivery_code_waive_rbac/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "90a0671e4ee840c6d8fed76690abc33c73cb942ccf50e631bcc6dd71a317caa0",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      }
+    ],
+    "verifierSha256": "b5ae93e9117e4fc900e7cfde5af90de9b54968adb7eb6a1c6d4d89eb14275a32",
+    "boundary": "Committed SQL with current working verifier; not full release preflight or promotion"
+  },
+  "database": {
+    "host": "127.0.0.1",
+    "port": 59198,
+    "scram": true,
+    "ownCluster": true
+  },
+  "phase": "terminal-additive-schema-historical-enum-client",
+  "finishedAt": "2026-09-23T05:09:58.043Z",
+  "runnerSha256": "f8bf322201f561b2001ce7e1ce51efdb930a096ec707162ae28694f6ce7ffcb4"
+}

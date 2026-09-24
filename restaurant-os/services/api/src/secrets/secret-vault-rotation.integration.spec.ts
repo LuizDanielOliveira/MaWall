@@ -800,6 +800,97 @@ describe('secret vault rotation (dual-key rewrap)', () => {
   });
 
   ti(
+    'cadastro iFood gerenciado concorrente retoma um unico DRAFT com cota um e segredo auditado',
+    async () => {
+      const merchantId = randomUUID();
+      const secret = canary('managed-ifood-platform');
+      const connections = new IntegrationConnectionsService(
+        prisma,
+        { get: () => ({ mode: 'READ_ONLY', contractVersion: 1 }) } as never,
+        {
+          resolveWithin: () => Promise.resolve({ enabled: true, limit: 1 }),
+        } as never,
+        vaultV2,
+        new AuditLogService(prisma),
+        undefined,
+        new ConfigService({
+          NODE_ENV: 'production',
+          IFOOD_PLATFORM_CLIENT_ID: 'synthetic-platform-app',
+          IFOOD_PLATFORM_CLIENT_SECRET: secret.value,
+        }),
+      );
+      const input = {
+        tenantId,
+        branchId,
+        merchantId,
+        actorId: 'spec-admin',
+        displayName: 'Minha loja',
+      };
+      const result = await Promise.all([
+        connections.createManagedIfoodConnection(input),
+        connections.createManagedIfoodConnection({
+          ...input,
+          merchantId: merchantId.toUpperCase(),
+        }),
+      ]);
+      expect(result[0].publicId).toBe(result[1].publicId);
+      expect(result.map((row) => row.status)).toEqual(['DRAFT', 'DRAFT']);
+      expect(
+        await prisma.integrationConnection.count({ where: { tenantId } }),
+      ).toBe(1);
+      const stored = await prisma.integrationConnection.findFirstOrThrow({
+        where: { tenantId },
+      });
+      expect(stored.config).toMatchObject({
+        merchantId,
+        clientId: 'synthetic-platform-app',
+      });
+      expect(stored.secretRef).toBeTruthy();
+      await expect(
+        vaultV2.resolve(stored.secretRef!, {
+          tenantId,
+          branchId,
+          provider: 'ifood',
+        }),
+      ).resolves.toBe(secret.value);
+      expect(
+        await prisma.integrationProductionGrant.count({ where: { tenantId } }),
+      ).toBe(0);
+      expect(
+        await prisma.providerCommandJournal.count({ where: { tenantId } }),
+      ).toBe(0);
+      expect(
+        await prisma.integrationSyncRun.count({ where: { tenantId } }),
+      ).toBe(0);
+      const sealed = await prisma.auditLog.findMany({
+        where: { tenantId, action: 'secret.sealed' },
+      });
+      expect(sealed).toHaveLength(1);
+      expect(JSON.stringify({ result, sealed })).not.toContain(secret.value);
+      expect(JSON.stringify(result)).not.toContain(stored.secretRef!);
+
+      await prisma.integrationConnection.update({
+        where: { id: stored.id },
+        data: { status: 'PAUSED', displayName: 'Escolha preservada' },
+      });
+      const resumed = await connections.createManagedIfoodConnection({
+        ...input,
+        displayName: 'Nao substituir',
+      });
+      expect(resumed).toMatchObject({
+        publicId: stored.publicId,
+        status: 'PAUSED',
+        displayName: 'Escolha preservada',
+      });
+      expect(
+        await prisma.auditLog.count({
+          where: { tenantId, action: 'secret.sealed' },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
     'gate fail-closed: nenhuma superficie contem segredo legivel — e o scan PEGA vazamento plantado',
     async () => {
       const fixture = await createFixtures();

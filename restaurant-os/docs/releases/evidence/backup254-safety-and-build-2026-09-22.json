@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-09-22T22:03:11.144Z",
+  "status": "ALL_COMPILED_MODULES_MATCH_PRIOR_BUILD",
+  "sourceSha": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+  "compiledJsFiles": 836,
+  "compiledJsPathAndHashListSha256": "68c99d28e3418b63eab1675181c0acc3fe725aaf9f5e5d2c34beef5524932e4f",
+  "safetyContracts": {
+    "command": "node --test services/db-backup/test/restore-guards.test.mjs services/db-backup/test/deployment-contract.test.mjs",
+    "passed": 22,
+    "failed": 0
+  },
+  "proofBoundary": "Source/build integrity and local restore target tests; operational success recorded separately"
+}

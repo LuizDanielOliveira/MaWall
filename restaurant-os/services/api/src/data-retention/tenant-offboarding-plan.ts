@@ -136,6 +136,13 @@ export type TenantOffboardingEntry = {
 
 export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
+    model: 'CourierDeliveryTrace',
+    disposition: 'DELETE',
+    fields: ['outbound', 'returning'],
+    rationale:
+      'Trajeto pessoal do entregador e coordenadas de destinos. Nao e evidencia financeira; o encerramento remove a linha inteira.',
+  },
+  {
     model: 'Customer',
     disposition: 'REDACT',
     fields: ['name', 'phone', 'email', 'birthDate', 'preferences'],

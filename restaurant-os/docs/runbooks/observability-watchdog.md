@@ -139,6 +139,17 @@ A ultima linha e montada campo a campo e cada um so entra quando existe:
 acima). Nenhum outro alerta ganhou campo novo, e ha teste fixando o texto exato
 de varios deles.
 
+Desde a tarefa 138 o alerta da frota nomeia a peca: `api-fleet` le
+`problems[].component`/`kind` de `/health/fleet` (e o `READY_FLEET_DOWN` le a
+mesma forma em `checks.fleet` de `/health/ready`, que so a readiness antiga
+publicava) por lista fechada (`src/fleet-problems.mjs`), escreve o rotulo
+em portugues na segunda linha e os tokens crus em `peças=` (ate cinco, `+N`
+para o resto). Nome fora da lista vira "uma peça não identificada"; sem lista
+legivel a mensagem diz que nao sabe qual peca. Codigo, gravidade, limiar e
+deduplicacao sao os de antes. Vale depois de republicar o Worker — publicacao
+manual do dono (`wrangler deploy --tag <sha>`, ver
+`docs/releases/evidence/watchdog-readonly-release-diagnosis-2026-09-22.md`).
+
 Marcadores: 🔴 SEV1, 🟡 SEV2, 🔵 SEV3, 🟢 recuperacao. Horario no fuso
 `America/Sao_Paulo`. O texto e limitado aos 2000 caracteres do Discord e continua
 sem URL, slug, body ou label desconhecido — o conteudo dos campos e o mesmo de

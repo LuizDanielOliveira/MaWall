@@ -11,6 +11,8 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
+  // +2 REQUIRED: product-uploads e product-uploads/confirm herdam o recibo
+  // HTTP de mídia; somente product.manage autoriza essas duas rotas.
   // +2 em `total` e `required`: `POST /v1/media/uploads` e
   // `POST /v1/media/uploads/confirm`, o envio de imagem da loja (logo, capa,
   // foto de produto) que substitui o endereco colado a mao.
@@ -315,11 +317,15 @@ const EXPECTED_UNSAFE_INVENTORY = {
   //    `{ ok: true }`: a tentativa errada ja foi cobrada no banco, e lancar de
   //    dentro da transacao do kernel desfaria essa cobranca. O codigo digitado
   //    nao entra nem no recibo nem no fingerprint.
-  total: 286,
-  required: 236,
+  // Explicit versioned GPS recording consent; legacy live position remains separate.
+  // +1 REQUIRED (23/09/2026): POST /integrations/ifood/connections cadastra
+  // o DRAFT gerenciado e seu segredo auditado na transacao HTTP. Retry nao
+  // deve criar outra conexao ou selar outra credencial; nao e skip de provider.
+  total: 292,
+  required: 242,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '21060f23e5c844fb1a608a8601c6014248f66a989a2d9fcc89ab1cbda6e0cf87',
+  sha256: '7abb561cfd95031b4ddcc5ee7f652227b9d69e161e781bfad932871989fce641',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -410,12 +416,9 @@ const APPROVED_EXPLICIT_SKIPS = {
   // processo e responde 204 SEM CORPO. Um recibo HTTP gravaria journal por
   // medida de desempenho para congelar e devolver uma resposta vazia.
   'POST /public/v1/rum': 'READ_ONLY_POST',
-  // A posicao do entregador, a cada 30 s enquanto o portal esta aberto.
-  // READ_ONLY_POST pela mesma leitura do batimento da impressao: grava a
-  // ULTIMA posicao na linha do link (nao e estado de dominio) e repetir e o
-  // proposito da rota — um recibo devolveria a vista da primeira batida em
-  // todas as seguintes. Quem protege contra abuso e o throttle (30/min).
-  'POST /public/v1/run/:token/position': 'READ_ONLY_POST',
+  // GPS limitado e consentido: timestamp deduplica sob lock por entregador.
+  // Nao ha transicao de entrega ou dinheiro; throttle limita a 30/min.
+  'POST /public/v1/run/:token/position': 'BOUNDED_TELEMETRY',
   'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/quote': 'READ_ONLY_POST',
   'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',
@@ -481,6 +484,7 @@ const CRITICAL_COMMAND_ROUTES = {
   // O recibo guarda `{ ok: true }` e o replay rele a vista — ver a nota em
   // EXPECTED_UNSAFE_INVENTORY.
   'POST /public/v1/run/:token/return': 'courier-run.return',
+  'POST /public/v1/run/:token/tracking': 'courier-run.tracking',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived': 'courier-run.arrived',
   // O codigo da porta (19/09/2026) entra pela MESMA razao das irmas acima —
   // sem `user`, o controller abre o kernel com o tenant da corrida. O que ele
@@ -612,6 +616,22 @@ describe('HTTP idempotency route inventory', () => {
     };
 
     expect(actual).toEqual(EXPECTED_UNSAFE_INVENTORY);
+  });
+
+  it('requires an HTTP transaction receipt for the managed iFood draft', () => {
+    const route = unsafe.find(
+      (entry) => entry.route === 'POST /integrations/ifood/connections',
+    );
+    expect(route).toMatchObject({
+      controller: 'IntegrationsController',
+      handler: 'createManagedIfoodConnection',
+      required: {
+        scope: 'integration.create-managed-ifood-connection',
+        receiptVersion: 1,
+        execution: 'http',
+      },
+    });
+    expect(route?.skip).toBeNull();
   });
 
   it('keeps every required scope unique to one route', () => {

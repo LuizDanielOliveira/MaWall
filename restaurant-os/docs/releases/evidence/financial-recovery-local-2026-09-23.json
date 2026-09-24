@@ -1,0 +1,34 @@
+{
+  "schema": "mawall-financial-recovery-db-proof/1",
+  "startedAt": "2026-09-23T05:20:35.906Z",
+  "database": "Disposable PostgreSQL 18 on loopback, SCRAM, private directory",
+  "externalWrites": false,
+  "status": "PASS",
+  "tests": [
+    "src/payments/mercadopago-chargeback-notice.integration.spec.ts",
+    "src/payments/pix-charge-lifecycle.integration.spec.ts"
+  ],
+  "exitCode": 0,
+  "testSummary": [
+    "Test Suites: 2 passed, 2 total",
+    "Tests:       23 passed, 23 total"
+  ],
+  "serverStopped": true,
+  "clusterRemoved": true,
+  "finishedAt": "2026-09-23T05:22:02.63Z",
+  "headAtEvidencePackaging": "3c7b5209ba51c0d4c73e18ee0592b4cb5094d577",
+  "scope": "Working tree local proof; not final candidate, external PSP or production approval",
+  "providerMode": "Mercado Pago provider double and PagSeguro fake transport; no provider network",
+  "databaseMode": "Canonical run-db-suite disposable database; all migrations on private loopback PostgreSQL 18.6",
+  "nodeVersion": "22.23.2",
+  "fileSha256": {
+    "services/api/test/run-db-suite.mjs": "c0eda76b979dd47458da28b7fd3c2e225bc71c7a2b9878bb2da88bef91f62ad2",
+    "services/api/prisma/schema.prisma": "a4a4073f6cdb34a25e9179c11b38339c1481ed8923114fd8e649f58dabb34c5a",
+    "services/api/src/payments/mercadopago-chargeback-notice.integration.spec.ts": "cfea733882c69df68c9f060ad5cbf3a1a8a369f5b81e2cc14be6af2b59200008",
+    ".tmp/financial-recovery-pg-proof.mjs": "e395551f0bd204dbb6e6ba22cbdd30c9f06c850576c6f3a3ea55fc4e41be5cf8",
+    "services/api/src/payments/pix-charge-lifecycle.integration.spec.ts": "b28a3da05757c0717997d757432f1a7331fa2180e0fbf36eaa2becf6403cc8e1",
+    "services/api/src/payments/payment-charges.service.ts": "829ffd791040bbef9d629e582663f5d1904cbf4ce840914ae06af00a1f3cb603",
+    "services/api/src/payments/refund-intent.service.ts": "6d8351dcaa1bd08771103e600b28ac52c620d834bb0879c6d92a1ea43747c6ac",
+    ".tmp/financial-recovery-pg-proof.log": "9b53e4fc417f4edd7730b8e5f97cf65214e11e3ee3f302d9bac2c1c485994c84"
+  }
+}

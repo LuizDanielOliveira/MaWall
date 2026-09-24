@@ -113,7 +113,8 @@ function RendererLifecycle({ onUnavailable }: { onUnavailable: () => void }) {
 }
 
 function CameraFit({ room, zoom, fitKey, focus }: Pick<SceneProps, 'room' | 'zoom' | 'fitKey'> & { focus?: StudioObject }) {
-  const { camera, size, invalidate } = useThree();
+  const camera = useThree(state => state.camera), size = useThree(state => state.size);
+  const invalidate = useThree(state => state.invalidate);
   useEffect(() => {
     const cam = camera as OrthographicCamera;
     const w = room.width / 100, d = room.depth / 100;
@@ -132,7 +133,8 @@ function CameraFit({ room, zoom, fitKey, focus }: Pick<SceneProps, 'room' | 'zoo
 }
 
 function CatalogDropTarget({ onDrop }: { onDrop?: SceneProps['onCatalogDrop'] }) {
-  const { gl, camera, raycaster } = useThree();
+  const gl = useThree(state => state.gl), camera = useThree(state => state.camera);
+  const raycaster = useThree(state => state.raycaster);
   useEffect(() => {
     if (!onDrop) return;
     const canvas = gl.domElement;
@@ -160,19 +162,40 @@ const RoomFloor = memo(function RoomFloor({ room, brightness, grid, brand, subti
 });
 
 
-const SceneObject = memo(function SceneObject({ object, table, selected, editing, labels, asset, occupancy, pending, stationSignal, telemetry, viewMode, dimmed, eligible, picking, pulsing, theme, onOpenTable, staffSelected, onSelectStaff, onMoveStaff, onSelect, onMove, onDragStart, onDragEnd, setDragging }: {
+type SceneObjectProps = {
   object: StudioObject; table?: RestaurantTable; selected: boolean; editing: boolean; labels: boolean; asset?: StudioAsset; occupancy?: ArcadeTableGuests; pending?: ArcadeTrip[]; theme: StudioTheme;
   stationSignal?: SalonSceneObjectSignal; telemetry?: SalonTableTelemetry; viewMode?: SalonStudioSceneContext['viewMode']; dimmed?: boolean; eligible?: boolean; picking?: boolean; pulsing?: boolean; onOpenTable?: (tableId: string) => void;
   staffSelected: boolean; onSelectStaff: SceneProps['onSelectStaff']; onMoveStaff: SceneProps['onMoveStaff'];
   onSelect: SceneProps['onSelect']; onMove: SceneProps['onMove']; onDragStart: () => void; onDragEnd: () => void; setDragging: (v: boolean) => void;
+};
+
+/** Camera label visibility changes must not reconcile furniture, halos or staff. */
+const SceneObjectLabel = memo(function SceneObjectLabel({ object, table, selected, editing, stationSignal, telemetry, viewMode, dimmed, eligible, picking, pulsing, onOpenTable, onSelect, status, movement, tone }: Pick<SceneObjectProps,
+  'object' | 'table' | 'selected' | 'editing' | 'stationSignal' | 'telemetry' | 'viewMode' | 'dimmed' | 'eligible' | 'picking' | 'pulsing' | 'onOpenTable' | 'onSelect'> & {
+  status?: { name: string; color: string }; movement?: ArcadeTrip['kind']; tone: string;
 }) {
+  useTranslation();
+  const { suppressed, moving } = useStudioLabelVisibility(object.id);
+  const { appearance } = object;
+  if (suppressed) return null;
+  if (appearance.kind === 'table') return <Html position={[0, tableLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={selected ? [34, 32] : [30, 5]}>
+    <StudioTableBadge table={table} label={object.label ?? studioT('operation.table')} selected={selected} editing={editing} status={status} movement={movement} telemetry={telemetry} viewMode={viewMode} dimmed={dimmed} eligible={eligible} picking={picking} pulsing={pulsing} tone={tone} onSelect={() => onSelect(object.id)} onOpen={table && onOpenTable ? () => onOpenTable(table.id) : undefined} />
+  </Html>;
+  if (moving && !selected) return null;
+  // Captions remain accessible and never intercept a gesture on the map.
+  return <Html position={[0, stationLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
+    <span className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</span>
+  </Html>;
+});
+
+const SceneObject = memo(function SceneObject({ object, table, selected, editing, labels, asset, occupancy, pending, stationSignal, telemetry, viewMode, dimmed, eligible, picking, pulsing, theme, onOpenTable, staffSelected, onSelectStaff, onMoveStaff, onSelect, onMove, onDragStart, onDragEnd, setDragging }: SceneObjectProps) {
   useTranslation();
   const group = useRef<Group>(null);
   const drag = useRef<{ pointer: number; point: Vector3; x: number; y: number; moved: boolean; element: Element | null } | null>(null);
   // Onde o dedo pousou. Quem seleciona e o SOLTAR (ver `salonPointerWasTap`).
   const press = useRef<{ pointer: number; x: number; y: number } | null>(null);
-  const { raycaster, invalidate, gl } = useThree();
-  const { suppressed, moving } = useStudioLabelVisibility(object.id);
+  const raycaster = useThree(state => state.raycaster), invalidate = useThree(state => state.invalidate);
+  const gl = useThree(state => state.gl);
   const w = object.width / 100, d = object.height / 100, appearance = object.appearance;
   const status = table ? STUDIO_STATUS[table.status] : undefined;
   const floorPlane = useMemo(() => new Plane(new Vector3(0, 1, 0), 0), []);
@@ -284,9 +307,7 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
       <mesh position={[0, .015, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[haloWidth, haloDepth, 1]}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={studioRadialFalloff()} color={haloTone} transparent opacity={dimmed ? .05 : viewMode === 'heatmap' ? .16 + heat * .3 : .2} depthWrite={false} toneMapped={false} /></mesh>
       {selected && editing && [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,z]) => <mesh key={`${x}${z}`} position={[x * haloWidth / 2, .08, z * haloDepth / 2]}><boxGeometry args={[.09,.025,.09]} /><meshBasicMaterial color={studioMaterialTokens.resizeHandle} /></mesh>)}
     </group>}
-    {labels && appearance.kind === 'table' && !suppressed && <Html position={[0, tableLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={selected ? [34, 32] : [30, 5]}>
-      <StudioTableBadge table={table} label={object.label ?? studioT('operation.table')} selected={selected} editing={editing} status={status} movement={pending?.at(-1)?.kind} telemetry={telemetry} viewMode={viewMode} dimmed={dimmed} eligible={eligible} picking={picking} pulsing={pulsing} tone={tone} onSelect={() => onSelect(object.id)} onOpen={table && onOpenTable ? () => onOpenTable(table.id) : undefined} />
-    </Html>}
+    {labels && (appearance.kind === 'table' || hasStationLabel(object, selected, editing, stationSignal)) && <SceneObjectLabel object={object} table={table} selected={selected} editing={editing} stationSignal={stationSignal} telemetry={telemetry} viewMode={viewMode} dimmed={dimmed} eligible={eligible} picking={picking} pulsing={pulsing} onOpenTable={onOpenTable} onSelect={onSelect} status={status} movement={pending?.at(-1)?.kind} tone={tone} />}
     {/* O rotulo da estacao some enquanto a camera se move: em movimento ele e
       ilegivel de qualquer forma, e cada elemento absoluto reposicionado a cada
       quadro cobra caro justo no momento em que o quadro esta apertado. (O
@@ -314,9 +335,6 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
       regressao de leitura que nao foi declarada. Texto de <span> ja e lido, nao
       recebe foco e nao rouba clique — o atributo nunca foi necessario para o
       objetivo do conserto original. */}
-    {labels && hasStationLabel(object, selected, editing, stationSignal) && !suppressed && !(moving && !selected) && <Html position={[0, stationLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
-      <span className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</span>
-    </Html>}
   </group>;
 });
 

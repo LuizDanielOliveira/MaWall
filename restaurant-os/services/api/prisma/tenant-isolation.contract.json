@@ -72,6 +72,7 @@
       "Coupon",
       "CouponRedemption",
       "Courier",
+      "CourierDeliveryTrace",
       "CourierRunToken",
       "Customer",
       "CustomerNote",
@@ -90,6 +91,7 @@
       "IntegrationExternalRecord",
       "IntegrationMapping",
       "IntegrationReconciliationAssessment",
+      "IntegrationProductionGrant",
       "IntegrationReconciliationIssue",
       "IntegrationSyncCursor",
       "IntegrationSyncRun",
@@ -102,6 +104,7 @@
       "ModifierGroup",
       "Notification",
       "OperationalAlert",
+      "OperationalMetricCaptureCheckpoint",
       "OperationalMetricSnapshot",
       "Order",
       "OrderItem",
@@ -292,6 +295,38 @@
     ]
   },
   "criticalRelations": [
+    {
+      "model": "CourierDeliveryTrace",
+      "field": "delivery",
+      "target": "DeliveryOrder",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "deliveryId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CourierDeliveryTrace_tenantId_branchId_deliveryId_fkey"
+    },
+    {
+      "model": "IntegrationProductionGrant",
+      "field": "connection",
+      "target": "IntegrationConnection",
+      "fields": ["tenantId", "branchId", "connectionId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "IntegrationProductionGrant_scope_fkey"
+    },
+    {
+      "model": "OperationalMetricCaptureCheckpoint",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey"
+    },
     {
       "model": "OperationalMetricSnapshot",
       "field": "branch",
@@ -1138,6 +1173,11 @@
     }
   ],
   "requiredValidatedConstraints": [
+    "IntegrationProductionGrant_scope_fkey",
+    "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey",
+    "OperationalMetricCaptureCheckpoint_time_check",
+    "OperationalMetricCaptureCheckpoint_counts_check",
+    "CourierDeliveryTrace_tenantId_branchId_deliveryId_fkey",
     "OperationalMetricSnapshot_tenantId_branchId_fkey",
     "RestaurantTable_tenantId_branchId_fkey",
     "TableSession_tenantId_branchId_tableId_fkey",

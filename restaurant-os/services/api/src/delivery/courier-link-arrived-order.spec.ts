@@ -67,6 +67,67 @@ function montar(parada: Parada) {
 }
 
 describe('"Cheguei" fora de ordem', () => {
+  it.each([
+    null,
+    new Date('2026-09-22T10:00:00Z'),
+    new Date('2026-09-22T13:00:00Z'),
+  ])(
+    'nao atribui a chegada uma posicao antiga, ausente ou futura (%s)',
+    async (lastPositionAt) => {
+      const { service, prisma } = montar({
+        status: 'DISPATCHED',
+        arrivedAt: null,
+        courierReportedDeliveredAt: null,
+      });
+      prisma.courierRunToken.findFirst.mockResolvedValue({
+        lastLatitude: -23.55,
+        lastLongitude: -46.62,
+        lastPositionAt,
+      });
+      await service.reportArrived(
+        CORRIDA,
+        PARADA,
+        new Date('2026-09-22T12:00:00Z'),
+      );
+      expect(prisma.deliveryOrder.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            arrivedAt: new Date('2026-09-22T12:00:00Z'),
+            arrivedLatitude: null,
+            arrivedLongitude: null,
+          },
+        }),
+      );
+    },
+  );
+
+  it('mantem a chegada manual e grava somente a posicao recente conhecida', async () => {
+    const { service, prisma } = montar({
+      status: 'DISPATCHED',
+      arrivedAt: null,
+      courierReportedDeliveredAt: null,
+    });
+    prisma.courierRunToken.findFirst.mockResolvedValue({
+      lastLatitude: -23.55,
+      lastLongitude: -46.62,
+      lastPositionAt: new Date('2026-09-22T11:59:00Z'),
+    });
+    await service.reportArrived(
+      CORRIDA,
+      PARADA,
+      new Date('2026-09-22T12:00:00Z'),
+    );
+    expect(prisma.deliveryOrder.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          arrivedAt: new Date('2026-09-22T12:00:00Z'),
+          arrivedLatitude: -23.55,
+          arrivedLongitude: -46.62,
+        },
+      }),
+    );
+  });
+
   it('depois de "Entreguei" recusa com codigo proprio, em vez de 200 mudo', async () => {
     const { service, prisma, announceCourierReport } = montar({
       status: 'DISPATCHED',

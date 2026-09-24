@@ -1,7 +1,13 @@
-import type { Fulfillment } from '../api';
+import type { Fulfillment, Store } from '../api';
 import { MAX_MONEY_INPUT_CENTS, money, parseMoney } from '../format.ts';
 import type { StoreAvailability } from './store-availability.ts';
 import { t } from '../strings.ts';
+
+export function changeLimitFor(store: Pick<Store, 'maxChangeCents' | 'pickupMaxChangeCents'>, fulfillment: Fulfillment): number {
+  return fulfillment === 'PICKUP'
+    ? (store.pickupMaxChangeCents ?? store.maxChangeCents)
+    : store.maxChangeCents;
+}
 
 /** A known closure may accept a future order; an unknown state cannot. */
 export function allowsOrderAtAvailability(
@@ -57,7 +63,7 @@ export function validateChange(input: {
     );
   }
   const change = cents - input.totalCents;
-  if (input.maxChangeCents > 0 && change > input.maxChangeCents) {
+  if (change > input.maxChangeCents) {
     return t.payment.changeTooHigh(money(input.maxChangeCents, input));
   }
   return null;

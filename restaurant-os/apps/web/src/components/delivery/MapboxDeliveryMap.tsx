@@ -38,8 +38,16 @@ import {
   type ViewportBounds,
 } from "../../lib/map-viewport";
 import type { ReachabilityFeature } from "./delivery-reachability";
+import {
+  deliveryCameraTransition,
+  deliveryPerspectiveCamera,
+  type DeliveryMapPerspective,
+} from "./delivery-map-camera";
 import { PENDING_LONG_WAIT_MINUTES } from "./delivery-triage.js";
 import { couriersWithLivePosition } from "./courier-report.js";
+import { createCourierGpsMotion } from "./courier-gps-motion";
+import { createDeliveryPreviewHighlight } from "./delivery-preview-highlight";
+import { applyAddressNumberLabels } from "./map-address-labels";
 import {
   STATUS_META,
   brl,
@@ -83,6 +91,31 @@ export interface MapboxDeliveryMapHandle {
   recenter(): void;
 }
 
+// AJAXError exposes status and url in GL JS 3.9. Inspect only those fields:
+// error messages/URLs may contain access tokens and must never reach the UI.
+function isMapboxSourceAccessError(event: unknown): boolean {
+  const error = (
+    event as { error?: { status?: unknown; url?: unknown } } | undefined
+  )?.error;
+  if (error?.status !== 401 && error?.status !== 403) return false;
+  if (typeof error.url !== "string") return false;
+  try {
+    const url = new URL(error.url);
+    const mapboxHost =
+      url.hostname === "api.mapbox.com" ||
+      url.hostname === "tiles.mapbox.com" ||
+      url.hostname.endsWith(".tiles.mapbox.com");
+    if (url.protocol !== "https:" || !mapboxHost) return false;
+    // TileJSON and vector/raster tiles, not glyphs, sprites or style documents.
+    return (
+      /^\/(?:v4|raster\/v1|rasterarrays\/v1)\//.test(url.pathname) ||
+      /^\/styles\/v1\/[^/]+\/[^/]+\/tiles\//.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 interface MapboxDeliveryMapProps {
   token: string;
   origin: { lat: number; lng: number };
@@ -93,6 +126,8 @@ interface MapboxDeliveryMapProps {
   courierColor: ReadonlyMap<string, string>;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Volta ao mapa geral sem interferir no planejamento de uma rota. */
+  onClearSelection?: () => void;
   showDelivered: boolean;
   showZones: boolean;
   /** Geometria [lng, lat] da opcao de rota destacada no planner (ou null). */
@@ -112,13 +147,14 @@ interface MapboxDeliveryMapProps {
   planningActive: boolean;
   /** Tipo de mapa funcional (operacional / foco / satelite). */
   mapKind: MapKind;
+  /** Perspectiva real do Mapbox; independente da densidade de informacao. */
+  perspective?: DeliveryMapPerspective;
   clockOffsetMs: number;
   simSpeed: number;
   reduceMotion: boolean;
   /**
-   * A moldura dos vidros (dock, contadores, trilho, rodape): so entra como
-   * `padding` dos `fitBounds` que ja existiam. Lida de um ref no momento da
-   * chamada — nao e dependencia de efeito, nao rouba a camera quando muda.
+   * Area coberta pela doca e pelos controles. Orienta o enquadramento e
+   * mantem a selecao visivel quando o operador abre ou recolhe a doca.
    */
   frame: MapFrame;
   /**
@@ -426,10 +462,15 @@ const lightPresetFor = (theme: "dark" | "light") =>
 
 /**
  * Config do basemap por tipo de mapa. Foco: theme "faded" (basemap dessaturado
- * de fabrica — a camada operacional salta) + sem 3D/POI/transito. Satelite nao
+ * de fabrica — a camada operacional salta) + sem POI/transito. A perspectiva
+ * 3D e uma escolha independente e explicita. Satelite nao
  * suporta theme/3D (doc do Standard Satellite); os demais toggles valem.
  */
-function applyMapKindConfig(target: MapboxMap, kind: MapKind): void {
+function applyMapKindConfig(
+  target: MapboxMap,
+  kind: MapKind,
+  perspective: DeliveryMapPerspective,
+): void {
   try {
     target.setConfigProperty(
       "basemap",
@@ -442,7 +483,11 @@ function applyMapKindConfig(target: MapboxMap, kind: MapKind): void {
         "theme",
         kind === "focus" ? "faded" : "default",
       );
-      target.setConfigProperty("basemap", "show3dObjects", kind !== "focus");
+      target.setConfigProperty(
+        "basemap",
+        "show3dObjects",
+        perspective === "tilted",
+      );
     }
     target.setConfigProperty(
       "basemap",
@@ -456,6 +501,12 @@ function applyMapKindConfig(target: MapboxMap, kind: MapKind): void {
     );
   } catch {
     // estilo em transicao; o proximo style.load/effect reaplica.
+  }
+  try {
+    applyAddressNumberLabels(target, readThemeAttribute() === "dark");
+  } catch {
+    // An unavailable optional house-number layer must not prevent night mode.
+    // The full address remains visible on the selected destination.
   }
 }
 
@@ -734,12 +785,14 @@ export const MapboxDeliveryMap = memo(
         courierColor,
         selectedId,
         onSelect,
+        onClearSelection,
         showDelivered,
         showZones,
         previewGeometry,
         simRoute,
         planningActive,
         mapKind,
+        perspective = "flat",
         clockOffsetMs,
         simSpeed,
         reduceMotion,
@@ -753,11 +806,13 @@ export const MapboxDeliveryMap = memo(
       const hostRef = useRef<HTMLDivElement | null>(null);
       const [gl, setGl] = useState<MapboxGL | null>(null);
       const [map, setMap] = useState<MapboxMap | null>(null);
+      const liveMapRef = useRef<MapboxMap | null>(null);
       const [styleReady, setStyleReady] = useState(false);
       const [styleEpoch, setStyleEpoch] = useState(0);
       const [vehicleEpoch, setVehicleEpoch] = useState(0);
       const [surfaceVisible, setSurfaceVisible] = useState(true);
       const [loadFailed, setLoadFailed] = useState(false);
+      const [mapAccessDenied, setMapAccessDenied] = useState(false);
       const [theme, setTheme] = useState<"dark" | "light">(readThemeAttribute);
 
       const originShape = useRef<{
@@ -774,18 +829,23 @@ export const MapboxDeliveryMap = memo(
       /**
        * O ENTREGADOR ONDE ELE ESTA, por id de entregador.
        *
-       * Marcador estatico: ele so se move quando o servidor manda outra
-       * posicao fresca. O laco de animacao nao o toca — nenhum trabalho novo
-       * por quadro entra no mapa por causa disto.
+       * So se move entre posicoes confirmadas pelo servidor, num burst curto.
+       * Sem nova amostra ele para; o relogio da simulacao nunca o toca.
        */
       const liveMarkers = useRef<Map<string, MarkerHandle>>(new Map());
       const liveSignatures = useRef<Map<string, string>>(new Map());
+      const gpsMotion = useRef<ReturnType<
+        typeof createCourierGpsMotion
+      > | null>(null);
+      const gpsMotionPreferences = useRef({ reduceMotion, surfaceVisible });
+      gpsMotionPreferences.current = { reduceMotion, surfaceVisible };
       /** Ultima fase escrita no tracejado; -1 = em repouso. */
       const routeFlowStep = useRef(-1);
       const lastZonesSignature = useRef("");
       const previewFitSignature = useRef("");
       const initialFitDone = useRef(false);
       const lastCameraSelection = useRef<string | null>(null);
+      const lastCameraFrame = useRef("");
       /**
        * A CORRIDA gravada como selecionada nas features de ROUTES_SOURCE (ver
        * routesCollection). E corrida, nao entrega: a linha e uma so.
@@ -834,7 +894,13 @@ export const MapboxDeliveryMap = memo(
           inner,
         );
       const onSelectRef = useRef(onSelect);
+      const clearSelectionRef = useRef({ onClearSelection, planningActive });
       const mapKindRef = useRef(mapKind);
+      const perspectiveRef = useRef(perspective);
+      const appliedPerspective = useRef<{
+        map: MapboxMap;
+        perspective: DeliveryMapPerspective;
+      } | null>(null);
       const activeStyleRef = useRef(MAP_KIND_STYLE[mapKind]);
       const lastReachSignature = useRef("");
       // F13(a): a desistencia derruba o motor por toda a vida desta montagem —
@@ -858,11 +924,17 @@ export const MapboxDeliveryMap = memo(
         onSelectRef.current = onSelect;
       }, [onSelect]);
       useEffect(() => {
+        clearSelectionRef.current = { onClearSelection, planningActive };
+      }, [onClearSelection, planningActive]);
+      useEffect(() => {
         selectedIdRef.current = selectedId;
       }, [selectedId]);
       useEffect(() => {
         mapKindRef.current = mapKind;
       }, [mapKind]);
+      useEffect(() => {
+        perspectiveRef.current = perspective;
+      }, [perspective]);
       useEffect(() => {
         onFailRef.current = onFail;
       }, [onFail]);
@@ -950,6 +1022,7 @@ export const MapboxDeliveryMap = memo(
           style: activeStyleRef.current,
           center: [originLng, originLat],
           zoom: 13,
+          pitch: perspectiveRef.current === "tilted" ? 48 : 0,
           projection: "globe",
           attributionControl: { compact: true },
           antialias: true,
@@ -957,6 +1030,40 @@ export const MapboxDeliveryMap = memo(
           // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
           fadeDuration: 150,
         });
+        liveMapRef.current = created;
+        setMapAccessDenied(false);
+        const mountedGpsMotion = createCourierGpsMotion({
+          now: () => performance.now(),
+          wallNow: () => Date.now() + clockOffsetRef.current,
+          requestFrame: (callback) => window.requestAnimationFrame(callback),
+          cancelFrame: (id) => window.cancelAnimationFrame(id),
+          canAnimate: () =>
+            liveMapRef.current === created &&
+            !gpsMotionPreferences.current.reduceMotion &&
+            gpsMotionPreferences.current.surfaceVisible &&
+            document.visibilityState === "visible" &&
+            !cameraMoving.current,
+        });
+        gpsMotion.current = mountedGpsMotion;
+        // Os marcadores interativos interrompem a propagacao do clique. Um
+        // toque no fundo volta a visao geral; o planner mantem sua selecao.
+        const clearSelection = () => {
+          const current = clearSelectionRef.current;
+          if (!selectedIdRef.current || current.planningActive) return false;
+          if (!current.onClearSelection) return false;
+          current.onClearSelection();
+          return true;
+        };
+        const onMapClick = () => {
+          clearSelection();
+        };
+        const onMapKeyDown = (event: KeyboardEvent) => {
+          if (event.key !== "Escape" || !clearSelection()) return;
+          event.preventDefault();
+          event.stopPropagation();
+        };
+        created.on("click", onMapClick);
+        host.addEventListener("keydown", onMapKeyDown);
         /**
          * F13(a) — o script pode vir do cache e o ESTILO nao vir.
          *
@@ -1009,7 +1116,15 @@ export const MapboxDeliveryMap = memo(
         };
         document.addEventListener("visibilitychange", refreshDeadline);
         arm(8_000);
-        created.on("error", (event) => {
+        const onMapError = (event?: unknown) => {
+          if (liveMapRef.current !== created) return;
+          if (isMapboxSourceAccessError(event)) {
+            // A style can load while its street sources are forbidden. Keep
+            // the working map/selection and disclose the missing basemap.
+            // Remember errors racing style.load too; render only once ready.
+            setMapAccessDenied(true);
+            return;
+          }
           if (styleLoaded.done || graceArmed.value) return;
           // Classificacao: so a falha do documento do ESTILO (ou de um import
           // dele) justifica encurtar a espera — com qualquer status, ou sem
@@ -1022,14 +1137,19 @@ export const MapboxDeliveryMap = memo(
           if (!url.includes("/styles/v1/")) return;
           graceArmed.value = true;
           arm(1_500);
-        });
+        };
+        created.on("error", onMapError);
         // style.load dispara a CADA setStyle (troca de tipo de mapa): sources e
         // layers proprios morrem com o estilo antigo — purga os registros para o
         // reconcile reconstruir tudo, e reaplica a config do tipo atual.
         created.on("style.load", () => {
           styleLoaded.done = true;
           window.clearTimeout(deadline.id);
-          applyMapKindConfig(created, mapKindRef.current);
+          applyMapKindConfig(
+            created,
+            mapKindRef.current,
+            perspectiveRef.current,
+          );
           for (const [, entry] of mountedVehicles)
             removeVehicleEntry(created, entry);
           mountedVehicles.clear();
@@ -1076,6 +1196,16 @@ export const MapboxDeliveryMap = memo(
           // rodou) e desregistra o arbitro de visibilidade.
           window.clearTimeout(deadline.id);
           document.removeEventListener("visibilitychange", refreshDeadline);
+          // React disposes this effect before the animation effect. Mapbox
+          // deletes its style in remove(), so later cleanup must not query it.
+          if (liveMapRef.current === created) liveMapRef.current = null;
+          mountedGpsMotion.dispose();
+          if (gpsMotion.current === mountedGpsMotion) gpsMotion.current = null;
+          animationLoop.current?.dispose();
+          animationLoop.current = null;
+          created.off("error", onMapError);
+          created.off("click", onMapClick);
+          host.removeEventListener("keydown", onMapKeyDown);
           resizeObserver.disconnect();
           setMap(null);
           setStyleReady(false);
@@ -1095,6 +1225,7 @@ export const MapboxDeliveryMap = memo(
           previewFitSignature.current = "";
           initialFitDone.current = false;
           lastCameraSelection.current = null;
+          lastCameraFrame.current = "";
           viewportBounds.current = null;
           previewDataSignature.current = "";
           created.remove();
@@ -1107,7 +1238,7 @@ export const MapboxDeliveryMap = memo(
       // e o reconcile reconstroi. styleReady na dep fecha o ciclo: apos o load
       // do novo estilo este effect reaplica a config do tipo vigente.
       useEffect(() => {
-        if (!map || !styleReady) return;
+        if (!map || !styleReady || liveMapRef.current !== map) return;
         const desiredStyle = MAP_KIND_STYLE[mapKind];
         if (desiredStyle !== activeStyleRef.current) {
           activeStyleRef.current = desiredStyle;
@@ -1115,7 +1246,7 @@ export const MapboxDeliveryMap = memo(
           map.setStyle(desiredStyle);
           return;
         }
-        applyMapKindConfig(map, mapKind);
+        applyMapKindConfig(map, mapKind, perspective);
         /*
          * A ARESTA DA ROTA SEGUE O TEMA, e precisa ser reescrita AQUI.
          *
@@ -1133,12 +1264,12 @@ export const MapboxDeliveryMap = memo(
             map.setPaintProperty(layerId, "line-color", casingColor);
           }
         }
-      }, [map, styleReady, theme, mapKind]);
+      }, [map, styleReady, theme, mapKind, perspective]);
 
       // Viewport refs prevent pan/zoom from rendering the React tree. Pins outside
       // the area leave the DOM/Mapbox listeners, preserving selection and keyboard focus.
       const refreshMarkerVisibility = useCallback(() => {
-        if (!map) return;
+        if (!map || liveMapRef.current !== map) return;
         const bounds = map.getBounds();
         if (bounds) {
           const horizontalPad = (bounds.getEast() - bounds.getWest()) * 0.12;
@@ -1165,6 +1296,10 @@ export const MapboxDeliveryMap = memo(
             focused,
           );
         }
+        for (const marker of liveMarkers.current.values()) {
+          marker.syncVisibility(viewportBounds.current, false, focused);
+        }
+        gpsMotion.current?.refresh();
         // Um passo ja agendado consumira os novos bounds no mesmo ciclo.
         // Despertar novamente aqui duplicaria o trabalho durante o arraste —
         // e durante o arraste o laco fica suspenso de proposito: `moveend`
@@ -1174,7 +1309,7 @@ export const MapboxDeliveryMap = memo(
       }, [map]);
 
       useEffect(() => {
-        if (!map) return;
+        if (!map || liveMapRef.current !== map) return;
         let viewportFrame: number | null = null;
         const scheduleViewportRefresh = () => {
           if (viewportFrame !== null) return;
@@ -1200,12 +1335,15 @@ export const MapboxDeliveryMap = memo(
         busyFlag.current = busy;
         const syncCamera = (event?: unknown) => {
           const type = (event as { type?: string } | undefined)?.type;
+          if (liveMapRef.current !== map) return;
           const moving = type === "idle" ? false : map.isMoving();
           if (cameraMoving.current === moving) return;
           cameraMoving.current = moving;
           busy.set("camera", moving);
-          if (moving) animationLoop.current?.suspend();
-          else animationLoop.current?.wake();
+          if (moving) {
+            animationLoop.current?.suspend();
+            gpsMotion.current?.settle();
+          } else animationLoop.current?.wake();
         };
         for (const type of CAMERA_EVENTS) map.on(type, syncCamera);
         return () => {
@@ -1227,13 +1365,15 @@ export const MapboxDeliveryMap = memo(
         const host = hostRef.current;
         if (!host) return;
         let intersects = true;
-        const update = () =>
-          setSurfaceVisible(
+        const update = () => {
+          const visible =
             document.visibilityState === "visible" &&
-              intersects &&
-              host.clientWidth > 0 &&
-              host.clientHeight > 0,
-          );
+            intersects &&
+            host.clientWidth > 0 &&
+            host.clientHeight > 0;
+          if (!visible) gpsMotion.current?.settle();
+          setSurfaceVisible(visible);
+        };
         const resize = new ResizeObserver(update);
         resize.observe(host);
         const observer =
@@ -1253,6 +1393,10 @@ export const MapboxDeliveryMap = memo(
         };
       }, []);
 
+      useEffect(() => {
+        if (reduceMotion || !surfaceVisible) gpsMotion.current?.settle();
+      }, [reduceMotion, surfaceVisible]);
+
       const courierById = useMemo(
         () => new Map(couriers.map((courier) => [courier.id, courier])),
         [couriers],
@@ -1263,7 +1407,7 @@ export const MapboxDeliveryMap = memo(
       // markers/rotas/zonas renascem na cor certa. Refetch com os mesmos dados nao
       // recria nada. Requer o estilo pronto (sources/layers so apos style.load).
       useEffect(() => {
-        if (!map || !gl || !styleReady) return;
+        if (!map || !gl || !styleReady || liveMapRef.current !== map) return;
         const palette = deliveryPalette();
 
         // --- ZONAS (raio + taxa) como um unico source GeoJSON, cor por feature.
@@ -1353,50 +1497,78 @@ export const MapboxDeliveryMap = memo(
         const liveCourierIds = couriersWithLivePosition(couriers);
         for (const courier of couriers) {
           const position = courier.position;
-          if (!position) continue;
+          if (
+            !position ||
+            !liveCourierIds.has(courier.id) ||
+            Math.abs(position.lat) > 90 ||
+            Math.abs(position.lng) > 180
+          )
+            continue;
           const color =
             courierColor.get(courier.id) ?? STATUS_META.DISPATCHED.color;
           const liveLabel = t("delivery.map.tagLive");
           const signature = [
-            position.lat,
-            position.lng,
             color,
             courier.vehicle,
             courier.name,
             liveLabel,
           ].join(":");
-          if (liveSignatures.current.get(courier.id) === signature) continue;
-          const html = courierLiveMarkerHtml(
-            courier.vehicle,
-            color,
-            courier.name,
-            liveLabel,
-          );
-          const label = t("delivery.map.courierLiveAria", {
-            courier: courier.name,
-          });
-          const existing = liveMarkers.current.get(courier.id);
-          if (existing) {
-            existing.setLngLat(position.lng, position.lat);
-            existing.setHtml(html);
-            existing.setLabel(label);
-          } else {
-            liveMarkers.current.set(
-              courier.id,
-              createMarker(gl, map, {
+          let marker = liveMarkers.current.get(courier.id);
+          const markupChanged =
+            liveSignatures.current.get(courier.id) !== signature;
+          if (!marker || markupChanged) {
+            const html = courierLiveMarkerHtml(
+              courier.vehicle,
+              color,
+              courier.name,
+              liveLabel,
+            );
+            const label = t("delivery.map.courierLiveAria", {
+              courier: courier.name,
+            });
+            if (marker) {
+              marker.setHtml(html);
+              marker.setLabel(label);
+            } else {
+              marker = createMarker(gl, map, {
                 lng: position.lng,
                 lat: position.lat,
                 html,
                 anchor: "center",
                 interactive: false,
                 label,
-              }),
-            );
+                bounds: viewportBounds.current,
+              });
+              liveMarkers.current.set(courier.id, marker);
+            }
+            liveSignatures.current.set(courier.id, signature);
           }
-          liveSignatures.current.set(courier.id, signature);
+          const currentMarker = marker;
+          gpsMotion.current?.update(
+            courier.id,
+            {
+              lng: position.lng,
+              lat: position.lat,
+              at: courier.lastPositionAt,
+            },
+            {
+              render: (pose) => {
+                currentMarker.setLngLat(pose.lng, pose.lat);
+                // SVG is viewport-aligned. Keep its geographic heading when
+                // the operator rotates the map, without rotating the label.
+                currentMarker.setBearing(
+                  pose.bearing === null ? 0 : pose.bearing - map.getBearing(),
+                );
+              },
+              setMoving: (moving) => currentMarker.setMoving(moving),
+              isVisible: () => currentMarker.root.isConnected,
+            },
+          );
+          if (markupChanged) gpsMotion.current?.refresh(courier.id);
         }
         for (const [id, marker] of liveMarkers.current) {
           if (liveCourierIds.has(id)) continue;
+          gpsMotion.current?.remove(id);
           marker.destroy();
           liveMarkers.current.delete(id);
           liveSignatures.current.delete(id);
@@ -1475,10 +1647,10 @@ export const MapboxDeliveryMap = memo(
             d.status === "PENDING" &&
             (nowMs - Date.parse(d.placedAt)) / 60_000 >=
               PENDING_LONG_WAIT_MINUTES;
-          const markerLabel = `${d.code}, ${d.customerName}, ${t(meta.labelKey)}`;
+          const markerLabel = `${d.code}, ${d.customerName}, ${d.addressLine}, ${t(meta.labelKey)}`;
           // O balao liga o cartao ao pino: codigo em mono (a folha o pinta no tom
           // de pendente), nome e valor — o mesmo trio do cartao selecionado.
-          const markerTooltip = `<b>${escapeHtml(d.code)}</b>${escapeHtml(d.customerName)} · ${brl(d.totalCents)}`;
+          const markerTooltip = `<b>${escapeHtml(d.code)}</b>${escapeHtml(d.customerName)} · ${brl(d.totalCents)}<span class="rd-mbx-address">${escapeHtml(d.addressLine)}</span>`;
           const markerSignature = [
             d.lat,
             d.lng,
@@ -1486,6 +1658,7 @@ export const MapboxDeliveryMap = memo(
             d.routeSeq ?? "",
             d.code,
             d.customerName,
+            d.addressLine,
             d.neighborhood ?? d.addressLine,
             d.totalCents,
             meta.color,
@@ -1819,8 +1992,11 @@ export const MapboxDeliveryMap = memo(
             const box = new gl.LngLatBounds();
             for (const point of boundsPoints) box.extend(point);
             map.fitBounds(box, {
+              pitch: map.getPitch(),
+              bearing: map.getBearing(),
               padding: fitPadding(24),
               animate: false,
+              retainPadding: false,
               maxZoom: 16,
             });
           } else {
@@ -1852,12 +2028,53 @@ export const MapboxDeliveryMap = memo(
       ]);
 
       // --- PREVIEW da opcao de rota destacada no planner (halo + traco + fluxo).
+      // A perspectiva responde a intencao, nao a polling, tema ou style.load.
+      // O ajuste inicial acima termina antes dela para nao cancelar o gesto 3D.
       useEffect(() => {
-        if (!map || !gl || !styleReady) return;
+        if (!map || !styleReady || liveMapRef.current !== map) return;
+        const previous = appliedPerspective.current;
+        if (previous?.map === map && previous.perspective === perspective)
+          return;
+        const explicitTilt =
+          previous?.map === map &&
+          previous.perspective === "flat" &&
+          perspective === "tilted";
+        appliedPerspective.current = { map, perspective };
+        const options = deliveryPerspectiveCamera(
+          perspective,
+          reduceMotion,
+          map.getZoom(),
+          explicitTilt,
+        );
+        if (
+          Math.abs(map.getPitch() - (options.pitch ?? 0)) < 0.5 &&
+          !options.zoom
+        )
+          return;
+        map.easeTo({ ...options, padding: fitPadding(24) });
+      }, [map, styleReady, perspective, reduceMotion]);
+
+      const previewHighlight = useRef<ReturnType<
+        typeof createDeliveryPreviewHighlight
+      > | null>(null);
+      useEffect(() => {
+        if (!map) return;
+        const highlight = createDeliveryPreviewHighlight(map, PREVIEW_FLOW);
+        previewHighlight.current = highlight;
+        return () => {
+          highlight.dispose();
+          if (previewHighlight.current === highlight)
+            previewHighlight.current = null;
+        };
+      }, [map, styleEpoch]);
+
+      useEffect(() => {
+        if (!map || !gl || !styleReady || liveMapRef.current !== map) return;
         ensurePreviewLayers(map);
         const source = map.getSource(PREVIEW_SOURCE);
         if (!source) return;
         if (!previewGeometry || previewGeometry.length < 2) {
+          previewHighlight.current?.clear();
           if (previewDataSignature.current) source.setData(emptyCollection());
           previewDataSignature.current = "";
           previewFitSignature.current = "";
@@ -1866,6 +2083,10 @@ export const MapboxDeliveryMap = memo(
         const rawSignature = previewGeometry
           .map((point) => point.join(","))
           .join(";");
+        previewHighlight.current?.show(rawSignature, {
+          reduceMotion,
+          visible: surfaceVisible,
+        });
         if (rawSignature === previewDataSignature.current) return;
         previewDataSignature.current = rawSignature;
         const pts = capRoutePoints(
@@ -1883,12 +2104,21 @@ export const MapboxDeliveryMap = memo(
           const box = new gl.LngLatBounds();
           for (const point of line) box.extend(point);
           map.fitBounds(box, {
+            ...deliveryCameraTransition(reduceMotion),
             padding: fitPadding(32),
-            animate: true,
-            duration: 450,
+            pitch: map.getPitch(),
+            bearing: map.getBearing(),
           });
         }
-      }, [map, gl, styleReady, styleEpoch, previewGeometry]);
+      }, [
+        map,
+        gl,
+        styleReady,
+        styleEpoch,
+        previewGeometry,
+        reduceMotion,
+        surfaceVisible,
+      ]);
 
       /*
        * --- O ENSAIO DE ROTA. Fora do laco de animacao, de proposito.
@@ -1904,7 +2134,7 @@ export const MapboxDeliveryMap = memo(
        * satelite com o ensaio aberto apagaria a rota em silencio.
        */
       useEffect(() => {
-        if (!map || !gl || !styleReady) return;
+        if (!map || !gl || !styleReady || liveMapRef.current !== map) return;
         ensureSimLayers(map);
         const source = map.getSource(SIM_SOURCE);
         if (!source) return;
@@ -1948,15 +2178,17 @@ export const MapboxDeliveryMap = memo(
         const caixa = new gl.LngLatBounds();
         for (const ponto of linha) caixa.extend(ponto);
         map.fitBounds(caixa, {
+          ...deliveryCameraTransition(reduceMotion),
+          pitch: map.getPitch(),
+          bearing: map.getBearing(),
           padding: fitPadding(32),
-          duration: reduceMotion ? 0 : 450,
         });
       }, [map, gl, styleReady, styleEpoch, reduceMotion, simRoute]);
 
       // Selecao: classe do pin, tooltip, realce da rota e camera — camera e
       // tooltip suprimidos durante o planner.
       useEffect(() => {
-        if (!map) return;
+        if (!map || liveMapRef.current !== map) return;
         for (const [id, marker] of pinMarkers.current) {
           marker.setSelected(id === selectedId);
           if (id !== selectedId) marker.setTipOpen(false);
@@ -2002,8 +2234,13 @@ export const MapboxDeliveryMap = memo(
           : null;
         if (selectedMarker && selectedDelivery && !planningActive) {
           selectedMarker.setTipOpen(true);
-          if (lastCameraSelection.current !== selectedId) {
+          const cameraFrame = `${frame.top}:${frame.right}:${frame.bottom}:${frame.left}`;
+          if (
+            lastCameraSelection.current !== selectedId ||
+            lastCameraFrame.current !== cameraFrame
+          ) {
             lastCameraSelection.current = selectedId;
+            lastCameraFrame.current = cameraFrame;
             /*
              * A CAMERA SO ANDA SE O QUE FOI SELECIONADO NAO ESTA NA TELA.
              *
@@ -2012,47 +2249,43 @@ export const MapboxDeliveryMap = memo(
              * do enquadramento inicial proibe para refetch, e vale aqui
              * tambem. Fora da tela, a rota inteira entra (fitBounds) — ou so
              * o pino, quando a entrega ainda nao tem rota. A conta usa os
-             * limites REAIS da camera, sem a folga de 12 % de
-             * `refreshMarkerVisibility`: um pino nessa folga esta fora da
-             * tela para o operador. 360 ms e `--ros-duration-context`; sob
-             * movimento reduzido a camera pula.
+             * espaco UTIL, descontando a doca e os controles medidos. Um
+             * pino atras da doca ainda esta nos limites geograficos, mas nao
+             * esta visivel. A moldura so reavalia em mudancas reais de layout;
+             * refetch nao rouba a camera. Sob movimento reduzido ela pula.
              */
-            const live = map.getBounds();
-            const viewport: ViewportBounds | null = live
-              ? {
-                  west: live.getWest(),
-                  east: live.getEast(),
-                  south: live.getSouth(),
-                  north: live.getNorth(),
-                }
-              : null;
+            const host = hostRef.current?.getBoundingClientRect();
+            const pin = selectedMarker.root.getBoundingClientRect();
+            const padding = fitPadding(32);
+            const visible =
+              selectedMarker.root.isConnected &&
+              host &&
+              pin.left >= host.left + padding.left &&
+              pin.right <= host.right - padding.right &&
+              pin.top >= host.top + padding.top &&
+              pin.bottom <= host.bottom - padding.bottom;
             const entry = vehicles.current.get(selectedId as string);
-            if (entry) {
-              if (!routeIntersectsViewport(entry.bounds, viewport)) {
+            if (!visible) {
+              if (entry) {
                 map.fitBounds(
                   [
                     [entry.bounds.west, entry.bounds.south],
                     [entry.bounds.east, entry.bounds.north],
                   ],
                   {
-                    padding: fitPadding(32),
+                    ...deliveryCameraTransition(reduceMotion),
+                    pitch: map.getPitch(),
+                    bearing: map.getBearing(),
+                    padding,
                     maxZoom: 16,
-                    animate: !reduceMotion,
-                    duration: 360,
                   },
                 );
+              } else {
+                map.panTo([selectedDelivery.lng, selectedDelivery.lat], {
+                  ...deliveryCameraTransition(reduceMotion),
+                  padding,
+                });
               }
-            } else if (
-              !withinViewport(
-                selectedDelivery.lng,
-                selectedDelivery.lat,
-                viewport,
-              )
-            ) {
-              map.panTo([selectedDelivery.lng, selectedDelivery.lat], {
-                animate: !reduceMotion,
-                duration: 360,
-              });
             }
           }
         }
@@ -2067,6 +2300,7 @@ export const MapboxDeliveryMap = memo(
         reduceMotion,
         theme,
         styleEpoch,
+        frame,
         refreshMarkerVisibility,
       ]);
 
@@ -2124,8 +2358,10 @@ export const MapboxDeliveryMap = memo(
        */
       useEffect(() => {
         if (!map || !styleReady || !movingSignature || !surfaceVisible) return;
+        if (liveMapRef.current !== map) return;
         const animatedVehicles = vehicles.current;
         const renderVehicles = () => {
+          if (liveMapRef.current !== map) return false;
           const now = Date.now() + clockOffsetRef.current;
           const focused = document.activeElement;
           const simSpeed = simSpeedRef.current;
@@ -2299,7 +2535,7 @@ export const MapboxDeliveryMap = memo(
           // evita que a proxima montagem herde um tracejado no meio do passo.
           if (routeFlowStep.current !== -1) {
             routeFlowStep.current = -1;
-            if (map.getLayer(ROUTES_FLOW)) {
+            if (liveMapRef.current === map && map.getLayer(ROUTES_FLOW)) {
               map.setPaintProperty(ROUTES_FLOW, "line-dasharray", [
                 ...ROUTE_FLOW_REST,
               ]);
@@ -2327,7 +2563,7 @@ export const MapboxDeliveryMap = memo(
         ref,
         () => ({
           recenter: () => {
-            if (!map || !gl) return;
+            if (!map || !gl || liveMapRef.current !== map) return;
             const visible = deliveries.filter(
               (delivery) =>
                 showDelivered ||
@@ -2342,15 +2578,24 @@ export const MapboxDeliveryMap = memo(
               map.jumpTo({ center: [originLng, originLat], zoom: 14 });
             } else {
               map.fitBounds(box, {
+                ...deliveryCameraTransition(reduceMotion),
+                pitch: map.getPitch(),
+                bearing: map.getBearing(),
                 padding: fitPadding(24),
-                animate: true,
-                duration: 400,
                 maxZoom: 16,
               });
             }
           },
         }),
-        [map, gl, deliveries, showDelivered, originLat, originLng],
+        [
+          map,
+          gl,
+          deliveries,
+          showDelivered,
+          originLat,
+          originLng,
+          reduceMotion,
+        ],
       );
 
       return (
@@ -2363,6 +2608,15 @@ export const MapboxDeliveryMap = memo(
           ) : !styleReady ? (
             <div className="rd-mbx-status">
               {t("delivery.map.mapboxLoading")}
+            </div>
+          ) : null}
+          {styleReady && !loadFailed && mapAccessDenied ? (
+            <div
+              className="rd-mbx-access-warning"
+              role="status"
+              aria-live="polite"
+            >
+              {t("delivery.map.accessError")}
             </div>
           ) : null}
         </div>
@@ -2519,15 +2773,15 @@ function ensurePreviewLayers(map: MapboxMap): void {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
-  map.addLayer(
+  const layers = [
     lineLayer(PREVIEW_HALO, PREVIEW_SOURCE, palette.routeSelected, 13, 0.16),
-  );
-  map.addLayer(
     lineLayer(PREVIEW_LINE, PREVIEW_SOURCE, palette.routeSelected, 6, 0.98),
-  );
-  map.addLayer(
     lineLayer(PREVIEW_FLOW, PREVIEW_SOURCE, "white", 2, 0.82, {
       dash: [1, 7.5],
     }),
-  );
+  ];
+  for (const layer of layers) {
+    layer.paint = { ...layer.paint, "line-emissive-strength": 1 };
+    map.addLayer(layer);
+  }
 }

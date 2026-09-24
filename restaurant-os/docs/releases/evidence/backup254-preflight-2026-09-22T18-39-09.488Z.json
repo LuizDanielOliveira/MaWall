@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "scope": "OFFICIAL_BACKUP_254_READ_ONLY_PREFLIGHT",
+  "startedAt": "2026-09-22T18:39:09.489Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environment": "production",
+  "serviceId": "f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f",
+  "serviceName": "mawall-backup",
+  "status": "FAILED",
+  "operations": {
+    "LIST": 1,
+    "GET_MANIFEST": 1,
+    "HEAD": 1,
+    "GET_CIPHERTEXT": 0,
+    "WRITE_R2": 0,
+    "WRITE_RAILWAY": 0,
+    "DATABASE_CONNECTION": 0,
+    "MANUAL_ALERT": 0
+  },
+  "backups": [],
+  "retention": {
+    "daily": 7,
+    "weekly": 4,
+    "monthly": 3
+  },
+  "deployments": [
+    {
+      "id": "431d00c1-04ad-4c04-b12a-ba4170b6b235",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T18:29:56.285Z",
+      "commitHash": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+    },
+    {
+      "id": "6ce3e28e-0623-4bc3-b6eb-c0df727f0093",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T10:17:28.758Z",
+      "commitHash": "41105334d072e3f3671e5a11da38c18ed55b7c49"
+    },
+    {
+      "id": "4a2553cd-5851-4c44-af5e-18ba2ff790ab",
+      "status": "SKIPPED",
+      "createdAt": "2026-09-22T09:30:36.182Z",
+      "commitHash": "7be9f5b228856156cf603b3ca43ed81354cedb72"
+    }
+  ],
+  "errorCode": "CIPHERTEXT_METADATA_MISMATCH",
+  "finishedAt": "2026-09-22T18:39:16.631Z",
+  "runnerSha256": "20254d4cf977da74634b71ec6f98bbfd29dc24e12c7bd52a6f855fca25d80d22"
+}

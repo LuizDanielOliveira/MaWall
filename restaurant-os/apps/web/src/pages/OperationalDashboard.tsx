@@ -56,10 +56,7 @@ import {
   type TableStatus,
 } from "../lib/api";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
-import {
-  useRealtime,
-  useRealtimeConnection,
-} from "../realtime/use-realtime";
+import { useRealtime, useRealtimeConnection } from "../realtime/use-realtime";
 import {
   dashboardIntegrationPath,
   dashboardSectionPath,
@@ -71,7 +68,10 @@ import {
 } from "../lib/dashboard-route";
 import { enabledHelpFlags } from "../components/help/help-feature";
 import { useEffectiveFeatureFlags } from "../app/use-effective-feature-flags";
-import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
+import {
+  releaseCapabilityQueryPolicy,
+  channelOrdersQueryPolicy,
+} from "../lib/effective-feature-flags";
 import {
   aggregateRemoteDataSources,
   deriveRemoteDataState,
@@ -173,11 +173,13 @@ const CustomersCenter = retryableLazyComponent(
     ),
   ),
 );
-const ReservationsCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof ReservationsCenterModule>("reservations").then(
-    ({ ReservationsCenter }) => ({
-      default: ReservationsCenter,
-    }),
+const ReservationsCenter = retryableLazyComponent(
+  withLocalePart("reservations", () =>
+    loadSectionModule<typeof ReservationsCenterModule>("reservations").then(
+      ({ ReservationsCenter }) => ({
+        default: ReservationsCenter,
+      }),
+    ),
   ),
 );
 const SettingsCenter = retryableLazyComponent(
@@ -189,7 +191,9 @@ const SettingsCenter = retryableLazyComponent(
 );
 // Ver `withLocalePart`: a parte do catalogo viaja com o chunk da rota.
 const ReportsCenter = retryableLazyComponent(
-  withLocalePart("reports", () =>
+  // ChannelReviewsPanel also needs the integrations catalog on this route.
+  // As duas partes precisam chegar antes do primeiro render desta rota.
+  withLocalePart(["reports", "integrations"], () =>
     loadSectionModule<typeof ReportsCenterModule>("reports").then(
       ({ ReportsCenter }) => ({ default: ReportsCenter }),
     ),
@@ -204,11 +208,11 @@ const IntegrationCenter = retryableLazyComponent(
     ),
   ),
 );
-const OnboardingChecklist = retryableLazyComponent(() =>
-  loadSectionModule<typeof OnboardingChecklistModule>("onboarding").then(
-    ({ OnboardingChecklist }) => ({
-      default: OnboardingChecklist,
-    }),
+const OnboardingChecklist = retryableLazyComponent(
+  withLocalePart("onboarding", () =>
+    loadSectionModule<typeof OnboardingChecklistModule>("onboarding").then(
+      ({ OnboardingChecklist }) => ({ default: OnboardingChecklist }),
+    ),
   ),
 );
 const AlertsCenter = retryableLazyComponent(() =>
@@ -216,15 +220,21 @@ const AlertsCenter = retryableLazyComponent(() =>
     ({ AlertsCenter }) => ({ default: AlertsCenter }),
   ),
 );
-const InventoryCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof InventoryCenterModule>("inventory").then(
-    ({ InventoryCenter }) => ({ default: InventoryCenter }),
+const InventoryCenter = retryableLazyComponent(
+  withLocalePart("inventory", () =>
+    loadSectionModule<typeof InventoryCenterModule>("inventory").then(
+      ({ InventoryCenter }) => ({ default: InventoryCenter }),
+    ),
   ),
 );
-const MenuCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof MenuCenterModule>("menu").then(({ MenuCenter }) => ({
-    default: MenuCenter,
-  })),
+const MenuCenter = retryableLazyComponent(
+  withLocalePart(["menu", "inventory"], () =>
+    loadSectionModule<typeof MenuCenterModule>("menu").then(
+      ({ MenuCenter }) => ({
+        default: MenuCenter,
+      }),
+    ),
+  ),
 );
 import { StorefrontInbox } from "../features/commerce/StorefrontInbox";
 import { StorefrontAlert } from "../features/commerce/StorefrontAlert";
@@ -404,10 +414,7 @@ export function OperationalDashboard() {
     effectiveFlags,
     "DELIVERY_ENABLED",
   );
-  const channelReleasePolicy = releaseCapabilityQueryPolicy(
-    effectiveFlags,
-    "INTEGRATION_WRITES_ENABLED",
-  );
+  const channelReleasePolicy = channelOrdersQueryPolicy(effectiveFlags);
   const sectionAccessContext = useMemo<SectionAccessContext>(
     () => ({
       permissions,
@@ -580,7 +587,11 @@ export function OperationalDashboard() {
   const navigateDashboard = useCallback(
     (
       section: AppSection,
-      options: { tableId?: string; focusTableId?: string; replace?: boolean } = {},
+      options: {
+        tableId?: string;
+        focusTableId?: string;
+        replace?: boolean;
+      } = {},
     ) => {
       if (
         !visibleSections.includes(section) ||
@@ -893,7 +904,8 @@ export function OperationalDashboard() {
               selectedTableId: current,
               currentSection: activeSection,
               nextSection,
-              tableId: route?.entity?.type === "table" ? route.entity.id : undefined,
+              tableId:
+                route?.entity?.type === "table" ? route.entity.id : undefined,
               fromHistory: true,
             }),
           );
@@ -944,8 +956,7 @@ export function OperationalDashboard() {
     : 0;
   const alertSummary = canQueryAlerts ? alertSummaryQuery.data : undefined;
   const reservationBadgeData = useMemo(
-    () =>
-      canQueryReservationBadge ? (reservationsBadgeQuery.data ?? []) : [],
+    () => (canQueryReservationBadge ? (reservationsBadgeQuery.data ?? []) : []),
     [canQueryReservationBadge, reservationsBadgeQuery.data],
   );
   const kitchenRemoteState = deriveRemoteDataState({
@@ -1385,19 +1396,22 @@ export function OperationalDashboard() {
     await refreshOperationalData();
   }
 
-  function openTableService(tableId: string, ai?: { decisionId: string }) {
-    const destination = activeSection === "tables" ? "tables" : "floor";
-    if (
-      !visibleSections.includes(destination) ||
-      !sectionAccessDecision(destination, sectionAccessContext).allowed
-    ) {
-      return;
-    }
-    setSelectedTableId(tableId);
-    setTableServiceAiDecisionId(ai?.decisionId ?? null);
-    setTableServiceOpen(true);
-    navigateDashboard(destination, { tableId });
-  }
+  const openTableService = useCallback(
+    (tableId: string, ai?: { decisionId: string }) => {
+      const destination = activeSection === "tables" ? "tables" : "floor";
+      if (
+        !visibleSections.includes(destination) ||
+        !sectionAccessDecision(destination, sectionAccessContext).allowed
+      ) {
+        return;
+      }
+      setSelectedTableId(tableId);
+      setTableServiceAiDecisionId(ai?.decisionId ?? null);
+      setTableServiceOpen(true);
+      navigateDashboard(destination, { tableId });
+    },
+    [activeSection, visibleSections, sectionAccessContext, navigateDashboard],
+  );
 
   function focusTableInFloor(tableId: string) {
     setTableServiceOpen(false);
@@ -1982,11 +1996,25 @@ export function OperationalDashboard() {
         return (
           <IntegrationCenter
             token={token}
+            canConfigure={sectionAllowsAction(
+              "integrations",
+              "integration-configure",
+              sectionAccessContext,
+            )}
+            canViewReadiness={sectionAllowsQuery(
+              "integrations",
+              "integration-readiness",
+              sectionAccessContext,
+            )}
             canManage={sectionAllowsAction(
               "integrations",
               "integration-manage",
               sectionAccessContext,
             )}
+            canViewChannelOrders={
+              releaseCapabilities?.IFOOD_ORDERS_ENABLED === true &&
+              sectionAllowsQuery("orders", "orders", sectionAccessContext)
+            }
             experience={integrationHubV2Enabled ? "hub-v2" : "legacy"}
             // Publicar cardapio exige autoridade de CARDAPIO, o mesmo par que
             // o servidor cobra no publish (menu.manage + product.view).

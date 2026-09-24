@@ -11,6 +11,7 @@ import {
   validateFrontendVersion,
   validatePublicStatus,
 } from "./contracts.mjs";
+import { fleetProblemsFrom, safeFleetProblems } from "./fleet-problems.mjs";
 
 const MINUTE = 60 * 1_000;
 const HOUR = 60 * MINUTE;
@@ -82,7 +83,7 @@ export const PROBES = Object.freeze([
     "/health/fleet",
     validateApiFleet,
     true,
-    classifyFleet,
+    classifyFleetUnavailable,
     true,
   ),
   httpProbe(
@@ -397,6 +398,7 @@ export async function runDueProbes(
         expectedReleaseSha: checked.expectedReleaseSha,
         deploymentId: checked.deploymentId,
         diagnostic: checked.diagnostic,
+        fleetProblems: checked.fleetProblems,
       };
     }
 
@@ -674,6 +676,8 @@ async function fetchJson(
     throw new CheckError(code, {
       diagnostic:
         typeof classified === "object" ? classified?.diagnostic : undefined,
+      fleetProblems:
+        typeof classified === "object" ? classified?.fleetProblems : undefined,
     });
   }
   const declared = Number(response.headers.get("content-length"));
@@ -718,7 +722,16 @@ function classifyReadiness(body) {
   const checks = body.checks;
   if (!checks || typeof checks !== "object") return null;
   if (checks.database?.status === "down") return "READY_DATABASE_DOWN";
-  if (checks.fleet?.status === "down") return "READY_FLEET_DOWN";
+  if (checks.fleet?.status === "down") {
+    // A readiness de antes de 02/09/2026 publicava a lista da frota aqui; a
+    // de hoje nem tem `checks.fleet`. Se a lista vier, ela diz qual peca —
+    // pela mesma peneira da sonda da frota. Se nao vier, o alerta diz que
+    // esta verificacao nao sabe qual.
+    return {
+      code: "READY_FLEET_DOWN",
+      fleetProblems: fleetProblemsFrom(checks.fleet),
+    };
+  }
   if (checks.backgroundJobs?.status === "down") return "READY_JOBS_DOWN";
   return null;
 }
@@ -740,6 +753,25 @@ export function classifyFleet(body) {
     return null;
   }
   return { code: "FLEET_JOBS_DOWN", diagnostic: fleetJobsCause(body.problems) };
+}
+
+/**
+ * O 503 DA FROTA QUE NAO E SO A FILA CONTINUA SENDO `HTTP_UNAVAILABLE` — com a
+ * mesma gravidade, a mesma regra de duas observacoes e a mesma deduplicacao de
+ * sempre, porque a tarefa 138 era dizer QUAL peca, nao mudar quando o dono e
+ * acordado. O que muda e que a lista de pecas viaja junto, em tokens de lista
+ * fechada (`fleet-problems.mjs`): `worker-critical:missing`, nunca o nome que
+ * veio da rede. Sem lista reconhecivel no corpo (pagina de erro do proxy,
+ * corpo vazio), nada viaja e a mensagem diz que nao sabe qual peca.
+ *
+ * `classifyFleet` fica como estava — so a fila vira FLEET_JOBS_DOWN — e esta
+ * funcao so acrescenta os nomes quando ela nao reconhece o caso.
+ */
+export function classifyFleetUnavailable(body) {
+  const jobsOnly = classifyFleet(body);
+  if (jobsOnly) return jobsOnly;
+  const fleetProblems = fleetProblemsFrom(body);
+  return fleetProblems ? { code: "HTTP_UNAVAILABLE", fleetProblems } : null;
 }
 
 /**
@@ -879,6 +911,7 @@ function normalizeCheckError(error, fallback) {
         /^[A-Za-z0-9._:-]{1,80}$/u.test(error.deploymentId)
           ? error.deploymentId
           : undefined,
+      fleetProblems: safeFleetProblems(error.fleetProblems) ?? undefined,
     };
   }
   return { code: fallback, immediate: false };

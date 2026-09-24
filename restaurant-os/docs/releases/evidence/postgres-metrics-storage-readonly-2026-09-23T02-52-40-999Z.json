@@ -1,0 +1,266 @@
+{
+  "schema": "mawall-postgres-metrics-storage-readonly/1",
+  "analysisOnly": true,
+  "timestampEncoding": "Timestamp-without-timezone columns are emitted as raw database text, avoiding pg driver conversion through Windows host timezone. Database timezone is recorded separately.",
+  "startedAt": "2026-09-23T02:52:27.781Z",
+  "observedAt": "2026-09-23T02:52:40.999Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+  "serviceId": "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
+  "secretValuesPersisted": false,
+  "personalRowsRead": false,
+  "writesPerformed": false,
+  "config": {
+    "intelligent-charm": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    },
+    "restaurant-os-worker": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    },
+    "restaurant-os-worker-analytics": {
+      "RETENTION_SWEEP_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_PURGE_ENABLED": {
+        "configured": true,
+        "value": "true"
+      },
+      "RETENTION_SWEEP_INTERVAL_MS": {
+        "configured": false
+      },
+      "RETENTION_SWEEP_BATCH": {
+        "configured": false
+      },
+      "LOAD_MONITOR_ENABLED": {
+        "configured": false
+      },
+      "LOAD_MONITOR_INTERVAL_MS": {
+        "configured": false
+      },
+      "PROCESS_ROLE": {
+        "configured": false
+      },
+      "PROCESS_COMPONENT": {
+        "configured": false
+      }
+    }
+  },
+  "results": {
+    "readOnly": {
+      "ok": true,
+      "startedAt": "2026-09-23T02:52:35.613Z",
+      "rows": [
+        {
+          "mode": "on",
+          "databaseTimezone": "Etc/UTC",
+          "serverObservedAt": "2026-09-23T02:52:35.434Z"
+        }
+      ],
+      "endedAt": "2026-09-23T02:52:35.978Z"
+    },
+    "indexes": {
+      "ok": true,
+      "startedAt": "2026-09-23T02:52:36.159Z",
+      "rows": [
+        {
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_id_idx",
+          "bytes": "1531944960",
+          "unique": false,
+          "primary": false,
+          "valid": true,
+          "definition": "CREATE INDEX \"OperationalMetricSnapshot_tenantId_branchId_capturedAt_id_idx\" ON public.\"OperationalMetricSnapshot\" USING btree (\"tenantId\", \"branchId\", \"capturedAt\", id)",
+          "scansSinceStatsReset": "2789310",
+          "tuplesReadSinceStatsReset": "2775046"
+        },
+        {
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "bytes": "927989760",
+          "unique": false,
+          "primary": false,
+          "valid": true,
+          "definition": "CREATE INDEX \"OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx\" ON public.\"OperationalMetricSnapshot\" USING btree (\"tenantId\", \"branchId\", \"capturedAt\")",
+          "scansSinceStatsReset": "2683182",
+          "tuplesReadSinceStatsReset": "2933594"
+        },
+        {
+          "index": "OperationalMetricSnapshot_pkey",
+          "bytes": "557244416",
+          "unique": true,
+          "primary": true,
+          "valid": true,
+          "definition": "CREATE UNIQUE INDEX \"OperationalMetricSnapshot_pkey\" ON public.\"OperationalMetricSnapshot\" USING btree (id)",
+          "scansSinceStatsReset": "2732188",
+          "tuplesReadSinceStatsReset": "11478"
+        }
+      ],
+      "endedAt": "2026-09-23T02:52:36.530Z"
+    },
+    "ageQueryPlan": {
+      "nodes": [
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Seq Scan",
+          "index": null,
+          "rows": 9
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20805
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20805
+        },
+        {
+          "type": "Limit",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 20805
+        },
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 2
+        },
+        {
+          "type": "Aggregate",
+          "index": null,
+          "rows": 1
+        },
+        {
+          "type": "Index Only Scan",
+          "index": "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx",
+          "rows": 2
+        }
+      ]
+    },
+    "ages": {
+      "ok": true,
+      "startedAt": "2026-09-23T02:52:37.223Z",
+      "rows": [
+        {
+          "branchCount": 15,
+          "branchesWithSnapshots": 15,
+          "oldestSnapshotDatabaseTimestamp": "2026-07-01 08:14:57.656",
+          "newestSnapshotDatabaseTimestamp": "2026-09-23 02:52:32.339",
+          "olderThan90DaysRows": "0",
+          "last24HoursRows": "86400",
+          "ttlCutoff": "2026-06-25T02:52:34.707Z"
+        }
+      ],
+      "endedAt": "2026-09-23T02:52:38.691Z"
+    },
+    "recentSnapshotComposition": {
+      "ok": true,
+      "startedAt": "2026-09-23T02:52:38.872Z",
+      "rows": [
+        {
+          "lastHourRows": "3600",
+          "emptyNormalRows": "3360",
+          "sameAsPreviousStateRows": "3585",
+          "changedStateRows": "0",
+          "firstRowsInWindow": "15"
+        }
+      ],
+      "endedAt": "2026-09-23T02:52:39.253Z"
+    },
+    "retentionRunsLast24Hours": {
+      "ok": true,
+      "startedAt": "2026-09-23T02:52:39.434Z",
+      "rows": [
+        {
+          "mode": "PURGE",
+          "status": "COMPLETED",
+          "runs": 300,
+          "firstStartedDatabaseTimestamp": "2026-09-22 08:05:59.662",
+          "lastStartedDatabaseTimestamp": "2026-09-22 19:04:40.792",
+          "lastFinishedDatabaseTimestamp": "2026-09-22 19:04:40.797",
+          "snapshotRowsDeleted": "0"
+        }
+      ],
+      "endedAt": "2026-09-23T02:52:39.834Z"
+    },
+    "recentRetentionFailures": {
+      "ok": true,
+      "startedAt": "2026-09-23T02:52:40.015Z",
+      "rows": [],
+      "endedAt": "2026-09-23T02:52:40.514Z"
+    }
+  }
+}

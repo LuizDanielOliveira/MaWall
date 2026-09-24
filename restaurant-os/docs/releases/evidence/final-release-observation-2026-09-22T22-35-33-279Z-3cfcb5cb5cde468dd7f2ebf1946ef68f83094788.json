@@ -1,0 +1,2153 @@
+{
+  "schema": "mawall-release-readonly-observation/1",
+  "startedAt": "2026-09-22T22:34:45.022Z",
+  "observedAt": "2026-09-22T22:35:33.279Z",
+  "candidateSha": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+  "scope": "AUTHENTICATED_READ_ONLY_SNAPSHOT_NOT_PROMOTION_PROOF",
+  "project": {
+    "id": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "name": "Mawall Tecnology Sistems"
+  },
+  "environment": {
+    "id": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "name": "production"
+  },
+  "secretValuesPersisted": false,
+  "services": [
+    {
+      "name": "db-backup-watchdog",
+      "id": "17b6d847-3da8-478b-b330-a93c6ac88b0d",
+      "deployment": {
+        "id": "95ca36b6-e940-487a-a27f-ccfffd96d060",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-14T20:52:42.348Z"
+      },
+      "artifact": {
+        "commitHash": "4a38744e651579be198919149e213fc952656f70",
+        "imageDigest": "sha256:bb3e8879f511bf818346bc75f80eb0d22ce925f53c10b4dd7aa72fa28a472ab8",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/db-backup-watchdog/railway.json"
+      }
+    },
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deployment": {
+        "id": "75599445-22cf-4a1b-90a3-95acf90c9c85",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T18:29:55.464Z"
+      },
+      "artifact": {
+        "commitHash": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "imageDigest": "sha256:e80b79b8d70a39bfc7917558740f93d2f505ff5ad80b6946d08f1332b0d3c75d",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/api/railway.json"
+      }
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "deployment": {
+        "id": "cbcc7401-46b3-4c0c-9fc9-a81a9fb12c63",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T18:29:55.708Z"
+      },
+      "artifact": {
+        "commitHash": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "imageDigest": "sha256:4387113aa9312f59d2967ea0d110bdc08847232ea557209fb89a9ed653fcdd0b",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/railway.json"
+      }
+    },
+    {
+      "name": "mawall-backup",
+      "id": "f1e3a4bd-ae81-4bb4-b1fc-85b54f8cdf8f",
+      "deployment": {
+        "id": "21681c1f-6897-43a5-b4d2-25793e816f21",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T18:41:06.358Z"
+      },
+      "artifact": {
+        "commitHash": "4a38744e651579be198919149e213fc952656f70",
+        "imageDigest": "sha256:e9be20b4a4fa8e88d466eec6b9c00a51adf5e77eeb8c91316ef20109763051b2",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/db-backup/railway.json"
+      }
+    },
+    {
+      "name": "Postgres",
+      "id": "5d08db63-f5ea-4c97-b2f0-10bad1d49a7e",
+      "deployment": {
+        "id": "67516b90-57ae-4511-bfa0-a12c4b60f004",
+        "status": "SUCCESS",
+        "createdAt": "2026-08-20T04:48:20.802Z"
+      },
+      "artifact": {
+        "imageDigest": "sha256:17228329cc15c431e829a5dee5db42dd771637bcbb530055987cb9f223c51f51"
+      }
+    },
+    {
+      "name": "Redis",
+      "id": "3c6c0e23-e585-4a90-89bd-f86b55268ad2",
+      "deployment": {
+        "id": "062bfd2f-5d43-49d3-9de3-dde95d21b2b3",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-05T10:45:49.286Z"
+      },
+      "artifact": {
+        "imageDigest": "sha256:7d1e4ce8b9395088377ab382d1f6cfdbd13b3690795198a0399ab8d683064d6d"
+      }
+    },
+    {
+      "name": "restaurant-os-kafka",
+      "id": "86284862-c4b6-42e8-ac4d-a07087b0902b",
+      "deployment": {
+        "id": "f0d267c8-f631-483a-9bff-0b294cbab140",
+        "status": "SUCCESS",
+        "createdAt": "2026-08-10T11:26:30.121Z"
+      },
+      "artifact": {
+        "commitHash": "1d88614f460831446a83d0a2de2426ad929a0827",
+        "imageDigest": "sha256:d97d317efc461a39120c03dd0fd868498ec48189611fe91d4306abb3d69eaa9e",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/redpanda/railway.json"
+      }
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "deployment": {
+        "id": "e93d4fb8-5d6d-49a2-baab-874faa9f6936",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T18:29:55.464Z"
+      },
+      "artifact": {
+        "commitHash": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "imageDigest": "sha256:e5f35166654bf67159db1f85db689a919dbbfb53115b4e46a21df97b28e8c63e",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/kafka-consumer/railway.json"
+      }
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "deployment": {
+        "id": "b48b6844-78d0-4e9f-a0d2-62247d6ba7e1",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T18:29:55.824Z"
+      },
+      "artifact": {
+        "commitHash": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "imageDigest": "sha256:88730701a7ea9552211d57dd93914ec7c0ce3fbbae55d5a867f0f98faf432e34",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/worker/railway.json"
+      }
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "deployment": {
+        "id": "24f20f06-f1e8-45ff-bf51-a764fe53118f",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T18:29:55.704Z"
+      },
+      "artifact": {
+        "commitHash": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "imageDigest": "sha256:c67c15f88821512a0104345da0f9893a5115048c8e9e916f4a2acc876757c7ad",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/worker-analytics/railway.json"
+      }
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "deployment": {
+        "id": "1508f9b6-9c4e-48f2-9f46-3e0e476e1539",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T18:29:55.465Z"
+      },
+      "artifact": {
+        "commitHash": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "imageDigest": "sha256:8a934758257d7654edb16f6406fc510e4b71a1275a33da7528176e781e72a17a",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/worker-outbound/railway.json"
+      }
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "deployment": {
+        "id": "2995bd44-73e5-408c-821f-a9b9f52d377e",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T22:19:19.363Z"
+      },
+      "artifact": {
+        "commitHash": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+        "imageDigest": "sha256:467a5103dfa7e4cf8fc59ea9db743db5cb7b7788bbcbe3c9736ff81ca6cda6f7",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/menu/railway.json"
+      }
+    },
+    {
+      "name": "synthetic-monitor",
+      "id": "f934e2fb-b7ef-4369-8bb6-efb49593aceb",
+      "deployment": {
+        "id": "7c892f88-394e-481c-846f-e11b0e418fd7",
+        "status": "SUCCESS",
+        "createdAt": "2026-09-22T17:46:24.499Z"
+      },
+      "artifact": {
+        "commitHash": "7be9f5b228856156cf603b3ca43ed81354cedb72",
+        "imageDigest": "sha256:36d65714a50f60fd58b36a7f67f6a69a372a0c2b0e133dee2ff96fce6f9d5b24",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/synthetic-monitor/railway.json"
+      }
+    }
+  ],
+  "frontends": [
+    {
+      "url": "https://restaurant-os.up.railway.app/version.json",
+      "status": 200,
+      "service": "restaurant-os-web",
+      "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+      "builtAt": "2026-09-22T18:42:52.957Z",
+      "configFingerprint": "sha256:09a65ffe870b80bd"
+    },
+    {
+      "url": "https://pedir.mawall.com.br/version.json",
+      "status": 200,
+      "service": "restaurant-os-menu",
+      "commit": "3cfcb5cb5cde468dd7f2ebf1946ef68f83094788",
+      "builtAt": "2026-09-22T22:25:37.983Z",
+      "configFingerprint": "sha256:bd2bd3c90fa821dd"
+    }
+  ],
+  "database": {
+    "appliedCount": 254,
+    "migrationHead": "20260922121000_retention_personal_classes",
+    "unfinishedCount": 0,
+    "transactionReadOnly": "on",
+    "checksumsCompared": 254,
+    "checksumMismatches": [],
+    "checksumMatchesByLineEnding": {
+      "EXACT_LF": 247,
+      "EXACT_CRLF": 7,
+      "EXACT_LF_OR_CRLF": 0
+    },
+    "checksumComparisons": [
+      {
+        "migrationName": "20260606113116_init",
+        "storedChecksum": "b4f6f514b184bbd815d167eda94fbb90a44ec68d17f5a045260f89746432d219",
+        "lfChecksum": "b4f6f514b184bbd815d167eda94fbb90a44ec68d17f5a045260f89746432d219",
+        "crlfChecksum": "6a8814f384d66949a9ae03422bcf7ec8b774dfa53eb8667bc71d4c7b4959a82c",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260606180639_expand_restaurant_os_core",
+        "storedChecksum": "ccc989ced00de6d22c8fb86e89658f38bfd3025d98fa8e081c25a764b9ec1035",
+        "lfChecksum": "ccc989ced00de6d22c8fb86e89658f38bfd3025d98fa8e081c25a764b9ec1035",
+        "crlfChecksum": "b35772c492f4db97409142729d0664122d62976a94b82a7a88fac56309cd8019",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260610143000_expand_bill_workflow_statuses",
+        "storedChecksum": "ea776ab3351d0f66cf841a0b707545cb8b31d807d64417096098d36a1a4009f3",
+        "lfChecksum": "ea776ab3351d0f66cf841a0b707545cb8b31d807d64417096098d36a1a4009f3",
+        "crlfChecksum": "29018b10088e79cdd545cdaf2266aaa2a346684102c77f83d110996aa0a249d6",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260610170000_professional_modifiers",
+        "storedChecksum": "eaab86f8f77e0c5d96e780383cb457e574f7b00e2460d452c81cffef5e8f3750",
+        "lfChecksum": "eaab86f8f77e0c5d96e780383cb457e574f7b00e2460d452c81cffef5e8f3750",
+        "crlfChecksum": "6cc571fb4afc85ee4ec48f5544226a008878aa71fe5833fe7f4c0dc484b4da31",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260610193000_operational_inventory",
+        "storedChecksum": "0e29bf1b4dee85543bb6ba99fa5ea261ab01786b91596468214be75453825851",
+        "lfChecksum": "0e29bf1b4dee85543bb6ba99fa5ea261ab01786b91596468214be75453825851",
+        "crlfChecksum": "bbb24a8304d5c1183fd58b53e947d6b494a89ea2d857efab4e7381fadff89d70",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260610223000_operational_cash_shifts",
+        "storedChecksum": "a1ab91dddd2929872ce0e22f1c13fb4ae1378c47a3bb7f8ffe0505186a775133",
+        "lfChecksum": "a1ab91dddd2929872ce0e22f1c13fb4ae1378c47a3bb7f8ffe0505186a775133",
+        "crlfChecksum": "e260228a8eaeed85af27555d398e522d3a04c8a19aa8ca93f0b6dc17eec5ea76",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260611143000_waiter_product_view",
+        "storedChecksum": "f941debf76d5eca73e986ed5dfc53794c90970eda7ee3a3800ea25176aeeacb4",
+        "lfChecksum": "f941debf76d5eca73e986ed5dfc53794c90970eda7ee3a3800ea25176aeeacb4",
+        "crlfChecksum": "13e4d0140e312f27a1a60f9ab0032741f06c7e1c37d63d997b29172d6db1fdfc",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260611190000_cash_reconciliation_integrity",
+        "storedChecksum": "3e4d3673f5e2cf8691f789620af5c08697988aef159ea6ce97197196aa5e90bb",
+        "lfChecksum": "3e4d3673f5e2cf8691f789620af5c08697988aef159ea6ce97197196aa5e90bb",
+        "crlfChecksum": "52943d20e4334d4c422938f67c5928309ec08b85785070adb95ba5e0ec180f3d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260611222446_add_branch_settings",
+        "storedChecksum": "d3bc107f95cb5228e88f3fcce6b7319cc1149bb0f7df8facfb93179bf4dddc68",
+        "lfChecksum": "d3bc107f95cb5228e88f3fcce6b7319cc1149bb0f7df8facfb93179bf4dddc68",
+        "crlfChecksum": "9ac69610529216704c01beeb48242433224d20c76dc3dab7c79494e3a6520528",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260613180411_add_payment_reviewed_outside_cash",
+        "storedChecksum": "fd53e5aa2a4cd11d8fa02285c321b952a3e2abe9e67051aac3ff7d2d9bec543d",
+        "lfChecksum": "fd53e5aa2a4cd11d8fa02285c321b952a3e2abe9e67051aac3ff7d2d9bec543d",
+        "crlfChecksum": "31bb718fdc8a210b27b28a2d065f85833ebdd8792cda640d1927968a6abc1d23",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260615130251_add_payment_ignored_review",
+        "storedChecksum": "4016e7e897369b7e8a35884f85cef5483083c57871eed4e8f24071e5ab5d4513",
+        "lfChecksum": "4016e7e897369b7e8a35884f85cef5483083c57871eed4e8f24071e5ab5d4513",
+        "crlfChecksum": "70925f1074176793dc7ea5e59de6a6d8bfcc2bf5030988e0798b469a6f0c8a9c",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260618170000_domain_event_foundation",
+        "storedChecksum": "4c82db8471dceba35c50509b2b9e8992f4993e45b2e30a3bc52c758b562a1f88",
+        "lfChecksum": "4c82db8471dceba35c50509b2b9e8992f4993e45b2e30a3bc52c758b562a1f88",
+        "crlfChecksum": "8da7f732590d891c522d343764253d4ab4d7073f90a4b5348c16aad4bedf9a2b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629130000_event_store_global_sequence_and_checkpoints",
+        "storedChecksum": "a1f067c37e1c73be25a5a9384d4711f988df4c9dcb59f7b5e55055b4baebc6b0",
+        "lfChecksum": "a1f067c37e1c73be25a5a9384d4711f988df4c9dcb59f7b5e55055b4baebc6b0",
+        "crlfChecksum": "6ddc6951984465181288a383ab7954c7c412dbec4c1f5efe9dcf1f9586de8eb5",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629140000_order_state_view_projection",
+        "storedChecksum": "8efbb61ae429801f46733562af365654154e8665fad004b172a67f7a28c539c7",
+        "lfChecksum": "8efbb61ae429801f46733562af365654154e8665fad004b172a67f7a28c539c7",
+        "crlfChecksum": "b559eeae34aa08125e3c6ebe2f89eae8a57a7a86b4bb5e31f5b8df84f35bda7e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629150000_order_item_state_view",
+        "storedChecksum": "0411c6172eff819c26a6bc08e68ac91410139a426b01e3ce513f015e12644136",
+        "lfChecksum": "0411c6172eff819c26a6bc08e68ac91410139a426b01e3ce513f015e12644136",
+        "crlfChecksum": "1387e5ec7908fbd75a82bcce3e22fe4e526007bef238dd289323e66377277a25",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629160000_order_item_state_sent_at",
+        "storedChecksum": "fea9877d527dc8ed6946802f2cdfb6e2271aeb068322433f295cf0813b3dd58b",
+        "lfChecksum": "fea9877d527dc8ed6946802f2cdfb6e2271aeb068322433f295cf0813b3dd58b",
+        "crlfChecksum": "1d9dcf5a0808b8cff6707933d0afc9f5bb9b07e67574ede8165375730154163c",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629170000_operational_deadlines",
+        "storedChecksum": "2dc573b5bf0aadea5fe1fbee1d62618e1285215e214487da544cc2ff86f0a6ae",
+        "lfChecksum": "2dc573b5bf0aadea5fe1fbee1d62618e1285215e214487da544cc2ff86f0a6ae",
+        "crlfChecksum": "ab5fb015ee96d5967978e9fc1566f0f6b5ba7e7879184c035c3c00a492520763",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629180000_bill_state_view",
+        "storedChecksum": "c6bd360abb9b24907a04876b602074d45751d914d98558e5cfac156dee543fbb",
+        "lfChecksum": "c6bd360abb9b24907a04876b602074d45751d914d98558e5cfac156dee543fbb",
+        "crlfChecksum": "fbea2a47e0d7e7dcc82c798da5dac549dd3b4490b3ab6a9ca8a241fb71d83068",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629190000_table_session_state_view",
+        "storedChecksum": "d4c1c004a10ef6fdaaab0c8eb0210849a218440ccbe4dc66b98daffb28fb67ca",
+        "lfChecksum": "d4c1c004a10ef6fdaaab0c8eb0210849a218440ccbe4dc66b98daffb28fb67ca",
+        "crlfChecksum": "039aff0799f2b14d52a511efd8725fed10308fb99e556b4f7dde8a4a835dcabf",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629200000_cash_register_state_view",
+        "storedChecksum": "02d41078278bf6de72d5e7c88ada5177648d71fed08cfb3e37f7bc8c2886f18e",
+        "lfChecksum": "02d41078278bf6de72d5e7c88ada5177648d71fed08cfb3e37f7bc8c2886f18e",
+        "crlfChecksum": "3aa3a4f7d9b385aecbe0d2ea09dc5e167502355809976af9f05144308dcf996f",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629210000_operational_metric_snapshot",
+        "storedChecksum": "2de7f33fb5cea0d57c2e934d02f72f0f85ae9fe9dd821847000a9dc9e5fe7175",
+        "lfChecksum": "2de7f33fb5cea0d57c2e934d02f72f0f85ae9fe9dd821847000a9dc9e5fe7175",
+        "crlfChecksum": "3477dc968fef741ca50379a3dd710ba18aa51f82ca6d60d0fcdea1fbe993d303",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260629220000_ai_feedback",
+        "storedChecksum": "effdd752adb708ff7acc8ca3198e219333d0dae9b472ef30ea8ecdc685fe0165",
+        "lfChecksum": "effdd752adb708ff7acc8ca3198e219333d0dae9b472ef30ea8ecdc685fe0165",
+        "crlfChecksum": "0e4b2312b37faffb9b43f36f1d1927bd729566707fe6bc41fcdb1cd49c7aca93",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260709182626_add_delivery_routes",
+        "storedChecksum": "ff8a4033eb080863c80c911a987254cad61de6371d2f8e856e6f539bd94d9996",
+        "lfChecksum": "ff8a4033eb080863c80c911a987254cad61de6371d2f8e856e6f539bd94d9996",
+        "crlfChecksum": "9cbbe7e3fd0ede1b29121a3b4ec9b8e07c5288590af2196952703d0b62460b1a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260709190415_delivery_route_geometry",
+        "storedChecksum": "a6dd800e617d01cea0e0316b85f0300c9cff53e8fc89bccf38f333082f6d5baa",
+        "lfChecksum": "a6dd800e617d01cea0e0316b85f0300c9cff53e8fc89bccf38f333082f6d5baa",
+        "crlfChecksum": "176589d00ca4934e1856eb319cf694569915332a835f76f36a0115f4741a09ce",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260710000211_delivery_traffic_location",
+        "storedChecksum": "488b8588bbc64f2b16e25ee0c90950f8f8cf2cecc672e6dc09a53422f754cde3",
+        "lfChecksum": "488b8588bbc64f2b16e25ee0c90950f8f8cf2cecc672e6dc09a53422f754cde3",
+        "crlfChecksum": "04739eaca86c209f3905d645bbb3783fcef80d252f8f996770333463b98d3216",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260710050806_delivery_zones_fee",
+        "storedChecksum": "3261a13613dd1c0a8617bf8c08d65a487d4d33693e601e6225577b6c1867f17c",
+        "lfChecksum": "3261a13613dd1c0a8617bf8c08d65a487d4d33693e601e6225577b6c1867f17c",
+        "crlfChecksum": "d596eefce1fb46ceecc863d5d9a6e347c117b596b5913968d2dc272996dd5e5e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260710120000_unify_order_channels",
+        "storedChecksum": "e1b2bb5af2a1f7e832d4706ffa7d489c9c4913e7e4d3645da6e4a7a7cf0a4464",
+        "lfChecksum": "e1b2bb5af2a1f7e832d4706ffa7d489c9c4913e7e4d3645da6e4a7a7cf0a4464",
+        "crlfChecksum": "3a63db5dcf90655ef75d7e145e35c8c48235188344e0538433635525e55c2acb",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260710133000_omnichannel_billing",
+        "storedChecksum": "e3e2b01cdecc049b2fb3ef40949365bbc7877c8f0ccf3a6df7c1698708aad756",
+        "lfChecksum": "e3e2b01cdecc049b2fb3ef40949365bbc7877c8f0ccf3a6df7c1698708aad756",
+        "crlfChecksum": "7e67ff55f1979a646f0f02d631e9c83afb67c0f0c0fb7fa64f06c3fec40ab222",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260710160000_omnichannel_finance_couriers",
+        "storedChecksum": "33b88d317b6be31f8188ee43898b5ddaa7f33a8e9a424166626b968504b6a7e3",
+        "lfChecksum": "33b88d317b6be31f8188ee43898b5ddaa7f33a8e9a424166626b968504b6a7e3",
+        "crlfChecksum": "ceaaa7f624740f5cf941ff69ce9e32dbff3faa2e7f5748aeacee816d85dd41e4",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260710193000_cash_tendered_change",
+        "storedChecksum": "3bc7a5836fad01c6ab65dee835a6d8534a8ed4d1826ed2c5b953408bb1e77a89",
+        "lfChecksum": "3bc7a5836fad01c6ab65dee835a6d8534a8ed4d1826ed2c5b953408bb1e77a89",
+        "crlfChecksum": "1c6528903dec7a3aed61240cf456ba8d694cbda62d462d61a92ea0d4f32292f5",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260710194000_delivery_route_choices",
+        "storedChecksum": "fc35b5645c4796c9e528949d663f24343b12452ce9a176428d39cea09fb1d228",
+        "lfChecksum": "fc35b5645c4796c9e528949d663f24343b12452ce9a176428d39cea09fb1d228",
+        "crlfChecksum": "80e32d6083b3e2c472df825fe8d85b803ecc2d95ddbe2083dd872917ff6f7ab3",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260711123000_delivery_settlement_round_trip",
+        "storedChecksum": "d7d46df1bc271a6b4afa4fbcee8ebf6bd2c4605360302e91f01a706a397ff193",
+        "lfChecksum": "d7d46df1bc271a6b4afa4fbcee8ebf6bd2c4605360302e91f01a706a397ff193",
+        "crlfChecksum": "554d85ec30329d61c5ab008d03dbddbfdcda55e751f7e5e59da4aed332ac88b7",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713020000_ai_action_execution_journal",
+        "storedChecksum": "c9325c4a009d8194c7f0b9202287375b2c7e4952c3d67da50a0c180500d7ad7f",
+        "lfChecksum": "c9325c4a009d8194c7f0b9202287375b2c7e4952c3d67da50a0c180500d7ad7f",
+        "crlfChecksum": "1e066e5319969d768d3b4aef9f7e211db356999a784642b30e20a6d54bf15c9f",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713143000_core_operational_integrity",
+        "storedChecksum": "05773ebdf6e08d83006f7ce9509b4718c102bc338711fdc6125ecf97129df73d",
+        "lfChecksum": "05773ebdf6e08d83006f7ce9509b4718c102bc338711fdc6125ecf97129df73d",
+        "crlfChecksum": "9bc5a0d05abe18ad80c842045db99c584035d463ca54ed1324b21f4092c5332f",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713170000_ai_tenant_constraints",
+        "storedChecksum": "a72cb1eb761556e4e5d5bfd75cb54e1b8886d07c8398d35fe89148e95888cec7",
+        "lfChecksum": "a72cb1eb761556e4e5d5bfd75cb54e1b8886d07c8398d35fe89148e95888cec7",
+        "crlfChecksum": "64f73ab934c3392eb2bc2067d8720506e03dfb1f3e3a87ff0551ee4d1c8dd0a7",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713170000_auth_session_version",
+        "storedChecksum": "9b2d1756c5c3c6e968179bb1e82c41f5fdc7e872881f775c6a0e5587d5bc2b0c",
+        "lfChecksum": "9b2d1756c5c3c6e968179bb1e82c41f5fdc7e872881f775c6a0e5587d5bc2b0c",
+        "crlfChecksum": "6e1772402e5ba8482db1ab5f7368f39b716baea6c006ad6976f94c9a614a173b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713180000_delivery_rbac_permissions",
+        "storedChecksum": "672a0bf5f5203f41b730af7f1cddeb093d86123f11dd091838741d733a697cc6",
+        "lfChecksum": "672a0bf5f5203f41b730af7f1cddeb093d86123f11dd091838741d733a697cc6",
+        "crlfChecksum": "0d0213a8b44e26637b6d326d96afe0b1d80f12662d583fe15f5869274f3c44e8",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713193000_mfa_totp_step_up",
+        "storedChecksum": "0f42cf76f1f94b5a135e738e37150ef1daec4cdecae52d9303d130380c2822e0",
+        "lfChecksum": "0f42cf76f1f94b5a135e738e37150ef1daec4cdecae52d9303d130380c2822e0",
+        "crlfChecksum": "7e00752cda35a0f9caa6715092f54f386821b1ec6bc8be8c552de61eba7056cd",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713203000_tenant_isolation_wave2",
+        "storedChecksum": "ca09408e6e7cfb1f4c96060f6c14a132fedb05aca01a302804b46c51c2158f1b",
+        "lfChecksum": "ca09408e6e7cfb1f4c96060f6c14a132fedb05aca01a302804b46c51c2158f1b",
+        "crlfChecksum": "37ab990469bfad8e4f6c11f46dd2d7fb01127cd7183a79841b4aa1c77173595e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713204000_mfa_challenge_invariants",
+        "storedChecksum": "5312e0e397c9152b1dd882e8bf0df840a6d0687822496fd3bce9d77d80d84f98",
+        "lfChecksum": "5312e0e397c9152b1dd882e8bf0df840a6d0687822496fd3bce9d77d80d84f98",
+        "crlfChecksum": "ca735b81f98d73511e26d18002d318788a8096c422c75d927f2fd98f2086897a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713220000_retention_controls",
+        "storedChecksum": "767c811fb04caa80a6389590bfd1cdf9bf50f965a9993086a1bf7a0727bead6d",
+        "lfChecksum": "767c811fb04caa80a6389590bfd1cdf9bf50f965a9993086a1bf7a0727bead6d",
+        "crlfChecksum": "be383392ace6f6180b73ee737e785b2e2c9c4afb981298e53360ea5e6a14d4a8",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713234000_outbox_recovery_invariants",
+        "storedChecksum": "33cca8963809cbe904d5b242e014423c6e404673a42d75260e46100bf09c63f5",
+        "lfChecksum": "33cca8963809cbe904d5b242e014423c6e404673a42d75260e46100bf09c63f5",
+        "crlfChecksum": "f8a43174eb77c889c45d25451fc78efc8f82a76fa3b31b92df8f14d6b93ef681",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713235500_transactional_inbox",
+        "storedChecksum": "1eec5b467732bc44899658e8eb2779009bf9e3c0f8b6aaabb7e82e771428e22c",
+        "lfChecksum": "1eec5b467732bc44899658e8eb2779009bf9e3c0f8b6aaabb7e82e771428e22c",
+        "crlfChecksum": "c6c3098fb62fdcd7289e419e208ea74a6eace7bc97c045405f183bafadff0835",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260713235900_distributed_outbox_quarantine",
+        "storedChecksum": "5853ed7239d9b9801cb4d1aad45704c53ac130853e5b12c0edd6d9e4baeeb227",
+        "lfChecksum": "5853ed7239d9b9801cb4d1aad45704c53ac130853e5b12c0edd6d9e4baeeb227",
+        "crlfChecksum": "9d2987134e6593e8da834c6b299460da4cbf074c0d0f1863bca32fbbaf12a9d6",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714003000_ai_state_idempotency",
+        "storedChecksum": "9e67af7063ba76d5c365b9a5cb95caa4fec73aa1cd2fa209f4ebb1bafec8b23c",
+        "lfChecksum": "c6f1813846b0a20add99f3a9f911d82fea43338967c2239cb0da518bf5f08d58",
+        "crlfChecksum": "9e67af7063ba76d5c365b9a5cb95caa4fec73aa1cd2fa209f4ebb1bafec8b23c",
+        "match": "EXACT_CRLF"
+      },
+      {
+        "migrationName": "20260714003100_ai_insight_state_unique_index",
+        "storedChecksum": "8753042fe2216493ba6df9449745f78d33aa8ad0a495e74ce6262aacd2f8290c",
+        "lfChecksum": "491bad77a6704000ba3e87c2b8968f348c08a1f57629596172f1e478aa58e5a3",
+        "crlfChecksum": "8753042fe2216493ba6df9449745f78d33aa8ad0a495e74ce6262aacd2f8290c",
+        "match": "EXACT_CRLF"
+      },
+      {
+        "migrationName": "20260714003200_ai_forecast_slot_unique_index",
+        "storedChecksum": "b3aaf73038c4c966c9f4653c87281be733d01870319f246cab3bc2a9be684de7",
+        "lfChecksum": "9626b2ceee1ba5a406ed5ab2ee3dad508d744496ce4cec5f8a16ce3cacfb21a6",
+        "crlfChecksum": "b3aaf73038c4c966c9f4653c87281be733d01870319f246cab3bc2a9be684de7",
+        "match": "EXACT_CRLF"
+      },
+      {
+        "migrationName": "20260714004000_background_job_coordination_and_tenant_ai",
+        "storedChecksum": "3211f16a5b2c188980d2c2f8c4bf017f7f39ab05a8a785962123ee5377cd1b95",
+        "lfChecksum": "70ea2d34984e67832be6100b78f5e47a60ba5ebeb3dc52e475b6c85f0ad4c271",
+        "crlfChecksum": "3211f16a5b2c188980d2c2f8c4bf017f7f39ab05a8a785962123ee5377cd1b95",
+        "match": "EXACT_CRLF"
+      },
+      {
+        "migrationName": "20260714004050_operational_alert_active_entity_preflight",
+        "storedChecksum": "7023eb7ba360d9ecd853aeeb7305614faa5de1a35360737943c80439a9a85817",
+        "lfChecksum": "7106d906bb20c21b9ef59fe7cd16e91cb2854aa3c1c11fe8ffaae4e49c04d159",
+        "crlfChecksum": "7023eb7ba360d9ecd853aeeb7305614faa5de1a35360737943c80439a9a85817",
+        "match": "EXACT_CRLF"
+      },
+      {
+        "migrationName": "20260714004100_operational_alert_active_entity_unique",
+        "storedChecksum": "7e911cee35fb722af557f25261d58ab82c817737c783b7cacfd8a1fa5eb83409",
+        "lfChecksum": "7b78578041c27d2d153e3e9810f29baf986b45a27607f65b5bef512fc0e38dc1",
+        "crlfChecksum": "7e911cee35fb722af557f25261d58ab82c817737c783b7cacfd8a1fa5eb83409",
+        "match": "EXACT_CRLF"
+      },
+      {
+        "migrationName": "20260714005000_background_dead_letter_resolution_journal",
+        "storedChecksum": "254233ba702a8d0460c97e6472f54f00112af219132b2a3025bf18f4d57932f9",
+        "lfChecksum": "0a9f5f116a28672c04e436f49e4866d2c7fd05760a8cd296042585b58df6e60b",
+        "crlfChecksum": "254233ba702a8d0460c97e6472f54f00112af219132b2a3025bf18f4d57932f9",
+        "match": "EXACT_CRLF"
+      },
+      {
+        "migrationName": "20260714115900_onda3_delivery_promise_columns",
+        "storedChecksum": "10beac4435567a42894c949b415a8ea8ae7eb5757acad2f93bfcc110c86e2dfc",
+        "lfChecksum": "10beac4435567a42894c949b415a8ea8ae7eb5757acad2f93bfcc110c86e2dfc",
+        "crlfChecksum": "4bc5bdeb994263ea12f339c7d467ee8ea4c9ada190290d81589f8a08aa8d4e99",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120000_onda3_commercial_integration_platform",
+        "storedChecksum": "cd905c8d0845a05a633e0c40db0b7f6f6f51783899a3d0d3d6b1d6ba7d2f43b8",
+        "lfChecksum": "cd905c8d0845a05a633e0c40db0b7f6f6f51783899a3d0d3d6b1d6ba7d2f43b8",
+        "crlfChecksum": "d81cb9606e6699cdf130310e03a814d803941e2fb4982956325704f782dee6cc",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120100_onda3_delivery_promise_index",
+        "storedChecksum": "d4ed15a7382740a7cf8064771c8a9385323e1e0ffc99b763dd6224d3178ec773",
+        "lfChecksum": "d4ed15a7382740a7cf8064771c8a9385323e1e0ffc99b763dd6224d3178ec773",
+        "crlfChecksum": "5610474cd3ff9a136951730b9c756b28d47043e42525a32200572fe523c13399",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120200_onda3_partner_resource_quotas",
+        "storedChecksum": "71abd8470cf997786956c72d5966d4709a0f027c6b95b36bd7d1fd8a6c4f1510",
+        "lfChecksum": "71abd8470cf997786956c72d5966d4709a0f027c6b95b36bd7d1fd8a6c4f1510",
+        "crlfChecksum": "7d2eaa13eef7124c74e0ea03551bf2cbebb09d228d64deff02739dd846650dce",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120300_onda3_integration_replay_reconciliation",
+        "storedChecksum": "cacc9b42fa899675cf7362671e8c6f3519602bd73712cdc30e074f640734a09f",
+        "lfChecksum": "cacc9b42fa899675cf7362671e8c6f3519602bd73712cdc30e074f640734a09f",
+        "crlfChecksum": "ac067d1c71a70a555ba5bdd3cb555247621e0f4b0ee55a5c80dba5823e5d8a1c",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120400_onda3_table_session_closed_index",
+        "storedChecksum": "144c2feb08cd4a3d5dfcd9845c3a9ceeddbc0920ede4b7421e67e51a176bf4bc",
+        "lfChecksum": "144c2feb08cd4a3d5dfcd9845c3a9ceeddbc0920ede4b7421e67e51a176bf4bc",
+        "crlfChecksum": "1a44d28d3f603c1701280722ec531c858974981a6157dc7749b245c316a5ea2d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120500_onda3_delivery_delivered_index",
+        "storedChecksum": "cea54121465af3c7354d52c639d5f04a1396e3519b3d84503ee0710f80e3d64c",
+        "lfChecksum": "cea54121465af3c7354d52c639d5f04a1396e3519b3d84503ee0710f80e3d64c",
+        "crlfChecksum": "2101f9792d5c5e068f16c35951a6b589ec12d377e04f5e820181e08e6895c960",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120600_onda3_order_sent_index",
+        "storedChecksum": "9d9f6964443452cb8d54c36504d8784cc858c26a8c90b492f1ce84e71fc46aa2",
+        "lfChecksum": "9d9f6964443452cb8d54c36504d8784cc858c26a8c90b492f1ce84e71fc46aa2",
+        "crlfChecksum": "06e1b9d2211cdc8d3fada64b0fa08d26c6019f28ea05aff17a63bea74532564d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120700_onda3_bill_closed_index",
+        "storedChecksum": "ff44b67df763cb03fe412259a80fa36052cf05a8d304795bdc855691d498363a",
+        "lfChecksum": "ff44b67df763cb03fe412259a80fa36052cf05a8d304795bdc855691d498363a",
+        "crlfChecksum": "82726f7aa75b154b675015aae35c9f2ab8f591e427e168c13d7c4e42d19a38ea",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120800_onda3_cash_register_closed_index",
+        "storedChecksum": "26ad8eff62a62a10ba79f6d8547daf9f53a2dd148fb7d4b80a2a5817e11449a0",
+        "lfChecksum": "26ad8eff62a62a10ba79f6d8547daf9f53a2dd148fb7d4b80a2a5817e11449a0",
+        "crlfChecksum": "2301196180480456f0d1ec4ba03e1a78c2f01130046ba9c504d5896f5e468e00",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714120900_onda3_ingredient_stock_index",
+        "storedChecksum": "c179dab80f5a960e309222580e90f5abef8037ecd53410df9ea2bb41d4733f10",
+        "lfChecksum": "c179dab80f5a960e309222580e90f5abef8037ecd53410df9ea2bb41d4733f10",
+        "crlfChecksum": "ad6687d3e076fd15fc2d90c770c7e6c354de791492a4a574ef5f7f316d524fc1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121000_onda3_operational_deadline_expected_index",
+        "storedChecksum": "fa171a539409e76fd09c4332fa574cb36b7b2ddb8e9186ebf1ab270aa5e83b8c",
+        "lfChecksum": "fa171a539409e76fd09c4332fa574cb36b7b2ddb8e9186ebf1ab270aa5e83b8c",
+        "crlfChecksum": "cd867afe71d5efd49888a0fbc31ba255dee095a822f71588a43f5424cd0b2339",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121100_onda3_product_reconciliation_trigger",
+        "storedChecksum": "0641c397f45d21a4159a80808b17d617de4bfff6628acb3d2cb9440d8ee330ea",
+        "lfChecksum": "0641c397f45d21a4159a80808b17d617de4bfff6628acb3d2cb9440d8ee330ea",
+        "crlfChecksum": "129154e2721f70b4cd7da2d35b1ba30a6314e8853c45462f14c323595051b76d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121200_onda3_order_reconciliation_trigger",
+        "storedChecksum": "800d7ee2d0d8ecf0b1c16fe49644dc63a1ba4cbe38165ed05aab390c2958e6ab",
+        "lfChecksum": "800d7ee2d0d8ecf0b1c16fe49644dc63a1ba4cbe38165ed05aab390c2958e6ab",
+        "crlfChecksum": "d2519fe34ab25c94c84048aa8131176308756e968c728ff9b666a7cdffc3cd44",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121300_onda3_order_item_reconciliation_trigger",
+        "storedChecksum": "67e7b16dfcb44179f220182c4e444d3ccdf3deb4cf4519ef12074935df032cd9",
+        "lfChecksum": "67e7b16dfcb44179f220182c4e444d3ccdf3deb4cf4519ef12074935df032cd9",
+        "crlfChecksum": "d8ced1548ef77367704fe0d0e0391461a7d5d78de27ca92b3582fd54f22d80ab",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121400_onda3_external_payment_reconciliation_trigger",
+        "storedChecksum": "995d1c49efb0d66fd12800f703135ec6609a2b3efd0ed139867ce6fdaaff1128",
+        "lfChecksum": "995d1c49efb0d66fd12800f703135ec6609a2b3efd0ed139867ce6fdaaff1128",
+        "crlfChecksum": "c2a5abc6697fa19f2b0e5e12a0b9f788bcd9aa78ece2f4d0c723ffda8bebfb53",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121500_onda3_webhook_signing_rotation",
+        "storedChecksum": "7883662b85f4489f2210296b45c10a6ee2010c10dde42ae5b32b1a5b29aeeba0",
+        "lfChecksum": "7883662b85f4489f2210296b45c10a6ee2010c10dde42ae5b32b1a5b29aeeba0",
+        "crlfChecksum": "7545932cf22223bcec7c63d657eb34a723d4e0eaa83a5fb7ed78d94eef834750",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121600_onda3_kafka_inbox_attempts",
+        "storedChecksum": "41ef9d869240ad54a9c1576486875fb2d964697558468b84f906040144b158d0",
+        "lfChecksum": "41ef9d869240ad54a9c1576486875fb2d964697558468b84f906040144b158d0",
+        "crlfChecksum": "d6b2bae69b8feb8fc9cd2c80ffa5294c46ad94b92f6b6514c4d4a82548a312a3",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121700_onda3_payment_idempotency_redaction",
+        "storedChecksum": "ef7b7990b2e85c315761c3206ac80ac2e1ddca46a52e8efe0007fd32dfb995c3",
+        "lfChecksum": "ef7b7990b2e85c315761c3206ac80ac2e1ddca46a52e8efe0007fd32dfb995c3",
+        "crlfChecksum": "d90e0141b357f07b4cea75bb1cadc783bca6c603ad909febe581b5bea9df6910",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121800_onda3_financial_idempotency_link",
+        "storedChecksum": "89da7eb486d70f62926d47414ea93e60745e5898e246e4d4609d0c86489730d1",
+        "lfChecksum": "89da7eb486d70f62926d47414ea93e60745e5898e246e4d4609d0c86489730d1",
+        "crlfChecksum": "8daa83dba93946b2ef18dc09d888ff071e4e802b2dcb60dcfc35848847162987",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714121900_onda3_idempotency_composite_index",
+        "storedChecksum": "2f1d722c5fe2ce0cf7316f37c9a7f11a506938fd6cfe2984fd15cbd8b981d474",
+        "lfChecksum": "2f1d722c5fe2ce0cf7316f37c9a7f11a506938fd6cfe2984fd15cbd8b981d474",
+        "crlfChecksum": "35740f1c067a177ff05c9726c396a994245f1809f6f3d9b26c1efe3474ce1350",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714122000_onda3_payment_idempotency_link_index",
+        "storedChecksum": "8b536a7fe91f3207e1bdf103c62b31ca1e498fe6ab100f3b6ca83ecaee55f833",
+        "lfChecksum": "8b536a7fe91f3207e1bdf103c62b31ca1e498fe6ab100f3b6ca83ecaee55f833",
+        "crlfChecksum": "72a878a75a9af292bb15b7674a845818871250996ffef5dc3dd7a8eb1a0e9856",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714122100_onda3_financial_idempotency_constraints",
+        "storedChecksum": "86fc303eb3ee4be2d8afbfcff986596d8fc376e0c09d7a0e75e84310f9e0c366",
+        "lfChecksum": "86fc303eb3ee4be2d8afbfcff986596d8fc376e0c09d7a0e75e84310f9e0c366",
+        "crlfChecksum": "5d7c0cf6d2dd709a8212f31c3e1b6e3e76db7bf6aafaac3d71ee85c733cb099b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714122200_onda3_delivery_returned_index",
+        "storedChecksum": "82b6a58c9edd2e157c421ee2c94680a31e3550b4da96404c2e977c3f844e1be0",
+        "lfChecksum": "82b6a58c9edd2e157c421ee2c94680a31e3550b4da96404c2e977c3f844e1be0",
+        "crlfChecksum": "0d27d4cf9b15121d87526631545285ac88e2232be08ef9ff58b4be25a004701b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714122300_onda3_delivery_settled_index",
+        "storedChecksum": "1fc09d3a981f8443939b458416826d0c062c5873e155ccba08e4516072ceaec9",
+        "lfChecksum": "1fc09d3a981f8443939b458416826d0c062c5873e155ccba08e4516072ceaec9",
+        "crlfChecksum": "77c384b6e30c95ff9bea165e039c36578b6096ee205ed2e70ebf55cdd3a5e35a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714122400_onda3_user_branch_index",
+        "storedChecksum": "266c43a93d294a3337250cd56b1298c0e13233f35679be6cc64350a8a3b0e2f7",
+        "lfChecksum": "266c43a93d294a3337250cd56b1298c0e13233f35679be6cc64350a8a3b0e2f7",
+        "crlfChecksum": "52d4de080fd5ef1d647d2870de203963fd6a0c3e44ca71af85836c9da866af70",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260714122500_onda3_drop_redundant_legacy_fks",
+        "storedChecksum": "061b3913d1d16d7eb8dd641ad26173269a99c1645bac349cf7f9f9582dda75aa",
+        "lfChecksum": "061b3913d1d16d7eb8dd641ad26173269a99c1645bac349cf7f9f9582dda75aa",
+        "crlfChecksum": "2c2b364bb05964be6393baa1e0bd3c08d6e0a2e9723505eabc4d81fa19f57ab9",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260716120000_account_login_lockout",
+        "storedChecksum": "2c499f1bc6f653acacbd85804921837326795fd96278589966077a6cfbbf2dc3",
+        "lfChecksum": "2c499f1bc6f653acacbd85804921837326795fd96278589966077a6cfbbf2dc3",
+        "crlfChecksum": "a10591a04b83c216108af0ace4d8d58c8869128d5d218d3bc168941712bf5210",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260718055413_payment_charge_pagseguro",
+        "storedChecksum": "27f457583880a4ff5d4483f11111864c2315260edd8f8d17ad9213c27c9cf854",
+        "lfChecksum": "27f457583880a4ff5d4483f11111864c2315260edd8f8d17ad9213c27c9cf854",
+        "crlfChecksum": "515ece87e21e638eaad75479bd6f337e4581b16901a1632035f204e9d980e73b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260721090000_identity_action_tokens",
+        "storedChecksum": "5d14dfed70099683705714c8dc2cf7f743f7fce52a78237b94ec00b84198d5f2",
+        "lfChecksum": "5d14dfed70099683705714c8dc2cf7f743f7fce52a78237b94ec00b84198d5f2",
+        "crlfChecksum": "91160b25f2f33cfab17493dae748e6998a32d0482afb64dab1a3204afcfd7527",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260721110000_onboarding_canonical_required_steps",
+        "storedChecksum": "e60170b7a8e064e7a2d06cbc6f1521a88cefb94c81acd8f1f549b0f7eb57b5c0",
+        "lfChecksum": "e60170b7a8e064e7a2d06cbc6f1521a88cefb94c81acd8f1f549b0f7eb57b5c0",
+        "crlfChecksum": "41e0ee3c7efae9ee6bfa30fd166c6ada3e1c232cf02ac0c6d7f9576e975be889",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260721120000_wave1_money_loop",
+        "storedChecksum": "57590d1c3d5749cc5287c11e2fc75080b5e2da4e7cbb42229ceb5f9a965e8cf3",
+        "lfChecksum": "57590d1c3d5749cc5287c11e2fc75080b5e2da4e7cbb42229ceb5f9a965e8cf3",
+        "crlfChecksum": "5f5be93be44a92bbf9f347b38850b13afdb85a51f2fac0c1d556fec5268df8ca",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260724175536_control_tower_alerts_and_accent",
+        "storedChecksum": "12a039c96b12b54fb406d3ab6e6dfaec18e7fb8a41a28f10daf3da3de2585ed9",
+        "lfChecksum": "12a039c96b12b54fb406d3ab6e6dfaec18e7fb8a41a28f10daf3da3de2585ed9",
+        "crlfChecksum": "e37af209aa82c421c753a3b34a91f2dd07e14b2a9e63ec3cbee68b4ba4164d2a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260727030100_order_tenant_branch_created_at_index",
+        "storedChecksum": "0f4c61ffbc6c53431e91820ed7e668986586a052a79c37de2f15533032e2f29d",
+        "lfChecksum": "0f4c61ffbc6c53431e91820ed7e668986586a052a79c37de2f15533032e2f29d",
+        "crlfChecksum": "acfcd8b49da36412da49063a7c5a9ff2f6650c8f3a82b77853ba9ec010654bcd",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260727030200_external_payment_record_tenant_branch_created_at_index",
+        "storedChecksum": "ba18ba559c1c34619acb847d8ca97a17b054d2013f70c3aee0c3fae72c7d43a3",
+        "lfChecksum": "ba18ba559c1c34619acb847d8ca97a17b054d2013f70c3aee0c3fae72c7d43a3",
+        "crlfChecksum": "f775ec143f3b581eb9ec65cc994e4793c2e86c023609ad9133f4a33c74360707",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260727030300_reservation_tenant_branch_starts_at_index",
+        "storedChecksum": "9f8da37540740f7bb2f8a4ad990fb051c9c916aaadb3aa58dcbb4bde8a3e7bc1",
+        "lfChecksum": "9f8da37540740f7bb2f8a4ad990fb051c9c916aaadb3aa58dcbb4bde8a3e7bc1",
+        "crlfChecksum": "ce30d7c3f3fe40f35ad18ec7884388f90dcf23371d08a4fc6e6324f27d9118e1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260727030400_stock_movement_tenant_branch_created_at_index",
+        "storedChecksum": "d43d705d1e5f2d1c87aa86c1f7a1c1e5f0e90af7d0161936d9bf0e8723ae74ba",
+        "lfChecksum": "d43d705d1e5f2d1c87aa86c1f7a1c1e5f0e90af7d0161936d9bf0e8723ae74ba",
+        "crlfChecksum": "85a958f1923fa93a17a2a030f197254c7a336500b91f7ef56bc133674536a0c5",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260727030500_cash_movement_tenant_branch_created_at_index",
+        "storedChecksum": "4c5ebfcff71b7e6a77f7709a326e9558eb6df5c089100bc193845d8b48870a5d",
+        "lfChecksum": "4c5ebfcff71b7e6a77f7709a326e9558eb6df5c089100bc193845d8b48870a5d",
+        "crlfChecksum": "e07423f288f1b288ccc7358f51a65a41e6d9bb1ec9eb81f4aebd6990fd5e5ae4",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010000_modifier_group_tenant_branch_id_unique",
+        "storedChecksum": "ee60bff6472e00be91d4186ca7c36c67df74ee2a1a367fc35920a71f47540b50",
+        "lfChecksum": "ee60bff6472e00be91d4186ca7c36c67df74ee2a1a367fc35920a71f47540b50",
+        "crlfChecksum": "35ee50fa92d739b4026c543d75c09e20fd91a1281557bf2486fc55fd184332fc",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010100_product_modifier_group_tenant_column",
+        "storedChecksum": "f4a94f20d0f9caf289a147093c1ba1ae0f00316a342a6f2a6cc1685965fa68eb",
+        "lfChecksum": "f4a94f20d0f9caf289a147093c1ba1ae0f00316a342a6f2a6cc1685965fa68eb",
+        "crlfChecksum": "6dcf561f9f625ec40d01b2343c8e4b1761976b78a2c6edf74cc00e367b4d18b3",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010200_product_modifier_group_branch_column",
+        "storedChecksum": "edf25688e3a02315df7a0dc223c101795af5ed074e323ee24068d97dbdc503e7",
+        "lfChecksum": "edf25688e3a02315df7a0dc223c101795af5ed074e323ee24068d97dbdc503e7",
+        "crlfChecksum": "ecd07a0a5f88b313faf80e76780a16e173365545f306265fb356678e64b0898d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010300_product_modifier_group_backfill",
+        "storedChecksum": "cafbfe34f0173c2e52d3fe0ba846a875aeddcaf80436b25f178601f483297d85",
+        "lfChecksum": "cafbfe34f0173c2e52d3fe0ba846a875aeddcaf80436b25f178601f483297d85",
+        "crlfChecksum": "92b39ccba9be4cb734fd2a65e867f1ec1a1f3852ffa0f5bff44b1a44b1e8f6a9",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010400_product_modifier_group_tenant_not_null",
+        "storedChecksum": "01a4b2ce3dd4df49c20f2148ec8eccde9262d46899f9ac4aed4cc2fe829e8c03",
+        "lfChecksum": "01a4b2ce3dd4df49c20f2148ec8eccde9262d46899f9ac4aed4cc2fe829e8c03",
+        "crlfChecksum": "a0594586d1f7b3f94a263003ab6f7095f95dd12bbc6cf8efc85af32545c4db11",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010500_product_modifier_group_branch_not_null",
+        "storedChecksum": "4671c546d6fb551a60a4a8de40dafd51fb22388258ac17c44cf76d02a5a35210",
+        "lfChecksum": "4671c546d6fb551a60a4a8de40dafd51fb22388258ac17c44cf76d02a5a35210",
+        "crlfChecksum": "5d1984ca76ef1819c4a3502a22994eb1961f71e95bc371b2cf3be1ede143ed64",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010600_product_modifier_group_drop_product_fk",
+        "storedChecksum": "cdb5643607af7e86397bfd5fcb58b30388fa241fcefc436fda3d0e170fe1aa40",
+        "lfChecksum": "cdb5643607af7e86397bfd5fcb58b30388fa241fcefc436fda3d0e170fe1aa40",
+        "crlfChecksum": "d29e797f564753a804b7d6fa5f2452af96a9694ded4fc25ece3c1a1fc9c28729",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010700_product_modifier_group_composite_product_fk",
+        "storedChecksum": "2783aeb11ea5e5e6e93f5bc89ba3495abf75cec07b0c8a99007e15e7d97654d5",
+        "lfChecksum": "2783aeb11ea5e5e6e93f5bc89ba3495abf75cec07b0c8a99007e15e7d97654d5",
+        "crlfChecksum": "91866e13dd48de44430e2bfde4c247d379b7ce23d56205ef723e3364e4c6fc97",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010800_product_modifier_group_drop_group_fk",
+        "storedChecksum": "110ae16f9866c3655c85450ecee067dcab228d9d9636eca83282724bf020c956",
+        "lfChecksum": "110ae16f9866c3655c85450ecee067dcab228d9d9636eca83282724bf020c956",
+        "crlfChecksum": "c9b661e54e256827d759a031edcb34721360f5ac382b32799a0bd597f632d3a1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728010900_product_modifier_group_composite_group_fk",
+        "storedChecksum": "b4b64a3a188299d96b892b26d8c7fb6f9205c24c5ff94473cbd0985ebf12746f",
+        "lfChecksum": "b4b64a3a188299d96b892b26d8c7fb6f9205c24c5ff94473cbd0985ebf12746f",
+        "crlfChecksum": "18caeac64d59c9083962b4b5e0743a9b7155c17638642dea4e6acb5651eac986",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728011000_product_modifier_group_scope_index",
+        "storedChecksum": "e3e8dfd9ce60b75ab2c585aa325895d055cac4a45c06cba9a39c8a362e3efb14",
+        "lfChecksum": "e3e8dfd9ce60b75ab2c585aa325895d055cac4a45c06cba9a39c8a362e3efb14",
+        "crlfChecksum": "b71778b6c9c3d39c59d34d5876e65b5d673bbe7c05327d699412f647afa7d7c1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020000_branch_public_ordering_enabled",
+        "storedChecksum": "2c2a71112cda758e31b55e34d7586d4617ef65e81116857d7551df6295fd817d",
+        "lfChecksum": "2c2a71112cda758e31b55e34d7586d4617ef65e81116857d7551df6295fd817d",
+        "crlfChecksum": "84bfb04593a7991d1328c35e54079ce5c875eabe9a4f35f9bb6b3d81eb1e8e4e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020100_branch_public_store_logo",
+        "storedChecksum": "1e65fe4e48e8cd2cd938b531fdbefc0b6cd539689569afb4c3eb9bd5010f0303",
+        "lfChecksum": "1e65fe4e48e8cd2cd938b531fdbefc0b6cd539689569afb4c3eb9bd5010f0303",
+        "crlfChecksum": "cd8f38cec13e16281f21b5f36d41a7a1f119be83db8efd4bdf134066f3380f05",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020200_storefront_slug_status_enum",
+        "storedChecksum": "f2621568acee5601f284ddfeaa9fc9c14fb9694a0db6d81991b1c6c9cd0f686e",
+        "lfChecksum": "f2621568acee5601f284ddfeaa9fc9c14fb9694a0db6d81991b1c6c9cd0f686e",
+        "crlfChecksum": "3e4d882a943ec1bebf8597eaadf81a0d2c17ce0fca28f01ee060a23dcd1269bf",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020300_branch_storefront_slug_table",
+        "storedChecksum": "1a0563a51d9d6e197ead10c912b4cd0d476bd9874f6c0681750fe7d39c5ec185",
+        "lfChecksum": "1a0563a51d9d6e197ead10c912b4cd0d476bd9874f6c0681750fe7d39c5ec185",
+        "crlfChecksum": "d1f39c5adc0ff425529d9dd5c90e440c72cf173eea4c2b75fcdfc7f3754e2f5f",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020400_branch_storefront_slug_unique",
+        "storedChecksum": "a7771b933b10b69ac0f57fd25ad0c87fd4b98c89f09affedc2b6f9c3995fcec0",
+        "lfChecksum": "a7771b933b10b69ac0f57fd25ad0c87fd4b98c89f09affedc2b6f9c3995fcec0",
+        "crlfChecksum": "5554484b12fc3e0bea1bf60bfdacf2b1ffe410118190984a8d2c47212c4b325b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020500_branch_storefront_slug_single_active",
+        "storedChecksum": "9560b3016d2e7656b88efcec3d713a8413d2c34246c0c9d217763c81e5d6f490",
+        "lfChecksum": "9560b3016d2e7656b88efcec3d713a8413d2c34246c0c9d217763c81e5d6f490",
+        "crlfChecksum": "cab3fc5a2270b73aa9a4af2e06e9a6abe10c56bb847aae62fe250eae76760d5a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020600_branch_storefront_slug_branch_index",
+        "storedChecksum": "23c544c9d468718200fd45fc861ff3b07ea506ef85783568d16140d091c0bcbe",
+        "lfChecksum": "23c544c9d468718200fd45fc861ff3b07ea506ef85783568d16140d091c0bcbe",
+        "crlfChecksum": "0b967ccc3d823221d648d54cdb03f40457dcce9ad8cdb91c6161e60aed44a667",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020700_branch_storefront_slug_status_index",
+        "storedChecksum": "a5d3834b372f0a8111ce6220631060e9b69f1019382bf1c454d7706d31f1bb45",
+        "lfChecksum": "a5d3834b372f0a8111ce6220631060e9b69f1019382bf1c454d7706d31f1bb45",
+        "crlfChecksum": "8c7bf7c219fc96245d8e2595d953bd30669485e24a2d141e7b9a1c8717213376",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020800_branch_storefront_slug_fk",
+        "storedChecksum": "aef0acda36b5869ef172ac0ebf2714dac9d34f2b131f1cb2444a93c659685d9d",
+        "lfChecksum": "aef0acda36b5869ef172ac0ebf2714dac9d34f2b131f1cb2444a93c659685d9d",
+        "crlfChecksum": "38b496af4de98e043e2acb39bce0a6619e48a4a6e3decff77a0e546d53f9569b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728020900_storefront_reserved_slug_table",
+        "storedChecksum": "dcf2a76ee12bcc6b25fc40429fe5cc9b6cb96b9238ab1484c512ac801a011eea",
+        "lfChecksum": "dcf2a76ee12bcc6b25fc40429fe5cc9b6cb96b9238ab1484c512ac801a011eea",
+        "crlfChecksum": "e5debcb5659c65a58e3f923e3d461aff6438d5eb7b4a10a3060c92b79ae3f678",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021000_storefront_reserved_slug_seed",
+        "storedChecksum": "6371851a6289805ac4aae8ce05bcd020e7af2253dab83779a75e6a8c11d49e3d",
+        "lfChecksum": "6371851a6289805ac4aae8ce05bcd020e7af2253dab83779a75e6a8c11d49e3d",
+        "crlfChecksum": "0a33e6fd17002a92f1d12001fd2307018403912d5a47077a4d20de77e8157c66",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021100_public_order_ticket_status_enum",
+        "storedChecksum": "56d9acf51188bbf76b2fd702700e03ef3fff9522d3e4c5b66eac49c2896a0d04",
+        "lfChecksum": "56d9acf51188bbf76b2fd702700e03ef3fff9522d3e4c5b66eac49c2896a0d04",
+        "crlfChecksum": "8bc8c5038dd49d3c1a67e4f2a2310f3409dc3895876dee94248c6834abaef115",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021200_public_order_ticket_table",
+        "storedChecksum": "e20ae6be3ab6224197242f945bcc51de59da4e4750c80be437bbfaa16dff8b1e",
+        "lfChecksum": "e20ae6be3ab6224197242f945bcc51de59da4e4750c80be437bbfaa16dff8b1e",
+        "crlfChecksum": "e32a9f9e61c734997a39ccab766586e37fd643ce0e37fea95d78bbbb637882cb",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021300_public_order_ticket_tracking_unique",
+        "storedChecksum": "e3a66097aa36f225c86c3b0d552ec8ac6884da394e0816f9f213bda9a3a228c4",
+        "lfChecksum": "e3a66097aa36f225c86c3b0d552ec8ac6884da394e0816f9f213bda9a3a228c4",
+        "crlfChecksum": "3d8c5018e9b1e238acd1df9297a81d39c32090aa10cc82fda5c67fdc348b0802",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021400_public_order_ticket_client_request_unique",
+        "storedChecksum": "1d3f5da049d33e051c7dff302c1e25785b2dff944b8d092fb06fb8a7e8fb17cd",
+        "lfChecksum": "1d3f5da049d33e051c7dff302c1e25785b2dff944b8d092fb06fb8a7e8fb17cd",
+        "crlfChecksum": "496a225457902452b465dac2f98562f1f20be10ee242d5425372a9041a6e6a40",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021500_public_order_ticket_order_unique",
+        "storedChecksum": "bdb4b27c1ba086d8445d9826b3e167656520afc5b73778304170aa221d6c7263",
+        "lfChecksum": "bdb4b27c1ba086d8445d9826b3e167656520afc5b73778304170aa221d6c7263",
+        "crlfChecksum": "fddc621bd88fb22f7e1f48abfe298b09948d009473c1528c9fd2235b12c9011e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021600_public_order_ticket_inbox_index",
+        "storedChecksum": "080b509e676ea1b8b8f6f3296889acb6001ddbde97f1fad3bffff2ac3bd83c5d",
+        "lfChecksum": "080b509e676ea1b8b8f6f3296889acb6001ddbde97f1fad3bffff2ac3bd83c5d",
+        "crlfChecksum": "b9c75d0695a0e4f9d28d8a55585201d8b9c1c00a9da72f103a04f46fab6d45bc",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021700_public_order_ticket_expiry_index",
+        "storedChecksum": "eca671f96803bb2d23b5cec6e4eed0c7386306478afae1f39a33944642d55f4c",
+        "lfChecksum": "eca671f96803bb2d23b5cec6e4eed0c7386306478afae1f39a33944642d55f4c",
+        "crlfChecksum": "d6cef4d9e66a7ee378b19bfc3f1118edfb96ade344c7a539c2191d416be7ebf6",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728021800_public_order_ticket_branch_fk",
+        "storedChecksum": "c9d545826fab412fa68b9eeb454b5ffe8b09696bbd477abbfafd2ee83f527677",
+        "lfChecksum": "c9d545826fab412fa68b9eeb454b5ffe8b09696bbd477abbfafd2ee83f527677",
+        "crlfChecksum": "5c178f0942692f0e4cb7ec1a5ee1c9ff2a36b5e7ff2575dd5aa70ecb18e1b289",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023000_branch_settings_public_order_auto_accept",
+        "storedChecksum": "2935c3884a02c5378658eeb014b4a41e5bda056af6b6c9ce73002b6672e7814e",
+        "lfChecksum": "2935c3884a02c5378658eeb014b4a41e5bda056af6b6c9ce73002b6672e7814e",
+        "crlfChecksum": "2afa1eecd64ca4d2a9633c07f7b229f62142e4c5f54fceb4023fd6456233d90b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023001_branch_settings_public_order_accepts_pickup",
+        "storedChecksum": "2b5bbd6b7b29ac32ebc0bd093ee604089a6f5cc0c777157935691d5c384de537",
+        "lfChecksum": "2b5bbd6b7b29ac32ebc0bd093ee604089a6f5cc0c777157935691d5c384de537",
+        "crlfChecksum": "515ccc855586b084e992011e7d81ed4c1866a63835c16edd4116ce615d9b327e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023002_branch_settings_public_order_accepts_delivery",
+        "storedChecksum": "24a0f66e13603e4270a024d7ce61ab59c68f15d5e99595d9800a4e80b8066769",
+        "lfChecksum": "24a0f66e13603e4270a024d7ce61ab59c68f15d5e99595d9800a4e80b8066769",
+        "crlfChecksum": "1839f84a8df27d9ade38253b52d3ae853a24129c4dd7a88b7e202953ec2a5a11",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023003_branch_settings_public_order_min_total_cents",
+        "storedChecksum": "d880cd00bca1a6ad805deaa59d2a156df965aadcccf07ccb653fb6738537f023",
+        "lfChecksum": "d880cd00bca1a6ad805deaa59d2a156df965aadcccf07ccb653fb6738537f023",
+        "crlfChecksum": "18844b7f5957bc5ccecdfc4d124caa2145562d6140596128bc0178b8242f191d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023004_branch_settings_public_order_max_total_cents",
+        "storedChecksum": "dab10b81b6a08232d095e3c918f492b25314b432bf5e62b7373fb073effcf331",
+        "lfChecksum": "dab10b81b6a08232d095e3c918f492b25314b432bf5e62b7373fb073effcf331",
+        "crlfChecksum": "97d956000a31e4d7ad9d51b9fd14ddc00b72683c0e6df2f18cc1698da8a0046d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023005_branch_settings_public_order_max_items",
+        "storedChecksum": "6044d5b777705fea46f9aac4e9eaa791a8e467f42a6a1c91885a66988a48cc74",
+        "lfChecksum": "6044d5b777705fea46f9aac4e9eaa791a8e467f42a6a1c91885a66988a48cc74",
+        "crlfChecksum": "f58c48296969bb14326787e466fdf5614713e6df3395cfdc099b973a6e0dea29",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023006_branch_settings_public_order_hourly_cap",
+        "storedChecksum": "23889ab29c3d6fd867469fe32734674cc97c5d17aa271af1bf136d2139fa3b48",
+        "lfChecksum": "23889ab29c3d6fd867469fe32734674cc97c5d17aa271af1bf136d2139fa3b48",
+        "crlfChecksum": "4cbff16949c5316f4da78219a6865967432836ae574dbe63a17e9645948484e9",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023007_branch_settings_public_store_prep_minutes_min",
+        "storedChecksum": "fb8584c90b2a38e920d61296e1f62a2e93378e23b4c1b6d777ad53f159050b5f",
+        "lfChecksum": "fb8584c90b2a38e920d61296e1f62a2e93378e23b4c1b6d777ad53f159050b5f",
+        "crlfChecksum": "bbe6589b0ef69400f9a3839f0a142fa3418bd91c0349824dfc8254367a52245f",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023008_branch_settings_public_store_prep_minutes_max",
+        "storedChecksum": "bd992623a96970f63c696a8081e76f6c7f06ffacb9df639e75a4d7b1b532fd2d",
+        "lfChecksum": "bd992623a96970f63c696a8081e76f6c7f06ffacb9df639e75a4d7b1b532fd2d",
+        "crlfChecksum": "0ce8a77657982721870a5f77cbfd85368e308e1af4b4578cd5ad20560d1b7a26",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728023009_branch_settings_public_store_notice",
+        "storedChecksum": "64195d33a5abe3ff36911a79d59df4e8fdaeda33965ff6e10aa1977c994baf57",
+        "lfChecksum": "64195d33a5abe3ff36911a79d59df4e8fdaeda33965ff6e10aa1977c994baf57",
+        "crlfChecksum": "2204be57562d1fa40d490ce3668eafdcc2df0737f312066ac8a242bd2fdfbd18",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728030000_public_order_payment_intent_enum",
+        "storedChecksum": "f39f6a2bd789feb7c5b6f437dc5e945dbfb49a49fcea39939aee2928a769ef45",
+        "lfChecksum": "f39f6a2bd789feb7c5b6f437dc5e945dbfb49a49fcea39939aee2928a769ef45",
+        "crlfChecksum": "9645472621e9a5a60b13782e183cba3c7aa19f5c660fa3c9206214fb9a218274",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728030100_public_order_ticket_payment_intent",
+        "storedChecksum": "37478434408e3051414ee357381ec13366d0d5c6c35bcc7ef46bd9ac095b7770",
+        "lfChecksum": "37478434408e3051414ee357381ec13366d0d5c6c35bcc7ef46bd9ac095b7770",
+        "crlfChecksum": "81e8fa0e8a12271fe045a59b6572a1ca4d8eeae5cbe607b86e6aecbd10d52641",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728030200_public_order_ticket_payment_intent_no_default",
+        "storedChecksum": "c99799e7f6d4df0f00af91daae69300de7c8a354bd672534b1f19881b29d80b5",
+        "lfChecksum": "c99799e7f6d4df0f00af91daae69300de7c8a354bd672534b1f19881b29d80b5",
+        "crlfChecksum": "d3f0de3e906e3c5fb860fa103f0166927509c4ae5343cc7958252863482506df",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728030300_public_order_ticket_cash_tendered",
+        "storedChecksum": "ff7f294889431b4cdd6706951adbe20f99060835994ba2ce4de886d04a4e0c9c",
+        "lfChecksum": "ff7f294889431b4cdd6706951adbe20f99060835994ba2ce4de886d04a4e0c9c",
+        "crlfChecksum": "be68ba843a59587ab8f1c5ef2b3d14cd2de7ae98aed914471b55211ec1ebb88e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728030400_public_order_ticket_cash_change",
+        "storedChecksum": "e18c6a3c6497b8825a867a68f1a0ddcb220bbed5f52a39d592d38c57e002955f",
+        "lfChecksum": "e18c6a3c6497b8825a867a68f1a0ddcb220bbed5f52a39d592d38c57e002955f",
+        "crlfChecksum": "03874a9f6d4c89114d3588feadecb710658c02f5721ae5a94d68664060a05a5b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728030500_public_order_ticket_payment_note",
+        "storedChecksum": "03db81156a98cac6a1b7ce32a37d75b442a2850aa07493eb392c6c66efa9a597",
+        "lfChecksum": "03db81156a98cac6a1b7ce32a37d75b442a2850aa07493eb392c6c66efa9a597",
+        "crlfChecksum": "10c9592a5ef5e8ae8fd1c28a30e7a61850d3036bed9ca48054f2d953b4f227f6",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728030600_branch_settings_max_change",
+        "storedChecksum": "616c004885a0e31cddb2685b41fa29624d3987c9bb0458a4f62143d4479edd26",
+        "lfChecksum": "616c004885a0e31cddb2685b41fa29624d3987c9bb0458a4f62143d4479edd26",
+        "crlfChecksum": "1fce560188aa334b3cde92dc580282b59914bac4f2eaa70f41bad0ee7bb429d5",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728030700_branch_settings_change_hourly_cap",
+        "storedChecksum": "d15288bede639bfe96f1fa01462d0cff0a80fcad88e888cfbb7227e03282b7b6",
+        "lfChecksum": "d15288bede639bfe96f1fa01462d0cff0a80fcad88e888cfbb7227e03282b7b6",
+        "crlfChecksum": "901186db10919d6f953d1869c660525a4bce22eb5edba2ac50b9d1d5b6f24e45",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728035828_cash_wallet",
+        "storedChecksum": "e86b4ecc3c15e1da4d172c9cad75a2e592b85af4950cb232f7053e07480fc03f",
+        "lfChecksum": "e86b4ecc3c15e1da4d172c9cad75a2e592b85af4950cb232f7053e07480fc03f",
+        "crlfChecksum": "855ef475db9cd31a94b9904e8051cc99d80be502d973f68ed381ddecce770d59",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040000_geocode_precision_source_enum",
+        "storedChecksum": "6bd55f585628d13fba16085e5a24bb9e7987ede142f4205c6128d69ea6f141f8",
+        "lfChecksum": "6bd55f585628d13fba16085e5a24bb9e7987ede142f4205c6128d69ea6f141f8",
+        "crlfChecksum": "c65d99cf5473f501bddfd6a1f1e1629afe54fe9be4422d8c20fb253463278aad",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040101_public_order_ticket_address_street",
+        "storedChecksum": "c8e04bb3cc9b986ec820913543a4d01c7c242b07423fd4febd36b3c944a096ae",
+        "lfChecksum": "c8e04bb3cc9b986ec820913543a4d01c7c242b07423fd4febd36b3c944a096ae",
+        "crlfChecksum": "c24ba46e317ca40cfb48fc6ac0a309fde9350d1fbdec29e08bb5cf974be5011a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040102_public_order_ticket_address_district",
+        "storedChecksum": "1d5c158732e430bdd5c96d8734f831e4a0dbba1747b9b48b180b78741cb30ab3",
+        "lfChecksum": "1d5c158732e430bdd5c96d8734f831e4a0dbba1747b9b48b180b78741cb30ab3",
+        "crlfChecksum": "2ecc08254a2cc558496905cefd5186269fd75c2d5a10503ea1db73eb2073a14c",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040103_public_order_ticket_address_city",
+        "storedChecksum": "35ff1bb39fb08c246d1956a5d66ca2e88c2dd13a8d293a8dd9ed91afdaec2c6f",
+        "lfChecksum": "35ff1bb39fb08c246d1956a5d66ca2e88c2dd13a8d293a8dd9ed91afdaec2c6f",
+        "crlfChecksum": "977e382cd9edd8a6d91e8fda25ec722aa2c9565335861c92a6decc3277c3b297",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040104_public_order_ticket_address_state",
+        "storedChecksum": "df362f5dfd68182b6566c9427277156f7a9b3d4fc1d795dc54a93c3b593c02b3",
+        "lfChecksum": "df362f5dfd68182b6566c9427277156f7a9b3d4fc1d795dc54a93c3b593c02b3",
+        "crlfChecksum": "375976b70b9ba832e3e7968be1866e04c3b0c4708aba4a50515c07b97aa145ec",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040105_public_order_ticket_address_postal_code",
+        "storedChecksum": "13265a9bee8ba0420f45f51f9b22413d707b571eb43e57c42a1f59a9d57c662d",
+        "lfChecksum": "13265a9bee8ba0420f45f51f9b22413d707b571eb43e57c42a1f59a9d57c662d",
+        "crlfChecksum": "2d6eec49257d74591795d6293eaebcdeb5fc98609a1a0fa87227d1e9baade255",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040106_public_order_ticket_address_reference",
+        "storedChecksum": "b8b0654333a2aabd61dc76f25ac77a19adbb22f985c161a4dde87fc1fccd32c7",
+        "lfChecksum": "b8b0654333a2aabd61dc76f25ac77a19adbb22f985c161a4dde87fc1fccd32c7",
+        "crlfChecksum": "907b35400771a211766ea5c7badd304d4e951183a29715d70a65553805550b6d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040107_public_order_ticket_precision_meters",
+        "storedChecksum": "aec4195f74c29ef7e3bfa336d8692b2dfd6ebdf2358ac3f212b6000b098bc02a",
+        "lfChecksum": "aec4195f74c29ef7e3bfa336d8692b2dfd6ebdf2358ac3f212b6000b098bc02a",
+        "crlfChecksum": "da545c138f769892b9976a5638648cf03e03f68831fa3707a423e71a24a4dc9e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728040200_public_order_ticket_precision_source",
+        "storedChecksum": "17da1a97b12aed674d937f7f39b3d14b68b27375abf209b2c0193e5a872703f8",
+        "lfChecksum": "17da1a97b12aed674d937f7f39b3d14b68b27375abf209b2c0193e5a872703f8",
+        "crlfChecksum": "d17b1ab4feff00b8c62fe89ea5739b0fb63e6fa52cfc987d4ffed2f60e0cdbcc",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728050000_public_order_ticket_delivery_fee_estimated",
+        "storedChecksum": "25f206ef89af916379c972b51657f126cf3ef4bf0506b955357c6335baf12944",
+        "lfChecksum": "25f206ef89af916379c972b51657f126cf3ef4bf0506b955357c6335baf12944",
+        "crlfChecksum": "3edd1b6ad89a871672f7d91ca7d5f8e37ba9bd7382fd49f33ac8ef3657811025",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728060000_integration_authority_matrix",
+        "storedChecksum": "920194daff11ea27c9653aa2dae2f79f565f2cd81e84beef372644c9e32c517d",
+        "lfChecksum": "920194daff11ea27c9653aa2dae2f79f565f2cd81e84beef372644c9e32c517d",
+        "crlfChecksum": "3cfac1c489151f34bf8ebf5c85358eb1ed62e500bf9299c553c08b75c2eaf1be",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260728070000_provider_command_journal",
+        "storedChecksum": "78042f9a019452a706619ac7fdc2627b314df7cb5854dcd3fe65dbe46c6eb0e1",
+        "lfChecksum": "78042f9a019452a706619ac7fdc2627b314df7cb5854dcd3fe65dbe46c6eb0e1",
+        "crlfChecksum": "aaed08721c20214aaa73ea1e1a1dbc94423eadf5159a061bb120975095ac54f4",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260729140000_order_origin",
+        "storedChecksum": "e04962e303d5ace2b8eb76b634e30133ce3e1d1adc6c1d8675bf37df0b1131e1",
+        "lfChecksum": "e04962e303d5ace2b8eb76b634e30133ce3e1d1adc6c1d8675bf37df0b1131e1",
+        "crlfChecksum": "4b5fa5a44b4d8c5ef224b201df6fab50916ced0f25a16683ce872599cf511013",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260729180000_integration_mapping_name_key",
+        "storedChecksum": "d2764de2ae17da5a302545e864451a44771549dfbb4d6afb6a499ab7d89fb801",
+        "lfChecksum": "d2764de2ae17da5a302545e864451a44771549dfbb4d6afb6a499ab7d89fb801",
+        "crlfChecksum": "997e6892da735e41451865e15b4c74b5c4537ff5f9248923d5dbd8c050c92d49",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260729200000_product_channel_price",
+        "storedChecksum": "8d8319848fc01cb401b78206e88d34f336f65ff98d79a6226fc392369c449759",
+        "lfChecksum": "8d8319848fc01cb401b78206e88d34f336f65ff98d79a6226fc392369c449759",
+        "crlfChecksum": "24dfd2deae76c11a4cc5668ac53de5d39261194a8b325fd389c041aee8424145",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260729210000_catalog_item_commands",
+        "storedChecksum": "6ce64df027e42f75019a849f23a733ee6073dd5e7d74cb915e501a4235ccfc7b",
+        "lfChecksum": "6ce64df027e42f75019a849f23a733ee6073dd5e7d74cb915e501a4235ccfc7b",
+        "crlfChecksum": "8570b24b84f140af2b3c57f8f44689e62e247ec08c6f5df31e22e4d73b26926c",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260730120000_channel_order_link_finance",
+        "storedChecksum": "2fdde1515b4a97127a29a388cc62f1b3fa8d0b36a1d462d1b27490e8b73fdf95",
+        "lfChecksum": "2fdde1515b4a97127a29a388cc62f1b3fa8d0b36a1d462d1b27490e8b73fdf95",
+        "crlfChecksum": "bbcc530320f88c133d40eaabbe12efc2b1b7378fcccfa2b6e28d7c1cc57be2d1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260731090000_commission_bps_operational_config",
+        "storedChecksum": "beaa01fe8ea518eb3663a61a71faee37b4ed4ffeceb0893dc320c943f0affe6f",
+        "lfChecksum": "beaa01fe8ea518eb3663a61a71faee37b4ed4ffeceb0893dc320c943f0affe6f",
+        "crlfChecksum": "51c300916c5776975f57a196759d5b88029b0fbd6fcf5cab311f5ee7cc4c8402",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260731130000_channel_logistics_and_finance_v2",
+        "storedChecksum": "5528188b34a96ad9c15c1958e3c20223d68bd0b0055e1ae815343ad5ff23e059",
+        "lfChecksum": "5528188b34a96ad9c15c1958e3c20223d68bd0b0055e1ae815343ad5ff23e059",
+        "crlfChecksum": "1d6752a00184c3c0a7c395dd436224311a38af501bb9d4508d949740fc50c383",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260731170000_homologation_wave1",
+        "storedChecksum": "19ede4dfee99c2b95cc9e51926a9d2ff6d8edbab31b92d9b419c2e9ff1435cdd",
+        "lfChecksum": "19ede4dfee99c2b95cc9e51926a9d2ff6d8edbab31b92d9b419c2e9ff1435cdd",
+        "crlfChecksum": "f303ab614ffeeeb9a43a57dbb18beee9806fdf645fc95c169138e145866d3f54",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260731210000_merchant_wave2",
+        "storedChecksum": "01c98cbee42a6eb0ecf928e04d2bbfe49b894c180578a3287e8b715ee3be44eb",
+        "lfChecksum": "01c98cbee42a6eb0ecf928e04d2bbfe49b894c180578a3287e8b715ee3be44eb",
+        "crlfChecksum": "6748ff993ef2e574df6a4953827ef54bb1ec74afeb8969e7b7c0a0846711a6bf",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260731230000_channel_scheduled_tick_hardening",
+        "storedChecksum": "1458ae92132937f06f8263dd724002d724bd56fae367318936f7ea78814c85d8",
+        "lfChecksum": "1458ae92132937f06f8263dd724002d724bd56fae367318936f7ea78814c85d8",
+        "crlfChecksum": "87ed3b78f9736b423ad4d0ed69e299530984c333395b65b663812be07b511718",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260801090000_reviews_and_shipping",
+        "storedChecksum": "5f920c2404784f0a2157ef9c8ef1634c3751a85500536438ea6742faefa5912b",
+        "lfChecksum": "5f920c2404784f0a2157ef9c8ef1634c3751a85500536438ea6742faefa5912b",
+        "crlfChecksum": "9b7db00438a13d03abfca52de75568bcb06024ec780060abbd194266516928da",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260801140000_webhook_receipt_source_and_review_index",
+        "storedChecksum": "ba154f05c05df323fc5fc81e0eb74d15575958eceede869774316c671a20ad7f",
+        "lfChecksum": "ba154f05c05df323fc5fc81e0eb74d15575958eceede869774316c671a20ad7f",
+        "crlfChecksum": "891f1b1292bf635496d0c20144198e73e008ecc716b9dfeed239f36ac59c2fb4",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260801200000_channel_shipping_external_order",
+        "storedChecksum": "57817c8e32820c432de145701822a7f8fc3824a1c61d02ed900518321336293b",
+        "lfChecksum": "57817c8e32820c432de145701822a7f8fc3824a1c61d02ed900518321336293b",
+        "crlfChecksum": "6f9a24b384e6f538117f69684d72712d4cc1c2f28c9e88059832f3d783b91a99",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260801230000_dispute_scope_and_review_mirror_state",
+        "storedChecksum": "8a6a237eed4edf32b506aaf3573641b2ccdeeadb791c489c8db451f7ba4ff17e",
+        "lfChecksum": "8a6a237eed4edf32b506aaf3573641b2ccdeeadb791c489c8db451f7ba4ff17e",
+        "crlfChecksum": "0f9abe1d24ea409a35bb14f55d2601f6bab23e167a3347db7ff97346988ce654",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260802210000_add_operational_view",
+        "storedChecksum": "cf4a85319732175d1d56daf4d9cc4dc75e597d2863789d8d1294f0323285a420",
+        "lfChecksum": "cf4a85319732175d1d56daf4d9cc4dc75e597d2863789d8d1294f0323285a420",
+        "crlfChecksum": "131efc351c500e1b8dc6263d8607efe5024c60244e6f3da6874cb7f7aaf005e1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260803015900_refresh_token_hash_unique_preflight",
+        "storedChecksum": "9f5278ebcaba4d81917277649466211da5b6b57f3c86918db5f26c884a1a52c8",
+        "lfChecksum": "9f5278ebcaba4d81917277649466211da5b6b57f3c86918db5f26c884a1a52c8",
+        "crlfChecksum": "f30574a32bcf56ad2414a007886f95da9a89584be4ea8e832c57706018caebb7",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260803020000_refresh_token_hash_unique",
+        "storedChecksum": "da1a69bbe236731669ffba4998c65ea77bb87f4c2114ceb09fb2b856dca0a155",
+        "lfChecksum": "da1a69bbe236731669ffba4998c65ea77bb87f4c2114ceb09fb2b856dca0a155",
+        "crlfChecksum": "8653a0b11e6628e216480eacbe10874187779fb710cdb544dc41caf59a2b9abe",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260806120000_financial_cascade_restrict",
+        "storedChecksum": "52ab5f8958dd1d587143f6b1a642ad181b230364f8685f48b2c6ba284f01623a",
+        "lfChecksum": "52ab5f8958dd1d587143f6b1a642ad181b230364f8685f48b2c6ba284f01623a",
+        "crlfChecksum": "d9f9959ce67fc282e3e07e7e366ad23066881ab247496cb983e2e6e1a371a70c",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807103000_provision_attempt_idempotency",
+        "storedChecksum": "455b061b3a859017b5cdf11ac8b1e507fc4526aa7374a0de58db778b45216c44",
+        "lfChecksum": "455b061b3a859017b5cdf11ac8b1e507fc4526aa7374a0de58db778b45216c44",
+        "crlfChecksum": "c1a7199b1280164060c1c8f7572a494cc198d759966fd7a488dfd6bcbb55c595",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807120000_mail_suppression_and_delivery_journal",
+        "storedChecksum": "ddf2bb92422daecb69c9243c3c60664d044050b8e424629236f042a16554d5af",
+        "lfChecksum": "ddf2bb92422daecb69c9243c3c60664d044050b8e424629236f042a16554d5af",
+        "crlfChecksum": "9042b786b65dd735bb913c7aa089057613aeaa69d58917c3be07a430f107c1cc",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807150000_mail_delivery_claim_epoch",
+        "storedChecksum": "2d952ac9d0b6b71944610d085e225dbe54350a2b3ba5d3f44eb38398e8242666",
+        "lfChecksum": "2d952ac9d0b6b71944610d085e225dbe54350a2b3ba5d3f44eb38398e8242666",
+        "crlfChecksum": "77b89ecbd08c958f7887b3b1c15a0dc50e3f7700b6d470be20f8d014b06840bd",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807170000_subscription_lifecycle_dunning",
+        "storedChecksum": "3e779a6549925cb17c9cabb83c5986b0bcc2a0bc6385c62ee44449261491b3a3",
+        "lfChecksum": "3e779a6549925cb17c9cabb83c5986b0bcc2a0bc6385c62ee44449261491b3a3",
+        "crlfChecksum": "49725159f9522f1f2011e49fbc07ff0f51711f22b448d61a297bbeac44d39081",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807190000_billing_invoice_charge_attempts",
+        "storedChecksum": "527d5937e1164aa7ae7ffcb1e8a3102ee64ae4642a6948626609f43fff3dcd9c",
+        "lfChecksum": "527d5937e1164aa7ae7ffcb1e8a3102ee64ae4642a6948626609f43fff3dcd9c",
+        "crlfChecksum": "dd3c49ee7b81812d965272953c195ed21c1cbf5e7ec129db2fa4668f87da1d20",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807200000_self_signup_attempt_journal",
+        "storedChecksum": "c68c1e258e42e6dc492894f971789cfcd32bb8bf7cfa0da7f711cb68ba6f9be0",
+        "lfChecksum": "c68c1e258e42e6dc492894f971789cfcd32bb8bf7cfa0da7f711cb68ba6f9be0",
+        "crlfChecksum": "00bfb7ebc6169b5114ce4267456b7794af13a3dae17cc002d00b115a5135b020",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807210000_backfill_channel_bill_subtotal",
+        "storedChecksum": "b31760ca6700a6ce81f258f89ddae579f7acf7e3a5da43ba2928e0e89fc7d9f4",
+        "lfChecksum": "b31760ca6700a6ce81f258f89ddae579f7acf7e3a5da43ba2928e0e89fc7d9f4",
+        "crlfChecksum": "30d45b4c5b523a0583a2a5fb1f08b2e00f90991ab54f7b3a41832f9b3810b1a1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807220000_order_item_cogs_and_recipe_snapshot",
+        "storedChecksum": "cf04ee5ecace8444a68584ed76bde2aefc5b2921c4a7768a0dee60e5f014eb7c",
+        "lfChecksum": "cf04ee5ecace8444a68584ed76bde2aefc5b2921c4a7768a0dee60e5f014eb7c",
+        "crlfChecksum": "6702b9580b3938a1954201367f305f3cfb93fed6cd7f4054f090332fa566e993",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807230000_cash_register_duty_segregation",
+        "storedChecksum": "28ce28f9c6cc101d8a5580dbb22a3a1db27b01fa09884f8f2ee8c0404c888612",
+        "lfChecksum": "28ce28f9c6cc101d8a5580dbb22a3a1db27b01fa09884f8f2ee8c0404c888612",
+        "crlfChecksum": "c5aada7e44d0784a4cc4197029db291233226bb6194b79d2a83d8390950c2528",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260807235000_branch_settings_public_quote_hourly_cap",
+        "storedChecksum": "d79df5690d1df7685246f09dba3edc8357a4a919b1cc9e5f581a79be4b7887f0",
+        "lfChecksum": "d79df5690d1df7685246f09dba3edc8357a4a919b1cc9e5f581a79be4b7887f0",
+        "crlfChecksum": "0149f4b37d579a5ad8039c33480df954913649b72fd949feb430972039cd007d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260809210000_alert_delivery_web_push",
+        "storedChecksum": "346ece2c025f80027900a1a77703af5fbd8996267a1a19b317f0a009ad58c806",
+        "lfChecksum": "346ece2c025f80027900a1a77703af5fbd8996267a1a19b317f0a009ad58c806",
+        "crlfChecksum": "d7760d8f0c62c11e25052ebf3aa80b99a2124b8b84434c30d670397543e86692",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260809233000_integration_cursor_read_indexes",
+        "storedChecksum": "fea37749f438eb182353a937815a05d525d23bd58a59a153360bc6ae07200cdf",
+        "lfChecksum": "fea37749f438eb182353a937815a05d525d23bd58a59a153360bc6ae07200cdf",
+        "crlfChecksum": "183f0a871886e15243cb782a98de815503f7ef0826139840b2f5e52b1ccb0cf5",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260810034000_tenant_feature_flag_events",
+        "storedChecksum": "985d7bc4522fbb497585737f0cbcb3e3a5bb74f8ffd2e694b6b0bf8cc2b91119",
+        "lfChecksum": "985d7bc4522fbb497585737f0cbcb3e3a5bb74f8ffd2e694b6b0bf8cc2b91119",
+        "crlfChecksum": "1e524b649d8b2c5ae3e7ec0ec0777733413140da196ba8abe9f9bfa18f723ee7",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260810080000_kitchen_ticket_cursor_index",
+        "storedChecksum": "5a9990606fce01ca998c0c249166ddeb141bc55d90951a4eb54272c28d5d54a5",
+        "lfChecksum": "5a9990606fce01ca998c0c249166ddeb141bc55d90951a4eb54272c28d5d54a5",
+        "crlfChecksum": "2672a0cf014b617fb2d8a46c522ce5386c2fa35d3fd5e4e60930755978945298",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260810120000_courier_pay_model",
+        "storedChecksum": "40251a7af5bb8a70d166eb0a8f59bdcfb1097741682a0db4d24fd91936758284",
+        "lfChecksum": "40251a7af5bb8a70d166eb0a8f59bdcfb1097741682a0db4d24fd91936758284",
+        "crlfChecksum": "435d59eb090a1f1e16766bbeb47070981b9b772e02f3183c599acd28d76d1ba4",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260810210000_loja_publica_confiavel",
+        "storedChecksum": "c8c2b3b5817711581d7ddebc951f27efff2632c0b67a0db77441f8e1a0fe699e",
+        "lfChecksum": "c8c2b3b5817711581d7ddebc951f27efff2632c0b67a0db77441f8e1a0fe699e",
+        "crlfChecksum": "5e1c34c14b6bb1fa32b8e2b5dcad3524b0e585e34c1a5d86cf811b45275535d1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260811120000_costura_entregas_e_horario",
+        "storedChecksum": "2606613b08121772b7e92092572022f3e4951d81d88817a08a5437cecb8f4e8b",
+        "lfChecksum": "2606613b08121772b7e92092572022f3e4951d81d88817a08a5437cecb8f4e8b",
+        "crlfChecksum": "a280ad8cce0ee6b297c03e3fefa3e63528e3aa99911444b66c052d1d03e52da9",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260811150000_pagamento_do_marketplace",
+        "storedChecksum": "00e66ea6f11ada6fdccf0fd920cb91015e16ecd67810e72fc6e1ec525c5898af",
+        "lfChecksum": "00e66ea6f11ada6fdccf0fd920cb91015e16ecd67810e72fc6e1ec525c5898af",
+        "crlfChecksum": "d6d0a7658dfe5fdfc47c4ec9c48deff7c9f6ee829692acece8437e03d0499869",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260811170000_promessa_da_retirada",
+        "storedChecksum": "c6418a76007baddbb4d77a0d417f07ca9b0613603d5387898bd99ac54fe6e98b",
+        "lfChecksum": "c6418a76007baddbb4d77a0d417f07ca9b0613603d5387898bd99ac54fe6e98b",
+        "crlfChecksum": "f17d5273ef44a464399b67d3492290698893f8e02972df0d3841ee9daf76953a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260811180000_desistencia_do_cliente",
+        "storedChecksum": "7ff45b7ac0bdc65eb20790e9816385d9f05c1cb7034d7b5e63beb05153ef61ae",
+        "lfChecksum": "7ff45b7ac0bdc65eb20790e9816385d9f05c1cb7034d7b5e63beb05153ef61ae",
+        "crlfChecksum": "f0b4355cb85a62e57a55fbb20bf8d6b45dc0cd9dad457063ed67b93c107dc428",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260812010000_tenant_isolation_public_coupon_relations",
+        "storedChecksum": "f7c64d835ed1ce8f17708cf6ab5a5e5d5a0e27b31c738e528367f08e1e7adc2f",
+        "lfChecksum": "f7c64d835ed1ce8f17708cf6ab5a5e5d5a0e27b31c738e528367f08e1e7adc2f",
+        "crlfChecksum": "a833d7750569f2334f427a53a5459a27cdb8eaae5481af6f96c2600612e691fa",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260812020000_idempotency_transaction_kernel",
+        "storedChecksum": "5df0b765c17e53b76b90f98d7e49de4b1790f20a5346b4cc94759d8e4e6aad5b",
+        "lfChecksum": "5df0b765c17e53b76b90f98d7e49de4b1790f20a5346b4cc94759d8e4e6aad5b",
+        "crlfChecksum": "8fddbdb5b40a8bdf58645484632f898856c5ebd69554a2675df4029f00d638f7",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260812043000_money01_regionalization_expand",
+        "storedChecksum": "ace5319dc12d18d900801d072701a1686d8ff06c2c4045cdba9af6a5bc5e3417",
+        "lfChecksum": "ace5319dc12d18d900801d072701a1686d8ff06c2c4045cdba9af6a5bc5e3417",
+        "crlfChecksum": "d82349a3e58620f0d48dc4cb60769c1e1f843b5af86122164200d01148cfea05",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260812044000_money01_money_constraints_expand",
+        "storedChecksum": "4cc64aa4779ea4525f2ce730155f5c75fccd467758f3e1a8b64761204d9750f9",
+        "lfChecksum": "4cc64aa4779ea4525f2ce730155f5c75fccd467758f3e1a8b64761204d9750f9",
+        "crlfChecksum": "c048e6293e26a893e02f9ddb0f7541cd94195a8b5f5d12cd99bc89505050a343",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260812045000_pub01_public_order_idempotency",
+        "storedChecksum": "632e048efab521761b08fd0a445488ffb55d95e8d01cbeb58b30196167946f43",
+        "lfChecksum": "632e048efab521761b08fd0a445488ffb55d95e8d01cbeb58b30196167946f43",
+        "crlfChecksum": "81cd2494a27c9ecdcde0083550da5bbb6d7028548aa50437ddc2d52dc18b5766",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260813010000_px02_refund_intent_dl01_delivery_cas",
+        "storedChecksum": "08b74aed3d6703c7aece6c082d2dc7287de89468802628bc68dbb46803456f0a",
+        "lfChecksum": "08b74aed3d6703c7aece6c082d2dc7287de89468802628bc68dbb46803456f0a",
+        "crlfChecksum": "c79016d5aed58d0264a1b73933116741598a7008b13dfa10cb1ff41097e6d1bc",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260813020000_ai01_ai02_private_chat",
+        "storedChecksum": "5046d0e3ea05270d5a605118068212579f383e25945fdf1d1da082d01eab63bc",
+        "lfChecksum": "5046d0e3ea05270d5a605118068212579f383e25945fdf1d1da082d01eab63bc",
+        "crlfChecksum": "0239345775e9923655043bfedd453008ea3ec2c1b9591008b247705f22407901",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260815060000_backfill_default_floor_objects",
+        "storedChecksum": "3031eb6a2aca999b6f0376ddd90d262e00e5645467c5448fd1c50e8a29a9028f",
+        "lfChecksum": "3031eb6a2aca999b6f0376ddd90d262e00e5645467c5448fd1c50e8a29a9028f",
+        "crlfChecksum": "ced69f6ac5c2eac8476716c1e202b0a202218c292bc7fb14e5da2ac47890f863",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260815130000_document_permissions_backfill",
+        "storedChecksum": "b762c9cd2a56a9e70b49bca9b583ff5dacddd8c4ea9c233d427ed0ba14cf8e1d",
+        "lfChecksum": "b762c9cd2a56a9e70b49bca9b583ff5dacddd8c4ea9c233d427ed0ba14cf8e1d",
+        "crlfChecksum": "1e6f0d53ae13a463251d84eb6ffb33d0e6bfe5543665f29135f447c08e2d55ee",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260815160000_bill_courtesy_authority",
+        "storedChecksum": "34f7b75d0214b0239fd332d103b408070372a45d0a7f81f8f2403dfe510feee2",
+        "lfChecksum": "34f7b75d0214b0239fd332d103b408070372a45d0a7f81f8f2403dfe510feee2",
+        "crlfChecksum": "5c75c931dcf7a6e26afa63d3cb6b699eac7f18e1e4d24ba668ca570dc1b7ad30",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260815170000_money01_cash_adjustment_signed_amount",
+        "storedChecksum": "717ba0e3189608850335e330a5f198489e86bcfaa43754ffe8f1912059334eb1",
+        "lfChecksum": "717ba0e3189608850335e330a5f198489e86bcfaa43754ffe8f1912059334eb1",
+        "crlfChecksum": "fb2691230e2b9d48b7f601661cbcf30a66ab42add18d9ecdf635f8700eba19e1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260816120000_recibo_da_secao_do_catalogo",
+        "storedChecksum": "cc11c189a6fa8d6c96f2060a329f2b6280742de3f2393ea2aaa0b7c7d24097ef",
+        "lfChecksum": "cc11c189a6fa8d6c96f2060a329f2b6280742de3f2393ea2aaa0b7c7d24097ef",
+        "crlfChecksum": "cad2951a02fe097fb2d89ac752504962cd8685c80c7e2fe98fedb5cdd805d74e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260817140000_courier_run_link",
+        "storedChecksum": "7a5bfcfa4c67ba9a6acb67be46e7edd30b1e750bb2b064de70ff7c546f9c3c12",
+        "lfChecksum": "7a5bfcfa4c67ba9a6acb67be46e7edd30b1e750bb2b064de70ff7c546f9c3c12",
+        "crlfChecksum": "0bd166386e6ebb5780810aba76624fe209291894ac5455b0afb3e53e7be90153",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260817160000_media_assets",
+        "storedChecksum": "9e7b326248645098c445d0c1f855c69643d6a6c9b8a5c93e0bbc28312bd950f2",
+        "lfChecksum": "9e7b326248645098c445d0c1f855c69643d6a6c9b8a5c93e0bbc28312bd950f2",
+        "crlfChecksum": "bcff7812ea1c4977a7c11115179389369d52fa35b226854deeeae0cab5d51303",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260817180000_public_store_theme",
+        "storedChecksum": "2d5380a05e5c6d15cdc1a9e5662660fd9e3789cd307e5b9373d04103b627edef",
+        "lfChecksum": "2d5380a05e5c6d15cdc1a9e5662660fd9e3789cd307e5b9373d04103b627edef",
+        "crlfChecksum": "7430772ebec0c170932e207db1672879949af03e4d5f420f4912cd769d449544",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260817200000_categoria_em_destaque",
+        "storedChecksum": "5a5c25126249d1c54968879d353ff03fb461ea3bbebb135b85d114f2438b4637",
+        "lfChecksum": "5a5c25126249d1c54968879d353ff03fb461ea3bbebb135b85d114f2438b4637",
+        "crlfChecksum": "1c65005f6c7b631449010c1a756611e00e47f6f0b95cb9a4d16d4afb1997de31",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260817220000_visitas_da_loja",
+        "storedChecksum": "af175591063b314a6db4b2de8a43255a3217bb4223601042482b77cb57e11847",
+        "lfChecksum": "af175591063b314a6db4b2de8a43255a3217bb4223601042482b77cb57e11847",
+        "crlfChecksum": "7c3a66a2cb709f68d67368648e7179301063f4f1c971329d0e78a405c3f044ac",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260817230000_pix_online_metodo_proprio",
+        "storedChecksum": "fbf9a44c466c6bcc9d6869f74837112bfd76dbc25f2c8f0234ce55bca982b47d",
+        "lfChecksum": "fbf9a44c466c6bcc9d6869f74837112bfd76dbc25f2c8f0234ce55bca982b47d",
+        "crlfChecksum": "528ba94cb4c3c3cfa917b9c0929206c733b2ca3aae42578c6db2da8357df2ad8",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260817233000_taxa_e_liquidacao_da_cobranca",
+        "storedChecksum": "b3b447c8ce7e2dee969410c23295bd6f0cb5eafdb188a568e6b0e3ccc2b3563e",
+        "lfChecksum": "b3b447c8ce7e2dee969410c23295bd6f0cb5eafdb188a568e6b0e3ccc2b3563e",
+        "crlfChecksum": "5f9c48200021002eb03db6f793a0378bc1af10d84c316398e5baabed98a9e15c",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260818010000_vale_refeicao_no_link",
+        "storedChecksum": "bb0c58674068c6bf20e82f3636d2c2f6f8bfad02203b4bcd8e92a77b0c82bbd5",
+        "lfChecksum": "bb0c58674068c6bf20e82f3636d2c2f6f8bfad02203b4bcd8e92a77b0c82bbd5",
+        "crlfChecksum": "2d07c54d3e903a5043809d02251759c4e759157af60e8c5d1989809415a84778",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260818020000_cartao_online_no_link",
+        "storedChecksum": "316e9fe52cce205ce7e6cd0234ba6430ab06e077a62a1cbf155719bb084ea1b0",
+        "lfChecksum": "316e9fe52cce205ce7e6cd0234ba6430ab06e077a62a1cbf155719bb084ea1b0",
+        "crlfChecksum": "4084d52c034e85fba9e59db9055320fa14c988d0acba96756ca0cd472247b1be",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260818050000_cartao_online_politica_e_trilho",
+        "storedChecksum": "36705a763e49d98d66bb8b7783cd7d2645f20e293353972a5e64eaf3b2aea285",
+        "lfChecksum": "36705a763e49d98d66bb8b7783cd7d2645f20e293353972a5e64eaf3b2aea285",
+        "crlfChecksum": "ae756dec1892ad9aaf5d72073d294331187c1984a8020a58973e9609a807da77",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260822113000_catalog_item_price_command",
+        "storedChecksum": "31a4987c524bc56b9fe62a7a605c3097caa1972b3216d9d1c5661f8f011e722d",
+        "lfChecksum": "31a4987c524bc56b9fe62a7a605c3097caa1972b3216d9d1c5661f8f011e722d",
+        "crlfChecksum": "e58d24b459b67fa5610eb8480cf6f9bbcee32fd4f5782d3db10aea07329141d0",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260822150000_channel_finance_on_demand_request",
+        "storedChecksum": "014eb4ea4f7df77cabc859de7e18d2b037bcae53ae270e98f93a2b5e5f0426dc",
+        "lfChecksum": "014eb4ea4f7df77cabc859de7e18d2b037bcae53ae270e98f93a2b5e5f0426dc",
+        "crlfChecksum": "40125208fde4237964ed71ebdb424eaf10bb444973bf7c62a4445f10f5e4bfd4",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260822150100_partner_created_at_and_last_poll",
+        "storedChecksum": "0e776e3e80fff5546d585de8cd88db40d0c639c3c3b87ed585382221bec81a2d",
+        "lfChecksum": "0e776e3e80fff5546d585de8cd88db40d0c639c3c3b87ed585382221bec81a2d",
+        "crlfChecksum": "7abf66f7a59e7915bb5d94f6b941db98e9677c85bd243cb8720bbf2cd2e9946a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260822160000_webhook_receipt_payload",
+        "storedChecksum": "9bc10508387f7d2ee371383384a9248cbf9b3168ceb6d0f09cf944ef8c86acd1",
+        "lfChecksum": "9bc10508387f7d2ee371383384a9248cbf9b3168ceb6d0f09cf944ef8c86acd1",
+        "crlfChecksum": "7a8aafa08e3a9132492fb56ab7dd0a322e606b69db75ce04a278ea3350e9a958",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260822160100_consumer_cancellation_commands",
+        "storedChecksum": "ca9f1af8f709e81bd0ed94c9fb12afd74ded7830b7e52105089a31d5b248afef",
+        "lfChecksum": "ca9f1af8f709e81bd0ed94c9fb12afd74ded7830b7e52105089a31d5b248afef",
+        "crlfChecksum": "1c8d349a9c7de6ff8f653a0f51dff546a032cb571af1b0645bdc33f15eda73a4",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260825120000_regua_de_inadimplencia_limited_e_agendada",
+        "storedChecksum": "d019f4e0b67def9429dccc1859c4e268e1be42f291d87b8f588b203b9367cccc",
+        "lfChecksum": "d019f4e0b67def9429dccc1859c4e268e1be42f291d87b8f588b203b9367cccc",
+        "crlfChecksum": "3f4021a0306588af7ee9cf86cbdda0d2c5783567b415e37cc1e0d1e6977d4e43",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260825120100_regua_de_inadimplencia_invariantes",
+        "storedChecksum": "6e9a094c3a1e30d3dacac14b5be945e658d6d4d0c80dca205b1f147538ffd7a2",
+        "lfChecksum": "6e9a094c3a1e30d3dacac14b5be945e658d6d4d0c80dca205b1f147538ffd7a2",
+        "crlfChecksum": "f433defc75eb823897a7849b341769b1868706314eb77763cdb7293412eff90e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260825140000_conta_que_recebe_por_filial",
+        "storedChecksum": "16e423b922232bf4e4d527d3ca94dd494d1550989400990fae96ebd8b6e004e6",
+        "lfChecksum": "16e423b922232bf4e4d527d3ca94dd494d1550989400990fae96ebd8b6e004e6",
+        "crlfChecksum": "73397bf881011b1c32c45202226f8558f0f81dbec3ce9a7d864bfec2e80b228b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260825140100_conta_de_recebimento_por_filial",
+        "storedChecksum": "3d7147641846a75c089bf32b12c0b2b7890262ef4af37141c8cd4ea12f5cd4bb",
+        "lfChecksum": "3d7147641846a75c089bf32b12c0b2b7890262ef4af37141c8cd4ea12f5cd4bb",
+        "crlfChecksum": "c91cfe189abc90c6c9765626bcd503d3eee988a1ffb962c143a959a5e526a370",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260825170000_cobranca_esperando_o_pagador",
+        "storedChecksum": "3220746241e1fe169902d839663761650d8fcd3747593afe3dc5d5bbaf2cb8cb",
+        "lfChecksum": "3220746241e1fe169902d839663761650d8fcd3747593afe3dc5d5bbaf2cb8cb",
+        "crlfChecksum": "ef5f4839f8c5dad4414a67c1cec398dc0d844d80728e4a003e0bbd60f7e79481",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260826120000_ip_e_dado_pessoal",
+        "storedChecksum": "2c8c51cfcfb430ccce1884b96148609fcf3003856bc52bb852bd067c26ea9626",
+        "lfChecksum": "2c8c51cfcfb430ccce1884b96148609fcf3003856bc52bb852bd067c26ea9626",
+        "crlfChecksum": "15fc8439369c8858fe8fbe0a42e8202f3596fe3f4f89046ace2f6be88fb81ab8",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260826130000_cliente_de_cobranca_do_mawall",
+        "storedChecksum": "2aa939cd802bced1dbd5bcc7faa6eb5bc3881dbe2dfa51ffc8ead0d0859e87d3",
+        "lfChecksum": "2aa939cd802bced1dbd5bcc7faa6eb5bc3881dbe2dfa51ffc8ead0d0859e87d3",
+        "crlfChecksum": "cc6ccc8b9d053341e0766c08c5a4273edbaae18bc273af9b6446c74a6dd8aa54",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260826135000_money01_caixa_zerado",
+        "storedChecksum": "09a8b2d105efd0ef2a3273ddd114619a37bd64d077b6e27f6df44b27ab4f4ebd",
+        "lfChecksum": "09a8b2d105efd0ef2a3273ddd114619a37bd64d077b6e27f6df44b27ab4f4ebd",
+        "crlfChecksum": "ea2b79c0b82d939ddcc8683ca5a872327aa1c07931b3f66b98801124305a7eb1",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260826140000_money01_validacao",
+        "storedChecksum": "ed17ee72ae19e2e58f27be8ea8e1f43b474a8476f9c00222dd6c0c8d861513af",
+        "lfChecksum": "ed17ee72ae19e2e58f27be8ea8e1f43b474a8476f9c00222dd6c0c8d861513af",
+        "crlfChecksum": "703fdb036563aa387a38cc39b97e2662398d8d94858501db0a597392f15fec48",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260826150000_chave_publica_da_conta",
+        "storedChecksum": "66ca8d2370cbb3fd1627c4896ecd7806ca105d95181d48c1c040d4668c41be82",
+        "lfChecksum": "66ca8d2370cbb3fd1627c4896ecd7806ca105d95181d48c1c040d4668c41be82",
+        "crlfChecksum": "1e31c3b5040fbce4669e07b8937c4be237d18d25d28dc6da1849cbd27f7f3f16",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260826160000_maquininha_pareada_por_filial",
+        "storedChecksum": "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
+        "lfChecksum": "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
+        "crlfChecksum": "8b97ca5d9b34687e3c76def7f3fe093996afc764553145c8079eb9dd9458b7ac",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260826170000_pagar_antes_de_a_loja_ver",
+        "storedChecksum": "facaf625db59f180eac7b0cd616988d80cb08a7b562e8e00ef36ea058f010215",
+        "lfChecksum": "facaf625db59f180eac7b0cd616988d80cb08a7b562e8e00ef36ea058f010215",
+        "crlfChecksum": "a883d27b399f440308659993c3c772ea900c905cd8d73e62e4a050165ed831a8",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260826180000_pix_e_cartao_ja_vem_ligados",
+        "storedChecksum": "e59a46ae6ce4ec365d51d9d04dfb88a44ad7317342cef42713a2abb046247cb2",
+        "lfChecksum": "e59a46ae6ce4ec365d51d9d04dfb88a44ad7317342cef42713a2abb046247cb2",
+        "crlfChecksum": "8ec35bf090f439c2fd953ac51ffef531da8754957c61d208965f3539a87a714e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260827120000_pix_ligado_so_onde_ha_conta",
+        "storedChecksum": "42b4c4d5a36be60c94662658c7fdef61259f475bca25f2066c489876c0106a8b",
+        "lfChecksum": "42b4c4d5a36be60c94662658c7fdef61259f475bca25f2066c489876c0106a8b",
+        "crlfChecksum": "885035bd235b86f5ec8cdc2a1b662cb5603e05038bb86e02c3e565bb1bbd8f03",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260827140000_o_pedido_so_chega_depois_de_pago",
+        "storedChecksum": "9aa4c9666bec76536ca719b0bdc4d58e2a38a23199569381a96a9df551586f7f",
+        "lfChecksum": "9aa4c9666bec76536ca719b0bdc4d58e2a38a23199569381a96a9df551586f7f",
+        "crlfChecksum": "78ff5624c9d8aaf2ad0614e4d4d586a4efbd48f5788450c045d313e239060dd0",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260827160000_o_link_aceita_qualquer_valor",
+        "storedChecksum": "f61281fd40a29b0dfd33a61217c5e2c9d0d965794d9a96a6849aaa6f8541cb79",
+        "lfChecksum": "f61281fd40a29b0dfd33a61217c5e2c9d0d965794d9a96a6849aaa6f8541cb79",
+        "crlfChecksum": "c3554974b331c8e0f71040c601d7e1678d834e04e9ddc7c726c16fbb03a17b0b",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260829120000_logistica_reversa_ate_a_origem",
+        "storedChecksum": "d8b7e2613db9324d62b5e924c1bfdb8eeb054540bc9d91d225b6168ee1a189d4",
+        "lfChecksum": "d8b7e2613db9324d62b5e924c1bfdb8eeb054540bc9d91d225b6168ee1a189d4",
+        "crlfChecksum": "10ef3b925cfbdce9a1ac192913c743b8f1cc0b1af5f5b2c59dbee4b35336f966",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260829130000_pos_core_a_capability_do_produto",
+        "storedChecksum": "5db74eb2da52cc694af40288fc017107da23d8d6f135a571cf4ac2937dbe4938",
+        "lfChecksum": "5db74eb2da52cc694af40288fc017107da23d8d6f135a571cf4ac2937dbe4938",
+        "crlfChecksum": "b1b8d7b04a29e65728bf0f252f55331720be5250a2d7e58c6ea179762f26d4c7",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260829140000_livro_diario_do_uso_da_api_do_ifood",
+        "storedChecksum": "313b2b310f8a0d032ae005738d20b2972d68515185f1779cc00c708b0e2da7b1",
+        "lfChecksum": "313b2b310f8a0d032ae005738d20b2972d68515185f1779cc00c708b0e2da7b1",
+        "crlfChecksum": "45f9a117ab6efb86c98b26831af0c01ca2aad1d2ea530fc661734cc2cef5f89a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260829160000_livro_do_repasse_do_canal",
+        "storedChecksum": "75fec2a737345cf775b82abdc0625f4b72b8a8e05674d445adc29241c6def586",
+        "lfChecksum": "75fec2a737345cf775b82abdc0625f4b72b8a8e05674d445adc29241c6def586",
+        "crlfChecksum": "e6a092a1ead746422a69165b738420f6a3f709527a3daa8c673d2dbc82ea39e9",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260829180000_a_escada_do_encerramento",
+        "storedChecksum": "79ef4fa6b83160cb26ee2af7353273c92166cb074a5f20bf14f616d6eccd9e4f",
+        "lfChecksum": "79ef4fa6b83160cb26ee2af7353273c92166cb074a5f20bf14f616d6eccd9e4f",
+        "crlfChecksum": "a783cf3ffc27a14a9d440265e898ed8f45450c84a6530aa417299dffd378dbdd",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260829180000_credencial_entregue_pela_plataforma",
+        "storedChecksum": "78540a310d9f4b3a86d1e7498cbcdf2a72122abcec28455faac682f54d76ee8f",
+        "lfChecksum": "78540a310d9f4b3a86d1e7498cbcdf2a72122abcec28455faac682f54d76ee8f",
+        "crlfChecksum": "c54cf911af6643b6c964292f325443c427666095bb315d1f9b21f5f9fa70b10d",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260830120000_a_purga_sem_tenant_e_os_indices_que_a_sustentam",
+        "storedChecksum": "1b011361c84d245cf190232c573b77009ec225f3a8fe000e53be5778afc8f912",
+        "lfChecksum": "1b011361c84d245cf190232c573b77009ec225f3a8fe000e53be5778afc8f912",
+        "crlfChecksum": "c6583f48d95f2dc5ac543603f3238eaeb105e0df08655e18bc14d929cff37d97",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260902120000_a_disputa_do_cartao_tem_estado",
+        "storedChecksum": "b27f133ae2ee6c7c1eaff85f256d031bbf540ae9b50e3dd415cd57c45e5434b1",
+        "lfChecksum": "b27f133ae2ee6c7c1eaff85f256d031bbf540ae9b50e3dd415cd57c45e5434b1",
+        "crlfChecksum": "f1400abef9cdd61ea318ca749245b4b5c4eaf673577b66eefc1ff82d54df78d2",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260902120000_o_aviso_do_pedido_pago_nao_se_perde",
+        "storedChecksum": "fbcb420324c9684c707228b2856b3d5c92f65af333edaef9a95b97879069ee97",
+        "lfChecksum": "fbcb420324c9684c707228b2856b3d5c92f65af333edaef9a95b97879069ee97",
+        "crlfChecksum": "7e74423c8c005e57a19315dda40528aa1ec3d3edb1ef13092a031520e0e6ec6a",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260902160000_o_aviso_de_privacidade_do_link",
+        "storedChecksum": "bc928cfca570af6779e8ebe5028561c45cab23dca7e136eadf63d05ec67bc97b",
+        "lfChecksum": "bc928cfca570af6779e8ebe5028561c45cab23dca7e136eadf63d05ec67bc97b",
+        "crlfChecksum": "ee786c5e3760170db95c980fe3ccf23616684b1576119548e3274f9cb7262227",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260902220000_segundo_fator_errado_conta_tentativas",
+        "storedChecksum": "de09a9068026308f39cd6f2bfefbd12637c259b2e92e7b70d8b90f2eca514f42",
+        "lfChecksum": "de09a9068026308f39cd6f2bfefbd12637c259b2e92e7b70d8b90f2eca514f42",
+        "crlfChecksum": "23b05e36d5e11c286dbe85c00dea11473921aacaf741e44ffbc4c89c2da2e255",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260903120000_o_86_do_complemento",
+        "storedChecksum": "aeb6dbbce5746b56013b6540391baa22654241ad6e708adbd99af49e9126fceb",
+        "lfChecksum": "aeb6dbbce5746b56013b6540391baa22654241ad6e708adbd99af49e9126fceb",
+        "crlfChecksum": "95fc7356d210081707420f4e4a7936ba0261ec421e427d47d16743885ef6bc96",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260908143000_floor_map_studio",
+        "storedChecksum": "e1566a9d0f041fff17e5c327dc6c03f4194c0ed73afb7cf146c8797f548a6a6f",
+        "lfChecksum": "e1566a9d0f041fff17e5c327dc6c03f4194c0ed73afb7cf146c8797f548a6a6f",
+        "crlfChecksum": "68c4bfaa38d630f643607a7ade47dcb67f001f8eeb00fc50a97bff630f5fe8b6",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260914120000_product_video",
+        "storedChecksum": "01ff558524283a225967c4b2d21db11ecc737367a5f60aefed437978d3ba21fb",
+        "lfChecksum": "01ff558524283a225967c4b2d21db11ecc737367a5f60aefed437978d3ba21fb",
+        "crlfChecksum": "68ad414f49b4bc3aa7e7c72d0dc96c01a951bfb6a452cc99b65877184d4bebf9",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260914130000_product_gallery",
+        "storedChecksum": "1ad066e0b74a9e4917743b19c40e01967241599813ef4765e78c35c85be5c01b",
+        "lfChecksum": "1ad066e0b74a9e4917743b19c40e01967241599813ef4765e78c35c85be5c01b",
+        "crlfChecksum": "cdc97f38dbaf7735b8b421bca1534e57131dda1af95c7067593cc2470109b1f7",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260915010000_product_media_upload",
+        "storedChecksum": "88c014eb974d50db0d00bf9a1568c96fd3f770ab75ff1b23f4659a00289485b8",
+        "lfChecksum": "88c014eb974d50db0d00bf9a1568c96fd3f770ab75ff1b23f4659a00289485b8",
+        "crlfChecksum": "4413e9438126a87ed87a44d090aa4e35ebdb1ced4354e1e913daa4fe254623a2",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260918120000_courier_link_portal",
+        "storedChecksum": "3473df12c52ab41e770b44ee62c4290fb74b5a3196d8b17d7915b80724a62a23",
+        "lfChecksum": "3473df12c52ab41e770b44ee62c4290fb74b5a3196d8b17d7915b80724a62a23",
+        "crlfChecksum": "16b627e4904111a709c9d36315aafe4e706587a6e308f0c987c45e8c5fdb85d0",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260919000000_courier_photo_url",
+        "storedChecksum": "16069adbfa092c617ae15456e9a07683450bb44ec25a98195172569fc14a0c1b",
+        "lfChecksum": "16069adbfa092c617ae15456e9a07683450bb44ec25a98195172569fc14a0c1b",
+        "crlfChecksum": "efa0c02d30cbc4b9652c93eba3afbb1fca87622c1af02ee96ca791f93202630e",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260919090000_delivery_door_code",
+        "storedChecksum": "3f508f4b2fb6dcbe159e5735489d074d52fe79a247a047492f4029b2573b3b63",
+        "lfChecksum": "3f508f4b2fb6dcbe159e5735489d074d52fe79a247a047492f4029b2573b3b63",
+        "crlfChecksum": "d2784dd8780268ad32e4f91ba982bf9cc174e4d86654c645ae54f8937808a689",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260919160000_delivery_code_waive_rbac",
+        "storedChecksum": "e936980d2f6300e57b50534692fb6de738964c54864d8eb12c13a578325c71b3",
+        "lfChecksum": "e936980d2f6300e57b50534692fb6de738964c54864d8eb12c13a578325c71b3",
+        "crlfChecksum": "5c8c58de684702ff58d14e319c1055a719a89b75be488308ed5fc3225ece8275",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260919170000_a_volta_tem_tracado_proprio",
+        "storedChecksum": "bec5cb8f0e2d13a58fc6ecaf3e5ad3a6bc92bf69bd0ac295f2967882d03ac63f",
+        "lfChecksum": "bec5cb8f0e2d13a58fc6ecaf3e5ad3a6bc92bf69bd0ac295f2967882d03ac63f",
+        "crlfChecksum": "ebe4315ae909993614d7b88e7d9a52520329777077f116d41de267408ba821eb",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260922120000_courier_observed_journey",
+        "storedChecksum": "b0db85ff96f994c13deab7a42751646829891737efb116e7caf7e1177834e03a",
+        "lfChecksum": "b0db85ff96f994c13deab7a42751646829891737efb116e7caf7e1177834e03a",
+        "crlfChecksum": "90b1acd80dfe9cbc42e407534f00c3312069077fcae7d276a11df95878ba7126",
+        "match": "EXACT_LF"
+      },
+      {
+        "migrationName": "20260922121000_retention_personal_classes",
+        "storedChecksum": "a27ec41d6a395daceb14c81b8b4a1a2d2090b106623a5dcc3532a8e87da52512",
+        "lfChecksum": "a27ec41d6a395daceb14c81b8b4a1a2d2090b106623a5dcc3532a8e87da52512",
+        "crlfChecksum": "09af33d2d8d3cbe52ac0061ce31400fbfcb5dc5749dbb8f64990cd19cb618ee4",
+        "match": "EXACT_LF"
+      }
+    ],
+    "checksumSource": "git blobs from candidate 3cfcb5cb5cde468dd7f2ebf1946ef68f83094788; exact LF and CRLF variants compared independently; all other bytes preserved; physical schema drift not inspected"
+  },
+  "api": {
+    "status": 200,
+    "service": "restaurant-os-api",
+    "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+    "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+    "builtAt": "2026-09-22T18:56:39.742Z",
+    "processRole": "api",
+    "migrationHead": "20260922121000_retention_personal_classes",
+    "schemaFingerprint": "sha256:140bd065a03af211",
+    "configFingerprint": "6f2e22a220a9dc8d"
+  },
+  "criticalConfig": {
+    "TENANT_GUARD_MODE": {
+      "configured": true,
+      "value": "enforce"
+    },
+    "IFOOD_ENABLED": {
+      "configured": true,
+      "value": "false"
+    },
+    "INTEGRATION_WRITES_ENABLED": {
+      "configured": true,
+      "value": "false"
+    },
+    "AI_MODE": {
+      "configured": true,
+      "value": "read-only"
+    },
+    "PUBLIC_STOREFRONT": {
+      "configured": true,
+      "value": "true"
+    },
+    "PUBLIC_DELIVERY": {
+      "configured": true,
+      "value": "true"
+    },
+    "PUBLIC_PIX_ONLINE": {
+      "configured": true,
+      "value": "true"
+    },
+    "PUBLIC_CARD_ONLINE": {
+      "configured": true,
+      "value": "true"
+    },
+    "PUBLIC_ADDRESS_MAP": {
+      "configured": true,
+      "value": "true"
+    },
+    "COURIER_LINK": {
+      "configured": true,
+      "value": "true"
+    }
+  },
+  "fleet": {
+    "status": 200,
+    "registryConfigured": true,
+    "registryError": null,
+    "ok": true,
+    "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+    "commits": [
+      "d003aede3342b9c7dfcaf435aa4d9bd96933ad18"
+    ],
+    "migrationHeads": [
+      "20260922121000_retention_personal_classes"
+    ],
+    "schemaFingerprints": [
+      "sha256:140bd065a03af211"
+    ],
+    "expected": [
+      "api",
+      "worker-critical",
+      "worker-outbound",
+      "worker-analytics",
+      "kafka-consumer"
+    ],
+    "members": [
+      {
+        "component": "api",
+        "role": "api",
+        "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-22T18:56:39.742Z",
+        "configFingerprint": "6f2e22a220a9dc8d",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce"
+      },
+      {
+        "component": "kafka-consumer",
+        "role": "kafka",
+        "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-22T18:36:12.977Z",
+        "configFingerprint": "61188b9f1e9f9146",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce"
+      },
+      {
+        "component": "worker-analytics",
+        "role": "analytics",
+        "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-22T18:59:24.241Z",
+        "configFingerprint": "6bb83eb4f9dbe62b",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce"
+      },
+      {
+        "component": "worker-critical",
+        "role": "critical",
+        "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-22T18:48:22.290Z",
+        "configFingerprint": "f0a2b5cdb1a67c51",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce"
+      },
+      {
+        "component": "worker-outbound",
+        "role": "outbound",
+        "commit": "d003aede3342b9c7dfcaf435aa4d9bd96933ad18",
+        "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+        "builtAt": "2026-09-22T18:49:01.436Z",
+        "configFingerprint": "0cdc6fc24c74b56c",
+        "migrationHead": "20260922121000_retention_personal_classes",
+        "schemaFingerprint": "sha256:140bd065a03af211",
+        "tenantGuardMode": "enforce"
+      }
+    ],
+    "problems": []
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": "mawall-financial-recovery-go/1",
+  "sourceBase": "6d720b20a8366733af505ab9eff321d24b9018c9",
+  "sourceWorkingTree": true,
+  "branch": "codex/go-ifood-onboarding-20260923",
+  "hashes": {
+    "services/api/src/payments/payment-charges.service.ts": "7330d9db49df2b37664aeaa24566f5635daa837bdafb0c6b7f1bf059438394f0",
+    "services/api/src/payments/mercadopago-chargeback-notice.integration.spec.ts": "864c0cdd973feb8099f468c9355d13cb653571812dadaf3d19eeafb54d9ab4e1",
+    "services/api/src/payments/pix-charge-lifecycle.integration.spec.ts": "b28a3da05757c0717997d757432f1a7331fa2180e0fbf36eaa2becf6403cc8e1"
+  },
+  "baseline": {
+    "startedAt": "2026-09-23T08:27:37.694Z",
+    "finishedAt": "2026-09-23T08:29:03.481Z",
+    "passed": 23,
+    "failed": 3,
+    "clusterRemoved": true
+  },
+  "postgres": {
+    "startedAt": "2026-09-23T08:33:17.896Z",
+    "finishedAt": "2026-09-23T08:34:52.35Z",
+    "passed": 28,
+    "failed": 0,
+    "exitCode": 0,
+    "serverStopped": true,
+    "clusterRemoved": true,
+    "command": "node test/run-db-suite.mjs ./test/jest-integration.json --runTestsByPath src/payments/mercadopago-chargeback-notice.integration.spec.ts src/payments/pix-charge-lifecycle.integration.spec.ts --runInBand"
+  },
+  "unit": {
+    "suites": 6,
+    "passed": 85,
+    "failed": 0,
+    "command": "pnpm exec jest --runInBand --runTestsByPath src/payments/chargeback-e-disputa.spec.ts src/payments/card-charge-reconciliation.spec.ts src/payments/refund-intent.service.spec.ts src/payments/payment-reconcile-consumer.spec.ts src/payments/public-order-card-reconciliation.spec.ts src/payments/public-order-pix-reconciliation.spec.ts"
+  },
+  "lint": "PASS",
+  "externalFinancialWrites": 0,
+  "limits": [
+    "PSP doubles in local suites",
+    "No N-1 runtime in this financial suite",
+    "No live 3DS/decline/Pix refund/chargeback/D+1 proof",
+    "Financial correction not yet deployed"
+  ]
+}

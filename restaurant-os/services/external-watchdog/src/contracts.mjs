@@ -1,3 +1,5 @@
+import { fleetProblemsFrom } from "./fleet-problems.mjs";
+
 const SHA_40 = /^[a-f0-9]{40}$/u;
 const HEX_64 = /^[a-f0-9]{64}$/u;
 const UUID =
@@ -96,6 +98,7 @@ export class CheckError extends Error {
       expectedReleaseSha = undefined,
       deploymentId = undefined,
       diagnostic = undefined,
+      fleetProblems = undefined,
     } = {},
   ) {
     super(code);
@@ -111,6 +114,10 @@ export class CheckError extends Error {
     // um filtro de formato antes de chegar ao canal do dono. Um vigia que
     // repassa texto remoto para o Discord e um vigia que vaza.
     this.diagnostic = diagnostic;
+    // QUAL PECA DA FROTA REPROVOU, em tokens `componente:estado` de lista
+    // fechada (`fleet-problems.mjs`). Mesma regra do `diagnostic`: nunca o
+    // nome que veio da rede, so o token que o vigia reconheceu.
+    this.fleetProblems = fleetProblems;
   }
 }
 
@@ -205,7 +212,12 @@ export function validateApiFleet(value, now) {
     value.problems.length !== 0 ||
     !isFreshInstant(value.timestamp, now)
   ) {
-    throw new CheckError("FLEET_UNHEALTHY");
+    // A API responde 503 quando ha problema (e ai quem le e `classifyFleet`),
+    // entao um 200 com `problems` e contrato quebrado. Mesmo assim, se a lista
+    // veio, o dono merece saber QUAL peca — pela mesma peneira.
+    throw new CheckError("FLEET_UNHEALTHY", {
+      fleetProblems: isRecord(value) ? fleetProblemsFrom(value) : undefined,
+    });
   }
   return releaseIdentity(value);
 }

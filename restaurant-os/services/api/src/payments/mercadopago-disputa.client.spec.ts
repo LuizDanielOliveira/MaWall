@@ -53,6 +53,9 @@ function pagamento(status: string, detalhe: string, extra = {}) {
     status,
     status_detail: detalhe,
     collector_id: 516844801,
+    currency_id: 'BRL',
+    external_reference: 'charge-dispute',
+    live_mode: false,
     transaction_amount: 50,
     transaction_amount_refunded: 0,
     ...extra,
@@ -128,7 +131,10 @@ describe('consulta do pagamento (Pix e cartao) carrega a disputa', () => {
     const consulta = await new MercadoPagoCardClient(
       CREDENCIAL,
       http,
-    ).consultCharge('175917864848');
+    ).consultCharge('175917864848', {
+      referenceId: 'charge-dispute',
+      amountCents: 5000,
+    });
 
     expect(consulta).toMatchObject({
       paid: false,

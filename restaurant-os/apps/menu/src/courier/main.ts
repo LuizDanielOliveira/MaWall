@@ -15,9 +15,10 @@ import "@fontsource-variable/space-grotesk/wght.css";
 import "@fontsource-variable/hanken-grotesk/wght.css";
 import "../shop-tokens.css";
 import "./courier.css";
+import "./journey.css";
 
 import { mountCourierApp } from "./app.ts";
-import { renderGone } from "./render.ts";
+import { renderGoneFragment } from "./render.ts";
 import { tokenFromPath } from "./route.ts";
 import { initialState } from "./state.ts";
 import { defaultStore, readBranchCache } from "./storage.ts";
@@ -26,12 +27,17 @@ const root = document.getElementById("root");
 if (root) {
   const token = tokenFromPath(window.location.pathname);
   if (token) {
-    mountCourierApp(root, token);
+    mountCourierApp(root, token, {
+      mapToken: import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN ?? null,
+    });
   } else {
     // Sem token nao ha o que perguntar ao servidor: a tela e a mesma do link
     // vencido, com a filial do cache se houver.
-    root.innerHTML = renderGone(
-      initialState({ goneBranch: readBranchCache(defaultStore()) }),
+    root.replaceChildren(
+      renderGoneFragment(
+        initialState({ goneBranch: readBranchCache(defaultStore()) }),
+        root.ownerDocument,
+      ),
     );
   }
 }

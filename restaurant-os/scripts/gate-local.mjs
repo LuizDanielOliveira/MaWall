@@ -5,23 +5,27 @@
  * O workflow automatico usa `--plan` para classificar o diff dentro do job
  * obrigatorio. Mudanca irrelevante conclui explicitamente sem instalar
  * dependencias; workflow/deploy roda apenas o contrato correspondente; codigo
- * ou caminho desconhecido falha fechado e executa este gate requerido. As
- * suites de banco/processos e navegadores pertencem ao CI integral; drills e
- * a certificacao do release exigem suas provas especificas.
+ * ou caminho desconhecido falha fechado e executa este gate requerido, que
+ * desde 24/09/2026 inclui a integracao com Postgres real e a conta nova (tarefa
+ * 149). E2E, Kafka/Redpanda, provas de processo e navegadores pertencem ao CI
+ * integral; drills e a certificacao do release exigem suas provas especificas.
  *
  * Uso local:
- *   pnpm gate:local                 # gate requerido, local e reproduzivel
- *   pnpm gate:local -- --required   # mesmo gate, intencao explicita do CI
- *   pnpm gate:local -- --com-banco  # adiciona integracao e fresh-account
+ *   pnpm gate:local                 # gate rapido, sem banco
+ *   pnpm gate:local -- --required   # modo do CI: gate + integracao (Postgres)
+ *                                   # + conta nova (Postgres + Redis)
+ *   pnpm gate:local -- --com-banco  # gate rapido + as mesmas duas etapas de banco
  *   pnpm gate:local -- --fail-fast  # para no primeiro erro (modo do CI)
  *
  * Limites honestos:
- *  - o caminho padrao nao executa E2E, Kafka/Redpanda, browser matrix, restore
- *    nem o gate integral de release;
+ *  - nenhum modo executa E2E, Kafka/Redpanda, browser matrix, restore nem o
+ *    gate integral de release; o modo sem flag nao toca banco nenhum;
  *  - lint da API usa o orcamento existente; fixtures e cobertura financeira
  *    do recovery tem ratchets exatos de 7 achados e 1 coluna, respectivamente;
  *    o gate executa os unitarios atuais da API, sem contagem fixa;
- *  - `--com-banco` exige TEST_DATABASE_URL e, para fresh-account, REDIS_URL;
+ *  - `--required` e `--com-banco` exigem TEST_DATABASE_URL (integracao e conta
+ *    nova) e REDIS_URL (conta nova). Faltando alguma, o gate RECUSA antes da
+ *    primeira etapa, com saida 2: pular a etapa de banco seria falha aberta;
  *  - mudanca de layout ainda exige o gate de navegador no container Linux.
  */
 
@@ -78,17 +82,8 @@ const gateDocumentPaths = new Set([
   "restaurant-os/docs/releases/full-capability-sandbox.json",
   "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
 ]);
-// O teste da baseline LF (scripts/tests/token-adoption-eol.test.mjs) so e
-// isolado no Windows, onde o checkout em CRLF o derruba. No Linux — a maquina
-// do CI — ele roda aqui tambem: ate 03/09/2026 era isolado em toda parte, e
-// um PR passou 39/39 no portao e reprovou no CI exatamente nele.
-const recoveryContractSkipArgs =
-  process.platform === "win32"
-    ? [
-        "--test-skip-pattern",
-        "^a baseline gravada esta na unidade normalizada em LF$",
-      ]
-    : [];
+// A medicao de substrato ja normaliza LF/CRLF; o mesmo contrato roda no Windows.
+const recoveryContractSkipArgs = [];
 // Hashes SHA-256 das sete linhas normalizadas (caminho + conteudo, sem numero
 // de linha). Assim o ratchet prova o conjunto exato sem duplicar no proprio
 // gate as URLs com senha que o scanner deve encontrar.
@@ -377,8 +372,8 @@ function assertFreshFrontendBundleStages(stages) {
   const expectedStages = [
     {
       nome: "build da vitrine publica",
-      comando: "pnpm",
-      args: ["--filter", "menu", "build"],
+      comando: "node",
+      args: ["./scripts/check-frontend-contracts.mjs", "--app=menu", "--build-only"],
     },
     {
       nome: "exposicao de segredo no front",
@@ -419,8 +414,8 @@ function assertFreshFrontendBundleStages(stages) {
 const selfTestPlanner = () => {
   const storefrontBuildStage = {
     nome: "build da vitrine publica",
-    comando: "pnpm",
-    args: ["--filter", "menu", "build"],
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=menu", "--build-only"],
   };
   const frontendSecretScanStage = {
     nome: "exposicao de segredo no front",
@@ -560,6 +555,12 @@ const selfTestPlanner = () => {
     },
     {
       path: "restaurant-os/services/api/src/app.ts",
+      ci: "gate",
+      semgrep: "true",
+      deps: "false",
+    },
+    {
+      path: "restaurant-os/apps/desktop/src/main.cjs",
       ci: "gate",
       semgrep: "true",
       deps: "false",
@@ -900,6 +901,37 @@ const selfTestPlanner = () => {
       "ci.yml: o provisionamento do Firefox voltou a ser continue-on-error; falhar em provisionar passaria por sucesso e o segundo motor deixaria de ser medido",
     );
   }
+
+  // O APP DESKTOP ENTROU NO CI EM 24/09/2026, num passo proprio de
+  // full-quality; ate entao os testes de `apps/desktop` nao rodavam em lugar
+  // nenhum. O passo precisa existir, EXECUTAR o comando (`run:` ancorado, nao
+  // prosa) e nao ter `if:` nem `continue-on-error:`: qualquer um dos tres o
+  // tiraria da medicao com o job continuando verde e com o mesmo nome.
+  const desktopStep = fullQualitySteps.find(
+    (step) => step.name === "Desktop app (Electron) contract tests",
+  );
+  if (!desktopStep) {
+    throw new Error(
+      "ci.yml: o passo dos testes do app desktop sumiu de full-quality; os testes do Electron voltariam a nao rodar em lugar nenhum do CI",
+    );
+  }
+  // `--fail-if-no-match` e parte do comando: sem ela, um filtro que nao casa
+  // pacote nenhum sai 0 e o passo fica verde sem ter executado teste algum.
+  if (
+    !/^ {8}run: pnpm --filter @restaurant-os\/desktop --fail-if-no-match test\s*$/m.test(
+      desktopStep.body,
+    )
+  ) {
+    throw new Error(
+      "ci.yml: o passo do app desktop nao executa mais `pnpm --filter @restaurant-os/desktop --fail-if-no-match test`",
+    );
+  }
+  if (/^ {8}(?:if|continue-on-error):/m.test(desktopStep.body)) {
+    throw new Error(
+      "ci.yml: o passo do app desktop ganhou if: ou continue-on-error:; ele deixaria de medir em pull_request com o job continuando verde",
+    );
+  }
+
   if (
     !workflowJobBlock(ciWorkflow, "browser-quality-build").includes(
       "needs: full-quality",
@@ -1065,6 +1097,12 @@ if (!Number.isFinite(stepTimeoutMs) || stepTimeoutMs <= 0) {
  * - fixture credentials: 7 URLs legadas ainda usam senha literal; o ratchet
  *   abaixo aceita somente os sete achados exatos e reprova qualquer alteracao;
  * - recovery: 1 coluna sem fingerprint e 1 baseline de tokens desatualizada.
+ *
+ * TODA etapa com `--filter` leva `--fail-if-no-match` (24/09/2026). Sem a
+ * flag, o pnpm 11.26.0 imprime "No projects matched the filters" e sai 0: um
+ * pacote renomeado, ou excluido do workspace, viraria etapa verde que nao
+ * executou nada. Com ela a falta de pacote sai 1. O teste
+ * `scripts/tests/gate-local-filter-no-match.test.mjs` prende a regra.
  */
 const etapas = [
   {
@@ -1171,7 +1209,7 @@ const etapas = [
   {
     nome: "avaliacao offline deterministica da IA",
     comando: "pnpm",
-    args: ["--filter", "api", "eval:ai:offline"],
+    args: ["--filter", "api", "--fail-if-no-match", "eval:ai:offline"],
   },
   {
     nome: "contrato operacional",
@@ -1218,32 +1256,43 @@ const etapas = [
   {
     nome: "contratos canonicos compartilhados",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/contracts", "test"],
+    args: ["--filter", "@restaurant-os/contracts", "--fail-if-no-match", "test"],
   },
   {
     nome: "SDK publico",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/api-client", "test"],
+    args: ["--filter", "@restaurant-os/api-client", "--fail-if-no-match", "test"],
   },
   {
     nome: "catalogo compartilhado",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/help-catalog", "test"],
+    args: ["--filter", "@restaurant-os/help-catalog", "--fail-if-no-match", "test"],
   },
   {
     nome: "nucleo monetario",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/money-core", "test"],
+    args: ["--filter", "@restaurant-os/money-core", "--fail-if-no-match", "test"],
   },
   {
     nome: "sincronizacao offline",
     comando: "pnpm",
-    args: ["--filter", "@restaurant-os/offline-sync", "test"],
+    args: ["--filter", "@restaurant-os/offline-sync", "--fail-if-no-match", "test"],
+  },
+  {
+    // Ate 24/09/2026 os 29 testes de `apps/desktop` nao rodavam em portao
+    // nenhum, nem aqui nem no CI: isolamento do preload, IPC por origem,
+    // permissoes e o spooler que decide se um cupom saiu ou ficou incerto.
+    // O Electron e simulado; nao precisa do binario, que o workspace nem baixa.
+    // `node --test` com glob vazio tambem sai 0 ("# tests 0"): o teste da
+    // etapa exige ao menos um `test/*.test.cjs` no pacote.
+    nome: "app desktop (Electron com runtime simulado)",
+    comando: "pnpm",
+    args: ["--filter", "@restaurant-os/desktop", "--fail-if-no-match", "test"],
   },
   {
     nome: "cliente Prisma gerado no clone limpo",
     comando: "pnpm",
-    args: ["--filter", "api", "db:generate"],
+    args: ["--filter", "api", "--fail-if-no-match", "db:generate"],
     env: {
       // Prisma 7 carrega a configuracao antes de gerar o client, embora nao
       // conecte ao banco. Preserve uma URL real quando fornecida e use um valor
@@ -1255,7 +1304,7 @@ const etapas = [
   {
     nome: "build da API (typecheck do back)",
     comando: "pnpm",
-    args: ["--filter", "api", "build"],
+    args: ["--filter", "api", "--fail-if-no-match", "build"],
   },
   {
     nome: "unitarios da API",
@@ -1281,27 +1330,27 @@ const etapas = [
   {
     nome: "orcamento de lint da API",
     comando: "pnpm",
-    args: ["--filter", "api", "lint"],
+    args: ["--filter", "api", "--fail-if-no-match", "lint"],
   },
   {
     nome: "typecheck do front",
     comando: "pnpm",
-    args: ["--filter", "web", "typecheck"],
+    args: ["--filter", "web", "--fail-if-no-match", "typecheck"],
   },
   {
     nome: "orcamento de lint do front",
     comando: "pnpm",
-    args: ["--filter", "web", "lint"],
-  },
-  {
-    nome: "contratos do front",
-    comando: "pnpm",
-    args: ["--filter", "web", "test"],
+    args: ["--filter", "web", "--fail-if-no-match", "lint"],
   },
   {
     nome: "build do front",
-    comando: "pnpm",
-    args: ["--filter", "web", "build"],
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=web", "--build-only"],
+  },
+  {
+    nome: "contratos do front",
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=web", "--test-only"],
   },
   // OS TRES PORTOES DO SALAO 3D.
   //
@@ -1354,14 +1403,29 @@ const etapas = [
     args: ["./scripts/check-web-security-baseline.mjs"],
   },
   {
-    nome: "contratos da vitrine publica",
-    comando: "pnpm",
-    args: ["--filter", "menu", "test"],
+    nome: "build da vitrine publica",
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=menu", "--build-only"],
   },
   {
-    nome: "build da vitrine publica",
-    comando: "pnpm",
-    args: ["--filter", "menu", "build"],
+    nome: "contratos da vitrine publica",
+    comando: "node",
+    args: ["./scripts/check-frontend-contracts.mjs", "--app=menu", "--test-only"],
+  },
+  {
+    nome: "isolamento da vitrine publica",
+    comando: "node",
+    args: ["./scripts/check-public-store-isolation.mjs"],
+  },
+  {
+    nome: "qualidade do console de plataforma",
+    comando: "node",
+    args: ["./scripts/check-platform-console-quality.mjs"],
+  },
+  {
+    nome: "orcamento do bundle do painel",
+    comando: "node",
+    args: ["./scripts/check-web-bundle-budget.mjs"],
   },
   {
     // O scanner e intencionalmente fail-closed: ambos os bundles precisam
@@ -1375,11 +1439,18 @@ const etapas = [
 
 assertFreshFrontendBundleStages(etapas);
 
-if (comBanco) {
+/*
+ * A INTEGRACAO ENTRA NO `--required`, 24/09/2026 (tarefa 149). Ate aqui a
+ * flag so mudava o rotulo do resumo: o job obrigatorio do CI rodava o gate sem
+ * banco nenhum, e a suite que carrega os invariantes de dinheiro ficava so no
+ * job integral. `--com-banco` continua valendo no modo local, com as mesmas
+ * duas etapas.
+ */
+if (comBanco || requiredMode) {
   etapas.push({
     nome: "integracao (Postgres real)",
     comando: "pnpm",
-    args: ["--filter", "api", "test:integration"],
+    args: ["--filter", "api", "--fail-if-no-match", "test:integration"],
     exige: ["TEST_DATABASE_URL"],
   });
   etapas.push({
@@ -1388,6 +1459,33 @@ if (comBanco) {
     args: ["test:fresh-account:gate"],
     exige: ["TEST_DATABASE_URL", "REDIS_URL"],
   });
+}
+
+// RECUSA ANTECIPADA. Uma variavel ausente so apareceria nas ultimas etapas,
+// depois de todos os builds; e pula-las deixaria o gate verde sem ter tocado
+// banco. Entao a falta e medida ANTES da primeira etapa, e o gate sai com 2
+// sem executar nada. A checagem dentro do laco continua como defesa.
+const variaveisAusentes = new Map();
+for (const etapa of etapas) {
+  for (const nome of etapa.exige ?? []) {
+    if (process.env[nome]) continue;
+    variaveisAusentes.set(nome, [
+      ...(variaveisAusentes.get(nome) ?? []),
+      etapa.nome,
+    ]);
+  }
+}
+if (variaveisAusentes.size > 0) {
+  console.error(
+    `[gate:local] ${requiredMode ? "--required" : "--com-banco"}: variavel(is) de ambiente ausente(s); nenhuma etapa foi executada.`,
+  );
+  for (const [nome, etapasQueExigem] of variaveisAusentes) {
+    console.error(`  x ${nome} (exigida por: ${etapasQueExigem.join("; ")})`);
+  }
+  console.error(
+    "\nO gate required/--com-banco RECUSA em vez de pular: sem banco a integracao e a conta nova nao medem nada, e um verde assim seria falha aberta. Defina TEST_DATABASE_URL (Postgres local de teste) e REDIS_URL (Redis local) e rode de novo.",
+  );
+  process.exit(2);
 }
 
 const inicio = Date.now();
@@ -1468,9 +1566,9 @@ if (falhas.length > 0) {
 }
 
 console.log(
-  `\n[gate:local] OK - ${etapas.length} etapas verdes em ${minutos} min (${requiredMode ? "required" : "local"}).`,
+  `\n[gate:local] OK - ${etapas.length} etapas verdes em ${minutos} min (${requiredMode ? "required" : comBanco ? "local com banco" : "local"}).`,
 );
-if (!comBanco) {
+if (!comBanco && !requiredMode) {
   console.log(
     "[gate:local] Schema/migration/consulta exige nova rodada com --com-banco.",
   );
@@ -1479,5 +1577,5 @@ console.log(
   "[gate:local] Layout exige a matriz de navegador no container Linux.",
 );
 console.log(
-  "[gate:local] Lint API e contratos de recovery foram executados; 7 achados em fixtures e 1 coluna financeira seguem contidos por ratchets exatos. Banco, broker, restore real e certificacao do release exigem suas provas especificas.",
+  `[gate:local] Lint API e contratos de recovery foram executados; 7 achados em fixtures e 1 coluna financeira seguem contidos por ratchets exatos. ${comBanco || requiredMode ? "Integracao e conta nova rodaram contra Postgres/Redis reais; E2E, broker" : "Banco, broker"}, restore real e certificacao do release exigem suas provas especificas.`,
 );

@@ -210,6 +210,8 @@ export const t = {
     stepPayment: "Pagamento",
     // Os titulos dos blocos sao os da Tela 02 do mockup, palavra a palavra.
     whoTitle: "Seus dados",
+    confirmContact: "Confirmar meus dados",
+    noteOptional: "Adicionar observação · opcional",
     payTitle: "Pagamento",
     // O bloco do endereço no fechamento. O título diz O QUE o bloco guarda e o
     // link "Alterar" diz o único gesto possível — o par padrão de todo bloco
@@ -507,8 +509,13 @@ export const t = {
     locationDone: "Localização usada para marcar o ponto.",
 
     pinTitle: "Confirme o ponto da entrega",
-    pinHint: "O entregador vai até este ponto.",
+    pinHint: "Confira se o ponto marca a entrada certa. Os números no mapa dependem dos dados disponíveis na região.",
+    approximateReviewHint: "O mapa encontrou uma posição aproximada e não confirmou a porta deste número. Ajuste o ponto quando reconhecer a entrada ou confira o endereço e informe uma referência.",
+    approximateReview: "Conferi a rua e o número. Entendo que a posição no mapa é aproximada.",
     pinAdjust: "Ajustar ponto",
+    mapZoom: "Escala do mapa",
+    mapZoomOut: "Ver uma área maior",
+    mapZoomIn: "Aproximar a entrada",
     pinDrag:
       "Arraste o mapa até o pino ficar na entrada. As setas do teclado também movem.",
     pinSave: "Confirmar ponto",
@@ -640,7 +647,7 @@ export const t = {
     // coisas que tiram a dúvida de quem hesita: nada é cobrado nesta tela, e
     // onde o código vai aparecer.
     pixOnlineExpanded:
-      "Nada é cobrado agora: o código Pix aparece na tela de confirmação, com o valor exato do pedido, e você paga pelo app do banco.",
+      "Na próxima etapa, copie o código Pix ou leia o QR Code para pagar no app do banco.",
     // A forma que o VALOR apagou continua na lista — apagada e com o motivo.
     // Sumir com ela faria quem sempre pagou em dinheiro concluir que a página
     // quebrou; mostrá-la ativa prometeria um pagamento que o servidor recusa.
@@ -660,15 +667,15 @@ export const t = {
      *
      * "Cartão de crédito" e não "Cartão agora" (veredito do dono, 28/08):
      * nomear a forma pelo que ela É lê melhor na lista, e o QUANDO já vem na
-     * linha de apoio logo abaixo ("a confirmação sai na hora") e no card de
+     * linha de apoio logo abaixo ("Crédito pelo site") e no card de
      * baixo, que diz "na maquininha".
      */
     cardOnline: "Cartão de crédito",
-    cardOnlineHint: "Crédito pelo site. A confirmação sai na hora.",
+    cardOnlineHint: "Crédito pelo site, com confirmação do banco.",
     // O parcelamento é o que decide o pedido caro, então ele aparece ANTES do
     // toque — descobrir "em até 6x" só dentro do formulário é descobrir tarde.
     cardOnlineInstallmentsHint: (parcelas: number) =>
-      `Crédito pelo site, em até ${parcelas}x. A confirmação sai na hora.`,
+      `Crédito pelo site, em até ${parcelas}x.`,
     // Na confirmação a bandeira e as parcelas já não importam: importa saber
     // que este pedido não se paga de novo na porta.
     cardOnlinePlaced: "Cartão pago pelo site",
@@ -683,6 +690,7 @@ export const t = {
       `Acima de ${teto}, esta loja recebe só com pagamento na hora do pedido.`,
     needsChange: "Precisa de troco?",
     exactAmount: "Levo o valor exato",
+    exactOnly: "Para esta modalidade, leve o valor exato ou escolha outra forma de pagamento.",
     needChange: "Vou precisar de troco",
     changeBack: (troco: string) => `Troco de ${troco}.`,
     changeCap: (teto: string) => `Esta loja leva troco de até ${teto}.`,
@@ -714,6 +722,14 @@ export const t = {
     awaitingPaymentTitle: "Falta o pagamento",
     awaitingPaymentBody:
       "Esta loja prepara o pedido depois de receber. Pague pelo código abaixo e o pedido entra na fila na hora.",
+    awaitingCardTitle: "Confirmando o pagamento",
+    awaitingCardBody:
+      "Seu pedido está salvo e aguarda a confirmação do pagamento para seguir à loja. Acompanhe por aqui antes de tentar pagar novamente.",
+    awaitingPixCodeTitle: "Pedido salvo; Pix indisponível",
+    awaitingPixCodeBody:
+      "O código Pix ainda não ficou disponível. O pedido está salvo, mas ainda não foi enviado para preparo. Você pode acompanhar por aqui ou cancelar este pedido antes de escolher outra forma de pagamento.",
+    awaitingUnknownPaymentBody:
+      "Seu pedido está salvo e aguarda a confirmação do pagamento para seguir à loja. Confira a situação abaixo.",
     acceptedTitle: "Pedido aceito",
     acceptedBody: "A loja confirmou e vai começar o preparo.",
     // A jornada que o ticket público passou a acompanhar. Antes destas frases a
@@ -787,6 +803,10 @@ export const t = {
     payCardApproved: "Pagamento aprovado. A loja já foi avisada.",
     payCardPending:
       "Estamos confirmando o pagamento com o banco. Não é preciso pagar de novo.",
+    payCardExpired:
+      "O prazo de pagamento terminou. Confira a situação do pedido antes de fazer uma nova compra.",
+    payVoidPendingUnknown:
+      "Este pedido não seguirá para preparo. Estamos conferindo o pagamento; se houve cobrança, acompanhe a devolução por aqui.",
     payHowTo:
       "Abra o app do banco, escolha Pix copia e cola e cole o código abaixo.",
     payCopy: "Copiar código Pix",
@@ -826,19 +846,19 @@ export const t = {
      *
      * Ele nao e o mesmo que `payRefunded`: dizer "foi devolvido" antes de o
      * provedor devolver manda o cliente conferir o extrato e ligar quando nao
-     * achar nada. A frase termina no que ele deve FAZER — nada — porque nao ha
-     * gesto dele que apresse a volta do dinheiro.
+     * achar nada. A frase descreve a pendencia registrada e orienta acompanhar
+     * a confirmacao, sem prometer execucao imediata nem prazo do banco.
      *
      * Sem afirmar o trilho: quem reabriu o link nao tem forma de pagamento na
      * memoria, e "pelo mesmo Pix" para um cartao seria a mentira que o titulo
      * neutro do bloco ja evita.
      */
     payRefundPending:
-      "Estamos devolvendo seu pagamento. O valor volta pela mesma forma que você pagou; não é preciso fazer nada.",
+      "Há uma devolução pendente para o pagamento deste pedido. Acompanhe a confirmação por aqui.",
     // 202 sem cobrança: o provedor caiu e o pedido entrou assim mesmo. Não é
     // erro — o pedido existe, só o código não saiu.
     payUnavailable:
-      "Não foi possível gerar o código agora. Seu pedido entrou e o pagamento pode ser combinado diretamente com o restaurante.",
+      "O código Pix não está disponível. Acompanhe a situação por aqui ou cancele este pedido antes de tentar outra forma de pagamento.",
     // Reabriu o link: o código existe, mas nasceu na tela do envio e não é
     // guardado no aparelho. Dizer "não foi possível gerar" aqui seria mentir
     // sobre uma cobrança que está de pé.
@@ -1110,6 +1130,12 @@ export const t = {
      * saiu.
      */
     cardDeclined: "O pagamento não foi aprovado.",
+    paymentAccountMismatch: "Não foi possível pagar com a conta conectada desta loja.",
+    cardMethodUnresolved: "Não foi possível processar esse cartão.",
+    cardMethodUnresolvedHint:
+      "Escolha outra forma de pagamento ou fale com a loja.",
+    paymentAccountMismatchHint:
+      "Fale com a loja para conferir a conta de recebimento ou escolha outra forma de pagamento.",
     cardDeclinedHint:
       "Nada foi cobrado. Confira os dados, tente outro cartão ou escolha outra forma de pagamento.",
 

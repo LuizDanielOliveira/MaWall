@@ -17,7 +17,12 @@
 
 import type { PositionStatus } from "./state.ts";
 
-export type GeoFix = Readonly<{ lat: number; lng: number }>;
+export type GeoFix = Readonly<{
+  lat: number;
+  lng: number;
+  accuracyMeters?: number;
+  recordedAt?: string;
+}>;
 
 /**
  * O que aconteceu com uma posicao entregue ao servidor.
@@ -32,7 +37,10 @@ export type PositionOutcome = "sent" | "discarded";
 
 export type GeolocationLike = Readonly<{
   getCurrentPosition(
-    onFix: (position: { coords: { latitude: number; longitude: number } }) => void,
+    onFix: (position: {
+      coords: { latitude: number; longitude: number; accuracy?: number };
+      timestamp?: number;
+    }) => void,
     onError: (error: { code: number }) => void,
     options?: PositionOptions,
   ): void;
@@ -46,6 +54,7 @@ export type PositionSharerDeps = Readonly<{
   setInterval: (handler: () => void, ms: number) => unknown;
   clearInterval: (handle: unknown) => void;
   intervalMs?: number;
+  precise?: () => boolean;
 }>;
 
 export type PositionSharer = Readonly<{
@@ -64,10 +73,12 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
   let active = false;
   let timer: unknown = null;
   let inFlight = false;
+  let generation = 0;
 
   const stop = () => {
     if (!active) return;
     active = false;
+    generation++;
     if (timer !== null) deps.clearInterval(timer);
     timer = null;
     deps.onStatus("off");
@@ -86,6 +97,7 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
      * leitura tardia depois de `stop()`, ou erro do aparelho.
      */
     inFlight = true;
+    const requestGeneration = generation;
     let released = false;
     const release = () => {
       if (released) return;
@@ -94,31 +106,48 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
     };
     deps.geolocation.getCurrentPosition(
       (position) => {
-        if (!active) {
+        if (!active || requestGeneration !== generation) {
           release();
           return;
         }
+        const recorded =
+          typeof position.timestamp === "number"
+            ? new Date(position.timestamp)
+            : null;
         deps
           .send({
             lat: position.coords.latitude,
             lng: position.coords.longitude,
+            ...(typeof position.coords.accuracy === "number" &&
+            Number.isFinite(position.coords.accuracy) &&
+            position.coords.accuracy >= 0
+              ? { accuracyMeters: position.coords.accuracy }
+              : {}),
+            ...(recorded && Number.isFinite(recorded.getTime())
+              ? { recordedAt: recorded.toISOString() }
+              : {}),
           })
           .then((outcome) => {
             // Descartada nao vira "enviada": dizer "ultima posicao ha 3 s"
             // sobre uma coordenada que o servidor jogou fora seria a tela
             // afirmando o que o mapa do restaurante nao mostra.
-            if (active && outcome !== "discarded") {
+            if (
+              active &&
+              requestGeneration === generation &&
+              outcome !== "discarded"
+            ) {
               deps.onStatus("sent", deps.now());
             }
           })
           .catch(() => {
-            if (active) deps.onStatus("failed");
+            if (active && requestGeneration === generation)
+              deps.onStatus("failed");
           })
           .finally(release);
       },
       (error) => {
         release();
-        if (!active) return;
+        if (!active || requestGeneration !== generation) return;
         if (error.code === PERMISSION_DENIED) {
           // Sem permissao nao ha o que tentar de novo: para, e a tela diz
           // onde liberar.
@@ -130,7 +159,11 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
         }
         deps.onStatus("failed");
       },
-      { enableHighAccuracy: false, maximumAge: 15_000, timeout: 20_000 },
+      {
+        enableHighAccuracy: deps.precise?.() ?? false,
+        maximumAge: deps.precise?.() ? 0 : 15_000,
+        timeout: 20_000,
+      },
     );
   };
 
@@ -141,6 +174,7 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
       return;
     }
     active = true;
+    generation++;
     deps.onStatus("locating");
     tick();
     timer = deps.setInterval(tick, intervalMs);

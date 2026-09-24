@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { build } from "vite";
 
 import {
   buildClientErrorDiagnostic,
@@ -53,4 +55,41 @@ test("SHA inválido nunca é anunciado como release certificado", () => {
   });
   assert.equal(diagnostic.releaseSha, "local");
   assert.equal(diagnostic.failureType, "UnknownFailure");
+});
+
+test("Vite embeds the release SHA in the diagnostic that the browser actually executes", async () => {
+  const sha = "b".repeat(40);
+  const result = await build({
+    configFile: false,
+    envFile: false,
+    logLevel: "silent",
+    define: { "import.meta.env.VITE_APP_COMMIT": JSON.stringify(sha) },
+    build: {
+      write: false,
+      minify: false,
+      lib: {
+        entry: fileURLToPath(
+          new URL("./client-error-telemetry.ts", import.meta.url),
+        ),
+        formats: ["es"],
+      },
+    },
+  });
+  const output = (Array.isArray(result) ? result[0] : result).output;
+  const chunk = output.find((item) => item.type === "chunk" && item.isEntry);
+  assert.ok(chunk);
+  const compiled = await import(
+    `data:text/javascript;base64,${Buffer.from(chunk.code).toString("base64")}`
+  );
+  const previous = console.error;
+  try {
+    console.error = () => {};
+    assert.equal(
+      compiled.reportClientError(new Error("synthetic"), "bootstrap")
+        .releaseSha,
+      sha,
+    );
+  } finally {
+    console.error = previous;
+  }
 });

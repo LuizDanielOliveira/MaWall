@@ -54,6 +54,7 @@ import { computeDeliveryPromise } from './delivery-promise';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
+import { validAddressCoordinate } from './mapbox-address-precision';
 import {
   DEFAULT_DELIVERY_CONFIG,
   feeForDistance,
@@ -4640,14 +4641,31 @@ export class DeliveryService {
   }
 
   /** Geocodifica o endereço REAL e grava como origem das rotas desta filial. */
-  async setLocation(tenantId: string, branchId: string, address: string) {
+  async setLocation(
+    tenantId: string,
+    branchId: string,
+    address: string,
+    point?: { lat: number; lng: number } | null,
+  ) {
+    if (point && !validAddressCoordinate(point.lat, point.lng)) {
+      throw new BadRequestException('Coordenada da loja inválida.');
+    }
     /*
      * A LOJA MARCANDO O PROPRIO PONTO NAO E RECORTADA, de proposito: aqui o
      * dono pode estar MUDANDO de cidade, e prender a busca na cidade antiga
      * impediria a mudanca. O recorte vale para o endereco do CLIENTE.
      */
-    const geo = await this.geocoding.geocode(address);
-    if (!geo) {
+    const geo = await this.geocoding
+      .geocode(address)
+      .catch((error: unknown) => {
+        if (!point) throw error;
+        this.logger.warn(
+          'Geocoder indisponível ao salvar ponto confirmado da loja.',
+        );
+        return null;
+      });
+    const location = point ?? geo;
+    if (!location) {
       throw new BadRequestException(
         'Endereço não encontrado. Tente ser mais específico (rua, número, cidade).',
       );
@@ -4668,13 +4686,16 @@ export class DeliveryService {
      * tinha.
      */
     const config = normalizeConfig(atual?.deliveryConfig);
-    const serviceArea = serviceAreaFromPlace(geo, config.serviceArea);
+    const serviceArea = serviceAreaFromPlace(
+      geo ?? { city: null, state: null },
+      config.serviceArea,
+    );
     await this.prisma.branch.update({
       where: { id: branchId },
       data: {
-        latitude: geo.lat,
-        longitude: geo.lng,
-        addressLabel: geo.label,
+        latitude: location.lat,
+        longitude: location.lng,
+        addressLabel: address.trim(),
         /*
          * O OBJETO VAI POR EXTENSO, e nao por espalhamento com `as`.
          *
@@ -4702,9 +4723,9 @@ export class DeliveryService {
       },
     });
     return {
-      lat: geo.lat,
-      lng: geo.lng,
-      addressLabel: geo.label,
+      lat: location.lat,
+      lng: location.lng,
+      addressLabel: address.trim(),
       serviceArea,
     };
   }
@@ -4764,11 +4785,21 @@ export class DeliveryService {
     // Ponto confirmado na tela vence o geocoding: o que o operador viu no mapa
     // é o que a entrega guarda. Só quando ele não existe é que voltamos a
     // adivinhar a partir do texto.
+    if (
+      (input.lat != null || input.lng != null) &&
+      (input.lat == null ||
+        input.lng == null ||
+        !validAddressCoordinate(input.lat, input.lng))
+    ) {
+      throw new BadRequestException(
+        'Informe latitude e longitude válidas para o ponto confirmado.',
+      );
+    }
     const confirmed =
-      Number.isFinite(input.lat) && Number.isFinite(input.lng)
+      input.lat != null && input.lng != null
         ? {
-            lat: input.lat as number,
-            lng: input.lng as number,
+            lat: input.lat,
+            lng: input.lng,
             label: input.address,
           }
         : null;
@@ -5113,6 +5144,9 @@ export class DeliveryService {
       },
     });
 
+    if (point && !validAddressCoordinate(point.lat, point.lng)) {
+      throw new BadRequestException('Coordenada de entrega inválida.');
+    }
     const resolved = point ?? (await this.resolveAddressPoint(address, branch));
     if (!resolved) throw new BadRequestException('Endereço não encontrado.');
 
@@ -5125,12 +5159,17 @@ export class DeliveryService {
      */
     const cfg = normalizeConfig(branch?.deliveryConfig);
 
-    const label = 'label' in resolved ? resolved.label : address;
+    const label = address.trim();
+    const precision = {
+      precisionMeters:
+        'precisionMeters' in resolved ? resolved.precisionMeters : null,
+    };
     if (branch?.latitude == null || branch?.longitude == null) {
       return {
         lat: resolved.lat,
         lng: resolved.lng,
         label,
+        ...precision,
         distanceKm: null,
         feeCents: null,
         outOfRange: false,
@@ -5222,6 +5261,7 @@ export class DeliveryService {
       lat: resolved.lat,
       lng: resolved.lng,
       label,
+      ...precision,
       distanceKm: q.distanceKm,
       feeCents: q.feeCents,
       outOfRange: q.outOfRange,
@@ -5293,7 +5333,12 @@ export class DeliveryService {
       longitude: number | null;
       deliveryConfig?: unknown;
     } | null,
-  ): Promise<{ lat: number; lng: number; label: string } | null> {
+  ): Promise<{
+    lat: number;
+    lng: number;
+    label: string;
+    precisionMeters: number;
+  } | null> {
     const origin =
       branch?.latitude != null && branch?.longitude != null
         ? { lat: branch.latitude, lng: branch.longitude }
@@ -5309,7 +5354,12 @@ export class DeliveryService {
         raioDaCaixa,
       );
       if (best) {
-        return { lat: best.lat, lng: best.lng, label: best.fullLabel };
+        return {
+          lat: best.lat,
+          lng: best.lng,
+          label: address.trim(),
+          precisionMeters: best.precisionMeters,
+        };
       }
     }
 
@@ -5345,7 +5395,12 @@ export class DeliveryService {
       );
       return null;
     }
-    return { lat: geo.lat, lng: geo.lng, label: geo.label };
+    return {
+      lat: geo.lat,
+      lng: geo.lng,
+      label: address.trim(),
+      precisionMeters: geo.precisionMeters ?? 800,
+    };
   }
 
   /**

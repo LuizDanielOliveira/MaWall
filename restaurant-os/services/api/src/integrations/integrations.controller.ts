@@ -47,8 +47,7 @@ interface CreateConnectionBody {
 }
 
 @RequireTransactionalMutations('integration')
-@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
-@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard)
 @RequirePermissions('settings.manage')
 @Controller('integrations')
 export class IntegrationsController {
@@ -62,6 +61,26 @@ export class IntegrationsController {
   @Get('providers')
   providers() {
     return this.connections.providers();
+  }
+
+  @Get('ifood/onboarding')
+  ifoodOnboarding() {
+    return this.connections.ifoodOnboarding();
+  }
+
+  @Post('ifood/connections')
+  @UseGuards(StepUpGuard)
+  createManagedIfoodConnection(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: { displayName?: string; merchantId?: string },
+  ) {
+    return this.connections.createManagedIfoodConnection({
+      tenantId: user.tenantId,
+      branchId: branch(user),
+      actorId: user.sub,
+      displayName: String(body.displayName ?? ''),
+      merchantId: String(body.merchantId ?? ''),
+    });
   }
 
   @Get('connections')
@@ -151,6 +170,8 @@ export class IntegrationsController {
   }
 
   @Post('connections/:publicId/adapter-version')
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(ReleaseCapabilityGuard)
   @UseGuards(StepUpGuard)
   changeAdapterVersion(
     @CurrentUser() user: JwtPayload,
@@ -170,6 +191,8 @@ export class IntegrationsController {
   }
 
   @Post('connections/:publicId/sync/:stream')
+  @RequireReleaseCapability('IFOOD_ORDERS_ENABLED')
+  @UseGuards(ReleaseCapabilityGuard)
   @HttpCode(202)
   synchronize(
     @CurrentUser() user: JwtPayload,
@@ -186,6 +209,8 @@ export class IntegrationsController {
   }
 
   @Post('connections/:publicId/replay/:stream')
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(ReleaseCapabilityGuard)
   @UseGuards(StepUpGuard)
   @HttpCode(202)
   replay(
@@ -211,6 +236,8 @@ export class IntegrationsController {
   }
 
   @Post('connections/:publicId/reconcile')
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(ReleaseCapabilityGuard)
   async reconcile(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
@@ -382,6 +409,8 @@ export class IntegrationsController {
   }
 
   @Post('connections/:publicId/reconciliation/mapping-suggestions/apply')
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(ReleaseCapabilityGuard)
   @UseGuards(StepUpGuard)
   async applyMappingSuggestions(
     @CurrentUser() user: JwtPayload,
@@ -410,6 +439,8 @@ export class IntegrationsController {
   }
 
   @Post('connections/:publicId/reconciliation/issues/:issueId/map')
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(ReleaseCapabilityGuard)
   @UseGuards(StepUpGuard)
   async mapIssue(
     @CurrentUser() user: JwtPayload,

@@ -117,7 +117,7 @@ test("o formulario nao deduz existencia a partir dos valores", () => {
 
 test("os dois catalogos nomeiam a copia", () => {
   for (const locale of ["pt-BR", "en-US"]) {
-    const catalog = read(`../i18n/locales/${locale}.ts`);
+    const catalog = read(`../i18n/locales/parts/${locale}.menu.ts`);
     assert.match(
       catalog,
       /duplicateName: "\{\{name\}\} \((cópia|copy)\)"/,

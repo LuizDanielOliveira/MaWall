@@ -36,6 +36,16 @@
   --wt-info: var(--ros-info, #315c93);
   --wt-info-soft: var(--ros-info-soft, #deeaf6);
   --wt-purple: var(--ros-table-payment, #594aa9);
+  /* PRONTO (24/09/2026): prato pronto esperando o garcom tem cor propria,
+     `--ros-table-ready` (Lima, escolha do dono) — o mesmo "pronto" do mapa,
+     da maquete 3D e da fila de Mesas. Antes a fila de prioridades e o
+     contador do turno pintavam pronto com `--wt-success`, e a lista de mesas
+     com o azul de producao.
+     Lima e cor de ESTADO (borda, marca); no claro ela mede 4,11:1 no branco
+     e nao serve de texto. Texto no tom de pronto usa `--wt-ready-ink`, a
+     tinta da casa (80 % de tom + 20 % de texto): 5,44:1 no branco. */
+  --wt-ready: var(--ros-table-ready, var(--wt-success));
+  --wt-ready-ink: color-mix(in srgb, var(--wt-ready) 80%, var(--wt-text));
   --wt-radius-sm: var(--ros-radius-sm, 10px);
   --wt-radius: var(--ros-radius-md, 14px);
   --wt-radius-lg: var(--ros-radius-lg, 20px);
@@ -159,7 +169,7 @@
   white-space: nowrap;
 }
 
-.wt-brand span {
+.wt-brand > div > span {
   margin-top: 0.15rem;
   color: var(--wt-muted);
   font-size: 0.6875rem;
@@ -746,7 +756,7 @@ section.wt-now-action {
 }
 
 .wt-priority-mark.is-ready {
-  background: var(--wt-success);
+  background: var(--wt-ready);
 }
 
 .wt-priority-mark.is-payment {
@@ -805,8 +815,10 @@ section.wt-now-action {
   font-variant-numeric: tabular-nums;
 }
 
-.wt-shift-summary .is-success {
-  color: var(--wt-success);
+/* "Prontos" e o estado pronto do salao, nao sucesso generico: Lima, pela
+   tinta, como todo texto no tom de pronto. */
+.wt-shift-summary .is-ready {
+  color: var(--wt-ready-ink);
 }
 
 .wt-shift-summary .is-warning {
@@ -941,6 +953,10 @@ section.wt-now-action {
   color: var(--wt-danger);
 }
 
+.wt-chip.is-active b {
+  background: transparent;
+}
+
 .wt-table-rows,
 .wt-priority-queue {
   display: grid;
@@ -966,6 +982,11 @@ section.wt-now-action {
 
 .wt-table-row.is-production {
   --wt-state: var(--ros-table-progress, var(--wt-info));
+}
+
+.wt-table-row.is-ready {
+  --wt-state: var(--wt-ready);
+  --wt-state-ink: var(--wt-ready-ink);
 }
 
 .wt-table-row.is-payment {
@@ -1018,7 +1039,8 @@ section.wt-now-action {
   padding: 0 0.45rem;
   align-items: center;
   border-radius: 999px;
-  color: var(--wt-state);
+  /* `--wt-state-ink` so existe onde o tom cru nao serve de texto (pronto). */
+  color: var(--wt-state-ink, var(--wt-state));
   background: color-mix(in srgb, var(--wt-state) 11%, transparent);
   /* Acima do piso de 11px: e o selo que separa "Aguardando pagamento" de
      "Aguardando servico" — dois rotulos parecidos que decidem para onde o
@@ -1034,6 +1056,11 @@ section.wt-now-action {
 
 .wt-st-production {
   --wt-state: var(--ros-table-progress, var(--wt-info));
+}
+
+.wt-st-ready {
+  --wt-state: var(--wt-ready);
+  --wt-state-ink: var(--wt-ready-ink);
 }
 
 .wt-st-payment {
@@ -1078,7 +1105,7 @@ section.wt-now-action {
   padding: 0.5rem;
   border: 0;
   border-left: 1px solid var(--wt-border);
-  color: var(--wt-state);
+  color: var(--wt-state-ink, var(--wt-state));
   background: color-mix(in srgb, var(--wt-state) 7%, transparent);
   /* Acima do piso de 11px pelo mesmo motivo do `.wt-badge`: e o CTA da linha,
      o texto que diz o que fazer com aquela mesa. */
@@ -1141,7 +1168,8 @@ section.wt-now-action {
 }
 
 .wt-priority-row.is-ready {
-  --wt-state: var(--wt-success);
+  --wt-state: var(--wt-ready);
+  --wt-state-ink: var(--wt-ready-ink);
 }
 
 .wt-priority-row.is-call,
@@ -1167,7 +1195,7 @@ section.wt-now-action {
   height: 1.55rem;
   place-items: center;
   border-radius: 0.5rem;
-  color: var(--wt-state);
+  color: var(--wt-state-ink, var(--wt-state));
   background: color-mix(in srgb, var(--wt-state) 11%, transparent);
   font-size: 0.7rem;
   font-weight: 820;
@@ -1321,6 +1349,11 @@ section.wt-now-action[data-state="production"] {
   --wt-state: var(--wt-info);
 }
 
+section.wt-now-action[data-state="ready"] {
+  --wt-state: var(--wt-ready);
+  --wt-state-ink: var(--wt-ready-ink);
+}
+
 .wt-now-action-copy {
   display: grid;
   gap: 0.2rem;
@@ -1330,7 +1363,7 @@ section.wt-now-action[data-state="production"] {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  color: var(--wt-state);
+  color: var(--wt-state-ink, var(--wt-state));
   font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.06em;

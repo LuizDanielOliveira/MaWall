@@ -1,0 +1,558 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Prisma, type IntegrationConnection } from '@prisma/client';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { SecretResolverService } from '../secrets/secret-resolver.service';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import type {
+  AdapterContext,
+  HttpRequest,
+} from './contracts/integration-adapter';
+import {
+  assertIfoodOrdersRequest,
+  ifoodCredentialFingerprint,
+  IfoodProductionDenied,
+  readIfoodCredentials,
+  type IfoodCredentials,
+  type IfoodProductionAuthorization,
+} from './ifood-production-policy';
+
+export interface IssueIfoodProductionGrant {
+  tenantId: string;
+  branchId: string;
+  publicId: string;
+  actorId: string;
+  expectedExecutionRevision: number;
+  clientId: string;
+  merchantId: string;
+  expiresAt: string;
+  applicationApprovalEvidence: string;
+  merchantAuthorizationEvidence: string;
+  reason: string;
+}
+
+@Injectable()
+export class IfoodProductionGrantsService implements IfoodProductionAuthorization {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly secrets: SecretResolverService,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  private async identity(
+    connection: Pick<
+      IntegrationConnection,
+      'tenantId' | 'branchId' | 'provider' | 'secretRef' | 'config'
+    >,
+  ) {
+    if (!connection.secretRef || connection.provider !== 'ifood')
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_SOURCE_INVALID');
+    const raw = await this.secrets.resolve(connection.secretRef, {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      provider: 'ifood',
+    });
+    const config = (connection.config ?? {}) as Record<string, unknown>;
+    const credentials = readIfoodCredentials(raw, config);
+    const merchantId =
+      typeof config.merchantId === 'string' ? config.merchantId.trim() : '';
+    if (!merchantId)
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_MERCHANT_MISSING');
+    return {
+      clientId: credentials.clientId,
+      merchantId,
+      credentialFingerprint: this.fingerprint(credentials),
+    };
+  }
+
+  private fingerprint(credentials: IfoodCredentials) {
+    return ifoodCredentialFingerprint(
+      credentials,
+      this.config.get<string>('IFOOD_PRODUCTION_GRANT_KEY', ''),
+    );
+  }
+
+  async hasGrant(
+    connection: Pick<
+      IntegrationConnection,
+      | 'id'
+      | 'tenantId'
+      | 'branchId'
+      | 'provider'
+      | 'secretRef'
+      | 'config'
+      | 'adapterVersion'
+      | 'executionRevision'
+    >,
+    workCreatedAt?: Date,
+  ): Promise<boolean> {
+    try {
+      const identity = await this.identity(connection);
+      return Boolean(
+        await this.prisma.integrationProductionGrant.findFirst({
+          where: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            connectionId: connection.id,
+            provider: 'ifood',
+            adapterVersion: connection.adapterVersion,
+            executionRevision: connection.executionRevision,
+            ...identity,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+            ...(workCreatedAt ? { grantedAt: { lte: workCreatedAt } } : {}),
+          },
+          select: { id: true },
+        }),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  async assertRequest(
+    context: AdapterContext,
+    credentials: IfoodCredentials,
+    request: HttpRequest,
+  ) {
+    if (this.config.get<string>('NODE_ENV') !== 'production') return;
+    const diagnostic = context.ifoodConnectionTest === true;
+    const connection = await this.prisma.integrationConnection.findFirst({
+      where: {
+        id: context.connectionId,
+        tenantId: context.tenantId,
+        branchId: context.branchId,
+        provider: 'ifood',
+      },
+    });
+    if (
+      !connection ||
+      connection.executionRevision !== context.executionRevision ||
+      connection.adapterVersion !== context.adapterVersion ||
+      ['PAUSED', 'DISCONNECTED'].includes(connection.status)
+    ) {
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_SOURCE_CHANGED');
+    }
+    const currentConfig = (connection.config ?? {}) as Record<string, unknown>;
+    const merchantId =
+      typeof currentConfig.merchantId === 'string'
+        ? currentConfig.merchantId.trim()
+        : '';
+    if (merchantId !== context.config.merchantId)
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_MERCHANT_MISMATCH');
+    assertIfoodOrdersRequest(request, merchantId, diagnostic);
+    // Diagnostic token + merchant listing does not need a grant or production key.
+    if (diagnostic) {
+      if (connection.secretRef !== context.secretRef)
+        throw new IfoodProductionDenied('IFOOD_PRODUCTION_SOURCE_CHANGED');
+      return;
+    }
+    if (
+      !resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+        .IFOOD_ORDERS_ENABLED ||
+      !['ACTIVE', 'DEGRADED'].includes(connection.status)
+    ) {
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_DISABLED');
+    }
+    const identity = await this.identity(connection);
+    if (identity.credentialFingerprint !== this.fingerprint(credentials))
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_CREDENTIAL_CHANGED');
+    const grant = await this.prisma.integrationProductionGrant.findFirst({
+      where: {
+        tenantId: context.tenantId,
+        branchId: context.branchId,
+        connectionId: connection.id,
+        provider: 'ifood',
+        adapterVersion: connection.adapterVersion,
+        executionRevision: connection.executionRevision,
+        ...identity,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true, grantedAt: true },
+    });
+    if (!grant)
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_GRANT_REQUIRED');
+    if (
+      new URL(request.url).pathname === '/events/v1.0/events/acknowledgment'
+    ) {
+      let ids: string[] = [];
+      try {
+        const body: unknown = JSON.parse(request.body ?? 'null');
+        if (Array.isArray(body))
+          ids = body.map((item: unknown) =>
+            item &&
+            typeof item === 'object' &&
+            'id' in item &&
+            typeof item.id === 'string'
+              ? item.id
+              : '',
+          );
+      } catch {
+        /* denied below */
+      }
+      if (!ids.length || ids.some((id) => !id))
+        throw new IfoodProductionDenied('IFOOD_PRODUCTION_ACK_UNPROVEN');
+      const receipts = await this.prisma.providerCommandJournal.findMany({
+        where: {
+          tenantId: context.tenantId,
+          branchId: context.branchId,
+          connectionId: connection.id,
+          merchantRef: merchantId,
+          executionRevision: connection.executionRevision,
+          type: 'ACKNOWLEDGE_EVENTS',
+          status: { in: ['PENDING', 'IN_FLIGHT'] },
+          payload: { path: ['productionGrantId'], equals: grant.id },
+        },
+        select: { payload: true },
+      });
+      const proven = new Set(
+        receipts.flatMap(({ payload }) => {
+          const events =
+            payload && typeof payload === 'object' && !Array.isArray(payload)
+              ? payload.eventIds
+              : null;
+          return Array.isArray(events)
+            ? events.filter((id): id is string => typeof id === 'string')
+            : [];
+        }),
+      );
+      if (ids.some((id) => !proven.has(id)))
+        throw new IfoodProductionDenied('IFOOD_PRODUCTION_ACK_UNPROVEN');
+    }
+    if (request.method === 'POST') {
+      const path = new URL(request.url).pathname;
+      let orderId = /^\/order\/v1\.0\/orders\/([^/]+)\//.exec(path)?.[1];
+      const disputeId = /^\/order\/v1\.0\/disputes\/([^/]+)\//.exec(path)?.[1];
+      if (disputeId) {
+        const dispute = await this.prisma.channelOrderDispute.findFirst({
+          where: {
+            tenantId: context.tenantId,
+            branchId: context.branchId,
+            connectionId: connection.id,
+            disputeId: decodeURIComponent(disputeId),
+            createdAt: { gte: grant.grantedAt },
+          },
+          select: { externalId: true },
+        });
+        if (!dispute)
+          throw new IfoodProductionDenied(
+            'IFOOD_PRODUCTION_ORDER_SOURCE_UNVERIFIED',
+          );
+        orderId = encodeURIComponent(dispute.externalId);
+      }
+      if (orderId) {
+        const source = await this.prisma.integrationExternalRecord.findFirst({
+          where: {
+            tenantId: context.tenantId,
+            branchId: context.branchId,
+            connectionId: connection.id,
+            entityType: 'ORDER',
+            externalId: decodeURIComponent(orderId),
+            adapterVersion: connection.adapterVersion,
+            executionRevision: connection.executionRevision,
+            committedAt: { not: null },
+            ingestedAt: { gte: grant.grantedAt },
+          },
+          select: { id: true },
+        });
+        if (!source)
+          throw new IfoodProductionDenied(
+            'IFOOD_PRODUCTION_ORDER_SOURCE_UNVERIFIED',
+          );
+      }
+    }
+  }
+
+  async mayProcessOrder(input: {
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    externalId: string;
+    merchantRef?: string;
+  }): Promise<boolean> {
+    if (this.config.get<string>('NODE_ENV') !== 'production') return true;
+    if (
+      !resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+        .IFOOD_ORDERS_ENABLED
+    )
+      return false;
+    const connection = await this.prisma.integrationConnection.findFirst({
+      where: {
+        id: input.connectionId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: 'ifood',
+        status: { in: ['ACTIVE', 'DEGRADED'] },
+      },
+    });
+    if (!connection || !(await this.hasGrant(connection))) return false;
+    if (
+      input.merchantRef &&
+      input.merchantRef !==
+        (connection.config as Record<string, unknown>)?.merchantId
+    )
+      return false;
+    const grant = await this.prisma.integrationProductionGrant.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        connectionId: connection.id,
+        executionRevision: connection.executionRevision,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { grantedAt: true },
+    });
+    if (!grant) return false;
+    return Boolean(
+      await this.prisma.integrationExternalRecord.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          connectionId: connection.id,
+          entityType: 'ORDER',
+          externalId: input.externalId,
+          adapterVersion: connection.adapterVersion,
+          executionRevision: connection.executionRevision,
+          committedAt: { not: null },
+          ingestedAt: { gte: grant.grantedAt },
+        },
+        select: { id: true },
+      }),
+    );
+  }
+
+  async acknowledgementGrantId(
+    connection: IntegrationConnection,
+    workCreatedAt: Date,
+  ) {
+    const identity = await this.identity(connection);
+    const grant = await this.prisma.integrationProductionGrant.findFirst({
+      where: {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+        provider: 'ifood',
+        adapterVersion: connection.adapterVersion,
+        executionRevision: connection.executionRevision,
+        ...identity,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+        grantedAt: { lte: workCreatedAt },
+      },
+      select: { id: true },
+    });
+    if (!grant)
+      throw new IfoodProductionDenied('IFOOD_PRODUCTION_GRANT_REQUIRED');
+    return grant.id;
+  }
+
+  /** Called only after a fresh successful, revision-fenced connection probe. */
+  async issue(input: IssueIfoodProductionGrant) {
+    if (this.config.get<string>('NODE_ENV') !== 'production')
+      throw new BadRequestException(
+        'Grant produtivo exige ambiente production.',
+      );
+    for (const field of [
+      'applicationApprovalEvidence',
+      'merchantAuthorizationEvidence',
+      'reason',
+    ] as const) {
+      if (
+        typeof input[field] !== 'string' ||
+        input[field].trim().length < 12 ||
+        input[field].length > 2000
+      )
+        throw new BadRequestException(`Evidencia obrigatoria: ${field}`);
+    }
+    const expiresAt = new Date(input.expiresAt);
+    const now = new Date();
+    if (
+      !Number.isSafeInteger(input.expectedExecutionRevision) ||
+      !Number.isFinite(expiresAt.getTime()) ||
+      expiresAt <= now ||
+      expiresAt.getTime() > now.getTime() + 30 * 86400000
+    )
+      throw new BadRequestException(
+        'Revisao e validade de ate 30 dias obrigatorias.',
+      );
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<IntegrationConnection[]>(Prisma.sql`
+        SELECT * FROM "IntegrationConnection" WHERE "tenantId"=${input.tenantId} AND "branchId"=${input.branchId} AND "publicId"=${input.publicId} FOR UPDATE
+      `);
+      const connection = rows[0];
+      if (
+        !connection ||
+        connection.provider !== 'ifood' ||
+        connection.executionRevision !== input.expectedExecutionRevision ||
+        ['PAUSED', 'DISCONNECTED'].includes(connection.status)
+      )
+        throw new ConflictException(
+          'Fonte alterada ou inativa; teste a conexao novamente.',
+        );
+      const identity = await this.identity(connection);
+      if (
+        identity.clientId !== input.clientId ||
+        identity.merchantId !== input.merchantId
+      )
+        throw new ConflictException(
+          'Aplicativo ou merchant diverge da credencial testada.',
+        );
+      const continuingGrant = await tx.integrationProductionGrant.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          connectionId: connection.id,
+          provider: 'ifood',
+          ...identity,
+          adapterVersion: connection.adapterVersion,
+          executionRevision: connection.executionRevision,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+      });
+      if (!continuingGrant)
+        await tx.integrationProductionGrant.updateMany({
+          where: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            connectionId: connection.id,
+            revokedAt: null,
+          },
+          data: {
+            revokedAt: now,
+            revokedBy: input.actorId,
+            revocationReason: 'Substituido por novo grant explicito.',
+          },
+        });
+      const grant = continuingGrant
+        ? await tx.integrationProductionGrant.update({
+            where: {
+              id: continuingGrant.id,
+              tenantId: input.tenantId,
+              branchId: input.branchId,
+            },
+            data: {
+              expiresAt,
+              applicationApprovalEvidence:
+                input.applicationApprovalEvidence.trim(),
+              merchantAuthorizationEvidence:
+                input.merchantAuthorizationEvidence.trim(),
+              reason: input.reason.trim(),
+            },
+          })
+        : await tx.integrationProductionGrant.create({
+            data: {
+              tenantId: input.tenantId,
+              branchId: input.branchId,
+              connectionId: connection.id,
+              provider: 'ifood',
+              ...identity,
+              adapterVersion: connection.adapterVersion,
+              executionRevision: connection.executionRevision,
+              applicationApprovalEvidence:
+                input.applicationApprovalEvidence.trim(),
+              merchantAuthorizationEvidence:
+                input.merchantAuthorizationEvidence.trim(),
+              reason: input.reason.trim(),
+              grantedBy: input.actorId,
+              expiresAt,
+            },
+          });
+      await tx.integrationConnection.updateMany({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          id: connection.id,
+          executionRevision: connection.executionRevision,
+        },
+        data: { status: 'ACTIVE' },
+      });
+      await this.audit.createWithin(tx, {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        userId: input.actorId,
+        action: continuingGrant
+          ? 'ifood.production.renewed'
+          : 'ifood.production.granted',
+        entity: 'IntegrationProductionGrant',
+        entityId: grant.id,
+        metadata: {
+          connectionId: connection.id,
+          executionRevision: connection.executionRevision,
+          merchantId: identity.merchantId,
+          modules: ['ORDER', 'EVENTS'],
+          expiresAt: expiresAt.toISOString(),
+          applicationApprovalEvidence: input.applicationApprovalEvidence,
+          merchantAuthorizationEvidence: input.merchantAuthorizationEvidence,
+          reason: input.reason,
+        },
+      });
+      return {
+        renewed: Boolean(continuingGrant),
+        id: grant.id,
+        executionRevision: grant.executionRevision,
+        expiresAt: grant.expiresAt,
+        modules: ['ORDER', 'EVENTS'],
+      };
+    });
+  }
+
+  async revoke(input: {
+    tenantId: string;
+    branchId: string;
+    grantId: string;
+    actorId: string;
+    reason: string;
+  }) {
+    if (
+      !input.reason ||
+      input.reason.trim().length < 12 ||
+      input.reason.length > 2000
+    )
+      throw new BadRequestException('Informe o motivo da revogacao.');
+    return this.prisma.$transaction(async (tx) => {
+      const grant = await tx.integrationProductionGrant.findFirst({
+        where: {
+          id: input.grantId,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+        },
+      });
+      if (!grant) throw new BadRequestException('Grant nao encontrado.');
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "IntegrationConnection" WHERE "id"=${grant.connectionId} AND "tenantId"=${input.tenantId} AND "branchId"=${input.branchId} FOR UPDATE`,
+      );
+      await tx.integrationProductionGrant.updateMany({
+        where: {
+          id: grant.id,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: new Date(),
+          revokedBy: input.actorId,
+          revocationReason: input.reason.trim(),
+        },
+      });
+      await this.audit.createWithin(tx, {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        userId: input.actorId,
+        action: 'ifood.production.revoked',
+        entity: 'IntegrationProductionGrant',
+        entityId: grant.id,
+        metadata: { reason: input.reason, connectionId: grant.connectionId },
+      });
+      return { revoked: true };
+    });
+  }
+}

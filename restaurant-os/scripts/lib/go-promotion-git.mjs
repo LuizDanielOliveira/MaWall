@@ -27,8 +27,22 @@ const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 // 14/09/2026: seis pins Node 22.23.1 -> 22.23.2 e tres pins pnpm
 // 11.9.0 -> 11.26.0; nenhum outro byte muda no workflow confiavel anterior.
 // Digest dos blobs Git LF revisados em 03b0a1c8; criterios inalterados.
+// 21/09/2026: contratos web/menu exigem build fresco e recusam skips;
+// isolamento da vitrine e platform-console passam a integrar o gate.
+// Diff bf062ff5 revisado: jobs, condicoes e budgets mantidos; nenhum
+// continue-on-error. Digest do blob Git LF, sem confiar no working tree.
+// 24/09/2026: full-quality ganha o passo incondicional dos testes do app
+// desktop; o job quality ganha Postgres/Redis de servico (copia exata de
+// full-quality), TEST_DATABASE_URL/REDIS_URL e teto 25 -> 40 min, porque
+// --required passou a rodar a integracao (tarefa 149); contagem Chromium
+// corrigida para 185/370 e o agregador renomeado para "Aggregate exact
+// 370-case Chromium evidence", junto de CI_JOB_NAMES (tarefa 107). Nenhum
+// passo removido, nenhuma condicao nova, nenhum continue-on-error novo.
+// 24/09/2026 (revisao do PR #336): o passo do app desktop passa a rodar
+// `pnpm --filter @restaurant-os/desktop --fail-if-no-match test` (filtro sem
+// pacote saia 0) e seu comentario muda; nenhum outro byte muda desde d3b41261.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:13d4b53b79d9077f7b9f01ef25f6f8a8d3ad911188efc03aaa5435b40d666123";
+  "sha256:375c21440577b74071c76c3e29823a4e8ac730fa5a02bbefe95ff3c440ca27b8";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.

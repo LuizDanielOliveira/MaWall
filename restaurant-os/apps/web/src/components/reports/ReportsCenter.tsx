@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../reports.css";
+import "./reports-explorer.css";
 import "../../customers.css";
 // O painel de avaliacoes de canal e montado aqui (aba Canais) e traz consigo
 // as classes .channel-review-*; sem a folha ele renderiza sem estilo nenhum.
@@ -7,7 +8,7 @@ import "../integrations/integrations.css";
 import {
   formatCurrency,
   currentBranchDateKey,
-  addCalendarDays,
+  getActiveFormatting,
   formatDate as fmtDate,
   formatDateTime as fmtDateTime,
 } from "../../ui/formatters";
@@ -36,6 +37,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
+  ArrowRight,
+  ArrowDownLeft,
+  TrendingUp,
+  Search,
   FileText,
   Info,
   Layers,
@@ -45,15 +50,15 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChannelReviewsPanel } from "../integrations/ChannelReviewsPanel";
 import { GatewayPanel, GatewayStatementSection } from "./GatewayPanel";
 import {
   api,
   type FullReport,
-  type ImpactCockpit as ImpactCockpitData,
   type ReportRange,
+  type RefundReport,
 } from "../../lib/api";
 import {
   deriveRemoteDataState,
@@ -61,8 +66,12 @@ import {
   type RemoteDataState,
 } from "../../lib/remote-data-state";
 import { dashboardReportPath, parseDashboardRoute } from "../../lib/dashboard-route";
-import { csvRow, impactMetricRows } from "../../lib/impact-cockpit";
+import { csvRow } from "../../lib/impact-cockpit";
 import { ImpactCockpit } from "../impact/ImpactCockpit";
+import { usePermissions } from "../../auth/permissions";
+import { ReportDataTable } from "./ReportDataTable";
+import { flattenReportExport } from "./report-export";
+import { compareReportValue, matchesReportSearch, previousReportPeriod, resolveReportPreset, updateReportRangeEndpoint, validateReportRange } from "./report-explorer-state";
 import { PrintButton } from "../documents/PrintButton";
 import {
   RemoteDataBoundary,
@@ -98,19 +107,7 @@ type Tab =
   | "customers"
   | "reservations";
 
-/*
- * DUAS PORTAS, E O DETALHE ATRAS DELAS (08/09/2026).
- *
- * A tela abria com dezesseis abas de mesmo peso e oito ladrilhos antes de
- * qualquer frase. Quem ja sabia o que procurar se virava; quem so queria saber
- * como foi o dia tinha de parar e ler tudo — foi assim que ela foi reportada.
- *
- * Agora sao duas portas: "O dia" (o recado, com o veredito e o que pede acao) e
- * "Perguntar" (a pergunta vira resposta, e a pilha de respostas vira o
- * relatorio). Os quinze relatorios continuam INTEIROS, agrupados por assunto
- * atras de um botao — nenhum saiu do produto, e cada um mantem a URL que
- * sempre teve.
- */
+/** All report destinations retain their deep links and are grouped by subject. */
 type TabDefinition = { id: Tab; labelKey: string; icon: React.ReactNode };
 
 const primaryTabs: TabDefinition[] = [
@@ -173,429 +170,184 @@ function tabDefinition(id: Tab): TabDefinition | undefined {
 
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastMonth" | "custom";
 
-/**
- * De quanto em quanto tempo um relatorio de periodo ABERTO se re-le.
- *
- * 45 s e o intervalo em que um numero muda o suficiente para valer a leitura
- * sem transformar a tela num painel piscando. Relatorio de periodo fechado
- * (ontem, mes passado) nao se atualiza: o passado nao muda, e repetir a consulta
- * seria carga de banco em troca de nada.
- */
+/** Refresh open periods while live mode is enabled; older periods refresh on demand. */
 const LIVE_REFRESH_MS = 45_000;
 /** O relogio que faz "hoje" virar de dia sozinho, sem recarregar a pagina. */
 const DAY_TICK_MS = 60_000;
 
-export function ReportsCenter({
-  token,
-  canView,
-  canExport,
-  onRemoteStateChange,
-}: Props) {
-  // Alias para nao colidir com a variavel `t` do map de abas abaixo.
+export function ReportsCenter({ token, canView, canExport, onRemoteStateChange }: Props) {
   const { t: translate } = useTranslation();
+  const { can } = usePermissions();
   const [tab, setTab] = useState<Tab>(initialTabFromLocation);
-  const [preset, setPreset] = useState<Preset>("today");
-  const [custom, setCustom] = useState<ReportRange>(() => ({
-    from: localDate(new Date()),
-    to: localDate(new Date()),
-  }));
+  const [preset, setPreset] = useState<Preset>(() => initialReportFilters().preset);
+  const [custom, setCustom] = useState(() => initialReportFilters().range);
   const [live, setLive] = useState(true);
   const [printing, setPrinting] = useState(false);
-  /* A gaveta do detalhe e um gesto do usuario, e so isso. */
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [printError, setPrintError] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [reportSearch, setReportSearch] = useState("");
+  const [dayKey, setDayKey] = useState(() => localDate(new Date()));
+  const printAttempt = useRef(0);
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
-  // Muda de valor quando o DIA vira. Sem isto, uma tela aberta desde ontem
-  // continuaria mostrando "hoje" com a data de ontem — silenciosamente, que e
-  // como um relatorio erra sem ninguem perceber.
-  const [dayKey, setDayKey] = useState(() => localDate(new Date()));
-
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const today = localDate(new Date());
-      setDayKey((current) => (current === today ? current : today));
-    }, DAY_TICK_MS);
+    document.querySelector(".rep-explorer")?.scrollIntoView?.({ block: "start", behavior: "instant" });
+  }, [tab]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setDayKey(localDate(new Date())), DAY_TICK_MS);
     return () => window.clearInterval(timer);
   }, []);
-
-  const range = useMemo(
-    () => resolvePreset(preset, custom),
-    // `dayKey` nao e lido aqui de proposito: ele existe so para recalcular o
-    // periodo quando o dia virar. Ver o comentario do estado acima.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [preset, custom, dayKey],
-  );
-
-  // Um periodo que TERMINA hoje ainda esta sendo escrito pela operacao; um que
-  // terminou ontem ja e historia. So o primeiro merece atualizacao automatica.
+  const range = resolveReportPreset(preset, custom);
+  const validation = validateReportRange(range);
   const openPeriod = range.to >= dayKey;
   const autoRefresh = live && openPeriod;
-
   const query = useQuery({
     queryKey: ["report", tab, range.from, range.to],
     queryFn: () => fetchReport(token as string, tab, range),
-    enabled: Boolean(token && canView),
-    // Periodo aberto atualiza no ritmo "ao vivo"; periodo fechado mantem a
-    // retaguarda W/2 da janela de autoridade (5min) — sem cadencia garantida
-    // o derive expira e a faixa "atualizacao pendente" vira permanente.
-    refetchInterval: autoRefresh ? LIVE_REFRESH_MS : 150_000,
+    enabled: Boolean(token && canView && validation.valid),
+    refetchInterval: autoRefresh ? LIVE_REFRESH_MS : false,
     refetchIntervalInBackground: false,
-    // Volta a aba, volta o numero: quem sai para atender e retorna nao deve
-    // tomar decisao com o dado de dez minutos atras.
     refetchOnWindowFocus: autoRefresh,
-    /**
-     * Segura o dado anterior enquanto o novo carrega — MAS so quando a ABA e a
-     * mesma. Cada aba tem um formato proprio, e servir o relatorio de produtos
-     * como espelho provisorio do completo faz o painel do completo ler campos
-     * que nao existem e derrubar a tela inteira. O que se quer preservar aqui e
-     * a troca de PERIODO (a tabela nao pisca ao mudar de "hoje" para "7 dias"),
-     * nao a troca de assunto.
-     */
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey?.[1] === tab ? previous : undefined,
   });
-  const reportState = deriveRemoteDataState({
-    signals: [query],
-    hasData: query.data !== undefined,
-    isEmpty: query.isSuccess && query.data == null,
-    online,
-    unavailable: !canView,
-    staleAfterMs: 5 * 60_000,
+  const priorRange = validation.valid ? previousReportPeriod(range) : null;
+  const comparison = useQuery({
+    queryKey: ["report", "comparison", priorRange?.from, priorRange?.to],
+    queryFn: () => api.reportOverview(token as string, priorRange as ReportRange),
+    enabled: Boolean(token && canView && compare && priorRange && (tab === "day" || tab === "overview")),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
-  const reportAuthorityKnown = isRemoteAuthorityKnown(reportState);
-
+  const reportState = deriveRemoteDataState({ signals: [query], hasData: query.data !== undefined,
+    isEmpty: query.isSuccess && query.data == null, online, unavailable: !canView, staleAfterMs: 5 * 60_000 });
+  const reportAuthorityKnown = validation.valid && isRemoteAuthorityKnown(reportState);
+  useEffect(() => { onRemoteStateChange?.(reportState, query.dataUpdatedAt); }, [onRemoteStateChange, query.dataUpdatedAt, reportState]);
   useEffect(() => {
-    onRemoteStateChange?.(reportState, query.dataUpdatedAt);
-  }, [onRemoteStateChange, query.dataUpdatedAt, reportState]);
-
+    printAttempt.current += 1;
+    const url = new URL(window.location.href);
+    url.searchParams.set("from", range.from);
+    url.searchParams.set("to", range.to);
+    url.searchParams.set("preset", preset);
+    window.history.replaceState(window.history.state, "", url);
+  }, [range.from, range.to, preset, token]);
   useEffect(() => {
-    const syncTab = () => setTab(initialTabFromLocation());
-    window.addEventListener("popstate", syncTab);
-    return () => window.removeEventListener("popstate", syncTab);
+    const sync = () => { const filters = initialReportFilters(); setTab(initialTabFromLocation()); setPreset(filters.preset); setCustom(filters.range); printAttempt.current += 1; };
+    window.addEventListener("popstate", sync);
+    return () => { window.removeEventListener("popstate", sync); printAttempt.current += 1; };
   }, []);
-
-  /*
-   * A BARRA MOSTRA AS DUAS PORTAS — e mais nada, exceto o relatorio de detalhe
-   * que estiver aberto. Ele entra como um terceiro chip para o estado
-   * selecionado ficar VISIVEL e dentro do `tablist`: `aria-selected` num
-   * elemento que ninguem ve nao diz onde a pessoa esta.
-   *
-   * Os quinze links da gaveta sao NAVEGACAO, nao abas. Marca-los como `tab`
-   * duplicaria os mesmos quinze destinos dentro do mesmo `tablist` — foi o que
-   * a primeira versao fez, e a barra virou uma lista de dezessete chips com os
-   * mesmos nomes repetidos logo abaixo. Eles continuam sendo `<a href>` com a
-   * URL de sempre: funcionam com F5, com o meio do mouse e sem JavaScript.
-   *
-   * A ordem de teclado (setas, Home/End) percorre exatamente esta lista.
-   */
-  const visibleTabs = [
-    ...primaryTabs,
-    ...detailTabs.filter((item) => item.id === tab),
-  ];
-
+  const reportHref = (id: Tab) => {
+    const params = new URLSearchParams({ from: range.from, to: range.to, preset });
+    return dashboardReportPath(id) + "?" + params.toString();
+  };
   function selectTab(nextTab: Tab) {
-    const nextPath = dashboardReportPath(nextTab);
-    if (window.location.pathname !== nextPath) {
-      window.history.pushState({}, "", nextPath);
-    }
-    // Escolheu um relatorio na gaveta: ela ja fez o trabalho dela e fecha.
-    if (detailTabs.some((item) => item.id === nextTab)) setDetailOpen(false);
+    printAttempt.current += 1;
+    window.history.pushState({}, "", reportHref(nextTab));
     setTab(nextTab);
+    setPrintError(false);
   }
-
-  function moveTabFocus(event: React.KeyboardEvent<HTMLAnchorElement>, current: Tab) {
-    const list = visibleTabs;
-    const currentIndex = list.findIndex((item) => item.id === current);
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % list.length;
-    if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + list.length) % list.length;
-    if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = list.length - 1;
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const next = list[nextIndex];
-    if (!next) return;
-    selectTab(next.id);
-    window.requestAnimationFrame(() => {
-      document.getElementById(`report-tab-${next.id}`)?.focus();
-    });
+  function editDate(endpoint: "from" | "to", value: string) {
+    setCustom(updateReportRangeEndpoint(range, endpoint, value));
+    setPreset("custom");
   }
-
-  /**
-   * Imprimir o relatorio INTEIRO, nao a aba aberta.
-   *
-   * A versao anterior chamava `window.print()` direto: saia do papel o que
-   * estivesse na tela. Quem pedia "imprimir o relatorio" recebia um pedaco dele
-   * e so descobria depois de assinar. Agora a impressao troca para a aba
-   * "Completo" e espera os dados chegarem antes de abrir o dialogo — imprimir
-   * um esqueleto de carregamento seria pior que nao imprimir.
-   */
   async function printFullReport() {
-    if (!reportAuthorityKnown) return;
+    if (!reportAuthorityKnown || !can("document.print_report") || printing) return;
     setPrinting(true);
+    setPrintError(false);
+    selectTab("full");
+    const attempt = ++printAttempt.current;
+    const snapshot = { ...range };
+    const cleanup = () => document.body.classList.remove("printing-report");
     try {
-      if (tab !== "full") selectTab("full");
-      await queryClient.fetchQuery({
-        queryKey: ["report", "full", range.from, range.to],
-        queryFn: () => fetchReport(token as string, "full", range),
-      });
-      // Duas saidas para a mesma limpeza. `afterprint` e a correta quando o
-      // navegador a dispara; o `finally` cobre os que nao disparam e o caso de
-      // a impressao ser bloqueada. Sem a segunda, a classe ficaria presa e a
-      // proxima impressao sairia com o layout da anterior.
-      const cleanup = () => document.body.classList.remove("printing-report");
-      window.addEventListener("afterprint", cleanup, { once: true });
+      await queryClient.fetchQuery({ queryKey: ["report", "full", snapshot.from, snapshot.to], queryFn: () => fetchReport(token as string, "full", snapshot) });
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      if (attempt !== printAttempt.current) return;
       document.body.classList.add("printing-report");
-      // Dois frames: o primeiro compromete a troca de aba no DOM, o segundo
-      // garante que o layout ja foi calculado quando o dialogo abre.
-      await new Promise((resolve) => window.requestAnimationFrame(resolve));
-      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      window.addEventListener("afterprint", cleanup, { once: true });
       window.print();
-      cleanup();
-    } finally {
-      setPrinting(false);
-    }
+    } catch { if (attempt === printAttempt.current) setPrintError(true); }
+    finally { cleanup(); window.removeEventListener("afterprint", cleanup); setPrinting(false); }
   }
-
-  if (!canView) {
-    return (
-      <div className="cc-empty-card">
-        <Lock size={26} />
-        <strong>{translate("common.accessRestricted")}</strong>
-        <span>{translate("reports.noPermission")}</span>
-      </div>
-    );
-  }
-
+  const navigation = [{ id: "start", labelKey: "reports.explorer.start", tabs: ["day", "ask"] as Tab[] }, ...detailGroups];
+  const active = tabDefinition(tab);
+  if (!canView) return <div className="cc-empty-card"><Lock size={26} /><strong>{translate("common.accessRestricted")}</strong><span>{translate("reports.noPermission")}</span></div>;
   return (
-    <div className="rep-page">
-      <header className="rep-head no-print">
-        <div>
-          <span className="cc-kicker">
-            <BarChart3 size={13} />
-            {translate("nav.group.management")}
-          </span>
-          <h2>{translate("nav.reports.label")}</h2>
-        </div>
-        {/*
-          O cabecalho carrega SO identidade e estado: de que tela se trata e se
-          ela esta ao vivo. Ate 10/08/2026 ele carregava tambem cinco botoes
-          empilhados na mesma linha do titulo — atualizar, CSV, imprimir
-          relatorio, imprimir resumo do dia e o selo ao vivo — sem hierarquia
-          entre eles e sem quebra de linha. Em tela estreita o bloco colidia com
-          o titulo, e mesmo em tela larga a leitura era ruim: cinco pesos iguais
-          nao dizem por onde comecar.
-
-          As quatro ACOES desceram para a barra de periodo. E o lugar certo:
-          exportar e imprimir agem sobre o recorte de datas escolhido ali ao
-          lado, entao a decisao e a consequencia ficaram juntas.
-        */}
-        <LiveBadge
-          enabled={autoRefresh}
-          openPeriod={openPeriod}
-          fetching={query.isFetching}
-          updatedAt={query.dataUpdatedAt}
-          onToggle={() => setLive((current) => !current)}
-        />
-      </header>
-
-      <div className="rep-toolbar no-print">
-        <div className="rep-presets">
-          {(
-            [
-              ["today", translate("reports.presets.today")],
-              ["yesterday", translate("reports.presets.yesterday")],
-              ["7d", translate("reports.presets.last7")],
-              ["30d", translate("reports.presets.last30")],
-              ["month", translate("reports.presets.month")],
-              ["lastMonth", translate("reports.presets.lastMonth")],
-            ] as [Preset, string][]
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              className={preset === id ? "is-active" : ""}
-              onClick={() => setPreset(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="rep-range">
-          <input
-            type="date"
-            aria-label={translate("reports.range.fromAria")}
-            value={range.from}
-            onChange={(e) => {
-              setPreset("custom");
-              setCustom((c) => ({ ...c, from: e.target.value }));
-            }}
-          />
-          <span>{translate("reports.range.to")}</span>
-          <input
-            type="date"
-            aria-label={translate("reports.range.toAria")}
-            value={range.to}
-            onChange={(e) => {
-              setPreset("custom");
-              setCustom((c) => ({ ...c, to: e.target.value }));
-            }}
-          />
-        </div>
-        <div className="rep-toolbar-actions">
-          <button className="cust-ghost" onClick={() => query.refetch()}>
-            <RefreshCcw size={14} /> {translate("nav.refresh")}
-          </button>
-          {canExport && (
-            <button
-              className="cust-ghost"
-              onClick={() => {
-                if (!reportAuthorityKnown) return;
-                exportCsv(translate, tab, query.data);
-              }}
-              disabled={!query.data || !reportAuthorityKnown}
-            >
-              <Download size={14} /> CSV
-            </button>
-          )}
-          <button
-            className="cust-ghost"
-            onClick={() => void printFullReport()}
-            disabled={printing || !reportAuthorityKnown}
-          >
-            <Printer size={14} />{" "}
-            {printing
-              ? translate("reports.printPreparing")
-              : translate("reports.printFull")}
-          </button>
-          <PrintButton
-            load={(token) => api.documents.dailyReport(token, range)}
-            reference={{ type: "report", id: "daily" }}
-            permission="document.print_report"
-            label={translate("reports.dailyReport")}
-            icon={<FileText size={14} />}
-            enabled={reportAuthorityKnown}
-          />
-        </div>
-      </div>
-
-      <div className="rep-print-header print-only">
-        <strong>{translate("reports.print.title")}</strong>
-        <span>
-          {translate("reports.print.period", {
-            from: formatDate(range.from),
-            to: formatDate(range.to),
-            issuedAt: fmtDateTime(new Date().toISOString()),
-          })}
-        </span>
-      </div>
-
-      {/*
-        A barra apresenta as DUAS PORTAS; o detalhe abre num botao ao lado. As
-        abas de detalhe so entram no `tablist` quando estao visiveis — um `tab`
-        escondido continuaria na ordem de leitura de quem usa leitor de tela,
-        prometendo um destino que a tela nao mostra. Quando a aba ativa e de
-        detalhe, a gaveta ja nasce aberta: a aba selecionada nunca fica fora do
-        que se ve.
-      */}
-      <div className="rep-tabsbar no-print">
-        <nav
-          className="rep-tabs"
-          aria-label={translate("reports.tabsAria")}
-          role="tablist"
-        >
-          {visibleTabs.map((t) => (
-            <a
-              key={t.id}
-              id={`report-tab-${t.id}`}
-              href={dashboardReportPath(t.id)}
-              role="tab"
-              aria-controls="report-panel"
-              aria-selected={tab === t.id}
-              tabIndex={tab === t.id ? 0 : -1}
-              className={tab === t.id ? "is-active" : ""}
-              onClick={(event) => {
-                event.preventDefault();
-                selectTab(t.id);
-              }}
-              onKeyDown={(event) => moveTabFocus(event, t.id)}
-            >
-              {t.icon}
-              {translate(t.labelKey)}
-            </a>
-          ))}
-        </nav>
-        <button
-          type="button"
-          className="rep-tabs-more"
-          aria-expanded={detailOpen}
-          aria-controls="report-detail-groups"
-          onClick={() => setDetailOpen((open) => !open)}
-        >
-          <Layers size={14} />
-          {translate("reports.day.groupsEyebrow")}
-          <ChevronDown size={14} className={detailOpen ? "is-open" : ""} />
-        </button>
-      </div>
-
-      <div
-        id="report-detail-groups"
-        className="rep-groups no-print"
-        hidden={!detailOpen}
-      >
-        {detailGroups.map((group) => (
-          <section key={group.id} className="rep-group">
-            <h3>{translate(group.labelKey)}</h3>
-            <div className="rep-group-links">
-              {group.tabs.map((id) => {
-                const definition = tabDefinition(id);
-                if (!definition) return null;
-                return (
-                  <a
-                    key={id}
-                    href={dashboardReportPath(id)}
-                    className={tab === id ? "is-active" : ""}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      selectTab(id);
-                    }}
-                  >
-                    {definition.icon}
-                    {translate(definition.labelKey)}
-                  </a>
-                );
-              })}
+    <div className="rep-page rep-explorer">
+      <header className="rep-explorer-heading no-print">
+        <div><span className="rep-eyebrow">{translate("reports.explorer.eyebrow")}</span><h2>{translate("reports.explorer.title")}</h2><p>{translate("reports.explorer.subtitle")}</p></div>
+        <div className="rep-explorer-heading-actions">
+          <LiveBadge enabled={autoRefresh} openPeriod={openPeriod} fetching={query.isFetching} updatedAt={query.dataUpdatedAt} onToggle={() => setLive((current) => !current)} />
+          <details className="rep-export-menu"><summary><Download size={16} />{translate("reports.explorer.export")}<ChevronDown size={14} /></summary>
+            <div className="rep-export-options">
+              {canExport && <button type="button" disabled={!reportAuthorityKnown || !query.data} onClick={() => { if (reportAuthorityKnown) exportCsv(translate, tab, query.data, range); }}><Download size={16} />{translate("reports.explorer.exportView")}</button>}
+              {can("document.print_report") && <button type="button" disabled={printing || !reportAuthorityKnown} onClick={() => void printFullReport()}><Printer size={16} />{translate(printing ? "reports.printPreparing" : "reports.printFull")}</button>}
+              <PrintButton load={(authToken) => api.documents.dailyReport(authToken, range)} reference={{ type: "report", id: "daily" }} permission="document.print_report" label={translate("reports.dailyReport")} icon={<FileText size={16} />} enabled={reportAuthorityKnown} />
+              {!canExport && !can("document.print_report") && <p>{translate("reports.explorer.exportDenied")}</p>}
+              <small>{translate("reports.explorer.exportScope")}</small>
             </div>
-          </section>
-        ))}
-      </div>
-
-      <div
-        id="report-panel"
-        className="rep-body"
-        role="tabpanel"
-        aria-labelledby={`report-tab-${tab}`}
-        aria-live="polite"
-        aria-busy={query.isFetching}
-      >
-        <RemoteDataBoundary
-          state={reportState}
-          updatedAt={query.dataUpdatedAt}
-          surface="reports"
-          onRetry={() => query.refetch()}
-          blockInteractionWhenStale
-          empty={<Empty />}
-        >
-          <ReportContent
-            tab={tab}
-            data={query.data}
-            token={token}
-            range={range}
-            onOpenReport={selectTab}
-          />
-        </RemoteDataBoundary>
+          </details>
+        </div>
+      </header>
+      <section className="rep-period-bar no-print" aria-label={translate("reports.ask.period")}>
+        <label className="rep-mobile-period">{translate("reports.ask.period")}<select value={preset} onChange={(event) => { if (event.target.value === "custom") setCustom(range); setPreset(event.target.value as Preset); }}>{([ ["today", "today"], ["yesterday", "yesterday"], ["7d", "last7"], ["30d", "last30"], ["month", "month"], ["lastMonth", "lastMonth"], ["custom", "custom"] ] as [Preset, string][]).map(([id, key]) => <option key={id} value={id}>{translate("reports.presets." + key)}</option>)}</select></label>
+        <div className="rep-presets">{([ ["today", "today"], ["yesterday", "yesterday"], ["7d", "last7"], ["30d", "last30"], ["month", "month"], ["lastMonth", "lastMonth"] ] as [Preset, string][]).map(([id, key]) => <button key={id} type="button" aria-pressed={preset === id} className={preset === id ? "is-active" : ""} onClick={() => setPreset(id)}>{translate("reports.presets." + key)}</button>)}</div>
+        <div className="rep-period-controls"><div className="rep-range">
+          <label><span>{translate("reports.explorer.from")}</span><input type="date" aria-label={translate("reports.range.fromAria")} value={range.from} aria-invalid={!validation.valid} onChange={(event) => editDate("from", event.target.value)} /></label>
+          <span aria-hidden="true">—</span>
+          <label><span>{translate("reports.explorer.to")}</span><input type="date" aria-label={translate("reports.range.toAria")} value={range.to} aria-invalid={!validation.valid} onChange={(event) => editDate("to", event.target.value)} /></label>
+        </div><button type="button" className="rep-refresh" aria-label={translate("nav.refresh")} disabled={!validation.valid || query.isFetching} onClick={() => { void query.refetch(); if (compare && priorRange) void comparison.refetch(); }}><RefreshCcw size={17} /></button></div>
+        {!validation.valid && <p role="alert" className="rep-range-error">{translate("reports.explorer.rangeError." + validation.reason)}</p>}
+      </section>
+      {printError && <div className="rep-range-error no-print" role="alert">{translate("reports.explorer.printError")}</div>}
+      <div className="rep-print-header print-only"><strong>{translate("reports.print.title")}</strong><span>{translate("reports.print.period", { from: formatDate(range.from), to: formatDate(range.to), issuedAt: fmtDateTime(new Date().toISOString()) })}</span></div>
+      <div className="rep-workspace">
+        <aside className="rep-navigator no-print">
+          <label className="rep-mobile-navigator">{translate("reports.explorer.chooseReport")}<select value={tab} onChange={(event) => selectTab(event.target.value as Tab)}>{navigation.map((group) => <optgroup key={group.id} label={translate(group.labelKey)}>{group.tabs.map((id) => <option key={id} value={id}>{translate(tabDefinition(id)!.labelKey)}</option>)}</optgroup>)}</select></label>
+          <div className="rep-desktop-navigator"><label className="rep-search"><Search size={15} /><input type="search" value={reportSearch} aria-label={translate("reports.explorer.searchReports")} placeholder={translate("reports.explorer.searchReports")} onChange={(event) => setReportSearch(event.target.value)} /></label>
+            <nav aria-label={translate("reports.tabsAria")}>{navigation.map((group) => {
+              const matches = group.tabs.filter((id) => matchesReportSearch([translate(tabDefinition(id)!.labelKey)], reportSearch));
+              if (!matches.length) return null;
+              return <section className="rep-nav-group" key={group.id}><h3>{translate(group.labelKey)}</h3>{matches.map((id) => { const definition = tabDefinition(id)!; return <a key={id} id={"report-tab-" + id} href={reportHref(id)} aria-current={tab === id ? "page" : undefined} className={tab === id ? "is-active" : ""} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); selectTab(id); }}>{definition.icon}<span>{translate(definition.labelKey)}</span>{tab === id && <ArrowRight size={13} />}</a>; })}</section>;
+            })}{!tabs.some((item) => matchesReportSearch([translate(item.labelKey)], reportSearch)) && <p className="rep-nav-empty">{translate("reports.explorer.noMatches")}</p>}</nav>
+          </div>
+        </aside>
+        <section className="rep-content" aria-labelledby="report-view-title">
+          <header className="rep-view-heading no-print"><div><h2 id="report-view-title">{active && translate(active.labelKey)}</h2><p>{translate("reports.explorer.descriptions." + tab)}</p></div>
+            {(tab === "day" || tab === "overview") && <label className="rep-compare-toggle"><input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)} />{translate("reports.explorer.compare")}</label>}
+          </header>
+          {compare && priorRange && (tab === "day" || tab === "overview") && <section className="rep-comparison no-print" aria-label={translate("reports.explorer.compare")}>
+            <span>{translate("reports.explorer.previousPeriod", { from: formatDate(priorRange.from), to: formatDate(priorRange.to) })}</span>
+            {comparison.isError ? <button type="button" onClick={() => void comparison.refetch()}>{translate("reports.loadError")} · {translate("reports.retry")}</button> : comparison.isFetching ? <p role="status">{translate("reports.loading")}</p> : comparison.data && reportAuthorityKnown && <ComparisonMetrics current={query.data as ReportData["overview"]} previous={comparison.data} />}
+          </section>}
+          {validation.valid && <div id="report-panel" className="rep-body" aria-busy={query.isFetching}>
+            <RemoteDataBoundary state={reportState} updatedAt={query.dataUpdatedAt} surface="reports" onRetry={() => query.refetch()} blockInteractionWhenStale empty={<Empty />}>
+              <ReportContent key={tab + range.from + range.to} tab={tab} data={query.data} token={token} range={range} onOpenReport={selectTab} canExport={canExport && reportAuthorityKnown} />
+            </RemoteDataBoundary>
+          </div>}
+        </section>
       </div>
     </div>
   );
+}
+
+function initialReportFilters(): { preset: Preset; range: { from: string; to: string } } {
+  const params = new URLSearchParams(window.location.search);
+  const range = { from: params.get("from") ?? localDate(new Date()), to: params.get("to") ?? localDate(new Date()) };
+  const preset = params.get("preset");
+  return { preset: (["today", "yesterday", "7d", "30d", "month", "lastMonth", "custom"] as string[]).includes(preset ?? "") ? preset as Preset : params.has("from") || params.has("to") ? "custom" : "today", range };
+}
+
+function ComparisonMetrics({ current, previous }: { current: ReportData["overview"]; previous: ReportData["overview"] }) {
+  const { t } = useTranslation();
+  const values = [
+    ["sales", current.sales.netSalesCents, previous.sales.netSalesCents],
+    ["receipts", current.payments.totalCents, previous.payments.totalCents],
+    ["refunds", current.indicators?.reversedPaymentsCents, previous.indicators?.reversedPaymentsCents],
+    ["bills", current.sales.billsClosed, previous.sales.billsClosed],
+  ] as const;
+  return <div>{values.map(([key, now, before]) => {
+    const change = now != null && before != null ? compareReportValue(now, before) : null;
+    return <article key={key}><span>{t("reports.explorer.comparison." + key)}</span><strong>{change ? (key === "bills" ? String(change.delta) : signedMoney(change.delta)) : "—"}</strong><small>{change?.percent == null ? t("reports.explorer.noBaseline") : t("reports.explorer.percentChange", { value: change.percent.toLocaleString(getActiveFormatting().locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</small></article>;
+  })}</div>;
 }
 
 /* -------------------------------------------------------- live indicator */
@@ -674,9 +426,11 @@ function ReportContent({
   token,
   range,
   onOpenReport,
+  canExport,
 }: {
   tab: Tab;
   data: unknown;
+  canExport: boolean;
   token: string | null;
   range: ReportRange;
   onOpenReport: (tab: Tab) => void;
@@ -693,6 +447,7 @@ function ReportContent({
     case "ask":
       return (
         <AskPanel
+          canExport={canExport}
           d={data as ReportData["overview"]}
           token={token}
           range={range}
@@ -916,157 +671,28 @@ type ReportData = {
   reservations: Awaited<ReturnType<typeof api.reportReservations>>;
 };
 
-/* ==========================================================================
-   "O DIA" — o relatorio como recado (08/09/2026).
-   ==========================================================================
-   Uma frase de veredito, tres paragrafos com o numero DENTRO do texto e a
-   lista do que pede acao. Nenhum ladrilho: quem quer o painel de numeros abre
-   "Visao geral", que continua inteira em /app/reports/overview.
-
-   O dado e o MESMO de la (`/reports/overview`). O que muda e a leitura: o
-   diagnostico deixa de ser um canto do topo e vira a segunda secao da tela,
-   com a acao ao lado de cada item.
-   ========================================================================== */
-function DayPanel({
-  d,
-  onOpenReport,
-}: {
-  d: ReportData["overview"];
-  onOpenReport: (tab: Tab) => void;
-}) {
+/** Summary of period receipts, confirmed refunds and actionable diagnostics. */
+function DayPanel({ d, onOpenReport }: { d: ReportData["overview"]; onOpenReport: (tab: Tab) => void }) {
   const { t } = useTranslation();
   const indicators = d.indicators ?? fallbackOverviewIndicators(d);
-  const diagnostics =
-    d.diagnostics ?? fallbackOverviewDiagnostics(t, d, indicators);
-  const stateClass =
-    diagnostics.status === "CRITICAL"
-      ? "is-critical"
-      : diagnostics.status === "ATTENTION"
-        ? "is-attention"
-        : "is-ok";
-
-  const delta = indicators.receiptsVsClosedBillsDeltaCents;
-  const cards =
-    d.payments.creditMachineCents +
-    d.payments.debitMachineCents +
-    d.payments.cardTerminalCreditCents +
-    d.payments.cardTerminalDebitCents +
-    d.payments.cardOnlineCents;
-  const pix = d.payments.pixExternalCents + d.payments.pixOnlineCents;
-  const methods = t("reports.day.gotMethods", {
-    cash: money(d.payments.cashCents),
-    cards: money(cards),
-    pix: money(pix),
-  });
-  // CMV zerado nao e margem cheia: e ausencia de custo. A frase precisa dizer
-  // isso, senao a tela declara 100% de margem para uma operacao que so nao
-  // baixou estoque.
-  const semCmv = d.inventory.cmvCents === 0;
-
-  return (
-    <>
-      <section className={`rep-verdict ${stateClass}`}>
-        <span className="rep-eyebrow">{t("reports.day.eyebrow")}</span>
-        <h2>{diagnostics.title}</h2>
-        <p>{diagnostics.message}</p>
-      </section>
-
-      <dl className="rep-story">
-        <div className="rep-story-part">
-          <dt>{t("reports.day.inTitle")}</dt>
-          <dd>
-            <strong>{money(d.sales.netSalesCents)}</strong>
-            <p>
-              {t("reports.day.inBody", {
-                count: d.sales.billsClosed,
-                ticket: money(d.sales.averageTicketCents),
-              })}
-            </p>
-          </dd>
-        </div>
-        <div className={delta === 0 ? "rep-story-part" : "rep-story-part is-off"}>
-          <dt>{t("reports.day.gotTitle")}</dt>
-          <dd>
-            <strong>{money(d.payments.totalCents)}</strong>
-            <p>
-              {delta === 0
-                ? t("reports.day.gotBodyMatch", { methods })
-                : t("reports.day.gotBodyDiff", {
-                    delta: signedMoney(delta),
-                    methods,
-                  })}
-            </p>
-          </dd>
-        </div>
-        <div className="rep-story-part">
-          <dt>{t("reports.day.leftTitle")}</dt>
-          <dd>
-            <strong>{money(d.inventory.marginCents)}</strong>
-            <p>
-              {semCmv
-                ? t("reports.day.leftBodyNoCmv", {
-                    cmv: money(d.inventory.cmvCents),
-                  })
-                : t("reports.day.leftBody", {
-                    percent: indicators.grossMarginPercent,
-                    cmv: money(d.inventory.cmvCents),
-                  })}
-            </p>
-          </dd>
-        </div>
-      </dl>
-
-      <section className="rep-attention">
-        <span className="rep-eyebrow">
-          {t("reports.day.attentionEyebrow", {
-            count: diagnostics.items.length,
-          })}
-        </span>
-        {diagnostics.items.length === 0 ? (
-          <article className="rep-diagnostic is-low">
-            <div>
-              <strong>{t("reports.day.calmTitle")}</strong>
-            </div>
-            <p>{t("reports.day.calmBody")}</p>
-          </article>
-        ) : (
-          <div className="rep-attention-list">
-            {diagnostics.items.map((item) => (
-              <article
-                key={item.key}
-                className={`rep-diagnostic is-${item.severity.toLowerCase()}`}
-              >
-                <div>
-                  <span>{severityUiLabel(t, item.severity)}</span>
-                  <strong>{item.title}</strong>
-                </div>
-                <p>{item.message}</p>
-                <small>{item.action}</small>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="rep-drawers">
-        <span className="rep-eyebrow">{t("reports.day.groupsEyebrow")}</span>
-        <div className="rep-drawers-grid">
-          {detailGroups.map((group) => (
-            <button
-              key={group.id}
-              type="button"
-              onClick={() => onOpenReport(group.tabs[0] as Tab)}
-            >
-              <strong>{t(group.labelKey)}</strong>
-              <small>
-                {t("reports.day.groupCount", { count: group.tabs.length })}
-              </small>
-            </button>
-          ))}
-        </div>
-      </section>
-    </>
-  );
+  const diagnostics = d.diagnostics ?? fallbackOverviewDiagnostics(t, d, indicators);
+  const refunds = d.indicators?.reversedPaymentsCents;
+  const gross = refunds == null ? null : d.payments.totalCents + refunds;
+  return <>
+    <section className="rep-money-hero">
+      <div className="rep-money-main"><span className="rep-eyebrow"><Landmark size={15} />{t("reports.explorer.netReceipts")}</span><strong>{money(d.payments.totalCents)}</strong><p>{t("reports.explorer.netDescription")}</p><button type="button" onClick={() => onOpenReport("payments")}>{t("reports.explorer.checkReceipts")}<ArrowRight size={17} /></button></div>
+      <dl className="rep-money-equation"><div><dt><TrendingUp size={16} />{t("reports.explorer.grossReceipts")}</dt><dd>{gross == null ? "—" : money(gross)}</dd></div><div><dt><ArrowDownLeft size={16} />{t("reports.explorer.refunds")}</dt><dd className={refunds ? "rep-negative" : ""}>{refunds == null ? "—" : signedMoney(-refunds)}</dd></div><div><dt>{t("reports.explorer.netReceipts")}</dt><dd>{money(d.payments.totalCents)}</dd></div><small>{t("reports.explorer.refundDateNote")}</small></dl>
+    </section>
+    <div className="rep-snapshot">
+      <article><span>{t("reports.explorer.salesClosed")}</span><strong>{money(d.sales.netSalesCents)}</strong><p>{t("reports.day.inBody", { count: d.sales.billsClosed, ticket: money(d.sales.averageTicketCents) })}</p></article>
+      <article><span>{t("reports.explorer.averageTicket")}</span><strong>{money(d.sales.averageTicketCents)}</strong><p>{t("reports.explorer.ticketBasis")}</p></article>
+      <article><span>{t("reports.explorer.estimatedMargin")}</span><strong>{d.inventory.cmvCents === 0 ? "—" : money(d.inventory.marginCents)}</strong><p>{d.inventory.cmvCents === 0 ? t("reports.explorer.noCost") : t("reports.explorer.marginBasis", { cost: money(d.inventory.cmvCents) })}</p></article>
+    </div>
+    <section className="rep-period-signals"><header><div><span className="rep-eyebrow">{t("reports.explorer.attention")}</span><h3>{diagnostics.title}</h3></div><span className={"rep-signal-count is-" + diagnostics.status.toLowerCase()}>{diagnostics.items.length}</span></header><p>{diagnostics.message}</p>
+      {diagnostics.items.length > 0 && <div className="rep-attention-list">{diagnostics.items.map((item) => <article key={item.key} className={"rep-diagnostic is-" + item.severity.toLowerCase()}><div><span>{severityUiLabel(t, item.severity)}</span><strong>{item.title}</strong></div><p>{item.message}</p><small>{item.action}</small></article>)}</div>}
+    </section>
+    <div className="rep-quick-reports">{(["payments", "cash", "products", "reconciliation"] as Tab[]).map((id) => <button type="button" key={id} onClick={() => onOpenReport(id)}>{tabDefinition(id)?.icon}<span>{t(tabDefinition(id)!.labelKey)}</span><ArrowRight size={15} /></button>)}</div>
+  </>;
 }
 
 /* ==========================================================================
@@ -1096,11 +722,13 @@ const askQuestions: { id: AskId; labelKey: string; tab: Tab }[] = [
 
 function AskPanel({
   d,
+  canExport,
   token,
   range,
   onOpenReport,
 }: {
   d: ReportData["overview"];
+  canExport: boolean;
   token: string | null;
   range: ReportRange;
   onOpenReport: (tab: Tab) => void;
@@ -1130,6 +758,7 @@ function AskPanel({
     (needsProducts && products.isLoading) ||
     (needsChannels && channels.isLoading);
 
+  const answerError = (needsProducts && products.isError) || (needsChannels && channels.isError);
   const indicators = d.indicators ?? fallbackOverviewIndicators(d);
   const answer = buildAskAnswer(t, asked, {
     d,
@@ -1166,7 +795,7 @@ function AskPanel({
       </div>
 
       <article className="rep-ask-answer" aria-live="polite" aria-busy={loading}>
-        {loading || !answer ? (
+        {answerError ? <div role="alert"><p>{t("reports.loadError")}</p><button type="button" onClick={() => void (needsProducts ? products.refetch() : channels.refetch())}>{t("reports.retry")}</button></div> : loading || !answer ? (
           <p className="rep-ask-loading">{t("reports.ask.loading")}</p>
         ) : (
           <>
@@ -1203,7 +832,7 @@ function AskPanel({
         <div className="rep-ask-stack-actions">
           <button
             type="button"
-            disabled={!answer || loading || inStack}
+            disabled={!answer || loading || answerError || inStack}
             onClick={() => answer && setStack((list) => [...list, answer])}
           >
             {inStack ? t("reports.ask.added") : t("reports.ask.add")}
@@ -1218,8 +847,8 @@ function AskPanel({
           <button
             type="button"
             className="is-primary"
-            disabled={stack.length === 0}
-            onClick={() => downloadAskReport(t, stack, range)}
+            disabled={!canExport || stack.length === 0}
+            onClick={() => { if (canExport) downloadAskReport(t, stack, range); }}
           >
             {t("reports.ask.generate")}
           </button>
@@ -1822,102 +1451,47 @@ function ReconciliationPanel({ d }: { d: ReportData["reconciliation"] }) {
 
 function PaymentsPanel({ d }: { d: ReportData["payments"] }) {
   const { t } = useTranslation();
+  const gross = d.grossCents ?? (d.reversedCents == null ? null : d.totalCents + d.reversedCents);
   const rec = d.reconciliation;
-  /*
-   * QUANTO VOLTOU, dito em voz alta. `totalCents` ja chega LIQUIDO de estorno
-   * do servidor: sem esta linha na folha, o dono le um total menor do que a
-   * soma que ele mesmo fez e nao ha nada na tela explicando a diferenca — a
-   * segunda pior forma de errar, depois de mostrar o bruto.
-   *
-   * `?? 0` porque o campo e novo no payload: uma aba aberta contra uma API mais
-   * velha nao o recebe, e ali "nenhum estorno conhecido" e a leitura honesta —
-   * o total daquela API tambem seria bruto.
-   */
-  const devolvido = d.reversedCents ?? 0;
-  const devolucoes = d.reversedCount ?? 0;
-  return (
-    <>
-      <MetricsGrid
-        items={[
-          { label: t("reports.payments.total"), value: money(d.totalCents), big: true },
-          {
-            label: t("reports.payments.reversed"),
-            value: money(devolvido),
-            tone: devolvido > 0 ? "attention" : undefined,
-            hint:
-              devolucoes > 0
-                ? t("reports.payments.reversedHint", { count: devolucoes })
-                : t("reports.payments.reversedNone"),
-          },
-        ]}
-      />
-      {rec && (
-        <MetricsGrid
-          items={[
-            { label: t("reports.payments.received"), value: money(rec.receivedCents) },
-            { label: t("reports.payments.inCash"), value: money(rec.inCashRegisterCents) },
-            { label: t("reports.payments.outCash"), value: money(rec.outsideCashCents) },
-            {
-              // Fora da gaveta, mas COM destino: a carteira da filial. Somado ao
-              // pendente, virava alarme de um dinheiro que ninguem conseguia
-              // resolver — a tela de pendencias ja mostra zero para ele.
-              label: t("reports.payments.inWallet"),
-              value: money(rec.inWalletCents),
-            },
-            {
-              label: t("reports.payments.pendingOutside"),
-              value: money(rec.pendingOutsideCents),
-            },
-          ]}
-        />
-      )}
-      <ReportTable
-        columns={[
-          t("reports.columns.method"),
-          t("reports.columns.payments"),
-          t("reports.columns.value"),
-          t("reports.columns.reversed"),
-          "%",
-        ]}
-        rows={d.methods.map((m) => {
-          /*
-           * O BRUTO NAO SE PERDE. `amountCents` ja e liquido do estorno DESTE
-           * metodo — quem quiser conferir contra o extrato do provedor precisa
-           * do bruto, e ele e a soma dos dois. Fica no title da celula para nao
-           * dobrar a largura da tabela com uma coluna que so uma pessoa por mes
-           * consulta.
-           */
-          const devolvido = m.reversedCents ?? 0;
-          return [
-            methodLabel(t, m.method),
-            String(m.count),
-            <span
-              key="valor"
-              title={
-                devolvido > 0
-                  ? t("reports.payments.grossHint", {
-                      value: money(m.amountCents + devolvido),
-                    })
-                  : undefined
-              }
-            >
-              {money(m.amountCents)}
-            </span>,
-            devolvido > 0 ? signedMoney(-devolvido) : money(0),
-            `${m.percent}%`,
-          ];
-        })}
-        empty={t("reports.payments.empty")}
-      />
-    </>
-  );
+  return <>
+    <MetricsGrid items={[
+      { label: t("reports.explorer.grossReceipts"), value: gross == null ? "—" : money(gross) },
+      { label: t("reports.explorer.refunds"), value: d.reversedCents == null ? "—" : money(d.reversedCents), tone: d.reversedCents > 0 ? "attention" : undefined, hint: t("reports.explorer.refundDateNote") },
+      { label: t("reports.explorer.netReceipts"), value: money(d.totalCents), big: true },
+    ]} />
+    <Section title={t("reports.overview.sections.paymentsByMethod")} description={t("reports.explorer.methodNote")}>
+      <ReportTable columns={[t("reports.columns.method"), t("reports.columns.payments"), t("reports.columns.gross"), t("reports.columns.reversed"), t("reports.columns.net")]}
+        rows={d.methods.map((m) => [methodLabel(t, m.method), String(m.count), m.reversedCents == null ? "—" : money(m.amountCents + m.reversedCents), m.reversedCents == null ? "—" : signedMoney(-m.reversedCents), money(m.amountCents)])}
+        sortKinds={["text", "number", "number", "number", "number"]}
+        sortValues={d.methods.map((m) => [methodLabel(t, m.method), m.count, m.reversedCents == null ? null : m.amountCents + m.reversedCents, m.reversedCents == null ? null : -m.reversedCents, m.amountCents])}
+        empty={t("reports.payments.empty")} />
+    </Section>
+    <RefundsPanel refunds={d.refunds} />
+    {rec && <Section title={t("reports.explorer.destination")} description={t("reports.explorer.destinationNote")}><MetricsGrid items={[
+      { label: t("reports.payments.inCash"), value: money(rec.inCashRegisterCents) },
+      { label: t("reports.explorer.reviewedOutside"), value: money(rec.reviewedOutsideCents) },
+      { label: t("reports.payments.inWallet"), value: money(rec.inWalletCents) },
+      { label: t("reports.payments.pendingOutside"), value: money(rec.pendingOutsideCents), tone: rec.pendingOutsideCents > 0 ? "attention" : undefined },
+    ]} /></Section>}
+  </>;
 }
 
-/**
- * Rotulo do canal. Extraido de `ChannelsPanel` em 08/09/2026 porque a tela
- * "Perguntar" precisa do MESMO nome — dois mapas para a mesma origem viram
- * dois nomes diferentes para o mesmo canal na mesma tela.
- */
+function RefundsPanel({ refunds }: { refunds?: RefundReport }) {
+  const { t } = useTranslation();
+  return <Section title={t("reports.explorer.refundLedger")} description={t("reports.explorer.refundDateNote")}>
+    {!refunds ? <p className="cust-muted">{t("reports.explorer.refundsUnavailable")}</p> : <>
+      <div className="rep-refund-summary"><span>{t("reports.explorer.refundCount", { count: refunds.count })}</span><strong>{money(refunds.totalCents)}</strong><span>{t("reports.explorer.cashRefunds")}: {money(refunds.cashCents)}</span><span>{t("reports.explorer.otherRefunds")}: {money(refunds.electronicCents)}</span></div>
+      <p className="rep-note">{t("reports.explorer.drawerNote")}</p>
+      <ReportTable columns={[t("reports.explorer.refundedAt"), t("reports.columns.method"), t("reports.explorer.reference"), t("reports.explorer.reason"), t("reports.columns.value")]}
+        rows={refunds.items.map((item) => [formatDateTime(item.createdAt), methodLabel(t, item.method), <span key={item.id} className="rep-reference" title={item.billId}>{item.billId.slice(0, 8).toUpperCase()}</span>, item.reason, signedMoney(-item.amountCents)])}
+        sortKinds={["date", "text", "text", "text", "number"]}
+        sortValues={refunds.items.map((item) => [item.createdAt, methodLabel(t, item.method), item.billId, item.reason, -item.amountCents])}
+        empty={t("reports.explorer.noRefunds")} />
+      {refunds.truncated && <p className="rep-note">{t("reports.explorer.refundLimit", { count: refunds.items.length })}</p>}
+    </>}
+  </Section>;
+}
+
 function channelOriginLabel(t: Translator, origin: string): string {
   if (origin === "IFOOD") return t("orders.origin.ifood");
   if (origin === "PUBLIC_LINK") return t("orders.origin.publicLink");
@@ -2108,6 +1682,8 @@ function ProductsPanel({ d }: { d: ReportData["products"] }) {
         money(p.marginCents),
         `${p.marginPercent}%`,
       ])}
+      sortKinds={["text", "text", "number", "number", "number", "number", "number"]}
+      sortValues={d.products.map((p) => [p.name, p.category, p.quantitySold, p.revenueCents, p.costCents, p.marginCents, p.marginPercent])}
       empty={t("reports.products.empty")}
     />
   );
@@ -2117,6 +1693,7 @@ function CashPanel({ d }: { d: ReportData["cash"] }) {
   const { t } = useTranslation();
   return (
     <>
+      <RefundsPanel refunds={d.refunds} />
       <MetricsGrid
         items={[
           { label: t("reports.cash.closedCount"), value: String(d.summary.closedCount) },
@@ -2135,13 +1712,15 @@ function CashPanel({ d }: { d: ReportData["cash"] }) {
           t("reports.columns.difference"),
         ]}
         rows={d.registers.map((r) => [
-          r.closedAt ? formatDateTime(r.closedAt) : "—",
+          formatDateTime(r.openedAt),
           r.openedByUser ?? "—",
           r.closedByUser ?? "—",
           money(r.expectedCashCents),
           money(r.countedCashCents),
           money(r.differenceCents),
         ])}
+        sortKinds={["date", "text", "text", "number", "number", "number"]}
+        sortValues={d.registers.map((r) => [r.openedAt, r.openedByUser, r.closedByUser, r.expectedCashCents, r.countedCashCents, r.differenceCents])}
         empty={t("reports.cash.empty")}
       />
     </>
@@ -2166,6 +1745,8 @@ function TablesPanel({ d }: { d: ReportData["tables"] }) {
         money(row.averageTicketCents),
         t("reports.minutes", { value: row.averageMinutes }),
       ])}
+      sortKinds={["text", "number", "number", "number", "number"]}
+      sortValues={d.tables.map((row) => [row.label, row.sessions, row.revenueCents, row.averageTicketCents, row.averageMinutes])}
       empty={t("reports.tables.empty")}
     />
   );
@@ -2202,6 +1783,8 @@ function ProductionPanel({ d }: { d: ReportData["production"] }) {
           String(s.tickets),
           s.avgMinutes == null ? t("reports.production.noSample") : `${t("reports.minutes", { value: s.avgMinutes })} · ${t("reports.production.samples", { count: s.sampleCount, excluded: s.excludedCount })}`,
         ])}
+        sortKinds={["text", "number", "number"]}
+        sortValues={d.stations.map((s) => [s.station, s.tickets, s.avgMinutes])}
         empty={t("reports.production.empty")}
       />
     </>
@@ -2227,6 +1810,8 @@ function InventoryPanel({ d }: { d: ReportData["inventory"] }) {
             t("reports.columns.cost"),
           ]}
           rows={d.consumption.map((c) => [c.name, `${c.quantity} ${c.unit}`, money(c.costCents)])}
+          sortKinds={["text", "number", "number"]}
+          sortValues={d.consumption.map((c) => [c.name, c.quantity, c.costCents])}
           empty={t("reports.inventory.empty")}
         />
       </Section>
@@ -2252,6 +1837,8 @@ function CustomersPanel({ d }: { d: ReportData["customers"] }) {
         money(c.averageTicketCents),
         c.lastVisitAt ? formatDate(c.lastVisitAt.slice(0, 10)) : "—",
       ])}
+      sortKinds={["text", "number", "number", "number", "date"]}
+      sortValues={d.customers.map((c) => [c.name, c.visits, c.totalSpentCents, c.averageTicketCents, c.lastVisitAt])}
       empty={t("reports.customers.empty")}
     />
   );
@@ -2333,51 +1920,17 @@ function Section({
   );
 }
 
-function ReportTable({
-  columns,
-  rows,
-  empty,
-}: {
-  columns: string[];
-  // ReactNode e nao string: a celula de canal carrega o chip de origem do
-  // iFood — o mesmo selo vermelho que identifica o marketplace nos pedidos.
-  rows: React.ReactNode[][];
-  empty: string;
-}) {
-  if (rows.length === 0) return <div className="cust-muted">{empty}</div>;
-  return (
-    <div className="rep-table-wrap">
-      <table className="rep-table">
-        <thead>
-          <tr>
-            {columns.map((c) => (
-              <th key={c}>{c}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j}>{cell}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
+const ReportTable = ReportDataTable;
 
 function Bars({ rows }: { rows: [string, number][] }) {
-  const max = Math.max(1, ...rows.map(([, v]) => v));
+  const max = Math.max(1, ...rows.map(([, v]) => Math.abs(v)));
   return (
     <div className="rep-bars">
       {rows.map(([label, value]) => (
-        <div key={label} className="rep-bar-row">
+        <div key={label} className={value < 0 ? "rep-bar-row is-negative" : "rep-bar-row"}>
           <span className="rep-bar-label">{label}</span>
           <span className="rep-bar-track">
-            <i style={{ width: `${(value / max) * 100}%` }} />
+            <i style={{ width: `${(Math.abs(value) / max) * 100}%` }} />
           </span>
           <span className="rep-bar-value">{money(value)}</span>
         </div>
@@ -2527,143 +2080,14 @@ function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unkno
   }
 }
 
-function exportCsv(t: Translator, tab: Tab, data: unknown) {
+function exportCsv(t: Translator, tab: Tab, data: unknown, range: ReportRange) {
   if (!data) return;
-  let columns: string[];
-  let rows: (string | number)[][];
-  const d = data as Record<string, unknown>;
-
-  if (tab === "full") {
-    // O completo vira uma planilha de LINHAS, nao de secoes: quem exporta o
-    // relatorio inteiro vai abrir isto numa planilha e filtrar. Uma coluna
-    // "secao" faz esse filtro existir; doze arquivos separados, nao.
-    const full = data as FullReport;
-    columns = [
-      t("reports.csv.full.section"),
-      t("reports.columns.metric"),
-      t("reports.columns.value"),
-    ];
-    rows = fullReportCsvRows(t, full);
-  } else if (tab === "impact") {
-    columns = [
-      t("reports.csv.impact.indicator"),
-      t("reports.csv.impact.value"),
-      t("reports.csv.impact.unit"),
-      t("reports.csv.impact.baseline"),
-      t("reports.csv.impact.direction"),
-      t("reports.csv.impact.sample"),
-      t("reports.csv.impact.coverage"),
-      t("reports.csv.impact.quality"),
-      t("reports.csv.impact.score"),
-      t("reports.csv.impact.formula"),
-      t("reports.csv.impact.attribution"),
-    ];
-    rows = impactMetricRows(data as ImpactCockpitData);
-  } else if (tab === "products") {
-    columns = [
-      t("reports.columns.product"),
-      t("reports.columns.category"),
-      t("reports.columns.qty"),
-      t("reports.columns.revenue"),
-      t("reports.columns.cost"),
-      t("reports.columns.margin"),
-      t("reports.columns.marginPercent"),
-    ];
-    rows = (d.products as ReportData["products"]["products"]).map((p) => [
-      p.name, p.category, p.quantitySold, p.revenueCents / 100, p.costCents / 100, p.marginCents / 100, p.marginPercent,
-    ]);
-  } else if (tab === "payments") {
-    columns = [
-      t("reports.columns.method"),
-      t("reports.columns.payments"),
-      t("reports.columns.value"),
-      t("reports.columns.reversed"),
-      "%",
-    ];
-    rows = (d.methods as ReportData["payments"]["methods"]).map((m) => [
-      methodLabel(t, m.method), m.count, m.amountCents / 100, (m.reversedCents ?? 0) / 100, m.percent,
-    ]);
-  } else if (tab === "gateway") {
-    /*
-     * O extrato sai POR ORIGEM DO DINHEIRO, que e a forma como quem concilia
-     * abre a planilha: uma linha por metodo, para casar com o extrato de cada
-     * provedor. `unreportedCount` viaja junto porque sem ele a coluna de taxa
-     * parece completa quando nao esta.
-     */
-    const gateway = d.gateway as ReportData["gateway"]["gateway"] | undefined;
-    columns = [
-      t("reports.columns.method"),
-      t("reports.columns.charges"),
-      t("reports.columns.gross"),
-      t("reports.columns.fee"),
-      t("reports.columns.net"),
-      t("reports.gateway.unreported"),
-    ];
-    rows = (gateway?.byMethod ?? []).map((linha) => [
-      methodLabel(t, linha.method),
-      linha.count,
-      linha.grossCents / 100,
-      linha.feeCents / 100,
-      linha.netCents / 100,
-      linha.unreportedCount,
-    ]);
-  } else if (tab === "cash") {
-    columns = [
-      t("reports.columns.closedAt"),
-      t("reports.columns.openedBy"),
-      t("reports.columns.closedBy"),
-      t("reports.columns.expected"),
-      t("reports.columns.counted"),
-      t("reports.columns.difference"),
-    ];
-    rows = (d.registers as ReportData["cash"]["registers"]).map((r) => [
-      r.closedAt ?? "", r.openedByUser ?? "", r.closedByUser ?? "", r.expectedCashCents / 100, r.countedCashCents / 100, r.differenceCents / 100,
-    ]);
-  } else if (tab === "tables") {
-    columns = [
-      t("reports.columns.table"),
-      t("reports.columns.sessions"),
-      t("reports.columns.total"),
-      t("reports.columns.avgTicket"),
-      t("reports.columns.avgTime"),
-    ];
-    rows = (d.tables as ReportData["tables"]["tables"]).map((row) => [
-      row.label, row.sessions, row.revenueCents / 100, row.averageTicketCents / 100, row.averageMinutes,
-    ]);
-  } else if (tab === "inventory") {
-    columns = [
-      t("reports.columns.ingredient"),
-      t("reports.columns.quantity"),
-      t("reports.columns.unit"),
-      t("reports.columns.cost"),
-    ];
-    rows = (d.consumption as ReportData["inventory"]["consumption"]).map((c) => [
-      c.name, c.quantity, c.unit, c.costCents / 100,
-    ]);
-  } else if (tab === "customers") {
-    columns = [
-      t("reports.columns.customer"),
-      t("reports.columns.visits"),
-      t("reports.columns.totalSpent"),
-      t("reports.columns.avgTicket"),
-    ];
-    rows = (d.customers as ReportData["customers"]["customers"]).map((c) => [
-      c.name, c.visits, c.totalSpentCents / 100, c.averageTicketCents / 100,
-    ]);
-  } else {
-    columns = [t("reports.columns.metric"), t("reports.columns.value")];
-    rows = Object.entries(flatten(d)).map(([k, v]) => [k, v]);
-  }
-
-  downloadCsv(`relatorio-${tab}`, columns, rows);
+  const columns = [t("reports.csv.full.section"), t("reports.explorer.csvRecord"), t("reports.columns.metric"), t("reports.columns.value"), t("reports.columns.unit")];
+  const payload = typeof data === "object" && !Array.isArray(data) ? data : { report: data };
+  const rows = flattenReportExport({ ...payload, selectedPeriod: range }, { currency: getActiveFormatting().currency, unknown: t("reports.gateway.notInformed"), yes: t("reports.explorer.yes"), no: t("reports.explorer.no") });
+  downloadCsv(`relatorio-${tab}-${range.from}-${range.to}`, columns, rows);
 }
 
-/**
- * Escreve o CSV e entrega o arquivo. Extraido de `exportCsv` em 08/09/2026: a
- * tela "Perguntar" gera o relatorio da PILHA de respostas, e duplicar o BOM,
- * o revoke do object URL e a extensao seria duplicar exatamente as tres coisas
- * que ninguem lembra de fazer igual.
- */
 function downloadCsv(
   name: string,
   columns: string[],
@@ -2679,87 +2103,6 @@ function downloadCsv(
   URL.revokeObjectURL(url);
 }
 
-/**
- * O completo em linhas planas: secao, indicador, valor.
- *
- * As listas longas (produtos, mesas, clientes) entram como linha por item, nao
- * como um resumo: quem exporta o relatorio inteiro quer os dados brutos para
- * cruzar numa planilha — se quisesse o resumo, leria a tela.
- */
-function fullReportCsvRows(t: Translator, d: FullReport): (string | number)[][] {
-  const rows: (string | number)[][] = [];
-  const push = (section: string, metric: string, value: string | number) =>
-    rows.push([section, metric, value]);
-
-  const nowSection = t("reports.full.nowTitle");
-  push(nowSection, t("reports.full.now.openSessions"), d.now.openSessions);
-  push(nowSection, t("reports.full.now.openBills"), d.now.openBills);
-  push(nowSection, t("reports.full.now.production"), d.now.ticketsInProduction);
-  push(nowSection, t("reports.full.now.deliveries"), d.now.deliveriesInFlight);
-  push(
-    nowSection,
-    t("reports.full.now.cashRegister"),
-    d.now.cashRegisterOpen
-      ? t("reports.full.now.cashOpen")
-      : t("reports.full.now.cashClosed"),
-  );
-  push(
-    nowSection,
-    t("reports.full.now.unresolved"),
-    d.now.unresolvedPaymentsCents / 100,
-  );
-
-  const overviewSection = t("reports.tabs.overview");
-  for (const [key, value] of Object.entries(
-    flatten(d.overview as unknown as Record<string, unknown>),
-  )) {
-    push(overviewSection, key, value);
-  }
-
-  const paymentsSection = t("reports.tabs.payments");
-  for (const method of d.payments.methods) {
-    push(
-      paymentsSection,
-      methodLabel(t, method.method),
-      method.amountCents / 100,
-    );
-  }
-
-  const productsSection = t("reports.tabs.products");
-  for (const product of d.products.products) {
-    push(productsSection, product.name, product.revenueCents / 100);
-  }
-
-  const tablesSection = t("reports.tabs.tables");
-  for (const table of d.tables.tables) {
-    push(tablesSection, table.label, table.revenueCents / 100);
-  }
-
-  const customersSection = t("reports.tabs.customers");
-  for (const customer of d.customers.customers) {
-    push(customersSection, customer.name, customer.totalSpentCents / 100);
-  }
-
-  const cashSection = t("reports.tabs.cash");
-  push(
-    cashSection,
-    t("reports.cash.closedCount"),
-    d.cash.summary.closedCount,
-  );
-  push(
-    cashSection,
-    t("reports.cash.positiveDiff"),
-    d.cash.summary.positiveDifferenceCents / 100,
-  );
-  push(
-    cashSection,
-    t("reports.cash.negativeDiff"),
-    d.cash.summary.negativeDifferenceCents / 100,
-  );
-
-  return rows;
-}
-
 function initialTabFromLocation(): Tab {
   const route = parseDashboardRoute(window.location.pathname);
   if (route?.section === "reports" && route.entity?.type === "report") {
@@ -2767,38 +2110,6 @@ function initialTabFromLocation(): Tab {
     if (tabs.some((item) => item.id === candidate)) return candidate;
   }
   return "day";
-}
-
-function flatten(obj: Record<string, unknown>, prefix = ""): Record<string, string | number> {
-  const out: Record<string, string | number> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (k === "period") continue;
-    if (v && typeof v === "object" && !Array.isArray(v)) {
-      Object.assign(out, flatten(v as Record<string, unknown>, `${prefix}${k}.`));
-    } else if (typeof v === "number" || typeof v === "string") {
-      out[`${prefix}${k}`] = v;
-    }
-  }
-  return out;
-}
-
-function resolvePreset(preset: Preset, custom: ReportRange, now = new Date()): { from: string; to: string } {
-  const today = currentBranchDateKey(now);
-  switch (preset) {
-    case "today": return { from: today, to: today };
-    case "yesterday": {
-      const yesterday = addCalendarDays(today, -1);
-      return { from: yesterday, to: yesterday };
-    }
-    case "7d": return { from: addCalendarDays(today, -6), to: today };
-    case "30d": return { from: addCalendarDays(today, -29), to: today };
-    case "month": return { from: `${today.slice(0, 7)}-01`, to: today };
-    case "lastMonth": {
-      const end = addCalendarDays(`${today.slice(0, 7)}-01`, -1);
-      return { from: `${end.slice(0, 7)}-01`, to: end };
-    }
-    default: return { from: custom.from ?? today, to: custom.to ?? today };
-  }
 }
 
 function localDate(date: Date): string {

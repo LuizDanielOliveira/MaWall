@@ -1,0 +1,282 @@
+{
+  "schema": "mawall-payment-operations-readonly/1",
+  "startedAt": "2026-09-23T02:30:20.422Z",
+  "scope": "production aggregates and user storefront canalle",
+  "writesPerformed": false,
+  "secretValuesPersisted": false,
+  "observations": {
+    "identity": [
+      {
+        "observedAt": "2026-09-23T02:30:21.652Z",
+        "readOnly": "on"
+      }
+    ],
+    "chargesByRailEnvironmentStatus": [
+      {
+        "provider": "mercadopago",
+        "environment": "production",
+        "rail": "PIX",
+        "status": "SETTLED",
+        "count": 7,
+        "paidCount": 7,
+        "settledCount": 7,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "production",
+        "rail": "PIX",
+        "status": "EXPIRED",
+        "count": 6,
+        "paidCount": 0,
+        "settledCount": 0,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "production",
+        "rail": "CARD",
+        "status": "SETTLED",
+        "count": 1,
+        "paidCount": 1,
+        "settledCount": 1,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "production",
+        "rail": "CARD",
+        "status": "EXPIRED",
+        "count": 13,
+        "paidCount": 0,
+        "settledCount": 0,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "production",
+        "rail": "CARD",
+        "status": "FAILED",
+        "count": 16,
+        "paidCount": 0,
+        "settledCount": 0,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "sandbox",
+        "rail": "CARD",
+        "status": "EXPIRED",
+        "count": 1,
+        "paidCount": 0,
+        "settledCount": 0,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "sandbox",
+        "rail": "CARD",
+        "status": "FAILED",
+        "count": 1,
+        "paidCount": 0,
+        "settledCount": 0,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "pagseguro",
+        "environment": "production",
+        "rail": "PIX",
+        "status": "PENDING",
+        "count": 1,
+        "paidCount": 0,
+        "settledCount": 0,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "pagseguro",
+        "environment": "sandbox",
+        "rail": "PIX",
+        "status": "PENDING",
+        "count": 1,
+        "paidCount": 0,
+        "settledCount": 0,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "pagseguro",
+        "environment": "sandbox",
+        "rail": "PIX",
+        "status": "PAID",
+        "count": 1,
+        "paidCount": 1,
+        "settledCount": 0,
+        "threeDSRecordedCount": 0
+      },
+      {
+        "provider": "pagseguro",
+        "environment": "sandbox",
+        "rail": "PIX",
+        "status": "SETTLED",
+        "count": 12,
+        "paidCount": 12,
+        "settledCount": 12,
+        "threeDSRecordedCount": 0
+      }
+    ],
+    "refunds": [
+      {
+        "environment": "production",
+        "status": "DEAD_LETTER",
+        "outcome": null,
+        "count": 9,
+        "maxAttempts": 8,
+        "providerConfirmedCount": 0,
+        "deadLetterCount": 9
+      },
+      {
+        "environment": "sandbox",
+        "status": "DEAD_LETTER",
+        "outcome": null,
+        "count": 1,
+        "maxAttempts": 8,
+        "providerConfirmedCount": 0,
+        "deadLetterCount": 1
+      }
+    ],
+    "accountConfiguration": [
+      {
+        "provider": "mercadopago",
+        "environment": "production",
+        "status": "PENDING_AUTHORIZATION",
+        "count": 1,
+        "credentialPresent": 0,
+        "cardKeyPresent": 0
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "production",
+        "status": "ACTIVE",
+        "count": 1,
+        "credentialPresent": 1,
+        "cardKeyPresent": 1
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "production",
+        "status": "REVOKED",
+        "count": 2,
+        "credentialPresent": 0,
+        "cardKeyPresent": 1
+      },
+      {
+        "provider": "mercadopago",
+        "environment": "sandbox",
+        "status": "ACTIVE",
+        "count": 1,
+        "credentialPresent": 1,
+        "cardKeyPresent": 1
+      }
+    ],
+    "storefrontScope": [
+      {
+        "name": "Matriz",
+        "slug": "matriz",
+        "storefrontSlug": "canalle"
+      }
+    ],
+    "userStorefrontRecentProof": [
+      {
+        "environment": "sandbox",
+        "rail": "CARD",
+        "status": "EXPIRED",
+        "amountCents": 100,
+        "paidAt": null,
+        "settledAt": null,
+        "threeDSStatus": null,
+        "createdAt": "2026-09-22 00:38:52.497",
+        "ticketStatus": "CANCELLED_BY_CUSTOMER",
+        "paymentIntent": "CARD_ONLINE",
+        "matchesCurrentReceiver": true,
+        "refundStatus": "DEAD_LETTER",
+        "refundOutcome": null
+      },
+      {
+        "environment": "sandbox",
+        "rail": "CARD",
+        "status": "FAILED",
+        "amountCents": 100,
+        "paidAt": null,
+        "settledAt": null,
+        "threeDSStatus": null,
+        "createdAt": "2026-09-22 00:32:29.424",
+        "ticketStatus": "REJECTED",
+        "paymentIntent": "CARD_ONLINE",
+        "matchesCurrentReceiver": true,
+        "refundStatus": null,
+        "refundOutcome": null
+      },
+      {
+        "environment": "production",
+        "rail": "CARD",
+        "status": "EXPIRED",
+        "amountCents": 100,
+        "paidAt": null,
+        "settledAt": null,
+        "threeDSStatus": null,
+        "createdAt": "2026-09-21 22:37:26.103",
+        "ticketStatus": "CANCELLED_BY_CUSTOMER",
+        "paymentIntent": "CARD_ONLINE",
+        "matchesCurrentReceiver": true,
+        "refundStatus": "DEAD_LETTER",
+        "refundOutcome": null
+      },
+      {
+        "environment": "production",
+        "rail": "PIX",
+        "status": "EXPIRED",
+        "amountCents": 400,
+        "paidAt": null,
+        "settledAt": null,
+        "threeDSStatus": null,
+        "createdAt": "2026-09-21 21:20:45.425",
+        "ticketStatus": "EXPIRED",
+        "paymentIntent": "PIX_ONLINE",
+        "matchesCurrentReceiver": false,
+        "refundStatus": null,
+        "refundOutcome": null
+      },
+      {
+        "environment": "production",
+        "rail": "PIX",
+        "status": "EXPIRED",
+        "amountCents": 400,
+        "paidAt": null,
+        "settledAt": null,
+        "threeDSStatus": null,
+        "createdAt": "2026-09-21 21:19:35.444",
+        "ticketStatus": "EXPIRED",
+        "paymentIntent": "PIX_ONLINE",
+        "matchesCurrentReceiver": false,
+        "refundStatus": null,
+        "refundOutcome": null
+      },
+      {
+        "environment": "production",
+        "rail": "CARD",
+        "status": "EXPIRED",
+        "amountCents": 100,
+        "paidAt": null,
+        "settledAt": null,
+        "threeDSStatus": null,
+        "createdAt": "2026-09-21 21:16:32.648",
+        "ticketStatus": "EXPIRED",
+        "paymentIntent": "CARD_ONLINE",
+        "matchesCurrentReceiver": false,
+        "refundStatus": null,
+        "refundOutcome": null
+      }
+    ],
+    "jobWatermarks": []
+  },
+  "observedAt": "2026-09-23T02:30:26.061Z"
+}

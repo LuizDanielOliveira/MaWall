@@ -372,6 +372,33 @@ describe('cotacao de entrega do storefront', () => {
       },
     );
 
+    it('freezes the exact confirmed point, number and instructions in the signed quote', async () => {
+      const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+      const chosen = {
+        ...coordinate,
+        latitude: -23.5566,
+        longitude: -46.6512,
+        source: GeocodePrecisionSource.PIN_CONFIRMED,
+      };
+      const quoted = await service.quote(store, {
+        ...request(),
+        number: '123B',
+        complement: 'casa 2',
+        reference: 'portão verde',
+        coordinate: chosen,
+      });
+      expect(service.verifyQuoteToken(quoted.quoteToken, store)).toMatchObject({
+        latitude: chosen.latitude,
+        longitude: chosen.longitude,
+        precisionSource: GeocodePrecisionSource.PIN_CONFIRMED,
+        address: {
+          number: '123B',
+          complement: 'casa 2',
+          reference: 'portão verde',
+        },
+      });
+    });
+
     it('preserva a politica existente de filial sem origem configurada', async () => {
       const service = build(null, {}, { lat: null, lng: null });
       const quoted = await service.quote(store, {

@@ -129,6 +129,21 @@
      * Status de mesa (salão). Paleta dessaturada de domínio operacional,
      * promovida do legado (--st-*) como tokens de primeira classe: o mapa do
      * salão é linguagem própria — não reusa success/warning/danger genéricos.
+     *
+     * PRONTO (`--ros-table-ready`, o oitavo, 24/09/2026): prato pronto
+     * esperando o garçom. Até aqui era o único estado que emprestava cor de
+     * fora (`--ros-success`), e no escuro esse verde (#55d39a) ficava a
+     * 1,24:1 e 7,7 de deltaE do "livre" — o par mais apertado da paleta: um
+     * salão tranquilo e um salão com pratos esfriando desenhavam o mesmo
+     * verde. O dono escolheu Lima: 48,3 de deltaE do livre no escuro e 37,3
+     * no claro, e nenhum outro estado fica mais perto dele do que isso.
+     *
+     * Lima é cor de ESTADO — borda esquerda, anel, ponto, ícone — e mede
+     * >= 3:1 sobre canvas e superfícies nos dois temas (pior caso 3,58:1 no
+     * claro, sobre o canvas). No claro ela NÃO é tinta de texto: 4,11:1 no
+     * branco reprova AA. Texto no tom de pronto usa a tinta da casa, 80 % de
+     * tom + 20 % de `--ros-text` (a folha calcula com color-mix), que mede
+     * 5,44:1 no branco. Medido em lib/mesa-pronta-tem-cor-propria.contract.
      */
     --ros-table-available: #206d46;
     --ros-table-occupied: #87580d;
@@ -137,6 +152,7 @@
     --ros-table-payment: #594aa9;
     --ros-table-dirty: #695f51;
     --ros-table-blocked: #566168;
+    --ros-table-ready: #62891a;
 
     /*
      * Tom de CATEGORIA do cardapio (Vender). Pinta a borda de CIMA do ladrilho,
@@ -572,7 +588,9 @@
       --ros-color-info-700: #8fb6e2;
       --ros-color-info-100: rgba(110, 160, 216, 0.14);
 
-      /* Status de mesa clareiam no escuro (usados como texto/borda). */
+      /* Status de mesa clareiam no escuro (usados como texto/borda). O Lima
+         de "pronto" mede 8,49:1 na superficie elevada: aqui ele serve de
+         texto tambem. */
       --ros-table-available: #4cbe85;
       --ros-table-occupied: #e0ae52;
       --ros-table-service: #ec7e72;
@@ -580,6 +598,7 @@
       --ros-table-payment: #a499ed;
       --ros-table-dirty: #beb4a0;
       --ros-table-blocked: #a6adb6;
+      --ros-table-ready: #a6db43;
 
       /*
        * Categoria no escuro: os seis do artefato aprovado ("Cor que

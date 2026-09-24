@@ -1530,10 +1530,10 @@ html:has([data-ui-version="2"] .rd-page) {
      `.rd-fiches` tinha teto FIXO de 13.25rem com rolagem propria: com a fila
      vazia (a doca inteira livre) as fichas continuavam roladas dentro de uma
      caixa de 212px, e o operador rolava para ver quem esta disponivel com
-     meia doca em branco ao lado. `flex: 0 1 auto` deixa a secao pedir a
-     altura do conteudo e ceder quando a fila cresce; o teto de 55% impede o
+     meia doca em branco ao lado. A secao reserva a altura das fichas;
+     a fila cede espaco e o teto de 55% impede o
      oposto — uma equipe grande empurrando a fila para fora da tela. */
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-block-size: 0;
   max-block-size: 55%;
   display: grid;
@@ -1759,7 +1759,10 @@ html:has([data-ui-version="2"] .rd-page) {
   align-items: center;
   gap: 0.5rem;
   inline-size: auto;
-  max-inline-size: 11.5rem;
+  /* Two status pills must fit the available row, including its gap.
+     Fixed 11.5rem pills caused a scrollbar to wrap the Summary action
+     into a third row below the dock on a 1440px desktop. */
+  max-inline-size: min(11.5rem, calc(50% - 0.375rem));
   padding: 0.25rem 0.625rem 0.25rem 0.25rem;
   border-radius: 1.75rem;
   background: color-mix(in srgb, var(--rd-tone) 8%, transparent);
@@ -1792,7 +1795,7 @@ html:has([data-ui-version="2"] .rd-page) {
 }
 
 [data-ui-version="2"] .rd-courier-stale {
-  color: var(--ros-text-muted);
+  color: var(--ros-text-soft);
   font-size: 0.625rem;
   line-height: 1.25;
 }
@@ -4096,6 +4099,14 @@ html:has([data-ui-version="2"] .rd-page) {
   color: var(--ros-warning);
   font-family: var(--ros-font-mono);
   font-weight: 600;
+}
+
+.rd-mbx-address {
+  display: block;
+  max-inline-size: min(16rem, 64vw);
+  margin-block-start: 0.3rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .rd-mbx-tip::after {

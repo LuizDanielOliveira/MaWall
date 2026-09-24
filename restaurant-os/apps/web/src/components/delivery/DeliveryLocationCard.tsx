@@ -1,9 +1,17 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { MapPin, Loader2, Check, Plus, Trash2, CircleDollarSign } from "lucide-react";
+import {
+  MapPin,
+  Loader2,
+  Check,
+  Plus,
+  Trash2,
+  CircleDollarSign,
+} from "lucide-react";
 import { api, type DeliveryZone } from "../../lib/api";
+import { AddressMiniMap } from "./AddressMiniMap";
 import {
   MAX_PUBLIC_ORDER_CENTS,
   formatCurrency,
@@ -11,16 +19,52 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 
-/**
- * Configuracoes → Localizacao da entrega. O operador digita o endereco REAL da
- * filial; geocodificamos de verdade (Nominatim) e gravamos como origem das rotas.
- * O mapa de Rotas & Entregas passa a abrir/centralizar automaticamente aqui para
- * qualquer um logado nesta conta.
- */
-export function DeliveryLocationCard({ token, canManage }: { token: string; canManage: boolean }) {
+type OriginPoint = { lat: number; lng: number };
+
+function validOriginPoint(point: OriginPoint): boolean {
+  return (
+    Number.isFinite(point.lat) &&
+    Number.isFinite(point.lng) &&
+    Math.abs(point.lat) <= 90 &&
+    Math.abs(point.lng) <= 180 &&
+    (point.lat !== 0 || point.lng !== 0)
+  );
+}
+
+// A street name or postcode can contain digits. Only an explicit house-number
+// component qualifies; never infer the door from "Rua 7 de Setembro" or a CEP.
+function hasOriginNumber(address: string): boolean {
+  return (
+    /[,;]\s*\d{1,6}(?:[-/]?[a-z])?\s*(?=[,;]|$)/i.test(address) ||
+    /(?:\bn(?:[\u00fau]mero|[º°.]|ro\.?)|#)[ ]*\d+[a-z]?\b/i.test(address)
+  );
+}
+
+function hasNoOriginNumber(address: string): boolean {
+  return /\bs\s*\/\s*n\b|\bsem\s+n[\u00fau]mero\b/i.test(address);
+}
+
+/** The geocoder only previews a point. A map gesture confirms the entrance
+ * used for both departure and return; it never asserts rooftop/GPS accuracy. */
+export function DeliveryLocationCard({
+  token,
+  canManage,
+}: {
+  token: string;
+  canManage: boolean;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [address, setAddress] = useState("");
+  const [withoutNumber, setWithoutNumber] = useState(false);
+  const [point, setPoint] = useState<OriginPoint | null>(null);
+  const [pointConfirmed, setPointConfirmed] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState<unknown>(null);
+  const attempt = useRef(0);
+  const edited = useRef(false);
+  const numberHintId = useId();
   const [ok, setOk] = useState(false);
 
   const locationQuery = useQuery({
@@ -31,17 +75,110 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
   const loc = locationQuery.data;
 
   useEffect(() => {
-    if (loc?.addressLabel && !address) setAddress(loc.addressLabel);
-  }, [loc?.addressLabel]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!loc || edited.current) return;
+    setAddress(loc.addressLabel ?? "");
+    if (
+      loc.lat != null &&
+      loc.lng != null &&
+      validOriginPoint({ lat: loc.lat, lng: loc.lng })
+    ) {
+      setPoint({ lat: loc.lat, lng: loc.lng });
+    }
+  }, [loc]);
+
+  useEffect(
+    () => () => {
+      attempt.current += 1;
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!ok) return;
+    const timer = setTimeout(() => setOk(false), 2500);
+    return () => clearTimeout(timer);
+  }, [ok]);
 
   const save = useMutation({
-    mutationFn: () => api.deliverySetLocation(token, address),
+    mutationFn: (input: { address: string; point: OriginPoint }) =>
+      api.deliverySetLocation(token, input.address, input.point),
     onSuccess: () => {
       setOk(true);
-      setTimeout(() => setOk(false), 2500);
-      queryClient.invalidateQueries({ queryKey: ["delivery"] });
+      void queryClient.invalidateQueries({ queryKey: ["delivery"] });
+      void queryClient.invalidateQueries({ queryKey: ["delivery-location"] });
     },
   });
+
+  const submittedAddress =
+    withoutNumber && !hasNoOriginNumber(address)
+      ? `${address.trim()}, S/N`
+      : address.trim();
+  const numbered = hasOriginNumber(address);
+  const unnumbered = withoutNumber || hasNoOriginNumber(address);
+  const numberComplete = numbered !== unnumbered;
+  const canSave =
+    canManage &&
+    address.trim().length >= 4 &&
+    numberComplete &&
+    point !== null &&
+    pointConfirmed &&
+    !locating &&
+    !save.isPending;
+
+  function invalidatePoint() {
+    edited.current = true;
+    attempt.current += 1;
+    setPoint(null);
+    setPointConfirmed(false);
+    setLocating(false);
+    setLocateError(null);
+    setOk(false);
+    save.reset();
+  }
+
+  async function previewOrigin() {
+    if (!canManage || save.isPending || address.trim().length < 4) return;
+    const mine = ++attempt.current;
+    edited.current = true;
+    setPointConfirmed(false);
+    setLocating(true);
+    setLocateError(null);
+    setOk(false);
+    try {
+      const found = await api.deliveryQuote(token, submittedAddress);
+      if (mine !== attempt.current) return;
+      if (!validOriginPoint(found))
+        throw new Error(t("delivery.location.notFound"));
+      setPoint({ lat: found.lat, lng: found.lng });
+    } catch (error) {
+      if (mine === attempt.current) setLocateError(error);
+    } finally {
+      if (mine === attempt.current) setLocating(false);
+    }
+  }
+
+  function confirmPoint(next: OriginPoint) {
+    if (
+      !canManage ||
+      !loc?.mapboxToken ||
+      !mapReady ||
+      save.isPending ||
+      address.trim().length < 4 ||
+      !validOriginPoint(next)
+    )
+      return;
+    edited.current = true;
+    attempt.current += 1;
+    setLocating(false);
+    setLocateError(null);
+    setPoint(next);
+    setPointConfirmed(true);
+    setOk(false);
+  }
+
+  function saveOrigin() {
+    if (!canSave || !point) return;
+    save.mutate({ address: submittedAddress, point: { ...point } });
+  }
 
   // ---- Zonas de entrega (raio + taxa) ----
   const configQuery = useQuery({
@@ -71,7 +208,8 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
     () => new Set(),
   );
   const saveZones = useMutation({
-    mutationFn: () => api.deliverySetConfig(token, { maxKm, zones: zones ?? [] }),
+    mutationFn: () =>
+      api.deliverySetConfig(token, { maxKm, zones: zones ?? [] }),
     onSuccess: (cfg) => {
       setZones(cfg.zones);
       setMaxKm(cfg.maxKm);
@@ -81,9 +219,14 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
     },
   });
   const updateZone = (i: number, patch: Partial<DeliveryZone>) =>
-    setZones((z) => (z ?? []).map((zone, idx) => (idx === i ? { ...zone, ...patch } : zone)));
+    setZones((z) =>
+      (z ?? []).map((zone, idx) => (idx === i ? { ...zone, ...patch } : zone)),
+    );
   const addZone = () =>
-    setZones((z) => [...(z ?? []), { maxKm: ((z ?? []).at(-1)?.maxKm ?? 0) + 3, feeCents: 1000 }]);
+    setZones((z) => [
+      ...(z ?? []),
+      { maxKm: ((z ?? []).at(-1)?.maxKm ?? 0) + 3, feeCents: 1000 },
+    ]);
   const removeZone = (i: number) => {
     setZones((z) => (z ?? []).filter((_, idx) => idx !== i));
     setInvalidFeeIndexes(new Set());
@@ -99,7 +242,9 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
   return (
     <section className="dloc-card">
       <div className="dloc-head">
-        <span className="dloc-icon"><MapPin size={16} /></span>
+        <span className="dloc-icon">
+          <MapPin size={16} />
+        </span>
         <div>
           <h3>{t("delivery.location.title")}</h3>
           <p>{t("delivery.location.subtitle")}</p>
@@ -109,30 +254,130 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
       {loc?.lat != null && loc?.lng != null ? (
         <div className="dloc-current">
           <Check size={14} />
-          <span>{loc.addressLabel ?? `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`}</span>
+          <span>
+            {loc.addressLabel ?? `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`}
+          </span>
         </div>
       ) : (
-        <div className="dloc-current is-empty">{t("delivery.location.noOrigin")}</div>
+        <div className="dloc-current is-empty">
+          {t("delivery.location.noOrigin")}
+        </div>
       )}
 
       {canManage && (
-        <div className="dloc-form">
-          <input
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder={t("delivery.location.addressPlaceholder")}
-            aria-label={t("delivery.location.addressAria")}
-            onKeyDown={(e) => { if (e.key === "Enter" && address.trim().length >= 4) save.mutate(); }}
-          />
-          <button
-            className="dloc-save"
-            disabled={save.isPending || address.trim().length < 4}
-            onClick={() => save.mutate()}
-          >
-            {save.isPending ? <Loader2 size={14} className="dloc-spin" /> : ok ? <Check size={14} /> : <MapPin size={14} />}
-            {save.isPending ? t("delivery.location.locating") : ok ? t("delivery.location.saved") : t("delivery.location.locateAndSave")}
-          </button>
-        </div>
+        <>
+          <div className="dloc-form" style={{ flexWrap: "wrap" }}>
+            <input
+              value={address}
+              disabled={save.isPending}
+              style={{ minWidth: 0, minHeight: 44, flexBasis: "240px" }}
+              maxLength={500}
+              onChange={(e) => {
+                invalidatePoint();
+                setAddress(e.target.value);
+              }}
+              placeholder={t("delivery.location.addressPlaceholder")}
+              aria-label={t("delivery.location.addressAria")}
+              aria-describedby={numberHintId}
+              aria-invalid={address.trim().length >= 4 && !numberComplete}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void previewOrigin();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="dloc-save"
+              style={{ minHeight: 44 }}
+              disabled={save.isPending || locating || address.trim().length < 4}
+              onClick={() => void previewOrigin()}
+            >
+              {locating ? (
+                <Loader2 size={14} className="dloc-spin" />
+              ) : (
+                <MapPin size={14} />
+              )}
+              {locating
+                ? t("delivery.location.locating")
+                : t("delivery.location.preview")}
+            </button>
+          </div>
+          <label className="dloc-without-number">
+            <input
+              type="checkbox"
+              checked={withoutNumber}
+              disabled={save.isPending}
+              onChange={(event) => {
+                invalidatePoint();
+                setWithoutNumber(event.target.checked);
+              }}
+            />
+            {t("delivery.address.withoutNumber")}
+          </label>
+          <small id={numberHintId}>
+            {t("delivery.location.numberRequired")}
+          </small>
+          {locateError != null && (
+            <p className="dloc-err" role="alert">
+              {operatorErrorMessage(
+                locateError,
+                t,
+                t("delivery.location.notFound"),
+              )}
+            </p>
+          )}
+          <div inert={save.isPending} aria-busy={save.isPending}>
+            <AddressMiniMap
+              token={loc?.mapboxToken ?? null}
+              origin={null}
+              point={point}
+              zones={[]}
+              maxKm={10}
+              outOfRange={false}
+              onPinMove={confirmPoint}
+              onReadyChange={setMapReady}
+            />
+          </div>
+          <p role="status" style={{ margin: 0 }}>
+            {t(
+              pointConfirmed
+                ? "delivery.location.pointConfirmed"
+                : "delivery.location.pointHint",
+            )}
+          </p>
+          {!mapReady && (
+            <small>{t("delivery.location.mapRequired")}</small>
+          )}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button type="button" className="dloc-zone-add" style={{ minHeight: 44 }}
+              disabled={!mapReady || !point || !numberComplete || pointConfirmed || locating || save.isPending}
+              onClick={() => { if (mapReady && point) confirmPoint(point); }}>
+              {t("delivery.location.confirmPoint")}
+            </button>
+            <button
+              type="button"
+              className="dloc-save"
+              style={{ minHeight: 44 }}
+              disabled={!canSave}
+              onClick={saveOrigin}
+            >
+              {save.isPending ? (
+                <Loader2 size={14} className="dloc-spin" />
+              ) : (
+                <Check size={14} />
+              )}
+              {t(
+                save.isPending
+                  ? "delivery.location.savingZones"
+                  : ok
+                    ? "delivery.location.saved"
+                    : "delivery.location.confirmAndSave",
+              )}
+            </button>
+          </div>
+        </>
       )}
       {/* O motivo REAL do servidor: "Endereco nao encontrado" so vale quando foi
           isso mesmo. Um 403 de permissao ou um 500 tambem caiam aqui e a tela

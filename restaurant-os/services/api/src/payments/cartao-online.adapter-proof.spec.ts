@@ -90,6 +90,9 @@ function respostaAprovada(extra: Record<string, unknown> = {}) {
     status: 'approved',
     status_detail: 'accredited',
     collector_id: CONTA_A,
+    currency_id: 'BRL',
+    external_reference: ENTRADA.referenceId,
+    live_mode: false,
     transaction_amount: 45,
     payment_method_id: 'master',
     authorization_code: 'A1B2',
@@ -198,24 +201,20 @@ describe('adapter de cartao — cada filial cobra na conta dela', () => {
     );
   });
 
-  it('a conta que RECEBEU sai da resposta, e nao da credencial guardada', async () => {
-    /*
-     * A prova materializada. Se a credencial de uma filial for trocada pela de
-     * outra — erro de migracao, vinculo refeito no lugar errado —, o campo
-     * guardado continuaria dizendo o que esperavamos enquanto a venda ia para
-     * outro lugar. Aqui a credencial diz A e o provedor responde B: o adapter
-     * tem de repetir o que o PROVEDOR disse.
-     */
+  it('outra conta na resposta nao comprova pagamento desta filial', async () => {
     const { http } = transporteQueResponde({
       status: 201,
       body: respostaAprovada({ collector_id: CONTA_B }),
     });
-    const cobranca = await new MercadoPagoCardClient(
-      credencial(CONTA_A, 'TEST-t'),
-      http,
-    ).createCardCharge(ENTRADA);
-
-    expect(cobranca.accountRef).toBe(CONTA_B);
+    await expect(
+      new MercadoPagoCardClient(
+        credencial(CONTA_A, 'TEST-t'),
+        http,
+      ).createCardCharge(ENTRADA),
+    ).rejects.toMatchObject({
+      code: 'MERCADOPAGO_CARD_IDENTITY_UNVERIFIED',
+      retryable: true,
+    });
   });
 
   it('resposta sem collector_id e recusada, e nao completada com o que sabemos', async () => {
@@ -228,7 +227,7 @@ describe('adapter de cartao — cada filial cobra na conta dela', () => {
         credencial(CONTA_A, 'TEST-t'),
         http as never,
       ).createCardCharge(ENTRADA),
-    ).rejects.toMatchObject({ code: 'MERCADOPAGO_CARD_WITHOUT_COLLECTOR' });
+    ).rejects.toMatchObject({ code: 'MERCADOPAGO_CARD_IDENTITY_UNVERIFIED' });
   });
 
   it('idempotencia e a propria cobranca: retentativa nao vira segunda fatura', async () => {

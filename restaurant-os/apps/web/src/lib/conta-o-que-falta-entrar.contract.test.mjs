@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "../../../../scripts/lib/read-contract-source.mjs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,8 @@ import { describeWaited } from "./waited.ts";
 
 const lib = dirname(fileURLToPath(import.meta.url));
 const raiz = join(lib, "..", "..", "..", "..");
-const ler = (...partes) => readFileSync(join(...partes), "utf8");
+const ler = (...partes) =>
+  readFileSync(join(...partes), "utf8").replace(/\r\n/g, "\n");
 const semComentarios = (texto) =>
   texto
     .replace(/\/\*[\s\S]*?\*\//g, "")

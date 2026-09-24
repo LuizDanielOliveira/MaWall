@@ -75,7 +75,7 @@ com movimento reduzido.
 - **Orçamentos**: CSS global ≤ 70 KiB gzip, CSS do entry ≤ 68 KiB
   (`panel-entry-css-contract`), rota lazy ≤ 70 KiB. As folhas novas de
   componente lazy (`rolling-number.css`) viajam com a rota.
-- **Gate de browser**: todos os 356 casos rodam com movimento reduzido, então
+- **Gate de browser**: todos os 370 casos rodam com movimento reduzido, então
   nenhuma geometria depende de animação e o LCP do primeiro filho da cascata
   não é adiado (ele nunca nasce com opacidade zero).
 - **Superfícies planas**: `ui/components.css` continua sem gradiente

@@ -88,6 +88,10 @@ const SECTION_LOCALE_PART = Object.freeze({
   customers: "customers",
   integrations: "integrations",
   reports: "reports",
+  reservations: "reservations",
+  menu: ["menu", "inventory"],
+  inventory: "inventory",
+  onboarding: "onboarding",
   settings: "settings",
 });
 const partsOf = (section) => {
@@ -240,6 +244,10 @@ async function routeScriptTransfers() {
     assertPresent(moduleMatch, `loader import() da secao ${id}`);
     const chunk = graph.byPrefix(`${basename(moduleMatch[1])}-`);
     const roots = [...alwaysLoaded, chunk];
+    // Delivery mounts the fallback map through import(), without a click.
+    // Include its static closure: otherwise this model omits ~45 KiB that
+    // Chromium downloads on the first render with the default configuration.
+    if (id === "delivery") roots.push(graph.byPrefix("LeafletDeliveryMap-"));
     for (const part of partsOf(id))
       roots.push(graph.byPrefix(`pt-BR.${part}-`));
 

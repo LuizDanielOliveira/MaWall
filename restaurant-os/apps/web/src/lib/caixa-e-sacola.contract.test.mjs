@@ -168,8 +168,8 @@ test('"Nada preso" nao pode ser a resposta de uma classe vazia', () => {
   );
   assert.match(
     painel,
-    /placeholderData: keepPreviousData,/,
-    "a resposta anterior segura o painel ate a nova chegar",
+    /previousQuery\?\.queryKey\[1\] === scopeKey\s*\? keepPreviousData\(previousData\)\s*: undefined/,
+    "a resposta anterior segura o painel entre filtros da mesma filial, nunca entre escopos",
   );
   for (const catalogo of ["pt-BR", "en-US"]) {
     assert.match(

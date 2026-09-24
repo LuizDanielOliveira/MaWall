@@ -42,8 +42,8 @@ const [reservations, customers, flowModule, reservationsService, ptBr, enUs] =
     read("../components/customers/CustomersCenter.tsx"),
     read("./reservations-flow.js"),
     read("../../../../services/api/src/reservations/reservations.service.ts"),
-    read("../i18n/locales/pt-BR.ts"),
-    read("../i18n/locales/en-US.ts"),
+    read("../i18n/locales/parts/pt-BR.reservations.ts"),
+    read("../i18n/locales/parts/en-US.reservations.ts"),
   ]);
 
 // ── 1. Selecao sobrevive a troca de aba ────────────────────────────────────
@@ -233,6 +233,12 @@ test("as frases novas existem nos DOIS catalogos", () => {
     ]) {
       assert.match(catalog, new RegExp(`\\b${key}:\\s*\\n?\\s*"`), `${name}/${key}`);
     }
+  }
+});
+
+test("erro ao salvar nota existe na parte de clientes nos dois idiomas", async () => {
+  for (const name of ["pt-BR", "en-US"]) {
+    const catalog = await read(`../i18n/locales/parts/${name}.customers.ts`);
     assert.match(catalog, /saveError:\s*\n?\s*"/, `${name}/customers.notes.saveError`);
   }
 });
