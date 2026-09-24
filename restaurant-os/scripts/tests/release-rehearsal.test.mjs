@@ -96,6 +96,15 @@ const DATAMODEL_FINGERPRINT = TREE_SCHEMA.datamodelFingerprint;
  * é estreita; então ele passou a mirar `TERMINAL_PAYMENTS`, que continua atrás
  * de `BLK-TEF-001` (`BLOCKED_HARDWARE`) e é a última parede de dinheiro de pé.
  * Sem este caso, alguém acrescenta uma chave ao mapa e nenhum teste percebe.
+ *
+ * CUPOM E VALE ENTRARAM EM 24/09/2026 (tarefa 22), e o caso deles tem outra
+ * forma: o dono decidiu "preparar tudo; eu ligo depois". O ambiente REAL passa
+ * então por dois estados legítimos em sequência — publicado com as duas
+ * desligadas, depois virado — e pode voltar ao primeiro pelo freio. O caso
+ * abaixo percorre as quatro combinações contra o perfil e o manifesto
+ * versionados; o seguinte prova que a folga aceita exatamente esses dois
+ * valores e nenhum terceiro. `TERMINAL_PAYMENTS` continua sendo o alvo do caso
+ * negativo: nenhuma das duas chaves novas é parede de dinheiro.
  */
 test("ambiente com o canário do Pix revertido continua íntegro", () => {
   // O `assert.equal` NÃO é decoração. Sem ele o caso passa VAZIO: se alguém
@@ -114,6 +123,46 @@ test("ambiente com o cartão revertido continua íntegro", () => {
   const report = releaseReport();
   report.featureFlags = { ...BETA_PROFILE, PUBLIC_CARD_ONLINE: "false" };
   assert.deepEqual(releaseProblems(report), []);
+});
+
+test("cupom e vale ligados ou desligados no ambiente não custam evidência", () => {
+  // Mesmo pino do Pix: sem ele, devolver as duas a "false" no perfil deixaria
+  // este caso verde sem exercitar folga nenhuma.
+  assert.equal(BETA_PROFILE.PUBLIC_COUPON, "true");
+  assert.equal(BETA_PROFILE.PUBLIC_VOUCHER_ON_DELIVERY, "true");
+  for (const coupon of ["false", "true"]) {
+    for (const voucher of ["false", "true"]) {
+      const report = releaseReport();
+      report.featureFlags = {
+        ...BETA_PROFILE,
+        PUBLIC_COUPON: coupon,
+        PUBLIC_VOUCHER_ON_DELIVERY: voucher,
+      };
+      assert.deepEqual(
+        releaseProblems(report),
+        [],
+        `PUBLIC_COUPON=${coupon} PUBLIC_VOUCHER_ON_DELIVERY=${voucher}`,
+      );
+    }
+  }
+});
+
+test("cupom e vale com um terceiro valor continuam reprovando", () => {
+  for (const key of ["PUBLIC_COUPON", "PUBLIC_VOUCHER_ON_DELIVERY"]) {
+    for (const value of ["on", "TRUE", ""]) {
+      const report = releaseReport();
+      report.featureFlags = { ...BETA_PROFILE, [key]: value };
+      const problems = releaseProblems(report);
+      assert.ok(
+        problems.includes(`RELEASE_FEATURE_FLAG_MISMATCH:${key}`),
+        `${key}=${JSON.stringify(value)}: ${problems.join(", ")}`,
+      );
+      assert.ok(
+        problems.includes("RELEASE_CANDIDATE_MANIFEST_FLAGS_MISMATCH"),
+        `${key}=${JSON.stringify(value)}: ${problems.join(", ")}`,
+      );
+    }
+  }
 });
 
 test("divergência em capacidade NÃO reversível continua reprovando", () => {

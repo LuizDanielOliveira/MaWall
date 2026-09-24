@@ -7,6 +7,7 @@ import test from "node:test";
 
 import {
   BETA_PROFILE,
+  BETA_PROFILE_CANARY_REVERSIBLE,
   FULL_CAPABILITY_REQUIRED_ADAPTERS,
   FULL_CAPABILITY_SANDBOX_CAPABILITIES,
   RAILWAY_INVENTORY_MAX_AGE_MS,
@@ -1222,10 +1223,15 @@ test("worktree aceita somente o settings local exato e recusa toda outra sujeira
 test("manifesto v2 separa policy de migration e rollback observado por servico", () => {
   const manifest = validManifest();
   assert.deepEqual(candidateManifestProblems(manifest), []);
-  // AS DUAS CAPACIDADES DE DINHEIRO QUE SAIRAM DA PAREDE, e nada alem delas.
-  // O Pix virou "true" no canario de 25/08/2026; o cartao virou "true" em
-  // 26/08/2026, quando o dono aprovou BLK-CARD-001
-  // (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md).
+  // AS CAPACIDADES QUE SAIRAM DA PAREDE E O PERFIL DECLARA LIGADAS, e nada
+  // alem delas. O Pix virou "true" no canario de 25/08/2026; o cartao virou
+  // "true" em 26/08/2026, quando o dono aprovou BLK-CARD-001
+  // (docs/releases/cartao-online-decisao-do-dono-2026-08-26.md). Cupom e vale
+  // na entrega viraram "true" em 24/09/2026 (tarefa 22): a trava de codigo ja
+  // tinha caido, e o dono decidiu "preparar tudo; eu ligo depois"
+  // (docs/releases/cupom-vale-decisao-do-dono-PENDENTE-2026-09-24.md). Ate
+  // esta data a linha do vale exigia "false" — a verdade velha, trocada aqui
+  // pela nova, e nao apagada.
   //
   // AS VIZINHAS CONTINUAM AQUI DE PROPOSITO, e agora valem mais do que quando
   // so o Pix tinha saido: cada saida individual e uma chance de arrastar as
@@ -1235,7 +1241,8 @@ test("manifesto v2 separa policy de migration e rollback observado por servico",
   assert.equal(manifest.betaProfile.PUBLIC_PIX_ONLINE, "true");
   assert.equal(manifest.betaProfile.PUBLIC_CARD_ONLINE, "true");
   assert.equal(manifest.betaProfile.TERMINAL_PAYMENTS, "false");
-  assert.equal(manifest.betaProfile.PUBLIC_VOUCHER_ON_DELIVERY, "false");
+  assert.equal(manifest.betaProfile.PUBLIC_VOUCHER_ON_DELIVERY, "true");
+  assert.equal(manifest.betaProfile.PUBLIC_COUPON, "true");
   assert.equal(manifest.betaProfile.IFOOD_ENABLED, "false");
   assert.equal(manifest.betaProfile.INTEGRATION_WRITES_ENABLED, "false");
 
@@ -1244,6 +1251,19 @@ test("manifesto v2 separa policy de migration e rollback observado por servico",
     candidateManifestProblems(manifest).join("\n"),
     /PUBLIC_PIX_ONLINE/u,
   );
+
+  // A FOLGA DO CANARIO E DO AMBIENTE, NUNCA DO MANIFESTO. O ensaio aceita
+  // `PUBLIC_COUPON=false` no ambiente real (BETA_PROFILE_CANARY_REVERSIBLE),
+  // mas o manifesto declara a intencao e continua exato: um manifesto que
+  // declare "false" para cupom ou vale e outra intencao, e reprova aqui.
+  for (const key of ["PUBLIC_COUPON", "PUBLIC_VOUCHER_ON_DELIVERY"]) {
+    const reverted = validManifest();
+    reverted.betaProfile[key] = "false";
+    assert.match(
+      candidateManifestProblems(reverted).join("\n"),
+      new RegExp(`betaProfile\\.${key} deve ser "true"`, "u"),
+    );
+  }
 
   const withInvalidRollback = validManifest();
   withInvalidRollback.services.api.rollback.targetRef = "inventado";
@@ -1425,6 +1445,33 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
     })[0],
     /divergem/u,
   );
+});
+
+/*
+ * A FOLGA DO CANARIO SO CEDE NA DIRECAO DO FREIO.
+ *
+ * `BETA_PROFILE_CANARY_REVERSIBLE` diz qual OUTRO valor o ambiente real pode
+ * ter sem reprovar o ensaio. Enquanto esse outro valor for sempre o desligado,
+ * a folga so torna barato PUXAR o freio. No dia em que alguem escrever "true"
+ * ali (ou puser no mapa uma chave que o perfil ja declara "false"), a folga
+ * passa a aceitar LIGAR uma superficie no ambiente sem o manifesto declarar —
+ * e isso nao e freio, e porta. Este caso existe desde 24/09/2026 (tarefa 22),
+ * quando cupom e vale entraram no mapa e o mapa passou de duas para quatro
+ * chaves: quanto maior a lista, mais facil uma entrada invertida passar.
+ */
+test("mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado", () => {
+  assert.deepEqual(Object.keys(BETA_PROFILE_CANARY_REVERSIBLE).sort(), [
+    "PUBLIC_CARD_ONLINE",
+    "PUBLIC_COUPON",
+    "PUBLIC_PIX_ONLINE",
+    "PUBLIC_VOUCHER_ON_DELIVERY",
+  ]);
+  for (const [key, reversal] of Object.entries(
+    BETA_PROFILE_CANARY_REVERSIBLE,
+  )) {
+    assert.equal(reversal, "false", key);
+    assert.equal(BETA_PROFILE[key], "true", key);
+  }
 });
 
 test("perfil beta versionado acompanha o catalogo canonico real do backend", async () => {

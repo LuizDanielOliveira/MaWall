@@ -12,7 +12,7 @@
     "PUBLIC_PIX_ONLINE": "true",
     "PUBLIC_CARD_ONLINE": "true",
     "TERMINAL_PAYMENTS": "false",
-    "PUBLIC_VOUCHER_ON_DELIVERY": "false",
+    "PUBLIC_VOUCHER_ON_DELIVERY": "true",
     "AI_MODE": "read-only",
     "IFOOD_ENABLED": "false",
     "IFOOD_ORDERS_ENABLED": "false",
@@ -20,7 +20,7 @@
     "IMPERSONATION_ENABLED": "false",
     "SELF_SERVICE_ONBOARDING": "false",
     "DELIVERY_ENABLED": "true",
-    "PUBLIC_COUPON": "false",
+    "PUBLIC_COUPON": "true",
     "PUBLIC_ADDRESS_MAP": "false",
     "COURIER_LINK": "false"
   },

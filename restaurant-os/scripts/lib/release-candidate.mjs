@@ -90,6 +90,36 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * TERMINAL_PAYMENTS. Acrescentar uma chave aqui sem olhar aquele caso é como a
  * folga vira buraco.
  *
+ * CUPOM E VALE NA ENTREGA ENTRARAM EM 24/09/2026 (tarefa 22), por decisão do
+ * dono naquele dia: "preparar tudo; eu ligo depois". A trava de código
+ * (`PUBLIC_LINK_NOT_REVALIDATED`) já tinha saído de
+ * `BETA_BLOCKED_CONDITIONAL_CAPABILITIES`, mas o perfil ainda exigia `"false"`
+ * — então ligar `PUBLIC_COUPON`/`PUBLIC_VOUCHER_ON_DELIVERY` na Railway, que é
+ * o único passo que falta ao dono, daria `RELEASE_FEATURE_FLAG_MISMATCH` no
+ * ensaio sem nada de errado no sistema. Mesmo tratamento do Pix e do cartão:
+ * o perfil declara `"true"` (a intenção) e o ambiente pode estar nos dois
+ * estados — hoje desligado, amanhã ligado, e desligar de novo continua sendo
+ * um freio que não custa evidência. A decisão, o que NÃO está certificado e o
+ * critério de reversão estão em
+ * `docs/releases/cupom-vale-decisao-do-dono-PENDENTE-2026-09-24.md`.
+ *
+ * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar as duas
+ * chaves (leia antes de acrescentar uma terceira):
+ *   1. `validateFeatureFlags` (release-rehearsal.mjs): ambiente REAL contra
+ *      `BETA_PROFILE`. Aceita o valor do perfil OU o valor deste mapa.
+ *   2. `flagsAcceptedAgainst` no cruzamento com o manifesto do candidato
+ *      (release-rehearsal.mjs, `RELEASE_CANDIDATE_MANIFEST_FLAGS_MISMATCH`):
+ *      a mesma regra, contra o `betaProfile` declarado.
+ * O que NÃO relaxa: chave ausente ou sobrando continua reprovando (`exactKeys`);
+ * qualquer terceiro valor (`"on"`, `"TRUE"`, vazio) continua reprovando; o
+ * MANIFESTO continua exato (`candidateManifestProblems` compara com
+ * `BETA_PROFILE` por igualdade); o preflight de boot da API
+ * (`releaseCapabilityIssues`, `PUBLIC_STOREFRONT_REQUIRED`) não lê este mapa;
+ * a resolução em runtime (`resolveReleaseCapabilities`, sempre
+ * `&& PUBLIC_STOREFRONT`) não lê este mapa; `scripts/lib/go-promotion-*` não
+ * o lê. E o valor aqui é SEMPRE o desligado: a folga só cede na direção do
+ * freio, nunca na de ligar sem declarar.
+ *
  * CADA ENTRADA SAI quando o trilho dela resolver: com a evidência batendo,
  * `"true"` vira o único valor legítimo; sem ela, a parede volta e o único
  * legítimo é `"false"`. Nos dois casos a entrada sai.
@@ -97,6 +127,8 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
 export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   PUBLIC_PIX_ONLINE: "false",
   PUBLIC_CARD_ONLINE: "false",
+  PUBLIC_VOUCHER_ON_DELIVERY: "false",
+  PUBLIC_COUPON: "false",
 });
 
 /**
@@ -162,8 +194,18 @@ export const BETA_PROFILE = Object.freeze({
   // settlement em aparelho real — e a queda no meio de uma cobranca, com o
   // cliente segurando o cartao, e justamente o caso que so o hardware conta.
   TERMINAL_PAYMENTS: "false",
-  // O link publico ainda nao foi revalidado no mesmo SHA.
-  PUBLIC_VOUCHER_ON_DELIVERY: "false",
+  // CUPOM E VALE NA ENTREGA (24/09/2026, tarefa 22). Ate esta data a linha
+  // dizia "false" com o motivo "o link publico ainda nao foi revalidado no
+  // mesmo SHA" — e o valor era CONSEQUENCIA da trava de codigo
+  // `PUBLIC_LINK_NOT_REVALIDATED`, que ja caiu (release-capabilities.ts). A
+  // revalidacao continua PENDENTE (BLK-PUBLIC-LINK-001: prova de navegador no
+  // SHA final, publicacao), e por isso isto NAO certifica nada: "true" aqui e
+  // a intencao declarada pelo dono ("preparar tudo; eu ligo depois"), e o
+  // ambiente pode continuar "false" ate ele virar a chave — as duas estao em
+  // BETA_PROFILE_CANARY_REVERSIBLE logo acima, entao nem ligar nem desligar
+  // na Railway custa evidencia de release. Decisao, pendencias e reversao em
+  // docs/releases/cupom-vale-decisao-do-dono-PENDENTE-2026-09-24.md.
+  PUBLIC_VOUCHER_ON_DELIVERY: "true",
   // Certificados em 14/08/2026: AI read-only SOMENTE sobre o adapter
   // deterministico (docs/releases/ai01-readonly-certification-2026-08-14.md)
   // e o modulo admin de entregas via DL-01
@@ -179,7 +221,8 @@ export const BETA_PROFILE = Object.freeze({
   IMPERSONATION_ENABLED: "false",
   SELF_SERVICE_ONBOARDING: "false",
   DELIVERY_ENABLED: "true",
-  PUBLIC_COUPON: "false",
+  // Mesmo motivo e mesma folga do vale acima (tarefa 22, 24/09/2026).
+  PUBLIC_COUPON: "true",
   PUBLIC_ADDRESS_MAP: "false",
   // O portal do entregador por link (18/09/2026). Nasce desligado no beta:
   // ligar e decisao do dono (`COURIER_LINK=true` na Railway), nao parede de
