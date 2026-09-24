@@ -827,7 +827,8 @@ test("payload malformado: o vigia diz o que sabe e so isso", async () => {
 test("registro ilegivel nao vira 'todas as pecas cairam'", async () => {
   // Sem registro a API le zero membros e acusa os cinco de `missing` — a
   // propria API inclusive, que acabou de responder. O texto do erro do Redis
-  // (remoto) tambem nao viaja.
+  // (remoto) tambem nao viaja. A URL vai sem senha (o portao de credenciais de
+  // fixture recusa URL com senha); `hunter2` fica como marcador remoto solto.
   const everyone = [
     "api",
     "worker-critical",
@@ -837,7 +838,7 @@ test("registro ilegivel nao vira 'todas as pecas cairam'", async () => {
   ].map((component) => ({ kind: "missing", component, detail: "x" }));
   const { messages } = await fleetThroughChain(
     fleet503(everyone, {
-      registryError: "ECONNREFUSED redis://default:hunter2@redis.internal:6379",
+      registryError: "ECONNREFUSED redis://redis.internal:6379 auth=hunter2",
     }),
   );
   assert.equal(messages.length, 1);
