@@ -1,7 +1,7 @@
 'use strict';
 
-const { app, BaseWindow, BrowserWindow, Menu, WebContentsView, dialog, ipcMain,
-  nativeTheme, protocol, session, shell } = require('electron');
+const { app, BaseWindow, BrowserWindow, Menu, Notification, Tray, WebContentsView, dialog, ipcMain,
+  nativeImage, nativeTheme, protocol, screen, session, shell } = require('electron');
 const path = require('node:path');
 const { APP_URL, SETTINGS_URL, UNAVAILABLE_URL, TITLEBAR_URL, BOOT_URL, isAppUrl, isExternalHttps } = require('./security.cjs');
 const { DesktopStore } = require('./store.cjs');
@@ -12,6 +12,8 @@ const { installPermissions } = require('./permissions.cjs');
 const { createLocalProtocolHandler } = require('./local-protocol.cjs');
 const { PALETTES, isTheme, themeFromColor, overlayFor, cleanTitle, layout, nextZoomLevel, zoomPercent,
   shortcutFor, printerSummary } = require('./chrome.cjs');
+const { WINDOW_STATE_FILE, MIN_WIDTH, MIN_HEIGHT, readWindowState, placeWindow, createWindowStateSaver } = require('./window-state.cjs');
+const { UNCERTAIN_BADGE_DESCRIPTION, createTray, notifyStillRunning, requestsDevices, userTasks } = require('./tray.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'mawall-local', privileges: { standard: true, secure: true } }]);
 app.enableSandbox();
@@ -19,6 +21,7 @@ app.setAppUserModelId('com.mawall.desktop');
 
 const assets = path.join(__dirname, '..', 'assets');
 const icon = path.join(assets, 'icon.ico');
+const uncertainBadge = path.join(assets, 'overlay-uncertain.png');
 const LOCAL_PAGE_OF = Object.freeze({ settings: SETTINGS_URL, chrome: TITLEBAR_URL, boot: BOOT_URL });
 const auxiliaryWindows = new Set();
 
@@ -29,10 +32,15 @@ let bootView;
 let settingsWindow;
 let store;
 let printing;
+let tray = null;
+let trayNotice = null;
+let windowState;
+let stateSaver;
 let theme = 'dark';
 let quitting = false;
 let quitPromptOpen = false;
 let externalPromptOpen = false;
+let badgeShown = false;
 let unavailableLoading;
 let appLoading;
 const chromeFields = { title: '', connection: 'loading', printers: { configured: 0, total: 3, uncertain: 0 },
@@ -64,7 +72,7 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
-/** Dialogs attach to the main window, which is brought back first if it is minimized. */
+/** Dialogs attach to the main window, which is brought back first if it is in the tray. */
 function showMessage(options) {
   if (!mainWindow || mainWindow.isDestroyed()) return dialog.showMessageBox(options);
   if (!mainWindow.isVisible() || mainWindow.isMinimized()) showMainWindow();
@@ -228,10 +236,16 @@ function relayout() {
 function onGeometryChanged() {
   relayout();
   updateChrome({ fullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) });
+  stateSaver?.schedule();
 }
 
 function applyTheme(next) {
-  if (!isTheme(next) || next === theme) return;
+  if (!isTheme(next)) return;
+  if (windowState.theme !== next) {
+    windowState.theme = next;
+    stateSaver?.schedule();
+  }
+  if (next === theme) return;
   theme = next;
   const palette = PALETTES[next];
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -259,10 +273,20 @@ function dismissBoot() {
   if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) focusApp();
 }
 
+function updateTaskbarBadge(uncertain) {
+  const show = uncertain > 0;
+  if (show === badgeShown || !mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    mainWindow.setOverlayIcon(show ? nativeImage.createFromPath(uncertainBadge) : null, show ? UNCERTAIN_BADGE_DESCRIPTION : '');
+    badgeShown = show;
+  } catch { /* The badge is only a hint; Dispositivos keeps the record. */ }
+}
+
 function refreshPrinterSummary() {
   if (!store) return;
   const summary = printerSummary(store.getRoutes(), store.getJournal());
   updateChrome({ printers: summary });
+  updateTaskbarBadge(summary.uncertain);
 }
 
 async function showUnavailable() {
@@ -400,6 +424,33 @@ function watchChrome(contents) {
   });
 }
 
+function windowSnapshot() {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFullScreen()) {
+    windowState.bounds = mainWindow.getNormalBounds();
+    if (!mainWindow.isMinimized()) windowState.maximized = mainWindow.isMaximized();
+  }
+  return { ...windowState };
+}
+
+function onMainClose(event) {
+  if (quitting) {
+    stateSaver?.flush();
+    return;
+  }
+  event.preventDefault();
+  if (!tray) {
+    // Without a tray icon, hiding would strand an invisible app: leave through the normal quit path.
+    setImmediate(() => app.quit());
+    return;
+  }
+  mainWindow.hide();
+  if (!windowState.trayNoticeShown) {
+    windowState.trayNoticeShown = true;
+    stateSaver?.flush();
+    trayNotice = notifyStillRunning({ Notification, tray, icon, onClick: showMainWindow });
+  }
+}
+
 function onMainClosed() {
   // WebContentsView contents outlive their window unless closed explicitly.
   for (const view of [bootView, chromeView, appView]) {
@@ -409,11 +460,13 @@ function onMainClosed() {
   chromeView = null;
   appView = null;
   mainWindow = null;
+  trayNotice = null;
 }
 
 function createMainWindow() {
   const palette = PALETTES[theme];
-  mainWindow = new BaseWindow({ title: 'MaWall', width: 1440, height: 960, minWidth: 960, minHeight: 640,
+  const bounds = placeWindow(windowState.bounds, { displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() });
+  mainWindow = new BaseWindow({ title: 'MaWall', ...bounds, minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT,
     show: false, icon, backgroundColor: palette.canvas, titleBarStyle: 'hidden', titleBarOverlay: overlayFor(theme) });
   appView = new WebContentsView({ webPreferences: preferences('persist:mawall') });
   chromeView = new WebContentsView({ webPreferences: preferences('persist:mawall-local') });
@@ -432,13 +485,29 @@ function createMainWindow() {
   for (const name of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) {
     mainWindow.on(name, onGeometryChanged);
   }
+  mainWindow.on('move', () => stateSaver?.schedule());
   mainWindow.on('focus', () => updateChrome({ focused: true }));
   mainWindow.on('blur', () => updateChrome({ focused: false }));
+  mainWindow.on('close', onMainClose);
+  // Never hold a Windows shutdown or log-off: from here on, closing means leaving.
+  mainWindow.on('query-session-end', () => { quitting = true; });
+  mainWindow.on('session-end', () => {
+    quitting = true;
+    stateSaver?.flush();
+  });
   mainWindow.on('closed', onMainClosed);
+}
+
+function createTrayIcon() {
+  try {
+    tray = createTray({ Tray, Menu, image: nativeImage.createFromPath(icon), onOpen: showMainWindow,
+      onDevices: () => { showMainWindow(); void openSettings().catch(() => {}); }, onQuit: () => app.quit() });
+  } catch { tray = null; }
 }
 
 function revealMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (windowState.maximized) mainWindow.maximize();
   mainWindow.show();
   mainWindow.focus();
   updateChrome({ focused: mainWindow.isFocused() });
@@ -448,7 +517,10 @@ async function start() {
   if (process.platform !== 'win32') throw new Error('Esta versão do MaWall Desktop é destinada ao Windows.');
   Menu.setApplicationMenu(null);
   const userData = app.getPath('userData');
-  theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  const stateFile = path.join(userData, WINDOW_STATE_FILE);
+  windowState = readWindowState(stateFile);
+  theme = windowState.theme ?? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+  stateSaver = createWindowStateSaver({ file: stateFile, snapshot: windowSnapshot });
   configureSession(session.fromPartition('persist:mawall'), true);
   configureSession(session.fromPartition('persist:mawall-local'));
   store = new DesktopStore(path.join(userData, 'devices'), { onChange: refreshPrinterSummary });
@@ -477,18 +549,26 @@ async function start() {
       buttons: ['Voltar e conferir', 'Conferi; liberar novo envio manual'], defaultId: 0, cancelId: 0, noLink: true })).response === 1,
   });
   createMainWindow();
+  createTrayIcon();
+  if (app.isPackaged) {
+    try { app.setUserTasks(userTasks(process.execPath)); } catch { /* The jump list is optional. */ }
+  }
   refreshPrinterSummary();
   const opening = loadApp();
   // Local pages come from the package; the window appears with the bar and the opening screen.
   await Promise.race([Promise.allSettled([chromeView.webContents.loadURL(TITLEBAR_URL),
     bootView ? bootView.webContents.loadURL(BOOT_URL) : null]), delay(1500)]);
   revealMainWindow();
+  if (requestsDevices(process.argv)) void openSettings().catch(() => {});
   await opening;
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => showMainWindow());
+  app.on('second-instance', (_event, argv) => {
+    showMainWindow();
+    if (requestsDevices(argv)) void openSettings().catch(() => {});
+  });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', (event) => {
     if (quitting) return;
@@ -504,7 +584,9 @@ else {
       }).catch(() => { quitPromptOpen = false; });
       return;
     }
+    // Only after this check does closing the main window really close it.
     quitting = true;
+    stateSaver?.flush();
   });
   app.whenReady().then(start).catch(() => {
     dialog.showErrorBox('MaWall não pôde iniciar', 'Não foi possível abrir o cliente ou ler os dados locais de dispositivos. Os dados foram preservados. Procure o suporte antes de limpar a configuração para evitar repetir impressões.');

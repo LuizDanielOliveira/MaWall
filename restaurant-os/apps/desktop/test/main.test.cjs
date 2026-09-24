@@ -429,7 +429,7 @@ test('panel title reaches the bar and taskbar as plain text without the brand su
 });
 
 test('panel theme-color picks dark or light only; invalid colors are ignored; theme.css stays fixed', async (t) => {
-  const { main, appView, chromeView, sessions, lastState } = await boot(t);
+  const { main, appView, chromeView, sessions, lastState, app, stateFile } = await boot(t);
   const serve = sessions.get('persist:mawall-local').serve;
   const css = async () => (await serve({ method: 'GET', url: 'mawall-local://desktop/theme.css' })).text();
   assert.equal(await css(), THEME_CSS.dark);
@@ -451,13 +451,162 @@ test('panel theme-color picks dark or light only; invalid colors are ignored; th
   appView.webContents.mainFrame.url = UNAVAILABLE_URL;
   appView.webContents.emit('did-change-theme-color', {}, '#f3efe7');
   assert.equal(lastState().theme, 'dark');
+  appView.webContents.mainFrame.url = APP_URL;
+  appView.webContents.emit('did-change-theme-color', {}, '#f3efe7');
+  app.quit();
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).theme, 'light');
 });
 
-test('first theme comes from Windows until the panel reports its own', async (t) => {
+test('first theme comes from the saved state, then from Windows', async (t) => {
+  const saved = await boot(t, { windowState: { version: 1, theme: 'light' } });
+  assert.equal(saved.main.options.titleBarOverlay.color, '#f3efe7');
   const system = await boot(t, { dark: false });
   assert.equal(system.main.options.backgroundColor, '#f3efe7');
   const dark = await boot(t, { dark: true });
   assert.equal(dark.main.options.backgroundColor, '#171719');
+});
+
+test('closing hides in the tray; the first-time notice appears once; Sair really closes everything', async (t) => {
+  const { main, trays, notifications, app, appView, chromeView, stateFile, lastState } = await boot(t);
+  const tray = trays[0];
+  assert.equal(tray.tooltip, 'MaWall');
+  assert.deepEqual(tray.menu.template.map((item) => item.label ?? '—'), ['Abrir o MaWall', 'Dispositivos…', '—', 'Sair do MaWall']);
+  assert.equal(main.close(), false);
+  assert.equal(main.visible, false); assert.equal(main.destroyed, false);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].options.title, 'O MaWall continua aberto');
+  assert.equal(notifications[0].options.body, 'Ele fica na bandeja do Windows para continuar imprimindo pedidos. Para sair, use Sair do MaWall no menu da bandeja.');
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).trayNoticeShown, true);
+  tray.emit('double-click');
+  assert.equal(main.visible, true);
+  assert.equal(main.close(), false);
+  assert.equal(notifications.length, 1);
+  tray.emit('click');
+  assert.equal(main.visible, true);
+  main.emit('blur');
+  assert.equal(lastState().focused, false);
+  tray.menu.template.at(-1).click();
+  assert.equal(app.quitted, true);
+  assert.equal(main.destroyed, true);
+  assert.equal(appView.webContents.destroyed, true);
+  assert.equal(chromeView.webContents.destroyed, true);
+});
+
+test('notice falls back to a tray balloon and is not repeated after a restart', async (t) => {
+  const first = await boot(t, { notifications: false });
+  first.main.close();
+  assert.equal(first.notifications.length, 0);
+  assert.equal(first.trays[0].balloons[0].title, 'O MaWall continua aberto');
+  const again = await boot(t, { windowState: { version: 1, trayNoticeShown: true } });
+  again.main.close();
+  assert.equal(again.main.visible, false);
+  assert.equal(again.notifications.length, 0);
+});
+
+async function bootWithPrinter(t, options = {}) {
+  let release;
+  const submissions = [];
+  const context = await boot(t, { ...options, submitRaw: (request) => {
+    submissions.push(request);
+    return options.outcome ? Promise.resolve({ status: options.outcome }) : new Promise((resolve) => { release = resolve; });
+  } });
+  const app = context.appView.webContents;
+  app.printers = [{ name: 'Cashier B', status: 0 }];
+  await context.ipc.get('mawall:routes:set')(eventFor(app), 'cashier', 'Cashier B');
+  const print = () => context.ipc.get('mawall:print:escpos')(eventFor(app), Buffer.from('MESA 4\n').toString('base64'), 'cashier');
+  return { ...context, print, submissions, release: (value) => release(value) };
+}
+
+test('quitting with a print in flight still asks; waiting keeps the app in the tray', async (t) => {
+  const { main, app, dialogs, responses, trays, print, release } = await bootWithPrinter(t);
+  const printing = print();
+  await settle();
+  main.close();
+  assert.equal(main.visible, false);
+  trays[0].menu.template.at(-1).click();
+  await settle();
+  assert.equal(dialogs.at(-1)[1].title, 'Impressão em andamento');
+  assert.equal(dialogs.at(-1)[0], main);
+  assert.equal(main.visible, true, 'the question is shown with its window');
+  assert.equal(main.destroyed, false); assert.equal(app.quitted, undefined);
+  assert.equal(main.close(), false);
+  responses.push(1);
+  app.quit();
+  await settle();
+  assert.equal(app.quitted, true); assert.equal(main.destroyed, true);
+  release({ status: 'submitted' });
+  await printing;
+});
+
+test('Windows shutdown and log-off never wait: query-session-end and session-end release the window', async (t) => {
+  const query = await bootWithPrinter(t);
+  void query.print();
+  await settle();
+  query.main.emit('query-session-end', { reasons: ['shutdown'] });
+  const before = query.dialogs.length;
+  query.app.quit();
+  assert.equal(query.dialogs.length, before);
+  assert.equal(query.main.destroyed, true);
+  query.release({ status: 'submitted' });
+  const ended = await boot(t);
+  ended.main.emit('session-end', { reasons: ['logoff'] });
+  assert.equal(ended.main.close(), true);
+  assert.equal(ended.main.destroyed, true);
+  assert.ok(fs.existsSync(ended.stateFile));
+});
+
+test('uncertain prints show in the bar and as a taskbar badge until acknowledged', async (t) => {
+  const context = await bootWithPrinter(t, { outcome: 'uncertain' });
+  const { main, ipc, lastState, responses, settingsWindow, appView } = context;
+  assert.deepEqual(lastState().printers, { configured: 1, total: 3, uncertain: 0 });
+  const result = await context.print();
+  assert.equal(result.status, 'uncertain');
+  assert.deepEqual(lastState().printers, { configured: 1, total: 3, uncertain: 1 });
+  assert.equal(main.overlayIcons.at(-1)[1], 'Impressão incerta — confira em Dispositivos');
+  assert.match(main.overlayIcons.at(-1)[0].file, /overlay-uncertain\.png$/);
+  assert.ok(!JSON.stringify(lastState()).includes('Cashier B'));
+  assert.ok(!JSON.stringify(lastState()).includes('MESA'));
+  await ipc.get('mawall:settings:open')(eventFor(appView.webContents));
+  const settings = settingsWindow().webContents;
+  responses.push(1);
+  await ipc.get('mawall:journal:acknowledge')(eventFor(settings), result.attemptId);
+  assert.equal(lastState().printers.uncertain, 0);
+  assert.deepEqual(main.overlayIcons.at(-1), [null, '']);
+});
+
+test('--mawall-open=devices opens Dispositivos only on exact match, at start and from a second instance', async (t) => {
+  const exact = await boot(t, { argv: ['C:\\MaWall\\MaWall.exe', '--mawall-open=devices'] });
+  assert.ok(exact.settingsWindow());
+  assert.deepEqual(exact.app.tasks, [{ program: 'C:\\MaWall\\MaWall.exe', arguments: '--mawall-open=devices',
+    iconPath: 'C:\\MaWall\\MaWall.exe', iconIndex: 0, title: 'Dispositivos', description: 'Abrir Dispositivos do MaWall' }]);
+  const variants = ['--mawall-open=devices2', '--mawall-open=Devices', '--mawall-open=devices ', '--MAWALL-OPEN=devices',
+    '--mawall-open', '-mawall-open=devices', '--mawall-open=devices=1', 'x--mawall-open=devices', '--mawall-open=devices\0'];
+  const other = await boot(t, { argv: ['C:\\MaWall\\MaWall.exe', ...variants] });
+  assert.equal(other.settingsWindow(), undefined);
+  other.main.close();
+  other.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', ...variants], 'C:\\');
+  await settle();
+  assert.equal(other.main.visible, true);
+  assert.equal(other.settingsWindow(), undefined);
+  other.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', '--original-process-start-time=1', '--mawall-open=devices'], 'C:\\');
+  await settle();
+  assert.ok(other.settingsWindow());
+});
+
+test('window state: saved maximized window keeps its normal size; off-screen position is centered', async (t) => {
+  const { main, app, stateFile } = await boot(t, { windowState: { version: 1,
+    bounds: { x: 5000, y: 3000, width: 1200, height: 800 }, maximized: false } });
+  assert.deepEqual([main.options.x, main.options.y, main.options.width, main.options.height], [360, 120, 1200, 800]);
+  main.normalBounds = { x: 100, y: 80, width: 1300, height: 850 };
+  main.bounds = { x: 0, y: 0, width: 1920, height: 1040 };
+  main.maximize();
+  app.quit();
+  const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  assert.deepEqual(saved.bounds, { x: 100, y: 80, width: 1300, height: 850 });
+  assert.equal(saved.maximized, true);
+  const restored = await boot(t, { windowState: saved });
+  assert.equal(restored.main.maximized, true);
+  assert.deepEqual([restored.main.options.x, restored.main.options.width], [100, 1300]);
 });
 
 test('local protocol serves the new pages, fonts and generated theme with the same CSP; everything else stays 404', async (t) => {
@@ -504,3 +653,21 @@ test('the unavailable page learns when its retry did not reach the panel', async
   await assert.rejects(ipc.get('mawall:retry')(eventFor(appView.webContents)), /não autorizada/);
 });
 
+test('without a tray icon, closing leaves through the normal quit path instead of hiding', async (t) => {
+  const { main, app, notifications } = await boot(t, { trayFails: true });
+  assert.equal(main.close(), false);
+  await settle();
+  assert.equal(app.quitCalls, 1);
+  assert.equal(main.destroyed, true);
+  assert.equal(notifications.length, 0);
+});
+
+test('tray Dispositivos brings the main window back before opening the child window', async (t) => {
+  const { main, trays, settingsWindow } = await boot(t);
+  main.close();
+  assert.equal(main.visible, false);
+  trays[0].menu.template[1].click();
+  await settle();
+  assert.equal(main.visible, true);
+  assert.equal(settingsWindow().options.parent, main);
+});
