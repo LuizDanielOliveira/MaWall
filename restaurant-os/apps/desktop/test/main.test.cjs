@@ -265,6 +265,11 @@ test('every WebContents is hardened: title bar, panel, opening, Dispositivos and
     for (const name of HARDENED_TRUE) assert.equal(preferences[name], true, `${kind}.${name}`);
     for (const name of HARDENED_FALSE) assert.equal(preferences[name], false, `${kind}.${name}`);
   }
+  // Tray mode prints only if the panel is not throttled or marked hidden.
+  assert.equal(appView.options.webPreferences.backgroundThrottling, false);
+  for (const [kind, preferences] of all.filter(([kind]) => kind !== 'app')) {
+    assert.notEqual(preferences.backgroundThrottling, false, `${kind} keeps the default throttling`);
+  }
   assert.match(appView.options.webPreferences.preload, /preload\.cjs$/);
   assert.match(chromeView.options.webPreferences.preload, /preload\.cjs$/);
   assert.equal(bootView.options.webPreferences.preload, undefined);

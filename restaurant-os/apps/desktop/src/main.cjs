@@ -470,7 +470,10 @@ function createMainWindow() {
   const bounds = placeWindow(windowState.bounds, { displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() });
   mainWindow = new BaseWindow({ title: 'MaWall', ...bounds, minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT,
     show: false, icon, backgroundColor: palette.canvas, titleBarStyle: 'hidden', titleBarOverlay: overlayFor(theme) });
-  appView = new WebContentsView({ webPreferences: preferences('persist:mawall') });
+  // In the tray the panel must keep polling and printing: without this Chromium
+  // marks the page hidden, throttles its timers and the auto-print query stops.
+  // Only the panel opts out; the bar and the opening screen keep the default.
+  appView = new WebContentsView({ webPreferences: { ...preferences('persist:mawall'), backgroundThrottling: false } });
   chromeView = new WebContentsView({ webPreferences: preferences('persist:mawall-local') });
   bootView = new WebContentsView({ webPreferences: preferences('persist:mawall-local', false) });
   // Later children are drawn on top: panel, then bar, then the opening screen over the panel area.

@@ -61,5 +61,5 @@ Acabamento da janela principal, decidido pelo dono: barra de título própria co
 4. Lista de atalhos ("Dispositivos") e selo de impressão incerta na barra de tarefas.
 5. Imagens do instalador NSIS e ícones do instalador/desinstalador.
 6. DPI 125% e 150% (barra, selo com variantes @1.25x/@1.5x/@2x, imagens do instalador), tela cheia pelo painel (KDS) e F11.
-7. Painel escondido na bandeja: o Chromium pode reduzir timers de páginas ocultas e o painel pausa atualizações periódicas fora de foco. Impressão automática com a janela escondida precisa ser conferida em piloto; o texto da notificação ("para continuar imprimindo pedidos") depende disso.
+7. Painel escondido na bandeja: a view do painel roda com `backgroundThrottling: false`. Sem isso o Chromium marcaria a página como oculta e reduziria os timers dela, e a consulta de impressão automática de Pedidos (`refetchIntervalInBackground` padrão, falso) pararia. Só o painel faz isso; a barra e a abertura continuam com o padrão. O custo é CPU contínua com a janela escondida, aceitável num PDV ligado na tomada. A impressão automática com a janela na bandeja ainda precisa ser conferida em piloto, porque o texto da notificação ("para continuar imprimindo pedidos") depende dela.
 8. Desligamento/logoff com impressão em andamento e restauração da posição com monitor desconectado.
