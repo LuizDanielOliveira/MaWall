@@ -15,6 +15,10 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import {
+  readPaymentReversals,
+  summarizePaymentReceipts,
+} from '../payments/payment-reversal-report';
+import {
   extractChannelDelivery,
   extractChannelPaymentContext,
   extractChannelSchedule,
@@ -527,25 +531,21 @@ export class DocumentsService {
      * não recopiada: uma quarta cópia desta soma é como as três primeiras
      * divergiram. Ver o cabeçalho de `reports/caixa-esperado.ts`.
      */
-    const cashReceived = dinheiroEmEspecie(register.paymentRecords);
+    const cashReceived = dinheiroEmEspecie(
+      register.paymentRecords,
+      partial ? null : register.closedAt,
+    );
 
-    /** Quanto voltou para o cliente neste caixa, por forma de pagamento. */
-    const estornadoPorMetodo = new Map<PaymentMethod, number>();
-    for (const payment of register.paymentRecords) {
-      const devolvido = payment.reversals.reduce(
-        (total, reversal) => total + reversal.amountCents,
-        0,
-      );
-      if (devolvido > 0) {
-        estornadoPorMetodo.set(
-          payment.method,
-          (estornadoPorMetodo.get(payment.method) ?? 0) + devolvido,
-        );
-      }
-    }
-    const reversedCents = [...estornadoPorMetodo.values()].reduce(
-      (total, cents) => total + cents,
-      0,
+    const receiptTotals = summarizePaymentReceipts(register.paymentRecords);
+    const reversedCents = receiptTotals.reversedPaymentsCents;
+    const periodReversals = await readPaymentReversals(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      {
+        gte: register.openedAt ?? register.createdAt,
+        lte: register.closedAt ?? new Date(),
+      },
+      register.id,
     );
 
     const opening = register.openingAmountCents;
@@ -581,18 +581,8 @@ export class DocumentsService {
      * dinheiro. Sumir é pior do que mostrar zero.
      */
     const paymentTotals = Object.values(PaymentMethod)
-      .map((method) => {
-        const bruto = register.paymentRecords
-          .filter((payment) => payment.method === method)
-          .reduce((total, payment) => total + payment.amountCents, 0);
-        const estornado = estornadoPorMetodo.get(method) ?? 0;
-        return {
-          method,
-          amountCents: bruto - estornado,
-          reversedCents: estornado,
-        };
-      })
-      .filter((row) => row.amountCents > 0 || row.reversedCents > 0);
+      .map((method) => ({ method, ...receiptTotals.payments[method] }))
+      .filter((row) => row.count > 0 || row.reversedCents > 0);
 
     const data = {
       registerCode: this.code('C', register.id),
@@ -615,6 +605,13 @@ export class DocumentsService {
         difference,
       },
       payments: paymentTotals,
+      totals: {
+        receivedPaymentsCents: receiptTotals.receivedPaymentsCents,
+        reversedPaymentsCents: receiptTotals.reversedPaymentsCents,
+        reversedPaymentsCount: receiptTotals.reversedPaymentsCount,
+        netPaymentsCents: receiptTotals.netPaymentsCents,
+      },
+      refunds: periodReversals.detail,
       /** Quanto voltou para o cliente neste caixa, somando todas as formas. */
       reversedCents,
       note: register.note ?? null,

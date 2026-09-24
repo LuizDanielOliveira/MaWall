@@ -4,7 +4,6 @@ import type { AuditLogService } from '../audit/audit.service';
 import type { PrismaService } from '../database/prisma.service';
 import type { ReportsService } from '../reports/reports.service';
 import { DocumentsService } from './documents.service';
-import type { TicketDocumentData } from './documents.types';
 
 /**
  * A comanda e o documento que o analista da homologacao confere IMPRESSO:
@@ -37,10 +36,11 @@ type Harness = {
 
 function harness(): Harness {
   const prisma = {
+    paymentReversal: { findMany: jest.fn().mockResolvedValue([]) },
     kitchenTicket: { findFirst: jest.fn() },
     integrationExternalRecord: { findFirst: jest.fn() },
-    branch: { findFirst: jest.fn(async () => BRANCH) },
-    user: { findUnique: jest.fn(async () => null) },
+    branch: { findFirst: jest.fn().mockResolvedValue(BRANCH) },
+    user: { findUnique: jest.fn().mockResolvedValue(null) },
   };
   const service = new DocumentsService(
     prisma as unknown as PrismaService,
@@ -185,7 +185,7 @@ describe('DocumentsService.ticket — comanda de pedido iFood', () => {
           connectionId: 'conn-1',
           externalId: 'ext-uuid-1',
           committedAt: { not: null },
-        }),
+        }) as unknown,
         orderBy: { committedAt: 'desc' },
       }),
     );
@@ -301,9 +301,10 @@ describe('DocumentsService.ticket — comanda de pedido iFood', () => {
  */
 function caixaHarness(register: Record<string, unknown>) {
   const prisma = {
-    cashRegister: { findFirst: jest.fn(async () => register) },
-    branch: { findFirst: jest.fn(async () => BRANCH) },
-    user: { findUnique: jest.fn(async () => null) },
+    paymentReversal: { findMany: jest.fn().mockResolvedValue([]) },
+    cashRegister: { findFirst: jest.fn().mockResolvedValue(register) },
+    branch: { findFirst: jest.fn().mockResolvedValue(BRANCH) },
+    user: { findUnique: jest.fn().mockResolvedValue(null) },
   };
   const service = new DocumentsService(
     prisma as unknown as PrismaService,
@@ -337,7 +338,9 @@ describe('DocumentsService.cashSummary — estorno no meio do turno', () => {
         {
           method: 'CASH',
           amountCents: 50_000,
-          reversals: [{ amountCents: 7_000 }],
+          reversals: [
+            { amountCents: 7_000, createdAt: new Date('2026-08-28T20:00:00Z') },
+          ],
         },
       ],
     });
@@ -361,7 +364,9 @@ describe('DocumentsService.cashSummary — estorno no meio do turno', () => {
         {
           method: 'CASH',
           amountCents: 50_000,
-          reversals: [{ amountCents: 7_000 }],
+          reversals: [
+            { amountCents: 7_000, createdAt: new Date('2026-08-28T20:00:00Z') },
+          ],
         },
       ],
     });
@@ -393,7 +398,9 @@ describe('DocumentsService.cashSummary — estorno no meio do turno', () => {
         {
           method: 'PIX_EXTERNAL',
           amountCents: 9_000,
-          reversals: [{ amountCents: 9_000 }],
+          reversals: [
+            { amountCents: 9_000, createdAt: new Date('2026-08-28T20:00:00Z') },
+          ],
         },
       ],
     });
@@ -426,7 +433,14 @@ describe('DocumentsService.cashSummary — estorno no meio do turno', () => {
     expect((data.drawer as Record<string, number>).cashReceived).toBe(43_000);
     expect(data.reversedCents).toBe(0);
     expect(data.payments).toEqual([
-      { method: 'CASH', amountCents: 43_000, reversedCents: 0 },
+      {
+        method: 'CASH',
+        count: 1,
+        grossCents: 43_000,
+        amountCents: 43_000,
+        reversedCents: 0,
+        reversedCount: 0,
+      },
     ]);
   });
 });

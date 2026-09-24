@@ -37,6 +37,7 @@ describe('CashRegistersService', () => {
     settingOverrides: Record<string, unknown> = {},
   ) {
     const prisma = {
+      paymentReversal: { findMany: jest.fn().mockResolvedValue([]) },
       cashRegister: {
         findFirst: jest.fn().mockResolvedValue(cashRegister),
         count: jest.fn().mockResolvedValue(1),

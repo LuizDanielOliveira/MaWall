@@ -67,6 +67,237 @@ describe('M4 — encoder ESC/POS', () => {
   });
 });
 
+describe('Financial report thermal parity', () => {
+  const branch = {
+    name: 'Loja',
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+    locale: 'pt-BR',
+  };
+  const encoded = (text: string) =>
+    Buffer.from(encodeCp860(text)).toString('latin1');
+  const print = (
+    type: DocumentEnvelope['type'],
+    data: unknown,
+    customBranch = branch,
+  ) =>
+    Buffer.from(
+      renderEnvelopeToEscPos({
+        type,
+        title: 'Resumo financeiro',
+        data,
+        branch: customBranch,
+        issuedAt: '2026-09-23T15:00:00.000Z',
+        layout: 'thermal-80mm',
+        footer: [],
+      }),
+    ).toString('latin1');
+  function expectRow(text: string, label: string, right: string) {
+    expect(
+      text
+        .split('\n')
+        .some(
+          (line) =>
+            line.includes(encoded(label)) && line.endsWith(encoded(right)),
+        ),
+    ).toBe(true);
+  }
+  const refunds = () => ({
+    count: 1,
+    totalCents: 1507,
+    cashCents: 0,
+    electronicCents: 1507,
+    cashFromOtherRegistersCents: 0,
+    truncated: false,
+    items: [
+      {
+        method: 'PIX_ONLINE',
+        kind: 'REFUND',
+        amountCents: 1507,
+        createdAt: '2026-09-23T15:00:00.000Z',
+        reason: 'Devolução confirmada',
+      },
+    ],
+  });
+  const cash = () => ({
+    name: 'Caixa A',
+    registerCode: 'C-1',
+    partial: true,
+    openedAt: '2026-09-23T12:00:00.000Z',
+    closedAt: null,
+    openedBy: 'Maria',
+    closedBy: null,
+    note: null,
+    drawer: {
+      opening: 1200,
+      cashReceived: 0,
+      entradas: 0,
+      saidas: 0,
+      sangrias: 0,
+      ajustes: 0,
+      expected: 1200,
+      counted: null,
+      difference: null,
+    },
+    totals: {
+      receivedPaymentsCents: 1507,
+      reversedPaymentsCents: 1507,
+      netPaymentsCents: 0,
+    },
+    payments: [
+      {
+        method: 'PIX_ONLINE',
+        grossCents: 1507,
+        reversedCents: 1507,
+        amountCents: 0,
+      },
+    ],
+    refunds: refunds(),
+  });
+  const daily = () => ({
+    overview: {
+      period: {
+        from: '2026-09-23T03:00:00.000Z',
+        to: '2026-09-24T02:59:59.999Z',
+      },
+      sales: {
+        grossSalesCents: 0,
+        serviceFeeCents: 0,
+        discountCents: 0,
+        netSalesCents: 0,
+        billsClosed: 0,
+        itemsSold: 0,
+        averageTicketCents: 0,
+      },
+      operations: {
+        sessionsCount: 0,
+        averageSessionMinutes: 0,
+        ticketsDelivered: 0,
+        reservationsCount: 0,
+      },
+      inventory: { cmvCents: 0, cmvPercent: 0, wasteCostCents: 0 },
+    },
+    payments: {
+      grossCents: 0,
+      reversedCents: 1507,
+      totalCents: -1507,
+      methods: [],
+      refunds: refunds(),
+    },
+    topProducts: [],
+  });
+
+  it('cash formats canonical receipts/refunds/net and keeps drawer independent from electronic refunds', () => {
+    const data = cash();
+    const before = structuredClone(data);
+    const text = print('CASH_REGISTER_SUMMARY', data);
+    expectRow(text, 'Recebido bruto', 'R$ 15,07');
+    expectRow(text, 'Estornos confirmados', 'R$ 15,07');
+    expectRow(text, 'Recebido após estornos', 'R$ 0,00');
+    expectRow(text, 'Esperado na gaveta', 'R$ 12,00');
+    expectRow(text, 'Contado na gaveta', '--');
+    expect(text).toContain('Pix online');
+    expect(text).toContain(encoded('Pela data do estorno'));
+    expect(text).not.toMatch(/Cents|1507|1200|PIX_ONLINE/);
+    expect(data).toEqual(before);
+  });
+
+  it('refund-only daily reports print a negative net even with no receipt methods', () => {
+    const text = print('DAILY_REPORT', daily());
+    expectRow(text, 'Recebido bruto', 'R$ 0,00');
+    expectRow(text, 'Estornos confirmados', 'R$ 15,07');
+    expectRow(text, 'Recebido após estornos', '-R$ 15,07');
+    expect(text).toContain(encoded('O líquido pode ser'));
+    expect(text).toContain(encoded('Devolução confirmada'));
+    expect(text).not.toMatch(/totalCents|reversedCents|-1507/);
+  });
+
+  it('pending records never become printed receipts', () => {
+    const data = cash();
+    data.payments = [
+      {
+        method: 'PENDING',
+        grossCents: 99887,
+        reversedCents: 0,
+        amountCents: 99887,
+      },
+    ];
+    const text = print('CASH_REGISTER_SUMMARY', data);
+    expect(text).not.toContain('R$ 998,87');
+    expect(text).not.toContain('Pendente');
+    expect(text).not.toContain('POR FORMA DE PAGAMENTO');
+  });
+
+  it('older supported cash envelopes disclose missing gross/refund breakdown instead of inventing zero', () => {
+    const data = {
+      ...cash(),
+      totals: undefined,
+      refunds: undefined,
+      payments: [{ method: 'CASH', amountCents: 1200 }],
+    };
+    const text = print('CASH_REGISTER_SUMMARY', data);
+    expectRow(text, 'Recebido bruto', '--');
+    expectRow(text, 'Estornos confirmados', '--');
+    expect(text).toContain(encoded('Detalhamento de estornos'));
+    expectRow(text, 'Recebido após estornos', 'R$ 12,00');
+  });
+
+  it('bounded refund details disclose omitted rows while keeping full canonical totals and other-drawer warning', () => {
+    const data = cash();
+    data.refunds = {
+      count: 110,
+      totalCents: 110000,
+      cashCents: 110000,
+      electronicCents: 0,
+      cashFromOtherRegistersCents: 110000,
+      truncated: true,
+      items: Array.from({ length: 100 }, (_, index) => ({
+        method: 'CASH',
+        kind: index === 0 ? 'VOID' : 'REFUND',
+        amountCents: 1000,
+        createdAt: '2026-09-23T15:00:00.000Z',
+        reason: `registro-${String(index).padStart(3, '0')}`,
+      })),
+    };
+    const text = print('CASH_REGISTER_SUMMARY', data);
+    expectRow(text, '110 estorno(s) confirmado(s)', 'R$ 1.100,00');
+    expect(text).toContain('registro-009');
+    expect(text).not.toContain('registro-010');
+    expect(text).toContain('Exibindo 10 de 110 estornos.');
+    expect(text).toMatch(/origem\s+do dinheiro/);
+    expect(text).toContain(encoded('Anulação'));
+  });
+
+  it('daily totals preserve branch currency and timezone', () => {
+    const text = print('DAILY_REPORT', daily(), {
+      ...branch,
+      currency: 'USD',
+      locale: 'en-US',
+      timezone: 'UTC',
+    });
+    expectRow(text, 'Recebido após estornos', '-$15.07');
+    expect(text).not.toContain('R$');
+    expect(text).toContain('03:00');
+  });
+
+  it('refund reasons cannot inject printer commands and long text wraps to paper width', () => {
+    const data = cash();
+    data.refunds.items[0].reason =
+      'Descrição muito longa para a impressora térmica preservar todas as palavras.\u001bp\u0000';
+    const text = print('CASH_REGISTER_SUMMARY', data);
+    expect(text).not.toContain('\u001bp\u0000');
+    expect(text).toContain(encoded('todas as palavras.'));
+    const matching = text
+      .split('\n')
+      .filter(
+        (line) =>
+          line.includes('palavras.') || line.includes(encoded('Descrição')),
+      );
+    expect(matching.length).toBeGreaterThan(0);
+    expect(matching.every((line) => line.length <= THERMAL_COLUMNS)).toBe(true);
+  });
+});
+
 describe('M4 — renderização de documentos térmicos', () => {
   const branch = {
     name: 'Célula Zero',

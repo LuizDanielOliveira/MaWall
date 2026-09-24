@@ -36,6 +36,7 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import {
   lockBillForUpdate,
+  lockCashRegisterForUpdate,
   lockDeliveryForUpdate,
   lockOpenCashRegisterForPayment,
   lockRestaurantTableForUpdate,
@@ -2281,6 +2282,44 @@ export class BillsService {
           );
         }
 
+        let recordedAt: Date | undefined;
+        if (payment.cashRegisterId) {
+          // Same hierarchy as receipts: Bill -> CashRegister -> Wallet.
+          // Closing freezes its financial snapshot under this register lock;
+          // a refund must be entirely before or after that snapshot, too.
+          const lockedRegister = await lockCashRegisterForUpdate(
+            tx,
+            user.tenantId,
+            branchId,
+            payment.cashRegisterId,
+          );
+          if (!lockedRegister) {
+            throw new NotFoundException('Caixa do pagamento nao encontrado.');
+          }
+          // Read AFTER acquiring the lock. PostgreSQL now() is transaction
+          // start, which may precede a closure we just waited for. Millisecond
+          // Date precision also requires +1 when the instants are equal: the
+          // closed-drawer cutoff is inclusive and must preserve lock order.
+          const [clock] = await tx.$queryRaw<
+            {
+              recordedAt: Date;
+              closedAt: Date | null;
+            }[]
+          >(Prisma.sql`
+            SELECT clock_timestamp() AS "recordedAt", "closedAt"
+            FROM "CashRegister"
+            WHERE "id" = ${payment.cashRegisterId}
+              AND "tenantId" = ${user.tenantId}
+              AND "branchId" = ${branchId}
+          `);
+          recordedAt = new Date(
+            Math.max(
+              clock.recordedAt.getTime(),
+              clock.closedAt ? clock.closedAt.getTime() + 1 : -Infinity,
+            ),
+          );
+        }
+
         const reversal = await tx.paymentReversal.create({
           data: {
             tenantId: user.tenantId,
@@ -2293,6 +2332,7 @@ export class BillsService {
             providerReference,
             idempotencyKey: key,
             createdBy: user.sub,
+            ...(recordedAt ? { createdAt: recordedAt } : {}),
           },
         });
 

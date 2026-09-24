@@ -45,6 +45,7 @@ function subject(options: {
 }) {
   const findMany = jest.fn().mockResolvedValue(options.registers ?? []);
   const prisma = {
+    paymentReversal: { findMany: jest.fn().mockResolvedValue([]) },
     branch: {
       findUnique: jest.fn().mockResolvedValue({
         id: USER.branchId,

@@ -52,7 +52,7 @@
 export type LinhaDeGaveta = {
   method: string;
   amountCents: number;
-  reversals: Array<{ amountCents: number }>;
+  reversals: Array<{ amountCents: number; createdAt?: Date }>;
 };
 
 /** Uma movimentação de gaveta (suprimento, retirada, sangria, ajuste). */
@@ -73,17 +73,27 @@ export type MovimentoDeGaveta = {
  * (`bills/bills.service.ts:2107-2120`) grava um `PaymentReversal` e mais nada.
  * Ou seja, é AQUI ou em lugar nenhum.
  */
-export function dinheiroEmEspecie(linhas: readonly LinhaDeGaveta[]): number {
+export function dinheiroEmEspecie(
+  linhas: readonly LinhaDeGaveta[],
+  closedAt?: Date | null,
+): number {
   return linhas
     .filter((linha) => linha.method === 'CASH')
     .reduce(
       (total, linha) =>
         total +
         linha.amountCents -
-        linha.reversals.reduce(
-          (revertido, estorno) => revertido + estorno.amountCents,
-          0,
-        ),
+        linha.reversals.reduce((revertido, estorno) => {
+          // A later compensation belongs to its own day. It cannot rewrite
+          // the notes physically counted at an earlier register closure.
+          if (closedAt) {
+            if (!estorno.createdAt) {
+              throw new Error('CASH_REFUND_TIMESTAMP_REQUIRED');
+            }
+            if (estorno.createdAt > closedAt) return revertido;
+          }
+          return revertido + estorno.amountCents;
+        }, 0),
       0,
     );
 }
@@ -97,6 +107,7 @@ export function dinheiroEmEspecie(linhas: readonly LinhaDeGaveta[]): number {
  */
 export function caixaEsperadoCents(input: {
   openingAmountCents: number;
+  closedAt?: Date | null;
   paymentRecords: readonly LinhaDeGaveta[];
   movements: readonly MovimentoDeGaveta[];
 }): number {
@@ -107,7 +118,7 @@ export function caixaEsperadoCents(input: {
 
   return (
     input.openingAmountCents +
-    dinheiroEmEspecie(input.paymentRecords) +
+    dinheiroEmEspecie(input.paymentRecords, input.closedAt) +
     soma('IN') -
     soma('OUT') -
     soma('WITHDRAWAL') +
