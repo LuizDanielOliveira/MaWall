@@ -290,11 +290,19 @@
  * tocar nelas e a forma mais cara de informar. A linha rola de lado quando
  * nao cabe (estreito); a busca e uma pilula que estica no que sobra.
  */
+/*
+ * O ANEL DE FOCO PRECISA DE AR DENTRO DE QUEM ROLA. `overflow-x: auto` recorta
+ * tambem na vertical, e o anel sai 5 px do controle (2 de folga + 3 de anel);
+ * com 2 px de padding em cima, o topo do anel da busca (e dos chips) era
+ * cortado. Sao 5 px em cima agora, devolvidos pela margem negativa: fora do
+ * foco a linha fica exatamente onde estava. Embaixo os 6 px ja bastavam.
+ */
 .bil-filters {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding-block: 0.125rem 0.375rem;
+  margin-block-start: -0.1875rem;
+  padding-block: 0.3125rem 0.375rem;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -2654,5 +2662,31 @@
   ::view-transition-old(.bil-queue-row),
   ::view-transition-new(.bil-queue-row) {
     animation: none;
+  }
+}
+
+/* ------------------------------ alto contraste --------------------------- */
+
+/*
+ * EM CORES FORCADAS O ANEL DESTA FOLHA NAO EXISTE: o navegador zera
+ * `box-shadow`. Os botoes seguem com o contorno forcado do painel
+ * (`operations-shell-v2.css`), mas pilula, select, campo e gatilho nao sao
+ * botao, e as regras de foco acima os deixam com `outline: none` — que pesa
+ * mais que o contorno de `foundations.css` para este modo. Sem este bloco,
+ * busca, select, campos da folha de receber, motivo e linha do tempo ficavam
+ * sem indicador de foco nenhum no Alto Contraste. Mesmo peso das regras de
+ * cima, e DEPOIS delas: e isso que faz o contorno valer.
+ */
+@media (forced-colors: active) {
+  .bil-search:focus-within,
+  .bil-select:focus-visible,
+  .bil-timeline summary:focus-visible,
+  .commerce-v2
+    .bil-sheet
+    .register-payment-form
+    :is(select, input, textarea):focus-visible,
+  .bil-confirm-reason input:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
   }
 }

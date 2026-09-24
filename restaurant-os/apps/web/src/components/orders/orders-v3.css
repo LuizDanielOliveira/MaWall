@@ -2347,3 +2347,17 @@
  * (`use-orders-row-flip.ts`). Antes ele so ia para o chip do proximo passo. A
  * viagem entre grupos e FLIP em WAAPI (so transform), sem regra de CSS.
  */
+
+/*
+ * ALTO CONTRASTE. Os dois gatilhos recolhiveis do detalhe sao <summary>: nao
+ * sao botao (o contorno forcado do painel nao os alcanca) nem estao na lista
+ * de `foundations.css`. Com `outline: none` e o `box-shadow` zerado pelo
+ * navegador, ficavam sem foco visivel. O contorno do modo volta aqui.
+ */
+@media (forced-colors: active) {
+  .orders-center .channel-events > summary:focus-visible,
+  .orders-center .order-detail-body > .order-timeline > summary:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+}

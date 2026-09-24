@@ -430,6 +430,20 @@ const AMBIENTES = {
   celular: { largura: 390, altura: 844, hover: false, ponteiro: "coarse" },
 };
 
+/*
+ * CORES FORCADAS (Alto Contraste do Windows). O navegador ZERA `box-shadow` —
+ * o anel do sistema inteiro some — e troca toda cor por cor do sistema. O que
+ * sobra de foco e `outline`. E um ambiente a parte porque a regra dele e outra:
+ * o anel desta casa nao existe la, e cada controle precisa de um contorno.
+ */
+const CORES_FORCADAS = {
+  largura: 1280,
+  altura: 800,
+  hover: true,
+  ponteiro: "fine",
+  coresForcadas: true,
+};
+
 const emPx = (v) => {
   const m = /^([\d.]+)(px|rem|em)?$/.exec(v.trim());
   return m ? Number(m[1]) * (m[2] === "rem" || m[2] === "em" ? 16 : 1) : NaN;
@@ -460,8 +474,10 @@ function valeMedia(condicao, amb) {
           return (v.trim() === "hover") === amb.hover;
         case "pointer":
           return v.trim() === amb.ponteiro;
+        case "forced-colors":
+          return (v.trim() === "active") === Boolean(amb.coresForcadas);
         default:
-          return false; // movimento reduzido, cores forcadas, escuro: nao nesta medida
+          return false; // movimento reduzido, escuro: nao nesta medida
       }
     });
     return negada ? !ok : ok;
@@ -581,8 +597,11 @@ const linhasDeSombra = (sombra) =>
           ),
       );
 
-function lerAnel(estilo) {
-  const sombra = estilo.valor("box-shadow", "none");
+function lerAnel(estilo, amb = AMBIENTES.balcao) {
+  // Em cores forcadas o navegador pinta `box-shadow: none`, venha de onde vier.
+  const sombra = amb.coresForcadas
+    ? "none"
+    : estilo.valor("box-shadow", "none");
   const contorno =
     !/^(none|hidden)$/.test(estilo.valor("outline-style", "none")) &&
     !/^0(px|rem)?$/.test(estilo.valor("outline-width", "medium"));
@@ -714,6 +733,16 @@ test("o motor da cascata casa seletor, pesa importante e camada, e le @media", (
     "a",
     "quadro-chave nao e regra",
   );
+  const contorno = (css, amb) =>
+    estiloEfetivo(folha(css), cadeia, amb).valor("outline-style", "none");
+  const forcada =
+    "input { outline: none } @media (forced-colors: active) { input { outline: 2px solid Highlight } }";
+  assert.equal(contorno(forcada, AMBIENTES.balcao), "none");
+  assert.equal(
+    contorno(forcada, CORES_FORCADAS),
+    "solid",
+    "@media (forced-colors: active) vale so no ambiente de cores forcadas",
+  );
 });
 
 test("o contador de aneis sabe o que e um anel", () => {
@@ -777,6 +806,20 @@ test("o contador de aneis sabe o que e um anel", () => {
     0,
     "borda da cor do proprio fundo e a aresta de um botao cheio",
   );
+  assert.equal(
+    lerAnel(estilo({ "box-shadow": "var(--ros-focus-ring)" }), CORES_FORCADAS)
+      .aneis,
+    0,
+    "em cores forcadas o navegador zera o box-shadow: o anel do sistema some",
+  );
+  assert.equal(
+    lerAnel(
+      estilo({ "outline-style": "solid", "outline-width": "2px" }),
+      CORES_FORCADAS,
+    ).aneis,
+    1,
+    "o contorno sobrevive as cores forcadas",
+  );
 });
 
 /* ==========================================================================
@@ -811,6 +854,11 @@ function regrasDeFoco(texto) {
       partes: dividirNoTopo(r.texto, ","),
       corpo: r.declaracoes.map((d) => `${d.prop}: ${d.valor}`).join("; "),
       declaracoes: r.declaracoes,
+      // Dentro de `@media (forced-colors: active)` o anel de sombra nao existe
+      // (o navegador zera `box-shadow`): la, marcar o foco e dar um contorno.
+      forcada: r.contexto.some(
+        (c) => c.tipo === "media" && /forced-colors:\s*active/.test(c.condicao),
+      ),
     }));
 }
 
@@ -827,6 +875,10 @@ function marcaOProprioFoco(parte) {
 const valorDe = (regra, prop) =>
   regra.declaracoes.findLast((d) => d.prop === prop)?.valor;
 const desenhaOAnel = (regra) =>
+  (regra.forcada &&
+    /^\d+px solid (Highlight|CanvasText)$/.test(
+      valorDe(regra, "outline") ?? "",
+    )) ||
   ANEL_DO_SISTEMA.test(valorDe(regra, "box-shadow") ?? "") ||
   /^\d+px solid var\(--ros-focus-color\)$/.test(
     valorDe(regra, "outline") ?? "",
@@ -1184,6 +1236,30 @@ const CONTROLES = [
       /className="billing-confirmation bil-confirm"[\s\S]*: "bil-btn is-primary"/,
     ],
   },
+  {
+    tela: "Conta",
+    nome: "select de mesa e ordem",
+    caminho: ["div.bil-book-head", "div.bil-tools", "select.bil-select"],
+    prova: [
+      "components/billing/BillingHero.tsx",
+      /<div className="bil-tools" id=\{toolsId\}>[\s\S]*<select\s+className="bil-select"/,
+    ],
+  },
+  {
+    tela: "Conta",
+    nome: "gatilho da linha do tempo",
+    caminho: [
+      "aside.bil-detail.bil-rc[data-reason=open]",
+      "div.bil-sheet[tabindex=-1]",
+      "div.bil-sheet-body",
+      "details.bil-timeline[open]",
+      "summary",
+    ],
+    prova: [
+      "components/billing/BillTimeline.tsx",
+      /<details className="bil-timeline">\s*<summary>/,
+    ],
+  },
 
   // -------------------------------------------------------------- Pedidos
   {
@@ -1342,6 +1418,40 @@ const CONTROLES = [
       /<button[\s\S]*"order-card",\s*"order-row",\s*selected \? "is-selected" : ""[\s\S]*data-selected=\{selected\}/,
     ],
   })),
+  {
+    tela: "Pedidos",
+    nome: "gatilho da historia do pedido",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-detail-body",
+      "details.order-timeline[open]",
+      "summary",
+    ],
+    provas: [
+      [
+        "components/orders/OrderDetailPanel.tsx",
+        /<div className="order-detail-body"[\s\S]*<OrderTimeline order=\{order\} \/>\s*<\/div>/,
+      ],
+      [
+        "components/orders/OrderTimeline.tsx",
+        /<details className="order-timeline">\s*<summary>/,
+      ],
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "gatilho dos eventos da entrega",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-detail-body",
+      "details.channel-events",
+      "summary",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<details className="channel-events">\s*<summary>/,
+    ],
+  },
 
   // --------------------------------------------------------------- Vender
   {
@@ -1385,6 +1495,27 @@ const CONTROLES = [
     prova: [
       "components/sell/SellCenter.tsx",
       /<label className="sell-customer">\s*<span>[\s\S]*?<\/span>\s*<input/,
+    ],
+  },
+  {
+    tela: "Vender",
+    nome: "campo do recebimento",
+    caminho: [
+      "section.sell-receive",
+      "div.register-payment-form",
+      "div.payment-form-fields",
+      "label",
+      "input",
+    ],
+    provas: [
+      [
+        "components/sell/SellCenter.tsx",
+        /className="sell-receive"[\s\S]*<RegisterPaymentForm/,
+      ],
+      [
+        "components/billing/RegisterPaymentForm.tsx",
+        /<div className="payment-form-fields">\s*<label>[\s\S]*<input/,
+      ],
     ],
   },
 ];
@@ -1466,39 +1597,44 @@ test("o modelo nao mente: cada tela carrega as folhas na ordem modelada", () => 
 });
 
 test("o modelo nao mente: a arvore de cada controle e a que o TSX desenha", () => {
-  for (const {
-    tela,
-    nome,
-    prova: [arquivo, padrao],
-  } of CONTROLES) {
-    assert.match(
-      ler(arquivo),
-      padrao,
-      `${tela} / ${nome}: o markup mudou e o modelo deste controle ficou velho`,
-    );
+  for (const { tela, nome, prova, provas = [prova] } of CONTROLES) {
+    for (const [arquivo, padrao] of provas) {
+      assert.match(
+        ler(arquivo),
+        padrao,
+        `${tela} / ${nome}: o markup mudou e o modelo deste controle ficou velho`,
+      );
+    }
   }
 });
+
+/** O que o navegador pinta no controle focado e na pilula que o envolve. */
+function medir(controle, amb) {
+  const { tela, pilula } = controle;
+  const cadeia = cadeiaDo(controle);
+  const cascata = cascatas[tela];
+  const noCampo = lerAnel(estiloEfetivo(cascata, cadeia, amb), amb);
+  const indicePilula = PAINEL.length + TELAS[tela].raiz.length + (pilula ?? 0);
+  const naPilula =
+    pilula === undefined
+      ? { aneis: 0, extras: [] }
+      : lerAnel(
+          estiloEfetivo(cascata, cadeia.slice(0, indicePilula + 1), amb),
+          amb,
+        );
+  const retrato =
+    `campo: sombra \`${noCampo.sombra}\`, contorno \`${noCampo.contorno}\`` +
+    (pilula === undefined
+      ? ""
+      : ` | pilula: sombra \`${naPilula.sombra}\`, contorno \`${naPilula.contorno}\``);
+  return { noCampo, naPilula, retrato };
+}
 
 for (const [ambiente, amb] of Object.entries(AMBIENTES)) {
   for (const controle of CONTROLES) {
     const { tela, nome, pilula } = controle;
     test(`${tela} / ${nome} (${ambiente}): no foco, UM anel, no lugar certo e sem linha vermelha junto`, () => {
-      const cadeia = cadeiaDo(controle);
-      const cascata = cascatas[tela];
-      const noCampo = lerAnel(estiloEfetivo(cascata, cadeia, amb));
-      const indicePilula =
-        PAINEL.length + TELAS[tela].raiz.length + (pilula ?? 0);
-      const naPilula =
-        pilula === undefined
-          ? { aneis: 0, extras: [] }
-          : lerAnel(
-              estiloEfetivo(cascata, cadeia.slice(0, indicePilula + 1), amb),
-            );
-      const retrato =
-        `campo: sombra \`${noCampo.sombra}\`, contorno \`${noCampo.contorno}\`` +
-        (pilula === undefined
-          ? ""
-          : ` | pilula: sombra \`${naPilula.sombra}\`, contorno \`${naPilula.contorno}\``);
+      const { noCampo, naPilula, retrato } = medir(controle, amb);
 
       assert.equal(
         noCampo.aneis + naPilula.aneis,
@@ -1520,6 +1656,61 @@ for (const [ambiente, amb] of Object.entries(AMBIENTES)) {
     });
   }
 }
+
+/*
+ * CORES FORCADAS. `foundations.css` e `operations-shell-v2.css` dao, sob
+ * `@media (forced-colors: active)`, `outline: 2px solid Highlight` a campo e
+ * botao — mas so ate uma folha de tela pesar mais com `outline: none`. Toda
+ * regra que apaga o contorno para desenhar o anel de sombra (a pilula, o
+ * select, o campo, o gatilho) tem de devolver um contorno neste modo, ou o
+ * controle fica sem foco nenhum: o navegador zera o `box-shadow`. E continua
+ * UM: dois contornos (pilula e campo de dentro) seriam os dois aneis de novo.
+ */
+for (const controle of CONTROLES) {
+  const { tela, nome } = controle;
+  test(`${tela} / ${nome} (cores forcadas): o foco continua visivel, num contorno so`, () => {
+    const { noCampo, naPilula, retrato } = medir(controle, CORES_FORCADAS);
+    const total = noCampo.aneis + naPilula.aneis;
+    assert.ok(
+      total >= 1,
+      `sem indicador de foco no Alto Contraste: o anel de sombra some e nao ha contorno — ${retrato}`,
+    );
+    assert.equal(total, 1, `dois contornos no Alto Contraste — ${retrato}`);
+  });
+}
+
+test("a fileira que rola na Conta deixa o anel da busca inteiro, sem sair do lugar", () => {
+  /* O anel sai 5 px do controle (2 de folga + 3 de anel). `.bil-filters` rola
+     de lado (`overflow-x: auto`), e quem rola recorta tambem em cima e embaixo:
+     com 2 px de padding em cima, o topo do anel da busca era cortado — e sem
+     a borda vermelha de antes, o corte ficou a vista. O ar vem de padding, e a
+     margem negativa devolve a diferenca: a linha continua a 2 px de onde a
+     caixa comecava, como antes. */
+  const regra = lerFolha(ler("components/billing/billing-v2.css"), "", []).find(
+    (r) => r.texto === ".bil-filters",
+  );
+  assert.ok(regra, "a fileira de filtros sumiu da folha");
+  const valor = (prop) =>
+    regra.declaracoes.findLast((d) => d.prop === prop)?.valor;
+  assert.equal(
+    valor("overflow-x"),
+    "auto",
+    "a premissa mudou: a fileira nao rola mais",
+  );
+  const [cima, baixo = cima] = (valor("padding-block") ?? "0")
+    .split(" ")
+    .map(emPx);
+  const margem =
+    emPx((valor("margin-block-start") ?? "0").replace(/^-/, "")) *
+    (valor("margin-block-start")?.startsWith("-") ? -1 : 1);
+  assert.ok(cima >= 5, `so ${cima} px em cima: o topo do anel e cortado`);
+  assert.ok(baixo >= 5, `so ${baixo} px embaixo: o pe do anel e cortado`);
+  assert.equal(
+    cima + margem,
+    2,
+    "o ar do anel empurrou a fileira: fora do foco ela tem de ficar onde estava",
+  );
+});
 
 test("em repouso, toda pilula tem UMA aresta, e ela e neutra", () => {
   /* O irmao cobra isto da busca de Entregas: a borda transparente de reserva
