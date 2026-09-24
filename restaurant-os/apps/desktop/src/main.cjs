@@ -23,6 +23,11 @@ const assets = path.join(__dirname, '..', 'assets');
 const icon = path.join(assets, 'icon.ico');
 const uncertainBadge = path.join(assets, 'overlay-uncertain.png');
 const LOCAL_PAGE_OF = Object.freeze({ settings: SETTINGS_URL, chrome: TITLEBAR_URL, boot: BOOT_URL });
+// After Windows asks whether the session may end, a close request in this window of
+// time really closes (Restart Manager, shutdown). It expires or clears on show/focus.
+const SESSION_ENDING_MS = 10_000;
+// A panel that never answers its beforeunload cannot hold the exit forever.
+const UNLOAD_ANSWER_MS = 10_000;
 const auxiliaryWindows = new Set();
 
 let mainWindow;
@@ -38,6 +43,11 @@ let windowState;
 let stateSaver;
 let theme = 'dark';
 let quitting = false;
+let sessionEnded = false;
+let sessionEnding = null;
+let exitPrintConfirmed = false;
+let panelReleased = false;
+let panelRelease = null;
 let quitPromptOpen = false;
 let externalPromptOpen = false;
 let badgeShown = false;
@@ -434,8 +444,14 @@ function windowSnapshot() {
   return { ...windowState };
 }
 
+function clearSessionEnding() {
+  clearTimeout(sessionEnding);
+  sessionEnding = null;
+}
+
 function onMainClose(event) {
-  if (quitting) {
+  if (quitting || sessionEnding) {
+    // Leaving, or Windows is ending the session: close for real, never hide or ask.
     stateSaver?.flush();
     return;
   }
@@ -491,12 +507,23 @@ function createMainWindow() {
     mainWindow.on(name, onGeometryChanged);
   }
   mainWindow.on('move', () => stateSaver?.schedule());
-  mainWindow.on('focus', () => updateChrome({ focused: true }));
+  mainWindow.on('focus', () => {
+    clearSessionEnding();
+    updateChrome({ focused: true });
+  });
+  mainWindow.on('show', () => clearSessionEnding());
   mainWindow.on('blur', () => updateChrome({ focused: false }));
   mainWindow.on('close', onMainClose);
-  // Never hold a Windows shutdown or log-off: from here on, closing means leaving.
-  mainWindow.on('query-session-end', () => { quitting = true; });
+  // Never hold a Windows shutdown or log-off. The query can still be cancelled (another
+  // app vetoes it), so it only lets a close through for a short while; session-end is final.
+  mainWindow.on('query-session-end', () => {
+    clearSessionEnding();
+    sessionEnding = setTimeout(() => { sessionEnding = null; }, SESSION_ENDING_MS);
+    sessionEnding?.unref?.();
+  });
   mainWindow.on('session-end', () => {
+    clearSessionEnding();
+    sessionEnded = true;
     quitting = true;
     stateSaver?.flush();
   });
@@ -516,6 +543,59 @@ function revealMainWindow() {
   mainWindow.show();
   mainWindow.focus();
   updateChrome({ focused: mainWindow.isFocused() });
+}
+
+/**
+ * Real exit only: gives the panel its beforeunload, as closing a BrowserWindow did.
+ * Resolves true when the panel is gone and the exit may continue.
+ */
+function releasePanel() {
+  const contents = appContents();
+  if (!contents) return Promise.resolve(true);
+  if (panelRelease) return panelRelease;
+  let resolveRelease;
+  let timer = null;
+  let settled = false;
+  const release = new Promise((resolve) => { resolveRelease = resolve; });
+  panelRelease = release;
+  const finish = (released) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    contents.removeListener('destroyed', onDestroyed);
+    contents.removeListener('will-prevent-unload', onPrevent);
+    panelRelease = null;
+    resolveRelease(released);
+  };
+  // No answer at all (hung renderer): nothing it still holds can be saved anymore.
+  const armTimeout = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => finish(true), UNLOAD_ANSWER_MS);
+    timer?.unref?.();
+  };
+  function onDestroyed() { finish(true); }
+  function onPrevent(event) {
+    clearTimeout(timer);
+    // Synchronous on purpose: preventDefault only counts inside this handler.
+    const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    if (parent && (!parent.isVisible() || parent.isMinimized())) showMainWindow();
+    const options = { type: 'warning', title: 'Alterações não salvas',
+      message: 'O painel tem alterações não salvas. Sair mesmo assim?',
+      detail: 'Sair agora descarta o que o painel ainda não salvou. Nenhuma impressão será repetida automaticamente.',
+      buttons: ['Continuar no MaWall', 'Sair sem salvar'], defaultId: 0, cancelId: 0, noLink: true };
+    const choice = parent ? dialog.showMessageBoxSync(parent, options) : dialog.showMessageBoxSync(options);
+    if (choice !== 1) {
+      finish(false);
+      return;
+    }
+    event.preventDefault(); // The page unloads; 'destroyed' finishes the exit.
+    armTimeout();
+  }
+  contents.on('destroyed', onDestroyed);
+  contents.on('will-prevent-unload', onPrevent);
+  armTimeout();
+  contents.close({ waitForBeforeUnload: true });
+  return release;
 }
 
 async function start() {
@@ -577,19 +657,36 @@ else {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', (event) => {
     if (quitting) return;
-    if (printing?.inflight.size && mainWindow && !mainWindow.isDestroyed()) {
+    // Windows is ending the session (WM_ENDSESSION): never ask anything.
+    if (sessionEnded) {
+      quitting = true;
+      stateSaver?.flush();
+      return;
+    }
+    if (quitPromptOpen || panelRelease) {
       event.preventDefault();
-      if (quitPromptOpen) return;
+      return;
+    }
+    if (!exitPrintConfirmed && printing?.inflight.size && mainWindow && !mainWindow.isDestroyed()) {
+      event.preventDefault();
       quitPromptOpen = true;
       void showMessage({ type: 'warning', title: 'Impressão em andamento',
         message: 'Há um envio em andamento. Sair agora pode deixar o resultado incerto.',
         buttons: ['Aguardar', 'Sair mesmo assim'], defaultId: 0, cancelId: 0 }).then(({ response }) => {
         quitPromptOpen = false;
-        if (response === 1) { quitting = true; app.quit(); }
+        if (response === 1) { exitPrintConfirmed = true; app.quit(); }
       }).catch(() => { quitPromptOpen = false; });
       return;
     }
-    // Only after this check does closing the main window really close it.
+    if (!panelReleased && appContents()) {
+      event.preventDefault();
+      void releasePanel().then((released) => {
+        if (released) { panelReleased = true; app.quit(); }
+        else exitPrintConfirmed = false; // Staying: a later exit asks about prints again.
+      });
+      return;
+    }
+    // Only after these checks does closing the main window really close it.
     quitting = true;
     stateSaver?.flush();
   });

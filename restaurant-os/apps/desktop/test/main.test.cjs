@@ -20,7 +20,7 @@ const HARDENED_FALSE = ['nodeIntegration', 'nodeIntegrationInWorker', 'nodeInteg
 function makeContents() {
   const contents = new EventEmitter();
   Object.assign(contents, {
-    mainFrame: { url: '' }, destroyed: false, sent: [], loads: [], zoom: 0, reloads: 0, focusCalls: 0, printers: [],
+    mainFrame: { url: '' }, destroyed: false, sent: [], loads: [], zoom: 0, reloads: 0, focusCalls: 0, printers: [], closeCalls: [],
     getURL: () => contents.mainFrame.url,
     setWindowOpenHandler: (handler) => { contents.open = handler; },
     getPrintersAsync: async () => contents.printers,
@@ -33,7 +33,23 @@ function makeContents() {
       return Promise.resolve();
     },
     isDestroyed: () => contents.destroyed,
-    close: () => { contents.destroyed = true; contents.emit('destroyed'); },
+    close: (options) => {
+      contents.closeCalls.push(options);
+      const destroy = () => {
+        if (contents.destroyed) return;
+        contents.destroyed = true;
+        contents.emit('destroyed');
+      };
+      if (!options?.waitForBeforeUnload) { destroy(); return; }
+      // beforeunload runs in the renderer; a page with pending changes asks to stay.
+      setImmediate(() => {
+        if (contents.hung) return;
+        if (!contents.preventsUnload) { destroy(); return; }
+        let allowed = false;
+        contents.emit('will-prevent-unload', { preventDefault() { allowed = true; } });
+        if (allowed) destroy();
+      });
+    },
     send: (channel, value) => { contents.sent.push([channel, value]); },
     getZoomLevel: () => contents.zoom,
     setZoomLevel: (level) => { contents.zoom = level; },
@@ -53,7 +69,7 @@ async function boot(t, options = {}) {
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
   if (options.windowState) fs.writeFileSync(path.join(temporary, 'window-state.json'), JSON.stringify(options.windowState));
   const windows = []; const views = []; const sessions = new Map(); const ipc = new Map(); const external = [];
-  const trays = []; const notifications = []; const popups = []; const dialogs = []; const responses = [];
+  const trays = []; const notifications = []; const popups = []; const dialogs = []; const responses = []; const timers = [];
   const menus = { application: 'unset' };
   const app = new EventEmitter();
   Object.assign(app, { quitCalls: 0, isPackaged: true, tasks: null,
@@ -95,11 +111,11 @@ async function boot(t, options = {}) {
     setTitle(title) { this.titles.push(title); }
     setOverlayIcon(image, description) { this.overlayIcons.push([image, description]); }
     hide() { this.visible = false; }
-    show() { this.visible = true; }
+    show() { this.visible = true; this.emit('show'); }
     isVisible() { return this.visible; }
     isMinimized() { return this.minimized; }
     restore() { this.minimized = false; }
-    focus() { this.focused = true; }
+    focus() { this.focused = true; this.emit('focus'); }
     isFocused() { return this.focused; }
     isFullScreen() { return this.fullScreen; }
     setFullScreen(flag) { this.fullScreen = flag; this.emit(flag ? 'enter-full-screen' : 'leave-full-screen'); }
@@ -113,6 +129,7 @@ async function boot(t, options = {}) {
       if (prevented) return false;
       this.destroyed = true;
       this.emit('closed');
+      if (windows.every((win) => win.destroyed)) app.emit('window-all-closed');
       return true;
     }
   }
@@ -144,6 +161,7 @@ async function boot(t, options = {}) {
     nativeTheme: { shouldUseDarkColors: options.dark !== false },
     screen: { getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0] },
     dialog: { showMessageBox: async (...args) => { dialogs.push(args); return { response: responses.shift() ?? 0 }; },
+      showMessageBoxSync: (...args) => { dialogs.push(args.length === 2 ? args : [undefined, args[0]]); return responses.shift() ?? 0; },
       showErrorBox: (...args) => { throw new Error(args.join(' ')); } },
     ipcMain: { handle: (name, handler) => ipc.set(name, handler) }, protocol: { registerSchemesAsPrivileged() {} },
     shell: { openExternal: async (url) => external.push(url) }, session: { fromPartition: (name) => {
@@ -177,7 +195,9 @@ async function boot(t, options = {}) {
     },
     __dirname: path.dirname(filename),
     process: { platform: 'win32', env: {}, argv: options.argv ?? ['C:\\MaWall\\MaWall.exe'], execPath: 'C:\\MaWall\\MaWall.exe' },
-    URL, Response, setTimeout, clearTimeout, setImmediate,
+    URL, Response, setImmediate,
+    setTimeout: (fn, ms, ...args) => { const handle = setTimeout(fn, ms, ...args); timers.push({ fn, ms, handle }); return handle; },
+    clearTimeout: (handle) => { const timer = timers.find((entry) => entry.handle === handle); if (timer) timer.cleared = true; clearTimeout(handle); },
   }, { filename });
   await settle();
   const main = windows[0];
@@ -188,7 +208,15 @@ async function boot(t, options = {}) {
   const settingsWindow = () => windows.find((win) => win.options.title === 'Dispositivos — MaWall' && !win.destroyed);
   const lastState = () => plain([...chromeView.webContents.sent].reverse().find(([channel]) => channel === 'mawall:chrome:state')?.[1]);
   const stateFile = path.join(temporary, 'window-state.json');
-  return { app, windows, views, sessions, ipc, external, trays, notifications, popups, dialogs, responses, menus,
+  // Runs the newest pending timer of this duration now (for multi-second waits).
+  const fire = (ms) => {
+    const timer = [...timers].reverse().find((entry) => entry.ms === ms && !entry.cleared && !entry.fired);
+    assert.ok(timer, `pending ${ms} ms timer`);
+    timer.fired = true;
+    clearTimeout(timer.handle);
+    timer.fn();
+  };
+  return { app, windows, views, sessions, ipc, external, trays, notifications, popups, dialogs, responses, menus, fire,
     main, appView, chromeView, bootView, settingsWindow, lastState, stateFile, userData: temporary };
 }
 
@@ -461,6 +489,7 @@ test('panel theme-color picks dark or light only; invalid colors are ignored; th
   appView.webContents.mainFrame.url = APP_URL;
   appView.webContents.emit('did-change-theme-color', {}, '#f3efe7');
   app.quit();
+  await settle();
   assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).theme, 'light');
 });
 
@@ -493,8 +522,10 @@ test('closing hides in the tray; the first-time notice appears once; Sair really
   main.emit('blur');
   assert.equal(lastState().focused, false);
   tray.menu.template.at(-1).click();
+  await settle();
   assert.equal(app.quitted, true);
   assert.equal(main.destroyed, true);
+  assert.deepEqual(plain(appView.webContents.closeCalls[0]), { waitForBeforeUnload: true });
   assert.equal(appView.webContents.destroyed, true);
   assert.equal(chromeView.webContents.destroyed, true);
 });
@@ -542,24 +573,114 @@ test('quitting with a print in flight still asks; waiting keeps the app in the t
   await settle();
   assert.equal(app.quitted, true); assert.equal(main.destroyed, true);
   release({ status: 'submitted' });
-  await printing;
+  await printing.catch(() => {});
 });
 
-test('Windows shutdown and log-off never wait: query-session-end and session-end release the window', async (t) => {
-  const query = await bootWithPrinter(t);
-  void query.print();
+test('Windows log-off (session-end) never waits: no print question, no unload question, close really closes', async (t) => {
+  const ended = await bootWithPrinter(t);
+  void ended.print();
   await settle();
-  query.main.emit('query-session-end', { reasons: ['shutdown'] });
-  const before = query.dialogs.length;
-  query.app.quit();
-  assert.equal(query.dialogs.length, before);
-  assert.equal(query.main.destroyed, true);
-  query.release({ status: 'submitted' });
-  const ended = await boot(t);
+  ended.appView.webContents.preventsUnload = true;
   ended.main.emit('session-end', { reasons: ['logoff'] });
-  assert.equal(ended.main.close(), true);
+  const before = ended.dialogs.length;
+  ended.app.quit();
+  await settle();
+  assert.equal(ended.dialogs.length, before);
+  assert.equal(ended.app.quitted, true);
   assert.equal(ended.main.destroyed, true);
   assert.ok(fs.existsSync(ended.stateFile));
+  ended.release({ status: 'submitted' });
+});
+
+test('a shutdown query only lets a close through briefly; a cancelled shutdown keeps the tray and the questions', async (t) => {
+  const context = await bootWithPrinter(t);
+  const { main, app, dialogs, trays, fire } = context;
+  void context.print();
+  await settle();
+  // Cancelled shutdown, noticed when the grace period ends.
+  main.emit('query-session-end', { reasons: ['shutdown'] });
+  fire(10_000);
+  assert.equal(main.close(), false);
+  assert.equal(main.visible, false, 'still hides in the tray');
+  trays[0].menu.template.at(-1).click();
+  await settle();
+  assert.equal(dialogs.at(-1)[1].title, 'Impressão em andamento', 'leaving still asks about the print');
+  assert.equal(app.quitted, undefined);
+  // Cancelled shutdown, noticed when the operator comes back to the window.
+  main.emit('query-session-end', { reasons: ['shutdown'] });
+  main.focus();
+  assert.equal(main.close(), false);
+  assert.equal(main.destroyed, false);
+  main.emit('query-session-end', { reasons: ['close-app'] });
+  main.show();
+  assert.equal(main.close(), false);
+  // Shutdown going ahead: the close that follows the query really closes, without questions.
+  const before = dialogs.length;
+  main.emit('query-session-end', { reasons: ['shutdown'] });
+  assert.equal(main.close(), true);
+  await settle();
+  assert.equal(dialogs.length, before);
+  assert.equal(app.quitted, true);
+  context.release({ status: 'submitted' });
+});
+
+test('Sair gives the panel its beforeunload: no pending changes, stay, or leave without saving', async (t) => {
+  const clean = await boot(t);
+  clean.trays[0].menu.template.at(-1).click();
+  await settle();
+  assert.deepEqual(plain(clean.appView.webContents.closeCalls[0]), { waitForBeforeUnload: true });
+  assert.equal(clean.app.quitted, true);
+  assert.equal(clean.dialogs.filter(([, options]) => options.title === 'Alterações não salvas').length, 0);
+
+  const stay = await boot(t);
+  stay.appView.webContents.preventsUnload = true;
+  stay.main.close();
+  stay.trays[0].menu.template.at(-1).click();
+  await settle();
+  const [parent, question] = stay.dialogs.at(-1);
+  assert.equal(parent, stay.main);
+  assert.equal(stay.main.visible, true, 'the question comes with its window');
+  assert.deepEqual(plain({ title: question.title, message: question.message, buttons: question.buttons, cancelId: question.cancelId }),
+    { title: 'Alterações não salvas', message: 'O painel tem alterações não salvas. Sair mesmo assim?',
+      buttons: ['Continuar no MaWall', 'Sair sem salvar'], cancelId: 0 });
+  assert.equal(stay.app.quitted, undefined);
+  assert.equal(stay.main.destroyed, false);
+  assert.equal(stay.appView.webContents.destroyed, false);
+  stay.app.quit();
+  await settle();
+  assert.equal(stay.dialogs.filter(([, options]) => options.title === 'Alterações não salvas').length, 2, 'asks again next time');
+
+  const leave = await boot(t);
+  leave.appView.webContents.preventsUnload = true;
+  leave.responses.push(1);
+  leave.app.quit();
+  await settle();
+  assert.equal(leave.appView.webContents.destroyed, true);
+  assert.equal(leave.app.quitted, true);
+  assert.equal(leave.main.destroyed, true);
+});
+
+test('a print in flight is asked first, then pending panel changes; a hung panel cannot hold the exit forever', async (t) => {
+  const both = await bootWithPrinter(t);
+  void both.print();
+  await settle();
+  both.appView.webContents.preventsUnload = true;
+  both.responses.push(1, 1);
+  both.app.quit();
+  await settle();
+  assert.deepEqual(both.dialogs.slice(-2).map(([, options]) => options.title), ['Impressão em andamento', 'Alterações não salvas']);
+  assert.equal(both.app.quitted, true);
+  both.release({ status: 'submitted' });
+
+  const hung = await boot(t);
+  hung.appView.webContents.hung = true;
+  hung.app.quit();
+  await settle();
+  assert.equal(hung.app.quitted, undefined);
+  hung.fire(10_000);
+  await settle();
+  assert.equal(hung.app.quitted, true);
+  assert.equal(hung.main.destroyed, true);
 });
 
 test('uncertain prints show in the bar and as a taskbar badge until acknowledged', async (t) => {
@@ -608,6 +729,7 @@ test('window state: saved maximized window keeps its normal size; off-screen pos
   main.bounds = { x: 0, y: 0, width: 1920, height: 1040 };
   main.maximize();
   app.quit();
+  await settle();
   const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
   assert.deepEqual(saved.bounds, { x: 100, y: 80, width: 1300, height: 850 });
   assert.equal(saved.maximized, true);
@@ -664,7 +786,8 @@ test('without a tray icon, closing leaves through the normal quit path instead o
   const { main, app, notifications } = await boot(t, { trayFails: true });
   assert.equal(main.close(), false);
   await settle();
-  assert.equal(app.quitCalls, 1);
+  assert.ok(app.quitCalls >= 1);
+  assert.equal(app.quitted, true);
   assert.equal(main.destroyed, true);
   assert.equal(notifications.length, 0);
 });
