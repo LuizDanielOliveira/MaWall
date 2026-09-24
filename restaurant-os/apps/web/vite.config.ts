@@ -332,13 +332,14 @@ function fontPreloadPlugin(): Plugin {
  * O TRANSPORTE DO REALTIME NUM CHUNK PROPRIO.
  *
  * `socket.io-client` (com `engine.io` e `@socket.io/*`) so e necessario depois
- * do login e nunca entra no precache do service worker (ver
- * `criticalOfflineManifest`). Ate o Vite 7 isto era uma funcao em
+ * do login, entao fica fora do entry. Desde o #330 ele ENTRA no precache, como
+ * todo o grafo de codigo do painel (`pwa-policy.mjs`): uma aba aberta continua
+ * reconectando depois de um deploy. Ate o Vite 7 isto era uma funcao em
  * `manualChunks`; no Vite 8 o bundler e o Rolldown e o mecanismo e
  * `output.codeSplitting.groups`: o `test` sobre o id do modulo e o mesmo
  * criterio de antes (qualquer segmento `socket.io*`, `engine.io*` ou
  * `@socket.io/`), e o chunk continua a sair como `realtime-transport-<hash>.js`
- * (`realtime-loading-contract.test.mjs` prende o nome e a exclusao do precache).
+ * (`realtime-loading-contract.test.mjs` prende o nome).
  */
 const REALTIME_TRANSPORT_CHUNK = {
   name: 'realtime-transport',
