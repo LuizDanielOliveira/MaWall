@@ -1,0 +1,143 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { APP_URL, SETTINGS_URL, authorizeSender, isAppUrl, isExternalHttps, decodeEscPos, validateRoutes, MAX_PRINT_BYTES } = require('../src/security.cjs');
+const { registerIpc } = require('../src/ipc.cjs');
+const { installPermissions } = require('../src/permissions.cjs');
+
+function windowAt(url) {
+  const webContents = { mainFrame: { url }, getURL: () => url };
+  return { isDestroyed: () => false, webContents };
+}
+function eventFor(win) { return { sender: win.webContents, senderFrame: win.webContents.mainFrame }; }
+
+test('IPC verifies exact origin, owning WebContents and actual top frame', () => {
+  const win = windowAt(APP_URL);
+  const windows = { app: () => win };
+  assert.doesNotThrow(() => authorizeSender(eventFor(win), windows, ['app']));
+  assert.throws(() => authorizeSender({ ...eventFor(win), senderFrame: { url: APP_URL } }, windows, ['app']));
+  assert.throws(() => authorizeSender(eventFor(windowAt(APP_URL)), windows, ['app']));
+  for (const url of ['http://restaurant-os.up.railway.app/', 'https://restaurant-os.up.railway.app.evil.test/',
+    'https://restaurant-os.up.railway.app:444/', 'https://user@restaurant-os.up.railway.app/', 'file:///settings.html', 'null']) {
+    assert.equal(isAppUrl(url), false, url);
+    win.webContents.mainFrame.url = url;
+    assert.throws(() => authorizeSender(eventFor(win), windows, ['app']));
+  }
+});
+
+test('local IPC rejects query/hash variants and remote windows', () => {
+  const win = windowAt(SETTINGS_URL);
+  assert.doesNotThrow(() => authorizeSender(eventFor(win), { settings: () => win }, ['settings']));
+  win.webContents.mainFrame.url += '?fake=1';
+  assert.throws(() => authorizeSender(eventFor(win), { settings: () => win }, ['settings']));
+  assert.throws(() => authorizeSender(eventFor(windowAt(APP_URL)), { settings: () => win }, ['settings']));
+});
+
+test('external opener accepts only bounded HTTPS URLs without credentials', () => {
+  assert.equal(isExternalHttps('https://example.com/a'), true);
+  for (const url of ['javascript:alert(1)', 'file:///a', 'http://example.com/', 'https://u:p@example.com/', 'https://example.com/' + 'a'.repeat(4096)]) {
+    assert.equal(isExternalHttps(url), false);
+  }
+});
+
+test('ESC/POS parser supports the server encoder and limits hardware vocabulary', () => {
+  const bytes = Buffer.from([27, 64, 27, 116, 3, 27, 69, 1, 29, 33, 17, 27, 97, 1,
+    65, 130, 10, 27, 100, 4, 29, 86, 66, 0]);
+  assert.deepEqual(decodeEscPos(bytes.toString('base64'), 'cashier'), bytes);
+  assert.deepEqual(decodeEscPos(bytes.toString('base64'), 'kitchen'), bytes);
+  for (const invalid of ['', 'abc', 'YQ==\n', 'YR==', '____', Buffer.from([65, 27, 112, 0, 30, 250]).toString('base64'),
+    Buffer.from([27, 112, 0, 25, 250]).toString('base64'), Buffer.from([65, 27, 112, 0, 25, 250]).toString('base64'), Buffer.from([65, 27]).toString('base64'),
+    Buffer.from([65, 16, 20, 1, 0, 1]).toString('base64'), Buffer.alloc(MAX_PRINT_BYTES + 1, 65).toString('base64')]) {
+    assert.throws(() => decodeEscPos(invalid, 'cashier'), invalid.slice(0, 20));
+  }
+  assert.throws(() => decodeEscPos('QQ==', 'admin'));
+});
+
+test('route schema rejects unknown roles, control characters and nonstring values', () => {
+  assert.deepEqual(validateRoutes({ kitchen: 'EPSON kitchen', cashier: '\\\\server\\cashier' }), { kitchen: 'EPSON kitchen', cashier: '\\\\server\\cashier' });
+  for (const value of [null, [], { admin: 'Printer' }, { kitchen: null }, { bar: 'Bad\nName' }, { cashier: 'a'.repeat(257) }]) {
+    assert.throws(() => validateRoutes(value));
+  }
+});
+
+test('IPC routes validate arity, origin and local-only operations before touching service', async () => {
+  const handlers = new Map();
+  const app = windowAt(APP_URL); const settings = windowAt(SETTINGS_URL);
+  let calls = 0; let tests = 0;
+  registerIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+    windows: { app: () => app, settings: () => settings },
+    printing: { listPrinters: () => { calls++; return []; }, printEscPos: () => { tests++; } },
+    confirmTest: async () => false, confirmAcknowledge: async () => false });
+  await handlers.get('mawall:printers:list')(eventFor(app));
+  assert.equal(calls, 1);
+  await assert.rejects(handlers.get('mawall:printers:list')(eventFor(app), 'extra'));
+  await assert.rejects(handlers.get('mawall:printer:test')(eventFor(app), 'cashier'));
+  await assert.rejects(handlers.get('mawall:print:escpos')(eventFor(settings), 'QQ==', 'cashier'));
+  await assert.rejects(handlers.get('mawall:printer:test')(eventFor(settings), 'other'));
+  assert.equal(await handlers.get('mawall:printer:test')(eventFor(settings), 'cashier'), null);
+  assert.equal(tests, 0);
+});
+
+test('permissions require exact app mainframe and explicit operator decision', async () => {
+  const win = windowAt(APP_URL);
+  let request; let check; let promptCalls = 0;
+  installPermissions({ setPermissionRequestHandler: (fn) => { request = fn; },
+    setPermissionCheckHandler: (fn) => { check = fn; }, setDevicePermissionHandler() {} },
+  { getMainWindow: () => win, prompt: async () => { promptCalls++; return true; } });
+  const details = { isMainFrame: true, requestingUrl: APP_URL };
+  const ask = (permission, input = details) => new Promise((resolve) => request(win.webContents, permission, resolve, input));
+  assert.equal(await ask('media'), false);
+  assert.equal(await ask('geolocation', { ...details, isMainFrame: false }), false);
+  assert.equal(await ask('notifications', { ...details, requestingUrl: 'https://evil.test/' }), false);
+  assert.equal(promptCalls, 0);
+  assert.equal(check(win.webContents, 'geolocation', new URL(APP_URL).origin, details), false);
+  assert.equal(await ask('geolocation'), true);
+  assert.equal(check(win.webContents, 'geolocation', new URL(APP_URL).origin, details), true);
+  assert.equal(check(win.webContents, 'geolocation', 'https://evil.test', details), false);
+  assert.equal(promptCalls, 1);
+});
+
+test('Pix clipboard write, KDS fullscreen and wake lock are allowed only in official app mainframe', async () => {
+  const win = windowAt(APP_URL); let request; let check; let prompts = 0;
+  installPermissions({ setPermissionRequestHandler: (fn) => { request = fn; },
+    setPermissionCheckHandler: (fn) => { check = fn; }, setDevicePermissionHandler() {} },
+  { getMainWindow: () => win, prompt: async () => { prompts++; return true; } });
+  const details = { isMainFrame: true, requestingUrl: APP_URL };
+  const ask = (permission, contents = win.webContents, input = details) =>
+    new Promise((resolve) => request(contents, permission, resolve, input));
+  for (const permission of ['clipboard-sanitized-write', 'fullscreen', 'screen-wake-lock']) {
+    assert.equal(await ask(permission), true);
+    assert.equal(check(win.webContents, permission, new URL(APP_URL).origin, details), true);
+    for (const bad of [{ ...details, isMainFrame: false }, { ...details, requestingUrl: SETTINGS_URL },
+      { ...details, requestingUrl: 'https://evil.test/' }]) {
+      assert.equal(await ask(permission, win.webContents, bad), false);
+      assert.equal(check(win.webContents, permission, new URL(APP_URL).origin, bad), false);
+    }
+    const other = windowAt(APP_URL).webContents;
+    assert.equal(await ask(permission, other), false);
+    assert.equal(check(other, permission, new URL(APP_URL).origin, details), false);
+  }
+  assert.equal(await ask('clipboard-read'), false);
+  assert.equal(check(win.webContents, 'clipboard-read', new URL(APP_URL).origin, details), false);
+  assert.equal(prompts, 0);
+});
+
+test('drawer IPC is local-only, zero-argument and requires explicit confirmation', async () => {
+  const handlers = new Map(); const app = windowAt(APP_URL); const settings = windowAt(SETTINGS_URL);
+  let confirmed = false; let prompts = 0; let opens = 0;
+  registerIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+    windows: { app: () => app, settings: () => settings },
+    printing: { getRoutes: () => ({ cashier: 'Cashier B' }), openDrawer: (name) => { assert.equal(name, 'Cashier B'); opens++; return { status: 'submitted' }; } },
+    confirmDrawer: async (name) => { assert.equal(name, 'Cashier B'); prompts++; return confirmed; } });
+  const handler = handlers.get('mawall:drawer:open');
+  await assert.rejects(handler(eventFor(app)));
+  await assert.rejects(handler({ ...eventFor(settings), senderFrame: { url: SETTINGS_URL } }));
+  await assert.rejects(handler(eventFor(settings), 'kitchen'));
+  await assert.rejects(handler(eventFor(settings), 'base64-forged-pulse', 'cashier'));
+  assert.equal(prompts, 0); assert.equal(opens, 0);
+  assert.equal(await handler(eventFor(settings)), null);
+  assert.equal(prompts, 1); assert.equal(opens, 0);
+  confirmed = true;
+  assert.equal((await handler(eventFor(settings))).status, 'submitted');
+  assert.equal(prompts, 2); assert.equal(opens, 1);
+});

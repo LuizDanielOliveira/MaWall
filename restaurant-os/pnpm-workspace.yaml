@@ -94,6 +94,9 @@ overrides:
   sharp@0.35: 0.35.4
   ws: 8.21.0
 allowBuilds:
+  # Desktop runtime is installed explicitly with desktop setup:runtime.
+  # Server and web builds must not download the Windows desktop runtime.
+  electron: false
   "@nestjs/core": true
   # Reviewed 2026-09-14: Jest 30.5 uses the official Parcel filesystem watcher.
   # Its install script only runs node-gyp for an explicit build-from-source;

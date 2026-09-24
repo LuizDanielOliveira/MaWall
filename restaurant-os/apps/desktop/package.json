@@ -1,0 +1,65 @@
+{
+  "name": "@restaurant-os/desktop",
+  "version": "0.1.0-beta.1",
+  "private": true,
+  "description": "MaWall Desktop para Windows — piloto conectado com impressao nativa",
+  "author": "MaWall Tecnologia",
+  "main": "src/main.cjs",
+  "scripts": {
+    "setup:runtime": "node node_modules/electron/install.js",
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "package:win": "electron-builder --win nsis --x64 --publish never",
+    "package:dir": "electron-builder --win --x64 --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "44.4.4",
+    "electron-builder": "26.16.1"
+  },
+  "build": {
+    "appId": "com.mawall.desktop",
+    "productName": "MaWall",
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "asarUnpack": [
+      "src/*.ps1"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "MaWall-${version}-windows-x64-setup.${ext}",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MaWall",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": false,
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046"
+    }
+  }
+}
