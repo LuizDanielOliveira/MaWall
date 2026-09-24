@@ -617,9 +617,14 @@ export class PublicStoreController {
        * continuam sempre disponiveis e por isso NAO viajam aqui: publicar
        * `cash: true` fixo seria oferecer um interruptor que nao existe.
        *
-       * A capability global e temporaria: impede que uma instancia nova grave
-       * VOUCHER_ON_DELIVERY enquanto um Prisma N-1 ainda pode ler o pedido. A
-       * politica da filial continua sendo a segunda chave operacional.
+       * A capability global nasceu temporaria, para impedir que uma instancia
+       * nova gravasse VOUCHER_ON_DELIVERY enquanto um Prisma N-1 ainda podia
+       * ler o pedido. Essa janela fechou por convergencia (a justificativa da
+       * migration em scripts/lib/release-candidate.mjs), e a capability ficou
+       * pelo outro papel que ela ja tinha: e a chave GLOBAL do dono e o freio
+       * barato (`PUBLIC_VOUCHER_ON_DELIVERY=false`). A politica da filial
+       * (`publicOrderAcceptsVoucher`) continua sendo a segunda chave — e, onde
+       * ela ja esta ligada, virar a global mostra o vale naquela loja na hora.
        */
       onDeliveryPayment: {
         /*

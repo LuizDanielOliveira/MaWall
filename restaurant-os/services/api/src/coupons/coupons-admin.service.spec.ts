@@ -553,11 +553,35 @@ describe('a parede de release viaja junto da lista', () => {
     });
 
     // Sao TRES chaves e nao uma: `PUBLIC_COUPON` depende da cascata do link
-    // publico. E em `NODE_ENV=production` nem isto basta — a capacidade esta em
-    // `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` com o codigo
-    // `PUBLIC_LINK_NOT_REVALIDATED`, e o resolver a derruba depois de ler a env.
+    // publico.
     const lista = await admin.list(dono(), consulta());
     expect(lista.capabilities).toEqual({ coupon: true });
+  });
+
+  it('em producao as mesmas tres chaves bastam, e a tela diz que vale', async () => {
+    // Ate 14/09/2026 este comentario dizia que em `NODE_ENV=production` nem as
+    // tres chaves bastavam: a capacidade estava em
+    // `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` (`PUBLIC_LINK_NOT_REVALIDATED`) e
+    // o resolver a derrubava depois de ler a env. A trava caiu, e o dono decidiu
+    // em 24/09/2026 (tarefa 22) que ele liga pela env. A verdade nova fica
+    // AFIRMADA aqui, e nao so descrita: se a trava voltar ao catalogo, este caso
+    // fica vermelho e a tela volta a dizer "nao vale" — que e o que ela deve
+    // dizer nesse dia.
+    const producao = {
+      NODE_ENV: 'production',
+      PUBLIC_STORE_ENABLED: 'true',
+      PUBLIC_STOREFRONT: 'true',
+    };
+    const ligada = montar({ ...producao, PUBLIC_COUPON: 'true' });
+    expect((await ligada.admin.list(dono(), consulta())).capabilities).toEqual({
+      coupon: true,
+    });
+
+    // O freio: a mesma producao com a env desligada volta a avisar.
+    const desligada = montar({ ...producao, PUBLIC_COUPON: 'false' });
+    expect(
+      (await desligada.admin.list(dono(), consulta())).capabilities,
+    ).toEqual({ coupon: false });
   });
 });
 

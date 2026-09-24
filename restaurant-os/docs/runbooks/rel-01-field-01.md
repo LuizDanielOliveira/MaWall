@@ -44,6 +44,14 @@ manifesto nem nos smokes.
    pressa.
 
    Quando o canário resolver, esta folga some e o passo volta a ter um valor só.
+
+   **`PUBLIC_COUPON` e `PUBLIC_VOUCHER_ON_DELIVERY` entraram na mesma folga em
+   24/09/2026** (tarefa 22), com o dono decidindo "preparar tudo; eu ligo
+   depois". O perfil declara `"true"`; no ambiente, `false` (publicado e ainda
+   não virado, ou freio puxado) e `true` (virado) são aceitos, e qualquer outro
+   valor reprova. Isso NÃO é certificado: a prova de navegador no SHA final e a
+   publicação de `BLK-PUBLIC-LINK-001` continuam pendentes — ver
+   `docs/releases/cupom-vale-decisao-do-dono-PENDENTE-2026-09-24.md`.
 6. Confirme o pré-requisito N-1 `PUBLIC_STORE_ENABLED=true`; ele é separado
    das flags públicas e precisa coincidir no snapshot, no evidence REL-00 e no
    manifesto REL-01.
