@@ -413,7 +413,10 @@ test("o texto exato de uma peca caida — o antes e o depois da tarefa 138", () 
 test("cada estado da API tem texto proprio e honesto", () => {
   const cases = [
     ["missing", /não está dando sinal de vida/u],
-    ["stale", /parou de dar sinal \(o último aviso ficou velho\)/u],
+    [
+      "stale",
+      /tem um aviso de vida mais velho que o devido ou ilegível \(relógio fora de hora ou registro que não expirou\)/u,
+    ],
     ["jobs-unready", /está com as filas não prontas/u],
     ["role-mismatch", /subiu no papel errado/u],
     ["no-commit", /roda sem dizer a própria versão/u],
@@ -464,7 +467,7 @@ test("varias pecas: todas listadas ate cinco, o resto resumido em 'e mais N'", (
   );
   assert.match(
     two[1],
-    /o worker crítico .* não está dando sinal de vida; o worker de análises .* parou de dar sinal/u,
+    /o worker crítico .* não está dando sinal de vida; o worker de análises .* tem um aviso de vida mais velho que o devido/u,
   );
   assert.match(
     two[4],
@@ -527,12 +530,13 @@ test("sem lista de pecas, o alerta diz que nao sabe qual", () => {
     assert.match(lines[3], /comanda está saindo na cozinha/u);
     assert.doesNotMatch(lines[4], /peças=/u);
   }
-  // O "resolvido" continua com o titulo que o dono ja conhece.
+  // O "resolvido" nao afirma defeito: o aviso que ele fecha pode ter sido
+  // este, que nao sabia qual peca (nem se alguma) estava com problema.
   assert.match(
     renderAlertMessage(
       fleetAlert(null, { code: "RECOVERED", severity: "SEV3" }),
     ),
-    /^🟢 NORMALIZADO — Uma peça interna do sistema está com defeito: resolvido/u,
+    /^🟢 NORMALIZADO — As peças internas do sistema voltaram a responder: resolvido\n/u,
   );
 });
 

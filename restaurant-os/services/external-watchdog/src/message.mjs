@@ -390,7 +390,15 @@ const FLEET_STATE_TEXT = new Map([
     "não está ligado, então não há lista de peças para conferir",
   ],
   ["missing", "não está dando sinal de vida"],
-  ["stale", "parou de dar sinal (o último aviso ficou velho)"],
+  // `stale` NAO e "parou de bater": quem para expira do registro (TTL de
+  // 90 s) e aparece como `missing`. `stale` e um aviso de vida que ainda esta
+  // la mas e mais velho que o TTL, ou cujo horario nem se le — relogio fora
+  // de hora ou TTL nao aplicado (`fleetVerdict`, `fleet-registry.ts`). O
+  // vigia so sabe isso, entao so diz isso.
+  [
+    "stale",
+    "tem um aviso de vida mais velho que o devido ou ilegível (relógio fora de hora ou registro que não expirou)",
+  ],
   ["role-mismatch", "subiu no papel errado (erro de configuração)"],
   ["jobs-unready", "está com as filas não prontas"],
   [
@@ -408,8 +416,10 @@ const FLEET_STATE_TEXT = new Map([
   ["unknown", "tem um problema que o vigia não reconhece"],
 ]);
 
-// Quantas pecas a mensagem lista antes de resumir em "e mais N". Cinco e o
-// elenco inteiro da frota: acima disso o resto e repeticao.
+// Quantas pecas a mensagem lista antes de resumir em "e mais N". Cinco cabe
+// numa linha que o dono le no celular. A lista ja chega deduplicada, entao o
+// que passa de cinco sao problemas DISTINTOS — so ficam fora da frase, e a
+// contagem diz quantos (a linha tecnica corta no mesmo ponto, com "+N").
 const FLEET_LISTED = 5;
 
 const BACKUP_DEFAULT = Object.freeze({
@@ -502,11 +512,20 @@ function describe(alert) {
   if (check === "backup-r2") return BACKUP_DEFAULT;
   if (check.startsWith("deadman-"))
     return deadman(check.slice("deadman-".length));
-  if (check === "api-fleet" && alert.code !== "RECOVERED") {
-    return fleet(BY_CHECK.get(check), alert);
+  if (check === "api-fleet") {
+    return alert.code === "RECOVERED"
+      ? FLEET_RECOVERED
+      : fleet(BY_CHECK.get(check), alert);
   }
   return BY_CHECK.get(ALIASES.get(check) ?? check) ?? FALLBACK;
 }
+
+// O "resolvido" da frota nao pode afirmar defeito: o aviso que ele fecha pode
+// ter sido o neutro "o vigia nao conseguiu conferir as pecas", e um fecho que
+// diz "esta com defeito: resolvido" contaria ao dono algo que ninguem viu.
+const FLEET_RECOVERED = Object.freeze({
+  title: "As peças internas do sistema voltaram a responder",
+});
 
 /**
  * A SONDA DA FROTA DIZ QUAL PECA — OU DIZ QUE NAO SABE.

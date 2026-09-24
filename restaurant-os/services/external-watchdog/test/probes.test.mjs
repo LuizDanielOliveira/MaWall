@@ -696,7 +696,11 @@ test("cada peca do elenco que some chega ao dono pelo nome", async () => {
 
 test("cada estado que a API publica vira o texto dele", async () => {
   for (const [kind, component, expected] of [
-    ["stale", "worker-analytics", /o worker de análises .* parou de dar sinal/u],
+    [
+      "stale",
+      "worker-analytics",
+      /o worker de análises .* tem um aviso de vida mais velho que o devido ou ilegível/u,
+    ],
     ["role-mismatch", "worker-outbound", /subiu no papel errado/u],
     ["no-commit", "worker-critical", /roda sem dizer a própria versão/u],
     ["no-schema", "kafka-consumer", /roda sem dizer a versão do banco/u],
@@ -739,7 +743,7 @@ test("varias pecas caidas: o dono le todas, na ordem do dano", async () => {
   // replicas velhas do mesmo worker sao UMA linha.
   assert.match(
     what,
-    /o worker crítico .* não está dando sinal de vida; o worker de análises .* parou de dar sinal .*; o sistema de tarefas automáticas .* filas não prontas; o conjunto das peças roda versões diferentes/u,
+    /o worker crítico .* não está dando sinal de vida; o worker de análises .* tem um aviso de vida mais velho que o devido .*; o sistema de tarefas automáticas .* filas não prontas; o conjunto das peças roda versões diferentes/u,
   );
   assert.equal(what.match(/worker de análises/gu).length, 1);
   assert.match(

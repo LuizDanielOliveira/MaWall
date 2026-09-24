@@ -697,19 +697,40 @@ test("nomear a peca nao antecipa, nao agrava e nao multiplica o aviso", async ()
   assert.equal(second.deliveries.length, 1);
   assert.match(second.deliveries[0].content, /^🔴 URGENTE — Uma peça interna do sistema está com defeito: o worker de análises/u);
   assert.match(second.deliveries[0].content, /gravidade=SEV1/u);
+  // O estado `alerting` tambem nao guarda o nome: e contra ele que a proxima
+  // observacao decide se interrompe o dono, e o nome nao pode entrar nessa
+  // decisao.
+  assert.equal(second.stored.phase, "alerting");
+  assert.doesNotMatch(
+    JSON.stringify(second.stored),
+    /worker|peç|fleetProblems/u,
+  );
 
   // Trocar QUAL peca caiu, com o mesmo codigo e a mesma gravidade, NAO e um
-  // aviso novo dentro da hora: a deduplicacao e por codigo, como antes.
+  // aviso novo — nem depois de a janela de uma hora reabrir. Setenta minutos
+  // depois do inicio (65 depois do ultimo aviso), a unica coisa que segura o
+  // dono e a deduplicacao ser por codigo, como antes: se o nome da peca
+  // entrasse na comparacao, este aviso sairia.
   const third = await observe(state, null, {
     check: "api-fleet",
     ok: false,
-    observedAt: new Date(NOW.getTime() + 10 * 60 * 1_000).toISOString(),
+    observedAt: new Date(NOW.getTime() + 70 * 60 * 1_000).toISOString(),
     definition: stored.definition,
     code: "HTTP_UNAVAILABLE",
     fleetProblems: ["worker-critical:missing"],
   });
+  assert.ok(
+    Date.parse(third.stored.lastObservedAt) -
+      Date.parse(second.stored.lastAlertAt) >=
+      60 * 60 * 1_000,
+    "a janela de reaviso precisa estar ABERTA para este teste provar algo",
+  );
   assert.equal(third.deliveries.length, 0, "a troca de peca virou aviso extra");
   assert.equal(third.stored.phase, "alerting");
+  assert.doesNotMatch(
+    JSON.stringify(third.stored),
+    /worker|peç|fleetProblems/u,
+  );
 });
 
 test("a fila sozinha continua amarela e sem coluna nova", async () => {
