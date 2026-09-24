@@ -57,7 +57,7 @@ function exactlyOne(graph, pattern, label) {
   return matches[0];
 }
 
-export const HEAVY_STUDIO_CHUNK = /\/studio-(?:three-|fiber(?:[-~])|react-reconciler(?:[-~])|scene-controls(?:[-~])|art-)/;
+export const HEAVY_STUDIO_CHUNK = /\/studio-(?:three-|fiber(?:[-~])|react-reconciler(?:[-~])|scene(?:-controls)?(?:[-~])|art-)/;
 export const STUDIO_ENTRY = /\/(?:FloorStudioBridge|SalonStudio|StudioImportedModel|studio-renderer)-[^/]+\.js$/;
 const SOFTWARE_ENTRY = /\/(?:studio-renderer|StudioImportedModel)-[^/]+\.js$/;
 // Test implementation/error signatures, not isStudioSVGRenderer: that tiny

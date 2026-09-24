@@ -19,7 +19,12 @@ test('the whole immutable route graph survives including unvisited lazy routes',
 
 test('the optional 3D salon never enters the precache, and nothing else leaves it', () => {
   // Real chunk names from the integrated build, including the entry-aware
-  // suffixes Rolldown appends and the tiny markers the classic map shares.
+  // suffixes Rolldown appends. Unnamed, the scene chunk was useSalonArcade-*,
+  // which no rule knew, so 158 KB of 3D-only code was precached. studio-copy
+  // (0.2 KB) and studio-webgl-renderer (1.2 KB) stay precached although only 3D
+  // chunks import them (not the classic map): they hold no Three code of their
+  // own, and each also serves a path outside the scene (the GLTF importer, the
+  // software preview), so the scene group leaves them out.
   const studio = [
     'assets/studio-three-namespace-PlatformUniverse-FloorStudioBridge-SalonStudio-a1.js',
     'assets/studio-three-core-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-a2.js',
@@ -30,6 +35,8 @@ test('the optional 3D salon never enters the precache, and nothing else leaves i
     'assets/studio-scene-controls-PlatformUniverse-a7.js',
     'assets/studio-art-seating-a8.js',
     'assets/studio-renderer-a9.js',
+    'assets/studio-scene-FloorStudioBridge-SalonStudio-a10.js',
+    'assets/studio-scene~FloorStudioBridge~SalonStudio-a11.css',
     'assets/FloorStudioBridge-b1.js',
     'assets/SalonStudio-b2.js',
     'assets/StudioImportedModel-b3.js',
@@ -39,6 +46,8 @@ test('the optional 3D salon never enters the precache, and nothing else leaves i
     'assets/studio-copy-c4.js', 'assets/studio-webgl-renderer-c5.js', 'assets/PlatformUniverse-c6.js',
     'assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-c7.js',
     'assets/realtime-transport-c8.js', 'assets/pt-BR-c9.js', 'assets/route-c10.css',
+    // The classic map's own scene, not the 3D one.
+    'assets/SalonLiveScene-c11.js',
   ];
   for (const url of studio) {
     assert.ok(HEAVY_STUDIO_CHUNK.test(`/${url}`) || STUDIO_ENTRY.test(`/${url}`), `the 3D gate must also recognize ${url}`);

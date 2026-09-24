@@ -347,7 +347,7 @@ const REALTIME_TRANSPORT_CHUNK = {
   priority: 10,
 };
 
-/** The optional salon has stable runtime and artwork domains. Use Three's
+/** The optional salon has stable runtime, scene and artwork domains. Use Three's
  * published source entry instead of its two prebundled monoliths, so those
  * domains can be cached independently without changing renderer or geometry.
  * Dependencies stay in their own groups: capturing React here would make the
@@ -374,6 +374,15 @@ const STUDIO_RUNTIME_CHUNKS = [
   { name: 'studio-art-seating', test: /[\\/]floor-map[\\/](?:SalonFurniture|StudioSeating|StudioSeatingBatch|StudioArcadeAvatar|studio-arcade-geometry|studio-seating-layout|studio-seating-batch)\.tsx?$/ },
   { name: 'studio-art-architecture', test: /[\\/]floor-map[\\/](?:SalonStudioFloor|StudioArchitecture|StudioStructure|StudioDecor|StudioFoliageGeometry|StudioSurfaceMaterial|StudioMaterialLighting|StudioSign|studio-surface-maps|studio-reflection-environment)\.tsx?$/ },
   { name: 'studio-art-staff', test: /[\\/]floor-map[\\/](?:StudioStaffAvatar|studio-staff-geometry)\.tsx?$/ },
+  // What SalonStudioScene draws with (the scene, arcade and staff models,
+  // overlays, materials and label font), shared by the operational bridge and
+  // the editor. Unnamed, Rolldown called that chunk useSalonArcade-* and the
+  // worker precached 158 KB of 3D-only code. minShareCount leaves modules that
+  // only one 3D entry uses in that entry's chunk; the art groups above win ties.
+  // The renderer factories keep their own chunks: studio-renderer is the
+  // software-preview entry the bundle gate names, and the ~1 KB WebGL factory
+  // and renderer-kind marker also serve that preview, not only the scene.
+  { name: 'studio-scene', minShareCount: 2, test: /[\\/](?:floor-map[\\/](?!studio-(?:renderer|webgl-renderer|renderer-kind)\.ts$|studio-materials[\\/]renderer\.json$)(?:[Ss]tudio|SalonStudio|salon-studio-|salon-(?:staff|arcade)-model\.ts$|useSalonArcade\.ts$|subdivide-furniture-faces\.ts$)|three[\\/]examples[\\/]fonts[\\/])/ },
 ].map(group => ({ ...group, priority: 20, entriesAware: true, includeDependenciesRecursively: false }));
 
 export default defineConfig(({ mode }) => {

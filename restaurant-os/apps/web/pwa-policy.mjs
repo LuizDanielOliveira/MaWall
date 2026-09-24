@@ -10,13 +10,13 @@
 export const OFFLINE_SHELL_URL = '/index.html?__mawall_offline_shell=1';
 
 /**
- * The 3D salon is optional (#227): its runtime, artwork and entry modules are
- * fetched on first use and then kept by the runtime code cache, never
- * precached on every installed device. Names follow STUDIO_RUNTIME_CHUNKS in
- * vite.config.ts; scripts/check-salon-studio-bundle.mjs independently checks
+ * The 3D salon is optional (#227): its runtime, scene, artwork and entry
+ * modules are fetched on first use and then kept by the runtime code cache,
+ * never precached on every installed device. Names follow STUDIO_RUNTIME_CHUNKS
+ * in vite.config.ts; scripts/check-salon-studio-bundle.mjs independently checks
  * the built worker by name and by 3D source signatures.
  */
-export const OPTIONAL_STUDIO_ASSET = /^assets\/(?:studio-(?:three-|fiber[-~]|react-reconciler[-~]|scene-controls[-~]|art-|renderer-)|FloorStudioBridge-|SalonStudio-|StudioImportedModel-)/;
+export const OPTIONAL_STUDIO_ASSET = /^assets\/(?:studio-(?:three-|fiber[-~]|react-reconciler[-~]|scene(?:-controls)?[-~]|art-|renderer-)|FloorStudioBridge-|SalonStudio-|StudioImportedModel-)/;
 
 export function withoutOptionalStudio(manifest) {
   return { manifest: manifest.filter((entry) => !OPTIONAL_STUDIO_ASSET.test(entry.url)), warnings: [] };
