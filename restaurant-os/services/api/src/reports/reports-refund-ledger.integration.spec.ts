@@ -57,6 +57,7 @@ describe('refund reports against the immutable PostgreSQL ledger', () => {
   });
 
   afterEach(async () => {
+    jest.useRealTimers();
     for (const tenantId of tenants.splice(0)) {
       await harness.runInTenant(tenantId, async () => {
         await prisma.paymentReversal.deleteMany({ where: { tenantId } });
@@ -471,9 +472,10 @@ describe('refund reports against the immutable PostgreSQL ledger', () => {
     });
   });
 
-  it.each(['close', 'refund'] as const)(
+  it.each(['close', 'refund', 'refund-api-clock-behind'] as const)(
     'serializes a real CASH refund with register closure when %s acquires its lock first',
-    async (first) => {
+    async (scenario) => {
+      const first = scenario === 'close' ? 'close' : 'refund';
       const tenantId = await tenant();
       await harness.runInTenant(tenantId, async () => {
         const local = await branch(tenantId);
@@ -571,6 +573,25 @@ describe('refund reports against the immutable PostgreSQL ledger', () => {
             });
         }
         const expected = first === 'close' ? 11000 : 9000;
+        if (scenario === 'refund-api-clock-behind') {
+          // Only the API wall clock is skewed. Real PostgreSQL clocks and real
+          // async timers still drive the transaction barrier and lock probe.
+          jest.useFakeTimers({
+            now: Date.now() - 3_600_000,
+            doNotFake: [
+              'hrtime',
+              'nextTick',
+              'performance',
+              'queueMicrotask',
+              'setImmediate',
+              'clearImmediate',
+              'setInterval',
+              'clearInterval',
+              'setTimeout',
+              'clearTimeout',
+            ],
+          });
+        }
         const close = () =>
           cash.close(user, register.id, { countedCashCents: expected });
         const key = randomUUID();
@@ -680,8 +701,8 @@ async function waitsForRegisterLock(
       settled = true;
     },
   );
-  const deadline = Date.now() + 3000;
-  while (!settled && Date.now() < deadline) {
+  const deadline = performance.now() + 3000;
+  while (!settled && performance.now() < deadline) {
     const {
       rows: [state],
     } = await observer.query<{ waiting: boolean }>(`

@@ -877,7 +877,24 @@ export class CashRegistersService {
         };
       });
 
-      const now = new Date();
+      // Use the same database clock as refunds, after the locked snapshot.
+      // A host clock behind PostgreSQL would exclude a refund already summed
+      // above from the closed-drawer cutoff. Keep legacy/future timestamps
+      // included too, so reopening or a clock correction cannot move it back.
+      const [clock] = await tx.$queryRaw<{ closedAt: Date }[]>(Prisma.sql`
+        SELECT clock_timestamp() AS "closedAt"
+        FROM "CashRegister"
+        WHERE "id" = ${id}
+          AND "tenantId" = ${user.tenantId}
+          AND "branchId" = ${branchId}
+      `);
+      const now = new Date(
+        Math.max(
+          clock.closedAt.getTime(),
+          current.openedAt?.getTime() ?? 0,
+          before.latestReversalAtMs,
+        ),
+      );
       await tx.cashMovement.create({
         data: {
           tenantId: user.tenantId,
@@ -1125,7 +1142,7 @@ export class CashRegistersService {
         select: {
           method: true,
           amountCents: true,
-          reversals: { select: { amountCents: true } },
+          reversals: { select: { amountCents: true, createdAt: true } },
         },
       }),
       tx.cashMovement.findMany({
@@ -1174,8 +1191,18 @@ export class CashRegistersService {
       withdrawalsCents +
       adjustmentsCents;
 
+    const latestReversalAtMs = paymentRecords.reduce(
+      (latest, payment) =>
+        payment.reversals.reduce(
+          (instant, reversal) =>
+            Math.max(instant, reversal.createdAt.getTime()),
+          latest,
+        ),
+      0,
+    );
     return {
       payments,
+      latestReversalAtMs,
       cash: {
         openingAmountCents: cashRegister.openingAmountCents,
         cashPaymentsCents,
