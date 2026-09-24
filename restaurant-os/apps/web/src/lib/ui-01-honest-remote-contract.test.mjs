@@ -229,11 +229,6 @@ test("all 21 canonical sections are explicitly honest, hard-off, configuration-o
 });
 
 test("batch B mutations and financial output fail closed outside known authority", () => {
-  assert.match(reports, /const reportAuthorityKnown = isRemoteAuthorityKnown/);
-  assert.match(reports, /disabled=\{!query\.data \|\| !reportAuthorityKnown\}/);
-  assert.match(reports, /disabled=\{printing \|\| !reportAuthorityKnown\}/);
-  assert.match(reports, /enabled=\{reportAuthorityKnown\}/);
-
   assert.match(onboarding, /requireOnboardingAuthority\(\)/);
   assert.match(
     onboarding,
@@ -260,6 +255,52 @@ test("batch B mutations and financial output fail closed outside known authority
     settings,
     /useIsMutating\(\{ mutationKey: \["branch-settings-save"\] \}\)/,
   );
+});
+
+test("reports: CSV and both print paths require a valid period and current server authority", async (t) => {
+  const { mountReportsCenter, deferred, overview, React } = await import("./testing/reports-center-harness.mjs");
+  const pending = deferred();
+  const app = await mountReportsCenter(t, { methods: { reportOverview: () => pending.promise } });
+  const assertOutputBlocked = () => {
+    assert.equal(app.button("reports.explorer.exportView").disabled, true);
+    assert.equal(app.button("reports.printFull").disabled, true);
+    assert.equal(app.container.querySelector('[data-testid="daily-report-print"]').disabled, true);
+  };
+  assertOutputBlocked();
+  const range = app.calls.find((call) => call.method === "reportOverview").args[1];
+  app.api.reportOverview = async (_token, selectedRange) => overview(selectedRange);
+  await React.act(async () => pending.resolve(overview(range)));
+  await app.settle(() => app.button("reports.explorer.exportView").disabled === false);
+  assert.equal(app.button("reports.printFull").disabled, false);
+  assert.equal(app.container.querySelector('[data-testid="daily-report-print"]').disabled, false);
+
+  // Invalid dates cannot make a financial export even with a previously loaded report.
+  await app.input('input[aria-label="reports.range.toAria"]', "2000-01-01");
+  assertOutputBlocked();
+  await app.click(app.button("reports.presets.today"));
+  await app.settle(() => app.button("reports.explorer.exportView").disabled === false);
+
+  // Cached data without current server authority must not enable financial output.
+  const key = ["report", "ask", range.from, range.to];
+  await React.act(async () => app.client.setQueryData(key, overview(range), { updatedAt: Date.now() - 360_000 }));
+  await app.settle(() => app.button("reports.explorer.exportView").disabled === true);
+  assertOutputBlocked();
+  await app.click(app.container.querySelector(".rep-refresh"));
+  await app.settle(() => app.button("reports.explorer.exportView").disabled === false);
+
+  await app.setOnline(false);
+  assertOutputBlocked();
+  await app.setOnline(true);
+  await app.settle(() => app.button("reports.explorer.exportView").disabled === false);
+  app.api.reportOverview = async () => { throw new Error("server unavailable"); };
+  await app.click(app.container.querySelector(".rep-refresh"));
+  await app.settle(() => app.client.getQueryState(key)?.status === "error");
+  await app.settle(() => app.button("reports.explorer.exportView").disabled === true);
+  assertOutputBlocked();
+  await app.click(app.button("reports.explorer.exportView"));
+  await app.click(app.button("reports.printFull"));
+  assert.equal(app.downloads.length, 0);
+  assert.equal(app.dom.window.print.mock.calls.length, 0);
 });
 
 test("each surface inherits the mandatory failure matrix from the kernel", () => {

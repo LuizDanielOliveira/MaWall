@@ -21,6 +21,21 @@ function proximos(fonte, primeiro, segundo, janela) {
   return false;
 }
 const reports = read("apps/web/src/components/reports/ReportsCenter.tsx");
+const reportExplorerCss = read(
+  "apps/web/src/components/reports/reports-explorer.css",
+);
+// Reports are navigable routes, not an ARIA tab widget. Keep the checks scoped
+// to their actual navigation and mobile label so unrelated controls cannot
+// accidentally satisfy the contract. Native links retain Tab/Enter behavior.
+const reportNavigation =
+  reports.match(
+    /<nav\b[^>]*aria-label=\{translate\("reports\.tabsAria"\)\}[^>]*>[\s\S]*?<\/nav>/,
+  )?.[0] ?? "";
+const reportLinks = reportNavigation.match(/<a\b[\s\S]*?<\/a>/g) ?? [];
+const reportMobileNavigator =
+  reports.match(
+    /<label\b[^>]*className="rep-mobile-navigator"[^>]*>[\s\S]*?<\/label>/,
+  )?.[0] ?? "";
 const impact = read("apps/web/src/components/impact/ImpactCockpit.tsx");
 const css = read("apps/web/src/reports.css");
 const html = read("apps/web/index.html");
@@ -61,14 +76,72 @@ const sharedTabs = read("apps/web/src/ui/components/Tabs.tsx");
 
 const contracts = [
   [html.includes('<html lang="pt-BR">'), "document language"],
-  [reports.includes('role="tablist"'), "report tablist semantics"],
-  [reports.includes('role="tab"'), "report tab semantics"],
-  [reports.includes("aria-selected={tab === t.id}"), "selected tab state"],
-  [reports.includes("tabIndex={tab === t.id ? 0 : -1}"), "roving tab focus"],
-  [reports.includes('event.key === "ArrowRight"'), "arrow-key tab navigation"],
+  [reportNavigation.length > 0, "named report route navigation"],
   [
-    reports.includes("aria-labelledby={`report-tab-${tab}`}"),
-    "named tab panel",
+    reportLinks.length > 0 &&
+      reportLinks.every(
+        (link) =>
+          link.includes("href={reportHref(id)}") &&
+          /<span>\s*\{translate\(definition\.labelKey\)\}\s*<\/span>/.test(
+            link,
+          ),
+      ),
+    "named report links with navigable URLs",
+  ],
+  [
+    reportLinks.length > 0 &&
+      reportLinks.every((link) =>
+        link.includes('aria-current={tab === id ? "page" : undefined}'),
+      ),
+    "current report route announced",
+  ],
+  [
+    reportLinks.length > 0 &&
+      !/\btabIndex\s*=|\brole\s*=|\bonKeyDown\s*=/.test(reportNavigation),
+    "report links preserve native keyboard navigation",
+  ],
+  [
+    reportLinks.length > 0 &&
+      reportLinks.every((link) =>
+        /if\s*\(event\.metaKey\s*\|\|\s*event\.ctrlKey\s*\|\|\s*event\.shiftKey\s*\|\|\s*event\.altKey\)\s*return;\s*event\.preventDefault\(\);\s*selectTab\(id\)/.test(
+          link,
+        ),
+      ),
+    "report links preserve modified browser navigation",
+  ],
+  [
+    /<section\b[^>]*className="rep-content"[^>]*aria-labelledby="report-view-title"/.test(
+      reports,
+    ) &&
+      /<h2\b[^>]*id="report-view-title"[^>]*>\s*\{active\s*&&\s*translate\(active\.labelKey\)\}\s*<\/h2>/.test(
+        reports,
+      ),
+    "report content region named by current heading",
+  ],
+  [
+    reportMobileNavigator.includes(
+      '{translate("reports.explorer.chooseReport")}',
+    ) &&
+      /<select\b[^>]*value=\{tab\}/.test(reportMobileNavigator) &&
+      reportMobileNavigator.includes("selectTab(event.target.value as Tab)") &&
+      reportMobileNavigator.includes("</select>"),
+    "mobile report selector has native label and current value",
+  ],
+  [
+    reportMobileNavigator.includes("{navigation.map((group)") &&
+      /<optgroup\b[^>]*label=\{translate\(group\.labelKey\)\}/.test(
+        reportMobileNavigator,
+      ) &&
+      /<option\b[^>]*value=\{id\}[^>]*>\s*\{translate\(tabDefinition\(id\)!\.labelKey\)\}\s*<\/option>/.test(
+        reportMobileNavigator,
+      ),
+    "mobile report selector exposes named grouped destinations",
+  ],
+  [
+    /\.rep-explorer\s+:is\(button,\s*summary,\s*a,\s*input,\s*select\):focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ros-brand-action\)/.test(
+      reportExplorerCss,
+    ),
+    "visible keyboard focus for report links and mobile selector",
   ],
   [
     reports.includes("<RemoteDataBoundary") &&

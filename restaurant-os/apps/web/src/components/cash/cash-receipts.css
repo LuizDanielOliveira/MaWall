@@ -1,0 +1,256 @@
+.cash-receipts-panel {
+  container-type: inline-size;
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  color: var(--ros-text);
+  background: var(--ros-surface);
+}
+.cash-receipts-panel.is-embedded {
+  border: 0;
+  border-radius: 0;
+}
+.cash-receipts-heading {
+  padding: 1.25rem 1.25rem 0.5rem;
+}
+.cash-receipts-heading h3,
+.cash-refunds-period h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.cash-receipts-heading p,
+.cash-refunds-period header p,
+.cash-receipts-note {
+  margin: 0.5rem 0 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.cash-receipts-note {
+  padding: 0 1.25rem 1rem;
+}
+.cash-receipts-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 1.25rem 1.25rem;
+}
+.cash-receipts-totals > div {
+  min-inline-size: 0;
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+}
+.cash-receipts-totals dt {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.cash-receipts-totals dd {
+  margin: 0.5rem 0 0;
+  font-size: clamp(1rem, 2vw, 1.5rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cash-receipts-totals .cash-receipts-net {
+  background: var(--ros-brand-soft);
+  border-color: var(--ros-brand);
+}
+.cash-receipts-method {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-block-start: 1px solid var(--ros-border);
+}
+.cash-receipts-method > div {
+  min-inline-size: 0;
+  align-self: center;
+}
+.cash-receipts-method > div strong {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.cash-receipts-method > div span {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.cash-receipts-method dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  text-align: end;
+}
+.cash-receipts-method dt {
+  font-size: 0.6875rem;
+  color: var(--ros-text-muted);
+  line-height: 1.5;
+}
+.cash-receipts-method dd {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cash-refunds-period {
+  border-block-start: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+.cash-refunds-period > header {
+  display: flex;
+  gap: 0.75rem;
+  padding: 1.25rem 1.25rem 0.5rem;
+}
+.cash-refunds-period > header svg {
+  flex-shrink: 0;
+  margin-block-start: 0.15rem;
+  color: var(--ros-text-muted);
+}
+.cash-refunds-totals {
+  margin: 0;
+  padding: 0.5rem 1.25rem 1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.cash-refunds-totals > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.cash-refunds-totals dt {
+  color: var(--ros-text-muted);
+}
+.cash-refunds-totals dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.cash-refunds-origin-note {
+  margin: 0 1.25rem 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.cash-refunds-detail {
+  border-block-start: 1px solid var(--ros-border);
+}
+.cash-refunds-detail summary {
+  padding: 0.85rem 1.25rem;
+  min-block-size: 44px;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.cash-refunds-detail summary:focus-visible {
+  outline: 2px solid var(--ros-brand);
+  outline-offset: -3px;
+}
+.cash-refunds-detail ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cash-refunds-detail li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-block-start: 1px solid var(--ros-border);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.cash-refunds-detail li > div {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.cash-refunds-detail li > strong {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.cash-refunds-detail li span,
+.cash-refunds-detail li small {
+  color: var(--ros-text-muted);
+}
+@media (max-width: 720px) {
+  .cash-receipts-method {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .cash-receipts-method dl {
+    text-align: start;
+  }
+  .cash-receipts-totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cash-receipts-totals > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    align-items: baseline;
+    padding: 0.85rem;
+  }
+  .cash-receipts-totals dd {
+    margin: 0;
+    text-align: end;
+  }
+}
+@container (max-width: 640px) {
+  .cash-receipts-method {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .cash-receipts-method dl {
+    text-align: start;
+  }
+  .cash-receipts-totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cash-receipts-totals > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    align-items: baseline;
+    padding: 0.85rem;
+  }
+  .cash-receipts-totals dd {
+    margin: 0;
+    text-align: end;
+  }
+}
+@media print {
+  .cash-receipts-panel {
+    break-inside: auto;
+    border-color: #bbb;
+    color: #111;
+    background: #fff;
+  }
+  .cash-receipts-totals,
+  .cash-receipts-method {
+    break-inside: avoid;
+  }
+  .cash-receipts-totals .cash-receipts-net,
+  .cash-refunds-period {
+    background: transparent;
+  }
+  .cash-refunds-detail:not([open]) > :not(summary) {
+    display: block;
+  }
+}

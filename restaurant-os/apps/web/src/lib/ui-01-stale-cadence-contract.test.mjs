@@ -32,6 +32,10 @@ const readFileSync = (alvo, opcoes) => {
  * que o alimentam (arrays literais, arrays nomeados e spreads) e reprova
  * qualquer ramo de refetchInterval ausente, `false` ou >= W. Invalidacao
  * realtime NAO isenta: o ramo "socket saudavel" tambem precisa da retaguarda.
+ * A consulta de relatórios é a exceção explícita: o usuário pode pausar ou
+ * consultar um período encerrado. O caso montado abaixo prova que a pausa
+ * remove polling, mantém atualização manual e permite retomar; o contrato
+ * de autoridade continua bloqueando exportações quando o dado envelhece.
  */
 
 const SRC_DIR = fileURLToPath(new URL("..", import.meta.url));
@@ -336,6 +340,14 @@ test("UI-01: toda query sob staleAfterMs = W tem cadencia garantida < W", () => 
         const branches =
           ceiling === null ? intervalBranches(intervalExpr) : [ceiling];
         for (const branch of branches) {
+          const explicitReportPause =
+            rel === "components/reports/ReportsCenter.tsx" &&
+            query.name === "query" &&
+            /^autoRefresh\s*\?\s*LIVE_REFRESH_MS\s*:\s*false$/.test(intervalExpr);
+          if (branch === "false" && explicitReportPause) {
+            assert.match(file.text, /const autoRefresh = live && openPeriod;/);
+            continue;
+          }
           assert.notEqual(
             branch,
             "false",
@@ -372,6 +384,39 @@ test("UI-01: toda query sob staleAfterMs = W tem cadencia garantida < W", () => 
     `So ${queriesChecked} pares derive/query foram conferidos — a varredura ` +
       "regrediu (eram 40+ em 14/08/2026).",
   );
+});
+
+test("Reports: explicit pause and historical periods stop polling, manual refresh works, resume restores polling", async (t) => {
+  const { mountReportsCenter } = await import("./testing/reports-center-harness.mjs");
+  const intervals = new Map();
+  const originalSet = globalThis.setInterval;
+  const originalClear = globalThis.clearInterval;
+  t.mock.method(globalThis, "setInterval", (callback, delay, ...args) => {
+    const handle = originalSet(callback, delay, ...args);
+    intervals.set(handle, delay);
+    return handle;
+  });
+  t.mock.method(globalThis, "clearInterval", (handle) => { intervals.delete(handle); return originalClear(handle); });
+  const app = await mountReportsCenter(t);
+  await app.settle(() => app.container.querySelector(".rep-ask"));
+  assert.ok([...intervals.values()].includes(45_000));
+  await app.click(app.container.querySelector(".rep-live"));
+  assert.equal(app.container.querySelector(".rep-live").getAttribute("aria-pressed"), "false");
+  assert.equal([...intervals.values()].includes(45_000), false);
+  assert.equal([...intervals.values()].includes(150_000), false);
+  assert.equal(app.client.getQueryCache().getAll().find((query) => query.queryKey[0] === "report").options.refetchOnWindowFocus, false);
+  const count = app.calls.filter((call) => call.method === "reportOverview").length;
+  await app.click(app.container.querySelector(".rep-refresh"));
+  await app.settle(() => app.calls.filter((call) => call.method === "reportOverview").length > count);
+  assert.equal([...intervals.values()].includes(45_000), false, "manual refresh must not resume polling");
+  await app.click(app.container.querySelector(".rep-live"));
+  assert.ok([...intervals.values()].includes(45_000));
+  await app.click(app.button("reports.presets.yesterday"));
+  await app.settle(() => app.container.querySelector(".rep-ask"));
+  assert.equal([...intervals.values()].includes(45_000), false, "a historical period has explicit manual refresh");
+  const historicalCount = app.calls.filter((call) => call.method === "reportOverview").length;
+  await app.click(app.container.querySelector(".rep-refresh"));
+  await app.settle(() => app.calls.filter((call) => call.method === "reportOverview").length > historicalCount);
 });
 
 test("Providers: focus refetch ligado e staleTime global <= 30s (premissa executada)", () => {

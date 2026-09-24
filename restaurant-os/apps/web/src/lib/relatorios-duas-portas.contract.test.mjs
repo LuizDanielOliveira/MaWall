@@ -1,100 +1,90 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
+import { registerTsxHooks } from "./testing/mount-tsx.mjs";
+import { DASHBOARD_REPORT_IDS, dashboardReportPath, parseDashboardRoute } from "./dashboard-route.js";
 
-/*
- * RELATORIOS: DUAS PORTAS, E O DETALHE ATRAS DELAS (08/09/2026).
- *
- * A tela abria com dezesseis abas de mesmo peso e oito ladrilhos antes de
- * qualquer frase. Agora abre em "O dia" — o recado, com o veredito e o que
- * pede acao — e tem "Perguntar" ao lado. Os quinze relatorios continuam
- * INTEIROS, agrupados por assunto atras de um botao.
- *
- * Este contrato fixa as tres coisas que, quebradas, desfazem a tela em
- * silencio — e as tres ja quebraram durante a construcao.
- */
+// Preserve the old route/function inventory while exercising the replacement
+// navigator. No assertion requires the retired two-tabs-and-hidden-drawer UI.
+registerTsxHooks({ stubs: {
+  "/i18n/index.ts": "export default { t: key => key };",
+  "/lib/api.ts": "export const api = {};",
+  "/auth/permissions.ts": "export const usePermissions = () => ({ can: () => true });",
+  "/reports/GatewayPanel.tsx": "export const GatewayPanel = () => null; export const GatewayStatementSection = () => null;",
+  "/integrations/ChannelReviewsPanel.tsx": "export const ChannelReviewsPanel = () => null;",
+  "/impact/ImpactCockpit.tsx": "export const ImpactCockpit = () => null;",
+  "/documents/PrintButton.tsx": "export const PrintButton = () => null;",
+  "/remote-data/use-online-status.ts": "export const useOnlineStatus = () => true;",
+} });
+const React = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { default: i18next } = await import("i18next");
+const { initReactI18next } = await import("react-i18next");
+const { configureFormatting } = await import("../ui/formatters.ts");
+const { ReportsCenter } = await import("../components/reports/ReportsCenter.tsx");
+await i18next.use(initReactI18next).init({ lng: "pt-BR", fallbackLng: "pt-BR", resources: {} });
+configureFormatting({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" });
 
-const lib = dirname(fileURLToPath(import.meta.url));
-const src = join(lib, "..");
-const read = (relativePath) =>
-  readFileSync(join(src, relativePath), "utf8").replace(/\r\n/g, "\n");
+const expected = ["day", "ask", "overview", "full", "impact", "reconciliation", "consistency", "payments", "gateway", "channels", "products", "cash", "tables", "production", "inventory", "customers", "reservations"];
+function renderReport(id) {
+  const browser = new JSDOM("", { url: "https://mawall.test" + dashboardReportPath(id) + "?from=2026-09-01&to=2026-09-23&preset=custom" });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { value: browser.window, configurable: true });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  try {
+    const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, React.createElement(ReportsCenter, { token: null, canView: true, canExport: true })));
+    return new JSDOM(html);
+  } finally {
+    client.clear();
+    browser.window.close();
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete globalThis.window;
+  }
+}
 
-const center = read("components/reports/ReportsCenter.tsx");
-const css = read("reports.css");
-const route = read("lib/dashboard-route.js");
-
-test("a raiz de /app/reports e o recado do dia, e a Visao geral tem URL propria", () => {
-  assert.match(
-    route,
-    /return reportId === "day"\s*\?\s*dashboardSectionPath\("reports"\)/,
-    "quem abre Relatorios sem pedir nada tem de cair no recado do dia",
-  );
-  assert.match(center, /return "day";/, "o padrao da tela acompanha o da rota");
-  // Nenhum relatorio saiu do produto: os quinze continuam na lista.
-  for (const id of [
-    "overview",
-    "full",
-    "impact",
-    "reconciliation",
-    "consistency",
-    "payments",
-    "gateway",
-    "channels",
-    "products",
-    "cash",
-    "tables",
-    "production",
-    "inventory",
-    "customers",
-    "reservations",
-  ]) {
-    assert.match(
-      center,
-      new RegExp(`id: "${id}", labelKey: "reports\\.tabs\\.`),
-      `o relatorio "${id}" tem de continuar na barra de detalhe`,
-    );
+test("all seventeen reports retain their canonical refresh-safe URLs", () => {
+  assert.deepEqual([...DASHBOARD_REPORT_IDS].sort(), [...expected].sort());
+  assert.equal(dashboardReportPath("day"), "/app/reports");
+  for (const id of expected) {
+    const parsed = parseDashboardRoute(dashboardReportPath(id));
+    assert.equal(parsed.section, "reports");
+    assert.equal(parsed.entity?.id ?? "day", id);
   }
 });
 
-test("a gaveta do detalhe some quando fechada", () => {
-  /*
-   * `[hidden]` do navegador e regra de USER-AGENT: qualquer `display`
-   * declarado pelo autor ganha dela. Sem esta linha, `.rep-groups` fica
-   * `display: grid` com o atributo posto e a gaveta nasce ABERTA — foi
-   * exatamente o que a primeira renderizacao da tela mostrou.
-   */
-  assert.match(
-    css,
-    /\.rep-groups\[hidden\]\s*\{\s*display:\s*none;\s*\}/,
-    "sem o guarda de [hidden], o display do autor mantem a gaveta aberta",
-  );
-  assert.match(css, /\.rep-groups \{\s*\n\s*display: grid;/);
+test("desktop navigation and grouped mobile selector expose every report once and preserve the period", () => {
+  const dom = renderReport("day");
+  try {
+    const doc = dom.window.document;
+    const links = [...doc.querySelectorAll(".rep-desktop-navigator nav a")];
+    const options = [...doc.querySelectorAll(".rep-mobile-navigator select option")];
+    assert.equal(links.length, 17);
+    assert.equal(options.length, 17);
+    assert.deepEqual(options.map(option => option.value).sort(), [...expected].sort());
+    assert.ok(doc.querySelectorAll(".rep-mobile-navigator optgroup").length > 1);
+    assert.ok(doc.querySelector(".rep-mobile-navigator label, label.rep-mobile-navigator"));
+    assert.equal(doc.querySelectorAll('[role="tab"]').length, 0, "navigation does not duplicate an invisible tab list");
+    for (const link of links) {
+      const url = new URL(link.getAttribute("href"), "https://mawall.test");
+      assert.equal(url.searchParams.get("from"), "2026-09-01");
+      assert.equal(url.searchParams.get("to"), "2026-09-23");
+      assert.equal(url.searchParams.get("preset"), "custom");
+    }
+  } finally { dom.window.close(); }
 });
 
-test("os quinze relatorios aparecem UMA vez: a barra tem as portas e o ativo", () => {
-  /*
-   * A primeira versao punha todo relatorio no `tablist` quando a gaveta abria,
-   * e a gaveta repetia os mesmos quinze logo abaixo: dezessete chips com os
-   * nomes duplicados na mesma tela. A barra passa a mostrar as duas portas
-   * mais o relatorio ATIVO — que precisa estar la para `aria-selected` cair
-   * sobre algo que se ve — e os links da gaveta sao navegacao, nao abas.
-   */
-  assert.match(
-    center,
-    /const visibleTabs = \[\s*\.\.\.primaryTabs,\s*\.\.\.detailTabs\.filter\(\(item\) => item\.id === tab\),\s*\];/,
-    "a barra e: as duas portas + o relatorio aberto",
-  );
-  const gaveta = center.slice(
-    center.indexOf('id="report-detail-groups"'),
-    center.indexOf('id="report-panel"'),
-  );
-  assert.ok(gaveta.length > 0, "a gaveta de grupos tem de existir");
-  assert.doesNotMatch(
-    gaveta,
-    /role="tab"/,
-    "os links da gaveta sao navegacao; marca-los como aba duplica os destinos",
-  );
-  assert.match(gaveta, /href=\{dashboardReportPath\(id\)\}/, "e URL de verdade");
+test("every deep-linked report has one current destination and a named content heading", () => {
+  for (const id of expected) {
+    const dom = renderReport(id);
+    try {
+      const doc = dom.window.document;
+      const current = doc.querySelectorAll('.rep-desktop-navigator a[aria-current="page"]');
+      assert.equal(current.length, 1, id);
+      assert.equal(new URL(current[0].href, "https://mawall.test").pathname, dashboardReportPath(id));
+      assert.equal(doc.querySelector(".rep-mobile-navigator select").value, id);
+      assert.equal(doc.getElementById("report-view-title").textContent, "reports.tabs." + id);
+      assert.equal(doc.querySelector(".rep-content").getAttribute("aria-labelledby"), "report-view-title");
+    } finally { dom.window.close(); }
+  }
 });

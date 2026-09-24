@@ -24,7 +24,6 @@ import {
   Scale,
   ShieldAlert,
   Smartphone,
-  WalletCards,
   X,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -47,6 +46,8 @@ import {
 } from "./CashDialogs";
 import { UnlinkedPaymentsDialog } from "./UnlinkedPaymentsDialog";
 import { CashWalletPanel } from "./CashWalletPanel";
+import { CashReceiptsSummary as PaymentSummary } from "./CashReceiptsSummary";
+import { cardReceiptsCents, cashSummaryText } from "./cash-receipts";
 import { PendingBillsPanel } from "./PendingBillsPanel";
 import { useAuth } from "../../auth/use-auth";
 import type { BillPaymentTarget } from "../billing/payment-balances";
@@ -86,29 +87,6 @@ type DialogState =
   | { type: "movement"; movementType: CashActionType }
   | { type: "close" }
   | null;
-
-// A COMPOSICAO do turno — tudo que entrou, inclusive o que nao passa pela
-// gaveta. `PIX_ONLINE` e `CARD_ONLINE` precisam estar aqui porque o total do
-// cabecalho (`grossPaymentsCents`) os soma: sem as linhas, o painel nao fecha
-// com o proprio numero que exibe logo acima, e o operador procura um erro que
-// nao existe.
-//
-// Aparecer aqui NAO e o mesmo que ser conferido. A conferencia do fechamento
-// sai de `reconciliationMethods` no servidor, onde os dois ficam de fora de
-// proposito — esta lista informa, aquela cobra. `CARD_ONLINE` fica logo depois
-// dos dois de maquininha justamente para que a diferenca fique visivel na
-// mesma tela: mesmo plastico, outro lugar do dinheiro.
-const paymentOrder: PaymentMethod[] = [
-  "CASH",
-  "CREDIT_MACHINE",
-  "DEBIT_MACHINE",
-  "CARD_ONLINE",
-  "PIX_EXTERNAL",
-  "PIX_ONLINE",
-  "VOUCHER",
-  "COURTESY",
-  "PENDING",
-];
 
 export function CashCenter({
   token,
@@ -1167,10 +1145,7 @@ function CurrentCashView({
         />
         <CashMetric
           icon={<CreditCard size={18} />}
-          value={formatCashMoney(
-            summary.payments.CREDIT_MACHINE.amountCents +
-              summary.payments.DEBIT_MACHINE.amountCents,
-          )}
+          value={formatCashMoney(cardReceiptsCents(summary.payments))}
           label={t("cash.current.cards")}
           tone="info"
         />
@@ -1440,8 +1415,8 @@ function CashHistory({
                 </small>
               </span>
               <span>
-                <strong>
-                  {formatCashMoney(item.totals.grossPaymentsCents)}
+                <strong title={t("cash.receipts.net")}>
+                  {formatCashMoney(item.totals.netPaymentsCents ?? item.totals.grossPaymentsCents)}
                 </strong>
                 <small
                   className={difference && difference < 0 ? "is-negative" : ""}
@@ -1470,6 +1445,7 @@ function CashHistory({
 
 function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
   const { t } = useTranslation();
+  const [copyState, setCopyState] = useState<"copied" | "failed" | null>(null);
   const difference = summary.cash.differenceCents ?? 0;
   const differenceState =
     difference === 0 ? "ok" : difference > 0 ? "over" : "short";
@@ -1487,13 +1463,20 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
           <button
             type="button"
             title={t("cash.report.copyTitle")}
-            onClick={() => void copyCashSummary(t, summary)}
+            aria-label={t("cash.report.copyTitle")}
+            onClick={() => {
+              void copyCashSummary(t, summary).then(
+                () => setCopyState("copied"),
+                () => setCopyState("failed"),
+              );
+            }}
           >
             <Copy size={15} />
           </button>
           <button
             type="button"
             title={t("cash.report.printTitle")}
+            aria-label={t("cash.report.printTitle")}
             onClick={printCashReport}
           >
             <Printer size={15} />
@@ -1508,11 +1491,14 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
         </div>
       </header>
 
+      {copyState && <p className="cash-receipts-note" role="status">{t(copyState === "copied" ? "cash.receipts.copied" : "cash.receipts.copyFailed")}</p>}
+
       <CashReportBlock
         icon={<Banknote size={17} />}
         eyebrow={t("cash.report.conferenceEyebrow")}
         title={t("cash.report.drawerConference")}
       >
+        {summary.cashRegister.status === "CLOSED" && <p className="cash-receipts-note">{t("cash.receipts.closedDrawerBasis")}</p>}
         <div className="cash-report-metrics">
           <CashMetric
             value={formatCashMoney(summary.cash.openingAmountCents)}
@@ -1607,51 +1593,6 @@ function ClosedCashReport({ summary }: { summary: CashRegisterSummary }) {
   );
 }
 
-function PaymentSummary({
-  summary,
-  embedded = false,
-}: {
-  summary: CashRegisterSummary;
-  embedded?: boolean;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <section
-      className={
-        embedded ? "cash-payment-summary is-embedded" : "cash-payment-summary"
-      }
-    >
-      {!embedded && (
-        <header>
-          <div>
-            <strong>{t("cash.payments.title")}</strong>
-            <small>{t("cash.payments.hint")}</small>
-          </div>
-          <span>{formatCashMoney(summary.totals.grossPaymentsCents)}</span>
-        </header>
-      )}
-      <div>
-        {paymentOrder.map((method) => {
-          const item = summary.payments[method];
-          return (
-            <article key={method}>
-              <PaymentIcon method={method} />
-              <span>
-                <strong>{paymentMethodLabel(t, method)}</strong>
-                <small>
-                  {t("cash.payments.records", { count: item.count })}
-                </small>
-              </span>
-              <strong>{formatCashMoney(item.amountCents)}</strong>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 function CashReportBlock({
   icon,
   eyebrow,
@@ -1715,25 +1656,7 @@ function MethodReconciliationTable({
 }
 
 async function copyCashSummary(t: Translator, summary: CashRegisterSummary) {
-  const lines = [
-    t("cash.copy.register", {
-      date: formatCashDate(t, summary.period.openedAt),
-    }),
-    t("cash.copy.expected", {
-      amount: formatCashMoney(summary.cash.expectedCashCents),
-    }),
-    t("cash.copy.counted", {
-      amount: formatCashMoney(summary.cash.countedCashCents ?? 0),
-    }),
-    t("cash.copy.difference", {
-      amount: formatCashMoney(summary.cash.differenceCents ?? 0),
-    }),
-    ...paymentOrder.map(
-      (method) =>
-        `${paymentMethodLabel(t, method)}: ${formatCashMoney(summary.payments[method].amountCents)}`,
-    ),
-  ];
-  await navigator.clipboard.writeText(lines.join("\n"));
+  await navigator.clipboard.writeText(cashSummaryText(t, summary));
 }
 
 function CashMovementsList({ movements }: { movements: CashMovement[] }) {
@@ -2235,19 +2158,6 @@ function CashEquationRow({
       </dd>
     </div>
   );
-}
-
-function PaymentIcon({ method }: { method: PaymentMethod }) {
-  if (method === "CASH") return <Banknote size={15} />;
-  if (method === "PIX_EXTERNAL" || method === "PIX_ONLINE")
-    return <Smartphone size={15} />;
-  if (
-    method === "CREDIT_MACHINE" ||
-    method === "DEBIT_MACHINE" ||
-    method === "CARD_ONLINE"
-  )
-    return <CreditCard size={15} />;
-  return <WalletCards size={15} />;
 }
 
 function MovementIcon({ type }: { type: CashMovement["type"] }) {
