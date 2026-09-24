@@ -6,6 +6,7 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 registerTsxHooks();
 const React = await import("react");
 const { SafeErrorBoundary } = await import("../components/errors/SafeErrorBoundary.tsx");
+const { FloorStudioBoundary } = await import("../features/floor/FloorStudioBoundary.tsx");
 const {
   createRetryableLazySource,
   retryRejectedLazy,
@@ -109,6 +110,29 @@ test("explicit retry of a nested lazy recovers with exactly one new load", async
   assert.ok(app.container.querySelector("[data-ready]"));
   assert.equal(loader.attempts.length, 2, "successful modal/route remount reuses the resolved payload");
   assert.equal(app.dom.window.sessionStorage.length, 0, "normal retry does not trigger stale reload recovery");
+});
+
+// The 3D salon is not precached, so offline its lazy chunk rejects on an
+// ordinary path. The salon boundary owns its Suspense: remounting it alone
+// rethrows the rejected payload, and "Tentar novamente" would never refetch.
+test("the 3D salon boundary retry fetches the rejected chunk again and renders the scene", async t => {
+  const app = await mount(t);
+  const loader = controlledLoader();
+  const Scene = retryableLazyComponent(loader.load);
+  let backs = 0;
+  await app.render(h(FloorStudioBoundary, { onBack: () => backs++ }, h(Scene)));
+  assert.ok(app.container.querySelector('[role="status"]'), "the salon shows its loading state");
+  await React.act(async () => loader.attempts[0].reject(new TypeError("Failed to fetch")));
+  const alert = app.container.querySelector('[role="alert"]');
+  assert.ok(alert, "the failed import reaches the salon boundary");
+  const retry = [...alert.querySelectorAll("button")].find(button => button.textContent === "floor.studio.retry");
+  assert.ok(retry, "the failure offers an explicit retry");
+  await React.act(async () => retry.click());
+  assert.equal(loader.attempts.length, 2, "retry imports the chunk again instead of rethrowing the old rejection");
+  await React.act(async () => loader.attempts[1].resolve({ default: Ready }));
+  assert.ok(app.container.querySelector("[data-ready]"), "the second import renders the scene");
+  assert.equal(app.container.querySelector('[role="alert"]'), null);
+  assert.equal(backs, 0);
 });
 
 test("repeated failure after manual retry returns to a stable error screen", async t => {

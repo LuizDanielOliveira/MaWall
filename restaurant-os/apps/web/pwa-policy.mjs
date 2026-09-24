@@ -1,7 +1,11 @@
 /**
  * An installed release owns its complete code graph until its last tab closes.
- * New documents use the network, while offline documents use that release's
- * shell. Neither installing a release nor reconnecting reloads a working tab.
+ * The one exception is the optional 3D salon (OPTIONAL_STUDIO_ASSET), fetched
+ * on first use: offline, a device that has not loaded this release's 3D chunks
+ * gets the 3D failure screen, whose retry imports them again once the network
+ * is back (FloorStudioBoundary). New documents use the network, while offline
+ * documents use that release's shell. Neither installing a release nor
+ * reconnecting reloads a working tab.
  */
 export const OFFLINE_SHELL_URL = '/index.html?__mawall_offline_shell=1';
 
