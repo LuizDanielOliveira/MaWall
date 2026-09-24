@@ -74,6 +74,20 @@
   outline: none;
 }
 
+/* O ANEL MORA NA PILULA, NAO NO CAMPO. O `outline: none` acima apaga so o
+   contorno do navegador; o anel que `design-system.css` da a todo campo
+   focado e um `box-shadow`, e ele era desenhado em volta do <input>, por
+   dentro da pilula, a 0,8 rem da aresta dela — o anel de dentro. A pilula,
+   que e o que o olho le como "o campo", nao acendia. */
+.sell-search:focus-within {
+  box-shadow: var(--ros-focus-ring);
+}
+
+.sell-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 /* Categorias: filtro de um toque, um chip por categoria com contagem. */
 .sell-categories {
   display: flex;

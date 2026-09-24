@@ -427,8 +427,15 @@
   flex: none;
 }
 
+/*
+ * UM ANEL SO, E A ARESTA FICA NEUTRA. O foco pintava a borda de
+ * `--ros-brand` E punha o anel por cima: `--ros-brand` e o mesmo #c63817 de
+ * `--ros-focus-color`, e o anel comeca com 2 px de folga na cor da
+ * superficie — entao a pilula mostrava uma linha vermelha colada e outra a
+ * 2 px dela, os dois aneis concentricos que o dono fotografou na busca de
+ * Entregas. O anel sozinho ja diz "o campo inteiro esta em foco".
+ */
 .bil-search:focus-within {
-  border-color: var(--ros-brand);
   box-shadow: var(--ros-focus-ring);
 }
 
@@ -2171,12 +2178,13 @@
   min-block-size: 3.5rem;
 }
 
+/* O campo focado ganha o anel e so o anel: a borda na marca era um segundo
+   anel vermelho colado ao primeiro (ver `.bil-search:focus-within`). */
 .commerce-v2
   .bil-sheet
   .register-payment-form
   :is(select, input, textarea):focus-visible {
   outline: none;
-  border-color: var(--ros-brand);
   box-shadow: var(--ros-focus-ring);
 }
 
@@ -2311,9 +2319,9 @@
   text-transform: none;
 }
 
+/* Anel so, borda neutra: a mesma regra do formulario de receber. */
 .bil-confirm-reason input:focus-visible {
   outline: none;
-  border-color: var(--ros-brand);
   box-shadow: var(--ros-focus-ring);
 }
 
