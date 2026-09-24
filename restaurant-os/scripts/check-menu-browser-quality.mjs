@@ -2627,6 +2627,17 @@ async function driveDeliveryToCheckout(session, { adjustPin }) {
     // consulta paga a mais no teto da loja, e o gate conta as duas coisas.
     await session.waitForQuote(quotesBeforePin + 1, { requireCta: true });
   }
+  // POSICAO APROXIMADA pede o aceite do cliente (`AddressStep.tsx`, bloco
+  // `reviewRef`, desde `ff60d025` de 22/09): sem marcar "Conferi a rua e o
+  // numero", o envio so rola a tela ate a caixa e o percurso para no endereco.
+  // E um passo de verdade para o cliente, entao e contado; quando o mapa
+  // confirma a porta a caixa nao existe e nada e tocado.
+  const approximateReview = ".shop-check:not(.shop-address__without-number)";
+  if (await session.visible(approximateReview)) {
+    await session.tap(approximateReview, {
+      label: "Conferi a rua e o numero (posicao aproximada)",
+    });
+  }
   await session.tap(".shop-bar button[type='submit']", {
     label: "Usar este endereco",
   });
