@@ -21,10 +21,11 @@ function validateAttempt(value) {
 }
 
 class DesktopStore {
-  constructor(directory, { now = Date.now } = {}) {
+  constructor(directory, { now = Date.now, onChange = null } = {}) {
     this.directory = directory;
     this.file = path.join(directory, 'devices-v1.json');
     this.now = now;
+    this.onChange = onChange;
     fs.mkdirSync(directory, { recursive: true });
     this.state = { version: 1, routes: {}, journal: [] };
     if (fs.existsSync(this.file)) {
@@ -55,6 +56,8 @@ class DesktopStore {
     } finally { fs.closeSync(fd); }
     fs.renameSync(temporary, this.file);
     this.state = next;
+    // Display only (title bar counts). A display failure never affects the durable write.
+    try { this.onChange?.(); } catch { /* ignored */ }
   }
 
   getRoutes() { return { ...this.state.routes }; }

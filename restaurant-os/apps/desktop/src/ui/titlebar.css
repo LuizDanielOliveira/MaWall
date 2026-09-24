@@ -1,0 +1,70 @@
+/* MaWall title bar. Left border = state; the brand color is identity, never state. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  background: var(--ml-canvas); color: var(--ml-text); font-family: var(--ml-font-ui);
+  font-size: 12.5px; line-height: 1; -webkit-font-smoothing: antialiased; user-select: none;
+}
+
+.bar {
+  height: var(--ml-chrome-height); display: flex; align-items: center; gap: 10px;
+  /* The right side belongs to the native Windows buttons (minimize, maximize/Snap, close). */
+  padding: 0 var(--ml-caption-reserve) 0 14px;
+  border-bottom: 1px solid var(--ml-border);
+  -webkit-app-region: drag;
+  transition: color var(--ml-duration-fast) var(--ml-ease);
+}
+
+.brand { display: flex; align-items: center; gap: 8px; flex: none; }
+.mark { flex: none; color: var(--ml-brand); transition: opacity var(--ml-duration-fast) var(--ml-ease); }
+.wordmark {
+  font-family: var(--ml-font-display); font-weight: 600; font-size: 13.5px;
+  letter-spacing: -0.01em; color: var(--ml-text);
+  transition: color var(--ml-duration-fast) var(--ml-ease);
+}
+.divider { flex: none; width: 1px; height: 16px; background: var(--ml-border-strong); }
+.title {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--ml-text-soft); font-weight: 500; font-size: 12.5px;
+  transition: color var(--ml-duration-fast) var(--ml-ease);
+}
+
+.actions { display: flex; align-items: center; gap: 2px; flex: none; margin-right: 6px; -webkit-app-region: no-drag; }
+
+button {
+  -webkit-app-region: no-drag; appearance: none; display: inline-flex; align-items: center;
+  height: 32px; min-width: 32px; margin: 0; padding: 0 2px; border: 0; background: transparent;
+  color: inherit; font: inherit; cursor: default;
+}
+button[hidden] { display: none; }
+.face {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+  border: 1px solid var(--ml-border); border-radius: 7px; background: var(--ml-canvas-soft);
+  color: var(--ml-text-soft); font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums;
+  transition: background-color var(--ml-duration-fast) var(--ml-ease), color var(--ml-duration-fast) var(--ml-ease),
+    border-color var(--ml-duration-fast) var(--ml-ease);
+}
+.chip[data-tone="success"] .face { border-left: 3px solid var(--ml-success); padding-left: 9px; }
+.chip[data-tone="attention"] .face { border-left: 3px solid var(--ml-attention); padding-left: 9px; }
+.chip[data-tone="danger"] .face { border-left: 3px solid var(--ml-danger); padding-left: 9px; }
+.chip[data-tone="attention"] .face, .chip[data-tone="danger"] .face { color: var(--ml-text); }
+.glyph { flex: none; opacity: .8; }
+
+button:not([aria-disabled="true"]):hover .face { background: var(--ml-surface); color: var(--ml-text); border-color: var(--ml-border-strong); }
+button:not([aria-disabled="true"]):active .face { background: var(--ml-canvas); }
+button:focus { outline: none; }
+/* Focus is the brand ring, never a state color. */
+button:focus-visible .face { outline: 2px solid var(--ml-focus); outline-offset: 2px; }
+
+.icon-button .face { width: 30px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
+
+.bar[data-focused="false"] .mark { opacity: .5; }
+.bar[data-focused="false"] .wordmark,
+.bar[data-focused="false"] .title,
+.bar[data-focused="false"] .face { color: var(--ml-text-muted); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

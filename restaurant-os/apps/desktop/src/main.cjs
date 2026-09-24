@@ -1,39 +1,87 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, session, shell } = require('electron');
-const fs = require('node:fs/promises');
+const { app, BaseWindow, BrowserWindow, Menu, WebContentsView, dialog, ipcMain,
+  nativeTheme, protocol, session, shell } = require('electron');
 const path = require('node:path');
-const { APP_URL, SETTINGS_URL, UNAVAILABLE_URL, isAppUrl, isExternalHttps } = require('./security.cjs');
+const { APP_URL, SETTINGS_URL, UNAVAILABLE_URL, TITLEBAR_URL, BOOT_URL, isAppUrl, isExternalHttps } = require('./security.cjs');
 const { DesktopStore } = require('./store.cjs');
 const { PrintService } = require('./printing.cjs');
 const { createRawSubmitter, unpackedScriptPath } = require('./spooler.cjs');
 const { registerIpc } = require('./ipc.cjs');
 const { installPermissions } = require('./permissions.cjs');
+const { createLocalProtocolHandler } = require('./local-protocol.cjs');
+const { PALETTES, isTheme, themeFromColor, overlayFor, cleanTitle, layout, nextZoomLevel, zoomPercent,
+  shortcutFor, printerSummary } = require('./chrome.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'mawall-local', privileges: { standard: true, secure: true } }]);
 app.enableSandbox();
 app.setAppUserModelId('com.mawall.desktop');
 
+const assets = path.join(__dirname, '..', 'assets');
+const icon = path.join(assets, 'icon.ico');
+const LOCAL_PAGE_OF = Object.freeze({ settings: SETTINGS_URL, chrome: TITLEBAR_URL, boot: BOOT_URL });
+const auxiliaryWindows = new Set();
+
 let mainWindow;
+let appView;
+let chromeView;
+let bootView;
 let settingsWindow;
+let store;
 let printing;
-let exiting = false;
+let theme = 'dark';
+let quitting = false;
+let quitPromptOpen = false;
 let externalPromptOpen = false;
 let unavailableLoading;
-const auxiliaryWindows = new Set();
-const icon = path.join(__dirname, '..', 'assets', 'icon.ico');
-const localCsp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+let appLoading;
+const chromeFields = { title: '', connection: 'loading', printers: { configured: 0, total: 3, uncertain: 0 },
+  zoomPercent: 100, focused: true, fullScreen: false };
+
+// The rest of the app sees each view as a "window": destroyed when either the
+// main window or the view's WebContents is gone (a View itself has no isDestroyed).
+function viewFacade(getView) {
+  return {
+    get webContents() { return getView()?.webContents; },
+    isDestroyed() {
+      const view = getView();
+      return !mainWindow || mainWindow.isDestroyed() || !view || view.webContents.isDestroyed();
+    },
+  };
+}
+const appWindow = viewFacade(() => appView);
+const chromeWindow = viewFacade(() => chromeView);
+const appContents = () => (appWindow.isDestroyed() ? null : appWindow.webContents);
+
+function delay(ms) {
+  return new Promise((resolve) => { setTimeout(resolve, ms)?.unref?.(); });
+}
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+/** Dialogs attach to the main window, which is brought back first if it is minimized. */
+function showMessage(options) {
+  if (!mainWindow || mainWindow.isDestroyed()) return dialog.showMessageBox(options);
+  if (!mainWindow.isVisible() || mainWindow.isMinimized()) showMainWindow();
+  return dialog.showMessageBox(mainWindow, options);
+}
 
 function configureSession(ses, allowDownloads = false) {
-  installPermissions(ses, { getMainWindow: () => mainWindow, prompt: async (permission) => {
+  installPermissions(ses, { getMainWindow: () => appWindow, prompt: async (permission) => {
     const label = permission === 'notifications' ? 'mostrar notificações' : 'acessar a localização deste computador';
-    return (await dialog.showMessageBox(mainWindow, { type: 'question', title: 'Permissão do MaWall',
+    return (await showMessage({ type: 'question', title: 'Permissão do MaWall',
       message: `Permitir que o MaWall possa ${label}?`,
       detail: 'A permissão vale somente nesta sessão do cliente, para o sistema oficial do MaWall.',
       buttons: ['Não permitir', 'Permitir nesta sessão'], defaultId: 0, cancelId: 0, noLink: true })).response === 1;
   } });
   ses.on('will-download', (event, item, contents) => {
-    const trusted = contents && (contents === mainWindow?.webContents || [...auxiliaryWindows].some((win) => win.webContents === contents));
+    const trusted = contents && ((!appWindow.isDestroyed() && contents === appWindow.webContents) ||
+      [...auxiliaryWindows].some((win) => win.webContents === contents));
     const filename = path.basename(item.getFilename());
     const extension = path.extname(filename).slice(1).toLowerCase();
     const allowedExtensions = ['pdf', 'csv', 'xlsx', 'json', 'txt', 'zip'];
@@ -48,24 +96,8 @@ function configureSession(ses, allowDownloads = false) {
       defaultPath: path.join(app.getPath('downloads'), filename),
       filters: [{ name: `Documento ${extension.toUpperCase()}`, extensions: [extension] }] });
   });
-  const files = new Map([
-    ['/settings.html', ['settings.html', 'text/html; charset=utf-8']],
-    ['/unavailable.html', ['unavailable.html', 'text/html; charset=utf-8']],
-    ['/settings.js', ['settings.js', 'text/javascript; charset=utf-8']],
-    ['/unavailable.js', ['unavailable.js', 'text/javascript; charset=utf-8']],
-    ['/local.css', ['local.css', 'text/css; charset=utf-8']],
-  ]);
-  ses.protocol.handle('mawall-local', async (request) => {
-    const url = new URL(request.url);
-    const entry = files.get(url.pathname);
-    if (request.method !== 'GET' || url.hostname !== 'desktop' || url.port || url.username || url.password || url.search || !entry) {
-      return new Response('Not found', { status: 404 });
-    }
-    return new Response(await fs.readFile(path.join(__dirname, 'ui', entry[0])), {
-      headers: { 'Content-Type': entry[1], 'Content-Security-Policy': localCsp,
-        'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' },
-    });
-  });
+  ses.protocol.handle('mawall-local', createLocalProtocolHandler({ uiDirectory: path.join(__dirname, 'ui'),
+    getTheme: () => theme }));
 }
 
 function preferences(partition, nativeBridge = true) {
@@ -80,36 +112,42 @@ async function openExternal(url) {
   if (!isExternalHttps(url) || externalPromptOpen || !mainWindow || mainWindow.isDestroyed()) return;
   externalPromptOpen = true;
   try {
-    const choice = await dialog.showMessageBox(mainWindow, { type: 'question', title: 'Abrir link externo',
+    const choice = await showMessage({ type: 'question', title: 'Abrir link externo',
       message: 'Abrir este endereço no navegador padrão?', detail: url,
       buttons: ['Cancelar', 'Abrir navegador'], defaultId: 0, cancelId: 0, noLink: true });
     if (choice.response === 1) await shell.openExternal(new URL(url).href, { activate: true });
   } finally { externalPromptOpen = false; }
 }
 
-function protectWindow(win, kind) {
+function isSafeFrameUrl(url) {
+  return isExternalHttps(url) || url === 'about:blank' || url === 'about:srcdoc' || url.startsWith(`blob:${APP_URL}`);
+}
+
+/** Navigation, popups and shortcuts for every WebContents the app creates. */
+function protectContents(contents, kind) {
   const isRemote = kind === 'app' || kind === 'auxiliary';
-  const allowedNavigation = (url) => isRemote ? isAppUrl(url) : url === SETTINGS_URL;
-  win.webContents.on('will-attach-webview', (event) => event.preventDefault());
-  win.webContents.on('will-navigate', (event, url) => {
+  const ownsShortcuts = kind === 'app' || kind === 'chrome';
+  const allowedNavigation = (url) => (isRemote ? isAppUrl(url) : url === LOCAL_PAGE_OF[kind]);
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.on('will-navigate', (event, url) => {
     if (!allowedNavigation(url)) {
       event.preventDefault();
       if (isRemote) void openExternal(url).catch(() => {});
     }
   });
-  win.webContents.on('will-frame-navigate', (event) => {
+  contents.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame && (!isRemote || !isSafeFrameUrl(event.url))) event.preventDefault();
   });
-  win.webContents.on('will-redirect', (event) => {
+  contents.on('will-redirect', (event) => {
     if (event.isMainFrame ? !allowedNavigation(event.url) : !isRemote || !isSafeFrameUrl(event.url)) event.preventDefault();
   });
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  contents.setWindowOpenHandler(({ url }) => {
     if (kind === 'app' && isAppUrl(url) && auxiliaryWindows.size < 2) {
       return { action: 'allow', outlivesOpener: false, createWindow: (options) => {
         const child = new BrowserWindow({ ...options, width: 1100, height: 800, icon,
-          webPreferences: preferences('persist:mawall', false) });
+          backgroundColor: PALETTES[theme].canvas, webPreferences: preferences('persist:mawall', false) });
         auxiliaryWindows.add(child);
-        protectWindow(child, 'auxiliary');
+        protectContents(child.webContents, 'auxiliary');
         child.on('closed', () => auxiliaryWindows.delete(child));
         return child.webContents;
       } };
@@ -117,92 +155,315 @@ function protectWindow(win, kind) {
     if (isRemote && !isAppUrl(url)) void openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
-  win.webContents.on('before-input-event', (event, input) => {
-    if (input.type === 'keyDown' && (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r'))) {
+  contents.on('before-input-event', (event, input) => {
+    const shortcut = shortcutFor(input);
+    if (!shortcut) return;
+    if (shortcut === 'reload') {
       event.preventDefault();
-      if (kind === 'app') void confirmReload();
+      if (ownsShortcuts && !input.isAutoRepeat) void confirmReload();
+      return;
     }
+    if (!ownsShortcuts) return;
+    event.preventDefault();
+    if (shortcut === 'fullscreen') {
+      if (!input.isAutoRepeat) toggleFullScreen();
+      return;
+    }
+    zoomApp({ 'zoom-in': 'in', 'zoom-out': 'out', 'zoom-reset': 'reset' }[shortcut]);
   });
 }
 
-function isSafeFrameUrl(url) {
-  return isExternalHttps(url) || url === 'about:blank' || url === 'about:srcdoc' || url.startsWith(`blob:${APP_URL}`);
+function chromeState() {
+  return { theme, title: chromeFields.title, connection: chromeFields.connection,
+    printers: { ...chromeFields.printers }, zoomPercent: chromeFields.zoomPercent,
+    focused: chromeFields.focused, fullScreen: chromeFields.fullScreen };
+}
+
+function pushChromeState() {
+  if (chromeWindow.isDestroyed()) return;
+  const contents = chromeWindow.webContents;
+  if (contents.getURL() === TITLEBAR_URL) contents.send('mawall:chrome:state', chromeState());
+}
+
+function updateChrome(patch) {
+  const changed = Object.entries(patch).some(([key, value]) => JSON.stringify(chromeFields[key]) !== JSON.stringify(value));
+  if (!changed) return;
+  Object.assign(chromeFields, patch);
+  pushChromeState();
+}
+
+function focusApp() {
+  // Keyboard input (including barcode scanners) belongs to the panel, not to the bar.
+  appContents()?.focus();
+}
+
+function zoomApp(direction) {
+  const contents = appContents();
+  if (!contents) return;
+  const level = nextZoomLevel(contents.getZoomLevel(), direction);
+  contents.setZoomLevel(level);
+  updateChrome({ zoomPercent: zoomPercent(level) });
+}
+
+function refreshZoom() {
+  const contents = appContents();
+  if (contents) updateChrome({ zoomPercent: zoomPercent(contents.getZoomLevel()) });
+}
+
+function toggleFullScreen() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setFullScreen(!mainWindow.isFullScreen());
+}
+
+function relayout() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const { width, height } = mainWindow.getContentBounds();
+  const fullScreen = mainWindow.isFullScreen();
+  const next = layout({ width, height, fullScreen });
+  chromeView?.setBounds(next.chrome);
+  chromeView?.setVisible(!fullScreen);
+  appView?.setBounds(next.app);
+  bootView?.setBounds(next.boot);
+}
+
+function onGeometryChanged() {
+  relayout();
+  updateChrome({ fullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) });
+}
+
+function applyTheme(next) {
+  if (!isTheme(next) || next === theme) return;
+  theme = next;
+  const palette = PALETTES[next];
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setTitleBarOverlay(overlayFor(next));
+    mainWindow.setBackgroundColor(palette.canvas);
+  }
+  for (const view of [appView, chromeView, bootView]) view?.setBackgroundColor(palette.canvas);
+  pushChromeState();
+}
+
+function setPanelTitle(raw) {
+  // BaseWindow never takes the page <title>; the taskbar reads "<tela> — MaWall".
+  const title = cleanTitle(raw);
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitle(title ? `${title} — MaWall` : 'MaWall');
+  updateChrome({ title });
+}
+
+function dismissBoot() {
+  if (!bootView) return;
+  const view = bootView;
+  bootView = null;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.contentView.removeChildView(view);
+  // Removing a view does not destroy its WebContents; close it so no renderer is left behind.
+  if (!view.webContents.isDestroyed()) view.webContents.close();
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) focusApp();
+}
+
+function refreshPrinterSummary() {
+  if (!store) return;
+  const summary = printerSummary(store.getRoutes(), store.getJournal());
+  updateChrome({ printers: summary });
 }
 
 async function showUnavailable() {
-  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.getURL() === UNAVAILABLE_URL) return;
-  if (!unavailableLoading) unavailableLoading = mainWindow.loadURL(UNAVAILABLE_URL).finally(() => { unavailableLoading = null; });
+  const contents = appContents();
+  if (!contents) return;
+  updateChrome({ connection: 'unavailable' });
+  if (contents.getURL() === UNAVAILABLE_URL) return;
+  if (!unavailableLoading) unavailableLoading = contents.loadURL(UNAVAILABLE_URL).finally(() => { unavailableLoading = null; });
   await unavailableLoading;
 }
 
-async function loadApp() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  try { await mainWindow.loadURL(APP_URL); }
-  catch { await showUnavailable(); }
+async function loadAppOnce() {
+  const contents = appContents();
+  if (!contents) return;
+  updateChrome({ connection: 'loading' });
+  try { await contents.loadURL(APP_URL); }
+  catch { await showUnavailable().catch(() => {}); }
+}
+
+/** One opening attempt at a time: a second request joins the first instead of aborting it. */
+function loadApp() {
+  if (!appLoading) appLoading = loadAppOnce().finally(() => { appLoading = null; });
+  return appLoading;
+}
+
+/** For the unavailable page: says so when the attempt did not reach the official panel. */
+async function retryFromUnavailable() {
+  await loadApp();
+  if (!isAppUrl(appContents()?.getURL() ?? '')) throw new Error('A conexão continua indisponível.');
 }
 
 async function confirmReload() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (mainWindow.webContents.getURL() === UNAVAILABLE_URL) return loadApp();
-  const choice = await dialog.showMessageBox(mainWindow, { type: 'question', title: 'Recarregar MaWall',
+  const contents = appContents();
+  if (!contents) return;
+  if (contents.getURL() === UNAVAILABLE_URL) return loadApp();
+  const choice = await showMessage({ type: 'question', title: 'Recarregar MaWall',
     message: 'Recarregar a tela atual?', detail: 'Alterações não salvas podem ser perdidas. Nenhuma impressão será repetida automaticamente.',
     buttons: ['Continuar trabalhando', 'Recarregar'], defaultId: 0, cancelId: 0, noLink: true });
-  if (choice.response === 1) mainWindow.webContents.reload();
+  if (choice.response === 1) appContents()?.reload();
 }
 
 async function openSettings() {
-  if (settingsWindow && !settingsWindow.isDestroyed()) { settingsWindow.focus(); return; }
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    if (settingsWindow.isMinimized()) settingsWindow.restore();
+    settingsWindow.show();
+    settingsWindow.focus();
+    return;
+  }
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   settingsWindow = new BrowserWindow({ title: 'Dispositivos — MaWall', width: 880, height: 760,
     minWidth: 620, minHeight: 540, parent: mainWindow, autoHideMenuBar: true,
-    backgroundColor: '#141416', icon, webPreferences: preferences('persist:mawall-local') });
+    backgroundColor: PALETTES[theme].canvas, icon, webPreferences: preferences('persist:mawall-local') });
   settingsWindow.setMenu(null);
-  protectWindow(settingsWindow, 'settings');
+  protectContents(settingsWindow.webContents, 'settings');
   settingsWindow.on('closed', () => { settingsWindow = null; });
   await settingsWindow.loadURL(SETTINGS_URL);
 }
 
-function createMenu() {
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'MaWall', submenu: [
-      { label: 'Dispositivos…', click: () => { void openSettings(); } },
-      { label: 'Recarregar tela…', accelerator: 'Ctrl+R', click: () => { void confirmReload(); } },
-      { type: 'separator' },
-      { label: 'Sobre o MaWall', click: () => { void dialog.showMessageBox(mainWindow, {
-        type: 'info', title: 'Sobre o MaWall', message: `MaWall para Windows ${app.getVersion()}`,
-        detail: 'Cliente online. A operação exige conexão com o servidor.\nImpressão nativa usa as impressoras instaladas neste Windows.\nA aceitação pelo Windows não confirma a saída física do papel.\nAtualizações deste cliente são instaladas manualmente, fora da operação.',
-      }); } },
-      { type: 'separator' }, { label: 'Sair', role: 'quit' },
-    ] },
-    { label: 'Editar', submenu: [{ role: 'undo', label: 'Desfazer' }, { role: 'redo', label: 'Refazer' },
-      { type: 'separator' }, { role: 'cut', label: 'Recortar' }, { role: 'copy', label: 'Copiar' },
-      { role: 'paste', label: 'Colar' }, { role: 'selectAll', label: 'Selecionar tudo' }] },
-    { label: 'Exibir', submenu: [{ role: 'resetZoom', label: 'Tamanho original' },
-      { role: 'zoomIn', label: 'Ampliar' }, { role: 'zoomOut', label: 'Reduzir' },
-      { role: 'togglefullscreen', label: 'Tela cheia' }] },
-  ]));
+function showAbout() {
+  return showMessage({ type: 'info', title: 'Sobre o MaWall', message: `MaWall para Windows ${app.getVersion()}`,
+    detail: 'Cliente online. A operação exige conexão com o servidor.\nImpressão nativa usa as impressoras instaladas neste Windows.\nA aceitação pelo Windows não confirma a saída física do papel.\nAtualizações deste cliente são instaladas manualmente, fora da operação.' });
+}
+
+function appMenuTemplate() {
+  return [
+    { label: 'Dispositivos…', click: () => { void openSettings(); } },
+    { label: 'Recarregar tela…', accelerator: 'Ctrl+R', click: () => { void confirmReload(); } },
+    { type: 'separator' },
+    { label: 'Ampliar', accelerator: 'Ctrl+=', click: () => zoomApp('in') },
+    { label: 'Reduzir', accelerator: 'Ctrl+-', click: () => zoomApp('out') },
+    { label: 'Tamanho original', accelerator: 'Ctrl+0', click: () => zoomApp('reset') },
+    { label: 'Tela cheia', accelerator: 'F11', click: () => toggleFullScreen() },
+    { type: 'separator' },
+    { label: 'Sobre o MaWall', click: () => { void showAbout(); } },
+    { type: 'separator' },
+    { label: 'Sair do MaWall', click: () => app.quit() },
+  ];
+}
+
+function popupAppMenu(anchor) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const options = { window: mainWindow, callback: focusApp };
+  Menu.buildFromTemplate(appMenuTemplate()).popup(anchor ? { ...options, x: anchor.x, y: anchor.y } : options);
+}
+
+function barSize() {
+  if (chromeWindow.isDestroyed()) return { width: 0, height: 0 };
+  const { width, height } = chromeView.getBounds();
+  return { width, height };
+}
+
+async function chromeAction(name, anchor) {
+  if (name === 'devices') return openSettings();
+  if (name === 'menu') return popupAppMenu(anchor);
+  if (name === 'zoom-reset') zoomApp('reset');
+  // Retry only replaces the "indisponível" screen; it never reloads a loaded panel.
+  if (name === 'retry' && appContents()?.getURL() === UNAVAILABLE_URL) await loadApp();
+  focusApp();
+}
+
+function watchApp(contents) {
+  contents.on('did-start-navigation', (details) => {
+    if (details?.isMainFrame && !details.isSameDocument && isAppUrl(details.url)) updateChrome({ connection: 'loading' });
+  });
+  contents.on('did-finish-load', () => {
+    const url = contents.getURL();
+    if (isAppUrl(url)) { updateChrome({ connection: 'ready' }); dismissBoot(); }
+    else if (url === UNAVAILABLE_URL) { updateChrome({ connection: 'unavailable' }); dismissBoot(); }
+    refreshZoom();
+  });
+  contents.on('did-fail-load', (_event, code, _description, failedUrl, isMainFrame) => {
+    if (isMainFrame && code !== -3 && isAppUrl(failedUrl)) void showUnavailable().catch(() => {});
+  });
+  contents.on('render-process-gone', () => {
+    updateChrome({ connection: 'unavailable' });
+    void showUnavailable().catch(() => {});
+  });
+  contents.on('page-title-updated', (_event, title) => setPanelTitle(title));
+  contents.on('did-change-theme-color', (_event, color) => {
+    // Only the official panel chooses the theme, and only as dark or light.
+    if (!isAppUrl(contents.getURL())) return;
+    const next = themeFromColor(color);
+    if (next) applyTheme(next);
+  });
+  contents.on('zoom-changed', (_event, direction) => zoomApp(direction === 'in' ? 'in' : 'out'));
+}
+
+function watchChrome(contents) {
+  // The bar stays at 100%: no page zoom, no pinch zoom.
+  Promise.resolve().then(() => contents.setVisualZoomLevelLimits(1, 1)).catch(() => {});
+  contents.on('zoom-changed', () => contents.setZoomLevel(0));
+  contents.on('did-finish-load', () => {
+    contents.setZoomLevel(0);
+    pushChromeState();
+  });
+}
+
+function onMainClosed() {
+  // WebContentsView contents outlive their window unless closed explicitly.
+  for (const view of [bootView, chromeView, appView]) {
+    if (view && !view.webContents.isDestroyed()) view.webContents.close();
+  }
+  bootView = null;
+  chromeView = null;
+  appView = null;
+  mainWindow = null;
+}
+
+function createMainWindow() {
+  const palette = PALETTES[theme];
+  mainWindow = new BaseWindow({ title: 'MaWall', width: 1440, height: 960, minWidth: 960, minHeight: 640,
+    show: false, icon, backgroundColor: palette.canvas, titleBarStyle: 'hidden', titleBarOverlay: overlayFor(theme) });
+  appView = new WebContentsView({ webPreferences: preferences('persist:mawall') });
+  chromeView = new WebContentsView({ webPreferences: preferences('persist:mawall-local') });
+  bootView = new WebContentsView({ webPreferences: preferences('persist:mawall-local', false) });
+  // Later children are drawn on top: panel, then bar, then the opening screen over the panel area.
+  for (const view of [appView, chromeView, bootView]) {
+    view.setBackgroundColor(palette.canvas);
+    mainWindow.contentView.addChildView(view);
+  }
+  protectContents(appView.webContents, 'app');
+  protectContents(chromeView.webContents, 'chrome');
+  protectContents(bootView.webContents, 'boot');
+  watchApp(appView.webContents);
+  watchChrome(chromeView.webContents);
+  relayout();
+  for (const name of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) {
+    mainWindow.on(name, onGeometryChanged);
+  }
+  mainWindow.on('focus', () => updateChrome({ focused: true }));
+  mainWindow.on('blur', () => updateChrome({ focused: false }));
+  mainWindow.on('closed', onMainClosed);
+}
+
+function revealMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.show();
+  mainWindow.focus();
+  updateChrome({ focused: mainWindow.isFocused() });
 }
 
 async function start() {
   if (process.platform !== 'win32') throw new Error('Esta versão do MaWall Desktop é destinada ao Windows.');
+  Menu.setApplicationMenu(null);
+  const userData = app.getPath('userData');
+  theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   configureSession(session.fromPartition('persist:mawall'), true);
   configureSession(session.fromPartition('persist:mawall-local'));
-  const store = new DesktopStore(path.join(app.getPath('userData'), 'devices'));
-  mainWindow = new BrowserWindow({ title: 'MaWall', width: 1440, height: 960, minWidth: 960, minHeight: 640,
-    show: false, backgroundColor: '#141416', icon, webPreferences: preferences('persist:mawall') });
-  protectWindow(mainWindow, 'app');
-  mainWindow.once('ready-to-show', () => mainWindow.show());
-  mainWindow.webContents.on('did-fail-load', (_event, code, _description, failedUrl, isMainFrame) => {
-    if (isMainFrame && code !== -3 && isAppUrl(failedUrl)) void showUnavailable().catch(() => {});
-  });
-  mainWindow.webContents.on('render-process-gone', () => { void showUnavailable().catch(() => {}); });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  store = new DesktopStore(path.join(userData, 'devices'), { onChange: refreshPrinterSummary });
   printing = new PrintService({ store,
-    listPrinters: () => mainWindow.webContents.getPrintersAsync(),
+    listPrinters: () => {
+      const contents = appContents();
+      if (!contents) throw new Error('A janela do MaWall não está disponível.');
+      return contents.getPrintersAsync();
+    },
     submitRaw: createRawSubmitter({ scriptPath: unpackedScriptPath(__dirname),
       powershellPath: path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') }),
   });
-  registerIpc({ ipcMain, printing, openSettings, retry: loadApp,
-    windows: { app: () => mainWindow, unavailable: () => mainWindow, settings: () => settingsWindow },
+  registerIpc({ ipcMain, printing, openSettings, retry: retryFromUnavailable,
+    windows: { app: () => appWindow, unavailable: () => appWindow, settings: () => settingsWindow, chrome: () => chromeWindow },
+    chrome: { getState: chromeState, action: chromeAction, barSize },
     confirmTest: async () => (await dialog.showMessageBox(settingsWindow, { type: 'question', title: 'Teste de impressora',
       message: 'Enviar uma folha de teste à impressora escolhida?', detail: 'O teste consome papel. Ele não abre a gaveta nem altera vendas ou pagamentos.',
       buttons: ['Cancelar', 'Enviar teste'], defaultId: 0, cancelId: 0, noLink: true })).response === 1,
@@ -215,25 +476,35 @@ async function start() {
       detail: 'Confirmar libera um novo envio manual da mesma operação. Um envio anterior ainda pode sair ou abrir a gaveta. Esta conferência não executa o dispositivo e não muda vendas ou pagamentos.',
       buttons: ['Voltar e conferir', 'Conferi; liberar novo envio manual'], defaultId: 0, cancelId: 0, noLink: true })).response === 1,
   });
-  createMenu();
-  await loadApp();
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
+  createMainWindow();
+  refreshPrinterSummary();
+  const opening = loadApp();
+  // Local pages come from the package; the window appears with the bar and the opening screen.
+  await Promise.race([Promise.allSettled([chromeView.webContents.loadURL(TITLEBAR_URL),
+    bootView ? bootView.webContents.loadURL(BOOT_URL) : null]), delay(1500)]);
+  revealMainWindow();
+  await opening;
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => {
-    if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); }
-  });
+  app.on('second-instance', () => showMainWindow());
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', (event) => {
-    if (exiting || !printing?.inflight.size || !mainWindow || mainWindow.isDestroyed()) return;
-    event.preventDefault();
-    void dialog.showMessageBox(mainWindow, { type: 'warning', title: 'Impressão em andamento',
-      message: 'Há um envio em andamento. Sair agora pode deixar o resultado incerto.',
-      buttons: ['Aguardar', 'Sair mesmo assim'], defaultId: 0, cancelId: 0 }).then(({ response }) => {
-      if (response === 1) { exiting = true; app.quit(); }
-    });
+    if (quitting) return;
+    if (printing?.inflight.size && mainWindow && !mainWindow.isDestroyed()) {
+      event.preventDefault();
+      if (quitPromptOpen) return;
+      quitPromptOpen = true;
+      void showMessage({ type: 'warning', title: 'Impressão em andamento',
+        message: 'Há um envio em andamento. Sair agora pode deixar o resultado incerto.',
+        buttons: ['Aguardar', 'Sair mesmo assim'], defaultId: 0, cancelId: 0 }).then(({ response }) => {
+        quitPromptOpen = false;
+        if (response === 1) { quitting = true; app.quit(); }
+      }).catch(() => { quitPromptOpen = false; });
+      return;
+    }
+    quitting = true;
   });
   app.whenReady().then(start).catch(() => {
     dialog.showErrorBox('MaWall não pôde iniciar', 'Não foi possível abrir o cliente ou ler os dados locais de dispositivos. Os dados foram preservados. Procure o suporte antes de limpar a configuração para evitar repetir impressões.');

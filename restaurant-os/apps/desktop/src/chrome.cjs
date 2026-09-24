@@ -1,0 +1,168 @@
+'use strict';
+
+// Window chrome of the main MaWall window: fixed palette, title bar layout, zoom
+// steps, keyboard shortcuts and the printer summary shown in the title bar.
+// Everything here is pure so it can be tested without Electron.
+
+const { ROLES } = require('./security.cjs');
+
+const CHROME_HEIGHT = 40;
+const ZOOM_MIN = -3;
+const ZOOM_MAX = 3;
+const ZOOM_STEP = 0.5;
+const TITLE_LIMIT = 80;
+
+// Copied from the panel tokens (apps/web/src/design-system/v2/tokens.css). The
+// panel only chooses dark or light; no color from the page reaches these values.
+const PALETTES = Object.freeze({
+  dark: Object.freeze({
+    canvas: '#171719', canvasSoft: '#1d1d20', surface: '#2c2c31',
+    text: '#f5f1eb', textSoft: 'rgba(245,241,235,.78)', textMuted: 'rgba(245,241,235,.66)',
+    border: 'rgba(255,255,255,.1)', borderStrong: 'rgba(255,255,255,.16)',
+    brand: '#ff6b4a', onBrand: '#1c0d07',
+    success: '#55d39a', attention: '#e9b750', danger: '#f36a67',
+    categoryPrinters: '#8fb0ff', categoryDrawer: '#b4a0e0', categoryJournal: '#c97f9e',
+  }),
+  light: Object.freeze({
+    canvas: '#f3efe7', canvasSoft: '#faf8f3', surface: '#ffffff',
+    text: '#201c18', textSoft: 'rgba(32,28,24,.75)', textMuted: 'rgba(32,28,24,.62)',
+    border: 'rgba(40,32,24,.12)', borderStrong: 'rgba(40,32,24,.2)',
+    brand: '#c63817', onBrand: '#ffffff',
+    success: '#247a55', attention: '#956006', danger: '#c4423e',
+    categoryPrinters: '#3557c9', categoryDrawer: '#6f4dc4', categoryJournal: '#a6406b',
+  }),
+});
+
+const FONT_FACES = [
+  "@font-face { font-family: 'Hanken Grotesk Variable'; font-style: normal; font-display: swap; font-weight: 100 900;",
+  "  src: url(/fonts/hanken-grotesk-latin-wght-normal.woff2) format('woff2-variations'), url(/fonts/hanken-grotesk-latin-wght-normal.woff2) format('woff2');",
+  '  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }',
+  "@font-face { font-family: 'Space Grotesk Variable'; font-style: normal; font-display: swap; font-weight: 300 700;",
+  "  src: url(/fonts/space-grotesk-latin-wght-normal.woff2) format('woff2-variations'), url(/fonts/space-grotesk-latin-wght-normal.woff2) format('woff2');",
+  '  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }',
+].join('\n');
+
+const STATIC_TOKENS = [
+  "--ml-font-ui: 'Hanken Grotesk Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;",
+  "--ml-font-display: 'Space Grotesk Variable', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;",
+  '--ml-focus: #c63817;',
+  '--ml-duration-fast: 140ms;',
+  '--ml-duration-base: 220ms;',
+  '--ml-ease: cubic-bezier(0.2, 0, 0, 1);',
+  `--ml-chrome-height: ${CHROME_HEIGHT}px;`,
+  '--ml-caption-reserve: 150px;',
+].join(' ');
+
+function paletteTokens(theme) {
+  const p = PALETTES[theme];
+  return [`color-scheme: ${theme};`,
+    `--ml-canvas: ${p.canvas};`, `--ml-canvas-soft: ${p.canvasSoft};`, `--ml-surface: ${p.surface};`,
+    `--ml-text: ${p.text};`, `--ml-text-soft: ${p.textSoft};`, `--ml-text-muted: ${p.textMuted};`,
+    `--ml-border: ${p.border};`, `--ml-border-strong: ${p.borderStrong};`,
+    `--ml-brand: ${p.brand};`, `--ml-on-brand: ${p.onBrand};`,
+    `--ml-success: ${p.success};`, `--ml-attention: ${p.attention};`, `--ml-danger: ${p.danger};`,
+    `--ml-category-printers: ${p.categoryPrinters};`, `--ml-category-drawer: ${p.categoryDrawer};`,
+    `--ml-category-journal: ${p.categoryJournal};`].join(' ');
+}
+
+function buildThemeCss(theme) {
+  // The default block follows the current theme; the attribute blocks let the
+  // title bar switch live without reloading. Both come from the fixed table.
+  return `${FONT_FACES}\n:root { ${STATIC_TOKENS} ${paletteTokens(theme)} }\n` +
+    `:root[data-theme="dark"] { ${paletteTokens('dark')} }\n` +
+    `:root[data-theme="light"] { ${paletteTokens('light')} }\n`;
+}
+
+const THEME_CSS = Object.freeze({ dark: buildThemeCss('dark'), light: buildThemeCss('light') });
+
+function isTheme(value) {
+  return value === 'dark' || value === 'light';
+}
+
+/** Only `#rrggbb` is accepted; anything else is ignored (null). */
+function themeFromColor(color) {
+  if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) return null;
+  const channel = (offset) => {
+    const value = parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+  // 0.179 is where black and white text have the same contrast on the color.
+  return luminance < 0.179 ? 'dark' : 'light';
+}
+
+function themeCss(theme) {
+  return THEME_CSS[isTheme(theme) ? theme : 'dark'];
+}
+
+function overlayFor(theme) {
+  const palette = PALETTES[isTheme(theme) ? theme : 'dark'];
+  return { color: palette.canvas, symbolColor: palette.text, height: CHROME_HEIGHT };
+}
+
+/** Title from the panel: plain text, no brand suffix, at most 80 characters. */
+function cleanTitle(value) {
+  if (typeof value !== 'string') return '';
+  let title = value.replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  title = title.replace(/\s+(?:—|–|\||-|·)\s+(?:MaWall|Restaurant OS)$/u, '').trim();
+  if (title === 'MaWall' || title === 'Restaurant OS') return '';
+  const characters = Array.from(title);
+  return characters.length > TITLE_LIMIT ? `${characters.slice(0, TITLE_LIMIT - 1).join('').trimEnd()}…` : title;
+}
+
+function safeSize(value) {
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
+/** Bar on top (0–40), panel below it, opening screen over the panel area. */
+function layout({ width, height, fullScreen }) {
+  const w = safeSize(width);
+  const h = safeSize(height);
+  const top = fullScreen === true ? 0 : Math.min(CHROME_HEIGHT, h);
+  const app = { x: 0, y: top, width: w, height: h - top };
+  return { chrome: { x: 0, y: 0, width: w, height: top }, app, boot: { ...app } };
+}
+
+function clampZoom(level) {
+  if (!Number.isFinite(level)) return 0;
+  const stepped = Math.round(level / ZOOM_STEP) * ZOOM_STEP;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, stepped));
+}
+
+function nextZoomLevel(current, direction) {
+  if (direction === 'reset') return 0;
+  const base = clampZoom(current);
+  if (direction === 'in') return clampZoom(base + ZOOM_STEP);
+  if (direction === 'out') return clampZoom(base - ZOOM_STEP);
+  return base;
+}
+
+function zoomPercent(level) {
+  return Math.round(100 * 1.2 ** (Number.isFinite(level) ? level : 0));
+}
+
+/** Keyboard shortcuts handled without an application menu. */
+function shortcutFor(input) {
+  if (!input || input.type !== 'keyDown' || typeof input.key !== 'string') return null;
+  const { key } = input;
+  if (key === 'F5' || (input.control && key.toLowerCase() === 'r')) return 'reload';
+  if (key === 'F11' && !input.control && !input.alt && !input.meta) return 'fullscreen';
+  if (input.control && !input.alt && !input.meta) {
+    if (key === '=' || key === '+') return 'zoom-in';
+    if (key === '-' || key === '_') return 'zoom-out';
+    if (key === '0') return 'zoom-reset';
+  }
+  return null;
+}
+
+/** Counts only: no printer names, receipt content or customer data. */
+function printerSummary(routes, journal) {
+  const configured = ROLES.filter((role) => typeof routes?.[role] === 'string' && routes[role].length > 0).length;
+  const uncertain = Array.isArray(journal) ? journal.filter((attempt) => attempt?.status === 'uncertain').length : 0;
+  return { configured, total: ROLES.length, uncertain };
+}
+
+module.exports = { CHROME_HEIGHT, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, TITLE_LIMIT, PALETTES, THEME_CSS,
+  isTheme, themeFromColor, themeCss, overlayFor, cleanTitle, layout, clampZoom, nextZoomLevel,
+  zoomPercent, shortcutFor, printerSummary };

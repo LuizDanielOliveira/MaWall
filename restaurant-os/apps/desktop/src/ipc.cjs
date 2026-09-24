@@ -1,8 +1,8 @@
 'use strict';
 
-const { authorizeSender, requireArgs, validateRole } = require('./security.cjs');
+const { authorizeSender, requireArgs, validateRole, validateChromeAction } = require('./security.cjs');
 
-function registerIpc({ ipcMain, windows, printing, openSettings, retry, confirmTest, confirmDrawer, confirmAcknowledge }) {
+function registerIpc({ ipcMain, windows, printing, openSettings, retry, confirmTest, confirmDrawer, confirmAcknowledge, chrome }) {
   const handle = (channel, allowed, count, callback) => {
     ipcMain.handle(channel, async (event, ...args) => {
       authorizeSender(event, windows, allowed);
@@ -30,6 +30,13 @@ function registerIpc({ ipcMain, windows, printing, openSettings, retry, confirmT
       Buffer.from(`MAWALL - TESTE DE IMPRESSORA\nDestino: ${label}\nSem valor fiscal ou financeiro.\nConfira o papel na impressora.\n`, 'ascii'),
       Buffer.from([0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0])]);
     return printing.printTest(bytes.toString('base64'), role);
+  });
+  // Title bar: state snapshot and a closed list of actions, only from the bar's own view.
+  handle('mawall:chrome:state', ['chrome'], 0, () => chrome.getState());
+  ipcMain.handle('mawall:chrome:action', async (event, ...args) => {
+    authorizeSender(event, windows, ['chrome']);
+    const { name, anchor } = validateChromeAction(args, chrome.barSize());
+    await chrome.action(name, anchor);
   });
   handle('mawall:drawer:open', ['settings'], 0, async () => {
     const printerName = printing.getRoutes().cashier;

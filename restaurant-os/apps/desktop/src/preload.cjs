@@ -27,4 +27,17 @@ if (process.isMainFrame) {
       retry: () => ipcRenderer.invoke('mawall:retry'), openSettings: printing.openSettings,
     }));
   }
+  if (window.location.href === 'mawall-local://desktop/titlebar.html') {
+    contextBridge.exposeInMainWorld('mawallChrome', Object.freeze({
+      getState: () => ipcRenderer.invoke('mawall:chrome:state'),
+      action: (name, anchor) => (anchor === undefined
+        ? ipcRenderer.invoke('mawall:chrome:action', name)
+        : ipcRenderer.invoke('mawall:chrome:action', name, anchor)),
+      // The page receives only the state object, never the IPC event or sender.
+      onState: (callback) => {
+        if (typeof callback !== 'function') throw new TypeError('Callback inválido.');
+        ipcRenderer.on('mawall:chrome:state', (_event, state) => { callback(state); });
+      },
+    }));
+  }
 }
