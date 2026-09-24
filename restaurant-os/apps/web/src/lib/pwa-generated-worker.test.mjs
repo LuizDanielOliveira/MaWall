@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { webWorkboxPolicy } from '../../pwa-policy.mjs';
+
+const require = createRequire(new URL('../../package.json', import.meta.url));
+
+test('the actual VitePWA worker registers online navigation without its default invalid shell route', async t => {
+  const prefix = join(tmpdir(), 'mawall-pwa-policy-');
+  const directory = await mkdtemp(prefix);
+  t.after(async () => {
+    assert.ok(resolve(directory).startsWith(resolve(prefix)), 'remove only this generated fixture');
+    await rm(directory, { recursive: true, force: true });
+  });
+  await mkdir(join(directory, 'public'));
+  await Promise.all([
+    writeFile(join(directory, 'index.html'), '<!doctype html><html><head></head><body><script type="module" src="/entry.js"></script></body></html>'),
+    writeFile(join(directory, 'entry.js'), 'document.addEventListener("click", () => import("./screen.js"));'),
+    writeFile(join(directory, 'screen.js'), 'document.body.dataset.screen = "lazy-screen";'),
+    writeFile(join(directory, 'public', 'push-sw.js'), 'self.addEventListener("push", () => {});'),
+  ]);
+  const [{ build }, { VitePWA }] = await Promise.all([
+    import(pathToFileURL(require.resolve('vite')).href),
+    import(pathToFileURL(require.resolve('vite-plugin-pwa')).href),
+  ]);
+  await build({
+    configFile: false,
+    root: directory,
+    logLevel: 'silent',
+    plugins: VitePWA({ registerType: 'prompt', injectRegister: 'script', manifest: false, includeAssets: ['push-sw.js'], workbox: webWorkboxPolicy }),
+  });
+  const generated = await readFile(join(directory, 'dist', 'sw.js'), 'utf8');
+  assert.doesNotMatch(generated, /new\s+\w+\.NavigationRoute\(/, 'VitePWA must not inject a route ahead of our NetworkOnly strategy');
+  assert.doesNotMatch(generated, /createHandlerBoundToURL/, 'an unprecached default index aborts the worker before runtime routes register');
+  assert.match(generated, /new\s+\w+\.NetworkOnly\(/);
+  assert.match(generated, /PrecacheFallbackPlugin\(\{fallbackURL:["']\/index\.html\?__mawall_offline_shell=1["']/);
+  assert.match(generated, /url:["']index\.html\?__mawall_offline_shell=1["']/);
+  const files = await readdir(join(directory, 'dist', 'assets'));
+  const lazyChunk = files.find(file => /^screen-.*\.js$/.test(file));
+  assert.ok(lazyChunk, 'the test must emit a genuinely lazy chunk');
+  assert.ok(generated.includes(`assets/${lazyChunk}`), 'an unvisited route must already be precached');
+});

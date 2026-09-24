@@ -13,6 +13,7 @@ test('the whole immutable route graph survives including unvisited lazy routes',
   assert.deepEqual(transformed.manifest[0], { ...entries[0], url: OFFLINE_SHELL_URL.slice(1) });
   assert.equal(entries[0].url, 'index.html', 'do not mutate the build manifest');
   assert.equal(webWorkboxPolicy.directoryIndex, null);
+  assert.equal(webWorkboxPolicy.navigateFallback, null, 'disable the VitePWA default navigation route explicitly');
 });
 
 test('only same-origin document navigation has an offline shell, never API or sockets', () => {

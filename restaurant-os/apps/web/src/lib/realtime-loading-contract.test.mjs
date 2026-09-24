@@ -125,7 +125,7 @@ test("PWA preserves the complete code graph until its last client leaves", () =>
   assert.deepEqual(webWorkboxPolicy.globPatterns, ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}']);
   assert.equal(webWorkboxPolicy.skipWaiting, false);
   assert.equal(webWorkboxPolicy.clientsClaim, false);
-  assert.equal(webWorkboxPolicy.navigateFallback, undefined);
+  assert.equal(webWorkboxPolicy.navigateFallback, null);
   assert.deepEqual(webWorkboxPolicy.importScripts, ['/push-sw.js']);
   assert.match(viteSource, /start_url: '\/waiter'/);
   assert.match(viteSource, /name: 'realtime-transport'/);

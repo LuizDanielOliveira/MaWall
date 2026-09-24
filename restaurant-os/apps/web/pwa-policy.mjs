@@ -24,6 +24,10 @@ export const webWorkboxPolicy = {
   // The query alias stops precacheAndRoute from capturing / or /index.html
   // before our online navigation route. It is fetched from the same index file.
   directoryIndex: null,
+  // Omitting this is unsafe: VitePWA defaults to "index.html" and registers
+  // a NavigationRoute before runtimeCaching. That URL is deliberately not in
+  // the manifest, so createHandlerBoundToURL would abort worker evaluation.
+  navigateFallback: null,
   runtimeCaching: [
     {
       urlPattern: ({ request, url, sameOrigin }) => sameOrigin
