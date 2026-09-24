@@ -56,6 +56,15 @@ após eviction, binding e migração SQLite.
 O texto que chega ao dono vive so em `src/message.mjs`, em portugues e na ordem
 "o que quebrou, desde quando, o que fazer" — o detalhe tecnico fica por ultimo.
 
+Desde a tarefa 138 o alerta da frota (`api-fleet`) diz QUAL peca caiu e como
+(`problems[].component`/`kind` de `/health/fleet`, por lista fechada em
+`src/fleet-problems.mjs`; nome fora dela vira "uma peca nao identificada" e
+nunca e repassado; sem lista legivel, diz que nao sabe qual) — gravidade,
+limiar e deduplicacao nao mudaram. So chega ao Discord depois de o Worker ser
+republicado, e essa publicacao e manual, do dono e com a credencial dele
+(`wrangler deploy --tag <sha>`; passo a passo em
+`docs/releases/evidence/watchdog-readonly-release-diagnosis-2026-09-22.md`).
+
 ## `WATCHDOG_RELEASE_ROSTER`: a frota publica em pedacos
 
 A Railway constroi por servico. Cada `deploy/railway/<servico>/railway.json`

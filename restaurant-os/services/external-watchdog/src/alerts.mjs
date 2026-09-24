@@ -1,3 +1,4 @@
+import { safeFleetProblems } from "./fleet-problems.mjs";
 import { renderAlertMessage } from "./message.mjs";
 
 // VERSAO 2 — e a subida de versao APAGA o estado da versao 1 de proposito.
@@ -461,6 +462,9 @@ export function buildAlert(config, value) {
     expectedReleaseSha: shortSha(value.expectedReleaseSha),
     code: value.code,
     diagnostic: safeDiagnostic(value.diagnostic),
+    // Qual peca da frota reprovou. Revalidado aqui porque este e o ultimo
+    // ponto antes do texto do dono: token fora da lista fechada nao chega.
+    fleetProblems: safeFleetProblems(value.fleetProblems),
     firstFailureAt: value.firstFailureAt,
     consecutiveFailures: value.consecutiveFailures,
     runbook: "observability-watchdog",
@@ -536,6 +540,10 @@ function normalizeObservation(config, observation) {
     expectedReleaseSha: safeSha(observation.expectedReleaseSha),
     deploymentId: safeDeploymentId(observation.deploymentId),
     diagnostic: safeDiagnostic(observation.diagnostic),
+    // Como o `diagnostic`: vai para o alerta e NAO para o estado em KV. O
+    // placar de deduplicacao continua sendo so o codigo e a gravidade — qual
+    // peca caiu muda o texto, nunca quando o dono e interrompido.
+    fleetProblems: safeFleetProblems(observation.fleetProblems),
   };
 }
 
