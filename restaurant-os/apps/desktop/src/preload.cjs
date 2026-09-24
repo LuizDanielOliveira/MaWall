@@ -25,6 +25,7 @@ if (process.isMainFrame) {
   if (window.location.href === 'mawall-local://desktop/unavailable.html') {
     contextBridge.exposeInMainWorld('mawallUnavailable', Object.freeze({
       retry: () => ipcRenderer.invoke('mawall:retry'), openSettings: printing.openSettings,
+      status: () => ipcRenderer.invoke('mawall:unavailable:status'),
     }));
   }
   if (window.location.href === 'mawall-local://desktop/titlebar.html') {

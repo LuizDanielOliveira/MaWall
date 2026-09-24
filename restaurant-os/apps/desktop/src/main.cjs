@@ -53,6 +53,11 @@ let externalPromptOpen = false;
 let uncertainCount = -1;
 let unavailableLoading;
 let appLoading;
+let attemptSerial = 0;
+let currentAttempt = null;
+let countedAttempt = null;
+// What the unavailable page may show after it is loaded again: only a reason, times and a count.
+const unavailableFacts = { reason: 'load-failed', failedAttempts: 0, lastFailedAt: null, crashedAt: null };
 const chromeFields = { title: '', connection: 'loading', printers: { configured: 0, total: 3, uncertain: 0 },
   zoomPercent: 100, focused: true, fullScreen: false };
 
@@ -306,21 +311,48 @@ function refreshPrinterSummary() {
   }
 }
 
-async function showUnavailable() {
+function noteUnavailable(reason, contents) {
+  if (reason === 'crashed') {
+    unavailableFacts.reason = 'crashed';
+    unavailableFacts.crashedAt = Date.now();
+    return;
+  }
+  // One failure per opening attempt, however many events report it.
+  if (currentAttempt !== null) {
+    if (countedAttempt === currentAttempt) return;
+    countedAttempt = currentAttempt;
+  } else if (unavailableLoading || contents.getURL() === UNAVAILABLE_URL) return;
+  unavailableFacts.reason = 'load-failed';
+  unavailableFacts.failedAttempts += 1;
+  unavailableFacts.lastFailedAt = Date.now();
+}
+
+function unavailableStatus() {
+  return { ...unavailableFacts };
+}
+
+async function showUnavailable(reason = 'load-failed') {
   const contents = appContents();
   if (!contents) return;
-  updateChrome({ connection: 'unavailable' });
+  noteUnavailable(reason, contents);
+  updateChrome({ connection: unavailableFacts.reason === 'crashed' ? 'crashed' : 'unavailable' });
   if (contents.getURL() === UNAVAILABLE_URL) return;
   if (!unavailableLoading) unavailableLoading = contents.loadURL(UNAVAILABLE_URL).finally(() => { unavailableLoading = null; });
   await unavailableLoading;
 }
 
+function openingState() {
+  return ['crashed', 'reopening'].includes(chromeFields.connection) ? 'reopening' : 'loading';
+}
+
 async function loadAppOnce() {
   const contents = appContents();
   if (!contents) return;
-  updateChrome({ connection: 'loading' });
+  currentAttempt = ++attemptSerial;
+  updateChrome({ connection: openingState() });
   try { await contents.loadURL(APP_URL); }
   catch { await showUnavailable().catch(() => {}); }
+  finally { currentAttempt = null; }
 }
 
 /** One opening attempt at a time: a second request joins the first instead of aborting it. */
@@ -329,7 +361,10 @@ function loadApp() {
   return appLoading;
 }
 
-/** For the unavailable page: says so when the attempt did not reach the official panel. */
+/**
+ * For the unavailable page. A failed attempt normally replaces the page (error page, then a
+ * fresh unavailable page that reads unavailableStatus); when the page survives, it gets this error.
+ */
 async function retryFromUnavailable() {
   await loadApp();
   if (!isAppUrl(appContents()?.getURL() ?? '')) throw new Error('A conexão continua indisponível.');
@@ -415,21 +450,25 @@ async function chromeAction(name, anchor) {
 
 function watchApp(contents) {
   contents.on('did-start-navigation', (details) => {
-    if (details?.isMainFrame && !details.isSameDocument && isAppUrl(details.url)) updateChrome({ connection: 'loading' });
+    if (details?.isMainFrame && !details.isSameDocument && isAppUrl(details.url)) updateChrome({ connection: openingState() });
   });
   contents.on('did-finish-load', () => {
     const url = contents.getURL();
-    if (isAppUrl(url)) { updateChrome({ connection: 'ready' }); dismissBoot(); }
-    else if (url === UNAVAILABLE_URL) { updateChrome({ connection: 'unavailable' }); dismissBoot(); }
+    if (isAppUrl(url)) {
+      Object.assign(unavailableFacts, { reason: 'load-failed', failedAttempts: 0, lastFailedAt: null, crashedAt: null });
+      updateChrome({ connection: 'ready' });
+      dismissBoot();
+    } else if (url === UNAVAILABLE_URL) {
+      updateChrome({ connection: unavailableFacts.reason === 'crashed' ? 'crashed' : 'unavailable' });
+      dismissBoot();
+    }
     refreshZoom();
   });
   contents.on('did-fail-load', (_event, code, _description, failedUrl, isMainFrame) => {
     if (isMainFrame && code !== -3 && isAppUrl(failedUrl)) void showUnavailable().catch(() => {});
   });
-  contents.on('render-process-gone', () => {
-    updateChrome({ connection: 'unavailable' });
-    void showUnavailable().catch(() => {});
-  });
+  // The panel's own process stopped: not a network problem, and the bar says so.
+  contents.on('render-process-gone', () => { void showUnavailable('crashed').catch(() => {}); });
   contents.on('page-title-updated', (_event, title) => setPanelTitle(title));
   contents.on('did-change-theme-color', (_event, color) => {
     // Only the official panel chooses the theme, and only as dark or light.
@@ -637,7 +676,7 @@ async function start() {
     submitRaw: createRawSubmitter({ scriptPath: unpackedScriptPath(__dirname),
       powershellPath: path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') }),
   });
-  registerIpc({ ipcMain, printing, openSettings, retry: retryFromUnavailable,
+  registerIpc({ ipcMain, printing, openSettings, retry: retryFromUnavailable, unavailableStatus,
     windows: { app: () => appWindow, unavailable: () => appWindow, settings: () => settingsWindow, chrome: () => chromeWindow },
     chrome: { getState: chromeState, action: chromeAction, barSize },
     confirmTest: async () => (await dialog.showMessageBox(settingsWindow, { type: 'question', title: 'Teste de impressora',

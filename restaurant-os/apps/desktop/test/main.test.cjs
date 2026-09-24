@@ -26,8 +26,14 @@ function makeContents() {
     getPrintersAsync: async () => contents.printers,
     loadURL: (url) => {
       contents.loads.push(url);
-      if (contents.failing?.(url)) return Promise.reject(new Error('ERR_INTERNET_DISCONNECTED'));
-      const finish = () => { contents.mainFrame.url = url; contents.emit('did-finish-load'); };
+      // Every committed navigation is a new document in a new top frame: the old page is gone.
+      if (contents.failing?.(url)) {
+        // Like Chromium: an error page commits at the failed address, then the failure is reported.
+        contents.mainFrame = { url };
+        contents.emit('did-fail-load', {}, -106, 'ERR_INTERNET_DISCONNECTED', url, true);
+        return Promise.reject(new Error('ERR_INTERNET_DISCONNECTED'));
+      }
+      const finish = () => { contents.mainFrame = { url }; contents.emit('did-finish-load'); };
       if (contents.holding?.(url)) return new Promise((resolve) => { contents.release = () => { finish(); resolve(); }; });
       finish();
       return Promise.resolve();
@@ -775,17 +781,48 @@ test('local protocol serves the new pages, fonts and generated theme with the sa
   }
 });
 
-test('the unavailable page learns when its retry did not reach the panel', async (t) => {
-  const { appView, ipc } = await boot(t, { holdApp: (contents) => { contents.failing = (url) => url === APP_URL; } });
-  assert.equal(appView.webContents.getURL(), UNAVAILABLE_URL);
-  await assert.rejects(ipc.get('mawall:retry')(eventFor(appView.webContents)), /continua indisponível/);
-  await assert.rejects(ipc.get('mawall:retry')(eventFor(appView.webContents), 'extra'));
-  appView.webContents.failing = null;
-  await ipc.get('mawall:retry')(eventFor(appView.webContents));
-  assert.equal(appView.webContents.getURL(), APP_URL);
-  await assert.rejects(ipc.get('mawall:retry')(eventFor(appView.webContents)), /não autorizada/);
+test('after a failed retry the unavailable page is loaded again and can read when it failed', async (t) => {
+  const { appView, ipc, lastState } = await boot(t, { holdApp: (contents) => { contents.failing = (url) => url === APP_URL; } });
+  const app = appView.webContents;
+  const status = (page = eventFor(app)) => ipc.get('mawall:unavailable:status')(page).then(plain);
+  assert.equal(app.getURL(), UNAVAILABLE_URL);
+  const first = await status();
+  assert.deepEqual(Object.keys(first).sort(), ['crashedAt', 'failedAttempts', 'lastFailedAt', 'reason']);
+  assert.equal(first.reason, 'load-failed'); assert.equal(first.failedAttempts, 1); assert.equal(typeof first.lastFailedAt, 'number');
+  await assert.rejects(ipc.get('mawall:unavailable:status')(eventFor(app), 'extra'));
+  // The page that asks for the retry is replaced (error page, then a fresh unavailable page).
+  const asking = eventFor(app);
+  const loads = app.loads.length;
+  await ipc.get('mawall:retry')(asking).catch(() => {});
+  assert.deepEqual(app.loads.slice(loads), [APP_URL, UNAVAILABLE_URL]);
+  assert.notEqual(app.mainFrame, asking.senderFrame, 'the page that asked is gone');
+  await assert.rejects(ipc.get('mawall:unavailable:status')(asking), /não autorizada/);
+  const second = await status();
+  assert.equal(second.failedAttempts, 2);
+  assert.ok(second.lastFailedAt >= first.lastFailedAt);
+  assert.equal(lastState().connection, 'unavailable');
+  app.failing = null;
+  await ipc.get('mawall:retry')(eventFor(app)).catch(() => {});
+  assert.equal(app.getURL(), APP_URL);
+  assert.equal(lastState().connection, 'ready');
+  await assert.rejects(status(), /não autorizada/);
 });
 
+test('a stopped panel is reported as stopped, not as a network problem, until it reopens', async (t) => {
+  const { appView, ipc, chromeView, lastState } = await boot(t);
+  const app = appView.webContents;
+  app.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+  await settle();
+  assert.equal(app.getURL(), UNAVAILABLE_URL);
+  assert.equal(lastState().connection, 'crashed');
+  const facts = plain(await ipc.get('mawall:unavailable:status')(eventFor(app)));
+  assert.equal(facts.reason, 'crashed'); assert.equal(typeof facts.crashedAt, 'number'); assert.equal(facts.failedAttempts, 0);
+  const states = [];
+  const send = chromeView.webContents.send;
+  chromeView.webContents.send = (channel, value) => { states.push(value.connection); send(channel, value); };
+  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry');
+  assert.deepEqual(states, ['reopening', 'ready']);
+});
 test('without a tray icon, closing leaves through the normal quit path instead of hiding', async (t) => {
   const { main, app, notifications } = await boot(t, { trayFails: true });
   assert.equal(main.close(), false);

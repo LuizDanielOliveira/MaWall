@@ -78,3 +78,12 @@ test('title bar state subscription hands the page only the state, never the IPC 
   assert.throws(() => exposed.mawallChrome.onState());
   assert.equal(listeners.length, 1);
 });
+
+test('unavailable page bridge: retry, Dispositivos and the facts of the last failure, nothing else', async () => {
+  const { exposed, calls } = load('mawall-local://desktop/unavailable.html');
+  assert.deepEqual(Object.keys(exposed), ['mawallUnavailable']);
+  assert.deepEqual(Object.keys(exposed.mawallUnavailable).sort(), ['openSettings', 'retry', 'status']);
+  await exposed.mawallUnavailable.status();
+  assert.deepEqual(calls, [['mawall:unavailable:status']]);
+  assert.deepEqual(load('mawall-local://desktop/unavailable.html?x=1').exposed, {});
+});

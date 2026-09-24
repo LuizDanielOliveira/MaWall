@@ -12,7 +12,18 @@ const zoom = document.getElementById('zoom');
 const zoomLabel = document.getElementById('zoom-label');
 const menu = document.getElementById('menu');
 const live = document.getElementById('live');
-const NETWORK_HINT = 'O Windows informa conexão de rede. O estado do servidor aparece no próprio painel.';
+// Each label says only what this computer knows. The server's health is shown by the panel itself.
+const CONNECTION = {
+  ready: { text: 'Rede ok', tone: 'success',
+    hint: 'O Windows informa rede e o painel abriu. O estado do servidor aparece no próprio painel.' },
+  loading: { text: 'Conectando…', tone: 'attention', hint: 'Abrindo o painel do MaWall.' },
+  reopening: { text: 'Reabrindo o painel', tone: 'attention', hint: 'O painel parou e está sendo aberto de novo.' },
+  unavailable: { text: 'Painel não abriu', tone: 'danger', actionable: true,
+    hint: 'O painel oficial não abriu neste computador. Confira a internet.' },
+  crashed: { text: 'Painel parou', tone: 'danger', actionable: true,
+    hint: 'O painel parou neste computador. Depois de reabrir, confira nele o que estava em andamento.' },
+  offline: { text: 'Sem rede', tone: 'danger', hint: 'O Windows informa que este computador está sem rede.' },
+};
 
 let current = null;
 let pushed = false;
@@ -24,11 +35,10 @@ function count(value) {
 }
 
 function connectionView(state) {
-  if (state.connection === 'unavailable' || !navigator.onLine) {
-    return { text: 'Sem conexão', tone: 'danger', actionable: state.connection === 'unavailable' };
-  }
-  if (state.connection === 'loading') return { text: 'Conectando…', tone: 'attention', actionable: false };
-  return { text: 'Online', tone: 'success', actionable: false };
+  const known = Object.hasOwn(CONNECTION, state.connection) && state.connection !== 'offline' ? state.connection : 'loading';
+  // A stopped panel is a local fact; otherwise no network outranks what the panel last did.
+  if (!navigator.onLine && known !== 'crashed') return { ...CONNECTION.offline, actionable: known === 'unavailable' };
+  return CONNECTION[known];
 }
 
 function printersView(summary) {
@@ -53,7 +63,8 @@ function render(state) {
   connectionLabel.textContent = network.text;
   connection.dataset.tone = network.tone;
   connection.setAttribute('aria-disabled', network.actionable && !busy ? 'false' : 'true');
-  connection.title = network.actionable ? `${NETWORK_HINT} Clique para tentar abrir o MaWall de novo.` : NETWORK_HINT;
+  const action = state.connection === 'crashed' ? ' Clique para reabrir.' : ' Clique para tentar de novo.';
+  connection.title = network.actionable ? `${network.hint}${action}` : network.hint;
   if (network.text !== announced) {
     announced = network.text;
     live.textContent = `Conexão: ${network.text}`;
