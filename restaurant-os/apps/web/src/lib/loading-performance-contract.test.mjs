@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile as bytesDoArquivoAsync } from "node:fs/promises";
 import test from "node:test";
+import { webWorkboxPolicy } from "../../pwa-policy.mjs";
 
 /*
  * CRLF NORMALIZADO NA LEITURA (29/08/2026). A arvore no Windows vem em CRLF
@@ -143,8 +144,9 @@ test("navigation warms likely chunks and unrelated routes do not wait for tables
     shell,
     /cancelPendingPaletteLoad\(\);\s*modulesOpenerRef\.current = event\.currentTarget/,
   );
-  assert.match(vite, /theme-boot\\\.js/);
-  assert.match(vite, /assets\\\/pt-BR-/);
+  assert.match(vite, /workbox: webWorkboxPolicy/);
+  assert.ok(webWorkboxPolicy.globPatterns.includes("theme-boot.js"));
+  assert.ok(webWorkboxPolicy.globPatterns.includes("assets/*.{js,css}"), "all lazy locales remain available after a deploy");
 });
 
 test("entering the floor editor keeps the operational map visible while its chunk loads", () => {

@@ -135,7 +135,8 @@ export function resolveRequestPath(pathname, distribution = DIST) {
 /** Arquivo com hash no nome pode ser imutável; o HTML de entrada nunca. */
 export function cacheControlFor(extension, pathname) {
   if (extension === ".html") return "no-store";
-  if (pathname === "/sw.js" || extension === ".webmanifest") return "no-cache";
+  if (["/sw.js", "/registerSW.js", "/push-sw.js", "/theme-boot.js"].includes(pathname)
+    || extension === ".webmanifest") return "no-cache";
   // O carimbo de release (emitido pelo vite.config.ts a cada build) NAO tem
   // hash no nome: cacheado como imutavel, ele responderia o commit antigo para
   // sempre. Mesma politica declarada no Caddyfile, que e quem serve em producao.
@@ -250,8 +251,9 @@ export function createSpaServer(distribution = DIST) {
 
     // Alias sem redirect: sondas antigas continuam em /version.json e as novas
     // podem usar /version, recebendo os mesmos bytes do mesmo artefato.
-    const servedPathname =
-      pathname === VERSION_ALIAS_PATH ? VERSION_MANIFEST_PATH : pathname;
+    const servedPathname = pathname === "/api/app-recovery"
+      ? "/index.html"
+      : pathname === VERSION_ALIAS_PATH ? VERSION_MANIFEST_PATH : pathname;
     const requested = resolveRequestPath(servedPathname, distribution);
     if (!requested) {
       response.writeHead(400, SECURITY_HEADERS).end();

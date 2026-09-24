@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { webWorkboxPolicy } from './pwa-policy.mjs';
 import {
   WEB_PUBLIC_CONFIG_KEYS,
   publicConfigFingerprint,
@@ -371,68 +371,6 @@ const STUDIO_RUNTIME_CHUNKS = [
   { name: 'studio-art-staff', test: /[\\/]floor-map[\\/](?:StudioStaffAvatar|studio-staff-geometry)\.tsx?$/ },
 ].map(group => ({ ...group, priority: 20, entriesAware: true, includeDependenciesRecursively: false }));
 
-type WorkboxManifestEntry = {
-  url: string;
-  revision?: string | null;
-  integrity?: string;
-  size: number;
-};
-
-/**
- * Mantem no precache apenas o shell publico e o grafo estatico do garcom.
- * Assim, uma instalacao nova ainda abre `/waiter` sem rede, enquanto as telas
- * administrativas continuam sendo baixadas e cacheadas somente quando usadas.
- *
- * O catalogo pt-BR e nucleo + partes por rota. As DUAS entradas que o garcom
- * precisa (o nucleo e a parte `waiter`) tem de estar listadas explicitamente: o
- * caminhador abaixo so segue import RELATIVO ESTATICO lido do texto do bundle,
- * e as partes entram por import() dinamico. Esquecer a parte deixa o app do
- * garcom abrir offline mostrando chave crua — e nenhum gate acusa isso.
- *
- * `motion-features` entra pela mesma razao: o LazyMotion do provider raiz o
- * busca por import() dinamico (para tirar o pacote de animacoes do entry), e o
- * caminhador NAO segue import dinamico — por design, senao ele arrastaria as
- * areas administrativas inteiras para o precache. Sem esta entrada, uma
- * instalacao nova offline abre o garcom com as animacoes mortas para sempre.
- */
-function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
-  const entries = new Map(manifest.map((entry) => [entry.url, entry]));
-  const selected = new Set<string>();
-  const pending = manifest
-    .map((entry) => entry.url)
-    .filter((url) =>
-      /^(?:index\.html|registerSW\.js|theme-boot\.js|assets\/index-[^/]+\.(?:js|css)|assets\/pt-BR-[^/]+\.js|assets\/pt-BR\.waiter-[^/]+\.js|assets\/motion-features-[^/]+\.js|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
-        url,
-      ),
-    );
-
-  while (pending.length > 0) {
-    const url = pending.pop();
-    if (!url || selected.has(url) || !entries.has(url)) continue;
-    selected.add(url);
-    if (!url.endsWith('.js')) continue;
-
-    const source = readFileSync(resolve(process.cwd(), 'dist', url), 'utf8');
-    const imports = source.matchAll(
-      /(?:\bfrom\s*|\bimport\s*)["'](\.[^"']+)["']/g,
-    );
-    for (const match of imports) {
-      const dependency = new URL(
-        match[1],
-        `https://pwa.local/${url}`,
-      ).pathname.slice(1);
-      if (entries.has(dependency) && !selected.has(dependency)) {
-        pending.push(dependency);
-      }
-    }
-  }
-
-  return {
-    manifest: manifest.filter((entry) => selected.has(entry.url)),
-    warnings: [],
-  };
-}
-
 export default defineConfig(({ mode }) => {
   const hermetic = loadHermeticPublicProfile();
   const env = hermetic?.publicEnv ?? loadEnv(mode, process.cwd(), 'VITE_');
@@ -481,7 +419,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         // Injeta um registerSW.js EXTERNO (de 'self') — respeita a CSP e dispensa
         // o virtual:pwa-register (que puxaria workbox-window pro bundle).
         injectRegister: 'script',
@@ -514,59 +452,7 @@ export default defineConfig(({ mode }) => {
             },
           ],
         },
-        workbox: {
-          // O handler de Push mora fora daqui porque este service worker é
-          // GERADO, e arquivo gerado não aceita código escrito à mão. O
-          // importScripts o traz para dentro do MESMO worker — que é o que o
-          // Push exige: a inscrição pertence ao registro, não à aba.
-          importScripts: ['/push-sw.js'],
-          // O install baixa apenas o shell e o grafo estático do garçom.
-          // Outras áreas autenticadas entram no cache quando forem usadas.
-          globPatterns: [
-            'index.html',
-            'registerSW.js',
-            'theme-boot.js',
-            'assets/*.{js,css}',
-          ],
-          manifestTransforms: [criticalOfflineManifest],
-          // SPA: navegações caem no index.html — exceto API e realtime.
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api/, /^\/realtime/, /^\/socket\.io/],
-          // Assets possuem hash no nome: CacheFirst evita downloads repetidos e
-          // mantém as demais áreas disponíveis depois do primeiro uso online.
-          // API/realtime não casam com /assets/ e permanecem sempre na rede.
-          runtimeCaching: [
-            {
-              urlPattern: /\/assets\/.*\.(?:js|css)$/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'restaurant-os-runtime-code-v1',
-                cacheableResponse: { statuses: [200] },
-                expiration: {
-                  maxEntries: 128,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                  purgeOnQuotaError: true,
-                },
-              },
-            },
-            {
-              urlPattern: /\/assets\/.*\.(?:woff2?|ttf|otf)$/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'restaurant-os-runtime-fonts-v1',
-                cacheableResponse: { statuses: [200] },
-                expiration: {
-                  maxEntries: 16,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                  purgeOnQuotaError: true,
-                },
-              },
-            },
-          ],
-          cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
-        },
+        workbox: webWorkboxPolicy,
         devOptions: { enabled: false },
       }),
       cspPlugin(csp),

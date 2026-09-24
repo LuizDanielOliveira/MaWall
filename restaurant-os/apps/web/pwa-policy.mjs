@@ -1,0 +1,84 @@
+/**
+ * An installed release owns its complete code graph until its last tab closes.
+ * New documents use the network, while offline documents use that release's
+ * shell. Neither installing a release nor reconnecting reloads a working tab.
+ */
+export const OFFLINE_SHELL_URL = '/index.html?__mawall_offline_shell=1';
+
+export function offlineShellManifest(manifest) {
+  return {
+    manifest: manifest.map((entry) => entry.url === 'index.html'
+      ? { ...entry, url: OFFLINE_SHELL_URL.slice(1) }
+      : entry),
+    warnings: [],
+  };
+}
+
+/** @type {import('vite-plugin-pwa').VitePWAOptions['workbox']} */
+export const webWorkboxPolicy = {
+  importScripts: ['/push-sw.js'],
+  // Code only: no API responses, customer data, drafts or large media assets.
+  // Lazy routes are included so an open A tab still works after B replaces A.
+  globPatterns: ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}'],
+  manifestTransforms: [offlineShellManifest],
+  // The query alias stops precacheAndRoute from capturing / or /index.html
+  // before our online navigation route. It is fetched from the same index file.
+  directoryIndex: null,
+  runtimeCaching: [
+    {
+      urlPattern: ({ request, url, sameOrigin }) => sameOrigin
+        && request.mode === 'navigate'
+        && !/^\/(?:api|realtime|socket\.io)(?:\/|$)/.test(url.pathname),
+      handler: 'NetworkOnly',
+      options: {
+        fetchOptions: { cache: 'no-store' },
+        // NetworkFirst would persist HTML B under controller A, even when B's
+        // offline graph is not installed. Falling back to A keeps it coherent.
+        precacheFallback: { fallbackURL: OFFLINE_SHELL_URL },
+        plugins: [{
+          fetchDidSucceed: async ({ response }) => {
+            if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) {
+              throw new Error('NAVIGATION_DOCUMENT_UNAVAILABLE');
+            }
+            return response;
+          },
+        }],
+      },
+    },
+    {
+      urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/.*\.(?:js|css)$/.test(url.pathname),
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'restaurant-os-runtime-code-v1',
+        cacheableResponse: { statuses: [200] },
+        plugins: [{
+          // A may still control a newly opened B document. The waiting worker
+          // already precached B, but A's route table only knows its own hashes.
+          // Look up the exact immutable URL without touching session storage.
+          cachedResponseWillBeUsed: async ({ cachedResponse, request }) => {
+            if (cachedResponse) return cachedResponse;
+            for (const name of await caches.keys()) {
+              if (!name.startsWith('workbox-precache-') || !name.endsWith(self.registration.scope)) continue;
+              const response = await (await caches.open(name)).match(request);
+              if (response?.status === 200) return response;
+            }
+            return undefined;
+          },
+        }],
+        expiration: { maxEntries: 128, maxAgeSeconds: 60 * 60 * 24 * 30, purgeOnQuotaError: true },
+      },
+    },
+    {
+      urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/.*\.(?:woff2?|ttf|otf)$/.test(url.pathname),
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'restaurant-os-runtime-fonts-v1',
+        cacheableResponse: { statuses: [200] },
+        expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 365, purgeOnQuotaError: true },
+      },
+    },
+  ],
+  cleanupOutdatedCaches: true,
+  skipWaiting: false,
+  clientsClaim: false,
+};
