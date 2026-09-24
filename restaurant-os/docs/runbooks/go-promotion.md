@@ -45,7 +45,7 @@ automático não satisfaz a exigência literal `true`. Isso permanece blocker de
   deriva claims dos bytes reais e usa o builder canônico exportado pelo próprio
   verificador para gravar `go-artifact-manifest.json` JCS+LF;
 - `.github/workflows/ci.yml`: publica dist, oito shards Chromium (quatro por
-  tema) e agregado de 356 casos com sidecars run/attempt/SHA, sem servir o
+  tema) e agregado de 370 casos com sidecars run/attempt/SHA, sem servir o
   sidecar no runtime web;
 - `.github/workflows/security.yml`: publica o ZAP bruto da action pinada e o
   reempacota em staging explícito, com reports e sidecars canônicos, ZAP

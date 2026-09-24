@@ -31,8 +31,15 @@ const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 // isolamento da vitrine e platform-console passam a integrar o gate.
 // Diff bf062ff5 revisado: jobs, condicoes e budgets mantidos; nenhum
 // continue-on-error. Digest do blob Git LF, sem confiar no working tree.
+// 24/09/2026: full-quality ganha o passo incondicional dos testes do app
+// desktop; o job quality ganha Postgres/Redis de servico (copia exata de
+// full-quality), TEST_DATABASE_URL/REDIS_URL e teto 25 -> 40 min, porque
+// --required passou a rodar a integracao (tarefa 149); contagem Chromium
+// corrigida para 185/370 e o agregador renomeado para "Aggregate exact
+// 370-case Chromium evidence", junto de CI_JOB_NAMES (tarefa 107). Nenhum
+// passo removido, nenhuma condicao nova, nenhum continue-on-error novo.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:2ed221ae43ae8b5732072e98ffdf259a570f29ece5fa6f24ed8a474750048605";
+  "sha256:d3b41261f84a9f6055dea3d11ece3c68bd61a868a683aaa4e5a4d815902cc4b7";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.

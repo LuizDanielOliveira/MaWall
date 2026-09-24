@@ -252,7 +252,7 @@ jobs:
   # solta-lo. O teto do job continua em 40 min, que e folga larga sobre isso.
   #
   # O QUE CONTINUA MANUAL, E POR QUE. Os 8 shards Chromium (`browser-quality-*`
-  # abaixo) — 356 casos, dois temas, um build dedicado. Eles guardam contraste,
+  # abaixo) — 370 casos, dois temas, um build dedicado. Eles guardam contraste,
   # tokens e a11y, e nao invariante de dinheiro; sao o que de fato pesa na cota.
   # Dentro DESTE job, dois passos seguem presos ao dispatch: `check:program-truth`
   # (gate de ENVELHECIMENTO de documento, que o job `quality` ja roteia pelo
@@ -260,15 +260,13 @@ jobs:
   # de vermelho todo PR no dia em que a documentacao atrasasse) e a sonda de SHA
   # publicado (fala com producao pela rede; nao e assunto de PR).
   #
-  # DIVIDA CONHECIDA, DEIXADA A DESCOBERTO DE PROPOSITO. `scripts/gate-local.mjs`
-  # (linhas 695-707) afirma que os QUATRO jobs caros — este incluido — estao
-  # restritos ao dispatch manual, e o faz procurando a string
-  # `github.event_name == 'workflow_dispatch'` no bloco INTEIRO do job. Com o
-  # `if:` do job removido, a asserção continua verde por causa dos dois passos
-  # condicionados acima: ela passa sem ser verdade. E uma prova que nao prova, e
-  # o conserto é tirar `full-quality` daquela lista e afirmar no lugar que ele
-  # roda em `pull_request` — mudanca de UMA linha naquele arquivo, que nao cabia
-  # nesta entrega.
+  # O QUE O AUTOTESTE AFIRMA SOBRE ESTE JOB (revisto em 24/09/2026). O
+  # autoteste do roteador (`scripts/gate-local.mjs --self-test-plan`) ja tirou
+  # `full-quality` da lista de jobs presos ao dispatch e afirma o inverso: sem
+  # `if:` de job, nome exato do check exigido, `run: pnpm test:integration` e
+  # `run: pnpm test:e2e` presentes, os dois passos acima como os UNICOS que
+  # podem exigir dispatch e o passo do app desktop sem `if:` nem
+  # `continue-on-error:`. A divida que este paragrafo descrevia esta paga.
   full-quality:
     name: Full static, database and integration suite
     runs-on: ubuntu-latest
@@ -576,8 +574,8 @@ jobs:
           echo "FIREFOX_BIN=$binary" >> "$GITHUB_ENV"
           "$binary" --version
 
-      # The two 178-case Chromium matrices run in independent fail-closed
-      # shards below. Keeping them here as well would duplicate 356 cases and
+      # The two 185-case Chromium matrices run in independent fail-closed
+      # shards below. Keeping them here as well would duplicate 370 cases and
       # would make the old single process the timeout authority again.
       - name: Enforce non-sharded frontend quality gates
         run: >-
@@ -1004,7 +1002,7 @@ jobs:
           retention-days: 7
 
   browser-quality-aggregate:
-    name: Aggregate exact 356-case Chromium evidence
+    name: Aggregate exact 370-case Chromium evidence
     if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->'))) && needs.browser-quality-build.result == 'success' }}
     needs: [browser-quality-build, browser-quality-shard]
     runs-on: ubuntu-latest
