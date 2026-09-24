@@ -5,23 +5,27 @@
  * O workflow automatico usa `--plan` para classificar o diff dentro do job
  * obrigatorio. Mudanca irrelevante conclui explicitamente sem instalar
  * dependencias; workflow/deploy roda apenas o contrato correspondente; codigo
- * ou caminho desconhecido falha fechado e executa este gate requerido. As
- * suites de banco/processos e navegadores pertencem ao CI integral; drills e
- * a certificacao do release exigem suas provas especificas.
+ * ou caminho desconhecido falha fechado e executa este gate requerido, que
+ * desde 24/09/2026 inclui a integracao com Postgres real e a conta nova (tarefa
+ * 149). E2E, Kafka/Redpanda, provas de processo e navegadores pertencem ao CI
+ * integral; drills e a certificacao do release exigem suas provas especificas.
  *
  * Uso local:
- *   pnpm gate:local                 # gate requerido, local e reproduzivel
- *   pnpm gate:local -- --required   # mesmo gate, intencao explicita do CI
- *   pnpm gate:local -- --com-banco  # adiciona integracao e fresh-account
+ *   pnpm gate:local                 # gate rapido, sem banco
+ *   pnpm gate:local -- --required   # modo do CI: gate + integracao (Postgres)
+ *                                   # + conta nova (Postgres + Redis)
+ *   pnpm gate:local -- --com-banco  # gate rapido + as mesmas duas etapas de banco
  *   pnpm gate:local -- --fail-fast  # para no primeiro erro (modo do CI)
  *
  * Limites honestos:
- *  - o caminho padrao nao executa E2E, Kafka/Redpanda, browser matrix, restore
- *    nem o gate integral de release;
+ *  - nenhum modo executa E2E, Kafka/Redpanda, browser matrix, restore nem o
+ *    gate integral de release; o modo sem flag nao toca banco nenhum;
  *  - lint da API usa o orcamento existente; fixtures e cobertura financeira
  *    do recovery tem ratchets exatos de 7 achados e 1 coluna, respectivamente;
  *    o gate executa os unitarios atuais da API, sem contagem fixa;
- *  - `--com-banco` exige TEST_DATABASE_URL e, para fresh-account, REDIS_URL;
+ *  - `--required` e `--com-banco` exigem TEST_DATABASE_URL (integracao e conta
+ *    nova) e REDIS_URL (conta nova). Faltando alguma, o gate RECUSA antes da
+ *    primeira etapa, com saida 2: pular a etapa de banco seria falha aberta;
  *  - mudanca de layout ainda exige o gate de navegador no container Linux.
  */
 
@@ -1425,7 +1429,14 @@ const etapas = [
 
 assertFreshFrontendBundleStages(etapas);
 
-if (comBanco) {
+/*
+ * A INTEGRACAO ENTRA NO `--required`, 24/09/2026 (tarefa 149). Ate aqui a
+ * flag so mudava o rotulo do resumo: o job obrigatorio do CI rodava o gate sem
+ * banco nenhum, e a suite que carrega os invariantes de dinheiro ficava so no
+ * job integral. `--com-banco` continua valendo no modo local, com as mesmas
+ * duas etapas.
+ */
+if (comBanco || requiredMode) {
   etapas.push({
     nome: "integracao (Postgres real)",
     comando: "pnpm",
@@ -1438,6 +1449,33 @@ if (comBanco) {
     args: ["test:fresh-account:gate"],
     exige: ["TEST_DATABASE_URL", "REDIS_URL"],
   });
+}
+
+// RECUSA ANTECIPADA. Uma variavel ausente so apareceria nas ultimas etapas,
+// depois de todos os builds; e pula-las deixaria o gate verde sem ter tocado
+// banco. Entao a falta e medida ANTES da primeira etapa, e o gate sai com 2
+// sem executar nada. A checagem dentro do laco continua como defesa.
+const variaveisAusentes = new Map();
+for (const etapa of etapas) {
+  for (const nome of etapa.exige ?? []) {
+    if (process.env[nome]) continue;
+    variaveisAusentes.set(nome, [
+      ...(variaveisAusentes.get(nome) ?? []),
+      etapa.nome,
+    ]);
+  }
+}
+if (variaveisAusentes.size > 0) {
+  console.error(
+    `[gate:local] ${requiredMode ? "--required" : "--com-banco"}: variavel(is) de ambiente ausente(s); nenhuma etapa foi executada.`,
+  );
+  for (const [nome, etapasQueExigem] of variaveisAusentes) {
+    console.error(`  x ${nome} (exigida por: ${etapasQueExigem.join("; ")})`);
+  }
+  console.error(
+    "\nO gate required/--com-banco RECUSA em vez de pular: sem banco a integracao e a conta nova nao medem nada, e um verde assim seria falha aberta. Defina TEST_DATABASE_URL (Postgres local de teste) e REDIS_URL (Redis local) e rode de novo.",
+  );
+  process.exit(2);
 }
 
 const inicio = Date.now();
@@ -1518,9 +1556,9 @@ if (falhas.length > 0) {
 }
 
 console.log(
-  `\n[gate:local] OK - ${etapas.length} etapas verdes em ${minutos} min (${requiredMode ? "required" : "local"}).`,
+  `\n[gate:local] OK - ${etapas.length} etapas verdes em ${minutos} min (${requiredMode ? "required" : comBanco ? "local com banco" : "local"}).`,
 );
-if (!comBanco) {
+if (!comBanco && !requiredMode) {
   console.log(
     "[gate:local] Schema/migration/consulta exige nova rodada com --com-banco.",
   );
@@ -1529,5 +1567,5 @@ console.log(
   "[gate:local] Layout exige a matriz de navegador no container Linux.",
 );
 console.log(
-  "[gate:local] Lint API e contratos de recovery foram executados; 7 achados em fixtures e 1 coluna financeira seguem contidos por ratchets exatos. Banco, broker, restore real e certificacao do release exigem suas provas especificas.",
+  `[gate:local] Lint API e contratos de recovery foram executados; 7 achados em fixtures e 1 coluna financeira seguem contidos por ratchets exatos. ${comBanco || requiredMode ? "Integracao e conta nova rodaram contra Postgres/Redis reais; E2E, broker" : "Banco, broker"}, restore real e certificacao do release exigem suas provas especificas.`,
 );
