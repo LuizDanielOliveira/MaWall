@@ -5,6 +5,7 @@ export const PLATFORM_TENANT_TABS: readonly [
   "onboarding",
   "integrations",
   "data-health",
+  "ifood-orders",
   "impact",
 ];
 

@@ -354,6 +354,106 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
     return grant.id;
   }
 
+  /**
+   * O quadro do console da plataforma: cada conexao iFood da conta, a
+   * identidade EFETIVA que o grant precisa repetir (aplicativo da credencial
+   * selada e loja), e o grant vivo mais recente com o veredito de `hasGrant`.
+   *
+   * Existe porque emitir, renovar e revogar so tinham rota. O grant vale no
+   * maximo 30 dias e, vencido, o polling para e a loja fica offline no iFood;
+   * sem este quadro nao havia como ver a validade antes de vencer. So leitura:
+   * nenhuma chamada ao iFood e nenhum segredo na resposta (o `clientId` e o
+   * identificador publico do aplicativo).
+   */
+  async overview(tenantId: string, now = new Date()) {
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: { tenantId, provider: 'ifood' },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        publicId: true,
+        displayName: true,
+        provider: true,
+        status: true,
+        secretRef: true,
+        config: true,
+        adapterVersion: true,
+        executionRevision: true,
+        branch: { select: { name: true } },
+      },
+      orderBy: [{ branchId: 'asc' }, { createdAt: 'asc' }],
+    });
+    const rows = [];
+    for (const connection of connections) {
+      let identity: Awaited<ReturnType<typeof this.identity>> | null = null;
+      let identityError: string | null = null;
+      try {
+        identity = await this.identity(connection);
+      } catch (error) {
+        identityError =
+          error instanceof IfoodProductionDenied
+            ? error.code
+            : 'IFOOD_PRODUCTION_SOURCE_INVALID';
+      }
+      const config = (connection.config ?? {}) as Record<string, unknown>;
+      const grant = await this.prisma.integrationProductionGrant.findFirst({
+        where: {
+          tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+          provider: 'ifood',
+          revokedAt: null,
+        },
+        orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }],
+      });
+      const valid = Boolean(
+        grant &&
+        identity &&
+        grant.expiresAt > now &&
+        grant.clientId === identity.clientId &&
+        grant.merchantId === identity.merchantId &&
+        grant.credentialFingerprint === identity.credentialFingerprint &&
+        grant.adapterVersion === connection.adapterVersion &&
+        grant.executionRevision === connection.executionRevision,
+      );
+      rows.push({
+        branchId: connection.branchId,
+        branchName: connection.branch?.name ?? null,
+        publicId: connection.publicId,
+        displayName: connection.displayName,
+        status: connection.status,
+        executionRevision: connection.executionRevision,
+        adapterVersion: connection.adapterVersion,
+        merchantId:
+          identity?.merchantId ??
+          (typeof config.merchantId === 'string' && config.merchantId.trim()
+            ? config.merchantId.trim()
+            : null),
+        clientId: identity?.clientId ?? null,
+        identityError,
+        grant: grant
+          ? {
+              id: grant.id,
+              grantedAt: grant.grantedAt.toISOString(),
+              expiresAt: grant.expiresAt.toISOString(),
+              valid,
+              expired: grant.expiresAt <= now,
+              clientId: grant.clientId,
+              merchantId: grant.merchantId,
+              executionRevision: grant.executionRevision,
+              adapterVersion: grant.adapterVersion,
+              applicationApprovalEvidence: grant.applicationApprovalEvidence,
+              merchantAuthorizationEvidence:
+                grant.merchantAuthorizationEvidence,
+              reason: grant.reason,
+            }
+          : null,
+      });
+    }
+    return { generatedAt: now.toISOString(), connections: rows };
+  }
+
   /** Called only after a fresh successful, revision-fenced connection probe. */
   async issue(input: IssueIfoodProductionGrant) {
     if (this.config.get<string>('NODE_ENV') !== 'production')

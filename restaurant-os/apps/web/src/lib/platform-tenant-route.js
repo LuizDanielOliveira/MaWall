@@ -9,6 +9,9 @@ export const PLATFORM_TENANT_TABS = Object.freeze([
   "onboarding",
   "integrations",
   "data-health",
+  // "ifood-orders" nasceu em 25/09/2026: o grant de pedidos do iFood por loja
+  // (emitir, renovar, revogar, validade), que so existia como rota.
+  "ifood-orders",
   "impact",
 ]);
 

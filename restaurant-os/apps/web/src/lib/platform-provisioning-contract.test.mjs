@@ -342,17 +342,32 @@ test("capability de release desligada nao se disfarca de falha de carregamento",
   // quem valida o deep link, e mexer nela faria o bookmark cair em /platform
   // sem explicacao.
   assert.ok(has(platformPage, "visibleTenantTabs.map((tab) => ("));
+  // 25/09/2026: o filtro passou a esconder tambem "ifood-orders" (grant de
+  // pedidos do iFood), pelo gate do PILOTO. As duas abas de integracao seguem
+  // saindo pelo gate do pacote amplo, exatamente como antes.
   assert.ok(
     has(
       platformPage,
-      `        ? PLATFORM_TENANT_TABS.filter(
-            (tab) => tab !== "integrations" && tab !== "data-health",
-          )`,
+      `          !(
+            integrationsPolicy === "unavailable" &&
+            (tab === "integrations" || tab === "data-health")
+          ) && !(ifoodOrdersPolicy === "unavailable" && tab === "ifood-orders"),`,
+    ),
+  );
+  assert.ok(
+    has(
+      platformPage,
+      `releaseCapabilityQueryPolicy(
+    effectiveFlags,
+    "IFOOD_ORDERS_ENABLED",
+  );`,
     ),
   );
   const rota = read("./platform-tenant-route.js");
   assert.ok(
-    has(rota, '"integrations",') && has(rota, '"data-health",'),
+    has(rota, '"integrations",') &&
+      has(rota, '"data-health",') &&
+      has(rota, '"ifood-orders",'),
     "a lista canonica de abas nao pode encolher: parsePlatformTenantRoute depende dela",
   );
 

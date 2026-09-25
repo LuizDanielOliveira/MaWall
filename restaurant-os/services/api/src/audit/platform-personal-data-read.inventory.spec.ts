@@ -72,6 +72,8 @@ const LEITURAS_SEM_DADO_PESSOAL: Readonly<Record<string, string>> = {
     'Progresso das etapas de implantacao da conta. Estado de checklist.',
   'GET /platform/tenants/:tenantId/integrations/data-health':
     'Saude das conexoes de integracao: versao de adapter, contagens de registros e ultimo erro. Nenhum dado de cliente final atravessa.',
+  'GET /platform/tenants/:tenantId/integrations/ifood-production-grants':
+    'Grant de pedidos do iFood por loja: aplicativo e loja (identificadores de empresa), revisao, validade e as evidencias que a propria plataforma escreveu ao emitir. Nenhum cliente final, funcionario, quem emitiu ou segredo atravessa.',
   'GET /platform/commercial/plans':
     'Catalogo de planos da plataforma. Nao pertence a conta nenhuma.',
   'GET /platform/background-jobs/dead-letter':

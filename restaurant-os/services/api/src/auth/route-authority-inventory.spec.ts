@@ -418,6 +418,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /platform/tenants/:tenantId/commercial/subscription | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/tenants/:tenantId/commercial/usage | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/tenants/:tenantId/integrations/data-health | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/tenants/:tenantId/integrations/ifood-production-grants | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/tenants/:tenantId/onboarding | AUTHENTICATED | SuperAdminGuard',
   'GET /products | product.view',
   'GET /products/:id | product.view',

@@ -1,0 +1,338 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import {
+  click,
+  input,
+  loadComponent,
+  mount,
+  React,
+  waitFor,
+} from "./test-support/component-harness.mjs";
+import {
+  grantDaysLeft,
+  grantDefaultExpiryDate,
+  grantExpiryIso,
+  grantRowState,
+  GRANT_MAX_DAYS,
+} from "./ifood-production-grant-ui.js";
+
+/*
+ * PEDIDOS DO IFOOD: O GRANT POR LOJA (25/09/2026).
+ *
+ * O grant vale no maximo 30 dias e, vencido, a loja para de receber pedidos
+ * sem aviso. Ate esta data ele so existia como rota. Estes casos prendem: o
+ * estado de cada linha (o mesmo veredito do agendador, vindo do servidor), o
+ * corpo exato de emitir, renovar e revogar, e que nada sai sem evidencia.
+ */
+const require = createRequire(import.meta.url);
+const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+const t = (key) => key;
+const prefix = "platformPage.tenant.ifoodOrders.";
+const NOW = new Date("2026-09-25T15:00:00.000Z");
+
+test("the default expiry is the last Brasília day that still fits in 30 days", () => {
+  assert.equal(GRANT_MAX_DAYS, 30);
+  // 25/09 12:00 em Brasilia -> 24/10, e o fim desse dia cabe nos 30 dias.
+  assert.equal(grantDefaultExpiryDate(NOW), "2026-10-24");
+  const end = new Date(grantExpiryIso("2026-10-24"));
+  assert.equal(end.toISOString(), "2026-10-25T02:59:00.000Z");
+  assert.ok(end.getTime() - NOW.getTime() < 30 * 86_400_000);
+  // Mesmo no primeiro minuto do dia em Brasilia, ainda cabe.
+  const earliest = new Date("2026-09-25T03:00:00.000Z");
+  assert.ok(
+    new Date(grantExpiryIso(grantDefaultExpiryDate(earliest))).getTime() -
+      earliest.getTime() <
+      30 * 86_400_000,
+  );
+  assert.equal(grantExpiryIso("24/10/2026"), "");
+  assert.equal(grantDaysLeft("2026-09-30T15:00:00.000Z", NOW), 5);
+  assert.equal(grantDaysLeft("2026-09-20T15:00:00.000Z", NOW), 0);
+});
+
+test("row state follows the server verdict and warns five days ahead", () => {
+  const grant = (extra) => ({
+    valid: true,
+    expired: false,
+    expiresAt: "2026-10-20T15:00:00.000Z",
+    ...extra,
+  });
+  const state = (connection) => grantRowState(connection, NOW);
+  assert.equal(state({ identityError: null, grant: null }), "none");
+  assert.equal(state({ identityError: null, grant: grant() }), "valid");
+  assert.equal(
+    state({
+      identityError: null,
+      grant: grant({ expiresAt: "2026-09-30T15:00:00.000Z" }),
+    }),
+    "expiring",
+  );
+  assert.equal(
+    state({
+      identityError: null,
+      grant: grant({
+        valid: false,
+        expired: true,
+        expiresAt: "2026-09-24T15:00:00.000Z",
+      }),
+    }),
+    "expired",
+  );
+  assert.equal(
+    state({ identityError: null, grant: grant({ valid: false }) }),
+    "stale",
+  );
+  assert.equal(
+    state({ identityError: "IFOOD_PRODUCTION_KEY_MISSING", grant: grant() }),
+    "blocked",
+  );
+});
+
+const overview = () => ({
+  generatedAt: NOW.toISOString(),
+  connections: [
+    {
+      branchId: "branch-1",
+      branchName: "Matriz",
+      publicId: "pub-1",
+      displayName: "Loja piloto",
+      status: "DRAFT",
+      executionRevision: 4,
+      adapterVersion: 2,
+      merchantId: "merchant-1",
+      clientId: "client-aprovado",
+      identityError: null,
+      grant: null,
+    },
+    {
+      branchId: "branch-2",
+      branchName: "Filial",
+      publicId: "pub-2",
+      displayName: "Loja com grant",
+      status: "ACTIVE",
+      executionRevision: 7,
+      adapterVersion: 2,
+      merchantId: "merchant-2",
+      clientId: "client-aprovado",
+      identityError: null,
+      grant: {
+        id: "grant-2",
+        grantedAt: "2026-09-20T12:00:00.000Z",
+        expiresAt: "2026-09-28T12:00:00.000Z",
+        valid: true,
+        expired: false,
+        clientId: "client-aprovado",
+        merchantId: "merchant-2",
+        executionRevision: 7,
+        adapterVersion: 2,
+        applicationApprovalEvidence: "E-mail do iFood de 25/09/2026.",
+        merchantAuthorizationEvidence: "Loja autorizou no Portal.",
+        reason: "Piloto de pedidos reais.",
+      },
+    },
+    {
+      branchId: "branch-3",
+      branchName: "Sem chave",
+      publicId: "pub-3",
+      displayName: "Loja bloqueada",
+      status: "DRAFT",
+      executionRevision: 1,
+      adapterVersion: 2,
+      merchantId: "merchant-3",
+      clientId: null,
+      identityError: "IFOOD_PRODUCTION_KEY_MISSING",
+      grant: null,
+    },
+  ],
+});
+
+async function panel(handlers = {}) {
+  const calls = [];
+  const api = new Proxy(
+    {},
+    {
+      get(_target, method) {
+        return async (...args) => {
+          calls.push({ method, args });
+          const handler = {
+            platformIfoodProductionGrants: () => overview(),
+            platformIssueIfoodProductionGrant: (_t, _tenant, _b, _p, body) => ({
+              renewed: false,
+              id: "grant-new",
+              executionRevision: 4,
+              expiresAt: body.expiresAt,
+              modules: ["ORDER", "EVENTS"],
+            }),
+            platformRevokeIfoodProductionGrant: () => ({ revoked: true }),
+            ...handlers,
+          }[method];
+          assert.ok(handler, `unexpected request: ${String(method)}`);
+          return handler(...args);
+        };
+      },
+    },
+  );
+  const { PlatformTenantIfoodOrdersPanel } = loadComponent(
+    "components/platform/PlatformTenantIfoodOrdersPanel.tsx",
+    {
+      "react-i18next": {
+        useTranslation: () => ({ t, i18n: { language: "pt-BR" } }),
+      },
+      "../../lib/api": { api },
+    },
+  );
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: 0 },
+      mutations: { retry: false, gcTime: 0 },
+    },
+  });
+  const view = await mount(
+    PlatformTenantIfoodOrdersPanel,
+    { token: "fixture-token", tenantId: "tenant-1" },
+    (child) => React.createElement(QueryClientProvider, { client }, child),
+  );
+  await waitFor(() => view.element.querySelector(".pt-ifood-list"));
+  return {
+    view,
+    calls,
+    row: (name) =>
+      [...view.element.querySelectorAll(".pt-ifood-row")].find(
+        (node) => node.querySelector("header strong")?.textContent === name,
+      ),
+    button: (root, key) =>
+      [...root.querySelectorAll("button")].find((node) =>
+        node.textContent.includes(prefix + key),
+      ),
+    async cleanup() {
+      await view.unmount();
+      client.clear();
+    },
+  };
+}
+
+test("each store shows its grant state; a blocked identity cannot be issued", async () => {
+  const subject = await panel();
+  try {
+    assert.equal(subject.row("Loja piloto").className, "pt-ifood-row is-none");
+    assert.equal(
+      subject.row("Loja com grant").className,
+      "pt-ifood-row is-expiring",
+    );
+    assert.equal(
+      subject.row("Loja bloqueada").className,
+      "pt-ifood-row is-blocked",
+    );
+    assert.ok(
+      subject
+        .row("Loja bloqueada")
+        .textContent.includes(prefix + "identity.IFOOD_PRODUCTION_KEY_MISSING"),
+    );
+    assert.equal(
+      subject.button(subject.row("Loja bloqueada"), "issue").disabled,
+      true,
+    );
+    assert.ok(subject.button(subject.row("Loja com grant"), "renew"));
+    assert.ok(subject.button(subject.row("Loja com grant"), "revoke"));
+    assert.equal(
+      subject.button(subject.row("Loja piloto"), "revoke"),
+      undefined,
+    );
+  } finally {
+    await subject.cleanup();
+  }
+});
+
+test("issuing sends the tested revision, the effective identity and the evidence", async () => {
+  const subject = await panel();
+  try {
+    const row = subject.row("Loja piloto");
+    await click(subject.button(row, "issue"));
+    const form = subject.row("Loja piloto").querySelector("form");
+    const submit = [...form.querySelectorAll("button")].find(
+      (node) => node.type === "submit",
+    );
+    assert.equal(submit.disabled, true, "sem evidencia nada sai");
+    const [approval, merchant, reason] = form.querySelectorAll("textarea");
+    await input(approval, "E-mail do iFood de 25/09/2026: aprovado.");
+    await input(merchant, "Loja autorizou o app no Portal em 25/09.");
+    await input(reason, "curto");
+    assert.equal(submit.disabled, true, "motivo curto nao sai");
+    await input(reason, "Piloto de pedidos reais na loja piloto.");
+    await click(submit);
+    await waitFor(() =>
+      subject.calls.some(
+        ({ method }) => method === "platformIssueIfoodProductionGrant",
+      ),
+    );
+    const call = subject.calls.find(
+      ({ method }) => method === "platformIssueIfoodProductionGrant",
+    );
+    const [token, tenantId, branchId, publicId, body] = call.args;
+    assert.deepEqual(
+      [token, tenantId, branchId, publicId],
+      ["fixture-token", "tenant-1", "branch-1", "pub-1"],
+    );
+    assert.equal(body.expectedExecutionRevision, 4);
+    assert.equal(body.clientId, "client-aprovado");
+    assert.equal(body.merchantId, "merchant-1");
+    assert.equal(
+      body.expiresAt,
+      grantExpiryIso(grantDefaultExpiryDate(new Date())),
+    );
+    assert.equal(
+      body.applicationApprovalEvidence,
+      "E-mail do iFood de 25/09/2026: aprovado.",
+    );
+    assert.equal(body.reason, "Piloto de pedidos reais na loja piloto.");
+    await waitFor(() =>
+      subject.view.element.textContent.includes(prefix + "notice.granted"),
+    );
+  } finally {
+    await subject.cleanup();
+  }
+});
+
+test("renewing starts from the live grant's evidence", async () => {
+  const subject = await panel();
+  try {
+    await click(subject.button(subject.row("Loja com grant"), "renew"));
+    const [approval, merchant, reason] = subject
+      .row("Loja com grant")
+      .querySelectorAll("form textarea");
+    assert.equal(approval.value, "E-mail do iFood de 25/09/2026.");
+    assert.equal(merchant.value, "Loja autorizou no Portal.");
+    assert.equal(reason.value, "Piloto de pedidos reais.");
+  } finally {
+    await subject.cleanup();
+  }
+});
+
+test("revoking needs a reason and sends it with the grant id", async () => {
+  const subject = await panel();
+  try {
+    await click(subject.button(subject.row("Loja com grant"), "revoke"));
+    const form = subject.row("Loja com grant").querySelector("form");
+    const confirm = subject.button(form, "revokeConfirm");
+    assert.equal(confirm.disabled, true);
+    await input(form.querySelector("textarea"), "Loja saiu do piloto hoje.");
+    await click(confirm);
+    await waitFor(() =>
+      subject.calls.some(
+        ({ method }) => method === "platformRevokeIfoodProductionGrant",
+      ),
+    );
+    const call = subject.calls.find(
+      ({ method }) => method === "platformRevokeIfoodProductionGrant",
+    );
+    assert.deepEqual(call.args, [
+      "fixture-token",
+      "tenant-1",
+      "branch-2",
+      "grant-2",
+      { reason: "Loja saiu do piloto hoje." },
+    ]);
+  } finally {
+    await subject.cleanup();
+  }
+});
