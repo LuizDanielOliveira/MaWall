@@ -134,6 +134,16 @@ documento de entregador, localização em massa ou ferramenta da IA exfiltrando 
 - [ ] contato do controlador e do MaWall publicado;
 - [ ] backup/restore e legal hold definidos.
 
+**25/09/2026 — rascunhos para o piloto em [`docs/lgpd/`](./lgpd/README.md):**
+
+- contrato de operador;
+- aviso de privacidade, com o modelo para o restaurante;
+- suboperadores com dado e região;
+- procedimento de incidente, com responsável nomeado e tabletop.
+
+Os itens acima continuam desmarcados até a revisão jurídica e as confirmações
+do dono listadas no README da pasta.
+
 ## Backlog técnico originado
 
 | ID | Entrega |
