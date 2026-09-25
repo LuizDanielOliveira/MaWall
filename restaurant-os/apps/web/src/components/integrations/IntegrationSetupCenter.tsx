@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Store,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -28,6 +28,10 @@ import {
 } from "../../lib/integration-ui";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
+import {
+  IfoodOrdersPreparation,
+  type AuthoritySlotProps,
+} from "./IfoodOrdersPreparation";
 
 export type SetupWizardProps = {
   providers: IntegrationProvider[];
@@ -65,11 +69,21 @@ export function IntegrationSetupCenter({
   renderWizard,
   onOpenOperation,
   canViewChannelOrders = false,
+  canPrepareOrders = false,
+  authorityPanel,
 }: {
   token: string;
   renderWizard: (props: SetupWizardProps) => ReactNode;
   onOpenOperation?: (publicId: string) => void;
   canViewChannelOrders?: boolean;
+  /**
+   * Piloto de pedidos do iFood: autoridade e vinculo de itens, sem a central
+   * operacional. Vem da acao `integration-orders-prepare` (settings.manage +
+   * IFOOD_ORDERS_ENABLED), o mesmo gate das rotas no servidor.
+   */
+  canPrepareOrders?: boolean;
+  /** A matriz de autoridade da central, sem importar a central daqui. */
+  authorityPanel?: ComponentType<AuthoritySlotProps>;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -525,6 +539,13 @@ export function IntegrationSetupCenter({
                     </p>
                   </div>
                 </div>
+                {canPrepareOrders && !terminal && (
+                  <IfoodOrdersPreparation
+                    token={token}
+                    connection={connection}
+                    authorityPanel={authorityPanel}
+                  />
+                )}
                 <details className="ifood-connection-details">
                   <summary>
                     {t("integrations.center.onboarding.connectionDetails")}

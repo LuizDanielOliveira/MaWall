@@ -149,6 +149,111 @@ const enUSIntegrations: IntegrationsResource = {
         keepSecret:
           "Leave blank to keep the stored credential. It is never displayed again.",
       },
+      prepare: {
+        title: "Get ready for real orders",
+        intro:
+          "Complete these two steps before the first real order. An iFood order only enters the acceptance queue when every item in it has a product here. If one is missing, the order is held and iFood cancels it after 8 minutes.",
+        loading: "Loading products and links…",
+        loadError: "Could not load the products and links.",
+        retry: "Try again",
+        held: {
+          title: "Items from held orders: {{count}}",
+          body: "Pick the product here for each item. Once linked, the order enters the queue on the next iFood read, within 30 seconds.",
+          noName: "unnamed item",
+          code: "code {{code}}",
+          quantity: "qty {{count}}",
+          order: "order {{order}}",
+          pick: "Product here",
+          pickPlaceholder: "Choose the product",
+          link: "Link",
+          replaceWarning:
+            "This product is already linked to “{{name}}”. Linking here replaces that link.",
+        },
+        authority: {
+          step: "1. Who handles the order",
+          hint: "For the order to enter the acceptance queue and reach the kitchen, choose “The sale is ours” and turn on “Open the order here” and “Open a kitchen ticket when the order arrives”. Keep “Issue the tax invoice” off during the pilot.",
+        },
+        menu: {
+          step: "2. iFood menu",
+          hint: "For each product sold on iFood, type the item name exactly as it appears on the iFood menu. If the store filled in the “PDV code” in the Partner Portal, enter it too: it keeps working if the name changes.",
+          search: "Search product",
+          searchAria: "Search product by name or SKU",
+          progress: "{{linked}} of {{total}} active products linked",
+          bulk: "Link by the same name ({{count}})",
+          bulkConfirm_one:
+            "{{count}} active product without a link will be linked using the name here as the iFood name. First check that the name matches the iFood menu.",
+          bulkConfirm_other:
+            "{{count}} active products without a link will be linked using the name here as the iFood name. First check that the names match the iFood menu.",
+          bulkSkipped_one:
+            "{{count}} product is left out because the name repeats or already belongs to another link. Link it by hand.",
+          bulkSkipped_other:
+            "{{count}} products are left out because the name repeats or already belongs to another link. Link those one by one.",
+          confirm: "Confirm",
+          cancel: "Cancel",
+          truncated:
+            "Showing the first 500 products. Search by name and press Enter to find the others.",
+          empty: "No product found.",
+          other_one: "{{count}} link belongs to a product outside this list.",
+          other_other: "{{count}} links belong to products outside this list.",
+          columns: {
+            product: "Product here",
+            name: "Name on iFood",
+            code: "PDV code (optional)",
+            state: "Status",
+            actions: "Actions",
+          },
+          state: {
+            linked: "Linked",
+            changed: "Changed, not saved",
+            unlinked: "Not linked",
+            inactive: "Inactive",
+          },
+          noStation:
+            "No kitchen station: the order comes in, but no ticket is printed.",
+          nameAria: "iFood name of {{product}}",
+          codeAria: "PDV code of {{product}}",
+          unlinkAria: "Remove the link of {{product}}",
+          link: "Link",
+          save: "Save",
+          unlink: "Unlink",
+        },
+        reason: {
+          label: "Reason (kept in the audit trail)",
+          default: "iFood menu link made while preparing the store.",
+          tooShort: "Write a reason with at least 12 characters.",
+        },
+        notice: {
+          saved: "Link saved.",
+          savedMany_one: "{{count}} link saved.",
+          savedMany_other: "{{count}} links saved.",
+          resolved:
+            "Link saved. The held order enters the queue on the next iFood read.",
+          removed: "Link removed.",
+        },
+        errors: {
+          generic: "Could not save the link. Try again.",
+          taken:
+            "This iFood item is already linked to another product. Remove that link first.",
+          takenBy:
+            "This iFood item is already linked to “{{name}}”. Remove that link first.",
+          INTEGRATION_PRODUCT_LINK_DOES_NOT_COVER_ISSUE:
+            "This link does not resolve the held item: the iFood name or code does not match.",
+          INTEGRATION_PRODUCT_LINK_DUPLICATED:
+            "The same product, iFood name or code appears twice. Link those one by one.",
+          INTEGRATION_PRODUCT_LINK_CODE_INVALID:
+            "The PDV code has up to 120 characters, no spaces, and cannot start with “nome:” or “sem-referencia:”.",
+          INTEGRATION_PRODUCT_LINK_NAME_REQUIRED:
+            "Type the item name as it appears on iFood (up to 160 characters).",
+          INTEGRATION_PRODUCT_LINK_REASON_REQUIRED:
+            "Write a reason with 12 to 500 characters.",
+          INTEGRATION_PRODUCT_LINK_PRODUCT_NOT_FOUND:
+            "One of the products no longer exists in this branch. Reload the list.",
+          INTEGRATION_PRODUCT_LINK_NOT_FOUND:
+            "This product no longer has an iFood link. Reload the list.",
+          INTEGRATION_CONNECTION_TERMINAL:
+            "This connection is closed and does not accept links.",
+        },
+      },
       hub: {
         connectionsTitle: "Connections",
         openConnection: "Open connection",

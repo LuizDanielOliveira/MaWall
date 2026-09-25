@@ -45,6 +45,8 @@ import { ChannelMerchantService } from './channel-merchant.service';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
 import { IntegrationAuthorityController } from './integration-authority.controller';
 import { IntegrationAuthorityPolicyService } from './integration-authority-policy.service';
+import { IntegrationProductLinksController } from './integration-product-links.controller';
+import { IntegrationProductLinksService } from './integration-product-links.service';
 import { ChannelAvailabilityService } from './channel-availability.service';
 import { ChannelLogisticsReporterService } from './channel-logistics-reporter.service';
 import { ChannelOrderProgressService } from './channel-order-progress.service';
@@ -107,6 +109,10 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     // por que o pedido do canal nao abriu comanda nao pode exigir a
     // permissao de reconfigurar integracoes.
     IntegrationAuthorityController,
+    // Vinculo item do iFood -> produto daqui no piloto de pedidos. Fora do
+    // IntegrationsController porque la o mapeamento segue o pacote amplo, e
+    // este controlador inteiro e do piloto (IFOOD_ORDERS_ENABLED).
+    IntegrationProductLinksController,
   ],
   providers: [
     ReleaseCapabilityGuard,
@@ -171,6 +177,7 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     // pratica, instalacao nova espelhava para sempre e a unica forma de
     // mudar era SQL a mao no banco de producao.
     IntegrationAuthorityPolicyService,
+    IntegrationProductLinksService,
     // Antes do IntegrationSyncService, que os recebe como dependencias
     // opcionais e os aciona no proprio ciclo do scheduler de integracao.
     ChannelFinanceReconciliationService,
