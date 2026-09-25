@@ -72,11 +72,25 @@ As imagens do desinstalador e o selo da barra de tarefas também são gerados po
 - `src/main.cjs`: `BaseWindow` com três `WebContentsView`: barra (`mawall-local://desktop/titlebar.html`), painel (origem oficial fixa) e abertura (`boot.html`, sem preload e sem IPC). Todas com `sandbox`, `contextIsolation`, `webSecurity`, sem integração Node, sem `webview`.
 - `src/chrome.cjs`: paleta, `theme.css`, layout, título, zoom e atalhos (funções puras).
 - `src/window-state.cjs`, `src/tray.cjs`, `src/local-protocol.cjs`: estado da janela, bandeja/atalhos do Windows e protocolo local com lista fixa de arquivos.
-- A barra fala com o processo principal por `mawall:chrome:state` e `mawall:chrome:action` (lista fechada: `devices`, `menu`, `zoom-reset`, `retry`), aceitos só da própria barra, no frame principal e na URL exata.
+- A barra fala com o processo principal por `mawall:chrome:state` e `mawall:chrome:action` (lista fechada: `devices`, `menu`, `zoom-reset`; tentar de novo fica só na tela indisponível, por `mawall:retry`), aceitos só da própria barra, no frame principal e na URL exata.
 
 ## Distribuição
 
 O build local sem certificado gera um **piloto não assinado**, destinado à validação interna. Não tratar como distribuição pública homologada. Assinatura de código, canal de downloads e atualização/rollback precisam ser definidos antes da oferta aos restaurantes. Não orientar usuários a desativar SmartScreen ou antivírus.
+
+### Link de download (piloto)
+
+O instalador vai para o Cloudflare R2 do dono, com link público `r2.dev` (limitado, para o dono e o piloto; um domínio próprio vem antes da oferta aos restaurantes):
+
+```powershell
+pnpm --filter @restaurant-os/desktop package:win
+pnpm --filter @restaurant-os/desktop publish:win -- --dry-run   # mostra o que seria publicado
+pnpm --filter @restaurant-os/desktop publish:win
+```
+
+- Variáveis de ambiente, configuradas no ambiente e nunca no chat nem no repositório: `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Opcionais: `R2_BUCKET` (padrão `mawall-downloads`) e `R2_PUBLIC_URL`.
+- Cada versão fica em `windows/<versão>/MaWall-<versão>-windows-x64-setup.exe` e nunca é sobrescrita. O script baixa o arquivo de volta pelo link público e confere tamanho e SHA-256; só então grava `windows/latest.json` (versão, link, bytes, SHA-256, `signed: false`), o único arquivo que muda.
+- A assinatura SigV4 (`scripts/lib/sigv4.mjs`, sem dependências) é testada contra o vetor publicado pela AWS.
 
 Não publicar secrets dentro do pacote. As credenciais dos provedores continuam no backend; o cliente usa sua sessão separada. Chaves de assinatura pertencem ao ambiente restrito de build.
 

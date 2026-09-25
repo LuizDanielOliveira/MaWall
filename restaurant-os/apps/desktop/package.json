@@ -10,7 +10,8 @@
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
     "package:win": "electron-builder --win nsis --x64 --publish never",
-    "package:dir": "electron-builder --win --x64 --dir --publish never"
+    "package:dir": "electron-builder --win --x64 --dir --publish never",
+    "publish:win": "node scripts/publish-release.mjs"
   },
   "devDependencies": {
     "electron": "44.4.4",
