@@ -1231,7 +1231,10 @@ test("manifesto v2 separa policy de migration e rollback observado por servico",
   // tinha caido, e o dono decidiu "preparar tudo; eu ligo depois"
   // (docs/releases/cupom-vale-decisao-do-dono-PENDENTE-2026-09-24.md). Ate
   // esta data a linha do vale exigia "false" — a verdade velha, trocada aqui
-  // pela nova, e nao apagada.
+  // pela nova, e nao apagada. Os pedidos do iFood viraram "true" em 25/09/2026:
+  // o iFood aprovou Order e Events, e o dono decidiu operar so esse escopo
+  // (docs/releases/ifood-pedidos-decisao-do-dono-2026-09-25.md). As duas chaves
+  // da parede INT-01 continuam "false" logo abaixo.
   //
   // AS VIZINHAS CONTINUAM AQUI DE PROPOSITO, e agora valem mais do que quando
   // so o Pix tinha saido: cada saida individual e uma chance de arrastar as
@@ -1243,6 +1246,7 @@ test("manifesto v2 separa policy de migration e rollback observado por servico",
   assert.equal(manifest.betaProfile.TERMINAL_PAYMENTS, "false");
   assert.equal(manifest.betaProfile.PUBLIC_VOUCHER_ON_DELIVERY, "true");
   assert.equal(manifest.betaProfile.PUBLIC_COUPON, "true");
+  assert.equal(manifest.betaProfile.IFOOD_ORDERS_ENABLED, "true");
   assert.equal(manifest.betaProfile.IFOOD_ENABLED, "false");
   assert.equal(manifest.betaProfile.INTEGRATION_WRITES_ENABLED, "false");
 
@@ -1255,8 +1259,13 @@ test("manifesto v2 separa policy de migration e rollback observado por servico",
   // A FOLGA DO CANARIO E DO AMBIENTE, NUNCA DO MANIFESTO. O ensaio aceita
   // `PUBLIC_COUPON=false` no ambiente real (BETA_PROFILE_CANARY_REVERSIBLE),
   // mas o manifesto declara a intencao e continua exato: um manifesto que
-  // declare "false" para cupom ou vale e outra intencao, e reprova aqui.
-  for (const key of ["PUBLIC_COUPON", "PUBLIC_VOUCHER_ON_DELIVERY"]) {
+  // declare "false" para cupom, vale ou pedidos do iFood e outra intencao, e
+  // reprova aqui.
+  for (const key of [
+    "PUBLIC_COUPON",
+    "PUBLIC_VOUCHER_ON_DELIVERY",
+    "IFOOD_ORDERS_ENABLED",
+  ]) {
     const reverted = validManifest();
     reverted.betaProfile[key] = "false";
     assert.match(
@@ -1457,10 +1466,12 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
  * passa a aceitar LIGAR uma superficie no ambiente sem o manifesto declarar —
  * e isso nao e freio, e porta. Este caso existe desde 24/09/2026 (tarefa 22),
  * quando cupom e vale entraram no mapa e o mapa passou de duas para quatro
- * chaves: quanto maior a lista, mais facil uma entrada invertida passar.
+ * chaves: quanto maior a lista, mais facil uma entrada invertida passar. Em
+ * 25/09/2026 os pedidos do iFood fizeram a quinta.
  */
 test("mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado", () => {
   assert.deepEqual(Object.keys(BETA_PROFILE_CANARY_REVERSIBLE).sort(), [
+    "IFOOD_ORDERS_ENABLED",
     "PUBLIC_CARD_ONLINE",
     "PUBLIC_COUPON",
     "PUBLIC_PIX_ONLINE",
