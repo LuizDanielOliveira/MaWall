@@ -176,9 +176,17 @@ describe('retrato de prontidao', () => {
     expect(
       result.items.find((item) => item.key === 'homologation_order'),
     ).toMatchObject({ status: 'READY' });
+    // App aprovado pelo iFood em 25/09 (ifood-readiness-evidence.ts): a
+    // liberacao do app fica pronta, e a loja e a operacao seguem travadas.
     expect(
       result.items.find((item) => item.key === 'ifood_application_review'),
-    ).toMatchObject({ status: 'BLOCKED' });
+    ).toMatchObject({
+      status: 'READY',
+      evidence: {
+        applicationStatus: 'APPROVED',
+        credentialIdentityVerified: false,
+      },
+    });
     expect(
       result.items.find((item) => item.key === 'ifood_merchant_authorization'),
     ).toMatchObject({ status: 'BLOCKED' });
