@@ -76,7 +76,15 @@ Pedido do dono: a rede aparecia duas vezes (barra e painel), e minimizar, maximi
 - Menu: "Tamanho original" desabilitado em 100%; "Tela cheia" com marca de seleção.
 - Tela indisponível: uma linha diz o que o Windows informa ("sem rede" ou "rede, mas o painel não abriu"); quando o painel para, o título vira "O painel do MaWall parou" e a barra de tarefas mostra "O painel parou — MaWall". A barra de Dispositivos segue a mesma geometria (marca na cor do texto em x = 16).
 - Instalador: uma janela de 480×340 com a marca, "Instalando o MaWall" / "Atualizando o MaWall", barra de progresso real que nunca volta (plugin `MawallProgress`) e "Abrindo o MaWall…" até a janela do MaWall aparecer. Sem páginas de assistente, por usuário, sem escolha de pasta. Espaço em disco e Windows 10+ conferidos antes de mudar qualquer coisa. Um MaWall aberto nunca é fechado à força: da 0.1.0-beta.3 em diante ele recebe `--mawall-quit=installer` e sai pelo caminho de **Sair do MaWall**; versões anteriores são fechadas pela bandeja, com instruções.
-- Link de download próprio: `pnpm --filter @restaurant-os/desktop publish:win` envia o instalador ao Cloudflare R2 do dono (URL pública r2.dev, para o dono e o piloto). A versão publicada nunca é sobrescrita; o arquivo é baixado de volta pelo link público e conferido (tamanho e SHA-256) antes de `windows/latest.json` apontar para ele. As chaves vêm só das variáveis de ambiente. Ainda não publicado: as variáveis não existem nesta sessão.
+- Link de download próprio: `pnpm --filter @restaurant-os/desktop publish:win` envia o instalador ao Cloudflare R2 do dono (URL pública r2.dev, para o dono e o piloto). A versão publicada nunca é sobrescrita; o arquivo é baixado de volta pelo link público e conferido (tamanho e SHA-256) antes de `windows/latest.json` apontar para ele. As chaves vêm só das variáveis de ambiente.
+
+### Publicação (25/09/2026)
+
+- **Link:** [mawall.com.br/baixar](https://mawall.com.br/baixar), página do site (siteMaWall). O botão passa por `/baixar/windows`, que redireciona (307) para o arquivo no R2; `/baixar/windows/0.1.0-beta.3` fica fixo nesta versão.
+- **Arquivo:** `MaWall-0.1.0-beta.3-windows-x64-setup.exe`, 120.356.773 bytes, SHA-256 `8582f4bf94456cbd485681ddef60659dfb2b73ca17bc533d1100c3043dee6c41`, sem assinatura digital.
+- **Origem:** gerado da árvore do commit 491b37e8. Os 35 arquivos do app empacotado são idênticos byte a byte aos da `main` em 72113d9f; o `raw-print.ps1` com CRLF, como pede o `.gitattributes`.
+- **Envio:** pelo painel da Cloudflare, feito pelo dono, na raiz do bucket `mawall-downloads`, às 11:17:53 UTC. As chaves do R2 não passaram por esta sessão, e o `publish:win` não foi usado nesta versão. As próximas vão por ele para `windows/<versão>/`.
+- **Conferência:** o arquivo foi baixado de volta pelo link público e pelo caminho do botão (`mawall.com.br/baixar/windows`, 308 para `www` e 307 para o R2). Nos dois casos, mesmo tamanho e mesmo SHA-256, idêntico byte a byte; o ETag do R2 é o MD5 do original. Em produção, `/baixar` responde 200 com `X-Robots-Tag: noindex, nofollow`, e a página e o `baixar.json` publicados são idênticos aos do repositório.
 
 ### Evidências locais (Linux)
 
