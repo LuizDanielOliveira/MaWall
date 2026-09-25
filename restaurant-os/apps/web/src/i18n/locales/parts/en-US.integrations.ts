@@ -52,8 +52,69 @@ const enUSIntegrations: IntegrationsResource = {
         savedStep: "Store details",
         savedHint: "Details saved",
         accessStep: "iFood access",
-        accessHint: "Check authorization",
         accessChecked: "Checked this session",
+        journey: {
+          title: "STEP BY STEP",
+          count: "{{done}} of {{total}} steps",
+          elsewhere:
+            "Done under “Get ready for real orders”, by whoever manages integrations.",
+          pilotOff: "Available once MaWall turns on the orders pilot.",
+          owner: {
+            you: "With you",
+            store: "With the store, in the Partner Portal",
+            mawall: "With MaWall",
+            auto: "Automatic",
+          },
+          store: {
+            missing: "The store ID is missing: use Edit details.",
+          },
+          authorization: {
+            pending:
+              "The store approves MaWall's access in the Partner Portal. Then click Verify access.",
+            stored: "Checked on {{time}}",
+            live: "Checked: the connection is activated.",
+            notOwned:
+              "The store has not approved MaWall in the Partner Portal yet, or the ID is different.",
+            probeFailed:
+              "iFood refused the store lookup. This is on MaWall's side, not the store's.",
+            failed: "iFood did not confirm the access. Code: {{code}}.",
+          },
+          authority: {
+            title: "Who handles the order",
+            pending:
+              "Under “Get ready for real orders”, choose “The sale is ours” and turn on “Open the order here”.",
+            done: "Saved: the iFood order opens here and opens a kitchen ticket.",
+            doneNoKitchen:
+              "Saved: the order opens here, but no kitchen ticket is opened.",
+            blocked:
+              "As it is, the iFood order does not enter the queue: turn on “Open the order here”.",
+          },
+          menu: {
+            title: "iFood menu linked",
+            pending:
+              "Under “Get ready for real orders”, link the products sold on iFood.",
+            done: "{{linked}} of {{total}} active products linked",
+            linked_one: "{{count}} product linked",
+            linked_other: "{{count}} products linked",
+            held_one:
+              "{{count}} held item: link it now, iFood cancels in 8 minutes.",
+            held_other:
+              "{{count}} held items: link them now, iFood cancels in 8 minutes.",
+          },
+          release: {
+            title: "MaWall activation",
+            done: "Activated: the connection is live.",
+            waiting: "The store is ready. MaWall checks and activates.",
+            todo: "After the steps above.",
+          },
+          orders: {
+            done: "Last iFood read: {{time}}.",
+            waiting: "Activated. Waiting for the first iFood read.",
+            stale: "Activated, but the last iFood read was on {{time}}.",
+            degraded: "The iFood read is failing. MaWall retries on its own.",
+            paused: "Connection paused: nothing is read from iFood.",
+          },
+        },
         ordersStep: "Receive orders",
         ordersHint: "After activation",
         nextStep: "NEXT STEP",
@@ -75,19 +136,19 @@ const enUSIntegrations: IntegrationsResource = {
         guideHint: "Each step has an owner. Follow the process here.",
         guide: {
           application: {
-            title: "Approved application",
-            body: "iFood reviews and approves the application connecting the systems. MaWall follows this step.",
-            owner: "iFood and MaWall",
+            title: "MaWall requests access to your store",
+            body: "Using the store's CNPJ, MaWall requests access on iFood.",
+            owner: "MaWall",
           },
           permission: {
-            title: "Your store authorizes",
-            body: "The restaurant owner authorizes the application on iFood. The store ID must match the connection.",
+            title: "The store approves in the Partner Portal",
+            body: "The owner approves the request in the iFood Partner Portal, where the store ID also is.",
             owner: "Store owner",
           },
           operation: {
-            title: "Verified operation",
-            body: "MaWall activates the authorized connection and verifies order receipt and progress with the store.",
-            owner: "MaWall and your store",
+            title: "Register here, and MaWall activates",
+            body: "Register the store with its ID and verify access. The connection's step by step shows what is missing and who does it.",
+            owner: "You and MaWall",
           },
         },
         openPartner: "Open Partner Portal",

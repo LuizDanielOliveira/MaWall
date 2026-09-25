@@ -955,33 +955,12 @@ const enUS: TranslationResource = {
       callNext: "Call {{name}}",
       seatNext: "Seat {{name}} - {{count}} guest(s)",
       capacityMismatch: "This table cannot fit the party.",
-      transferTo: "Move service (the bill goes along)",
-      transferEffect:
-        "Pick the new table: the party changes place carrying its orders, bill and service time. This table becomes free.",
-      transferEffectPicked:
-        "Table {{from}} becomes table {{to}} — orders, bill and time move along. {{from}} becomes free.",
-      transferConfirm:
-        "Move the service from table {{from}} to table {{to}}?\n\nOrders, bill and time move along, and {{from}} becomes free. It stays a single bill.",
-      selectFreeTable: "Choose a free table",
-      noFreeTable: "No free table",
       transfer: "Move service",
-      transferTo_action: "Move to table {{to}}",
-      mergeInto: "Merge tables and bills into one",
-      mergeEffect:
-        "Pick the other occupied table: the two bills become one. This table's bill is closed and its items move to the other.",
-      mergeEffectPicked:
-        "Items from table {{from}} move to table {{to}}'s bill and the two become a single bill. Table {{from}}'s bill is closed.",
-      selectOccupiedTable: "Choose an occupied table",
-      noOccupiedTable: "No other open service",
       merge: "Merge tables and bills",
-      merge_action: "Merge everything into table {{to}}'s bill",
-      mergeConfirm:
-        "Merge table {{from}}'s bill into table {{to}}'s bill?\n\nItems from {{from}} move to {{to}} and ONE bill remains. Table {{from}}'s bill is closed and kept in history. This does not undo itself.",
       transferReason: "Transfer from the dining room floor plan",
       mergeReason: "Consolidation from the dining room floor plan",
       called: "{{name}} was called.",
       seated: "{{name}} was seated and service was opened.",
-      transferred: "Service transferred successfully.",
       merged: "Services consolidated with history preserved.",
       failed: "The operation could not be completed.",
     },

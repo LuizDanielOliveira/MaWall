@@ -1192,3 +1192,222 @@ test("same-name candidates use the server's name normalization and never steal a
   // vinculo fora da lista. O inativo nem entra na conta.
   assert.equal(skipped, 4);
 });
+
+/* ------------------------------------------ passo a passo do piloto (25/09) */
+
+const journeySteps = (view) => [
+  ...view.element.querySelectorAll(".ifood-journey-steps > li"),
+];
+const journeyStates = (view) =>
+  journeySteps(view).map((step) => step.className);
+const savedAuthority = {
+  ...defaultAuthority,
+  isDefault: false,
+  authorityMode: "RESTAURANT_OS_SOR",
+  ownsOrderLifecycle: true,
+  ownsKitchenTickets: true,
+  reason: "Piloto de pedidos do iFood",
+  updatedAt: "2026-09-25T12:00:00.000Z",
+  effects: {
+    ...defaultAuthority.effects,
+    mayMaterializeOrder: true,
+    mayCreateKitchenTickets: true,
+    mayCommandProvider: true,
+    decisionReason: "authority_restaurant_os_sor",
+  },
+};
+
+test("o passo a passo mostra os seis passos, a barra e quem faz o proximo", async () => {
+  const view = await setup({ rows: [connection] });
+  try {
+    const bar = view.element.querySelector(
+      '.ifood-journey [role="progressbar"]',
+    );
+    assert.equal(bar.getAttribute("aria-valuemin"), "0");
+    assert.equal(bar.getAttribute("aria-valuemax"), "6");
+    assert.equal(bar.getAttribute("aria-valuenow"), "1");
+    assert.equal(bar.querySelectorAll("span").length, 6);
+    assert.deepEqual(journeyStates(view), [
+      "is-done",
+      "is-current",
+      "is-unknown",
+      "is-unknown",
+      "is-todo",
+      "is-todo",
+    ]);
+    const steps = journeySteps(view);
+    // O proximo passo diz quem faz: a loja, no Portal do Parceiro.
+    assert.ok(
+      steps[1].textContent.includes(prefix + "onboarding.journey.owner.store"),
+    );
+    assert.ok(
+      steps[1].textContent.includes(
+        prefix + "onboarding.journey.authorization.pending",
+      ),
+    );
+    // Passo feito nao repete quem faz.
+    assert.equal(steps[0].querySelector(".ifood-journey-owner"), null);
+    // Sem o piloto ligado, autoridade e cardapio dizem por que nao aparecem.
+    assert.ok(
+      steps[2].textContent.includes(prefix + "onboarding.journey.pilotOff"),
+    );
+    // E nada de ler autoridade ou vinculos fora do gate do piloto.
+    assert.equal(
+      view.calls.some(({ method }) =>
+        /Authority|ProductLinks/.test(String(method)),
+      ),
+      false,
+    );
+  } finally {
+    await view.cleanup();
+  }
+
+  const noProfile = await setup({
+    rows: [connection],
+    props: { ordersPilot: true },
+  });
+  try {
+    // Piloto ligado, perfil sem settings.manage: diz onde e por quem se faz.
+    assert.ok(
+      journeySteps(noProfile)[2].textContent.includes(
+        prefix + "onboarding.journey.elsewhere",
+      ),
+    );
+  } finally {
+    await noProfile.cleanup();
+  }
+});
+
+test("verificar acesso avanca o passo a passo, e a recusa gravada diz o motivo", async () => {
+  const view = await setup({ rows: [connection] });
+  try {
+    await click(button(view, "setup.verify"));
+    await waitFor(() => journeyStates(view)[1] === "is-done");
+    assert.ok(
+      journeySteps(view)[1].textContent.includes(
+        prefix + "onboarding.accessChecked",
+      ),
+    );
+    assert.equal(
+      view.element
+        .querySelector('.ifood-journey [role="progressbar"]')
+        .getAttribute("aria-valuenow"),
+      "2",
+    );
+  } finally {
+    await view.cleanup();
+  }
+
+  const refused = await setup({
+    rows: [
+      {
+        ...connection,
+        lastHealthAt: "2026-09-25T14:00:00.000Z",
+        lastErrorCode: "IFOOD_MERCHANT_NOT_OWNED",
+      },
+    ],
+  });
+  try {
+    assert.equal(journeyStates(refused)[1], "is-blocked");
+    assert.ok(
+      journeySteps(refused)[1].textContent.includes(
+        prefix + "onboarding.journey.authorization.notOwned",
+      ),
+    );
+  } finally {
+    await refused.cleanup();
+  }
+});
+
+test("com o piloto ligado, autoridade e item retido entram no passo a passo sem leitura dobrada", async () => {
+  const { view } = await preparationSetup({
+    handlers: { fetchIntegrationAuthority: () => savedAuthority },
+  });
+  try {
+    await waitFor(() => journeyStates(view)[2] === "is-done");
+    const steps = journeySteps(view);
+    // Autoridade gravada abrindo o pedido e a comanda.
+    assert.ok(
+      steps[2].textContent.includes(
+        prefix + "onboarding.journey.authority.done",
+      ),
+    );
+    // Um item retido trava o cardapio, mesmo com um vinculo feito.
+    assert.equal(journeyStates(view)[3], "is-blocked");
+    assert.ok(
+      steps[3].textContent.includes(prefix + "onboarding.journey.menu.held"),
+    );
+    // A liberacao nao espera o MaWall enquanto a loja nao terminou.
+    assert.equal(journeyStates(view)[4], "is-todo");
+    // O passo a passo e o preparo dividem as mesmas leituras.
+    for (const method of [
+      "fetchIntegrationAuthority",
+      "integrationProductLinks",
+    ]) {
+      assert.equal(
+        view.calls.filter((call) => call.method === method).length,
+        1,
+        `${method} lido mais de uma vez`,
+      );
+    }
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("conexao viva so diz que esta recebendo com leitura recente do iFood", async () => {
+  const fresh = new Date(Date.now() - 60_000).toISOString();
+  const reading = await setup({
+    rows: [{ ...connection, status: "ACTIVE", lastSuccessfulSyncAt: fresh }],
+    props: { canManage: true },
+  });
+  try {
+    const states = journeyStates(reading);
+    assert.equal(states[4], "is-done");
+    assert.equal(states[5], "is-done");
+    assert.ok(
+      journeySteps(reading)[5].textContent.includes(
+        prefix + "onboarding.journey.orders.done",
+      ),
+    );
+  } finally {
+    await reading.cleanup();
+  }
+
+  const silent = await setup({
+    rows: [{ ...connection, status: "ACTIVE", lastSuccessfulSyncAt: null }],
+    props: { canManage: true },
+  });
+  try {
+    assert.equal(journeyStates(silent)[5], "is-waiting");
+    assert.ok(
+      journeySteps(silent)[5].textContent.includes(
+        prefix + "onboarding.journey.orders.waiting",
+      ),
+    );
+    assert.equal(
+      journeySteps(silent)[5].textContent.includes(
+        prefix + "onboarding.journey.orders.done",
+      ),
+      false,
+    );
+  } finally {
+    await silent.cleanup();
+  }
+});
+
+test("conexao encerrada nao mostra passo a passo", async () => {
+  const view = await setup({
+    rows: [{ ...connection, status: "DISCONNECTED" }],
+  });
+  try {
+    assert.equal(view.element.querySelector(".ifood-journey"), null);
+    assert.ok(
+      view.element.textContent.includes(
+        prefix + "onboarding.disconnectedTitle",
+      ),
+    );
+  } finally {
+    await view.cleanup();
+  }
+});

@@ -998,35 +998,12 @@ const ptBR = {
       callNext: "Chamar {{name}}",
       seatNext: "Sentar {{name}} - {{count}} pessoa(s)",
       capacityMismatch: "Esta mesa nao comporta o grupo.",
-      // O rotulo diz a ACAO em palavra de salao; a frase de efeito diz o que
-      // acontece com a CONTA, que e a parte que decide entre uma e outra.
-      transferTo: "Mover atendimento (a conta vai junto)",
-      transferEffect:
-        "Escolha a mesa nova: o cliente muda de lugar levando os pedidos, a conta e o tempo de atendimento. Esta mesa fica livre.",
-      transferEffectPicked:
-        "A mesa {{from}} passa a ser a {{to}} — pedidos, conta e tempo vão junto. A {{from}} fica livre.",
-      transferConfirm:
-        "Mover o atendimento da mesa {{from}} para a mesa {{to}}?\n\nPedidos, conta e tempo vão junto, e a {{from}} fica livre. Continua sendo uma conta só.",
-      selectFreeTable: "Escolha uma mesa livre",
-      noFreeTable: "Nenhuma mesa livre",
       transfer: "Mover atendimento",
-      transferTo_action: "Mover para a mesa {{to}}",
-      mergeInto: "Juntar mesas e contas em uma só",
-      mergeEffect:
-        "Escolha a outra mesa ocupada: as duas contas viram uma. A conta desta mesa é encerrada e os itens passam para a outra.",
-      mergeEffectPicked:
-        "Os itens da mesa {{from}} passam para a conta da mesa {{to}} e as duas viram uma conta só. A conta da {{from}} é encerrada.",
-      selectOccupiedTable: "Escolha uma mesa ocupada",
-      noOccupiedTable: "Nenhum outro atendimento aberto",
       merge: "Juntar mesas e contas",
-      merge_action: "Juntar tudo na conta da mesa {{to}}",
-      mergeConfirm:
-        "Juntar a conta da mesa {{from}} na conta da mesa {{to}}?\n\nOs itens da {{from}} passam para a {{to}} e passa a existir UMA conta. A conta da {{from}} é encerrada e fica no histórico. Isto não se desfaz sozinho.",
       transferReason: "Transferencia feita pela planta do salao",
       mergeReason: "Consolidacao feita pela planta do salao",
       called: "{{name}} foi chamado(a).",
       seated: "{{name}} foi sentado(a) e o atendimento foi aberto.",
-      transferred: "Atendimento transferido com sucesso.",
       merged: "Atendimentos consolidados com historico preservado.",
       failed: "Nao foi possivel concluir a operacao.",
     },

@@ -128,6 +128,8 @@ type Props = {
   canViewChannelOrders?: boolean;
   /** Piloto de pedidos do iFood: autoridade e vinculo de itens no cadastro. */
   canPrepareOrders?: boolean;
+  /** `IFOOD_ORDERS_ENABLED` neste ambiente, para o passo a passo da conexao. */
+  ordersPilot?: boolean;
   /** Default is the proven legacy surface; Hub V2 is an explicit canary. */
   experience?: "legacy" | "hub-v2";
   /**
@@ -261,6 +263,7 @@ export function IntegrationCenter(props: Props) {
           token={props.token}
           canViewChannelOrders={props.canViewChannelOrders === true}
           canPrepareOrders={props.canPrepareOrders === true}
+          ordersPilot={props.ordersPilot === true}
           authorityPanel={IntegrationAuthorityPanel}
           onOpenOperation={
             props.canManage
