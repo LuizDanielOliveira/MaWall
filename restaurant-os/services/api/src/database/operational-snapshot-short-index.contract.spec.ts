@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const MIGRATION = '20260925140000_operational_snapshot_drop_short_index';
-const SHORT_INDEX = 'OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx';
+const SHORT_INDEX =
+  'OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx';
 
 function executableStatements(sql: string): string[] {
   return sql
