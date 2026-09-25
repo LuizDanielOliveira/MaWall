@@ -11,7 +11,7 @@ const { registerIpc } = require('./ipc.cjs');
 const { installPermissions } = require('./permissions.cjs');
 const { createLocalProtocolHandler } = require('./local-protocol.cjs');
 const { PALETTES, isTheme, themeFromColor, overlayFor, cleanTitle, layout, nextZoomLevel, zoomPercent,
-  shortcutFor, printerSummary } = require('./chrome.cjs');
+  shortcutFor, printerSummary, menuAnchor } = require('./chrome.cjs');
 const { WINDOW_STATE_FILE, MIN_WIDTH, MIN_HEIGHT, readWindowState, placeWindow, createWindowStateSaver } = require('./window-state.cjs');
 const { UNCERTAIN_BADGE_DESCRIPTION, createTray, notifyStillRunning, requestsDevices, requestsQuit,
   userTasks } = require('./tray.cjs');
@@ -59,7 +59,8 @@ let currentAttempt = null;
 let countedAttempt = null;
 // What the unavailable page may show after it is loaded again: only a reason, times and a count.
 const unavailableFacts = { reason: 'load-failed', failedAttempts: 0, lastFailedAt: null, crashedAt: null };
-const chromeFields = { title: '', connection: 'loading', printers: { configured: 0, total: 3, uncertain: 0 },
+const chromeFields = { title: '', connection: 'loading',
+  printers: { configured: 0, total: 3, uncertain: 0, pending: { kitchen: 0, bar: 0, cashier: 0, drawer: 0, test: 0 } },
   zoomPercent: 100, focused: true, fullScreen: false };
 
 // The rest of the app sees each view as a "window": destroyed when either the
@@ -194,13 +195,17 @@ function protectContents(contents, kind) {
       if (!input.isAutoRepeat) toggleFullScreen();
       return;
     }
+    if (shortcut === 'menu') {
+      if (!input.isAutoRepeat) popupAppMenu(currentMenuAnchor());
+      return;
+    }
     zoomApp({ 'zoom-in': 'in', 'zoom-out': 'out', 'zoom-reset': 'reset' }[shortcut]);
   });
 }
 
 function chromeState() {
   return { theme, title: chromeFields.title, connection: chromeFields.connection,
-    printers: { ...chromeFields.printers }, zoomPercent: chromeFields.zoomPercent,
+    printers: { ...chromeFields.printers, pending: { ...chromeFields.printers.pending } }, zoomPercent: chromeFields.zoomPercent,
     focused: chromeFields.focused, fullScreen: chromeFields.fullScreen };
 }
 
@@ -414,8 +419,11 @@ function appMenuTemplate(handOff = () => {}) {
     { type: 'separator' },
     { label: 'Ampliar', accelerator: 'Ctrl+=', click: () => zoomApp('in') },
     { label: 'Reduzir', accelerator: 'Ctrl+-', click: () => zoomApp('out') },
-    { label: 'Tamanho original', accelerator: 'Ctrl+0', click: () => zoomApp('reset') },
-    { label: 'Tela cheia', accelerator: 'F11', click: () => toggleFullScreen() },
+    { label: 'Tamanho original', accelerator: 'Ctrl+0', enabled: chromeFields.zoomPercent !== 100,
+      click: () => zoomApp('reset') },
+    { label: 'Tela cheia', accelerator: 'F11', type: 'checkbox',
+      checked: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
+      click: () => toggleFullScreen() },
     { type: 'separator' },
     { label: 'Sobre o MaWall', click: away(() => { void showAbout(); }) },
     { type: 'separator' },
@@ -444,9 +452,12 @@ async function chromeAction(name, anchor) {
   if (name === 'devices') return openSettings();
   if (name === 'menu') return popupAppMenu(anchor);
   if (name === 'zoom-reset') zoomApp('reset');
-  // Retry only replaces the "indisponível" screen; it never reloads a loaded panel.
-  if (name === 'retry' && appContents()?.getURL() === UNAVAILABLE_URL) await loadApp();
   focusApp();
+}
+
+/** F10 opens the menu under the MaWall button; at the top edge in full screen. */
+function currentMenuAnchor() {
+  return menuAnchor({ fullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) });
 }
 
 function watchApp(contents) {

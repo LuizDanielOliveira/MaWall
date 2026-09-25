@@ -19,6 +19,7 @@ const PALETTES = Object.freeze({
     canvas: '#171719', canvasSoft: '#1d1d20', surface: '#2c2c31',
     text: '#f5f1eb', textSoft: 'rgba(245,241,235,.78)', textMuted: 'rgba(245,241,235,.66)',
     border: 'rgba(255,255,255,.1)', borderStrong: 'rgba(255,255,255,.16)',
+    hover: 'rgba(255,255,255,.06)', press: 'rgba(255,255,255,.1)',
     brand: '#ff6b4a', onBrand: '#1c0d07', focus: '#ff6b4a',
     success: '#55d39a', attention: '#e9b750', danger: '#f36a67',
     categoryPrinters: '#8fb0ff', categoryDrawer: '#b4a0e0', categoryJournal: '#c97f9e',
@@ -27,6 +28,7 @@ const PALETTES = Object.freeze({
     canvas: '#f3efe7', canvasSoft: '#faf8f3', surface: '#ffffff',
     text: '#201c18', textSoft: 'rgba(32,28,24,.75)', textMuted: 'rgba(32,28,24,.62)',
     border: 'rgba(40,32,24,.12)', borderStrong: 'rgba(40,32,24,.2)',
+    hover: 'rgba(40,32,24,.06)', press: 'rgba(40,32,24,.1)',
     brand: '#c63817', onBrand: '#ffffff', focus: '#c63817',
     success: '#247a55', attention: '#956006', danger: '#c4423e',
     categoryPrinters: '#3557c9', categoryDrawer: '#6f4dc4', categoryJournal: '#a6406b',
@@ -58,6 +60,7 @@ function paletteTokens(theme) {
     `--ml-canvas: ${p.canvas};`, `--ml-canvas-soft: ${p.canvasSoft};`, `--ml-surface: ${p.surface};`,
     `--ml-text: ${p.text};`, `--ml-text-soft: ${p.textSoft};`, `--ml-text-muted: ${p.textMuted};`,
     `--ml-border: ${p.border};`, `--ml-border-strong: ${p.borderStrong};`,
+    `--ml-hover: ${p.hover};`, `--ml-press: ${p.press};`,
     `--ml-brand: ${p.brand};`, `--ml-on-brand: ${p.onBrand};`, `--ml-focus: ${p.focus};`,
     `--ml-success: ${p.success};`, `--ml-attention: ${p.attention};`, `--ml-danger: ${p.danger};`,
     `--ml-category-printers: ${p.categoryPrinters};`, `--ml-category-drawer: ${p.categoryDrawer};`,
@@ -141,12 +144,20 @@ function zoomPercent(level) {
   return Math.round(100 * 1.2 ** (Number.isFinite(level) ? level : 0));
 }
 
+/** The MaWall menu opens under its button's face (x = 8) at the bar's bottom; at the top edge in full screen. */
+const MENU_ANCHOR_X = 8;
+function menuAnchor({ fullScreen } = {}) {
+  return { x: MENU_ANCHOR_X, y: fullScreen === true ? 0 : CHROME_HEIGHT };
+}
+
 /** Keyboard shortcuts handled without an application menu. */
 function shortcutFor(input) {
   if (!input || input.type !== 'keyDown' || typeof input.key !== 'string') return null;
   const { key } = input;
   if (key === 'F5' || (input.control && key.toLowerCase() === 'r')) return 'reload';
   if (key === 'F11' && !input.control && !input.alt && !input.meta) return 'fullscreen';
+  // Bare F10 is Windows' "go to the app menu"; Shift+F10 stays the panel's context-menu key.
+  if (key === 'F10' && !input.shift && !input.control && !input.alt && !input.meta) return 'menu';
   if (input.control && !input.alt && !input.meta) {
     if (key === '=' || key === '+') return 'zoom-in';
     if (key === '-' || key === '_') return 'zoom-out';
@@ -155,13 +166,23 @@ function shortcutFor(input) {
   return null;
 }
 
-/** Counts only: no printer names, receipt content or customer data. */
+/**
+ * Counts only: no printer names, receipt content or customer data. `pending` splits the
+ * uncertain attempts by where the operator checks them: a function's receipts, the drawer,
+ * or a test page.
+ */
 function printerSummary(routes, journal) {
   const configured = ROLES.filter((role) => typeof routes?.[role] === 'string' && routes[role].length > 0).length;
-  const uncertain = Array.isArray(journal) ? journal.filter((attempt) => attempt?.status === 'uncertain').length : 0;
-  return { configured, total: ROLES.length, uncertain };
+  const attempts = Array.isArray(journal) ? journal.filter((attempt) => attempt?.status === 'uncertain') : [];
+  const pending = { kitchen: 0, bar: 0, cashier: 0, drawer: 0, test: 0 };
+  for (const attempt of attempts) {
+    if (attempt.kind === 'drawer') pending.drawer++;
+    else if (attempt.kind === 'printer-test') pending.test++;
+    else if (ROLES.includes(attempt.role)) pending[attempt.role]++;
+  }
+  return { configured, total: ROLES.length, uncertain: attempts.length, pending };
 }
 
 module.exports = { CHROME_HEIGHT, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, TITLE_LIMIT, PALETTES, THEME_CSS,
   isTheme, themeFromColor, themeCss, overlayFor, cleanTitle, layout, clampZoom, nextZoomLevel,
-  zoomPercent, shortcutFor, printerSummary };
+  zoomPercent, shortcutFor, printerSummary, MENU_ANCHOR_X, menuAnchor };

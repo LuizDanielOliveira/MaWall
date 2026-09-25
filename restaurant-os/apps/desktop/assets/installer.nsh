@@ -5,14 +5,15 @@
 ;
 ; Grid (DIP, 480x340): mark 208,40 64x64 | headline 40,122 400x30 | detail 40,158 400x40
 ; | progress 80,222 320x4 | footer 40,302 400x18. Colors are the panel tokens precomputed
-; onto the canvas (GDI has no alpha). The brand color appears only in the mark; the bar
-; is blue while it works and green when it is done (state colors, never the brand).
+; onto the canvas (GDI has no alpha). The brand color appears only in the mark. The bar
+; is monochrome (text color on the edge color): progress is neither a state nor the brand.
 ; High contrast keeps the stock Windows look: our palette never overrides it.
 
 !include LogicLib.nsh
 !include WinMessages.nsh
+!include FileFunc.nsh
 ; electron-builder also registers this folder, but its lines may land after this file.
-!addplugindir /x86-unicode "${BUILD_RESOURCES_DIR}\x86-unicode"
+!addplugindir /x86-unicode "${BUILD_RESOURCES_DIR}/x86-unicode"
 
 ManifestDPIAware true
 AutoCloseWindow true
@@ -44,10 +45,6 @@ AutoCloseWindow true
     !define MUI_PAGE_CUSTOMFUNCTION_SHOW mawallInstFilesShow
   !macroend
 
-  ; Defining customCheckAppRunning makes the template skip these two; its fallback needs them.
-  !include "getProcessInfo.nsh"
-  Var pid
-
   Var mawallStyled
   Var mawallScale
   Var mawallLight
@@ -63,8 +60,7 @@ AutoCloseWindow true
   Var mawallTextFont
   Var mawallSmallFont
   Var mawallEdgeRef
-  Var mawallInfoRef
-  Var mawallSuccessRef
+  Var mawallFillRef
 
   ; OUT = VALUE DIP in pixels at the current scale.
   !macro mawallPx OUT VALUE
@@ -161,13 +157,11 @@ AutoCloseWindow true
     ${OrIf} $0 != 0
       StrCpy $mawallLight "1"
       StrCpy $mawallEdgeRef 0x00BEC6CA
-      StrCpy $mawallInfoRef 0x00935C31
-      StrCpy $mawallSuccessRef 0x00557A24
+      StrCpy $mawallFillRef 0x00181C20
     ${Else}
       StrCpy $mawallLight "0"
       StrCpy $mawallEdgeRef 0x003E3C3C
-      StrCpy $mawallInfoRef 0x00D8A06E
-      StrCpy $mawallSuccessRef 0x009AD355
+      StrCpy $mawallFillRef 0x00EBF1F5
     ${EndIf}
 
     ; New install, update or reinstall of the same version (the uninstall entry says which).
@@ -309,10 +303,10 @@ AutoCloseWindow true
     !insertmacro mawallPaint $mawallDetail C4C1BD 171719 55514C F3EFE7
     SendMessage $mawallDetail ${WM_SETFONT} $mawallTextFont 1
     !insertmacro mawallStatic $mawallFooter $0 0x50000001 40 302 400 18
-    !insertmacro mawallPaint $mawallFooter AAA7A4 171719 706C67 F3EFE7
+    !insertmacro mawallPaint $mawallFooter AAA7A4 171719 55514C F3EFE7
     SendMessage $mawallFooter ${WM_SETFONT} $mawallSmallFont 1
 
-    ; NSIS's own progress control, flat: theme and 3D edge removed, smooth, state color.
+    ; NSIS's own progress control, flat: theme and 3D edge removed, smooth, monochrome.
     ; NSIS feeds it through several phases and Nsis7z restarts it from zero for the
     ; extraction; MawallProgress (installer/mawall-progress.c) maps each real phase onto
     ; its own slice and never lets the bar go backwards.
@@ -321,7 +315,7 @@ AutoCloseWindow true
     System::Call 'user32::SetWindowLong(p $mawallProgress, i -16, i 0x50000001)'
     System::Call 'user32::SetWindowLong(p $mawallProgress, i -20, i 0)'
     MawallProgress::Attach $mawallProgress
-    SendMessage $mawallProgress 0x0409 0 $mawallInfoRef
+    SendMessage $mawallProgress 0x0409 0 $mawallFillRef
     SendMessage $mawallProgress 0x2001 0 $mawallEdgeRef
     !insertmacro mawallPx $4 80
     !insertmacro mawallPx $5 222
@@ -345,50 +339,127 @@ AutoCloseWindow true
     Call mawallSetText
   FunctionEnd
 
-  ; MaWall open (tray included): ask it to leave through its own "Sair do MaWall" path,
-  ; which still asks about prints in progress and unsaved changes. Versions before
-  ; 0.1.0-beta.3 do not know the argument; they keep the template's native question.
-  !macro customCheckAppRunning
-    !insertmacro IS_POWERSHELL_AVAILABLE
-    !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
-    ${If} $R0 == 0
-    ${AndIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-    ${AndIf} $mawallPrevious != "0.1.0-beta.1"
-    ${AndIf} $mawallPrevious != "0.1.0-beta.2"
-      StrCpy $R0 "Fechando o MaWall"
-      StrCpy $R1 "Se ele perguntar algo, responda na janela dele. A instalação continua sozinha."
-      StrCpy $R2 ""
-      Call mawallSetText
-      System::Call 'user32::AllowSetForegroundWindow(i -1)'
-      Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" ${MAWALL_QUIT_ARGUMENT}'
-      StrCpy $R3 0
-      ${Do}
-        Sleep 1000
-        IntOp $R3 $R3 + 1
-        !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
-        ${If} $R0 != 0
-        ${OrIf} $R3 >= 45
-          ${Break}
-        ${EndIf}
-      ${Loop}
-      ${If} $mawallMode == "update"
-        StrCpy $R0 "Atualizando o MaWall"
-        StrCpy $R1 "Substituindo a versão $mawallPrevious"
-      ${Else}
-        StrCpy $R0 "Instalando o MaWall"
-        StrCpy $R1 "Copiando os arquivos do aplicativo"
+  ; A visible MaWall window: Electron class, title "MaWall" or "… — MaWall", not this installer.
+  ; Sets $R6 to "1" when found. EnumWindows calls back into the script through System.
+  Function mawallFindAppWindow
+    StrCpy $R6 "0"
+    System::Get "(i.r1, i) iss"
+    Pop $R7
+    System::Call "user32::EnumWindows(k R7, i 0) i.s"
+    ${Do}
+      Pop $R8
+      ${If} $R8 != "callback1"
+        ${Break}
       ${EndIf}
-      StrCpy $R2 ""
-      Call mawallSetText
+      StrCpy $R9 1
+      ${If} $1 != $HWNDPARENT
+        System::Call "user32::IsWindowVisible(i r1) i .r2"
+        ${If} $2 <> 0
+          System::Call "user32::GetClassNameW(i r1, w .r3, i 64) i"
+          ${If} $3 == "Chrome_WidgetWin_1"
+            System::Call "user32::GetWindowTextW(i r1, w .r3, i 256) i"
+            StrCpy $4 $3 "" -6
+            ${If} $4 == "MaWall"
+              StrCpy $R6 "1"
+              StrCpy $R9 0
+            ${EndIf}
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      Push $R9
+      System::Call "$R7"
+    ${Loop}
+    System::Free $R7
+  FunctionEnd
+
+  ; Electron 44 needs Windows 10 or later.
+  !macro customInit
+    ${IfNot} ${AtLeastWin10}
+      MessageBox MB_ICONSTOP "O MaWall precisa do Windows 10 ou 11 de 64 bits. Nada foi instalado." /SD IDOK
+      SetErrorLevel 2
+      Quit
     ${EndIf}
-    !insertmacro _CHECK_APP_RUNNING
   !macroend
 
-  ; End of the install section: show the hand-off, open MaWall and close when its window is up.
+  ; First hook of the install section, before anything changes: free space, then MaWall open.
+  ; A running MaWall is never killed: 0.1.0-beta.3 and later are asked to leave through
+  ; their own "Sair do MaWall" path (prints in progress and unsaved changes are still asked
+  ; about); older versions don't know the argument, so the person closes them from the tray.
+  ; Retry and Cancel come from Windows ("Repetir" / "Cancelar" in pt-BR); nothing has changed yet.
+  !macro customCheckAppRunning
+    !ifdef APP_64_UNPACKED_SIZE
+      ; Package in the temp folder, extracted copy and final copy: twice the app plus 150 MB.
+      mawall_space_check:
+      ${GetRoot} "$INSTDIR" $R0
+      ${DriveSpace} "$R0\" "/D=F /S=M" $R1
+      IntOp $R2 ${APP_64_UNPACKED_SIZE} / 512
+      IntOp $R2 $R2 + 150
+      ${If} $R1 < $R2
+        ${If} ${Silent}
+          SetErrorLevel 2
+          Quit
+        ${EndIf}
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Falta espaço no disco.$\r$\n$\r$\nO MaWall precisa de $R2 MB livres em $R0 e há $R1 MB. Libere espaço e clique em Repetir. Nada foi alterado." IDRETRY mawall_space_check
+        Quit
+      ${EndIf}
+    !endif
+
+    !insertmacro IS_POWERSHELL_AVAILABLE
+    mawall_running_check:
+    !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+    ${If} $R0 == 0
+      ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ${AndIf} $mawallPrevious != "0.1.0-beta.1"
+      ${AndIf} $mawallPrevious != "0.1.0-beta.2"
+        StrCpy $R0 "Fechando o MaWall"
+        StrCpy $R1 "Se ele perguntar algo, responda na janela dele. A instalação continua sozinha."
+        StrCpy $R2 ""
+        Call mawallSetText
+        System::Call 'user32::AllowSetForegroundWindow(i -1)'
+        Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" ${MAWALL_QUIT_ARGUMENT}'
+        StrCpy $R3 0
+        ${Do}
+          Sleep 1000
+          IntOp $R3 $R3 + 1
+          !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+          ${If} $R0 != 0
+          ${OrIf} $R3 >= 45
+            ${Break}
+          ${EndIf}
+        ${Loop}
+        ${If} $mawallMode == "update"
+          StrCpy $R0 "Atualizando o MaWall"
+          StrCpy $R1 "Substituindo a versão $mawallPrevious"
+        ${Else}
+          StrCpy $R0 "Instalando o MaWall"
+          StrCpy $R1 "Copiando os arquivos do aplicativo"
+        ${EndIf}
+        StrCpy $R2 ""
+        Call mawallSetText
+        ${If} $R0 == 0
+          ${If} ${Silent}
+            SetErrorLevel 2
+            Quit
+          ${EndIf}
+          MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "O MaWall ainda está aberto.$\r$\n$\r$\nEle pode estar esperando uma resposta sua, como uma impressão em andamento. Confira a janela do MaWall e clique em Repetir. Nada foi alterado." IDRETRY mawall_running_check
+          Quit
+        ${EndIf}
+      ${Else}
+        ${If} ${Silent}
+          SetErrorLevel 2
+          Quit
+        ${EndIf}
+        MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "Feche o MaWall para atualizar.$\r$\n$\r$\nClique com o botão direito no ícone do MaWall perto do relógio (se ele não aparecer, clique na setinha ^) e escolha Sair do MaWall. Depois clique em Repetir." IDRETRY mawall_running_check
+        Quit
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
+  ; End of the install section: the bar goes full ("done" is only true once the MaWall
+  ; window shows), MaWall opens, and the installer closes when that window is visible.
   !macro customInstall
     ${If} $mawallStyled == "1"
       SendMessage $mawallProgress 0x0500 0 0
-      SendMessage $mawallProgress 0x0409 0 $mawallSuccessRef
       StrCpy $R0 "Abrindo o MaWall…"
       ${If} $mawallMode == "update"
         StrCpy $R1 "Atualizado para a versão ${VERSION}"
@@ -404,13 +475,16 @@ AutoCloseWindow true
       Sleep 700
       StrCpy $R3 0
       ${Do}
-        FindWindow $R6 "" "MaWall"
-        ${If} $R6 != 0
+        Call mawallFindAppWindow
+        ${If} $R6 == "1"
           ${Break}
         ${EndIf}
         Sleep 250
         IntOp $R3 $R3 + 1
-      ${LoopUntil} $R3 >= 40
+      ${LoopUntil} $R3 >= 80
+      ${If} $R6 != "1"
+        MessageBox MB_ICONINFORMATION "O MaWall foi instalado, mas ainda não abriu.$\r$\n$\r$\nProcure MaWall no menu Iniciar ou na área de trabalho."
+      ${EndIf}
     ${EndIf}
   !macroend
 !endif

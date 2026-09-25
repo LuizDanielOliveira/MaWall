@@ -64,3 +64,32 @@ Acabamento da janela principal, decidido pelo dono: barra de título própria co
 7. Painel escondido na bandeja: a view do painel roda com `backgroundThrottling: false`, então a página não é tratada como oculta nem tem timers reduzidos, e a consulta de impressão automática de Pedidos (`refetchIntervalInBackground` falso) segue. Só o painel faz isso; a barra e a abertura continuam com o padrão. O custo é CPU contínua com a janela escondida, aceitável num PDV ligado na tomada. A impressão automática só roda com a tela de Pedidos aberta e a opção ligada (padrão desligado), e ainda precisa ser conferida em piloto com a janela na bandeja.
 8. Desligamento/logoff com impressão em andamento e restauração da posição com monitor desconectado.
 9. `webContents.close({ waitForBeforeUnload: true })` numa `WebContentsView` com o diálogo de alterações não salvas, e `query-session-end`/`session-end` com Restart Manager e com um desligamento cancelado por outro aplicativo.
+
+## 25/09/2026 — barra quieta e instalador de uma janela (0.1.0-beta.3)
+
+Pedido do dono: a rede aparecia duas vezes (barra e painel), e minimizar, maximizar e fechar tinham de ficar sozinhos à direita. Também pediu um instalador com a cara do MaWall, como o do Claude, no lugar do assistente padrão. O desenho saiu de uma equipe de cinco propostas de design (plataforma Windows, operação do restaurante, instalador, página de download e sistema visual), revisada por dois críticos (regras e viabilidade; heurísticas de UX).
+
+### O que mudou
+
+- Barra: à esquerda, o botão **MaWall ⌄** (menu, também pelo F10) e o ícone de impressoras; o resto serve para arrastar. À direita, só os botões do Windows. Saíram o chip de conexão (nos seis estados: o painel, a abertura e a tela indisponível já dizem), o título da tela (é o H1 do painel; a janela ainda o usa na barra de tarefas), o menu ⋯ e a linha inferior. Avisos só em exceção: impressão incerta com o lugar a conferir ("Cozinha: conferir impressão", "Gaveta: conferir abertura", "Conferir 3 impressões"), "Configurar impressoras" com zero funções e o zoom diferente de 100%. A marca na barra usa a cor do texto; o coral fica na abertura, no instalador e na página de download.
+- A ação `retry` saiu da barra (`CHROME_ACTIONS` recusa); só a tela indisponível tenta de novo, por `mawall:retry`. O resumo de impressoras passou a contar as tentativas incertas por lugar (`pending`: cozinha, bar, caixa, gaveta, teste), só com números.
+- Menu: "Tamanho original" desabilitado em 100%; "Tela cheia" com marca de seleção.
+- Tela indisponível: uma linha diz o que o Windows informa ("sem rede" ou "rede, mas o painel não abriu"); quando o painel para, o título vira "O painel do MaWall parou" e a barra de tarefas mostra "O painel parou — MaWall". A barra de Dispositivos segue a mesma geometria (marca na cor do texto em x = 16).
+- Instalador: uma janela de 480×340 com a marca, "Instalando o MaWall" / "Atualizando o MaWall", barra de progresso real que nunca volta (plugin `MawallProgress`) e "Abrindo o MaWall…" até a janela do MaWall aparecer. Sem páginas de assistente, por usuário, sem escolha de pasta. Espaço em disco e Windows 10+ conferidos antes de mudar qualquer coisa. Um MaWall aberto nunca é fechado à força: da 0.1.0-beta.3 em diante ele recebe `--mawall-quit=installer` e sai pelo caminho de **Sair do MaWall**; versões anteriores são fechadas pela bandeja, com instruções.
+
+### Evidências locais (Linux)
+
+- 84/84 testes do cliente nativo. As asserções da barra antiga foram trocadas pela verdade nova, sem remover nenhuma: a barra não fala de rede em nenhum dos seis estados, com e sem rede do Windows; `retry` recusado; F10 abre o menu na âncora certa (8, 40), ou (8, 0) em tela cheia; Shift+F10 fica com o painel; o pedido de saída do instalador só vale por igualdade exata.
+- Barra renderizada em Chromium headless nos dois temas e em cinco estados (normal, sem impressoras, impressão incerta, dois lugares com zoom, janela inativa).
+- Instalador gerado no Linux e executado no Wine 9.0:
+  - instalação nova até o fim, nos temas escuro e claro (versão 0.1.0-beta.3 registrada, arquivos em `Programs\MaWall`);
+  - atualização por cima da 0.1.0-beta.2 instalada: "Atualizando o MaWall", "Substituindo a versão 0.1.0-beta.2" e o rodapé "De 0.1.0-beta.2 para 0.1.0-beta.3 · configurações mantidas";
+  - barra de progresso medida em quadros a cada 0,5 s: 2, 7, 26, 40, 55, 69, 76, 82, 89, 97, 100%, sem recuar;
+  - detecção da janela do MaWall provada com uma janela de teste: nada aberto não encontra, "Mapa - Google Chrome" não encontra, "MaWall" e "Entrar — MaWall" encontram;
+  - no Wine o Electron não chega a mostrar a janela; depois de 20 s aparece o aviso "O MaWall foi instalado, mas ainda não abriu".
+- Plugin, fonte e imagens do instalador geram arquivos idênticos byte a byte.
+
+### Não validado em Windows real
+
+- A janela do instalador no Windows 10 e 11 (cantos, borda, DPI 125/150%), o pedido de saída a um MaWall aberto e a atualização em Windows real com o MaWall na bandeja.
+- A barra nova com os botões do Windows de verdade, Snap Layouts e F10.

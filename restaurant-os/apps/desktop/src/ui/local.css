@@ -10,14 +10,15 @@ body {
 .window-bar {
   position: sticky; top: 0; z-index: 1; height: var(--ml-chrome-height);
   display: flex; align-items: center; gap: 8px;
-  /* The right side belongs to the native Windows buttons. */
-  padding: 0 var(--ml-caption-reserve) 0 14px;
+  /* Same geometry as the main bar: the mark at x = 16, nothing in the Windows buttons' 150 px.
+     The bottom line stays here, because this window's content scrolls under the bar. */
+  padding: 0 var(--ml-caption-reserve) 0 16px;
   background: var(--ml-canvas); border-bottom: 1px solid var(--ml-border);
   -webkit-app-region: drag; user-select: none;
 }
-.window-bar .mark { flex: none; color: var(--ml-brand); }
-.window-title { font-family: var(--ml-font-display); font-weight: 600; font-size: 13.5px; letter-spacing: -0.01em; }
-.window-sub { color: var(--ml-text-muted); font-size: 12.5px; }
+.window-bar .mark { flex: none; color: var(--ml-text); }
+.window-title { font-family: var(--ml-font-display); font-weight: 600; font-size: 14px; line-height: 16px; letter-spacing: -0.01em; }
+.window-sub { color: var(--ml-text-muted); font-size: 12px; line-height: 16px; }
 .window-sub::before {
   content: ""; display: inline-block; width: 1px; height: 12px; margin: 0 8px 0 2px; vertical-align: -1px;
   background: var(--ml-border-strong);
@@ -64,6 +65,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--ml-focus);
   border-left: 3px solid var(--ml-border-strong);
 }
 .notice:empty { border-left-color: transparent; }
+.notice[hidden] { display: none; }
 .notice.error, .notice[data-tone="attention"] { border-left-color: var(--ml-attention); }
 .notice[data-tone="danger"] { border-left-color: var(--ml-danger); }
 .small { font-size: 13.5px; color: var(--ml-text-soft); }

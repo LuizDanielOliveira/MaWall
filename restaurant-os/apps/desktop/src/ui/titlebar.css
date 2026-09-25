@@ -1,69 +1,86 @@
-/* MaWall title bar. Left border = state; the brand color is identity, never state. */
+/* MaWall title bar. Quiet when all is fine: the MaWall menu, the printers, then empty space
+   to drag the window, then the Windows buttons alone in the reserved 150 px. A chip appears
+   only for an exception. Left border = state; the brand color is identity, never state.
+   4 px grid: controls 28 in 32 px hit boxes, radius 8, text 12/14, Lucide icons at 16. */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body {
   background: var(--ml-canvas); color: var(--ml-text); font-family: var(--ml-font-ui);
-  font-size: 12.5px; line-height: 1; -webkit-font-smoothing: antialiased; user-select: none;
+  font-size: 12px; line-height: 16px; -webkit-font-smoothing: antialiased; user-select: none;
 }
+/* A theme switch is instant, like the Windows buttons next to it. */
+:root[data-switching] *, :root[data-switching] *::before { transition: none !important; animation: none !important; }
 
 .bar {
-  height: var(--ml-chrome-height); display: flex; align-items: center; gap: 10px;
+  height: var(--ml-chrome-height); display: flex; align-items: center; gap: 4px;
   /* The right side belongs to the native Windows buttons (minimize, maximize/Snap, close). */
-  padding: 0 var(--ml-caption-reserve) 0 14px;
-  border-bottom: 1px solid var(--ml-border);
+  padding: 0 var(--ml-caption-reserve) 0 0;
   -webkit-app-region: drag;
-  transition: color var(--ml-duration-fast) var(--ml-ease);
 }
+.notices { display: flex; align-items: center; gap: 4px; min-width: 0; }
 
-.brand { display: flex; align-items: center; gap: 8px; flex: none; }
-.mark { flex: none; color: var(--ml-brand); transition: opacity var(--ml-duration-fast) var(--ml-ease); }
-.wordmark {
-  font-family: var(--ml-font-display); font-weight: 600; font-size: 13.5px;
-  letter-spacing: -0.01em; color: var(--ml-text);
-  transition: color var(--ml-duration-fast) var(--ml-ease);
-}
-.divider { flex: none; width: 1px; height: 16px; background: var(--ml-border-strong); }
-.title {
-  flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  color: var(--ml-text-soft); font-weight: 500; font-size: 12.5px;
-  transition: color var(--ml-duration-fast) var(--ml-ease);
-}
-
-.actions { display: flex; align-items: center; gap: 2px; flex: none; margin-right: 6px; -webkit-app-region: no-drag; }
-
-button {
-  -webkit-app-region: no-drag; appearance: none; display: inline-flex; align-items: center;
-  height: 32px; min-width: 32px; margin: 0; padding: 0 2px; border: 0; background: transparent;
+.control {
+  -webkit-app-region: no-drag; appearance: none; display: inline-flex; align-items: center; flex: none;
+  height: 32px; margin: 0; padding: 0; border: 0; background: transparent;
   color: inherit; font: inherit; cursor: default;
 }
-button[hidden] { display: none; }
+.control[hidden] { display: none; }
 .face {
-  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
-  border: 1px solid var(--ml-border); border-radius: 7px; background: var(--ml-canvas-soft);
-  color: var(--ml-text-soft); font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums;
-  transition: background-color var(--ml-duration-fast) var(--ml-ease), color var(--ml-duration-fast) var(--ml-ease),
-    border-color var(--ml-duration-fast) var(--ml-ease);
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px;
+  color: var(--ml-text-soft); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+  transition: background-color var(--ml-duration-fast) var(--ml-ease), color var(--ml-duration-fast) var(--ml-ease);
 }
-.chip[data-tone="success"] .face { border-left: 3px solid var(--ml-success); padding-left: 9px; }
-.chip[data-tone="attention"] .face { border-left: 3px solid var(--ml-attention); padding-left: 9px; }
-.chip[data-tone="danger"] .face { border-left: 3px solid var(--ml-danger); padding-left: 9px; }
-.chip[data-tone="attention"] .face, .chip[data-tone="danger"] .face { color: var(--ml-text); }
-.glyph { flex: none; opacity: .8; }
 
-button:not([aria-disabled="true"]):hover .face { background: var(--ml-surface); color: var(--ml-text); border-color: var(--ml-border-strong); }
-button:not([aria-disabled="true"]):active .face { background: var(--ml-canvas); }
-button:focus { outline: none; }
+/* The menu's hit box starts at x = 0; its face at x = 8. */
+.brand { padding-left: 8px; }
+.brand .face { gap: 8px; padding: 0 6px 0 8px; color: var(--ml-text); }
+.mark { flex: none; }
+.wordmark { font-family: var(--ml-font-display); font-size: 14px; letter-spacing: -0.015em; }
+.chevron { width: 14px; height: 14px; margin-left: -4px; color: var(--ml-text-muted); }
+
+.icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; }
+.label { overflow: hidden; text-overflow: ellipsis; }
+.label:empty { display: none; }
+
+/* The printer control changes kind in place; the zoom chip is a mode. A kind that
+   appears fades in (restarted by the script); removal is instant. */
+.control.appearing .face { animation: ml-appear var(--ml-duration-base) var(--ml-ease); }
+/* icon: at rest, only the printer. */
+.control[data-kind="icon"] .face { width: 28px; padding: 0; justify-content: center; }
+/* setup and mode: an invitation or a mode, outlined, never a state border. */
+.control[data-kind="setup"] .face,
+.control[data-kind="mode"] .face { padding: 0 10px 0 8px; box-shadow: inset 0 0 0 1px var(--ml-border-strong); }
+/* uncertain: a state. A straight left border (square left corners), the label in full text color. */
+.control[data-kind="uncertain"] .face {
+  max-width: 240px; padding: 0 10px 0 7px; background: var(--ml-canvas-soft); color: var(--ml-text);
+  border: 1px solid var(--ml-border); border-left: 3px solid var(--ml-attention); border-radius: 0 8px 8px 0;
+}
+
+.control:hover .face { background: var(--ml-hover); color: var(--ml-text); }
+.control:active .face { background: var(--ml-press); }
+.control:focus { outline: none; }
 /* Focus uses the panel's focus token for the theme, never a state color. */
-button:focus-visible .face { outline: 2px solid var(--ml-focus); outline-offset: 2px; }
+.control:focus-visible .face { outline: 2px solid var(--ml-focus); outline-offset: 2px; }
 
-.icon-button .face { width: 30px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
-
-.bar[data-focused="false"] .mark { opacity: .5; }
-.bar[data-focused="false"] .wordmark,
-.bar[data-focused="false"] .title,
-.bar[data-focused="false"] .face { color: var(--ml-text-muted); }
+/* Inactive window: neutral text dims like Windows does; a state keeps its border and stays readable. */
+.bar[data-focused="false"] .brand .face,
+.bar[data-focused="false"] .chevron,
+.bar[data-focused="false"] .control[data-kind="icon"] .face,
+.bar[data-focused="false"] .control[data-kind="setup"] .face,
+.bar[data-focused="false"] .control[data-kind="mode"] .face { color: var(--ml-text-muted); }
+.bar[data-focused="false"] .control[data-kind="uncertain"] .face { color: var(--ml-text-soft); }
+.bar .control:hover .face { background: var(--ml-hover); color: var(--ml-text); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+@keyframes ml-appear { from { opacity: 0; } }
+
+@media (forced-colors: active) {
+  .face { border: 1px solid ButtonText; }
+  .control[data-kind="uncertain"] .face { border-left: 3px solid Highlight; }
+  .mark { color: CanvasText; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

@@ -336,7 +336,8 @@ test('title bar IPC accepts only the bar view at its exact URL and top frame; ac
   const chrome = chromeView.webContents;
   const state = plain(await ipc.get('mawall:chrome:state')(eventFor(chrome)));
   assert.deepEqual(Object.keys(state).sort(), ['connection', 'focused', 'fullScreen', 'printers', 'theme', 'title', 'zoomPercent']);
-  assert.deepEqual(state.printers, { configured: 0, total: 3, uncertain: 0 });
+  assert.deepEqual(state.printers, { configured: 0, total: 3, uncertain: 0,
+    pending: { kitchen: 0, bar: 0, cashier: 0, drawer: 0, test: 0 } });
   await assert.rejects(ipc.get('mawall:chrome:state')(eventFor(chrome), 'extra'));
   await assert.rejects(ipc.get('mawall:chrome:state')(eventFor(appView.webContents)));
   await assert.rejects(ipc.get('mawall:chrome:state')(eventFor(chrome, { url: TITLEBAR_URL })));
@@ -346,7 +347,7 @@ test('title bar IPC accepts only the bar view at its exact URL and top frame; ac
   await assert.rejects(ipc.get('mawall:chrome:action')(eventFor(chrome), 'devices'));
   chrome.mainFrame.url = TITLEBAR_URL;
   const action = (...args) => ipc.get('mawall:chrome:action')(eventFor(chrome), ...args);
-  for (const name of ['reload', 'quit', '', 'menu ', 'DEVICES', 42, null, undefined, {}]) await assert.rejects(action(name), String(name));
+  for (const name of ['reload', 'quit', 'retry', '', 'menu ', 'DEVICES', 42, null, undefined, {}]) await assert.rejects(action(name), String(name));
   await assert.rejects(action('devices', { x: 1, y: 1 }));
   await assert.rejects(action('zoom-reset', { x: 1, y: 1 }));
   await assert.rejects(action('menu', { x: 1, y: 1 }, 'extra'));
@@ -355,19 +356,46 @@ test('title bar IPC accepts only the bar view at its exact URL and top frame; ac
     await assert.rejects(action('menu', anchor), JSON.stringify(anchor));
   }
   assert.equal(popups.length, 0);
-  await action('menu', { x: 1296, y: 40 });
+  // The menu drops from the MaWall button at the left of the bar, flush with its bottom edge.
+  await action('menu', { x: 8, y: 40 });
   assert.equal(popups.length, 1);
   assert.equal(popups[0].options.window, main);
-  assert.deepEqual([popups[0].options.x, popups[0].options.y], [1296, 40]);
+  assert.deepEqual([popups[0].options.x, popups[0].options.y], [8, 40]);
   assert.deepEqual(plain(popups[0].template.map((item) => item.label ?? '—')), ['Dispositivos…', 'Recarregar tela…', '—', 'Ampliar',
     'Reduzir', 'Tamanho original', 'Tela cheia', '—', 'Sobre o MaWall', '—', 'Sair do MaWall']);
-  // Retry only replaces the unavailable screen; it never reloads a loaded panel.
+  const item = (label) => popups.at(-1).template.find((entry) => entry.label === label);
+  assert.equal(item('Tamanho original').enabled, false, 'nothing to reset at 100%');
+  assert.deepEqual([item('Tela cheia').type, item('Tela cheia').checked], ['checkbox', false]);
+  // The bar never retries (the unavailable page does); a loaded panel is never reloaded from it.
   const loads = appView.webContents.loads.length;
-  await action('retry');
+  await assert.rejects(action('retry'));
   assert.equal(appView.webContents.loads.length, loads); assert.equal(appView.webContents.reloads, 0);
   assert.equal(settingsWindow(), undefined);
   await action('devices');
   assert.ok(settingsWindow());
+});
+
+test('F10 opens the MaWall menu under its button, from the panel or the bar, also in full screen', async (t) => {
+  const { main, appView, chromeView, popups } = await boot(t);
+  const press = (contents, input) => {
+    let prevented = false;
+    contents.emit('before-input-event', { preventDefault() { prevented = true; } }, { type: 'keyDown', ...input });
+    return prevented;
+  };
+  assert.equal(press(appView.webContents, { key: 'F10' }), true);
+  assert.deepEqual([popups.at(-1).options.x, popups.at(-1).options.y], [8, 40]);
+  assert.equal(press(chromeView.webContents, { key: 'F10' }), true);
+  assert.equal(popups.length, 2);
+  assert.equal(press(appView.webContents, { key: 'F10', isAutoRepeat: true }), true);
+  assert.equal(popups.length, 2, 'holding F10 opens it once');
+  assert.equal(press(appView.webContents, { key: 'F10', shift: true }), false, 'Shift+F10 stays with the panel');
+  assert.equal(popups.length, 2);
+  press(appView.webContents, { key: 'F11' });
+  assert.equal(main.fullScreen, true);
+  press(appView.webContents, { key: 'F10' });
+  assert.deepEqual([popups.at(-1).options.x, popups.at(-1).options.y], [8, 0], 'no bar in full screen: from the top edge');
+  const fullScreenItem = popups.at(-1).template.find((entry) => entry.label === 'Tela cheia');
+  assert.equal(fullScreenItem.checked, true);
 });
 
 test('opening screen covers the panel until the official page loads, then is removed and closed', async (t) => {
@@ -390,20 +418,21 @@ test('opening screen covers the panel until the official page loads, then is rem
   assert.ok(appView.webContents.focusCalls >= 1, 'keyboard goes to the panel');
 });
 
-test('unreachable server shows the local unavailable page, drops the opening screen and marks the bar', async (t) => {
+test('unreachable server shows the local unavailable page, drops the opening screen and records it in the bar state', async (t) => {
   const { appView, bootView, main, lastState, ipc, chromeView } = await boot(t, {
     holdApp: (contents) => { contents.failing = (url) => url === APP_URL; } });
   assert.equal(appView.webContents.getURL(), UNAVAILABLE_URL);
   assert.equal(lastState().connection, 'unavailable');
   assert.equal(bootView.webContents.destroyed, true);
   assert.equal(main.contentView.children.includes(bootView), false);
-  // The bar's retry is allowed here, and a failed attempt returns to the same local page.
-  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry');
+  // Only the unavailable page retries; the bar has no retry. A failed attempt returns to the same local page.
+  await assert.rejects(ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry'));
+  await ipc.get('mawall:retry')(eventFor(appView.webContents)).catch(() => {});
   await settle();
   assert.equal(appView.webContents.getURL(), UNAVAILABLE_URL);
   assert.equal(lastState().connection, 'unavailable');
   appView.webContents.failing = null;
-  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry');
+  await ipc.get('mawall:retry')(eventFor(appView.webContents));
   assert.equal(appView.webContents.getURL(), APP_URL);
   assert.equal(lastState().connection, 'ready');
   appView.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
@@ -696,10 +725,13 @@ test('a print in flight is asked first, then pending panel changes; a hung panel
 test('uncertain prints show in the bar and as a taskbar badge until acknowledged', async (t) => {
   const context = await bootWithPrinter(t, { outcome: 'uncertain' });
   const { main, ipc, lastState, responses, settingsWindow, appView } = context;
-  assert.deepEqual(lastState().printers, { configured: 1, total: 3, uncertain: 0 });
+  assert.deepEqual(lastState().printers, { configured: 1, total: 3, uncertain: 0,
+    pending: { kitchen: 0, bar: 0, cashier: 0, drawer: 0, test: 0 } });
   const result = await context.print();
   assert.equal(result.status, 'uncertain');
-  assert.deepEqual(lastState().printers, { configured: 1, total: 3, uncertain: 1 });
+  // The bar can say where to check ("Caixa: conferir impressão") from counts alone.
+  assert.deepEqual(lastState().printers, { configured: 1, total: 3, uncertain: 1,
+    pending: { kitchen: 0, bar: 0, cashier: 1, drawer: 0, test: 0 } });
   assert.equal(main.overlayIcons.at(-1)[1], 'Impressão incerta — confira em Dispositivos');
   assert.match(main.overlayIcons.at(-1)[0].file, /overlay-uncertain\.png$/);
   assert.ok(!JSON.stringify(lastState()).includes('Cashier B'));
@@ -843,7 +875,10 @@ test('a stopped panel is reported as stopped, not as a network problem, until it
   const states = [];
   const send = chromeView.webContents.send;
   chromeView.webContents.send = (channel, value) => { states.push(value.connection); send(channel, value); };
-  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry');
+  // Reopening comes from the unavailable page's own button; the bar has no retry.
+  await assert.rejects(ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'retry'));
+  assert.deepEqual(states, []);
+  await ipc.get('mawall:retry')(eventFor(app));
   assert.deepEqual(states, ['reopening', 'ready']);
 });
 test('without a tray icon, closing leaves through the normal quit path instead of hiding', async (t) => {
@@ -891,10 +926,10 @@ test('taskbar badge is applied again whenever the window shows and whenever the 
   assert.deepEqual(plain(main.overlayIcons.at(-1)), [null, ''], 'showing never brings back a cleared badge');
 });
 
-test('menu ⋯ gives the keyboard back to the panel unless the choice opened another window or a dialog', async (t) => {
+test('the MaWall menu gives the keyboard back to the panel unless the choice opened another window or a dialog', async (t) => {
   const { ipc, chromeView, appView, popups, settingsWindow, dialogs } = await boot(t);
   const open = async () => {
-    await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'menu', { x: 10, y: 40 });
+    await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'menu', { x: 8, y: 40 });
     const popup = popups.at(-1);
     const item = (label) => popup.template.find((entry) => entry.label === label);
     return { item, close: popup.options.callback };
