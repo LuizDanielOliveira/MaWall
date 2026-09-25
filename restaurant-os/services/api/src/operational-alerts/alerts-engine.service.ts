@@ -1229,7 +1229,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
             });
       const names = [
         ...new Set(
-          issues.map((issue) => heldItemName(issue.expected) ?? 'item sem nome'),
+          issues.map(
+            (issue) => heldItemName(issue.expected) ?? 'item sem nome',
+          ),
         ),
       ];
       const orders = [

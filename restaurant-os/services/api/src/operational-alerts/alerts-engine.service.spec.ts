@@ -571,9 +571,7 @@ describe('AlertsEngineService queue semantics', () => {
         .filter(([, , types]: [string, string, string[]]) =>
           types.includes('CHANNEL_ORDER_HELD'),
         )
-        .map(
-          ([, , , active]: [string, string, string[], string[]]) => active,
-        );
+        .map(([, , , active]: [string, string, string[], string[]]) => active);
 
     it('abre um alerta critico por conexao, com o nome do item e o caminho', async () => {
       const { service, alerts, prisma } = build({
@@ -634,7 +632,9 @@ describe('AlertsEngineService queue semantics', () => {
         }),
       );
       // Amostra que nao veio cheia ja e o total: nenhuma contagem a mais.
-      expect(prisma.integrationReconciliationIssue.count).not.toHaveBeenCalled();
+      expect(
+        prisma.integrationReconciliationIssue.count,
+      ).not.toHaveBeenCalled();
       // So a conexao com item retido fica aberta no resolvedor.
       expect(alerts.resolveStale).toHaveBeenCalledWith(
         'tenant-a',
