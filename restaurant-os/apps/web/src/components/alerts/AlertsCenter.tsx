@@ -75,6 +75,12 @@ type Props = {
   canViewShift: boolean;
   focusedAlertId?: string | null;
   onNavigate: (target: OperationalAlertTarget) => void;
+  /**
+   * O perfil abre a tela do destino? Sem isto, o botao aparece sempre (o
+   * comportamento de antes). Quem monta a central passa o MESMO predicado que
+   * `onNavigate` cobra, para o botao nunca prometer o que o clique nao faz.
+   */
+  canOpenTarget?: (target: OperationalAlertTarget) => boolean;
   onRemoteStateChange?: (
     state: ReturnType<typeof deriveRemoteDataState>,
     updatedAt: number,
@@ -193,6 +199,7 @@ export function AlertsCenter({
   canViewShift,
   focusedAlertId,
   onNavigate,
+  canOpenTarget,
   onRemoteStateChange,
 }: Props) {
   const { t } = useTranslation();
@@ -883,6 +890,7 @@ export function AlertsCenter({
                   assignableUsers={assignableUsers}
                   nameOf={nameOf}
                   onNavigate={onNavigate}
+                  canOpenTarget={canOpenTarget}
                   onAck={() => mutate.mutate({ id: selected.id, kind: "ack" })}
                   onResolve={() =>
                     mutate.mutate({ id: selected.id, kind: "resolve" })
@@ -1127,6 +1135,7 @@ function ContextPanel(props: {
   assignableUsers: Array<{ id: string; name: string }>;
   nameOf: (id: string | null) => string | null;
   onNavigate: (target: OperationalAlertTarget) => void;
+  canOpenTarget?: (target: OperationalAlertTarget) => boolean;
   onAck: () => void;
   onResolve: () => void;
   onAssign: (userId: string | null) => void;
@@ -1256,6 +1265,19 @@ function ContextPanel(props: {
             {t("alerts.actions.openStuckCharge")}
             <ChevronRight size={16} />
           </a>
+        ) : props.canOpenTarget && !props.canOpenTarget(target) ? (
+          /*
+           * DESTINO FORA DO PERFIL. O alerta de canal e visivel a todo o turno
+           * (modulo SYSTEM), mas a acao pode morar numa tela que este perfil
+           * nao abre: o item do pedido retido so se vincula em Integracoes.
+           * Botao que nao leva a lugar nenhum, com o iFood contando 8 minutos,
+           * parece defeito. A frase diz quem chamar.
+           */
+          <p className="atw-ctx-elsewhere" role="note">
+            {alert.type === CHANNEL_ORDER_HELD
+              ? t("alerts.actions.linkHeldChannelItemElsewhere")
+              : t("alerts.actions.targetElsewhere")}
+          </p>
         ) : (
           <button
             type="button"

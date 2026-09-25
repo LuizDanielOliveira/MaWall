@@ -82,6 +82,48 @@ test("a tela diz o que fazer, nos dois idiomas", async () => {
   }
 });
 
+test("quem nao abre Integracoes ve quem chamar, nunca um botao morto", async () => {
+  const tela = await read("../components/alerts/AlertsCenter.tsx");
+  const painel = await read("../pages/OperationalDashboard.tsx");
+
+  // O clique e o botao perguntam a MESMA coisa: um predicado so no painel.
+  assert.match(
+    painel,
+    /function openOperationalTarget\(target: OperationalAlertTarget\) \{\n\s*if \(!canOpenOperationalTarget\(target\)\) return;/,
+  );
+  assert.match(
+    painel,
+    /onNavigate=\{openOperationalTarget\}\n\s*canOpenTarget=\{canOpenOperationalTarget\}/,
+  );
+  // Sem acesso, a acao principal vira frase; o botao so existe no outro ramo.
+  assert.match(
+    tela,
+    /\) : props\.canOpenTarget && !props\.canOpenTarget\(target\) \? \([\s\S]{0,600}<p className="atw-ctx-elsewhere" role="note">\n\s*\{alert\.type === CHANNEL_ORDER_HELD\n\s*\? t\("alerts\.actions\.linkHeldChannelItemElsewhere"\)\n\s*: t\("alerts\.actions\.targetElsewhere"\)\}\n\s*<\/p>\n\s*\) : \(\n\s*<button/,
+  );
+
+  for (const [locale, frases] of [
+    [
+      "pt-BR",
+      [
+        "Só quem gerencia as integrações vincula o item. Chame essa pessoa agora: o iFood cancela o pedido em 8 minutos.",
+        "Seu perfil não abre a tela desta ação. Chame quem cuida dela.",
+      ],
+    ],
+    [
+      "en-US",
+      [
+        "Only someone who manages integrations can link the item. Call them now: iFood cancels the order in 8 minutes.",
+        "Your profile can't open the screen for this action. Call whoever handles it.",
+      ],
+    ],
+  ]) {
+    const catalogo = readCatalogSource(locale);
+    for (const frase of frases) {
+      assert.ok(catalogo.includes(`"${frase}"`), `${locale} sem: ${frase}`);
+    }
+  }
+});
+
 test("pedido retido e regra deterministica: confianca alta, nao sugestao", () => {
   const { priorityOf } = loadComponent("components/alerts/alerts-control.ts", {
     "../../ui/formatters": { minutesSince: () => 1 },

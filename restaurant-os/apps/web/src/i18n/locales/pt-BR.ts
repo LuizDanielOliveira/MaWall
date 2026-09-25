@@ -6273,6 +6273,11 @@ const ptBR = {
       openStuckCharge: "Abrir a cobrança presa no extrato",
       // Pedido do iFood retido: a saída é vincular o item ao produto daqui.
       linkHeldChannelItem: "Vincular o item em Integrações › iFood",
+      // O mesmo alerta para quem não abre Integrações: diz quem chamar.
+      linkHeldChannelItemElsewhere:
+        "Só quem gerencia as integrações vincula o item. Chame essa pessoa agora: o iFood cancela o pedido em 8 minutos.",
+      targetElsewhere:
+        "Seu perfil não abre a tela desta ação. Chame quem cuida dela.",
     },
     // ESTORNO QUE MORREU: escrito para o dono do restaurante, não para quem
     // escreveu o endpoint. Cada texto responde uma das três perguntas dele —
