@@ -250,7 +250,9 @@ describe('AlertsEngineService queue semantics', () => {
         findMany: jest.fn(({ where }: { where: { connectionId: string } }) =>
           Promise.resolve(options.heldIssues?.[where.connectionId] ?? []),
         ),
-        count: jest.fn(() => Promise.resolve(options.heldCount ?? 0)),
+        count: jest.fn((_query: { where: Record<string, unknown> }) =>
+          Promise.resolve(options.heldCount ?? 0),
+        ),
       },
       backgroundJobWatermark,
       backgroundJobLease,
@@ -615,22 +617,20 @@ describe('AlertsEngineService queue semantics', () => {
         'iFood Centro: “Coca Lata 350” sem produto daqui. O pedido só entra na fila depois do vínculo, e o iFood cancela em 8 minutos. Vincule em Integrações › iFood › Preparar os pedidos reais.',
       );
       // Le o estado certo: revisao atual, item sem produto, aberta, recente.
-      expect(
-        prisma.integrationReconciliationIssue.findMany,
-      ).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            tenantId: 'tenant-a',
-            branchId: 'branch-a',
-            connectionId: 'conn-1',
-            executionRevision: 3,
-            issueType: 'MAPPING_MISSING',
-            entityType: 'PRODUCT',
-            status: { in: ['OPEN', 'ACKNOWLEDGED'] },
-            lastSeenAt: { gte: since },
-          }),
-        }),
-      );
+      const heldQuery =
+        prisma.integrationReconciliationIssue.findMany.mock.calls.find(
+          ([query]) => query.where.connectionId === 'conn-1',
+        )?.[0];
+      expect(heldQuery?.where).toMatchObject({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        connectionId: 'conn-1',
+        executionRevision: 3,
+        issueType: 'MAPPING_MISSING',
+        entityType: 'PRODUCT',
+        status: { in: ['OPEN', 'ACKNOWLEDGED'] },
+        lastSeenAt: { gte: since },
+      });
       // Amostra que nao veio cheia ja e o total: nenhuma contagem a mais.
       expect(
         prisma.integrationReconciliationIssue.count,
@@ -748,17 +748,20 @@ describe('AlertsEngineService queue semantics', () => {
         '“Item 1”, “Item 2”, “Item 3” e mais 23 sem produto daqui.',
       );
       expect(held.metadata).toMatchObject({ heldItems: 26 });
-      expect(prisma.integrationReconciliationIssue.count).toHaveBeenCalledWith({
-        where: expect.objectContaining({
-          tenantId: 'tenant-a',
-          branchId: 'branch-a',
-          connectionId: 'conn-1',
-          executionRevision: 1,
-          issueType: 'MAPPING_MISSING',
-          entityType: 'PRODUCT',
-          status: { in: ['OPEN', 'ACKNOWLEDGED'] },
-          lastSeenAt: { gte: since },
-        }),
+      expect(prisma.integrationReconciliationIssue.count).toHaveBeenCalledTimes(
+        1,
+      );
+      expect(
+        prisma.integrationReconciliationIssue.count.mock.calls[0][0].where,
+      ).toMatchObject({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        connectionId: 'conn-1',
+        executionRevision: 1,
+        issueType: 'MAPPING_MISSING',
+        entityType: 'PRODUCT',
+        status: { in: ['OPEN', 'ACKNOWLEDGED'] },
+        lastSeenAt: { gte: since },
       });
     });
 
