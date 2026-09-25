@@ -81,6 +81,18 @@ export class IntegrationsPlatformController {
     });
   }
 
+  /**
+   * O quadro dos grants de pedidos do iFood da conta: identidade efetiva,
+   * loja e validade. So leitura; emitir, renovar e revogar seguem nas rotas
+   * acima, com MFA.
+   */
+  @Get('ifood-production-grants')
+  ifoodProductionGrants(@Param('tenantId') tenantId: string) {
+    if (!this.grants)
+      throw new BadRequestException('Autorizacao indisponivel.');
+    return this.grants.overview(tenantId);
+  }
+
   @Get('data-health')
   dataHealth(@Param('tenantId') tenantId: string) {
     return this.connections.dataHealthForTenant(tenantId);

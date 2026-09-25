@@ -138,6 +138,14 @@ describe('conditional package route boundary', () => {
       expect(requirementOf(handler)).toBeUndefined();
       expect(guardsOf(handler)).toEqual([StepUpGuard]);
     }
+    // O quadro dos grants (25/09/2026) so le: superadmin, sem MFA recente e
+    // sem parede de release, como a saude de dados ao lado.
+    const overview = handlerOf(
+      IntegrationsPlatformController.prototype,
+      'ifoodProductionGrants',
+    );
+    expect(requirementOf(overview)).toBeUndefined();
+    expect(guardsOf(overview)).toEqual([]);
   });
 
   it('fecha toda a central de delivery no gate global', () => {

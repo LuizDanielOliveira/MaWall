@@ -52,6 +52,7 @@ import {
   PlatformTenantOnboardingPanel,
   PlatformTenantPlanPanel,
 } from "../components/platform/PlatformTenantPanels";
+import { PlatformTenantIfoodOrdersPanel } from "../components/platform/PlatformTenantIfoodOrdersPanel";
 import {
   api,
   ApiError,
@@ -123,6 +124,7 @@ const tenantTabKeys: Record<PlatformTenantTab, string> = {
   onboarding: "platformPage.accounts.tabs.onboarding",
   integrations: "platformPage.accounts.tabs.integrations",
   "data-health": "platformPage.accounts.tabs.dataHealth",
+  "ifood-orders": "platformPage.accounts.tabs.ifoodOrders",
   impact: "platformPage.accounts.tabs.impact",
 };
 
@@ -393,14 +395,25 @@ export function PlatformAccountsPage() {
     effectiveFlags,
     "INTEGRATION_WRITES_ENABLED",
   );
+  /**
+   * "Pedidos do iFood" segue o gate do PILOTO, nao o do pacote amplo: o grant
+   * so faz sentido com `IFOOD_ORDERS_ENABLED` ligado (roteiro de ativacao,
+   * passo 5). Mesma regra de leitura do mapa: so some quando o servidor diz.
+   */
+  const ifoodOrdersPolicy = releaseCapabilityQueryPolicy(
+    effectiveFlags,
+    "IFOOD_ORDERS_ENABLED",
+  );
   const visibleTenantTabs = useMemo(
     () =>
-      integrationsPolicy === "unavailable"
-        ? PLATFORM_TENANT_TABS.filter(
-            (tab) => tab !== "integrations" && tab !== "data-health",
-          )
-        : PLATFORM_TENANT_TABS,
-    [integrationsPolicy],
+      PLATFORM_TENANT_TABS.filter(
+        (tab) =>
+          !(
+            integrationsPolicy === "unavailable" &&
+            (tab === "integrations" || tab === "data-health")
+          ) && !(ifoodOrdersPolicy === "unavailable" && tab === "ifood-orders"),
+      ),
+    [integrationsPolicy, ifoodOrdersPolicy],
   );
   const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);
@@ -2992,6 +3005,12 @@ export function PlatformAccountsPage() {
                         token={token ?? ""}
                         tenantId={openTenantId}
                         detailed
+                      />
+                    )}
+                    {tenantTab === "ifood-orders" && (
+                      <PlatformTenantIfoodOrdersPanel
+                        token={token ?? ""}
+                        tenantId={openTenantId}
                       />
                     )}
                     {tenantTab === "impact" && (

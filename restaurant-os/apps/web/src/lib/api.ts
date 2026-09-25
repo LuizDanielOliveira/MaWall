@@ -2428,6 +2428,55 @@ export type ChannelPriceList = {
   };
 };
 
+/**
+ * Quadro dos grants de pedidos do iFood de uma conta (console da plataforma).
+ * `clientId` e o identificador publico do aplicativo da credencial selada;
+ * `identityError` diz por que ele nao pode ser lido (sem credencial, chave do
+ * grant ausente). `grant.valid` e o mesmo veredito do agendador.
+ */
+export type PlatformIfoodProductionGrant = {
+  id: string;
+  grantedAt: string;
+  expiresAt: string;
+  valid: boolean;
+  expired: boolean;
+  clientId: string;
+  merchantId: string;
+  executionRevision: number;
+  adapterVersion: number;
+  applicationApprovalEvidence: string;
+  merchantAuthorizationEvidence: string;
+  reason: string;
+};
+
+export type PlatformIfoodProductionOverview = {
+  generatedAt: string;
+  connections: Array<{
+    branchId: string;
+    branchName: string | null;
+    publicId: string;
+    displayName: string;
+    status: string;
+    executionRevision: number;
+    adapterVersion: number;
+    merchantId: string | null;
+    clientId: string | null;
+    identityError: string | null;
+    grant: PlatformIfoodProductionGrant | null;
+  }>;
+};
+
+export type PlatformIssueIfoodProductionGrantBody = {
+  expectedExecutionRevision: number;
+  clientId: string;
+  merchantId: string;
+  /** ISO; no maximo 30 dias a frente. */
+  expiresAt: string;
+  applicationApprovalEvidence: string;
+  merchantAuthorizationEvidence: string;
+  reason: string;
+};
+
 export type PlatformIntegrationDataHealth = {
   tenantId: string;
   branches: Array<{
@@ -8088,6 +8137,49 @@ export const api = {
     return apiFetch<PlatformIntegrationDataHealth>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/data-health`,
       { token },
+    );
+  },
+
+  /** Quadro dos grants de pedidos do iFood da conta (so leitura). */
+  platformIfoodProductionGrants(token: string, tenantId: string) {
+    return apiFetch<PlatformIfoodProductionOverview>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/ifood-production-grants`,
+      { token },
+    );
+  },
+  /**
+   * Emite ou renova o grant (MFA recente). O servidor repete o diagnostico da
+   * conexao no iFood antes: se a listagem de lojas falhar, nada e emitido.
+   */
+  platformIssueIfoodProductionGrant(
+    token: string,
+    tenantId: string,
+    branchId: string,
+    publicId: string,
+    body: PlatformIssueIfoodProductionGrantBody,
+  ) {
+    return apiFetch<{
+      renewed: boolean;
+      id: string;
+      executionRevision: number;
+      expiresAt: string;
+      modules: string[];
+    }>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/branches/${encodeURIComponent(branchId)}/connections/${encodeURIComponent(publicId)}/ifood-production-grants`,
+      { method: "POST", token, body },
+    );
+  },
+  /** Revoga o grant (MFA recente): o polling da loja para. */
+  platformRevokeIfoodProductionGrant(
+    token: string,
+    tenantId: string,
+    branchId: string,
+    grantId: string,
+    body: { reason: string },
+  ) {
+    return apiFetch<{ revoked: boolean }>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/branches/${encodeURIComponent(branchId)}/ifood-production-grants/${encodeURIComponent(grantId)}/revoke`,
+      { method: "POST", token, body },
     );
   },
 

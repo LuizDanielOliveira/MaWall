@@ -254,6 +254,77 @@ const enUSPlatform: PlatformResource = {
         stepsCount: "{{complete}}/{{total}} steps",
         progressAria: "Onboarding progress",
       },
+      ifoodOrders: {
+        kicker: "iFood orders",
+        title: "Per-store authorization (grant)",
+        intro:
+          "The grant lets MaWall process orders and events for one iFood store. It lasts at most {{days}} days: once expired, the store stops receiving orders. Issuing and renewing re-run the iFood check first.",
+        loading: "Loading stores and grants…",
+        loadError: "Could not load the iFood order grants.",
+        emptyTitle: "No iFood connection in this account.",
+        emptyBody:
+          " The store adds the connection in Integrations › iFood › New connection.",
+        merchant: "Store (merchantId)",
+        clientId: "Application (clientId)",
+        revision: "Revision",
+        grant: "Grant",
+        missing: "Not provided",
+        state: {
+          valid: "Valid until {{date}}",
+          expiring: "Expires soon: {{date}}. Renew before then.",
+          expired: "Expired on {{date}}. The store stopped receiving orders.",
+          stale:
+            "No longer valid: the application, store, credential or revision changed. Issue it again.",
+          none: "No grant. The store does not receive orders.",
+          blocked: "Cannot be issued yet.",
+        },
+        identity: {
+          IFOOD_PRODUCTION_KEY_MISSING:
+            "IFOOD_PRODUCTION_GRANT_KEY (32 bytes, base64) is missing on the API service. Without it, no grant is valid.",
+          IFOOD_PRODUCTION_SOURCE_INVALID:
+            "The connection has no readable sealed credential. Check IFOOD_PLATFORM_CLIENT_ID and IFOOD_PLATFORM_CLIENT_SECRET on the API and register the connection again.",
+          IFOOD_PRODUCTION_MERCHANT_MISSING:
+            "The connection has no iFood store ID.",
+          IFOOD_SECRET_INVALID:
+            "The sealed credential has no readable clientId and clientSecret.",
+          unknown: "The connection identity could not be read ({{code}}).",
+        },
+        closed: "Connection paused or closed: resume the setup before issuing.",
+        issue: "Authorize real orders",
+        renew: "Renew",
+        revoke: "Revoke",
+        revokeWarning:
+          "Revoking stops polling for this store on the next read. Orders already in progress may need checking in the Partner Portal.",
+        revokeConfirm: "Revoke now",
+        form: {
+          expires: "Valid until (end of day, Brasília time)",
+          expiresHint:
+            "At most {{days}} days. Note the date: once expired, the store stops receiving orders.",
+          applicationApprovalEvidence: "Evidence of the application approval",
+          applicationApprovalEvidencePlaceholder:
+            "E.g.: iFood email of 2026-09-25 approving the application; Portal: Partially homologated (Order and Events).",
+          merchantAuthorizationEvidence: "Evidence of the store authorization",
+          merchantAuthorizationEvidencePlaceholder:
+            "E.g.: the store authorized the application in the Partner Portal on MM/DD; Check access confirmed the merchant.",
+          reason: "Reason",
+          reasonPlaceholder: "E.g.: real-order pilot at store X.",
+          checkNote:
+            "Before issuing, the server checks iFood access again. If the store listing fails, nothing is issued.",
+          submit: "Issue grant",
+          sending: "Issuing…",
+          cancel: "Cancel",
+        },
+        notice: {
+          granted: "Grant issued. Valid until {{date}}.",
+          renewed: "Grant renewed. Valid until {{date}}.",
+          revoked: "Grant revoked.",
+        },
+        errors: {
+          generic: "Could not complete. Try again.",
+        },
+        footer:
+          "Orders and events only. Catalog, financial, logistics and webhook stay closed.",
+      },
       integrations: {
         loading: "Loading integrations…",
         loadError: "Integration health could not be fetched.",
@@ -378,6 +449,7 @@ const enUSPlatform: PlatformResource = {
         onboarding: "Onboarding",
         integrations: "Integrations",
         dataHealth: "Quality",
+        ifoodOrders: "iFood orders",
         impact: "Impact",
       },
       errors: {
