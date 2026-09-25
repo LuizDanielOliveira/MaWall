@@ -26,11 +26,12 @@ continuam pendentes. E há código a fazer antes do primeiro pedido real (seçã
 | --- | --- | --- |
 | 22/09/2026 | Relatório de homologação CONCLUDED, 60/60, Orders/Events via polling | relato do dono; `docs/program/blockers.md`, observação de 22/09 |
 | 23/09/2026 | Aplicativo IN_REVIEW, zero lojas autorizadas | `docs/releases/evidence/ifood-activation-observation-2026-09-23.json` |
-| 25/09/2026 | O dono recebeu a confirmação de aplicativo aprovado e homologado; o Portal mostra o aplicativo como "Parcialmente homologado" | capturas de tela do dono nesta sessão (não versionadas) |
+| 25/09/2026 | O dono recebeu a confirmação de aplicativo aprovado e homologado; o Portal mostra o aplicativo como "Parcialmente homologado" | capturas de tela do dono nesta sessão (não versionadas); hashes em `docs/releases/evidence/ifood-portal-observation-2026-09-25.json` |
 
 - "Parcialmente homologado" bate com o que o dono disse: Order e Events
   aprovados, o resto depois. Na captura, o módulo Merchant aparecia com um
-  ícone de alerta. O que esse ícone quer dizer **não foi conferido**. Isso
+  ícone de alerta. Às 13:27 UTC, a dica desse ícone mostrou **"Módulo não
+  homologado"**. Isso
   importa porque **Verificar acesso** lista as lojas pela API Merchant
   (`GET /merchant/v1.0/merchants`): se a listagem responder 403, a conexão não
   sai de DRAFT, e a resposta vem do iFood, não do MaWall.

@@ -365,7 +365,7 @@ describe('prontidao para producao — nucleo puro', () => {
     });
   });
 
-  describe('ensaio aprovado com aplicativo em revisao e sem lojas autorizadas', () => {
+  describe('aplicativo aprovado em 25/09, sem lojas autorizadas', () => {
     const observation = IFOOD_READINESS_EVIDENCE[0];
     const observedSnapshot = () =>
       snapshot({
@@ -377,7 +377,7 @@ describe('prontidao para producao — nucleo puro', () => {
         },
       });
 
-    it('reconhece 60/60 apenas para o ensaio Order/Events, sem liberar a operacao', () => {
+    it('reconhece o app aprovado e o 60/60 de Order/Events, sem liberar loja nem operacao', () => {
       const result = buildProductionReadiness(observedSnapshot());
       expect(item(result, 'homologation_order')).toMatchObject({
         status: 'READY',
@@ -385,10 +385,11 @@ describe('prontidao para producao — nucleo puro', () => {
         evidence: { score: 60, maximumScore: 60, scope: ['ORDER', 'EVENTS'] },
       });
       expect(item(result, 'ifood_application_review')).toMatchObject({
-        status: 'BLOCKED',
-        detailCode: 'pending',
+        status: 'READY',
+        detailCode: 'approved',
         evidence: {
-          applicationStatus: 'IN_REVIEW',
+          applicationStatus: 'APPROVED',
+          observedOn: '2026-09-25',
           credentialIdentityVerified: false,
         },
       });
@@ -398,6 +399,26 @@ describe('prontidao para producao — nucleo puro', () => {
       });
       expect(item(result, 'ifood_runtime').status).toBe('BLOCKED');
       expect(result.readyCount).toBeLessThan(result.totalCount);
+    });
+
+    it('app em revisao segue bloqueado, com o ensaio aprovado preservado', () => {
+      const base = observedSnapshot();
+      const result = buildProductionReadiness({
+        ...base,
+        ifood: {
+          ...base.ifood!,
+          documentaryEvidence: {
+            ...observation,
+            applicationStatus: 'IN_REVIEW',
+          },
+        },
+      });
+      expect(item(result, 'ifood_application_review')).toMatchObject({
+        status: 'BLOCKED',
+        detailCode: 'pending',
+        evidence: { applicationStatus: 'IN_REVIEW' },
+      });
+      expect(item(result, 'homologation_order').status).toBe('READY');
     });
 
     it('nao exige escopos de Catalog, Financial, Logistics ou webhook para polling Order/Events', () => {

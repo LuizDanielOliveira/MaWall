@@ -1,0 +1,86 @@
+{
+  "schema": "mawall-ifood-portal-observation/1",
+  "observedOn": "2026-09-25",
+  "source": "USER_PROVIDED_SCREENSHOTS",
+  "sourceNote": "Capturas do Portal do Desenvolvedor e do e-mail do iFood enviadas pelo titular na sessão de 25/09/2026. As imagens não são versionadas: a da aba Webhook mostra um segredo. Cada hash é da cópia recebida na sessão.",
+  "applicationClientId": "a448a87e-77de-42b8-8be3-4fd2baad0579",
+  "applicationName": "MaWall PDV — Homologação",
+  "applicationSlug": "mawall-pdv-homologao",
+  "applicationStatus": "APPROVED",
+  "credentialValuesRecorded": false,
+  "captures": [
+    {
+      "receivedAt": "2026-09-25T11:29:13Z",
+      "view": "E-mail \"Homologação aprovada\" do iFood for Developers",
+      "shows": "A homologação do aplicativo mawall-pdv-homologao (ID a448a87e-77de-42b8-8be3-4fd2baad0579) foi aprovada em 22/09/2026. \"A partir de agora, você já pode utilizar o aplicativo em produção.\"",
+      "sha256": "d7cf6ea5f29260e4812ba4568a1a4a7bb33edd68809ce416be59abb8b1e74357"
+    },
+    {
+      "receivedAt": "2026-09-25T11:29:13Z",
+      "view": "Portal, Meus aplicativos",
+      "shows": "MaWall PDV — Homologação, centralizado, público Merchant, status \"Parcialmente homologado\". Os outros dois aplicativos da conta são de teste.",
+      "sha256": "e4307beb3b6de8bee1aecb852b94eef6d2456b5160ef180e6b110c581fd4352d"
+    },
+    {
+      "receivedAt": "2026-09-25T11:29:13Z",
+      "view": "Portal, aba Detalhes",
+      "shows": "Módulos marcados: Order, Events e Merchant. Catalog, Review, Analytics e Shipping desmarcados. Merchant com ícone de alerta.",
+      "sha256": "3aa8c82a64d36305230e568babbf5028f9914246f266471b1e07eb83026cfd56"
+    },
+    {
+      "receivedAt": "2026-09-25T11:29:13Z",
+      "view": "Portal, aba Marketplace",
+      "shows": "Visibilidade \"Não listado\".",
+      "sha256": "809263b4396c72a1683099f777cd69161c708af5b3d28ada0d188a232d68e6e4"
+    },
+    {
+      "receivedAt": "2026-09-25T11:29:13Z",
+      "view": "Portal, aba Webhook",
+      "shows": "Status desligado e URL vazia. A imagem mostra um segredo: não é versionada e o valor não foi transcrito.",
+      "sha256": "da08aae7bda6632a669f029561c56bae20e1dbb8849dcbac93eb5d6a92ad4abe"
+    },
+    {
+      "receivedAt": "2026-09-25T13:27:50Z",
+      "view": "Portal, aba Detalhes, com o cursor sobre o alerta do Merchant",
+      "shows": "Order e Events sem alerta. Catalog, Review, Analytics, Shipping e Merchant com alerta, e a dica do Merchant diz \"Módulo não homologado\". Nesta captura os sete módulos aparecem marcados.",
+      "sha256": "6babc6c9bfd96b88b93aec6d20d72be31a3b6943d9a0b2dffa210043b2d740e9"
+    },
+    {
+      "receivedAt": "2026-09-25T13:33:54Z",
+      "view": "Portal, aba Permissões, diálogo \"Pedir autorização de acesso\"",
+      "shows": "Diálogo aberto, sem busca feita. O titular escreveu: \"e nao tenho merchant id só no app de teste!\".",
+      "sha256": "49adae2aea32343502ce379d72af4878f35c67388a1c46d291991788840dd52a"
+    }
+  ],
+  "modules": {
+    "homologated": ["ORDER", "EVENTS"],
+    "notHomologated": [
+      "MERCHANT",
+      "CATALOG",
+      "REVIEW",
+      "ANALYTICS",
+      "SHIPPING"
+    ],
+    "requestedAt11h29": ["MERCHANT", "ORDER", "EVENTS"],
+    "requestedChangeUnconfirmed": "Às 13:27 UTC os sete módulos aparecem marcados. Não foi confirmado com o titular se ele passou a pedir os outros quatro. O manifesto de prontidão continua com os três pedidos da captura das 11:29 UTC."
+  },
+  "webhook": "OFF",
+  "marketplaceVisibility": "NOT_LISTED",
+  "authorizedMerchantCount": null,
+  "authorizedMerchantNote": "Nenhuma loja de produção autorizada foi mostrada. O titular disse que só tem merchant ID no aplicativo de teste.",
+  "homologation": {
+    "score": 60,
+    "maximum": 60,
+    "modules": ["ORDER", "EVENTS"],
+    "transport": "POLLING",
+    "date": "2026-09-22",
+    "source": "USER_PROVIDED_PORTAL_REPORT",
+    "testedCommitUnknown": true
+  },
+  "limits": [
+    "Capturas do titular, não uma consulta autenticada feita pelo MaWall.",
+    "O aplicativo aprovado não autoriza loja nenhuma. A autorização de cada restaurante é um pedido separado, aprovado pela loja no Portal do Parceiro.",
+    "O módulo Merchant não está homologado. O Verificar acesso do MaWall lista as lojas por GET /merchant/v1.0/merchants e pode ser recusado (IFOOD_MERCHANT_PROBE_FAILED).",
+    "Nenhuma credencial foi lida ou usada por este registro. Nenhuma flag, grant, conexão ou pedido real foi criado por ele."
+  ]
+}
