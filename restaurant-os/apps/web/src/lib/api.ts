@@ -799,6 +799,7 @@ export type OperationalAlertTarget = {
     | "cash"
     | "inventory"
     | "reservations"
+    | "integrations"
     | "alerts";
   entity: string | null;
   entityId: string | null;

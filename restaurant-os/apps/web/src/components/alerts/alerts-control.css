@@ -496,6 +496,21 @@
   cursor: pointer;
 }
 
+/* Acao numa tela que este perfil nao abre: a borda esquerda diz o estado
+   (atencao), e o texto diz quem chamar. Nao e botao, entao nao tem cara de
+   botao. */
+.atw-ctx-elsewhere {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-left: 3px solid var(--ros-warning);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.78125rem;
+  line-height: 1.45;
+}
+
 .atw-ctx-auto {
   display: flex;
   align-items: flex-start;

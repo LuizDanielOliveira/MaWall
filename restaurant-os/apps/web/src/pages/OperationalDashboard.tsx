@@ -1419,13 +1419,17 @@ export function OperationalDashboard() {
     navigateDashboard("floor", { focusTableId: tableId });
   }
 
+  // Um predicado so: o clique cobra este, e a central de alertas usa o mesmo
+  // para nao mostrar botao que nao leva a lugar nenhum.
+  function canOpenOperationalTarget(target: OperationalAlertTarget) {
+    return (
+      visibleSections.includes(target.section) &&
+      sectionAccessDecision(target.section, sectionAccessContext).allowed
+    );
+  }
+
   function openOperationalTarget(target: OperationalAlertTarget) {
-    if (
-      !visibleSections.includes(target.section) ||
-      !sectionAccessDecision(target.section, sectionAccessContext).allowed
-    ) {
-      return;
-    }
+    if (!canOpenOperationalTarget(target)) return;
     setOperationTarget(target);
     setFocusedAlertId(null);
     if (target.section === "floor" && target.entityId) {
@@ -1970,6 +1974,7 @@ export function OperationalDashboard() {
             )}
             focusedAlertId={focusedAlertId}
             onNavigate={openOperationalTarget}
+            canOpenTarget={canOpenOperationalTarget}
             onRemoteStateChange={reportAlertsRemoteState}
           />
         );

@@ -75,6 +75,12 @@ type Props = {
   canViewShift: boolean;
   focusedAlertId?: string | null;
   onNavigate: (target: OperationalAlertTarget) => void;
+  /**
+   * O perfil abre a tela do destino? Sem isto, o botao aparece sempre (o
+   * comportamento de antes). Quem monta a central passa o MESMO predicado que
+   * `onNavigate` cobra, para o botao nunca prometer o que o clique nao faz.
+   */
+  canOpenTarget?: (target: OperationalAlertTarget) => boolean;
   onRemoteStateChange?: (
     state: ReturnType<typeof deriveRemoteDataState>,
     updatedAt: number,
@@ -119,6 +125,12 @@ const stateIcon: Record<OperationState, ReactNode> = {
  * do metadata nao serve: e digest irreversivel, feito para log.
  */
 const PAYMENT_REFUND_DEAD_LETTER = "PAYMENT_REFUND_DEAD_LETTER";
+/**
+ * Pedido do iFood retido por item sem produto (25/09/2026). O servidor manda
+ * o destino (Integracoes); o texto do botao e daqui, nos dois idiomas, porque
+ * e ele que diz ao turno O QUE fazer: vincular o item.
+ */
+const CHANNEL_ORDER_HELD = "CHANNEL_ORDER_HELD";
 
 /** O piso do motivo, o mesmo que o servidor cobra antes de mexer no dinheiro. */
 const REFUND_REASON_MIN = 8;
@@ -187,6 +199,7 @@ export function AlertsCenter({
   canViewShift,
   focusedAlertId,
   onNavigate,
+  canOpenTarget,
   onRemoteStateChange,
 }: Props) {
   const { t } = useTranslation();
@@ -877,6 +890,7 @@ export function AlertsCenter({
                   assignableUsers={assignableUsers}
                   nameOf={nameOf}
                   onNavigate={onNavigate}
+                  canOpenTarget={canOpenTarget}
                   onAck={() => mutate.mutate({ id: selected.id, kind: "ack" })}
                   onResolve={() =>
                     mutate.mutate({ id: selected.id, kind: "resolve" })
@@ -1121,6 +1135,7 @@ function ContextPanel(props: {
   assignableUsers: Array<{ id: string; name: string }>;
   nameOf: (id: string | null) => string | null;
   onNavigate: (target: OperationalAlertTarget) => void;
+  canOpenTarget?: (target: OperationalAlertTarget) => boolean;
   onAck: () => void;
   onResolve: () => void;
   onAssign: (userId: string | null) => void;
@@ -1148,6 +1163,10 @@ function ContextPanel(props: {
 }) {
   const { alert, priority, context, t, canManage, busy } = props;
   const target = context?.target ?? alert.target;
+  const targetLabel =
+    alert.type === CHANNEL_ORDER_HELD
+      ? t("alerts.actions.linkHeldChannelItem")
+      : target.label;
   /*
    * COBRANCA PRESA: o alerta sabe QUAL, e a acao principal precisa abrir ela.
    *
@@ -1246,13 +1265,26 @@ function ContextPanel(props: {
             {t("alerts.actions.openStuckCharge")}
             <ChevronRight size={16} />
           </a>
+        ) : props.canOpenTarget && !props.canOpenTarget(target) ? (
+          /*
+           * DESTINO FORA DO PERFIL. O alerta de canal e visivel a todo o turno
+           * (modulo SYSTEM), mas a acao pode morar numa tela que este perfil
+           * nao abre: o item do pedido retido so se vincula em Integracoes.
+           * Botao que nao leva a lugar nenhum, com o iFood contando 8 minutos,
+           * parece defeito. A frase diz quem chamar.
+           */
+          <p className="atw-ctx-elsewhere" role="note">
+            {alert.type === CHANNEL_ORDER_HELD
+              ? t("alerts.actions.linkHeldChannelItemElsewhere")
+              : t("alerts.actions.targetElsewhere")}
+          </p>
         ) : (
           <button
             type="button"
             className="atw-ctx-primary"
             onClick={() => props.onNavigate(target)}
           >
-            {target.label}
+            {targetLabel}
             <ChevronRight size={16} />
           </button>
         ))}
@@ -1440,7 +1472,7 @@ function ContextPanel(props: {
         <div className="atw-reco">
           <Sparkles size={15} />
           <div>
-            <span>{context?.message ?? target.label}</span>
+            <span>{context?.message ?? targetLabel}</span>
             <em>
               {t("alerts.confidence.label", "Confiança")}:{" "}
               {t(

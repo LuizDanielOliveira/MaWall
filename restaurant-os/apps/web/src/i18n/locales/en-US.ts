@@ -5929,6 +5929,11 @@ const enUS: TranslationResource = {
       ignoreReason: "Reason (required for critical)…",
       confirmIgnore: "Confirm",
       openStuckCharge: "Open the stuck charge in the statement",
+      linkHeldChannelItem: "Link the item in Integrations › iFood",
+      linkHeldChannelItemElsewhere:
+        "Only someone who manages integrations can link the item. Call them now: iFood cancels the order in 8 minutes.",
+      targetElsewhere:
+        "Your profile can't open the screen for this action. Call whoever handles it.",
     },
     refundDeadLetter: {
       title: "What you can do",

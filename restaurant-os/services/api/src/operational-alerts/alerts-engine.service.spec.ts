@@ -40,7 +40,22 @@ describe('AlertsEngineService queue semantics', () => {
       id: string;
       displayName: string;
       status: string;
+      executionRevision?: number;
     }>;
+    /**
+     * Pendencias de item sem produto por conexao (`checkChannelOrdersHeld`).
+     * Vazio por padrao: os outros casos julgam OUTRAS regras.
+     */
+    heldIssues?: Record<
+      string,
+      Array<{
+        expected: unknown;
+        actual: unknown;
+        lastSeenAt: Date;
+      }>
+    >;
+    /** Total contado quando a amostra de pendencias vem cheia. */
+    heldCount?: number;
     channelBacklog?: Array<{
       connectionId: string;
       _min: { createdAt: Date | null };
@@ -230,6 +245,14 @@ describe('AlertsEngineService queue semantics', () => {
       },
       providerCommandJournal: {
         groupBy: jest.fn().mockResolvedValue(options.channelBacklog ?? []),
+      },
+      integrationReconciliationIssue: {
+        findMany: jest.fn(({ where }: { where: { connectionId: string } }) =>
+          Promise.resolve(options.heldIssues?.[where.connectionId] ?? []),
+        ),
+        count: jest.fn((_query: { where: Record<string, unknown> }) =>
+          Promise.resolve(options.heldCount ?? 0),
+        ),
       },
       backgroundJobWatermark,
       backgroundJobLease,
@@ -511,6 +534,284 @@ describe('AlertsEngineService queue semantics', () => {
               input.type === 'CHANNEL_INTEGRATION_DEGRADED',
           ),
       ).toBe(false);
+    });
+  });
+
+  /**
+   * PEDIDO DO IFOOD RETIDO (25/09/2026): item sem produto daqui deixa o pedido
+   * fora da fila, e o iFood cancela em 8 minutos. O alerta tem de chegar a quem
+   * esta no turno, citar o item e sumir sozinho depois do vinculo.
+   */
+  describe('pedido do iFood retido', () => {
+    type HeldIssue = { expected: unknown; actual: unknown; lastSeenAt: Date };
+    type HeldInput = {
+      type: string;
+      title: string;
+      message: string;
+      entityId: string;
+      metadata: Record<string, unknown>;
+    };
+    const heldAt = () => new Date(scheduledAt.getTime() - 2 * 60_000);
+    const since = new Date(scheduledAt.getTime() - 30 * 60_000);
+    const issue = (name: string, order = 'pedido-9'): HeldIssue => ({
+      expected: { productName: name },
+      actual: { externalOrderId: order },
+      lastSeenAt: heldAt(),
+    });
+    const centro = (status = 'ACTIVE', executionRevision = 1) => ({
+      id: 'conn-1',
+      displayName: 'iFood Centro',
+      status,
+      executionRevision,
+    });
+    const heldAlerts = (alerts: { createOrUpdate: jest.Mock }): HeldInput[] =>
+      alerts.createOrUpdate.mock.calls
+        .map(([input]: [HeldInput]) => input)
+        .filter((input) => input.type === 'CHANNEL_ORDER_HELD');
+    const heldResolves = (alerts: { resolveStale: jest.Mock }): string[][] =>
+      alerts.resolveStale.mock.calls
+        .filter(([, , types]: [string, string, string[]]) =>
+          types.includes('CHANNEL_ORDER_HELD'),
+        )
+        .map(([, , , active]: [string, string, string[], string[]]) => active);
+
+    it('abre um alerta critico por conexao, com o nome do item e o caminho', async () => {
+      const { service, alerts, prisma } = build({
+        reservationCounts: [],
+        channelConnections: [
+          centro('ACTIVE', 3),
+          {
+            id: 'conn-2',
+            displayName: 'iFood Zona Sul',
+            status: 'ACTIVE',
+            executionRevision: 1,
+          },
+        ],
+        heldIssues: {
+          'conn-1': [
+            {
+              expected: { productName: 'Coca Lata 350' },
+              actual: { externalOrderId: 'pedido-1', quantity: 2 },
+              lastSeenAt: heldAt(),
+            },
+          ],
+        },
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      const held = heldAlerts(alerts);
+      expect(held).toHaveLength(1);
+      expect(held[0]).toMatchObject({
+        severity: 'CRITICAL',
+        title: 'Pedido do iFood retido: “Coca Lata 350”',
+        entity: 'IntegrationConnection',
+        entityId: 'conn-1',
+        metadata: {
+          heldItems: 1,
+          items: ['Coca Lata 350'],
+          orders: ['pedido-1'],
+        },
+      });
+      expect(held[0].message).toBe(
+        'iFood Centro: “Coca Lata 350” sem produto daqui. O pedido só entra na fila depois do vínculo, e o iFood cancela em 8 minutos. Vincule em Integrações › iFood › Preparar os pedidos reais.',
+      );
+      // Le o estado certo: revisao atual, item sem produto, aberta, recente.
+      const heldQuery =
+        prisma.integrationReconciliationIssue.findMany.mock.calls.find(
+          ([query]) => query.where.connectionId === 'conn-1',
+        )?.[0];
+      expect(heldQuery?.where).toMatchObject({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        connectionId: 'conn-1',
+        executionRevision: 3,
+        issueType: 'MAPPING_MISSING',
+        entityType: 'PRODUCT',
+        status: { in: ['OPEN', 'ACKNOWLEDGED'] },
+        lastSeenAt: { gte: since },
+      });
+      // Amostra que nao veio cheia ja e o total: nenhuma contagem a mais.
+      expect(
+        prisma.integrationReconciliationIssue.count,
+      ).not.toHaveBeenCalled();
+      // So a conexao com item retido fica aberta no resolvedor.
+      expect(alerts.resolveStale).toHaveBeenCalledWith(
+        'tenant-a',
+        'branch-a',
+        ['CHANNEL_ORDER_HELD'],
+        ['conn-1'],
+        expect.anything(),
+        false,
+      );
+    });
+
+    it('abre, atualiza quando chega outro item e resolve depois do vinculo', async () => {
+      const heldIssues: Record<string, HeldIssue[]> = {
+        'conn-1': [issue('Coca Lata 350', 'pedido-1')],
+      };
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [centro()],
+        heldIssues,
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+      // Outro pedido chega com um segundo item sem produto: o mais recente
+      // abre a lista.
+      heldIssues['conn-1'] = [
+        issue('X-Burger', 'pedido-2'),
+        issue('Coca Lata 350', 'pedido-1'),
+      ];
+      await service.runAllChecks({
+        throwOnFailure: true,
+        now: new Date(scheduledAt.getTime() + 60_000),
+      });
+      // O gerente vincula os dois: as pendencias saem de OPEN.
+      heldIssues['conn-1'] = [];
+      await service.runAllChecks({
+        throwOnFailure: true,
+        now: new Date(scheduledAt.getTime() + 2 * 60_000),
+      });
+
+      const held = heldAlerts(alerts);
+      expect(held.map((input) => [input.entityId, input.title])).toEqual([
+        ['conn-1', 'Pedido do iFood retido: “Coca Lata 350”'],
+        ['conn-1', 'Pedido do iFood retido: “X-Burger” e mais 1'],
+      ]);
+      expect(held[1].message).toContain(
+        'iFood Centro: “X-Burger” e “Coca Lata 350” sem produto daqui.',
+      );
+      expect(held[1].metadata).toMatchObject({
+        heldItems: 2,
+        orders: ['pedido-2', 'pedido-1'],
+      });
+      // No terceiro ciclo nada fica ativo: o resolvedor fecha o alerta.
+      expect(heldResolves(alerts)).toEqual([['conn-1'], ['conn-1'], []]);
+    });
+
+    it('cita tres itens e conta o resto', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [centro('DEGRADED')],
+        heldIssues: {
+          'conn-1': ['A', 'B', 'C', 'D', 'E'].map((name) => issue(name)),
+        },
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      const [held] = heldAlerts(alerts);
+      expect(held.title).toBe('Pedido do iFood retido: “A” e mais 4');
+      expect(held.message).toContain(
+        'iFood Centro: “A”, “B”, “C” e mais 2 sem produto daqui.',
+      );
+      expect(held.metadata).toMatchObject({
+        heldItems: 5,
+        orders: ['pedido-9'],
+      });
+    });
+
+    it('tres itens exatos viram lista, sem "e mais"', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [centro()],
+        heldIssues: {
+          'conn-1': ['A', 'B', 'C'].map((name) => issue(name)),
+        },
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      expect(heldAlerts(alerts)[0].message).toContain(
+        'iFood Centro: “A”, “B” e “C” sem produto daqui.',
+      );
+    });
+
+    it('amostra cheia: o total vem da contagem, nunca do tamanho da amostra', async () => {
+      const { service, alerts, prisma } = build({
+        reservationCounts: [],
+        channelConnections: [centro()],
+        heldIssues: {
+          'conn-1': Array.from({ length: 20 }, (_, index) =>
+            issue(`Item ${index + 1}`),
+          ),
+        },
+        heldCount: 26,
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      const [held] = heldAlerts(alerts);
+      expect(held.title).toBe('Pedido do iFood retido: “Item 1” e mais 25');
+      expect(held.message).toContain(
+        '“Item 1”, “Item 2”, “Item 3” e mais 23 sem produto daqui.',
+      );
+      expect(held.metadata).toMatchObject({ heldItems: 26 });
+      expect(prisma.integrationReconciliationIssue.count).toHaveBeenCalledTimes(
+        1,
+      );
+      expect(
+        prisma.integrationReconciliationIssue.count.mock.calls[0][0].where,
+      ).toMatchObject({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        connectionId: 'conn-1',
+        executionRevision: 1,
+        issueType: 'MAPPING_MISSING',
+        entityType: 'PRODUCT',
+        status: { in: ['OPEN', 'ACKNOWLEDGED'] },
+        lastSeenAt: { gte: since },
+      });
+    });
+
+    it('dois itens de mesmo nome: o nome aparece uma vez e os dois contam', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [centro()],
+        heldIssues: { 'conn-1': [issue('Coca'), issue('Coca')] },
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      const [held] = heldAlerts(alerts);
+      expect(held.title).toBe('Pedido do iFood retido: “Coca” e mais 1');
+      expect(held.message).toContain('iFood Centro: “Coca” e mais 1 sem');
+    });
+
+    it('item sem nome ainda vira alerta legivel', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [centro()],
+        heldIssues: {
+          'conn-1': [{ expected: null, actual: null, lastSeenAt: heldAt() }],
+        },
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      const [held] = heldAlerts(alerts);
+      expect(held.title).toBe('Pedido do iFood retido: “item sem nome”');
+      expect(held.metadata).toMatchObject({ orders: [] });
+    });
+
+    it('sem item retido, nao abre e manda resolver o que houver', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [centro()],
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      expect(heldAlerts(alerts)).toEqual([]);
+      expect(alerts.resolveStale).toHaveBeenCalledWith(
+        'tenant-a',
+        'branch-a',
+        ['CHANNEL_ORDER_HELD'],
+        [],
+        expect.anything(),
+        false,
+      );
     });
   });
 

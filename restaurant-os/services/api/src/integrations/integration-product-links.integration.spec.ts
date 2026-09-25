@@ -5,6 +5,7 @@ import {
   IntegrationConnectionStatus,
   IntegrationEntityType,
   IntegrationMode,
+  IntegrationReconciliationStatus,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -14,7 +15,10 @@ import {
 } from '../testing/tenant-integration-harness';
 import { planChannelOrderMaterialization } from './channel-order-materializer';
 import { IntegrationProductLinksService } from './integration-product-links.service';
-import { loadProductMappings } from './integration-sync.service';
+import {
+  loadProductMappings,
+  raiseProductMappingIssues,
+} from './integration-sync.service';
 
 const REASON = 'Cardapio do iFood conferido com o dono da loja.';
 
@@ -291,6 +295,85 @@ describe('vinculos item do iFood -> produto (piloto de pedidos)', () => {
     });
     expect(mappings.size).toBe(0);
   });
+
+  ti(
+    'desfazer o vinculo e chegar pedido com o item: a pendencia reabre e o retido volta a lista',
+    async () => {
+      const connection = { id: connectionId, tenantId, branchId };
+      const heldOrder = (externalOrderId: string) =>
+        raiseProductMappingIssues(prisma, connection, {
+          externalOrderId,
+          executionRevision: 2,
+          missing: [
+            { externalRef: '9981', name: 'X Burger da Casa', quantity: 1 },
+          ],
+        });
+      const service = subject();
+
+      await heldOrder('pedido-ifood-1');
+      const first = await service.list(user(), publicId);
+      expect(first.held).toEqual([
+        expect.objectContaining({ externalOrderId: 'pedido-ifood-1' }),
+      ]);
+      await service.save(user(), publicId, {
+        links: [{ productId: burgerId, partnerName: 'X Burger da Casa' }],
+        reason: REASON,
+        issueId: first.held[0].issueId,
+      });
+      await expect(service.list(user(), publicId)).resolves.toMatchObject({
+        held: [],
+      });
+
+      // O vinculo e desfeito, e o proximo pedido com o item fica retido.
+      await service.unlink(user(), publicId, burgerId, REASON);
+      await heldOrder('pedido-ifood-2');
+
+      const again = await service.list(user(), publicId);
+      expect(again.held).toEqual([
+        expect.objectContaining({
+          issueId: first.held[0].issueId,
+          partnerName: 'X Burger da Casa',
+          externalOrderId: 'pedido-ifood-2',
+        }),
+      ]);
+      await expect(
+        prisma.integrationReconciliationIssue.findUniqueOrThrow({
+          where: { id: first.held[0].issueId },
+          select: {
+            status: true,
+            resolvedAt: true,
+            resolvedBy: true,
+            resolutionNote: true,
+          },
+        }),
+      ).resolves.toEqual({
+        status: IntegrationReconciliationStatus.OPEN,
+        resolvedAt: null,
+        resolvedBy: null,
+        resolutionNote: null,
+      });
+
+      // Pendencia reconhecida continua reconhecida: ja e viva.
+      await prisma.integrationReconciliationIssue.update({
+        where: { id: first.held[0].issueId },
+        data: { status: IntegrationReconciliationStatus.ACKNOWLEDGED },
+      });
+      await heldOrder('pedido-ifood-3');
+      await expect(
+        prisma.integrationReconciliationIssue.count({
+          where: { connectionId, issueType: 'MAPPING_MISSING' },
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.integrationReconciliationIssue.findUniqueOrThrow({
+          where: { id: first.held[0].issueId },
+          select: { status: true },
+        }),
+      ).resolves.toEqual({
+        status: IntegrationReconciliationStatus.ACKNOWLEDGED,
+      });
+    },
+  );
 
   function user() {
     return { sub: 'operador-1', tenantId, branchId } as never;

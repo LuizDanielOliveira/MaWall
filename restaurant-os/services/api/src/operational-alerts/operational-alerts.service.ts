@@ -29,6 +29,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
+  CHANNEL_ORDER_HELD,
   MODULES,
   PAYMENT_CHARGE_DISPUTED,
   PAYMENT_REFUND_DEAD_LETTER,
@@ -60,6 +61,7 @@ export type AlertTarget = {
     | 'cash'
     | 'inventory'
     | 'reservations'
+    | 'integrations'
     | 'alerts';
   entity: string | null;
   entityId: string | null;
@@ -1074,6 +1076,16 @@ export class OperationalAlertsService {
       entity: alert.entity,
       entityId: alert.entityId,
     };
+    // Pedido do iFood retido: a saida e vincular o item, e isso mora em
+    // Integracoes, nao na ocorrencia. O modulo continua 'SYSTEM' (visivel a
+    // todo o turno); so o destino da acao e proprio.
+    if (alert.type === CHANNEL_ORDER_HELD) {
+      return {
+        ...base,
+        section: 'integrations',
+        label: 'Vincular o item em Integrações',
+      };
+    }
     switch (moduleOfType(alert.type)) {
       case 'KITCHEN':
         return {

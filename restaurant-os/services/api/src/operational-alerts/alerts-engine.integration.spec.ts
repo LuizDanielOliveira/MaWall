@@ -3,6 +3,9 @@ import type { ConfigService } from '@nestjs/config';
 import {
   AlertSeverity,
   AlertStatus,
+  IntegrationConnectionStatus,
+  IntegrationEntityType,
+  IntegrationReconciliationStatus,
   ReservationStatus,
   TableStatus,
   WaitlistStatus,
@@ -414,6 +417,150 @@ describe('AlertsEngine transactional database boundary', () => {
           },
         }),
       ).resolves.toBe(1);
+    },
+  );
+
+  /*
+   * PEDIDO DO IFOOD RETIDO, CONTRA O BANCO REAL: um ciclo do motor abre o
+   * alerta, o ciclo seguinte ATUALIZA a mesma linha quando chega outro item, e
+   * o ciclo depois do vinculo o fecha sozinho. O ruido ao lado (revisao velha,
+   * visto ha uma hora, ja resolvido, pendencia de pedido, outra regra, conexao
+   * em configuracao) prova que o motor le exatamente a pendencia certa.
+   */
+  ti(
+    'pedido do iFood retido: abre, atualiza e resolve pelo motor',
+    async () => {
+      const branchId = await createBranch();
+      const t1 = new Date('2026-07-14T05:00:00.000Z');
+      const t2 = new Date('2026-07-14T05:10:00.000Z');
+      const t3 = new Date('2026-07-14T05:20:00.000Z');
+      const connection = await prismaA.integrationConnection.create({
+        data: {
+          tenantId,
+          branchId,
+          provider: 'ifood',
+          displayName: 'iFood Centro',
+          status: IntegrationConnectionStatus.ACTIVE,
+          executionRevision: 1,
+        },
+      });
+      const draft = await prismaA.integrationConnection.create({
+        data: {
+          tenantId,
+          branchId,
+          provider: 'ifood',
+          displayName: 'iFood em configuracao',
+          status: IntegrationConnectionStatus.DRAFT,
+          executionRevision: 1,
+        },
+      });
+      const issue = (
+        key: string,
+        name: string,
+        overrides: Partial<Prisma.IntegrationReconciliationIssueUncheckedCreateInput> = {},
+      ) =>
+        prismaA.integrationReconciliationIssue.create({
+          data: {
+            tenantId,
+            branchId,
+            connectionId: connection.id,
+            executionRevision: 2,
+            issueKey: `PRODUCT_MAPPING_MISSING:${key}`,
+            issueType: 'MAPPING_MISSING',
+            severity: 'WARNING',
+            entityType: IntegrationEntityType.PRODUCT,
+            externalId: key,
+            expected: { productName: name },
+            actual: { externalOrderId: `pedido-${key}` },
+            lastSeenAt: new Date(t1.getTime() - 2 * 60_000),
+            ...overrides,
+          },
+        });
+      // O banco so aceita pendencia na revisao corrente da conexao: a velha
+      // nasce na revisao 1, e a conexao sobe para a 2 (reconexao) depois.
+      await issue('velho', 'Da revisao anterior', { executionRevision: 1 });
+      await prismaA.integrationConnection.update({
+        where: { id: connection.id },
+        data: { executionRevision: 2 },
+      });
+      await issue('antigo', 'Visto ha uma hora', {
+        lastSeenAt: new Date(t1.getTime() - 60 * 60_000),
+      });
+      await issue('resolvido', 'Ja vinculado', {
+        status: IntegrationReconciliationStatus.RESOLVED,
+        resolvedAt: t1,
+      });
+      await issue('pedido', 'Pendencia de pedido', {
+        entityType: IntegrationEntityType.ORDER,
+      });
+      await issue('preco', 'Outra regra', { issueType: 'PRICE_MISMATCH' });
+      await issue('rascunho', 'Da conexao em configuracao', {
+        connectionId: draft.id,
+        executionRevision: 1,
+      });
+      const coca = await issue('coca', 'Coca Lata 350');
+      const engine = buildEngine(prismaA, auditA, branchId);
+      const heldAlerts = () =>
+        prismaA.operationalAlert.findMany({
+          where: { tenantId, branchId, type: 'CHANNEL_ORDER_HELD' },
+        });
+
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t1 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const [opened, ...others] = await heldAlerts();
+      expect(others).toEqual([]);
+      expect(opened).toMatchObject({
+        status: AlertStatus.OPEN,
+        severity: AlertSeverity.CRITICAL,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        title: 'Pedido do iFood retido: “Coca Lata 350”',
+      });
+      expect(opened.message).toContain('iFood Centro: “Coca Lata 350” sem');
+      expect(opened.metadata).toMatchObject({
+        module: 'SYSTEM',
+        heldItems: 1,
+        items: ['Coca Lata 350'],
+        orders: ['pedido-coca'],
+      });
+
+      // Outro pedido chega com mais um item sem produto.
+      const burger = await issue('burger', 'X-Burger', {
+        lastSeenAt: new Date(t2.getTime() - 30_000),
+      });
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t2 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const updated = await heldAlerts();
+      expect(updated).toHaveLength(1);
+      expect(updated[0]).toMatchObject({
+        id: opened.id,
+        status: AlertStatus.OPEN,
+        title: 'Pedido do iFood retido: “X-Burger” e mais 1',
+      });
+      expect(updated[0].message).toContain(
+        'iFood Centro: “X-Burger” e “Coca Lata 350” sem produto daqui.',
+      );
+
+      // O vinculo resolve as pendencias dos dois itens.
+      await prismaA.integrationReconciliationIssue.updateMany({
+        where: { tenantId, branchId, id: { in: [coca.id, burger.id] } },
+        data: {
+          status: IntegrationReconciliationStatus.RESOLVED,
+          resolvedAt: t3,
+        },
+      });
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t3 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const closed = await heldAlerts();
+      expect(closed).toHaveLength(1);
+      expect(closed[0]).toMatchObject({
+        id: opened.id,
+        status: AlertStatus.RESOLVED,
+        autoResolved: true,
+      });
     },
   );
 
