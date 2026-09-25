@@ -163,7 +163,9 @@ test('title bar IPC requires its own view, top frame and the exact titlebar URL'
 
 test('title bar actions are a closed list; only the menu takes a bounded integer anchor', () => {
   const bar = { width: 1440, height: 40 };
-  for (const name of ['devices', 'menu', 'zoom-reset', 'retry']) assert.deepEqual(validateChromeAction([name], bar), { name, anchor: null });
+  for (const name of ['devices', 'menu', 'zoom-reset']) assert.deepEqual(validateChromeAction([name], bar), { name, anchor: null });
+  // The bar never retries: the unavailable page owns that, through mawall:retry.
+  assert.throws(() => validateChromeAction(['retry'], bar));
   assert.deepEqual(validateChromeAction(['menu', { x: 0, y: 0 }], bar), { name: 'menu', anchor: { x: 0, y: 0 } });
   assert.deepEqual(validateChromeAction(['menu', { x: 1440, y: 40 }], bar), { name: 'menu', anchor: { x: 1440, y: 40 } });
   assert.deepEqual(validateChromeAction(['menu', Object.assign(Object.create(null), { x: 3, y: 4 })], bar).anchor, { x: 3, y: 4 });

@@ -1,9 +1,11 @@
 'use strict';
 
 // Windows shell integration: notification area icon, first-close notice,
-// taskbar jump list and the one command line argument the app understands.
+// taskbar jump list and the two command line arguments the app understands.
 
 const DEVICES_ARGUMENT = '--mawall-open=devices';
+// Sent by the installer to a running MaWall before it replaces the files.
+const QUIT_ARGUMENT = '--mawall-quit=installer';
 const TRAY_NOTICE = Object.freeze({
   title: 'O MaWall continua aberto',
   body: 'Ele fica na bandeja do Windows e segue conectado enquanto houver rede. A impressão automática só continua se a tela de Pedidos estiver aberta com ela ligada. Para sair, use Sair do MaWall no menu da bandeja.',
@@ -13,6 +15,11 @@ const UNCERTAIN_BADGE_DESCRIPTION = 'Impressão incerta — confira em Dispositi
 /** Exact element equality only: no prefix, no pattern, anything else is ignored. */
 function requestsDevices(argv) {
   return Array.isArray(argv) && argv.some((argument) => argument === DEVICES_ARGUMENT);
+}
+
+/** Exact element equality only, like requestsDevices. */
+function requestsQuit(argv) {
+  return Array.isArray(argv) && argv.some((argument) => argument === QUIT_ARGUMENT);
 }
 
 function trayMenuTemplate({ onOpen, onDevices, onQuit }) {
@@ -55,5 +62,5 @@ function userTasks(executable) {
     title: 'Dispositivos', description: 'Abrir Dispositivos do MaWall' }];
 }
 
-module.exports = { DEVICES_ARGUMENT, TRAY_NOTICE, UNCERTAIN_BADGE_DESCRIPTION, requestsDevices,
-  trayMenuTemplate, createTray, notifyStillRunning, userTasks };
+module.exports = { DEVICES_ARGUMENT, QUIT_ARGUMENT, TRAY_NOTICE, UNCERTAIN_BADGE_DESCRIPTION, requestsDevices,
+  requestsQuit, trayMenuTemplate, createTray, notifyStillRunning, userTasks };

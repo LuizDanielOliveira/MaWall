@@ -9,7 +9,8 @@ const TITLEBAR_URL = `${LOCAL_ORIGIN}/titlebar.html`;
 const BOOT_URL = `${LOCAL_ORIGIN}/boot.html`;
 // Local pages that may call native IPC, each bound to one exact URL.
 const LOCAL_PAGES = Object.freeze({ settings: SETTINGS_URL, unavailable: UNAVAILABLE_URL, chrome: TITLEBAR_URL });
-const CHROME_ACTIONS = Object.freeze(['devices', 'menu', 'zoom-reset', 'retry']);
+// The bar never retries: the unavailable page owns that (mawall:retry), in the same window.
+const CHROME_ACTIONS = Object.freeze(['devices', 'menu', 'zoom-reset']);
 const ROLES = Object.freeze(['kitchen', 'bar', 'cashier']);
 const MAX_PRINT_BYTES = 256 * 1024;
 

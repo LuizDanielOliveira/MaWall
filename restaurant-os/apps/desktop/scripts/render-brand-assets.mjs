@@ -50,6 +50,13 @@ const BADGE = `<svg viewBox="0 0 16 16" aria-hidden="true">
   <circle cx="8" cy="11.9" r="1.2" fill="${CANVAS}"/>
 </svg>`;
 
+// Installer window mark: 64 DIP at every Windows scale, drawn onto each theme's canvas.
+const MARK_SCALES = [100, 125, 150, 175, 200, 250, 300];
+const MARK_THEMES = {
+  dark: { brand: BRAND, canvas: [0x17, 0x17, 0x19], edge: [0x3c, 0x3c, 0x3e] },
+  light: { brand: '#c63817', canvas: [0xf3, 0xef, 0xe7], edge: [0xca, 0xc6, 0xbe] },
+};
+
 // Asset name → position on the sheet and output size (device pixels, scale factor 1).
 const LAYOUT = {
   sidebar: { x: 0, y: 0, width: 164, height: 314 },
@@ -59,6 +66,14 @@ const LAYOUT = {
   badge24: { x: 280, y: 100, width: 24, height: 24 },
   badge32: { x: 320, y: 100, width: 32, height: 32 },
 };
+Object.keys(MARK_THEMES).forEach((theme, row) => {
+  let x = 0;
+  for (const scale of MARK_SCALES) {
+    const size = Math.round((64 * scale) / 100);
+    LAYOUT[`mark-${theme}-${scale}`] = { x, y: 360 + row * 220, width: size, height: size };
+    x += size + 16;
+  }
+});
 
 function sheet() {
   const font = (file) => pathToFileURL(path.join(fonts, file)).href;
@@ -83,6 +98,8 @@ div { position: absolute; box-sizing: border-box; }
 <div class="panel sidebar" style="${box(LAYOUT.sidebar)}"><div class="mark">${MARK}</div><div class="name">MaWall</div><div class="sub">para Windows</div><div class="rule"></div></div>
 <div class="panel header" style="${box(LAYOUT.header)}"><div class="mark">${MARK}</div><div class="name">MaWall</div><div class="sub">para Windows</div></div>
 ${badge('badge16')}${badge('badge20')}${badge('badge24')}${badge('badge32')}
+${Object.keys(MARK_THEMES).flatMap((theme) => MARK_SCALES.map((scale) =>
+    `<div class="mark" style="${box(LAYOUT[`mark-${theme}-${scale}`])};color:${MARK_THEMES[theme].brand}">${MARK}</div>`)).join('')}
 </body></html>`;
 }
 
@@ -196,6 +213,13 @@ function encodeBmp({ width, height, pixels }, background = [0x17, 0x17, 0x19]) {
   return file;
 }
 
+/** 8×8 opaque swatch of one color. */
+function solid([r, g, b]) {
+  const pixels = Buffer.alloc(8 * 8 * 4);
+  for (let i = 0; i < 64; i++) pixels.set([r, g, b, 255], i * 4);
+  return { width: 8, height: 8, pixels };
+}
+
 function crop(image, { x, y, width, height }) {
   const pixels = Buffer.alloc(width * height * 4);
   for (let row = 0; row < height; row++) {
@@ -212,7 +236,7 @@ try {
   const shot = path.join(work, 'sheet.png');
   writeFileSync(html, sheet());
   const args = ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
-    '--default-background-color=00000000', '--virtual-time-budget=4000', '--window-size=800,800',
+    '--default-background-color=00000000', '--virtual-time-budget=4000', '--window-size=1100,800',
     `--screenshot=${shot}`, pathToFileURL(html).href];
   if (process.getuid?.() === 0) args.unshift('--no-sandbox'); // Chromium refuses to start as root otherwise (CI containers).
   const run = spawnSync(chromium, args, { encoding: 'utf8' });
@@ -225,6 +249,14 @@ try {
     ['overlay-uncertain@1.25x.png', encodePng(crop(image, LAYOUT.badge20))],
     ['overlay-uncertain@1.5x.png', encodePng(crop(image, LAYOUT.badge24))],
     ['overlay-uncertain@2x.png', encodePng(crop(image, LAYOUT.badge32))],
+    ...Object.entries(MARK_THEMES).flatMap(([theme, { canvas }]) => MARK_SCALES.map((scale) =>
+      [`installer-mark-${theme}-${scale}.bmp`, encodeBmp(crop(image, LAYOUT[`mark-${theme}-${scale}`]), canvas)])),
+    // Solid swatches the installer stretches over its background and 1 px edges
+    // (Windows paints an empty static control in the system face color).
+    ...Object.entries(MARK_THEMES).flatMap(([theme, { canvas, edge }]) => [
+      [`installer-canvas-${theme}.bmp`, encodeBmp(solid(canvas))],
+      [`installer-edge-${theme}.bmp`, encodeBmp(solid(edge))],
+    ]),
   ];
   for (const [name, bytes] of outputs) {
     writeFileSync(path.join(assets, name), bytes);
