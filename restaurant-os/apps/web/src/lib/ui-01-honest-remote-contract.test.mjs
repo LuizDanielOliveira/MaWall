@@ -628,6 +628,38 @@ test("AppShell exposes separate Network, Events and Data signals", () => {
   assert.match(signals, /dataState/);
 });
 
+test("network changes are announced by the panel itself, never on mount", () => {
+  // The MaWall Desktop title bar no longer repeats the network signal, so the
+  // panel owns the screen-reader announcement.
+  assert.match(signals, /role="status" aria-live="polite"/);
+  assert.match(signals, /t\("shell\.signals\.announceOnline"\)/);
+  assert.match(signals, /t\("shell\.signals\.announceOffline"\)/);
+  assert.match(
+    signals,
+    /if \(previousNetworkOnline\.current === networkOnline\) return;/,
+  );
+  // Outside the strip, which is hidden on narrow screens.
+  assert.ok(
+    signals.indexOf('aria-live="polite"') > signals.lastIndexOf("</div>"),
+  );
+  for (const [catalog, online, offline] of [
+    [
+      "../i18n/locales/pt-BR.ts",
+      "Rede disponível de novo neste dispositivo.",
+      "Sem rede neste dispositivo.",
+    ],
+    [
+      "../i18n/locales/en-US.ts",
+      "Network available again on this device.",
+      "This device is offline.",
+    ],
+  ]) {
+    const text = read(catalog);
+    assert.ok(text.includes(`announceOnline: "${online}"`), catalog);
+    assert.ok(text.includes(`announceOffline: "${offline}"`), catalog);
+  }
+});
+
 test("boundary accessibility survives stale banners and terminal failures", () => {
   assert.match(boundary, /role="status"/);
   assert.match(boundary, /aria-busy="true"/);
