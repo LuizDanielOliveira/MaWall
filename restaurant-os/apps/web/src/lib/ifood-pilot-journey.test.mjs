@@ -1,0 +1,310 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  IFOOD_PILOT_STEPS,
+  PILOT_SYNC_FRESH_MS,
+  ifoodPilotJourney,
+} from "./ifood-pilot-journey.js";
+
+/*
+ * PASSO A PASSO DO PILOTO DO IFOOD (25/09/2026).
+ *
+ * O dono do restaurante le este passo a passo para saber o que falta e quem
+ * faz. Por isso cada passo so fica "feito" com um fato do sistema, e
+ * "recebendo pedidos" exige leitura recente do iFood: conexao viva sem essa
+ * prova e "aguardando", nunca "feito".
+ */
+
+const NOW = Date.parse("2026-09-25T15:00:00.000Z");
+const minutesAgo = (minutes) =>
+  new Date(NOW - minutes * 60_000).toISOString();
+
+const draft = (overrides = {}) => ({
+  publicId: "conn-1",
+  provider: "ifood",
+  adapterVersion: 2,
+  executionRevision: 3,
+  reconciliationRevision: 1,
+  displayName: "Loja piloto",
+  mode: "READ_ONLY",
+  status: "DRAFT",
+  externalAccountRef: null,
+  lastHealthAt: null,
+  lastSuccessfulSyncAt: null,
+  lastErrorCode: null,
+  hasSecret: true,
+  config: { merchantId: "5b2b0f2e-1111-4a4a-9c9c-222233334444" },
+  ...overrides,
+});
+
+const policy = (overrides = {}) => ({
+  entityType: "ORDER",
+  isDefault: false,
+  authorityMode: "RESTAURANT_OS_SOR",
+  ownsOrderLifecycle: true,
+  ownsStockEffects: false,
+  ownsKitchenTickets: true,
+  ownsBilling: false,
+  ownsFiscal: false,
+  reason: "Piloto de pedidos",
+  decidedBy: "u-1",
+  decidedByName: "Dono",
+  decidedAt: minutesAgo(30),
+  updatedAt: minutesAgo(30),
+  effects: {
+    mayMirror: true,
+    mayMaterializeOrder: true,
+    mayApplyStockEffects: false,
+    mayCreateKitchenTickets: true,
+    mayCreateBilling: false,
+    mayIssueFiscal: false,
+    mayCommandProvider: true,
+    decisionReason: "authority_restaurant_os_sor",
+  },
+  ...overrides,
+});
+
+const links = ({ linked = 2, held = 0, truncated = false } = {}) => ({
+  connection: { publicId: "conn-1", status: "DRAFT", executionRevision: 3 },
+  products: [
+    { id: "p1", name: "Coca", sku: null, isActive: true, hasKitchenStation: true, link: null },
+    { id: "p2", name: "X-Burger", sku: null, isActive: true, hasKitchenStation: true, link: null },
+    { id: "p3", name: "Suco", sku: null, isActive: true, hasKitchenStation: true, link: null },
+    { id: "p4", name: "Antigo", sku: null, isActive: false, hasKitchenStation: false, link: null },
+  ],
+  truncated,
+  otherLinks: [],
+  held: [],
+  summary: { linked, held },
+});
+
+const stateOf = (journey) =>
+  Object.fromEntries(journey.steps.map((step) => [step.key, step.state]));
+
+test("os seis passos, em ordem, cada um com quem faz", () => {
+  const journey = ifoodPilotJourney({ connection: draft(), now: NOW });
+  assert.deepEqual(
+    journey.steps.map((step) => step.key),
+    [...IFOOD_PILOT_STEPS],
+  );
+  assert.deepEqual(
+    journey.steps.map((step) => step.owner),
+    ["you", "store", "you", "you", "mawall", "auto"],
+  );
+  assert.equal(journey.total, 6);
+});
+
+test("loja recem-cadastrada: o proximo passo e a loja aprovar o MaWall", () => {
+  const journey = ifoodPilotJourney({ connection: draft(), now: NOW });
+  assert.deepEqual(stateOf(journey), {
+    store: "done",
+    authorization: "current",
+    authority: "unknown",
+    menu: "unknown",
+    release: "todo",
+    orders: "todo",
+  });
+  assert.equal(journey.done, 1);
+  assert.equal(journey.next, "authorization");
+});
+
+test("sem o ID da loja, o primeiro passo volta a ser seu", () => {
+  const journey = ifoodPilotJourney({
+    connection: draft({ config: { merchantId: "  " } }),
+    now: NOW,
+  });
+  assert.equal(stateOf(journey).store, "current");
+  assert.equal(journey.next, "store");
+});
+
+test("a verificacao desta sessao vale para a revisao que ela conferiu", () => {
+  const ok = ifoodPilotJourney({
+    connection: draft({ lastErrorCode: "IFOOD_MERCHANT_NOT_OWNED" }),
+    check: { ok: true, revision: 3 },
+    now: NOW,
+  });
+  assert.equal(ok.steps[1].state, "done");
+  assert.equal(ok.steps[1].detail.via, "session");
+
+  // Revisao velha (credencial trocada depois): nao prova nada, vale o gravado.
+  const stale = ifoodPilotJourney({
+    connection: draft({ lastErrorCode: "IFOOD_MERCHANT_NOT_OWNED" }),
+    check: { ok: true, revision: 2 },
+    now: NOW,
+  });
+  assert.equal(stale.steps[1].state, "blocked");
+  assert.equal(stale.steps[1].detail.code, "IFOOD_MERCHANT_NOT_OWNED");
+
+  const refused = ifoodPilotJourney({
+    connection: draft({ lastHealthAt: minutesAgo(60) }),
+    check: { ok: false, revision: 3, code: "IFOOD_MERCHANT_PROBE_FAILED" },
+    now: NOW,
+  });
+  assert.equal(refused.steps[1].state, "blocked");
+  assert.equal(refused.steps[1].detail.code, "IFOOD_MERCHANT_PROBE_FAILED");
+});
+
+test("sem sessao, vale o que a conexao gravou na ultima verificacao", () => {
+  const stored = ifoodPilotJourney({
+    connection: draft({ lastHealthAt: minutesAgo(90) }),
+    now: NOW,
+  });
+  assert.equal(stored.steps[1].state, "done");
+  assert.deepEqual(stored.steps[1].detail, {
+    via: "stored",
+    at: minutesAgo(90),
+  });
+
+  const failed = ifoodPilotJourney({
+    connection: draft({
+      lastHealthAt: minutesAgo(5),
+      lastErrorCode: "IFOOD_MERCHANT_NOT_OWNED",
+    }),
+    now: NOW,
+  });
+  assert.equal(failed.steps[1].state, "blocked");
+  assert.equal(failed.next, "authorization");
+});
+
+test("quem cuida do pedido: padrao pede decisao, e so abrir o pedido aqui conta", () => {
+  const fresh = ifoodPilotJourney({
+    connection: draft(),
+    authority: policy({ isDefault: true }),
+    now: NOW,
+  });
+  assert.equal(stateOf(fresh).authority, "current");
+
+  const mirrorOnly = ifoodPilotJourney({
+    connection: draft(),
+    authority: policy({
+      effects: { ...policy().effects, mayMaterializeOrder: false },
+    }),
+    now: NOW,
+  });
+  assert.equal(stateOf(mirrorOnly).authority, "blocked");
+  assert.equal(mirrorOnly.steps[2].detail.code, "ORDER_NOT_OPENED_HERE");
+
+  const noKitchen = ifoodPilotJourney({
+    connection: draft(),
+    authority: policy({
+      effects: { ...policy().effects, mayCreateKitchenTickets: false },
+    }),
+    now: NOW,
+  });
+  assert.equal(stateOf(noKitchen).authority, "done");
+  assert.equal(noKitchen.steps[2].detail.kitchen, false);
+});
+
+test("cardapio: item retido trava mesmo com vinculos, e o total conta so os ativos", () => {
+  const held = ifoodPilotJourney({
+    connection: draft(),
+    links: links({ linked: 3, held: 2 }),
+    now: NOW,
+  });
+  assert.equal(stateOf(held).menu, "blocked");
+  assert.equal(held.steps[3].detail.held, 2);
+
+  const empty = ifoodPilotJourney({
+    connection: draft(),
+    links: links({ linked: 0 }),
+    now: NOW,
+  });
+  assert.equal(stateOf(empty).menu, "current");
+
+  const ready = ifoodPilotJourney({
+    connection: draft(),
+    links: links({ linked: 2 }),
+    now: NOW,
+  });
+  assert.equal(stateOf(ready).menu, "done");
+  assert.deepEqual(ready.steps[3].detail, { linked: 2, held: 0, total: 3 });
+
+  // Lista cortada: o total nao e conhecido, e o passo nao inventa um.
+  const truncated = ifoodPilotJourney({
+    connection: draft(),
+    links: links({ linked: 2, truncated: true }),
+    now: NOW,
+  });
+  assert.equal(truncated.steps[3].detail.total, null);
+});
+
+test("a liberacao so espera o MaWall quando os passos da loja estao prontos", () => {
+  const partial = ifoodPilotJourney({
+    connection: draft({ lastHealthAt: minutesAgo(10) }),
+    authority: policy(),
+    links: links({ linked: 0 }),
+    now: NOW,
+  });
+  assert.equal(stateOf(partial).release, "todo");
+
+  const ready = ifoodPilotJourney({
+    connection: draft({ lastHealthAt: minutesAgo(10) }),
+    authority: policy(),
+    links: links({ linked: 2 }),
+    now: NOW,
+  });
+  assert.equal(stateOf(ready).release, "waiting");
+  assert.equal(ready.next, "release");
+  assert.equal(ready.steps[4].owner, "mawall");
+
+  // Sem ler autoridade e cardapio (outro perfil), nao da para afirmar que a
+  // loja terminou: a liberacao nao vira "esperando o MaWall".
+  const unread = ifoodPilotJourney({
+    connection: draft({ lastHealthAt: minutesAgo(10) }),
+    now: NOW,
+  });
+  assert.equal(stateOf(unread).release, "todo");
+});
+
+test("recebendo pedidos exige leitura recente; viva sem leitura e aguardando", () => {
+  const active = (lastSuccessfulSyncAt) =>
+    ifoodPilotJourney({
+      connection: draft({ status: "ACTIVE", lastSuccessfulSyncAt }),
+      now: NOW,
+    });
+
+  assert.equal(stateOf(active(minutesAgo(1))).orders, "done");
+  assert.equal(
+    stateOf(active(new Date(NOW - PILOT_SYNC_FRESH_MS).toISOString())).orders,
+    "done",
+  );
+  const stale = active(minutesAgo(20));
+  assert.equal(stateOf(stale).orders, "waiting");
+  assert.equal(stale.steps[5].detail.at, minutesAgo(20));
+  const never = active(null);
+  assert.equal(stateOf(never).orders, "waiting");
+  assert.equal(never.steps[5].detail.at, null);
+
+  const degraded = ifoodPilotJourney({
+    connection: draft({ status: "DEGRADED", lastSuccessfulSyncAt: minutesAgo(1) }),
+    now: NOW,
+  });
+  assert.equal(stateOf(degraded).orders, "blocked");
+  assert.equal(degraded.steps[5].detail.code, "DEGRADED");
+
+  const paused = ifoodPilotJourney({
+    connection: draft({ status: "PAUSED" }),
+    now: NOW,
+  });
+  assert.equal(stateOf(paused).orders, "blocked");
+  assert.equal(paused.steps[5].detail.code, "PAUSED");
+});
+
+test("conexao viva: acesso e liberacao feitos pelo proprio estado", () => {
+  const journey = ifoodPilotJourney({
+    connection: draft({ status: "ACTIVE", lastSuccessfulSyncAt: minutesAgo(1) }),
+    authority: policy(),
+    links: links({ linked: 3 }),
+    now: NOW,
+  });
+  assert.deepEqual(stateOf(journey), {
+    store: "done",
+    authorization: "done",
+    authority: "done",
+    menu: "done",
+    release: "done",
+    orders: "done",
+  });
+  assert.equal(journey.done, 6);
+  assert.equal(journey.next, null);
+});

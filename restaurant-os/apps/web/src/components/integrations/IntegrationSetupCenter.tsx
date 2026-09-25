@@ -27,6 +27,7 @@ import {
   type IntegrationWizardDraft,
 } from "../../lib/integration-ui";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { IfoodPilotJourney } from "./IfoodPilotJourney";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
 import {
   IfoodOrdersPreparation,
@@ -70,6 +71,7 @@ export function IntegrationSetupCenter({
   onOpenOperation,
   canViewChannelOrders = false,
   canPrepareOrders = false,
+  ordersPilot = false,
   authorityPanel,
 }: {
   token: string;
@@ -82,6 +84,12 @@ export function IntegrationSetupCenter({
    * IFOOD_ORDERS_ENABLED), o mesmo gate das rotas no servidor.
    */
   canPrepareOrders?: boolean;
+  /**
+   * O piloto de pedidos do iFood esta ligado neste ambiente
+   * (`IFOOD_ORDERS_ENABLED`), independente do perfil. O passo a passo usa
+   * isto so para dizer onde se faz o que este perfil nao le.
+   */
+  ordersPilot?: boolean;
   /** A matriz de autoridade da central, sem importar a central daqui. */
   authorityPanel?: ComponentType<AuthoritySlotProps>;
 }) {
@@ -95,7 +103,7 @@ export function IntegrationSetupCenter({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [accessChecks, setAccessChecks] = useState<
-    Record<string, { ok: boolean; revision: number }>
+    Record<string, { ok: boolean; revision: number; code?: string | null }>
   >({});
   const providers = useQuery({
     queryKey: ["integrations", "providers"],
@@ -220,6 +228,7 @@ export function IntegrationSetupCenter({
             typeof result.details?.executionRevision === "number"
               ? result.details.executionRevision
               : connection.executionRevision,
+          code: result.ok ? null : (result.code ?? null),
         },
       }));
       setError(null);
@@ -463,54 +472,15 @@ export function IntegrationSetupCenter({
                     </span>
                   </div>
                 </div>
-                <ol
-                  className="ifood-connection-steps"
-                  aria-label={t("integrations.center.onboarding.progressAria")}
-                >
-                  <li className="is-complete">
-                    <span>
-                      <Check size={15} aria-hidden="true" />
-                    </span>
-                    <div>
-                      <strong>
-                        {t("integrations.center.onboarding.savedStep")}
-                      </strong>
-                      <small>
-                        {t("integrations.center.onboarding.savedHint")}
-                      </small>
-                    </div>
-                  </li>
-                  <li className={checked ? "is-complete" : "is-current"}>
-                    <span>
-                      {checked ? <Check size={15} aria-hidden="true" /> : "2"}
-                    </span>
-                    <div>
-                      <strong>
-                        {t("integrations.center.onboarding.accessStep")}
-                      </strong>
-                      <small>
-                        {t(
-                          checked
-                            ? "integrations.center.onboarding.accessChecked"
-                            : "integrations.center.onboarding.accessHint",
-                        )}
-                      </small>
-                    </div>
-                  </li>
-                  <li className={operational ? "is-current" : undefined}>
-                    <span>3</span>
-                    <div>
-                      <strong>
-                        {t("integrations.center.onboarding.ordersStep")}
-                      </strong>
-                      <small>
-                        {t(
-                          `integrations.center.onboarding.${operational ? "operationHint" : "ordersHint"}`,
-                        )}
-                      </small>
-                    </div>
-                  </li>
-                </ol>
+                {!terminal && (
+                  <IfoodPilotJourney
+                    token={token}
+                    connection={connection}
+                    check={accessChecks[connection.publicId] ?? null}
+                    canReadPilot={canPrepareOrders}
+                    ordersPilot={ordersPilot}
+                  />
+                )}
                 <div className="ifood-next-step">
                   <span className="ifood-next-icon">
                     {terminal || paused ? (

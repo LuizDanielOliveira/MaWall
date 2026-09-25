@@ -59,6 +59,74 @@ const ptBRIntegrations = {
         accessStep: "Acesso ao iFood",
         accessHint: "Confira a autorização",
         accessChecked: "Conferido nesta sessão",
+        // Passo a passo do piloto no cartão da conexão: cada passo diz o
+        // estado lido do sistema e quem faz o próximo movimento.
+        journey: {
+          title: "PASSO A PASSO",
+          count: "{{done}} de {{total}} passos",
+          never: "sem registro",
+          elsewhere:
+            "Feito em Preparar os pedidos reais, por quem gerencia as integrações.",
+          pilotOff:
+            "Fica disponível quando o MaWall ligar o piloto de pedidos do iFood.",
+          owner: {
+            you: "Com você",
+            store: "Com a loja, no Portal do Parceiro",
+            mawall: "Com o MaWall",
+            auto: "Automático",
+          },
+          store: {
+            missing: "Falta o ID da loja: use Editar dados.",
+          },
+          authorization: {
+            pending:
+              "A loja aprova o acesso do MaWall no Portal do Parceiro. Depois, clique em Verificar acesso.",
+            stored: "Conferido em {{time}}",
+            live: "Conferido: a conexão está liberada.",
+            notOwned:
+              "O iFood ainda não mostra esta loja para o MaWall. Falta a loja aprovar o acesso no Portal do Parceiro, ou o ID está diferente.",
+            probeFailed:
+              "O iFood recusou a consulta de lojas. Isto é com o MaWall, não com a loja.",
+            failed: "O iFood não confirmou o acesso. Código: {{code}}.",
+          },
+          authority: {
+            title: "Quem cuida do pedido",
+            pending:
+              "Em Preparar os pedidos reais, escolha “A venda é nossa” e ligue “Abrir o pedido aqui”.",
+            done: "Gravado: o pedido do iFood abre aqui e abre comanda.",
+            doneNoKitchen:
+              "Gravado: o pedido abre aqui, mas não abre comanda na cozinha.",
+            blocked:
+              "Do jeito que está gravado, o pedido do iFood não entra na fila: ligue “Abrir o pedido aqui”.",
+          },
+          menu: {
+            title: "Cardápio do iFood vinculado",
+            pending:
+              "Em Preparar os pedidos reais, vincule os produtos vendidos no iFood.",
+            done: "{{linked}} de {{total}} produtos ativos vinculados",
+            linked_one: "{{count}} produto vinculado",
+            linked_other: "{{count}} produtos vinculados",
+            held_one:
+              "{{count}} item de pedido retido: vincule agora, o iFood cancela em 8 minutos.",
+            held_other:
+              "{{count}} itens de pedidos retidos: vincule agora, o iFood cancela em 8 minutos.",
+          },
+          release: {
+            title: "Liberação do MaWall",
+            done: "Liberada: a conexão está ativa.",
+            waiting:
+              "Os passos da loja estão prontos. O MaWall confere e libera.",
+            todo: "Depois dos passos acima.",
+          },
+          orders: {
+            done: "Última leitura do iFood: {{time}}.",
+            waiting: "Liberada. Aguardando a primeira leitura do iFood.",
+            stale: "Liberada, mas a última leitura do iFood foi em {{time}}.",
+            degraded:
+              "A leitura do iFood está falhando. O MaWall tenta de novo sozinho.",
+            paused: "Conexão pausada: nada é lido do iFood.",
+          },
+        },
         ordersStep: "Receber pedidos",
         ordersHint: "Após a liberação",
         nextStep: "PRÓXIMO PASSO",
@@ -78,21 +146,24 @@ const ptBRIntegrations = {
         connectionDetails: "Dados da conexão",
         guideTitle: "O que precisa acontecer para começar?",
         guideHint: "Cada etapa tem um responsável. Você acompanha tudo aqui.",
+        // O processo real, na ordem em que acontece (25/09/2026): o
+        // aplicativo do MaWall ja e homologado para pedidos; cada loja so
+        // precisa aprovar o acesso e se cadastrar aqui.
         guide: {
           application: {
-            title: "Aplicativo aprovado",
-            body: "O iFood analisa e libera o aplicativo que conecta os sistemas. Essa etapa é acompanhada pelo MaWall.",
-            owner: "iFood e MaWall",
+            title: "O MaWall pede acesso à sua loja",
+            body: "Com o CNPJ da loja, o MaWall faz o pedido de acesso no iFood. O aplicativo do MaWall já é homologado pelo iFood para pedidos.",
+            owner: "MaWall",
           },
           permission: {
-            title: "Sua loja autoriza",
-            body: "O responsável pelo restaurante autoriza o aplicativo no iFood. O ID da loja deve ser o mesmo informado na conexão.",
+            title: "A loja aprova no Portal do Parceiro",
+            body: "O pedido de acesso aparece no Portal do Parceiro do iFood. Aprove com a conta do dono da loja. Nos dados da loja, no mesmo Portal, está o ID da loja.",
             owner: "Responsável pela loja",
           },
           operation: {
-            title: "Operação conferida",
-            body: "O MaWall libera a conexão autorizada e confere o recebimento e o andamento dos pedidos com a loja.",
-            owner: "MaWall e sua loja",
+            title: "Cadastre aqui, e o MaWall libera",
+            body: "Cadastre a loja com o ID, clique em Verificar acesso e prepare os pedidos. O passo a passo no cartão da conexão mostra o que falta e quem faz.",
+            owner: "Você e o MaWall",
           },
         },
         openPartner: "Abrir Portal do Parceiro",

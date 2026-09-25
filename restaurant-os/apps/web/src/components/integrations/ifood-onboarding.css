@@ -171,26 +171,94 @@
   background: var(--ros-text-muted);
   border-radius: 50%;
 }
-.ifood-connection-steps {
+/*
+ * PASSO A PASSO DO PILOTO (25/09/2026). A borda esquerda de cada passo diz o
+ * estado: feito, a vez de alguem, travado, esperando outro, depois, ou fora
+ * do alcance deste perfil. A barra de cima repete o mesmo estado por
+ * segmento. O vermelho da marca nao e estado, entao nao aparece aqui.
+ */
+.ifood-journey {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  list-style: none;
-  padding: 24px 0;
-  margin: 26px 0 0;
-  gap: 24px;
+  gap: 14px;
+  margin: 26px 0 22px;
+  padding-block-start: 22px;
   border-block-start: 1px solid var(--ros-border);
 }
-.ifood-connection-steps li {
+.ifood-journey-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ifood-journey-head strong {
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.ifood-journey-bar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.ifood-journey-bar > span {
+  block-size: 6px;
+  border-radius: 999px;
+  background: var(--ros-border);
+  transition: background-color var(--ros-duration-base) var(--ros-ease-standard);
+}
+.ifood-journey-bar > .is-done {
+  background: var(--ros-success);
+}
+.ifood-journey-bar > .is-current {
+  background: var(--ros-info);
+}
+.ifood-journey-bar > .is-blocked {
+  background: var(--ros-warning);
+}
+.ifood-journey-bar > .is-waiting {
+  background: var(--ros-info-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-info);
+}
+.ifood-journey-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 18px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ifood-journey-steps > li {
   display: flex;
   align-items: start;
   gap: 10px;
   min-inline-size: 0;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--ros-border);
+  border-radius: 0 10px 10px 0;
+  background: var(--ros-surface);
 }
-.ifood-connection-steps li > span {
+.ifood-journey-steps > li.is-done {
+  border-inline-start-color: var(--ros-success);
+}
+.ifood-journey-steps > li.is-current {
+  border-inline-start-color: var(--ros-info);
+  background: color-mix(in srgb, var(--ros-info) 6%, var(--ros-surface));
+}
+.ifood-journey-steps > li.is-blocked {
+  border-inline-start-color: var(--ros-warning);
+  background: color-mix(in srgb, var(--ros-warning) 7%, var(--ros-surface));
+}
+.ifood-journey-steps > li.is-waiting {
+  border-inline-start-color: var(--ros-info-soft);
+}
+.ifood-journey-steps > li.is-unknown {
+  border-inline-start-style: dashed;
+}
+.ifood-journey-mark {
   display: grid;
   place-items: center;
-  inline-size: 29px;
-  block-size: 29px;
+  inline-size: 27px;
+  block-size: 27px;
   border-radius: 50%;
   border: 1px solid var(--ros-border);
   color: var(--ros-text-muted);
@@ -198,30 +266,48 @@
   font-size: 0.75rem;
   font-weight: 700;
 }
-.ifood-connection-steps .is-complete > span {
+.is-done > .ifood-journey-mark {
   background: var(--ros-success-soft);
   border-color: transparent;
-  color: var(--ros-success);
+  color: var(--ros-success-strong);
 }
-.ifood-connection-steps .is-current > span {
-  background: var(--ros-brand-soft);
-  border-color: var(--ros-brand-strong);
-  color: var(--ros-brand-strong);
+.is-current > .ifood-journey-mark {
+  background: var(--ros-info-soft);
+  border-color: var(--ros-info);
+  color: var(--ros-info-strong);
 }
-.ifood-connection-steps strong,
-.ifood-connection-steps small {
+.is-blocked > .ifood-journey-mark {
+  background: var(--ros-warning-soft);
+  border-color: transparent;
+  color: var(--ros-warning-strong);
+}
+.is-waiting > .ifood-journey-mark {
+  color: var(--ros-info-strong);
+}
+.ifood-journey-steps strong,
+.ifood-journey-steps small,
+.ifood-journey-owner {
   display: block;
 }
-.ifood-connection-steps strong {
-  color: var(--ros-text-soft);
+.ifood-journey-steps strong {
+  color: var(--ros-text);
   font-size: 0.8125rem;
   line-height: 1.35;
 }
-.ifood-connection-steps small {
+.ifood-journey-steps small {
   color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  line-height: 1.45;
-  margin-block-start: 5px;
+  font-size: 0.71875rem;
+  line-height: 1.5;
+  margin-block-start: 4px;
+}
+.ifood-journey-owner {
+  margin-block-start: 6px;
+  color: var(--ros-text-soft);
+  font-size: 0.65625rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .ifood-next-step {
   display: flex;
@@ -594,6 +680,11 @@
   margin-block-start: 3px;
   color: var(--ros-brand-strong);
 }
+@media (max-width: 1100px) {
+  .ifood-journey-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 700px) {
   .integration-page.integration-setup {
     gap: 20px;
@@ -630,17 +721,11 @@
   .integration-setup-store .ifood-store-badge {
     display: none;
   }
-  .ifood-connection-steps {
-    gap: 18px;
-    grid-template-columns: 1fr;
-    padding-block: 22px;
+  .ifood-journey {
     margin-block-start: 22px;
   }
-  .ifood-connection-steps li {
-    align-items: center;
-  }
-  .ifood-connection-steps small {
-    margin-block-start: 3px;
+  .ifood-journey-steps {
+    grid-template-columns: 1fr;
   }
   .ifood-next-step {
     padding: 18px;
