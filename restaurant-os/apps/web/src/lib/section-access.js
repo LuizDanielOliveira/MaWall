@@ -351,6 +351,13 @@ export const SECTION_ACCESS = Object.freeze({
         allOf: ["settings.manage"],
         capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
       }),
+      // Piloto de pedidos do iFood (25/09/2026): quem manda no pedido e o
+      // vinculo item do iFood -> produto daqui, sem abrir o pacote amplo.
+      // Mesmo gate e mesma permissao das rotas no servidor.
+      action("integration-orders-prepare", {
+        allOf: ["settings.manage"],
+        capability: releaseCapability("IFOOD_ORDERS_ENABLED", [true]),
+      }),
       action("catalog-publish", {
         allOf: ["settings.manage", "menu.manage", "product.view"],
         capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),

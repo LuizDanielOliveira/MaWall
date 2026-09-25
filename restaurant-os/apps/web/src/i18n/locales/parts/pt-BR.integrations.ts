@@ -155,6 +155,105 @@ const ptBRIntegrations = {
         keepSecret:
           "Deixe vazio para manter a credencial salva. Ela não é exibida novamente.",
       },
+      prepare: {
+        title: "Preparar os pedidos reais",
+        intro:
+          "Faça estes dois passos antes do primeiro pedido real. Um pedido do iFood só entra na fila de aceite quando todos os itens dele têm um produto daqui. Se faltar um, ele fica retido e o iFood cancela em 8 minutos.",
+        loading: "Lendo os produtos e os vínculos…",
+        loadError: "Não foi possível ler os produtos e os vínculos.",
+        retry: "Tentar de novo",
+        held: {
+          title: "Itens de pedidos retidos: {{count}}",
+          body: "Escolha o produto daqui para cada item. Depois de vincular, o pedido entra na fila na próxima leitura do iFood, em até 30 segundos.",
+          noName: "item sem nome",
+          code: "código {{code}}",
+          quantity: "qtd. {{count}}",
+          order: "pedido {{order}}",
+          pick: "Produto daqui",
+          pickPlaceholder: "Escolha o produto",
+          link: "Vincular",
+          replaceWarning:
+            "Este produto já está vinculado a “{{name}}”. Vincular aqui troca o vínculo.",
+        },
+        authority: {
+          step: "1. Quem cuida do pedido",
+          hint: "Para o pedido entrar na fila de aceite e sair na cozinha, escolha “A venda é nossa” e ligue “Abrir o pedido aqui” e “Abrir comanda quando o pedido chega”. Deixe “Emitir a nota fiscal” desligado no piloto.",
+        },
+        menu: {
+          step: "2. Cardápio do iFood",
+          hint: "Para cada produto vendido no iFood, escreva o nome do item exatamente como aparece no cardápio do iFood. Se a loja preencheu o “Código PDV” no Portal do Parceiro, informe também: ele continua valendo se o nome mudar.",
+          search: "Buscar produto",
+          searchAria: "Buscar produto pelo nome ou pelo SKU",
+          progress: "{{linked}} de {{total}} produtos ativos vinculados",
+          bulk: "Vincular pelo mesmo nome ({{count}})",
+          bulkConfirm:
+            "{{count}} produtos ativos sem vínculo serão vinculados usando o nome daqui como nome no iFood. Antes, confira se os nomes são iguais aos do cardápio do iFood.",
+          bulkSkipped:
+            "{{count}} produtos ficam de fora porque o nome se repete ou já é de outro vínculo. Vincule esses um a um.",
+          confirm: "Confirmar",
+          cancel: "Cancelar",
+          truncated:
+            "Mostrando os primeiros 500 produtos. Busque pelo nome e tecle Enter para achar os outros.",
+          empty: "Nenhum produto encontrado.",
+          other: "Vínculos de produtos fora desta lista: {{count}}.",
+          columns: {
+            product: "Produto daqui",
+            name: "Nome no iFood",
+            code: "Código PDV (opcional)",
+            state: "Situação",
+            actions: "Ações",
+          },
+          state: {
+            linked: "Vinculado",
+            changed: "Alterado, falta salvar",
+            unlinked: "Sem vínculo",
+            inactive: "Inativo",
+          },
+          noStation:
+            "Sem estação de cozinha: o pedido entra, mas a comanda não sai.",
+          nameAria: "Nome no iFood de {{product}}",
+          codeAria: "Código PDV de {{product}}",
+          unlinkAria: "Desfazer o vínculo de {{product}}",
+          link: "Vincular",
+          save: "Salvar",
+          unlink: "Desfazer",
+        },
+        reason: {
+          label: "Motivo (fica na auditoria)",
+          default: "Vínculo do cardápio do iFood feito na preparação da loja.",
+          tooShort: "Escreva o motivo com pelo menos 12 caracteres.",
+        },
+        notice: {
+          saved: "Vínculo salvo.",
+          savedMany: "{{count}} vínculos salvos.",
+          resolved:
+            "Vínculo salvo. O pedido retido entra na fila na próxima leitura do iFood.",
+          removed: "Vínculo desfeito.",
+        },
+        errors: {
+          generic: "Não foi possível salvar o vínculo. Tente de novo.",
+          taken:
+            "Esse item do iFood já está vinculado a outro produto. Desfaça aquele vínculo antes.",
+          takenBy:
+            "Esse item do iFood já está vinculado a “{{name}}”. Desfaça aquele vínculo antes.",
+          INTEGRATION_PRODUCT_LINK_DOES_NOT_COVER_ISSUE:
+            "Este vínculo não resolve o item retido: o nome ou o código do iFood não confere.",
+          INTEGRATION_PRODUCT_LINK_DUPLICATED:
+            "O mesmo produto, nome ou código do iFood aparece duas vezes. Vincule esses um a um.",
+          INTEGRATION_PRODUCT_LINK_CODE_INVALID:
+            "O código PDV tem até 120 caracteres, sem espaços, e não pode começar com “nome:” ou “sem-referencia:”.",
+          INTEGRATION_PRODUCT_LINK_NAME_REQUIRED:
+            "Escreva o nome do item como aparece no iFood (até 160 caracteres).",
+          INTEGRATION_PRODUCT_LINK_REASON_REQUIRED:
+            "Escreva o motivo com 12 a 500 caracteres.",
+          INTEGRATION_PRODUCT_LINK_PRODUCT_NOT_FOUND:
+            "Um dos produtos não existe mais nesta filial. Recarregue a lista.",
+          INTEGRATION_PRODUCT_LINK_NOT_FOUND:
+            "Este produto já não tem vínculo com o iFood. Recarregue a lista.",
+          INTEGRATION_CONNECTION_TERMINAL:
+            "Esta conexão está encerrada e não aceita vínculos.",
+        },
+      },
       hub: {
         connectionsTitle: "Conexões",
         openConnection: "Abrir conexão",

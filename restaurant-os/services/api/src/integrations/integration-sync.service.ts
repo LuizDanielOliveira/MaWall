@@ -5680,8 +5680,12 @@ export function buildChannelFulfillmentNote(
  * Le apenas mapeamentos VIVOS (`archivedAt` nulo): um vinculo arquivado foi
  * desfeito de proposito, e reaproveita-lo silenciosamente ligaria o pedido ao
  * produto que alguem removeu justamente por estar errado.
+ *
+ * Exportada para a prova de banco dos vinculos do piloto
+ * (`integration-product-links.integration.spec.ts`): a linha gravada pela tela
+ * tem de ser achada por ESTA leitura, nao por uma copia dela.
  */
-async function loadProductMappings(
+export async function loadProductMappings(
   tx: Prisma.TransactionClient,
   connection: { id: string; tenantId: string; branchId: string },
 ) {
