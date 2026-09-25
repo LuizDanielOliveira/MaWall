@@ -3704,6 +3704,7 @@ const enUS: TranslationResource = {
         action: "Deliver now",
         detail_one: "{{count}} item ready at the pass.",
         detail_other: "{{count}} items ready at the pass.",
+        detailNoCount: "A dish is ready at the pass.",
       },
       dirty: {
         title: "Table to clean",

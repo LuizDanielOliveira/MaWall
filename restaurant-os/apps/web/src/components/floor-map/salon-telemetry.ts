@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { tableHasReadyToServe } from "../../lib/ready-to-serve.js";
 import { formatCurrency } from "../../ui/formatters";
 import type { SalonTableTelemetry } from "./SalonLiveScene";
 import { statusLabelOf, stateToneVar, type SalonRow } from "./salon-view-model";
@@ -41,24 +42,35 @@ export function buildSalonTelemetry({
         order.status === "IN_PREPARATION" ||
         order.status === "PARTIALLY_READY",
     );
-    const readyToServe = openOrders.some((order) => order.status === "READY");
+    // "Pronto" e a regra unica de `lib/ready-to-serve`, a mesma da fila de
+    // Mesas e do garcom: basta um prato no passe, mesmo com o pedido ainda
+    // `PARTIALLY_READY`.
+    const readyToServe = tableHasReadyToServe(table);
     let detailLabel: string;
     // Estado OPERACIONAL (inclui producao/pronto): dirige cor, icone e texto.
     let stateKey: SalonTableTelemetry["stateKey"];
     let stateLabel = statusLabelOf(t, table.status);
+    /*
+     * PRECEDENCIA, decisao do dono em 24/09/2026: pronto vence conta pedida,
+     * que vence chamado — a MESMA ordem da fila de Mesas (`table-urgency.ts`).
+     * Prato no passe esfria; a conta e o chamado nao somem, porque o anel de
+     * atencao (`attention`, abaixo) le o status da mesa e nao o estado. O que
+     * sai do no enquanto houver prato no passe e o valor da conta na segunda
+     * linha.
+     */
     if (table.status === "AVAILABLE") {
       detailLabel = t("floor.scene.seats", { count: table.capacity });
       stateKey = "free";
-    } else if (table.status === "WAITING_SERVICE") {
-      detailLabel = `${meta.elapsedLabel}`;
-      stateKey = "waiting";
-    } else if (table.status === "WAITING_PAYMENT") {
-      detailLabel = `${formatCurrency(meta.billCents)} · ${meta.elapsedLabel}`;
-      stateKey = "payment";
     } else if (occupied && readyToServe) {
       detailLabel = showTimers ? meta.elapsedLabel : "";
       stateKey = "ready";
       stateLabel = t("floor.state.ready");
+    } else if (table.status === "WAITING_PAYMENT") {
+      detailLabel = `${formatCurrency(meta.billCents)} · ${meta.elapsedLabel}`;
+      stateKey = "payment";
+    } else if (table.status === "WAITING_SERVICE") {
+      detailLabel = `${meta.elapsedLabel}`;
+      stateKey = "waiting";
     } else if (occupied && producing) {
       detailLabel = showTimers ? meta.elapsedLabel : "";
       stateKey = "producing";

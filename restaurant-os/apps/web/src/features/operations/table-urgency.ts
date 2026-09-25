@@ -13,6 +13,7 @@
  * esperar por ele.
  */
 import type { RestaurantTable } from "../../lib/api";
+import { tableHasReadyToServe } from "../../lib/ready-to-serve.js";
 
 /** Faixas da fila, na ordem em que aparecem na tela. */
 export const TABLE_BANDS = ["now", "service", "free"] as const;
@@ -150,9 +151,15 @@ export function classifyTable(
   /*
    * A ORDEM DESTES TESTES E A REGRA. O primeiro que casar decide, entao um
    * item pronto no passe vence a conta pedida, que vence o chamado do garcom.
-   * Trocar a ordem aqui muda a tela inteira — por isso o contrato a trava.
+   * Trocar a ordem aqui muda a tela inteira — por isso o contrato a trava. Em
+   * 24/09/2026 o dono levou esta mesma ordem para o mapa e a maquete.
+   *
+   * "Pronto" nao e mais so ticket `READY`: e a regra unica de
+   * `lib/ready-to-serve`, a mesma do mapa e do garcom (item ou ticket `READY`
+   * num pedido nao cancelado; sem detalhe, o status agregado do pedido).
+   * `tickets.ready` continua sendo so a CONTAGEM que a linha escreve.
    */
-  if (tickets.ready > 0) return entry("now", "ready", openMinutes);
+  if (tableHasReadyToServe(table)) return entry("now", "ready", openMinutes);
   if (table.status === "WAITING_PAYMENT") {
     return entry("now", "payment", openMinutes);
   }

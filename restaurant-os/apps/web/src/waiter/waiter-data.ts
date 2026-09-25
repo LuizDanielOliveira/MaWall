@@ -12,6 +12,7 @@ import {
 import { formatCurrency, getActiveFormatting } from "../ui/formatters";
 import i18n from "../i18n";
 import { isActiveProductionTicket } from "../lib/kitchen-production-status";
+import { orderHasReadyToServe } from "../lib/ready-to-serve.js";
 import { demoSessionById, useWaiterDemo } from "./waiter-demo-data";
 
 /** Garcom "puro": tem o papel de garcom e nao e dono/gerente. */
@@ -389,22 +390,12 @@ type CompactOrder = NonNullable<
   NonNullable<RestaurantTable["sessions"]>[number]["orders"]
 >[number];
 
-function hasReadyWork(order: CompactOrder): boolean {
-  const items = order.items ?? [];
-  const tickets = order.kitchenTickets ?? [];
-  if (
-    items.some((item) => item.status === "READY") ||
-    tickets.some((ticket) => ticket.status === "READY")
-  )
-    return true;
-  // Fully delivered detail beats a lagging aggregate order status. An older
-  // compact payload without detail may still expose readiness for inspection.
-  return (
-    items.length === 0 &&
-    tickets.length === 0 &&
-    (order.status === "READY" || order.status === "PARTIALLY_READY")
-  );
-}
+/*
+ * "Pronto" era decidido aqui por uma funcao local, e o mapa e a fila de Mesas
+ * decidiam cada um do seu jeito. A regra desta funcao era a certa — item ou
+ * ticket `READY`; sem detalhe, o status agregado do pedido — e desde
+ * 24/09/2026 ela mora em `lib/ready-to-serve`, onde as tres telas a leem.
+ */
 
 function hasPreparingWork(order: CompactOrder): boolean {
   const tickets = order.kitchenTickets ?? [];
@@ -548,7 +539,7 @@ export function resolveWaiterNeeds(
   const paidCents = bill?.paidCents ?? 0;
   const remainingCents = billRemainingCents(bill);
   const draftOrder = activeOrders.find((order) => order.status === "DRAFT");
-  const readyOrders = activeOrders.filter(hasReadyWork);
+  const readyOrders = activeOrders.filter(orderHasReadyToServe);
   const readyItems = readyOrders.reduce(
     (sum, order) =>
       sum +

@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RestaurantTable } from "../../lib/api";
+import { tableHasReadyToServe } from "../../lib/ready-to-serve.js";
 import { formatCurrency } from "../../ui/formatters";
 
 export type SalonActivityKind =
@@ -34,6 +35,8 @@ type TableSnapshot = {
   billCents: number;
   partySize: number;
   readyTickets: number;
+  /** A mesa tem prato no passe pela regra unica de `lib/ready-to-serve`. */
+  readyToServe: boolean;
 };
 
 const MAX_ENTRIES = 7;
@@ -50,6 +53,7 @@ function snapshotOf(table: RestaurantTable): TableSnapshot {
     billCents: session?.bill?.totalCents ?? 0,
     partySize: session?.partySize ?? 0,
     readyTickets: tickets.filter((ticket) => ticket.status === "READY").length,
+    readyToServe: tableHasReadyToServe(table),
   };
 }
 
@@ -139,7 +143,17 @@ export function useSalonActivity(
         push(table, "clean", t("floor.activity.cleaned", { table: label }));
       }
 
-      if (now.readyTickets > before.readyTickets) {
+      /*
+       * O no do mapa vira "pronto" pela regra unica (`lib/ready-to-serve`):
+       * basta um ITEM pronto, mesmo com o ticket ainda em preparo. O feed
+       * contava so tickets inteiros e ficava calado nesse instante, com o no
+       * ja em Lima. Agora ele fala quando a mesa passa a ter prato no passe e,
+       * como antes, quando mais um ticket fica pronto.
+       */
+      if (
+        (now.readyToServe && !before.readyToServe) ||
+        now.readyTickets > before.readyTickets
+      ) {
         push(table, "ready", t("floor.activity.itemReady", { table: label }));
       }
     }

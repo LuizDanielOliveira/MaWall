@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { TFunction } from "i18next";
 import type { RestaurantTable, TableStatus } from "../../lib/api";
+import { tableHasReadyToServe } from "../../lib/ready-to-serve.js";
 import type {
   FloorPriority,
   HeatMode,
@@ -249,6 +250,23 @@ export function tableHasProducingOrders(table: RestaurantTable): boolean {
   );
 }
 
+/**
+ * A LINHA DE PEDIDOS DO PAINEL LATERAL: pronto, em producao ou servido.
+ *
+ * Morava num bloco dentro de `SalonView.tsx`, com a regra antiga de "pronto"
+ * (so o pedido inteiro `READY`), e so um teste de texto a vigiava. Aqui ela e
+ * uma funcao que o contrato `mesa-pronta-e-a-mesma-nas-tres-telas` CHAMA: o
+ * painel diz "pronto" exatamente quando o no do mapa diz, pela regra de
+ * `lib/ready-to-serve`.
+ */
+export function salonDrawerOrdersStatus(
+  table: RestaurantTable,
+): "ready" | "producing" | "served" {
+  if (tableHasReadyToServe(table)) return "ready";
+  if (tableHasProducingOrders(table)) return "producing";
+  return "served";
+}
+
 /** Spotlight dims tables that do not match the selected operational focus. */
 export function tableMatchesFocus(
   focus: SalonFocus,
@@ -285,12 +303,29 @@ export function tableMatchesFocus(
   }
 }
 
-/** "Proxima acao" sugerida por estado — coluna da visualizacao em lista. */
+/**
+ * "Proxima acao" sugerida por estado — coluna da visualizacao em lista.
+ *
+ * Ela acompanha o estado que o no desenha (`salon-telemetry.ts`), com a MESMA
+ * condicao: mesa que nao esta livre, com sessao, e prato no passe pela regra
+ * de `lib/ready-to-serve`. Prato no passe manda servir ANTES de receber a
+ * conta ou atender o chamado — a precedencia que o dono decidiu em 24/09/2026,
+ * a da fila de Mesas. Se esta condicao e a da telemetria divergirem, a coluna
+ * diz "servir" ao lado de um no que nao diz "pronto"; o contrato
+ * `mesa-pronta-e-a-mesma-nas-tres-telas` prende as duas juntas.
+ */
 export function nextActionLabelOf(
   t: TFunction,
   table: RestaurantTable,
   meta: TableMeta,
 ): string {
+  if (
+    table.status !== "AVAILABLE" &&
+    meta.occupied &&
+    tableHasReadyToServe(table)
+  ) {
+    return t("floor.nextAction.serve");
+  }
   switch (table.status) {
     case "AVAILABLE":
       return t("floor.nextAction.open");
@@ -303,12 +338,6 @@ export function nextActionLabelOf(
     case "BLOCKED":
       return t("floor.nextAction.unblock");
     default: {
-      const orders =
-        table.sessions?.find((session) => session.status === "OPEN")?.orders ??
-        [];
-      if (orders.some((order) => order.status === "READY")) {
-        return t("floor.nextAction.serve");
-      }
       if (tableHasProducingOrders(table)) return t("floor.nextAction.follow");
       return meta.orders === 0
         ? t("floor.nextAction.takeOrder")

@@ -8,6 +8,7 @@
 import type { RestaurantTable, TableStatus } from './api';
 import { formatCurrency, formatElapsed, minutesSince } from '../ui/formatters';
 import i18n from '../i18n';
+import { tableHasReadyToServe } from './ready-to-serve.js';
 
 // Duracao: fonte unica no Design System (ui/formatters), reexportada.
 export { formatElapsed, minutesSince };
@@ -351,6 +352,28 @@ export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
       continue;
     }
 
+    /*
+     * PRATO NO PASSE VEM ANTES DO CHAMADO (24/09/2026). "Pronto" e a regra
+     * unica de `lib/ready-to-serve` — a do no do mapa, da fila de Mesas e do
+     * garcom —, e nao mais so a contagem de tickets: um item pronto num ticket
+     * ainda em preparo ja pinta o no de Lima. E ele fica ACIMA do chamado
+     * (+45 contra +40) e nao some quando a mesa chamou: o dono levou para o
+     * mapa a ordem da fila, pronto > conta > chamado. Sem ticket pronto para
+     * contar, a frase nao inventa numero.
+     */
+    if (tableHasReadyToServe(table)) {
+      alerts.push(
+        makeAlert(
+          'ready',
+          table,
+          label,
+          meta.ready > 0
+            ? i18n.t('floorIntel.alerts.ready.detail', { count: meta.ready })
+            : i18n.t('floorIntel.alerts.ready.detailNoCount'),
+          risk.score + 45,
+        ),
+      );
+    }
     if (table.status === 'WAITING_SERVICE') {
       alerts.push(
         makeAlert(
@@ -362,17 +385,6 @@ export function buildAlerts(tables: RestaurantTable[]): FloorAlert[] {
         ),
       );
       continue;
-    }
-    if (meta.ready > 0) {
-      alerts.push(
-        makeAlert(
-          'ready',
-          table,
-          label,
-          i18n.t('floorIntel.alerts.ready.detail', { count: meta.ready }),
-          risk.score + 25,
-        ),
-      );
     }
     if (meta.preparing > 0 && meta.lastOrderMin > 16) {
       alerts.push(
