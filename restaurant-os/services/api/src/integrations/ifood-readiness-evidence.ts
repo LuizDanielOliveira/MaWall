@@ -33,8 +33,13 @@ export const IFOOD_READINESS_EVIDENCE: readonly IfoodReadinessEvidence[] = [
     clientId: 'a448a87e-77de-42b8-8be3-4fd2baad0579',
     applicationName: 'MaWall PDV — Homologação',
     applicationSlug: 'mawall-pdv-homologao',
-    observedOn: '2026-09-23',
-    applicationStatus: 'IN_REVIEW',
+    // 2026-09-25, owner's screenshots: the "Homologação aprovada" e-mail and a
+    // Portal status of "Parcialmente homologado" (Order and Events homologated,
+    // Merchant not). Requested modules come from the 11:29 UTC Details tab; a
+    // 13:27 UTC capture shows all seven checked, unconfirmed, so not here.
+    // docs/releases/evidence/ifood-portal-observation-2026-09-25.json
+    observedOn: '2026-09-25',
+    applicationStatus: 'APPROVED',
     requestedModules: ['MERCHANT', 'ORDER', 'EVENTS'],
     orderEventsHomologation: {
       status: 'APPROVED',

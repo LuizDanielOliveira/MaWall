@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 674ec18fc7bb7a5a34e0cb3efb1e39cae297fc4d
-generated_at: 2026-09-24
+baseline_sha: 84f29afdae2cfc78e035c2ca3727fd857ba6a8e8
+generated_at: 2026-09-25
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 877
+source_snapshot_drift: 886
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 877 commits atrás de `674ec18f`.
+> O snapshot está 886 commits atrás de `84f29afd`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -269,11 +269,13 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   · readiness `D3_PARTIAL`
 - **Destrava:** dez capabilities, incluindo Integration Hub/QA de escala; gates
   G2/G5.
-- **Ação humana:** aguardar aprovação do aplicativo em revisão e, depois,
-  conferir módulos/credenciais e autorizar merchant piloto. A rodada
-  Orders/Events por polling concluiu 60/60 em 22/09; Logistics/Financial só são
-  necessários quando fizerem parte do escopo a ativar. Login e cadastro
-  Profissional foram concluídos.
+- **Ação humana:** aplicativo aprovado em 25/09 para Order e Events. Falta
+  autorizar uma loja piloto real (pedido no Portal do Desenvolvedor, aprovação
+  da loja no Portal do Parceiro) e passar o Verificar acesso; se o módulo
+  Merchant, não homologado, recusar a verificação, homologá-lo ou provar a
+  autorização da loja por outro caminho. Logistics/Financial só são necessários
+  quando fizerem parte do escopo a ativar. Login e cadastro Profissional foram
+  concluídos.
 - **Evidência que fecha:** capability matrix por módulo, autorização do merchant
   e operação publicada comprovada no escopo aprovado. A definição histórica
   ampla também requer write-back e settlement reconciliados; o resultado
@@ -297,6 +299,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   [cadastro concorrente local](../releases/evidence/ifood-managed-onboarding-pg-2026-09-23.json)
   criou um DRAFT e uma selagem sob quota um, sem grant/comando/sync. Nenhuma
   credencial real foi configurada nem flag aberta nesta prova.
+- **Observação 25/09:**
+  [Capturas do titular](../releases/evidence/ifood-portal-observation-2026-09-25.json):
+  e-mail "Homologação aprovada" do app a448a87e, aprovado em 22/09 e liberado
+  para uso em produção, e Portal "Parcialmente homologado", com Order e Events
+  homologados e Merchant, Catalog, Review, Analytics e Shipping não. Webhook
+  desligado e app não listado. O titular ainda não tem loja de produção, e a
+  prontidão em produção mostrou 3 de 19, com os três sinais produtivos em false.
+  A [decisão do dono](../releases/ifood-pedidos-decisao-do-dono-2026-09-25.md)
+  limita a operação a Order/Events por polling. Nenhuma loja autorizada,
+  Verificar acesso, grant ou pedido real.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
@@ -408,6 +420,12 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   identidade/recebedor/BRL/valor alinhados. Contratos privados e recuperação
   Chromium com provedores simulados passaram; refund Pix e conciliação D+1
   externos continuam pendentes. Nenhuma nova compra ocorreu nesta leitura.
+- **Observação 25/09:** O titular relatou às 14:35 UTC um estorno Pix real
+  confirmado
+  ([registro](../releases/evidence/publication-and-owner-reports-2026-09-25.md)).
+  Sem o ID do pagamento não houve GET ao PSP nem leitura do banco, e o refund
+  Pix segue sem certificação até essa leitura. Callback perdido e conciliação
+  D+1 continuam pendentes.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
