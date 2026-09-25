@@ -4307,6 +4307,8 @@ const ptBR = {
       network: "Rede",
       networkOnline: "Disponível",
       networkOffline: "Sem rede",
+      announceOnline: "Rede disponível de novo neste dispositivo.",
+      announceOffline: "Sem rede neste dispositivo.",
       events: "Eventos",
       eventsConnected: "Conectados",
       eventsSyncing: "Conectando",

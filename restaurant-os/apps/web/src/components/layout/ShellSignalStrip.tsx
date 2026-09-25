@@ -1,5 +1,5 @@
 import { Database, Radio, Wifi, WifiOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RemoteDataState } from "../../lib/remote-data-state";
 import { formatDateTime } from "../../ui/formatters";
@@ -62,6 +62,20 @@ export function ShellSignalStrip({
   // Rotulo e classe is-* derivam do MESMO estado com histerese; o title de
   // updatedAt continua lendo a prop crua, sem debounce.
   const settledDataState = useSettledDataState(dataState);
+  // Leitor de tela: a barra do MaWall Desktop deixou de anunciar a rede (ela
+  // repetia este sinal), entao o painel anuncia so a MUDANCA de rede — nunca
+  // na montagem. A regiao fica FORA da faixa, que some em telas estreitas.
+  const [networkAnnouncement, setNetworkAnnouncement] = useState("");
+  const previousNetworkOnline = useRef(networkOnline);
+  useEffect(() => {
+    if (previousNetworkOnline.current === networkOnline) return;
+    previousNetworkOnline.current = networkOnline;
+    setNetworkAnnouncement(
+      networkOnline
+        ? t("shell.signals.announceOnline")
+        : t("shell.signals.announceOffline"),
+    );
+  }, [networkOnline, t]);
   const eventLabel: Record<LiveConnectionState, string> = {
     connected: t("shell.signals.eventsConnected"),
     syncing: t("shell.signals.eventsSyncing"),
@@ -86,53 +100,58 @@ export function ShellSignalStrip({
   }
 
   return (
-    <div
-      className="shell-signal-strip"
-      role="group"
-      aria-label={t("shell.signals.aria")}
-    >
-      <span
-        className={`shell-signal ${networkOnline ? "is-ok" : "is-bad"}`}
-        data-signal="network"
+    <>
+      <div
+        className="shell-signal-strip"
+        role="group"
+        aria-label={t("shell.signals.aria")}
       >
-        {networkOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
-        <span>
-          <small>{t("shell.signals.network")}</small>
-          <b>
-            {networkOnline
-              ? t("shell.signals.networkOnline")
-              : t("shell.signals.networkOffline")}
-          </b>
+        <span
+          className={`shell-signal ${networkOnline ? "is-ok" : "is-bad"}`}
+          data-signal="network"
+        >
+          {networkOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
+          <span>
+            <small>{t("shell.signals.network")}</small>
+            <b>
+              {networkOnline
+                ? t("shell.signals.networkOnline")
+                : t("shell.signals.networkOffline")}
+            </b>
+          </span>
         </span>
-      </span>
-      <span className={`shell-signal is-${eventState}`} data-signal="events">
-        <Radio size={13} />
-        <span>
-          <small>{t("shell.signals.events")}</small>
-          <b>{eventLabel[eventState]}</b>
+        <span className={`shell-signal is-${eventState}`} data-signal="events">
+          <Radio size={13} />
+          <span>
+            <small>{t("shell.signals.events")}</small>
+            <b>{eventLabel[eventState]}</b>
+          </span>
         </span>
-      </span>
-      <span
-        className={`shell-signal is-${settledDataState ?? "unknown"}`}
-        data-signal="data"
-        title={
-          updatedLabel
-            ? t("shell.signals.dataUpdatedAt", {
-                timestamp: updatedLabel,
-              })
-            : undefined
-        }
-      >
-        <Database size={13} />
-        <span>
-          <small>{t("shell.signals.data")}</small>
-          <b>
-            {settledDataState
-              ? dataLabel[settledDataState]
-              : t("shell.signals.dataUnknown")}
-          </b>
+        <span
+          className={`shell-signal is-${settledDataState ?? "unknown"}`}
+          data-signal="data"
+          title={
+            updatedLabel
+              ? t("shell.signals.dataUpdatedAt", {
+                  timestamp: updatedLabel,
+                })
+              : undefined
+          }
+        >
+          <Database size={13} />
+          <span>
+            <small>{t("shell.signals.data")}</small>
+            <b>
+              {settledDataState
+                ? dataLabel[settledDataState]
+                : t("shell.signals.dataUnknown")}
+            </b>
+          </span>
         </span>
+      </div>
+      <span className="sr-only" role="status" aria-live="polite">
+        {networkAnnouncement}
       </span>
-    </div>
+    </>
   );
 }

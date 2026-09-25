@@ -4118,6 +4118,8 @@ const enUS: TranslationResource = {
       network: "Network",
       networkOnline: "Available",
       networkOffline: "Offline",
+      announceOnline: "Network available again on this device.",
+      announceOffline: "This device is offline.",
       events: "Events",
       eventsConnected: "Connected",
       eventsSyncing: "Connecting",
