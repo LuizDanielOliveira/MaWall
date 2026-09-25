@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  IFOOD_PILOT_STEPS,
   PILOT_SYNC_FRESH_MS,
   ifoodPilotJourney,
 } from "./ifood-pilot-journey.js";
@@ -16,8 +15,7 @@ import {
  */
 
 const NOW = Date.parse("2026-09-25T15:00:00.000Z");
-const minutesAgo = (minutes) =>
-  new Date(NOW - minutes * 60_000).toISOString();
+const minutesAgo = (minutes) => new Date(NOW - minutes * 60_000).toISOString();
 
 const draft = (overrides = {}) => ({
   publicId: "conn-1",
@@ -67,10 +65,38 @@ const policy = (overrides = {}) => ({
 const links = ({ linked = 2, held = 0, truncated = false } = {}) => ({
   connection: { publicId: "conn-1", status: "DRAFT", executionRevision: 3 },
   products: [
-    { id: "p1", name: "Coca", sku: null, isActive: true, hasKitchenStation: true, link: null },
-    { id: "p2", name: "X-Burger", sku: null, isActive: true, hasKitchenStation: true, link: null },
-    { id: "p3", name: "Suco", sku: null, isActive: true, hasKitchenStation: true, link: null },
-    { id: "p4", name: "Antigo", sku: null, isActive: false, hasKitchenStation: false, link: null },
+    {
+      id: "p1",
+      name: "Coca",
+      sku: null,
+      isActive: true,
+      hasKitchenStation: true,
+      link: null,
+    },
+    {
+      id: "p2",
+      name: "X-Burger",
+      sku: null,
+      isActive: true,
+      hasKitchenStation: true,
+      link: null,
+    },
+    {
+      id: "p3",
+      name: "Suco",
+      sku: null,
+      isActive: true,
+      hasKitchenStation: true,
+      link: null,
+    },
+    {
+      id: "p4",
+      name: "Antigo",
+      sku: null,
+      isActive: false,
+      hasKitchenStation: false,
+      link: null,
+    },
   ],
   truncated,
   otherLinks: [],
@@ -80,16 +106,29 @@ const links = ({ linked = 2, held = 0, truncated = false } = {}) => ({
 
 const stateOf = (journey) =>
   Object.fromEntries(journey.steps.map((step) => [step.key, step.state]));
+const hintOf = (journey, key) =>
+  journey.steps.find((step) => step.key === key).hint;
 
-test("os seis passos, em ordem, cada um com quem faz", () => {
+test("os seis passos, em ordem, cada um com quem faz e o titulo", () => {
   const journey = ifoodPilotJourney({ connection: draft(), now: NOW });
   assert.deepEqual(
     journey.steps.map((step) => step.key),
-    [...IFOOD_PILOT_STEPS],
+    ["store", "authorization", "authority", "menu", "release", "orders"],
   );
   assert.deepEqual(
     journey.steps.map((step) => step.owner),
     ["you", "store", "you", "you", "mawall", "auto"],
+  );
+  assert.deepEqual(
+    journey.steps.map((step) => step.title),
+    [
+      "savedStep",
+      "accessStep",
+      "journey.authority.title",
+      "journey.menu.title",
+      "journey.release.title",
+      "ordersStep",
+    ],
   );
   assert.equal(journey.total, 6);
 });
@@ -106,6 +145,20 @@ test("loja recem-cadastrada: o proximo passo e a loja aprovar o MaWall", () => {
   });
   assert.equal(journey.done, 1);
   assert.equal(journey.next, "authorization");
+  assert.equal(
+    hintOf(journey, "authorization"),
+    "journey.authorization.pending",
+  );
+  // Sem o piloto ligado, autoridade e cardapio dizem por que nao aparecem; com
+  // o piloto e outro perfil, dizem onde e por quem se faz.
+  assert.equal(hintOf(journey, "authority"), "journey.pilotOff");
+  assert.equal(
+    hintOf(
+      ifoodPilotJourney({ connection: draft(), ordersPilot: true, now: NOW }),
+      "menu",
+    ),
+    "journey.elsewhere",
+  );
 });
 
 test("sem o ID da loja, o primeiro passo volta a ser seu", () => {
@@ -114,6 +167,7 @@ test("sem o ID da loja, o primeiro passo volta a ser seu", () => {
     now: NOW,
   });
   assert.equal(stateOf(journey).store, "current");
+  assert.equal(hintOf(journey, "store"), "journey.store.missing");
   assert.equal(journey.next, "store");
 });
 
@@ -124,7 +178,7 @@ test("a verificacao desta sessao vale para a revisao que ela conferiu", () => {
     now: NOW,
   });
   assert.equal(ok.steps[1].state, "done");
-  assert.equal(ok.steps[1].detail.via, "session");
+  assert.equal(ok.steps[1].hint, "accessChecked");
 
   // Revisao velha (credencial trocada depois): nao prova nada, vale o gravado.
   const stale = ifoodPilotJourney({
@@ -133,7 +187,8 @@ test("a verificacao desta sessao vale para a revisao que ela conferiu", () => {
     now: NOW,
   });
   assert.equal(stale.steps[1].state, "blocked");
-  assert.equal(stale.steps[1].detail.code, "IFOOD_MERCHANT_NOT_OWNED");
+  assert.equal(stale.steps[1].hint, "journey.authorization.notOwned");
+  assert.equal(stale.steps[1].values.code, "IFOOD_MERCHANT_NOT_OWNED");
 
   const refused = ifoodPilotJourney({
     connection: draft({ lastHealthAt: minutesAgo(60) }),
@@ -141,7 +196,15 @@ test("a verificacao desta sessao vale para a revisao que ela conferiu", () => {
     now: NOW,
   });
   assert.equal(refused.steps[1].state, "blocked");
-  assert.equal(refused.steps[1].detail.code, "IFOOD_MERCHANT_PROBE_FAILED");
+  assert.equal(refused.steps[1].hint, "journey.authorization.probeFailed");
+
+  // Outro codigo: o texto generico, com o codigo.
+  const other = ifoodPilotJourney({
+    connection: draft({ lastErrorCode: "IFOOD_AUTH_FAILED" }),
+    now: NOW,
+  });
+  assert.equal(other.steps[1].hint, "journey.authorization.failed");
+  assert.equal(other.steps[1].values.code, "IFOOD_AUTH_FAILED");
 });
 
 test("sem sessao, vale o que a conexao gravou na ultima verificacao", () => {
@@ -150,10 +213,8 @@ test("sem sessao, vale o que a conexao gravou na ultima verificacao", () => {
     now: NOW,
   });
   assert.equal(stored.steps[1].state, "done");
-  assert.deepEqual(stored.steps[1].detail, {
-    via: "stored",
-    at: minutesAgo(90),
-  });
+  assert.equal(stored.steps[1].hint, "journey.authorization.stored");
+  assert.deepEqual(stored.steps[1].values, { at: minutesAgo(90) });
 
   const failed = ifoodPilotJourney({
     connection: draft({
@@ -182,7 +243,7 @@ test("quem cuida do pedido: padrao pede decisao, e so abrir o pedido aqui conta"
     now: NOW,
   });
   assert.equal(stateOf(mirrorOnly).authority, "blocked");
-  assert.equal(mirrorOnly.steps[2].detail.code, "ORDER_NOT_OPENED_HERE");
+  assert.equal(mirrorOnly.steps[2].hint, "journey.authority.blocked");
 
   const noKitchen = ifoodPilotJourney({
     connection: draft(),
@@ -192,7 +253,12 @@ test("quem cuida do pedido: padrao pede decisao, e so abrir o pedido aqui conta"
     now: NOW,
   });
   assert.equal(stateOf(noKitchen).authority, "done");
-  assert.equal(noKitchen.steps[2].detail.kitchen, false);
+  assert.equal(noKitchen.steps[2].hint, "journey.authority.doneNoKitchen");
+  assert.equal(
+    ifoodPilotJourney({ connection: draft(), authority: policy(), now: NOW })
+      .steps[2].hint,
+    "journey.authority.done",
+  );
 });
 
 test("cardapio: item retido trava mesmo com vinculos, e o total conta so os ativos", () => {
@@ -202,7 +268,8 @@ test("cardapio: item retido trava mesmo com vinculos, e o total conta so os ativ
     now: NOW,
   });
   assert.equal(stateOf(held).menu, "blocked");
-  assert.equal(held.steps[3].detail.held, 2);
+  assert.equal(held.steps[3].hint, "journey.menu.held");
+  assert.deepEqual(held.steps[3].values, { count: 2 });
 
   const empty = ifoodPilotJourney({
     connection: draft(),
@@ -217,7 +284,8 @@ test("cardapio: item retido trava mesmo com vinculos, e o total conta so os ativ
     now: NOW,
   });
   assert.equal(stateOf(ready).menu, "done");
-  assert.deepEqual(ready.steps[3].detail, { linked: 2, held: 0, total: 3 });
+  assert.equal(ready.steps[3].hint, "journey.menu.done");
+  assert.deepEqual(ready.steps[3].values, { linked: 2, total: 3 });
 
   // Lista cortada: o total nao e conhecido, e o passo nao inventa um.
   const truncated = ifoodPilotJourney({
@@ -225,7 +293,8 @@ test("cardapio: item retido trava mesmo com vinculos, e o total conta so os ativ
     links: links({ linked: 2, truncated: true }),
     now: NOW,
   });
-  assert.equal(truncated.steps[3].detail.total, null);
+  assert.equal(truncated.steps[3].hint, "journey.menu.linked");
+  assert.deepEqual(truncated.steps[3].values, { count: 2 });
 });
 
 test("a liberacao so espera o MaWall quando os passos da loja estao prontos", () => {
@@ -268,31 +337,44 @@ test("recebendo pedidos exige leitura recente; viva sem leitura e aguardando", (
     stateOf(active(new Date(NOW - PILOT_SYNC_FRESH_MS).toISOString())).orders,
     "done",
   );
+  assert.equal(active(minutesAgo(1)).steps[5].hint, "journey.orders.done");
   const stale = active(minutesAgo(20));
   assert.equal(stateOf(stale).orders, "waiting");
-  assert.equal(stale.steps[5].detail.at, minutesAgo(20));
+  assert.equal(stale.steps[5].hint, "journey.orders.stale");
+  assert.equal(stale.steps[5].values.at, minutesAgo(20));
   const never = active(null);
   assert.equal(stateOf(never).orders, "waiting");
-  assert.equal(never.steps[5].detail.at, null);
+  assert.equal(never.steps[5].hint, "journey.orders.waiting");
 
   const degraded = ifoodPilotJourney({
-    connection: draft({ status: "DEGRADED", lastSuccessfulSyncAt: minutesAgo(1) }),
+    connection: draft({
+      status: "DEGRADED",
+      lastSuccessfulSyncAt: minutesAgo(1),
+    }),
     now: NOW,
   });
   assert.equal(stateOf(degraded).orders, "blocked");
-  assert.equal(degraded.steps[5].detail.code, "DEGRADED");
+  assert.equal(degraded.steps[5].hint, "journey.orders.degraded");
 
   const paused = ifoodPilotJourney({
     connection: draft({ status: "PAUSED" }),
     now: NOW,
   });
   assert.equal(stateOf(paused).orders, "blocked");
-  assert.equal(paused.steps[5].detail.code, "PAUSED");
+  assert.equal(paused.steps[5].hint, "journey.orders.paused");
+  // Rascunho: antes da liberacao, sem afirmar nada sobre pedidos.
+  assert.equal(
+    ifoodPilotJourney({ connection: draft(), now: NOW }).steps[5].hint,
+    "ordersHint",
+  );
 });
 
 test("conexao viva: acesso e liberacao feitos pelo proprio estado", () => {
   const journey = ifoodPilotJourney({
-    connection: draft({ status: "ACTIVE", lastSuccessfulSyncAt: minutesAgo(1) }),
+    connection: draft({
+      status: "ACTIVE",
+      lastSuccessfulSyncAt: minutesAgo(1),
+    }),
     authority: policy(),
     links: links({ linked: 3 }),
     now: NOW,

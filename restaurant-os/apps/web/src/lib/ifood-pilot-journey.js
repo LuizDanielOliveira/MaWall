@@ -18,103 +18,27 @@
  *                    sem essa prova e "aguardando", nunca "recebendo".
  *
  * `authority` e `links` chegam `undefined` quando este perfil nao os le (sem
- * `settings.manage` ou sem a chave do piloto): o passo fica "unknown", e a
- * tela diz onde isso se faz, sem inventar estado.
+ * `settings.manage` ou sem a chave do piloto): o passo fica "unknown", e o
+ * texto diz onde isso se faz, ou que o piloto nem esta ligado.
+ *
+ * Cada passo ja sai com a chave do texto (`hint`, relativa a
+ * `integrations.center.onboarding`) e os valores dela: a tela so desenha, sem
+ * refazer os desvios de estado. A rota de Integracoes tem teto de bytes.
  */
-
-export const IFOOD_PILOT_STEPS = [
-  "store",
-  "authorization",
-  "authority",
-  "menu",
-  "release",
-  "orders",
-];
 
 /** Janela de "leitura recente": o polling do iFood roda a cada 30 s. */
 export const PILOT_SYNC_FRESH_MS = 10 * 60_000;
 
-const OWNER = {
-  store: "you",
-  authorization: "store",
-  authority: "you",
-  menu: "you",
-  release: "mawall",
-  orders: "auto",
+const ACCESS_REFUSED = {
+  IFOOD_MERCHANT_NOT_OWNED: "notOwned",
+  IFOOD_MERCHANT_PROBE_FAILED: "probeFailed",
 };
 
-function isLive(status) {
-  return status === "ACTIVE" || status === "DEGRADED";
-}
-
-function authorizationStep(connection, check) {
-  if (check && check.revision === connection.executionRevision) {
-    return check.ok
-      ? { state: "done", detail: { via: "session" } }
-      : {
-          state: "blocked",
-          detail: { code: check.code ?? "IFOOD_ACCESS_UNCONFIRMED" },
-        };
-  }
-  if (isLive(connection.status)) {
-    return { state: "done", detail: { via: "live" } };
-  }
-  if (connection.lastErrorCode) {
-    return { state: "blocked", detail: { code: connection.lastErrorCode } };
-  }
-  if (connection.lastHealthAt) {
-    return {
-      state: "done",
-      detail: { via: "stored", at: connection.lastHealthAt },
-    };
-  }
-  return { state: "current", detail: {} };
-}
-
-function authorityStep(authority) {
-  if (!authority) return { state: "unknown", detail: {} };
-  if (authority.isDefault) return { state: "current", detail: {} };
-  if (!authority.effects?.mayMaterializeOrder) {
-    return { state: "blocked", detail: { code: "ORDER_NOT_OPENED_HERE" } };
-  }
-  return {
-    state: "done",
-    detail: { kitchen: authority.effects.mayCreateKitchenTickets === true },
-  };
-}
-
-function menuStep(links) {
-  if (!links) return { state: "unknown", detail: {} };
-  const linked = links.summary?.linked ?? 0;
-  const held = links.summary?.held ?? 0;
-  const total = links.truncated
-    ? null
-    : links.products.filter((product) => product.isActive).length;
-  const detail = { linked, held, total };
-  if (held > 0) return { state: "blocked", detail };
-  if (linked === 0) return { state: "current", detail };
-  return { state: "done", detail };
-}
-
-function ordersStep(connection, now) {
-  const at = connection.lastSuccessfulSyncAt;
-  const fresh =
-    typeof at === "string" &&
-    Number.isFinite(Date.parse(at)) &&
-    now - Date.parse(at) <= PILOT_SYNC_FRESH_MS;
-  if (connection.status === "PAUSED") {
-    return { state: "blocked", detail: { code: "PAUSED" } };
-  }
-  if (connection.status === "DEGRADED") {
-    return { state: "blocked", detail: { code: "DEGRADED", at: at ?? null } };
-  }
-  if (connection.status === "ACTIVE") {
-    return fresh
-      ? { state: "done", detail: { at } }
-      : { state: "waiting", detail: { at: at ?? null } };
-  }
-  return { state: "todo", detail: {} };
-}
+const refused = (code) => [
+  "blocked",
+  `journey.authorization.${ACCESS_REFUSED[code] ?? "failed"}`,
+  { code },
+];
 
 /**
  * @param {{
@@ -122,54 +46,115 @@ function ordersStep(connection, now) {
  *   check?: { ok: boolean, revision: number, code?: string | null } | null,
  *   authority?: import("./api").IntegrationAuthorityPolicy,
  *   links?: import("./api").IntegrationProductLinks,
+ *   ordersPilot?: boolean,
  *   now?: number,
  * }} input
  */
 export function ifoodPilotJourney({
-  connection,
+  connection: c,
   check = null,
   authority,
   links,
+  ordersPilot = false,
   now = Date.now(),
 }) {
-  const merchantId =
-    typeof connection.config?.merchantId === "string"
-      ? connection.config.merchantId.trim()
-      : "";
-  const store = merchantId
-    ? { state: "done", detail: {} }
-    : { state: "current", detail: {} };
-  const authorization = authorizationStep(connection, check);
-  const authorityResult = authorityStep(authority);
-  const menu = menuStep(links);
-  const release = isLive(connection.status)
-    ? { state: "done", detail: {} }
-    : store.state === "done" &&
-        authorization.state === "done" &&
-        authorityResult.state === "done" &&
-        menu.state === "done"
-      ? { state: "waiting", detail: {} }
-      : { state: "todo", detail: {} };
-  const orders = ordersStep(connection, now);
+  const live = c.status === "ACTIVE" || c.status === "DEGRADED";
+  const unknown = [
+    "unknown",
+    ordersPilot ? "journey.elsewhere" : "journey.pilotOff",
+  ];
 
-  const byKey = {
-    store,
-    authorization,
-    authority: authorityResult,
-    menu,
-    release,
-    orders,
-  };
-  const steps = IFOOD_PILOT_STEPS.map((key) => ({
+  const store =
+    typeof c.config?.merchantId === "string" && c.config.merchantId.trim()
+      ? ["done", "savedHint"]
+      : ["current", "journey.store.missing"];
+
+  const access =
+    check && check.revision === c.executionRevision
+      ? check.ok
+        ? ["done", "accessChecked"]
+        : refused(check.code ?? "IFOOD_ACCESS_UNCONFIRMED")
+      : live
+        ? ["done", "journey.authorization.live"]
+        : c.lastErrorCode
+          ? refused(c.lastErrorCode)
+          : c.lastHealthAt
+            ? ["done", "journey.authorization.stored", { at: c.lastHealthAt }]
+            : ["current", "journey.authorization.pending"];
+
+  const policy = !authority
+    ? unknown
+    : authority.isDefault
+      ? ["current", "journey.authority.pending"]
+      : !authority.effects?.mayMaterializeOrder
+        ? [
+            "blocked",
+            "journey.authority.blocked",
+            { code: "ORDER_NOT_OPENED_HERE" },
+          ]
+        : authority.effects.mayCreateKitchenTickets
+          ? ["done", "journey.authority.done"]
+          : ["done", "journey.authority.doneNoKitchen"];
+
+  let menu = unknown;
+  if (links) {
+    const linked = links.summary?.linked ?? 0;
+    const held = links.summary?.held ?? 0;
+    // Lista cortada: o total nao e conhecido, e o passo nao inventa um.
+    const total = links.truncated
+      ? null
+      : links.products.filter((product) => product.isActive).length;
+    menu =
+      held > 0
+        ? ["blocked", "journey.menu.held", { count: held }]
+        : linked === 0
+          ? ["current", "journey.menu.pending"]
+          : total === null
+            ? ["done", "journey.menu.linked", { count: linked }]
+            : ["done", "journey.menu.done", { linked, total }];
+  }
+
+  const release = live
+    ? ["done", "journey.release.done"]
+    : [store, access, policy, menu].every(([state]) => state === "done")
+      ? ["waiting", "journey.release.waiting"]
+      : ["todo", "journey.release.todo"];
+
+  const at = c.lastSuccessfulSyncAt;
+  const fresh =
+    typeof at === "string" && now - Date.parse(at) <= PILOT_SYNC_FRESH_MS;
+  const orders =
+    c.status === "PAUSED"
+      ? ["blocked", "journey.orders.paused", { code: "PAUSED" }]
+      : c.status === "DEGRADED"
+        ? ["blocked", "journey.orders.degraded", { code: "DEGRADED" }]
+        : c.status !== "ACTIVE"
+          ? ["todo", "ordersHint"]
+          : fresh
+            ? ["done", "journey.orders.done", { at }]
+            : at
+              ? ["waiting", "journey.orders.stale", { at }]
+              : ["waiting", "journey.orders.waiting"];
+
+  const steps = [
+    ["store", "you", "savedStep", store],
+    ["authorization", "store", "accessStep", access],
+    ["authority", "you", "journey.authority.title", policy],
+    ["menu", "you", "journey.menu.title", menu],
+    ["release", "mawall", "journey.release.title", release],
+    ["orders", "auto", "ordersStep", orders],
+  ].map(([key, owner, title, [state, hint, values = {}]]) => ({
     key,
-    owner: OWNER[key],
-    ...byKey[key],
+    owner,
+    title,
+    state,
+    hint,
+    values,
   }));
-  const done = steps.filter((step) => step.state === "done").length;
-  const next = steps.find((step) => step.state !== "done") ?? null;
+  const next = steps.find((step) => step.state !== "done");
   return {
     steps,
-    done,
+    done: steps.filter((step) => step.state === "done").length,
     total: steps.length,
     next: next ? next.key : null,
   };

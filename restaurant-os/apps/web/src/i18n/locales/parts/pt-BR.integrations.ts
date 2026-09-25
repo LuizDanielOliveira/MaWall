@@ -57,18 +57,15 @@ const ptBRIntegrations = {
         savedStep: "Dados da loja",
         savedHint: "Cadastro salvo",
         accessStep: "Acesso ao iFood",
-        accessHint: "Confira a autorização",
         accessChecked: "Conferido nesta sessão",
         // Passo a passo do piloto no cartão da conexão: cada passo diz o
         // estado lido do sistema e quem faz o próximo movimento.
         journey: {
           title: "PASSO A PASSO",
           count: "{{done}} de {{total}} passos",
-          never: "sem registro",
           elsewhere:
             "Feito em Preparar os pedidos reais, por quem gerencia as integrações.",
-          pilotOff:
-            "Fica disponível quando o MaWall ligar o piloto de pedidos do iFood.",
+          pilotOff: "Disponível quando o MaWall ligar o piloto de pedidos.",
           owner: {
             you: "Com você",
             store: "Com a loja, no Portal do Parceiro",
@@ -84,7 +81,7 @@ const ptBRIntegrations = {
             stored: "Conferido em {{time}}",
             live: "Conferido: a conexão está liberada.",
             notOwned:
-              "O iFood ainda não mostra esta loja para o MaWall. Falta a loja aprovar o acesso no Portal do Parceiro, ou o ID está diferente.",
+              "A loja ainda não aprovou o MaWall no Portal do Parceiro, ou o ID está diferente.",
             probeFailed:
               "O iFood recusou a consulta de lojas. Isto é com o MaWall, não com a loja.",
             failed: "O iFood não confirmou o acesso. Código: {{code}}.",
@@ -97,7 +94,7 @@ const ptBRIntegrations = {
             doneNoKitchen:
               "Gravado: o pedido abre aqui, mas não abre comanda na cozinha.",
             blocked:
-              "Do jeito que está gravado, o pedido do iFood não entra na fila: ligue “Abrir o pedido aqui”.",
+              "Como está, o pedido do iFood não entra na fila: ligue “Abrir o pedido aqui”.",
           },
           menu: {
             title: "Cardápio do iFood vinculado",
@@ -107,15 +104,14 @@ const ptBRIntegrations = {
             linked_one: "{{count}} produto vinculado",
             linked_other: "{{count}} produtos vinculados",
             held_one:
-              "{{count}} item de pedido retido: vincule agora, o iFood cancela em 8 minutos.",
+              "{{count}} item retido: vincule agora, o iFood cancela em 8 minutos.",
             held_other:
-              "{{count}} itens de pedidos retidos: vincule agora, o iFood cancela em 8 minutos.",
+              "{{count}} itens retidos: vincule agora, o iFood cancela em 8 minutos.",
           },
           release: {
             title: "Liberação do MaWall",
             done: "Liberada: a conexão está ativa.",
-            waiting:
-              "Os passos da loja estão prontos. O MaWall confere e libera.",
+            waiting: "A loja está pronta. O MaWall confere e libera.",
             todo: "Depois dos passos acima.",
           },
           orders: {
@@ -152,17 +148,17 @@ const ptBRIntegrations = {
         guide: {
           application: {
             title: "O MaWall pede acesso à sua loja",
-            body: "Com o CNPJ da loja, o MaWall faz o pedido de acesso no iFood. O aplicativo do MaWall já é homologado pelo iFood para pedidos.",
+            body: "Com o CNPJ da loja, o MaWall pede o acesso no iFood.",
             owner: "MaWall",
           },
           permission: {
             title: "A loja aprova no Portal do Parceiro",
-            body: "O pedido de acesso aparece no Portal do Parceiro do iFood. Aprove com a conta do dono da loja. Nos dados da loja, no mesmo Portal, está o ID da loja.",
+            body: "O dono aprova o pedido no Portal do Parceiro do iFood, onde também está o ID da loja.",
             owner: "Responsável pela loja",
           },
           operation: {
             title: "Cadastre aqui, e o MaWall libera",
-            body: "Cadastre a loja com o ID, clique em Verificar acesso e prepare os pedidos. O passo a passo no cartão da conexão mostra o que falta e quem faz.",
+            body: "Cadastre a loja com o ID e verifique o acesso. O passo a passo da conexão mostra o que falta e quem faz.",
             owner: "Você e o MaWall",
           },
         },

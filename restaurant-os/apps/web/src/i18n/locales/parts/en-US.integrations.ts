@@ -52,15 +52,13 @@ const enUSIntegrations: IntegrationsResource = {
         savedStep: "Store details",
         savedHint: "Details saved",
         accessStep: "iFood access",
-        accessHint: "Check authorization",
         accessChecked: "Checked this session",
         journey: {
           title: "STEP BY STEP",
           count: "{{done}} of {{total}} steps",
-          never: "no record",
           elsewhere:
             "Done under “Get ready for real orders”, by whoever manages integrations.",
-          pilotOff: "Available once MaWall turns on the iFood orders pilot.",
+          pilotOff: "Available once MaWall turns on the orders pilot.",
           owner: {
             you: "With you",
             store: "With the store, in the Partner Portal",
@@ -76,7 +74,7 @@ const enUSIntegrations: IntegrationsResource = {
             stored: "Checked on {{time}}",
             live: "Checked: the connection is activated.",
             notOwned:
-              "iFood does not show this store to MaWall yet. The store still has to approve the access in the Partner Portal, or the ID is different.",
+              "The store has not approved MaWall in the Partner Portal yet, or the ID is different.",
             probeFailed:
               "iFood refused the store lookup. This is on MaWall's side, not the store's.",
             failed: "iFood did not confirm the access. Code: {{code}}.",
@@ -89,7 +87,7 @@ const enUSIntegrations: IntegrationsResource = {
             doneNoKitchen:
               "Saved: the order opens here, but no kitchen ticket is opened.",
             blocked:
-              "As saved, the iFood order does not enter the queue: turn on “Open the order here”.",
+              "As it is, the iFood order does not enter the queue: turn on “Open the order here”.",
           },
           menu: {
             title: "iFood menu linked",
@@ -99,15 +97,14 @@ const enUSIntegrations: IntegrationsResource = {
             linked_one: "{{count}} product linked",
             linked_other: "{{count}} products linked",
             held_one:
-              "{{count}} held order item: link it now, iFood cancels in 8 minutes.",
+              "{{count}} held item: link it now, iFood cancels in 8 minutes.",
             held_other:
-              "{{count}} held order items: link them now, iFood cancels in 8 minutes.",
+              "{{count}} held items: link them now, iFood cancels in 8 minutes.",
           },
           release: {
             title: "MaWall activation",
             done: "Activated: the connection is live.",
-            waiting:
-              "The store's steps are ready. MaWall checks and activates.",
+            waiting: "The store is ready. MaWall checks and activates.",
             todo: "After the steps above.",
           },
           orders: {
@@ -140,17 +137,17 @@ const enUSIntegrations: IntegrationsResource = {
         guide: {
           application: {
             title: "MaWall requests access to your store",
-            body: "Using the store's CNPJ, MaWall sends the access request on iFood. The MaWall application is already certified by iFood for orders.",
+            body: "Using the store's CNPJ, MaWall requests access on iFood.",
             owner: "MaWall",
           },
           permission: {
             title: "The store approves in the Partner Portal",
-            body: "The access request shows up in the iFood Partner Portal. Approve it with the store owner's account. The store ID is in the store details, in the same Portal.",
+            body: "The owner approves the request in the iFood Partner Portal, where the store ID also is.",
             owner: "Store owner",
           },
           operation: {
             title: "Register here, and MaWall activates",
-            body: "Register the store with its ID, click Verify access and prepare the orders. The step by step on the connection card shows what is missing and who does it.",
+            body: "Register the store with its ID and verify access. The connection's step by step shows what is missing and who does it.",
             owner: "You and MaWall",
           },
         },

@@ -15,19 +15,19 @@ export type IfoodPilotStepOwner = "you" | "store" | "mawall" | "auto";
 export type IfoodPilotStep = {
   key: IfoodPilotStepKey;
   owner: IfoodPilotStepOwner;
+  /** Chaves relativas a `integrations.center.onboarding`. */
+  title: string;
+  hint: string;
   state: IfoodPilotStepState;
-  detail: {
-    via?: "session" | "stored" | "live";
-    at?: string | null;
+  values: {
+    at?: string;
     code?: string;
-    kitchen?: boolean;
+    count?: number;
     linked?: number;
-    held?: number;
-    total?: number | null;
+    total?: number;
   };
 };
 
-export const IFOOD_PILOT_STEPS: readonly IfoodPilotStepKey[];
 export const PILOT_SYNC_FRESH_MS: number;
 
 export function ifoodPilotJourney(input: {
@@ -35,6 +35,7 @@ export function ifoodPilotJourney(input: {
   check?: { ok: boolean; revision: number; code?: string | null } | null;
   authority?: IntegrationAuthorityPolicy;
   links?: IntegrationProductLinks;
+  ordersPilot?: boolean;
   now?: number;
 }): {
   steps: IfoodPilotStep[];
