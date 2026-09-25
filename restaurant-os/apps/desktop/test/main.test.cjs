@@ -731,6 +731,29 @@ test('--mawall-open=devices opens Dispositivos only on exact match, at start and
   assert.ok(other.settingsWindow());
 });
 
+test('--mawall-quit=installer leaves through the Sair do MaWall path, only on exact match', async (t) => {
+  const idle = await boot(t, { argv: ['C:\\MaWall\\MaWall.exe', '--mawall-quit=installer'] });
+  assert.equal(idle.windows.length, 0, 'the installer request never opens MaWall');
+  assert.equal(idle.app.quitCalls, 1);
+  assert.equal(idle.app.quitted, true);
+
+  const running = await boot(t);
+  running.main.close();
+  const variants = ['--mawall-quit=Installer', '--mawall-quit=installer ', '--mawall-quit', '-mawall-quit=installer',
+    '--MAWALL-QUIT=installer', '--mawall-quit=installer=1', 'x--mawall-quit=installer', '--mawall-quit=installer\0'];
+  running.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', ...variants], 'C:\\');
+  await settle();
+  assert.equal(running.app.quitCalls, 0);
+  assert.equal(running.main.visible, true, 'anything else only brings the window back');
+  running.main.close();
+  running.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', '--mawall-quit=installer'], 'C:\\');
+  await settle();
+  assert.ok(running.app.quitCalls >= 1);
+  assert.equal(running.app.quitted, true, 'nothing to ask: MaWall ends');
+  assert.equal(running.main.visible, false, 'the window stays in the tray when nothing needs an answer');
+  assert.equal(running.dialogs.length, 0);
+});
+
 test('window state: saved maximized window keeps its normal size; off-screen position is centered', async (t) => {
   const { main, app, stateFile } = await boot(t, { windowState: { version: 1,
     bounds: { x: 5000, y: 3000, width: 1200, height: 800 }, maximized: false } });

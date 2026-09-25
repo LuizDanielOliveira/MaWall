@@ -13,7 +13,8 @@ const { createLocalProtocolHandler } = require('./local-protocol.cjs');
 const { PALETTES, isTheme, themeFromColor, overlayFor, cleanTitle, layout, nextZoomLevel, zoomPercent,
   shortcutFor, printerSummary } = require('./chrome.cjs');
 const { WINDOW_STATE_FILE, MIN_WIDTH, MIN_HEIGHT, readWindowState, placeWindow, createWindowStateSaver } = require('./window-state.cjs');
-const { UNCERTAIN_BADGE_DESCRIPTION, createTray, notifyStillRunning, requestsDevices, userTasks } = require('./tray.cjs');
+const { UNCERTAIN_BADGE_DESCRIPTION, createTray, notifyStillRunning, requestsDevices, requestsQuit,
+  userTasks } = require('./tray.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'mawall-local', privileges: { standard: true, secure: true } }]);
 app.enableSandbox();
@@ -707,8 +708,17 @@ async function start() {
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
+// The installer's request with nothing running: there is nothing to close, and it never opens MaWall.
+else if (requestsQuit(process.argv)) app.quit();
 else {
   app.on('second-instance', (_event, argv) => {
+    // The installer asks MaWall to leave before replacing its files. Same path as "Sair do
+    // MaWall": prints in progress and unsaved changes are still asked about, and the window
+    // comes back only when there is something to ask.
+    if (requestsQuit(argv)) {
+      app.quit();
+      return;
+    }
     showMainWindow();
     if (requestsDevices(argv)) void openSettings().catch(() => {});
   });
