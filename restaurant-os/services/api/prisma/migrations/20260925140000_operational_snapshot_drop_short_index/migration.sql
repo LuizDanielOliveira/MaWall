@@ -1,0 +1,14 @@
+-- Exatamente UM comando SQL neste arquivo: o PostgreSQL proíbe CONCURRENTLY
+-- dentro de bloco de transação, e uma string com vários comandos vira bloco
+-- implícito.
+--
+-- O índice curto (tenantId, branchId, capturedAt) é prefixo exato do longo
+-- (tenantId, branchId, capturedAt, id), que atende as mesmas consultas. Medido
+-- em 23/09/2026: 928 MB, com o banco a 94,75% dos 5.000 MB. Motivo, drill local
+-- e reversão em docs/releases/postgres-capacidade-decisao-pendente-2026-09-24.md
+-- (Saída 2).
+--
+-- IF EXISTS de propósito: vira no-op se o operador já tiver rodado
+-- docs/releases/evidence/operational-index-consolidation-candidate-2026-09-23.sql.
+-- Reverter: CREATE INDEX CONCURRENTLY do mesmo nome, com 0,5 a 0,9 GB livres.
+DROP INDEX CONCURRENTLY IF EXISTS "OperationalMetricSnapshot_tenantId_branchId_capturedAt_idx";

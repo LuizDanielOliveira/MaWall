@@ -693,7 +693,9 @@ model OperationalMetricSnapshot {
 
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
 
-  @@index([tenantId, branchId, capturedAt])
+  // (tenantId, branchId, capturedAt) was dropped on 2026-09-25: an exact prefix
+  // of this index, 928 MB with the database at 94.75%. Reasons and measurements:
+  // docs/releases/postgres-capacidade-decisao-pendente-2026-09-24.md (Saída 2).
   @@index([tenantId, branchId, capturedAt, id])
 }
 
