@@ -90,6 +90,7 @@ Banco cheio = pedido, pagamento e caixa param.
 - **Volta atrás?** Sim, com `CREATE INDEX CONCURRENTLY`, mas isso exige ~0,5 a 0,9 GB livres, mais WAL.
 - **Como:** `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/releases/evidence/operational-index-consolidation-candidate-2026-09-23.sql`. O script roda em autocommit, confere a definição e as dependências e faz `DROP INDEX CONCURRENTLY IF EXISTS`. Fora da janela do backup (o `pg_dump` terminou às 06:20 UTC em 23/09).
 - **Depois:** um PR que tira o índice do `schema.prisma` (linha 696) e cria uma migration de uma instrução só com o mesmo `DROP INDEX CONCURRENTLY IF EXISTS`. Ela vira no-op se o DROP já tiver rodado. **Esse PR não existe ainda, de propósito:** uma migration mesclada antes do seu "pode" apagaria o índice no próximo deploy.
+- **Atualização de 25/09:** o PR está preparado, em rascunho, no ramo `claude/banco-remove-indice-curto`: migration `20260925140000_operational_snapshot_drop_short_index` e teste de contrato. Continua valendo a regra acima: ele só entra com o seu "pode". Com o "pode", há dois caminhos. Ou roda o script de 23/09 antes e a migration vira no-op, ou o próprio merge apaga o índice no deploy seguinte, sem ninguém precisar de acesso ao banco.
 
 ### Saída 3 — Encurtar o TTL de `OPERATIONAL_SNAPSHOT` (hoje 90 dias)
 
