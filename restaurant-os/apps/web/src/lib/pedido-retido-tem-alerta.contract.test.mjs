@@ -82,7 +82,7 @@ test("a tela diz o que fazer, nos dois idiomas", async () => {
   }
 });
 
-test("pedido retido e regra deterministica: confianca alta e prioridade critica", () => {
+test("pedido retido e regra deterministica: confianca alta, nao sugestao", () => {
   const { priorityOf } = loadComponent("components/alerts/alerts-control.ts", {
     "../../ui/formatters": { minutesSince: () => 1 },
   });

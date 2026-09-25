@@ -6486,7 +6486,7 @@ async function settlePartnerCancellation(
   return { bill: billEffect, stock: stockEffect, ticketsCancelled: 0, changed };
 }
 
-async function raiseProductMappingIssues(
+export async function raiseProductMappingIssues(
   tx: Prisma.TransactionClient,
   connection: { id: string; tenantId: string; branchId: string },
   input: {
@@ -6536,6 +6536,35 @@ async function raiseProductMappingIssues(
           externalOrderId: input.externalOrderId,
           quantity: item.quantity,
         },
+      },
+    });
+    // PEDIDO RETIDO DE NOVO REABRE A PENDENCIA (25/09/2026). Vincular o item
+    // resolve a pendencia; desfazer o vinculo nao a reabre. Sem isto, o
+    // proximo pedido com o item fica retido, mas a pendencia continua
+    // RESOLVED: some da lista de retidos da tela de preparo e do alerta da
+    // central, e o iFood cancela em 8 minutos sem ninguem ver. Esta funcao so
+    // roda com o pedido retido (MAPPING_REQUIRED), entao reabrir e o estado
+    // verdadeiro, inclusive para IGNORED. ACKNOWLEDGED fica como esta: ja e
+    // pendencia viva, e quem reconheceu nao perde a marca.
+    await tx.integrationReconciliationIssue.updateMany({
+      where: {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+        executionRevision: input.executionRevision,
+        issueKey,
+        status: {
+          in: [
+            IntegrationReconciliationStatus.RESOLVED,
+            IntegrationReconciliationStatus.IGNORED,
+          ],
+        },
+      },
+      data: {
+        status: IntegrationReconciliationStatus.OPEN,
+        resolvedAt: null,
+        resolvedBy: null,
+        resolutionNote: null,
       },
     });
   }
