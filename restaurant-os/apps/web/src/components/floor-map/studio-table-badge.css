@@ -31,3 +31,10 @@
    estados diferentes. `--studio-focus-ring` fica declarado no marcador, que
    existe nas duas telas (`--st-gold` só existe dentro de `.mawall-studio`). */
 .studio-table-marker .studio-table-badge:focus-visible{outline:2px solid var(--studio-focus-ring);outline-offset:3px}.is-selected>.studio-table-badge .studio-table-number{color:#ffd68d}.studio-table-marker.is-editing .studio-table-badge{height:26px;min-width:32px}.studio-table-movement{position:absolute;top:calc(100% + 11px);left:50%;transform:translateX(-50%);padding:4px 7px;border:1px solid #dcb76e55;border-radius:6px;background:#25291fef;color:#f5d99b;font:600 0.625rem/1 var(--st-font);white-space:nowrap;box-shadow:0 2px 7px #0003}.studio-table-marker.is-moving .studio-table-badge{border-color:#e8bd68}.studio-table-marker.is-moving .studio-table-anchor{background:#e8bd6888}@media(prefers-reduced-motion:reduce){.studio-table-badge,.studio-table-popover{transition:none}}@media(max-width:640px){.studio-table-badge{height:27px;min-width:43px}.studio-table-number{font-size:0.6875rem;min-width:25px;padding:0 5px}.studio-table-state-icon{width:19px}.studio-table-popover{min-width:120px;padding:8px 9px}}
+/* ATENCAO NA MAQUETE (24/09/2026). A mesa que pediu a conta ou chamou o garcom
+   continua com o estado "pronto" quando ha prato no passe (decisao do dono:
+   pronto > conta > chamado), e o pedido do cliente nao pode sumir: este halo e
+   o mesmo sinal da planta 2D (`.salon-live-table.is-attention`). Vermelho de
+   DEFEITO (`--ros-danger`, lido de `stateHexAttention`), nunca o vermelho da
+   marca; um anel em volta, nunca a borda esquerda, que e do estado. */
+.studio-table-marker.is-attention .studio-table-badge:after{content:'';position:absolute;inset:-4px;border:1.5px dashed color-mix(in srgb,var(--table-attention) 72%,transparent);border-radius:11px;pointer-events:none;animation:studio-table-attention 1.8s ease-out infinite}@keyframes studio-table-attention{0%,100%{opacity:1}70%{opacity:.35}}@media(prefers-reduced-motion:reduce){.studio-table-marker.is-attention .studio-table-badge:after{animation:none}}

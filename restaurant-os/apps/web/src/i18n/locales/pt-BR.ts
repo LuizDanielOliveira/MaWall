@@ -3889,6 +3889,7 @@ const ptBR = {
         action: "Entregar agora",
         detail_one: "{{count}} item pronto na praça.",
         detail_other: "{{count}} itens prontos na praça.",
+        detailNoCount: "Há prato pronto na praça.",
       },
       dirty: {
         title: "Mesa para limpar",

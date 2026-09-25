@@ -1,4 +1,5 @@
 import studioMaterialTokens from './studio-materials/table-badge.json';
+import operationalMarkerTokens from './studio-materials/operational-marker.json';
 import { useTranslation } from 'react-i18next';
 import { studioT } from '../../i18n/studio-copy';
 import { useId, type CSSProperties } from 'react';
@@ -23,7 +24,15 @@ type Props = {
   telemetry?: SalonTableTelemetry; viewMode?: SalonViewMode; dimmed?: boolean; eligible?: boolean; picking?: boolean; pulsing?: boolean; tone?: string;
 };
 
-/** Compact identity stays legible; only the pointed/selected table opens its card. */
+/**
+ * Compact identity stays legible; only the pointed/selected table opens its card.
+ *
+ * ATENCAO NAO E ESTADO (24/09/2026). Com prato no passe o estado da mesa e
+ * "pronto", mesmo que ela tenha pedido a conta ou chamado o garcom: o dono
+ * levou para o mapa a ordem da fila, pronto > conta > chamado. O pedido do
+ * cliente nao pode sumir por isso — `telemetry.attention` le o STATUS da mesa,
+ * e a etiqueta ganha o mesmo halo que a planta 2D ja desenhava.
+ */
 export function StudioTableBadge({ table, label, selected, editing, status, movement, onSelect, onOpen, telemetry, viewMode, dimmed, eligible, picking, pulsing, tone }: Props) {
   useTranslation();
   const detailId = useId(), Icon = stateIconOf(telemetry, table);
@@ -33,7 +42,7 @@ export function StudioTableBadge({ table, label, selected, editing, status, move
   const movementText = movement === 'arrival' ? studioT('operation.arriving') : movement === 'exit' ? studioT('operation.leaving') : movement === 'transfer' ? studioT('operation.transferring') : null;
   const state = telemetry?.statusLabel ?? (!table ? studioT('operation.unlinked') : status?.name ?? studioT('operation.table'));
   const name = telemetry?.name ?? (table ? studioT('operation.tableName', { code: table.code }) : label);
-  return <div className={['studio-table-marker', selected && 'is-selected', editing && 'is-editing', movement && 'is-moving', dimmed && 'is-dimmed', eligible && 'is-eligible', pulsing && 'is-pulsing', viewMode === 'heatmap' && 'is-heatmap', telemetry && `state-${telemetry.stateKey}`, telemetry && `risk-${telemetry.riskLevel}`].filter(Boolean).join(' ')} style={{ '--table-tone': tone ?? status?.color ?? studioMaterialTokens.unknownState } as CSSProperties}>
+  return <div className={['studio-table-marker', selected && 'is-selected', editing && 'is-editing', movement && 'is-moving', dimmed && 'is-dimmed', eligible && 'is-eligible', pulsing && 'is-pulsing', !editing && telemetry?.attention && 'is-attention', viewMode === 'heatmap' && 'is-heatmap', telemetry && `state-${telemetry.stateKey}`, telemetry && `risk-${telemetry.riskLevel}`].filter(Boolean).join(' ')} style={{ '--table-tone': tone ?? status?.color ?? studioMaterialTokens.unknownState, '--table-attention': operationalMarkerTokens.stateHexAttention } as CSSProperties}>
     <button type="button" className="studio-table-badge" data-floor-table-id={table?.id} aria-label={telemetry ? studioT('operation.tableDescription', { name, state, capacity: telemetry.capacity, detail: telemetry.detailLabel ? `, ${telemetry.detailLabel}` : '' }) : table ? studioT('operation.selectTable', { code: table.code }) : studioT('operation.selectObject', { name: label })} aria-describedby={detailId} aria-pressed={selected} aria-disabled={picking && !eligible ? true : undefined}
       onPointerDown={event => event.stopPropagation()}
       onClick={event => { event.stopPropagation(); onSelect(); }}

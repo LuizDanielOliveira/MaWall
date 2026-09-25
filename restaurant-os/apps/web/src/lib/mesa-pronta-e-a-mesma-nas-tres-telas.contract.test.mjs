@@ -50,6 +50,38 @@ const modelo = await loadCompiledFixture(
 const intel = await loadCompiledFixture(new URL("./floor-intel.ts", import.meta.url), {
   overrides: { "../ui/formatters": formatacao, "../i18n": traducao },
 });
+/*
+ * O feed "Atividade ao vivo" e um hook: um React sincrono de dublê guarda um
+ * ref e um estado e roda o efeito na hora, para o teste andar os snapshots.
+ */
+const ganchos = { ref: null, estado: undefined };
+const reactSincrono = {
+  useRef: (inicial) => (ganchos.ref ??= { current: inicial }),
+  useState: (inicial) => {
+    if (ganchos.estado === undefined) {
+      ganchos.estado = typeof inicial === "function" ? inicial() : inicial;
+    }
+    return [
+      ganchos.estado,
+      (novo) => {
+        ganchos.estado = typeof novo === "function" ? novo(ganchos.estado) : novo;
+      },
+    ];
+  },
+  useEffect: (efeito) => {
+    efeito();
+  },
+};
+const atividade = await loadCompiledFixture(
+  new URL("../components/floor-map/salon-activity.ts", import.meta.url),
+  {
+    overrides: {
+      react: reactSincrono,
+      "react-i18next": { useTranslation: () => ({ t }) },
+      "../../ui/formatters": formatacao,
+    },
+  },
+);
 const garcom = await loadCompiledFixture(
   new URL("../waiter/waiter-data.ts", import.meta.url),
   {
@@ -174,6 +206,9 @@ function noMapa(table) {
     tom: no.tone,
     atencao: no.attention,
     proximaAcao: modelo.nextActionLabelOf(t, table, meta),
+    // O painel lateral da mesa e os alertas de prioridade moram na MESMA tela.
+    painel: modelo.salonDrawerOrdersStatus(table),
+    alertas: intel.buildAlerts([table]).map((alerta) => alerta.kind),
   };
 }
 const naFila = (table) => classifyTable(table, AGORA).reason;
@@ -202,8 +237,13 @@ test("pedido PARTIALLY_READY com um ticket READY e 'pronto' nas tres telas", () 
   // E as tres pintam do mesmo token: a ponte do mapa, o tom do garcom.
   assert.equal(mapa.tom, "var(--status-ready)");
   assert.equal(noGarcom(table).tone, "ready");
-  // A coluna "proxima acao" do mapa acompanha o no.
+  // A coluna "proxima acao", o painel lateral e os alertas do mapa acompanham
+  // o no.
   assert.equal(mapa.proximaAcao, "floor.nextAction.serve");
+  assert.equal(mapa.painel, "ready");
+  // O ticket que ainda cozinha ha 30 min tambem gera o alerta de atraso; o
+  // prato no passe vem primeiro.
+  assert.equal(mapa.alertas[0], "ready");
 });
 
 /* ==================================================================== */
@@ -227,6 +267,9 @@ test("mesa que pediu a conta com prato no passe: pronto nas tres, com o anel de 
   assert.equal(mapa.estado, "ready");
   assert.equal(mapa.atencao, true, "a conta pedida sumiu do mapa");
   assert.equal(mapa.proximaAcao, "floor.nextAction.serve");
+  // Os alertas de prioridade dizem as duas coisas, pronto primeiro.
+  assert.equal(mapa.alertas[0], "ready");
+  assert.ok(mapa.alertas.includes("payment"), "a conta sumiu dos alertas");
   assert.equal(naFila(table), "ready");
   assert.equal(noGarcom(table).state, "ready");
 });
@@ -239,6 +282,9 @@ test("mesa que chamou o garcom com prato no passe: pronto nas tres, com o anel d
   const mapa = noMapa(table);
   assert.equal(mapa.estado, "ready");
   assert.equal(mapa.atencao, true, "o chamado sumiu do mapa");
+  // Antes o chamado APAGAVA o alerta de pronto. Agora os dois aparecem, com o
+  // prato no passe na frente, como na fila.
+  assert.deepEqual(mapa.alertas, ["ready", "service"]);
   assert.equal(naFila(table), "ready");
   assert.equal(noGarcom(table).state, "ready");
 });
@@ -311,6 +357,40 @@ test("item READY num ticket ainda em preparo tambem e pronto nas tres", () => {
   assert.equal(noGarcom(table).state, "ready");
 });
 
+/**
+ * O FEED FALA QUANDO O NO FICA PRONTO. Ele contava so tickets inteiros: com
+ * um item pronto num ticket ainda em preparo, o no ja estava em Lima e o feed
+ * "Atividade ao vivo" ficava calado ate o ultimo item sair.
+ */
+test("o feed 'Atividade ao vivo' fala quando o no fica pronto, mesmo por um item", () => {
+  const passo = (statusPedido, itens, statusTicket) =>
+    mesa({
+      pedidos: [
+        pedido(statusPedido, {
+          itens: itens.map(item),
+          tickets: [ticket(statusTicket)],
+        }),
+      ],
+    });
+  ganchos.ref = null;
+  ganchos.estado = undefined;
+  const linha = [];
+  for (const [nome, table] of [
+    ["tudo em preparo", passo("IN_PREPARATION", ["IN_PREPARATION", "IN_PREPARATION"], "IN_PREPARATION")],
+    ["um item pronto", passo("PARTIALLY_READY", ["READY", "IN_PREPARATION"], "IN_PREPARATION")],
+    ["o ticket inteiro pronto", passo("READY", ["READY", "READY"], "READY")],
+  ]) {
+    atividade.useSalonActivity([table]);
+    const prontos = ganchos.estado.filter((entrada) => entrada.kind === "ready").length;
+    linha.push([nome, noMapa(table).estado, prontos]);
+  }
+  assert.deepEqual(linha, [
+    ["tudo em preparo", "producing", 0],
+    ["um item pronto", "ready", 1],
+    ["o ticket inteiro pronto", "ready", 2],
+  ]);
+});
+
 /* ==================================================================== */
 /* A MATRIZ                                                              */
 /* ==================================================================== */
@@ -379,6 +459,15 @@ test("em toda a matriz, as tres telas concordam sobre 'pronto'", () => {
             regra,
             `proxima acao do mapa diverge do no: ${caso}`,
           );
+          assert.equal(mapa.painel === "ready", regra, `painel lateral diverge: ${caso}`);
+          assert.equal(
+            mapa.alertas.includes("ready"),
+            regra,
+            `alertas de prioridade divergem: ${caso}`,
+          );
+          if (regra) {
+            assert.equal(mapa.alertas[0], "ready", `pronto nao vem primeiro nos alertas: ${caso}`);
+          }
           if (regra && tickets.includes("READY") && statusPedido !== "CANCELLED") {
             assert.equal(noGarcom(table).state, "ready", `garcom nao poe pronto primeiro: ${caso}`);
           }
@@ -408,23 +497,27 @@ test("as tres telas leem lib/ready-to-serve, e as copias antigas nao voltam", ()
   const telemetriaFonte = fonte("../components/floor-map/salon-telemetry.ts");
   const modeloFonte = fonte("../components/floor-map/salon-view-model.ts");
   const salaoFonte = fonte("../components/floor-map/SalonView.tsx");
+  const atividadeFonte = fonte("../components/floor-map/salon-activity.ts");
+  const intelFonte = fonte("./floor-intel.ts");
   const filaFonte = fonte("../features/operations/table-urgency.ts");
   const garcomFonte = fonte("../waiter/waiter-data.ts");
 
   for (const [arquivo, texto] of [
     ["salon-telemetry.ts", telemetriaFonte],
     ["salon-view-model.ts", modeloFonte],
-    ["SalonView.tsx", salaoFonte],
+    ["salon-activity.ts", atividadeFonte],
+    ["floor-intel.ts", intelFonte],
     ["table-urgency.ts", filaFonte],
     ["waiter-data.ts", garcomFonte],
   ]) {
     assert.match(
       texto,
-      /from "(?:\.\.\/)+lib\/ready-to-serve\.js"/,
+      /from ["'](?:\.\.?\/)+(?:lib\/)?ready-to-serve\.js["']/,
       `${arquivo} nao le a regra compartilhada`,
     );
   }
-  // Mapa e painel lateral: "pronto" nao e mais so o pedido inteiro READY.
+  // Mapa e painel lateral: "pronto" nao e mais so o pedido inteiro READY. O
+  // painel pergunta ao modelo, que o contrato executa acima.
   assert.doesNotMatch(
     telemetriaFonte,
     /openOrders\.some\(\(order\) => order\.status === "READY"\)/,
@@ -433,10 +526,11 @@ test("as tres telas leem lib/ready-to-serve, e as copias antigas nao voltam", ()
     modeloFonte,
     /orders\.some\(\(order\) => order\.status === "READY"\)/,
   );
-  assert.doesNotMatch(
-    salaoFonte,
-    /orders\.some\(\s*\(order\) => order\.status === "READY",?\s*\)/,
-  );
+  assert.match(salaoFonte, /salonDrawerOrdersStatus\(selectedTable\)/);
+  assert.doesNotMatch(salaoFonte, /order\.status === "READY"/);
+  // Alertas de prioridade: nem so contagem de tickets, nem apagados pelo
+  // chamado.
+  assert.doesNotMatch(intelFonte, /if \(meta\.ready > 0\) \{\s*alerts\.push/);
   // Fila: "pronto" nao e mais so a contagem de tickets READY.
   assert.doesNotMatch(filaFonte, /if \(tickets\.ready > 0\) return entry/);
   // Garcom: a funcao local saiu; ficou a compartilhada.

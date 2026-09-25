@@ -232,3 +232,34 @@ test('o anel: ou "pronto" sai do verde de "livre", ou o modulo declara isso em v
     `Enquanto a paleta do sistema nao separar, studio-operational-marker.ts precisa declarar ` +
     `a colisao em voz alta (a frase "NAO distingue mesa LIVRE de mesa PRONTA"). Medido: ${medida}`);
 });
+
+/*
+ * "PRONTO" NAO APAGA A CONTA PEDIDA NEM O CHAMADO (24/09/2026).
+ *
+ * O dono levou para o mapa a ordem da fila de Mesas: com prato no passe, o
+ * estado da mesa e "pronto" mesmo que ela tenha pedido a conta ou chamado o
+ * garcom. Na planta 2D o pedido do cliente continuava visivel pelo halo de
+ * atencao; na maquete 3D nao havia halo nenhum, e o pedido sumia. Agora a
+ * etiqueta 3D le `telemetry.attention`, que vem do STATUS da mesa, e desenha o
+ * mesmo halo, no vermelho de defeito da maquete.
+ */
+test('a mesa pronta que pediu a conta mantem o halo de atencao na maquete', () => {
+  const props = { table: mesa, label: 'Mesa', selected: false, editing: false, onSelect() {} };
+  const render = (extra) => renderToStaticMarkup(React.createElement(StudioTableBadge, { ...props, ...extra }));
+  const classes = (html) => (/class="(studio-table-marker[^"]*)"/.exec(html)?.[1] ?? '').split(' ');
+  const comPedido = render({ telemetry: { ...telemetria('ready'), attention: true } });
+  const semPedido = render({ telemetry: { ...telemetria('ready'), attention: false } });
+  const editando = render({ editing: true, telemetry: { ...telemetria('ready'), attention: true } });
+
+  assert.ok(classes(comPedido).includes('is-attention'), 'o pedido do cliente sumiu da maquete');
+  assert.ok(classes(comPedido).includes('state-ready'), 'o estado continua sendo pronto');
+  assert.ok(!classes(semPedido).includes('is-attention'), 'mesa sem pedido nao ganha halo');
+  assert.ok(!classes(editando).includes('is-attention'), 'no editor o halo nao aparece');
+
+  // A cor e a de atencao da propria maquete (`--ros-danger`), nunca uma nova.
+  const marcador = JSON.parse(ler('studio-materials/operational-marker.json'));
+  assert.ok(comPedido.includes(`--table-attention:${marcador.stateHexAttention}`), 'o halo nao le o token de atencao');
+  const folha = ler('studio-table-badge.css');
+  assert.match(folha, /\.studio-table-marker\.is-attention \.studio-table-badge:after\{[^}]*var\(--table-attention\)/);
+  assert.match(folha, /@media\(prefers-reduced-motion:reduce\)\{\.studio-table-marker\.is-attention \.studio-table-badge:after\{animation:none\}\}/);
+});

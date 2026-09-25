@@ -48,7 +48,6 @@ import {
   type TableStatus,
 } from "../../lib/api";
 import { forecastRefetchDelayMs } from "../../lib/forecast-refresh";
-import { ordersHaveReadyToServe } from "../../lib/ready-to-serve.js";
 import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
@@ -153,6 +152,7 @@ import {
   tableMatchesFocus,
   type SalonExtraFilters,
   SALON_EXTRA_DEFAULTS,
+  salonDrawerOrdersStatus,
 } from "./salon-view-model";
 import "./salon.css";
 import "../../features/floor/floor-v2.css";
@@ -2700,15 +2700,11 @@ export function SalonView({
                     );
                     const orders = openSession?.orders ?? [];
                     if (orders.length === 0) return null;
-                    const producing = orders.some(
-                      (order) =>
-                        order.status === "SENT" ||
-                        order.status === "IN_PREPARATION" ||
-                        order.status === "PARTIALLY_READY",
-                    );
-                    // A mesma regra do no e da fila: um prato no passe
-                    // basta, mesmo com o pedido `PARTIALLY_READY`.
-                    const ready = ordersHaveReadyToServe(orders);
+                    // A mesma regra do no e da fila (`lib/ready-to-serve`):
+                    // um prato no passe basta, mesmo com o pedido
+                    // `PARTIALLY_READY`. A decisao mora no modelo, onde o
+                    // contrato a executa.
+                    const ordersStatus = salonDrawerOrdersStatus(selectedTable);
                     return (
                       <p className="salon-table-drawer-orders">
                         <strong>
@@ -2717,9 +2713,9 @@ export function SalonView({
                           })}
                         </strong>
                         <span>
-                          {ready
+                          {ordersStatus === "ready"
                             ? t("floor.drawerCtx.ready")
-                            : producing
+                            : ordersStatus === "producing"
                               ? t("floor.drawerCtx.producing")
                               : t("floor.drawerCtx.served")}
                         </span>

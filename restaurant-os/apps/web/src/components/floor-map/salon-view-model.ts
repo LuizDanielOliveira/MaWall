@@ -250,6 +250,23 @@ export function tableHasProducingOrders(table: RestaurantTable): boolean {
   );
 }
 
+/**
+ * A LINHA DE PEDIDOS DO PAINEL LATERAL: pronto, em producao ou servido.
+ *
+ * Morava num bloco dentro de `SalonView.tsx`, com a regra antiga de "pronto"
+ * (so o pedido inteiro `READY`), e so um teste de texto a vigiava. Aqui ela e
+ * uma funcao que o contrato `mesa-pronta-e-a-mesma-nas-tres-telas` CHAMA: o
+ * painel diz "pronto" exatamente quando o no do mapa diz, pela regra de
+ * `lib/ready-to-serve`.
+ */
+export function salonDrawerOrdersStatus(
+  table: RestaurantTable,
+): "ready" | "producing" | "served" {
+  if (tableHasReadyToServe(table)) return "ready";
+  if (tableHasProducingOrders(table)) return "producing";
+  return "served";
+}
+
 /** Spotlight dims tables that do not match the selected operational focus. */
 export function tableMatchesFocus(
   focus: SalonFocus,
