@@ -8,6 +8,7 @@ import { ChannelOrdersController } from '../integrations/channel-orders.controll
 import { ChannelReviewsController } from '../integrations/channel-reviews.controller';
 import { ChannelShippingController } from '../integrations/channel-shipping.controller';
 import { IntegrationAuthorityController } from '../integrations/integration-authority.controller';
+import { IntegrationProductLinksController } from '../integrations/integration-product-links.controller';
 import { IfoodOrdersScopeGuard } from '../integrations/ifood-orders-scope.guard';
 import { IntegrationProductionReadinessController } from '../integrations/integration-production-readiness.controller';
 import { IntegrationReadinessModule } from '../integrations/integration-readiness.module';
@@ -57,7 +58,11 @@ describe('conditional package route boundary', () => {
     },
   );
 
-  it.each([ChannelOrdersController, IntegrationAuthorityController])(
+  it.each([
+    ChannelOrdersController,
+    IntegrationAuthorityController,
+    IntegrationProductLinksController,
+  ])(
     '%p exige o gate do piloto Orders sem liberar o pacote amplo',
     (controller) => {
       expect(requirementOf(controller)).toEqual({
@@ -120,6 +125,29 @@ describe('conditional package route boundary', () => {
     expect(guardsOf(synchronize)).toContain(ReleaseCapabilityGuard);
   });
 
+  it('vincula item do iFood no piloto so com MFA recente nas escritas', () => {
+    // O vinculo decide qual produto sai na comanda e na conta do pedido do
+    // iFood: gravar e desfazer pedem MFA; ler, nao. Mapear pendencia e
+    // aplicar sugestoes continuam no pacote amplo (caso acima).
+    expect(
+      Reflect.getMetadata(
+        REQUIRED_PERMISSIONS_KEY,
+        IntegrationProductLinksController,
+      ),
+    ).toEqual(['settings.manage']);
+    expect(
+      guardsOf(handlerOf(IntegrationProductLinksController.prototype, 'list')),
+    ).toEqual([]);
+    for (const method of ['save', 'unlink'] as const) {
+      const handler = handlerOf(
+        IntegrationProductLinksController.prototype,
+        method,
+      );
+      expect(requirementOf(handler)).toBeUndefined();
+      expect(guardsOf(handler)).toEqual([StepUpGuard]);
+    }
+  });
+
   it('mantem preparo e revogacao pela plataforma exclusivos ao superadmin com MFA', () => {
     expect(requirementOf(IntegrationsPlatformController)).toBeUndefined();
     expect(guardsOf(IntegrationsPlatformController)).toEqual([
@@ -138,6 +166,14 @@ describe('conditional package route boundary', () => {
       expect(requirementOf(handler)).toBeUndefined();
       expect(guardsOf(handler)).toEqual([StepUpGuard]);
     }
+    // O quadro dos grants (25/09/2026) so le: superadmin, sem MFA recente e
+    // sem parede de release, como a saude de dados ao lado.
+    const overview = handlerOf(
+      IntegrationsPlatformController.prototype,
+      'ifoodProductionGrants',
+    );
+    expect(requirementOf(overview)).toBeUndefined();
+    expect(guardsOf(overview)).toEqual([]);
   });
 
   it('fecha toda a central de delivery no gate global', () => {

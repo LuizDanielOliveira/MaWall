@@ -10,6 +10,7 @@ import {
   waitFor,
 } from "./test-support/component-harness.mjs";
 import { sectionAllowsAction, sectionAllowsQuery } from "./section-access.js";
+import { partnerNameKey, sameNameCandidates } from "./ifood-product-links.js";
 
 const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
@@ -34,6 +35,8 @@ async function setup({
   props: extraProps = {},
   allowOperations = false,
   catalogProvider = "ifood",
+  handlers: extraHandlers = {},
+  stubs: extraStubs = {},
 } = {}) {
   const calls = [];
   let current = rows;
@@ -107,6 +110,7 @@ async function setup({
       };
     },
     ...(allowOperations ? { integrationDataHealth: () => [] } : {}),
+    ...extraHandlers,
   };
   const api = new Proxy(
     {},
@@ -149,6 +153,7 @@ async function setup({
       },
       "../../auth/permissions": { usePermissions: () => ({ can: () => true }) },
       "../auth/permissions": { usePermissions: () => ({ can: () => true }) },
+      ...extraStubs,
     },
   );
   const client = new QueryClient({
@@ -757,4 +762,433 @@ test("the Orders shortcut needs its exact release flag, read permission and a li
       await view.cleanup();
     }
   }
+});
+
+/*
+ * PREPARAR OS PEDIDOS REAIS (25/09/2026).
+ *
+ * No piloto de pedidos do iFood (so IFOOD_ORDERS_ENABLED), a central
+ * operacional fica fechada, e com ela a autoridade e o vinculo de itens. Sem
+ * os dois, o primeiro pedido real fica retido e o iFood o cancela em 8
+ * minutos. Estes casos prendem: o painel aparece so com o gate e a permissao
+ * certos; o que cada botao manda; e que nada operacional amplo e chamado.
+ */
+const pilotContext = {
+  permissions: ["settings.view", "settings.manage", "order.view"],
+  releaseCapabilities: {
+    IFOOD_ORDERS_ENABLED: true,
+    INTEGRATION_WRITES_ENABLED: false,
+  },
+};
+const linksFixture = () => ({
+  connection: {
+    publicId: "connection-fixture",
+    status: "DRAFT",
+    executionRevision: 1,
+  },
+  products: [
+    {
+      id: "p-coca",
+      name: "Coca-Cola Lata",
+      sku: "COCA",
+      isActive: true,
+      hasKitchenStation: false,
+      link: null,
+    },
+    {
+      id: "p-burger",
+      name: "X-Burger",
+      sku: null,
+      isActive: true,
+      hasKitchenStation: true,
+      link: {
+        id: "map-1",
+        partnerName: "X Burger da Casa",
+        partnerCode: "1042",
+        linkedAt: "2026-09-25T12:00:00.000Z",
+      },
+    },
+    {
+      id: "p-suco",
+      name: "Suco",
+      sku: null,
+      isActive: true,
+      hasKitchenStation: true,
+      link: null,
+    },
+    {
+      id: "p-suco-2",
+      name: "SUCO",
+      sku: null,
+      isActive: true,
+      hasKitchenStation: true,
+      link: null,
+    },
+    {
+      id: "p-velho",
+      name: "Produto velho",
+      sku: null,
+      isActive: false,
+      hasKitchenStation: false,
+      link: null,
+    },
+  ],
+  truncated: false,
+  otherLinks: [],
+  held: [
+    {
+      issueId: "issue-1",
+      partnerName: "Coca Lata 350",
+      partnerCode: "9981",
+      externalOrderId: "c0ffee00-pedido",
+      quantity: 2,
+      firstSeenAt: "2026-09-25T12:00:00.000Z",
+      lastSeenAt: "2026-09-25T12:01:00.000Z",
+    },
+  ],
+  summary: { linked: 1, held: 1 },
+});
+const defaultAuthority = {
+  entityType: "ORDER",
+  isDefault: true,
+  authorityMode: "CONTROL_PLANE_READ",
+  ownsOrderLifecycle: false,
+  ownsStockEffects: false,
+  ownsKitchenTickets: false,
+  ownsBilling: false,
+  ownsFiscal: false,
+  reason: null,
+  decidedBy: null,
+  decidedByName: null,
+  decidedAt: null,
+  updatedAt: null,
+  effects: {
+    mayMirror: true,
+    mayMaterializeOrder: false,
+    mayApplyStockEffects: false,
+    mayCreateKitchenTickets: false,
+    mayCreateBilling: false,
+    mayIssueFiscal: false,
+    mayCommandProvider: false,
+    decisionReason: "authority_policy_absent",
+  },
+};
+
+async function preparationSetup({ rows, handlers = {}, stubs = {} } = {}) {
+  const saves = [];
+  const unlinks = [];
+  const view = await setup({
+    rows: rows ?? [connection],
+    props: {
+      canPrepareOrders: sectionAllowsAction(
+        "integrations",
+        "integration-orders-prepare",
+        pilotContext,
+      ),
+    },
+    handlers: {
+      integrationProductLinks: () => linksFixture(),
+      fetchIntegrationAuthority: () => defaultAuthority,
+      saveIntegrationProductLinks: (_token, publicId, body) => {
+        saves.push({ publicId, body });
+        return {
+          saved: body.links.length,
+          unchanged: 0,
+          archived: 0,
+          resolvedIssues: body.issueId ? 1 : 0,
+        };
+      },
+      unlinkIntegrationProduct: (_token, publicId, productId, body) => {
+        unlinks.push({ publicId, productId, body });
+        return { removed: 1 };
+      },
+      ...handlers,
+    },
+    stubs,
+  });
+  await waitFor(() => view.element.querySelector(".ifood-prepare-table"));
+  return { view, saves, unlinks };
+}
+
+const rowOf = (view, productName) =>
+  [...view.element.querySelectorAll(".ifood-prepare-table tbody tr")].find(
+    (row) => row.querySelector("th span")?.textContent === productName,
+  );
+
+test("the orders pilot shows authority, held items and the menu table without the operational center", async () => {
+  const { view } = await preparationSetup();
+  try {
+    assert.equal(
+      sectionAllowsAction("integrations", "integration-manage", pilotContext),
+      false,
+    );
+    assert.ok(view.element.querySelector(".ifood-prepare"));
+    // Autoridade: a matriz da central, montada dentro do cartao.
+    assert.ok(
+      view.element.textContent.includes(prefix + "authority.title"),
+      "a matriz de autoridade precisa aparecer no piloto",
+    );
+    assert.ok(
+      view.element.textContent.includes(prefix + "prepare.authority.hint"),
+    );
+    // Item retido em destaque, com nome, codigo e pedido.
+    const held = view.element.querySelector(".ifood-prepare-held");
+    assert.equal(held?.getAttribute("role"), "alert");
+    assert.ok(held.textContent.includes("Coca Lata 350"));
+    // Estado de cada linha pela classe (a borda da esquerda e o estado).
+    assert.equal(rowOf(view, "X-Burger").className, "is-linked");
+    assert.equal(rowOf(view, "Coca-Cola Lata").className, "is-unlinked");
+    assert.equal(rowOf(view, "Produto velho").className, "is-inactive");
+    assert.ok(
+      rowOf(view, "Coca-Cola Lata").textContent.includes(
+        prefix + "prepare.menu.noStation",
+      ),
+    );
+    assert.equal(
+      rowOf(view, "X-Burger").textContent.includes(
+        prefix + "prepare.menu.noStation",
+      ),
+      false,
+    );
+    assert.equal(button(view, "setup.openOperation"), undefined);
+    assert.equal(
+      view.calls.some(({ method }) =>
+        /DataHealth|sync|catalog|finance|Reconciliation|mapIntegration/i.test(
+          String(method),
+        ),
+      ),
+      false,
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("linking a held item sends the iFood name and code with the held issue", async () => {
+  const { view, saves } = await preparationSetup();
+  try {
+    const select = view.element.querySelector(".ifood-prepare-held select");
+    await input(select, "p-burger");
+    // O produto escolhido ja tem vinculo: a tela avisa que troca.
+    assert.ok(
+      view.element.textContent.includes(prefix + "prepare.held.replaceWarning"),
+    );
+    await click(
+      view.element.querySelector(".ifood-prepare-held button.cust-primary"),
+    );
+    await waitFor(() => saves.length === 1);
+    assert.deepEqual(saves[0], {
+      publicId: "connection-fixture",
+      body: {
+        links: [
+          {
+            productId: "p-burger",
+            partnerName: "Coca Lata 350",
+            partnerCode: "9981",
+          },
+        ],
+        reason: prefix + "prepare.reason.default",
+        issueId: "issue-1",
+      },
+    });
+    await waitFor(() =>
+      view.element.textContent.includes(prefix + "prepare.notice.resolved"),
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("editing a row saves one link; unlink archives with the reason", async () => {
+  const { view, saves, unlinks } = await preparationSetup();
+  try {
+    const row = rowOf(view, "X-Burger");
+    const [nameInput, codeInput] = row.querySelectorAll("input");
+    assert.equal(nameInput.value, "X Burger da Casa");
+    assert.equal(codeInput.value, "1042");
+    await input(nameInput, "X Burger Casa");
+    assert.equal(rowOf(view, "X-Burger").className, "is-changed");
+    await click(
+      [...rowOf(view, "X-Burger").querySelectorAll("button")].find((node) =>
+        node.textContent.includes(prefix + "prepare.menu.save"),
+      ),
+    );
+    await waitFor(() => saves.length === 1);
+    assert.deepEqual(saves[0].body, {
+      links: [
+        {
+          productId: "p-burger",
+          partnerName: "X Burger Casa",
+          partnerCode: "1042",
+        },
+      ],
+      reason: prefix + "prepare.reason.default",
+    });
+
+    await click(
+      [...rowOf(view, "X-Burger").querySelectorAll("button")].find((node) =>
+        node.textContent.includes(prefix + "prepare.menu.unlink"),
+      ),
+    );
+    await waitFor(() => unlinks.length === 1);
+    assert.deepEqual(unlinks[0], {
+      publicId: "connection-fixture",
+      productId: "p-burger",
+      body: { reason: prefix + "prepare.reason.default" },
+    });
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("same-name linking skips repeated names and confirms before sending", async () => {
+  const { view, saves } = await preparationSetup();
+  try {
+    // Suco e SUCO repetem o nome: ficam de fora. So a Coca e candidata.
+    await click(button(view, "prepare.menu.bulk"));
+    assert.equal(saves.length, 0, "nada sai antes de confirmar");
+    assert.ok(
+      view.element.textContent.includes(prefix + "prepare.menu.bulkSkipped"),
+    );
+    await click(button(view, "prepare.menu.confirm"));
+    await waitFor(() => saves.length === 1);
+    assert.deepEqual(saves[0].body.links, [
+      { productId: "p-coca", partnerName: "Coca-Cola Lata", partnerCode: null },
+    ]);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("a short reason blocks every write", async () => {
+  const { view, saves } = await preparationSetup();
+  try {
+    await input(
+      [...view.element.querySelectorAll(".ifood-prepare-reason input")][0],
+      "curto",
+    );
+    assert.ok(
+      view.element.textContent.includes(prefix + "prepare.reason.tooShort"),
+    );
+    for (const node of view.element.querySelectorAll(
+      ".ifood-prepare-table button, .ifood-prepare-held button",
+    )) {
+      assert.equal(node.disabled, true, node.textContent);
+    }
+    assert.equal(saves.length, 0);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("an iFood item that belongs to another product names that product", async () => {
+  class FakeApiError extends Error {
+    constructor(message, status, payload) {
+      super(message);
+      this.status = status;
+      this.payload = payload;
+      this.kind = "http";
+    }
+  }
+  const { view } = await preparationSetup({
+    stubs: { "../../lib/api-error": { ApiError: FakeApiError } },
+    handlers: {
+      saveIntegrationProductLinks: () => {
+        throw new FakeApiError("conflict", 409, {
+          code: "INTEGRATION_PRODUCT_LINK_TAKEN",
+          productName: "Suco",
+        });
+      },
+    },
+  });
+  try {
+    await click(
+      [...rowOf(view, "Coca-Cola Lata").querySelectorAll("button")].find(
+        (node) => node.textContent.includes(prefix + "prepare.menu.link"),
+      ),
+    );
+    await waitFor(() => view.element.querySelector(".ifood-prepare-error"));
+    assert.equal(
+      view.element.querySelector(".ifood-prepare-error").textContent,
+      prefix + "prepare.errors.takenBy",
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("the preparation panel needs the exact orders flag and settings.manage", async () => {
+  for (const context of [
+    { ...pilotContext, releaseCapabilities: { IFOOD_ORDERS_ENABLED: false } },
+    { ...pilotContext, releaseCapabilities: { IFOOD_ORDERS_ENABLED: "true" } },
+    { ...pilotContext, releaseCapabilities: {} },
+    { ...pilotContext, permissions: ["settings.view", "order.view"] },
+  ]) {
+    const allowed = sectionAllowsAction(
+      "integrations",
+      "integration-orders-prepare",
+      context,
+    );
+    assert.equal(allowed, false, JSON.stringify(context));
+    const view = await setup({
+      rows: [connection],
+      props: { canPrepareOrders: allowed },
+    });
+    try {
+      assert.equal(view.element.querySelector(".ifood-prepare"), null);
+      assert.equal(
+        view.calls.some(({ method }) => method === "integrationProductLinks"),
+        false,
+      );
+    } finally {
+      await view.cleanup();
+    }
+  }
+  // Com o gate, mas conexao encerrada: nada a preparar.
+  const closed = await setup({
+    rows: [{ ...connection, status: "DISCONNECTED" }],
+    props: { canPrepareOrders: true },
+  });
+  try {
+    assert.equal(closed.element.querySelector(".ifood-prepare"), null);
+  } finally {
+    await closed.cleanup();
+  }
+});
+
+test("same-name candidates use the server's name normalization and never steal a linked name", () => {
+  // Mesma chave que `productNameKey` no servidor, sem o prefixo "nome:".
+  assert.equal(partnerNameKey("  Açaí   da CASA "), "acai da casa");
+  const data = linksFixture();
+  data.products.push({
+    id: "p-copia",
+    name: "x burger  DA casa",
+    sku: null,
+    isActive: true,
+    hasKitchenStation: true,
+    link: null,
+  });
+  data.otherLinks.push({
+    id: "map-9",
+    productId: "p-fora",
+    partnerName: "Água",
+    partnerCode: null,
+    linkedAt: "2026-09-25T12:00:00.000Z",
+  });
+  data.products.push({
+    id: "p-agua",
+    name: "Agua",
+    sku: null,
+    isActive: true,
+    hasKitchenStation: true,
+    link: null,
+  });
+  const { ready, skipped } = sameNameCandidates(data);
+  assert.deepEqual(
+    ready.map(({ id }) => id),
+    ["p-coca"],
+  );
+  // Suco + SUCO (repetidos), a copia do nome ja vinculado e a Agua de outro
+  // vinculo fora da lista. O inativo nem entra na conta.
+  assert.equal(skipped, 4);
 });

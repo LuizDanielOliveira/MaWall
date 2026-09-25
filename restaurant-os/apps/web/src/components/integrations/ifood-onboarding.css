@@ -847,3 +847,253 @@
 .ifood-wizard h2 {
   scroll-margin-block-start: 110px;
 }
+
+/* ==========================================================================
+   Preparar os pedidos reais (piloto de pedidos do iFood, 25/09/2026).
+   Borda da esquerda = estado: retido e sem vinculo em atencao, vinculado em
+   sucesso, alterado em informacao. Vermelho da marca nao e estado aqui. Sem
+   gradiente, sem mascara, sem animacao.
+   ========================================================================== */
+.ifood-prepare {
+  display: grid;
+  gap: 16px;
+  margin-block-start: 22px;
+  padding-block-start: 22px;
+  border-block-start: 1px solid var(--ros-border);
+}
+.ifood-prepare-header h4 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.ifood-prepare-header p,
+.ifood-prepare-steps > li > p,
+.ifood-prepare-hint {
+  margin: 0;
+  max-inline-size: 78ch;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.ifood-prepare-notice,
+.ifood-prepare-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  font-size: 0.8125rem;
+}
+.ifood-prepare-notice {
+  border-inline-start: 3px solid var(--ros-success);
+  background: var(--ros-success-soft);
+  color: var(--ros-text);
+}
+.ifood-prepare-error {
+  border-inline-start: 3px solid var(--ros-danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-text);
+}
+.ifood-prepare-held {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  border-inline-start: 3px solid var(--ros-warning);
+  background: var(--ros-warning-soft);
+  color: var(--ros-text);
+}
+.ifood-prepare-held p {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.ifood-prepare-held ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ifood-prepare-held li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 14px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--ros-border);
+}
+.ifood-prepare-held-item {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 12rem;
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+}
+.ifood-prepare-held-item small,
+.ifood-prepare-replace {
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+}
+.ifood-prepare-replace {
+  flex-basis: 100%;
+}
+.ifood-prepare-pick,
+.ifood-prepare-reason {
+  display: grid;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--ros-text-soft);
+}
+.ifood-prepare-pick select,
+.ifood-prepare-reason input,
+.ifood-prepare-search input,
+.ifood-prepare-table input {
+  min-block-size: 40px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+.ifood-prepare-pick select {
+  max-inline-size: 100%;
+}
+.ifood-prepare-reason {
+  max-inline-size: 42rem;
+}
+.ifood-prepare-reason small {
+  color: var(--ros-warning-strong);
+}
+.ifood-prepare-steps {
+  display: grid;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ifood-prepare-steps > li {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+}
+.ifood-prepare-steps h5 {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--ros-text);
+}
+.ifood-prepare-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.ifood-prepare-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 16rem;
+  color: var(--ros-text-soft);
+}
+.ifood-prepare-search input {
+  flex: 1;
+  min-inline-size: 0;
+}
+.ifood-prepare-progress {
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.ifood-prepare-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  border-inline-start: 3px solid var(--ros-info);
+  background: var(--ros-info-soft);
+  font-size: 0.8125rem;
+}
+.ifood-prepare-confirm p {
+  margin: 0;
+  line-height: 1.55;
+}
+.ifood-prepare-confirm > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ifood-prepare-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+}
+.ifood-prepare-table {
+  inline-size: 100%;
+  min-inline-size: 44rem;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.ifood-prepare-table th,
+.ifood-prepare-table td {
+  padding: 10px 12px;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--ros-border);
+}
+.ifood-prepare-table thead th {
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ifood-prepare-table tbody th {
+  display: grid;
+  gap: 2px;
+  font-weight: 600;
+  border-inline-start: 3px solid transparent;
+  overflow-wrap: anywhere;
+}
+.ifood-prepare-table tbody th small {
+  font-weight: 400;
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+}
+.ifood-prepare-table tbody th .ifood-prepare-warn {
+  color: var(--ros-warning-strong);
+}
+.ifood-prepare-table tr.is-linked th {
+  border-inline-start-color: var(--ros-success);
+}
+.ifood-prepare-table tr.is-unlinked th {
+  border-inline-start-color: var(--ros-warning);
+}
+.ifood-prepare-table tr.is-changed th {
+  border-inline-start-color: var(--ros-info);
+}
+.ifood-prepare-table tr.is-inactive th {
+  border-inline-start-color: var(--ros-border-strong);
+  color: var(--ros-text-soft);
+}
+.ifood-prepare-table input {
+  inline-size: 100%;
+}
+.ifood-prepare-state {
+  color: var(--ros-text-soft);
+  white-space: nowrap;
+}
+.ifood-prepare-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}

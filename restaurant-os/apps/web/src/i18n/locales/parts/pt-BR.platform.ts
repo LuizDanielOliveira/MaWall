@@ -264,6 +264,78 @@ const ptBRPlatform = {
         stepsCount: "{{complete}}/{{total}} etapas",
         progressAria: "Progresso do onboarding",
       },
+      ifoodOrders: {
+        kicker: "Pedidos do iFood",
+        title: "Autorização por loja (grant)",
+        intro:
+          "O grant deixa o MaWall processar pedidos e eventos de uma loja do iFood. Ele vale no máximo {{days}} dias: vencido, a loja para de receber pedidos. Emitir e renovar repetem o diagnóstico no iFood antes.",
+        loading: "Lendo as lojas e os grants…",
+        loadError: "Não foi possível ler os grants de pedidos do iFood.",
+        emptyTitle: "Nenhuma conexão iFood nesta conta.",
+        emptyBody:
+          " A loja cadastra a conexão em Integrações › iFood › Nova conexão.",
+        merchant: "Loja (merchantId)",
+        clientId: "Aplicativo (clientId)",
+        revision: "Revisão",
+        grant: "Grant",
+        missing: "Não informado",
+        state: {
+          valid: "Vale até {{date}}",
+          expiring: "Vence em breve: {{date}}. Renove antes.",
+          expired: "Vencido em {{date}}. A loja parou de receber pedidos.",
+          stale:
+            "Não vale mais: aplicativo, loja, credencial ou revisão mudaram. Emita de novo.",
+          none: "Sem grant. A loja não recebe pedidos.",
+          blocked: "Não dá para emitir ainda.",
+        },
+        identity: {
+          IFOOD_PRODUCTION_KEY_MISSING:
+            "Falta a IFOOD_PRODUCTION_GRANT_KEY (32 bytes em base64) no serviço da API. Sem ela, nenhum grant vale.",
+          IFOOD_PRODUCTION_SOURCE_INVALID:
+            "A conexão não tem credencial selada legível. Confira IFOOD_PLATFORM_CLIENT_ID e IFOOD_PLATFORM_CLIENT_SECRET na API e cadastre a conexão de novo.",
+          IFOOD_PRODUCTION_MERCHANT_MISSING:
+            "A conexão não tem o ID da loja no iFood.",
+          IFOOD_SECRET_INVALID:
+            "A credencial selada não tem clientId e clientSecret legíveis.",
+          unknown: "A identidade da conexão não pôde ser lida ({{code}}).",
+        },
+        closed:
+          "Conexão pausada ou encerrada: retome a configuração antes de emitir.",
+        issue: "Autorizar pedidos reais",
+        renew: "Renovar",
+        revoke: "Revogar",
+        revokeWarning:
+          "Revogar para o polling desta loja na próxima leitura. Pedidos já em curso podem precisar de conferência no Portal do Parceiro.",
+        revokeConfirm: "Revogar agora",
+        form: {
+          expires: "Vale até (fim do dia, horário de Brasília)",
+          expiresHint:
+            "No máximo {{days}} dias. Anote a data: vencido, a loja para de receber pedidos.",
+          applicationApprovalEvidence: "Evidência da aprovação do aplicativo",
+          applicationApprovalEvidencePlaceholder:
+            "Ex.: e-mail do iFood de 25/09/2026 com o aplicativo aprovado; Portal: Parcialmente homologado (Order e Events).",
+          merchantAuthorizationEvidence: "Evidência da autorização da loja",
+          merchantAuthorizationEvidencePlaceholder:
+            "Ex.: a loja autorizou o aplicativo no Portal do Parceiro em DD/MM; Verificar acesso confirmou o merchant.",
+          reason: "Motivo",
+          reasonPlaceholder: "Ex.: piloto de pedidos reais na loja X.",
+          checkNote:
+            "Antes de emitir, o servidor verifica o acesso no iFood de novo. Se a listagem de lojas falhar, nada é emitido.",
+          submit: "Emitir grant",
+          sending: "Emitindo…",
+          cancel: "Cancelar",
+        },
+        notice: {
+          granted: "Grant emitido. Vale até {{date}}.",
+          renewed: "Grant renovado. Vale até {{date}}.",
+          revoked: "Grant revogado.",
+        },
+        errors: {
+          generic: "Não foi possível concluir. Tente de novo.",
+        },
+        footer:
+          "Só pedidos e eventos. Catálogo, financeiro, logística e webhook continuam fechados.",
+      },
       integrations: {
         loading: "Carregando integrações…",
         loadError: "A saúde das integrações não pôde ser consultada.",
@@ -395,6 +467,7 @@ const ptBRPlatform = {
         onboarding: "Onboarding",
         integrations: "Integrações",
         dataHealth: "Qualidade",
+        ifoodOrders: "Pedidos do iFood",
         impact: "Impacto",
       },
       errors: {

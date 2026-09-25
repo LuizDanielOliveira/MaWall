@@ -321,11 +321,18 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // +1 REQUIRED (23/09/2026): POST /integrations/ifood/connections cadastra
   // o DRAFT gerenciado e seu segredo auditado na transacao HTTP. Retry nao
   // deve criar outra conexao ou selar outra credencial; nao e skip de provider.
-  total: 292,
-  required: 242,
+  // +2 em `total` e `required` (25/09/2026): o vinculo item do iFood ->
+  // produto daqui no piloto de pedidos. `PUT /integrations/connections/
+  // :publicId/product-links` e `POST .../product-links/:productId/unlink`
+  // herdam o recibo `http` do `@RequireTransactionalMutations` da classe:
+  // escrevem so no nosso banco (arquivar, criar, resolver pendencia e
+  // `AuditLog` numa transacao), sem rede. Um duplo clique nao pode arquivar e
+  // recriar o vinculo duas vezes nem gravar duas trilhas da mesma decisao.
+  total: 294,
+  required: 244,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '7abb561cfd95031b4ddcc5ee7f652227b9d69e161e781bfad932871989fce641',
+  sha256: '1cb1a9abdadddef75a2a16b7ffabe4ff3ba794aa97d110dd9d09ca2621a17ccd',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -632,6 +639,29 @@ describe('HTTP idempotency route inventory', () => {
       },
     });
     expect(route?.skip).toBeNull();
+  });
+
+  it('requires an HTTP transaction receipt for the iFood product links', () => {
+    for (const [path, handler, scope] of [
+      [
+        'PUT /integrations/connections/:publicId/product-links',
+        'save',
+        'integration-product-links.save',
+      ],
+      [
+        'POST /integrations/connections/:publicId/product-links/:productId/unlink',
+        'unlink',
+        'integration-product-links.unlink',
+      ],
+    ] as const) {
+      const route = unsafe.find((entry) => entry.route === path);
+      expect(route).toMatchObject({
+        controller: 'IntegrationProductLinksController',
+        handler,
+        required: { scope, receiptVersion: 1, execution: 'http' },
+      });
+      expect(route?.skip).toBeNull();
+    }
   });
 
   it('keeps every required scope unique to one route', () => {

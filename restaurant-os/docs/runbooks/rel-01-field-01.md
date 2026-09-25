@@ -52,6 +52,14 @@ manifesto nem nos smokes.
    valor reprova. Isso NÃO é certificado: a prova de navegador no SHA final e a
    publicação de `BLK-PUBLIC-LINK-001` continuam pendentes — ver
    `docs/releases/cupom-vale-decisao-do-dono-PENDENTE-2026-09-24.md`.
+
+   **`IFOOD_ORDERS_ENABLED` entrou na mesma folga em 25/09/2026**, depois que o
+   iFood aprovou Order e Events e o dono decidiu operar só esse escopo. O
+   perfil declara `"true"`. No ambiente, `false` (sem loja autorizada, ou freio
+   puxado) e `true` (ligado) são aceitos, e qualquer outro valor reprova.
+   `IFOOD_ENABLED` e `INTEGRATION_WRITES_ENABLED` continuam `false`: ligar
+   qualquer uma das duas reprova. Isso NÃO fecha `BLK-IFOOD-001`. Ver
+   `docs/releases/ifood-pedidos-decisao-do-dono-2026-09-25.md`.
 6. Confirme o pré-requisito N-1 `PUBLIC_STORE_ENABLED=true`; ele é separado
    das flags públicas e precisa coincidir no snapshot, no evidence REL-00 e no
    manifesto REL-01.

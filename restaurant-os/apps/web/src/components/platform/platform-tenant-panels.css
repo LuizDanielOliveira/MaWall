@@ -190,3 +190,20 @@
   .pt-panel *::before,
   .pt-panel *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* Pedidos do iFood: grant por loja (25/09/2026). Borda da esquerda = estado
+   do grant; sem gradiente, sem animacao. */
+.pt-ifood-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.pt-ifood-row { display: grid; gap: 9px; padding: 12px 13px; border: 1px solid var(--ros-border); border-inline-start: 3px solid var(--ros-border-strong); border-radius: 11px; background: var(--ros-surface); min-width: 0; }
+.pt-ifood-row.is-valid { border-inline-start-color: var(--ros-success); }
+.pt-ifood-row.is-expiring,
+.pt-ifood-row.is-stale,
+.pt-ifood-row.is-blocked { border-inline-start-color: var(--ros-warning); }
+.pt-ifood-row.is-expired { border-inline-start-color: var(--ros-danger); }
+.pt-ifood-row > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.pt-ifood-row > header span { color: var(--ros-text-soft); font-size: 0.625rem; }
+.pt-ifood-row dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 7px 12px; margin: 0; }
+.pt-ifood-row dt { color: var(--ros-text-muted); font-size: 0.5625rem; font-weight: 750; text-transform: uppercase; letter-spacing: 0.04em; }
+.pt-ifood-row dd { margin: 2px 0 0; font-size: 0.6875rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pt-ifood-row .pt-admin-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--ros-border); border-radius: 8px; background: var(--ros-surface); color: var(--ros-text); cursor: pointer; }
+.pt-ifood-row .pt-admin-actions button:disabled { opacity: .55; cursor: not-allowed; }

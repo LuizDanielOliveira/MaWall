@@ -1953,6 +1953,60 @@ export type SaveIntegrationAuthorityBody = {
   expectedUpdatedAt?: string | null;
 };
 
+/**
+ * Vinculo item do iFood -> produto daqui, no piloto de pedidos. `partnerName`
+ * e o nome como aparece no cardapio do iFood; `partnerCode` e o "Codigo PDV",
+ * quando a loja preencheu.
+ */
+export type IntegrationProductLink = {
+  id: string;
+  partnerName: string | null;
+  partnerCode: string | null;
+  linkedAt: string;
+};
+
+/**
+ * Leitura da tela "Preparar os pedidos". `held` sao os itens de pedidos
+ * RETIDOS: sem produto daqui, o pedido nao entra na fila de aceite, e o iFood
+ * cancela o pedido nao confirmado em 8 minutos.
+ */
+export type IntegrationProductLinks = {
+  connection: { publicId: string; status: string; executionRevision: number };
+  products: Array<{
+    id: string;
+    name: string;
+    sku: string | null;
+    isActive: boolean;
+    /** Sem estacao, o pedido entra mas nao sai comanda na cozinha. */
+    hasKitchenStation: boolean;
+    link: IntegrationProductLink | null;
+  }>;
+  truncated: boolean;
+  otherLinks: Array<IntegrationProductLink & { productId: string }>;
+  held: Array<{
+    issueId: string;
+    partnerName: string | null;
+    partnerCode: string | null;
+    externalOrderId: string | null;
+    quantity: number | null;
+    firstSeenAt: string;
+    lastSeenAt: string;
+  }>;
+  summary: { linked: number; held: number };
+};
+
+export type SaveIntegrationProductLinksBody = {
+  links: Array<{
+    productId: string;
+    partnerName: string;
+    partnerCode?: string | null;
+  }>;
+  /** Justificativa OBRIGATORIA (12..500): fica na trilha de auditoria. */
+  reason: string;
+  /** Item retido que este vinculo precisa resolver (um vinculo por vez). */
+  issueId?: string;
+};
+
 export type CatalogItemPlanAction = "CREATE" | "UPDATE" | "UNCHANGED";
 
 export type CatalogPublicationItemPlan = {
@@ -2426,6 +2480,55 @@ export type ChannelPriceList = {
     withChannelPrice: number;
     usingHousePrice: number;
   };
+};
+
+/**
+ * Quadro dos grants de pedidos do iFood de uma conta (console da plataforma).
+ * `clientId` e o identificador publico do aplicativo da credencial selada;
+ * `identityError` diz por que ele nao pode ser lido (sem credencial, chave do
+ * grant ausente). `grant.valid` e o mesmo veredito do agendador.
+ */
+export type PlatformIfoodProductionGrant = {
+  id: string;
+  grantedAt: string;
+  expiresAt: string;
+  valid: boolean;
+  expired: boolean;
+  clientId: string;
+  merchantId: string;
+  executionRevision: number;
+  adapterVersion: number;
+  applicationApprovalEvidence: string;
+  merchantAuthorizationEvidence: string;
+  reason: string;
+};
+
+export type PlatformIfoodProductionOverview = {
+  generatedAt: string;
+  connections: Array<{
+    branchId: string;
+    branchName: string | null;
+    publicId: string;
+    displayName: string;
+    status: string;
+    executionRevision: number;
+    adapterVersion: number;
+    merchantId: string | null;
+    clientId: string | null;
+    identityError: string | null;
+    grant: PlatformIfoodProductionGrant | null;
+  }>;
+};
+
+export type PlatformIssueIfoodProductionGrantBody = {
+  expectedExecutionRevision: number;
+  clientId: string;
+  merchantId: string;
+  /** ISO; no maximo 30 dias a frente. */
+  expiresAt: string;
+  applicationApprovalEvidence: string;
+  merchantAuthorizationEvidence: string;
+  reason: string;
 };
 
 export type PlatformIntegrationDataHealth = {
@@ -8091,6 +8194,49 @@ export const api = {
     );
   },
 
+  /** Quadro dos grants de pedidos do iFood da conta (so leitura). */
+  platformIfoodProductionGrants(token: string, tenantId: string) {
+    return apiFetch<PlatformIfoodProductionOverview>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/ifood-production-grants`,
+      { token },
+    );
+  },
+  /**
+   * Emite ou renova o grant (MFA recente). O servidor repete o diagnostico da
+   * conexao no iFood antes: se a listagem de lojas falhar, nada e emitido.
+   */
+  platformIssueIfoodProductionGrant(
+    token: string,
+    tenantId: string,
+    branchId: string,
+    publicId: string,
+    body: PlatformIssueIfoodProductionGrantBody,
+  ) {
+    return apiFetch<{
+      renewed: boolean;
+      id: string;
+      executionRevision: number;
+      expiresAt: string;
+      modules: string[];
+    }>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/branches/${encodeURIComponent(branchId)}/connections/${encodeURIComponent(publicId)}/ifood-production-grants`,
+      { method: "POST", token, body },
+    );
+  },
+  /** Revoga o grant (MFA recente): o polling da loja para. */
+  platformRevokeIfoodProductionGrant(
+    token: string,
+    tenantId: string,
+    branchId: string,
+    grantId: string,
+    body: { reason: string },
+  ) {
+    return apiFetch<{ revoked: boolean }>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/branches/${encodeURIComponent(branchId)}/ifood-production-grants/${encodeURIComponent(grantId)}/revoke`,
+      { method: "POST", token, body },
+    );
+  },
+
   platformTenantOnboarding(token: string, tenantId: string) {
     return apiFetch<OnboardingRun[]>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/onboarding`,
@@ -11213,6 +11359,49 @@ export const api = {
     return apiFetch<IntegrationAuthorityPolicy>(
       `/integrations/connections/${encodeURIComponent(publicId)}/authority`,
       { method: "PUT", token, body },
+    );
+  },
+
+  /**
+   * Produtos da filial com o vinculo ao item do iFood e os itens retidos.
+   * `settings.manage` e o gate do piloto (`IFOOD_ORDERS_ENABLED`) no servidor.
+   */
+  integrationProductLinks(token: string, publicId: string, search = "") {
+    return apiFetch<IntegrationProductLinks>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/product-links`,
+      { token, query: search.trim() ? { search: search.trim() } : undefined },
+    );
+  },
+  /**
+   * Grava vinculos (MFA recente). Trocar o item de um produto arquiva o
+   * vinculo antigo. 409 `INTEGRATION_PRODUCT_LINK_TAKEN` = o item do iFood ja
+   * e de outro produto; a resposta traz o nome dele.
+   */
+  saveIntegrationProductLinks(
+    token: string,
+    publicId: string,
+    body: SaveIntegrationProductLinksBody,
+  ) {
+    return apiFetch<{
+      saved: number;
+      unchanged: number;
+      archived: number;
+      resolvedIssues: number;
+    }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/product-links`,
+      { method: "PUT", token, body },
+    );
+  },
+  /** Desfaz o vinculo do produto (MFA recente); a linha fica arquivada. */
+  unlinkIntegrationProduct(
+    token: string,
+    publicId: string,
+    productId: string,
+    body: { reason: string },
+  ) {
+    return apiFetch<{ removed: number }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/product-links/${encodeURIComponent(productId)}/unlink`,
+      { method: "POST", token, body },
     );
   },
 

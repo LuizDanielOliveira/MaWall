@@ -2015,6 +2015,11 @@ export function OperationalDashboard() {
               releaseCapabilities?.IFOOD_ORDERS_ENABLED === true &&
               sectionAllowsQuery("orders", "orders", sectionAccessContext)
             }
+            canPrepareOrders={sectionAllowsAction(
+              "integrations",
+              "integration-orders-prepare",
+              sectionAccessContext,
+            )}
             experience={integrationHubV2Enabled ? "hub-v2" : "legacy"}
             // Publicar cardapio exige autoridade de CARDAPIO, o mesmo par que
             // o servidor cobra no publish (menu.manage + product.view).

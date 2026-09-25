@@ -80,6 +80,8 @@ O build local sem certificado gera um **piloto não assinado**, destinado à val
 
 ### Link de download (piloto)
 
+O link para as pessoas é [mawall.com.br/baixar](https://mawall.com.br/baixar), página do siteMaWall. O botão passa por `/baixar/windows`, que redireciona (307) para o arquivo, e o `scripts/release-windows.mjs` do site troca a versão. A 0.1.0-beta.3 foi enviada pelo painel da Cloudflare, na raiz do bucket.
+
 O instalador vai para o Cloudflare R2 do dono, com link público `r2.dev` (limitado, para o dono e o piloto; um domínio próprio vem antes da oferta aos restaurantes):
 
 ```powershell
