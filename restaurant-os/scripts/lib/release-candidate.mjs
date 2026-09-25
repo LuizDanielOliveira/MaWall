@@ -103,8 +103,22 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * critério de reversão estão em
  * `docs/releases/cupom-vale-decisao-do-dono-PENDENTE-2026-09-24.md`.
  *
- * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar as duas
- * chaves (leia antes de acrescentar uma terceira):
+ * OS PEDIDOS DO IFOOD ENTRARAM EM 25/09/2026, por decisão do dono naquele dia:
+ * o iFood aprovou o aplicativo para Order e Events, e ele quer operar pedidos
+ * reais só nesse escopo. `IFOOD_ORDERS_ENABLED` nunca esteve em
+ * `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` (quem continua lá é `IFOOD_ENABLED` e
+ * `INTEGRATION_WRITES_ENABLED`, com `INT_01_NOT_CERTIFIED`): a execução real
+ * depende de grant por loja, emitido por super-admin, e o preflight exige
+ * `INTEGRATION_SYNC_ENABLED` e `IFOOD_PRODUCTION_GRANT_KEY` quando ela está
+ * ligada. O que faltava era o perfil, que exigia `"false"`. Mesmo tratamento
+ * de cupom e vale: o perfil declara a intenção, e o ambiente pode estar nos
+ * dois estados — publicado e ainda sem loja autorizada, ou ligado. Isto NÃO
+ * fecha `BLK-IFOOD-001`: autorização da loja real, operação publicada e
+ * evidência continuam pendentes. Decisão, passos e reversão em
+ * `docs/releases/ifood-pedidos-decisao-do-dono-2026-09-25.md`.
+ *
+ * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar cada
+ * chave (leia antes de acrescentar mais uma):
  *   1. `validateFeatureFlags` (release-rehearsal.mjs): ambiente REAL contra
  *      `BETA_PROFILE`. Aceita o valor do perfil OU o valor deste mapa.
  *   2. `flagsAcceptedAgainst` no cruzamento com o manifesto do candidato
@@ -129,6 +143,7 @@ export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   PUBLIC_CARD_ONLINE: "false",
   PUBLIC_VOUCHER_ON_DELIVERY: "false",
   PUBLIC_COUPON: "false",
+  IFOOD_ORDERS_ENABLED: "false",
 });
 
 /**
@@ -216,7 +231,16 @@ export const BETA_PROFILE = Object.freeze({
   // stop-ship: decisao de risco e credencial ausente nao substituem homologacao
   // nem evidence same-SHA de provider real.
   IFOOD_ENABLED: "false",
-  IFOOD_ORDERS_ENABLED: "false",
+  // PEDIDOS DO IFOOD (25/09/2026). Ate esta data a linha dizia "false", junto
+  // das duas de cima. O iFood aprovou o aplicativo para Order e Events, e o
+  // dono decidiu operar pedidos reais so nesse escopo, por polling. A execucao
+  // continua presa a grant por loja e ao preflight (sync e chave do grant);
+  // catalogo, financeiro, avaliacoes, logistica e webhook seguem fechados.
+  // "true" e a intencao, nao certificado: BLK-IFOOD-001 continua aberto, e a
+  // chave esta em BETA_PROFILE_CANARY_REVERSIBLE, entao o ambiente pode ficar
+  // "false" ate a primeira loja autorizada. Decisao e reversao em
+  // docs/releases/ifood-pedidos-decisao-do-dono-2026-09-25.md.
+  IFOOD_ORDERS_ENABLED: "true",
   INTEGRATION_WRITES_ENABLED: "false",
   IMPERSONATION_ENABLED: "false",
   SELF_SERVICE_ONBOARDING: "false",

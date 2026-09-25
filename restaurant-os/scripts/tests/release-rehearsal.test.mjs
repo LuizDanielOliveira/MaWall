@@ -165,6 +165,52 @@ test("cupom e vale com um terceiro valor continuam reprovando", () => {
   }
 });
 
+/*
+ * OS PEDIDOS DO IFOOD ENTRARAM EM 25/09/2026, com a mesma forma de cupom e
+ * vale: o ambiente REAL passa por "false" (publicado, sem loja autorizada) e
+ * "true" (ligado depois do grant), e pode voltar pelo freio. As duas vizinhas
+ * que continuam atrás de INT_01_NOT_CERTIFIED ficam no caso seguinte: ligar
+ * qualquer uma delas continua reprovando.
+ */
+test("pedidos do iFood ligados ou desligados no ambiente não custam evidência", () => {
+  // Mesmo pino do Pix: sem ele, devolver a chave a "false" no perfil deixaria
+  // este caso verde sem exercitar folga nenhuma.
+  assert.equal(BETA_PROFILE.IFOOD_ORDERS_ENABLED, "true");
+  for (const value of ["false", "true"]) {
+    const report = releaseReport();
+    report.featureFlags = { ...BETA_PROFILE, IFOOD_ORDERS_ENABLED: value };
+    assert.deepEqual(
+      releaseProblems(report),
+      [],
+      `IFOOD_ORDERS_ENABLED=${value}`,
+    );
+  }
+});
+
+test("pedidos do iFood com terceiro valor, ou a parede INT-01 ligada, continuam reprovando", () => {
+  for (const value of ["on", "TRUE", ""]) {
+    const report = releaseReport();
+    report.featureFlags = { ...BETA_PROFILE, IFOOD_ORDERS_ENABLED: value };
+    const problems = releaseProblems(report);
+    assert.ok(
+      problems.includes("RELEASE_FEATURE_FLAG_MISMATCH:IFOOD_ORDERS_ENABLED"),
+      `IFOOD_ORDERS_ENABLED=${JSON.stringify(value)}: ${problems.join(", ")}`,
+    );
+    assert.ok(
+      problems.includes("RELEASE_CANDIDATE_MANIFEST_FLAGS_MISMATCH"),
+      `IFOOD_ORDERS_ENABLED=${JSON.stringify(value)}: ${problems.join(", ")}`,
+    );
+  }
+  for (const key of ["IFOOD_ENABLED", "INTEGRATION_WRITES_ENABLED"]) {
+    const report = releaseReport();
+    report.featureFlags = { ...BETA_PROFILE, [key]: "true" };
+    assert.ok(
+      releaseProblems(report).includes(`RELEASE_FEATURE_FLAG_MISMATCH:${key}`),
+      key,
+    );
+  }
+});
+
 test("divergência em capacidade NÃO reversível continua reprovando", () => {
   const report = releaseReport();
   report.featureFlags = { ...BETA_PROFILE, TERMINAL_PAYMENTS: "true" };
