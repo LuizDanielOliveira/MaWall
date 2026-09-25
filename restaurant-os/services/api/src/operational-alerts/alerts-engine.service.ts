@@ -11,6 +11,8 @@ import {
   AlertSeverity,
   AlertStatus,
   IntegrationConnectionStatus,
+  IntegrationEntityType,
+  IntegrationReconciliationStatus,
   KitchenTicketStatus,
   OrderChannel,
   OrderOrigin,
@@ -36,6 +38,7 @@ import { SettingsService } from '../settings/settings.service';
 import {
   CHANNEL_API_MISUSE,
   CHANNEL_API_MISUSE_WARNING,
+  CHANNEL_ORDER_HELD,
   CHANNEL_POLLING_FAILING,
   CHANNEL_TOKEN_REFRESH_FAILING,
   PRINT_FEED_UNATTENDED,
@@ -81,6 +84,23 @@ const STALE_OPERATIONAL_MIN = 6 * 60;
  * mais cedo seria ruido de um ciclo de rede, mais tarde seria luto.
  */
 const CHANNEL_COMMAND_STUCK_MIN = 4;
+/**
+ * Por quanto tempo um item sem produto, visto num pedido do iFood, mantem o
+ * alerta de pedido retido aberto. A pendencia e por PRODUTO e so ganha
+ * `lastSeenAt` novo quando um pedido com aquele item chega; o pedido retido
+ * nao volta a atualiza-la. 30 minutos cobrem os 8 do iFood com folga para o
+ * agendado e para quem so viu o alerta depois; passado isso sem pedido novo, o
+ * pedido ja foi cancelado la e o alerta sai sozinho (a pendencia continua na
+ * tela da conexao, e o proximo pedido com o mesmo item reabre o alerta).
+ */
+const CHANNEL_ORDER_HELD_WINDOW_MIN = 30;
+/** Quantos nomes de item o alerta cita; o resto vira "e mais N". */
+const CHANNEL_ORDER_HELD_NAMES = 3;
+/**
+ * Amostra lida por conexao. Se ela vier cheia, o total sai de uma contagem:
+ * o "e mais N" da mensagem e numero de verdade, nunca o tamanho da amostra.
+ */
+const CHANNEL_ORDER_HELD_SAMPLE = 20;
 /**
  * Patamares da pressao de comandos ambiguos, em fracao do teto do tenant.
  *
@@ -415,6 +435,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkReservations(ctx, settings, now, claim);
           await this.checkWaitlist(ctx, settings, now, claim);
           await this.checkChannelIntegration(ctx, now, claim);
+          await this.checkChannelOrdersHeld(ctx, now, claim);
           await this.checkIfoodApiMisuse(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
           await this.checkPrintFeedUnattended(ctx, now, claim);
@@ -1126,6 +1147,116 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       degraded,
     );
     await this.resolveStaleAlerts(claim, ['CHANNEL_COMMAND_STUCK'], stuck);
+  }
+
+  // ---- Pedido do iFood retido por item sem produto -----------------------
+
+  /**
+   * PEDIDO RETIDO: o pedido chegou, mas um item nao tem produto daqui.
+   *
+   * O motor LE o estado, nao participa da sincronizacao: a fonte e a pendencia
+   * `MAPPING_MISSING` de PRODUTO que o materializador abre
+   * (`raiseProductMappingIssues`), aberta na revisao ATUAL da conexao e vista
+   * na janela `CHANNEL_ORDER_HELD_WINDOW_MIN`. Um alerta por conexao; vincular
+   * o item resolve a pendencia e o alerta sai no ciclo seguinte.
+   */
+  private async checkChannelOrdersHeld(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        // Literais (nao spread): a catraca de escopo de tenant le o texto.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        provider: 'ifood',
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: { id: true, displayName: true, executionRevision: true },
+    });
+    const since = new Date(
+      now.getTime() - CHANNEL_ORDER_HELD_WINDOW_MIN * 60_000,
+    );
+    const held: string[] = [];
+    for (const connection of connections) {
+      const issues = await this.prisma.integrationReconciliationIssue.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          connectionId: connection.id,
+          executionRevision: connection.executionRevision,
+          issueType: 'MAPPING_MISSING',
+          entityType: IntegrationEntityType.PRODUCT,
+          status: {
+            in: [
+              IntegrationReconciliationStatus.OPEN,
+              IntegrationReconciliationStatus.ACKNOWLEDGED,
+            ],
+          },
+          lastSeenAt: { gte: since },
+        },
+        select: { expected: true, actual: true, lastSeenAt: true },
+        orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }],
+        take: CHANNEL_ORDER_HELD_SAMPLE,
+      });
+      if (issues.length === 0) continue;
+      held.push(connection.id);
+      const heldItems =
+        issues.length < CHANNEL_ORDER_HELD_SAMPLE
+          ? issues.length
+          : await this.prisma.integrationReconciliationIssue.count({
+              where: {
+                tenantId: ctx.tenantId,
+                branchId: ctx.branchId,
+                connectionId: connection.id,
+                executionRevision: connection.executionRevision,
+                issueType: 'MAPPING_MISSING',
+                entityType: IntegrationEntityType.PRODUCT,
+                status: {
+                  in: [
+                    IntegrationReconciliationStatus.OPEN,
+                    IntegrationReconciliationStatus.ACKNOWLEDGED,
+                  ],
+                },
+                lastSeenAt: { gte: since },
+              },
+            });
+      const names = [
+        ...new Set(
+          issues.map((issue) => heldItemName(issue.expected) ?? 'item sem nome'),
+        ),
+      ];
+      const orders = [
+        ...new Set(
+          issues
+            .map((issue) => heldOrderRef(issue.actual))
+            .filter((ref): ref is string => Boolean(ref)),
+        ),
+      ];
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: CHANNEL_ORDER_HELD,
+        severity: AlertSeverity.CRITICAL,
+        // O nome do item ja no titulo: e o que o turno le primeiro.
+        title: `Pedido do iFood retido: “${names[0]}”${heldItems > 1 ? ` e mais ${heldItems - 1}` : ''}`,
+        message: `${connection.displayName}: ${heldItemsPhrase(names, heldItems)} sem produto daqui. O pedido só entra na fila depois do vínculo, e o iFood cancela em 8 minutos. Vincule em Integrações › iFood › Preparar os pedidos reais.`,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        metadata: {
+          heldItems,
+          items: names.slice(0, 10),
+          orders: orders.slice(0, 10),
+          lastSeenAt: issues[0].lastSeenAt.toISOString(),
+        },
+      });
+    }
+    await this.resolveStaleAlerts(claim, [CHANNEL_ORDER_HELD], held);
   }
 
   // ---- Uso indevido da API do iFood --------------------------------------
@@ -2196,6 +2327,39 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 }
 
 type Ctx = { tenantId: string; branchId: string };
+
+/** Nome do item no parceiro, guardado na pendencia (`expected.productName`). */
+function heldItemName(expected: Prisma.JsonValue | null): string | null {
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected)) {
+    return null;
+  }
+  const name = (expected as Record<string, unknown>).productName;
+  return typeof name === 'string' && name.trim() ? name.trim() : null;
+}
+
+/**
+ * "“A”", "“A” e “B”", "“A”, “B” e “C”" ou "“A”, “B”, “C” e mais N". `total`
+ * conta itens (um por codigo no parceiro); `names` ja vem sem repeticao, entao
+ * dois itens de mesmo nome aparecem uma vez e o segundo entra no "e mais".
+ */
+function heldItemsPhrase(names: string[], total: number): string {
+  const shown = names
+    .slice(0, CHANNEL_ORDER_HELD_NAMES)
+    .map((name) => `“${name}”`);
+  const rest = total - shown.length;
+  if (rest > 0) return `${shown.join(', ')} e mais ${rest}`;
+  if (shown.length === 1) return shown[0];
+  return `${shown.slice(0, -1).join(', ')} e ${shown[shown.length - 1]}`;
+}
+
+/** Pedido que revelou a falta (`actual.externalOrderId`), curto para a tela. */
+function heldOrderRef(actual: Prisma.JsonValue | null): string | null {
+  if (!actual || typeof actual !== 'object' || Array.isArray(actual)) {
+    return null;
+  }
+  const id = (actual as Record<string, unknown>).externalOrderId;
+  return typeof id === 'string' && id.trim() ? id.trim() : null;
+}
 
 function minutesSince(date: Date, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));

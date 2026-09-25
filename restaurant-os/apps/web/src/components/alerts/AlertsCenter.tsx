@@ -119,6 +119,12 @@ const stateIcon: Record<OperationState, ReactNode> = {
  * do metadata nao serve: e digest irreversivel, feito para log.
  */
 const PAYMENT_REFUND_DEAD_LETTER = "PAYMENT_REFUND_DEAD_LETTER";
+/**
+ * Pedido do iFood retido por item sem produto (25/09/2026). O servidor manda
+ * o destino (Integracoes); o texto do botao e daqui, nos dois idiomas, porque
+ * e ele que diz ao turno O QUE fazer: vincular o item.
+ */
+const CHANNEL_ORDER_HELD = "CHANNEL_ORDER_HELD";
 
 /** O piso do motivo, o mesmo que o servidor cobra antes de mexer no dinheiro. */
 const REFUND_REASON_MIN = 8;
@@ -1148,6 +1154,10 @@ function ContextPanel(props: {
 }) {
   const { alert, priority, context, t, canManage, busy } = props;
   const target = context?.target ?? alert.target;
+  const targetLabel =
+    alert.type === CHANNEL_ORDER_HELD
+      ? t("alerts.actions.linkHeldChannelItem")
+      : target.label;
   /*
    * COBRANCA PRESA: o alerta sabe QUAL, e a acao principal precisa abrir ela.
    *
@@ -1252,7 +1262,7 @@ function ContextPanel(props: {
             className="atw-ctx-primary"
             onClick={() => props.onNavigate(target)}
           >
-            {target.label}
+            {targetLabel}
             <ChevronRight size={16} />
           </button>
         ))}
@@ -1440,7 +1450,7 @@ function ContextPanel(props: {
         <div className="atw-reco">
           <Sparkles size={15} />
           <div>
-            <span>{context?.message ?? target.label}</span>
+            <span>{context?.message ?? targetLabel}</span>
             <em>
               {t("alerts.confidence.label", "Confiança")}:{" "}
               {t(

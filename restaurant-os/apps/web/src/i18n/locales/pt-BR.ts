@@ -6271,6 +6271,8 @@ const ptBR = {
       // metadata.attention, e essa é a chave que abre a linha correspondente
       // no extrato do gateway já filtrada.
       openStuckCharge: "Abrir a cobrança presa no extrato",
+      // Pedido do iFood retido: a saída é vincular o item ao produto daqui.
+      linkHeldChannelItem: "Vincular o item em Integrações › iFood",
     },
     // ESTORNO QUE MORREU: escrito para o dono do restaurante, não para quem
     // escreveu o endpoint. Cada texto responde uma das três perguntas dele —

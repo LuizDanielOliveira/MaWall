@@ -75,6 +75,18 @@ export const CHANNEL_POLLING_FAILING = 'CHANNEL_POLLING_FAILING';
 export const CHANNEL_TOKEN_REFRESH_FAILING = 'CHANNEL_TOKEN_REFRESH_FAILING';
 
 /**
+ * PEDIDO DO IFOOD RETIDO POR ITEM SEM PRODUTO (25/09/2026).
+ *
+ * O pedido do canal so vira venda quando TODOS os itens apontam para um
+ * produto daqui. Faltando um, ele fica em espelho (`MAPPING_REQUIRED`), fora
+ * da fila de aceite, e o iFood cancela o pedido nao confirmado em 8 minutos.
+ * A pendencia aparecia so no cartao da conexao, em Integracoes, e quem opera o
+ * turno esta na tela de pedidos. Um alerta por conexao, critico, com o nome do
+ * item; some sozinho quando o item e vinculado.
+ */
+export const CHANNEL_ORDER_HELD = 'CHANNEL_ORDER_HELD';
+
+/**
  * Comanda chegando e NENHUM navegador consumindo o feed de impressao.
  *
  * Quem imprime a comanda automatica e o navegador ligado na impressora — a
@@ -167,6 +179,10 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   [CHANNEL_API_MISUSE_WARNING]: 'SYSTEM',
   [CHANNEL_POLLING_FAILING]: 'SYSTEM',
   [CHANNEL_TOKEN_REFRESH_FAILING]: 'SYSTEM',
+  // Pedido retido por item sem produto: 'SYSTEM' pela mesma razao dos outros
+  // de canal — pedido do marketplace expirando nao e assunto de um cargo so.
+  // O destino da acao e proprio (Integracoes), ver `targetFor`.
+  [CHANNEL_ORDER_HELD]: 'SYSTEM',
   // Pressao de comandos ambiguos e 'SYSTEM' pela mesma razao dos de canal: o
   // teto e da CONTA, nao de um cargo. E quando ele fecha, quem descobre e o
   // caixa — entao o aviso nao pode ficar visivel so para quem cuida de

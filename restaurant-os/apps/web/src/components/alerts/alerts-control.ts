@@ -63,6 +63,9 @@ const HIGH_CONFIDENCE_PREFIXES = [
   "RESERVATION_",
   "WAITLIST_",
   "DEADLINE_",
+  // Pedido do iFood retido: regra deterministica (item sem produto visto num
+  // pedido recente), nao sugestao.
+  "CHANNEL_ORDER_HELD",
 ];
 
 function confidenceOf(alert: OperationalAlert): Confidence {
