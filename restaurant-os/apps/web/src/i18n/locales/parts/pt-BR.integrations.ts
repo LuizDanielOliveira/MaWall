@@ -186,16 +186,21 @@ const ptBRIntegrations = {
           searchAria: "Buscar produto pelo nome ou pelo SKU",
           progress: "{{linked}} de {{total}} produtos ativos vinculados",
           bulk: "Vincular pelo mesmo nome ({{count}})",
-          bulkConfirm:
+          bulkConfirm_one:
+            "{{count}} produto ativo sem vínculo será vinculado usando o nome daqui como nome no iFood. Antes, confira se o nome é igual ao do cardápio do iFood.",
+          bulkConfirm_other:
             "{{count}} produtos ativos sem vínculo serão vinculados usando o nome daqui como nome no iFood. Antes, confira se os nomes são iguais aos do cardápio do iFood.",
-          bulkSkipped:
+          bulkSkipped_one:
+            "{{count}} produto fica de fora porque o nome se repete ou já é de outro vínculo. Vincule esse à mão.",
+          bulkSkipped_other:
             "{{count}} produtos ficam de fora porque o nome se repete ou já é de outro vínculo. Vincule esses um a um.",
           confirm: "Confirmar",
           cancel: "Cancelar",
           truncated:
             "Mostrando os primeiros 500 produtos. Busque pelo nome e tecle Enter para achar os outros.",
           empty: "Nenhum produto encontrado.",
-          other: "Vínculos de produtos fora desta lista: {{count}}.",
+          other_one: "{{count}} vínculo é de produto fora desta lista.",
+          other_other: "{{count}} vínculos são de produtos fora desta lista.",
           columns: {
             product: "Produto daqui",
             name: "Nome no iFood",
@@ -225,7 +230,8 @@ const ptBRIntegrations = {
         },
         notice: {
           saved: "Vínculo salvo.",
-          savedMany: "{{count}} vínculos salvos.",
+          savedMany_one: "{{count}} vínculo salvo.",
+          savedMany_other: "{{count}} vínculos salvos.",
           resolved:
             "Vínculo salvo. O pedido retido entra na fila na próxima leitura do iFood.",
           removed: "Vínculo desfeito.",

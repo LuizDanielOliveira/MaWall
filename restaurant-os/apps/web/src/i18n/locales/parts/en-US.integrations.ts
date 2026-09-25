@@ -180,16 +180,21 @@ const enUSIntegrations: IntegrationsResource = {
           searchAria: "Search product by name or SKU",
           progress: "{{linked}} of {{total}} active products linked",
           bulk: "Link by the same name ({{count}})",
-          bulkConfirm:
+          bulkConfirm_one:
+            "{{count}} active product without a link will be linked using the name here as the iFood name. First check that the name matches the iFood menu.",
+          bulkConfirm_other:
             "{{count}} active products without a link will be linked using the name here as the iFood name. First check that the names match the iFood menu.",
-          bulkSkipped:
+          bulkSkipped_one:
+            "{{count}} product is left out because the name repeats or already belongs to another link. Link it by hand.",
+          bulkSkipped_other:
             "{{count}} products are left out because the name repeats or already belongs to another link. Link those one by one.",
           confirm: "Confirm",
           cancel: "Cancel",
           truncated:
             "Showing the first 500 products. Search by name and press Enter to find the others.",
           empty: "No product found.",
-          other: "Links of products outside this list: {{count}}.",
+          other_one: "{{count}} link belongs to a product outside this list.",
+          other_other: "{{count}} links belong to products outside this list.",
           columns: {
             product: "Product here",
             name: "Name on iFood",
@@ -219,7 +224,8 @@ const enUSIntegrations: IntegrationsResource = {
         },
         notice: {
           saved: "Link saved.",
-          savedMany: "{{count}} links saved.",
+          savedMany_one: "{{count}} link saved.",
+          savedMany_other: "{{count}} links saved.",
           resolved:
             "Link saved. The held order enters the queue on the next iFood read.",
           removed: "Link removed.",
