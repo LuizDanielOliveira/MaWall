@@ -598,9 +598,7 @@ export interface RouteGeometryCache<T> {
   readonly size: number;
 }
 
-export function createRouteGeometryCache<T>(
-  limit = 64,
-): RouteGeometryCache<T> {
+export function createRouteGeometryCache<T>(limit = 64): RouteGeometryCache<T> {
   const entries = new Map<string, T>();
   return {
     get(key) {
@@ -632,18 +630,97 @@ export function createRouteGeometryCache<T>(
 }
 
 // A API/React Query publica geometrias imutaveis. Reutilizar a mesma referencia
-// evita serializar todos os pontos a cada mudanca de filtro/selecao/tema.
+// evita passar por todos os pontos a cada mudanca de filtro/selecao/tema.
 const geometrySignatures = new WeakMap<
   NonNullable<DeliveryDto["routeGeometry"]>,
   string
 >();
+
+/*
+ * A ASSINATURA DA GEOMETRIA E UM HASH EXATO, NAO UMA STRING DOS VERTICES
+ * (26/09/2026).
+ *
+ * O QUE ESTAVA CARO. Ate aqui a assinatura era `lng,lat;lng,lat;...`: cada
+ * vertice virava texto. O `WeakMap` acima poupa isso enquanto a referencia
+ * do array e a mesma (troca de filtro, selecao, tema), mas um instantaneo
+ * NOVO — um refetch em que a geometria de fato mudou, ou a primeira carga —
+ * traz arrays novos, e o benchmark (`scripts/bench-delivery-geo-sim.mjs`)
+ * mediu essa serializacao em ~60% do `planRuns` frio: 23,6 de 41,0 ms no
+ * pico (250 paradas) e 95,2 de 144 ms no estresse (1000).
+ *
+ * O QUE ISTO FAZ. Le os 64 bits IEEE-754 de CADA coordenada de CADA vertice
+ * (via `Float64Array` -> `Uint32Array`, sem alocar nem formatar) e os dobra
+ * em duas trilhas de 32 bits independentes — uma no estilo xxHash32
+ * (soma, rotacao, multiplicacao) e outra no estilo FNV-1a (xor,
+ * multiplicacao) — cada uma com a avalanche final do xxHash32. O total de
+ * vertices entra como semente das duas. O resultado sao 64 bits em hex mais
+ * a contagem de vertices em texto: `"<16 hex>:<n>"`.
+ *
+ * O QUE CONTINUA VALENDO. NAO ha amostragem: qualquer bit de qualquer
+ * coordenada, um vertice a mais ou a menos, ou dois vertices trocados de
+ * lugar mudam o hash — a moto nunca fica andando num traco velho porque a
+ * mudanca caiu fora da amostra. Conteudo igual em arrays diferentes da a
+ * MESMA assinatura, e `+ 0` normaliza o zero negativo (`-0` e `0` ja eram
+ * iguais na string de antes). A unica coisa nova e a colisao: duas
+ * geometrias DIFERENTES com o mesmo hash de 64 bits. Para as poucas milhares
+ * de pernas que uma tela ve ao longo do dia isso e da ordem de n^2 / 2^65
+ * (~10^-13) e e tratado como desprezivel; vazio continua sendo `""`, para
+ * que "sem geometria" nunca colida com geometria nenhuma.
+ */
+const coordinateBits = new Float64Array(1);
+const coordinateWords = new Uint32Array(coordinateBits.buffer);
+const XX_PRIME_1 = 0x9e3779b1;
+const XX_PRIME_2 = 0x85ebca77;
+const XX_PRIME_3 = 0xc2b2ae3d;
+const FNV_PRIME = 0x01000193;
+const FNV_OFFSET = 0x811c9dc5;
+
+/** Uma rodada do xxHash32 sobre uma palavra de 32 bits. */
+function mixXx(acc: number, word: number): number {
+  const sum = (acc + Math.imul(word, XX_PRIME_2)) | 0;
+  return Math.imul((sum << 13) | (sum >>> 19), XX_PRIME_1);
+}
+/** Avalanche final do xxHash32: espalha cada bit de entrada pela palavra. */
+function avalanche(hash: number): number {
+  let h = hash;
+  h ^= h >>> 15;
+  h = Math.imul(h, XX_PRIME_2);
+  h ^= h >>> 13;
+  h = Math.imul(h, XX_PRIME_3);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+const hex32 = (word: number) => word.toString(16).padStart(8, "0");
+
+function hashGeometry(geometry: readonly [number, number][]): string {
+  const n = geometry.length;
+  let xx = mixXx(XX_PRIME_1 + n, n);
+  let fnv = Math.imul(FNV_OFFSET ^ n, FNV_PRIME);
+  for (let i = 0; i < n; i += 1) {
+    const point = geometry[i];
+    // `+ 0` leva -0 a +0 sem tocar em nenhum outro valor.
+    coordinateBits[0] = point[0] + 0;
+    const lo0 = coordinateWords[0];
+    const hi0 = coordinateWords[1];
+    coordinateBits[0] = point[1] + 0;
+    const lo1 = coordinateWords[0];
+    const hi1 = coordinateWords[1];
+    xx = mixXx(mixXx(mixXx(mixXx(xx, lo0), hi0), lo1), hi1);
+    fnv = Math.imul(fnv ^ lo0, FNV_PRIME);
+    fnv = Math.imul(fnv ^ hi0, FNV_PRIME);
+    fnv = Math.imul(fnv ^ lo1, FNV_PRIME);
+    fnv = Math.imul(fnv ^ hi1, FNV_PRIME);
+  }
+  return `${hex32(avalanche(xx))}${hex32(avalanche(fnv))}:${n}`;
+}
+
 function geometrySignature(
   geometry: [number, number][] | null | undefined,
 ): string {
-  if (!geometry) return "";
+  if (!geometry || geometry.length === 0) return "";
   const cached = geometrySignatures.get(geometry);
   if (cached !== undefined) return cached;
-  const signature = geometry.map(([lng, lat]) => `${lng},${lat}`).join(";");
+  const signature = hashGeometry(geometry);
   geometrySignatures.set(geometry, signature);
   return signature;
 }
@@ -925,7 +1002,18 @@ function legDurationSec(
   return delta > 0 ? delta * 60 : null;
 }
 
-/** Junta a perna ao caminho sem repetir o ponto de emenda. */
+/**
+ * Junta a perna ao caminho sem repetir o ponto de emenda.
+ *
+ * O VERTICE ENTRA POR REFERENCIA, nao copiado (26/09/2026). Copiar cada par
+ * (`[point[0], point[1]]`) era uma alocacao por vertice — 270 mil no perfil
+ * de estresse do benchmark, metade do `planRuns` que sobrava depois de a
+ * assinatura virar hash. Os valores sao os mesmos; o que muda e so o
+ * apelido: `run.path[i]` passa a SER o par que veio em `routeGeometry`, como
+ * `stop.leg` ja era. Ninguem escreve nesses pares — os dois motores mapeiam
+ * `run.path` para arrays novos em [lat, lng] antes de desenhar, e a API/React
+ * Query publica a geometria como imutavel.
+ */
 function appendLeg(
   path: [number, number][],
   leg: readonly [number, number][],
@@ -933,7 +1021,7 @@ function appendLeg(
   for (const point of leg) {
     const tail = path[path.length - 1];
     if (tail && tail[0] === point[0] && tail[1] === point[1]) continue;
-    path.push([point[0], point[1]]);
+    path.push(point);
   }
 }
 
