@@ -11,11 +11,7 @@ import { minutesSince } from "../../ui/formatters";
  * ========================================================================== */
 
 export type OperationState =
-  | "standby"
-  | "stable"
-  | "attention"
-  | "critical"
-  | "offline";
+  "standby" | "stable" | "attention" | "critical" | "offline";
 
 export type PriorityBucket = "critical" | "high" | "medium" | "low";
 export type Confidence = "high" | "medium" | "low";
@@ -66,11 +62,15 @@ const HIGH_CONFIDENCE_PREFIXES = [
   // Pedido do iFood retido: regra deterministica (item sem produto visto num
   // pedido recente), nao sugestao.
   "CHANNEL_ORDER_HELD",
+  // Grant do iFood vencendo/vencido: data lida do banco, nao sugestao.
+  "CHANNEL_GRANT_",
 ];
 
 function confidenceOf(alert: OperationalAlert): Confidence {
   if (alert.type === "SINAPSE_INITIATIVE") return "medium";
-  if (HIGH_CONFIDENCE_PREFIXES.some((prefix) => alert.type.startsWith(prefix))) {
+  if (
+    HIGH_CONFIDENCE_PREFIXES.some((prefix) => alert.type.startsWith(prefix))
+  ) {
     return "high";
   }
   return "medium";
@@ -83,7 +83,10 @@ export function isSnoozed(alert: OperationalAlert, now = Date.now()): boolean {
 }
 
 /** priorityScore explicável a partir dos campos disponíveis na fila. */
-export function priorityOf(alert: OperationalAlert, now = Date.now()): Priority {
+export function priorityOf(
+  alert: OperationalAlert,
+  now = Date.now(),
+): Priority {
   const factors: PriorityFactor[] = [];
 
   const severityPoints = SEVERITY_POINTS[alert.severity];
@@ -147,7 +150,8 @@ export function sortQueue(
   return alerts
     .map((alert) => ({ alert, priority: priorityOf(alert, now) }))
     .sort((a, b) => {
-      const snoozeDiff = Number(isSnoozed(a.alert, now)) - Number(isSnoozed(b.alert, now));
+      const snoozeDiff =
+        Number(isSnoozed(a.alert, now)) - Number(isSnoozed(b.alert, now));
       if (snoozeDiff) return snoozeDiff;
       const bucket =
         BUCKET_RANK[a.priority.bucket] - BUCKET_RANK[b.priority.bucket];
@@ -181,7 +185,10 @@ export function buildQueue(
   now = Date.now(),
 ): QueueEntry[] {
   const ordered = sortQueue(alerts, now);
-  const byType = new Map<string, Array<{ alert: OperationalAlert; priority: Priority }>>();
+  const byType = new Map<
+    string,
+    Array<{ alert: OperationalAlert; priority: Priority }>
+  >();
   for (const item of ordered) {
     const list = byType.get(item.alert.type) ?? [];
     list.push(item);

@@ -131,6 +131,16 @@ const PAYMENT_REFUND_DEAD_LETTER = "PAYMENT_REFUND_DEAD_LETTER";
  * e ele que diz ao turno O QUE fazer: vincular o item.
  */
 const CHANNEL_ORDER_HELD = "CHANNEL_ORDER_HELD";
+/**
+ * Autorizacao de producao do iFood vencendo ou vencida (26/09/2026). A saida
+ * e renovar no console da plataforma, que nenhuma secao do painel abre: a
+ * acao principal vira frase dizendo onde, em vez de um botao que leva de
+ * volta a esta tela.
+ */
+const CHANNEL_GRANT_TYPES = new Set([
+  "CHANNEL_GRANT_EXPIRING",
+  "CHANNEL_GRANT_EXPIRED",
+]);
 
 /** O piso do motivo, o mesmo que o servidor cobra antes de mexer no dinheiro. */
 const REFUND_REASON_MIN = 8;
@@ -1265,6 +1275,10 @@ function ContextPanel(props: {
             {t("alerts.actions.openStuckCharge")}
             <ChevronRight size={16} />
           </a>
+        ) : CHANNEL_GRANT_TYPES.has(alert.type) ? (
+          <p className="atw-ctx-elsewhere" role="note">
+            {t("alerts.actions.renewIfoodGrantInConsole")}
+          </p>
         ) : props.canOpenTarget && !props.canOpenTarget(target) ? (
           /*
            * DESTINO FORA DO PERFIL. O alerta de canal e visivel a todo o turno

@@ -8,6 +8,7 @@ import { Prisma, type IntegrationConnection } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
+import { IFOOD_GRANT_MAX_DAYS } from './ifood-production-grant-expiry';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import type {
   AdapterContext,
@@ -513,7 +514,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
       !Number.isSafeInteger(input.expectedExecutionRevision) ||
       !Number.isFinite(expiresAt.getTime()) ||
       expiresAt <= now ||
-      expiresAt.getTime() > now.getTime() + 30 * 86400000
+      expiresAt.getTime() > now.getTime() + IFOOD_GRANT_MAX_DAYS * 86400000
     )
       throw new BadRequestException(
         'Revisao e validade de ate 30 dias obrigatorias.',
