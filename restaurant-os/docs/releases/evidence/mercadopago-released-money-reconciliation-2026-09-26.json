@@ -1,0 +1,107 @@
+{
+  "schema": "mawall-settlement-reconciliation-evidence/1",
+  "item": "D1 — conciliação D+1 do relatório de liberações do Mercado Pago",
+  "recordedOn": "2026-09-26",
+  "branch": "claude/mp-conciliacao-d1",
+  "baseCommit": "6dfcae92",
+  "source": {
+    "kind": "SANITIZED_FIXTURE_FROM_TRANSCRIPTION",
+    "fixture": "services/api/test/fixtures/providers/mercadopago/released-money-2026-09.csv",
+    "fixtureSha256": "e0f34f38a1d21eb2f0f93d1372bb673674296fde29f18133227cc1b9969d1b89",
+    "transcription": "docs/releases/evidence/mercadopago-released-money-report-transcription-2026-09-25.json",
+    "note": "A fixture são as 14 linhas transcritas em 25/09/2026 da captura de tela do relatório, com o cabeçalho de 15 colunas e separador `;`. O CSV real do titular (B4) ainda não foi recebido; o cabeçalho real pode ter colunas a mais, e por isso o parser lê por lista fechada e tolera colunas extras (descartadas por construção, só o nome é relatado)."
+  },
+  "proof": {
+    "how": "services/api/src/payments/payment-settlement-import.integration.spec.ts contra Postgres descartável (TenantIntegrationHarness, TENANT_GUARD_MODE=enforce), com a migration 20260926180000_payment_settlement_reconciliation aplicada pelo run-db-suite.",
+    "seed": "3 PaymentCharge provider=mercadopago SETTLED de R$ 1,00 com providerChargeId = SOURCE_ID (rail CARD, CARD, PIX) + 3 RefundIntent SUCCEEDED/REFUNDED de R$ 1,00 + 1 PaymentCharge SETTLED paga em 10/09 ausente do relatório (providerChargeId 999999999999).",
+    "importSummary": {
+      "rowCount": 14,
+      "ledgerRowCount": 12,
+      "byStatus": {
+        "MATCHED": 3,
+        "UNMATCHED_NO_CHARGE": 0,
+        "AMOUNT_MISMATCH": 0,
+        "REFUND_MATCHED": 3,
+        "REFUND_MISMATCH": 0,
+        "REFUND_WITHOUT_INTENT": 0,
+        "RESERVE": 6,
+        "BALANCE_ROW": 2,
+        "IGNORED": 0
+      },
+      "openingBalanceCents": 32,
+      "closingBalanceCents": 32,
+      "balanceConsistent": true,
+      "creditsCents": 291,
+      "debitsCents": 291,
+      "feesCents": 0,
+      "chargesWithoutRelease": 1,
+      "warnings": [
+        "FEE_UNREPORTED:180264030918",
+        "FEE_UNREPORTED:180561088968",
+        "FEE_UNREPORTED:180817615060"
+      ],
+      "ignoredColumns": []
+    },
+    "daysRead": [
+      { "day": "2026-09-10", "rows": 0, "chargesWithoutRelease": 1 },
+      {
+        "day": "2026-09-21",
+        "matched": 1,
+        "creditsCents": 96,
+        "feesCents": -2
+      },
+      {
+        "day": "2026-09-22",
+        "refundMatched": 1,
+        "reserve": 2,
+        "debitsCents": 96,
+        "feesCents": 2
+      },
+      { "day": "2026-09-23", "matched": 1, "refundMatched": 1, "reserve": 2 },
+      {
+        "day": "2026-09-25",
+        "matched": 1,
+        "refundMatched": 1,
+        "reserve": 2,
+        "creditsCents": 99,
+        "debitsCents": 99,
+        "feesCents": 0
+      }
+    ],
+    "idempotency": {
+      "sameTextAgain": "duplicate=true, mesmo importId, 0 linhas novas, 0 trilhas novas",
+      "sameContentWithCrlf": "outro arquivo (hash diferente), importa de novo com o mesmo resumo",
+      "httpReceipt": "POST /payments/settlements/mercadopago/imports exige Idempotency-Key (execution http, escopo payment.settlement.import)"
+    },
+    "matchesManualReading": {
+      "payments": 3,
+      "refunds": 3,
+      "reserves": 6,
+      "balanceRows": 2,
+      "opening": "0,32",
+      "closing": "0,32",
+      "status": "MATCH"
+    }
+  },
+  "sourceIdSha256": {
+    "180264030918": "b40daaa670acc9a285aeae742eb89b35367afe5d77457c8e332cd2f198c185c0",
+    "180561088968": "69130e5e2671536ecf4d1d1c854358bab836675ec0813f74a0d3070f21da739c",
+    "180817615060": "36535336c5c3d6008f456b857b2c21be685b3f908e49a4f2a66122fc9977ef22",
+    "crossCheck": "iguais aos sourceIdSha256 da transcrição de 25/09/2026; o primeiro é igual ao providerReferenceSha256 da leitura READ ONLY de 23/09"
+  },
+  "decisions": {
+    "importOnlyReports": "O import só relata diferenças; não escreve feeCents/netCents/settlementDate na cobrança casada (campos do provedor por consulta; reescrever a partir de arquivo é decisão do dono).",
+    "readAuthority": "settings.view na aba Recebimento de Configurações; upload atrás de settings.manage + StepUpGuard + recibo http + 5/min.",
+    "noPersonalData": "Parser por lista fechada de 15 colunas; coluna de pagador nunca é lida (spec com valores sentinela). Ver docs/lgpd-inventario-dados-pessoais.md D-13.",
+    "bundle": "Painel por import() próprio: rota settings 395,20 -> 396,96 KiB de 400,00 (o acréscimo é a parte pt-BR.settings do catálogo); chunk do painel fora do fecho estático."
+  },
+  "providerRequests": 0,
+  "productionRead": false,
+  "credentialValuesRecorded": false,
+  "payerPersonalDataRecorded": false,
+  "limits": [
+    "A fonte é a transcrição manual, não o CSV real; o cabeçalho verdadeiro do Mercado Pago pode diferir (B4, só o dono).",
+    "Ainda não é a rotina recorrente D+1: é um importador manual atrás da tela; o agendamento/alerta de divergência fica para decisão do dono.",
+    "As taxas das cobranças estão nulas no razão (FEE_UNREPORTED): a conferência de taxa só passa a acusar divergência quando o provedor as confirmar por consulta."
+  ]
+}

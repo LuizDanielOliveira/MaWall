@@ -12615,6 +12615,58 @@ export const api = {
   },
 
   /**
+   * A CONCILIACAO D+1 — o relatorio de liberacoes do Mercado Pago, importado e
+   * casado com o razao, dia a dia.
+   *
+   * `importMercadoPago` manda o CSV inteiro como texto (o servidor abre 6 MiB
+   * so nessa rota) com o SHA-256 que a tela calculou: se um byte mudar no
+   * caminho, o servidor recusa em vez de gravar o que o operador nao viu.
+   * Pode exigir segundo fator — `apiFetch` ja repete depois do codigo — e vai
+   * com `Idempotency-Key` como toda mutacao. A resposta e o RESUMO (contagens,
+   * hash, saldo), nunca as linhas; quem quer as linhas le `import(id)`.
+   */
+  paymentSettlements: {
+    importMercadoPago(
+      token: string,
+      body: {
+        csvText: string;
+        reason: string;
+        fileName?: string;
+        expectedSha256?: string;
+      },
+    ) {
+      return apiFetch<SettlementImportReceipt>(
+        "/payments/settlements/mercadopago/imports",
+        { method: "POST", token, body },
+      );
+    },
+    imports(token: string, query: { page?: number; limit?: number } = {}) {
+      return apiFetch<{
+        data: SettlementImportView[];
+        total: number;
+        page: number;
+        limit: number;
+      }>("/payments/settlements/mercadopago/imports", { token, query });
+    },
+    import(
+      token: string,
+      id: string,
+      query: { page?: number; limit?: number } = {},
+    ) {
+      return apiFetch<SettlementImportDetail>(
+        `/payments/settlements/mercadopago/imports/${id}`,
+        { token, query },
+      );
+    },
+    days(token: string, query: { from: string; to: string }) {
+      return apiFetch<SettlementDaysView>(
+        "/payments/settlements/mercadopago/days",
+        { token, query },
+      );
+    },
+  },
+
+  /**
    * O PAREAMENTO DA MAQUININHA — quatro comandos, nenhum deles com credencial.
    *
    * Toda resposta devolve o retrato INTEIRO (`PaymentTerminalsView`) e nao um
@@ -13358,4 +13410,97 @@ export type MercadoPagoAccountStatus = {
     pixMode: "disabled" | "offered" | "required";
     cardOffered: boolean;
   } | null;
+};
+
+/**
+ * A CONCILIACAO D+1 — o vocabulario FECHADO do casamento, igual ao CHECK no
+ * banco (`PaymentSettlementEntry_status_check`). Cada linha do relatorio de
+ * liberacoes cai em exatamente um destes.
+ */
+export type SettlementMatchStatus =
+  | "MATCHED"
+  | "UNMATCHED_NO_CHARGE"
+  | "AMOUNT_MISMATCH"
+  | "REFUND_MATCHED"
+  | "REFUND_MISMATCH"
+  | "REFUND_WITHOUT_INTENT"
+  | "RESERVE"
+  | "BALANCE_ROW"
+  | "IGNORED";
+
+export type SettlementDay = {
+  day: string;
+  rows: number;
+  creditsCents: number;
+  debitsCents: number;
+  feesCents: number;
+  matched: number;
+  unmatchedNoCharge: number;
+  amountMismatch: number;
+  refundMatched: number;
+  refundMismatch: number;
+  refundWithoutIntent: number;
+  reserve: number;
+  ignored: number;
+  chargesWithoutRelease: number;
+};
+
+export type SettlementImportView = {
+  id: string;
+  fileName: string | null;
+  fileSha256: string;
+  rowCount: number;
+  ledgerRowCount: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  openingBalanceCents: number | null;
+  closingBalanceCents: number | null;
+  balanceConsistent: boolean;
+  importedAt: string;
+  importedBy: string;
+  byStatus: Record<SettlementMatchStatus, number>;
+  chargesWithoutRelease: number;
+  ignoredColumns: string[];
+  warnings: string[];
+};
+
+export type SettlementImportReceipt = SettlementImportView & {
+  duplicate: boolean;
+};
+
+export type SettlementEntryView = {
+  id: string;
+  lineNumber: number;
+  sourceId: string | null;
+  description: string;
+  occurredAt: string | null;
+  settlementDay: string | null;
+  grossCents: number;
+  netCreditCents: number;
+  netDebitCents: number;
+  feeCents: number;
+  paymentMethod: string | null;
+  paymentMethodType: string | null;
+  matchStatus: SettlementMatchStatus;
+  paymentChargeId: string | null;
+  refundIntentId: string | null;
+  mismatchDetail: string | null;
+};
+
+export type SettlementImportDetail = {
+  import: SettlementImportView & { days: SettlementDay[] };
+  entries: {
+    data: SettlementEntryView[];
+    total: number;
+    page: number;
+    limit: number;
+  };
+};
+
+export type SettlementDaysView = {
+  from: string;
+  to: string;
+  days: SettlementDay[];
+  imports: number;
+  lastImportedAt: string | null;
 };

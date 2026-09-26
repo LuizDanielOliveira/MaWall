@@ -116,3 +116,16 @@ em Linux.
 | Divergência `PUBLIC_*`      | workers alinhados ao manifesto (ou manifesto revisado por decisão do dono) e a leitura da frota sem divergência                   |
 | Volume desanexado           | volume apagado, ou justificativa escrita                                                                                          |
 | Push do alerta              | uma inscrição de Web Push de usuário com `alert.manage` e um alerta de teste recebido no aparelho                                 |
+
+## D1 — conciliação D+1 do relatório de liberações do Mercado Pago (código, 26/09)
+
+- Entrou o importador do relatório de liberações (`POST /payments/settlements/mercadopago/imports`,
+  `settings.manage` + segundo fator + recibo), o casador linha a linha contra
+  `PaymentCharge`/`RefundIntent` e a leitura por dia (`GET .../days`, `settings.view`)
+  na aba Recebimento de Configurações.
+- Provado contra Postgres com o CSV sanitizado de setembro (as 14 linhas transcritas em
+  25/09): 3 pagamentos casados, 3 estornos casados, 6 reservas, 2 linhas de saldo,
+  saldo 0,32 → 0,32, e 1 cobrança sem liberação semeada de propósito. Evidência em
+  [`mercadopago-released-money-reconciliation-2026-09-26.json`](./mercadopago-released-money-reconciliation-2026-09-26.json).
+- Sem dado pessoal por construção (parser por lista fechada de 15 colunas; ver LGPD D-13).
+- **Pendente do dono (B4):** o CSV real de setembro, para provar o cabeçalho verdadeiro.

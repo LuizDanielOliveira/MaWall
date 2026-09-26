@@ -30,6 +30,7 @@ import {
   Table2,
 } from "lucide-react";
 import {
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -76,6 +77,24 @@ import { PrinterRoutesPanel } from "./PrinterRoutesPanel";
 import { StorefrontPanel } from "./StorefrontPanel";
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
+
+/*
+ * A CONCILIACAO D+1 ENTRA POR import() PROPRIO, e nao por import estatico.
+ *
+ * A rota de Configuracoes e medida contra 400 KiB de script (fecho estatico
+ * do chunk da secao + a parte "settings" do catalogo), e em 26/09/2026 ela
+ * estava a 395,25 KiB. Um painel com tabela, upload e SHA-256 no navegador
+ * importado estaticamente entraria nesse fecho e reprovaria o gate; atras de
+ * import() ele so e baixado quando a aba Recebimento abre, como o navegador
+ * de fato faz. `retryableLazyComponent` e o mesmo mecanismo das outras
+ * fronteiras lazy do app (BrainChat, IntegrationManagementCenter).
+ */
+const SettlementReconciliationPanel = retryableLazyComponent(() =>
+  import("./SettlementReconciliationPanel").then((module) => ({
+    default: module.SettlementReconciliationPanel,
+  })),
+);
 
 type Props = {
   token: string | null;
@@ -391,6 +410,24 @@ export function SettingsCenter({
             <div className="set-money-panels">
               <PaymentAccountPanel token={token} canManage={canManage} />
               <PointTerminalPanel token={token} canManage={canManage} />
+              {/*
+                O TERCEIRO PAINEL: o que o provedor LIBEROU contra o que a
+                filial registrou, dia a dia. Depois dos dois de cima porque
+                so faz sentido para quem ja recebe; lazy pelo motivo escrito
+                no topo do arquivo (orcamento da rota).
+              */}
+              <Suspense
+                fallback={
+                  <p className="pac__loading">
+                    {t("settings.settlement.loading")}
+                  </p>
+                }
+              >
+                <SettlementReconciliationPanel
+                  token={token}
+                  canManage={canManage}
+                />
+              </Suspense>
             </div>
           ) : active === "subscription" && canManage ? (
             /*

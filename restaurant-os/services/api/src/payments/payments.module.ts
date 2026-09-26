@@ -29,6 +29,8 @@ import { PaymentTerminalsController } from './payment-terminals.controller';
 import { PixChargeReconcilerMonitor } from './pix-charge-reconciler.monitor';
 import { PublicOrderReleaseHub } from './public-order-release.port';
 import { RefundIntentService } from './refund-intent.service';
+import { PaymentSettlementController } from './settlement/payment-settlement.controller';
+import { PaymentSettlementService } from './settlement/payment-settlement.service';
 
 /**
  * M3 — Pix integrado: jornal de cobranças + settle exactly-once.
@@ -74,8 +76,16 @@ import { RefundIntentService } from './refund-intent.service';
     MercadoPagoLinkController,
     MercadoPagoCallbackController,
     PaymentTerminalsController,
+    /*
+     * A conciliacao D+1 (26/09/2026). Controller proprio, fora da superficie
+     * de dinheiro de `PaymentsController`: importar o relatorio de liberacoes
+     * nao move centavo, confere os que ja moveram. `StepUpGuard` vem do
+     * `AuthModule` ja importado, que o exporta com `MfaService`.
+     */
+    PaymentSettlementController,
   ],
   providers: [
+    PaymentSettlementService,
     PagSeguroClient,
     PagSeguroWebhookAuthenticityPolicy,
     MercadoPagoWebhookAuthenticityPolicy,

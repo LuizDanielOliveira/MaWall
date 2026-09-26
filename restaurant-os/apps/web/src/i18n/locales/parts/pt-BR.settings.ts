@@ -1616,6 +1616,90 @@ const ptBRSettings = {
     errors: {
       unexpected: "Erro inesperado.",
     },
+    /*
+     * A CONCILIACAO D+1 — o relatorio de liberacoes do Mercado Pago contra o
+     * razao, na aba Recebimento. Toda frase nasce aqui e no espelho en-US.
+     */
+    settlement: {
+      kicker: "Conferência",
+      title: "Liberações do Mercado Pago",
+      subtitle:
+        "Envie o relatório de liberações que você baixa no Mercado Pago. O MaWall casa cada linha com as cobranças e estornos desta filial e mostra, por dia, o que fechou e o que não fechou. Só ficam guardados o número da operação, datas, valores, taxas e o resultado — nenhum dado do pagador é lido.",
+      loading: "Carregando a conciliação…",
+      loadFailed:
+        "Não foi possível carregar a conciliação. Nada aqui foi alterado — tente de novo.",
+      upload: {
+        label: "Relatório de liberações (.csv)",
+        hint: "No Mercado Pago: Relatórios › Liberações › exportar em CSV, separado por ponto e vírgula. O arquivo é lido no seu navegador e enviado inteiro; o mesmo arquivo enviado duas vezes não é gravado de novo.",
+        fileChosen: "Arquivo escolhido",
+        fileSummary: "{{name}} ({{size}} KB)",
+        sha256: "SHA-256 calculado no navegador",
+        reasonLabel: "Motivo da importação",
+        reasonPlaceholder: "Ex.: fechamento de setembro",
+        reasonTooShort:
+          "Escreva um motivo com pelo menos {{min}} caracteres — é o que fica para quem conferir depois.",
+        submit: "Importar e conciliar",
+        working: "Conciliando…",
+        done: "Relatório conciliado: {{rows}} linhas lidas, {{matched}} casadas com o razão.",
+        duplicate:
+          "Este arquivo já tinha sido importado em {{importedAt}}. Nada foi gravado de novo.",
+        ignoredColumns:
+          "Colunas ignoradas por não estarem na lista conhecida: {{columns}}. Os valores delas não foram lidos.",
+        mfaRequired:
+          "Importar um relatório exige segundo fator. Ative em Configurações › Segurança da conta e volte aqui.",
+      },
+      days: {
+        title: "Como fechou cada dia",
+        desc: "Liberado e devolvido são os líquidos do relatório; as quatro últimas colunas contam diferenças entre o relatório e o razão.",
+        from: "De",
+        to: "Até",
+        empty:
+          "Nenhum relatório importado ainda. Envie o primeiro acima para ver o fechamento por dia.",
+        emptyRange:
+          "Nenhuma liberação nem cobrança neste intervalo. Amplie as datas ou importe o relatório do período.",
+        columns: {
+          day: "Dia",
+          credits: "Liberado",
+          debits: "Devolvido",
+          fees: "Taxa",
+          matched: "Casadas",
+          unmatchedNoCharge: "Liberado sem cobrança",
+          chargesWithoutRelease: "Cobrança sem liberação",
+          amountMismatch: "Valor divergente",
+          refundMismatch: "Estorno divergente",
+        },
+        balanceOk:
+          "O saldo do relatório fecha: abre em {{opening}} e termina em {{closing}}.",
+        balanceBroken:
+          "O saldo do relatório NÃO fecha: abertura + créditos − débitos difere do fechamento. Confira se o arquivo veio inteiro.",
+      },
+      status: {
+        MATCHED: "Casada",
+        UNMATCHED_NO_CHARGE: "Liberado sem cobrança",
+        AMOUNT_MISMATCH: "Valor divergente",
+        REFUND_MATCHED: "Estorno casado",
+        REFUND_MISMATCH: "Estorno divergente",
+        REFUND_WITHOUT_INTENT: "Estorno sem intenção",
+        RESERVE: "Reserva de estorno",
+        BALANCE_ROW: "Linha de saldo",
+        IGNORED: "Ignorada",
+      },
+      errors: {
+        csvInvalid:
+          "O arquivo não é um CSV separado por ponto e vírgula, ou está vazio.",
+        headerUnknown:
+          "O cabeçalho não tem as colunas do relatório de liberações (DATE, SOURCE_ID, DESCRIPTION, GROSS_AMOUNT…). Exporte o relatório certo.",
+        tooLarge: "O arquivo passa de 5 MB ou de 50 mil linhas. Exporte um período menor.",
+        hashMismatch:
+          "O arquivo recebido pelo servidor não é o que o navegador leu. Escolha o arquivo de novo e reenvie.",
+        branchRequired:
+          "Entre na filial que recebe os pagamentos para conciliar o relatório.",
+        unreadable: "Não foi possível ler o arquivo escolhido.",
+        generic: "Não foi possível conciliar o relatório. Nada foi gravado.",
+      },
+      updatedAt_one: "Atualizado em {{at}} · {{count}} relatório importado",
+      updatedAt_other: "Atualizado em {{at}} · {{count}} relatórios importados",
+    },
   },
 } as const;
 

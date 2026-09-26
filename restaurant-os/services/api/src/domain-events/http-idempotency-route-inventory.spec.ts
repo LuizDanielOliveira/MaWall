@@ -328,11 +328,18 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // escrevem so no nosso banco (arquivar, criar, resolver pendencia e
   // `AuditLog` numa transacao), sem rede. Um duplo clique nao pode arquivar e
   // recriar o vinculo duas vezes nem gravar duas trilhas da mesma decisao.
-  total: 294,
-  required: 244,
+  // +1 REQUIRED (26/09/2026): `POST /payments/settlements/mercadopago/imports`,
+  // a conciliacao D+1 do relatorio de liberacoes. `execution: 'http'` porque
+  // o handler nao toca a rede (parse, casamento, tres escritas e `AuditLog`
+  // no nosso banco). A idempotencia de NEGOCIO e pelo sha256 do arquivo
+  // (unique no banco, devolve `duplicate: true` sem escrever); o recibo HTTP
+  // cobre o duplo clique com o MESMO arquivo em voo e persiste so o resumo,
+  // nunca as linhas.
+  total: 295,
+  required: 245,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '1cb1a9abdadddef75a2a16b7ffabe4ff3ba794aa97d110dd9d09ca2621a17ccd',
+  sha256: 'a8f70ec3fe04a8aea776d9e5b4e55143bc83c44276fd3b508a4e5c1b83184500',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

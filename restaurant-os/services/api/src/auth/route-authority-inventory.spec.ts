@@ -402,6 +402,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /payments/accounts/mercadopago/callback | PUBLIC',
   'GET /payments/charges | bill.payment.register',
   'GET /payments/charges/:id | bill.payment.register',
+  // 26/09/2026: conciliacao D+1 do relatorio de liberacoes do Mercado Pago.
+  // As tres leituras (por dia, lista de imports, um import com as linhas)
+  // sao `settings.view`, a mesma chave da aba Recebimento onde moram — quem
+  // ve a conta que recebe ve como cada dia fechou. Nenhuma devolve dado de
+  // pagador: as tabelas nao o tem por desenho (allowlist do parser).
+  'GET /payments/settlements/mercadopago/days | settings.view',
+  'GET /payments/settlements/mercadopago/imports | settings.view',
+  'GET /payments/settlements/mercadopago/imports/:id | settings.view',
   'GET /payments/terminals | settings.view',
   'GET /permissions | role.view',
   'GET /platform/background-jobs/dead-letter | AUTHENTICATED | SuperAdminGuard',
@@ -727,6 +735,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /payments/charges/reconcile | bill.payment.register',
   'POST /payments/refund-intents/:id/close | bill.payment.reverse',
   'POST /payments/refund-intents/:id/redrive | bill.payment.reverse',
+  // 26/09/2026: importar o relatorio de liberacoes grava, em nome da filial,
+  // "isto e o que o provedor liberou" — a mesma classe de acao que vincular a
+  // conta, e por isso `settings.manage` + segundo fator (guard de metodo, como
+  // nas rotas de vinculo de produto do iFood). Nao move dinheiro; confere.
+  'POST /payments/settlements/mercadopago/imports | settings.manage | StepUpGuard',
   'POST /payments/terminals/:publicId/activate | settings.manage',
   'POST /payments/terminals/discover | settings.manage',
   'POST /payments/terminals/pair | settings.manage',
