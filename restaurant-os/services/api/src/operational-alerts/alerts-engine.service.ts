@@ -65,12 +65,24 @@ import {
 } from '../integrations/ifood-misuse-metrics';
 import { ifoodApplicationMaterial } from '../integrations/ifood-application-identity';
 import {
+  ifoodConnectionIdentityKey,
+  resolveIfoodConnectionIdentity,
+  type IfoodConnectionIdentity,
+} from '../integrations/ifood-connection-identity';
+import {
   formatIfoodGrantDate,
   IFOOD_GRANT_WARNING_DAYS,
   ifoodGrantBand,
   ifoodGrantDaysLeft,
+  ifoodGrantRowState,
+  ifoodGrantSourceMismatch,
+  type IfoodGrantRowState,
+  type IfoodGrantSourceField,
 } from '../integrations/ifood-production-grant-expiry';
+import { IfoodProductionDenied } from '../integrations/ifood-production-policy';
 import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';
+import { isSecretVaultError } from '../secrets/master-key.provider';
+import { SecretResolverService } from '../secrets/secret-resolver.service';
 import {
   OperationalAlertsService,
   type AlertInput,
@@ -116,6 +128,40 @@ const CHANNEL_ORDER_HELD_SAMPLE = 20;
  */
 const IFOOD_GRANT_RENEW_HINT =
   'Renove em Pedidos do iFood no console da plataforma.';
+/**
+ * E o que fazer quando o grant vivo ja nao descreve a fonte: ele nao se
+ * renova, e substituido por um novo — na mesma tela do console.
+ */
+const IFOOD_GRANT_REISSUE_HINT =
+  'Emita uma nova autorização em Pedidos do iFood no console da plataforma.';
+/**
+ * Quanto tempo uma identidade ILEGIVEL fica em cache antes de o motor voltar
+ * ao cofre. Sucesso nao tem prazo (a chave do cache ja muda quando a fonte
+ * muda); erro tem, porque um cofre indisponivel por um minuto nao pode virar
+ * BLOCKED ate o proximo deploy — nem uma decriptacao por minuto por conexao.
+ */
+const IFOOD_IDENTITY_RETRY_MS = 5 * 60_000;
+/** Como a mensagem nomeia cada campo do grant que deixou de bater. */
+const IFOOD_GRANT_SOURCE_LABEL: Record<IfoodGrantSourceField, string> = {
+  clientId: 'o aplicativo',
+  merchantId: 'a loja',
+  credential: 'a credencial',
+  adapterVersion: 'a versão do adapter',
+  executionRevision: 'a revisão da conexão',
+};
+/**
+ * Erros de identidade que sao do PROCESSO, nao da conexao: a chave do grant
+ * (`IFOOD_PRODUCTION_GRANT_KEY`) ou a chave-mestra do cofre ausente onde o
+ * motor roda. Um CRITICAL por conexao viva — inclusive de madrugada, que o
+ * silencio noturno nao engole CRITICAL — seria pagear a filial inteira por
+ * uma var de deploy. Nesses casos o motor nao sabe julgar a identidade: loga
+ * e fica no calendario (vencido/vencendo), como antes.
+ */
+const IFOOD_IDENTITY_PROCESS_ERRORS = new Set([
+  'IFOOD_PRODUCTION_KEY_MISSING',
+  'SECRET_KEY_UNAVAILABLE',
+  'SECRET_KEY_UNKNOWN_VERSION',
+]);
 /**
  * Patamares da pressao de comandos ambiguos, em fracao do teto do tenant.
  *
@@ -242,6 +288,30 @@ type BranchScanClaim = {
   execution?: BackgroundJobLeaseExecutionContext;
 };
 
+/**
+ * O que o motor lembra da identidade de uma conexao entre varreduras. `key` e
+ * `ifoodConnectionIdentityKey` no momento da leitura: se a conexao mudar de
+ * segredo, loja, revisao ou adapter, a chave muda e a entrada e refeita.
+ */
+type IfoodIdentityCacheEntry = {
+  key: string;
+  identity: IfoodConnectionIdentity | null;
+  /** `IfoodProductionDenied.code`, o codigo do cofre, ou SOURCE_INVALID. */
+  error: string | null;
+  /** So com erro: ate quando a resposta vale sem voltar ao cofre. */
+  retryAtMs: number;
+};
+
+/** O que a checagem do grant precisa saber de uma conexao iFood viva. */
+type IfoodGrantConnection = {
+  id: string;
+  displayName: string;
+  secretRef: string | null;
+  config: Prisma.JsonValue | null;
+  adapterVersion: number;
+  executionRevision: number;
+};
+
 class AlertsEngineFenceLostError extends Error {
   constructor() {
     super('Operational alerts scan fence was lost');
@@ -278,6 +348,11 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private degradedSinceMs: number | null = null;
   /** `tenant:conexao` -> ultimo dia ja gravado no livro de uso do iFood. */
   private readonly ifoodUsageDayWritten = new Map<string, string>();
+  /** `tenant:conexao` -> identidade efetiva lida por ultimo (ver o tipo). */
+  private readonly ifoodIdentityCache = new Map<
+    string,
+    IfoodIdentityCacheEntry
+  >();
 
   constructor(
     private readonly config: ConfigService,
@@ -293,6 +368,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     // impressao desassistida e pulada em vez de derrubar a varredura inteira.
     @Optional()
     private readonly printFeedWatch?: PrintFeedWatchService,
+    // Opcional pelo mesmo motivo: sem o cofre, a checagem do grant do iFood
+    // le so o calendario (vencido/vencendo) e nunca julga a identidade.
+    @Optional()
+    private readonly secrets?: SecretResolverService,
   ) {}
 
   onModuleInit() {
@@ -1302,6 +1381,31 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
    * emitido), e com `IFOOD_ORDERS_ENABLED` desligado o agendador sai antes de
    * olhar o grant — renovar nao devolveria o polling, e um alerta mandando
    * renovar seria mentira nos dois casos.
+   *
+   * O GRANT QUE NAO VALE MAIS SEM NINGUEM VER (D3, 26/09/2026).
+   *
+   * O calendario nao e a unica forma de perder o grant. Ele repete a fonte
+   * (aplicativo da credencial selada, loja, impressao digital da credencial,
+   * versao do adapter e revisao da conexao), e o agendador exige que TUDO
+   * bata (`hasGrant`): mudou qualquer um, o grant vivo e ignorado e a conexao
+   * e pulada — em silencio, exatamente como no vencimento. O console chama
+   * isso de `stale`; ate aqui o motor so lia `expiresAt`.
+   *
+   * Agora, quando ha grant vivo e nao vencido, o motor le a identidade
+   * efetiva da conexao com a MESMA funcao do console
+   * (`resolveIfoodConnectionIdentity`) e poe a linha no MESMO estado
+   * (`ifoodGrantRowState`): identidade ilegivel → BLOCKED, fonte diferente →
+   * STALE, senao a faixa de dias. Os dois sobem no tipo VENCIDO com
+   * `metadata.reason` proprio: o efeito operacional e o mesmo (polling
+   * parado), a acao mora na mesma tela (emitir grant novo no console), e a
+   * Central ja mostra titulo e mensagem do servidor. A ordem e a do console —
+   * vencido vence sobre stale, stale vence sobre vencendo — para o quadro e a
+   * Central nunca contarem verdades diferentes.
+   *
+   * SEM ABRIR O COFRE A CADA TICK: a identidade fica em cache por conexao,
+   * com chave nas entradas dela (ver `ifoodConnectionIdentity`), e so e lida
+   * quando o calendario ja nao decide sozinho — sem grant, ou vencido, o
+   * alerta ja e CRITICAL e a identidade nao mudaria o veredito.
    */
   private async checkIfoodGrantExpiry(
     ctx: Ctx,
@@ -1322,7 +1426,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           ],
         },
       },
-      select: { id: true, displayName: true },
+      select: {
+        id: true,
+        displayName: true,
+        secretRef: true,
+        config: true,
+        adapterVersion: true,
+        executionRevision: true,
+      },
     });
     const expiring: string[] = [];
     const expired: string[] = [];
@@ -1338,10 +1449,17 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           revokedAt: null,
         },
         orderBy: [{ expiresAt: 'desc' }, { id: 'asc' }],
-        select: { id: true, expiresAt: true },
+        select: {
+          id: true,
+          expiresAt: true,
+          clientId: true,
+          merchantId: true,
+          credentialFingerprint: true,
+          adapterVersion: true,
+          executionRevision: true,
+        },
       });
       const band = ifoodGrantBand(grant, now);
-      if (band === 'VALID') continue;
       if (!grant) {
         // Sem grant vivo: revogado sem substituto, ou nunca emitido. O ultimo
         // grant da conexao diz qual dos dois — e a data que o dono reconhece.
@@ -1398,6 +1516,73 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
         continue;
       }
+      // Grant vivo e nao vencido: so aqui a identidade muda o veredito
+      // (VALID/EXPIRING podem virar STALE ou BLOCKED).
+      let state: IfoodGrantRowState = band;
+      if (this.secrets) {
+        const read = await this.ifoodConnectionIdentity(
+          ctx,
+          connection,
+          this.secrets,
+          now,
+        );
+        // Erro do processo (chave ausente onde o motor roda): nao se sabe
+        // julgar a identidade. Fica o calendario, e o log que o helper fez.
+        if (!read.error || !IFOOD_IDENTITY_PROCESS_ERRORS.has(read.error))
+          state = ifoodGrantRowState({
+            identityError: read.error,
+            identity: read.identity,
+            grant,
+            connection,
+            now,
+          });
+        if (state === 'BLOCKED') {
+          expired.push(connection.id);
+          await this.upsertAlert(claim, {
+            ...ctx,
+            type: CHANNEL_GRANT_EXPIRED,
+            severity: AlertSeverity.CRITICAL,
+            title: 'Autorização do iFood sem identidade legível',
+            message: `${connection.displayName}: a credencial selada ou a loja da conexão não pôde ser lida (${read.error ?? 'IFOOD_PRODUCTION_SOURCE_INVALID'}), então a autorização de produção do iFood não pode ser conferida. O polling não roda e nenhum pedido chega. Corrija a credencial ou a loja da conexão em Integrações. ${IFOOD_GRANT_REISSUE_HINT}`,
+            entity: 'IntegrationConnection',
+            entityId: connection.id,
+            metadata: {
+              reason: 'BLOCKED',
+              identityError: read.error,
+              grantId: grant.id,
+              expiresAt: grant.expiresAt.toISOString(),
+            },
+          });
+          continue;
+        }
+        if (state === 'STALE') {
+          // STALE so sai de `ifoodGrantRowState` com identidade lida; a
+          // lista existe para a mensagem e para a trilha, nunca o valor.
+          const changed = read.identity
+            ? ifoodGrantSourceMismatch(grant, read.identity, connection)
+            : [];
+          expired.push(connection.id);
+          await this.upsertAlert(claim, {
+            ...ctx,
+            type: CHANNEL_GRANT_EXPIRED,
+            severity: AlertSeverity.CRITICAL,
+            title: 'Autorização do iFood não vale mais',
+            message: `${connection.displayName}: a autorização de produção do iFood não vale mais — ${describeIfoodGrantSourceChange(changed)} desde que ela foi emitida. O polling não roda e nenhum pedido chega. ${IFOOD_GRANT_REISSUE_HINT}`,
+            entity: 'IntegrationConnection',
+            entityId: connection.id,
+            metadata: {
+              reason: 'STALE',
+              grantId: grant.id,
+              expiresAt: grant.expiresAt.toISOString(),
+              changed,
+              grantExecutionRevision: grant.executionRevision,
+              connectionExecutionRevision: connection.executionRevision,
+            },
+          });
+          continue;
+        }
+      }
+      if (state === 'VALID') continue;
       const daysLeft = ifoodGrantDaysLeft(grant.expiresAt, now);
       const prazo =
         daysLeft === 0
@@ -1425,6 +1610,79 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     }
     await this.resolveStaleAlerts(claim, [CHANNEL_GRANT_EXPIRING], expiring);
     await this.resolveStaleAlerts(claim, [CHANNEL_GRANT_EXPIRED], expired);
+  }
+
+  /**
+   * A identidade efetiva da conexao (aplicativo, loja e impressao digital da
+   * credencial), SEM abrir o cofre a cada tick.
+   *
+   * A chave do cache sao as ENTRADAS da identidade — ref do segredo,
+   * configuracao lida, revisao e versao do adapter
+   * (`ifoodConnectionIdentityKey`) — e nao `updatedAt`: o polling escreve na
+   * conexao a cada 30 s e `updatedAt` invalidaria o cache a cada varredura.
+   * Sucesso fica sem prazo (a chave muda quando a fonte muda); erro fica
+   * `IFOOD_IDENTITY_RETRY_MS`, para um cofre indisponivel por um minuto nao
+   * virar erro eterno nem uma decriptacao por minuto. O relogio e o `now` da
+   * varredura, como o resto da checagem. Teto de memoria como o livro de uso:
+   * perder o cache custa uma decriptacao por conexao, nunca um alerta errado.
+   */
+  private async ifoodConnectionIdentity(
+    ctx: Ctx,
+    connection: IfoodGrantConnection,
+    secrets: Pick<SecretResolverService, 'resolve'>,
+    now: Date,
+  ): Promise<IfoodIdentityCacheEntry> {
+    const memoKey = `${ctx.tenantId}:${connection.id}`;
+    const key = ifoodConnectionIdentityKey(connection);
+    const cached = this.ifoodIdentityCache.get(memoKey);
+    if (
+      cached &&
+      cached.key === key &&
+      (cached.identity !== null || cached.retryAtMs > now.getTime())
+    ) {
+      return cached;
+    }
+    if (this.ifoodIdentityCache.size > 5_000) this.ifoodIdentityCache.clear();
+    const entry: IfoodIdentityCacheEntry = {
+      key,
+      identity: null,
+      error: null,
+      retryAtMs: 0,
+    };
+    try {
+      entry.identity = await resolveIfoodConnectionIdentity(
+        {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          provider: 'ifood',
+          secretRef: connection.secretRef,
+          config: connection.config,
+        },
+        secrets,
+        this.config.get<string>('IFOOD_PRODUCTION_GRANT_KEY') ??
+          process.env.IFOOD_PRODUCTION_GRANT_KEY ??
+          '',
+      );
+    } catch (error) {
+      // O codigo que o console mostraria na mesma linha (`identityError`): o
+      // da politica do iFood, ou SOURCE_INVALID para tudo o que ela nao
+      // nomeia — exceto os erros de CHAVE do cofre, que sao do processo.
+      const denied = error instanceof IfoodProductionDenied;
+      entry.error = denied
+        ? error.code
+        : isSecretVaultError(error) &&
+            IFOOD_IDENTITY_PROCESS_ERRORS.has(error.code)
+          ? error.code
+          : 'IFOOD_PRODUCTION_SOURCE_INVALID';
+      entry.retryAtMs = now.getTime() + IFOOD_IDENTITY_RETRY_MS;
+      // Erro do processo, ou erro que a politica nao nomeia: vai para o log
+      // com o descritor seguro — o alerta (quando ha) so diz SOURCE_INVALID,
+      // e alguem precisa saber o que o cofre respondeu de fato.
+      if (!denied || IFOOD_IDENTITY_PROCESS_ERRORS.has(entry.error))
+        this.logFailure('ifood_grant_identity', error, ctx.branchId);
+    }
+    this.ifoodIdentityCache.set(memoKey, entry);
+    return entry;
   }
 
   /**
@@ -2515,6 +2773,19 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 }
 
 type Ctx = { tenantId: string; branchId: string };
+
+/**
+ * "o aplicativo mudou" / "a loja e a credencial mudaram": a lista dos campos
+ * do grant que deixaram de bater, em portugues, sem citar valor nenhum.
+ */
+function describeIfoodGrantSourceChange(
+  changed: IfoodGrantSourceField[],
+): string {
+  const labels = changed.map((field) => IFOOD_GRANT_SOURCE_LABEL[field]);
+  if (labels.length === 0) return 'a fonte mudou';
+  if (labels.length === 1) return `${labels[0]} mudou`;
+  return `${labels.slice(0, -1).join(', ')} e ${labels[labels.length - 1]} mudaram`;
+}
 
 /** Nome do item no parceiro, guardado na pendencia (`expected.productName`). */
 function heldItemName(expected: Prisma.JsonValue | null): string | null {

@@ -70,6 +70,48 @@ test("o servidor avalia as duas faixas com a faixa de dias do console", async ()
   );
 });
 
+/*
+ * IDENTIDADE MUDADA TAMBEM ACENDE (D3, 26/09/2026). O agendador ignora em
+ * silencio o grant vivo que nao repete a fonte (aplicativo, loja, credencial,
+ * adapter, revisao) — o `stale` desta tela. O motor passou a julgar isso com
+ * a MESMA funcao de identidade e as MESMAS cinco comparacoes que o quadro do
+ * console usa, e sobe no tipo vencido com `reason: 'STALE'` (ou `'BLOCKED'`
+ * quando a identidade nao e legivel). Este teste prende a reutilizacao nos
+ * dois lados do servidor: duas copias da regra seriam duas verdades.
+ */
+test("identidade mudada tambem acende: o motor emite reason STALE com a funcao de identidade do console", async () => {
+  const motor = await lerServidor(
+    "operational-alerts/alerts-engine.service.ts",
+  );
+  const quadro = await lerServidor(
+    "integrations/ifood-production-grants.service.ts",
+  );
+  const identidade = await lerServidor(
+    "integrations/ifood-connection-identity.ts",
+  );
+
+  assert.match(
+    identidade,
+    /export async function resolveIfoodConnectionIdentity\(/,
+  );
+  // O motor: identidade do console, estado da linha do console, razao propria.
+  assert.match(motor, /resolveIfoodConnectionIdentity\(/);
+  assert.match(motor, /ifoodGrantRowState\(/);
+  assert.match(motor, /ifoodGrantSourceMismatch\(/);
+  assert.match(motor, /reason: 'STALE',/);
+  assert.match(motor, /reason: 'BLOCKED',/);
+  assert.match(
+    motor,
+    /'Emita uma nova autorização em Pedidos do iFood no console da plataforma\.'/,
+  );
+  // O quadro do console: a mesma identidade e as mesmas cinco comparacoes.
+  assert.match(quadro, /resolveIfoodConnectionIdentity\(/);
+  assert.match(
+    quadro,
+    /ifoodGrantSourceMismatch\(grant, identity, connection\)/,
+  );
+});
+
 test("a tela diz onde renovar, nos dois idiomas, sem botao morto", async () => {
   const tela = await read("../components/alerts/AlertsCenter.tsx");
   assert.match(

@@ -106,6 +106,14 @@ export const CHANNEL_GRANT_EXPIRING = 'CHANNEL_GRANT_EXPIRING';
  * iFood, em producao, sem grant vigente (vencido, ou revogado sem substituto).
  * A partir daqui o polling nao roda e nenhum pedido chega; a saida e renovar
  * em Pedidos do iFood, no console da plataforma.
+ *
+ * O MESMO tipo cobre o grant vivo que ja nao vale (26/09/2026): o agendador
+ * exige que o grant repita a fonte (aplicativo, loja, credencial, versao do
+ * adapter, revisao) e ignora em silencio o que nao bate — o `stale` do
+ * console. `metadata.reason` distingue: `EXPIRED`/`REVOKED`/`MISSING` (o
+ * calendario), `STALE` (com `changed`: os campos que divergem) e `BLOCKED`
+ * (com `identityError`: credencial ou loja ilegivel). O efeito operacional e
+ * um so — polling parado — e a acao mora na mesma tela: emitir grant novo.
  */
 export const CHANNEL_GRANT_EXPIRED = 'CHANNEL_GRANT_EXPIRED';
 

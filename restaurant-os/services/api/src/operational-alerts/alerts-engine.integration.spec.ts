@@ -16,6 +16,8 @@ import {
   type CreateAuditLogInput,
 } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { ifoodCredentialFingerprint } from '../integrations/ifood-production-policy';
+import type { SecretResolverService } from '../secrets/secret-resolver.service';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -29,6 +31,12 @@ import {
 
 const scheduledAt = new Date('2026-07-14T02:00:00.000Z');
 const staleAt = new Date(scheduledAt.getTime() - 7 * 60 * 60_000);
+/** A chave do grant do iFood e a credencial selada, como o console as ve. */
+const IFOOD_GRANT_KEY = Buffer.alloc(32, 7).toString('base64');
+const IFOOD_CREDENTIAL = {
+  clientId: 'app-aprovado',
+  clientSecret: 'segredo-do-app',
+};
 
 type ReservationSettings = {
   reservationArrivalToleranceMinutes: number;
@@ -715,6 +723,170 @@ describe('AlertsEngine transactional database boundary', () => {
     },
   );
 
+  /*
+   * D3 (26/09/2026): o grant vivo que ja nao descreve a fonte. O agendador
+   * o ignora em silencio (`hasGrant` exige revisao, adapter, aplicativo, loja
+   * e credencial iguais); o motor passou a ler a identidade com o cofre —
+   * uma vez por revisao, nao por varredura — e a abrir o vencido com
+   * `reason: 'STALE'`. Reemitir o grant na revisao nova (como `issue` faz:
+   * revoga o velho, cria o novo) resolve sozinho no ciclo seguinte.
+   */
+  ti(
+    'grant do iFood com identidade mudada vira vencido (STALE) e some ao reemitir',
+    async () => {
+      const branchId = await createBranch();
+      const t1 = new Date('2026-07-14T05:00:00.000Z');
+      const t2 = new Date('2026-07-14T06:00:00.000Z');
+      const t3 = new Date('2026-07-14T07:00:00.000Z');
+      const t4 = new Date('2026-07-14T08:00:00.000Z');
+      const vence = new Date(t1.getTime() + 20 * 86_400_000);
+      const secretRef = 'scoped:v1:abcdefghijklmnopqrstuv:credencial-selada';
+      const connection = await prismaA.integrationConnection.create({
+        data: {
+          tenantId,
+          branchId,
+          provider: 'ifood',
+          displayName: 'iFood Centro',
+          status: IntegrationConnectionStatus.ACTIVE,
+          adapterVersion: 1,
+          executionRevision: 1,
+          secretRef,
+          config: { merchantId: 'loja-1' },
+        },
+      });
+      const grantFor = (executionRevision: number, grantedAt: Date) =>
+        prismaA.integrationProductionGrant.create({
+          data: {
+            tenantId,
+            branchId,
+            connectionId: connection.id,
+            provider: 'ifood',
+            grantedAt,
+            clientId: IFOOD_CREDENTIAL.clientId,
+            merchantId: 'loja-1',
+            adapterVersion: 1,
+            executionRevision,
+            credentialFingerprint: ifoodCredentialFingerprint(
+              IFOOD_CREDENTIAL,
+              IFOOD_GRANT_KEY,
+            ),
+            applicationApprovalEvidence: 'Aprovacao do app registrada',
+            merchantAuthorizationEvidence: 'Loja autorizou no Portal',
+            reason: 'Piloto de pedidos reais',
+            grantedBy: 'super-admin',
+            expiresAt: vence,
+          },
+        });
+      const grant = await grantFor(1, new Date(t1.getTime() - 86_400_000));
+      // O cofre visto pelo motor: devolve a credencial selada da conexao.
+      const secrets = {
+        resolve: jest.fn(() =>
+          Promise.resolve(JSON.stringify(IFOOD_CREDENTIAL)),
+        ),
+      };
+      const engine = buildEngine(
+        prismaA,
+        auditA,
+        branchId,
+        undefined,
+        productionConfig(),
+        secrets,
+      );
+      const grantAlerts = () =>
+        prismaA.operationalAlert.findMany({
+          where: {
+            tenantId,
+            branchId,
+            type: { in: ['CHANNEL_GRANT_EXPIRING', 'CHANNEL_GRANT_EXPIRED'] },
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        });
+
+      // Identidade batendo, 20 dias de validade: silencio.
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t1 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      expect(await grantAlerts()).toEqual([]);
+      expect(secrets.resolve).toHaveBeenCalledTimes(1);
+      expect(secrets.resolve).toHaveBeenCalledWith(secretRef, {
+        tenantId,
+        branchId,
+        provider: 'ifood',
+      });
+
+      // A conexao mudou de revisao sem derrubar o status: o grant vivo ja
+      // nao a descreve, e o agendador a pularia em silencio.
+      await prismaA.integrationConnection.update({
+        where: { id: connection.id, tenantId, branchId },
+        data: { executionRevision: 2 },
+      });
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t2 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const [stale, ...outros] = await grantAlerts();
+      expect(outros).toEqual([]);
+      expect(stale).toMatchObject({
+        type: 'CHANNEL_GRANT_EXPIRED',
+        status: AlertStatus.OPEN,
+        severity: AlertSeverity.CRITICAL,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        title: 'Autorização do iFood não vale mais',
+      });
+      expect(stale.message).toContain('iFood Centro');
+      expect(stale.message).toContain('não vale mais');
+      expect(stale.message).toContain('a revisão da conexão mudou');
+      expect(stale.message).toContain('Emita uma nova autorização');
+      expect(stale.metadata).toMatchObject({
+        module: 'SYSTEM',
+        reason: 'STALE',
+        changed: ['executionRevision'],
+        grantId: grant.id,
+        grantExecutionRevision: 1,
+        connectionExecutionRevision: 2,
+      });
+      expect(JSON.stringify(stale)).not.toContain(
+        IFOOD_CREDENTIAL.clientSecret,
+      );
+      expect(JSON.stringify(stale)).not.toContain('credentialFingerprint');
+
+      // Uma hora depois, a mesma varredura: a MESMA linha, nao uma segunda.
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t3 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const repetido = await grantAlerts();
+      expect(repetido).toHaveLength(1);
+      expect(repetido[0]).toMatchObject({
+        id: stale.id,
+        status: AlertStatus.OPEN,
+      });
+
+      // Reemitido no console para a revisao nova (como `issue` faz com fonte
+      // diferente: revoga o velho e cria o novo): some no ciclo seguinte.
+      await prismaA.integrationProductionGrant.update({
+        where: { id: grant.id, tenantId, branchId },
+        data: {
+          revokedAt: t3,
+          revokedBy: 'super-admin',
+          revocationReason: 'Substituido por novo grant explicito.',
+        },
+      });
+      await grantFor(2, t3);
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t4 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const resolvido = await grantAlerts();
+      expect(resolvido).toHaveLength(1);
+      expect(resolvido[0]).toMatchObject({
+        id: stale.id,
+        status: AlertStatus.RESOLVED,
+        autoResolved: true,
+      });
+      // Quatro varreduras reais, duas revisoes: o cofre foi aberto duas vezes.
+      expect(secrets.resolve).toHaveBeenCalledTimes(2);
+    },
+  );
+
   function buildEngine(
     prisma: PrismaService,
     audit: Pick<AuditLogService, 'createWithin'>,
@@ -723,6 +895,9 @@ describe('AlertsEngine transactional database boundary', () => {
     // So o caso do grant do iFood passa um: a checagem do vencimento usa o
     // MESMO teste de producao do agendador do polling, e fora dela nao le nada.
     configOverride?: ConfigService,
+    // So o caso do grant STALE passa um: sem o cofre, o motor le o calendario
+    // do grant e nunca a identidade (os outros casos continuam sem ele).
+    secretsOverride?: Pick<SecretResolverService, 'resolve'>,
   ): AlertsEngineService {
     const scopedPrisma = scopeBranchEnumeration(prisma, tenantId, branchId);
     const realtime = { emitToBranch: jest.fn() };
@@ -754,6 +929,9 @@ describe('AlertsEngine transactional database boundary', () => {
           Promise.resolve({ count: 0, limit: 10_000, ratio: 0 }),
         ),
       } as never,
+      undefined,
+      undefined,
+      secretsOverride as SecretResolverService | undefined,
     );
     Object.defineProperty(engine, '__integrationAlerts', { value: alerts });
     return engine;
@@ -877,7 +1055,8 @@ function scopeBranchEnumeration(
 /**
  * O motor visto como em producao com o piloto ligado — `NODE_ENV` e a
  * capability `IFOOD_ORDERS_ENABLED` (que so resolve ligada com
- * `INTEGRATION_SYNC_ENABLED=true`). Sao os unicos ajustes que a checagem do
+ * `INTEGRATION_SYNC_ENABLED=true`), mais a chave com que o grant sela a
+ * impressao digital da credencial. Sao os unicos ajustes que a checagem do
  * grant do iFood le, e ela le pelo mesmo caminho do agendador.
  */
 function productionConfig(): ConfigService {
@@ -885,6 +1064,7 @@ function productionConfig(): ConfigService {
     NODE_ENV: 'production',
     INTEGRATION_SYNC_ENABLED: 'true',
     IFOOD_ORDERS_ENABLED: 'true',
+    IFOOD_PRODUCTION_GRANT_KEY: IFOOD_GRANT_KEY,
   };
   return {
     get: jest.fn((key: string, fallback?: unknown) => values[key] ?? fallback),
