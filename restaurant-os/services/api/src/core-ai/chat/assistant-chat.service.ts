@@ -36,6 +36,7 @@ import {
   type StructuredChatClaim,
 } from './chat-claims';
 import {
+  aiToolTimeoutMs,
   ChatExecutionGovernorService,
   withAiToolTimeout,
 } from './chat-execution-governor.service';
@@ -550,178 +551,182 @@ export class AssistantChatService {
       if (!canUseChatTool(name, permissions)) {
         return { error: 'ferramenta indisponível para esta sessão' };
       }
-      const result = await withAiToolTimeout(signal, async () => {
-        toolsUsed.add(name);
-        for (const permission of aiChatRequiredPermissions(name)) {
-          requiredPermissions.add(permission);
-        }
-        const now = new Date();
-        let output: unknown;
-        switch (name) {
-          case 'get_current_situation': {
-            const gathered = await this.evidence.gather(
-              tenantId,
-              branchId,
-              now,
-            );
-            const visibleEvidence = gathered.evidence.filter((item) =>
-              canExposeChatEvidence(item.kind, permissions),
-            );
-            for (const item of visibleEvidence) {
-              requiredPermissions.add(permissionForChatEvidence(item.kind));
-              sourceRefs.set(item.ref, item.summary);
-              guardEvidence.set(item.ref, item);
-            }
-            output = {
-              riskLevel: gathered.riskLevel,
-              evidence: visibleEvidence,
-            };
-            break;
+      const result = await withAiToolTimeout(
+        signal,
+        async () => {
+          toolsUsed.add(name);
+          for (const permission of aiChatRequiredPermissions(name)) {
+            requiredPermissions.add(permission);
           }
-          case 'get_forecast': {
-            const [forecast, accuracy] = await Promise.all([
-              this.forecast.peekLatest(tenantId, branchId),
-              this.forecastAccuracy.latest(tenantId, branchId),
-            ]);
-            const ref = `forecast:${branchId}`;
-            sourceRefs.set(ref, 'Previsão de ocupação');
-            output = { ref, forecast, accuracy };
-            break;
-          }
-          case 'get_operating_profile': {
-            const ref = `profile:${branchId}`;
-            sourceRefs.set(ref, 'Perfil operacional');
-            output = {
-              ref,
-              profile: await this.patterns.peekProfile(tenantId, branchId),
-            };
-            break;
-          }
-          case 'get_ai_performance': {
-            const ref = `ai-performance:${branchId}`;
-            sourceRefs.set(ref, 'Desempenho da IA');
-            output = {
-              ref,
-              performance: await this.feedback.evaluate(tenantId, branchId),
-            };
-            break;
-          }
-          case 'get_pending_actions': {
-            const pending = await this.actions.peekPending(
-              tenantId,
-              branchId,
-              now,
-            );
-            for (const rec of pending) {
-              const data = rec.actionData as { ref?: string } | null;
-              if (data?.ref) sourceRefs.set(data.ref, rec.title);
-            }
-            output = { actions: pending };
-            break;
-          }
-          case 'get_reviewed_help': {
-            const procedures = await this.reviewedHelp.search({
-              tenantId,
-              query:
-                typeof input.query === 'string' && input.query.trim()
-                  ? input.query
-                  : question,
-              permissions,
-            });
-            for (const procedure of procedures) {
-              for (const step of procedure.steps) {
-                sourceRefs.set(step.ref, procedure.title);
+          const now = new Date();
+          let output: unknown;
+          switch (name) {
+            case 'get_current_situation': {
+              const gathered = await this.evidence.gather(
+                tenantId,
+                branchId,
+                now,
+              );
+              const visibleEvidence = gathered.evidence.filter((item) =>
+                canExposeChatEvidence(item.kind, permissions),
+              );
+              for (const item of visibleEvidence) {
+                requiredPermissions.add(permissionForChatEvidence(item.kind));
+                sourceRefs.set(item.ref, item.summary);
+                guardEvidence.set(item.ref, item);
               }
+              output = {
+                riskLevel: gathered.riskLevel,
+                evidence: visibleEvidence,
+              };
+              break;
             }
-            output = { procedures };
-            break;
-          }
-          case 'get_menu': {
-            output = await this.toolMenu(tenantId, branchId, now, sourceRefs);
-            break;
-          }
-          case 'get_sales': {
-            const ref = `sales:${branchId}`;
-            sourceRefs.set(ref, 'Vendas por produto');
-            output = withToolRef(
-              ref,
-              await this.toolSales(
+            case 'get_forecast': {
+              const [forecast, accuracy] = await Promise.all([
+                this.forecast.peekLatest(tenantId, branchId),
+                this.forecastAccuracy.latest(tenantId, branchId),
+              ]);
+              const ref = `forecast:${branchId}`;
+              sourceRefs.set(ref, 'Previsão de ocupação');
+              output = { ref, forecast, accuracy };
+              break;
+            }
+            case 'get_operating_profile': {
+              const ref = `profile:${branchId}`;
+              sourceRefs.set(ref, 'Perfil operacional');
+              output = {
+                ref,
+                profile: await this.patterns.peekProfile(tenantId, branchId),
+              };
+              break;
+            }
+            case 'get_ai_performance': {
+              const ref = `ai-performance:${branchId}`;
+              sourceRefs.set(ref, 'Desempenho da IA');
+              output = {
+                ref,
+                performance: await this.feedback.evaluate(tenantId, branchId),
+              };
+              break;
+            }
+            case 'get_pending_actions': {
+              const pending = await this.actions.peekPending(
                 tenantId,
                 branchId,
                 now,
-                Number(input.days) || 30,
-              ),
-            );
-            break;
-          }
-          case 'get_inventory': {
-            const ref = `inventory:${branchId}`;
-            sourceRefs.set(ref, 'Estoque de insumos');
-            output = withToolRef(
-              ref,
-              await this.toolInventory(tenantId, branchId),
-            );
-            break;
-          }
-          case 'get_learned_patterns': {
-            const hyp = await this.consolidation
-              .latest(tenantId, branchId)
-              .catch(() => null);
-            const ref = `learning:${branchId}`;
-            sourceRefs.set(ref, 'Padrões observados');
-            output = {
-              ref,
-              patterns: (hyp?.items ?? []).map((h) => h.statement),
-            };
-            break;
-          }
-          case 'get_ai_impact': {
-            const ref = `ai-impact:${branchId}`;
-            sourceRefs.set(ref, 'Impacto medido da IA');
-            output = {
-              ref,
-              impact: await this.economics.report(tenantId, branchId, 7, now),
-            };
-            break;
-          }
-          case 'get_what_works': {
-            const ref = `learning:${branchId}`;
-            sourceRefs.set(ref, 'Crédito das recomendações');
-            output = {
-              ref,
-              arms: await this.bandit.report(tenantId, branchId),
-            };
-            break;
-          }
-          case 'get_delivery_ops': {
-            const ref = `delivery:${branchId}`;
-            sourceRefs.set(ref, 'Operação de delivery');
-            output = withToolRef(
-              ref,
-              await this.toolDelivery(
+              );
+              for (const rec of pending) {
+                const data = rec.actionData as { ref?: string } | null;
+                if (data?.ref) sourceRefs.set(data.ref, rec.title);
+              }
+              output = { actions: pending };
+              break;
+            }
+            case 'get_reviewed_help': {
+              const procedures = await this.reviewedHelp.search({
                 tenantId,
-                branchId,
-                now,
-                sourceRefs,
-                regionalization,
-              ),
-            );
-            break;
+                query:
+                  typeof input.query === 'string' && input.query.trim()
+                    ? input.query
+                    : question,
+                permissions,
+              });
+              for (const procedure of procedures) {
+                for (const step of procedure.steps) {
+                  sourceRefs.set(step.ref, procedure.title);
+                }
+              }
+              output = { procedures };
+              break;
+            }
+            case 'get_menu': {
+              output = await this.toolMenu(tenantId, branchId, now, sourceRefs);
+              break;
+            }
+            case 'get_sales': {
+              const ref = `sales:${branchId}`;
+              sourceRefs.set(ref, 'Vendas por produto');
+              output = withToolRef(
+                ref,
+                await this.toolSales(
+                  tenantId,
+                  branchId,
+                  now,
+                  Number(input.days) || 30,
+                ),
+              );
+              break;
+            }
+            case 'get_inventory': {
+              const ref = `inventory:${branchId}`;
+              sourceRefs.set(ref, 'Estoque de insumos');
+              output = withToolRef(
+                ref,
+                await this.toolInventory(tenantId, branchId),
+              );
+              break;
+            }
+            case 'get_learned_patterns': {
+              const hyp = await this.consolidation
+                .latest(tenantId, branchId)
+                .catch(() => null);
+              const ref = `learning:${branchId}`;
+              sourceRefs.set(ref, 'Padrões observados');
+              output = {
+                ref,
+                patterns: (hyp?.items ?? []).map((h) => h.statement),
+              };
+              break;
+            }
+            case 'get_ai_impact': {
+              const ref = `ai-impact:${branchId}`;
+              sourceRefs.set(ref, 'Impacto medido da IA');
+              output = {
+                ref,
+                impact: await this.economics.report(tenantId, branchId, 7, now),
+              };
+              break;
+            }
+            case 'get_what_works': {
+              const ref = `learning:${branchId}`;
+              sourceRefs.set(ref, 'Crédito das recomendações');
+              output = {
+                ref,
+                arms: await this.bandit.report(tenantId, branchId),
+              };
+              break;
+            }
+            case 'get_delivery_ops': {
+              const ref = `delivery:${branchId}`;
+              sourceRefs.set(ref, 'Operação de delivery');
+              output = withToolRef(
+                ref,
+                await this.toolDelivery(
+                  tenantId,
+                  branchId,
+                  now,
+                  sourceRefs,
+                  regionalization,
+                ),
+              );
+              break;
+            }
+            default:
+              output = { error: 'ferramenta desconhecida' };
           }
-          default:
-            output = { error: 'ferramenta desconhecida' };
-        }
 
-        const safeOutput = sanitizeAiPayload(output);
-        collectToolEvidence(
-          safeOutput,
-          name,
-          guardEvidence,
-          regionalization,
-          claimEvidence,
-        );
-        return safeOutput;
-      });
+          const safeOutput = sanitizeAiPayload(output);
+          collectToolEvidence(
+            safeOutput,
+            name,
+            guardEvidence,
+            regionalization,
+            claimEvidence,
+          );
+          return safeOutput;
+        },
+        aiToolTimeoutMs(name),
+      );
       signal.throwIfAborted();
       return result;
     };

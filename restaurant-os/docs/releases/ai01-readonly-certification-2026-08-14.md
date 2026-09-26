@@ -6,7 +6,7 @@ chamada de rede). As paredes que continuam de pé:
 
 - preflight recusa credencial/provider externo em produção
   (`AI_EXTERNAL_PROVIDER_NOT_CERTIFIED` / `AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED`,
-  `config/production-deploy-preflight.ts:292-311`);
+  `config/production-deploy-preflight.ts:394-412`);
 - `shadow` e `autonomous` seguem congelados
   (`BETA_BLOCKED_AI_MODES`, `config/release-capabilities.ts`);
 - o resolver força `AI_MODE='off'` em produção se houver provider de rede,
@@ -33,7 +33,7 @@ Caminhos relativos a `services/api/src` salvo indicação.
 | Resposta determinística (sem provider) honesta e marcada | `core-ai/chat/assistant-chat.deterministic.spec.ts` (novo): `provider.enabled=false` → `source:'deterministic'`, resumo real das ferramentas, motivo explícito, zero chamadas de provider; seleção do modo: `core-ai/providers/provider-router.service.spec.ts:27`; default do env: `config/ai-provider.env.spec.ts:11` |
 | Deadline total 20–25s | 24s em `core-ai/chat/chat-execution.policy.ts:1`; `core-ai/chat/chat-execution-governor.service.spec.ts:188` (provider que ignora AbortSignal), `:265` (fence antes do timeout); ponta a ponta com timers falsos: `core-ai/chat/assistant-chat.security.spec.ts:395` |
 | Máximo duas rodadas | `core-ai/chat/assistant-chat.deterministic.spec.ts` (novo): 2ª rodada vai com `tools: []` e `toolChoice: 'none'`; insistência em ferramenta não roda 3ª rodada — cai no fallback determinístico |
-| Timeout por tool | `core-ai/chat/chat-execution-governor.service.spec.ts:291` (tool lenta falha no próprio timeout, 408). Nota: o `timeoutMs` declarado no registry (8s em 4 tools) não é lido — todas rodam no default de 5s, MAIS restritivo que o declarado |
+| Timeout por tool | `core-ai/chat/chat-execution-governor.service.spec.ts:297` (tool lenta falha no próprio timeout, 408). Nota: até 26/09/2026 o `timeoutMs` declarado no registry (8s em 4 tools) não era lido (todas rodavam no default de 5s); desde então o governor honra o valor declarado, com fallback ao global (`aiToolTimeoutMs`, `:311` e `:320`) |
 | Top-N/context budget | `core-ai/chat/assistant-chat.security.spec.ts:185` (largura/profundidade/24k serializados) |
 | Rate por usuário e semáforo tenant | Processo: `core-ai/chat/chat-execution-governor.service.spec.ts:43,84`; entre réplicas: `core-ai/chat/chat-distributed-admission.service.spec.ts:23,49,79`; Postgres real: `core-ai/chat/chat-conversation.integration.spec.ts:772` |
 | Cancelamento e idempotência | `core-ai/chat/chat-execution-governor.service.spec.ts:24,122,158,265`; `core-ai/chat/chat-conversation.service.spec.ts:454,508,542,577,607`; `core-ai/chat/chat-conversation.integration.spec.ts:430,498`; resposta pós-cancelamento não persiste: `core-ai/chat/assistant-chat.security.spec.ts:358`; `core-ai/providers/ai-provider.gateway.spec.ts:129` |

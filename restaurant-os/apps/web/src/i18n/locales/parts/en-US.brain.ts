@@ -121,7 +121,7 @@ const enUSBrain: BrainResource = {
       },
       llmBanner: {
         title: "{{name}} in local mode.",
-        before: "Without the Claude key (",
+        before: "Without the AI provider key (",
         after:
           "), the AI answers by rules — without full reasoning. Set the key in your deploy (Railway) to turn on real intelligence.",
       },
@@ -216,7 +216,7 @@ const enUSBrain: BrainResource = {
       assistant: {
         title: "Assistant",
         subtitle: "analyzing in real time",
-        sourceLlm: "CLAUDE",
+        sourceLlm: "MODEL",
         sourceRules: "RULES",
       },
       actions: {
@@ -306,7 +306,7 @@ const enUSBrain: BrainResource = {
       thinking: "{{name}} is thinking…",
       liveThinking: "Sinapse is consulting the authorized sources.",
       liveReady: "Sinapse's response is available.",
-      sourceLlm: "Claude · over real evidence",
+      sourceLlm: "Language model · over real evidence",
       sourceDeterministic: "Deterministic mode",
       copyResponse: "Copy response",
       copied: "Copied",
