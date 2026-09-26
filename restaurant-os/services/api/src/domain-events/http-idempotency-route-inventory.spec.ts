@@ -341,11 +341,22 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // embrulho HTTP em volta so garante `Idempotency-Key` obrigatorio na
   // fronteira e a transacao ambiente. Nao e skip: e dinheiro de rua entrando
   // no caixa, e um duplo clique nao pode receber duas vezes.
-  total: 295,
-  required: 245,
+  //
+  // +1 em `total` e `required` (26/09/2026): `POST /delivery/sinapse/
+  // decisions/:decisionId/action`, a SINAPSE CHEGADA — o operador diz o que
+  // fez com a sugestao de saida (aceitou, sobrepos com motivo, ignorou).
+  // REQUIRED com `execution: 'http'` (`sinapse.arrival.decision-action`):
+  // escreve so no nosso banco (`AiDecisionLog.decisionData` + `decidedBy`),
+  // sem rede, e o recibo devolve a mesma resposta a uma retentativa. A acao e
+  // naturalmente idempotente — repetir ACCEPTED nao muda nada —, e por isso
+  // NAO e skip: o inventario pede que toda mutacao declare sua politica, e o
+  // recibo e o que impede um duplo clique de gravar duas trilhas da mesma
+  // decisao. Nao despacha, nao atribui e nao toca a entrega.
+  total: 296,
+  required: 246,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '574f0293533f02315fedacb9754534502c9820f7347960944b002914d8d95e8f',
+  sha256: 'b4fe453fde994e5b45add48a4b7d302962fdd5af9dc1f1a14c586cc631bb16f2',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

@@ -314,6 +314,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // mapa: sao leituras de estado, e o valor do codigo da porta nao sai delas.
   'GET /delivery/runs/:runId | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/runs/:runId/receipt | delivery.view | ReleaseCapabilityGuard',
+  // 26/09/2026 — SINAPSE CHEGADA. Ler o plano de saidas e `delivery.view`,
+  // como o mapa: e leitura de estado (ids de parada e horas), sem nome,
+  // telefone nem endereco. A capability e a do modulo de entregas.
+  'GET /delivery/sinapse/departures | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/summary | delivery.view | ReleaseCapabilityGuard',
   'GET /documents/bar-ticket/:ticketId | document.print_bar',
   'GET /documents/bar-ticket/:ticketId/escpos | document.print_bar',
@@ -382,6 +386,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /integrations/readiness | settings.view',
   'GET /kitchen-stations | product.view',
   'GET /kitchen-stations/:id | product.view',
+  // 26/09/2026 — SINAPSE CHEGADA: a dica de "pronto ate quando" para a
+  // cozinha custa a mesma permissao da fila do KDS. Sob `ReleaseCapabilityGuard`
+  // (DELIVERY_ENABLED) porque deriva do plano de entregas.
+  'GET /kitchen/departure-hints | kitchen.queue.view | ReleaseCapabilityGuard',
   'GET /kitchen/ranking | kitchen.queue.view',
   'GET /kitchen/tickets | kitchen.queue.view',
   'GET /kitchen/tickets/:id | kitchen.queue.view',
@@ -693,6 +701,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // retorno do entregador, que no unitario custa `delivery.return`. Um cargo
   // que pode uma e nao a outra nao pode o gesto que faz as duas.
   'POST /delivery/runs/:runId/collect | delivery.deliver+delivery.return | ReleaseCapabilityGuard',
+  // 26/09/2026 — SINAPSE CHEGADA: dizer o que fez com a sugestao (aceitou,
+  // sobrepos, ignorou) e `delivery.dispatch` — quem pode despachar e quem
+  // responde pela decisao de sair ou esperar. Nao move entrega nenhuma.
+  'POST /delivery/sinapse/decisions/:decisionId/action | delivery.dispatch | ReleaseCapabilityGuard',
   'POST /documents/print-log | document.view',
   // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
   'POST /edge-print/watch/heartbeat | order.view',

@@ -1,0 +1,505 @@
+import { randomUUID } from 'node:crypto';
+import { NotFoundException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../database/prisma.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../../testing/tenant-integration-harness';
+import { ArrivalController } from './arrival.controller';
+import { ArrivalDataService } from './arrival-data.service';
+import {
+  ArrivalService,
+  SINAPSE_ARRIVAL_ACTOR,
+  SINAPSE_ARRIVAL_DECISION_TYPE,
+  SINAPSE_ARRIVAL_MODE_ENV,
+} from './arrival.service';
+import { isPiiKey, type DecisionRecord } from './decision-log';
+
+/**
+ * SINAPSE CHEGADA contra o Postgres descartavel: E01, E02, E03 e E05 da
+ * matriz de cenarios, mais o isolamento por filial da acao do operador.
+ *
+ * Cada cenario semeia a PROPRIA filial (mesmo tenant): a Sinapse le a filial
+ * inteira, e uma parada de outro cenario mudaria o plano.
+ */
+describe('Sinapse Chegada — integracao', () => {
+  let prisma: PrismaService;
+  let tenantId: string;
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
+
+  const NOW = new Date('2026-09-26T18:00:00.000Z');
+  const at = (minutes: number): Date =>
+    new Date(NOW.getTime() + minutes * 60_000);
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    prisma = fixture.createPrisma(configService(databaseUrl));
+    await prisma.onModuleInit();
+
+    tenantId = randomUUID();
+    await fixture.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Sinapse chegada tenant',
+        slug: `sinapse-arrival-${randomUUID()}`,
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.onModuleDestroy();
+  });
+
+  function services(mode: 'OBSERVE' | 'ASSIST') {
+    const config = {
+      get: jest.fn((key: string) =>
+        key === SINAPSE_ARRIVAL_MODE_ENV ? mode : undefined,
+      ),
+    } as unknown as ConfigService;
+    const service = new ArrivalService(
+      prisma,
+      new ArrivalDataService(prisma),
+      config,
+    );
+    return { service, controller: new ArrivalController(service) };
+  }
+
+  interface BranchSeed {
+    branchId: string;
+    stationId: string;
+    userId: string;
+  }
+
+  async function seedBranch(): Promise<BranchSeed> {
+    const branchId = randomUUID();
+    await prisma.branch.create({
+      data: {
+        id: branchId,
+        tenantId,
+        name: 'Pizzaria da Sinapse',
+        slug: `sinapse-${randomUUID()}`,
+        latitude: -23.55,
+        longitude: -46.63,
+      },
+    });
+    const station = await prisma.kitchenStation.create({
+      data: { tenantId, branchId, name: 'Forno' },
+      select: { id: true },
+    });
+    return {
+      branchId,
+      stationId: station.id,
+      userId: `operador-${randomUUID()}`,
+    };
+  }
+
+  async function seedCourier(
+    branchId: string,
+    status: 'AVAILABLE' | 'ON_ROUTE' | 'OFFLINE',
+  ) {
+    return prisma.courier.create({
+      data: { tenantId, branchId, name: 'Motoboy', status, isActive: true },
+      select: { id: true },
+    });
+  }
+
+  /**
+   * Pedido de cozinha com um item (10 min de regra) + entrega PENDING.
+   * `kitchen: 'ready'` deixa a comanda READY com hora; `'started'` deixa a
+   * comanda IN_PREPARATION desde `startedMinutesAgo`.
+   */
+  async function seedDelivery(
+    seed: BranchSeed,
+    options: {
+      kitchen: 'ready' | 'started';
+      startedMinutesAgo?: number;
+      readyMinutesAgo?: number;
+      lat?: number;
+      lng?: number;
+    },
+  ) {
+    const product = await prisma.product.create({
+      data: {
+        tenantId,
+        branchId: seed.branchId,
+        kitchenStationId: seed.stationId,
+        name: 'Pizza',
+        priceCents: 5_000,
+        preparationTimeMinutes: 10,
+      },
+      select: { id: true },
+    });
+    const order = await prisma.order.create({
+      data: {
+        tenantId,
+        branchId: seed.branchId,
+        channel: 'DELIVERY',
+        status: 'IN_PREPARATION',
+        createdBy: seed.userId,
+        customerName: 'Cliente Sigiloso',
+        customerPhone: '11999990000',
+      },
+      select: { id: true },
+    });
+    await prisma.orderItem.create({
+      data: {
+        tenantId,
+        branchId: seed.branchId,
+        orderId: order.id,
+        productId: product.id,
+        kitchenStationId: seed.stationId,
+        quantity: 1,
+        unitPriceCents: 5_000,
+        status: 'IN_PREPARATION',
+      },
+    });
+    await prisma.kitchenTicket.create({
+      data: {
+        tenantId,
+        branchId: seed.branchId,
+        orderId: order.id,
+        kitchenStationId: seed.stationId,
+        createdAt: at(-(options.startedMinutesAgo ?? 12) - 1),
+        ...(options.kitchen === 'ready'
+          ? {
+              status: 'READY',
+              startedAt: at(-(options.readyMinutesAgo ?? 3) - 9),
+              readyAt: at(-(options.readyMinutesAgo ?? 3)),
+            }
+          : {
+              status: 'IN_PREPARATION',
+              startedAt: at(-(options.startedMinutesAgo ?? 4)),
+            }),
+      },
+    });
+    const delivery = await prisma.deliveryOrder.create({
+      data: {
+        tenantId,
+        branchId: seed.branchId,
+        orderId: order.id,
+        code: `#D-${randomUUID().slice(0, 4)}`,
+        customerName: 'Cliente Sigiloso',
+        phone: '11999990000',
+        addressLine: 'Rua Secreta, 123',
+        neighborhood: 'Centro',
+        latitude: options.lat ?? -23.552,
+        longitude: options.lng ?? -46.632,
+        items: [{ name: 'Pizza', qty: 1 }],
+        totalCents: 5_000,
+        status: 'PENDING',
+        promisedDeadlineAt: at(40),
+      },
+      select: { id: true },
+    });
+    return { orderId: order.id, deliveryId: delivery.id };
+  }
+
+  ti(
+    'E01: dois pedidos prontos e um entregador disponivel -> DEPART_NOW com os dois',
+    async () => {
+      const seed = await seedBranch();
+      const courier = await seedCourier(seed.branchId, 'AVAILABLE');
+      const a = await seedDelivery(seed, {
+        kitchen: 'ready',
+        lat: -23.552,
+        lng: -46.632,
+      });
+      const b = await seedDelivery(seed, {
+        kitchen: 'ready',
+        lat: -23.553,
+        lng: -46.634,
+      });
+
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+
+      expect(out.mode).toBe('ASSIST');
+      expect(out.plan?.status).toBe('FEASIBLE');
+      expect(out.plan?.runs).toHaveLength(1);
+      expect(out.plan?.dataQuality.matrixSource).toBe('estimate');
+      expect(out.suggestion).toMatchObject({
+        kind: 'DEPART_NOW',
+        courierId: courier.id,
+        departAt: NOW.toISOString(),
+        waitingForStopIds: [],
+      });
+      expect([...out.suggestion!.stopIds].sort()).toEqual(
+        [a.deliveryId, b.deliveryId].sort(),
+      );
+      expect(out.stops.map((s) => s.readyBasis)).toEqual([
+        'observed',
+        'observed',
+      ]);
+      expect(out.stops.every((s) => s.quality === 'UNKNOWN')).toBe(true);
+      expect(out.missing).toEqual([]);
+      expect(out.decisionId).toEqual(expect.any(String));
+    },
+  );
+
+  ti(
+    'E02: um pronto e um previsto para daqui a 6 min -> WAIT_FOR_READY com waitingForStopIds',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      const ready = await seedDelivery(seed, { kitchen: 'ready' });
+      const cooking = await seedDelivery(seed, {
+        kitchen: 'started',
+        startedMinutesAgo: 4,
+        lat: -23.553,
+        lng: -46.634,
+      });
+
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+
+      expect(out.plan?.runs).toHaveLength(1);
+      expect(out.suggestion).toMatchObject({
+        kind: 'WAIT_FOR_READY',
+        departAt: at(6).toISOString(),
+        waitingForStopIds: [cooking.deliveryId],
+      });
+      expect([...out.suggestion!.stopIds].sort()).toEqual(
+        [ready.deliveryId, cooking.deliveryId].sort(),
+      );
+      const forecast = out.stops.find((s) => s.id === cooking.deliveryId);
+      expect(forecast).toMatchObject({
+        readyBasis: 'forecast',
+        readyAt: at(6).toISOString(),
+      });
+      expect(out.stops.find((s) => s.id === ready.deliveryId)?.readyBasis).toBe(
+        'observed',
+      );
+
+      // A cozinha recebe a dica derivada do MESMO plano: a parada em preparo e
+      // a que segura a saida; pronta ate a saida menos a folga de coleta.
+      const hints = await service.departureHints(tenantId, seed.branchId, NOW);
+      expect(hints.hints).toHaveLength(2);
+      expect(
+        hints.hints.find((h) => h.deliveryId === cooking.deliveryId),
+      ).toMatchObject({
+        orderId: cooking.orderId,
+        departAt: at(6).toISOString(),
+        readyBy: at(4).toISOString(),
+        runStopCount: 2,
+        blocking: true,
+      });
+      expect(
+        hints.hints.find((h) => h.deliveryId === ready.deliveryId)?.blocking,
+      ).toBe(false);
+    },
+  );
+
+  ti(
+    'E03: sem entregador (todos OFFLINE) -> NO_COURIER; plano INFEASIBLE com o motivo',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'OFFLINE');
+      const a = await seedDelivery(seed, { kitchen: 'ready' });
+
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+
+      expect(out.plan?.status).toBe('INFEASIBLE');
+      expect(out.plan?.runs).toEqual([]);
+      expect(out.suggestion).toMatchObject({
+        kind: 'NO_COURIER',
+        courierId: null,
+        stopIds: [a.deliveryId],
+        departAt: null,
+      });
+      expect(out.plan?.violations[0]).toMatchObject({
+        code: 'NO_COURIER',
+        stopId: a.deliveryId,
+      });
+    },
+  );
+
+  ti(
+    'OBSERVE: calcula e registra, mas a doca e a cozinha nao veem sugestao',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      await seedDelivery(seed, { kitchen: 'ready' });
+
+      const { service } = services('OBSERVE');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+      expect(out.mode).toBe('OBSERVE');
+      expect(out.suggestion).toBeNull();
+      expect(out.plan?.runs).toHaveLength(1);
+      expect(out.decisionId).toEqual(expect.any(String));
+      const hints = await service.departureHints(tenantId, seed.branchId, NOW);
+      expect(hints.hints).toEqual([]);
+
+      const row = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: out.decisionId!, tenantId, branchId: seed.branchId },
+      });
+      expect((row.decisionData as unknown as DecisionRecord).mode).toBe(
+        'OBSERVE',
+      );
+    },
+  );
+
+  ti(
+    'E05: registro persistido e redigido; a acao do operador entra pela rota POST; dedupe por inputsDigest',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      await seedDelivery(seed, { kitchen: 'ready' });
+
+      const { service, controller } = services('ASSIST');
+      const first = await service.departures(tenantId, seed.branchId, NOW);
+      const again = await service.departures(
+        tenantId,
+        seed.branchId,
+        new Date(NOW.getTime() + 20_000),
+      );
+      expect(again.decisionId).toBe(first.decisionId);
+      await expect(
+        prisma.aiDecisionLog.count({
+          where: {
+            tenantId,
+            branchId: seed.branchId,
+            decisionType: SINAPSE_ARRIVAL_DECISION_TYPE,
+          },
+        }),
+      ).resolves.toBe(1);
+
+      const stored = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: first.decisionId!, tenantId, branchId: seed.branchId },
+      });
+      expect(stored.decidedBy).toBe(SINAPSE_ARRIVAL_ACTOR);
+      const record = stored.decisionData as unknown as DecisionRecord;
+      expect(record).toMatchObject({
+        kind: 'RUN_PLAN',
+        mode: 'ASSIST',
+        tenantId,
+        branchId: seed.branchId,
+        operatorAction: null,
+        inputsVersion: 'sinapse.arrival.run-plan.v1',
+      });
+      const keys = new Set<string>();
+      collectKeys(record, keys);
+      expect([...keys].filter((k) => isPiiKey(k))).toEqual([]);
+      const json = JSON.stringify(record);
+      for (const forbidden of [
+        'Cliente Sigiloso',
+        '11999990000',
+        'Rua Secreta',
+        '-23.55',
+        '-46.63',
+      ]) {
+        expect(json).not.toContain(forbidden);
+      }
+
+      const acted = await controller.action(
+        {
+          sub: seed.userId,
+          tenantId,
+          branchId: seed.branchId,
+          email: 'operador@example.com',
+        },
+        first.decisionId!,
+        { action: 'OVERRIDDEN', overrideReason: 'cliente pediu para esperar' },
+      );
+      expect(acted).toEqual({
+        decisionId: first.decisionId,
+        operatorAction: 'OVERRIDDEN',
+        overrideReason: 'cliente pediu para esperar',
+      });
+      const after = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: first.decisionId!, tenantId, branchId: seed.branchId },
+      });
+      expect(after.decidedBy).toBe(seed.userId);
+      expect(after.decisionData).toMatchObject({
+        operatorAction: 'OVERRIDDEN',
+        overrideReason: 'cliente pediu para esperar',
+        inputsDigest: record.inputsDigest,
+      });
+    },
+  );
+
+  ti(
+    'isolamento por filial: agir sobre decisao de outra filial e 404',
+    async () => {
+      const seedA = await seedBranch();
+      await seedCourier(seedA.branchId, 'AVAILABLE');
+      await seedDelivery(seedA, { kitchen: 'ready' });
+      const seedB = await seedBranch();
+
+      const { service, controller } = services('ASSIST');
+      const decisionOfA = await service.departures(
+        tenantId,
+        seedA.branchId,
+        NOW,
+      );
+
+      await expect(
+        controller.action(
+          {
+            sub: seedB.userId,
+            tenantId,
+            branchId: seedB.branchId,
+            email: 'operador-b@example.com',
+          },
+          decisionOfA.decisionId!,
+          { action: 'ACCEPTED' },
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const untouched = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: {
+          id: decisionOfA.decisionId!,
+          tenantId,
+          branchId: seedA.branchId,
+        },
+      });
+      expect(untouched.decidedBy).toBe(SINAPSE_ARRIVAL_ACTOR);
+      expect(
+        (untouched.decisionData as unknown as DecisionRecord).operatorAction,
+      ).toBeNull();
+    },
+  );
+});
+
+function collectKeys(value: unknown, out: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectKeys(item, out);
+    return;
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, inner] of Object.entries(value)) {
+      out.add(key);
+      collectKeys(inner, out);
+    }
+  }
+}
+
+function configService(databaseUrl: string): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      if (key === 'DATABASE_POOL_SIZE') return 2;
+      if (key === 'NODE_ENV') return 'test';
+      return fallback;
+    }),
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}
