@@ -47,7 +47,9 @@ const panel = read("../components/integrations/IntegrationReadinessPanel.tsx");
  */
 const readinessLib = read("./integration-readiness.ts");
 const widget = read("../components/integrations/ChannelWidgetSlot.tsx");
-const center = read("../components/integrations/IntegrationCenter.tsx");
+const center = read(
+  "../components/integrations/IntegrationManagementCenter.tsx",
+);
 const css = read("../components/integrations/integrations.css");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");

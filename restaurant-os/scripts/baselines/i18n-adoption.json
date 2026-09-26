@@ -59,7 +59,7 @@
       "components/documents/TicketDocument.tsx": 1,
       "components/errors/SectionAccessDenied.tsx": 1,
       "components/floor-map/SalonView.tsx": 1,
-      "components/integrations/IntegrationCenter.tsx": 1,
+      "components/integrations/IntegrationManagementCenter.tsx": 1,
       "components/integrations/PartnerApplicationManager.tsx": 1,
       "components/integrations/WebhookDeliveryPortal.tsx": 1,
       "components/layout/AppShell.tsx": 1,

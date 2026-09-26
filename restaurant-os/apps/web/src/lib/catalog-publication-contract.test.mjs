@@ -36,7 +36,9 @@ const read = (relativePath) =>
   readFileSync(new URL(relativePath, import.meta.url), "utf8");
 
 const panel = read("../components/integrations/CatalogPublicationPanel.tsx");
-const center = read("../components/integrations/IntegrationCenter.tsx");
+const center = read(
+  "../components/integrations/IntegrationManagementCenter.tsx",
+);
 const dashboard = read("../pages/OperationalDashboard.tsx");
 const rules = read("./catalog-publication-ui.js");
 const apiClient = read("./api.ts");

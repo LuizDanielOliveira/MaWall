@@ -38,7 +38,7 @@ const read = (relative) =>
 const apiSource = read("./api.ts");
 const panel = read("../components/integrations/ChannelFinancePanel.tsx");
 const financeUi = read("./channel-finance-ui.ts");
-const center = read("../components/integrations/IntegrationCenter.tsx");
+const center = read("../components/integrations/IntegrationManagementCenter.tsx");
 const manifest = read("../components/integrations/integration-hub-manifest.ts");
 const dashboardRoute = read("./dashboard-route.js");
 const css = read("../components/integrations/integrations.css");
