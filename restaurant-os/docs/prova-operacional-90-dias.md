@@ -40,13 +40,13 @@ intervenções registradas.
 
 ## Fases e gates
 
-| Fase | Período | Operação | Gate de saída |
-| --- | --- | --- | --- |
-| contrato/setup | semana 0 | DPA, responsáveis, hipótese, acesso e dicionário | escopo e baseline assinados |
-| baseline | semanas 1–2/4 | somente leitura | completude ≥95%, divergência <1% |
-| shadow | semanas 3–4 | detecta sem influenciar | zero incidente crítico, alertas calibrados |
-| assist | semanas 5–8 | recomenda; humano aprova | uso semanal ≥70%, entendimento ≥70% |
-| prova | semanas 9–12 | repetição e outcome | dois resultados e economia avaliados |
+| Fase           | Período       | Operação                                         | Gate de saída                              |
+| -------------- | ------------- | ------------------------------------------------ | ------------------------------------------ |
+| contrato/setup | semana 0      | DPA, responsáveis, hipótese, acesso e dicionário | escopo e baseline assinados                |
+| baseline       | semanas 1–2/4 | somente leitura                                  | completude ≥95%, divergência <1%           |
+| shadow         | semanas 3–4   | detecta sem influenciar                          | zero incidente crítico, alertas calibrados |
+| assist         | semanas 5–8   | recomenda; humano aprova                         | uso semanal ≥70%, entendimento ≥70%        |
+| prova          | semanas 9–12  | repetição e outcome                              | dois resultados e economia avaliados       |
 
 ## Scorecard
 
@@ -90,6 +90,10 @@ intervenções precisam constar no relatório.
 - versão de prompt/modelo/política/action key.
 
 ## Oferta inicial a validar
+
+Esta oferta é referenciada, como valor de lista **não aprovado**, pelo rascunho
+[termos do piloto (aceite do dono PENDENTE, 25/09/2026)](./releases/termos-do-piloto-decisao-do-dono-PENDENTE-2026-09-25.md),
+que fixa R$ 0 no piloto.
 
 - 90 dias;
 - R$ 490 por filial/mês para design partner;

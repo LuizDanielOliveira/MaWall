@@ -8,10 +8,10 @@
 
 ## Responsáveis, com nome
 
-| Papel                                          | Quem                                          | Substituto                           |
-| ---------------------------------------------- | --------------------------------------------- | ------------------------------------ |
-| Encarregado de dados e comandante do incidente | Luiz Daniel Oliveira                          | `[preencher: substituto, se houver]` |
-| Canal por onde chegam avisos e pedidos         | `[preencher: e-mail do canal de privacidade]` | o mesmo                              |
+| Papel                                          | Quem                                                    | Substituto                           |
+| ---------------------------------------------- | ------------------------------------------------------- | ------------------------------------ |
+| Encarregado de dados e comandante do incidente | Luiz Daniel Oliveira                                    | `[preencher: substituto, se houver]` |
+| Canal por onde chegam avisos e pedidos         | mawalltecnologia@gmail.com (lido pelo dono; 25/09/2026) | o mesmo                              |
 
 Nas ausências, quem cobre é o substituto. Enquanto não houver um, o comandante
 deixa registrado quem responde por ele.

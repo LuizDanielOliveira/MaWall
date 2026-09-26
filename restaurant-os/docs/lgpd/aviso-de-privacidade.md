@@ -1,7 +1,8 @@
 # Aviso de privacidade
 
-> Rascunho de 25/09/2026, para revisão jurídica. A **Parte A** vai ao ar em
-> mawall.com.br (e com link no app) depois que o canal de privacidade existir.
+> Rascunho de 25/09/2026, para revisão jurídica. A **Parte A** vai ao ar na
+> URL pública do app/loja (com link no app), e em mawall.com.br quando o DNS
+> existir. O canal de privacidade já existe (25/09/2026).
 > A **Parte B** é um modelo que cada restaurante adapta e mostra aos clientes
 > dele, por exemplo no link de pedidos.
 
@@ -10,7 +11,7 @@
 ## Parte A — Aviso de privacidade do MaWall
 
 **Quem somos.** O MaWall é um sistema de gestão para restaurantes, operado por
-`[preencher: razão social]`, CNPJ `[preencher: CNPJ]`, com sede em
+Mawall Tecnologia LTDA, CNPJ 68.980.106/0001-32, com sede em
 `[preencher: endereço]`.
 
 **Dois papéis, conforme o dado.**
@@ -57,7 +58,8 @@ tela e a sessão de login, necessárias para funcionar. Não usamos cookies de
 publicidade.
 
 **Encarregado e canal de privacidade.** Luiz Daniel Oliveira,
-`[preencher: e-mail do canal de privacidade]`.
+mawalltecnologia@gmail.com (canal informado pelo dono em 25/09/2026; quando o DNS
+existir, passa a privacidade@mawall.com.br e este aviso muda a data).
 
 **Mudanças.** Quando este aviso mudar, a data no topo muda, e mudanças
 relevantes são avisadas no app.

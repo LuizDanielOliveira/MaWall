@@ -8,8 +8,8 @@
 **CONTROLADOR:** o restaurante contratante, identificado no contrato de
 assinatura.
 
-**OPERADOR:** `[preencher: razão social]`, CNPJ `[preencher: CNPJ]`, com sede
-em `[preencher: endereço]`, que opera o sistema MaWall.
+**OPERADOR:** Mawall Tecnologia LTDA, CNPJ 68.980.106/0001-32, com sede em
+`[preencher: endereço]`, que opera o sistema MaWall.
 
 As definições são as da Lei nº 13.709/2018 (LGPD), art. 5º.
 
@@ -168,8 +168,9 @@ CONTROLADOR.
 
 ## 13. Contatos
 
-- **OPERADOR:** encarregado Luiz Daniel Oliveira,
-  `[preencher: e-mail do canal de privacidade]`.
+- **OPERADOR:** encarregado Luiz Daniel Oliveira, mawalltecnologia@gmail.com
+  (informado pelo dono em 25/09/2026; migra para privacidade@mawall.com.br
+  quando o DNS existir).
 - **CONTROLADOR:** `[preencher no contrato: nome e e-mail do responsável no
 restaurante]`.
 

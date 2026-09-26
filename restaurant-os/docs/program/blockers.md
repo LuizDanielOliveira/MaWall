@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 84f29afdae2cfc78e035c2ca3727fd857ba6a8e8
+baseline_sha: 17f48fbef683af9e4e0f22da7d6199fd2f25ad8a
 generated_at: 2026-09-25
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 886
+source_snapshot_drift: 890
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 886 commits atrás de `84f29afd`.
+> O snapshot está 890 commits atrás de `17f48fbe`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -341,6 +341,14 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 - **Nota:** `MAIL-001` é a única capability do registry com maturidade declarada
   `PRODUCTION_PROVEN`. Isso é o **baseline declarado** pela fonte, não o
   resultado do evaluator, que a devolve `UNPROVEN` neste candidato.
+- **Observação 25/09, noite:** Só observação, sem mudar o estado: a evidência
+  `EV-20260825-MAIL-001-005` citada acima não está no repositório (nenhum
+  arquivo em docs/ a contém fora deste registro). Em 25/09 o titular disse não
+  ter visto `MAIL_ENABLED` na Railway; o inventário de 23/09 lista o nome no
+  serviço api e o valor não foi lido; o default do código é `false`/`noop`
+  (env.schema.ts:860-861). Tratado como desligado: convite e reset saem por link
+  copiado no painel e a fatura por e-mail fica SKIPPED_DISABLED
+  ([registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md)).
 
 ### `BLK-META-001` · WhatsApp oficial
 
@@ -426,6 +434,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   Sem o ID do pagamento não houve GET ao PSP nem leitura do banco, e o refund
   Pix segue sem certificação até essa leitura. Callback perdido e conciliação
   D+1 continuam pendentes.
+- **Observação 25/09, noite:** Capturas do titular (~23:18 UTC) mostram o
+  estorno no painel do PSP: ID 180817615060, Pix "Transferência bancária", R$
+  1,00, devolução R$ 0,99 mais cancelamento de taxa, total R$ 0,00
+  ([observação documental](../releases/evidence/mercadopago-pix-refund-owner-observation-2026-09-25.json)).
+  O
+  [relatório de liberações de setembro](../releases/evidence/mercadopago-released-money-report-transcription-2026-09-25.json)
+  confirma payment 11:32:40 e refund 11:34:47 (-03:00) e casa 180264030918 com a
+  leitura do estorno de cartão de 23/09. Continua sem GET ao PSP, RefundIntent
+  lida ou compensação; o ID agora permite a leitura que fecha. Conciliação D+1
+  segue sem importador.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
@@ -499,6 +517,13 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 - **Evidência que fecha:** delete/export/retention testados e documentos
   aprovados.
 - **Trabalho independente:** inventário, consent ledger e enforcement tests.
+- **Observação 25/09, noite:** O dono informou razão social (Mawall Tecnologia
+  LTDA), CNPJ (68.980.106/0001-32) e o canal de privacidade (gmail lido por ele;
+  migração futura para privacidade@mawall.com.br). Os quatro documentos de
+  [docs/lgpd](../lgpd/README.md) foram preenchidos; IA conferida como read-only
+  sem provedor externo. Pendentes: endereço da sede, revisão jurídica do DPA e
+  do aviso, purga de retenção ligada em produção (RETENTION_SWEEP/PURGE), valor
+  de MAIL_ENABLED, região no painel e tabletop de incidente. Estado inalterado.
 
 ### `BLK-OPENAI-001` · Contrato, segredo, custo e canary OpenAI
 
@@ -559,9 +584,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   14/08/2026 somente sobre o adapter determinístico
   (`docs/releases/ai01-readonly-certification-2026-08-14.md`).
 - **Estado medido:** trava `AI_01_AI_02_NOT_CERTIFIED` em
-  `release-capabilities.ts:256-260`. É um mecanismo separado do mapa condicional
+  `release-capabilities.ts:306-310`. É um mecanismo separado do mapa condicional
   (`BETA_BLOCKED_AI_MODES`), por isso escapou da primeira varredura de
   03/09/2026 — sem registro aqui até a reanálise do mesmo dia.
+- **Observação 25/09, noite:** Captura do titular mostra `AI_MODE=read-only` na
+  Railway; sem `AI_PROVIDER`/`OPENAI_API_KEY` no inventário de 23/09, a IA roda
+  sobre o motor determinístico e o preflight recusa provedor externo
+  (production-deploy-preflight.ts:394-412). Nenhum dado sai para provedor
+  externo. Isso confirma o teto atual; não avança shadow/autonomous nem muda o
+  estado
+  ([registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md)).
 
 ## F — Negócio, hardware e segurança externa
 
@@ -574,6 +606,13 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 - **Evidência que fecha:** baseline, piloto pago/assistido, métricas
   antes/depois e revisão.
 - **Trabalho independente:** scripts de piloto e demo tenant.
+- **Observação 25/09, noite:** O
+  [rascunho dos termos do piloto](../releases/termos-do-piloto-decisao-do-dono-PENDENTE-2026-09-25.md)
+  define partes (operador, restaurante controlador, sponsor, encarregado), 90
+  dias em três blocos de 30 com revisão, compromissos das duas partes, saída com
+  15 dias de aviso e pré-requisitos para assinar (DPA revisado, aviso publicado,
+  confirmações de MAIL/região/retenção, tabletop). Aceite do dono PENDENTE;
+  nenhum restaurante nomeado; estado inalterado.
 
 ### `BLK-PRICING-001` · Oferta, limites e suporte
 
@@ -584,6 +623,14 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 - **Evidência que fecha:** propostas/pilotos, CAC/payback, margem e suporte
   medidos.
 - **Trabalho independente:** entitlement model e metering fake.
+- **Observação 25/09, noite:** O dono pediu "veja o que é melhor" para os termos
+  do piloto. O
+  [rascunho](../releases/termos-do-piloto-decisao-do-dono-PENDENTE-2026-09-25.md)
+  propõe R$ 0 no piloto sem cobrança automática
+  (BILLING_LIFECYCLE_ENABLED=false), limites FOUNDATION_TRIAL v1 sem override,
+  suporte por severidade sem SLA comercial e lista fechada do que fica fora; a
+  oferta de R$ 490/filial/mês + R$ 1.500 permanece referência não aprovada.
+  Aceite do dono PENDENTE; estado inalterado.
 
 ### `BLK-HARDWARE-LAB-001` · Matriz mínima de dispositivos
 

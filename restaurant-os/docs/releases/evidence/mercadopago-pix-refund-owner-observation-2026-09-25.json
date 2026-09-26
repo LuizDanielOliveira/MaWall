@@ -1,0 +1,70 @@
+{
+  "schema": "mawall-psp-documentary-observation/1",
+  "source": "DOCUMENTARY_PSP_OBSERVATION",
+  "observedOn": "2026-09-25",
+  "sourceNote": "Duas capturas do painel do Mercado Pago (\"Detalhe da transação\") enviadas pelo titular às ~23:18 UTC de 25/09/2026, numa mensagem com cinco capturas. As imagens não são versionadas; ficam aqui só o hash SHA-256 de cada cópia recebida e a transcrição do que a tela mostra. Nenhuma leitura ao PSP e nenhuma leitura ao banco foram feitas para este registro.",
+  "providerPaymentId": "180817615060",
+  "providerReferenceSha256": "36535336c5c3d6008f456b857b2c21be685b3f908e49a4f2a66122fc9977ef22",
+  "rail": "PIX",
+  "providerPaymentMethodLabel": "Transferência bancária",
+  "currency": "BRL",
+  "amountCents": 100,
+  "feeCents": 1,
+  "refundedCents": 99,
+  "feeReversedCents": 1,
+  "netAfterRefundCents": 0,
+  "transactionTimeOnScreenLocal": "2026-09-25T11:31:00-03:00",
+  "refundedAtLocal": "2026-09-25T11:34:47-03:00",
+  "refundedAtNote": "Hora do lançamento `refund` no relatório de liberações de setembro/2026 (transcrição em mercadopago-released-money-report-transcription-2026-09-25.json), 14:34:47 UTC. A tela do detalhe mostra 11:31 como hora da transação; o relatório mostra o `payment` às 11:32:40 -03:00. O relato do titular (\"ESTORNO PIX CONFIRMADO\") chegou às 14:35:13 UTC, coerente com o refund das 14:34:47 UTC.",
+  "providerMessage": "Reembolso — Você devolveu o dinheiro ao comprador",
+  "screenBreakdown": {
+    "saleLabel": "Venda de produtos R$ 1",
+    "feesLabel": "Taxas -R$ 0,01",
+    "refundsLabel": "Reembolsos -R$ 0,99 (Cancelamento do pagamento recebido -R$ 1; Cancelamento de taxas R$ 0,01)",
+    "totalLabel": "Total da transação R$ 0,00",
+    "statusHistory": "2 alterações de status"
+  },
+  "externalReference": {
+    "prefix": "cc50c1f4-5b5",
+    "suffix": "f1abb3d72e56",
+    "complete": false,
+    "expectedForm": "UUID = PaymentCharge.id",
+    "note": "A tela trunca a referência adicional no meio. A forma (UUID) é a de PaymentCharge.id; o cliente do MaWall envia external_reference = charge.id (services/api/src/payments/mercadopago.client.ts:243 e :447). O valor completo não é conhecido por este registro."
+  },
+  "providerTransactionIdPrefix": "PIXE00000000",
+  "providerTransactionIdSuffix": "219426968083",
+  "providerTransactionIdComplete": false,
+  "description": "Pedido",
+  "descriptionMatchesCodeConstant": true,
+  "descriptionCodeReference": "services/api/src/payments/mercadopago.client.ts:241 (`description: 'Pedido'`)",
+  "captures": [
+    {
+      "receivedAt": "2026-09-25T23:18:00Z",
+      "receivedAtPrecision": "approximate",
+      "view": "Mercado Pago — Detalhe da transação (parte superior)",
+      "shows": "Venda de produtos R$ 1; Taxas -R$ 0,01; Reembolsos -R$ 0,99 (Cancelamento do pagamento recebido -R$ 1; Cancelamento de taxas R$ 0,01); Total da transação R$ 0,00; 25/set - 11:31; \"Reembolso — Você devolveu o dinheiro ao comprador\"; Meio de pagamento: Transferência bancária; N.º da transação 180817615060.",
+      "sha256": "134a1277cf72a4474718f3b54f74eed2934b66c3323d6374dc85f4b1c0572443"
+    },
+    {
+      "receivedAt": "2026-09-25T23:18:00Z",
+      "receivedAtPrecision": "approximate",
+      "view": "Mercado Pago — Detalhe da transação (continuação)",
+      "shows": "Referência adicional cc50c1f4-5b5…f1abb3d72e56 (truncada na tela); ID de transação PIXE00000000…219426968083 (truncado); cliente pagador identificado por e-mail (não transcrito); Descrição da venda: Pedido; Histórico: 2 alterações de status.",
+      "sha256": "38c079c6b99c1bd245eec1b8d04cdfd0596e759e892a362fe5888dbcf0f3f3c0"
+    }
+  ],
+  "providerRequests": 0,
+  "databaseRead": false,
+  "credentialValuesRecorded": false,
+  "payerPersonalDataRecorded": false,
+  "matchingLocalCharge": null,
+  "limits": [
+    "Não é um GET ao PSP: nenhuma chamada a /v1/payments/180817615060 foi feita; `status`, `status_detail`, `live_mode` e `transaction_amount_refunded` não foram lidos pela API.",
+    "Não é leitura do banco de produção: nenhuma PaymentCharge, RefundIntent ou compensação foi consultada.",
+    "Não prova RefundIntent SUCCEEDED/REFUNDED nem uma única compensação de 100 centavos no razão do MaWall; a tela do PSP mostra devolução de R$ 0,99 mais cancelamento de taxa de R$ 0,01, e a conciliação com o razão é outra leitura.",
+    "Não prova qual commit da API processou o estorno (a rota de identidade da frota é autenticada e não foi lida).",
+    "Não prova crédito na conta do comprador: \"Você devolveu o dinheiro ao comprador\" é a mensagem do PSP, não um extrato do pagador.",
+    "A referência adicional e o ID de transação estão truncados na tela; o casamento com um PaymentCharge.id exige a leitura pelo ID do pagamento.",
+    "O ID do pagamento (180817615060) agora é conhecido: a leitura READ ONLY futura pelo mesmo script de 23/09 (payment-provider-readonly) pode fechar a pendência de refund Pix; este registro não a fecha."
+  ]
+}
