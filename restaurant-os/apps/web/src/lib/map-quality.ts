@@ -173,13 +173,20 @@ export function createMapQualityMeter(
     longTaskMs = 0;
   };
 
+  /*
+   * A medida entra na janela ABERTA e so depois a janela e fechada, se
+   * `nowMs` ja passou do fim dela: o intervalo entre passos pertence a
+   * janela em que ele ACONTECEU (a que estava aberta quando o passo
+   * atrasou), nao a seguinte. Fechar antes de registrar empurrava o passo
+   * lento que cruza a fronteira para a janela nova — e um soluco a cada 2 s
+   * caia sempre "na proxima", sem condenar nenhuma. Uma pausa longa (aba
+   * oculta, laco dormindo) fecha a janela velha com o que ela tinha; o que
+   * nao foi medido nao conta.
+   */
+  const open = (nowMs: number) => {
+    if (!Number.isFinite(windowStart)) windowStart = nowMs;
+  };
   const rotate = (nowMs: number) => {
-    if (!Number.isFinite(windowStart)) {
-      windowStart = nowMs;
-      return;
-    }
-    // Uma pausa longa (aba oculta, laco dormindo) fecha a janela velha sem
-    // veredito extra: o que nao foi medido nao conta.
     if (nowMs - windowStart >= windowMs) closeWindow(nowMs);
   };
 
@@ -188,7 +195,7 @@ export function createMapQualityMeter(
   return {
     recordStep(nowMs, expectedStepMs = MAP_LOOP_STEP_MS) {
       if (disposed || !Number.isFinite(nowMs)) return;
-      rotate(nowMs);
+      open(nowMs);
       if (Number.isFinite(expectedStepMs) && expectedStepMs > expectedMax)
         expectedMax = expectedStepMs;
       if (Number.isFinite(lastStepAt)) {
@@ -198,12 +205,14 @@ export function createMapQualityMeter(
         if (gap >= 0 && gap < windowMs) intervals.push(gap);
       }
       lastStepAt = nowMs;
+      rotate(nowMs);
     },
     recordLongTask(durationMs, nowMs) {
       if (disposed || !Number.isFinite(durationMs) || durationMs <= 0) return;
       if (!Number.isFinite(nowMs)) return;
-      rotate(nowMs);
+      open(nowMs);
       longTaskMs += durationMs;
+      rotate(nowMs);
     },
     setPreference(mode) {
       if (disposed || preference === mode) return;

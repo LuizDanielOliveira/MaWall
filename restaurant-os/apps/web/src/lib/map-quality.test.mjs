@@ -51,35 +51,33 @@ const {
 );
 
 const STEP = 125;
+const WINDOW = MAP_QUALITY_WINDOW_MS;
 
-/** Um medidor com gravador de transicoes. */
+/** Um medidor com gravador de transicoes, e o primeiro passo em t=0. */
 function meterWithLog(options = {}) {
   const log = [];
   const meter = createMapQualityMeter({
     onChange: (mode, reason) => log.push(`${mode}:${reason}`),
     ...options,
   });
-  return { meter, log };
+  meter.recordStep(0, STEP);
+  return { meter, log, boundary: 0 };
 }
 
 /**
- * Anda `windows` janelas inteiras a partir de `from`, com passos de `gapMs`, e
- * devolve o relogio do ULTIMO passo. A proxima caminhada comeca em
- * `ultimo + gapDela`: o intervalo de transicao entre cadencias e o da nova
- * cadencia, nao o da velha. (Com 16 amostras por janela o p95 e o maximo:
- * um unico intervalo lento carregado de uma caminhada para a outra bastaria
- * para reprovar a janela — e isso e o medidor certo, nao um teste certo.)
+ * Anda `windows` janelas INTEIRAS a partir da fronteira `boundary` (o ultimo
+ * passo registrado esta exatamente nela), com passos de `gapMs`, e devolve a
+ * nova fronteira. `gapMs` divide a janela, entao cada caminhada abre e fecha
+ * as suas janelas sem carregar um intervalo da cadencia anterior para a
+ * proxima — o que importa e a cadencia DESTA caminhada.
  */
-function walk(meter, from, windows, gapMs, expected = STEP) {
-  let now = from;
-  let last = from;
-  const end = from + windows * MAP_QUALITY_WINDOW_MS;
-  while (now <= end) {
-    meter.recordStep(now, expected);
-    last = now;
-    now += gapMs;
+function walk(meter, boundary, windows, gapMs, expected = STEP) {
+  const steps = (windows * WINDOW) / gapMs;
+  assert.ok(Number.isInteger(steps), `${gapMs} nao divide a janela`);
+  for (let k = 1; k <= steps; k += 1) {
+    meter.recordStep(boundary + k * gapMs, expected);
   }
-  return last;
+  return boundary + windows * WINDOW;
 }
 
 test("as constantes do orcamento sao as combinadas", () => {
@@ -93,14 +91,10 @@ test("as constantes do orcamento sao as combinadas", () => {
 });
 
 test("nasce 'full' e anuncia uma vez; passos no ritmo nunca baixam a qualidade", () => {
-  const { meter, log } = meterWithLog();
+  const { meter, log, boundary } = meterWithLog();
   assert.deepEqual(log, ["full:initial"]);
-  // Um minuto de passos a 125 ms (com o jitter normal de 8 ms).
-  let now = 0;
-  for (let i = 0; i < 480; i += 1) {
-    meter.recordStep(now, STEP);
-    now += STEP + (i % 2 ? 8 : 0);
-  }
+  // Um minuto de passos a 125 ms.
+  walk(meter, boundary, 30, STEP);
   assert.equal(meter.effective(), "full");
   assert.deepEqual(log, ["full:initial"]);
 });
@@ -108,14 +102,14 @@ test("nasce 'full' e anuncia uma vez; passos no ritmo nunca baixam a qualidade",
 test("3 janelas ruins seguidas baixam para 'lite' pelo p95; 2 ruins e 1 boa nao", () => {
   const { meter, log } = meterWithLog();
   // Passos de 400 ms contra 125 previstos: p95 = 400 > 250 -> janela ruim.
-  let last = walk(meter, 0, 2, 400);
+  let b = walk(meter, 0, 2, 400);
   assert.equal(meter.effective(), "full", "duas ruins ainda nao decidem");
   // Uma janela boa zera a sequencia.
-  last = walk(meter, last + STEP, 1, STEP);
-  last = walk(meter, last + 400, 2, 400);
+  b = walk(meter, b, 1, STEP);
+  b = walk(meter, b, 2, 400);
   assert.equal(meter.effective(), "full", "a boa no meio zerou a contagem");
   // Tres seguidas: cai.
-  walk(meter, last + 400, 3, 400);
+  walk(meter, b, 3, 400);
   assert.equal(meter.effective(), "lite");
   assert.deepEqual(log, ["full:initial", "lite:step-p95"]);
 });
@@ -126,51 +120,52 @@ test("um unico soluco por janela, tres janelas seguidas, e engasgo — e o p95 o
    * Um intervalo de 300 ms (mais que o dobro do passo) por janela, tres
    * janelas seguidas, e a moto tropecando a cada 2 s na frente do operador.
    * O medidor tem de ver isso — e ver que UM soluco isolado nao decide nada.
+   * O soluco cruza a fronteira da janela de proposito: ele pertence a janela
+   * em que aconteceu, nao a seguinte.
    */
   const { meter } = meterWithLog();
   let now = 0;
   for (let janela = 0; janela < 3; janela += 1) {
     for (let i = 0; i < 14; i += 1) {
-      meter.recordStep(now, STEP);
       now += STEP;
+      meter.recordStep(now, STEP);
     }
-    meter.recordStep(now, STEP);
     now += 300;
+    meter.recordStep(now, STEP);
   }
-  // Fecha a terceira janela com o primeiro passo da quarta.
-  meter.recordStep(now, STEP);
   assert.equal(meter.automatic(), "lite");
   const { meter: isolado } = meterWithLog();
   now = 0;
-  for (let i = 0; i < 40; i += 1) {
-    isolado.recordStep(now, STEP);
+  for (let i = 1; i <= 40; i += 1) {
     now += i === 5 ? 300 : STEP;
+    isolado.recordStep(now, STEP);
   }
   assert.equal(isolado.automatic(), "full");
 });
 
-test("o p95 e relativo ao passo PREVISTO: no modo leve 250 ms de passo e ritmo normal", () => {
+test("o p95 e relativo ao passo PREVISTO: no modo leve 400 ms de passo ainda e ritmo", () => {
   const { meter } = meterWithLog();
-  // Passos de 260 ms com 250 previstos (o modo leve): p95 = 260 < 500.
-  walk(meter, 0, 6, 260, 250);
+  // Passos de 400 ms com 250 previstos (o modo leve): 400 < 500, boa.
+  walk(meter, 0, 6, 400, 250);
   assert.equal(meter.automatic(), "full");
-  // Os mesmos 260 ms com 125 previstos (o modo cheio): 260 > 250, ruim.
+  // Os mesmos 400 ms com 125 previstos (o modo cheio): 400 > 250, ruim.
   const { meter: cheio } = meterWithLog();
-  walk(cheio, 0, 4, 260, 125);
+  walk(cheio, 0, 4, 400, 125);
   assert.equal(cheio.automatic(), "lite");
 });
 
 test("tarefas longas somando mais que o limite na janela tambem baixam", () => {
   const { meter, log } = meterWithLog();
-  // A janela abre na PRIMEIRA medida (100 ms) e fecha com a primeira medida
-  // 2 s depois dela — e por isso a ultima janela precisa de um empurrao.
+  // Duas tarefas de 120 ms por janela (240 > 200). A janela abriu em t=0 e
+  // fecha com a primeira medida 2 s depois: cada nudge de 1 ms na fronteira
+  // ainda pertence a janela que fecha.
   let now = 0;
   for (let janela = 0; janela < 3; janela += 1) {
     meter.recordLongTask(120, now + 100);
     meter.recordLongTask(120, now + 900);
-    now += MAP_QUALITY_WINDOW_MS;
+    now += WINDOW;
+    meter.recordLongTask(1, now);
   }
-  meter.recordLongTask(1, now + 100);
   assert.equal(meter.effective(), "lite");
   assert.deepEqual(log, ["full:initial", "lite:long-tasks"]);
   // Tarefas somando MENOS que o limite nao contam como ruim.
@@ -179,23 +174,23 @@ test("tarefas longas somando mais que o limite na janela tambem baixam", () => {
   for (let janela = 0; janela < 6; janela += 1) {
     leve.recordLongTask(60, now + 100);
     leve.recordLongTask(60, now + 900);
-    now += MAP_QUALITY_WINDOW_MS;
+    now += WINDOW;
+    leve.recordLongTask(1, now);
   }
-  leve.recordLongTask(1, now + 100);
   assert.equal(leve.effective(), "full");
 });
 
 test("volta a 'full' so depois de 10 janelas boas SEGUIDAS", () => {
   const { meter, log } = meterWithLog();
-  let last = walk(meter, 0, 3, 400);
+  let b = walk(meter, 0, 3, 400);
   assert.equal(meter.effective(), "lite");
   // Nove boas e uma ruim: continua leve.
-  last = walk(meter, last + STEP, 9, STEP);
-  last = walk(meter, last + 400, 1, 400);
+  b = walk(meter, b, 9, STEP);
+  b = walk(meter, b, 1, 400);
   assert.equal(meter.effective(), "lite", "uma ruim zerou as nove boas");
-  last = walk(meter, last + STEP, 9, STEP);
+  b = walk(meter, b, 9, STEP);
   assert.equal(meter.effective(), "lite", "nove ainda nao sao dez");
-  walk(meter, last + STEP, 2, STEP);
+  walk(meter, b, 1, STEP);
   assert.equal(meter.effective(), "full");
   assert.deepEqual(log, ["full:initial", "lite:step-p95", "full:recovered"]);
 });
@@ -204,13 +199,13 @@ test("a preferencia explicita vence o medidor, e 'auto' devolve o veredito vigen
   const { meter, log } = meterWithLog({ preference: "lite" });
   assert.deepEqual(log, ["lite:initial"]);
   // O medidor continua medindo por baixo: tudo no ritmo.
-  let last = walk(meter, 0, 3, STEP);
+  let b = walk(meter, 0, 3, STEP);
   assert.equal(meter.effective(), "lite", "'lite' explicito ignora o ritmo bom");
   assert.equal(meter.automatic(), "full");
   meter.setPreference("full");
   assert.equal(meter.effective(), "full");
   // Trava em 'full' mesmo com o aparelho engasgando.
-  last = walk(meter, last + 400, 4, 400);
+  b = walk(meter, b, 4, 400);
   assert.equal(meter.automatic(), "lite");
   assert.equal(meter.effective(), "full", "'full' explicito ignora o engasgo");
   // De volta ao automatico: o veredito fresco do medidor e o que vale.
@@ -229,17 +224,27 @@ test("a preferencia explicita vence o medidor, e 'auto' devolve o veredito vigen
 test("uma janela sem medida nao conta; um intervalo maior que a janela e sono, nao atraso", () => {
   const { meter } = meterWithLog();
   // Duas ruins...
-  let last = walk(meter, 0, 2, 400);
-  // ...a aba fica oculta por 30 s (nenhum passo)...
-  last += 30_000;
-  // ...e volta: o primeiro intervalo (30 s) e descartado, nao vira "ruim".
-  walk(meter, last, 1, STEP);
+  let b = walk(meter, 0, 2, 400);
   assert.equal(meter.effective(), "full");
+  // ...a aba fica oculta por 30 s (nenhum passo)...
+  b += 30_000;
+  // ...e volta: o primeiro intervalo (30 s) e descartado, nao vira "ruim",
+  // e a janela vazia que ficou para tras nao conta para lado nenhum.
+  walk(meter, b, 1, STEP);
+  assert.equal(meter.effective(), "full");
+  // Mais duas ruins depois disso ainda nao sao tres seguidas: a janela vazia
+  // nao valeu "boa", mas a boa de agora valeu, e zerou.
+  const { meter: outro } = meterWithLog();
+  let c = walk(outro, 0, 2, 400);
+  c += 30_000;
+  outro.recordStep(c, STEP);
+  walk(outro, c, 2, 400);
+  assert.equal(outro.effective(), "lite", "a pausa nao apaga as ruins");
   // Uma janela com UM passo so nao tem intervalo: nao conta para nenhum lado.
   const { meter: solitario } = meterWithLog();
-  solitario.recordStep(0);
-  solitario.recordStep(MAP_QUALITY_WINDOW_MS + 1);
-  solitario.recordStep(2 * MAP_QUALITY_WINDOW_MS + 2);
+  solitario.recordStep(WINDOW + 1);
+  solitario.recordStep(2 * WINDOW + 2);
+  solitario.recordStep(3 * WINDOW + 3);
   assert.equal(solitario.automatic(), "full");
 });
 
