@@ -25,6 +25,13 @@ que está no `main`.
 e não foi lido; CI oficial, que continua indisponível. O portão local não
 substitui o gate oficial. Sem promoção, `NO_GO` preservado.
 
+**26/09, relato do dono** ([registro de 26/09](./owner-reports-2026-09-26.md)):
+o release `8010f61a` (#358, lote #354–#358) está SUCCESS em API, painel e
+quatro workers desde 01:18 UTC de 26/09; `f3e488fe` (#355, só docs) foi
+SKIPPED. É relato da sessão local do dono lendo a Railway, sem captura; a
+publicação não foi lida pela sessão (`/version.json`, readiness, rota da
+frota).
+
 ## Banco
 
 - **14:29:52, relato do titular:** o volume do Postgres está em 95%. Ele deu o

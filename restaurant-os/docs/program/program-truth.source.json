@@ -44,7 +44,9 @@
       "Recuperação de 23/09: backup existente concluído às 06:20:12, produtor 4a38744e, schema 256/head 20260923150000_ifood_orders_production_grants. Restore final 08:59:56–09:03:07 VERIFIED com 444 métricas intactas, API e três workers exportados de 6d720b20, Redis AOF/restart e replay de checkpoint. Restore 89,52 s; preparação até smoke 189,03 s; incluindo cleanup 191,31 s; idade do backup 2,67 h. Não são RTO/RPO de desastre produtivo. O horário é compatível com o cron, mas o manifesto não atesta o ator do disparo. Três tentativas anteriores FAILED foram preservadas; a correção de rótulo de origem não altera seus resultados.",
       "Onboarding iFood gerenciado local: o restaurante informa nome e merchant; a credencial da plataforma fica no backend, restrita ao ambiente production, cifrada e vinculada a tenant/filial. Dois cadastros concorrentes sob quota um convergiram para um DRAFT e uma selagem, sem grant, comando ou sincronização. Retry preservou conexão PAUSED. Dez testes de banco e 23 de autoridade passaram. Isso não configura a conta real, não valida propriedade do merchant e não ativa Orders/Events automaticamente.",
       "Checkout após resposta perdida: três jornadas Chromium em viewport 390×844 passaram com backend/PSP controlados (Pix por tentativa, Pix após recarga e cartão após recarga), mantendo comando/chave e um pedido/uma cobrança; token de cartão não foi persistido nem reenviado. A confirmação beforeunload foi aceita apenas pelo harness e registrada. Não certifica aparelho físico, Safari, teclado nativo, rádio ou pagamento real.",
-      "Leituras financeiras às 08:25–08:30 reconfirmaram quatro Pix reais existentes e o refund de cartão de R$ 1,00 já concluído, com uma compensação. Jobs naturais de reconcile e expiração estavam executando; nenhum refund estava devido no ciclo observado. Nove intenções de refund produtivas e uma sandbox em DEAD_LETTER permanecem sem redrive. O defeito local corrigido recupera o resultado final de disputa já conhecida, não descobre uma disputa cuja notificação inicial nunca chegou."
+      "Leituras financeiras às 08:25–08:30 reconfirmaram quatro Pix reais existentes e o refund de cartão de R$ 1,00 já concluído, com uma compensação. Jobs naturais de reconcile e expiração estavam executando; nenhum refund estava devido no ciclo observado. Nove intenções de refund produtivas e uma sandbox em DEAD_LETTER permanecem sem redrive. O defeito local corrigido recupera o resultado final de disputa já conhecida, não descobre uma disputa cuja notificação inicial nunca chegou.",
+      "Observação 26/09 (relato): `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção, segundo o [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md). É a lista de quem pode emitir e revogar o grant de produção do iFood e quem tem poder de plataforma; é uma identidade de demonstração. Ação do dono: trocar por conta real com MFA e conferir que a conta de demonstração não existe (ou está desativada) no banco de produção; nenhum grant antes disso. Fecha com o valor novo lido com data. Nenhum valor além do relatado foi transcrito.",
+      "Observação 26/09 (relato): `PUBLIC_DELIVERY`, `PUBLIC_ADDRESS_MAP`, `PUBLIC_CARD_ONLINE` e `PUBLIC_PIX_ONLINE` valem `true` na API e `false` nos quatro workers, segundo o [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md). O manifesto beta (rel-00-beta-candidate.json) diz `false` para as duas primeiras (a divergência da API já era conhecida desde 22/09) e `true` para as duas últimas (aí são os workers que divergem). Ação do dono: alinhar os quatro workers ao manifesto, ou o manifesto ao que se quer, antes de ler a frota. Fecha com a leitura da frota sem divergência, ou com o manifesto revisado por decisão registrada. No mesmo relato, o release 8010f61a (#358) está SUCCESS em API, painel e quatro workers desde 01:18 UTC de 26/09 e f3e488fe (#355, só docs) foi SKIPPED; a publicação não foi lida pela sessão (`/version.json`, readiness, rota da frota). NO_GO preservado."
     ]
   },
   "gates": {
@@ -583,7 +585,8 @@
     "O [restore final nativo 256](../releases/evidence/recovery-schema 256-2026-09-23T08-59-56-380Z-summary.json) e a [convergência com rollback 6d720b20](../releases/evidence/migration-convergence-6d720b20-2026-09-23.md) são provas locais diferentes. A primeira usa cópia de backup real; a segunda usa dados sintéticos com o export exato. Nenhuma equivale a rollback/failover Railway ou torna o candidato final aprovado.",
     "A [consolidação das cinco frentes](../releases/evidence/five-go-fronts-2026-09-23.md) distingue correções, execução local, leitura produtiva e dependências pendentes. Não declara as cinco integralmente concluídas. Os relatórios anteriores permanecem históricos; esta atualização supersede afirmações de falta de reconhecimento humano e de impossibilidade local dos ensaios de processo.",
     "As linhas de 25/09 separam leitura de relato. O que o titular contou ou mostrou em captura (aprovação do iFood, volume a 95%, estorno Pix, troca do segredo do iFood e remoção do token do R2) fica como relato, com a hora. As leituras de fora usaram só rotas públicas. O [registro do dia](../releases/evidence/publication-and-owner-reports-2026-09-25.md) lista o que fecharia cada pendência.",
-    "As observações documentais da noite de 25/09 (estorno Pix 180817615060, relatório de liberações de setembro, volume a 77%, AI_MODE=read-only) vêm de capturas do titular, não versionadas, cada uma com o hash da cópia recebida no [registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md). Elas dão o ID que faltava e um casamento documental do estorno de cartão de 23/09 com o relatório do PSP; não substituem GET ao PSP, leitura do banco ou série de métricas, e nenhum estado de bloqueio muda por elas."
+    "As observações documentais da noite de 25/09 (estorno Pix 180817615060, relatório de liberações de setembro, volume a 77%, AI_MODE=read-only) vêm de capturas do titular, não versionadas, cada uma com o hash da cópia recebida no [registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md). Elas dão o ID que faltava e um casamento documental do estorno de cartão de 23/09 com o relatório do PSP; não substituem GET ao PSP, leitura do banco ou série de métricas, e nenhum estado de bloqueio muda por elas.",
+    "O [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md) (sessão local do dono lendo a Railway em 26/09; sem captura, sem hash) muda o estado observado de e-mail (ligado), cupom/vale (ligados nos cinco), tenant guard (enforce nos cinco), backups (três COMMITTED, watchdog HEALTHY) e publicação (8010f61a SUCCESS). É relato: nenhuma linha de evidência foi acrescentada e nenhum blocker muda de estado; cada item traz a leitura que fecharia."
   ],
   "legacyCapabilities": [
     {
@@ -1197,6 +1200,10 @@
               [
                 "Observação 22/09",
                 "Histórico de 22/09: API e workers d003aede com TENANT_GUARD_MODE=enforce. Em 23/09 às 03:38:28 UTC, a [leitura da frota](../releases/evidence/fleet-readonly-diagnostic-2026-09-23T03-38-28-353Z.json) retornou 200, cinco membros cea8e2c8 e enforce em todos, com schema/head/fingerprint alinhados. Isso não substitui a matriz negativa de isolamento same-SHA."
+              ],
+              [
+                "Observação 26/09 (relato)",
+                "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md), `TENANT_GUARD_MODE=enforce` nos cinco serviços de backend, coerente com a leitura da frota de 23/09. É relato, não leitura; não muda o estado. Para fechar: leitura da frota no release publicado (8010f61a, relatado SUCCESS) com enforce nos cinco e a matriz negativa de isolamento same-SHA."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1263,6 +1270,10 @@
               [
                 "Fechamento das cinco frentes",
                 "[Restore atual e rollbacklocal](../releases/evidence/recovery-monitor-close-five-2026-09-23.md) passaram. [Plano cloud](../releases/evidence/cloud-recovery-execution-plan-2026-09-23.md) preparado mas sem canal de imagem/isolamento demonstrado; não autoriza gasto. Três backups atuais naturais pendentes."
+              ],
+              [
+                "Observação 26/09 (relato)",
+                "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md), backup diário COMMITTED em 23, 24 e 25/09 por volta de 06:15 UTC, watchdog HEALTHY às 01:46 UTC de 26/09 e dump de 2,56 GB. Os \"três backups atuais naturais pendentes\" passam a **relatados**, não lidos; o estado não muda. O volume `postgres-volume-gYAq` desanexado (4,9 GB), também relatado, não é backup nem o volume ativo. Para fechar: IDs e hashes dos três backups (manifesto/log do serviço `db-backup`), a leitura do watchdog com data e um restore de um deles, como os [três de 20–22/09](../releases/evidence/restore-three-natural-2026-09-23.md)."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1309,6 +1320,10 @@
               [
                 "Observação 25/09",
                 "[Capturas do titular](../releases/evidence/ifood-portal-observation-2026-09-25.json): e-mail \"Homologação aprovada\" do app a448a87e, aprovado em 22/09 e liberado para uso em produção, e Portal \"Parcialmente homologado\", com Order e Events homologados e Merchant, Catalog, Review, Analytics e Shipping não. Webhook desligado e app não listado. O titular ainda não tem loja de produção, e a prontidão em produção mostrou 3 de 19, com os três sinais produtivos em false. A [decisão do dono](../releases/ifood-pedidos-decisao-do-dono-2026-09-25.md) limita a operação a Order/Events por polling. Nenhuma loja autorizada, Verificar acesso, grant ou pedido real."
+              ],
+              [
+                "Observação 26/09 (relato)",
+                "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md): `IFOOD_PLATFORM_CLIENT_ID` (prefixo a448a87e, o app aprovado) e `IFOOD_PLATFORM_CLIENT_SECRET` só na API; `IFOOD_PRODUCTION_GRANT_KEY` idêntica nos cinco serviços de backend; `IFOOD_ORDERS_ENABLED=true` e `INTEGRATION_SYNC_ENABLED=true` nos cinco. São os passos 1 e 3 do roteiro de ativação, por relato. Achado: `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção, e é essa lista que pode emitir o grant (passo 5); antes de qualquer grant, trocar por conta real com MFA. Nenhuma loja autorizada, Verificar acesso, grant ou pedido real."
               ]
             ]
           },
@@ -1371,6 +1386,10 @@
               [
                 "Observação 25/09, noite",
                 "Só observação, sem mudar o estado: a evidência `EV-20260825-MAIL-001-005` citada acima não está no repositório (nenhum arquivo em docs/ a contém fora deste registro). Em 25/09 o titular disse não ter visto `MAIL_ENABLED` na Railway; o inventário de 23/09 lista o nome no serviço api e o valor não foi lido; o default do código é `false`/`noop` (env.schema.ts:860-861). Tratado como desligado: convite e reset saem por link copiado no painel e a fatura por e-mail fica SKIPPED_DISABLED ([registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md))."
+              ],
+              [
+                "Observação 26/09 (relato)",
+                "Muda o estado observado, não o estado do blocker: no [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md) (sessão local do dono lendo a Railway; sem captura, sem hash) a API tem `MAIL_ENABLED=true` e `MAIL_PROVIDER=resend`. O registro da noite de 25/09 e a observação acima tratavam o e-mail como desligado; passa a **ligado por relato**, e convite, reset de senha e fatura por e-mail deixam de ser assumidos como `SKIPPED_DISABLED`. A evidência `EV-20260825-MAIL-001-005` citada em \"Evidência de resolução\" continua sem arquivo no repositório. Para fechar: valor lido com data, `MAIL_PROVIDER_SECRET_REF` e `MAIL_FROM_ADDRESS` presentes (o preflight exige os dois com `resend`), um envio real com desfecho `SENT` e SPF/DKIM/DMARC testados."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1450,7 +1469,11 @@
               ],
               [
                 "Estado medido",
-                "Nesta entrega o hard-off de `PUBLIC_COUPON` e `PUBLIC_VOUCHER_ON_DELIVERY` foi retirado, preservando safeDefault false, dependência de storefront e política local de vale. Isso permite o opt-in e não ativa Railway ou filiais. Aguardando provas do SHA final, CI e publicação; não é `RESOLVED_PROVEN`. O bloqueio original foi instalado em `a4867302` (20/08/2026) e registrado em 03/09/2026. Nenhuma outra pendência é promovida por esta alteração."
+                "Nesta entrega o hard-off de `PUBLIC_COUPON` e `PUBLIC_VOUCHER_ON_DELIVERY` foi retirado, preservando safeDefault false, dependência de storefront e política local de vale. Isso permite o opt-in; na entrega de 22/09 não ativava Railway nem filiais (em 26/09 o dono relatou as duas chaves `true` nos cinco serviços, ver a observação abaixo). Aguardando provas do SHA final, CI e publicação; não é `RESOLVED_PROVEN`. O bloqueio original foi instalado em `a4867302` (20/08/2026) e registrado em 03/09/2026. Nenhuma outra pendência é promovida por esta alteração."
+              ],
+              [
+                "Observação 26/09 (relato)",
+                "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md), `PUBLIC_COUPON=true` e `PUBLIC_VOUCHER_ON_DELIVERY=true` nos cinco serviços de backend, coerente com o manifesto beta (`true` nas duas). Muda o estado observado (a frase \"não ativa Railway\" descrevia a entrega de 22/09), não o estado do blocker: continua `AWAITING_PUBLICATION_VALIDATION`. Para fechar: leitura dos valores com data, gate de navegador same-SHA com `--include-conditional-public-link` (`coupon-applied`, `coupon-refused`, `voucher-on-delivery`) e as integrações PostgreSQL de cupom e vale no SHA publicado; a adesão explícita de filial continua obrigatória."
               ]
             ]
           }
