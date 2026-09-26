@@ -291,6 +291,13 @@ revalidadas nesta árvore. Detalhes da ligação em [`sinapse-chegada.md`](sinap
   `/app/delivery` PASS (0 erros de runtime). Benchmark oficial do geo-sim regenerado:
   `planRuns` frio p50 0,15 / 1,05 / 10,51 / 19,91 ms (pequeno / operação / pico / estresse;
   antes 0,59 / 8,6 / 41,0 / 144).
+- **Doca remedida na árvore final** (`bench/dock.md`, fixture respondendo a Sinapse em OBSERVE —
+  a primeira remedição caiu num 503 dessa rota e media um cartão de erro, por isso foi refeita):
+  doca com cartões 584 / 626 / 736 ms (pequeno / operação / pico); parado 10 s: 0 long tasks nos
+  três perfis; gestos: 1 / 13 / 27 long tasks e rAF p95 33 / 33 / 83 ms; heap estável; 0 erros de
+  runtime; 0 endpoints fora da allowlist. Igual ao medido antes do lote 2 dentro do ruído: o
+  cartão da Sinapse em OBSERVE não existe na tela e não pesa; a meta de fluidez sob gesto no pico
+  continua **não cumprida** sem GPU.
 - **Não exercitado**: a ponta a ponta em `ASSIST` com dados reais na tela (a doca e o KDS foram
   testados com stubs do contrato; a API com Postgres real); resultado (`outcome`) das decisões
   ainda não é alimentado por nenhum job.

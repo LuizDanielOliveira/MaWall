@@ -1,10 +1,10 @@
 # Benchmark da doca de entregas (Chromium headless real)
 
-Rota `/app/delivery` do build de producao do painel, servido pelo preview comprimido do gate de navegador; instantaneo sintetico de `apps/web/src/lib/testing/delivery-fixtures.mjs` (semente 1, `now` = relogio real no inicio de cada perfil) injetado em `/api/delivery/map-snapshot`, `/overview`, `/summary`, `/couriers` e `/isochrone`. 1 aquecimento descartado e 3 execucoes medidas por perfil; cada execucao e uma aba nova, cache HTTP desligado.
+Rota `/app/delivery` do build de producao do painel, servido pelo preview comprimido do gate de navegador; instantaneo sintetico de `apps/web/src/lib/testing/delivery-fixtures.mjs` (semente 1, `now` = relogio real no inicio de cada perfil) injetado em `/api/delivery/map-snapshot`, `/overview`, `/summary`, `/couriers` e `/isochrone`; `/sinapse/departures` responde OBSERVE (sem cartao). 1 aquecimento descartado e 3 execucoes medidas por perfil; cada execucao e uma aba nova, cache HTTP desligado.
 
 ## Ambiente
 
-- **Commit**: 7dce756e7ff64e0011a0aa998381dc4df4c4a435 (arvore com mudancas nao commitadas)
+- **Commit**: 9ad00a02bb0734b1a8d9c59dcff02bb612f3b50e (arvore com mudancas nao commitadas)
 - **Node**: v22.22.2
 - **Sistema**: linux 6.18.44-fc-v37 x64
 - **CPU**: Intel(R) Xeon(R) Processor @ 2.10GHz × 4
@@ -12,17 +12,17 @@ Rota `/app/delivery` do build de producao do painel, servido pelo preview compri
 - **Chromium**: Chrome/141.0.7390.37 (/opt/pw-browsers/chromium-1194/chrome-linux/chrome)
 - **Viewport**: 1440×900, headless, `--disable-gpu`
 - **Modo do mapa**: leaflet (sem token Mapbox; tiles indisponiveis sem rede)
-- **Build (dist/index.html)**: 2026-09-26T12:09:42.501Z
+- **Build (dist/index.html)**: 2026-09-26T22:17:27.287Z
 - **Janela parada**: 10000 ms
-- **Capturado em**: 2026-09-26T12:09:49.717Z
+- **Capturado em**: 2026-09-26T22:25:44.803Z
 
 ## Prontidao (ms desde o inicio da navegacao; mediana / max)
 
 | perfil | entregas / corridas | JSON | doca com cartoes | aba Na rua -> 1o cartao de corrida | Leaflet pronto | load |
 | --- | --- | --- | --- | --- | --- | --- |
-| pequeno | 10 / 3 | 88.5 KiB | 594 / 619 | 338 / 341 | 993 / 1018 | 93.10 / 96.60 |
-| operacao | 60 / 17 | 474.1 KiB | 600 / 602 | 330 / 334 | 1085 / 1097 | 99.40 / 104 |
-| pico | 250 / 83 | 2.0 MiB | 735 / 785 | 338 / 355 | 1378 / 1425 | 137 / 139 |
+| pequeno | 10 / 3 | 88.5 KiB | 584 / 624 | 336 / 353 | 1042 / 1280 | 99.70 / 111 |
+| operacao | 60 / 17 | 474.1 KiB | 626 / 635 | 325 / 333 | 1119 / 1169 | 104 / 118 |
+| pico | 250 / 83 | 2.0 MiB | 736 / 777 | 345 / 345 | 1387 / 1393 | 143 / 155 |
 
 "Doca com cartoes" inclui o carregamento do chunk `RoutesDeliveries` (lazy) a partir do preview local. "Aba Na rua" conta do clique na aba ate o primeiro `.rd-run-card` (MutationObserver na pagina).
 
@@ -30,33 +30,33 @@ Rota `/app/delivery` do build de producao do painel, servido pelo preview compri
 
 | perfil | long tasks (n) med / max | long task max (ms) | long tasks total (ms) | rAF p50 (ms) | rAF p95 (ms) | rAF max (ms) | quadros |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| pequeno | 0 / 0 | — / — | 0.00 / 0.00 | 16.70 / 16.70 | 16.80 / 16.80 | 50.00 / 50.10 | 582 / 586 |
-| operacao | 0 / 0 | — / — | 0.00 / 0.00 | 16.70 / 16.70 | 16.80 / 16.80 | 33.30 / 33.30 | 598 / 599 |
-| pico | 0 / 0 | — / — | 0.00 / 0.00 | 16.70 / 16.70 | 16.70 / 16.80 | 16.80 / 33.30 | 600 / 600 |
+| pequeno | 0 / 0 | — / — | 0.00 / 0.00 | 16.70 / 16.70 | 33.30 / 33.30 | 50.00 / 50.10 | 547 / 567 |
+| operacao | 0 / 0 | — / — | 0.00 / 0.00 | 16.70 / 16.70 | 16.70 / 16.80 | 16.80 / 33.20 | 599 / 600 |
+| pico | 0 / 0 | — / — | 0.00 / 0.00 | 16.70 / 16.70 | 16.71 / 16.80 | 16.80 / 16.80 | 600 / 600 |
 
 ## Roteiro de gestos (rolar a doca, 5 selecoes, 8 teclas a 120 ms, pan + zoom no mapa)
 
 | perfil | long tasks (n) med / max | long task max (ms) | long tasks total (ms) | rAF p50 (ms) | rAF p95 (ms) | rAF max (ms) | quadros |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| pequeno | 1 / 4 | 85.00 / 92.00 | 85.00 / 293 | 16.70 / 16.70 | 33.40 / 33.40 | 83.30 / 133 | 263 / 264 |
-| operacao | 9 / 11 | 94.00 / 114 | 601 / 714 | 16.70 / 16.70 | 33.30 / 33.30 | 117 / 133 | 357 / 358 |
-| pico | 27 / 27 | 254 / 283 | 3128 / 3251 | 16.70 / 16.70 | 84.22 / 99.90 | 300 / 317 | 292 / 300 |
+| pequeno | 1 / 2 | 67.00 / 76.00 | 76.00 / 119 | 16.70 / 16.80 | 33.48 / 49.90 | 83.40 / 83.40 | 257 / 265 |
+| operacao | 13 / 16 | 106 / 123 | 863 / 1109 | 16.70 / 16.70 | 33.30 / 33.30 | 167 / 167 | 355 / 358 |
+| pico | 27 / 28 | 216 / 285 | 2836 / 3104 | 16.70 / 16.70 | 83.40 / 83.40 | 267 / 333 | 302 / 302 |
 
 ## Heap JS (apos `collectGarbage`; 3 ciclos abrir/fechar)
 
 | perfil | antes | depois | delta (med / max) | mecanismo |
 | --- | --- | --- | --- | --- |
-| pequeno | 9.9 MiB / 9.9 MiB | 10.1 MiB / 10.1 MiB | 160.4 KiB / 181.6 KiB | abas Saidas/Na rua (alca so existe no celular) |
-| operacao | 16.4 MiB / 16.5 MiB | 16.1 MiB / 16.1 MiB | -307.2 KiB / -245.1 KiB | abas Saidas/Na rua (alca so existe no celular) |
-| pico | 36.8 MiB / 37.0 MiB | 35.9 MiB / 36.1 MiB | -1005.1 KiB / 90.7 KiB | abas Saidas/Na rua (alca so existe no celular) |
+| pequeno | 9.4 MiB / 9.8 MiB | 9.3 MiB / 9.6 MiB | -68.4 KiB / 216.5 KiB | abas Saidas/Na rua (alca so existe no celular) |
+| operacao | 14.4 MiB / 14.5 MiB | 14.9 MiB / 14.9 MiB | 379.6 KiB / 513.0 KiB | abas Saidas/Na rua (alca so existe no celular) |
+| pico | 31.1 MiB / 31.7 MiB | 30.5 MiB / 31.1 MiB | -614.7 KiB / 60.3 KiB | abas Saidas/Na rua (alca so existe no celular) |
 
 ## Contagens no fim da execucao (mediana / max)
 
 | perfil | .leaflet-container | .mapboxgl-canvas | cartoes de corrida | linhas da doca | marcadores Leaflet | veiculos | nos DOM | erros de runtime | endpoints fora da allowlist |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| pequeno | 1 / 1 | 0 / 0 | 1 / 1 | 1 / 1 | 14 / 14 | 3 / 3 | 996 / 1006 | 0 | 0 |
-| operacao | 1 / 1 | 0 / 0 | 6 / 6 | 6 / 6 | 29 / 29 | 16 / 16 | 1544 / 1544 | 0 | 0 |
-| pico | 1 / 1 | 0 / 0 | 43 / 43 | 43 / 43 | 84 / 84 | 71 / 71 | 4472 / 4472 | 0 | 0 |
+| pequeno | 1 / 1 | 0 / 0 | 1 / 1 | 1 / 1 | 14 / 14 | 3 / 3 | 997 / 997 | 0 | 0 |
+| operacao | 1 / 1 | 0 / 0 | 6 / 6 | 6 / 6 | 29 / 29 | 16 / 16 | 1544 / 1545 | 0 | 0 |
+| pico | 1 / 1 | 0 / 0 | 43 / 43 | 43 / 43 | 84 / 84 | 71 / 71 | 4473 / 4473 | 0 | 0 |
 
 ## Diagnostico do mapa (`window.__mawallMapDiag`, ultima execucao)
 
@@ -64,7 +64,7 @@ Rota `/app/delivery` do build de producao do painel, servido pelo preview compri
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | pequeno | 1 | 0 | 1 | 2 | 10 | 11 | 4 | 10 / 0 | full |
 | operacao | 1 | 0 | 1 | 2 | 66 | 67 | 4 | 12 / 48 | full |
-| pico | 1 | 0 | 1 | 2 | 332 | 414 | 5 | 12 / 238 | lite |
+| pico | 1 | 0 | 1 | 2 | 250 | 332 | 5 | 12 / 238 | lite |
 
 ## Endpoints fora da allowlist (503 ou sem resposta)
 
