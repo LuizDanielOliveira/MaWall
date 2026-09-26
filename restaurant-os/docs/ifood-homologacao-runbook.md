@@ -113,11 +113,15 @@ de teste; nosso sistema precisa estar pollando essa loja):
       409 vira REJECTED e o CFM reconcilia). Com aceite à mão o Confirmado
       zerou em 11/09 (§2-bis), e o troubleshooting da doc do iFood recomenda
       a confirmação automática para o erro 902. Condições:
-      - Aguardando vazia antes de ligar: a varredura confirma DRAFT de até 1 h.
+      - **Decidir agora** (o grupo da Central de Pedidos onde o pedido espera
+        aceite; até o redesenho da #246, de 12/09, a tela chamava de
+        "Aguardando") sem pedido esperando aceite antes de ligar: a varredura
+        confirma DRAFT de até 1 h.
       - Anotar a hora: a troca do interruptor não é auditada.
-      - Alguém olhando Aguardando para aceitar à mão o que parar mais de 60 s.
+      - Alguém olhando Decidir agora para aceitar à mão o que parar mais de
+        60 s.
       - Com aceite automático, a Etapa 3 usa "Cancelar no iFood" (recusar
-        exige pedido ainda em Aguardando).
+        exige pedido ainda esperando aceite, em Decidir agora).
 - [ ] Autoridade ORDER também com `ownsKitchenTickets`: sem ela o KDS não
       recebe comanda.
 - [ ] Código de cancelamento com cota: no `ProviderCommandJournal`, contar
@@ -134,7 +138,7 @@ de teste; nosso sistema precisa estar pollando essa loja):
 - [ ] Posto à prova de pausa (11/09). Janela A: só o Portal, com o modal da
       homologação aberto, sem F5 e sem suspensão da máquina. Janela B: o
       sistema logado como Proprietário, com abas **Central de Pedidos >
-      Aguardando** (som ligado), detalhe do pedido, **Integrações > iFood >
+      Decidir agora** (som ligado), detalhe do pedido, **Integrações > iFood >
       Atividade > Comandos enviados** e o KDS só para olhar. A aba **Saúde**
       não vai como evidência: o alerta de uso indevido dura 24 h e a caixa
       vermelha aparece na captura. Se der, duas pessoas: uma no Portal e nas
@@ -200,8 +204,8 @@ cliente**, não depois.
 | Etapa | Critério oficial | Clique no sistema | Evidência (captura) |
 | --- | --- | --- | --- |
 | 1. Testar conectividade | Polling a cada 30 s com `x-polling-merchants`; ack de todos os eventos logo após persistir; 204 = vazio. | Nenhum. Se o Portal disser "Erro ao tentar validar presença do aplicativo", esperar ~35 s e clicar de novo, sem mexer no sistema. | Integrações > iFood > aba **Loja** (conectado) e **Atividade > Resumo** (leituras a cada ~32 s). Nunca "Eventos recebidos": lista recibo de webhook e fica vazia com polling. |
-| 2. Receber e confirmar | Confirmar em até **8 min do `createdAt`**, DELIVERY e TAKEOUT, imediato e agendado. `POST /order/v1.0/orders/{id}/confirm`, 202 assíncrono; o CFM volta pelo polling. | Com o **aceite automático ligado** (§1), nenhum: o pedido sai de Aguardando em ~40 s. Pedido parado mais de 60 s: **Aceitar pedido** (a chave do comando é a mesma, não duplica). O cartão na aba Aguardando diz "Chegou do iFood. Aceitar confirma no aplicativo e abre a comanda." e o cronômetro mostra "Aceitar em …"; "Aguardando aceite" é o resumo do cartão da conexão em Integrações, não esta tela. | Pedido na Central com os itens; comanda no KDS (sem tocar); **Comandos enviados** com `ACCEPT_ORDER SUCCEEDED`. |
-| 3. Cancelar pedidos | `GET cancellationReasons` ao vivo (lista fixa reprova) → `POST requestCancellation` com corpo **`{"reason": "<motivo>", "cancellationCode": "<código>"}`** (a página "Endpoints" da doc mostra só `reason` e está INCOMPLETA: sem `cancellationCode` a API responde 400 `Field 'cancellationCode' is required`, medido em 11/09/2026 por volta das 23:00, horário local; o Portal carimba a rodada como 12/09 porque grava em UTC) → CANCELLED ou CANCELLATION_REQUEST_FAILED pelo polling. | Só no pedido **nomeado pelo Portal**. Já aceito: detalhe > **Cancelar no iFood**. Ainda em Aguardando: **Recusar**. Esperar a lista carregar e escolher o código com cota (§1). | Lista de motivos aberta; `REQUEST_CANCELLATION SUCCEEDED`; pedido com o selo "Cancelado pelo iFood". |
+| 2. Receber e confirmar | Confirmar em até **8 min do `createdAt`**, DELIVERY e TAKEOUT, imediato e agendado. `POST /order/v1.0/orders/{id}/confirm`, 202 assíncrono; o CFM volta pelo polling. | Com o **aceite automático ligado** (§1), nenhum: o pedido sai do grupo **Decidir agora** da Central de Pedidos em ~40 s. Pedido parado mais de 60 s: detalhe do pedido > **Aceitar pedido** (a chave do comando é a mesma, não duplica). O cartão da lista mostra o cronômetro "Aceitar em …"; o painel de detalhe do pedido diz "Chegou do iFood. Aceitar confirma no aplicativo e abre a comanda." e traz o botão **Aceitar pedido**. Não existe aba "Aguardando": "Aguardando aceite" é o resumo do cartão da conexão em Integrações, não esta tela. | Pedido na Central com os itens; comanda no KDS (sem tocar); **Comandos enviados** com `ACCEPT_ORDER SUCCEEDED`. |
+| 3. Cancelar pedidos | `GET cancellationReasons` ao vivo (lista fixa reprova) → `POST requestCancellation` com corpo **`{"reason": "<motivo>", "cancellationCode": "<código>"}`** (a página "Endpoints" da doc mostra só `reason` e está INCOMPLETA: sem `cancellationCode` a API responde 400 `Field 'cancellationCode' is required`, medido em 11/09/2026 por volta das 23:00, horário local; o Portal carimba a rodada como 12/09 porque grava em UTC) → CANCELLED ou CANCELLATION_REQUEST_FAILED pelo polling. | Só no pedido **nomeado pelo Portal**. Já aceito: detalhe > **Cancelar no iFood**. Ainda esperando aceite (Decidir agora): detalhe > **Recusar**. Esperar a lista carregar e escolher o código com cota (§1). | Lista de motivos aberta; `REQUEST_CANCELLATION SUCCEEDED`; pedido com o selo "Cancelado pelo iFood". |
 | 4. Despachar pedidos | Entrega própria: `POST /order/v1.0/orders/{id}/dispatch` com corpo **`{"deliveredBy": "MERCHANT"}`**. Entrega do iFood nunca recebe nosso dispatch. `readyToPickup` é obrigatório só em TAKEOUT e DINE_IN. | Reler o pedido nomeado (a etapa já trocou de pedido sozinha). Detalhe > **Saiu para entrega**; não precisa marcar pronto antes. Nunca **Entregue ao salão**, nunca **Avisar o iFood** em entrega, nunca Central de Rotas. Na cozinha o pedido de canal **para em PRONTO**: o KDS mostra a faixa "Pronto · aguardando despacho" e o servidor recusa a entrega pelo passe com `KITCHEN_DELIVER_CHANNEL_ORDER` — foi esse toque que escondeu o despacho dos pedidos 6374, 6230 e 7936 em 11/09. | `DISPATCH_ORDER SUCCEEDED`; vínculo DISPATCHED na leitura seguinte. |
 | 5. Validar pedidos | O iFood conclui sozinho (evento CON) depois do dispatch. | Nenhum: só observar. Nunca "Confirmar entrega" com código. | Detalhe do pedido com a linha do tempo do CON; **Comandos enviados**. |
 | Relatório | Aprovado → análise final de especialistas. Reprovado → nova tentativa **4 h** depois. | — | Guardar em `docs/releases/` e anotar qual pedido cada cenário avaliou (botão "Visualizar"). |

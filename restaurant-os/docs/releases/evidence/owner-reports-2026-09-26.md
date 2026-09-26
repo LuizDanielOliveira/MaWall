@@ -63,8 +63,12 @@ foi transcrito; `SUPER_ADMIN_EMAILS` aparece só como o dono o relatou.
 
 ## Portão na máquina Windows do dono
 
-- **Etapa 11** (`scripts/check-workflow-lint.mjs`) baixa
-  `actionlint_<versão>_linux_amd64.tar.gz`, então não roda no Windows.
+- **Etapa 11** (`scripts/check-workflow-lint.mjs`) procura `ACTIONLINT_BIN` /
+  `SHELLCHECK_BIN` e depois o PATH; só sem nada disso baixa
+  `actionlint_<versão>_linux_amd64.tar.gz`, que não roda no Windows. Na
+  máquina do dono ela falha só enquanto nenhuma dessas variáveis (ou o PATH)
+  apontar para um actionlint na versão pinada em `ci.yml` e um shellcheck
+  locais, do mesmo modo que a etapa 40 com `CHROME_BIN`.
 - **Etapa 40** (`scripts/check-salon-studio-console.mjs`) procura o navegador
   em `CHROME_BIN` ou em caminhos Linux/macOS. Com o Chrome local apontado por
   `CHROME_BIN`, a etapa 40 passou na máquina do dono, por relato.
@@ -77,8 +81,17 @@ em Linux.
 - A tela de Pedidos mostra **"Chegou do iFood. Aceitar confirma no aplicativo
   e abre a comanda."**, o botão **"Aceitar pedido"** e o cronômetro **"Aceitar
   em {{time}}"** (`apps/web/src/i18n/locales/pt-BR.ts`, `review` e
-  `channelSla`). **"Aguardando aceite"** é o resumo do cartão da conexão em
-  Integrações (`parts/pt-BR.integrations.ts`), não a tela de Pedidos.
+  `channelSla`). O cronômetro fica no cartão da lista
+  (`components/orders/OrderCard.tsx`); a frase e o botão ficam no painel de
+  detalhe do pedido (`OrderDetailPanel.tsx`). **"Aguardando aceite"** é o
+  resumo do cartão da conexão em Integrações (`parts/pt-BR.integrations.ts`),
+  não a tela de Pedidos.
+- A Central de Pedidos não tem aba "Aguardando": desde o redesenho da #246
+  (12/09) ela agrupa por decisão (`orders.groups` em `pt-BR.ts`, lido por
+  `OrdersList.tsx`), e o pedido que espera aceite (DRAFT) cai em **"Decidir
+  agora"** (`orders-next-action.ts`). O roteiro e o runbook diziam "aba
+  Aguardando" (o runbook desde a tentativa de 11/09, anterior à #246); os dois
+  foram corrigidos nesta entrega.
 - **"Vence em breve: {{date}}. Renove antes."** só existe no console da
   plataforma (`parts/pt-BR.platform.ts`), aparece a partir de 5 dias antes do
   fim do grant (`GRANT_WARNING_DAYS = 5` em
