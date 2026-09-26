@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: fd49a95dbce9517b82bed9abc471ca0844c75250
+baseline_sha: 6dfcae9271d515e532e73ec30d98add7d90fc4b2
 generated_at: 2026-09-26
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 898
+source_snapshot_drift: 902
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 898 commits atrás de `fd49a95d`.
+> O snapshot está 902 commits atrás de `6dfcae92`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -122,6 +122,15 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 - **Estado medido:** trava `SUP_01_NOT_CERTIFIED` em `release-capabilities.ts`,
   sem registro aqui até 03/09/2026. Agir como outra pessoa dentro do sistema de
   um cliente é decisão de política e de base legal, não de código.
+- **Observação 26/09 (leitura da sessão local):** Na
+  [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md),
+  `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção (valor de flag lido por
+  script que mascara segredos; já registrado por relato na #365) e
+  `IMPERSONATION_ENABLED=false` nos cinco serviços de backend. A lista de
+  super-admin é uma identidade de demonstração e é quem pode emitir o grant do
+  iFood; ação do dono: trocar por conta real com MFA e conferir que a conta de
+  demonstração não existe (ou está desativada) no banco de produção. Não muda o
+  estado deste blocker, que é de política: a impersonação continua desligada.
 
 ### `BLK-ACTIONS-DISABLED-001` · GitHub Actions sem execução de jobs — causa administrativa ainda não comprovada
 
@@ -151,6 +160,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   35813345691, 35813346476 e 35813341776 do merge cea8e2c8 também terminaram em
   startup_failure. O titular decidiu manter Actions sem pagamento por enquanto;
   os testes locais não substituem os gates oficiais.
+- **Observação 26/09 (leitura da sessão local):** Leitura de 26/09 (revisor do
+  item A3, API do GitHub): o commit 6dfcae92 (#365) tem 0 check-runs; nenhum run
+  de `ci.yml` ou `security.yml` com jobs concluídos no SHA. O portão local
+  `pnpm gate:local -- --required` na mesma main fechou 51/53 em Windows em 36,8
+  min
+  ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md));
+  as duas vermelhas são do ambiente (deadlock do pipe de 4 KiB entre actionlint
+  1.7.12 e shellcheck 0.11.0 no passo de 6.209 bytes de `security.yml`, e
+  `ENOTEMPTY` na limpeza da pasta temporária dos testes do desktop, corrigido na
+  #370). Não muda o estado: testes locais não substituem os gates oficiais.
 
 ## B — Operação e infraestrutura
 
@@ -212,6 +231,15 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   leitura da frota de 23/09. É relato, não leitura; não muda o estado. Para
   fechar: leitura da frota no release publicado (8010f61a, relatado SUCCESS) com
   enforce nos cinco e a matriz negativa de isolamento same-SHA.
+- **Observação 26/09 (leitura da sessão local):** No
+  [registro da sessão local de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md),
+  `TENANT_GUARD_MODE=enforce` nos cinco serviços de backend por leitura das
+  variáveis (script que mascara valores; só o valor da flag foi lido), e o
+  [inventário sanitizado](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json)
+  lista o nome nos cinco com deployment SUCCESS em 76f89a87. Confirma por
+  leitura o relato do mesmo dia; não muda o estado. Para fechar: leitura da
+  frota (`/health/fleet`) no release publicado com enforce nos cinco e a matriz
+  negativa de isolamento same-SHA.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
@@ -276,6 +304,21 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   serviço `db-backup`), a leitura do watchdog com data e um restore de um deles,
   como os
   [três de 20–22/09](../releases/evidence/restore-three-natural-2026-09-23.md).
+- **Observação 26/09 (leitura da sessão local):** A
+  [leitura de 26/09](../releases/evidence/recovery-backups-readonly-2026-09-26T05-43-27-559Z.json)
+  (`verify-recovery-backups-readonly.mjs`, credencial do watchdog, zero escrita,
+  zero restore) devolveu `VERIFIED_THREE_MANIFESTS_AND_HEAD_ONLY`: backups
+  diários de 23, 24 e 25/09 (IDs b753ce24, 4a3869bf e 9c823354; produtor
+  4a38744e; ~208 MB cifrados cada), o último com 23,45 h, os três no schema 256
+  (head 20260923150000, anterior ao #360). Os logs da Railway mostram COMMITTED
+  nos três dias e `watchdog_healthy` às 01:46 UTC de 26/09 (2,56 GB). Os "três
+  backups atuais naturais" passam de relatados a lidos por manifesto e HEAD
+  ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)).
+  `pnpm backup:check --latest daily` não rodou na sessão: exige credencial R2
+  somente leitura (a tentativa com as variáveis do container falhou com
+  `STORAGE_LIST_FAILED`/`ENOENT`). Não muda o estado. Para fechar: restore de um
+  deles no schema atual, `backup:check` com credencial própria e atestação do
+  cron.
 
 ## C — Plataforma e integrações
 
@@ -335,6 +378,22 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   produção, e é essa lista que pode emitir o grant (passo 5); antes de qualquer
   grant, trocar por conta real com MFA. Nenhuma loja autorizada, Verificar
   acesso, grant ou pedido real.
+- **Observação 26/09 (leitura da sessão local):** Na
+  [leitura de 26/09](../releases/evidence/release-76f89a87-smoke-2026-09-26.json),
+  a API de produção serve 76f89a87 com head
+  `20260926120000_ifood_merchant_probe_waiver`: a migration da dispensa do
+  Merchant (#360) já está publicada, e o
+  [inventário](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json)
+  mostra API e quatro workers SUCCESS nesse SHA. Por leitura das variáveis
+  ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)):
+  `IFOOD_ORDERS_ENABLED=true` e `INTEGRATION_SYNC_ENABLED=true` nos cinco,
+  `IFOOD_ENABLED=false`, `INTEGRATION_WRITES_ENABLED=false`,
+  `IFOOD_WEBHOOK_ENABLED=false`; `IFOOD_PLATFORM_CLIENT_*` só na API e
+  `IFOOD_PRODUCTION_GRANT_KEY` idêntica nos cinco (booleanos calculados, valor
+  não lido). Continua sem loja autorizada, Verificar acesso, grant ou pedido
+  real. D3 (grant stale vira alerta), D4 (sequência do diário) e D5 (painel de
+  autoridade em chunk próprio, #369) estão em PR ou revisão, sem merge. O estado
+  não muda.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
@@ -354,6 +413,15 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   locais já permitidas, sem ampliar restrições. Permanece a conciliação da
   política de armazenamento permanente do geocoding com a conta/contrato; não se
   declara licença ou billing aprovados.
+- **Observação 26/09 (leitura da sessão local):** No
+  [inventário sanitizado de 26/09](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json),
+  `MAPBOX_TOKEN` e `MAPBOX_PUBLIC_TOKEN` estão na API e
+  `VITE_MAPBOX_PUBLIC_TOKEN` no painel e na loja (só nomes; nenhum valor lido).
+  Confirma por leitura a presença relatada em 26/09
+  ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)).
+  A política de restrição de origem de cada token, a ausência de `sk.*` no
+  bundle e o billing/política de geocoding continuam decisão e prova pendentes;
+  o estado não muda.
 
 ### `BLK-EMAIL-001` · Provider de e-mail e DNS
 
@@ -387,6 +455,17 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   fechar: valor lido com data, `MAIL_PROVIDER_SECRET_REF` e `MAIL_FROM_ADDRESS`
   presentes (o preflight exige os dois com `resend`), um envio real com desfecho
   `SENT` e SPF/DKIM/DMARC testados.
+- **Observação 26/09 (leitura da sessão local):** No
+  [registro da sessão local de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md),
+  `MAIL_ENABLED=true` e `MAIL_PROVIDER=resend` na API por leitura das variáveis
+  (valores de flag; nenhum segredo), e o
+  [inventário sanitizado](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json)
+  lista `MAIL_ENABLED`, `MAIL_PROVIDER`, `MAIL_PROVIDER_SECRET_REF`,
+  `MAIL_FROM_ADDRESS` e `MAIL_FROM_NAME` no serviço api. A evidência
+  `EV-20260825-MAIL-001-005` citada em "Evidência de resolução" não existe no
+  repositório; este inventário passa a ser a referência do que está configurado.
+  Não muda o estado. Para fechar: um envio real com desfecho `SENT` no log e
+  SPF/DKIM/DMARC, bounce, complaint e suppression testados.
 
 ### `BLK-META-001` · WhatsApp oficial
 
@@ -449,6 +528,17 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   `--include-conditional-public-link` (`coupon-applied`, `coupon-refused`,
   `voucher-on-delivery`) e as integrações PostgreSQL de cupom e vale no SHA
   publicado; a adesão explícita de filial continua obrigatória.
+- **Observação 26/09 (leitura da sessão local):** Na
+  [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md),
+  `PUBLIC_COUPON=true` e `PUBLIC_VOUCHER_ON_DELIVERY=true` nos cinco serviços de
+  backend (valores de flag lidos; o
+  [inventário](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json)
+  lista os nomes nos cinco). Confirma por leitura o relato do mesmo dia; a
+  validação publicada continua pendente e o estado segue
+  `AWAITING_PUBLICATION_VALIDATION`. Para fechar: gate de navegador same-SHA com
+  `--include-conditional-public-link` (`coupon-applied`, `coupon-refused`,
+  `voucher-on-delivery`) e as integrações PostgreSQL de cupom e vale no SHA
+  publicado; a adesão explícita de filial continua obrigatória.
 
 ## D — Pagamentos e regulação
 
@@ -493,6 +583,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   leitura do estorno de cartão de 23/09. Continua sem GET ao PSP, RefundIntent
   lida ou compensação; o ID agora permite a leitura que fecha. Conciliação D+1
   segue sem importador.
+- **Observação 26/09 (leitura da sessão local):** 26/09
+  ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)):
+  o importador do relatório de liberações e a conciliação D+1 por dia (D1,
+  branch `claude/mp-conciliacao-d1`) estão em implementação: parser por lista
+  fechada de colunas (nenhum dado de pagador sobrevive), casamento com
+  `PaymentCharge`/`RefundIntent` e tela na aba Recebimento; sem PR, sem merge. A
+  leitura B4 (GET READ ONLY ao Pix 180817615060 e ao cartão 180561088968) não
+  rodou: o script de 23/09 é privado e depende de o dono autorizar um
+  `scripts/psp-payment-readonly.mjs` versionado e o uso em memória de
+  `DATABASE_URL` e `SECRETS_MASTER_KEY*` do serviço api. Estado inalterado.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
@@ -573,6 +673,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   sem provedor externo. Pendentes: endereço da sede, revisão jurídica do DPA e
   do aviso, purga de retenção ligada em produção (RETENTION_SWEEP/PURGE), valor
   de MAIL_ENABLED, região no painel e tabletop de incidente. Estado inalterado.
+- **Observação 26/09 (leitura da sessão local):** Na
+  [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md),
+  `RETENTION_SWEEP_ENABLED=true` e `RETENTION_PURGE_ENABLED=true` nos cinco
+  serviços de backend, `AI_MODE=read-only` nos cinco sem `AI_PROVIDER`,
+  `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`, e `MAIL_ENABLED=true` na API (valores
+  de flag; nenhum segredo). Das pendências da observação de 25/09, retenção e
+  e-mail passam a lidos como ligados; o efeito da varredura/purga (contagens por
+  classe no log e no volume) não foi lido. Continuam: endereço da sede, revisão
+  jurídica do DPA e do aviso, região no painel e tabletop de incidente. Estado
+  inalterado.
 
 ### `BLK-OPENAI-001` · Contrato, segredo, custo e canary OpenAI
 

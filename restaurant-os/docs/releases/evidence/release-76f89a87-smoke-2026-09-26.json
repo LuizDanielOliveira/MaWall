@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "gate": "release-smoke",
+  "environment": "production",
+  "expectedSha": "76f89a873ec1febc2dee75c37d215b34c0e766a8",
+  "baseUrl": "https://pedir.mawall.com.br",
+  "apiUrl": "https://intelligent-charm-production-277c.up.railway.app",
+  "adminUrl": "https://restaurant-os.up.railway.app",
+  "startedAt": "2026-09-26T05:32:59.405Z",
+  "finishedAt": "2026-09-26T05:33:00.154Z",
+  "result": "FAIL",
+  "smoke": {
+    "api": {
+      "result": "PASS",
+      "observedAt": "2026-09-26T05:32:59.919Z",
+      "evidenceRef": "smoke-production-api-20260926T053259405Z"
+    },
+    "fleet": {
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    "admin": {
+      "result": "FAIL",
+      "observedAt": "2026-09-26T05:33:00.154Z",
+      "evidenceRef": "smoke-production-admin-20260926T053259405Z"
+    },
+    "menu": {
+      "result": "FAIL",
+      "observedAt": "2026-09-26T05:32:59.683Z",
+      "evidenceRef": "smoke-production-menu-20260926T053259405Z"
+    },
+    "synthetic": {
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    "browser": {
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    }
+  },
+  "probes": {
+    "menu": {
+      "status": "FAIL",
+      "observedAt": "2026-09-26T05:32:59.683Z",
+      "checks": {
+        "healthz": {
+          "servedCommit": "4e1122d74dc3150e6e9e477681bdfabcccb15453",
+          "problem": "commit servido \"4e1122d74dc3150e6e9e477681bdfabcccb15453\" diverge do esperado 76f89a873ec1febc2dee75c37d215b34c0e766a8"
+        }
+      },
+      "failure": "commit servido \"4e1122d74dc3150e6e9e477681bdfabcccb15453\" diverge do esperado 76f89a873ec1febc2dee75c37d215b34c0e766a8"
+    },
+    "api": {
+      "status": "PASS",
+      "observedAt": "2026-09-26T05:32:59.919Z",
+      "checks": {
+        "version": {
+          "servedCommit": "76f89a873ec1febc2dee75c37d215b34c0e766a8",
+          "migrationHead": "20260926120000_ifood_merchant_probe_waiver",
+          "problem": null
+        }
+      },
+      "failure": null
+    },
+    "admin": {
+      "status": "FAIL",
+      "observedAt": "2026-09-26T05:33:00.154Z",
+      "checks": {
+        "healthz": {
+          "servedCommit": "b08c0c21e33ce91ae6e2c670f49a209648f15ebd",
+          "problem": "commit servido \"b08c0c21e33ce91ae6e2c670f49a209648f15ebd\" diverge do esperado 76f89a873ec1febc2dee75c37d215b34c0e766a8"
+        }
+      },
+      "failure": "commit servido \"b08c0c21e33ce91ae6e2c670f49a209648f15ebd\" diverge do esperado 76f89a873ec1febc2dee75c37d215b34c0e766a8"
+    },
+    "fleet": {
+      "status": "NOT_PROBED",
+      "observedAt": null,
+      "reason": "superficie do /health/fleet no ensaio REL-01; fora do escopo deste runner"
+    },
+    "synthetic": {
+      "status": "NOT_PROBED",
+      "observedAt": null,
+      "reason": "coberta pelo servico synthetic-monitor; este runner nao inventa pedido sintetico"
+    },
+    "browser": {
+      "status": "NOT_PROBED",
+      "observedAt": null,
+      "reason": "coberta pelos gates de navegador (check:web:quality / check:menu:browser)"
+    }
+  },
+  "failures": [
+    {
+      "surface": "menu",
+      "failure": "commit servido \"4e1122d74dc3150e6e9e477681bdfabcccb15453\" diverge do esperado 76f89a873ec1febc2dee75c37d215b34c0e766a8"
+    },
+    {
+      "surface": "admin",
+      "failure": "commit servido \"b08c0c21e33ce91ae6e2c670f49a209648f15ebd\" diverge do esperado 76f89a873ec1febc2dee75c37d215b34c0e766a8"
+    }
+  ],
+  "unverifiedSurfaces": [
+    {
+      "surface": "fleet",
+      "reason": "superficie do /health/fleet no ensaio REL-01; fora do escopo deste runner"
+    },
+    {
+      "surface": "synthetic",
+      "reason": "coberta pelo servico synthetic-monitor; este runner nao inventa pedido sintetico"
+    },
+    {
+      "surface": "browser",
+      "reason": "coberta pelos gates de navegador (check:web:quality / check:menu:browser)"
+    }
+  ],
+  "expectedShaSource": "flag --expected-sha"
+}

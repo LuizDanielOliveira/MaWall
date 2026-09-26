@@ -471,7 +471,7 @@
       "result": "38/38 componentes/payload e 73/73 unitários API; build, typecheck e lint passaram",
       "sha": "6d720b20a8366733af505ab9eff321d24b9018c9",
       "evidence": "[validação de interface e limites](../releases/evidence/integration-onboarding-ui-2026-09-23.md)",
-      "summary": "SHA é a base do working tree. Navegador embutido 1280×720 escuro e 768×1024 claro/escuro, com API fictícia, sem sobreposição observada. Wizard preserva dados ao voltar e não exibe segredo. Piloto Orders oferece atalho apenas com order.view. O titular relatou compra normal em iPhone  12/Safari, sem ensaio de perda de conexão; não há matriz física completa nem ativação iFood comprovada."
+      "summary": "SHA é a base do working tree. Navegador embutido 1280×720 escuro e 768×1024 claro/escuro, com API fictícia, sem sobreposição observada. Wizard preserva dados ao voltar e não exibe segredo. Piloto Orders oferece atalho apenas com order.view. O titular relatou compra normal em iPhone 12/Safari, sem ensaio de perda de conexão; não há matriz física completa nem ativação iFood comprovada."
     },
     {
       "label": "Cinco frentes: processos locais reais",
@@ -570,6 +570,27 @@
       "sha": "17f48fbef683af9e4e0f22da7d6199fd2f25ad8a",
       "evidence": "[registro da noite de 25/09](../releases/evidence/owner-reports-evening-2026-09-25.md) e [LGPD do piloto](../lgpd/README.md)",
       "summary": "Captura da Railway (hash 4a86e3c6) mostra AI_MODE=read-only; sem AI_PROVIDER/OPENAI_API_KEY no inventário de 23/09, a IA roda sobre o motor determinístico e o preflight recusa provedor externo. O titular não viu MAIL_ENABLED; o inventário lista o nome e o default do código é false, então fica desligado até a leitura do valor. Região sem confirmação (sfo pelo inventário). Razão social Mawall Tecnologia LTDA e CNPJ 68.980.106/0001-32 preenchidos nos documentos da LGPD; endereço da sede não informado. Nenhum valor pessoal do pagador foi registrado."
+    },
+    {
+      "label": "Inventário Railway 76f89a87: leitura autenticada de 26/09",
+      "result": "AUTHENTICATED_PARTIAL; 11 findings; API e quatro workers SUCCESS em 76f89a87, painel b08c0c21, loja 4e1122d7",
+      "sha": "6dfcae9271d515e532e73ec30d98add7d90fc4b2",
+      "evidence": "[inventário sanitizado](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json)",
+      "summary": "Coletor `collect-railway-inventory.mjs` às 05:32 UTC, só nomes de variáveis (nenhum valor persistido), volume retido `postgres-volume-gYAq` declarado por `--retained-volume`. Findings: DEPLOYMENT_SHA_DIVERGES em web, menu, db-backup, db-backup-watchdog, redpanda e synthetic-monitor; ROLLBACK_DEPLOYMENT_UNPROVEN nos dois serviços de backup; sintético não redeployable; volume sem dono. Nomes de `MAIL_*`, `IFOOD_*`, `RETENTION_*`, `VAPID_*`, `MAPBOX_*` e `SUPER_ADMIN_EMAILS` presentes na API. Não prova valores, rollback executado nem promoção; o manifesto beta ainda aponta o inventário de 23/09. NO_GO preservado."
+    },
+    {
+      "label": "Smoke de release 76f89a87 em produção, 26/09",
+      "result": "FAIL por identidade: api PASS (76f89a87, head 20260926120000); admin serve b08c0c21 e menu 4e1122d7; fleet, synthetic e browser não aferidos",
+      "sha": "6dfcae9271d515e532e73ec30d98add7d90fc4b2",
+      "evidence": "[smoke de 26/09](../releases/evidence/release-76f89a87-smoke-2026-09-26.json)",
+      "summary": "`release-smoke.mjs` às 05:32–05:33 UTC com o token de observabilidade só em memória. A API publicada já carrega a migration da dispensa do Merchant (#360). As duas falhas são de SHA esperado, não de disponibilidade: painel e loja estão no último commit que os toca (watchPatterns). Não é receipt de promoção nem leitura da frota; NO_GO preservado."
+    },
+    {
+      "label": "Três backups diários 23–25/09: manifestos e HEAD lidos em 26/09",
+      "result": "VERIFIED_THREE_MANIFESTS_AND_HEAD_ONLY; último com 23,45 h; os três no schema 256 (head 20260923150000), anteriores ao #360",
+      "sha": "6dfcae9271d515e532e73ec30d98add7d90fc4b2",
+      "evidence": "[leitura dos manifestos](../releases/evidence/recovery-backups-readonly-2026-09-26T05-43-27-559Z.json)",
+      "summary": "`verify-recovery-backups-readonly.mjs` às 05:43 UTC com a credencial do watchdog: 1 LIST, 3 GET e 3 HEAD de manifesto, 3 HEAD de dump, zero escrita, zero restore. IDs 9c823354 (25/09), 4a3869bf (24/09) e b753ce24 (23/09), produtor 4a38744e, dumps de ~208 MB cifrados; os logs da Railway mostram COMMITTED nos três dias e watchdog_healthy às 01:46 UTC de 26/09. Os três backups atuais naturais passam de relatados a lidos por manifesto; não há restore, decriptação nem atestação do cron, e allThreeMatchCandidateMigrationHeadAndCount=false."
     }
   ],
   "evidenceNotes": [
@@ -1003,18 +1024,12 @@
             "id": "BLK-GITHUB-GOV-001",
             "title": "Proteção de branch e checks obrigatórios",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_AUTHORITY` · Repository Administrator"
-              ],
+              ["Estado/dono", "`BLOCKED_AUTHORITY` · Repository Administrator"],
               [
                 "Destrava",
                 "`CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1."
               ],
-              [
-                "Evidência de resolução",
-                "`EV-20260821-PGM-GIT-GOV-001-001`."
-              ],
+              ["Evidência de resolução", "`EV-20260821-PGM-GIT-GOV-001-001`."],
               [
                 "Evidência que fecha",
                 "export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado."
@@ -1043,18 +1058,9 @@
             "id": "BLK-RELEASE-SCOPE-001",
             "title": "Escopo W1 ainda é TEMPLATE",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_DECISION` · Founder/Business"
-              ],
-              [
-                "Destrava",
-                "nove capabilities W1; gate G2."
-              ],
-              [
-                "Evidência de resolução",
-                "`EV-20260825-PGM-GIT-GOV-001-002`."
-              ],
+              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Business"],
+              ["Destrava", "nove capabilities W1; gate G2."],
+              ["Evidência de resolução", "`EV-20260825-PGM-GIT-GOV-001-002`."],
               [
                 "Evidência que fecha",
                 "evaluator carrega o scope LIVE sem erro de `record_kind`."
@@ -1079,10 +1085,7 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Founder/Security/Legal — **dono a nomear**"
               ],
-              [
-                "Destrava",
-                "`IMPERSONATION_ENABLED`."
-              ],
+              ["Destrava", "`IMPERSONATION_ENABLED`."],
               [
                 "Ação humana",
                 "aprovar a política de quem pode agir em nome de um usuário do cliente, com consentimento, escopo, prazo e registro auditável — e a base legal disso perante a LGPD."
@@ -1094,6 +1097,10 @@
               [
                 "Estado medido",
                 "trava `SUP_01_NOT_CERTIFIED` em `release-capabilities.ts`, sem registro aqui até 03/09/2026. Agir como outra pessoa dentro do sistema de um cliente é decisão de política e de base legal, não de código."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "Na [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md), `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção (valor de flag lido por script que mascara segredos; já registrado por relato na #365) e `IMPERSONATION_ENABLED=false` nos cinco serviços de backend. A lista de super-admin é uma identidade de demonstração e é quem pode emitir o grant do iFood; ação do dono: trocar por conta real com MFA e conferir que a conta de demonstração não existe (ou está desativada) no banco de produção. Não muda o estado deste blocker, que é de política: a impersonação continua desligada."
               ]
             ]
           },
@@ -1124,6 +1131,10 @@
               [
                 "Estado medido",
                 "API GitHub em 21/09/2026: enabled=true, sha_pinning_required=true, cinco workflows active e referências uses fixadas em SHA. Run 35609745643, evento schedule, SHA e86a777b, path BuildFailed, conclusion startup_failure; total_count de jobs=0 e nenhum check-run na suíte. Isso não revela o motivo administrativo exato. A hipótese de vigia com roster antigo exige leitura do Worker instalado; SHAs diferentes entre API, web e menu são esperados quando os watchPatterns diferem. Em 23/09, os runs 35813345691, 35813346476 e 35813341776 do merge cea8e2c8 também terminaram em startup_failure. O titular decidiu manter Actions sem pagamento por enquanto; os testes locais não substituem os gates oficiais."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "Leitura de 26/09 (revisor do item A3, API do GitHub): o commit 6dfcae92 (#365) tem 0 check-runs; nenhum run de `ci.yml` ou `security.yml` com jobs concluídos no SHA. O portão local `pnpm gate:local -- --required` na mesma main fechou 51/53 em Windows em 36,8 min ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)); as duas vermelhas são do ambiente (deadlock do pipe de 4 KiB entre actionlint 1.7.12 e shellcheck 0.11.0 no passo de 6.209 bytes de `security.yml`, e `ENOTEMPTY` na limpeza da pasta temporária dos testes do desktop, corrigido na #370). Não muda o estado: testes locais não substituem os gates oficiais."
               ]
             ]
           }
@@ -1177,14 +1188,8 @@
             "id": "BLK-TENANT-ENFORCE-001",
             "title": "Sair de `TENANT_GUARD_MODE=log`",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_AUTHORITY` · Security/SRE/Owner"
-              ],
-              [
-                "Destrava",
-                "`TEN-GUARD-001`; gate G1."
-              ],
+              ["Estado/dono", "`BLOCKED_AUTHORITY` · Security/SRE/Owner"],
+              ["Destrava", "`TEN-GUARD-001`; gate G1."],
               [
                 "Evidência de resolução",
                 "`EV-20260823-TEN-GUARD-001-003`, `EV-20260824-TEN-GUARD-001-005`, `EV-20260825-TEN-GUARD-001-007`."
@@ -1204,6 +1209,10 @@
               [
                 "Observação 26/09 (relato)",
                 "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md), `TENANT_GUARD_MODE=enforce` nos cinco serviços de backend, coerente com a leitura da frota de 23/09. É relato, não leitura; não muda o estado. Para fechar: leitura da frota no release publicado (8010f61a, relatado SUCCESS) com enforce nos cinco e a matriz negativa de isolamento same-SHA."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "No [registro da sessão local de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md), `TENANT_GUARD_MODE=enforce` nos cinco serviços de backend por leitura das variáveis (script que mascara valores; só o valor da flag foi lido), e o [inventário sanitizado](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json) lista o nome nos cinco com deployment SUCCESS em 76f89a87. Confirma por leitura o relato do mesmo dia; não muda o estado. Para fechar: leitura da frota (`/health/fleet`) no release publicado com enforce nos cinco e a matriz negativa de isolamento same-SHA."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1213,14 +1222,8 @@
             "id": "BLK-DLQ-AUTH-001",
             "title": "Drenagem autorizada da DLQ produtiva",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_AUTHORITY` · Incident Commander/Owner"
-              ],
-              [
-                "Destrava",
-                "`OPS-DLQ-001`; gate G1."
-              ],
+              ["Estado/dono", "`BLOCKED_AUTHORITY` · Incident Commander/Owner"],
+              ["Destrava", "`OPS-DLQ-001`; gate G1."],
               [
                 "Ação humana",
                 "aprovar change record por classe/lote após diagnóstico read-only."
@@ -1274,6 +1277,10 @@
               [
                 "Observação 26/09 (relato)",
                 "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md), backup diário COMMITTED em 23, 24 e 25/09 por volta de 06:15 UTC, watchdog HEALTHY às 01:46 UTC de 26/09 e dump de 2,56 GB. Os \"três backups atuais naturais pendentes\" passam a **relatados**, não lidos; o estado não muda. O volume `postgres-volume-gYAq` desanexado (4,9 GB), também relatado, não é backup nem o volume ativo. Para fechar: IDs e hashes dos três backups (manifesto/log do serviço `db-backup`), a leitura do watchdog com data e um restore de um deles, como os [três de 20–22/09](../releases/evidence/restore-three-natural-2026-09-23.md)."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "A [leitura de 26/09](../releases/evidence/recovery-backups-readonly-2026-09-26T05-43-27-559Z.json) (`verify-recovery-backups-readonly.mjs`, credencial do watchdog, zero escrita, zero restore) devolveu `VERIFIED_THREE_MANIFESTS_AND_HEAD_ONLY`: backups diários de 23, 24 e 25/09 (IDs b753ce24, 4a3869bf e 9c823354; produtor 4a38744e; ~208 MB cifrados cada), o último com 23,45 h, os três no schema 256 (head 20260923150000, anterior ao #360). Os logs da Railway mostram COMMITTED nos três dias e `watchdog_healthy` às 01:46 UTC de 26/09 (2,56 GB). Os \"três backups atuais naturais\" passam de relatados a lidos por manifesto e HEAD ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)). `pnpm backup:check --latest daily` não rodou na sessão: exige credencial R2 somente leitura (a tentativa com as variáveis do container falhou com `STORAGE_LIST_FAILED`/`ENOENT`). Não muda o estado. Para fechar: restore de um deles no schema atual, `backup:check` com credencial própria e atestação do cron."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1324,6 +1331,10 @@
               [
                 "Observação 26/09 (relato)",
                 "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md): `IFOOD_PLATFORM_CLIENT_ID` (prefixo a448a87e, o app aprovado) e `IFOOD_PLATFORM_CLIENT_SECRET` só na API; `IFOOD_PRODUCTION_GRANT_KEY` idêntica nos cinco serviços de backend; `IFOOD_ORDERS_ENABLED=true` e `INTEGRATION_SYNC_ENABLED=true` nos cinco. São os passos 1 e 3 do roteiro de ativação, por relato. Achado: `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção, e é essa lista que pode emitir o grant (passo 5); antes de qualquer grant, trocar por conta real com MFA. Nenhuma loja autorizada, Verificar acesso, grant ou pedido real."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "Na [leitura de 26/09](../releases/evidence/release-76f89a87-smoke-2026-09-26.json), a API de produção serve 76f89a87 com head `20260926120000_ifood_merchant_probe_waiver`: a migration da dispensa do Merchant (#360) já está publicada, e o [inventário](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json) mostra API e quatro workers SUCCESS nesse SHA. Por leitura das variáveis ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)): `IFOOD_ORDERS_ENABLED=true` e `INTEGRATION_SYNC_ENABLED=true` nos cinco, `IFOOD_ENABLED=false`, `INTEGRATION_WRITES_ENABLED=false`, `IFOOD_WEBHOOK_ENABLED=false`; `IFOOD_PLATFORM_CLIENT_*` só na API e `IFOOD_PRODUCTION_GRANT_KEY` idêntica nos cinco (booleanos calculados, valor não lido). Continua sem loja autorizada, Verificar acesso, grant ou pedido real. D3 (grant stale vira alerta), D4 (sequência do diário) e D5 (painel de autoridade em chunk próprio, #369) estão em PR ou revisão, sem merge. O estado não muda."
               ]
             ]
           },
@@ -1331,10 +1342,7 @@
             "id": "BLK-MAPBOX-001",
             "title": "Tokens restritos e política de geocoding",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_EXTERNAL_TOKEN` · Owner/Platform"
-              ],
+              ["Estado/dono", "`BLOCKED_EXTERNAL_TOKEN` · Owner/Platform"],
               [
                 "Destrava",
                 "`SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`; gates G1/G2."
@@ -1354,6 +1362,10 @@
               [
                 "Observação de 22/09/2026",
                 "A restrição que omitia pedir.mawall.com.br foi corrigida no fluxo oficial após autenticação do titular; mapa e ajuste do pino foram conferidos no domínio público. A #311 validou Mapbox real nas origens locais já permitidas, sem ampliar restrições. Permanece a conciliação da política de armazenamento permanente do geocoding com a conta/contrato; não se declara licença ou billing aprovados."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "No [inventário sanitizado de 26/09](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json), `MAPBOX_TOKEN` e `MAPBOX_PUBLIC_TOKEN` estão na API e `VITE_MAPBOX_PUBLIC_TOKEN` no painel e na loja (só nomes; nenhum valor lido). Confirma por leitura a presença relatada em 26/09 ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)). A política de restrição de origem de cada token, a ausência de `sk.*` no bundle e o billing/política de geocoding continuam decisão e prova pendentes; o estado não muda."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1363,18 +1375,9 @@
             "id": "BLK-EMAIL-001",
             "title": "Provider de e-mail e DNS",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform"
-              ],
-              [
-                "Destrava",
-                "`MAIL-001`; gates G2/G3."
-              ],
-              [
-                "Evidência de resolução",
-                "`EV-20260825-MAIL-001-005`."
-              ],
+              ["Estado/dono", "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform"],
+              ["Destrava", "`MAIL-001`; gates G2/G3."],
+              ["Evidência de resolução", "`EV-20260825-MAIL-001-005`."],
               [
                 "Evidência que fecha",
                 "SPF/DKIM/DMARC, bounce, complaint e suppression testados."
@@ -1390,6 +1393,10 @@
               [
                 "Observação 26/09 (relato)",
                 "Muda o estado observado, não o estado do blocker: no [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md) (sessão local do dono lendo a Railway; sem captura, sem hash) a API tem `MAIL_ENABLED=true` e `MAIL_PROVIDER=resend`. O registro da noite de 25/09 e a observação acima tratavam o e-mail como desligado; passa a **ligado por relato**, e convite, reset de senha e fatura por e-mail deixam de ser assumidos como `SKIPPED_DISABLED`. A evidência `EV-20260825-MAIL-001-005` citada em \"Evidência de resolução\" continua sem arquivo no repositório. Para fechar: valor lido com data, `MAIL_PROVIDER_SECRET_REF` e `MAIL_FROM_ADDRESS` presentes (o preflight exige os dois com `resend`), um envio real com desfecho `SENT` e SPF/DKIM/DMARC testados."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "No [registro da sessão local de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md), `MAIL_ENABLED=true` e `MAIL_PROVIDER=resend` na API por leitura das variáveis (valores de flag; nenhum segredo), e o [inventário sanitizado](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json) lista `MAIL_ENABLED`, `MAIL_PROVIDER`, `MAIL_PROVIDER_SECRET_REF`, `MAIL_FROM_ADDRESS` e `MAIL_FROM_NAME` no serviço api. A evidência `EV-20260825-MAIL-001-005` citada em \"Evidência de resolução\" não existe no repositório; este inventário passa a ser a referência do que está configurado. Não muda o estado. Para fechar: um envio real com desfecho `SENT` no log e SPF/DKIM/DMARC, bounce, complaint e suppression testados."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1441,10 +1448,7 @@
                 "Evidência que fecha",
                 "capability matrix, homologação e piloto individual."
               ],
-              [
-                "Trabalho independente",
-                "SDK neutro e harness de contrato."
-              ]
+              ["Trabalho independente", "SDK neutro e harness de contrato."]
             ]
           },
           {
@@ -1455,10 +1459,7 @@
                 "Estado/dono",
                 "`AWAITING_PUBLICATION_VALIDATION` · Luiz / responsável pela integração. Merge autorizado em 22/09; capacidade habilitável em código, com ativação e prova publicada ainda pendentes. CI remoto indisponível não foi marcado como aprovado."
               ],
-              [
-                "Destrava",
-                "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."
-              ],
+              ["Destrava", "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."],
               [
                 "Ação humana",
                 "Autorização registrada em 14/09/2026 a partir do pedido do usuário nesta conversa: implementar descontos e mais formas de pagamento e concluir PR, merge e produção. A autorização cobre o escopo e sua publicação; não declara credenciamento de operadora de vale, pagamento real nem criação de campanhas comerciais. Defaults globais false e adesão explícita da filial permanecem."
@@ -1474,6 +1475,10 @@
               [
                 "Observação 26/09 (relato)",
                 "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md), `PUBLIC_COUPON=true` e `PUBLIC_VOUCHER_ON_DELIVERY=true` nos cinco serviços de backend, coerente com o manifesto beta (`true` nas duas). Muda o estado observado (a frase \"não ativa Railway\" descrevia a entrega de 22/09), não o estado do blocker: continua `AWAITING_PUBLICATION_VALIDATION`. Para fechar: leitura dos valores com data, gate de navegador same-SHA com `--include-conditional-public-link` (`coupon-applied`, `coupon-refused`, `voucher-on-delivery`) e as integrações PostgreSQL de cupom e vale no SHA publicado; a adesão explícita de filial continua obrigatória."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "Na [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md), `PUBLIC_COUPON=true` e `PUBLIC_VOUCHER_ON_DELIVERY=true` nos cinco serviços de backend (valores de flag lidos; o [inventário](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json) lista os nomes nos cinco). Confirma por leitura o relato do mesmo dia; a validação publicada continua pendente e o estado segue `AWAITING_PUBLICATION_VALIDATION`. Para fechar: gate de navegador same-SHA com `--include-conditional-public-link` (`coupon-applied`, `coupon-refused`, `voucher-on-delivery`) e as integrações PostgreSQL de cupom e vale no SHA publicado; a adesão explícita de filial continua obrigatória."
               ]
             ]
           }
@@ -1522,6 +1527,10 @@
               [
                 "Observação 25/09, noite",
                 "Capturas do titular (~23:18 UTC) mostram o estorno no painel do PSP: ID 180817615060, Pix \"Transferência bancária\", R$ 1,00, devolução R$ 0,99 mais cancelamento de taxa, total R$ 0,00 ([observação documental](../releases/evidence/mercadopago-pix-refund-owner-observation-2026-09-25.json)). O [relatório de liberações de setembro](../releases/evidence/mercadopago-released-money-report-transcription-2026-09-25.json) confirma payment 11:32:40 e refund 11:34:47 (-03:00) e casa 180264030918 com a leitura do estorno de cartão de 23/09. Continua sem GET ao PSP, RefundIntent lida ou compensação; o ID agora permite a leitura que fecha. Conciliação D+1 segue sem importador."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "26/09 ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)): o importador do relatório de liberações e a conciliação D+1 por dia (D1, branch `claude/mp-conciliacao-d1`) estão em implementação: parser por lista fechada de colunas (nenhum dado de pagador sobrevive), casamento com `PaymentCharge`/`RefundIntent` e tela na aba Recebimento; sem PR, sem merge. A leitura B4 (GET READ ONLY ao Pix 180817615060 e ao cartão 180561088968) não rodou: o script de 23/09 é privado e depende de o dono autorizar um `scripts/psp-payment-readonly.mjs` versionado e o uso em memória de `DATABASE_URL` e `SECRETS_MASTER_KEY*` do serviço api. Estado inalterado."
               ]
             ]
           },
@@ -1529,14 +1538,8 @@
             "id": "BLK-BILLING-001",
             "title": "Packaging e cobrança SaaS",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_DECISION` · Business/Finance"
-              ],
-              [
-                "Destrava",
-                "`BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3."
-              ],
+              ["Estado/dono", "`BLOCKED_DECISION` · Business/Finance"],
+              ["Destrava", "`BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3."],
               [
                 "Ação humana",
                 "aprovar provider, planos, limites, dunning, nota e suspensão com Finance/Legal."
@@ -1559,10 +1562,7 @@
                 "Estado/dono",
                 "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Accountant/Fiscal Specialist"
               ],
-              [
-                "Destrava",
-                "cinco capabilities fiscais; gate G6."
-              ],
+              ["Destrava", "cinco capabilities fiscais; gate G6."],
               [
                 "Ação humana",
                 "selecionar provider/especialista, UF/regime e ambiente de homologação."
@@ -1585,10 +1585,7 @@
                 "Estado/dono",
                 "`BLOCKED_HARDWARE` · Owner/Payments/Hardware Partner"
               ],
-              [
-                "Destrava",
-                "`PAY-TEF-001`, `KIOSK-001`; gate G6."
-              ],
+              ["Destrava", "`PAY-TEF-001`, `KIOSK-001`; gate G6."],
               [
                 "Ação humana",
                 "selecionar rail/provider e disponibilizar device/lab."
@@ -1597,10 +1594,7 @@
                 "Evidência que fecha",
                 "venda, cancelamento, queda, retomada e settlement em hardware real."
               ],
-              [
-                "Trabalho independente",
-                "protocolo tipado e terminal fake."
-              ]
+              ["Trabalho independente", "protocolo tipado e terminal fake."]
             ]
           },
           {
@@ -1611,10 +1605,7 @@
                 "Estado/dono",
                 "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Payments/Legal"
               ],
-              [
-                "Destrava",
-                "`PAY-CARD-001`, `CHK-CARD-001`; gate G6."
-              ],
+              ["Destrava", "`PAY-CARD-001`, `CHK-CARD-001`; gate G6."],
               [
                 "Ação humana",
                 "aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI."
@@ -1623,10 +1614,7 @@
                 "Evidência que fecha",
                 "auth/capture/3DS/refund/chargeback/settlement homologados."
               ],
-              [
-                "Trabalho independente",
-                "adapter token-only e fake."
-              ],
+              ["Trabalho independente", "adapter token-only e fake."],
               [
                 "Observação de 22/09/2026",
                 "A #305 comprovou cartão real de R$ 1,00 capturado e liquidado; o refund sandbox de 22/09 permanece histórico. Em [23/09 às 02:54:47 UTC](../releases/evidence/refund-live-confirmation-2026-09-23T02-56-39-717Z.json), o estorno real desse cartão passou pela UI/API/worker d003aede: intent SUCCEEDED/REFUNDED, uma tentativa e uma compensação; GET posterior confirmou PSP live_mode=true/refunded e 100 centavos devolvidos. Não prova 3DS, chargeback, replay produtivo ou crédito final na fatura do emissor; não é prova do novo SHA cea8e2c8."
@@ -1651,10 +1639,7 @@
             "id": "BLK-PRIVACY-001",
             "title": "Matriz de tratamento e responsável",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_DECISION` · Owner/Legal/Privacy"
-              ],
+              ["Estado/dono", "`BLOCKED_DECISION` · Owner/Legal/Privacy"],
               [
                 "Destrava",
                 "21 capabilities, agora incluindo conversas, provider/tools de IA e Help; gates G3/G5/G6."
@@ -1674,6 +1659,10 @@
               [
                 "Observação 25/09, noite",
                 "O dono informou razão social (Mawall Tecnologia LTDA), CNPJ (68.980.106/0001-32) e o canal de privacidade (gmail lido por ele; migração futura para privacidade@mawall.com.br). Os quatro documentos de [docs/lgpd](../lgpd/README.md) foram preenchidos; IA conferida como read-only sem provedor externo. Pendentes: endereço da sede, revisão jurídica do DPA e do aviso, purga de retenção ligada em produção (RETENTION_SWEEP/PURGE), valor de MAIL_ENABLED, região no painel e tabletop de incidente. Estado inalterado."
+              ],
+              [
+                "Observação 26/09 (leitura da sessão local)",
+                "Na [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md), `RETENTION_SWEEP_ENABLED=true` e `RETENTION_PURGE_ENABLED=true` nos cinco serviços de backend, `AI_MODE=read-only` nos cinco sem `AI_PROVIDER`, `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`, e `MAIL_ENABLED=true` na API (valores de flag; nenhum segredo). Das pendências da observação de 25/09, retenção e e-mail passam a lidos como ligados; o efeito da varredura/purga (contagens por classe no log e no volume) não foi lido. Continuam: endereço da sede, revisão jurídica do DPA e do aviso, região no painel e tabletop de incidente. Estado inalterado."
               ]
             ]
           },
@@ -1711,10 +1700,7 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Owner/AI Platform/Security/Release"
               ],
-              [
-                "Destrava",
-                "`AI-ANTHROPIC-RETIRE-001`; gate G6."
-              ],
+              ["Destrava", "`AI-ANTHROPIC-RETIRE-001`; gate G6."],
               [
                 "Ação humana",
                 "após janela aprovada, assinar decisão de remoção e nomear observer do rollback por artefato."
@@ -1821,14 +1807,8 @@
             "id": "BLK-DESIGN-PARTNERS-001",
             "title": "Restaurantes e unidade piloto",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_DECISION` · Founder/Product/Sales"
-              ],
-              [
-                "Destrava",
-                "15 capabilities e gates G2/G3/G4."
-              ],
+              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Product/Sales"],
+              ["Destrava", "15 capabilities e gates G2/G3/G4."],
               [
                 "Ação humana",
                 "recrutar 3–5 restaurantes, uma unidade e sponsor; assinar desenho de piloto/medição."
@@ -1837,10 +1817,7 @@
                 "Evidência que fecha",
                 "baseline, piloto pago/assistido, métricas antes/depois e revisão."
               ],
-              [
-                "Trabalho independente",
-                "scripts de piloto e demo tenant."
-              ],
+              ["Trabalho independente", "scripts de piloto e demo tenant."],
               [
                 "Observação 25/09, noite",
                 "O [rascunho dos termos do piloto](../releases/termos-do-piloto-decisao-do-dono-PENDENTE-2026-09-25.md) define partes (operador, restaurante controlador, sponsor, encarregado), 90 dias em três blocos de 30 com revisão, compromissos das duas partes, saída com 15 dias de aviso e pré-requisitos para assinar (DPA revisado, aviso publicado, confirmações de MAIL/região/retenção, tabletop). Aceite do dono PENDENTE; nenhum restaurante nomeado; estado inalterado."
@@ -1851,14 +1828,8 @@
             "id": "BLK-PRICING-001",
             "title": "Oferta, limites e suporte",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_DECISION` · Founder/Business"
-              ],
-              [
-                "Destrava",
-                "11 capabilities; gates G3/G4."
-              ],
+              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Business"],
+              ["Destrava", "11 capabilities; gates G3/G4."],
               [
                 "Ação humana",
                 "aprovar packaging versionado, preço, limites, pass-through e suporte."
@@ -1867,10 +1838,7 @@
                 "Evidência que fecha",
                 "propostas/pilotos, CAC/payback, margem e suporte medidos."
               ],
-              [
-                "Trabalho independente",
-                "entitlement model e metering fake."
-              ],
+              ["Trabalho independente", "entitlement model e metering fake."],
               [
                 "Observação 25/09, noite",
                 "O dono pediu \"veja o que é melhor\" para os termos do piloto. O [rascunho](../releases/termos-do-piloto-decisao-do-dono-PENDENTE-2026-09-25.md) propõe R$ 0 no piloto sem cobrança automática (BILLING_LIFECYCLE_ENABLED=false), limites FOUNDATION_TRIAL v1 sem override, suporte por severidade sem SLA comercial e lista fechada do que fica fora; a oferta de R$ 490/filial/mês + R$ 1.500 permanece referência não aprovada. Aceite do dono PENDENTE; estado inalterado."
@@ -1881,10 +1849,7 @@
             "id": "BLK-HARDWARE-LAB-001",
             "title": "Matriz mínima de dispositivos",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_HARDWARE` · Owner/Customer Operations"
-              ],
+              ["Estado/dono", "`BLOCKED_HARDWARE` · Owner/Customer Operations"],
               [
                 "Destrava",
                 "sete capabilities de print/offline/waiter/kiosk/TEF; gates G5/G6."
@@ -1907,14 +1872,8 @@
             "id": "BLK-PENTEST-001",
             "title": "Pentest autenticado independente",
             "bullets": [
-              [
-                "Estado/dono",
-                "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Security"
-              ],
-              [
-                "Destrava",
-                "`CERT-SECURITY-001`; gate G6."
-              ],
+              ["Estado/dono", "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Security"],
+              ["Destrava", "`CERT-SECURITY-001`; gate G6."],
               [
                 "Ação humana",
                 "contratar auditor e aprovar ambiente, escopo, janela e budget."
@@ -1923,10 +1882,7 @@
                 "Evidência que fecha",
                 "relatório, reteste e zero crítico/alto não aceito."
               ],
-              [
-                "Trabalho independente",
-                "threat models e scans automatizados."
-              ]
+              ["Trabalho independente", "threat models e scans automatizados."]
             ]
           },
           {
@@ -1937,10 +1893,7 @@
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Founder/Business — **dono a nomear**"
               ],
-              [
-                "Destrava",
-                "`SELF_SERVICE_ONBOARDING`."
-              ],
+              ["Destrava", "`SELF_SERVICE_ONBOARDING`."],
               [
                 "Ação humana",
                 "decidir se um restaurante entra sozinho, sem contato humano, e com qual oferta, limite, suporte e verificação de identidade."
