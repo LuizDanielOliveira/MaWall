@@ -47,9 +47,14 @@ const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
 
 const apiSource = read("./api.ts");
+const entry = read("../components/integrations/IntegrationCenter.tsx");
 const center = read(
   "../components/integrations/IntegrationManagementCenter.tsx",
 );
+// O painel vive em modulo proprio desde 26/09/2026 (chunk separado da
+// central): as assercoes sobre o INTERIOR da matriz leem daqui; `center` fica
+// so para a MONTAGEM na central.
+const panel = read("../components/integrations/IntegrationAuthorityPanel.tsx");
 const css = read("../components/integrations/integrations.css");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
@@ -132,20 +137,20 @@ test("the incoherent combination is refused on BOTH sides, by the SAME rule", ()
 
   // Cliente: a mesma lista de efeitos, o mesmo predicado, e o botao TRAVA.
   assert.match(
-    center,
+    panel,
     /const AUTHORITY_EFFECT_FIELDS = \[\r?\n\s*"ownsStockEffects",\r?\n\s*"ownsKitchenTickets",\r?\n\s*"ownsBilling",\r?\n\s*"ownsFiscal",\r?\n\] as const;/,
   );
-  assert.match(center, /function authorityOrphanEffects\(/);
-  assert.match(center, /if \(draft\.ownsOrderLifecycle\) return \[\];/);
-  assert.match(center, /const blocked = orphans\.length > 0;/);
-  assert.match(center, /authority\.incoherent/);
+  assert.match(panel, /function authorityOrphanEffects\(/);
+  assert.match(panel, /if \(draft\.ownsOrderLifecycle\) return \[\];/);
+  assert.match(panel, /const blocked = orphans\.length > 0;/);
+  assert.match(panel, /authority\.incoherent/);
 
   // Os quatro efeitos do servidor sao os quatro da tela — nem mais, nem menos.
   const serverFlags = authorityModule
     .match(/export const AUTHORITY_EFFECT_FLAGS = \[([\s\S]*?)\] as const;/)[1]
     .match(/"[a-zA-Z]+"|'[a-zA-Z]+'/g)
     .map((entry) => entry.slice(1, -1));
-  const clientFlags = center
+  const clientFlags = panel
     .match(/const AUTHORITY_EFFECT_FIELDS = \[([\s\S]*?)\] as const;/)[1]
     .match(/"[a-zA-Z]+"/g)
     .map((entry) => entry.slice(1, -1));
@@ -156,10 +161,10 @@ test("the save button is locked while the combination is invalid", () => {
   // Descobrir a recusa so no servidor faria o dono perder o motivo que acabou
   // de escrever — e o motivo e obrigatorio.
   assert.match(
-    center,
+    panel,
     /disabled=\{\r?\n\s*save\.isPending \|\|\r?\n\s*blocked \|\|\r?\n\s*stale \|\|\r?\n\s*!hasDecision \|\|\r?\n\s*reasonTooShort\r?\n\s*\}/,
   );
-  assert.match(center, /const AUTHORITY_REASON_MIN = 8;/);
+  assert.match(panel, /const AUTHORITY_REASON_MIN = 8;/);
   assert.match(policyService, /const REASON_MIN_LENGTH = 8;/);
   assert.match(controller, /@MinLength\(8\)/);
 });
@@ -174,9 +179,9 @@ test("the DEFAULT shows up as the default, never as somebody's choice", () => {
 
   // ...e a tela diz, com todas as letras, que nada acontece ate ligar.
   assert.match(apiSource, /isDefault: boolean;/);
-  assert.match(center, /policy\.data\.isDefault \? \(/);
-  assert.match(center, /authority\.default\.badge/);
-  assert.match(center, /authority\.default\.body/);
+  assert.match(panel, /policy\.data\.isDefault \? \(/);
+  assert.match(panel, /authority\.default\.badge/);
+  assert.match(panel, /authority\.default\.body/);
 
   for (const [name, source] of [
     ["pt-BR", ptBR],
@@ -246,24 +251,26 @@ test("the effects summary comes from the SERVER, never re-derived on screen", ()
   // em espelho, por exemplo).
   assert.match(policyService, /const decision = resolveAuthority\(row\);/);
   assert.match(apiSource, /export type IntegrationAuthorityEffects = \{/);
-  assert.match(center, /policy\.data\.effects\[key\]/);
-  assert.doesNotMatch(
-    center,
-    /function resolveAuthority/,
-    "a decisao mora no servidor; uma segunda copia aqui diverge",
-  );
+  assert.match(panel, /policy\.data\.effects\[key\]/);
+  for (const source of [panel, center]) {
+    assert.doesNotMatch(
+      source,
+      /function resolveAuthority/,
+      "a decisao mora no servidor; uma segunda copia aqui diverge",
+    );
+  }
   // E o resumo se declara DESATUALIZADO enquanto ha rascunho por salvar.
-  assert.match(center, /authority\.effects\.pending/);
+  assert.match(panel, /authority\.effects\.pending/);
 });
 
 test("a decision taken elsewhere is not silently overwritten", () => {
   assert.match(apiSource, /expectedUpdatedAt\?: string \| null;/);
   assert.match(
-    center,
+    panel,
     /expectedUpdatedAt: baseline \? baseline\.updatedAt : null,/,
   );
-  assert.match(center, /value\.status === 409/);
-  assert.match(center, /setStale\(true\)/);
+  assert.match(panel, /value\.status === 409/);
+  assert.match(panel, /setStale\(true\)/);
   assert.match(policyService, /INTEGRATION_AUTHORITY_STALE/);
   // E a gravacao e serializada no banco: sem o lock, duas abas fazem
   // leitura-modificacao-escrita sobre o mesmo passado.
@@ -278,6 +285,30 @@ test("the panel is mounted for every connection, keyed per connection", () => {
     center,
     /selected\.provider === "ifood" && \(\r?\n\s*<IntegrationAuthorityPanel/,
   );
+});
+
+test("the authority panel ships in its own chunk, apart from the central", () => {
+  // O passo a passo do piloto monta o painel pelo slot `authorityPanel`. Com
+  // um so carregador ele baixava a central inteira (40 KiB brotli) para
+  // mostrar um painel de poucos KiB. A regressao seria SILENCIOSA: o chunk do
+  // painel continuaria existindo, so que arrastando a central atras dele —
+  // nenhum gate de orcamento olha o que um import() puxa.
+  assert.match(entry, /import\("\.\/IntegrationAuthorityPanel"\)/);
+  assert.match(entry, /import\("\.\/IntegrationManagementCenter"\)/);
+  assert.doesNotMatch(
+    entry,
+    /loadManagementCenter\(\)\.then\(\(\{ IntegrationAuthorityPanel \}\)/,
+    "o painel nao pode ser resolvido do chunk da central",
+  );
+  assert.doesNotMatch(
+    panel,
+    /from "\.\/Integration(Management)?Center"/,
+    "qualquer import da central arrasta o chunk dela para o do painel",
+  );
+  assert.match(panel, /export function IntegrationAuthorityPanel\(/);
+  // E a central monta o painel do modulo novo, nao de uma copia local.
+  assert.match(center, /from "\.\/IntegrationAuthorityPanel"/);
+  assert.doesNotMatch(center, /function IntegrationAuthorityPanel\(/);
 });
 
 test("the panel styles use semantic tokens only — it must survive dark mode", () => {
@@ -349,7 +380,7 @@ function authorityBlock(source) {
 
 test("every authority string exists in BOTH catalogs", () => {
   const used = new Set();
-  for (const match of center.matchAll(
+  for (const match of panel.matchAll(
     /"integrations\.center\.authority\.([a-zA-Z0-9_.]+)"/g,
   )) {
     used.add(match[1]);
