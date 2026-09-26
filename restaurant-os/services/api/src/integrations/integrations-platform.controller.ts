@@ -65,10 +65,12 @@ export class IntegrationsPlatformController {
       throw new BadRequestException('Autorizacao indisponivel.');
     // O diagnostico roda SEMPRE, e grava o desfecho na conexao antes de
     // responder. A recusa POR MODULO deixa de interromper aqui: quem decide
-    // e `issue()`, sobre a linha travada — rascunho exige a dispensa
-    // (IFOOD_MERCHANT_WAIVER_REQUIRED), conexao viva renova mantendo a que ja
-    // tem (sem isso, o app sem o modulo Merchant nunca renovaria o grant de
-    // 30 dias). A revisao esperada tambem e conferida la.
+    // e `issue()`, sobre a linha travada — a dispensa e exigida no rascunho
+    // E na conexao viva cuja sonda acabou de ser recusada (inclusive a linha
+    // legada nunca sondada, que `test()` degrada); so a renovacao sob grant
+    // que JA tem a dispensa passa sem outra (sem isso, o app sem o modulo
+    // Merchant nunca renovaria o grant de 30 dias). Tudo com
+    // IFOOD_MERCHANT_WAIVER_REQUIRED. A revisao esperada tambem e conferida la.
     let moduleRefused = false;
     try {
       const health = await this.connections.test(tenantId, branchId, publicId);

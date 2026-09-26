@@ -52,12 +52,12 @@ Corpo, sem segredo:
   "merchantAuthorizationEvidence": "Referencia auditavel da autorizacao desta loja para este aplicativo",
   "reason": "Motivo operacional desta ativacao restrita",
   "merchantProbeWaiver": {
-    "reason": "So com a conexao DRAFT em IFOOD_MERCHANT_MODULE_REFUSED: motivo do dono, 20 a 2000 caracteres"
+    "reason": "So com a sonda recusada por modulo (IFOOD_MERCHANT_MODULE_REFUSED): motivo do dono, 20 a 2000 caracteres"
   }
 }
 ```
 
-`merchantProbeWaiver` é opcional e só vale no estado exato acima (fora dele: 400 `IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE`); com a sonda recusada por módulo e sem a dispensa, 400 `IFOOD_MERCHANT_WAIVER_REQUIRED`. A dispensa fica no grant e na auditoria, e o quadro do console a mostra (`grant.merchantProbeWaiver`).
+`merchantProbeWaiver` é opcional e só vale com a sonda recusada por módulo — no rascunho ou na conexão viva que a rota acabou de sondar (fora disso: 400 `IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE`); nesse estado e sem a dispensa, 400 `IFOOD_MERCHANT_WAIVER_REQUIRED`, exceto na renovação de uma conexão viva sob grant que já tem a dispensa. A dispensa fica no grant e na auditoria, e o quadro do console a mostra (`grant.merchantProbeWaiver`).
 
 A rota repete o diagnóstico e exige a mesma revisão testada. O grant fica vinculado a tenant, filial, conexão, aplicativo efetivo decriptado, merchant, versão do adapter, revisão e HMAC da identidade da credencial. Configuração mutável e status ACTIVE isoladamente não autorizam execução. A emissão e a revogação têm auditoria transacional; o grant não é concedido por `settings.manage`. Com o grant, a conexão fica ACTIVE e o polling começa na cadência existente.
 

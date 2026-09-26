@@ -49,6 +49,10 @@ pela primeira leitura de eventos.**
 - Uma conexão **viva** cuja sonda já era `MODULE_REFUSED` (ativada pelo grant
   com dispensa, ou reativada pelo polling) não é derrubada por um novo
   Verificar acesso com a mesma recusa: só a sonda e a hora são registradas.
+  A **primeira** recusa por módulo numa conexão viva (a linha legada, com a
+  sonda nula porque a migration cria a coluna vazia) segue a regra geral e
+  a deixa `DEGRADED` com esse `lastErrorCode` — e o grant dela passa a
+  exigir a dispensa (§2.3).
 
 ### 2.2 DTO da conexão (`GET /integrations/connections`, `PATCH`, `POST`)
 
@@ -66,19 +70,27 @@ Campo novo opcional no corpo: `merchantProbeWaiver: { reason: string }`
 
 - A rota **repete o diagnóstico**. A recusa por módulo (502
   `IFOOD_MERCHANT_MODULE_REFUSED`) deixa de interromper: `issue()` decide
-  sobre a linha travada (dispensa exigida no rascunho; **renovação** de uma
-  conexão viva mantém a dispensa que já tem — sem isso o app sem o módulo
-  nunca renovaria o grant de 30 dias). Qualquer outra recusa (credencial,
-  posse, instabilidade) continua interrompendo como hoje.
-- `issue()` aceita a dispensa **só** com a conexão `DRAFT` e `lastErrorCode`
-  `IFOOD_MERCHANT_MODULE_REFUSED`, sempre junto de
-  `merchantAuthorizationEvidence` (obrigatória como antes). Fora desse
-  estado: **400 `IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE`**. Nesse estado sem a
-  dispensa: 400 `IFOOD_MERCHANT_WAIVER_REQUIRED`.
-- Ao aceitar: a conexão vai a **`ACTIVE`** com `lastErrorCode` limpo (o mesmo
-  efeito que o Verificar acesso positivo teria), a dispensa fica no grant
-  (`merchantProbeWaiverReason`, `merchantProbeWaiverAt`) e na trilha de
-  auditoria (`ifood.production.granted`/`renewed`, `metadata.merchantProbeWaiver`).
+  sobre a linha travada, com a regra abaixo. Qualquer outra recusa
+  (credencial, posse, instabilidade) continua interrompendo como hoje.
+- `issue()` aceita a dispensa **só** quando a sonda da conexão foi recusada
+  por módulo (`lastErrorCode` ou sonda gravada `MODULE_REFUSED`) — no
+  rascunho `DRAFT` ou na conexão viva que a rota acabou de sondar —, sempre
+  junto de `merchantAuthorizationEvidence` (obrigatória como antes). Fora
+  desse estado: **400 `IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE`**.
+- Nesse estado **sem** a dispensa: 400 `IFOOD_MERCHANT_WAIVER_REQUIRED`. A
+  única exceção é a **renovação** de uma conexão viva sob grant que **já tem**
+  a dispensa gravada (sem isso o app sem o módulo nunca renovaria o grant
+  de 30 dias): a dispensa existente continua no grant e vai para a trilha da
+  renovação, e a conexão fica como está (`DEGRADED` por
+  `IFOOD_MERCHANT_NOT_AUTHORIZED` só volta a `ACTIVE` pela próxima leitura
+  boa do polling, §2.4). Sair do `DRAFT` é sempre ato explícito: um rascunho
+  exige a dispensa mesmo com grant vivo dispensado.
+- Ao aceitar a dispensa: a conexão vai a **`ACTIVE`** com `lastErrorCode`
+  limpo (o mesmo efeito que o Verificar acesso positivo teria), a dispensa
+  fica no grant (`merchantProbeWaiverReason`, `merchantProbeWaiverAt`) e na
+  trilha de auditoria (`ifood.production.granted`/`renewed`,
+  `metadata.merchantProbeWaiver`). Uma dispensa nova numa renovação substitui
+  a anterior e zera `merchantAuthorizationConfirmedAt` até a próxima leitura.
 - Quadro do console (`GET .../integrations/ifood-production-grants`): cada
   conexão ganha `merchantProbe` e `merchantAuthorizationConfirmedAt`; o grant
   vivo ganha `merchantProbeWaiver: { reason, grantedAt } | null`.
@@ -167,11 +179,15 @@ Registradas em `docs/releases/evidence/ifood-portal-observation-2026-09-26.json`
 - `integration-connections.service.spec.ts`: `MODULE_REFUSED` mantém `DRAFT`
   e grava a sonda; recusa conhecida numa conexão viva não a derruba; a
   listagem expõe os dois campos do contrato.
-- `ifood-production-grants-waiver.spec.ts`, `ifood-production-grants-overview.spec.ts`,
+- `ifood-production-grants-waiver.spec.ts` (inclusive a conexão viva cuja
+  sonda acabou de ser recusada: sem dispensa e sem grant dispensado é
+  `WAIVER_REQUIRED`; a renovação sob grant dispensado não toca a conexão),
+  `ifood-production-grants-overview.spec.ts`,
   `integrations-platform.controller.spec.ts`,
   `integrations-connection-test.controller.spec.ts`.
 - `ifood-merchant-waiver.integration.spec.ts` (Postgres real): `DRAFT` com
   `MODULE_REFUSED` → grant sem dispensa recusado → grant com dispensa →
   `ACTIVE` → polling 204 confirma uma vez → polling 403 degrada com
-  `IFOOD_MERCHANT_NOT_AUTHORIZED`; e conexão sem dispensa nunca recebe a
-  confirmação.
+  `IFOOD_MERCHANT_NOT_AUTHORIZED` e a renovação não reativa; a linha legada
+  viva (sonda nula) → 403 → `DEGRADED` → grant sem dispensa recusado → com
+  dispensa, `ACTIVE`; e conexão sem dispensa nunca recebe a confirmação.

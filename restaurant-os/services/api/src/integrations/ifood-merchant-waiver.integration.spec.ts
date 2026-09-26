@@ -42,7 +42,12 @@ import {
  *   4. polling 204 → run SUCCEEDED e `merchantAuthorizationConfirmedAt`
  *      gravado UMA vez (a segunda leitura nao o move);
  *   5. polling 403 → run FAILED e a conexao DEGRADED com
- *      IFOOD_MERCHANT_NOT_AUTHORIZED, sem apagar a confirmacao anterior.
+ *      IFOOD_MERCHANT_NOT_AUTHORIZED, sem apagar a confirmacao anterior;
+ *      renovar o grant nesse estado nao a reativa (a proxima leitura boa
+ *      do polling e que reativa);
+ *   6. (segundo caso) a linha LEGADA viva, nunca sondada: a primeira recusa
+ *      por modulo a degrada e o grant SEM dispensa e recusado — com a
+ *      dispensa, ativa como no rascunho.
  *
  * DUBLES, ditos por inteiro: o fio (`ScriptedTransport`), o resolvedor de
  * segredo (`ScriptedSecretResolver`: nada e selado), entitlements (sempre
@@ -53,7 +58,6 @@ import {
  * a degradacao, nao a politica de producao (ifood-production-policy.spec).
  */
 describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leitura (banco real)', () => {
-  const MERCHANT_REF = 'fa4a61bf-0000-4000-8000-merchant-placeholder';
   const CREDENTIALS = {
     clientId: 'IFOOD-CLIENT-ID-PLACEHOLDER',
     clientSecret: 'IFOOD-CLIENT-SECRET-PLACEHOLDER',
@@ -77,6 +81,9 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
   let connectionId: string;
   let publicId: string;
   let userId: string;
+  // Uma loja por teste: a conexao viva reserva o merchantId no banco
+  // descartavel (INTEGRATION_MERCHANT_CLAIMED) e os testes compartilham o banco.
+  let MERCHANT_REF: string;
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
@@ -96,12 +103,25 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
     if (prisma) await prisma.onModuleDestroy();
   });
 
+  afterEach(async () => {
+    // O banco descartavel e compartilhado pela suite: uma conexao viva
+    // deixada aqui entraria no `drainDueConnections()` global de outro spec
+    // (ifood-polling-pilot). Pausar e o que o dono faria ao encerrar.
+    await tenantFixture.runInTenant(() =>
+      prisma.integrationConnection.updateMany({
+        where: { id: connectionId, tenantId },
+        data: { status: IntegrationConnectionStatus.PAUSED },
+      }),
+    );
+  });
+
   beforeEach(async () => {
     tenantId = randomUUID();
     branchId = randomUUID();
     connectionId = randomUUID();
     publicId = randomUUID();
     userId = randomUUID();
+    MERCHANT_REF = `merchant-placeholder-${randomUUID()}`;
     await fixture.createTenant(prisma, {
       data: {
         id: tenantId,
@@ -418,6 +438,102 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
           confirmed.merchantAuthorizationConfirmedAt,
       });
       expect(pilot.transport.callsTo('events:polling')).toHaveLength(3);
+
+      // Renovar o grant com a loja ainda sem autorizar NAO e sinal novo do
+      // parceiro: a dispensa continua, a conexao fica DEGRADED e so a
+      // proxima leitura boa do polling a reativa.
+      const renewedDegraded = await pilot.grants.issue(grantInput());
+      expect(renewedDegraded).toMatchObject({
+        renewed: true,
+        id: issued.id,
+        merchantProbeWaiver: { reason: WAIVER_REASON },
+      });
+      expect(await row()).toMatchObject({
+        status: IntegrationConnectionStatus.DEGRADED,
+        lastErrorCode: 'IFOOD_MERCHANT_NOT_AUTHORIZED',
+      });
+    },
+  );
+
+  ti(
+    'linha legada viva (sonda nula): a primeira recusa por modulo degrada e o grant sem dispensa e recusado; com a dispensa, ativa',
+    async () => {
+      const pilot = build([{ status: 204 }]);
+      // Conexao viva de antes da coluna da sonda (a migration a cria nula).
+      await prisma.integrationConnection.update({
+        where: { id: connectionId },
+        data: { status: IntegrationConnectionStatus.ACTIVE },
+      });
+      expect(await row()).toMatchObject({
+        status: IntegrationConnectionStatus.ACTIVE,
+        ifoodMerchantProbe: null,
+      });
+
+      // A rota do grant repete o diagnostico: primeira recusa por modulo
+      // numa conexao viva segue a regra geral (DEGRADED) e grava a sonda.
+      await expect(
+        pilot.connections.test(tenantId, branchId, publicId),
+      ).rejects.toMatchObject({
+        response: { code: 'IFOOD_MERCHANT_MODULE_REFUSED' },
+      });
+      expect(await row()).toMatchObject({
+        status: IntegrationConnectionStatus.DEGRADED,
+        lastErrorCode: 'IFOOD_MERCHANT_MODULE_REFUSED',
+        ifoodMerchantProbe: 'MODULE_REFUSED',
+      });
+
+      // Sem dispensa: recusado, nenhum grant, a conexao nao volta a ACTIVE.
+      let required: unknown;
+      try {
+        await pilot.grants.issue(grantInput());
+      } catch (error) {
+        required = error;
+      }
+      expect(required).toBeInstanceOf(BadRequestException);
+      expect((required as BadRequestException).getResponse()).toMatchObject({
+        code: 'IFOOD_MERCHANT_WAIVER_REQUIRED',
+      });
+      await expect(
+        prisma.integrationProductionGrant.count({ where: { connectionId } }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.auditLog.count({
+          where: { tenantId, action: 'ifood.production.granted' },
+        }),
+      ).resolves.toBe(0);
+      expect((await row()).status).toBe(IntegrationConnectionStatus.DEGRADED);
+
+      // Com a dispensa: o mesmo que no rascunho.
+      const issued = await pilot.grants.issue(
+        grantInput({ merchantProbeWaiver: { reason: WAIVER_REASON } }),
+      );
+      expect(issued).toMatchObject({
+        renewed: false,
+        merchantProbeWaiver: { reason: WAIVER_REASON },
+      });
+      expect(await row()).toMatchObject({
+        status: IntegrationConnectionStatus.ACTIVE,
+        lastErrorCode: null,
+        ifoodMerchantProbe: 'MODULE_REFUSED',
+        merchantAuthorizationConfirmedAt: null,
+      });
+      const trail = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId,
+          action: 'ifood.production.granted',
+          entityId: issued.id,
+        },
+      });
+      expect(trail.metadata).toMatchObject({
+        merchantProbeWaiver: { reason: WAIVER_REASON },
+      });
+
+      // E a linha legada tambem e confirmada pela primeira leitura.
+      const run = await poll(pilot.sync);
+      expect(run.status).toBe(IntegrationSyncRunStatus.SUCCEEDED);
+      expect((await row()).merchantAuthorizationConfirmedAt).toBeInstanceOf(
+        Date,
+      );
     },
   );
 

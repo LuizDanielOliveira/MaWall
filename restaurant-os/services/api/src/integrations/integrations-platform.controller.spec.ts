@@ -7,9 +7,10 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
  *
  * A rota repete o diagnostico ANTES de emitir. A recusa POR MODULO (502
  * IFOOD_MERCHANT_MODULE_REFUSED) deixa de interromper e o grant segue para
- * `issue()`, que confere o estado (dispensa exigida no rascunho, renovacao
- * na conexao viva). Qualquer outra recusa continua interrompendo; e a
- * dispensa com a sonda positiva e recusada aqui mesmo.
+ * `issue()`, que confere o estado (dispensa exigida no rascunho e na conexao
+ * viva sem grant dispensado; renovacao sob grant com dispensa — provas em
+ * ifood-production-grants-waiver.spec). Qualquer outra recusa continua
+ * interrompendo; e a dispensa com a sonda positiva e recusada aqui mesmo.
  */
 describe('IntegrationsPlatformController.grantIfoodOrders — dispensa da sonda', () => {
   const user = { sub: 'admin-1' } as never;
@@ -65,7 +66,7 @@ describe('IntegrationsPlatformController.grantIfoodOrders — dispensa da sonda'
     });
   });
 
-  it('recusa por modulo SEM a dispensa: segue para issue(), que decide (dispensa exigida no rascunho; renovacao na conexao viva)', async () => {
+  it('recusa por modulo SEM a dispensa: segue para issue(), que decide (dispensa exigida sem grant dispensado; renovacao sob grant com dispensa)', async () => {
     const error = refusal('IFOOD_MERCHANT_MODULE_REFUSED');
     const { controller, grants } = build(jest.fn(() => Promise.reject(error)));
     await expect(grant(controller)).resolves.toEqual({ id: 'g-1' });

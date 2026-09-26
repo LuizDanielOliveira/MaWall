@@ -5,9 +5,11 @@ import { IfoodProductionGrantsService } from './ifood-production-grants.service'
  * A dispensa da sonda de merchants no grant (26/09/2026).
  *
  * O app de producao so tem Order e Events; o Verificar acesso responde
- * IFOOD_MERCHANT_MODULE_REFUSED e a conexao fica DRAFT. O grant so entra
- * nesse estado COM `merchantProbeWaiver`, e ao entrar ativa a conexao e
- * deixa a dispensa auditada. Fora do estado, a dispensa e recusada com
+ * IFOOD_MERCHANT_MODULE_REFUSED — no rascunho (fica DRAFT) ou numa conexao
+ * viva sondada pela primeira vez (fica DEGRADED). Nos dois o grant so entra
+ * COM `merchantProbeWaiver`, e ao entrar ativa a conexao e deixa a dispensa
+ * auditada; so a renovacao sob grant que ja tem a dispensa passa sem outra.
+ * Fora do estado, a dispensa e recusada com
  * IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE. Tudo sobre dubles: o banco real
  * esta em ifood-merchant-waiver.integration.spec.
  */
@@ -188,8 +190,16 @@ describe('IfoodProductionGrantsService.issue — dispensa da sonda', () => {
     ['sonda positiva (DRAFT sem erro)', { lastErrorCode: null }],
     ['recusa de posse', { lastErrorCode: 'IFOOD_MERCHANT_NOT_OWNED' }],
     [
-      'conexao ja viva',
-      { status: 'ACTIVE', lastErrorCode: 'IFOOD_MERCHANT_MODULE_REFUSED' },
+      'conexao viva com a loja listada',
+      { status: 'ACTIVE', lastErrorCode: null, ifoodMerchantProbe: 'OWNED' },
+    ],
+    [
+      'conexao viva degradada por outro motivo, sonda positiva',
+      {
+        status: 'DEGRADED',
+        lastErrorCode: 'IFOOD_EVENT_POLL_FAILED',
+        ifoodMerchantProbe: 'OWNED',
+      },
     ],
   ])(
     'dispensa fora do estado (%s): IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE, sem grant',
@@ -218,7 +228,62 @@ describe('IfoodProductionGrantsService.issue — dispensa da sonda', () => {
     expect(trail.metadata.merchantProbeWaiver).toBeNull();
   });
 
-  it('renovacao de conexao VIVA com dispensa, sem dispensa nova: mantem a que existe e nao exige outra', async () => {
+  /*
+   * A porta que a revisao de 26/09 mandou fechar: uma conexao VIVA cuja
+   * sonda acabou de ser recusada por modulo (a linha legada, sonda nula,
+   * sondada pela primeira vez pela rota do grant — `test()` a degrada) NAO
+   * pode ganhar grant sem dispensa. Antes, so o DRAFT exigia a dispensa e o
+   * grant saia sem ela, sem registro na trilha, reativando a conexao.
+   */
+  it.each(['ACTIVE', 'DEGRADED'])(
+    'conexao viva (%s) cuja sonda acabou de ser recusada por modulo, sem grant dispensado e sem a dispensa: IFOOD_MERCHANT_WAIVER_REQUIRED, sem grant e sem tocar a conexao',
+    async (status) => {
+      const { service, grantCreate, connectionUpdate, audit } = build(
+        connection({
+          status,
+          lastErrorCode: 'IFOOD_MERCHANT_MODULE_REFUSED',
+          ifoodMerchantProbe: 'MODULE_REFUSED',
+        }),
+      );
+      await expect(refusalCode(issue(service))).resolves.toBe(
+        'IFOOD_MERCHANT_WAIVER_REQUIRED',
+      );
+      expect(grantCreate).not.toHaveBeenCalled();
+      expect(connectionUpdate).not.toHaveBeenCalled();
+      expect(audit.createWithin).not.toHaveBeenCalled();
+    },
+  );
+
+  it('conexao viva degradada pela primeira recusa por modulo, COM a dispensa: grava, ativa e audita como no rascunho', async () => {
+    const { service, grantCreate, connectionUpdate, audit } = build(
+      connection({
+        status: 'DEGRADED',
+        lastErrorCode: 'IFOOD_MERCHANT_MODULE_REFUSED',
+        ifoodMerchantProbe: 'MODULE_REFUSED',
+      }),
+    );
+    const result = await issue(service, { merchantProbeWaiver: WAIVER });
+    expect(result).toMatchObject({
+      renewed: false,
+      merchantProbeWaiver: { reason: WAIVER.reason },
+    });
+    expect(grantCreate.mock.calls[0][0].data).toMatchObject({
+      merchantProbeWaiverReason: WAIVER.reason,
+    });
+    expect(connectionUpdate.mock.calls[0][0]).toMatchObject({
+      data: {
+        status: 'ACTIVE',
+        lastErrorCode: null,
+        merchantAuthorizationConfirmedAt: null,
+      },
+    });
+    const trail = audit.createWithin.mock.calls[0][1] as { metadata: Row };
+    expect(trail.metadata).toMatchObject({
+      merchantProbeWaiver: { reason: WAIVER.reason },
+    });
+  });
+
+  it('renovacao de conexao VIVA sob grant com dispensa, sem dispensa nova: mantem a que existe, nao exige outra e nao mexe no estado da conexao', async () => {
     const existing = {
       id: 'grant-vivo',
       executionRevision: 4,
@@ -226,12 +291,18 @@ describe('IfoodProductionGrantsService.issue — dispensa da sonda', () => {
       merchantProbeWaiverReason: WAIVER.reason,
       merchantProbeWaiverAt: new Date('2026-09-26T13:00:00.000Z'),
     };
-    const { service, grantUpdate, grantCreate, connectionUpdate } = build(
-      // O Verificar acesso repetido deu a recusa de modulo JA CONHECIDA: a
-      // conexao continua ACTIVE com o lastErrorCode que tinha (null).
-      connection({ status: 'ACTIVE', lastErrorCode: null }),
-      existing,
-    );
+    const { service, grantUpdate, grantCreate, connectionUpdate, audit } =
+      build(
+        // O Verificar acesso repetido deu a recusa de modulo JA CONHECIDA: a
+        // conexao continua ACTIVE com o lastErrorCode que tinha (null) e a
+        // sonda gravada MODULE_REFUSED.
+        connection({
+          status: 'ACTIVE',
+          lastErrorCode: null,
+          ifoodMerchantProbe: 'MODULE_REFUSED',
+        }),
+        existing,
+      );
     const result = await issue(service);
     expect(result).toMatchObject({
       renewed: true,
@@ -245,9 +316,60 @@ describe('IfoodProductionGrantsService.issue — dispensa da sonda', () => {
     expect(grantUpdate.mock.calls[0][0].data).not.toHaveProperty(
       'merchantProbeWaiverReason',
     );
-    expect(connectionUpdate.mock.calls[0][0]).toMatchObject({
-      data: { status: 'ACTIVE' },
+    // Nada foi provado de novo: a conexao fica como esta.
+    expect(connectionUpdate).not.toHaveBeenCalled();
+    // A trilha da renovacao mostra a dispensa que continua valendo.
+    const trail = audit.createWithin.mock.calls[0][1] as {
+      action: string;
+      metadata: Row;
+    };
+    expect(trail.action).toBe('ifood.production.renewed');
+    expect(trail.metadata).toMatchObject({
+      merchantProbeWaiver: {
+        reason: WAIVER.reason,
+        grantedAt: '2026-09-26T13:00:00.000Z',
+      },
     });
+  });
+
+  it('DEGRADED por IFOOD_MERCHANT_NOT_AUTHORIZED sob grant com dispensa: a renovacao NAO reativa a conexao (so a proxima leitura boa do polling)', async () => {
+    const existing = {
+      id: 'grant-vivo',
+      executionRevision: 4,
+      expiresAt: new Date(Date.now() + 86400000),
+      merchantProbeWaiverReason: WAIVER.reason,
+      merchantProbeWaiverAt: new Date('2026-09-26T13:00:00.000Z'),
+    };
+    const { service, connectionUpdate } = build(
+      connection({
+        status: 'DEGRADED',
+        lastErrorCode: 'IFOOD_MERCHANT_NOT_AUTHORIZED',
+        ifoodMerchantProbe: 'MODULE_REFUSED',
+      }),
+      existing,
+    );
+    const result = await issue(service);
+    expect(result).toMatchObject({ renewed: true, id: 'grant-vivo' });
+    expect(connectionUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rascunho sob grant com dispensa (conexao retomada) continua exigindo a dispensa: sair do DRAFT e sempre ato explicito', async () => {
+    const existing = {
+      id: 'grant-vivo',
+      executionRevision: 4,
+      expiresAt: new Date(Date.now() + 86400000),
+      merchantProbeWaiverReason: WAIVER.reason,
+      merchantProbeWaiverAt: new Date('2026-09-26T13:00:00.000Z'),
+    };
+    const { service, grantUpdate, connectionUpdate } = build(
+      connection(),
+      existing,
+    );
+    await expect(refusalCode(issue(service))).resolves.toBe(
+      'IFOOD_MERCHANT_WAIVER_REQUIRED',
+    );
+    expect(grantUpdate).not.toHaveBeenCalled();
+    expect(connectionUpdate).not.toHaveBeenCalled();
   });
 
   it.each([

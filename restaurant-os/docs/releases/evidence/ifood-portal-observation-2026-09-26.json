@@ -2,7 +2,7 @@
   "schema": "mawall-ifood-portal-observation/1",
   "observedOn": "2026-09-26",
   "source": "USER_STATEMENT",
-  "sourceNote": "Relato do titular na sessão de 26/09/2026 sobre o que o Portal do Desenvolvedor e o Portal do Parceiro mostravam. Nenhuma captura foi recebida nesta sessão: não há hash a registrar. Irmão datado de ifood-portal-observation-2026-09-25.json, no mesmo formato.",
+  "sourceNote": "Relato do titular na sessão de 26/09/2026 sobre o que o Portal do Desenvolvedor e o Portal do Parceiro mostravam. Nenhuma captura foi recebida nesta sessão: não há hash a registrar. Irmão datado de ifood-portal-observation-2026-09-25.json: mesmo identificador de schema, formato livre (as chaves de topo não coincidem e não há validador).",
   "applicationClientId": "a448a87e-77de-42b8-8be3-4fd2baad0579",
   "applicationName": "MaWall PDV — Homologação",
   "applicationSlug": "mawall-pdv-homologao",
