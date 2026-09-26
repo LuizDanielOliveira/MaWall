@@ -1,7 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { BadGatewayException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IntegrationConnectionStatus, IntegrationMode } from '@prisma/client';
+import { IntegrationAdapterError } from './contracts/integration-adapter';
+import { IfoodProductionDenied } from './ifood-production-policy';
 import {
   IntegrationConnectionsService,
   integrationSourceConfig,
@@ -327,6 +330,95 @@ describe('IntegrationConnectionsService activation policy', () => {
         expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
       },
     );
+
+    /*
+     * A recusa do adapter e um Error puro. Antes, a rota /test caia no 500
+     * generico do Nest e o painel so via o codigo depois, em `lastErrorCode`.
+     * Agora ela vira 502 com `{code, message, retryable}` — a mesma forma da
+     * importacao e da publicacao de catalogo — DEPOIS de gravar o desfecho na
+     * conexao (DRAFT + lastErrorCode), que continua sendo o efeito colateral.
+     */
+    it.each([
+      {
+        code: 'IFOOD_MERCHANT_NOT_OWNED',
+        retryable: false,
+        message:
+          'A credencial nao declara a loja merchant-1 entre as suas (2 lojas na resposta do parceiro).',
+      },
+      {
+        code: 'IFOOD_MERCHANT_PROBE_FAILED',
+        retryable: true,
+        message: 'Sondagem de merchants recusada com HTTP 503.',
+      },
+    ])(
+      'answers the adapter refusal $code as HTTP 502 with the code, after keeping the draft DRAFT',
+      async ({ code, retryable, message }) => {
+        const { service, adapter, connection, captured } = ifood();
+        const refusal = new IntegrationAdapterError(code, message, retryable);
+        refusal.providerCauses = ['partner-cause-must-not-leak'];
+        adapter.testConnection.mockRejectedValue(refusal);
+
+        let caught: unknown;
+        try {
+          await service.test('tenant-1', 'branch-1', 'public-1');
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(BadGatewayException);
+        const http = caught as BadGatewayException;
+        expect(http.getStatus()).toBe(502);
+        expect(http.getResponse()).toEqual({ code, message, retryable });
+        expect(JSON.stringify(http.getResponse())).not.toContain(
+          'partner-cause-must-not-leak',
+        );
+        expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+        expect(captured.outsideUpdate).toMatchObject({
+          data: { status: 'DRAFT', lastErrorCode: code },
+        });
+      },
+    );
+
+    it('answers a production policy denial as HTTP 502 with its code', async () => {
+      const { service, adapter, connection, captured } = ifood();
+      adapter.testConnection.mockRejectedValue(
+        new IfoodProductionDenied('IFOOD_PRODUCTION_SOURCE_CHANGED'),
+      );
+      let caught: unknown;
+      try {
+        await service.test('tenant-1', 'branch-1', 'public-1');
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(BadGatewayException);
+      expect((caught as BadGatewayException).getResponse()).toEqual({
+        code: 'IFOOD_PRODUCTION_SOURCE_CHANGED',
+        message: 'IFOOD_PRODUCTION_SOURCE_CHANGED',
+        retryable: false,
+      });
+      expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+      expect(captured.outsideUpdate).toMatchObject({
+        data: { lastErrorCode: 'IFOOD_PRODUCTION_SOURCE_CHANGED' },
+      });
+    });
+
+    it('answers a transient probe failure of a live connection as 502 and leaves it DEGRADED', async () => {
+      const { service, adapter, connection } = ifood(
+        IntegrationConnectionStatus.ACTIVE,
+      );
+      adapter.testConnection.mockRejectedValue(
+        new IntegrationAdapterError(
+          'IFOOD_MERCHANT_PROBE_FAILED',
+          'Sondagem de merchants recusada com HTTP 500.',
+          true,
+        ),
+      );
+      await expect(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+      ).rejects.toMatchObject({
+        response: { code: 'IFOOD_MERCHANT_PROBE_FAILED', retryable: true },
+      });
+      expect(connection.status).toBe(IntegrationConnectionStatus.DEGRADED);
+    });
 
     it.each([
       IntegrationConnectionStatus.PAUSED,

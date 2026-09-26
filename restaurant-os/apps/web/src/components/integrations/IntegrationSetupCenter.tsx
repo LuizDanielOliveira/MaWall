@@ -26,6 +26,7 @@ import {
   integrationRequiresSealedSecret,
   type IntegrationWizardDraft,
 } from "../../lib/integration-ui";
+import { accessCheckRefusalCode } from "../../lib/integration-access-check";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { IfoodPilotJourney } from "./IfoodPilotJourney";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
@@ -243,12 +244,29 @@ export function IntegrationSetupCenter({
       void refresh();
     },
     onError: (value, connection) => {
+      // Recusa do parceiro (502 com code): o mesmo desfecho do `ok: false`
+      // acima — o passo a passo e o aviso dizem QUAL foi a recusa, agora,
+      // sem esperar a releitura trazer `lastErrorCode`.
+      const code = accessCheckRefusalCode(value);
       setAccessChecks((current) => {
         const next = { ...current };
-        delete next[connection.publicId];
+        if (code) {
+          next[connection.publicId] = {
+            ok: false,
+            revision: connection.executionRevision,
+            code,
+          };
+        } else {
+          delete next[connection.publicId];
+        }
         return next;
       });
-      showError(value);
+      if (code) {
+        setNotice(null);
+        setError(t("integrations.center.setup.checkFailed", { code }));
+      } else {
+        showError(value);
+      }
       void refresh();
     },
   });
