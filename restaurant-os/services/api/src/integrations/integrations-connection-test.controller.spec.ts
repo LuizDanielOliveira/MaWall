@@ -16,7 +16,13 @@ describe('IntegrationsController POST connections/:publicId/test', () => {
     branchId: 'branch-1',
   } as never;
 
-  it.each(['IFOOD_MERCHANT_NOT_OWNED', 'IFOOD_MERCHANT_PROBE_FAILED'])(
+  it.each([
+    'IFOOD_MERCHANT_NOT_OWNED',
+    'IFOOD_MERCHANT_PROBE_FAILED',
+    // 26/09/2026: recusa POR MODULO (app so com Order e Events). E este
+    // code no corpo que a web le para oferecer a dispensa no grant.
+    'IFOOD_MERCHANT_MODULE_REFUSED',
+  ])(
     'lets the 502 with code %s reach the HTTP layer untouched',
     async (code) => {
       const refusal = new BadGatewayException({

@@ -1,0 +1,40 @@
+{
+  "schema": "mawall-ifood-portal-observation/1",
+  "observedOn": "2026-09-26",
+  "source": "USER_STATEMENT",
+  "sourceNote": "Relato do titular na sessão de 26/09/2026 sobre o que o Portal do Desenvolvedor e o Portal do Parceiro mostravam. Nenhuma captura foi recebida nesta sessão: não há hash a registrar. Irmão datado de ifood-portal-observation-2026-09-25.json: mesmo identificador de schema, formato livre (as chaves de topo não coincidem e não há validador).",
+  "applicationClientId": "a448a87e-77de-42b8-8be3-4fd2baad0579",
+  "applicationName": "MaWall PDV — Homologação",
+  "applicationSlug": "mawall-pdv-homologao",
+  "applicationStatus": "APPROVED",
+  "credentialValuesRecorded": false,
+  "captures": [],
+  "observations": [
+    {
+      "id": "production-app-merchant-request-pending",
+      "merchantId": "fa4a61bf-5696-433d-bb98-da89842904c3",
+      "merchantNote": "Cadastro sob o CNPJ do titular.",
+      "shows": "A solicitação de acesso do aplicativo de produção a este merchant ficou em 'Aguardando Ativação' e não aparece para aprovar no Portal do Parceiro.",
+      "sha256": null
+    },
+    {
+      "id": "test-merchant-portal-sees-only-test-app",
+      "merchantName": "Teste - luiz-daniel-de-olive",
+      "shows": "O Portal do Parceiro da loja de teste só enxerga o aplicativo 'Teste (C)', descrito como 'Aplicativo exclusivo para testes... Não é possível alterar módulos nem solicitar acesso a outros merchants'. Logo, a loja de teste não aprova o aplicativo de produção.",
+      "sha256": null
+    }
+  ],
+  "modules": {
+    "homologated": ["ORDER", "EVENTS"],
+    "notHomologated": ["MERCHANT", "CATALOG", "REVIEW", "ANALYTICS", "SHIPPING"]
+  },
+  "authorizedMerchantCount": 0,
+  "authorizedMerchantIds": [],
+  "authorizedMerchantNote": "Nenhuma loja de produção autorizada: a única solicitação está em 'Aguardando Ativação' e a loja de teste não pode aprovar o app de produção. authorizedMerchantIds do manifesto de prontidão continua vazio.",
+  "limits": [
+    "Relato do titular, não uma consulta autenticada feita pelo MaWall nem captura com hash.",
+    "O aplicativo aprovado não tem o módulo Merchant: o Verificar acesso responde IFOOD_MERCHANT_MODULE_REFUSED (26/09) e o grant exige a dispensa auditada do dono (docs/integrations/ifood-so-order-e-events-2026-09-26.md).",
+    "A autorização de cada restaurante é um pedido separado, aprovado pela loja no Portal do Parceiro; 'Aguardando Ativação' não é aprovação.",
+    "Nenhuma credencial foi lida ou usada por este registro. Nenhuma flag, grant, conexão ou pedido real foi criado por ele."
+  ]
+}

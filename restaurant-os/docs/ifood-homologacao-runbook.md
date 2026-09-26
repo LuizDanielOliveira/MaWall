@@ -407,10 +407,11 @@ A prova desses ramos é **unitária**: `ifood-production-policy.spec.ts` (a
 política nega antes do fio) e `ifood.adapter.production.spec.ts` (o que o
 adapter faz depois que a política deixa passar — header forçado, evento
 alheio descartado, detalhe de outra loja recusado). O primeiro exercício
-real é o piloto com o app de produção sob grant — e é aí que a resposta real
-do `GET /merchants` para um app sem o módulo Merchant será vista pela
-primeira vez (plano em
-`docs/integrations/ifood-merchant-probe-fallback-PLANO-2026-09-25.md`).
+real é o piloto com o app de produção sob grant. Como o app aprovado não tem
+o módulo Merchant, o `GET /merchants` responde por recusa de módulo
+(`IFOOD_MERCHANT_MODULE_REFUSED`, 26/09) e o grant entra com a dispensa
+auditada do dono (`docs/integrations/ifood-so-order-e-events-2026-09-26.md`,
+que substitui o plano de 25/09).
 A partir da tarefa 356 (26/09, branch `claude/ifood-acesso-alternativo`;
 antes de publicado, a API no ar ainda responde o 500 genérico) a recusa do
 "Verificar acesso" chega ao painel como **502 com `code`**

@@ -420,6 +420,139 @@ describe('IntegrationConnectionsService activation policy', () => {
       expect(connection.status).toBe(IntegrationConnectionStatus.DEGRADED);
     });
 
+    /*
+     * 26/09/2026 — o app de producao so tem Order e Events. A recusa POR
+     * MODULO do GET /merchants (IFOOD_MERCHANT_MODULE_REFUSED) mantem o
+     * rascunho DRAFT, chega ao painel como 502 com o code e fica gravada
+     * FORA do `lastErrorCode` (que o polling limpa): e a sonda persistida
+     * que a tela le como `merchantProbe` e que o grant consulta.
+     */
+    describe('recusa por modulo (app sem o modulo Merchant)', () => {
+      const moduleRefused = () =>
+        new IntegrationAdapterError(
+          'IFOOD_MERCHANT_MODULE_REFUSED',
+          'Listagem de merchants recusada com HTTP 403 (modulo Merchant nao liberado para o app): Forbidden',
+        );
+
+      it('mantem o rascunho DRAFT, grava a sonda e responde 502 com o code', async () => {
+        const { service, adapter, connection, captured } = ifood();
+        adapter.testConnection.mockRejectedValue(moduleRefused());
+        await expect(
+          service.test('tenant-1', 'branch-1', 'public-1'),
+        ).rejects.toMatchObject({
+          response: { code: 'IFOOD_MERCHANT_MODULE_REFUSED', retryable: false },
+        });
+        expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+        expect(captured.outsideUpdate).toMatchObject({
+          data: {
+            status: 'DRAFT',
+            lastErrorCode: 'IFOOD_MERCHANT_MODULE_REFUSED',
+            ifoodMerchantProbe: 'MODULE_REFUSED',
+          },
+        });
+        const data = (
+          captured.outsideUpdate as { data: Record<string, unknown> }
+        ).data;
+        expect(data.ifoodMerchantProbeAt).toBeInstanceOf(Date);
+      });
+
+      it('primeira recusa por modulo numa conexao viva segue a regra geral: DEGRADED', async () => {
+        const { service, adapter, connection } = ifood(
+          IntegrationConnectionStatus.ACTIVE,
+        );
+        adapter.testConnection.mockRejectedValue(moduleRefused());
+        await expect(
+          service.test('tenant-1', 'branch-1', 'public-1'),
+        ).rejects.toBeInstanceOf(BadGatewayException);
+        expect(connection.status).toBe(IntegrationConnectionStatus.DEGRADED);
+      });
+
+      it('recusa por modulo JA CONHECIDA numa conexao viva (grant com dispensa) nao a derruba nem apaga o lastErrorCode', async () => {
+        const { service, adapter, connection, captured } = ifood(
+          IntegrationConnectionStatus.ACTIVE,
+        );
+        Object.assign(connection, {
+          ifoodMerchantProbe: 'MODULE_REFUSED',
+          lastErrorCode: null,
+        });
+        adapter.testConnection.mockRejectedValue(moduleRefused());
+        await expect(
+          service.test('tenant-1', 'branch-1', 'public-1'),
+        ).rejects.toMatchObject({
+          response: { code: 'IFOOD_MERCHANT_MODULE_REFUSED' },
+        });
+        expect(connection.status).toBe(IntegrationConnectionStatus.ACTIVE);
+        const data = (
+          captured.outsideUpdate as { data: Record<string, unknown> }
+        ).data;
+        expect(data).not.toHaveProperty('status');
+        expect(data).not.toHaveProperty('lastErrorCode');
+        expect(data).toMatchObject({ ifoodMerchantProbe: 'MODULE_REFUSED' });
+      });
+
+      it('a sonda positiva grava OWNED e a negativa por posse grava NOT_OWNED', async () => {
+        const { service, adapter, captured } = ifood();
+        adapter.testConnection.mockResolvedValueOnce({
+          ok: true,
+          code: 'IFOOD_AUTHENTICATED_READ_ONLY',
+        });
+        await service.test('tenant-1', 'branch-1', 'public-1');
+        expect(captured.transactionalUpdate).toMatchObject({
+          data: { status: 'ACTIVE', ifoodMerchantProbe: 'OWNED' },
+        });
+        adapter.testConnection.mockRejectedValue(
+          new IntegrationAdapterError('IFOOD_MERCHANT_NOT_OWNED', 'nao e sua'),
+        );
+        await expect(
+          service.test('tenant-1', 'branch-1', 'public-1'),
+        ).rejects.toBeInstanceOf(BadGatewayException);
+        expect(captured.outsideUpdate).toMatchObject({
+          data: { status: 'DRAFT', ifoodMerchantProbe: 'NOT_OWNED' },
+        });
+      });
+
+      it('falha ANTES da sonda (401 do token) nao toca a sonda gravada', async () => {
+        const { service, adapter, captured } = ifood();
+        adapter.testConnection.mockRejectedValue(
+          new IntegrationAdapterError('IFOOD_AUTH_FAILED', 'HTTP 401'),
+        );
+        await expect(
+          service.test('tenant-1', 'branch-1', 'public-1'),
+        ).rejects.toBeInstanceOf(BadGatewayException);
+        const data = (
+          captured.outsideUpdate as { data: Record<string, unknown> }
+        ).data;
+        expect(data).toMatchObject({ lastErrorCode: 'IFOOD_AUTH_FAILED' });
+        expect(data).not.toHaveProperty('ifoodMerchantProbe');
+      });
+
+      it('a listagem expõe merchantProbe e merchantAuthorizationConfirmedAt com os nomes do contrato', async () => {
+        const { service, connection } = setup({
+          provider: 'ifood',
+          status: 'DRAFT',
+        });
+        const confirmedAt = new Date('2026-09-26T13:00:00.000Z');
+        Object.assign(connection, {
+          ifoodMerchantProbe: 'MODULE_REFUSED',
+          merchantAuthorizationConfirmedAt: confirmedAt,
+        });
+        const [row] = await service.list('tenant-1', 'branch-1');
+        expect(row).toMatchObject({
+          merchantProbe: 'MODULE_REFUSED',
+          merchantAuthorizationConfirmedAt: confirmedAt,
+        });
+        expect(row).not.toHaveProperty('ifoodMerchantProbe');
+        const [fresh] = await setup({
+          provider: 'ifood',
+          status: 'DRAFT',
+        }).service.list('tenant-1', 'branch-1');
+        expect(fresh).toMatchObject({
+          merchantProbe: 'UNKNOWN',
+          merchantAuthorizationConfirmedAt: null,
+        });
+      });
+    });
+
     it.each([
       IntegrationConnectionStatus.PAUSED,
       IntegrationConnectionStatus.DISCONNECTED,

@@ -1836,6 +1836,7 @@ export class IntegrationSyncService {
             lastErrorCode: null,
           },
         });
+        await confirmMerchantAuthorizationWithin(tx, connection, run, now);
         if (productionGrantId) {
           const configuredMerchant = (
             connection.config as Record<string, unknown> | null
@@ -7068,6 +7069,57 @@ async function lockConnectionRow(
       AND "branchId" = ${connection.branchId}
     FOR UPDATE
   `);
+}
+
+/**
+ * ===== A LOJA AUTORIZOU O APP: CONFIRMADO PELA PRIMEIRA LEITURA (26/09/2026) =====
+ *
+ * Sem o modulo Merchant, o app de producao nao lista a loja; o grant entra
+ * com a dispensa da sonda (`merchantProbeWaiverAt`) e a posse fica atestada
+ * por evidencia humana. A unica prova que o PARCEIRO da e esta: o
+ * `GET events:polling` da loja respondeu 200 ou 204 — um 403 teria derrubado
+ * o run antes de chegar aqui (IFOOD_MERCHANT_NOT_AUTHORIZED, DEGRADED).
+ *
+ * Gravado UMA vez por conexao (o `where` exige null, entao repetir e no-op) e
+ * so sob grant vivo com dispensa desta revisao; conexao sem dispensa nunca
+ * ganha a coluna, porque a posse dela veio da lista de merchants.
+ */
+async function confirmMerchantAuthorizationWithin(
+  tx: Prisma.TransactionClient,
+  connection: IntegrationConnection,
+  run: Pick<IntegrationSyncRun, 'stream' | 'executionRevision'>,
+  now: Date,
+) {
+  if (
+    connection.provider !== 'ifood' ||
+    run.stream !== 'orders' ||
+    connection.merchantAuthorizationConfirmedAt !== null
+  )
+    return;
+  const waived = await tx.integrationProductionGrant.findFirst({
+    where: {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      connectionId: connection.id,
+      provider: 'ifood',
+      executionRevision: run.executionRevision,
+      revokedAt: null,
+      expiresAt: { gt: now },
+      merchantProbeWaiverAt: { not: null },
+    },
+    select: { id: true },
+  });
+  if (!waived) return;
+  await tx.integrationConnection.updateMany({
+    where: {
+      id: connection.id,
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      executionRevision: run.executionRevision,
+      merchantAuthorizationConfirmedAt: null,
+    },
+    data: { merchantAuthorizationConfirmedAt: now },
+  });
 }
 
 async function assertConnectionRevision(

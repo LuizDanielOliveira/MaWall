@@ -14,6 +14,10 @@ import {
   type IfoodProductionAuthorization,
 } from '../ifood-production-policy';
 import {
+  IFOOD_MERCHANT_MODULE_REFUSED,
+  IFOOD_MERCHANT_NOT_AUTHORIZED,
+} from '../ifood-merchant-probe';
+import {
   commandOutcomeFromError,
   INTEGRATION_HTTP_TRANSPORT,
   INTEGRATION_SECRET_RESOLVER,
@@ -2000,6 +2004,28 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       url: `${IFOOD_BASE_URL}${MERCHANTS_PATH}`,
       headers: { Authorization: `Bearer ${accessToken}` },
     });
+    /*
+     * ===== RECUSA POR MODULO, NAO POR POSSE (26/09/2026) =====
+     *
+     * O aplicativo de producao aprovado em 22/09/2026 tem so Order e Events;
+     * o modulo Merchant nao foi homologado. Com o token OAuth ja obtido, um
+     * 403 ou 404 neste GET significa "este app nao enxerga o modulo
+     * Merchant" — e nao "a loja nao e sua" (2xx sem a loja, abaixo) nem
+     * "o parceiro esta instavel" (5xx/429, PROBE_FAILED, repetivel). O codigo
+     * proprio e o que permite ao dono aceitar a dispensa da sonda no grant
+     * (`merchantProbeWaiver`), com a posse atestada por evidencia humana e
+     * confirmada pela primeira leitura de eventos.
+     *
+     * O resumo do corpo passa por `describeProviderError` (mensagem curta,
+     * sem payload) para o log e o `lastErrorMessage`; o corpo bruto do
+     * parceiro nunca viaja.
+     */
+    if (response.status === 403 || response.status === 404) {
+      throw new IntegrationAdapterError(
+        IFOOD_MERCHANT_MODULE_REFUSED,
+        `Listagem de merchants recusada com HTTP ${response.status} (modulo Merchant nao liberado para o app): ${describeProviderError(response.body)}`,
+      );
+    }
     if (response.status < 200 || response.status >= 300) {
       throw new IntegrationAdapterError(
         'IFOOD_MERCHANT_PROBE_FAILED',
@@ -3422,6 +3448,20 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     const response = await poll(false);
     // 204 = sem eventos novos: pagina vazia, nunca erro.
     if (response.status === 204) return [];
+    // 403 numa conexao cuja sonda de merchants foi recusada POR MODULO: o app
+    // nao tem como listar a loja, entao a unica leitura possivel da recusa e
+    // "a loja nao autorizou o app no Portal do Parceiro". Conexao sem esse
+    // desfecho gravado segue no codigo generico de sempre — o comportamento
+    // existente nao muda para quem provou a posse pela lista.
+    if (
+      response.status === 403 &&
+      context.ifoodMerchantProbe === 'MODULE_REFUSED'
+    ) {
+      throw new IntegrationAdapterError(
+        IFOOD_MERCHANT_NOT_AUTHORIZED,
+        'Polling de eventos recusado com HTTP 403: a loja nao autorizou o aplicativo no Portal do Parceiro.',
+      );
+    }
     if (response.status < 200 || response.status >= 300) {
       throw new IntegrationAdapterError(
         'IFOOD_EVENT_POLL_FAILED',

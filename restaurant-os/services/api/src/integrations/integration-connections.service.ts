@@ -25,8 +25,16 @@ import {
   type AdapterContext,
 } from './contracts/integration-adapter';
 import { IfoodProductionDenied } from './ifood-production-policy';
+import {
+  IFOOD_MERCHANT_MODULE_REFUSED,
+  ifoodMerchantProbeDto,
+  merchantProbeFromTestOutcome,
+} from './ifood-merchant-probe';
 import { canonicalChecksum } from './fiscal-projection';
-import { LIVE_CONNECTION_STATUSES } from './integration-kill-switch';
+import {
+  isConnectionLive,
+  LIVE_CONNECTION_STATUSES,
+} from './integration-kill-switch';
 
 export interface CreateConnectionInput {
   tenantId: string;
@@ -157,6 +165,12 @@ export class IntegrationConnectionsService {
         lastHealthAt: true,
         lastSuccessfulSyncAt: true,
         lastErrorCode: true,
+        // Sonda de posse do iFood (ifood-merchant-probe.ts): o desfecho do
+        // ultimo Verificar acesso e a primeira leitura que confirmou a
+        // autorizacao da loja. Saem como `merchantProbe` e
+        // `merchantAuthorizationConfirmedAt`, os nomes do contrato com a web.
+        ifoodMerchantProbe: true,
+        merchantAuthorizationConfirmedAt: true,
         reconciliationInvalidatedAt: true,
         // O config volta na resposta porque a tela edita `commissionBps` e
         // precisa saber o que JA esta configurado — sem ele o painel afirma
@@ -167,8 +181,9 @@ export class IntegrationConnectionsService {
         updatedAt: true,
       },
     });
-    return rows.map(({ secretRef, ...row }) => ({
+    return rows.map(({ secretRef, ifoodMerchantProbe, ...row }) => ({
       ...row,
+      ...ifoodMerchantProbeDto({ ...row, ifoodMerchantProbe }),
       config: publicConnectionConfig(row.config),
       hasSecret: Boolean(secretRef),
     }));
@@ -521,6 +536,8 @@ export class IntegrationConnectionsService {
     });
     return {
       ...created.connection,
+      // Rascunho recem-criado: nunca sondado, nunca confirmado.
+      ...ifoodMerchantProbeDto({ provider: created.connection.provider }),
       config: publicConnectionConfig(created.config),
       hasSecret: created.hasSecret,
       adapterMode: adapter.mode,
@@ -652,6 +669,8 @@ export class IntegrationConnectionsService {
           lastHealthAt: true,
           lastSuccessfulSyncAt: true,
           lastErrorCode: true,
+          ifoodMerchantProbe: true,
+          merchantAuthorizationConfirmedAt: true,
           // Mesmo motivo do select do list(): a resposta do PATCH alimenta o
           // cache da tela (`{ ...item, ...updated }`); sem o config a comissao
           // recem-salva sumiria do estado e o aviso "sem comissao" persistiria
@@ -723,9 +742,10 @@ export class IntegrationConnectionsService {
           },
         });
       }
-      const { secretRef, ...publicResult } = result;
+      const { secretRef, ifoodMerchantProbe, ...publicResult } = result;
       return {
         ...publicResult,
+        ...ifoodMerchantProbeDto({ ...publicResult, ifoodMerchantProbe }),
         config: publicConnectionConfig(result.config),
         hasSecret: Boolean(secretRef),
       };
@@ -768,6 +788,21 @@ export class IntegrationConnectionsService {
             executionRevision: connection.executionRevision,
           }
         : {};
+    /*
+     * O desfecho da sonda de merchants sobrevive ao `lastErrorCode` (que o
+     * polling limpa e sobrescreve): e ele que a tela le como `merchantProbe`
+     * e que o grant consulta para admitir a dispensa. So muda quando a sonda
+     * de fato aconteceu (ver `merchantProbeFromTestOutcome`).
+     */
+    const probeColumns = (code: string | null, at: Date) => {
+      const probe =
+        connection.provider === 'ifood'
+          ? merchantProbeFromTestOutcome(code)
+          : undefined;
+      return probe
+        ? { ifoodMerchantProbe: probe, ifoodMerchantProbeAt: at }
+        : {};
+    };
     try {
       const health = await adapter.testConnection(this.context(connection));
       const restrictedProduction =
@@ -782,6 +817,7 @@ export class IntegrationConnectionsService {
           tx,
           connection,
         );
+        const now = new Date();
         const activated = await tx.integrationConnection.updateMany({
           where: {
             id: connection.id,
@@ -797,8 +833,9 @@ export class IntegrationConnectionsService {
                 ? IntegrationConnectionStatus.ACTIVE
                 : IntegrationConnectionStatus.DRAFT
               : failureStatus(health.code),
-            lastHealthAt: new Date(),
+            lastHealthAt: now,
             lastErrorCode: health.ok ? null : health.code,
+            ...probeColumns(health.ok ? null : health.code, now),
           },
         });
         if (activated.count !== 1) {
@@ -828,6 +865,22 @@ export class IntegrationConnectionsService {
        * exatamente o defeito. Volta para DRAFT: o cadastro precisa de um
        * humano antes de valer.
        */
+      /*
+       * RECUSA POR MODULO JA CONHECIDA (26/09/2026). Uma conexao VIVA cuja
+       * ultima sonda ja tinha dado `MODULE_REFUSED` so chega a esse estado de
+       * dois jeitos: pelo grant com dispensa (que a ativou) ou pelo polling
+       * que a reativou depois de uma degradacao — nos dois, o parceiro ja
+       * aceitou o polling da loja. Repetir o Verificar acesso da a mesma
+       * recusa de modulo, e ela nao e sinal novo: nem derruba para DEGRADED
+       * nem apaga o `lastErrorCode` corrente. So a sonda e a hora ficam
+       * registradas. A primeira recusa de modulo numa conexao viva continua
+       * seguindo a regra geral (DEGRADED, viva).
+       */
+      const now = new Date();
+      const knownModuleRefusal =
+        code === IFOOD_MERCHANT_MODULE_REFUSED &&
+        connection.ifoodMerchantProbe === 'MODULE_REFUSED' &&
+        isConnectionLive(connection.status);
       await this.prisma.integrationConnection.updateMany({
         where: {
           id: connection.id,
@@ -841,11 +894,14 @@ export class IntegrationConnectionsService {
           updatedAt: connection.updatedAt,
           ...testedIfoodSource,
         },
-        data: {
-          status: failureStatus(code),
-          lastHealthAt: new Date(),
-          lastErrorCode: code,
-        },
+        data: knownModuleRefusal
+          ? { lastHealthAt: now, ...probeColumns(code, now) }
+          : {
+              status: failureStatus(code),
+              lastHealthAt: now,
+              lastErrorCode: code,
+              ...probeColumns(code, now),
+            },
       });
       /*
        * `IntegrationAdapterError` (e a recusa da politica de producao) e um
@@ -1294,6 +1350,7 @@ export class IntegrationConnectionsService {
     mode: IntegrationMode;
     secretRef: string | null;
     config: Prisma.JsonValue | null;
+    ifoodMerchantProbe?: string | null;
   }): AdapterContext {
     this.assertConnectionExecutionPolicy(connection);
     return {
@@ -1303,6 +1360,7 @@ export class IntegrationConnectionsService {
       adapterVersion: connection.adapterVersion,
       executionRevision: connection.executionRevision,
       secretRef: connection.secretRef,
+      ifoodMerchantProbe: connection.ifoodMerchantProbe ?? null,
       ifoodProductionExecution:
         connection.provider === 'ifood' &&
         (this.configService?.get<string>('NODE_ENV') ??

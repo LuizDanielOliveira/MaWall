@@ -20,6 +20,8 @@ O segredo é selado com escopo tenant/filial/provider e auditoria obrigatória; 
 
 **Verificar acesso** em produção faz somente autenticação e listagem de merchants para conferir se o aplicativo tem acesso à loja informada. **Essa consulta, principalmente com aplicativo compartilhado, não prova que a loja pertence ao tenant solicitante.** A autorização operacional exige conferência independente do restaurante/filial e evidência auditável de autorização para o aplicativo. Não emitir grant automaticamente pelo resultado desta consulta. O teste não faz polling, heartbeat, ACK nem teste de catálogo. O resultado contém `details.executionRevision` e `details.productionAuthorized`; sucesso sem grant permanece DRAFT. PAUSED permite retomada explícita para DRAFT antes de testar. DISCONNECTED é terminal: exige cadastrar outra conexão e obter nova autorização.
 
+**App só com Order e Events (26/09/2026).** O aplicativo aprovado não tem o módulo Merchant, então a listagem de merchants responde 403/404 e o Verificar acesso devolve **502 com `code: "IFOOD_MERCHANT_MODULE_REFUSED"`**; a conexão fica DRAFT com esse `lastErrorCode` e a sonda gravada (`merchantProbe: "MODULE_REFUSED"` no DTO). Isso é recusa **por módulo**, não por posse: o grant desse rascunho só é aceito com `merchantProbeWaiver` (dispensa auditada do dono) e a autorização da loja é confirmada pela primeira leitura de eventos (`merchantAuthorizationConfirmedAt`). Desenho, roteiro de 8 passos e provas em `ifood-so-order-e-events-2026-09-26.md`. `IFOOD_MERCHANT_NOT_OWNED` (2xx sem a loja) e `IFOOD_MERCHANT_PROBE_FAILED` (5xx/429) continuam como antes.
+
 ## Destinos Railway e autorização operacional
 
 Gerar uma chave aleatória de **32 bytes**, codificada em Base64, em gerenciador de segredos. Nome exato: `IFOOD_PRODUCTION_GRANT_KEY`. Registrar como segredo compartilhado do ambiente de produção e referenciar a mesma versão nos serviços backend **API**, **worker**, **worker-outbound**, **worker-analytics** e **kafka-consumer**, conforme os manifests `deploy/railway/{api,worker,worker-outbound,worker-analytics,kafka-consumer}/railway.json`. O consumidor Kafka também participa do preflight e da identidade de capacidades da frota; manter as mesmas flags nesses cinco serviços. Não copiar a chave para web/menu, variáveis `VITE_*`, banco/config de conexão, logs ou este documento. A API calcula/valida a identidade; `worker-outbound` executa `integration.sync`. Manter também as referências existentes e consistentes de `SECRETS_MASTER_KEY` para decriptar a credencial selada.
@@ -29,7 +31,7 @@ Gerar uma chave aleatória de **32 bytes**, codificada em Base64, em gerenciador
 A versão anterior deste roteiro emitia o grant antes de ligar a chave e antes da autoridade. O grant deixa a conexão ACTIVE, e o polling começa assim que a chave liga. Os pedidos chegariam antes da autoridade (a conexão só espelha, e nem o ACK sai) e antes do vínculo de itens (o pedido fica retido em `MAPPING_REQUIRED`, fora da fila de aceite, e o iFood cancela pedido não confirmado em 8 minutos). A ordem segura é:
 
 1. **Segredos, com as chaves ainda desligadas.** `IFOOD_PLATFORM_CLIENT_ID` e `IFOOD_PLATFORM_CLIENT_SECRET` no serviço API; `IFOOD_PRODUCTION_GRANT_KEY`, o mesmo valor, nos cinco serviços acima. Publicar e conferir a saúde.
-2. **Cadastro e diagnóstico.** **iFood → Nova conexão** e **Verificar acesso** (seção anterior). A conexão continua DRAFT. Se **Verificar acesso** falhar com `IFOOD_MERCHANT_PROBE_FAILED`, a listagem de lojas (`GET /merchant/v1.0/merchants`) foi recusada pelo iFood: conferir no Portal se o módulo Merchant está liberado para o aplicativo. Sem essa listagem não há grant, porque a rota do grant repete o diagnóstico.
+2. **Cadastro e diagnóstico.** **iFood → Nova conexão** e **Verificar acesso** (seção anterior). A conexão continua DRAFT. Com o app atual (sem o módulo Merchant) o esperado é `IFOOD_MERCHANT_MODULE_REFUSED`: a rota do grant repete o diagnóstico e, nesse estado, aceita o grant **com** `merchantProbeWaiver` (passo 5). `IFOOD_MERCHANT_PROBE_FAILED` (5xx/429) é instabilidade do parceiro: repetir. Antes do grant, a loja precisa aprovar o app no **Portal do Parceiro** (conta do restaurante); loja de teste não aprova app de produção.
 3. **Chaves ligadas, nos mesmos cinco serviços:** `IFOOD_ORDERS_ENABLED=true` e `INTEGRATION_SYNC_ENABLED=true`. Manter `IFOOD_ENABLED=false`, `INTEGRATION_WRITES_ENABLED=false`, `IFOOD_WEBHOOK_ENABLED=false` e `WEBHOOKS_ENABLED=false`. O preflight exige a chave do grant e o sync quando Orders está habilitado. **Nada roda ainda:** sem grant, a conexão continua DRAFT e o scheduler não a seleciona.
 4. **Preparar os pedidos reais**, no cartão da conexão (aparece com a chave ligada e `settings.manage`):
    - **Quem cuida do pedido:** “A venda é nossa”, com “Abrir o pedido aqui” e “Abrir comanda quando o pedido chega” ligados. “Emitir a nota fiscal” fica desligado no piloto. Estoque e caixa se decidem com o restaurante. É a mesma matriz de `GET/PUT /integrations/connections/:publicId/authority`, com justificativa e `expectedUpdatedAt`.
@@ -48,9 +50,14 @@ Corpo, sem segredo:
   "expiresAt": "DATA_ISO_FUTURA_ATE_30_DIAS",
   "applicationApprovalEvidence": "Referencia auditavel da liberacao final de Orders/Events",
   "merchantAuthorizationEvidence": "Referencia auditavel da autorizacao desta loja para este aplicativo",
-  "reason": "Motivo operacional desta ativacao restrita"
+  "reason": "Motivo operacional desta ativacao restrita",
+  "merchantProbeWaiver": {
+    "reason": "So com a sonda recusada por modulo (IFOOD_MERCHANT_MODULE_REFUSED): motivo do dono, 20 a 2000 caracteres"
+  }
 }
 ```
+
+`merchantProbeWaiver` é opcional e só vale com a sonda recusada por módulo — no rascunho ou na conexão viva que a rota acabou de sondar (fora disso: 400 `IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE`); nesse estado e sem a dispensa, 400 `IFOOD_MERCHANT_WAIVER_REQUIRED`, exceto na renovação de uma conexão viva sob grant que já tem a dispensa. A dispensa fica no grant e na auditoria, e o quadro do console a mostra (`grant.merchantProbeWaiver`).
 
 A rota repete o diagnóstico e exige a mesma revisão testada. O grant fica vinculado a tenant, filial, conexão, aplicativo efetivo decriptado, merchant, versão do adapter, revisão e HMAC da identidade da credencial. Configuração mutável e status ACTIVE isoladamente não autorizam execução. A emissão e a revogação têm auditoria transacional; o grant não é concedido por `settings.manage`. Com o grant, a conexão fica ACTIVE e o polling começa na cadência existente.
 
