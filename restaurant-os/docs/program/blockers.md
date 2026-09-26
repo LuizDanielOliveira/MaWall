@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 17f48fbef683af9e4e0f22da7d6199fd2f25ad8a
-generated_at: 2026-09-25
+baseline_sha: fd49a95dbce9517b82bed9abc471ca0844c75250
+generated_at: 2026-09-26
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 890
+source_snapshot_drift: 898
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 890 commits atrás de `17f48fbe`.
+> O snapshot está 898 commits atrás de `fd49a95d`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -206,6 +206,12 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   retornou 200, cinco membros cea8e2c8 e enforce em todos, com
   schema/head/fingerprint alinhados. Isso não substitui a matriz negativa de
   isolamento same-SHA.
+- **Observação 26/09 (relato):** No
+  [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md),
+  `TENANT_GUARD_MODE=enforce` nos cinco serviços de backend, coerente com a
+  leitura da frota de 23/09. É relato, não leitura; não muda o estado. Para
+  fechar: leitura da frota no release publicado (8010f61a, relatado SUCCESS) com
+  enforce nos cinco e a matriz negativa de isolamento same-SHA.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
@@ -260,6 +266,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   [Plano cloud](../releases/evidence/cloud-recovery-execution-plan-2026-09-23.md)
   preparado mas sem canal de imagem/isolamento demonstrado; não autoriza gasto.
   Três backups atuais naturais pendentes.
+- **Observação 26/09 (relato):** No
+  [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md), backup
+  diário COMMITTED em 23, 24 e 25/09 por volta de 06:15 UTC, watchdog HEALTHY às
+  01:46 UTC de 26/09 e dump de 2,56 GB. Os "três backups atuais naturais
+  pendentes" passam a **relatados**, não lidos; o estado não muda. O volume
+  `postgres-volume-gYAq` desanexado (4,9 GB), também relatado, não é backup nem
+  o volume ativo. Para fechar: IDs e hashes dos três backups (manifesto/log do
+  serviço `db-backup`), a leitura do watchdog com data e um restore de um deles,
+  como os
+  [três de 20–22/09](../releases/evidence/restore-three-natural-2026-09-23.md).
 
 ## C — Plataforma e integrações
 
@@ -309,6 +325,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   A [decisão do dono](../releases/ifood-pedidos-decisao-do-dono-2026-09-25.md)
   limita a operação a Order/Events por polling. Nenhuma loja autorizada,
   Verificar acesso, grant ou pedido real.
+- **Observação 26/09 (relato):** No
+  [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md):
+  `IFOOD_PLATFORM_CLIENT_ID` (prefixo a448a87e, o app aprovado) e
+  `IFOOD_PLATFORM_CLIENT_SECRET` só na API; `IFOOD_PRODUCTION_GRANT_KEY`
+  idêntica nos cinco serviços de backend; `IFOOD_ORDERS_ENABLED=true` e
+  `INTEGRATION_SYNC_ENABLED=true` nos cinco. São os passos 1 e 3 do roteiro de
+  ativação, por relato. Achado: `SUPER_ADMIN_EMAILS=admin@demo.com` na API de
+  produção, e é essa lista que pode emitir o grant (passo 5); antes de qualquer
+  grant, trocar por conta real com MFA. Nenhuma loja autorizada, Verificar
+  acesso, grant ou pedido real.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
@@ -349,6 +375,18 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   (env.schema.ts:860-861). Tratado como desligado: convite e reset saem por link
   copiado no painel e a fatura por e-mail fica SKIPPED_DISABLED
   ([registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md)).
+- **Observação 26/09 (relato):** Muda o estado observado, não o estado do
+  blocker: no
+  [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md) (sessão
+  local do dono lendo a Railway; sem captura, sem hash) a API tem
+  `MAIL_ENABLED=true` e `MAIL_PROVIDER=resend`. O registro da noite de 25/09 e a
+  observação acima tratavam o e-mail como desligado; passa a **ligado por
+  relato**, e convite, reset de senha e fatura por e-mail deixam de ser
+  assumidos como `SKIPPED_DISABLED`. A evidência `EV-20260825-MAIL-001-005`
+  citada em "Evidência de resolução" continua sem arquivo no repositório. Para
+  fechar: valor lido com data, `MAIL_PROVIDER_SECRET_REF` e `MAIL_FROM_ADDRESS`
+  presentes (o preflight exige os dois com `resend`), um envio real com desfecho
+  `SENT` e SPF/DKIM/DMARC testados.
 
 ### `BLK-META-001` · WhatsApp oficial
 
@@ -395,11 +433,22 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   pagamento externo.
 - **Estado medido:** Nesta entrega o hard-off de `PUBLIC_COUPON` e
   `PUBLIC_VOUCHER_ON_DELIVERY` foi retirado, preservando safeDefault false,
-  dependência de storefront e política local de vale. Isso permite o opt-in e
-  não ativa Railway ou filiais. Aguardando provas do SHA final, CI e publicação;
-  não é `RESOLVED_PROVEN`. O bloqueio original foi instalado em `a4867302`
-  (20/08/2026) e registrado em 03/09/2026. Nenhuma outra pendência é promovida
-  por esta alteração.
+  dependência de storefront e política local de vale. Isso permite o opt-in; na
+  entrega de 22/09 não ativava Railway nem filiais (em 26/09 o dono relatou as
+  duas chaves `true` nos cinco serviços, ver a observação abaixo). Aguardando
+  provas do SHA final, CI e publicação; não é `RESOLVED_PROVEN`. O bloqueio
+  original foi instalado em `a4867302` (20/08/2026) e registrado em 03/09/2026.
+  Nenhuma outra pendência é promovida por esta alteração.
+- **Observação 26/09 (relato):** No
+  [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md),
+  `PUBLIC_COUPON=true` e `PUBLIC_VOUCHER_ON_DELIVERY=true` nos cinco serviços de
+  backend, coerente com o manifesto beta (`true` nas duas). Muda o estado
+  observado (a frase "não ativa Railway" descrevia a entrega de 22/09), não o
+  estado do blocker: continua `AWAITING_PUBLICATION_VALIDATION`. Para fechar:
+  leitura dos valores com data, gate de navegador same-SHA com
+  `--include-conditional-public-link` (`coupon-applied`, `coupon-refused`,
+  `voucher-on-delivery`) e as integrações PostgreSQL de cupom e vale no SHA
+  publicado; a adesão explícita de filial continua obrigatória.
 
 ## D — Pagamentos e regulação
 
