@@ -106,6 +106,30 @@ export const FINANCIAL_TABLES = Object.freeze(
       group: "status",
     },
     {
+      // Relatorio de liberacoes do Mercado Pago (D1, 26/09): o arquivo importado
+      // guarda os saldos de abertura e fechamento do periodo.
+      table: "PaymentSettlementImport",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["openingBalanceCents", "closingBalanceCents"],
+      group: "reportKind",
+    },
+    {
+      // Cada linha normalizada da liberacao, agrupada pelo veredito do casador.
+      table: "PaymentSettlementEntry",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: [
+        "grossCents",
+        "netCreditCents",
+        "netDebitCents",
+        "feeCents",
+        "taxesCents",
+        "balanceCents",
+      ],
+      group: "matchStatus",
+    },
+    {
       table: "ExternalPaymentRecord",
       scope: ["tenantId", "branchId"],
       identity: ["id"],
