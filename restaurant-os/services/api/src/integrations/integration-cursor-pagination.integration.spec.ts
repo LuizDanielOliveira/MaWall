@@ -215,13 +215,22 @@ describe('INT-CURSOR-001: paginacao por cursor das listas de integracao', () => 
         let stop = false;
         let insertedDuringWalk = 0;
         const concurrentIds = new Set<string>();
-        // Escritor concorrente: conexao propria, linhas com createdAt = agora
-        // (posteriores ao asOf da leitura), sem pausa entre inserts.
+        // O asOf da leitura e congelado AQUI, antes de o escritor disparar, e
+        // entregue a primeira pagina: assim nenhuma linha concorrente pode
+        // empatar com o snapshot (o predicado do codec e createdAt <= asOf).
+        const asOfFrozen = new Date();
+        // Escritor concorrente: conexao propria, linhas com createdAt
+        // estritamente posteriores ao asOf (asOf + 1 ms no minimo), sem pausa
+        // entre inserts.
         const writer = (async () => {
           while (!stop) {
             const id = randomUUID();
             await inserter.integrationSyncRun.create({
-              data: runRow(tenantA, id, new Date()),
+              data: runRow(
+                tenantA,
+                id,
+                new Date(Math.max(Date.now(), asOfFrozen.getTime() + 1)),
+              ),
             });
             concurrentIds.add(id);
             insertedDuringWalk += 1;
@@ -253,6 +262,7 @@ describe('INT-CURSOR-001: paginacao por cursor das listas de integracao', () => 
               data: runRow(tenantA, backdatedId, backdatedCreatedAt),
             });
           },
+          asOfFrozen,
         );
         stop = true;
         await writer;
@@ -266,10 +276,14 @@ describe('INT-CURSOR-001: paginacao por cursor das listas de integracao', () => 
         // A linha atrasada apareceu exatamente uma vez.
         expect(backdatedId).not.toBeNull();
         expect(ids.filter((id) => id === backdatedId)).toHaveLength(1);
-        // Nada posterior ao asOf entrou (os inserts concorrentes sao invisiveis
-        // para esta leitura, por construcao do snapshot).
+        // O asOf carregado pelo cursor e exatamente o instante congelado antes
+        // de o escritor disparar.
+        expect(walked.asOf).toBe(asOfFrozen.toISOString());
+        // Nada posterior ao asOf entrou: os inserts concorrentes sao
+        // estritamente posteriores ao asOf (asOf + 1 ms no minimo), logo
+        // invisiveis para esta leitura por construcao do snapshot.
         expect(insertedDuringWalk).toBeGreaterThan(0);
-        for (const id of ids) expect(concurrentIds.has(id)).toBe(false);
+        expect(ids.filter((id) => concurrentIds.has(id))).toEqual([]);
         expect(ids).toHaveLength(seeded.size + 1);
         // Ordem estritamente decrescente por (createdAt, id).
         assertStrictlyDescending(walked.items);
@@ -561,15 +575,19 @@ async function walk<T>(
   fetch: (request: PreparedCursorRequest) => Promise<T[]>,
   position: (row: T) => CursorPosition,
   onPage?: (pageIndex: number, page: T[]) => Promise<void>,
+  firstNow?: Date,
 ) {
   const items: T[] = [];
   let cursor: string | undefined;
   let asOf: string | undefined;
   let pages = 0;
   do {
+    // `firstNow` fixa o asOf da primeira pagina (o codec ja aceita `now`);
+    // as paginas seguintes herdam o asOf pelo cursor.
     const request = codec.prepare(
       { limit: PAGE_LIMIT, cursor, pagination: 'cursor' },
       scope,
+      cursor ? new Date() : (firstNow ?? new Date()),
     );
     const rows = await fetch(request);
     const page = codec.page(rows, request, position);
