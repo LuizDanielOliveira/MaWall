@@ -8,22 +8,22 @@ sobre o `geo-sim.ts` transpilado); "PLAUSÍVEL" quando a lógica foi confirmada 
 executado. **Nenhum achado CRÍTICO.** Nenhuma dupla contabilização, escrita com versão velha,
 cruzamento de filial nem "voltou/acertado" inferido foi encontrado no caminho do dinheiro.
 
-A coluna "Destino" é preenchida à medida que as correções entram (commit) ou são registradas
-como follow-up com motivo.
+A coluna "Destino" diz o que foi feito com cada achado: **corrigido** (com o teste que prova a
+correção) ou **follow-up** (com o motivo). Validação da árvore corrigida no fim deste documento.
 
 ## R1 — caminho do dinheiro (API)
 
 | # | Sev. | Onde | Cenário | Destino |
 | --- | --- | --- | --- | --- |
-| R1-1 | MÉDIA | `delivery.service.ts` (`readRunSnapshots`/`readMapDeliveries`) | Caixa fechado → collect → 200 PENDING: as paradas ganham `returnedAt` e a corrida some de `runs[]`/`deliveries` no próximo snapshot; o contador diz "acerto pendente" sem linha para "Acertar agora" | em correção: corridas `closedAt: null` entram no snapshot; paradas DELIVERED com `settledAt: null` ficam |
-| R1-2 | MÉDIA (desenho) | `delivery-run.service.ts` (re-collect) | Segundo recolhimento sem `receivedCashCents` assume o esperado e reescreve `collectedAt`/resumo: a falta contada no primeiro só sobrevive no audit | em correção: `collectedAt` first-write; default = contado antes; `previousCollections[]` |
-| R1-3 | MÉDIA | `courier-stop-payment.ts`, `courier-link.service.ts`, `delivery-run-collect.ts` | Intenção online não confirmada com saldo: portal diz "pago" e proíbe declarar; recolhimento diz UNKNOWN e só aceita uma forma → operador inventa recebimento ou a corrida não fecha | em correção: `paid` só com conta sem saldo; declaração permitida; resolução explícita "não recebido" sem pagamento inventado |
+| R1-1 | MÉDIA | `delivery.service.ts` (`readRunSnapshots`/`readMapDeliveries`) | Caixa fechado → collect → 200 PENDING: as paradas ganham `returnedAt` e a corrida some de `runs[]`/`deliveries` no próximo snapshot; o contador diz "acerto pendente" sem linha para "Acertar agora" | **corrigido**: corridas `closedAt: null` e paradas DELIVERED sem `settledAt` ficam no snapshot — integração "caixa fechado: 200 PENDENTE… a segunda chamada… acerta e fecha" (painel e `overview` trazem a corrida) |
+| R1-2 | MÉDIA (desenho) | `delivery-run.service.ts` (re-collect) | Segundo recolhimento sem `receivedCashCents` assume o esperado e reescreve `collectedAt`/resumo: a falta contada no primeiro só sobrevive no audit | **corrigido**: `collectedAt` first-write; sem valor novo vale o CONTADO antes; `previousCollections[]` — unit "o recolhimento repetido da corrida PENDENTE" (3) + integração "contagem curta no caixa fechado…" |
+| R1-3 | MÉDIA | `courier-stop-payment.ts`, `courier-link.service.ts`, `delivery-run-collect.ts` | Intenção online não confirmada com saldo: portal diz "pago" e proíbe declarar; recolhimento diz UNKNOWN e só aceita uma forma → operador inventa recebimento ou a corrida não fecha | **corrigido**: pré-pago é o comprovado (conta sem saldo); declaração permitida com saldo; resolução `NOT_RECEIVED` deixa a parada devendo e a corrida PENDENTE (`STOP_NOT_RECEIVED`), sem pagamento inventado — courier-link (3) + unit "a parada NAO RECEBIDA" + integração "pix online nao confirmado…" |
 | R1-4 | MÉDIA (plausível) | consumo de estoque por parada dentro do collect | Duas corridas recolhidas ao mesmo tempo com ingredientes cruzados → possível 40P01 (deadlock); sem dupla contagem (retry seguro), mas o clique único vira erro | follow-up: consumir estoque uma vez por corrida (ordem global) — muda a API do estoque |
-| R1-5 | BAIXA | `delivery-run.service.ts` (`delivery.run.returned`) | Km da volta por parada (dinheiro do entregador) não vai à auditoria no recolhimento | em correção: metadata por parada |
-| R1-6 | BAIXA | `delivery-run-return.ts`, `receipt` | Corrida PENDING fechada pelo caminho unitário: recibo continua `PENDING`/`closed: false` | em correção: recibo deriva da linha |
-| R1-7 | BAIXA | `changeFundReturnedCents` | Com contagem curta o campo afirma o fundo inteiro | em correção: devolvido = clamp(contado − vendas, 0, fundo), falta na custódia |
-| R1-8 | BAIXA | `delivery-run-collect.ts` (declaração) | Nota declarada menor que o devido é elevada ao saldo em silêncio | em correção: `UNDERPAID_DECLARED` exige resolução explícita |
-| R1-9 | BAIXA | ordem das checagens do collect | Chave nova depois de recolhido devolve `VERSION_CONFLICT` à tela velha em vez de `ALREADY_COLLECTED` | em correção: estado terminal checado antes da versão |
+| R1-5 | BAIXA | `delivery-run.service.ts` (`delivery.run.returned`) | Km da volta por parada (dinheiro do entregador) não vai à auditoria no recolhimento | **corrigido**: `delivery.run.returned` traz volta e total por parada — unit "a trilha do retorno no recolhimento" |
+| R1-6 | BAIXA | `delivery-run-return.ts`, `receipt` | Corrida PENDING fechada pelo caminho unitário: recibo continua `PENDING`/`closed: false` | **corrigido**: `closed`/`settlement` vêm da linha — unit "o recibo" + integração "pix online…" |
+| R1-7 | BAIXA | `changeFundReturnedCents` | Com contagem curta o campo afirma o fundo inteiro | **corrigido**: devolvido = clamp(contado − vendas, 0, fundo) — unit "o fundo devolvido nunca passa do fundo…" |
+| R1-8 | BAIXA | `delivery-run-collect.ts` (declaração) | Nota declarada menor que o devido é elevada ao saldo em silêncio | **corrigido**: `UNDERPAID_DECLARED` exige resolução e o recibo mostra a nota dita — unit "nota declarada pelo motoboy menor que o saldo…" |
+| R1-9 | BAIXA | ordem das checagens do collect | Chave nova depois de recolhido devolve `VERSION_CONFLICT` à tela velha em vez de `ALREADY_COLLECTED` | **corrigido**: estado terminal antes da versão — unit "a TELA VELHA… tambem recebe ALREADY_COLLECTED" |
 
 Observações de R1 (não bugs): trava de admissão do journal por tenant fica presa pela duração do
 recolhimento (padrão pré-existente, ampliado); timeout do kernel HTTP (30 s) para N paradas sob
@@ -34,20 +34,20 @@ entregador é liberado com dinheiro não acertado (coerente com "presença ≠ d
 
 | # | Sev. | Onde | Cenário | Destino |
 | --- | --- | --- | --- | --- |
-| R2-A1 | ALTA | `KdsTicketCard.tsx`, `kds-departure-hints.ts` | Dica com `departAt`/`readyBy` não parseável → `RangeError` em render derruba o quadro | em correção: dica inválida descartada; formatação segura |
-| R2-M1 | MÉDIA | `RoutesDeliveries.tsx` (`confirmRunAfterUncertainty`), `run-collect.ts` | Após timeout, a mesma chave com base nova → 409 `IDEMPOTENCY_FINGERPRINT_MISMATCH` traduzido como recusa genérica | em correção: base mudou = conflito (nova chave); código mapeado |
-| R2-M2 | MÉDIA | `run-collect.ts` | 502/503/504 sem `code` rodam a chave e mostram "falhou" sem releitura | em correção: `unavailable` sem código = incerteza; `COMMAND_PENDING`/`OUTCOME_UNKNOWN` idem |
-| R2-M3 | MÉDIA | `useAnchoredOrder` | Com pino selecionado, filtrar rotula o resultado como "N novas" | em correção: base reinicia quando o filtro muda |
-| R2-M4 | MÉDIA | `sinapse-departures.ts` | `expiresAt` inválido vira plano "atual" sem prazo | em correção: prazo inválido = vencido |
-| R2-B1 | BAIXA | `collectRun` | Dois `mutate` no mesmo tick (só programático) | coberto por M2 (códigos não finais não rodam a chave) |
-| R2-B2 | BAIXA | `RunCard.tsx` | "Ver recibo" com `receiptId: ""` | em correção |
-| R2-B3 | BAIXA | `SinapseDepartureCard.tsx` | Escape no seletor de motivos grava IGNORED; foco cai no body após responder | em correção (Escape só fecha; foco devolvido) |
-| R2-B4 | BAIXA | `RunInspector.tsx` | Trocar de corrida com o inspetor aberto devolve o foco ao gatilho anterior | em correção |
-| R2-B5 | BAIXA | `RunLine`/`RunCard` | Plurais ausentes ("1 paradas") | em correção |
+| R2-A1 | ALTA | `KdsTicketCard.tsx`, `kds-departure-hints.ts` | Dica com `departAt`/`readyBy` não parseável → `RangeError` em render derruba o quadro | **corrigido**: dica com hora ilegível não entra; cartão não cai — `kds-departure-hints.test.mjs` (2 casos) |
+| R2-M1 | MÉDIA | `RoutesDeliveries.tsx` (`confirmRunAfterUncertainty`), `run-collect.ts` | Após timeout, a mesma chave com base nova → 409 `IDEMPOTENCY_FINGERPRINT_MISMATCH` traduzido como recusa genérica | **corrigido**: releitura compara a base do gesto (versão e resumo) e fecha a chave; `FINGERPRINT_MISMATCH` = conflito — `run-collect.test.mjs` + U10c/U10d/U10f |
+| R2-M2 | MÉDIA | `run-collect.ts` | 502/503/504 sem `code` rodam a chave e mostram "falhou" sem releitura | **corrigido**: 502/503/504 sem `code` = incerteza (mesma chave); `COMMAND_PENDING`/`OUTCOME_UNKNOWN` não rodam a chave — `run-collect.test.mjs` + U10e/U10f |
+| R2-M3 | MÉDIA | `useAnchoredOrder` | Com pino selecionado, filtrar rotula o resultado como "N novas" | **corrigido**: o recorte novo reinicia a ancoragem — M06b |
+| R2-M4 | MÉDIA | `sinapse-departures.ts` | `expiresAt` inválido vira plano "atual" sem prazo | **corrigido**: `expiresAt` ilegível = vencido — `sinapse-departures.test.mjs` + behavior do cartão |
+| R2-B1 | BAIXA | `collectRun` | Dois `mutate` no mesmo tick (só programático) | **corrigido** por R2-M2 (códigos não finais não rodam a chave) — U10f |
+| R2-B2 | BAIXA | `RunCard.tsx` | "Ver recibo" com `receiptId: ""` | **corrigido**: "Ver recibo" só com id do servidor — U10g/U10h |
+| R2-B3 | BAIXA | `SinapseDepartureCard.tsx` | Escape no seletor de motivos grava IGNORED; foco cai no body após responder | **corrigido**: Escape só fecha; foco vai ao porto da doca e não é roubado — behavior do cartão (3 casos) |
+| R2-B4 | BAIXA | `RunInspector.tsx` | Trocar de corrida com o inspetor aberto devolve o foco ao gatilho anterior | **corrigido**: refoca ao trocar de corrida e devolve ao gatilho mostrado — U03b |
+| R2-B5 | BAIXA | `RunLine`/`RunCard` | Plurais ausentes ("1 paradas") | **corrigido**: `_one/_other` nos dois catálogos — U02b |
 | R2-B6 | BAIXA | `SinapseDepartureCard`, `RunCard` | Frases do servidor (`reasons`, `blocker.message`) cruas na tela; em en-US aparecem em português | follow-up: códigos + catálogo para `reasons` |
-| R2-B7 | BAIXA (pré-existente) | `RoutesDeliveries.tsx` | `common.close` não existe nos catálogos | em correção |
-| R2-B8 | BAIXA (plausível) | `SinapseDepartureCard.tsx` | `setTimeout` sem teto | em correção |
-| R2-B9 | BAIXA (perf) | `KdsBoard.tsx`, `KdsTicketCard.tsx` | Map recriado a cada tique → todo cartão re-renderiza; `role="status"` por ticket | em correção |
+| R2-B7 | BAIXA (pré-existente) | `RoutesDeliveries.tsx` | `common.close` não existe nos catálogos | **corrigido**: `common.close` nos dois catálogos |
+| R2-B8 | BAIXA (plausível) | `SinapseDepartureCard.tsx` | `setTimeout` sem teto | **corrigido**: teto de 2^31−1 ms — behavior do cartão (2 casos) |
+| R2-B9 | BAIXA (perf) | `KdsBoard.tsx`, `KdsTicketCard.tsx` | Map recriado a cada tique → todo cartão re-renderiza; `role="status"` por ticket | **corrigido**: índice memoizado por resposta e vencimento; selo sem região viva — `kds-departure-hints.test.mjs` |
 | R2-B10 | BAIXA (borda) | `RunCard.tsx` | "Acertar agora" ignora `cta.kind` com `summary === null` | follow-up (teórico após um 200) |
 
 Observação de R2: após o 409 a doca aplica `current` ao cache **e** invalida (U07 consagra); com
@@ -57,24 +57,25 @@ réplica atrasada o refetch pode reverter `current` — decisão explícita pend
 
 | # | Sev. | Onde | Cenário | Destino |
 | --- | --- | --- | --- | --- |
-| R3-M1 | MÉDIA | `arrival-data.service.ts`, `arrival.service.ts` | Entregador ON_ROUTE com `returnDueAt` vencido vira "disponível agora" → `DEPART_NOW` com quem ainda está na rua (previsão virou fato) | em correção: DEPART_NOW só com disponibilidade observada; vencido = WAIT com motivo |
-| R3-M2 | MÉDIA | `run-planner.ts` (`hhmm` UTC) | Motivos com hora UTC exibidos ao operador ("15:30" para 12:30 local) | em correção: `PlanConfig.timeZone` com o fuso da filial |
-| R3-M3 | MÉDIA | `arrival.service.ts` | `blocking` não considera parada sem prontidão conhecida; KDS não vê quem segura a saída | em correção: mesmo conjunto de `waitingForStopIds` |
-| R3-M4 | MÉDIA (plausível) | `map-quality.ts` + motores | Pausa de câmera (arraste) medida como passo lento → `lite` indevido | em correção: `markGap` ao suspender/acordar |
-| R3-M5 | MÉDIA (plausível) | `map-quality.ts` | Limiar relativo ao passo tentado → oscilação full↔lite a cada ~26 s | em correção: recuperação julgada contra o alvo de `full` |
-| R3-M6 | MÉDIA | `geo-sim.ts` | Entrega fora de ordem: volta entra no traço com a moto ainda entregando; volta animada nasce da conclusão errada | em correção: volta só com todas concluídas; âncora no maior `completionStamp` |
+| R3-M1 | MÉDIA | `arrival-data.service.ts`, `arrival.service.ts` | Entregador ON_ROUTE com `returnDueAt` vencido vira "disponível agora" → `DEPART_NOW` com quem ainda está na rua (previsão virou fato) | **corrigido**: `availableBasis`; retorno previsto vencido nunca é DEPART_NOW (WAIT com motivo) — planner + unit + integração |
+| R3-M2 | MÉDIA | `run-planner.ts` (`hhmm` UTC) | Motivos com hora UTC exibidos ao operador ("15:30" para 12:30 local) | **corrigido**: `PlanConfig.timeZone` com o fuso da filial (sem fuso: UTC com nota) — planner + unit + integração |
+| R3-M3 | MÉDIA | `arrival.service.ts` | `blocking` não considera parada sem prontidão conhecida; KDS não vê quem segura a saída | **corrigido**: `blocking` ⊂ `waitingForStopIds` — unit (2 casos M3) |
+| R3-M4 | MÉDIA (plausível) | `map-quality.ts` + motores | Pausa de câmera (arraste) medida como passo lento → `lite` indevido | **corrigido**: `markGap()` ao suspender/acordar nos dois motores — `map-quality.test.mjs` M4 + `delivery-map-performance` |
+| R3-M5 | MÉDIA (plausível) | `map-quality.ts` | Limiar relativo ao passo tentado → oscilação full↔lite a cada ~26 s | **corrigido**: recuperação mais exigente que a queda — `map-quality.test.mjs` M5 |
+| R3-M6 | MÉDIA | `geo-sim.ts` | Entrega fora de ordem: volta entra no traço com a moto ainda entregando; volta animada nasce da conclusão errada | **corrigido**: volta só com todas concluídas, ancorada no maior carimbo (`runCompletedAt`) — `a-perna-seguinte-nasce-do-fato` (2 casos) |
 | R3-M7 | MÉDIA (plausível) | `arrival-data.service.ts` | Custo por chamada (1.500 comandas + relações a cada poll; dois endpoints recomputam; sem teto de paradas) | follow-up: cache por filial (60 s), computação compartilhada, `take` defensivo |
-| R3-B1 | BAIXA | `geo-sim.ts` | Fato anterior à saída desloca o cronômetro da promessa | em correção: clamp em `departedAt` |
-| R3-B2 | BAIXA | `geo-sim.ts`, Leaflet | Carimbo ilegível → NaN → `setLatLng` lança e mata o laço | em correção |
-| R3-B3 | BAIXA | `geo-sim.ts` | Assinatura não inclui lat/lng da parada (perna reta) | em correção |
-| R3-B4 | BAIXA | `arrival.service.ts` | `readyBy` no passado | em correção |
-| R3-B5 | BAIXA (plausível) | `arrival.service.ts` | Dedupe devolve plano novo com `decisionId` antigo | em correção: resposta = o que ficou registrado |
-| R3-B6 | BAIXA | `geo-sim.ts` | `surviving` pode descartar o último vértice com teto pequeno | em correção |
-| R3-B7 | BAIXA | Leaflet | Laço vivo com `simSpeed <= 0` (inalcançável hoje) | em correção |
-| R3-B8 | BAIXA | `arrival-data.service.ts` | `readyAt` observado de comanda DELIVERED sem `readyAt` usa `deliveredAt` sem nota | em correção: nota |
+| R3-B1 | BAIXA | `geo-sim.ts` | Fato anterior à saída desloca o cronômetro da promessa | **corrigido**: fato antes da saída parte da saída — `a-perna-seguinte-nasce-do-fato` |
+| R3-B2 | BAIXA | `geo-sim.ts`, Leaflet | Carimbo ilegível → NaN → `setLatLng` lança e mata o laço | **corrigido**: carimbo ilegível → `null`; Leaflet pula fração NaN — `a-perna-seguinte-nasce-do-fato` + `delivery-map-performance` |
+| R3-B3 | BAIXA | `geo-sim.ts` | Assinatura não inclui lat/lng da parada (perna reta) | **corrigido**: lat/lng da parada na assinatura — `a-assinatura-da-corrida-nao-mente` |
+| R3-B4 | BAIXA | `arrival.service.ts` | `readyBy` no passado | **corrigido**: `readyBy` nunca no passado; sem dica para o que já está pronto — unit (2 casos) |
+| R3-B5 | BAIXA (plausível) | `arrival.service.ts` | Dedupe devolve plano novo com `decisionId` antigo | **corrigido**: ao reutilizar o registro, a resposta é o plano e a sugestão gravados — unit B5 |
+| R3-B6 | BAIXA | `geo-sim.ts` | `surviving` pode descartar o último vértice com teto pequeno | **corrigido**: primeiro e último vértice antes do corte — `geometria-progressiva` B6 |
+| R3-B7 | BAIXA | Leaflet | Laço vivo com `simSpeed <= 0` (inalcançável hoje) | **corrigido**: `simSpeed` 0 para o laço do Leaflet — `leaflet-loop-obedece-a-velocidade.test.mjs` (novo); pinos de paridade atualizados |
+| R3-B8 | BAIXA | `arrival-data.service.ts` | `readyAt` observado de comanda DELIVERED sem `readyAt` usa `deliveredAt` sem nota | **corrigido**: nota de teto inferido — unit B8 |
 
-Observações de R3: em OBSERVE a resposta ainda traz `plan.runs` (decisão pendente: omitir ou manter
-para diagnóstico); `overrideReason` é texto livre do operador (pode conter nome por escolha dele);
+Observações de R3: em OBSERVE a resposta continua trazendo `plan` — **decidido** manter: a rota exige
+`delivery.view`, a doca não monta cartão em OBSERVE, e o plano é exatamente o que a fase de observação
+existe para medir; `overrideReason` é texto livre do operador (pode conter nome por escolha dele);
 notas por parada são calculadas e descartadas; medidor só fecha janelas quando alimentado.
 
 ## Áreas verificadas sem achado
@@ -87,3 +88,23 @@ assinatura (todos os vértices, ambos os eixos, −0/NaN/±∞, ida/volta separa
 referência sem mutação por consumidores; Douglas-Peucker com âncoras; cache LRU; instância única e
 cleanup dos motores; pinos leves = lista textual; escopo e privacidade da Sinapse (só ids/horas;
 `inputs` apenas digerido); regras OBSERVE/ASSIST; chaves i18n novas presentes nos dois catálogos.
+
+## Validação da árvore corrigida (26/09/2026)
+
+As três frentes de correção pararam por limite do modelo durante a própria validação; o
+orquestrador conferiu achado por achado no diff, corrigiu um teste com expectativa de ordem errada
+(o plano sai na ordem da rua; o caso afirma o tipo de cada parada) e atualizou dois pinos de fonte
+que procuravam a linha antiga do laço do Leaflet (mesma intenção, código novo). Um script de mutação
+de uma frente deixou `RunCard.tsx` mutado no snapshot `cdc3a1d` (rotulado "não validado"); os
+backups do script batem byte a byte com os arquivos atuais — a árvore validada não tem mutante.
+
+| Frente | Prova |
+| --- | --- |
+| API | typecheck OK; unit `delivery` + `core-ai` + `integrations/channel-logistics` + inventários: 150 suítes / 1.340 testes; integração Postgres real (`delivery/`, `arrival`, `channel-logistics-reporter`, `journey`): 12 suítes / 113 testes; lint budget PASS; `check-tenant-query-scoping` OK; `check-tenant-isolation` OK; `check-scientific-language` PASS; `check-integration-specs-registered` OK |
+| Portal | 227/227; typecheck OK |
+| Web | typecheck OK; lint budget PASS; suíte completa (ver registro de execução); fixtures 7/7; build OK; `check-web-bundle-budget` PASS em todas as rotas (`/app/delivery` 399,57 / 400 KiB); i18n, design (19), acessibilidade (68) e tokens OK; gate de navegador `/app/delivery` PASS, 0 erros de runtime |
+
+Follow-ups que ficam, com motivo: R1-4 (consumo de estoque por corrida — muda a API do estoque),
+R2-B6 (frases do servidor em códigos + catálogo), R2-B10 (CTA com resumo nulo, teórico), R3-M7
+(cache e teto de custo da Sinapse por filial). A folga da rota de entregas no orçamento caiu para
+0,43 KiB: o próximo acréscimo à doca precisa sair do catálogo núcleo (parte `delivery` própria).
