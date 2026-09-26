@@ -14,8 +14,9 @@ estar na lista (`ifood.adapter.ts`, `testConnection`, INT-IFOOD-001). Sem
 isso, `IFOOD_MERCHANT_NOT_OWNED`; se o `GET` não responder 2xx,
 `IFOOD_MERCHANT_PROBE_FAILED`. Nos dois casos a conexão volta a `DRAFT`
 (`integration-connections.service.ts`, `test()`,
-`CONNECTION_UNPROVEN_OWNERSHIP_CODES`), e desde 25/09 a rota devolve **502 com
-`code`** em vez do 500 genérico.
+`CONNECTION_UNPROVEN_OWNERSHIP_CODES`), e a partir do commit `eec5d189` a rota
+devolve **502 com `code`** em vez do 500 genérico (antes desse commit ser
+publicado, a API no ar ainda responde o 500).
 
 A hipótese que motiva este plano: um app de produção pode ter Order e Events
 liberados e **não** ter o módulo Merchant. Se o iFood responder 403 ou 404 ao

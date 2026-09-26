@@ -7,9 +7,9 @@ import { serverErrorCode } from "./operator-error.ts";
  * A rota `POST /integrations/connections/:publicId/test` responde a recusa
  * do adapter (IFOOD_MERCHANT_NOT_OWNED, IFOOD_MERCHANT_PROBE_FAILED, ...)
  * como **502 com `{code, message, retryable}`** — a mesma forma da
- * importacao e da publicacao de catalogo. Ate 25/09/2026 ela caia no 500
- * generico, o painel dizia "servico indisponivel" e o codigo so aparecia
- * depois, em `lastErrorCode`, quando a lista era relida.
+ * importacao e da publicacao de catalogo. Antes do commit eec5d189 ela caia
+ * no 500 generico, o painel dizia "servico indisponivel" e o codigo so
+ * aparecia depois, em `lastErrorCode`, quando a lista era relida.
  *
  * So o 502 e recusa do PARCEIRO. Um 400 (`INTEGRATION_CONNECTION_INACTIVE`),
  * um 409 (a conexao mudou durante o teste) ou um 403 tambem trazem `code`,

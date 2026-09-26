@@ -411,9 +411,11 @@ real é o piloto com o app de produção sob grant — e é aí que a resposta r
 do `GET /merchants` para um app sem o módulo Merchant será vista pela
 primeira vez (plano em
 `docs/integrations/ifood-merchant-probe-fallback-PLANO-2026-09-25.md`).
-Desde 25/09 a recusa do "Verificar acesso" chega ao painel como **502 com
-`code`** (`IFOOD_MERCHANT_NOT_OWNED`, `IFOOD_MERCHANT_PROBE_FAILED`) em vez do
-500 genérico; a conexão continua voltando a DRAFT com `lastErrorCode`.
+A partir do commit `eec5d189` (branch `claude/ifood-acesso-alternativo`;
+antes de publicado, a API no ar ainda responde o 500 genérico) a recusa do
+"Verificar acesso" chega ao painel como **502 com `code`**
+(`IFOOD_MERCHANT_NOT_OWNED`, `IFOOD_MERCHANT_PROBE_FAILED`); a conexão
+continua voltando a DRAFT com `lastErrorCode`.
 
 Critérios adicionais que o avaliador (ou a análise final) olha:
 
