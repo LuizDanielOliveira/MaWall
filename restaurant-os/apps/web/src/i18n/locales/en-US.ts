@@ -4854,8 +4854,8 @@ const enUS: TranslationResource = {
        * closes it. Without them the badge would print the raw key.
        */
       tagArrived: "arrived",
-      tagReportedDelivered: "delivered · confirm",
-      tagReportedReturn: "returned · confirm",
+      tagReportedDelivered: "delivered by courier",
+      tagReportedReturn: "back · collect",
       vehicleEnRouteAria: "{{courier}}, on route to {{customer}}",
       vehicleReturningAria: "{{courier}}, returning to the restaurant",
       /*

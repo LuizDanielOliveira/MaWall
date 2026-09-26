@@ -359,9 +359,16 @@ test("o servidor manda o estado de pagamento da conta, e nunca zero inventado", 
     "delivery",
     "delivery.service.ts",
   );
+  /*
+   * O select do pedido cresceu em 26/09/2026: alem da conta, a corrida
+   * (`runs[]`) le `origin` e `channelLink.prepaid` para nao cobrar na porta o
+   * que o marketplace ja recebeu. O pino continua exigindo a CONTA com os dois
+   * numeros — e o que o DTO precisa para "quanto falta" — e deixa de exigir
+   * que ela seja a unica chave do select.
+   */
   assert.match(
     servicoDelivery,
-    /order: \{\s*select: \{ bill: \{ select: \{ totalCents: true, paidCents: true \} \} \},?\s*\},/,
+    /order: \{\s*select: \{\s*bill: \{ select: \{ totalCents: true, paidCents: true \} \},/,
     "sem a conta no select, o DTO nao tem como saber quanto falta",
   );
   assert.match(

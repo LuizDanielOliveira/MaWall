@@ -101,6 +101,36 @@ Executado por duas frentes paralelas (backend da corrida; portal do motoboy) e i
   mesmo motoboy, concorrência); portal: 227 testes (+23) e typecheck OK.
 - **Follow-up aplicado**: `journey-harness.ts` apaga `DeliveryRun` antes de `Courier` (FK RESTRICT).
 
+## Incremento 5a — a doca por corrida (26/09)
+
+- Três vistas de trabalho (**Saídas**, **Na rua**, **Recolher**) sobre os eixos do domínio
+  (`delivery-dock-views.ts`: `projectDockRuns`, `viewOf` sem `settledAt`, contadores com unidade
+  "N corridas · M paradas"); cartão de corrida (`RunCard.tsx`, key = `run.id`, `data-phase`),
+  linha da corrida (`RunLine.tsx`: nós de 44 px, estados por contraste **e** padrão, ligada à
+  seleção do mapa), inspetor único não modal (`RunInspector.tsx`, foco devolvido ao gatilho).
+- Recolher em um gesto: resumo do próprio snapshot (`collect`), CTA "Recolher R$ X" com valor
+  tabular e nunca animado; `Idempotency-Key` por gesto (reaproveitada em rede/timeout, trocada só
+  em sucesso/recusa nomeada) e `If-Match` com a versão; estados `collecting → confirming →
+  uncertain/conflict/stopsPending/paymentUnknown/alreadyCollected/differenceUnresolved/pending/done`
+  (`run-collect.ts`, puro); 409 com `current` aplicado ao cache sem refetch; caixa fechado mostra
+  "Retorno registrado · acerto pendente" e nunca "recolhido"; baixa/retorno por parada viram exceção
+  atrás de "Mais" no inspetor.
+- Estados honestos: skeleton só de opacidade, erro, dados velhos com idade, vazio confirmado
+  distinto de consulta falha; refetch não remonta cartões; reordenação ancorada com "N novas".
+- Seletor de qualidade do mapa (Automático/Completo/Leve, `localStorage rd-map-quality`) passa
+  `qualityMode`/`onEffectiveQualityChange` aos dois motores.
+- Provas: `delivery-run-dock.behavior.test.mjs` (19 casos: U01–U03, U05–U11, U13, U14, U23, M01,
+  M05, M06, M13, caixa fechado), `run-collect.test.mjs`, `delivery-dock-views.test.mjs`; typecheck
+  OK; build OK; `check-web-design-contract` PASS; `check-token-adoption` OK;
+  `check-web-accessibility-contract` PASS 68; gate de navegador `--route=/app/delivery` em 6
+  viewports sem falhas nem erros de runtime.
+- **Bloqueio aberto**: `check-web-bundle-budget` reprova a rota `/app/delivery` em 410,35 KiB
+  (teto 400): a rota tinha ~3,7 KiB de folga na base; a doca soma ≈7 KiB e os motores de mapa
+  ≈6,9 KiB. Tratamento planejado: carregar o invólucro do Mapbox sob demanda (no ambiente sem
+  token ele é peso morto) e modelar no gate os dois motores como alternativas, nunca subir o teto.
+- Follow-ups registrados: `DELIVERY_RUN_SPLIT` cai no ramo genérico; prontidão de cozinha não
+  viaja no DTO (frases "Aguardando cozinha"/"Pronto para sair" dependem disso).
+
 ## CI remoto
 
 Todos os runs do GitHub Actions desta branch — e da `main` desde ~18/09 — terminam em

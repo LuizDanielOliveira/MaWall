@@ -17,9 +17,9 @@ equivalentes. "Pendente" nomeia a prova que faltou e por quê.
 | §9 | Integrações: atribuído ≠ chegou; varredura durável | não iniciado | — |
 | §10 | Permissões/evidência/privacidade | implementado (parcial) | Recolher exige `delivery.deliver` e `delivery.return`; portal só na própria credencial; código da porta não viaja |
 | §11–14 | Sinapse Chegada (planejador, previsão, capacidade, registro) | não iniciado | — |
-| §15–17 | UI/UX da central, portal, cliente, cozinha, financeiro | não iniciado | — |
+| §15–17 | UI/UX da central, portal, cliente, cozinha, financeiro | testado automaticamente (central e portal); cliente/cozinha/financeiro não iniciados | doca por corrida (19 casos), portal (227 testes); gate de navegador 6 viewports |
 | §18 | Animações com significado e orçamento | não iniciado | — |
-| §19 | Responsividade e acessibilidade | não iniciado | — |
+| §19 | Responsividade e acessibilidade | validado visualmente (parcial) | `check-web-accessibility-contract` PASS 68; gate de navegador em 6 viewports; teclado/foco na doca testados; leitor de tela e aparelho pendentes |
 | §20–22 | Mapa sem bloquear a operação; qualidade adaptativa | não iniciado | — |
 | §23 | Baseline e benchmark | medido em laboratório (parcial) | bundle e suíte web; fluidez com renderizador real pendente (sem provedor de tiles) |
 | §24 | Migração/compatibilidade/liberação | não iniciado | — |

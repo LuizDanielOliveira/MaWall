@@ -5076,8 +5076,12 @@ const ptBR = {
        * crachá mostraria a própria chave na tela.
        */
       tagArrived: "chegou",
-      tagReportedDelivered: "entregue · confirmar",
-      tagReportedReturn: "voltou · confirmar",
+      /*
+       * O relato do motoboy e a entrega; o que falta e RECOLHER a corrida,
+       * nao "confirmar" a parada (decisao de produto de 26/09/2026).
+       */
+      tagReportedDelivered: "entregue pelo motoboy",
+      tagReportedReturn: "voltou · recolher",
       vehicleEnRouteAria: "{{courier}}, em rota para {{customer}}",
       vehicleReturningAria: "{{courier}}, retornando ao restaurante",
       /*
