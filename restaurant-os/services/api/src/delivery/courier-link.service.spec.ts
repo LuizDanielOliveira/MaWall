@@ -136,7 +136,7 @@ describe('a forma de pagamento da parada', () => {
     ).toMatchObject({ method: 'VOUCHER_ON_DELIVERY', needsDeclaration: false });
   });
 
-  it('ja pago nao mostra valor nenhum: online, pre-pago ou conta sem saldo', () => {
+  it('ja pago nao mostra valor nenhum: online sem conta, pre-pago ou conta sem saldo', () => {
     const pago = {
       method: 'PREPAID',
       changeForCents: null,
@@ -144,6 +144,7 @@ describe('a forma de pagamento da parada', () => {
       declared: null,
       needsDeclaration: false,
     };
+    // Sem conta, a intencao online e a unica testemunha e vale.
     expect(
       stopPayment(
         entrega(),
@@ -167,6 +168,51 @@ describe('a forma de pagamento da parada', () => {
         paidCents: 5_080,
       }),
     ).toEqual(pago);
+    // Com conta SEM saldo, a intencao online esta comprovada: pago.
+    expect(
+      stopPayment(
+        entrega(),
+        { paymentIntent: 'PIX_ONLINE', cashChangeCents: null },
+        { totalCents: 5_080, paidCents: 5_080 },
+      ),
+    ).toEqual(pago);
+  });
+
+  it('intencao online com CONTA EM ABERTO nao e pago: o motoboy cobra o saldo, e a tela pede a declaracao', () => {
+    /*
+     * PRE-PAGO E O COMPROVADO, NAO O PRETENDIDO (26/09/2026). O cliente
+     * escolheu Pix online e abandonou o pagamento: a conta segue com R$ 70,00
+     * de saldo. O portal dizia "pago", o motoboy entregava sem cobrar e nao
+     * conseguia declarar; no recolhimento a parada era UNKNOWN e a unica saida
+     * era inventar um recebimento. Agora as duas leituras dizem o mesmo que
+     * `prepaidProven` no resumo do recolhimento: com conta, quem prova e a
+     * conta.
+     */
+    for (const paymentIntent of ['PIX_ONLINE', 'CARD_ONLINE'] as const) {
+      expect(
+        stopPayment(
+          entrega({ totalCents: 12_000 }),
+          { paymentIntent, cashChangeCents: null },
+          { totalCents: 12_000, paidCents: 5_000 },
+        ),
+      ).toEqual({
+        // A intencao online nao e forma de porta: o sistema nao sabe como o
+        // cliente vai pagar agora, e pergunta.
+        method: 'UNKNOWN',
+        changeForCents: null,
+        totalCents: 7_000,
+        declared: null,
+        needsDeclaration: true,
+      });
+    }
+    // O carimbo da propria baixa (`PREPAID` na linha) continua vencendo.
+    expect(
+      stopPayment(
+        entrega({ paymentStatus: 'PREPAID' }),
+        { paymentIntent: 'PIX_ONLINE', cashChangeCents: null },
+        { totalCents: 5_080, paidCents: 0 },
+      ),
+    ).toMatchObject({ method: 'PREPAID', totalCents: null });
   });
 
   it('cortesia nao recebe; sem forma nenhuma o motoboy recebe sem saber como — e a tela pergunta', () => {
@@ -499,6 +545,54 @@ describe('a declaracao no "Entreguei"', () => {
       }),
     );
     expect(online.escritas).toHaveLength(0);
+  });
+
+  it('pix online com a CONTA EM ABERTO aceita a declaracao: e ela que o recolhimento vai ler (26/09/2026)', async () => {
+    // O cliente escolheu Pix online e nao concluiu: R$ 70,00 em aberto. O
+    // motoboy cobrou na maquininha e diz isso no "Entreguei" — antes, esta
+    // porta era "pre-paga" e a declaracao levava 400.
+    const aberto = cenario({
+      linha: { orderId: 'order-1', totalCents: 7_000 },
+      ticket: {
+        paymentIntent: 'PIX_ONLINE',
+        cashTenderedCents: null,
+        cashChangeCents: null,
+      },
+      bill: { totalCents: 7_000, paidCents: 0 },
+    });
+    await aberto.service.reportDelivered(CORRIDA, PARADA, AGORA, {
+      paymentMethod: 'DEBIT_MACHINE',
+    });
+    expect(aberto.escritas).toHaveLength(2);
+    expect(aberto.escritas[0].data).toMatchObject({
+      status: 'DELIVERED',
+      courierDeclaredPaymentMethod: 'DEBIT_MACHINE',
+      courierDeclaredTenderedCents: null,
+      courierDeclaredAt: AGORA,
+    });
+    // E continua sendo DECLARACAO: o dinheiro nao entrou por aqui.
+    expect(Object.keys(aberto.escritas[0].data)).not.toContain('settledAt');
+
+    // Com a conta SEM saldo, a mesma intencao continua pre-paga e recusa.
+    const pago = cenario({
+      linha: { orderId: 'order-1', totalCents: 7_000 },
+      ticket: {
+        paymentIntent: 'PIX_ONLINE',
+        cashTenderedCents: null,
+        cashChangeCents: null,
+      },
+      bill: { totalCents: 7_000, paidCents: 7_000 },
+    });
+    expect(
+      corpoDe(
+        await recusaDe(
+          pago.service.reportDelivered(CORRIDA, PARADA, AGORA, {
+            paymentMethod: 'DEBIT_MACHINE',
+          }),
+        ),
+      ).code,
+    ).toBe('COURIER_DECLARATION_NOT_ALLOWED');
+    expect(pago.escritas).toHaveLength(0);
   });
 
   it('a nota so se declara em dinheiro: com cartao ou sem forma e 400', async () => {

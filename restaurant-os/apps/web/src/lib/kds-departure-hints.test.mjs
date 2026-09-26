@@ -30,8 +30,10 @@ registerTsxHooks({
 const { createElement } = await import("react");
 const {
   compareDepartureHints,
+  departureHintReadable,
   departureHintsByOrder,
   departureHintsExpired,
+  indexDepartureHints,
   matchDepartureHints,
 } = await import("../kds/kds-departure-hints.ts");
 const { KdsDepartureHintsContext } =
@@ -144,6 +146,47 @@ test("um pedido com duas dicas fica com a que bloqueia; entre iguais, a saida ma
   );
 });
 
+test("dica com `departAt` ou `readyBy` ilegivel nao entra: hora que nao se le nao vira selo", () => {
+  assert.equal(departureHintReadable(hint()), true);
+  assert.equal(departureHintReadable(hint({ departAt: "x" })), false);
+  assert.equal(departureHintReadable(hint({ readyBy: "" })), false);
+  assert.equal(departureHintReadable(hint({ departAt: "2026-13-45T99:99" })), false);
+  const byOrder = departureHintsByOrder(
+    dto([
+      hint({ orderId: "order-1", deliveryId: "d1", departAt: "nunca" }),
+      hint({ orderId: "order-2", deliveryId: "d2", readyBy: "" }),
+      hint({ orderId: "order-3", deliveryId: "d3" }),
+      // A ilegivel nao ganha nem quando "bloqueia": ela e descartada antes.
+      hint({ orderId: "order-3", deliveryId: "d3b", departAt: "x", blocking: true }),
+    ]),
+    NOW,
+  );
+  assert.deepEqual([...byOrder.keys()], ["order-3"]);
+  assert.equal(byOrder.get("order-3").deliveryId, "d3");
+  assert.deepEqual(
+    matchDepartureHints(
+      dto([hint({ orderId: "order-1", departAt: "x" })]),
+      [{ id: "t1", orderId: "order-1" }],
+      NOW,
+    ),
+    [],
+  );
+});
+
+test("o indice puro nao olha o prazo (o board decide o vencimento uma vez por resposta)", () => {
+  // O mesmo indice, com plano vigente ou vencido: e `departureHintsExpired`
+  // quem diz se ele e mostrado — e so ele depende do relogio.
+  const hints = [hint(), hint({ orderId: "order-2", deliveryId: "d2", blocking: true })];
+  const index = indexDepartureHints(hints);
+  assert.deepEqual([...index.keys()].sort(), ["order-1", "order-2"]);
+  assert.deepEqual(
+    [...departureHintsByOrder(dto(hints), NOW).entries()],
+    [...index.entries()],
+  );
+  assert.equal(departureHintsByOrder(dto(hints, { expiresAt: iso(-1) }), NOW).size, 0);
+  assert.equal(indexDepartureHints([]).size, 0);
+});
+
 test("a dica NAO reordena a fila: sortTicketVMs nao le a dica", () => {
   const base = {
     priority: false,
@@ -229,10 +272,13 @@ function mount(hints, props = {}) {
   );
 }
 
-test("selo: 'Sai as HH:MM · pronto ate HH:MM', discreto, sem bloqueio", async () => {
+test("selo: 'Sai as HH:MM · pronto ate HH:MM', discreto, sem bloqueio, SEM regiao viva", async () => {
   const hints = departureHintsByOrder(dto([hint()]), NOW);
   const markup = await mount(hints);
-  assert.match(markup, /class="kds-ticket-departure" role="status"/);
+  assert.match(markup, /class="kds-ticket-departure" aria-label="Dica de saída da entrega"/);
+  // Um `role="status"` por ticket seria uma regiao viva por cartao, todas
+  // anunciando a cada plano novo: o selo e lido no cartao, nao anunciado.
+  assert.doesNotMatch(markup, /kds-ticket-departure[^>]*role="status"/);
   assert.ok(
     markup.includes(`Sai às ${hhmm(iso(6))} · pronto até ${hhmm(iso(4))}`),
     markup,
@@ -248,9 +294,30 @@ test("selo bloqueando: par de atencao E a frase 'a corrida espera este pedido'",
   const markup = await mount(hints);
   assert.match(
     markup,
-    /class="kds-ticket-departure is-blocking" role="status"/,
+    /class="kds-ticket-departure is-blocking" aria-label=/,
   );
+  assert.doesNotMatch(markup, /kds-ticket-departure[^>]*role="status"/);
   assert.match(markup, /<small>a corrida espera este pedido<\/small>/);
+});
+
+test("dica com hora ilegivel injetada no contexto NAO derruba o cartao: sem selo, ticket inteiro", async () => {
+  // O board ja descarta a dica ilegivel; esta e a segunda tranca do cartao.
+  // Antes, `formatDeadline(new Date("x").getTime())` lancava RangeError em
+  // render e o quadro inteiro caia.
+  for (const broken of [
+    hint({ departAt: "x" }),
+    hint({ readyBy: "" }),
+    hint({ departAt: "x", readyBy: "y", blocking: true }),
+  ]) {
+    const injected = new Map([["order-1", broken]]);
+    let markup;
+    await assert.doesNotReject(async () => {
+      markup = await mount(injected);
+    });
+    assert.doesNotMatch(markup, /kds-ticket-departure/);
+    assert.match(markup, /class="kds-ticket-action action-ready"/, "o ticket segue operavel");
+    assert.match(markup, /#128/);
+  }
 });
 
 test("sem selo: sem dica, ticket do salao, plano vencido, previa 'A seguir', ticket ja pronto", async () => {

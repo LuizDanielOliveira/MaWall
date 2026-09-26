@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Bike, ChevronDown, Sparkles, Timer } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -55,6 +55,12 @@ import {
 
 const SINAPSE_QUERY_KEY = ["delivery", "sinapse"] as const;
 const REFETCH_MS = 30_000;
+/*
+ * O TETO DO `setTimeout`: acima de 2^31-1 ms o navegador dispara na hora, e
+ * um `expiresAt` distante viraria um laco de invalidacoes. O relogio do
+ * cartao acorda no teto e reavalia — nunca antes do vencimento real.
+ */
+const MAX_TIMEOUT_MS = 2_147_000_000;
 
 type SinapseDepartureCardProps = {
   token: string;
@@ -67,6 +73,13 @@ type SinapseDepartureCardProps = {
    * doca); o entregador e as paradas vao juntos para quem um dia tiver.
    */
   onPrepare: (courierId: string | null, stopIds: string[]) => void;
+  /**
+   * O PORTO DO FOCO: quando a decisao e registrada o cartao SOME, e se o foco
+   * estava num botao dele ele cairia no `body` — o teclado perderia o lugar.
+   * A doca aponta um elemento estavel dela (a aba da vista) e o foco vai
+   * para la; sem prop, nada e feito (o cartao nao conhece a doca).
+   */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 };
 
 export const SinapseDepartureCard = memo(function SinapseDepartureCard({
@@ -74,6 +87,7 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
   snapshot,
   snapshotUpdatedAt,
   onPrepare,
+  returnFocusTo,
 }: SinapseDepartureCardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -112,8 +126,12 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
   useEffect(() => {
     if (!expiresAt) return;
     const expiresMs = Date.parse(expiresAt);
+    // Prazo ilegivel ja e "vencido" em `departureState`: nao ha o que esperar.
     if (!Number.isFinite(expiresMs)) return;
-    const delay = Math.max(0, expiresMs - Date.now()) + 50;
+    const delay = Math.min(
+      Math.max(0, expiresMs - Date.now()) + 50,
+      MAX_TIMEOUT_MS,
+    );
     const timer = window.setTimeout(() => {
       setNowMs(Date.now());
       void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
@@ -127,10 +145,24 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     null,
   );
   const [reasonsOpen, setReasonsOpen] = useState(false);
+  const rootRef = useRef<HTMLElement | null>(null);
   const notNowRef = useRef<HTMLButtonElement | null>(null);
   const firstReasonRef = useRef<HTMLButtonElement | null>(null);
+  /*
+   * "AGORA NAO" SO EXISTE COM O SELETOR FECHADO: ao fechar, o botao ainda nao
+   * esta na arvore quando o clique/Escape roda, entao o foco e devolvido no
+   * efeito seguinte, depois de ele voltar — nunca num `ref` ainda nulo.
+   */
+  const focusNotNowPending = useRef(false);
   useEffect(() => {
-    if (reasonsOpen) firstReasonRef.current?.focus();
+    if (reasonsOpen) {
+      firstReasonRef.current?.focus();
+      return;
+    }
+    if (focusNotNowPending.current) {
+      focusNotNowPending.current = false;
+      notNowRef.current?.focus();
+    }
   }, [reasonsOpen]);
 
   const decision = useMutation({
@@ -139,6 +171,18 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
       body: SinapseDecisionActionBody;
     }) => api.sinapseDecisionAction(token, value.decisionId, value.body),
     onSuccess: (_result, value) => {
+      // O cartao vai sumir: se o foco esta nele — ou ja caiu no `body`,
+      // porque o seletor fechou sobre um "Agora nao" desabilitado em voo —
+      // vai para o porto da doca. Se o operador ja esta noutro lugar
+      // ("Preparar despacho" levou o foco ao cartao sugerido), nada e roubado.
+      const active = document.activeElement;
+      const lost = active === null || active === document.body;
+      if (
+        returnFocusTo?.current &&
+        (lost || (active instanceof HTMLElement && rootRef.current?.contains(active)))
+      ) {
+        returnFocusTo.current.focus({ preventScroll: true });
+      }
       setAnsweredDecisionId(value.decisionId);
       setReasonsOpen(false);
       void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
@@ -239,13 +283,14 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     decision.mutate({ decisionId: card.decisionId, body });
   };
   const closeReasons = () => {
+    focusNotNowPending.current = true;
     setReasonsOpen(false);
-    notNowRef.current?.focus();
   };
   const Icon = card.kind === "WAIT_FOR_READY" ? Timer : Bike;
 
   return (
     <article
+      ref={rootRef}
       className={`rd-sinapse${query.isFetching ? " is-refreshing" : ""}`}
       data-kind={card.kind}
       aria-busy={query.isFetching || undefined}
@@ -385,9 +430,13 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
               role="group"
               aria-label={t("delivery.sinapse.reasonTitle")}
               onKeyDown={(event) => {
+                // ESCAPE SO FECHA O SELETOR e devolve o foco a "Agora nao".
+                // Nao grava nada: IGNORED e uma decisao, e decisao so por
+                // botao ("Fechar sem motivo"). Desistir de escolher um motivo
+                // nao e dispensar a sugestao.
                 if (event.key === "Escape") {
+                  event.preventDefault();
                   event.stopPropagation();
-                  act({ action: "IGNORED" });
                   closeReasons();
                 }
               }}

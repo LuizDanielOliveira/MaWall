@@ -19,9 +19,13 @@ import { MAP_LOOP_STEP_MS } from "./map-animation";
  *     'longtask', quando o navegador tem). A janela e RUIM quando o p95 do
  *     intervalo passa do DOBRO do passo previsto, ou quando as tarefas longas
  *     somam mais que `MAP_QUALITY_LONG_TASK_LIMIT_MS`. Histerese: 3 janelas
- *     ruins SEGUIDAS baixam para 'lite'; 10 boas SEGUIDAS voltam a 'full'.
- *     Uma janela sem medida nenhuma (laco parado) nao conta para nenhum
- *     lado — ausencia de medida nao e medida.
+ *     ruins SEGUIDAS baixam para 'lite'; 10 boas SEGUIDAS voltam a 'full' —
+ *     e em 'lite' "boa" e mais exigente (o p95 dentro do passo tentado, com
+ *     folga de jitter: `MAP_QUALITY_RECOVERY_P95_FACTOR`), para quem nao
+ *     aguenta 'full' nao ficar oscilando. Uma janela sem medida nenhuma
+ *     (laco parado) nao conta para nenhum lado — ausencia de medida nao e
+ *     medida; e a pausa anunciada (`markGap`: camera, aba oculta) nao vira
+ *     passo lento.
  *  2. A PREFERENCIA VENCE. 'full' ou 'lite' explicitos (o operador escolheu,
  *     por aparelho) ignoram o medidor; 'auto' e o unico modo em que ele
  *     manda. O medidor continua medindo debaixo de uma preferencia fixa, para
@@ -62,6 +66,23 @@ export const MAP_QUALITY_GOOD_WINDOWS_TO_FULL = 10;
  * lido como "ainda pior".
  */
 export const MAP_QUALITY_STEP_P95_FACTOR = 2;
+/**
+ * A RECUPERACAO E MAIS EXIGENTE QUE A QUEDA (26/09/2026).
+ *
+ * O QUE OSCILAVA. Em 'lite' o laco anda de proposito a 250 ms, e a janela
+ * era julgada contra o DOBRO do passo tentado: 500 ms. Um aparelho que so
+ * consegue um passo a cada ~300 ms caia para 'lite' (300 > 250), passava dez
+ * janelas "boas" (300 < 500), voltava a 'full', caia de novo — um ciclo de
+ * ~26 s trocando tracejado, blur e cadencia na frente do operador.
+ *
+ * O QUE VALE AGORA. Enquanto o veredito e 'lite', uma janela so conta como
+ * boa se o p95 do intervalo fica DENTRO do passo tentado com esta folga de
+ * jitter (10%): 275 ms para o passo de 250. Quem nao cumpre o passo leve com
+ * folga nao cumpriria o cheio, e fica onde esta. A folga existe porque timer
+ * nenhum dispara no instante exato: `setTimeout(250)` chega em 251-266 ms
+ * num aparelho saudavel, e esse aparelho tem de poder voltar.
+ */
+export const MAP_QUALITY_RECOVERY_P95_FACTOR = 1.1;
 /** Tarefas longas somadas numa janela acima disto = janela ruim. */
 export const MAP_QUALITY_LONG_TASK_LIMIT_MS = 200;
 /**
@@ -81,6 +102,13 @@ export interface MapQualityMeter {
   recordStep(nowMs: number, expectedStepMs?: number): void;
   /** Uma tarefa longa de `durationMs` terminou em `nowMs`. */
   recordLongTask(durationMs: number, nowMs: number): void;
+  /**
+   * O LACO VAI DORMIR (ou acabou de acordar) DE PROPOSITO: camera em
+   * transicao, aba oculta, laco recriado. O intervalo ate o proximo passo e
+   * a pausa, nao um passo atrasado, e nao entra na janela. Ver o comentario
+   * em `recordStep`.
+   */
+  markGap(): void;
   /** A preferencia explicita ('full'/'lite') vence; 'auto' devolve ao medidor. */
   setPreference(mode: MapQualityMode): void;
   /** O modo em vigor agora. */
@@ -147,9 +175,15 @@ export function createMapQualityMeter(
     if (measured) {
       const sorted = [...intervals].sort((a, b) => a - b);
       const p95 = percentile95(sorted);
+      // Cair exige o dobro do passo; VOLTAR exige cumprir o passo (com a
+      // folga do jitter). Sem essa assimetria o aparelho que nao aguenta
+      // 'full' oscilava entre os dois modos a cada ~26 s.
+      const badFactor =
+        automatic === "lite"
+          ? MAP_QUALITY_RECOVERY_P95_FACTOR
+          : MAP_QUALITY_STEP_P95_FACTOR;
       const stepsBad =
-        intervals.length >= 2 &&
-        p95 > expectedMax * MAP_QUALITY_STEP_P95_FACTOR;
+        intervals.length >= 2 && p95 > expectedMax * badFactor;
       const tasksBad = longTaskMs > MAP_QUALITY_LONG_TASK_LIMIT_MS;
       if (stepsBad || tasksBad) {
         badStreak += 1;
@@ -200,8 +234,16 @@ export function createMapQualityMeter(
         expectedMax = expectedStepMs;
       if (Number.isFinite(lastStepAt)) {
         const gap = nowMs - lastStepAt;
-        // Um intervalo maior que a janela e o laco que DORMIU (aba oculta,
-        // camera arrastando), nao um passo atrasado: descartado.
+        /*
+         * Um intervalo maior que a janela e o laco que DORMIU (aba oculta),
+         * nao um passo atrasado: descartado. UMA PAUSA MAIS CURTA QUE A
+         * JANELA NAO SE DISTINGUE SOZINHA de um passo lento (26/09/2026):
+         * os motores suspendem o laco em `movestart` e acordam em
+         * `moveend`, e o primeiro passo depois do arraste media a duracao
+         * do arraste — tres arrastes de 0,5-1,9 s em ~6 s derrubavam para
+         * 'lite' um aparelho que nao engasgou. Por isso quem sabe que vai
+         * pausar avisa (`markGap`), e o proximo passo nao produz intervalo.
+         */
         if (gap >= 0 && gap < windowMs) intervals.push(gap);
       }
       lastStepAt = nowMs;
@@ -213,6 +255,10 @@ export function createMapQualityMeter(
       open(nowMs);
       longTaskMs += durationMs;
       rotate(nowMs);
+    },
+    markGap() {
+      if (disposed) return;
+      lastStepAt = Number.NaN;
     },
     setPreference(mode) {
       if (disposed || preference === mode) return;

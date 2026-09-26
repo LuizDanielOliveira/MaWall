@@ -7,6 +7,7 @@ import {
   type DirectionalMatrix,
 } from '../routing/directional-matrix';
 import type { LatLng } from '../routing/route-optimizer';
+import { resolveTimeZone } from '../routing/run-planner';
 import {
   forecastPrep,
   type PrepItemInput,
@@ -93,6 +94,12 @@ export interface ArrivalCourierSnapshot {
 
 export interface ArrivalBranchSnapshot {
   origin: LatLng | null;
+  /**
+   * Fuso IANA da filial (`Branch.timezone`) para as horas legiveis dos
+   * motivos; `null` quando ausente ou nao reconhecido pelo runtime — e ai as
+   * horas saem em UTC, com nota.
+   */
+  timeZone: string | null;
   stops: ArrivalStopSnapshot[];
   couriers: ArrivalCourierSnapshot[];
   /** Indice 0 = origem; 1..n = `stops` na ordem dada. `null` sem origem. */
@@ -207,7 +214,7 @@ export class ArrivalDataService {
     const [branch, rows, couriers, kitchen] = await Promise.all([
       this.prisma.branch.findFirst({
         where: { tenantId, id: branchId },
-        select: { latitude: true, longitude: true },
+        select: { latitude: true, longitude: true, timezone: true },
       }),
       this.prisma.deliveryOrder.findMany({
         where: { tenantId, branchId, status: { in: ['PENDING', 'ASSIGNED'] } },
@@ -224,11 +231,18 @@ export class ArrivalDataService {
         : null;
     if (!origin) missing.push('origin');
 
+    // O fuso da filial: horas dos motivos no relogio da parede do operador.
+    // Sem fuso reconhecido, UTC — dito em nota, nao em silencio.
+    const timeZone = resolveTimeZone(branch?.timezone ?? null);
+    if (!timeZone) {
+      notes.push('fuso da filial ausente ou nao reconhecido: horas dos motivos em UTC');
+    }
+
     const stops = rows.map((row) => this.toStop(row, kitchen, now, missing));
 
     const matrix = origin ? this.buildMatrix(origin, stops, now, notes) : null;
 
-    return { origin, stops, couriers, matrix, missing, notes };
+    return { origin, timeZone, stops, couriers, matrix, missing, notes };
   }
 
   // ------------------------------------------------------------------ frota
@@ -514,6 +528,14 @@ export class ArrivalDataService {
         .filter((d): d is Date => d instanceof Date)
         .map((d) => d.getTime());
       if (stamps.length === tickets.length) {
+        // Comanda DELIVERED sem `readyAt`: a entrega ao expedidor e o que se
+        // sabe. Ela e um TETO da prontidao (a comanda ficou pronta ate ali),
+        // nao o instante — e o leitor precisa saber que a hora e inferida.
+        if (tickets.some((t) => !t.readyAt && t.deliveredAt)) {
+          notes.push(
+            'readyAt de comanda DELIVERED inferido de deliveredAt (teto, nao instante)',
+          );
+        }
         return {
           readyAt: new Date(Math.max(...stamps)).toISOString(),
           basis: 'observed',

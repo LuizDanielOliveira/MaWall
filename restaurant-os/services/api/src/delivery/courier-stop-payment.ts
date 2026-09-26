@@ -64,12 +64,24 @@ export type CourierStopPayment = {
 /**
  * A forma de pagamento da parada, do que o sistema GRAVOU.
  *
- * Ja pago (`paymentStatus === 'PREPAID'`, intencao online ou do parceiro, ou
- * conta sem saldo) → `PREPAID` e nada a receber. Na porta → a intencao do
- * ticket quando ha ticket (e o troco prometido, so em dinheiro); sem ticket,
- * a forma gravada na entrega. `totalCents` e o que FALTA da conta quando ela
- * existe — o mesmo numero que a baixa cobra sob trava — e o total do pedido
- * quando nao ha conta. Nada aqui e recalculado: e o que a Central mostra.
+ * Ja pago (`paymentStatus === 'PREPAID'`, conta sem saldo, ou intencao online
+ * SEM conta que a contradiga) → `PREPAID` e nada a receber. Na porta → a
+ * intencao do ticket quando ha ticket (e o troco prometido, so em dinheiro);
+ * sem ticket, a forma gravada na entrega. `totalCents` e o que FALTA da conta
+ * quando ela existe — o mesmo numero que a baixa cobra sob trava — e o total
+ * do pedido quando nao ha conta. Nada aqui e recalculado: e o que a Central
+ * mostra.
+ *
+ * PRE-PAGO E O COMPROVADO, NAO O PRETENDIDO (26/09/2026). A intencao
+ * `PIX_ONLINE`/`CARD_ONLINE` do ticket e o que o cliente ESCOLHEU; o
+ * pagamento pode ter sido abandonado. Com conta, quem prova e a conta: saldo
+ * zero e pago, saldo aberto e "cobrar" — e ai o motoboy PODE declarar como o
+ * cliente pagou na porta, porque o recolhimento vai precisar dessa resposta.
+ * E a MESMA regra de `prepaidProven` no resumo do recolhimento; ate aqui as
+ * duas leituras discordavam, e o motoboy entregava sem cobrar uma conta que a
+ * loja depois nao conseguia fechar. Sem conta nenhuma, a intencao online
+ * continua valendo: nao ha saldo que a contradiga, e mandar cobrar um pedido
+ * que o cliente pagou no aplicativo seria o erro oposto.
  *
  * As colunas `courierDeclared*` sao OPCIONAIS na linha porque o despacho
  * (`delivery.service`) chama esta funcao com uma linha que nao as traz —
@@ -112,11 +124,15 @@ export function stopPayment(
   const remaining = bill
     ? Math.max(0, bill.totalCents - bill.paidCents)
     : row.totalCents;
+  const onlineIntent =
+    ticket?.paymentIntent === 'PIX_ONLINE' ||
+    ticket?.paymentIntent === 'CARD_ONLINE';
+  // Com conta, a conta decide (saldo zero = pago). Sem conta, a intencao
+  // online e a unica testemunha e vale. `PREPAID` na linha e o carimbo da
+  // propria baixa e vence os dois.
   const paid =
     row.paymentStatus === 'PREPAID' ||
-    ticket?.paymentIntent === 'PIX_ONLINE' ||
-    ticket?.paymentIntent === 'CARD_ONLINE' ||
-    (bill !== undefined && remaining === 0);
+    (bill !== undefined ? remaining === 0 : onlineIntent);
   if (paid) {
     return {
       method: 'PREPAID',

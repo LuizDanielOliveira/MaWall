@@ -6,6 +6,7 @@ registerTsxHooks();
 
 const {
   buildCollectBody,
+  collectBaseChanged,
   collectCta,
   collectFailure,
   createRunCollectAttempts,
@@ -229,4 +230,80 @@ test("cada recusa do servidor vira um caminho nomeado no cartao; rede e timeout 
   assert.deepEqual(collectFailure(api(0, null, "timeout")), { kind: "uncertain" });
   assert.deepEqual(collectFailure(api(403, { code: "FORBIDDEN" })), { kind: "refused" });
   assert.deepEqual(collectFailure(new Error("boom")), { kind: "refused" });
+});
+
+test("502/503/504 (e 408/425) SEM `code` sao incerteza, nao recusa: o gateway respondeu, o servidor talvez gravou", () => {
+  const api = (status, payload) => new ApiError("x", status, payload);
+  // O molde do erro real: `kindForHttpStatus` da "unavailable" a 5xx/408/425.
+  for (const status of [502, 503, 504, 408, 425]) {
+    assert.equal(api(status, null).kind, "unavailable");
+    assert.deepEqual(collectFailure(api(status, null)), { kind: "uncertain" }, `status ${status}`);
+  }
+  // Corpo sem `code` estruturado (pagina HTML do proxy, texto, lista): idem.
+  assert.deepEqual(collectFailure(api(502, "<html>Bad Gateway</html>")), { kind: "uncertain" });
+  assert.deepEqual(collectFailure(api(503, { error: "unavailable" })), { kind: "uncertain" });
+  assert.deepEqual(collectFailure(api(504, ["timeout"])), { kind: "uncertain" });
+  // Um 5xx COM `code` do servidor e o servidor recusando: fecha o gesto.
+  assert.deepEqual(collectFailure(api(500, { code: "INTERNAL_ERROR" })), { kind: "refused" });
+  // 4xx sem code continua recusa: o servidor respondeu e nao gravou.
+  assert.deepEqual(collectFailure(api(400, null)), { kind: "refused" });
+  assert.deepEqual(collectFailure(api(409, null)), { kind: "refused" });
+});
+
+test("os codigos NAO finais do kernel de idempotencia sao incerteza; o fingerprint e conflito de base", () => {
+  const api = (status, payload) => new ApiError("x", status, payload);
+  // "Repita com a MESMA chave": o comando ainda roda, ou o efeito pode ter
+  // confirmado sem resposta finalizada. Rodar a chave aqui duplicaria o gesto.
+  assert.deepEqual(
+    collectFailure(api(409, { code: "IDEMPOTENCY_COMMAND_PENDING", leaseExpiresAt: "x" })),
+    { kind: "uncertain" },
+  );
+  assert.deepEqual(
+    collectFailure(api(409, { code: "IDEMPOTENCY_OUTCOME_UNKNOWN" })),
+    { kind: "uncertain" },
+  );
+  assert.deepEqual(
+    collectFailure(api(503, { code: "IDEMPOTENCY_OUTCOME_UNKNOWN" })),
+    { kind: "uncertain" },
+  );
+  // A mesma chave com outra base: o cartao pede outro toque (chave nova),
+  // sem `current` — a corrida entra pelo refetch.
+  assert.deepEqual(
+    collectFailure(api(409, { code: "IDEMPOTENCY_FINGERPRINT_MISMATCH" })),
+    { kind: "versionConflict", current: null },
+  );
+  // Os finais do kernel continuam recusa nomeada pelo tradutor de sempre.
+  assert.deepEqual(
+    collectFailure(api(409, { code: "IDEMPOTENCY_RECONCILED_NO_RETRY" })),
+    { kind: "refused" },
+  );
+  assert.deepEqual(
+    collectFailure(api(429, { code: "IDEMPOTENCY_AMBIGUOUS_LIMIT_REACHED" })),
+    { kind: "refused" },
+  );
+});
+
+test("a releitura pos-incerteza compara a BASE do gesto: versao ou resumo diferentes fecham a chave", () => {
+  const shown = { version: 3, summaryVersion: "sv-a" };
+  const run = (over = {}) => ({
+    version: 3,
+    collect: { summaryVersion: "sv-a" },
+    ...over,
+  });
+  assert.equal(collectBaseChanged(shown, run()), null, "mesma base: a mesma chave continua");
+  assert.equal(collectBaseChanged(shown, run({ version: 4 })), "versionConflict");
+  assert.equal(
+    collectBaseChanged(shown, run({ collect: { summaryVersion: "sv-b" } })),
+    "summaryChanged",
+  );
+  // A versao manda: mudou tudo, e conflito de versao (a corrida mudou).
+  assert.equal(
+    collectBaseChanged(shown, run({ version: 5, collect: { summaryVersion: "sv-b" } })),
+    "versionConflict",
+  );
+  // A releitura sem resumo (servidor anterior) nao e o resumo mostrado.
+  assert.equal(collectBaseChanged(shown, run({ collect: null })), "summaryChanged");
+  // Sem base guardada (gesto que este aparelho nao iniciou) nada e afirmado.
+  assert.equal(collectBaseChanged(null, run({ version: 9 })), null);
+  assert.equal(collectBaseChanged(undefined, run()), null);
 });

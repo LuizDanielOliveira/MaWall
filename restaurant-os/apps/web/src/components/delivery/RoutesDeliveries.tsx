@@ -134,8 +134,10 @@ import {
 } from "./delivery-dock-views";
 import {
   IDLE_COLLECT_STATE,
+  collectBaseChanged,
   collectFailure,
   createRunCollectAttempts,
+  type CollectShownBase,
   type RunCollectUiState,
 } from "./run-collect";
 import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
@@ -355,6 +357,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     receiptId: string | null;
   } | null>(null);
   const inspectorTriggerRef = useRef<HTMLElement | null>(null);
+  /*
+   * A ABA "SAIDAS" COMO PORTO DO FOCO: quando o cartao da Sinapse some depois
+   * de respondido com o foco dentro dele, o foco volta para a aba da vista em
+   * que o cartao vivia — um elemento estavel da doca, nunca o `body`.
+   */
+  const pendingTabRef = useRef<HTMLButtonElement | null>(null);
   /*
    * O ESTADO DO RECOLHIMENTO, POR CORRIDA. Bloqueia SO os comandos daquela
    * corrida; o resto da doca segue operavel. Nenhum estado de sucesso nasce
@@ -1073,6 +1081,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * marca como recolhido.
    */
   const collectAttempts = useRef(createRunCollectAttempts()).current;
+  /*
+   * A BASE QUE CADA GESTO MOSTROU (versao da corrida e `summaryVersion`),
+   * guardada no toque e lida na releitura pos-incerteza: a mesma chave so
+   * volta a viajar se a base for a mesma (`collectBaseChanged`).
+   */
+  const collectBases = useRef(new Map<string, CollectShownBase>()).current;
   const collectMut = useMutation({
     mutationFn: (value: { dock: DockRun; body: DeliveryRunCollectBody }) => {
       requireCurrentPermission("delivery.deliver");
@@ -1174,9 +1188,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * DEPOIS DE UM RESULTADO INCERTO A VERDADE E RELIDA DO SERVIDOR. Se a
    * corrida ja tem `collectedAt`, o comando entrou (a resposta e que se
    * perdeu) e o cartao segue para "recolhida" ou "acerto pendente" conforme o
-   * servidor gravou. Se nao tem, o cartao volta a oferecer o botao — com a
-   * MESMA chave, porque e o mesmo gesto. Se nem a releitura chega, o cartao
-   * diz isso e oferece conferir de novo; nada e afirmado.
+   * servidor gravou — com o recibo que ele gravou, ou sem recibo (`null`),
+   * nunca com um id vazio. Se nao tem, o cartao volta a oferecer o botao — com
+   * a MESMA chave, porque e o mesmo gesto — SALVO se a base mudou (outra
+   * versao ou outro resumo): ai a chave fecha e o cartao pede outro toque,
+   * porque repetir a mesma chave sobre outra base e exatamente o que o kernel
+   * recusa como fingerprint. Se nem a releitura chega, o cartao diz isso e
+   * oferece conferir de novo; nada e afirmado.
    */
   const confirmRunAfterUncertainty = useCallback(
     async (runId: string) => {
@@ -1185,27 +1203,42 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         applyRunCurrent(run);
         if (run.collectedAt) {
           collectAttempts.settle(runId);
+          collectBases.delete(runId);
           if (run.settlementPendingReason) {
             setCollectState(runId, {
               status: "pending",
               reason: run.settlementPendingReason,
-              receiptId: run.collectionReceiptId ?? "",
+              receiptId: run.collectionReceiptId,
             });
           } else {
             setCollectState(runId, {
               status: "done",
-              receiptId: run.collectionReceiptId ?? "",
+              receiptId: run.collectionReceiptId,
             });
           }
         } else {
-          setCollectState(runId, IDLE_COLLECT_STATE);
+          const changed = collectBaseChanged(collectBases.get(runId), run);
+          if (changed) {
+            collectAttempts.settle(runId);
+            collectBases.delete(runId);
+            setCollectState(runId, { status: "conflict", kind: changed });
+          } else {
+            setCollectState(runId, IDLE_COLLECT_STATE);
+          }
         }
         void invalidate();
       } catch {
         setCollectState(runId, { status: "uncertain" });
       }
     },
-    [applyRunCurrent, collectAttempts, invalidate, setCollectState, token],
+    [
+      applyRunCurrent,
+      collectAttempts,
+      collectBases,
+      invalidate,
+      setCollectState,
+      token,
+    ],
   );
   const optimizeMut = useMutation({
     mutationFn: (courierId: string) => {
@@ -1723,10 +1756,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       // e a segunda tranca.
       const current = collectStates[dock.id]?.status;
       if (current === "collecting" || current === "confirming") return;
+      // A base deste gesto: o que o cartao mostrou e o que viaja no POST.
+      collectBases.set(dock.id, {
+        version: dock.version,
+        summaryVersion: body.summaryVersion,
+      });
       setCollectState(dock.id, { status: "collecting" });
       collectMut.mutate({ dock, body });
     },
-    [collectMut, collectStates, setCollectState],
+    [collectBases, collectMut, collectStates, setCollectState],
   );
   const confirmAgain = useCallback(
     (runId: string) => {
@@ -2202,6 +2240,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         >
           <QueueTab
             tone="pending"
+            buttonRef={pendingTabRef}
             label={t("delivery.routes.pendingSection")}
             count={stats ? stats.pending + stats.assigned : undefined}
             unit={
@@ -2441,6 +2480,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                 token={token as string}
                 snapshot={data}
                 snapshotUpdatedAt={overviewQuery.dataUpdatedAt}
+                returnFocusTo={pendingTabRef}
                 onPrepare={(_courierId, stopIds) => {
                   if (stopIds[0]) focusDelivery(stopIds[0]);
                 }}
@@ -3265,6 +3305,7 @@ function QueueTab({
   unit,
   active,
   onClick,
+  buttonRef,
 }: {
   tone: "pending" | "dispatched" | "collect" | "delivered";
   label: string;
@@ -3277,9 +3318,12 @@ function QueueTab({
   unit?: string;
   active: boolean;
   onClick: () => void;
+  /** A aba como alvo estavel de foco (a Sinapse devolve o foco a ela). */
+  buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       className="rd-tab"
       data-tone={tone}
@@ -3690,24 +3734,43 @@ function useAnchoredOrder<T>(
   items: T[],
   keyOf: (item: T) => string,
   frozen: boolean,
+  /**
+   * O RECORTE DA LISTA (busca, entregador, ordem). Um recorte novo e uma
+   * lista nova pedida pelo operador, nao algo que "chegou": a base congelada
+   * do recorte anterior nao vale para ele — sem isto, digitar na busca com um
+   * pino selecionado empurrava para o fim tudo que casava com o filtro novo,
+   * com o chip "N novas" dizendo que alguma coisa tinha chegado.
+   */
+  resetKey: string,
 ): { items: T[]; newCount: number; release: () => void } {
-  const [base, setBase] = useState<string[] | null>(null);
+  const [base, setBase] = useState<{ key: string; keys: string[] } | null>(
+    null,
+  );
   const naturalKeys = useMemo(() => items.map(keyOf), [items, keyOf]);
   useEffect(() => {
     if (!frozen) {
       setBase(null);
       return;
     }
-    setBase((current) => current ?? naturalKeys);
-  }, [frozen, naturalKeys]);
+    setBase((current) =>
+      current && current.key === resetKey
+        ? current
+        : { key: resetKey, keys: naturalKeys },
+    );
+  }, [frozen, naturalKeys, resetKey]);
+  // Uma base de outro recorte e ignorada JA NESTE quadro: nenhum render
+  // intermediario com "N novas" entre a troca do filtro e o efeito acima.
   const anchored = useMemo(
     () =>
-      frozen && base
-        ? anchorOrder(base, items, keyOf)
+      frozen && base && base.key === resetKey
+        ? anchorOrder(base.keys, items, keyOf)
         : { items, newKeys: [] as string[] },
-    [base, frozen, items, keyOf],
+    [base, frozen, items, keyOf, resetKey],
   );
-  const release = useCallback(() => setBase(naturalKeys), [naturalKeys]);
+  const release = useCallback(
+    () => setBase({ key: resetKey, keys: naturalKeys }),
+    [naturalKeys, resetKey],
+  );
   return { items: anchored.items, newCount: anchored.newKeys.length, release };
 }
 
@@ -3960,16 +4023,25 @@ const DeliveryLists = memo(function DeliveryLists({
       ),
     [deliveries, noticeHrefFor],
   );
-  const queueAnchored = useAnchoredOrder(queue, deliveryKeyOf, anchorFrozen);
+  /* O recorte que reinicia a ancoragem: busca, entregador e ordem escolhida. */
+  const anchorResetKey = `${query}\u0000${courierFilter}\u0000${sort}`;
+  const queueAnchored = useAnchoredOrder(
+    queue,
+    deliveryKeyOf,
+    anchorFrozen,
+    anchorResetKey,
+  );
   const onRoadAnchored = useAnchoredOrder(
     onRoadFiltered,
     dockRunKeyOf,
     anchorFrozen,
+    anchorResetKey,
   );
   const collectAnchored = useAnchoredOrder(
     collectFiltered,
     dockRunKeyOf,
     anchorFrozen,
+    anchorResetKey,
   );
   /*
    * O FIO DO HISTORICO: eyebrow + linha de 1px + contagem DO SERVIDOR

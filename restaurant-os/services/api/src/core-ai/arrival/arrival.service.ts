@@ -9,6 +9,7 @@ import { PrismaService } from '../../database/prisma.service';
 import type { PlannedRun, RunPlan } from '../routing/plan-contract';
 import {
   PLAN_TTL_SEC,
+  formatHhmm,
   planRuns,
   type PlanCourierInput,
   type PlanStopInput,
@@ -63,7 +64,10 @@ import type {
  * REGRA DA SUGESTAO (fechada e testada em `arrival.service.spec.ts`):
  *  - a corrida sugerida e a PRIMEIRA do plano (`plan.runs[0]`);
  *  - DEPART_NOW quando toda parada dela tem `readyAt` observado ou previsto
- *    <= agora E o entregador esta disponivel agora;
+ *    <= agora E a disponibilidade do entregador e FATO (`availableBasis`
+ *    `now`: ele esta na loja). Um retorno previsto ja vencido NAO e fato
+ *    (26/09/2026): o entregador continua na rua, e a sugestao e
+ *    WAIT_FOR_READY com o motivo "retorno previsto (HH:MM) vencido";
  *  - WAIT_FOR_READY quando alguma parada ainda nao esta pronta (ou nao se sabe
  *    se esta: `readyAt` nulo entra em `waitingForStopIds`, porque nao se
  *    afirma "pronto" sem hora), ou quando o entregador so fica disponivel
@@ -73,12 +77,26 @@ import type {
  *  - sem corrida e sem NO_COURIER (tudo barrado por prontidao/capacidade):
  *    WAIT_FOR_READY sem entregador, com as paradas nao atribuidas.
  *
+ * HORAS LEGIVEIS: no fuso da filial (`Branch.timezone`, via o retrato); sem
+ * fuso reconhecido, UTC — e a nota no retrato diz isso.
+ *
  * DEDUPE DO REGISTRO: o painel refaz a consulta a cada poucos segundos. Se o
  * ultimo registro da filial tem o mesmo `inputsDigest` e ainda nao expirou
  * (`PLAN_TTL_SEC`), ele e reutilizado; senao um novo e gravado. O digest sai
  * das entradas redigidas SEM o relogio: as previsoes de prontidao ja vem
  * arredondadas ao minuto pelo `ArrivalDataService`, entao a mesma pergunta,
- * dentro do mesmo minuto, tem o mesmo digest.
+ * dentro do mesmo minuto, tem o mesmo digest. AO REUTILIZAR, A RESPOSTA E O
+ * REGISTRO (26/09/2026): `planRuns` com orcamento de tempo nao e
+ * deterministico, e devolver o plano recem-calculado com o `decisionId`
+ * antigo fazia o operador ver uma coisa e o registro guardar outra. O que
+ * sai e o `recommendation` gravado (plano sem alternativas e sugestao).
+ *
+ * EM OBSERVE O `plan` CONTINUA NA RESPOSTA, decidido em 26/09/2026: o
+ * contrato HTTP (`SinapsePlanDto`, fechado com o painel) nao tem `runs`
+ * opcional; a doca nao monta cartao nenhum em OBSERVE (o operador nao ve); a
+ * rota exige `delivery.view`; e o plano e exatamente o que a fase OBSERVE
+ * existe para medir — quem audita pela API precisa ve-lo sem abrir o banco.
+ * O que o operador NAO ve e a `suggestion` (`null`) e as dicas da cozinha.
  *
  * QUALIDADE: nao existe cadastro de perfis (limite de minutos apos pronto,
  * incompatibilidades) no schema. `riskIndicator` roda com `profiles: []` e
@@ -97,13 +115,40 @@ const INPUTS_VERSION = 'sinapse.arrival.run-plan.v1';
 const QUALITY_NOTE =
   'qualidade na chegada: sem perfis cadastrados (profiles vazio) -> nivel UNKNOWN';
 
+/** O plano como fica no registro: sem `alternatives` (elas vao a parte). */
+type StoredPlan = Omit<RunPlan, 'alternatives'>;
+
 interface Computation {
   mode: SinapseArrivalMode;
   now: Date;
   snapshot: ArrivalBranchSnapshot;
-  plan: RunPlan | null;
+  plan: StoredPlan | null;
   suggestion: SinapseSuggestionDto | null;
   decisionId: string | null;
+}
+
+export interface DeriveSuggestionOptions {
+  /** Fuso IANA para as horas legiveis dos motivos; ausente = UTC. */
+  timeZone?: string | null;
+}
+
+/**
+ * AS PARADAS QUE SEGURAM A SAIDA de uma corrida: sem `readyAt` (nao se afirma
+ * "pronta" sem hora) ou com prontidao depois de agora. E UM conjunto so, lido
+ * pela sugestao da doca (`waitingForStopIds`) e pelas dicas da cozinha
+ * (`blocking`): ate 26/09/2026 cada uma tinha a sua regra, e a doca dizia
+ * "esperando A" enquanto o KDS dizia que A nao segurava nada.
+ */
+export function waitingStopIds(
+  run: PlannedRun,
+  stopById: ReadonlyMap<string, ArrivalStopSnapshot>,
+  nowMs: number,
+): string[] {
+  return run.stops
+    .map((s) => stopById.get(s.id))
+    .filter((s): s is ArrivalStopSnapshot => s !== undefined)
+    .filter((s) => s.readyAt === null || Date.parse(s.readyAt) > nowMs)
+    .map((s) => s.id);
 }
 
 /**
@@ -111,10 +156,11 @@ interface Computation {
  * que ENTRARAM no plano (com `availableAt`).
  */
 export function deriveSuggestion(
-  plan: RunPlan,
+  plan: StoredPlan,
   stops: readonly ArrivalStopSnapshot[],
   couriers: readonly ArrivalCourierSnapshot[],
   nowIso: string,
+  options: DeriveSuggestionOptions = {},
 ): SinapseSuggestionDto | null {
   if (stops.length === 0) return null;
   const nowMs = Date.parse(nowIso);
@@ -122,17 +168,21 @@ export function deriveSuggestion(
 
   const run: PlannedRun | undefined = plan.runs[0];
   if (run) {
-    const waiting = run.stops
-      .map((s) => stopById.get(s.id))
-      .filter((s): s is ArrivalStopSnapshot => s !== undefined)
-      .filter((s) => s.readyAt === null || Date.parse(s.readyAt) > nowMs)
-      .map((s) => s.id);
+    const waiting = waitingStopIds(run, stopById, nowMs);
     const courier = couriers.find((c) => c.id === run.courierId);
     const courierAvailableMs = courier?.availableAt
       ? Date.parse(courier.availableAt)
       : null;
-    const courierNow =
-      courierAvailableMs !== null && courierAvailableMs <= nowMs;
+    /*
+     * DISPONIVEL AGORA E FATO, NAO PREVISAO (26/09/2026). So `availableBasis`
+     * `now` (status AVAILABLE: a pessoa esta na loja) autoriza DEPART_NOW.
+     * Um `returnDueAt` ja vencido de quem esta ON_ROUTE era lido como
+     * "disponivel agora" — a sugestao mandava sair com alguem que nao estava
+     * la, e a previsao tinha virado fato pelo decurso do tempo.
+     */
+    const courierNow = courier?.availableBasis === 'now';
+    const forecastExpired =
+      !courierNow && courierAvailableMs !== null && courierAvailableMs <= nowMs;
     const stopIds = run.stops.map((s) => s.id);
 
     if (waiting.length === 0 && courierNow) {
@@ -159,9 +209,11 @@ export function deriveSuggestion(
     }
     if (!courierNow) {
       reasons.push(
-        courier?.availableAt
-          ? `entregador ${run.courierId} disponivel em ${courier.availableAt}`
-          : `entregador ${run.courierId} sem hora de disponibilidade`,
+        forecastExpired && courierAvailableMs !== null
+          ? `retorno previsto (${formatHhmm(courierAvailableMs, options.timeZone)}) vencido; entregador ${run.courierId} ainda em rota`
+          : courier?.availableAt
+            ? `entregador ${run.courierId} disponivel em ${courier.availableAt}`
+            : `entregador ${run.courierId} sem hora de disponibilidade`,
       );
     }
     return {
@@ -196,7 +248,7 @@ export function deriveSuggestion(
   };
 }
 
-function toPlanDto(plan: RunPlan): SinapsePlanDto {
+function toPlanDto(plan: StoredPlan): SinapsePlanDto {
   return {
     id: plan.id,
     status: plan.status,
@@ -232,6 +284,41 @@ function toPlanDto(plan: RunPlan): SinapsePlanDto {
 
 function isoPlus(now: Date, seconds: number): string {
   return new Date(now.getTime() + seconds * 1000).toISOString();
+}
+
+/**
+ * O `recommendation` gravado num registro reutilizado, se ele tem a forma
+ * que este servico grava (`{ plan, suggestion }`, plano com `runs` e `id`).
+ * Fora disso, `null`: o chamador fica com o recem-calculado.
+ */
+function storedRecommendation(
+  record: DecisionRecord,
+): { plan: StoredPlan; suggestion: SinapseSuggestionDto | null } | null {
+  const rec = record.recommendation;
+  if (!rec || typeof rec !== 'object') return null;
+  const { plan, suggestion } = rec as {
+    plan?: unknown;
+    suggestion?: unknown;
+  };
+  if (!plan || typeof plan !== 'object') return null;
+  const candidate = plan as Partial<StoredPlan>;
+  if (
+    typeof candidate.id !== 'string' ||
+    !Array.isArray(candidate.runs) ||
+    !Array.isArray(candidate.unassigned) ||
+    !Array.isArray(candidate.violations) ||
+    typeof candidate.expiresAt !== 'string' ||
+    typeof candidate.computedAt !== 'string' ||
+    !candidate.dataQuality
+  ) {
+    return null;
+  }
+  if (suggestion !== null && (!suggestion || typeof suggestion !== 'object'))
+    return null;
+  return {
+    plan: candidate as StoredPlan,
+    suggestion: (suggestion ?? null) as SinapseSuggestionDto | null,
+  };
 }
 
 @Injectable()
@@ -281,11 +368,18 @@ export class ArrivalService {
   }
 
   /**
-   * Dica para a cozinha, derivada do MESMO plano: por parada com pedido, a
-   * corrida em que ela sai, quando a corrida sai e ate quando a cozinha
-   * precisa te-la pronta (saida menos a folga de coleta). `blocking` marca a
-   * parada cuja prontidao prevista e a que segura a saida. So em ASSIST; em
-   * OBSERVE a cozinha nao ve nada, como a doca.
+   * Dica para a cozinha, derivada do MESMO plano: por parada com pedido AINDA
+   * NA COZINHA, a corrida em que ela sai, quando a corrida sai e ate quando a
+   * cozinha precisa te-la pronta (saida menos a folga de coleta, nunca no
+   * passado). `blocking` marca a parada que segura a saida — o MESMO conjunto
+   * que a doca mostra em `waitingForStopIds` (`waitingStopIds`): sem hora de
+   * prontidao, ou a de prontidao mais tardia da corrida quando ela e posterior
+   * a disponibilidade do entregador (senao quem segura e o entregador). So em
+   * ASSIST; em OBSERVE a cozinha nao ve nada, como a doca.
+   *
+   * Parada com prontidao OBSERVADA nao ganha dica (26/09/2026): ja esta
+   * pronta, nao ha o que pedir a cozinha — e "pronta ate 11:58" as 12:00 era
+   * um prazo vencido escrito num pedido que ja saiu do forno.
    */
   async departureHints(
     tenantId: string,
@@ -303,13 +397,15 @@ export class ArrivalService {
     const hints: SinapseDepartureHintDto[] = [];
     for (const run of c.plan.runs) {
       const departMs = Date.parse(run.departAt);
+      // A saida ja e agora: pedir "pronto ha dois minutos" nao ajuda ninguem.
       const readyBy = new Date(
-        departMs - DEFAULT_PICKUP_SLACK_SEC * 1000,
+        Math.max(nowMs, departMs - DEFAULT_PICKUP_SLACK_SEC * 1000),
       ).toISOString();
       const courier = courierById.get(run.courierId);
       const courierMs = courier?.availableAt
         ? Date.parse(courier.availableAt)
         : nowMs;
+      const waiting = new Set(waitingStopIds(run, stopById, nowMs));
       const readyStamps = run.stops
         .map((s) => stopById.get(s.id)?.readyAt ?? null)
         .filter((r): r is string => r !== null)
@@ -317,11 +413,17 @@ export class ArrivalService {
       const latestReadyMs = readyStamps.length
         ? Math.max(...readyStamps)
         : null;
-      const holdsDeparture =
-        latestReadyMs !== null && latestReadyMs > Math.max(nowMs, courierMs);
       for (const planned of run.stops) {
         const stop = stopById.get(planned.id);
         if (!stop || !stop.orderId) continue;
+        if (stop.readyBasis === 'observed') continue;
+        const readyMs = stop.readyAt === null ? null : Date.parse(stop.readyAt);
+        // `blocking` e subconjunto de `waitingForStopIds`: nunca "segura a
+        // saida" uma parada que a doca nao lista como esperada.
+        const blocking =
+          waiting.has(stop.id) &&
+          (readyMs === null ||
+            (readyMs === latestReadyMs && readyMs > courierMs));
         hints.push({
           orderId: stop.orderId,
           deliveryId: stop.id,
@@ -329,10 +431,7 @@ export class ArrivalService {
           departAt: run.departAt,
           readyBy,
           runStopCount: run.stops.length,
-          blocking:
-            holdsDeparture &&
-            stop.readyAt !== null &&
-            Date.parse(stop.readyAt) === latestReadyMs,
+          blocking,
         });
       }
     }
@@ -433,6 +532,9 @@ export class ArrivalService {
     const couriers: PlanCourierInput[] = planCouriers.map((k) => ({
       id: k.id,
       availableAt: k.availableAt,
+      // Fato ou previsao: o planner diz quando uma previsao venceu, em vez
+      // de tratar o decurso do tempo como presenca na loja.
+      availableBasis: k.availableBasis === 'now' ? 'now' : 'returnDue',
       capacityUnits: k.capacityUnits,
       maxStops: k.maxStops,
     }));
@@ -448,6 +550,9 @@ export class ArrivalService {
         waitAtStoreForReadyMaxSec: WAIT_AT_STORE_MAX_SEC,
         returnToStore: true,
         seed: 1,
+        // Horas dos motivos no relogio da filial; sem fuso, UTC (com nota
+        // no retrato).
+        ...(snapshot.timeZone ? { timeZone: snapshot.timeZone } : {}),
       },
     });
     const suggestion = deriveSuggestion(
@@ -455,6 +560,7 @@ export class ArrivalService {
       snapshot.stops,
       planCouriers,
       nowIso,
+      { timeZone: snapshot.timeZone },
     );
 
     // Entradas digeridas: so ids, horas e numeros; sem `now` e sem
@@ -517,8 +623,27 @@ export class ArrivalService {
       },
       mode,
     });
-    const decisionId = await this.persist(tenantId, branchId, record, now);
-    return { mode, now, snapshot, plan, suggestion, decisionId };
+    const persisted = await this.persist(tenantId, branchId, record, now);
+    /*
+     * REGISTRO REUTILIZADO = RESPOSTA DO REGISTRO (26/09/2026). A busca
+     * local tem orcamento de tempo: a mesma pergunta pode dar uma ordem
+     * diferente no segundo calculo. Devolver o plano novo com o
+     * `decisionId` velho deixava o operador agir sobre um plano que o
+     * registro nao contem. Se o gravado nao tem a forma esperada (registro
+     * de outra versao), vale o recem-calculado — e o id continua o antigo,
+     * como sempre foi.
+     */
+    const stored = persisted.reused
+      ? storedRecommendation(persisted.reused)
+      : null;
+    return {
+      mode,
+      now,
+      snapshot,
+      plan: stored ? stored.plan : planWithoutAlternatives,
+      suggestion: stored ? stored.suggestion : suggestion,
+      decisionId: persisted.id,
+    };
   }
 
   private async persist(
@@ -526,7 +651,7 @@ export class ArrivalService {
     branchId: string,
     record: DecisionRecord,
     now: Date,
-  ): Promise<string> {
+  ): Promise<{ id: string; reused: DecisionRecord | null }> {
     const last = await this.prisma.aiDecisionLog.findFirst({
       where: {
         tenantId,
@@ -537,11 +662,11 @@ export class ArrivalService {
       select: { id: true, createdAt: true, decisionData: true },
     });
     if (last && last.decisionData && typeof last.decisionData === 'object') {
-      const previous = last.decisionData as { inputsDigest?: unknown };
+      const previous = last.decisionData as unknown as DecisionRecord;
       const fresh =
         last.createdAt.getTime() + PLAN_TTL_SEC * 1000 > now.getTime();
       if (fresh && previous.inputsDigest === record.inputsDigest) {
-        return last.id;
+        return { id: last.id, reused: previous };
       }
     }
     const created = await this.prisma.aiDecisionLog.create({
@@ -555,7 +680,7 @@ export class ArrivalService {
       },
       select: { id: true },
     });
-    return created.id;
+    return { id: created.id, reused: null };
   }
 
   private qualityOf(

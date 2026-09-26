@@ -68,6 +68,13 @@ export interface PlanCourierInput {
   id: string;
   /** ISO: agora, ou o retorno previsto de quem esta na rua. */
   availableAt: string;
+  /**
+   * O que `availableAt` E: `now` = fato (o entregador esta na loja);
+   * `returnDue` = PREVISAO de retorno de quem esta na rua. Omitido = `now`
+   * (o contrato anterior). Uma previsao ja vencida nao vira fato: a saida e
+   * calculada a partir de agora, e a corrida diz que a previsao venceu.
+   */
+  availableBasis?: 'now' | 'returnDue';
   capacityUnits: number;
   maxStops: number;
 }
@@ -80,6 +87,13 @@ export interface PlanConfig {
   waitAtStoreForReadyMaxSec: number;
   returnToStore: boolean;
   seed?: number;
+  /**
+   * Fuso IANA da filial para as HORAS que aparecem nos motivos legiveis
+   * (`reasons`, `detail`). Sem fuso as horas saem em UTC — e quem monta o
+   * plano deve anotar isso. So apresentacao: nao entra em `id` nem em
+   * `inputsVersion`, e nenhum calculo passa por ele.
+   */
+  timeZone?: string;
 }
 
 export interface PlanInput {
@@ -129,6 +143,8 @@ interface Courier {
   idx: number;
   id: string;
   availableMs: number;
+  /** `availableAt` e previsao de retorno (nao fato): ver `PlanCourierInput`. */
+  forecast: boolean;
   capacityUnits: number;
   maxStops: number;
   /** Indice na matriz de onde a corrida parte (0 = loja). */
@@ -189,8 +205,60 @@ function iso(ms: number): string {
   return new Date(Math.round(ms)).toISOString();
 }
 
-function hhmm(ms: number): string {
-  return iso(ms).slice(11, 16);
+/*
+ * HORAS LEGIVEIS NO FUSO DA FILIAL (26/09/2026).
+ *
+ * As horas dos motivos ("pronta as 12:05", "saida adiada ... (12:05)") eram
+ * `toISOString().slice(11, 16)`: UTC. Elas entram em `suggestion.reasons` e a
+ * doca as mostra ao operador — em Sao Paulo, tres horas a frente do relogio
+ * da parede. Com `PlanConfig.timeZone` a hora sai no fuso da filial; sem
+ * fuso continua UTC, e e o chamador que anota isso.
+ */
+const hhmmFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Um fuso IANA que o runtime reconhece, ou `null`. `Intl` lanca `RangeError`
+ * para nome invalido; aqui isso vira "sem fuso", nunca excecao no plano.
+ */
+export function resolveTimeZone(
+  timeZone: string | null | undefined,
+): string | null {
+  if (typeof timeZone !== 'string' || timeZone.trim().length === 0)
+    return null;
+  try {
+    hhmmFormatter(timeZone);
+    return timeZone;
+  } catch {
+    return null;
+  }
+}
+
+function hhmmFormatter(timeZone: string): Intl.DateTimeFormat {
+  let formatter = hhmmFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    });
+    hhmmFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+/** `HH:MM` no fuso dado; UTC quando nao ha fuso (ou ele nao e reconhecido). */
+export function formatHhmm(
+  ms: number,
+  timeZone?: string | null,
+): string {
+  const resolved = resolveTimeZone(timeZone);
+  if (!resolved) return iso(ms).slice(11, 16);
+  return hhmmFormatter(resolved).format(new Date(Math.round(ms)));
+}
+
+function hhmm(ctx: Ctx, ms: number): string {
+  return formatHhmm(ms, ctx.config.timeZone);
 }
 
 function minutes(sec: number): string {
@@ -318,6 +386,8 @@ function buildCtx(
       availableMs: o
         ? o.availableMs
         : parseIso(c.availableAt, `couriers[${c.id}].availableAt`),
+      // Replan: o entregador esta onde esta AGORA (fato), nao numa previsao.
+      forecast: o ? false : c.availableBasis === 'returnDue',
       capacityUnits: c.capacityUnits,
       maxStops: c.maxStops,
       startIndex: o ? o.startIndex : 0,
@@ -412,6 +482,17 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
   const violations: PlanViolation[] = [];
   const reasons: string[] = [];
   const baseMs = Math.max(courier.availableMs, ctx.nowMs);
+  /*
+   * PREVISAO VENCIDA NAO E FATO (26/09/2026). O retorno previsto de quem esta
+   * na rua ja passou e o entregador ainda nao voltou: a corrida e calculada
+   * a partir de agora (o `max` acima), e diz isso. Nao se inventa atraso —
+   * nao se sabe quando ele chega — e nao se afirma "disponivel agora".
+   */
+  if (courier.forecast && courier.availableMs < ctx.nowMs) {
+    reasons.push(
+      `retorno previsto de ${courier.id} (${hhmm(ctx, courier.availableMs)}) vencido; entregador ainda em rota, saida calculada a partir de ${hhmm(ctx, ctx.nowMs)}`,
+    );
+  }
   let loadUnits = 0;
   let maxReadyMs = baseMs;
   let readyBlocker: Stop | null = null;
@@ -456,7 +537,7 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
           code: 'NOT_READY',
           courierId: courier.id,
           stopId: stop.id,
-          detail: `${stop.id} pronta as ${hhmm(stop.readyMs)}; ${courier.id} esperaria ${minutes(
+          detail: `${stop.id} pronta as ${hhmm(ctx, stop.readyMs)}; ${courier.id} esperaria ${minutes(
             (stop.readyMs - baseMs) / 1000,
           )} na loja, acima do maximo de ${minutes(waitMax)}`,
         });
@@ -465,6 +546,7 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
   } else if (idleSec > 0 && readyBlocker) {
     reasons.push(
       `saida adiada ${minutes(idleSec)}: aguardando prontidao de ${readyBlocker.id} (${hhmm(
+        ctx,
         readyBlocker.readyMs ?? departMs,
       )})`,
     );
@@ -1087,12 +1169,16 @@ function improve(ctx: Ctx, sol: Solution): void {
 // ------------------------------------------------------------------ montagem
 
 function hashInputs(input: PlanInput): { inputsVersion: string; id: string } {
+  // O fuso e apresentacao (horas nos motivos), nao entrada do plano: duas
+  // filiais com a mesma pergunta em fusos diferentes tem o mesmo plano.
+  // `undefined` sai do JSON canonico.
+  const config: PlanConfig = { ...input.config, timeZone: undefined };
   const inputsVersion = sha256(
     canonicalJson({
       stops: input.stops,
       couriers: input.couriers,
       matrixComputedAt: input.matrix.computedAt,
-      config: input.config,
+      config,
     }),
   );
   const id = `plan_${sha256(
@@ -1338,7 +1424,7 @@ export function replanRemaining(
       `prefixo executado (${o.lockedPrefix.length} parada(s)) copiado do plano ${plan.id}; restante recalculado a partir de ${pointLabel(
         ctx,
         o.startIndex,
-      )} as ${hhmm(nowMs)}`,
+      )} as ${hhmm(ctx, nowMs)}`,
     );
   }
   return result;

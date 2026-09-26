@@ -39,6 +39,13 @@ type MapAnimationOptions = {
   reducedMotion: boolean;
   /** Return a positive delay when moving vehicles are outside the viewport. */
   getDelayMs?: () => number;
+  /**
+   * Chamado a cada `wake()`, antes do primeiro render daquela vida. E o
+   * ponto unico em que o motor avisa o medidor de qualidade que houve uma
+   * pausa deliberada (camera, aba oculta, laco recriado): o intervalo desde
+   * o ultimo passo nao e um passo lento (`MapQualityMeter.markGap`).
+   */
+  onWake?: () => void;
 };
 
 /**
@@ -77,6 +84,7 @@ export function createMapAnimationLoop(options: MapAnimationOptions) {
       if (disposed) return;
       suspended = false;
       cancelPending();
+      options.onWake?.();
       render();
     },
     suspend() {

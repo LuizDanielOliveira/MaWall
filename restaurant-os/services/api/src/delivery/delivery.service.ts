@@ -779,9 +779,10 @@ export class DeliveryService {
             .then((deliveries) => ({
               deliveries,
               history: [] as MapHistorySummary[],
+              countedInHistory: new Set<string>(),
             })),
     ]);
-    const { deliveries, history } = deliveryResult;
+    const { deliveries, history, countedInHistory } = deliveryResult;
 
     const origin =
       branch.latitude != null && branch.longitude != null
@@ -968,12 +969,16 @@ export class DeliveryService {
     // History contributes to today's totals/coverage without shipping customer
     // records or route geometry to the default map snapshot. Outstanding returns
     // from previous days stay actionable, but do not inflate today's metrics.
+    // A parada retornada com dinheiro pendente entregue HOJE esta nas duas
+    // projecoes do mapa (ela e historico E acao); `countedInHistory` a tira
+    // daqui para os totais do dia contarem cada entrega uma vez.
     const metrics = [
       ...deliveryDtos.filter(
         (d) =>
-          d.status !== 'DELIVERED' ||
-          (d.deliveredAt != null &&
-            Date.parse(d.deliveredAt) >= localDay.startAt.getTime()),
+          !countedInHistory.has(d.id) &&
+          (d.status !== 'DELIVERED' ||
+            (d.deliveredAt != null &&
+              Date.parse(d.deliveredAt) >= localDay.startAt.getTime())),
       ),
       ...history.map((d) => ({
         lat: d.latitude,
@@ -1121,10 +1126,12 @@ export class DeliveryService {
       })),
       deliveries: deliveryDtos,
       /*
-       * AS CORRIDAS (26/09/2026): uma por saida NA RUA — ha parada DISPATCHED,
-       * ou DELIVERED sem retorno registrado. Payload LEVE, de proposito: nada
-       * de geometria nem de cliente aqui; a corrida aponta para as paradas
-       * por `stopIds` e a tela ja tem as paradas em `deliveries`.
+       * AS CORRIDAS (26/09/2026): uma por saida ABERTA — ha parada DISPATCHED,
+       * DELIVERED sem retorno registrado, ou DELIVERED sem acerto (a corrida
+       * recolhida com o caixa fechado fica aqui ate acertar). Payload LEVE, de
+       * proposito: nada de geometria nem de cliente aqui; a corrida aponta
+       * para as paradas por `stopIds` e a tela ja tem as paradas em
+       * `deliveries`.
        */
       runs,
       stats,
@@ -1154,19 +1161,30 @@ export class DeliveryService {
     branchId: string,
     rows: readonly DeliveryRow[],
   ): Promise<DeliveryRunDto[]> {
-    const naRua = (row: DeliveryRow) =>
+    /*
+     * A CORRIDA ABERTA: na rua, ou com DINHEIRO PENDENTE (26/09/2026). Ate
+     * aqui so "na rua" contava (DISPATCHED, ou DELIVERED sem retorno), e a
+     * corrida recolhida com o caixa fechado — toda parada retornada, acerto
+     * pendente, `closedAt` nulo — sumia de `runs[]` no refresh seguinte: o
+     * contador dizia "acerto pendente" e nao havia cartao para clicar
+     * "Acertar agora". Quem responde por dinheiro e `settledAt`: a parada
+     * entregue sem ele mantem a corrida na tela ate o acerto, com ou sem
+     * retorno. (A linha da corrida diria o mesmo por `closedAt`, mas a
+     * pergunta e feita ao carimbo do dinheiro, que e o fato pendente.)
+     */
+    const aberta = (row: DeliveryRow) =>
       row.status === 'DISPATCHED' ||
-      (row.status === 'DELIVERED' && !row.returnedAt);
+      (row.status === 'DELIVERED' && (!row.returnedAt || !row.settledAt));
     const persistedIds = [
       ...new Set(
         rows
-          .filter((row) => naRua(row) && row.runId)
+          .filter((row) => aberta(row) && row.runId)
           .map((row) => row.runId as string),
       ),
     ];
     const legacyGroups = new Map<string, DeliveryRow[]>();
     for (const row of rows) {
-      if (row.runId || !row.courierId || !row.dispatchedAt || !naRua(row)) {
+      if (row.runId || !row.courierId || !row.dispatchedAt || !aberta(row)) {
         continue;
       }
       const key = `${row.courierId}@${row.dispatchedAt.toISOString()}`;
@@ -1266,7 +1284,12 @@ export class DeliveryService {
     branchId: string,
     dayStart: Date,
     includeReturned: boolean,
-  ): Promise<{ deliveries: DeliveryRow[]; history: MapHistorySummary[] }> {
+  ): Promise<{
+    deliveries: DeliveryRow[];
+    history: MapHistorySummary[];
+    /** Ids de `deliveries` que `history` TAMBEM conta (ver `readOverview`). */
+    countedInHistory: Set<string>;
+  }> {
     const historyWhere: Prisma.DeliveryOrderWhereInput = {
       tenantId,
       branchId,
@@ -1274,57 +1297,117 @@ export class DeliveryService {
       returnedAt: { not: null },
       deliveredAt: { gte: dayStart },
     };
+    /*
+     * A PARADA QUE VOLTOU COM O DINHEIRO PENDENTE (26/09/2026): entregue,
+     * retorno registrado, sem `settledAt`. E a corrida recolhida com o caixa
+     * fechado — e a parada baixada no caminho unitario depois do retorno. A
+     * projecao "atual" a excluia (retornou) e o historico a engolia (retornou
+     * hoje): ela saia da tela com o acerto por fazer, e o `overview` legado
+     * (que a traz por `settledAt: null`) e o mapa discordavam sobre o que
+     * esta pendente. Dinheiro pendente fica na tela ate entrar, sem recorte
+     * de dia — o mesmo principio da consulta legada.
+     */
+    const awaitingSettlementWhere: Prisma.DeliveryOrderWhereInput = {
+      tenantId,
+      branchId,
+      status: 'DELIVERED',
+      returnedAt: { not: null },
+      settledAt: null,
+    };
     // Both sides of confirmReturn must use the same MVCC snapshot, otherwise
     // a delivery can appear twice (or vanish) between the two projections.
-    const [current, history] = await this.prisma.$transaction(
-      (tx) =>
-        Promise.all([
-          tx.deliveryOrder.findMany({
-            where: {
-              tenantId,
-              branchId,
-              OR: [
-                { status: { in: ACTIVE_STATUSES } },
-                // Own couriers can still owe yesterday's return. Completed partner
-                // deliveries have no own courier and keep only today's visibility.
-                {
-                  status: 'DELIVERED',
-                  returnedAt: null,
-                  OR: [
-                    { courierId: { not: null } },
-                    { deliveredAt: { gte: dayStart } },
-                  ],
-                },
-              ],
-            },
-            select: {
-              ...MAP_DELIVERY_SELECT,
-              routeGeometry: true,
-              returnGeometry: true,
-            },
-            orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
-          }),
-          includeReturned
-            ? tx.deliveryOrder.findMany({
-                where: { ...historyWhere, tenantId, branchId },
-                select: MAP_DELIVERY_SELECT,
-                orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
-              })
-            : tx.deliveryOrder.findMany({
-                where: { ...historyWhere, tenantId, branchId },
-                select: {
-                  latitude: true,
-                  longitude: true,
-                  totalCents: true,
-                  deliveryFeeCents: true,
-                  placedAt: true,
-                },
-              }),
-        ]),
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    const [current, history, awaitingSettlement] =
+      await this.prisma.$transaction(
+        async (tx) => {
+          const [atual, historico] = await Promise.all([
+            tx.deliveryOrder.findMany({
+              where: {
+                tenantId,
+                branchId,
+                OR: [
+                  { status: { in: ACTIVE_STATUSES } },
+                  // Own couriers can still owe yesterday's return. Completed partner
+                  // deliveries have no own courier and keep only today's visibility.
+                  {
+                    status: 'DELIVERED',
+                    returnedAt: null,
+                    OR: [
+                      { courierId: { not: null } },
+                      { deliveredAt: { gte: dayStart } },
+                    ],
+                  },
+                ],
+              },
+              select: {
+                ...MAP_DELIVERY_SELECT,
+                routeGeometry: true,
+                returnGeometry: true,
+              },
+              orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
+            }),
+            includeReturned
+              ? tx.deliveryOrder.findMany({
+                  where: { ...historyWhere, tenantId, branchId },
+                  select: MAP_DELIVERY_SELECT,
+                  orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
+                })
+              : tx.deliveryOrder.findMany({
+                  where: { ...historyWhere, tenantId, branchId },
+                  select: {
+                    latitude: true,
+                    longitude: true,
+                    totalCents: true,
+                    deliveryFeeCents: true,
+                    placedAt: true,
+                  },
+                }),
+          ]);
+          // No MESMO retrato: retornada (disjunta de "atual" por `returnedAt`)
+          // e sem acerto. A contagem primeiro porque o caso comum do dia e
+          // zero, e a projecao larga (conta, pedido, codigo da porta) so vale
+          // a pena quando ha o que mostrar.
+          const pendentes = await tx.deliveryOrder.count({
+            where: awaitingSettlementWhere,
+          });
+          const aguardando =
+            pendentes === 0
+              ? []
+              : await tx.deliveryOrder.findMany({
+                  where: awaitingSettlementWhere,
+                  select: MAP_DELIVERY_SELECT,
+                  orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
+                });
+          return [atual, historico, aguardando] as const;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    // Ja voltou: nao ha tracado a desenhar, e o mapa nao recebe geometria de
+    // quem esta na loja (o mesmo que o historico retornado faz).
+    const awaiting: DeliveryRow[] = awaitingSettlement.map((d) => ({
+      ...d,
+      routeGeometry: null,
+      returnGeometry: null,
+    }));
+    const awaitingIds = new Set(awaiting.map((d) => d.id));
+    const porChegada = (a: DeliveryRow, b: DeliveryRow) =>
+      a.placedAt.getTime() - b.placedAt.getTime() || a.id.localeCompare(b.id);
     if (!includeReturned) {
-      return { deliveries: current, history };
+      // O historico (retornadas de hoje, so numeros) TAMBEM tem as pendentes
+      // entregues hoje; `readOverview` as conta uma vez so.
+      const countedInHistory = new Set(
+        awaiting
+          .filter(
+            (d) =>
+              d.deliveredAt != null &&
+              d.deliveredAt.getTime() >= dayStart.getTime(),
+          )
+          .map((d) => d.id),
+      );
+      return {
+        deliveries: [...current, ...awaiting].sort(porChegada),
+        history,
+        countedInHistory,
+      };
     }
     const returned = history as Array<
       Omit<DeliveryRow, 'routeGeometry' | 'returnGeometry'>
@@ -1332,17 +1415,17 @@ export class DeliveryService {
     return {
       deliveries: [
         ...current,
-        ...returned.map((d) => ({
-          ...d,
-          routeGeometry: null,
-          returnGeometry: null,
-        })),
-      ].sort(
-        (a, b) =>
-          a.placedAt.getTime() - b.placedAt.getTime() ||
-          a.id.localeCompare(b.id),
-      ),
+        ...awaiting,
+        ...returned
+          .filter((d) => !awaitingIds.has(d.id))
+          .map((d) => ({
+            ...d,
+            routeGeometry: null,
+            returnGeometry: null,
+          })),
+      ].sort(porChegada),
       history: [],
+      countedInHistory: new Set<string>(),
     };
   }
 

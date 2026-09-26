@@ -147,6 +147,7 @@ const ptBR = {
     accessRestricted: "Acesso restrito",
     section: "Área",
     retry: "Tentar novamente",
+    close: "Fechar",
   },
   /**
    * Tela 403 por seção (SectionAccessDenied). Uma mensagem por razão da
@@ -5546,14 +5547,19 @@ const ptBR = {
      * ou comprovante que o servidor não gravou.
      */
     run: {
-      cardAria:
+      /* O plural é do catálogo (`count` = total de paradas), nunca um "s" colado. */
+      cardAria_one:
+        "Corrida de {{courier}} · {{done}} de {{total}} parada · {{phase}}",
+      cardAria_other:
         "Corrida de {{courier}} · {{done}} de {{total}} paradas · {{phase}}",
       code: "Corrida {{code}}",
       legacyCode: "legado",
       legacyTitle:
         "Corrida de antes do registro de corridas: sem código e sem resumo do servidor.",
-      stopsProgress: "{{done}}/{{total}} paradas",
-      stopsProgressAria: "{{done}} de {{total}} paradas concluídas",
+      stopsProgress_one: "{{done}}/{{total}} parada",
+      stopsProgress_other: "{{done}}/{{total}} paradas",
+      stopsProgressAria_one: "{{done}} de {{total}} parada concluída",
+      stopsProgressAria_other: "{{done}} de {{total}} paradas concluídas",
       phase: {
         onRoute: "Na rua",
         returning: "Voltando",
@@ -5576,7 +5582,8 @@ const ptBR = {
       summaryUnavailable:
         "Resumo do recolhimento indisponível nesta versão do servidor.",
       line: {
-        aria: "Trajeto da corrida: loja e {{count}} paradas",
+        aria_one: "Trajeto da corrida: loja e {{count}} parada",
+        aria_other: "Trajeto da corrida: loja e {{count}} paradas",
         store: "Loja",
         stop: "Parada {{index}} de {{total}} · {{code}} · {{customer}}",
         stopDone: "entregue",

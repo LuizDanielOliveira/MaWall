@@ -155,6 +155,43 @@ test("simplifyRoutePath: tolerancia por nivel, ancoras sempre presentes, teto re
   assert.equal(simplifyRoutePath(pts.slice(0, 2), { toleranceMeters: 50, maxPoints: 2 }).length, 2);
 });
 
+test("teto menor que ancoras + extremos: o ULTIMO vertice nunca sai do corte (B6, 26/09/2026)", () => {
+  /*
+   * O corte ordenava por importancia e fatiava no teto. Os infinitos (0,
+   * ancoras, n-1) vinham primeiro POR INDICE: quando so eles ja passavam do
+   * teto, o `slice` cortava o de maior indice — o ultimo vertice. A linha
+   * desenhada terminava numa parada do meio, e nao na casa (ou na loja, na
+   * volta). Cinco infinitos para tres vagas: os extremos ficam, e uma ancora
+   * disputa a vaga que sobra.
+   */
+  const pts = avenidaComRetorno(400);
+  const n = pts.length;
+  const corte = simplifyRoutePath(pts, {
+    toleranceMeters: 0,
+    maxPoints: 3,
+    anchors: [100, 200, 300],
+  });
+  assert.equal(corte.length, 3);
+  assert.deepEqual(corte[0], pts[0], "o primeiro vertice saiu");
+  assert.deepEqual(corte[2], pts[n - 1], "o ultimo vertice saiu do corte");
+  assert.deepEqual(corte[1], pts[100], "a vaga que sobra e da ancora de menor indice");
+  // O mesmo pelo teto puro (capRoutePoints), sem ancoras: teto 2 = extremos.
+  const doisPontos = capRoutePoints(pts, 2);
+  assert.deepEqual(doisPontos, [pts[0], pts[n - 1]]);
+  // E com o teto exatamente igual ao numero de infinitos, todos ficam.
+  const justo = simplifyRoutePath(pts, {
+    toleranceMeters: 0,
+    maxPoints: 5,
+    anchors: [100, 200, 300],
+  });
+  assert.deepEqual(justo, [pts[0], pts[100], pts[200], pts[300], pts[n - 1]]);
+  // Ordem crescente e sem duplicatas, sempre.
+  for (const lista of [corte, doisPontos, justo]) {
+    const chaves = lista.map((p) => p.join(","));
+    assert.equal(new Set(chaves).size, chaves.length);
+  }
+});
+
 test("a simplificacao e do DESENHO: cumulative/pointAt da moto medem a perna cheia", () => {
   const pts = avenidaComRetorno(400);
   const cheia = cumulative(pts).total;

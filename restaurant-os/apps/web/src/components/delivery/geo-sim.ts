@@ -507,13 +507,25 @@ function surviving(
     if (importance[i] >= toleranceMeters) kept.push(i);
   }
   if (kept.length <= maxPoints) return kept;
-  // Ainda demais: ficam os mais importantes. Os infinitos (extremos e
-  // ancoras) vem primeiro, entao nunca saem — a menos que so eles ja passem
-  // do teto, e ai o teto e que esta errado para esta corrida.
-  return kept
+  /*
+   * OS EXTREMOS FICAM ANTES DE QUALQUER CORTE (26/09/2026).
+   *
+   * Ate aqui o corte ordenava por importancia e fatiava: os infinitos
+   * (extremos e ancoras) vinham primeiro, ordenados por indice, e o `slice`
+   * cortava a partir do teto. Quando so ancoras + extremos ja passavam do
+   * teto, quem saia era o de MAIOR indice entre os infinitos — o ULTIMO
+   * VERTICE da linha. A rota desenhada terminava numa parada do meio, nao na
+   * casa (ou na loja, na volta). Agora o primeiro e o ultimo vertice sao
+   * reservados fora da fila e o resto disputa as vagas que sobram.
+   */
+  const last = importance.length - 1;
+  const ends = last > 0 ? [0, last] : [0];
+  const seats = Math.max(0, Math.max(2, maxPoints) - ends.length);
+  const ranked = kept
+    .filter((index) => index !== 0 && index !== last)
     .sort((a, b) => importance[b] - importance[a] || a - b)
-    .slice(0, Math.max(2, maxPoints))
-    .sort((a, b) => a - b);
+    .slice(0, seats);
+  return [...ends, ...ranked].sort((a, b) => a - b);
 }
 
 export interface SimplifyRouteOptions {
@@ -817,8 +829,25 @@ export interface RunStop {
    * atravessando o bairro para uma moto que estava na esquina.
    */
   legStraight: boolean;
-  /** A volta em [lng, lat]. `null` = nao ha volta desenhavel nem andavel. */
+  /**
+   * A volta em [lng, lat]. `null` = nao ha volta desenhavel. So a ultima
+   * parada a carrega, e SO quando a corrida INTEIRA concluiu (status de todas
+   * as paradas): uma volta pendurada na ultima parada por `routeSeq`
+   * enquanto outra parada ainda esta na rua e uma moto voltando de mentira.
+   * Desenhavel nao e andavel: a moto da volta ainda exige `runCompletedAt`.
+   */
   returnLeg: [number, number][] | null;
+  /**
+   * QUANDO A CORRIDA TERMINOU, PELO FATO (26/09/2026): o MAIOR
+   * `completionStamp` entre as paradas, e so quando TODAS concluiram
+   * (DELIVERED/CANCELLED). `null` = alguem ainda esta na rua, ou alguma
+   * parada concluida nao tem carimbo legivel — e ai a volta nao tem relogio.
+   *
+   * O motoboy nao obedece ao `routeSeq`: ele pode baixar p2 as 12:20 e ainda
+   * ir a p1, que baixa as 12:35. A volta comeca as 12:35, e nao no carimbo
+   * de quem por acaso e a ultima da lista.
+   */
+  runCompletedAt: string | null;
   /** A parada anterior da mesma corrida; `null` quando a anterior e a loja. */
   previous: { lat: number; lng: number } | null;
 }
@@ -827,6 +856,8 @@ export interface DeliveryRun {
   id: string;
   courierId: string | null;
   departedAt: string | null;
+  /** O mesmo `runCompletedAt` de cada `RunStop`: a corrida inteira concluida. */
+  runCompletedAt: string | null;
   stops: RunStop[];
   /** loja -> p1 -> p2 (-> loja quando a volta esta no ar), em [lng, lat]. */
   path: [number, number][];
@@ -1037,6 +1068,7 @@ const usableGeometry = (
  * nao ha nada para encadear.
  */
 function soloStop(delivery: DeliveryDto): RunStop {
+  // Sozinha, a parada e a corrida: ela conclui quando ela conclui.
   return {
     deliveryId: delivery.id,
     index: 1,
@@ -1048,9 +1080,39 @@ function soloStop(delivery: DeliveryDto): RunStop {
     legDurationSec: legDurationSec(delivery, null, true),
     leg: usableGeometry(delivery.routeGeometry) ?? [],
     legStraight: false,
-    returnLeg: usableGeometry(delivery.returnGeometry),
+    returnLeg: concluded(delivery)
+      ? usableGeometry(delivery.returnGeometry)
+      : null,
+    runCompletedAt: completionStamp(delivery),
     previous: null,
   };
+}
+
+/** A parada saiu da rua: entregue ou cancelada. Status do servidor, nao relogio. */
+function concluded(delivery: DeliveryDto): boolean {
+  return delivery.status === "DELIVERED" || delivery.status === "CANCELLED";
+}
+
+/**
+ * O fim da corrida pelo FATO: o maior carimbo de conclusao entre as paradas,
+ * so quando todas concluiram e todas tem carimbo legivel. Devolve a string
+ * original do carimbo vencedor (nao renormaliza), para a assinatura e o
+ * relogio da moto lerem exatamente o que o servidor mandou.
+ */
+function runCompletionStamp(bucket: readonly DeliveryDto[]): string | null {
+  if (bucket.length === 0 || !bucket.every(concluded)) return null;
+  let winner: string | null = null;
+  let winnerMs = Number.NEGATIVE_INFINITY;
+  for (const delivery of bucket) {
+    const stamp = completionStamp(delivery);
+    const ms = stampMs(stamp);
+    if (!Number.isFinite(ms)) return null;
+    if (ms > winnerMs) {
+      winnerMs = ms;
+      winner = stamp;
+    }
+  }
+  return winner;
 }
 
 /**
@@ -1083,6 +1145,15 @@ export function planRuns(
     // A moto esta na primeira parada ainda nao baixada; baixadas todas, ela
     // esta com a ultima — que e quem tem a volta.
     const leadIndex = leadIndexOf(bucket);
+    /*
+     * A CORRIDA INTEIRA CONCLUIU? (26/09/2026) So entao a volta existe — no
+     * traco e na moto. Ate aqui bastava a ULTIMA parada por `routeSeq` estar
+     * entregue: o motoboy baixava p2 primeiro e ainda ia a p1, e o mapa ja
+     * dizia "voltando" com a moto rumo a p1; quando p1 baixava, a volta
+     * passava a contar do carimbo de p2, quinze minutos antes.
+     */
+    const allConcluded = bucket.every(concluded);
+    const runCompletedAt = runCompletionStamp(bucket);
 
     const stops: RunStop[] = [];
     const path: [number, number][] = [];
@@ -1130,7 +1201,10 @@ export function planRuns(
             ]
           : []);
       const legSec = legDurationSec(delivery, previousEtaMinutes, i === 0);
-      const returnLeg = last ? usableGeometry(delivery.returnGeometry) : null;
+      // A volta so pertence a ultima parada, e so quando NINGUEM mais esta
+      // na rua — `allConcluded`, nao "esta parada esta entregue".
+      const returnLeg =
+        last && allConcluded ? usableGeometry(delivery.returnGeometry) : null;
       const stop: RunStop = {
         deliveryId: delivery.id,
         index: i + 1,
@@ -1143,16 +1217,18 @@ export function planRuns(
         leg,
         legStraight: measured === null && leg.length === 2,
         returnLeg,
+        runCompletedAt,
         previous,
       };
       stops.push(stop);
       appendLeg(path, leg);
       // A emenda desta perna: onde a proxima nasce. Fica de ancora do desenho.
       if (leg.length > 0 && path.length > 0) junctions.push(path.length - 1);
-      // A VOLTA SO ENTRA NO TRACO QUANDO ELA ESTA NO AR: a entrega concluida
-      // e ainda nao confirmada de volta. Antes disso, desenhar o caminho de
-      // casa diria que a moto ja esta voltando enquanto ela ainda entrega.
-      if (returnLeg && delivery.status === "DELIVERED") {
+      // A VOLTA SO ENTRA NO TRACO QUANDO ELA ESTA NO AR: a corrida INTEIRA
+      // concluida e ainda nao confirmada de volta (`returnLeg` ja e nulo fora
+      // disso). Antes, desenhar o caminho de casa diria que a moto ja esta
+      // voltando enquanto ela ainda entrega em alguma parada.
+      if (returnLeg) {
         appendLeg(path, returnLeg);
         junctions.push(path.length - 1);
       }
@@ -1167,6 +1243,8 @@ export function planRuns(
     const signature = [
       runId,
       departedAt ?? "",
+      // O fim da corrida ancora a volta: mudou o carimbo, mudou a moto.
+      runCompletedAt ?? "",
       ...stops.map((stop, i) =>
         [
           stop.deliveryId,
@@ -1180,6 +1258,12 @@ export function planRuns(
           stop.offsetSec ?? "",
           stop.legDurationSec ?? "",
           stop.legStraight ? "reta" : "",
+          // A CASA ENTRA NA ASSINATURA (26/09/2026). A perna em risco reto e
+          // desenhada a partir de `lat`/`lng` da parada, e nao de geometria
+          // alguma: um endereco corrigido movia a casa sem mudar um unico
+          // vertice assinado, e o traco (e a moto) ficavam na casa antiga.
+          bucket[i].lat,
+          bucket[i].lng,
           bucket[i].status,
           routeGeometrySignature(bucket[i]),
         ].join(","),
@@ -1189,6 +1273,7 @@ export function planRuns(
       id: runId,
       courierId: bucket[0].courierId,
       departedAt,
+      runCompletedAt,
       stops,
       path,
       junctions,
@@ -1216,8 +1301,9 @@ export function planRuns(
  * "Entreguei" espera confirmacao do restaurante, quem so chegou, chegou.
  * Na VOLTA e `courierReportedReturnAt`.
  *
- * A animacao da VOLTA nasce da CONCLUSAO da ultima parada (`completionStamp`:
- * o `deliveredAt` que o toque do motoboy grava, ou a baixa preserva) — nunca
+ * A animacao da VOLTA nasce da CONCLUSAO DA CORRIDA (`RunStop.runCompletedAt`:
+ * o maior `completionStamp` entre as paradas, quando todas concluiram — o
+ * `deliveredAt` que o toque do motoboy grava, ou a baixa preserva) — nunca
  * de `settledAt`. Desde 19/09/2026 "Entreguei" e a entrega; o dinheiro
  * continua na rua, mas a moto ja esta voltando, e e isso que o mapa desenha.
  */
@@ -1314,9 +1400,17 @@ export function movementStart(
   let startedAt: string | null;
   let offsetSec = 0;
   if (returning) {
-    // A volta nasce da CONCLUSAO da ultima parada — o fato da porta, nunca a
-    // baixa: `settledAt` e dinheiro, e a moto ja saiu de la.
-    startedAt = completionStamp(delivery) ?? delivery.deliveredAt;
+    /*
+     * A volta nasce da CONCLUSAO DA CORRIDA — o maior carimbo de porta entre
+     * as paradas (`runCompletedAt`), nunca a baixa: `settledAt` e dinheiro,
+     * e a moto ja saiu de la. Sem carimbo legivel nao ha relogio para a
+     * volta, e a resposta e "sem moto" (26/09/2026). Ate aqui o fallback era
+     * `delivery.deliveredAt` cru, que podia ser uma string ilegivel: virava
+     * `NaN` em `dispatchedMs`, `pointAt(..., NaN)` e `setLatLng([NaN, NaN])`
+     * lancava dentro do tick do Leaflet e matava o laco inteiro.
+     */
+    startedAt = leg.runCompletedAt;
+    if (!startedAt || !Number.isFinite(stampMs(startedAt))) return null;
   } else {
     const departedMs = stampMs(leg.departedAt);
     if (!Number.isFinite(departedMs)) return null;
@@ -1328,11 +1422,22 @@ export function movementStart(
        * distancia REAL entre a saida e este fato — e por ela que
        * `simulationArrived` continua medindo a promessa (`etaMinutes`,
        * cumulativo) contra o mesmo relogio de sempre: `startedAt -
-       * offsetSec` e a saida da loja. Um fato anterior a saida (relogio
-       * torto) nao produz offset negativo.
+       * offsetSec` e a saida da loja.
+       *
+       * UM FATO ANTERIOR A SAIDA (relogio torto, ou uma parada "entregue"
+       * antes do despacho) PRENDE OS DOIS (26/09/2026): `startedAt` vira a
+       * propria saida e `offsetSec` fica 0. Prender so o offset, como era,
+       * deixava `startedAt - offsetSec` ANTES da saida: `simulationArrived`
+       * lia a promessa como vencida cedo e a moto da perna seguinte andava
+       * adiantada exatamente esses minutos.
        */
-      startedAt = leg.startsAt;
-      offsetSec = Math.max(0, (factMs - departedMs) / 1000);
+      if (factMs < departedMs) {
+        startedAt = leg.departedAt;
+        offsetSec = 0;
+      } else {
+        startedAt = leg.startsAt;
+        offsetSec = (factMs - departedMs) / 1000;
+      }
     } else {
       // Linha antiga sem carimbo de conclusao na anterior: sobra o plano.
       if (leg.offsetSec === null) return null;

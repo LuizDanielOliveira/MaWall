@@ -295,8 +295,10 @@ describe('o recolhimento da corrida (integracao)', () => {
         prisma.externalPaymentRecord.count({ where: { tenantId } }),
       ).resolves.toBe(1);
 
-      // Outra chave, mesmo corpo: a corrida ja foi recolhida. A versao velha
-      // e o primeiro conflito que ela encontra; com a versao nova, e o recibo.
+      // Outra chave, mesmo corpo: a corrida ja foi recolhida. A TELA VELHA
+      // (versao e resumo de antes) tambem ouve "ja recolhida, eis o recibo" —
+      // ate 26/09/2026 a versao era checada antes do estado terminal e ela
+      // recebia VERSION_CONFLICT, um convite a conferir o que nao existe mais.
       const velha = await recusa(
         runs.collect(
           tenantId,
@@ -309,7 +311,10 @@ describe('o recolhimento da corrida (integracao)', () => {
         ),
       );
       expect(velha.status).toBe(HttpStatus.CONFLICT);
-      expect(velha.body.code).toBe('DELIVERY_RUN_VERSION_CONFLICT');
+      expect(velha.body).toMatchObject({
+        code: 'DELIVERY_RUN_ALREADY_COLLECTED',
+        receiptId: primeiro.receiptId,
+      });
 
       const atual = await runs.readRun(tenantId, f.branchId, f.runId);
       const repetida = await recusa(
@@ -342,7 +347,7 @@ describe('o recolhimento da corrida (integracao)', () => {
     'caixa fechado: 200 PENDENTE com retorno registrado e zero pagamento; a segunda chamada com o caixa aberto acerta e fecha',
     async () => {
       const f = await seedRun(prisma, tenantId, { cashRegister: false });
-      const { runs } = buildServices(prisma);
+      const { runs, delivery } = buildServices(prisma);
       const antes = await runs.readRun(tenantId, f.branchId, f.runId);
 
       const pendente = await runs.collect(
@@ -385,6 +390,44 @@ describe('o recolhimento da corrida (integracao)', () => {
       });
       expect(courier.status).toBe('AVAILABLE');
 
+      /*
+       * A CORRIDA PENDENTE NAO SOME DO PAINEL (26/09/2026). Toda parada
+       * retornou, o acerto ficou pendente: o mapa a excluia de `runs[]` (nao
+       * estava "na rua") e mandava as paradas para o historico. O contador
+       * dizia "acerto pendente" e nao havia cartao para "Acertar agora".
+       */
+      const painel = await delivery.mapSnapshot(tenantId, f.branchId, false);
+      const corrida = painel.runs.find((run) => run.id === f.runId);
+      expect(corrida).toMatchObject({
+        phase: 'AT_STORE',
+        settlementPendingReason: 'CASH_REGISTER_CLOSED',
+        closedAt: null,
+        stopIds: [f.deliveryA, f.deliveryB],
+      });
+      expect(corrida?.collect.eligible).toBe(true);
+      expect(painel.deliveries.map((d) => d.id)).toEqual(
+        expect.arrayContaining([f.deliveryA, f.deliveryB]),
+      );
+      // Cada parada UMA vez em `deliveries`, e os totais do dia iguais aos do
+      // instantaneo com historico (onde nao ha dupla projecao): a parada
+      // pendente entregue hoje nao e contada duas vezes.
+      expect(new Set(painel.deliveries.map((d) => d.id)).size).toBe(
+        painel.deliveries.length,
+      );
+      const comHistorico = await delivery.mapSnapshot(
+        tenantId,
+        f.branchId,
+        true,
+      );
+      expect(comHistorico.stats).toEqual(painel.stats);
+      expect(painel.stats.awaitingSettlement).toBe(2);
+      // O `overview` legado diz o mesmo.
+      const legado = await delivery.overview(tenantId, f.branchId);
+      expect(legado.runs.find((run) => run.id === f.runId)).toMatchObject({
+        settlementPendingReason: 'CASH_REGISTER_CLOSED',
+        phase: 'AT_STORE',
+      });
+
       // Abre o caixa. A leitura continua elegivel (pendencia explicita).
       await openCashRegister(prisma, tenantId, f.branchId);
       const meio = await runs.readRun(tenantId, f.branchId, f.runId);
@@ -420,6 +463,233 @@ describe('o recolhimento da corrida (integracao)', () => {
       expect(run2.collectionSummary).toMatchObject({
         previousReceiptIds: [pendente.receiptId],
       });
+    },
+  );
+
+  ti(
+    'contagem curta no caixa fechado: o acerto de depois mantem o CONTADO, a diferenca e o recibo anterior (26/09/2026)',
+    async () => {
+      const f = await seedRun(prisma, tenantId, { cashRegister: false });
+      const { runs } = buildServices(prisma);
+      const antes = await runs.readRun(tenantId, f.branchId, f.runId);
+
+      // O motoboy voltou com 90 dos 100 esperados; o operador anotou o motivo.
+      const primeiro = await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(antes, {
+          receivedCashCents: 9_000,
+          note: 'Faltou uma nota de 10',
+        }),
+        actor(f),
+        `recolhe-${randomUUID()}`,
+        0,
+      );
+      expect(primeiro).toMatchObject({
+        settlement: 'PENDING',
+        cashCollectedCents: 9_000,
+        differenceCents: -1_000,
+        // A falta cai na custodia do fundo: 90 - 70 de receita = 20 de fundo.
+        changeFundReturnedCents: 2_000,
+      });
+
+      // Caixa aberto no dia seguinte; "Acertar agora" sem digitar valor.
+      await openCashRegister(prisma, tenantId, f.branchId);
+      const meio = await runs.readRun(tenantId, f.branchId, f.runId);
+      const acertado = await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(meio),
+        actor(f),
+        `recolhe-${randomUUID()}`,
+        meio.version,
+      );
+
+      // Ate aqui o default era o ESPERADO: 100 contados, diferenca zero, e o
+      // segundo recibo dizia que bateu. O contado e um fato fisico da volta.
+      expect(acertado).toMatchObject({
+        settlement: 'SETTLED',
+        closed: true,
+        cashCollectedCents: 9_000,
+        differenceCents: -1_000,
+        changeFundReturnedCents: 2_000,
+        // First-write-wins: a hora em que o motoboy foi recebido.
+        collectedAt: primeiro.collectedAt,
+      });
+      const run = await prisma.deliveryRun.findFirstOrThrow({
+        where: { id: f.runId, tenantId },
+      });
+      expect(run.collectedAt?.toISOString()).toBe(primeiro.collectedAt);
+      expect(run.collectedCashCents).toBe(9_000);
+      expect(run.closedAt).not.toBeNull();
+      expect(run.collectionSummary).toMatchObject({
+        receiptId: acertado.receiptId,
+        receivedCashCents: 9_000,
+        differenceCents: -1_000,
+        note: 'Faltou uma nota de 10',
+        previousReceiptIds: [primeiro.receiptId],
+        previousCollections: [
+          {
+            receiptId: primeiro.receiptId,
+            collectedAt: primeiro.collectedAt,
+            expectedCashCents: 10_000,
+            receivedCashCents: 9_000,
+            differenceCents: -1_000,
+            note: 'Faltou uma nota de 10',
+            settlementPendingReason: 'CASH_REGISTER_CLOSED',
+          },
+        ],
+      });
+      // A receita gravada e a das paradas, intacta: 70 com nota de 100.
+      const pagamentos = await prisma.externalPaymentRecord.findMany({
+        where: { tenantId },
+      });
+      expect(pagamentos).toHaveLength(1);
+      expect(pagamentos[0]).toMatchObject({
+        amountCents: A_TOTAL,
+        tenderedCents: A_NOTA,
+      });
+    },
+  );
+
+  ti(
+    'pix online nao confirmado: "nao recebido" deixa a parada devendo, a corrida PENDENTE por ela, e o recibo le o fechamento da LINHA (26/09/2026)',
+    async () => {
+      const f = await seedRun(prisma, tenantId, { onlineUnconfirmed: true });
+      const { runs, delivery } = buildServices(prisma);
+
+      // O painel ve a parada B como desconhecida, com a razao.
+      const antes = await runs.readRun(tenantId, f.branchId, f.runId);
+      expect(antes.collect.expectedCashCents).toBeNull();
+      expect(antes.collect.unknown).toEqual([
+        {
+          deliveryId: f.deliveryB,
+          remainingCents: B_TOTAL,
+          reason: 'ONLINE_NOT_CONFIRMED',
+          declaredTenderedCents: null,
+        },
+      ]);
+
+      // Sem resolucao: recusa nomeando a parada.
+      const semResolucao = await recusa(
+        runs.collect(
+          tenantId,
+          f.branchId,
+          f.runId,
+          corpo(antes),
+          actor(f),
+          `recolhe-${randomUUID()}`,
+          0,
+        ),
+      );
+      expect(semResolucao.body).toMatchObject({
+        code: 'DELIVERY_RUN_PAYMENT_UNKNOWN',
+        deliveryIds: [f.deliveryB],
+      });
+
+      // "Nao recebido": a resolucao que nomeia a parada e nao traz forma.
+      const recolhido = await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(antes, { resolutions: [{ deliveryId: f.deliveryB }] }),
+        actor(f),
+        `recolhe-${randomUUID()}`,
+        0,
+      );
+      expect(recolhido).toMatchObject({
+        settlement: 'PENDING',
+        settlementPendingReason: 'STOP_NOT_RECEIVED',
+        closed: false,
+        cashCollectedCents: A_TOTAL + FUNDO,
+        differenceCents: 0,
+      });
+      expect(recolhido.stops).toEqual([
+        expect.objectContaining({
+          deliveryId: f.deliveryA,
+          settled: true,
+          paymentStatus: 'PAID_AT_DOOR',
+        }),
+        expect.objectContaining({
+          deliveryId: f.deliveryB,
+          settled: false,
+          receivedCents: null,
+        }),
+      ]);
+      // A entrou (um recebimento, o de A); B continua ENTREGUE e DEVENDO —
+      // sem `settledAt`, sem pagamento, conta em aberto.
+      const pagamentos = await prisma.externalPaymentRecord.findMany({
+        where: { tenantId },
+      });
+      expect(pagamentos).toHaveLength(1);
+      expect(pagamentos[0].billId).toBe(f.billA);
+      const b = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: f.deliveryB, tenantId },
+      });
+      expect(b.status).toBe('DELIVERED');
+      expect(b.settledAt).toBeNull();
+      expect(b.returnedAt).not.toBeNull();
+      const contaB = await prisma.bill.findFirstOrThrow({
+        where: { id: f.billB, tenantId },
+      });
+      expect(contaB.paidCents).toBe(0);
+      const run1 = await prisma.deliveryRun.findFirstOrThrow({
+        where: { id: f.runId, tenantId },
+      });
+      expect(run1.closedAt).toBeNull();
+      expect(run1.settlementPendingReason).toBe('STOP_NOT_RECEIVED');
+      expect(run1.collectionSummary).toMatchObject({
+        settlement: 'PENDING',
+        settlementPendingReason: 'STOP_NOT_RECEIVED',
+        closed: false,
+        notReceived: [{ deliveryId: f.deliveryB, remainingCents: B_TOTAL }],
+      });
+      // A corrida continua no painel, em "Recolher", com a parada visivel.
+      const painel = await delivery.mapSnapshot(tenantId, f.branchId, false);
+      expect(painel.runs.find((run) => run.id === f.runId)).toMatchObject({
+        settlementPendingReason: 'STOP_NOT_RECEIVED',
+        closedAt: null,
+      });
+      expect(painel.deliveries.map((d) => d.id)).toEqual(
+        expect.arrayContaining([f.deliveryB]),
+      );
+
+      // O cliente aparece e paga no balcao: a baixa UNITARIA de B fecha a
+      // corrida (`refreshRunClosureWithin`) sem reescrever o recibo gravado.
+      await delivery.completeDelivery(
+        tenantId,
+        f.branchId,
+        f.deliveryB,
+        { paymentMethod: 'PIX_EXTERNAL' },
+        actor(f),
+      );
+      const run2 = await prisma.deliveryRun.findFirstOrThrow({
+        where: { id: f.runId, tenantId },
+      });
+      expect(run2.closedAt).not.toBeNull();
+      expect(run2.settlementPendingReason).toBeNull();
+      // O JSON gravado continua dizendo PENDENTE (e o retrato do que foi
+      // contado); o recibo le o fechamento da linha.
+      expect(run2.collectionSummary).toMatchObject({
+        settlement: 'PENDING',
+        closed: false,
+      });
+      const recibo = await runs.receipt(tenantId, f.branchId, f.runId);
+      expect(recibo).toMatchObject({
+        receiptId: recolhido.receiptId,
+        closedAt: run2.closedAt?.toISOString(),
+        settlementPendingReason: null,
+        summary: {
+          closed: true,
+          settlement: 'SETTLED',
+          settlementPendingReason: null,
+          notReceived: [{ deliveryId: f.deliveryB, remainingCents: B_TOTAL }],
+        },
+      });
+      const depois = await runs.readRun(tenantId, f.branchId, f.runId);
+      expect(depois.phase).toBe('CLOSED');
     },
   );
 
@@ -857,6 +1127,8 @@ async function openCashRegister(
  * acerto): A em dinheiro com nota de 100 combinada, B paga online. Fundo de
  * troco de 30 na `DeliveryRun`. Com `legacy`, as paradas nascem SEM `runId` e
  * a corrida nao tem linha — o par entregador + saida e a unica associacao.
+ * Com `onlineUnconfirmed`, o Pix online de B NAO se confirmou: a conta segue
+ * com saldo e a parada sem `PREPAID`.
  */
 async function seedRun(
   prisma: PrismaService,
@@ -865,6 +1137,7 @@ async function seedRun(
     cashRegister?: boolean;
     statusA?: 'DELIVERED' | 'DISPATCHED';
     legacy?: boolean;
+    onlineUnconfirmed?: boolean;
   } = {},
 ): Promise<Fixture> {
   const branchId = randomUUID();
@@ -937,10 +1210,10 @@ async function seedRun(
       branchId,
       orderId: orderB,
       channel: 'DELIVERY',
-      status: 'PAID',
+      status: options.onlineUnconfirmed ? 'PAYMENT_REQUESTED' : 'PAID',
       subtotalCents: B_TOTAL,
       totalCents: B_TOTAL,
-      paidCents: B_TOTAL,
+      paidCents: options.onlineUnconfirmed ? 0 : B_TOTAL,
     },
   });
   const ticket = (orderId: string, extra: Record<string, unknown>) => ({
@@ -1044,7 +1317,13 @@ async function seedRun(
     ),
   });
   await prisma.deliveryOrder.create({
-    data: stop(deliveryB, orderB, 2, B_TOTAL, { paymentStatus: 'PREPAID' }),
+    data: stop(
+      deliveryB,
+      orderB,
+      2,
+      B_TOTAL,
+      options.onlineUnconfirmed ? {} : { paymentStatus: 'PREPAID' },
+    ),
   });
 
   return {

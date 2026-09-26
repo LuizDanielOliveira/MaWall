@@ -12,7 +12,11 @@ const at = (minutes: number): Date =>
   new Date(NOW.getTime() + minutes * 60_000);
 
 interface Seed {
-  branch?: { latitude: number | null; longitude: number | null } | null;
+  branch?: {
+    latitude: number | null;
+    longitude: number | null;
+    timezone?: string | null;
+  } | null;
   stops?: unknown[];
   couriers?: Array<{ id: string; status: 'AVAILABLE' | 'ON_ROUTE' }>;
   runs?: Array<{ courierId: string; returnDueAt: Date | null }>;
@@ -295,6 +299,49 @@ describe('ArrivalDataService — prontidao da parada', () => {
     expect(snapshot.missing).toContain('stop:a:readyAt');
   });
 
+  it('B8 (26/09/2026): comanda DELIVERED sem readyAt usa deliveredAt como prontidao observada, com a nota de que e teto inferido', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            items: [item('a-i1')],
+            kitchenTickets: [
+              ticket('READY', { readyAt: at(-8) }),
+              ticket('DELIVERED', { readyAt: null, deliveredAt: at(-2) }),
+            ],
+          },
+        ),
+      ],
+    });
+    const stop = snapshot.stops[0];
+    expect(stop).toMatchObject({
+      readyAt: at(-2).toISOString(),
+      readyBasis: 'observed',
+    });
+    expect(stop.notes).toContain(
+      'readyAt de comanda DELIVERED inferido de deliveredAt (teto, nao instante)',
+    );
+    expect(snapshot.missing).toEqual([]);
+    // Com readyAt em toda comanda a nota nao aparece.
+    const { snapshot: exata } = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            items: [item('a-i1')],
+            kitchenTickets: [
+              ticket('DELIVERED', { readyAt: at(-3), deliveredAt: at(-1) }),
+            ],
+          },
+        ),
+      ],
+    });
+    expect(exata.stops[0].notes.join(' ')).not.toContain('inferido');
+  });
+
   it('comandas prontas sem hora registrada nao viram "agora": prontidao desconhecida', async () => {
     const { snapshot } = await load({
       stops: [
@@ -401,6 +448,32 @@ describe('ArrivalDataService — matriz e recorte', () => {
     expect(mixed.snapshot.stops[1].providerLeg).toBeNull();
     expect(matrix.durationsSec[0][2]).not.toBe(300);
     expect(matrix.quality.missingArcs).toBe(0);
+  });
+
+  it('M2 (26/09/2026): o fuso da filial entra no retrato; ausente ou nao reconhecido vira null com nota (horas em UTC)', async () => {
+    const semFuso = await load({ stops: [deliveryRow('a')] });
+    expect(semFuso.snapshot.timeZone).toBeNull();
+    expect(semFuso.snapshot.notes).toContain(
+      'fuso da filial ausente ou nao reconhecido: horas dos motivos em UTC',
+    );
+    const sp = await load({
+      branch: {
+        latitude: -23.55,
+        longitude: -46.63,
+        timezone: 'America/Sao_Paulo',
+      },
+      stops: [deliveryRow('a')],
+    });
+    expect(sp.snapshot.timeZone).toBe('America/Sao_Paulo');
+    expect(sp.snapshot.notes.join(' ')).not.toContain('fuso da filial');
+    const invalido = await load({
+      branch: { latitude: -23.55, longitude: -46.63, timezone: 'Marte/Olympus' },
+      stops: [deliveryRow('a')],
+    });
+    expect(invalido.snapshot.timeZone).toBeNull();
+    expect(invalido.snapshot.notes).toContain(
+      'fuso da filial ausente ou nao reconhecido: horas dos motivos em UTC',
+    );
   });
 
   it('filial sem coordenadas: origin e matrix null, missing tem origin', async () => {

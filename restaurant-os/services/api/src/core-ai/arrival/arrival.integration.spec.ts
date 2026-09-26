@@ -287,8 +287,10 @@ describe('Sinapse Chegada — integracao', () => {
 
       // A cozinha recebe a dica derivada do MESMO plano: a parada em preparo e
       // a que segura a saida; pronta ate a saida menos a folga de coleta.
+      // 26/09/2026 (B4): a parada ja PRONTA (observada) deixou de ganhar
+      // dica — nao ha o que pedir a cozinha. Eram duas dicas; e uma.
       const hints = await service.departureHints(tenantId, seed.branchId, NOW);
-      expect(hints.hints).toHaveLength(2);
+      expect(hints.hints).toHaveLength(1);
       expect(
         hints.hints.find((h) => h.deliveryId === cooking.deliveryId),
       ).toMatchObject({
@@ -299,8 +301,71 @@ describe('Sinapse Chegada — integracao', () => {
         blocking: true,
       });
       expect(
-        hints.hints.find((h) => h.deliveryId === ready.deliveryId)?.blocking,
-      ).toBe(false);
+        hints.hints.find((h) => h.deliveryId === ready.deliveryId),
+      ).toBeUndefined();
+      // E a doca e a cozinha apontam para a MESMA parada (M3).
+      expect(out.suggestion?.waitingForStopIds).toEqual([cooking.deliveryId]);
+    },
+  );
+
+  ti(
+    'E-novo (M1, 26/09/2026): entregador NA RUA com retorno previsto vencido nunca vira DEPART_NOW; o motivo diz a hora no fuso da filial',
+    async () => {
+      const seed = await seedBranch();
+      const courier = await seedCourier(seed.branchId, 'ON_ROUTE');
+      // A corrida aberta dele deveria ter voltado as 17:53Z (14:53 em Sao
+      // Paulo, o fuso padrao da filial); agora sao 18:00Z e ele nao voltou.
+      await prisma.deliveryRun.create({
+        data: {
+          tenantId,
+          branchId: seed.branchId,
+          courierId: courier.id,
+          dispatchedAt: at(-30),
+          returnDueAt: at(-7),
+        },
+      });
+      const a = await seedDelivery(seed, { kitchen: 'ready' });
+
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+
+      expect(out.plan?.status).toBe('FEASIBLE');
+      expect(out.plan?.runs).toHaveLength(1);
+      // O planner calcula a saida a partir de agora e diz que a previsao
+      // venceu — sem inventar atraso.
+      expect(out.plan?.runs[0].departAt).toBe(NOW.toISOString());
+      expect(out.plan?.runs[0].reasons.join(' ')).toContain(
+        `retorno previsto de ${courier.id} (14:53) vencido`,
+      );
+      // A doca NAO ouve "sair agora": a pessoa nao esta na loja.
+      expect(out.suggestion).toMatchObject({
+        kind: 'WAIT_FOR_READY',
+        courierId: courier.id,
+        stopIds: [a.deliveryId],
+        departAt: NOW.toISOString(),
+        waitingForStopIds: [],
+      });
+      expect(out.suggestion?.reasons).toContain(
+        `retorno previsto (14:53) vencido; entregador ${courier.id} ainda em rota`,
+      );
+      expect(out.suggestion?.reasons.join(' ')).not.toContain(
+        'disponivel agora',
+      );
+      // Parada pronta (observada): a cozinha nao recebe dica (B4).
+      const hints = await service.departureHints(tenantId, seed.branchId, NOW);
+      expect(hints.hints).toEqual([]);
+      // O registro guarda a sugestao que a doca viu.
+      const row = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: out.decisionId!, tenantId, branchId: seed.branchId },
+      });
+      const record = row.decisionData as unknown as DecisionRecord;
+      expect(
+        (record.recommendation as { suggestion: { kind: string } }).suggestion
+          .kind,
+      ).toBe('WAIT_FOR_READY');
+      expect(record.dataQuality.notes).not.toContain(
+        'fuso da filial ausente ou nao reconhecido: horas dos motivos em UTC',
+      );
     },
   );
 

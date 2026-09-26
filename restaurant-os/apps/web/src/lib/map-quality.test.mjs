@@ -39,6 +39,7 @@ const {
   MAP_QUALITY_BAD_WINDOWS_TO_LITE,
   MAP_QUALITY_GOOD_WINDOWS_TO_FULL,
   MAP_QUALITY_STEP_P95_FACTOR,
+  MAP_QUALITY_RECOVERY_P95_FACTOR,
   MAP_QUALITY_LONG_TASK_LIMIT_MS,
   MAP_QUALITY_ATTRIBUTE,
   createMapQualityMeter,
@@ -86,6 +87,9 @@ test("as constantes do orcamento sao as combinadas", () => {
   assert.equal(MAP_QUALITY_BAD_WINDOWS_TO_LITE, 3);
   assert.equal(MAP_QUALITY_GOOD_WINDOWS_TO_FULL, 10);
   assert.equal(MAP_QUALITY_STEP_P95_FACTOR, 2);
+  // A recuperacao e mais exigente que a queda (26/09/2026, M5).
+  assert.equal(MAP_QUALITY_RECOVERY_P95_FACTOR, 1.1);
+  assert.ok(MAP_QUALITY_RECOVERY_P95_FACTOR < MAP_QUALITY_STEP_P95_FACTOR);
   assert.equal(MAP_QUALITY_LONG_TASK_LIMIT_MS, 200);
   assert.equal(MAP_QUALITY_ATTRIBUTE, "data-map-quality");
 });
@@ -246,6 +250,110 @@ test("uma janela sem medida nao conta; um intervalo maior que a janela e sono, n
   solitario.recordStep(2 * WINDOW + 2);
   solitario.recordStep(3 * WINDOW + 3);
   assert.equal(solitario.automatic(), "full");
+});
+
+test("M4 (26/09/2026): a pausa da camera anunciada por markGap nao vira passo lento; sem o aviso, tres arrastes curtos derrubavam", () => {
+  /*
+   * Os motores suspendem o laco em `movestart` e acordam em `moveend`. O
+   * primeiro passo depois do arraste media a DURACAO do arraste (1,5 s aqui:
+   * menor que a janela de 2 s, entao nao era descartado como sono). Meio
+   * segundo de passos no ritmo + 1,5 s de arraste, tres vezes em ~6 s, era
+   * 'lite' para um aparelho que nao engasgou uma vez.
+   */
+  const arrastes = (meter, avisar) => {
+    let now = 0;
+    for (let ciclo = 0; ciclo < 3; ciclo += 1) {
+      for (let i = 0; i < 4; i += 1) {
+        now += STEP;
+        meter.recordStep(now, STEP);
+      }
+      if (avisar) meter.markGap();
+      now += 1_500;
+      meter.recordStep(now, STEP);
+    }
+    return now;
+  };
+  // O DEFEITO, executavel: sem o aviso, cai.
+  const { meter: cego } = meterWithLog();
+  arrastes(cego, false);
+  assert.equal(cego.automatic(), "lite", "o cenario do achado deixou de reproduzir");
+  // Com o aviso, os tres arrastes nao contam, e o aparelho continua cheio.
+  const { meter, log } = meterWithLog();
+  const fim = arrastes(meter, true);
+  assert.equal(meter.effective(), "full");
+  assert.deepEqual(log, ["full:initial"]);
+  // O aviso descarta SO o proximo intervalo: um passo lento de verdade
+  // depois do arraste continua sendo medido.
+  let now = fim;
+  for (let janela = 0; janela < 3; janela += 1) {
+    meter.markGap();
+    now += 1_500;
+    meter.recordStep(now, STEP);
+    for (let i = 0; i < 4; i += 1) {
+      now += 400;
+      meter.recordStep(now, STEP);
+    }
+  }
+  assert.equal(meter.effective(), "lite", "o engasgo real depois do arraste tem de contar");
+  // markGap sem passo anterior, repetido, ou depois de dispose: inofensivo.
+  const { meter: vazio } = meterWithLog();
+  vazio.markGap();
+  vazio.markGap();
+  vazio.recordStep(WINDOW + 1, STEP);
+  assert.equal(vazio.automatic(), "full");
+  vazio.dispose();
+  assert.doesNotThrow(() => vazio.markGap());
+});
+
+test("M5 (26/09/2026): p95 de 300 ms estavel cai para 'lite' e FICA; so quem cumpre o passo leve com folga volta a 'full'", () => {
+  /*
+   * A janela era julgada contra o DOBRO do passo TENTADO: 250 em 'full',
+   * 500 em 'lite'. Um aparelho que so da um passo a cada ~300 ms caia
+   * (300 > 250), passava dez janelas "boas" (300 < 500), voltava, caia —
+   * a cada ~26 s. Agora a recuperacao exige o p95 dentro do passo leve com
+   * 10% de folga (275 ms): 300 nao cumpre, e o aparelho fica onde esta.
+   */
+  // 300 nao divide a janela de 2 s (`walk` exige que divida): um condutor
+  // proprio, com instantes exatos. As janelas fecham em 2100, 4200, 6300...
+  const andar = (meter, from, count, gapMs, expected) => {
+    let now = from;
+    for (let k = 0; k < count; k += 1) {
+      now += gapMs;
+      meter.recordStep(now, expected);
+    }
+    return now;
+  };
+  const { meter, log } = meterWithLog();
+  // Em 'full' (passo 125): 300 ms e ruim — tres janelas e cai.
+  let b = andar(meter, 0, 21, 300, STEP);
+  assert.equal(meter.effective(), "lite");
+  // Em 'lite' (passo 250): os mesmos 300 ms por ~30 s (100 passos, ~14
+  // janelas). Antes, na decima janela o medidor voltava a 'full'.
+  b = andar(meter, b, 100, 300, 250);
+  assert.equal(meter.effective(), "lite", "oscilou de volta para 'full'");
+  assert.deepEqual(log, ["full:initial", "lite:step-p95"]);
+  // Um aparelho que CUMPRE o passo leve (250 ms cravados) volta depois de
+  // dez janelas boas — a recuperacao continua existindo para quem merece.
+  // 100 passos = 25 s: a primeira janela ainda carrega 300s da fase
+  // anterior e nao conta como boa; sobram mais de dez limpas.
+  b = andar(meter, b, 100, 250, 250);
+  assert.equal(meter.effective(), "full");
+  assert.deepEqual(log, ["full:initial", "lite:step-p95", "full:recovered"]);
+  // E o jitter do timer cabe na folga: passos alternando 250 e 270 (p95 =
+  // 270 <= 275) tambem recuperam.
+  const { meter: jitter } = meterWithLog();
+  let c = andar(jitter, 0, 21, 300, STEP);
+  assert.equal(jitter.automatic(), "lite");
+  for (let k = 1; k <= 100; k += 1) {
+    c += k % 2 ? 250 : 270;
+    jitter.recordStep(c, 250);
+  }
+  assert.equal(jitter.automatic(), "full", "jitter de timer dentro da folga tem de recuperar");
+  // Mas 290 ms (fora dos 10%) nao: quem nao cumpre o passo leve fica.
+  const { meter: fora } = meterWithLog();
+  let d = andar(fora, 0, 21, 300, STEP);
+  d = andar(fora, d, 100, 290, 250);
+  assert.equal(fora.automatic(), "lite");
 });
 
 test("depois de dispose nada muda nem anuncia; entradas invalidas sao ignoradas", () => {

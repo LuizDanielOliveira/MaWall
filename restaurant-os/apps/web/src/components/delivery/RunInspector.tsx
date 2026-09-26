@@ -68,16 +68,26 @@ export function RunInspector({
 }) {
   const { t } = useTranslation();
   const panelRef = useRef<HTMLElement>(null);
+  /*
+   * O FOCO SEGUE A CORRIDA MOSTRADA. O painel e um so: trocar de corrida (ou
+   * abrir o recibo de outra) com ele aberto NAO remonta nada, entao o efeito
+   * roda de novo por `runId`/`receiptId` — refoca o painel e guarda o gatilho
+   * NOVO, para o foco voltar ao botao da corrida que estava aberta ao fechar,
+   * nao ao da primeira. A devolucao so acontece quando o painel realmente
+   * saiu (`panelRef.current` nulo no proximo quadro): numa troca de corrida o
+   * painel continua, e o gatilho antigo nao pode roubar o foco dele.
+   */
   useLayoutEffect(() => {
     const trigger = returnFocusRef.current;
     panelRef.current?.focus({ preventScroll: true });
     return () => {
       window.requestAnimationFrame(() => {
+        if (panelRef.current?.isConnected) return;
         if (trigger instanceof HTMLElement && trigger.isConnected)
           trigger.focus({ preventScroll: true });
       });
     };
-  }, [returnFocusRef]);
+  }, [returnFocusRef, runId, receiptId]);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape") return;
     event.preventDefault();

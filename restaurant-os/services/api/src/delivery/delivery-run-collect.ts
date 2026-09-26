@@ -85,7 +85,19 @@ export type DeliveryRunCollectBlock = {
   }>;
   prepaidCents: number;
   alreadySettledCents: number;
-  unknown: Array<{ deliveryId: string; remainingCents: number }>;
+  /**
+   * As paradas que o sistema NAO sabe fechar. `reason` e o mesmo
+   * `unknownReason` do plano, para a tela dizer POR QUE em vez de calar;
+   * `declaredTenderedCents` e a nota que o motoboy declarou quando a razao e
+   * `UNDERPAID_DECLARED` (26/09/2026) — o operador precisa ver o numero que
+   * foi dito para decidir o que aconteceu na porta.
+   */
+  unknown: Array<{
+    deliveryId: string;
+    remainingCents: number;
+    reason: StopUnknownReason;
+    declaredTenderedCents: number | null;
+  }>;
   summaryVersion: string;
 };
 
@@ -156,9 +168,20 @@ export type RunHeadInput = {
   closedAt: Date | null;
 };
 
-/** O que o operador decidiu sobre uma parada cuja forma o sistema nao sabia. */
+/**
+ * O que o operador decidiu sobre uma parada cuja forma o sistema nao sabia.
+ *
+ * `kind: 'NOT_RECEIVED'` (26/09/2026) e a decisao "nada foi recebido nesta
+ * porta": o motoboy entregou e nao cobrou (pagamento online que nao se
+ * confirmou, cliente que nao pagou). A parada fica ENTREGUE e SEM `settledAt`,
+ * sem pagamento inventado, e a corrida fica pendente por ela
+ * (`STOP_NOT_RECEIVED`). No fio, o DTO nao tem `kind`: a resolucao que nomeia a
+ * parada e NAO traz forma nenhuma (`paymentMethod` e `payments` ausentes) e
+ * lida como esta decisao — ver `DeliveryRunService.executeCollect`.
+ */
 export type StopResolutionInput = {
   deliveryId: string;
+  kind?: 'NOT_RECEIVED';
   paymentMethod?: RunSettlementMethod;
   tenderedCents?: number;
   payments?: Array<{
@@ -188,7 +211,26 @@ export type StopPlanKind =
   /** Cartao, pix ou vale recebidos na porta: registra, nao soma na especie. */
   | 'ELECTRONIC'
   /** Saldo na porta sem forma conhecida: excecao a resolver. */
-  | 'UNKNOWN';
+  | 'UNKNOWN'
+  /**
+   * O operador DECLAROU que nada foi recebido nesta porta (26/09/2026). Nao e
+   * dinheiro, nao e pre-pago: a parada continua devendo, sem `settledAt`.
+   */
+  | 'NOT_RECEIVED';
+
+/**
+ * Por que uma parada e `UNKNOWN`. `UNDERPAID_DECLARED` (26/09/2026): o motoboy
+ * declarou em dinheiro uma nota MENOR que o saldo — a baixa nao representa
+ * recebimento parcial, e elevar a nota ao saldo em silencio esconderia o que
+ * ele disse. Fica como excecao ate o operador dizer o que aconteceu.
+ */
+export type StopUnknownReason =
+  | 'NO_METHOD'
+  | 'CARD_BRAND_UNKNOWN'
+  | 'ONLINE_NOT_CONFIRMED'
+  | 'NO_ACCOUNT'
+  | 'UNDERPAID_DECLARED'
+  | null;
 
 export type StopPlan = {
   deliveryId: string;
@@ -204,13 +246,19 @@ export type StopPlan = {
   parts: PlannedPart[];
   /** A forma veio da declaracao do motoboy ou da resolucao do operador. */
   declared: boolean;
-  /** Por que `UNKNOWN`, para a tela dizer em vez de calar. */
-  unknownReason:
-    | 'NO_METHOD'
-    | 'CARD_BRAND_UNKNOWN'
-    | 'ONLINE_NOT_CONFIRMED'
-    | 'NO_ACCOUNT'
-    | null;
+  /**
+   * Por que `UNKNOWN`, para a tela dizer em vez de calar. Numa parada
+   * `NOT_RECEIVED` guarda o que o SISTEMA diria dela (a razao que levou o
+   * operador a decidir), ou nulo quando o sistema tinha uma forma.
+   */
+  unknownReason: StopUnknownReason;
+  /**
+   * A nota DECLARADA em dinheiro, crua, ou nulo: a do motoboy no portal, ou a
+   * da resolucao do operador quando ela e que veio curta. E o numero dito —
+   * nunca ajustado ao saldo. Quando ela e menor que o saldo, a parada e
+   * `UNKNOWN`/`UNDERPAID_DECLARED` e a tela mostra os dois numeros.
+   */
+  declaredTenderedCents: number | null;
 };
 
 export type CollectSummary = {
@@ -317,9 +365,14 @@ function resolveMethod(stop: RunStopInput): {
 /**
  * A NOTA que o cliente entregou, em dinheiro: o motoboy declarou, ou o ticket
  * combinou ("troco para R$ 100"), ou ninguem disse — e ai a nota e o saldo
- * (sem troco). Uma nota MENOR que o saldo nao e aceita como nota: ela seria
- * um recebimento parcial, que a baixa nao representa; a parcela e travada
- * no saldo e o troco fica zero.
+ * (sem troco).
+ *
+ * A nota DECLARADA menor que o saldo nao chega aqui: `planStop` a transforma
+ * em `UNKNOWN`/`UNDERPAID_DECLARED` (26/09/2026) — ate entao ela era elevada
+ * ao saldo em silencio e a declaracao real sumia do plano. A nota COMBINADA no
+ * pedido menor que o saldo continua travada no saldo: ela foi validada contra
+ * o total no ato do pedido, e so fica menor se a conta cresceu depois — um
+ * caso em que o ticket nao e testemunha de nada, e o saldo e o que se cobra.
  */
 function cashPart(stop: RunStopInput, remaining: number): PlannedPart {
   const declared =
@@ -335,18 +388,28 @@ function cashPart(stop: RunStopInput, remaining: number): PlannedPart {
   };
 }
 
+/**
+ * As parcelas da RESOLUCAO do operador, ou o motivo de nao aceita-la.
+ *
+ * `null` = a resolucao nao traz forma (nao e desta funcao decidir; ver
+ * `NOT_RECEIVED` em `planStop`). `{ underpaid }` = a nota em dinheiro e menor
+ * que o valor a receber: a baixa recusaria (`settlementParts`), e elevar aqui
+ * em silencio faria o recolhimento gravar um recebimento que ninguem declarou.
+ * A tela ja impede isso (`resolutionsReady`); o servidor nao confia na tela.
+ */
 function partsFromResolution(
   resolution: StopResolutionInput,
   remaining: number,
-): PlannedPart[] | null {
+): PlannedPart[] | { underpaid: number } | null {
   if (resolution.payments && resolution.payments.length > 0) {
     const parts: PlannedPart[] = [];
     for (const part of resolution.payments) {
       if (!isRunSettlementMethod(part.method)) return null;
       const tendered =
         part.method === 'CASH'
-          ? Math.max(part.tenderedCents ?? part.amountCents, part.amountCents)
+          ? (part.tenderedCents ?? part.amountCents)
           : part.amountCents;
+      if (tendered < part.amountCents) return { underpaid: tendered };
       parts.push({
         method: part.method,
         amountCents: part.amountCents,
@@ -358,10 +421,8 @@ function partsFromResolution(
   }
   if (resolution.paymentMethod) {
     if (resolution.paymentMethod === 'CASH') {
-      const tendered = Math.max(
-        resolution.tenderedCents ?? remaining,
-        remaining,
-      );
+      const tendered = resolution.tenderedCents ?? remaining;
+      if (tendered < remaining) return { underpaid: tendered };
       return [
         {
           method: 'CASH',
@@ -393,6 +454,7 @@ function planStop(
     parts: [] as PlannedPart[],
     declared: false,
     unknownReason: null,
+    declaredTenderedCents: stop.courierDeclaredTenderedCents,
   };
   if (stop.status === 'CANCELLED') {
     return { ...base, kind: 'CANCELLED', remainingCents: 0 };
@@ -403,6 +465,19 @@ function planStop(
   const remaining = remainingOf(stop);
   if (prepaidProven(stop, remaining)) {
     return { ...base, kind: 'PREPAID', remainingCents: 0 };
+  }
+  const resolved = resolveMethod(stop);
+  if (resolution?.kind === 'NOT_RECEIVED') {
+    // O operador declarou que nada foi recebido nesta porta. Vale com ou sem
+    // conta: nao ha o que registrar, e a parada continua devendo. A razao que
+    // o sistema tinha fica guardada para a trilha dizer o que levou a decisao.
+    return {
+      ...base,
+      kind: 'NOT_RECEIVED',
+      remainingCents: remaining,
+      declared: true,
+      unknownReason: stop.bill ? resolved.unknownReason : 'NO_ACCOUNT',
+    };
   }
   if (!stop.bill) {
     // Saldo na porta e nenhuma conta para receber. A baixa unitaria recusa
@@ -420,6 +495,15 @@ function planStop(
   }
   if (resolution) {
     const parts = partsFromResolution(resolution, remaining);
+    if (parts && 'underpaid' in parts) {
+      return {
+        ...base,
+        kind: 'UNKNOWN',
+        remainingCents: remaining,
+        unknownReason: 'UNDERPAID_DECLARED',
+        declaredTenderedCents: parts.underpaid,
+      };
+    }
     if (parts) {
       const isCash = parts.every((part) => part.method === 'CASH');
       return {
@@ -431,7 +515,6 @@ function planStop(
       };
     }
   }
-  const resolved = resolveMethod(stop);
   if (resolved.method === null) {
     return {
       ...base,
@@ -441,6 +524,20 @@ function planStop(
     };
   }
   if (resolved.method === 'CASH') {
+    if (
+      stop.courierDeclaredTenderedCents !== null &&
+      stop.courierDeclaredTenderedCents < remaining
+    ) {
+      // A nota declarada nao cobre o saldo: recebimento parcial, que a baixa
+      // nao representa. Nao se eleva ao saldo — o operador decide (a conta
+      // esta certa? o motoboy errou a nota? faltou dinheiro na porta?).
+      return {
+        ...base,
+        kind: 'UNKNOWN',
+        remainingCents: remaining,
+        unknownReason: 'UNDERPAID_DECLARED',
+      };
+    }
     return {
       ...base,
       kind: 'CASH',
@@ -579,6 +676,8 @@ export function buildCollectSummary(
         unknown.push({
           deliveryId: stop.deliveryId,
           remainingCents: item.remainingCents,
+          reason: item.unknownReason,
+          declaredTenderedCents: item.declaredTenderedCents,
         });
         blockers.push({
           code: 'PAYMENT_UNKNOWN',
@@ -590,8 +689,15 @@ export function buildCollectSummary(
                 ? 'Cartão na porta sem dizer se foi crédito ou débito: informe a forma no recolhimento.'
                 : item.unknownReason === 'ONLINE_NOT_CONFIRMED'
                   ? 'Pagamento online não confirmado e saldo em aberto: informe como o cliente pagou.'
-                  : 'Forma de pagamento desconhecida: informe como o cliente pagou.',
+                  : item.unknownReason === 'UNDERPAID_DECLARED'
+                    ? 'A nota declarada em dinheiro é menor que o saldo da conta: confira o que foi recebido nesta parada.'
+                    : 'Forma de pagamento desconhecida: informe como o cliente pagou.',
         });
+        break;
+      case 'NOT_RECEIVED':
+        // Nada entrou e nada e inventado: nao soma na especie, nao e
+        // eletronico, nao e desconhecido — foi decidido. A corrida fica
+        // pendente por esta parada (`STOP_NOT_RECEIVED`), no servico.
         break;
       case 'CANCELLED':
         break;

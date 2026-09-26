@@ -695,6 +695,62 @@ test("U03: nenhum botao por parada no cartao; 'Acertar so esta parada' vive no i
   assert.equal(view.mutations().length, 0, "abrir e fechar o inspetor nao comanda nada");
 });
 
+test("U03b: trocar de corrida com o inspetor aberto refoca o painel e, ao fechar, devolve o foco ao botao da corrida MOSTRADA", async (t) => {
+  const view = await mount(t);
+  await view.tab("collect");
+  const moreA = view.$(`.rd-run-card[data-run-id="${RUN_A}"] .rd-run-more`);
+  const moreC = view.$(`.rd-run-card[data-run-id="${RUN_C}"] .rd-run-more`);
+  moreA.focus();
+  await view.click(moreA);
+  assert.equal(view.$("#rd-inspector").getAttribute("aria-label"), "Detalhes da corrida de Ana");
+  assert.equal(view.document.activeElement, view.$("#rd-inspector"));
+  // O operador vai ao "Mais" de Carla com o painel de Ana aberto.
+  moreC.focus();
+  await view.click(moreC);
+  await view.flush();
+  const inspector = view.$("#rd-inspector");
+  assert.equal(inspector.getAttribute("aria-label"), "Detalhes da corrida de Carla");
+  assert.equal(view.document.activeElement, inspector, "o painel e refocado na corrida nova");
+  assert.equal(moreC.getAttribute("aria-expanded"), "true");
+  assert.equal(moreA.getAttribute("aria-expanded"), "false");
+  await view.key(inspector, "Escape");
+  assert.equal(view.$("#rd-inspector"), null);
+  await view.flush();
+  assert.equal(view.document.activeElement, moreC, "o foco volta ao botao da corrida que estava aberta, nao ao da primeira");
+  assert.equal(view.mutations().length, 0);
+});
+
+test("U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 parada · Na loja', 'loja e 1 parada'", async (t) => {
+  const view = await mount(t);
+  await view.tab("collect");
+  const cardC = view.$(`.rd-run-card[data-run-id="${RUN_C}"]`);
+  assert.equal(text(cardC.querySelector(".rd-run-progress")), "1/1 parada");
+  assert.equal(
+    cardC.querySelector(".rd-run-progress").getAttribute("aria-label"),
+    "1 de 1 parada concluída",
+  );
+  assert.equal(cardC.getAttribute("aria-label"), "Corrida de Carla · 1 de 1 parada · Na loja");
+  assert.equal(
+    cardC.querySelector(".rd-runline").getAttribute("aria-label"),
+    "Trajeto da corrida: loja e 1 parada",
+  );
+  // O plural continua o plural.
+  const cardA = view.$(`.rd-run-card[data-run-id="${RUN_A}"]`);
+  assert.equal(text(cardA.querySelector(".rd-run-progress")), "2/2 paradas");
+  assert.equal(
+    cardA.querySelector(".rd-runline").getAttribute("aria-label"),
+    "Trajeto da corrida: loja e 2 paradas",
+  );
+  // A chave generica de fechar existe nos DOIS catalogos (era chave crua no aria-label).
+  const { default: i18next } = await import("i18next");
+  assert.equal(i18next.t("common.close"), "Fechar");
+  const { default: enUS } = await import("../i18n/locales/en-US.ts");
+  assert.equal(enUS.common.close, "Close");
+  assert.equal(enUS.delivery.run.line.aria_one, "Run path: store and {{count}} stop");
+  assert.equal(enUS.delivery.run.stopsProgress_one, "{{done}}/{{total}} stop");
+  assert.equal(enUS.delivery.run.cardAria_one, "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}");
+});
+
 /* ------------------------------------------------------------------------ */
 /* U05 / U06 — recolher em uma acao                                          */
 /* ------------------------------------------------------------------------ */
@@ -985,6 +1041,196 @@ test("U10b: timeout sem gravacao devolve o botao com a MESMA chave; releitura qu
   );
 });
 
+test("U10c: timeout e a releitura volta com OUTRA versao: a chave fecha, o cartao pede outro toque (nunca 409 de fingerprint)", async (t) => {
+  const view = await mount(t);
+  let collectAttempt = 0;
+  view.handlers.deliveryRunCollect = async () => {
+    collectAttempt += 1;
+    if (collectAttempt === 1)
+      throw new ApiError("timeout", 0, null, "timeout", "request_timeout");
+    return settledResult(RUN_A, "rcpt_000000BASE01");
+  };
+  // Alguem mexeu numa parada em outro aparelho: versao 4, mesmo resumo, nada recolhido.
+  // O servidor e um so: o instantaneo seguinte diz o mesmo que a releitura.
+  view.handlers.deliveryRun = async () => {
+    const current = runA({ version: 4 });
+    view.state.data = { ...view.state.data, runs: [current, runB(), runC()] };
+    return current;
+  };
+  await view.tab("collect");
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  await view.click(card.querySelector(".rd-collect-cta"));
+  await view.flush();
+  assert.equal(card.dataset.collect, "conflict", "base diferente = gesto novo");
+  assert.equal(
+    text(card.querySelector(".rd-collect-status span")),
+    "A corrida mudou em outro aparelho: confira o novo valor.",
+  );
+  assert.equal(card.querySelector(".rd-collect-cta").disabled, false, "o toque seguinte e oferecido");
+  await view.click(card.querySelector(".rd-collect-cta"));
+  const [first, second] = view.collectCalls();
+  assert.equal(first.args[3].version, 3);
+  assert.equal(second.args[3].version, 4, "If-Match leva a versao relida");
+  assert.notEqual(
+    first.args[3].idempotencyKey,
+    second.args[3].idempotencyKey,
+    "a base mudou: a mesma chave sobre outra base seria o fingerprint recusado",
+  );
+  assert.equal(card.dataset.collect, "done");
+});
+
+test("U10d: timeout e a releitura volta com OUTRO resumo: 'O resumo mudou', valor novo no botao, chave nova", async (t) => {
+  const view = await mount(t);
+  view.handlers.deliveryRunCollect = async () => {
+    throw new ApiError("timeout", 0, null, "timeout", "request_timeout");
+  };
+  view.handlers.deliveryRun = async () => {
+    const current = runA({
+      collect: collectA({ expectedCashCents: 12000, cashSalesCents: 10000, summaryVersion: "sv-bbbbbbbb" }),
+    });
+    view.state.data = { ...view.state.data, runs: [current, runB(), runC()] };
+    return current;
+  };
+  await view.tab("collect");
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  await view.click(card.querySelector(".rd-collect-cta"));
+  await view.flush();
+  assert.equal(card.dataset.collect, "conflict");
+  assert.equal(
+    text(card.querySelector(".rd-collect-status span")),
+    "O resumo mudou: confira o novo valor.",
+  );
+  assert.equal(text(card.querySelector(".rd-collect-cta")), "Recolher R$ 120,00", "o valor relido, nao o mostrado");
+  assert.equal(view.toasts.length, 0, "conflito nao vira toast nem 'falhou'");
+});
+
+test("U10e: 504 do gateway sem `code` e incerteza, nao recusa: 'Confirmando…', releitura, e a MESMA chave na retentativa", async (t) => {
+  const view = await mount(t);
+  let collectAttempt = 0;
+  view.handlers.deliveryRunCollect = async () => {
+    collectAttempt += 1;
+    if (collectAttempt === 1) throw new ApiError("gateway", 504, "<html>Gateway Time-out</html>");
+    return settledResult(RUN_A, "rcpt_000000GW0001");
+  };
+  view.handlers.deliveryRun = async () => runA();
+  await view.tab("collect");
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  await view.click(card.querySelector(".rd-collect-cta"));
+  await view.flush();
+  assert.equal(
+    view.calls.filter((call) => call.method === "deliveryRun").length,
+    1,
+    "a verdade e relida do servidor antes de qualquer toque",
+  );
+  assert.equal(card.dataset.collect, "idle", "mesma base e nada gravado: o botao volta");
+  assert.equal(view.toasts.length, 0, "nenhum 'Nao foi possivel recolher' para uma resposta que nao veio do servidor");
+  await view.click(card.querySelector(".rd-collect-cta"));
+  const [first, second] = view.collectCalls();
+  assert.equal(first.args[3].idempotencyKey, second.args[3].idempotencyKey, "o mesmo gesto, a mesma chave");
+  assert.equal(card.dataset.collect, "done");
+});
+
+test("U10f: IDEMPOTENCY_COMMAND_PENDING / OUTCOME_UNKNOWN nao rodam a chave; FINGERPRINT_MISMATCH pede outro toque", async (t) => {
+  const view = await mount(t);
+  const codes = [
+    { code: "IDEMPOTENCY_COMMAND_PENDING", leaseExpiresAt: iso(-1) },
+    { code: "IDEMPOTENCY_OUTCOME_UNKNOWN" },
+  ];
+  let collectAttempt = 0;
+  view.handlers.deliveryRunCollect = async () => {
+    collectAttempt += 1;
+    if (collectAttempt <= 2) throw new ApiError("conflict", 409, codes[collectAttempt - 1]);
+    if (collectAttempt === 3) throw new ApiError("conflict", 409, { code: "IDEMPOTENCY_FINGERPRINT_MISMATCH" });
+    return settledResult(RUN_A, "rcpt_000000IDEM01");
+  };
+  view.handlers.deliveryRun = async () => runA();
+  await view.tab("collect");
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  const cta = () => card.querySelector(".rd-collect-cta");
+  await view.click(cta());
+  await view.flush();
+  assert.equal(card.dataset.collect, "idle", "PENDING: relido, nada gravado, botao de volta");
+  await view.click(cta());
+  await view.flush();
+  assert.equal(card.dataset.collect, "idle", "OUTCOME_UNKNOWN: idem");
+  await view.click(cta());
+  await view.flush();
+  assert.equal(card.dataset.collect, "conflict", "FINGERPRINT: a chave desta base nao serve mais");
+  assert.equal(
+    text(card.querySelector(".rd-collect-status span")),
+    "A corrida mudou em outro aparelho: confira o novo valor.",
+  );
+  await view.click(cta());
+  const keys = view.collectCalls().map((call) => call.args[3].idempotencyKey);
+  assert.equal(keys.length, 4);
+  assert.equal(keys[0], keys[1], "PENDING nao roda a chave");
+  assert.equal(keys[1], keys[2], "OUTCOME_UNKNOWN nao roda a chave");
+  assert.notEqual(keys[2], keys[3], "FINGERPRINT fecha o gesto: chave nova");
+  assert.equal(view.toasts.length, 1, "so o sucesso final vira toast");
+  assert.equal(view.toasts[0].tone, "success");
+});
+
+test("U10g: releitura que diz 'recolhida' SEM recibo: 'Corrida recolhida', mas sem 'Ver recibo' inventado", async (t) => {
+  const view = await mount(t);
+  view.handlers.deliveryRunCollect = async () => {
+    throw new ApiError("timeout", 0, null, "timeout", "request_timeout");
+  };
+  // Recolhida (collectedAt) mas ainda na loja e sem recibo gravado: fica em
+  // "Recolher" — e o instantaneo seguinte diz o mesmo que a releitura.
+  view.handlers.deliveryRun = async () => {
+    const current = runA({
+      version: 4,
+      phase: "AT_STORE",
+      collectedAt: iso(0),
+      returnedAt: iso(0),
+      collectionReceiptId: null,
+    });
+    view.state.data = { ...view.state.data, runs: [current, runB(), runC()] };
+    return current;
+  };
+  await view.tab("collect");
+  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`));
+  await view.flush();
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  assert.ok(card, "o cartao continua em Recolher");
+  assert.equal(card.dataset.collect, "done");
+  assert.match(text(card.querySelector(".rd-collect-done")), /Corrida recolhida/);
+  assert.equal(view.buttonNamed("Ver recibo"), undefined, "sem id de recibo nao ha botao para um recibo que nao existe");
+  assert.equal(view.calls.filter((call) => call.method === "deliveryRunReceipt").length, 0);
+});
+
+test("U10h: releitura que diz 'recolhida' COM recibo oferece 'Ver recibo' com o id do servidor", async (t) => {
+  const view = await mount(t);
+  view.handlers.deliveryRunCollect = async () => {
+    throw new ApiError("timeout", 0, null, "timeout", "request_timeout");
+  };
+  view.handlers.deliveryRun = async () =>
+    runA({
+      version: 4,
+      phase: "AT_STORE",
+      collectedAt: iso(0),
+      returnedAt: iso(0),
+      settlementPendingReason: "CASH_REGISTER_CLOSED",
+      collectionReceiptId: "rcpt_000000PENDRC",
+    });
+  view.handlers.deliveryRunReceipt = async () => ({
+    receiptId: "rcpt_000000PENDRC",
+    runId: RUN_A,
+    collectedAt: iso(0),
+    collectedBy: "Maria",
+    summary: collectA(),
+  });
+  await view.tab("collect");
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  await view.click(card.querySelector(".rd-collect-cta"));
+  await view.flush();
+  assert.equal(card.dataset.collect, "pending");
+  const receipt = view.buttonNamed("Ver recibo");
+  assert.ok(receipt);
+  await view.click(receipt);
+  assert.match(spaced(view.$("#rd-inspector")), /Recibo PENDRC/);
+});
+
 /* ------------------------------------------------------------------------ */
 /* U11 — caixa fechado                                                       */
 /* ------------------------------------------------------------------------ */
@@ -1194,6 +1440,61 @@ test("M05/M06: com um cartao selecionado a ordem congela; o que chega entra no f
   await view.click(chip);
   assert.deepEqual(order(), [runD.id, RUN_A, RUN_C], "reordenar aplica a ordem do servidor");
   assert.equal(view.$(".rd-band-new"), null);
+  assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
+});
+
+test("M06b: com um cartao selecionado, filtrar (busca ou ficha) NAO e 'N novas': o recorte novo reinicia a ancoragem", async (t) => {
+  const view = await mount(t);
+  await view.tab("collect");
+  const order = () => view.$$('[data-band="collect"] > .rd-run-card').map((card) => card.dataset.runId);
+  assert.deepEqual(order(), [RUN_A, RUN_C]);
+  // Um pino selecionado congela a ordem.
+  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-runline-node[data-stop-id="s1"]`));
+  // Digitar na busca: so Carla casa. Nada chegou — nenhum chip.
+  const search = view.$('input[type="search"]');
+  await view.type(search, "1004");
+  assert.deepEqual(order(), [RUN_C]);
+  assert.equal(view.$(".rd-band-new"), null, "resultado de filtro nao e 'nova'");
+  await view.type(search, "");
+  assert.deepEqual(order(), [RUN_A, RUN_C], "limpar a busca volta a lista inteira, tambem sem chip");
+  assert.equal(view.$(".rd-band-new"), null);
+  // Pressionar a ficha de um entregador: idem.
+  const ficheC = view.$$(".rd-courier").find((fiche) => text(fiche).includes("Carla"));
+  assert.ok(ficheC, "a ficha de Carla");
+  await view.click(ficheC);
+  assert.equal(ficheC.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(order(), [RUN_C]);
+  assert.equal(view.$(".rd-band-new"), null, "ficha pressionada nao e 'nova'");
+  await view.click(ficheC);
+  assert.deepEqual(order(), [RUN_A, RUN_C]);
+  assert.equal(view.$(".rd-band-new"), null);
+  // A ancoragem continua valendo para o que CHEGA de fato com o filtro ativo.
+  await view.type(search, "Cliente");
+  assert.deepEqual(order(), [RUN_A, RUN_C]);
+  const runD = runC({
+    id: "run_01HNEWDDDDDDDD",
+    courierId: "courier-d",
+    stopIds: ["s5"],
+    dispatchedAt: iso(20),
+  });
+  const next = snapshot();
+  next.couriers.push(courier({ id: "courier-d", name: "Duda" }));
+  next.deliveries.push(
+    stop({
+      id: "s5",
+      code: "1005",
+      customerName: "Cliente Cinco",
+      courierId: "courier-d",
+      courierName: "Duda",
+      dispatchedAt: iso(20),
+      runId: runD.id,
+      courierReportedReturnAt: iso(1),
+    }),
+  );
+  next.runs = [runD, runA(), runC()];
+  await view.pushSnapshot(next);
+  assert.deepEqual(order(), [RUN_A, RUN_C, runD.id], "o que chegou entra no fim");
+  assert.equal(text(view.$(".rd-band-new")), "1 nova · Reordenar");
   assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
 });
 

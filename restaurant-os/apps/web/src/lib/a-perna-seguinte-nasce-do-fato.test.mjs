@@ -70,14 +70,23 @@ function ate(fonte, inicio, fim) {
   return trecho(fonte, inicio, fim).slice(0, -fim.length);
 }
 
-/** Os calculos de `frac` dos dois motores, recortados do arquivo real. */
+/**
+ * Os calculos de `frac` dos dois motores, recortados do arquivo real.
+ *
+ * O recorte do Leaflet mudou de marcador em 26/09/2026: ele terminava em
+ * `moving ||= fraction < 1;`, e essa linha deixou de existir de proposito —
+ * o Leaflet passou a exigir `simSpeed > 0` para manter o laco vivo (paridade
+ * com o Mapbox, achado B7) e a guardar `Number.isFinite(fraction)` antes de
+ * escrever posicao (achado B2). O recorte agora para na MESMA guarda que o do
+ * Mapbox, e continua sendo o calculo real da fracao.
+ */
 const motores = await importarTs(
   [
     "export function fracMapbox(now, simSpeed, entry) {\n" +
       `${ate(mapbox, "const elapsed = ((now - entry.dispatchedMs)", "if (!Number.isFinite(frac))")}\nreturn frac;` +
       "\n}",
     "export function fracLeaflet(now, simSpeed, vehicle) {\n" +
-      `let moving = false;\n${trecho(leaflet, "const elapsed = ((now - vehicle.dispatchedMs)", "moving ||= fraction < 1;")}\nreturn fraction;` +
+      `${ate(leaflet, "const elapsed = ((now - vehicle.dispatchedMs)", "if (!Number.isFinite(fraction))")}\nreturn fraction;` +
       "\n}",
   ].join("\n"),
 );
@@ -324,6 +333,187 @@ test("a conclusao de uma parada do MEIO nunca inicia a volta", () => {
   // O traco da corrida vai loja -> A -> B e NAO inclui a volta enquanto B
   // ainda esta na rua.
   assert.deepEqual(caminho[caminho.length - 1], PERNA_B[PERNA_B.length - 1]);
+});
+
+// ---------------------------------------------------------------------------
+// M6 (26/09/2026) — entrega FORA DE ORDEM: a ultima por routeSeq baixa antes.
+// ---------------------------------------------------------------------------
+
+/** Corrida A -> B em que B (a ultima por `routeSeq`) foi entregue PRIMEIRO. */
+function corridaBAntesDeA(overA = {}) {
+  const A = parada({
+    id: "A",
+    routeSeq: 1,
+    lat: -23.56,
+    lng: -46.64,
+    routeGeometry: PERNA_A,
+    routeDurationSec: 600,
+    etaMinutes: 10,
+    customerName: "Cliente A",
+    ...overA,
+  });
+  const B = parada({
+    id: "B",
+    routeSeq: 2,
+    lat: -23.57,
+    lng: -46.65,
+    routeGeometry: PERNA_B,
+    routeDurationSec: null,
+    etaMinutes: 16,
+    customerName: "Cliente B",
+    status: "DELIVERED",
+    deliveredAt: iso(SAIDA + 20 * MIN),
+    courierReportedDeliveredAt: iso(SAIDA + 20 * MIN),
+    returnGeometry: VOLTA,
+    returnRouteDurationSec: 480,
+  });
+  return { A, B, lista: [A, B] };
+}
+
+test("B (ultima por routeSeq) entregue as 20:20 com A ainda na rua: NADA volta — nem o traco, nem a moto", () => {
+  const { lista } = corridaBAntesDeA();
+  const plano = planRuns(lista, LOJA);
+  const [run] = plano.runs;
+  assert.equal(run.runCompletedAt, null, "a corrida nao terminou: A esta na rua");
+  // O traco termina em B; a volta NAO entra enquanto A esta na rua. Antes,
+  // bastava B (a ultima da lista) estar entregue para o caminho de casa
+  // aparecer, com a moto ainda rumo a A.
+  assert.deepEqual(run.path[run.path.length - 1], PERNA_B[PERNA_B.length - 1]);
+  assert.equal(
+    run.path.filter(([lng, lat]) => lng === LOJA.lng && lat === LOJA.lat).length,
+    1,
+    "a loja so aparece na saida",
+  );
+  const postoB = plano.byDelivery.get("B").stop;
+  assert.equal(postoB.last, true);
+  assert.equal(postoB.returnLeg, null, "a volta nao pertence a quem ainda tem companheiro na rua");
+  assert.equal(movementStart(lista[1], postoB), null, "B nao carrega moto");
+  // A moto e de A, indo entregar — nao voltando.
+  const postoA = plano.byDelivery.get("A").stop;
+  assert.equal(postoA.lead, true);
+  const motoA = movementStart(lista[0], postoA);
+  assert.ok(motoA);
+  assert.equal(motoA.returning, false);
+  assert.equal(motoA.startedAt, iso(SAIDA));
+});
+
+test("A baixada depois (20:35): a volta nasce as 20:35 — o MAIOR carimbo —, nao no 20:20 de B", () => {
+  const { lista } = corridaBAntesDeA({
+    status: "DELIVERED",
+    deliveredAt: iso(SAIDA + 35 * MIN),
+    courierReportedDeliveredAt: iso(SAIDA + 35 * MIN),
+    routeDurationSec: null,
+  });
+  const plano = planRuns(lista, LOJA);
+  const [run] = plano.runs;
+  assert.equal(run.runCompletedAt, iso(SAIDA + 35 * MIN));
+  // Agora sim o traco vai ate a loja.
+  assert.deepEqual(run.path[run.path.length - 1], [LOJA.lng, LOJA.lat]);
+  const postoB = plano.byDelivery.get("B").stop;
+  assert.equal(postoB.lead, true, "baixadas todas, a moto fica com a ultima");
+  assert.deepEqual(postoB.returnLeg, VOLTA);
+  assert.equal(postoB.runCompletedAt, iso(SAIDA + 35 * MIN));
+  const volta = movementStart(lista[1], postoB);
+  assert.ok(volta);
+  assert.equal(volta.returning, true);
+  assert.equal(
+    volta.startedAt,
+    iso(SAIDA + 35 * MIN),
+    "a volta ancorou no carimbo de B (20:20) e pulou 15 minutos de corrida",
+  );
+  assert.equal(volta.durationSec, 480);
+  // Dez segundos depois do fato a moto acabou de sair — nao esta a 15 min
+  // de casa.
+  const entrada = {
+    dispatchedMs: Date.parse(volta.startedAt),
+    durationSec: volta.durationSec,
+    haltMs: null,
+  };
+  const agora = SAIDA + 35 * MIN + 10_000;
+  assert.ok(Math.abs(motores.fracMapbox(agora, 1, entrada) - 10 / 480) < 1e-9);
+  assert.ok(Math.abs(motores.fracLeaflet(agora, 1, entrada) - 10 / 480) < 1e-9);
+  // E a assinatura da corrida muda com o carimbo que ancora a volta.
+  const antes = planRuns(corridaBAntesDeA().lista, LOJA).runs[0].signature;
+  assert.notEqual(run.signature, antes);
+});
+
+// ---------------------------------------------------------------------------
+// B1 (26/09/2026) — fato ANTERIOR a saida da loja: prende os dois.
+// ---------------------------------------------------------------------------
+
+test("A 'concluida' 5 min ANTES da saida: B parte na saida, offset 0, e a promessa nao vence cedo", () => {
+  const { lista } = corridaAB(SAIDA - 5 * MIN);
+  const { movimento } = movimentoDe(lista, "B");
+  assert.ok(movimento);
+  assert.equal(movimento.returning, false);
+  // Antes: startedAt = 19:55 (o fato) e offsetSec = 0 -> `startedAt -
+  // offsetSec` caia ANTES da saida, e a moto de B andava 5 min adiantada.
+  assert.equal(movimento.startedAt, iso(SAIDA), "startedAt preso na saida");
+  assert.equal(movimento.offsetSec, 0);
+  assert.equal(Date.parse(movimento.startedAt) - movimento.offsetSec * 1000, SAIDA);
+  const entrada = {
+    dispatchedMs: Date.parse(movimento.startedAt),
+    durationSec: movimento.durationSec,
+    haltMs: null,
+  };
+  // Tres minutos depois da saida: metade da perna de 6 min (adiantada,
+  // estaria em 8/6 e "chegada").
+  const agora = SAIDA + 3 * MIN;
+  assert.ok(Math.abs(motores.fracMapbox(agora, 1, entrada) - 0.5) < 1e-9);
+  assert.ok(Math.abs(motores.fracLeaflet(agora, 1, entrada) - 0.5) < 1e-9);
+  // A promessa de B e de 16 min desde a loja: aos 15 NAO venceu (antes vencia
+  // aos 11, porque o relogio da saida estava 5 min atrasado).
+  const plano = planRuns(lista, LOJA);
+  const postoB = plano.byDelivery.get("B").stop;
+  assert.equal(simulationArrived(lista[1], SAIDA + 15 * MIN, 1, postoB), false);
+  assert.equal(simulationArrived(lista[1], SAIDA + 16 * MIN, 1, postoB), true);
+});
+
+// ---------------------------------------------------------------------------
+// B2 (26/09/2026) — carimbo ilegivel na volta: sem moto, nunca NaN.
+// ---------------------------------------------------------------------------
+
+test("volta com carimbo ilegivel: movementStart devolve null em vez de um relogio NaN", () => {
+  // A corrida inteira "concluiu", mas o carimbo de B nao se le.
+  const { lista } = corridaAB(SAIDA + 7 * MIN, {
+    status: "DELIVERED",
+    deliveredAt: "ontem a noite",
+    courierReportedDeliveredAt: null,
+    routeDurationSec: null,
+  });
+  const plano = planRuns(lista, LOJA);
+  assert.equal(plano.runs[0].runCompletedAt, null);
+  const postoB = plano.byDelivery.get("B").stop;
+  assert.equal(postoB.lead, true);
+  // A corrida concluiu (status de todas): o traco da volta pode ser
+  // desenhado. O que NAO existe e o relogio da moto — desenhavel nao e
+  // andavel.
+  assert.deepEqual(postoB.returnLeg, VOLTA);
+  assert.equal(movementStart(lista[1], postoB), null, "sem relogio nao ha moto");
+  // E a entrega SOZINHA (sem plano de corrida) responde o mesmo: antes o
+  // fallback `?? delivery.deliveredAt` devolvia a string crua, `Date.parse`
+  // dava NaN e `pointAt(..., NaN)` chegava ao `setLatLng([NaN, NaN])`.
+  const solo = parada({
+    id: "S",
+    routeSeq: 1,
+    lat: -23.57,
+    lng: -46.65,
+    routeGeometry: PERNA_B,
+    etaMinutes: 16,
+    customerName: "Cliente S",
+    status: "DELIVERED",
+    deliveredAt: "ontem a noite",
+    returnGeometry: VOLTA,
+    returnRouteDurationSec: 480,
+  });
+  assert.equal(movementStart(solo), null);
+  // Com carimbo legivel a solo volta normalmente.
+  const soloOk = { ...solo, deliveredAt: iso(SAIDA + 25 * MIN) };
+  const volta = movementStart(soloOk);
+  assert.ok(volta);
+  assert.equal(volta.returning, true);
+  assert.equal(volta.startedAt, iso(SAIDA + 25 * MIN));
+  assert.ok(Number.isFinite(Date.parse(volta.startedAt)));
 });
 
 // ---------------------------------------------------------------------------

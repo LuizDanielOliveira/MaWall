@@ -67,6 +67,9 @@ function snapshot(
   const origin = partial.origin === undefined ? ORIGIN : partial.origin;
   return {
     origin,
+    // Sem fuso por padrao: as horas legiveis saem em UTC, como o servico
+    // anota. Os testes de fuso passam `timeZone` explicitamente.
+    timeZone: null,
     stops,
     couriers,
     matrix: origin
@@ -273,6 +276,89 @@ describe('ArrivalService — regra da sugestao', () => {
     );
   });
 
+  it('M1 (26/09/2026): entregador NA RUA com retorno previsto vencido NUNCA e DEPART_NOW — WAIT_FOR_READY, sem parada esperando, motivo diz que a previsao venceu', async () => {
+    const { service, rows } = build(
+      snapshot(
+        [stop('a'), stop('b')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            // returnDueAt 11:53, agora 12:00: sete minutos vencidos.
+            availableAt: at(-7),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.plan?.status).toBe('FEASIBLE');
+    // O planner calcula a saida a partir de agora (nao inventa atraso)...
+    expect(out.plan?.runs[0].departAt).toBe(NOW_ISO);
+    expect(out.plan?.runs[0].reasons.join(' ')).toContain(
+      'retorno previsto de k1 (11:53) vencido',
+    );
+    // ...mas a sugestao nao afirma presenca: previsao nao virou fato.
+    expect(out.suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      courierId: 'k1',
+      departAt: NOW_ISO,
+      waitingForStopIds: [],
+    });
+    expect(out.suggestion?.reasons).toContain(
+      'retorno previsto (11:53) vencido; entregador k1 ainda em rota',
+    );
+    expect(out.suggestion?.reasons.join(' ')).not.toContain('disponivel agora');
+    // O registro guarda a mesma sugestao.
+    const record = rows[0].decisionData as DecisionRecord;
+    expect(
+      (record.recommendation as { suggestion: { kind: string } }).suggestion
+        .kind,
+    ).toBe('WAIT_FOR_READY');
+    // O fallback pela parada despachada (stop.returnDueAt) e a mesma coisa.
+    const { service: pelaParada } = build(
+      snapshot(
+        [stop('a')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(-1),
+            availableBasis: 'stop.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const outParada = await pelaParada.departures(TENANT, BRANCH, NOW);
+    expect(outParada.suggestion?.kind).toBe('WAIT_FOR_READY');
+    expect(outParada.suggestion?.reasons.join(' ')).toContain(
+      'retorno previsto (11:59) vencido',
+    );
+  });
+
+  it('M2 (26/09/2026): com o fuso da filial as horas dos motivos saem no relogio da parede; sem fuso, UTC', async () => {
+    const stops = [stop('a'), stop('b', { readyAt: at(6), readyBasis: 'forecast' })];
+    const naRua = courier('k1', {
+      status: 'ON_ROUTE',
+      availableAt: at(-7),
+      availableBasis: 'run.returnDueAt',
+    });
+    const { service: sp } = build(
+      snapshot(stops, [naRua], { timeZone: 'America/Sao_Paulo' }),
+    );
+    const outSp = await sp.departures(TENANT, BRANCH, NOW);
+    // 12:06Z = 09:06 em Sao Paulo; 11:53Z = 08:53.
+    expect(outSp.plan?.runs[0].reasons.join(' ')).toContain('(09:06)');
+    expect(outSp.suggestion?.reasons.join(' ')).toContain(
+      'retorno previsto (08:53) vencido',
+    );
+    expect(outSp.suggestion?.reasons.join(' ')).not.toContain('11:53');
+    const { service: utc } = build(snapshot(stops, [naRua]));
+    const outUtc = await utc.departures(TENANT, BRANCH, NOW);
+    expect(outUtc.plan?.runs[0].reasons.join(' ')).toContain('(12:06)');
+    expect(outUtc.suggestion?.reasons.join(' ')).toContain(
+      'retorno previsto (11:53) vencido',
+    );
+  });
+
   it('NO_COURIER quando o plano nao atribuiu por falta de entregador', async () => {
     const { service } = build(snapshot([stop('a'), stop('b')], []));
     const out = await service.departures(TENANT, BRANCH, NOW);
@@ -373,6 +459,59 @@ describe('ArrivalService — modo, registro e dedupe', () => {
     expect((rows[0].decisionData as DecisionRecord).inputsDigest).toBe(
       (rows[1].decisionData as DecisionRecord).inputsDigest,
     );
+  });
+
+  it('B5 (26/09/2026): ao reutilizar o registro, a resposta e o plano e a sugestao GRAVADOS — nunca um recalculo com o decisionId antigo', async () => {
+    const snap = snapshot([stop('a'), stop('b')], [courier('k1')]);
+    const { service, rows } = build(snap);
+    const first = await service.departures(TENANT, BRANCH, NOW);
+    expect(rows).toHaveLength(1);
+    // Marca o registro como a busca local com orcamento poderia ter feito:
+    // outra ordem, outro motivo. O que o operador ve tem de ser ISTO.
+    const record = rows[0].decisionData as DecisionRecord & {
+      recommendation: {
+        plan: { runs: Array<{ reasons: string[]; stops: unknown[] }> };
+        suggestion: { reasons: string[]; stopIds: string[] };
+      };
+    };
+    record.recommendation.plan.runs[0].reasons = ['ordem do registro'];
+    record.recommendation.plan.runs[0].stops = [
+      ...record.recommendation.plan.runs[0].stops,
+    ].reverse();
+    record.recommendation.suggestion.reasons = ['motivo do registro'];
+    record.recommendation.suggestion.stopIds = ['b', 'a'];
+
+    const second = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 30_000),
+    );
+    expect(second.decisionId).toBe(first.decisionId);
+    expect(rows).toHaveLength(1);
+    expect(second.plan?.runs[0].reasons).toEqual(['ordem do registro']);
+    expect(second.plan?.runs[0].stops.map((s) => s.id)).toEqual(
+      [...first.plan!.runs[0].stops.map((s) => s.id)].reverse(),
+    );
+    expect(second.suggestion).toMatchObject({
+      reasons: ['motivo do registro'],
+      stopIds: ['b', 'a'],
+    });
+    // A validade da resposta e a do registro: expira quando ele expira.
+    expect(second.expiresAt).toBe(first.expiresAt);
+    expect(second.computedAt).toBe(first.computedAt);
+    // Registro de outra forma (versao antiga sem `recommendation.plan`): o
+    // recem-calculado vale, e o id continua o do registro.
+    (rows[0].decisionData as { recommendation: unknown }).recommendation = {
+      legado: true,
+    };
+    const third = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 40_000),
+    );
+    expect(third.decisionId).toBe(first.decisionId);
+    expect(third.plan?.runs[0].stops).toHaveLength(2);
+    expect(third.suggestion?.kind).toBe('DEPART_NOW');
   });
 
   it('dedupe: entrada diferente (parada nova) grava um registro novo mesmo dentro do TTL', async () => {
@@ -545,7 +684,12 @@ describe('ArrivalService — dicas para a cozinha', () => {
     expect(out.basedOnNow).toBe(NOW_ISO);
   });
 
-  it('ASSIST: uma dica por parada com pedido, readyBy = saida - folga, blocking na parada que segura a saida', async () => {
+  it('ASSIST: uma dica por parada com pedido AINDA NA COZINHA, readyBy = saida - folga, blocking na parada que segura a saida', async () => {
+    /*
+     * 26/09/2026 (B4): a parada `a` tem prontidao OBSERVADA — ja saiu do
+     * forno — e deixou de ganhar dica: nao ha o que pedir a cozinha. Ate
+     * aqui este teste esperava `['a', 'b']`; a mudanca e a intencao.
+     */
     const { service } = build(
       snapshot(
         [
@@ -557,7 +701,7 @@ describe('ArrivalService — dicas para a cozinha', () => {
       ),
     );
     const out = await service.departureHints(TENANT, BRANCH, NOW);
-    expect(out.hints.map((h) => h.deliveryId).sort()).toEqual(['a', 'b']);
+    expect(out.hints.map((h) => h.deliveryId)).toEqual(['b']);
     const b = out.hints.find((h) => h.deliveryId === 'b')!;
     expect(b).toMatchObject({
       orderId: 'order-b',
@@ -567,15 +711,91 @@ describe('ArrivalService — dicas para a cozinha', () => {
       runStopCount: 3,
       blocking: true,
     });
-    expect(out.hints.find((h) => h.deliveryId === 'a')?.blocking).toBe(false);
   });
 
-  it('quando tudo ja esta pronto nenhuma parada segura a saida', async () => {
+  it('quando tudo ja esta pronto (observado) a cozinha nao recebe dica nenhuma', async () => {
+    // 26/09/2026 (B4): eram duas dicas com `blocking: false`; pronta e
+    // pronta, e "pronto ate 11:58" as 12:00 nao e pedido, e prazo vencido.
     const { service } = build(
       snapshot([stop('a'), stop('b')], [courier('k1')]),
     );
     const out = await service.departureHints(TENANT, BRANCH, NOW);
-    expect(out.hints).toHaveLength(2);
-    expect(out.hints.every((h) => h.blocking === false)).toBe(true);
+    expect(out.hints).toEqual([]);
+  });
+
+  it('M3 (26/09/2026): blocking e o MESMO conjunto que a doca mostra em waitingForStopIds — prontidao desconhecida segura a saida nas duas telas', async () => {
+    const { service } = build(
+      snapshot(
+        [
+          stop('a', { readyAt: null, readyBasis: 'unknown' }),
+          stop('b'),
+          stop('c', { readyAt: at(6), readyBasis: 'forecast' }),
+        ],
+        [courier('k1')],
+      ),
+    );
+    const doca = await service.departures(TENANT, BRANCH, NOW);
+    expect(doca.suggestion?.kind).toBe('WAIT_FOR_READY');
+    expect([...(doca.suggestion?.waitingForStopIds ?? [])].sort()).toEqual([
+      'a',
+      'c',
+    ]);
+    const cozinha = await service.departureHints(TENANT, BRANCH, NOW);
+    const byId = new Map(cozinha.hints.map((h) => [h.deliveryId, h]));
+    // `a` sem hora: a doca espera por ela; a cozinha tem de dizer o mesmo.
+    // Antes, `blocking` exigia `readyAt !== null` e `a` saia como "nao
+    // segura nada" enquanto a doca dizia "aguardando a".
+    expect(byId.get('a')?.blocking).toBe(true);
+    // `c` e a prontidao mais tardia da corrida: segura.
+    expect(byId.get('c')?.blocking).toBe(true);
+    // `b` esta pronta (observada): sem dica.
+    expect(byId.has('b')).toBe(false);
+    // Subconjunto: toda dica `blocking` esta em waitingForStopIds.
+    for (const hint of cozinha.hints) {
+      if (hint.blocking) {
+        expect(doca.suggestion?.waitingForStopIds).toContain(hint.deliveryId);
+      }
+    }
+  });
+
+  it('M3: quando e o ENTREGADOR que chega depois da prontidao, a parada prevista nao "segura" a saida', async () => {
+    const { service } = build(
+      snapshot(
+        [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(10),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const doca = await service.departures(TENANT, BRANCH, NOW);
+    expect(doca.suggestion?.waitingForStopIds).toEqual(['a']);
+    expect(doca.suggestion?.departAt).toBe(at(10));
+    const cozinha = await service.departureHints(TENANT, BRANCH, NOW);
+    const a = cozinha.hints.find((h) => h.deliveryId === 'a')!;
+    // A doca espera a prontidao de `a`, mas quem segura a SAIDA (10 min) e o
+    // entregador: a cozinha nao ouve que o pedido dela atrasa a moto.
+    expect(a.blocking).toBe(false);
+    expect(a.departAt).toBe(at(10));
+    expect(a.readyBy).toBe(at(8));
+  });
+
+  it('B4 (26/09/2026): readyBy nunca fica no passado — saida agora pede "pronto ate agora", nao "ha dois minutos"', async () => {
+    const { service } = build(
+      snapshot(
+        [stop('a', { readyAt: at(1), readyBasis: 'forecast' })],
+        [courier('k1')],
+      ),
+    );
+    const out = await service.departureHints(TENANT, BRANCH, NOW);
+    const a = out.hints.find((h) => h.deliveryId === 'a')!;
+    // Saida 12:01 menos a folga de 2 min daria 11:59: preso em 12:00.
+    expect(a.departAt).toBe(at(1));
+    expect(a.readyBy).toBe(NOW_ISO);
+    expect(Date.parse(a.readyBy)).toBeGreaterThanOrEqual(NOW.getTime());
+    expect(a.blocking).toBe(true);
   });
 });

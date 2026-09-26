@@ -56,24 +56,52 @@ export function compareDepartureHints(
 }
 
 /**
- * A dica de cada PEDIDO. Um pedido com mais de uma dica (duas entregas do
- * mesmo pedido, ou o servidor repetiu) fica com a que bloqueia — e, entre
- * iguais, com a saida mais cedo: e a que a cozinha precisa honrar. Vazio
- * quando o plano venceu ou nao ha resposta.
+ * A dica tem as DUAS horas legiveis? `departAt` e `readyBy` sao o que o selo
+ * escreve; uma que nao se le nao vira selo — e a mesma regra de "prazo
+ * invalido = vencido": nao se mostra hora sem hora. Sem esta guarda, um
+ * `new Date(NaN)` chegava ao `Intl.DateTimeFormat` do cartao e derrubava o
+ * quadro inteiro em render.
  */
-export function departureHintsByOrder(
-  dto: KitchenDepartureHintsDto | null | undefined,
-  nowMs: number,
+export function departureHintReadable(hint: KdsDepartureHint): boolean {
+  return (
+    Number.isFinite(Date.parse(hint.departAt)) &&
+    Number.isFinite(Date.parse(hint.readyBy))
+  );
+}
+
+/**
+ * As dicas LEGIVEIS indexadas por pedido, SEM olhar o prazo do plano: quem
+ * chama decide o vencimento (`departureHintsExpired`) — o board o decide uma
+ * vez por resposta e so refaz o indice quando a resposta muda ou o plano
+ * vence, nunca a cada tique do relogio. Um pedido com mais de uma dica (duas
+ * entregas do mesmo pedido, ou o servidor repetiu) fica com a que bloqueia —
+ * e, entre iguais, com a saida mais cedo: e a que a cozinha precisa honrar.
+ * Uma dica com hora ilegivel e descartada (`departureHintReadable`).
+ */
+export function indexDepartureHints(
+  hints: ReadonlyArray<KdsDepartureHint>,
 ): Map<string, KdsDepartureHint> {
   const byOrder = new Map<string, KdsDepartureHint>();
-  if (!dto || departureHintsExpired(dto, nowMs)) return byOrder;
-  for (const hint of dto.hints) {
+  for (const hint of hints) {
+    if (!departureHintReadable(hint)) continue;
     const current = byOrder.get(hint.orderId);
     if (!current || compareDepartureHints(hint, current) < 0) {
       byOrder.set(hint.orderId, hint);
     }
   }
   return byOrder;
+}
+
+/**
+ * A dica de cada PEDIDO com o prazo aplicado: vazio quando o plano venceu ou
+ * nao ha resposta; caso contrario, o indice de `indexDepartureHints`.
+ */
+export function departureHintsByOrder(
+  dto: KitchenDepartureHintsDto | null | undefined,
+  nowMs: number,
+): Map<string, KdsDepartureHint> {
+  if (!dto || departureHintsExpired(dto, nowMs)) return new Map();
+  return indexDepartureHints(dto.hints);
 }
 
 /**

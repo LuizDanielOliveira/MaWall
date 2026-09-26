@@ -1214,7 +1214,10 @@ export class CourierLinkService {
    *   - declaracao numa parada pre-paga ou cortesia
    *     (`COURIER_DECLARATION_NOT_ALLOWED`): nao ha o que receber nessa
    *     porta, e aceitar uma forma ali criaria "dinheiro" numa entrega que o
-   *     sistema ja sabe estar paga;
+   *     sistema ja sabe estar paga. "Pre-paga" e o que `stopPayment` prova:
+   *     desde 26/09/2026 a intencao online com CONTA EM ABERTO nao prova
+   *     nada — o portal mostra "cobrar" e a declaracao e aceita, porque e
+   *     ela que o recolhimento vai ler para fechar aquela conta;
    *   - a validacao de forma e faixa, que e do DTO no controller.
    *
    * No EMPATE com a baixa (o operador fechou primeiro) a declaracao e gravada

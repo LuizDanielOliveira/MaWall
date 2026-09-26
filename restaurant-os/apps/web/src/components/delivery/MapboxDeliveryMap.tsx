@@ -3155,6 +3155,10 @@ export const MapboxDeliveryMap = memo(
           // no modo leve, 250 ms. Lido por passo — o modo troca sem rearmar.
           getDelayMs: () =>
             liteRef.current ? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS,
+          // Todo `wake` (moveend, superficie de volta, laco recriado) vem
+          // depois de uma pausa deliberada: o medidor nao pode ler a duracao
+          // do arraste como um passo lento (26/09/2026).
+          onWake: () => qualityMeter.current?.markGap(),
         });
         animationLoop.current = loop;
         diag.count("loopsAlive");

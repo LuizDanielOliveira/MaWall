@@ -896,6 +896,9 @@ export const LeafletDeliveryMap = memo(
         if (cameraMoving.current) return;
         cameraMoving.current = true;
         busy.set("camera", true);
+        // A pausa da camera nao e passo lento: o medidor de qualidade nao
+        // pode ler a duracao do arraste como engasgo (26/09/2026).
+        qualityMeter.current?.markGap();
       };
       const cameraEnd = () => {
         if (!cameraMoving.current) return;
@@ -1800,13 +1803,18 @@ export const LeafletDeliveryMap = memo(
                     vehicle.durationSec > 0 ? elapsed / vehicle.durationSec : 1,
                   ),
                 );
-          moving ||= fraction < 1;
+          // Carimbo ilegivel (`dispatchedMs` NaN): sem posicao para escrever.
+          // O Mapbox ja guardava isto; aqui `setLatLng([NaN, NaN])` lancava
+          // dentro do tick e matava o laco inteiro (26/09/2026).
+          if (!Number.isFinite(fraction)) continue;
           // EM MOVIMENTO: o mesmo criterio do Mapbox (andando, relogio
-          // correndo, rota com comprimento), trocado so na transicao.
-          setVehicleMoving(
-            vehicle,
-            fraction < 1 && simSpeed > 0 && vehicle.total > 0 && !reduceMotion,
-          );
+          // correndo, rota com comprimento). E o MESMO criterio que mantem o
+          // laco vivo: com `simSpeed` 0 o relogio simulado nao anda, e um
+          // laco acordado para nao mover nada era rAF a 8 Hz por nada
+          // (26/09/2026; o Mapbox ja exigia `simSpeed > 0`).
+          const inMotion = fraction < 1 && simSpeed > 0 && vehicle.total > 0;
+          moving ||= inMotion;
+          setVehicleMoving(vehicle, inMotion && !reduceMotion);
           // PARADO no destino (dado real: chegou e a posicao nao muda mais).
           // Ha quanto tempo: o carimbo do motoboy quando ele existe — parada
           // relatada e dado real, nao simulacao —, senao o mesmo relogio
@@ -1898,6 +1906,9 @@ export const LeafletDeliveryMap = memo(
         if (reducedTimer) window.clearTimeout(reducedTimer);
         frame = 0;
         reducedTimer = 0;
+        // O laco (re)acorda: aba voltou, camera parou, laco renasceu. O que
+        // se passou desde o ultimo passo foi pausa, nao passo lento.
+        qualityMeter.current?.markGap();
         if (document.hidden || cameraMoving.current || !renderVehicles())
           return;
         if (motionPreference.matches) {

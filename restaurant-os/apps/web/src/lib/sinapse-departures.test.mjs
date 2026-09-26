@@ -148,6 +148,19 @@ test("plano expirado nao vira sugestao atual: null, e o estado diz 'expired'", (
   );
 });
 
+test("`expiresAt` ilegivel e VENCIDO, nunca 'atual para sempre' (a mesma regra do KDS)", () => {
+  for (const broken of ["nunca", "", "2026-13-45T99:99:99Z"]) {
+    const dto2 = dto({ expiresAt: broken });
+    assert.equal(departureState(dto2, NOW), "expired", `expiresAt=${JSON.stringify(broken)}`);
+    assert.equal(departureCard(dto2, snapshot, NOW), null);
+  }
+  // OBSERVE com prazo ilegivel continua "hidden": nao ha o que dizer.
+  assert.equal(
+    departureState(dto({ mode: "OBSERVE", suggestion: null, expiresAt: "x" }), NOW),
+    "hidden",
+  );
+});
+
 test("DEPART_NOW: nomes e codigos do instantaneo, paradas na ordem do plano, verdade sobre a conta", () => {
   const card = departureCard(dto(), snapshot, NOW);
   assert.ok(card);

@@ -237,6 +237,42 @@ test("fonte e duracao da perna mudam a assinatura da corrida; ida e volta nao se
   );
 });
 
+test("a casa da parada (lat/lng) entra na assinatura da corrida: a perna reta muda de lugar sem mudar vertice assinado (B3, 26/09/2026)", () => {
+  // Sem geometria a perna e um risco reto que ESTA TELA desenha a partir de
+  // `lat`/`lng` da parada. Um endereco corrigido movia a casa e nenhum
+  // vertice assinado mudava: o traco e a moto ficavam na casa antiga.
+  const reta = entrega({ routeGeometry: null });
+  const base = assinaturaDaCorrida(reta);
+  assert.notEqual(
+    assinaturaDaCorrida(entrega({ routeGeometry: null, lat: -23.566 })),
+    base,
+    "lat",
+  );
+  assert.notEqual(
+    assinaturaDaCorrida(entrega({ routeGeometry: null, lng: -46.651 })),
+    base,
+    "lng",
+  );
+  // A mesma casa em outro objeto: mesma assinatura (nao e a referencia).
+  assert.equal(assinaturaDaCorrida({ ...reta }), base);
+  // Com geometria medida a casa continua entrando — e a perna seguinte, em
+  // risco reto, nasce dela.
+  const p1 = entrega({ id: "d-1", routeSeq: 1 });
+  const p2 = entrega({
+    id: "d-2",
+    routeSeq: 2,
+    routeGeometry: null,
+    lat: -23.58,
+    lng: -46.66,
+    etaMinutes: 16,
+    routeDurationSec: 360,
+  });
+  const antes = planRuns([p1, p2], LOJA).runs[0].signature;
+  const depois = planRuns([{ ...p1, lat: -23.5651 }, p2], LOJA).runs[0]
+    .signature;
+  assert.notEqual(antes, depois, "a casa de p1 e a origem da perna reta de p2");
+});
+
 test("a quente (mesma referencia) nao recomputa: o cache por referencia responde", () => {
   const geometria = perna(200_000);
   const d = entrega({ routeGeometry: geometria });

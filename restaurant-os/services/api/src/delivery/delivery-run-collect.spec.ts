@@ -147,16 +147,126 @@ describe('a especie esperada no retorno', () => {
     });
   });
 
-  it('nota menor que o saldo nao e aceita como nota: a parcela trava no saldo, sem troco', () => {
+  it('nota DECLARADA menor que o saldo e excecao (UNDERPAID_DECLARED), nunca elevada ao saldo em silencio', () => {
+    /*
+     * REESCRITO EM 26/09/2026. Este caso afirmava que a nota de 50 declarada
+     * numa conta de 70 virava uma parcela de 70 com nota 70 e troco zero —
+     * a declaracao real (50) sumia do plano, e o recolhimento gravava um
+     * recebimento que ninguem declarou. Agora a parada fica DESCONHECIDA com
+     * a razao nomeada e a nota dita exposta: o operador decide o que houve.
+     */
     const { plan, collect } = buildCollectSummary(
       [{ ...A_DINHEIRO, courierDeclaredTenderedCents: 5_000 }],
       head(),
     );
-    expect(plan[0].parts[0]).toEqual({
-      method: 'CASH',
-      amountCents: 7_000,
-      tenderedCents: 7_000,
-      changeCents: 0,
+    expect(plan[0]).toMatchObject({
+      kind: 'UNKNOWN',
+      unknownReason: 'UNDERPAID_DECLARED',
+      declaredTenderedCents: 5_000,
+      remainingCents: 7_000,
+      parts: [],
+    });
+    // NULO E NULO: sem saber o que entrou nesta porta, nao ha especie esperada.
+    expect(collect.expectedCashCents).toBeNull();
+    expect(collect.unknown).toEqual([
+      {
+        deliveryId: 'a',
+        remainingCents: 7_000,
+        reason: 'UNDERPAID_DECLARED',
+        declaredTenderedCents: 5_000,
+      },
+    ]);
+    expect(collect.blockers).toEqual([
+      expect.objectContaining({
+        code: 'PAYMENT_UNKNOWN',
+        deliveryId: 'a',
+        message: expect.stringContaining('menor que o saldo'),
+      }),
+    ]);
+    // A elegibilidade fica: e a excecao que o proprio recolhimento resolve.
+    expect(collect.eligible).toBe(true);
+
+    // A resolucao do operador (o cliente deu 70 afinal) fecha a parada, e a
+    // nota declarada continua visivel no plano — o que foi dito nao se apaga.
+    const resolved = buildCollectSummary(
+      [{ ...A_DINHEIRO, courierDeclaredTenderedCents: 5_000 }],
+      head(),
+      {
+        resolutions: [
+          { deliveryId: 'a', paymentMethod: 'CASH', tenderedCents: 7_000 },
+        ],
+      },
+    );
+    expect(resolved.plan[0]).toMatchObject({
+      kind: 'CASH',
+      declared: true,
+      declaredTenderedCents: 5_000,
+      parts: [
+        {
+          method: 'CASH',
+          amountCents: 7_000,
+          tenderedCents: 7_000,
+          changeCents: 0,
+        },
+      ],
+    });
+    expect(resolved.collect.expectedCashCents).toBe(7_000);
+  });
+
+  it('a resolucao do OPERADOR com nota menor que o saldo tambem nao e aceita: a parada continua desconhecida', () => {
+    // A tela impede (`resolutionsReady`); o servidor nao confia na tela. A
+    // nota curta vinda na resolucao fica exposta como a declarada.
+    const escalar = buildCollectSummary([A_DINHEIRO], head(), {
+      resolutions: [
+        { deliveryId: 'a', paymentMethod: 'CASH', tenderedCents: 6_000 },
+      ],
+    });
+    expect(escalar.plan[0]).toMatchObject({
+      kind: 'UNKNOWN',
+      unknownReason: 'UNDERPAID_DECLARED',
+      declaredTenderedCents: 6_000,
+    });
+    expect(escalar.collect.expectedCashCents).toBeNull();
+
+    const parcelas = buildCollectSummary([A_DINHEIRO], head(), {
+      resolutions: [
+        {
+          deliveryId: 'a',
+          payments: [
+            { method: 'PIX_EXTERNAL', amountCents: 3_000 },
+            { method: 'CASH', amountCents: 4_000, tenderedCents: 3_500 },
+          ],
+        },
+      ],
+    });
+    expect(parcelas.plan[0]).toMatchObject({
+      kind: 'UNKNOWN',
+      unknownReason: 'UNDERPAID_DECLARED',
+      declaredTenderedCents: 3_500,
+    });
+  });
+
+  it('a nota COMBINADA no pedido menor que o saldo continua travada no saldo: o ticket nao e testemunha de conta que cresceu', () => {
+    const { plan, collect } = buildCollectSummary(
+      [
+        {
+          ...A_DINHEIRO,
+          ticket: { paymentIntent: 'CASH_ON_DELIVERY', cashTenderedCents: 5_000 },
+        },
+      ],
+      head(),
+    );
+    expect(plan[0]).toMatchObject({
+      kind: 'CASH',
+      declaredTenderedCents: null,
+      parts: [
+        {
+          method: 'CASH',
+          amountCents: 7_000,
+          tenderedCents: 7_000,
+          changeCents: 0,
+        },
+      ],
     });
     expect(collect.expectedCashCents).toBe(7_000);
   });
@@ -214,8 +324,15 @@ describe('o que nao e especie', () => {
     // parte que sabe — o total da gaveta depende da parada desconhecida.
     expect(collect.expectedCashCents).toBeNull();
     expect(collect.cashSalesCents).toBe(7_000);
+    // Desde 26/09/2026 a entrada desconhecida diz POR QUE (`reason`) e traz a
+    // nota declarada quando houver: campos a mais, sem tirar nenhum.
     expect(collect.unknown).toEqual([
-      { deliveryId: 'c', remainingCents: 9_000 },
+      {
+        deliveryId: 'c',
+        remainingCents: 9_000,
+        reason: 'CARD_BRAND_UNKNOWN',
+        declaredTenderedCents: null,
+      },
     ]);
     expect(collect.blockers).toEqual([
       expect.objectContaining({ code: 'PAYMENT_UNKNOWN', deliveryId: 'c' }),
@@ -312,6 +429,97 @@ describe('o que nao e especie', () => {
       kind: 'UNKNOWN',
       unknownReason: 'ONLINE_NOT_CONFIRMED',
     });
+  });
+});
+
+describe('a parada NAO RECEBIDA (26/09/2026)', () => {
+  /** Pix online que o cliente nao concluiu: a conta segue com saldo. */
+  const ONLINE_ABERTO = stop({
+    deliveryId: 'o',
+    routeSeq: 3,
+    totalCents: 7_000,
+    bill: { totalCents: 7_000, paidCents: 0 },
+    ticket: { paymentIntent: 'PIX_ONLINE', cashTenderedCents: null },
+  });
+
+  it('a resolucao SEM forma declara que nada entrou: a parada sai do desconhecido sem virar dinheiro nem pre-pago', () => {
+    const base = buildCollectSummary(
+      [A_DINHEIRO, ONLINE_ABERTO],
+      head({ changeFundCents: 3_000 }),
+    );
+    expect(base.collect.expectedCashCents).toBeNull();
+    expect(base.collect.unknown).toEqual([
+      expect.objectContaining({
+        deliveryId: 'o',
+        reason: 'ONLINE_NOT_CONFIRMED',
+      }),
+    ]);
+
+    const decidido = buildCollectSummary(
+      [A_DINHEIRO, ONLINE_ABERTO],
+      head({ changeFundCents: 3_000 }),
+      { resolutions: [{ deliveryId: 'o', kind: 'NOT_RECEIVED' }] },
+    );
+    expect(decidido.plan.find((item) => item.deliveryId === 'o')).toEqual({
+      deliveryId: 'o',
+      kind: 'NOT_RECEIVED',
+      pending: false,
+      remainingCents: 7_000,
+      parts: [],
+      declared: true,
+      // O que o sistema diria dela fica guardado para a trilha.
+      unknownReason: 'ONLINE_NOT_CONFIRMED',
+      declaredTenderedCents: null,
+    });
+    // Nada e somado, nada e inventado: a especie e a de A mais o fundo, e a
+    // parada nao aparece nem em eletronicos, nem em pre-pagos, nem em
+    // desconhecidos.
+    expect(decidido.collect.unknown).toEqual([]);
+    expect(decidido.collect.expectedCashCents).toBe(10_000);
+    expect(decidido.collect.cashSalesCents).toBe(7_000);
+    expect(decidido.collect.prepaidCents).toBe(0);
+    expect(decidido.collect.electronic).toEqual([]);
+    expect(decidido.collect.blockers).toEqual([]);
+    // A resolucao nao muda a versao do que foi visto.
+    expect(decidido.collect.summaryVersion).toBe(base.collect.summaryVersion);
+  });
+
+  it('vale tambem para a parada sem conta e para a que o sistema achava que era dinheiro', () => {
+    const semConta = stop({ deliveryId: 's', totalCents: 3_000, paymentMethod: 'CASH' });
+    const { plan } = buildCollectSummary([semConta, A_DINHEIRO], head(), {
+      resolutions: [
+        { deliveryId: 's', kind: 'NOT_RECEIVED' },
+        { deliveryId: 'a', kind: 'NOT_RECEIVED' },
+      ],
+    });
+    expect(plan.find((item) => item.deliveryId === 's')).toMatchObject({
+      kind: 'NOT_RECEIVED',
+      unknownReason: 'NO_ACCOUNT',
+    });
+    // O sistema tinha uma forma (dinheiro, nota de 100): a decisao do
+    // operador vence, e a razao do sistema e nula porque ele nao tinha duvida.
+    expect(plan.find((item) => item.deliveryId === 'a')).toMatchObject({
+      kind: 'NOT_RECEIVED',
+      unknownReason: null,
+      remainingCents: 7_000,
+    });
+  });
+
+  it('nao alcanca o que ja esta resolvido: pre-paga, acertada e cancelada continuam o que sao', () => {
+    const acertada = { ...A_DINHEIRO, deliveryId: 'y', settledAt: SAIDA };
+    const cancelada = { ...A_DINHEIRO, deliveryId: 'z', status: 'CANCELLED' as const };
+    const { plan } = buildCollectSummary([B_ONLINE, acertada, cancelada], head(), {
+      resolutions: [
+        { deliveryId: 'b', kind: 'NOT_RECEIVED' },
+        { deliveryId: 'y', kind: 'NOT_RECEIVED' },
+        { deliveryId: 'z', kind: 'NOT_RECEIVED' },
+      ],
+    });
+    expect(plan.map((item) => [item.deliveryId, item.kind])).toEqual([
+      ['b', 'PREPAID'],
+      ['y', 'SETTLED'],
+      ['z', 'CANCELLED'],
+    ]);
   });
 });
 

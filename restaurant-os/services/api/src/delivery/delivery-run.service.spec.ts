@@ -750,6 +750,46 @@ describe('os conflitos legiveis', () => {
     expect(h.escritas).toEqual([]);
   });
 
+  it('a TELA VELHA (versao e resumo de antes do recolhimento) tambem recebe ALREADY_COLLECTED, nao VERSION_CONFLICT', async () => {
+    // 26/09/2026: a versao era checada antes do estado terminal, e a tela que
+    // ficou aberta durante o recolhimento de outro operador via "a corrida
+    // mudou, confira" — numa corrida que nao tem mais nada a conferir.
+    const h = cenario({
+      run: {
+        version: 4,
+        collectedAt: new Date('2026-09-26T20:00:00.000Z'),
+        collectionReceiptId: 'cmd-anterior',
+      },
+    });
+    // O que a tela velha viu: versao 3, corrida ainda nao recolhida.
+    const telaVelha = vistoPeloPainel(runHead({ version: 3 }), [
+      PARADA_B,
+      PARADA_A,
+    ]);
+    expect(telaVelha.collect.summaryVersion).not.toBe(
+      h.visto.collect.summaryVersion,
+    );
+
+    const r = await recusa(
+      h.service.collect(
+        TENANT,
+        BRANCH,
+        RUN_ID,
+        corpo(telaVelha),
+        ATOR,
+        'outra-chave-0002',
+        3,
+      ),
+    );
+
+    expect(r.status).toBe(HttpStatus.CONFLICT);
+    expect(r.body).toMatchObject({
+      code: 'DELIVERY_RUN_ALREADY_COLLECTED',
+      receiptId: 'cmd-anterior',
+    });
+    expect(h.escritas).toEqual([]);
+  });
+
   it('forma desconhecida sem resolucao -> 400 PAYMENT_UNKNOWN; com resolucao, baixa com a forma dita', async () => {
     const cartao = stopRow({
       id: 'd-c',
@@ -849,6 +889,10 @@ describe('os conflitos legiveis', () => {
     );
     expect(resultado.differenceCents).toBe(-500);
     expect(resultado.cashCollectedCents).toBe(9_500);
+    // O FUNDO DEVOLVIDO E O QUE SOBROU DEPOIS DA RECEITA (26/09/2026): 95
+    // contados, 70 de receita gravada, 25 de fundo — a falta cai na custodia
+    // do fundo, nao vira "fundo 30 devolvido" com 95 na mao.
+    expect(resultado.changeFundReturnedCents).toBe(2_500);
     // A receita da parada continua sendo os 70 da conta: a diferenca vive no
     // recibo e na trilha, nunca no razao.
     expect(comMotivo.delivery.settleDeliveryWithin).toHaveBeenCalledWith(
@@ -861,6 +905,467 @@ describe('os conflitos legiveis', () => {
     expect(
       comMotivo.audit.createWithin.mock.calls.map((call) => call[1].action),
     ).toContain('delivery.run.difference');
+  });
+
+  it('o fundo devolvido nunca passa do fundo que saiu nem fica negativo', async () => {
+    // Sobra na contagem: 105 contados, 70 de receita → o fundo volta inteiro
+    // (30) e os 5 a mais ficam na diferenca.
+    const sobra = cenario();
+    const comSobra = await sobra.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(sobra.visto, { receivedCashCents: 10_500, note: 'Sobrou 5' }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+    expect(comSobra.changeFundReturnedCents).toBe(3_000);
+    expect(comSobra.differenceCents).toBe(500);
+
+    // Contagem abaixo da propria receita: o fundo devolvido e zero, e a
+    // diferenca diz o resto — nunca um numero negativo de fundo.
+    const curta = cenario();
+    const muitoCurta = await curta.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(curta.visto, { receivedCashCents: 6_000, note: 'Faltou 40' }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+    expect(muitoCurta.changeFundReturnedCents).toBe(0);
+    expect(muitoCurta.differenceCents).toBe(-4_000);
+  });
+
+  it('nota declarada pelo motoboy menor que o saldo -> 400 PAYMENT_UNKNOWN; a resolucao do operador baixa e a nota dita fica no recibo', async () => {
+    const declarouCurta = {
+      ...PARADA_A,
+      courierDeclaredPaymentMethod: 'CASH',
+      courierDeclaredTenderedCents: 5_000,
+      courierDeclaredAt: new Date('2026-09-26T19:00:00.000Z'),
+    };
+    const h = cenario({ stops: [PARADA_B, declarouCurta] });
+    expect(h.visto.collect.expectedCashCents).toBeNull();
+    expect(h.visto.collect.unknown).toEqual([
+      expect.objectContaining({
+        deliveryId: 'd-a',
+        reason: 'UNDERPAID_DECLARED',
+        declaredTenderedCents: 5_000,
+      }),
+    ]);
+
+    const r = await recusa(
+      h.service.collect(TENANT, BRANCH, RUN_ID, corpo(h.visto), ATOR, CHAVE, 3),
+    );
+    expect(r.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(r.body).toMatchObject({
+      code: 'DELIVERY_RUN_PAYMENT_UNKNOWN',
+      deliveryIds: ['d-a'],
+    });
+    // Nada elevado em silencio: nenhuma baixa com nota 70 "inventada".
+    expect(h.delivery.settleDeliveryWithin).not.toHaveBeenCalled();
+
+    const h2 = cenario({ stops: [PARADA_B, declarouCurta] });
+    const resultado = await h2.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h2.visto, {
+        resolutions: [
+          { deliveryId: 'd-a', paymentMethod: 'CASH', tenderedCents: 7_000 },
+        ],
+      }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+    expect(resultado.settlement).toBe('SETTLED');
+    expect(h2.delivery.settleDeliveryWithin).toHaveBeenCalledWith(
+      h2.tx,
+      expect.objectContaining({
+        deliveryId: 'd-a',
+        input: { paymentMethod: 'CASH', tenderedCents: 7_000 },
+      }),
+    );
+    const carimbo = h2.escritas.find(
+      (e) => e.model === 'deliveryRun.updateMany' && e.args.data.collectedAt,
+    );
+    const summary = carimbo?.args.data.collectionSummary as {
+      stops: Array<{ deliveryId: string; declaredTenderedCents: number | null }>;
+    };
+    expect(summary.stops.find((s) => s.deliveryId === 'd-a')).toMatchObject({
+      declaredTenderedCents: 5_000,
+    });
+  });
+});
+
+describe('a parada NAO RECEBIDA (26/09/2026)', () => {
+  /** Pix online que o cliente nao concluiu: conta de 70 com saldo aberto. */
+  const ONLINE_ABERTO = stopRow({
+    id: 'd-o',
+    routeSeq: 3,
+    totalCents: 7_000,
+    order: {
+      origin: 'PUBLIC_LINK',
+      bill: { id: 'bill-o', totalCents: 7_000, paidCents: 0 },
+      channelLink: null,
+    },
+  });
+
+  beforeEach(() => {
+    TICKETS.set('order-d-o', {
+      paymentIntent: 'PIX_ONLINE',
+      cashTenderedCents: null,
+    });
+  });
+  afterEach(() => {
+    TICKETS.delete('order-d-o');
+  });
+
+  it('sem resolucao e PAYMENT_UNKNOWN; a resolucao sem forma deixa a parada devendo e a corrida PENDENTE por ela', async () => {
+    const h = cenario({ stops: [PARADA_B, PARADA_A, ONLINE_ABERTO] });
+    expect(h.visto.collect.unknown).toEqual([
+      expect.objectContaining({
+        deliveryId: 'd-o',
+        reason: 'ONLINE_NOT_CONFIRMED',
+      }),
+    ]);
+    const r = await recusa(
+      h.service.collect(TENANT, BRANCH, RUN_ID, corpo(h.visto), ATOR, CHAVE, 3),
+    );
+    expect(r.body).toMatchObject({
+      code: 'DELIVERY_RUN_PAYMENT_UNKNOWN',
+      deliveryIds: ['d-o'],
+    });
+
+    const h2 = cenario({ stops: [PARADA_B, PARADA_A, ONLINE_ABERTO] });
+    const resultado = await h2.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      // No fio: a resolucao que nomeia a parada e nao traz forma nenhuma.
+      corpo(h2.visto, { resolutions: [{ deliveryId: 'd-o' }] }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+
+    expect(resultado).toMatchObject({
+      settlement: 'PENDING',
+      settlementPendingReason: 'STOP_NOT_RECEIVED',
+      closed: false,
+      // A especie e a de A mais o fundo: a parada nao recebida nao soma nada.
+      cashCollectedCents: 10_000,
+      differenceCents: 0,
+    });
+    // As OUTRAS paradas se acertam (o dinheiro delas entrou); a nao recebida
+    // nao passa pelo nucleo da baixa e nao ganha pagamento nenhum.
+    expect(
+      h2.delivery.settleDeliveryWithin.mock.calls.map(
+        (call: [unknown, { deliveryId: string }]) => call[1].deliveryId,
+      ),
+    ).toEqual(['d-b', 'd-a']);
+    expect(resultado.stops).toEqual([
+      expect.objectContaining({ deliveryId: 'd-b', settled: true }),
+      expect.objectContaining({ deliveryId: 'd-a', settled: true }),
+      expect.objectContaining({
+        deliveryId: 'd-o',
+        settled: false,
+        paymentStatus: 'PENDING',
+        receivedCents: null,
+      }),
+    ]);
+    // A corrida fica ABERTA, com a razao propria — nao e caixa fechado.
+    const carimbo = h2.escritas.find(
+      (e) => e.model === 'deliveryRun.updateMany' && e.args.data.collectedAt,
+    );
+    expect(carimbo?.args.data).toMatchObject({
+      settlementPendingReason: 'STOP_NOT_RECEIVED',
+      closedAt: null,
+    });
+    const summary = carimbo?.args.data.collectionSummary as {
+      notReceived: unknown;
+      stops: Array<{ deliveryId: string; kind: string }>;
+    };
+    expect(summary.notReceived).toEqual([
+      { deliveryId: 'd-o', remainingCents: 7_000 },
+    ]);
+    expect(summary.stops.find((s) => s.deliveryId === 'd-o')?.kind).toBe(
+      'NOT_RECEIVED',
+    );
+    // A decisao tem trilha propria, por parada, com o que o sistema diria.
+    const trilha = h2.audit.createWithin.mock.calls.find(
+      (call) => call[1].action === 'delivery.run.stop_not_received',
+    )?.[1] as unknown as { entityId: string; metadata: Record<string, unknown> };
+    expect(trilha).toMatchObject({
+      entityId: 'd-o',
+      metadata: {
+        runId: RUN_ID,
+        remainingCents: 7_000,
+        systemReason: 'ONLINE_NOT_CONFIRMED',
+      },
+    });
+  });
+
+  it('caixa fechado vence: nada e gravado e a razao e CASH_REGISTER_CLOSED', async () => {
+    const h = cenario({
+      stops: [PARADA_A, ONLINE_ABERTO],
+      caixaAberto: false,
+    });
+    const resultado = await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto, { resolutions: [{ deliveryId: 'd-o' }] }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+    expect(resultado).toMatchObject({
+      settlement: 'PENDING',
+      settlementPendingReason: 'CASH_REGISTER_CLOSED',
+    });
+    expect(h.delivery.settleDeliveryWithin).not.toHaveBeenCalled();
+  });
+});
+
+describe('o recolhimento repetido da corrida PENDENTE (26/09/2026)', () => {
+  const PRIMEIRA_VEZ = new Date('2026-09-26T20:00:00.000Z');
+  /** A e B ja retornaram no primeiro recolhimento; o dinheiro nao entrou. */
+  const RETORNADAS = [
+    { ...PARADA_B, returnedAt: PRIMEIRA_VEZ },
+    { ...PARADA_A, returnedAt: PRIMEIRA_VEZ },
+  ];
+  const reciboAnterior = {
+    schema: 1,
+    receiptId: 'cmd-anterior',
+    previousReceiptIds: [],
+    previousCollections: [],
+    runId: RUN_ID,
+    collectedAt: PRIMEIRA_VEZ.toISOString(),
+    collectedBy: 'operador-0',
+    settlement: 'PENDING',
+    settlementPendingReason: 'CASH_REGISTER_CLOSED',
+    expectedCashCents: 10_000,
+    receivedCashCents: 9_000,
+    differenceCents: -1_000,
+    note: 'Faltou uma nota de 10',
+  };
+  const pendente = () =>
+    cenario({
+      stops: RETORNADAS,
+      run: {
+        version: 4,
+        collectedAt: PRIMEIRA_VEZ,
+        collectedBy: 'operador-0',
+        collectedCashCents: 9_000,
+        collectionReceiptId: 'cmd-anterior',
+        collectionSummary: reciboAnterior,
+        settlementPendingReason: 'CASH_REGISTER_CLOSED',
+        returnedAt: PRIMEIRA_VEZ,
+      },
+    });
+
+  it('sem valor novo no corpo, o CONTADO da primeira vez vale (com o motivo), nunca o esperado', async () => {
+    const h = pendente();
+    expect(h.visto.collect.eligible).toBe(true);
+
+    const resultado = await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      'acerta-agora-0001',
+      4,
+    );
+
+    expect(resultado).toMatchObject({
+      settlement: 'SETTLED',
+      closed: true,
+      // 90 contados na volta continuam 90: nao viram "bateu" porque o caixa
+      // abriu. A falta cai na custodia do fundo (30 - 10 = 20).
+      cashCollectedCents: 9_000,
+      differenceCents: -1_000,
+      changeFundReturnedCents: 2_000,
+      // First-write-wins: a hora em que o motoboy foi recebido e a primeira.
+      collectedAt: PRIMEIRA_VEZ.toISOString(),
+    });
+    const carimbo = h.escritas.find(
+      (e) => e.model === 'deliveryRun.updateMany' && e.args.data.collectedAt,
+    );
+    expect(carimbo?.args.data).toMatchObject({
+      collectedAt: PRIMEIRA_VEZ,
+      collectedBy: 'operador-0',
+      collectedCashCents: 9_000,
+      settlementPendingReason: null,
+    });
+    const summary = carimbo?.args.data.collectionSummary as {
+      note: string | null;
+      previousReceiptIds: string[];
+      previousCollections: Array<Record<string, unknown>>;
+    };
+    expect(summary.note).toBe('Faltou uma nota de 10');
+    expect(summary.previousReceiptIds).toEqual(['cmd-anterior']);
+    expect(summary.previousCollections).toEqual([
+      {
+        receiptId: 'cmd-anterior',
+        collectedAt: PRIMEIRA_VEZ.toISOString(),
+        collectedBy: 'operador-0',
+        expectedCashCents: 10_000,
+        receivedCashCents: 9_000,
+        differenceCents: -1_000,
+        note: 'Faltou uma nota de 10',
+        settlementPendingReason: 'CASH_REGISTER_CLOSED',
+      },
+    ]);
+    // A receita gravada continua sendo a das paradas (70 com nota de 100).
+    expect(h.delivery.settleDeliveryWithin).toHaveBeenCalledWith(
+      h.tx,
+      expect.objectContaining({
+        deliveryId: 'd-a',
+        input: { paymentMethod: 'CASH', tenderedCents: 10_000 },
+      }),
+    );
+    // A diferenca e registrada de novo neste recibo, porque continua existindo.
+    expect(
+      h.audit.createWithin.mock.calls.map((call) => call[1].action),
+    ).toContain('delivery.run.difference');
+  });
+
+  it('um valor novo no corpo e RECONTAGEM: vale ele, e o motivo passa a ser o do corpo', async () => {
+    const h = pendente();
+    const resultado = await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto, {
+        receivedCashCents: 10_000,
+        note: 'A nota de 10 estava no bolso do casaco',
+      }),
+      ATOR,
+      'acerta-agora-0002',
+      4,
+    );
+    expect(resultado).toMatchObject({
+      cashCollectedCents: 10_000,
+      differenceCents: 0,
+      changeFundReturnedCents: 3_000,
+    });
+    const carimbo = h.escritas.find(
+      (e) => e.model === 'deliveryRun.updateMany' && e.args.data.collectedAt,
+    );
+    const summary = carimbo?.args.data.collectionSummary as {
+      note: string | null;
+      previousCollections: Array<{ receivedCashCents: number }>;
+    };
+    expect(summary.note).toBe('A nota de 10 estava no bolso do casaco');
+    expect(summary.previousCollections).toHaveLength(1);
+    expect(summary.previousCollections[0].receivedCashCents).toBe(9_000);
+  });
+
+  it('recontagem diferente do esperado SEM motivo continua sendo recusada', async () => {
+    const h = pendente();
+    const r = await recusa(
+      h.service.collect(
+        TENANT,
+        BRANCH,
+        RUN_ID,
+        corpo(h.visto, { receivedCashCents: 8_000 }),
+        ATOR,
+        'acerta-agora-0003',
+        4,
+      ),
+    );
+    expect(r.body.code).toBe('DELIVERY_RUN_DIFFERENCE_UNRESOLVED');
+    expect(h.escritas).toEqual([]);
+  });
+});
+
+describe('a trilha do retorno no recolhimento (26/09/2026)', () => {
+  it('`delivery.run.returned` traz, por parada, a volta e o total percorrido — o que o caminho unitario ja gravava', async () => {
+    const h = cenario({
+      stops: [PARADA_B, { ...PARADA_A, returnDistanceMeters: 1_500 }],
+    });
+    await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      CHAVE,
+      3,
+    );
+    const retorno = h.audit.createWithin.mock.calls.find(
+      (call) => call[1].action === 'delivery.run.returned',
+    )?.[1] as unknown as { metadata: Record<string, unknown> };
+    expect(retorno.metadata).toMatchObject({
+      source: 'COLLECT',
+      returnedStopIds: ['d-b', 'd-a'],
+      returnedStops: [
+        // B: volta zero (parada do meio), ida de 4 km.
+        { deliveryId: 'd-b', returnMeters: 0, totalTravelMeters: 4_000 },
+        // A: a volta medida no despacho, somada a ida cobrada.
+        { deliveryId: 'd-a', returnMeters: 1_500, totalTravelMeters: 5_500 },
+      ],
+    });
+  });
+});
+
+describe('o recibo (26/09/2026)', () => {
+  it('`closed` e `settlement` vem da LINHA da corrida, nunca do JSON gravado', async () => {
+    // A corrida foi recolhida PENDENTE e fechada depois pelo caminho unitario
+    // (`refreshRunClosureWithin` carimba `closedAt` e limpa a pendencia sem
+    // reescrever `collectionSummary`).
+    const fechadaDepois = new Date('2026-09-27T10:00:00.000Z');
+    const prisma = {
+      deliveryRun: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: RUN_ID,
+          collectedAt: new Date('2026-09-26T20:00:00.000Z'),
+          collectedBy: 'operador-1',
+          collectionReceiptId: 'cmd-1',
+          collectionSummary: {
+            schema: 1,
+            receiptId: 'cmd-1',
+            closed: false,
+            settlement: 'PENDING',
+            settlementPendingReason: 'CASH_REGISTER_CLOSED',
+            expectedCashCents: 10_000,
+          },
+          closedAt: fechadaDepois,
+          settlementPendingReason: null,
+        }),
+      },
+    };
+    const service = new DeliveryRunService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const recibo = await service.receipt(TENANT, BRANCH, RUN_ID);
+
+    expect(prisma.deliveryRun.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: RUN_ID, tenantId: TENANT, branchId: BRANCH },
+      }),
+    );
+    expect(recibo).toMatchObject({
+      receiptId: 'cmd-1',
+      closedAt: fechadaDepois.toISOString(),
+      settlementPendingReason: null,
+      summary: {
+        // A composicao gravada continua; o estado e o da linha.
+        expectedCashCents: 10_000,
+        closed: true,
+        settlement: 'SETTLED',
+        settlementPendingReason: null,
+      },
+    });
   });
 });
 

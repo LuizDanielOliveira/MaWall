@@ -237,6 +237,8 @@ export const RunCard = memo(function RunCard({
         courier: courierName,
         done: dock.resolvedStops,
         total: dock.totalStops,
+        // O plural ("1 parada" / "2 paradas") e do catalogo, sobre o total.
+        count: dock.totalStops,
         phase: phaseText,
       })}
       onKeyDown={onKeyDown}
@@ -280,11 +282,13 @@ export const RunCard = memo(function RunCard({
             aria-label={t("delivery.run.stopsProgressAria", {
               done: dock.resolvedStops,
               total: dock.totalStops,
+              count: dock.totalStops,
             })}
           >
             {t("delivery.run.stopsProgress", {
               done: dock.resolvedStops,
               total: dock.totalStops,
+              count: dock.totalStops,
             })}
           </b>
           <em className="rd-run-phase" data-phase={phase}>
@@ -381,6 +385,17 @@ function CollectSection({
   const busy =
     collectState.status === "collecting" ||
     collectState.status === "confirming";
+  /*
+   * O RECIBO QUE O SERVIDOR GRAVOU, ou nenhum: "Ver recibo" so nasce com id.
+   * A releitura pos-incerteza pode dizer "recolhida" sem
+   * `collectionReceiptId`, e um botao para um recibo que nao existe seria a
+   * tela inventando um comprovante.
+   */
+  const receiptId =
+    (collectState.status === "done" || collectState.status === "pending") &&
+    collectState.receiptId
+      ? collectState.receiptId
+      : null;
 
   const receivedResult = differenceOpen
     ? parseMoneyInput(receivedText, {
@@ -794,28 +809,28 @@ function CollectSection({
         <p className="rd-collect-done" role="status">
           <Check size={16} aria-hidden="true" />
           <span>{t("delivery.collect.done")}</span>
-          <button
-            type="button"
-            className="rd-btn"
-            onPointerDown={emberPointerDown}
-            onClick={() => onOpenReceipt(dock.id, collectState.receiptId)}
-          >
-            <Receipt size={14} aria-hidden="true" />
-            {t("delivery.run.receipt.view")}
-          </button>
+          {(receiptId || true) && (
+            <button
+              type="button"
+              className="rd-btn"
+              onPointerDown={emberPointerDown}
+              onClick={() => onOpenReceipt(dock.id, receiptId as string)}
+            >
+              <Receipt size={14} aria-hidden="true" />
+              {t("delivery.run.receipt.view")}
+            </button>
+          )}
         </p>
       ) : (
         canCollect &&
         label !== null && (
           <div className="rd-collect-actions">
-            {collectState.status === "pending" && (
+            {collectState.status === "pending" && receiptId && (
               <button
                 type="button"
                 className="rd-btn"
                 onPointerDown={emberPointerDown}
-                onClick={() =>
-                  onOpenReceipt(dock.id, collectState.receiptId)
-                }
+                onClick={() => onOpenReceipt(dock.id, receiptId)}
               >
                 <Receipt size={14} aria-hidden="true" />
                 {t("delivery.run.receipt.view")}

@@ -204,11 +204,29 @@ async function mount(t, options = {}) {
     departures = null,
     action = null,
     flags = FLAGS_ON,
+    /** Um elemento estavel da doca para o foco voltar (a aba "Saidas"). */
+    port = false,
+    /** Grava o atraso de cada `window.setTimeout` que o cartao arma. */
+    spyTimers = false,
   } = options;
-  const dom = new JSDOM('<div id="root"></div>', {
-    url: "https://mawall.test/app/delivery",
-    pretendToBeVisual: true,
-  });
+  const dom = new JSDOM(
+    port
+      ? '<button id="port" type="button">Saídas</button><div id="root"></div>'
+      : '<div id="root"></div>',
+    {
+      url: "https://mawall.test/app/delivery",
+      pretendToBeVisual: true,
+    },
+  );
+  const portElement = port ? dom.window.document.getElementById("port") : null;
+  const timerDelays = [];
+  if (spyTimers) {
+    const original = dom.window.setTimeout.bind(dom.window);
+    dom.window.setTimeout = (handler, timeout, ...args) => {
+      timerDelays.push(timeout);
+      return original(handler, timeout, ...args);
+    };
+  }
   const calls = [];
   const prepared = [];
   const handlers = {
@@ -282,6 +300,7 @@ async function mount(t, options = {}) {
             token: TOKEN,
             snapshot,
             snapshotUpdatedAt,
+            returnFocusTo: portElement ? { current: portElement } : undefined,
             onPrepare: (courierId, stopIds) =>
               prepared.push({ courierId, stopIds }),
           }),
@@ -293,6 +312,8 @@ async function mount(t, options = {}) {
   const document = dom.window.document;
   return {
     document,
+    portElement,
+    timerDelays,
     calls,
     prepared,
     handlers,
@@ -309,6 +330,15 @@ async function mount(t, options = {}) {
       await React.act(async () => {
         element.click();
       });
+      await flush();
+    },
+    key: async (element, key) => {
+      assert.ok(element, "alvo do teclado ausente");
+      await React.act(async () =>
+        element.dispatchEvent(
+          new dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
+        ),
+      );
       await flush();
     },
     /** Um refetch da doca: o cartao segue o ritmo do instantaneo. */
@@ -437,6 +467,115 @@ test("fechar os motivos sem escolher grava IGNORED", async (t) => {
     (call) => call.method === "sinapseDecisionAction",
   );
   assert.deepEqual(action.args, [TOKEN, "dec-1", { action: "IGNORED" }]);
+});
+
+test("Escape no seletor SO fecha o seletor e devolve o foco a 'Agora nao': nenhuma decisao gravada", async (t) => {
+  const view = await mount(t);
+  await view.click(view.buttonNamed("Agora não"));
+  const picker = view.$(".rd-sinapse-reason-picker");
+  assert.ok(picker);
+  const firstChip = view.$(".rd-sinapse-reason-chips button[data-reason]");
+  assert.equal(view.document.activeElement, firstChip);
+  await view.key(firstChip, "Escape");
+  // Desistir de escolher um motivo nao e dispensar a sugestao: nada viajou.
+  assert.equal(
+    view.calls.filter((call) => call.method === "sinapseDecisionAction").length,
+    0,
+    "Escape nao grava IGNORED nem nada",
+  );
+  assert.equal(view.$(".rd-sinapse-reason-picker"), null, "o seletor fechou");
+  const notNow = view.buttonNamed("Agora não");
+  assert.ok(notNow, "o cartao continua, com as duas acoes");
+  assert.ok(view.buttonNamed("Preparar despacho"));
+  assert.equal(view.document.activeElement, notNow, "o foco voltou a 'Agora nao'");
+  // O caminho para dispensar continua sendo o botao — e so ele.
+  await view.click(notNow);
+  await view.click(view.buttonNamed("Fechar sem motivo"));
+  assert.deepEqual(
+    view.calls
+      .filter((call) => call.method === "sinapseDecisionAction")
+      .map((call) => call.args[2]),
+    [{ action: "IGNORED" }],
+  );
+});
+
+test("depois da resposta o cartao some e o foco vai ao porto da doca, nunca ao body", async (t) => {
+  const view = await mount(t, { port: true });
+  await view.click(view.buttonNamed("Agora não"));
+  await view.click(view.buttonNamed("Fechar sem motivo"));
+  assert.equal(view.$(".rd-sinapse"), null, "a decisao respondida saiu da tela");
+  assert.equal(view.document.activeElement, view.portElement);
+  assert.notEqual(view.document.activeElement, view.document.body);
+});
+
+test("depois da resposta, se o operador JA esta noutro lugar, o foco nao e roubado", async (t) => {
+  let release;
+  const view = await mount(t, {
+    port: true,
+    action: () =>
+      new Promise((resolve) => {
+        release = () =>
+          resolve({ decisionId: "dec-1", operatorAction: "OVERRIDDEN", overrideReason: "OTHER" });
+      }),
+  });
+  await view.click(view.buttonNamed("Agora não"));
+  await view.click(view.buttonNamed("outro"));
+  // Enquanto a decisao viaja o operador foi trabalhar noutro botao da doca.
+  const elsewhere = view.document.createElement("button");
+  elsewhere.id = "elsewhere";
+  view.document.body.appendChild(elsewhere);
+  elsewhere.focus();
+  await React.act(async () => release());
+  await view.flush();
+  assert.equal(view.$(".rd-sinapse"), null);
+  assert.equal(view.document.activeElement, elsewhere, "o foco do operador e dele");
+});
+
+test("`expiresAt` ilegivel e plano vencido: 'plano expirado, atualizando', nunca sugestao atual para sempre", async (t) => {
+  const view = await mount(t, { data: departNow({ expiresAt: "nunca" }) });
+  const note = view.$(".rd-sinapse-expired");
+  assert.ok(note, "o prazo que nao se le e tratado como vencido");
+  assert.equal(text(note), "plano expirado, atualizando");
+  assert.equal(view.$(".rd-sinapse-title"), null);
+  assert.equal(view.$$("button").length, 0);
+});
+
+test("um `expiresAt` muito distante nao vira laco: o atraso armado respeita o teto de 2^31-1 ms do navegador", async (t) => {
+  // No navegador, `setTimeout` com atraso > 2^31-1 ms dispara IMEDIATAMENTE,
+  // e cada disparo invalidaria a consulta: a sugestao seria rebuscada sem
+  // parar. O jsdom nao reproduz o estouro, entao o teste olha o atraso que o
+  // cartao ARMA — e o que o navegador receberia.
+  const MAX_DELAY = 2 ** 31 - 1;
+  const view = await mount(t, {
+    spyTimers: true,
+    data: departNow({ expiresAt: "2200-01-01T00:00:00.000Z" }),
+  });
+  await view.flush();
+  assert.equal(
+    text(view.$(".rd-sinapse-title")),
+    "Sair agora com Ana · 2 pedidos",
+    "o plano distante e atual",
+  );
+  assert.ok(view.timerDelays.length >= 1, "o relogio do plano foi armado");
+  for (const delay of view.timerDelays) {
+    assert.ok(
+      Number.isFinite(delay) && delay <= MAX_DELAY,
+      `atraso acima do teto do navegador: ${delay}`,
+    );
+    assert.ok(delay > 60 * 60_000, `um plano distante nao acorda ja: ${delay}`);
+  }
+  assert.equal(
+    view.calls.filter((call) => call.method === "sinapseDepartures").length,
+    1,
+    "nenhuma invalidacao espuria: uma consulta so",
+  );
+});
+
+test("o relogio do plano acorda no vencimento real: um plano a 5 min arma ~5 min, nunca o teto", async (t) => {
+  const view = await mount(t, { spyTimers: true });
+  assert.ok(view.timerDelays.length >= 1);
+  const armed = view.timerDelays.at(-1);
+  assert.ok(armed >= 4 * 60_000 && armed <= 5 * 60_000 + 1_000, `armado: ${armed}`);
 });
 
 test("WAIT_FOR_READY: 'Sair as HH:MM com ...' e a lista 'aguardando: codigo · pronto ~HH:MM'", async (t) => {

@@ -915,6 +915,83 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   );
 });
 
+test("a pausa da camera nao e passo lento: os motores avisam o medidor (markGap); o Leaflet segue o Mapbox em simSpeed e em fracao ilegivel (26/09/2026)", () => {
+  /*
+   * M4: os motores suspendem o laco em `movestart` e acordam em `moveend`;
+   * o primeiro passo depois do arraste media a duracao do arraste. O
+   * medidor ganhou `markGap()`; quem sabe que pausou avisa. No Mapbox todo
+   * despertar passa por `wake()` do laco (moveend, superficie de volta, laco
+   * recriado): um unico ponto, `onWake`. No Leaflet o laco e proprio (rAF):
+   * avisa ao suspender (`cameraStart`) e ao acordar (`syncMotion`, que e o
+   * `resumeMotion` do moveend, a volta da aba e o nascimento do laco).
+   */
+  assert.match(
+    mapboxLoop,
+    /onWake: \(\) => qualityMeter\.current\?\.markGap\(\),/,
+  );
+  const recorte = (fonte, inicio, fim) => {
+    const i = fonte.indexOf(inicio);
+    assert.notEqual(i, -1, `marcador ausente: ${inicio}`);
+    const j = fonte.indexOf(fim, i);
+    assert.notEqual(j, -1, `fim ausente: ${fim}`);
+    return fonte.slice(i, j + fim.length);
+  };
+  const cameraStart = recorte(
+    leafletSource,
+    "const cameraStart = () => {",
+    "\n      };",
+  );
+  assert.match(cameraStart, /qualityMeter\.current\?\.markGap\(\);/);
+  const syncMotion = recorte(
+    leafletSource,
+    "const syncMotion = () => {",
+    "if (document.hidden || cameraMoving.current || !renderVehicles())",
+  );
+  assert.match(syncMotion, /qualityMeter\.current\?\.markGap\(\);/);
+  // O laco de verdade: `onWake` dispara a cada wake, ANTES do render daquela
+  // vida, e nunca depois de dispose.
+  const wakes = [];
+  let renders = 0;
+  const loop = createMapAnimationLoop({
+    render: () => {
+      renders += 1;
+      return false;
+    },
+    requestFrame: () => 1,
+    cancelFrame() {},
+    setTimer: () => 1,
+    clearTimer() {},
+    reducedMotion: false,
+    onWake: () => wakes.push(renders),
+  });
+  loop.wake();
+  loop.wake();
+  loop.suspend();
+  loop.wake();
+  assert.deepEqual(wakes, [0, 1, 2], "onWake antes de cada render de wake");
+  assert.equal(renders, 3);
+  loop.dispose();
+  loop.wake();
+  assert.equal(wakes.length, 3, "depois de dispose nao ha wake");
+  /*
+   * B7: o Leaflet mantinha o laco vivo com `simSpeed <= 0` (`moving ||=
+   * fraction < 1`) enquanto o Mapbox exigia `simSpeed > 0`: rAF a 8 Hz para
+   * nao mover nada. B2: `pointAt(..., NaN)` chegava ao `setLatLng([NaN,
+   * NaN])` e a excecao no tick matava o laco; o Mapbox ja guardava a fracao.
+   */
+  assert.match(leafletLoop, /if \(!Number\.isFinite\(fraction\)\) continue;/);
+  assert.match(
+    leafletLoop,
+    /const inMotion = fraction < 1 && simSpeed > 0 && vehicle\.total > 0;\s*moving \|\|= inMotion;/,
+  );
+  assert.doesNotMatch(leafletLoop, /moving \|\|= fraction < 1;/);
+  assert.match(mapboxLoop, /if \(!Number\.isFinite\(frac\)\) continue;/);
+  assert.match(
+    mapboxLoop,
+    /const moving = frac < 1 && simSpeed > 0 && entry\.total > 0;/,
+  );
+});
+
 test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcamento", () => {
   // One new scheduler is shared by every real courier, bounded to 900 ms per
   // confirmed movement. courier-gps-motion.test exercises idle/hidden/cleanup

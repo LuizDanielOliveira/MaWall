@@ -42,8 +42,14 @@ import {
   kdsQueueKey,
   type KdsPassAction,
 } from "./kds-api";
-import { departureHintsByOrder } from "./kds-departure-hints";
-import { KdsDepartureHintsContext } from "./kds-departure-hints-context";
+import {
+  departureHintsExpired,
+  indexDepartureHints,
+} from "./kds-departure-hints";
+import {
+  EMPTY_DEPARTURE_HINTS,
+  KdsDepartureHintsContext,
+} from "./kds-departure-hints-context";
 import {
   clearKdsDroppedCount,
   executeKdsMutation,
@@ -597,9 +603,17 @@ export function KdsBoard({
     retry: false,
   });
   // O relogio grosso do board decide quando o plano venceu: dica vencida some.
+  // O MAPA SO E REFEITO quando a resposta muda ou quando o plano VENCE — nao a
+  // cada tique do relogio: o mapa e o valor do contexto, e um mapa novo por
+  // tique (<= 10 s) redesenhava TODOS os cartoes da fila sem nada ter mudado.
+  const departureHintsData = departureHintsQuery.data ?? null;
+  const departureHintsGone = departureHintsExpired(departureHintsData, coarseNow);
   const departureHints = useMemo(
-    () => departureHintsByOrder(departureHintsQuery.data ?? null, coarseNow),
-    [departureHintsQuery.data, coarseNow],
+    () =>
+      departureHintsGone || !departureHintsData
+        ? EMPTY_DEPARTURE_HINTS
+        : indexDepartureHints(departureHintsData.hints),
+    [departureHintsData, departureHintsGone],
   );
 
   const suggestions = useMemo(

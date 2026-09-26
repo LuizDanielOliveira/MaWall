@@ -99,6 +99,24 @@ export type CollectRunResult = {
 };
 
 /**
+ * UM RECOLHIMENTO ANTERIOR da mesma corrida (26/09/2026). A corrida recolhida
+ * com acerto pendente (caixa fechado, parada nao recebida) e recolhida de novo
+ * depois — e o recibo novo nao pode apagar o que foi CONTADO da primeira vez:
+ * o valor, a diferenca e o motivo escrito sao o unico registro de que a nota
+ * de 10 faltou na volta do motoboy, e nao no acerto do dia seguinte.
+ */
+type PreviousCollection = {
+  receiptId: string;
+  collectedAt: string;
+  collectedBy: string | null;
+  expectedCashCents: number;
+  receivedCashCents: number;
+  differenceCents: number;
+  note: string | null;
+  settlementPendingReason: string | null;
+};
+
+/**
  * A COMPOSICAO DO RECIBO, gravada em `DeliveryRun.collectionSummary`. E dela
  * que a resposta do comando e reconstruida no replay e em
  * `GET /delivery/runs/:runId/receipt`. Sem PII: ids, codigos, dinheiro.
@@ -107,7 +125,10 @@ type CollectionSummaryJson = {
   schema: 1;
   receiptId: string;
   previousReceiptIds: string[];
+  /** Os recolhimentos anteriores, do mais antigo ao mais recente. */
+  previousCollections: PreviousCollection[];
   runId: string;
+  /** Quando o motoboy foi RECEBIDO: first-write-wins, como `returnedAt`. */
   collectedAt: string;
   collectedBy: string | null;
   returnedAt: string;
@@ -128,6 +149,8 @@ type CollectionSummaryJson = {
     cents: number;
     declared: boolean;
   }>;
+  /** As paradas que o operador declarou NAO RECEBIDAS: devem, sem acerto. */
+  notReceived: Array<{ deliveryId: string; remainingCents: number }>;
   stops: Array<{
     deliveryId: string;
     code: string;
@@ -135,6 +158,8 @@ type CollectionSummaryJson = {
     remainingCents: number;
     parts: PlannedPart[];
     declared: boolean;
+    /** A nota declarada em dinheiro, crua — o que foi dito, nao o cobrado. */
+    declaredTenderedCents: number | null;
     settled: boolean;
     paymentStatus: string;
     receivedCents: number | null;
@@ -144,6 +169,16 @@ type CollectionSummaryJson = {
   closed: boolean;
   legacyMaterialized: boolean;
 };
+
+/**
+ * POR QUE O ACERTO FICOU PENDENTE, na linha da corrida. `CASH_REGISTER_CLOSED`:
+ * nenhum pagamento foi gravado, o caixa estava fechado. `STOP_NOT_RECEIVED`
+ * (26/09/2026): as paradas com dinheiro foram acertadas, mas ha parada que o
+ * operador declarou nao recebida — entregue, devendo, sem `settledAt`. A
+ * corrida so fecha quando essa parada for acertada (ou a conta paga por outro
+ * caminho) — "entregue" nao e "dinheiro".
+ */
+type SettlementPendingReason = 'CASH_REGISTER_CLOSED' | 'STOP_NOT_RECEIVED';
 
 type RunHeadRow = Prisma.DeliveryRunGetPayload<{
   select: typeof RUN_HEAD_SELECT;
@@ -233,7 +268,17 @@ export class DeliveryRunService {
     );
   }
 
-  /** O recibo do recolhimento, para a tela e para quem conferir depois. */
+  /**
+   * O recibo do recolhimento, para a tela e para quem conferir depois.
+   *
+   * `closed`, `settlement` e `settlementPendingReason` vem da LINHA, nunca do
+   * JSON (26/09/2026): a corrida recolhida com acerto pendente pode ser
+   * fechada pelo caminho unitario (`POST /:id/deliver` na parada que faltava
+   * → `refreshRunClosureWithin`), que carimba `closedAt` e limpa a pendencia
+   * sem reescrever `collectionSummary`. O recibo dizia "pendente" para uma
+   * corrida ja fechada. A composicao (dinheiro, paradas, notas) continua sendo
+   * a gravada: ela e o retrato do que foi contado, e isso nao muda depois.
+   */
   async receipt(tenantId: string, branchId: string, runKey: string) {
     const parsed = this.parseKey(runKey);
     if (parsed.kind === 'LEGACY') {
@@ -249,18 +294,33 @@ export class DeliveryRunService {
         collectedBy: true,
         collectionReceiptId: true,
         collectionSummary: true,
+        closedAt: true,
+        settlementPendingReason: true,
       },
     });
     if (!run) throw new NotFoundException('Corrida não encontrada');
     if (!run.collectedAt || !run.collectionReceiptId) {
       throw new NotFoundException('Esta corrida ainda não foi recolhida');
     }
+    const closed = run.closedAt !== null;
+    const stored = run.collectionSummary;
+    const summary =
+      stored && typeof stored === 'object' && !Array.isArray(stored)
+        ? {
+            ...(stored as Record<string, unknown>),
+            closed,
+            settlement: closed ? 'SETTLED' : 'PENDING',
+            settlementPendingReason: run.settlementPendingReason,
+          }
+        : stored;
     return {
       receiptId: run.collectionReceiptId,
       runId: run.id,
       collectedAt: run.collectedAt.toISOString(),
       collectedBy: run.collectedBy,
-      summary: run.collectionSummary,
+      closedAt: run.closedAt?.toISOString() ?? null,
+      settlementPendingReason: run.settlementPendingReason,
+      summary,
     };
   }
 
@@ -363,6 +423,20 @@ export class DeliveryRunService {
     const resolutions: StopResolutionInput[] = (body.resolutions ?? []).map(
       (item) => ({
         deliveryId: item.deliveryId,
+        /*
+         * "NAO RECEBIDO" NO FIO (26/09/2026). O DTO nao tem `kind` (o
+         * ValidationPipe global recusa campo fora da classe), entao a decisao
+         * viaja pela AUSENCIA de forma: a resolucao que nomeia a parada e nao
+         * traz `paymentMethod` nem `payments` e a declaracao explicita de que
+         * nada foi recebido naquela porta. O painel de hoje nunca manda uma
+         * resolucao sem forma (`buildCollectBody` so emite com forma), entao
+         * nada muda por acidente; quem mandar de proposito recebe uma parada
+         * entregue, devendo e sem pagamento inventado.
+         */
+        kind:
+          !item.paymentMethod && !(item.payments && item.payments.length > 0)
+            ? 'NOT_RECEIVED'
+            : undefined,
         paymentMethod: item.paymentMethod,
         tenderedCents: item.tenderedCents,
         payments: item.payments?.map((part) => ({
@@ -478,6 +552,24 @@ export class DeliveryRunService {
       const current = buildDeliveryRunDto(head, inputs);
 
       /*
+       * O ESTADO TERMINAL VEM ANTES DE TUDO (26/09/2026). Ja recolhida E
+       * acertada: outra chave nao recolhe de novo, e a resposta certa e "ja foi
+       * recolhida, eis o recibo" — mesmo para a tela velha, cuja versao tambem
+       * esta atrasada. Checar a versao primeiro devolvia VERSION_CONFLICT com a
+       * corrida atual, e o operador via "a corrida mudou, confira" numa
+       * corrida que nao tem mais nada a conferir. A corrida recolhida com
+       * acerto PENDENTE passa: e exatamente a segunda chamada, com o caixa
+       * aberto (ou com a parada nao recebida resolvida), que acerta e fecha.
+       */
+      if (run.collectedAt && run.settlementPendingReason === null) {
+        throw new ConflictException({
+          code: 'DELIVERY_RUN_ALREADY_COLLECTED',
+          message: 'Esta corrida já foi recolhida.',
+          receiptId: run.collectionReceiptId,
+        });
+      }
+
+      /*
        * A VERSAO QUE O OPERADOR VIU. Um comando com versao velha recolheria um
        * valor que ele nao viu — o 409 carrega a corrida ATUAL para a tela
        * mostrar o numero novo em vez de mandar "tente de novo" no escuro.
@@ -517,16 +609,6 @@ export class DeliveryRunService {
           deliveryIds: [...new Set(pendingStops)],
         });
       }
-      // Ja recolhida E acertada: outra chave nao recolhe de novo. A corrida
-      // recolhida com acerto PENDENTE (caixa fechado) passa: e exatamente a
-      // segunda chamada, com o caixa aberto, que acerta e fecha.
-      if (run.collectedAt && run.settlementPendingReason === null) {
-        throw new ConflictException({
-          code: 'DELIVERY_RUN_ALREADY_COLLECTED',
-          message: 'Esta corrida já foi recolhida.',
-          receiptId: run.collectionReceiptId,
-        });
-      }
 
       // O PLANO com as resolucoes do operador por cima do resumo. O que
       // continuar desconhecido e recusa, nao chute.
@@ -539,10 +621,28 @@ export class DeliveryRunService {
           deliveryIds: planned.collect.unknown.map((item) => item.deliveryId),
         });
       }
+      /*
+       * O RECOLHIMENTO REPETIDO NAO APAGA O PRIMEIRO (26/09/2026). A corrida
+       * recolhida com acerto pendente volta aqui quando o caixa abre. O que
+       * foi CONTADO na primeira vez e um fato fisico — o dinheiro que estava
+       * na mao do motoboy — e nao muda porque o caixa abriu. Sem um valor novo
+       * no corpo, o contado e o de antes (e o motivo escrito vem junto, porque
+       * a diferenca e a mesma); nunca o esperado, que faria uma contagem
+       * curta virar "bateu" no segundo recibo. Um valor novo no corpo vale
+       * como recontagem, e ai o motivo e o do corpo.
+       */
+      const previous = readPreviousSummary(run.collectionSummary);
       const expectedCashCents = planned.collect.expectedCashCents ?? 0;
-      const receivedCashCents = body.receivedCashCents ?? expectedCashCents;
+      const recounted = body.receivedCashCents !== undefined;
+      const receivedCashCents =
+        body.receivedCashCents ??
+        previous?.receivedCashCents ??
+        expectedCashCents;
       const differenceCents = receivedCashCents - expectedCashCents;
-      const note = body.note?.trim() || null;
+      const note =
+        body.note?.trim() ||
+        (!recounted && previous ? previous.note : null) ||
+        null;
       if (differenceCents !== 0 && !note) {
         throw new ConflictException({
           code: 'DELIVERY_RUN_DIFFERENCE_UNRESOLVED',
@@ -566,15 +666,33 @@ export class DeliveryRunService {
         (item) => item.kind === 'CASH' || item.kind === 'ELECTRONIC',
       );
       let cashRegister: { id: string } | null = null;
-      let pending = false;
+      let registerClosed = false;
       if (settleable.length > 0) {
         cashRegister = await lockOpenCashRegisterForPayment(
           tx,
           tenantId,
           branchId,
         );
-        if (!cashRegister) pending = true;
+        if (!cashRegister) registerClosed = true;
       }
+      /*
+       * A PARADA NAO RECEBIDA (26/09/2026) nao pede caixa e nao se acerta: ela
+       * fica entregue e devendo. As OUTRAS paradas se acertam normalmente — o
+       * dinheiro delas entrou. A corrida fica pendente por ela, com a razao
+       * propria, ate que a conta seja paga por outro caminho ou a parada seja
+       * acertada na unidade (`refreshRunClosureWithin` fecha e limpa).
+       * Caixa fechado vence: ai nada foi gravado e o proximo recolhimento
+       * refaz tudo.
+       */
+      const notReceived = planned.plan.filter(
+        (item) => item.kind === 'NOT_RECEIVED',
+      );
+      const settlementPendingReason: SettlementPendingReason | null =
+        registerClosed
+          ? 'CASH_REGISTER_CLOSED'
+          : notReceived.length > 0
+            ? 'STOP_NOT_RECEIVED'
+            : null;
 
       // (e) A BAIXA, PARADA A PARADA, pelo nucleo unico. A chave do comando so
       // vai na primeira parcela do primeiro recebimento (unique do razao); as
@@ -598,7 +716,7 @@ export class DeliveryRunService {
         let settledNow = false;
         let paymentId: string | null = null;
         const settleHere =
-          !pending &&
+          !registerClosed &&
           (item.kind === 'CASH' ||
             item.kind === 'ELECTRONIC' ||
             item.kind === 'PREPAID');
@@ -649,6 +767,7 @@ export class DeliveryRunService {
           remainingCents: item.remainingCents,
           parts: item.parts,
           declared: item.declared,
+          declaredTenderedCents: item.declaredTenderedCents,
           settled: settledNow || item.kind === 'SETTLED',
           paymentStatus: settledRow.paymentStatus,
           receivedCents: settledRow.amountReceivedCents,
@@ -662,7 +781,10 @@ export class DeliveryRunService {
        * ainda sem `returnedAt` (releitura porque a baixa acima subiu a versao
        * das paradas que acertou), e na corrida — preservando o relato do
        * motoboy: `courierReportedReturnAt` nao e tocado, e a origem registrada
-       * e `COLLECT` porque quem VIU a pessoa foi o operador que recolheu.
+       * e `COLLECT` porque quem VIU a pessoa foi o operador que recolheu. A
+       * distancia da volta e o total percorrido de cada parada sao guardados
+       * para a trilha (26/09/2026): sao o dinheiro do entregador, que paga por
+       * quilometro, e o caminho unitario ja os registrava por parada.
        */
       const fresh = await tx.deliveryOrder.findMany({
         where: {
@@ -679,7 +801,11 @@ export class DeliveryRunService {
           returnDistanceMeters: true,
         },
       });
-      const returnedStopIds: string[] = [];
+      const returnedStops: Array<{
+        deliveryId: string;
+        returnMeters: number;
+        totalTravelMeters: number;
+      }> = [];
       for (const stop of fresh) {
         const result = await registerStopReturnWithin(tx, {
           tenantId,
@@ -687,8 +813,15 @@ export class DeliveryRunService {
           delivery: stop,
           returnedAt: now,
         });
-        if (result.updated) returnedStopIds.push(stop.id);
+        if (result.updated) {
+          returnedStops.push({
+            deliveryId: stop.id,
+            returnMeters: result.returnMeters,
+            totalTravelMeters: result.totalTravelMeters,
+          });
+        }
       }
+      const returnedStopIds = returnedStops.map((stop) => stop.deliveryId);
       const runReturnedNow = await markRunReturnedWithin(tx, {
         tenantId,
         branchId,
@@ -714,20 +847,41 @@ export class DeliveryRunService {
       // (g) A CORRIDA: recibo, especie recolhida, composicao, pendencia e
       // fechamento. Versao sobe UMA vez, por CAS na versao lida — se alguem
       // passou na frente apesar das travas, ninguem sobrescreve nada.
-      const closed = !pending;
+      // `collectedAt`/`collectedBy` sao first-write-wins, como `returnedAt`:
+      // quem RECEBEU o motoboy foi quem recolheu da primeira vez; o acerto de
+      // depois nao reescreve a hora em que a pessoa esteve na loja.
+      const closed = settlementPendingReason === null;
+      const collectedAt = run.collectedAt ?? now;
+      const collectedBy = run.collectedAt ? run.collectedBy : actor.sub;
       const previousReceiptIds = readPreviousReceiptIds(run.collectionSummary);
       if (run.collectionReceiptId)
         previousReceiptIds.push(run.collectionReceiptId);
+      const previousCollections = previous
+        ? [
+            ...previous.previousCollections,
+            {
+              receiptId: previous.receiptId,
+              collectedAt: previous.collectedAt,
+              collectedBy: previous.collectedBy,
+              expectedCashCents: previous.expectedCashCents,
+              receivedCashCents: previous.receivedCashCents,
+              differenceCents: previous.differenceCents,
+              note: previous.note,
+              settlementPendingReason: previous.settlementPendingReason,
+            },
+          ]
+        : [];
       const summary: CollectionSummaryJson = {
         schema: 1,
         receiptId: command.commandId,
         previousReceiptIds,
+        previousCollections,
         runId,
-        collectedAt: now.toISOString(),
-        collectedBy: actor.sub,
+        collectedAt: collectedAt.toISOString(),
+        collectedBy,
         returnedAt: returnedAt.toISOString(),
-        settlement: pending ? 'PENDING' : 'SETTLED',
-        settlementPendingReason: pending ? 'CASH_REGISTER_CLOSED' : null,
+        settlement: closed ? 'SETTLED' : 'PENDING',
+        settlementPendingReason,
         summaryVersion: current.collect.summaryVersion,
         expectedCashCents,
         receivedCashCents,
@@ -738,6 +892,10 @@ export class DeliveryRunService {
         prepaidCents: planned.collect.prepaidCents,
         alreadySettledCents: planned.collect.alreadySettledCents,
         electronic: planned.collect.electronic,
+        notReceived: notReceived.map((item) => ({
+          deliveryId: item.deliveryId,
+          remainingCents: item.remainingCents,
+        })),
         stops: stopSummaries,
         closed,
         legacyMaterialized,
@@ -745,12 +903,12 @@ export class DeliveryRunService {
       const stamped = await tx.deliveryRun.updateMany({
         where: { id: runId, tenantId, branchId, version: run.version },
         data: {
-          collectedAt: now,
-          collectedBy: actor.sub,
+          collectedAt,
+          collectedBy,
           collectedCashCents: receivedCashCents,
           collectionSummary: summary,
           collectionReceiptId: command.commandId,
-          settlementPendingReason: pending ? 'CASH_REGISTER_CLOSED' : null,
+          settlementPendingReason,
           closedAt: closed ? now : null,
           version: { increment: 1 },
         },
@@ -808,8 +966,33 @@ export class DeliveryRunService {
             courierId: run.courierId,
             source: 'COLLECT',
             returnedStopIds,
+            // Por parada, o que o caminho unitario grava em
+            // `delivery.courier_returned`: a volta e o total percorrido.
+            returnedStops,
             courierReportedReturnAt:
               run.courierReportedReturnAt?.toISOString() ?? null,
+          },
+        });
+      }
+      for (const item of notReceived) {
+        // A DECISAO "NADA FOI RECEBIDO" TEM DONO, HORA E MOTIVO DO SISTEMA:
+        // uma parada entregue que segue devendo precisa de trilha propria,
+        // porque e a unica prova de que ninguem inventou um recebimento.
+        const stop = stopById.get(item.deliveryId)!;
+        await this.audit.createWithin(tx, {
+          tenantId,
+          branchId,
+          userId: actor.sub,
+          action: 'delivery.run.stop_not_received',
+          entity: 'DeliveryOrder',
+          entityId: item.deliveryId,
+          metadata: {
+            runId,
+            receiptId: command.commandId,
+            code: stop.code,
+            remainingCents: item.remainingCents,
+            systemReason: item.unknownReason,
+            declaredTenderedCents: item.declaredTenderedCents,
           },
         });
       }
@@ -836,8 +1019,14 @@ export class DeliveryRunService {
             (sum, e) => sum + e.cents,
             0,
           ),
+          notReceivedCents: summary.notReceived.reduce(
+            (sum, item) => sum + item.remainingCents,
+            0,
+          ),
           stopCount: stops.length,
           settledCount: settledOutcomes.length + partnerSettled.length,
+          notReceivedCount: notReceived.length,
+          previousCollections: previousCollections.length,
           closed,
           legacyMaterialized,
           previousVersion: run.version,
@@ -1031,7 +1220,19 @@ export class DeliveryRunService {
       settlement: summary.settlement,
       settlementPendingReason: summary.settlementPendingReason,
       cashCollectedCents: summary.receivedCashCents,
-      changeFundReturnedCents: summary.changeFundCents,
+      /*
+       * O FUNDO QUE VOLTOU E O QUE SOBROU DEPOIS DA RECEITA (26/09/2026). A
+       * receita das paradas e a que foi gravada no razao — ela nao encolhe
+       * porque a contagem veio curta. O que falta cai na custodia do fundo de
+       * troco: fundo 30, esperado 100, contado 90 → 70 de receita, 20 de fundo
+       * devolvido e 10 de diferenca registrada. Afirmar "fundo 30 devolvido"
+       * com 90 na mao seria afirmar 100. Nunca negativo, nunca acima do fundo
+       * que saiu; a sobra (contado acima do esperado) fica na diferenca.
+       */
+      changeFundReturnedCents: Math.min(
+        Math.max(summary.receivedCashCents - summary.cashSalesCents, 0),
+        summary.changeFundCents,
+      ),
       differenceCents: summary.differenceCents,
       closed: summary.closed,
       stops: summary.stops.map((stop) => ({
@@ -1076,6 +1277,59 @@ function readPreviousReceiptIds(summary: Prisma.JsonValue | null): string[] {
   return Array.isArray(previous)
     ? previous.filter((value): value is string => typeof value === 'string')
     : [];
+}
+
+/**
+ * O RECIBO ANTERIOR, quando a corrida ja foi recolhida uma vez (acerto
+ * pendente). Le so o que o recolhimento repetido precisa: o contado, a
+ * diferenca, o motivo e a lista de recolhimentos ainda mais antigos. Um JSON
+ * fora do schema 1 (ou ausente) vale como "nao houve": o comando entao parte
+ * do esperado, como no primeiro recolhimento.
+ */
+function readPreviousSummary(summary: Prisma.JsonValue | null): {
+  receiptId: string;
+  collectedAt: string;
+  collectedBy: string | null;
+  expectedCashCents: number;
+  receivedCashCents: number;
+  differenceCents: number;
+  note: string | null;
+  settlementPendingReason: string | null;
+  previousCollections: PreviousCollection[];
+} | null {
+  if (!summary || typeof summary !== 'object' || Array.isArray(summary)) {
+    return null;
+  }
+  const raw = summary as Record<string, unknown>;
+  if (raw.schema !== 1) return null;
+  if (
+    typeof raw.receiptId !== 'string' ||
+    typeof raw.collectedAt !== 'string' ||
+    typeof raw.receivedCashCents !== 'number' ||
+    typeof raw.expectedCashCents !== 'number'
+  ) {
+    return null;
+  }
+  const previousCollections = Array.isArray(raw.previousCollections)
+    ? (raw.previousCollections as PreviousCollection[])
+    : [];
+  return {
+    receiptId: raw.receiptId,
+    collectedAt: raw.collectedAt,
+    collectedBy: typeof raw.collectedBy === 'string' ? raw.collectedBy : null,
+    expectedCashCents: raw.expectedCashCents,
+    receivedCashCents: raw.receivedCashCents,
+    differenceCents:
+      typeof raw.differenceCents === 'number'
+        ? raw.differenceCents
+        : raw.receivedCashCents - raw.expectedCashCents,
+    note: typeof raw.note === 'string' ? raw.note : null,
+    settlementPendingReason:
+      typeof raw.settlementPendingReason === 'string'
+        ? raw.settlementPendingReason
+        : null,
+    previousCollections,
+  };
 }
 
 export type { RunHeadRow, RunStopRow, RunStopInput };

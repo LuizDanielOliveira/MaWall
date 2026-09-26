@@ -224,6 +224,104 @@ describe('planejador de corridas — objetivo lexicografico e prontidao', () => 
     expect(plan.objective.totalIdleSec).toBe(0);
   });
 
+  it('M2 (26/09/2026): as horas dos motivos saem no fuso da filial; sem fuso (ou fuso invalido) continuam em UTC; o fuso nao muda id nem inputsVersion', () => {
+    const matrix = matrixMin([
+      [0, 3, 3],
+      [3, 0, 1],
+      [3, 1, 0],
+    ]);
+    const stops = [stop('pronta'), stop('forno', { readyAt: at(5) })];
+    const base = input({ stops, matrix });
+    const utc = planRuns(base);
+    // 12:05Z e 09:05 em Sao Paulo (UTC-3, sem horario de verao em 2026).
+    expect(utc.runs[0].reasons.join(' ')).toContain('(12:05)');
+    const sp = planRuns({
+      ...base,
+      config: { ...base.config, timeZone: 'America/Sao_Paulo' },
+    });
+    expect(sp.runs[0].reasons.join(' ')).toContain('(09:05)');
+    expect(sp.runs[0].reasons.join(' ')).not.toContain('(12:05)');
+    // Manaus (UTC-4): 08:05. O fuso e da filial, nao do servidor.
+    const manaus = planRuns({
+      ...base,
+      config: { ...base.config, timeZone: 'America/Manaus' },
+    });
+    expect(manaus.runs[0].reasons.join(' ')).toContain('(08:05)');
+    // Fuso que o runtime nao reconhece: UTC, sem excecao.
+    const invalido = planRuns({
+      ...base,
+      config: { ...base.config, timeZone: 'Marte/Olympus' },
+    });
+    expect(invalido.runs[0].reasons.join(' ')).toContain('(12:05)');
+    // Apresentacao nao e entrada: mesmo plano, mesmo id, mesma versao.
+    expect(sp.id).toBe(utc.id);
+    expect(sp.inputsVersion).toBe(utc.inputsVersion);
+    expect(sp.runs[0].departAt).toBe(utc.runs[0].departAt);
+    // E o NOT_READY (detalhe da violacao) segue o mesmo fuso.
+    const tarde = planRuns({
+      ...base,
+      stops: [stop('pronta'), stop('forno', { readyAt: at(30) })],
+      config: { ...base.config, timeZone: 'America/Sao_Paulo' },
+    });
+    const notReady = tarde.violations.find((v) => v.code === 'NOT_READY');
+    expect(notReady?.detail).toContain('pronta as 09:30');
+  });
+
+  it('M1 (26/09/2026): retorno previsto ja vencido nao vira "disponivel agora": a saida e calculada de agora e a corrida diz que a previsao venceu, sem inventar atraso', () => {
+    const matrix = matrixMin([
+      [0, 3],
+      [3, 0],
+    ]);
+    const stops = [stop('a')];
+    const naRua = planRuns(
+      input({
+        stops,
+        matrix,
+        couriers: [
+          courier('c1', { availableAt: at(-7), availableBasis: 'returnDue' }),
+        ],
+        config: {
+          timeBudgetMs: 5_000,
+          waitAtStoreForReadyMaxSec: 600,
+          returnToStore: false,
+          seed: 7,
+          timeZone: 'America/Sao_Paulo',
+        },
+      }),
+    );
+    expect(naRua.status).toBe('FEASIBLE');
+    expect(naRua.runs[0].departAt).toBe(NOW);
+    expect(naRua.runs[0].reasons).toContain(
+      'retorno previsto de c1 (08:53) vencido; entregador ainda em rota, saida calculada a partir de 09:00',
+    );
+    // Nao ha atraso inventado nem espera: a parada esta pronta e a saida e agora.
+    expect(naRua.objective.totalIdleSec).toBe(0);
+    expect(naRua.runs[0].stops[0].arriveAt).toBe(at(3));
+    // O mesmo `availableAt` passado como FATO (basis omitida ou 'now') nao
+    // ganha motivo nenhum: o contrato anterior continua valendo.
+    const fato = planRuns(
+      input({
+        stops,
+        matrix,
+        couriers: [courier('c1', { availableAt: at(-7) })],
+      }),
+    );
+    expect(fato.runs[0].reasons).toEqual([]);
+    expect(fato.runs[0].departAt).toBe(NOW);
+    // Previsao ainda no futuro: a saida espera por ela, sem motivo de vencida.
+    const futura = planRuns(
+      input({
+        stops,
+        matrix,
+        couriers: [
+          courier('c1', { availableAt: at(8), availableBasis: 'returnDue' }),
+        ],
+      }),
+    );
+    expect(futura.runs[0].departAt).toBe(at(8));
+    expect(futura.runs[0].reasons.join(' ')).not.toContain('vencido');
+  });
+
   it('entregador que volta mais tarde pode levar a parada que sai do forno mais tarde', () => {
     const matrix = matrixMin([
       [0, 3, 3],

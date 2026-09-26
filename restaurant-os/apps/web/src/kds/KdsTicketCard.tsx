@@ -130,6 +130,26 @@ const SOURCE_LABEL = {
   ifood: "kds.card.source.ifood",
 } as const;
 
+/**
+ * As duas horas do selo de saida, formatadas SO se as duas se leem. `null`
+ * quando alguma nao e uma data: `formatDeadline(NaN)` lanca RangeError em
+ * render, e um selo a menos e melhor que um quadro derrubado.
+ */
+function safeDeadlinePair(
+  departAt: string,
+  readyBy: string,
+  locale: string,
+  timeZone: string,
+): { departAt: string; readyBy: string } | null {
+  const departMs = Date.parse(departAt);
+  const readyMs = Date.parse(readyBy);
+  if (!Number.isFinite(departMs) || !Number.isFinite(readyMs)) return null;
+  return {
+    departAt: formatDeadline(departMs, locale, timeZone),
+    readyBy: formatDeadline(readyMs, locale, timeZone),
+  };
+}
+
 function TicketTimer({ vm }: { vm: KdsTicketVM }) {
   const { t } = useTranslation();
   const { regionalization } = useBranchSettingsContext();
@@ -228,6 +248,17 @@ function KdsTicketCardView({
     (vm.status === "OPEN" || vm.status === "IN_PREPARATION")
       ? departureHints.get(vm.orderId) ?? null
       : null;
+  // As duas horas do selo, ja formatadas — ou nada. O board descarta a dica
+  // ilegivel antes de chegar aqui; esta e a segunda tranca: um `Date` que nao
+  // se le NUNCA chega ao `Intl.DateTimeFormat`, que lancaria em render.
+  const departureTimes = departureHint
+    ? safeDeadlinePair(
+        departureHint.departAt,
+        departureHint.readyBy,
+        regionalization!.locale,
+        regionalization!.timeZone,
+      )
+    : null;
 
   // Impressão de comanda (portada do board antigo): flag das Configurações +
   // auto-print quando o ticket ACABA de chegar (o navegador abre o diálogo).
@@ -367,25 +398,19 @@ function KdsTicketCardView({
         <TicketTimer vm={vm} />
       </header>
 
-      {departureHint && (
+      {/* O selo NAO e regiao viva: um `role="status"` por ticket seria uma
+          regiao viva por cartao, todas anunciando a cada plano novo. O texto
+          e o `aria-label` continuam legiveis no cartao. */}
+      {departureHint && departureTimes && (
         <p
           className={`kds-ticket-departure${departureHint.blocking ? " is-blocking" : ""}`}
-          role="status"
           aria-label={t("kds.departureHint.aria")}
         >
           <span>
             <Bike size={12} aria-hidden="true" />
             {t("kds.departureHint.line", {
-              departAt: formatDeadline(
-                new Date(departureHint.departAt).getTime(),
-                regionalization!.locale,
-                regionalization!.timeZone,
-              ),
-              readyBy: formatDeadline(
-                new Date(departureHint.readyBy).getTime(),
-                regionalization!.locale,
-                regionalization!.timeZone,
-              ),
+              departAt: departureTimes.departAt,
+              readyBy: departureTimes.readyBy,
             })}
           </span>
           {departureHint.blocking && (

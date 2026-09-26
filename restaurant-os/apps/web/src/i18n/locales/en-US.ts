@@ -147,6 +147,7 @@ const enUS: TranslationResource = {
     accessRestricted: "Access restricted",
     section: "Area",
     retry: "Try again",
+    close: "Close",
   },
   /** Per-section 403 screen (SectionAccessDenied). One message per reason. */
   sectionAccess: {
@@ -5242,13 +5243,18 @@ const enUS: TranslationResource = {
        return, one collection. Nothing here claims presence, money or a
        receipt the server did not record. */
     run: {
-      cardAria: "{{courier}}'s run · {{done}} of {{total}} stops · {{phase}}",
+      /* Plural comes from the catalog (`count` = total stops), never a glued "s". */
+      cardAria_one: "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}",
+      cardAria_other:
+        "{{courier}}'s run · {{done}} of {{total}} stops · {{phase}}",
       code: "Run {{code}}",
       legacyCode: "legacy",
       legacyTitle:
         "Run from before run records existed: no code and no server summary.",
-      stopsProgress: "{{done}}/{{total}} stops",
-      stopsProgressAria: "{{done}} of {{total}} stops completed",
+      stopsProgress_one: "{{done}}/{{total}} stop",
+      stopsProgress_other: "{{done}}/{{total}} stops",
+      stopsProgressAria_one: "{{done}} of {{total}} stop completed",
+      stopsProgressAria_other: "{{done}} of {{total}} stops completed",
       phase: {
         onRoute: "On the road",
         returning: "Returning",
@@ -5271,7 +5277,8 @@ const enUS: TranslationResource = {
       summaryUnavailable:
         "Collection summary unavailable on this server version.",
       line: {
-        aria: "Run path: store and {{count}} stops",
+        aria_one: "Run path: store and {{count}} stop",
+        aria_other: "Run path: store and {{count}} stops",
         store: "Store",
         stop: "Stop {{index}} of {{total}} · {{code}} · {{customer}}",
         stopDone: "delivered",

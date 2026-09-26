@@ -83,14 +83,19 @@ export type DepartureSnapshot = {
   couriers: ReadonlyArray<{ id: string; name: string | null }>;
 };
 
-/** Em qual estado a resposta do servidor deixa o cartao. */
+/**
+ * Em qual estado a resposta do servidor deixa o cartao. Um `expiresAt`
+ * ilegivel conta como VENCIDO (a mesma regra do KDS): sem prazo nao ha
+ * "sugestao atual" — mostra-la para sempre seria uma sugestao sem validade
+ * com cara de fato.
+ */
 export function departureState(
   dto: SinapseDeparturesDto | null | undefined,
   nowMs: number,
 ): DepartureState {
   if (!dto || dto.mode !== "ASSIST" || !dto.suggestion) return "hidden";
   const expiresMs = Date.parse(dto.expiresAt);
-  if (Number.isFinite(expiresMs) && expiresMs <= nowMs) return "expired";
+  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) return "expired";
   return "current";
 }
 
