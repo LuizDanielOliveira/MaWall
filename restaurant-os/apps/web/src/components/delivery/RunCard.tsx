@@ -809,12 +809,12 @@ function CollectSection({
         <p className="rd-collect-done" role="status">
           <Check size={16} aria-hidden="true" />
           <span>{t("delivery.collect.done")}</span>
-          {(receiptId || true) && (
+          {receiptId && (
             <button
               type="button"
               className="rd-btn"
               onPointerDown={emberPointerDown}
-              onClick={() => onOpenReceipt(dock.id, receiptId as string)}
+              onClick={() => onOpenReceipt(dock.id, receiptId)}
             >
               <Receipt size={14} aria-hidden="true" />
               {t("delivery.run.receipt.view")}

@@ -1443,31 +1443,37 @@ test("M05/M06: com um cartao selecionado a ordem congela; o que chega entra no f
   assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
 });
 
-test("M06b: com um cartao selecionado, filtrar (busca ou ficha) NAO e 'N novas': o recorte novo reinicia a ancoragem", async (t) => {
+test("M06b: com um cartao selecionado, trocar o recorte (ficha ou busca) NAO e 'N novas': o recorte novo reinicia a ancoragem", async (t) => {
   const view = await mount(t);
   await view.tab("collect");
   const order = () => view.$$('[data-band="collect"] > .rd-run-card').map((card) => card.dataset.runId);
   assert.deepEqual(order(), [RUN_A, RUN_C]);
-  // Um pino selecionado congela a ordem.
-  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-runline-node[data-stop-id="s1"]`));
-  // Digitar na busca: so Carla casa. Nada chegou — nenhum chip.
+  // A ficha de Carla pressionada recorta a vista para a corrida dela...
+  const fiche = (name) => view.$$(".rd-courier").find((entry) => text(entry).includes(name));
+  await view.click(fiche("Carla"));
+  assert.equal(fiche("Carla").getAttribute("aria-pressed"), "true");
+  assert.deepEqual(order(), [RUN_C]);
+  // ...e um pino selecionado congela a ordem COM esse recorte (base = [C]).
+  await view.click(view.$(`[data-run-id="${RUN_C}"] .rd-runline-node[data-stop-id="s4"]`));
+  assert.equal(globalThis.__deliveryMapProps.selectedId, "s4");
+  // Trocar para a ficha de Ana: a corrida dela nao "chegou", foi pedida.
+  // (Antes, tudo que casava com o recorte novo ia para o fim como "1 nova".)
+  await view.click(fiche("Ana"));
+  assert.deepEqual(order(), [RUN_A]);
+  assert.equal(view.$(".rd-band-new"), null, "trocar a ficha nao e 'nova'");
+  // Soltar a ficha: a lista inteira volta na ordem natural, sem chip.
+  await view.click(fiche("Ana"));
+  assert.equal(fiche("Ana").getAttribute("aria-pressed"), "false");
+  assert.deepEqual(order(), [RUN_A, RUN_C], "a ordem natural, nao [C, A] com A no fim");
+  assert.equal(view.$(".rd-band-new"), null, "soltar a ficha nao e 'nova'");
+  // O mesmo pela busca: recortar para Carla e depois limpar.
   const search = view.$('input[type="search"]');
   await view.type(search, "1004");
   assert.deepEqual(order(), [RUN_C]);
-  assert.equal(view.$(".rd-band-new"), null, "resultado de filtro nao e 'nova'");
+  assert.equal(view.$(".rd-band-new"), null);
   await view.type(search, "");
-  assert.deepEqual(order(), [RUN_A, RUN_C], "limpar a busca volta a lista inteira, tambem sem chip");
-  assert.equal(view.$(".rd-band-new"), null);
-  // Pressionar a ficha de um entregador: idem.
-  const ficheC = view.$$(".rd-courier").find((fiche) => text(fiche).includes("Carla"));
-  assert.ok(ficheC, "a ficha de Carla");
-  await view.click(ficheC);
-  assert.equal(ficheC.getAttribute("aria-pressed"), "true");
-  assert.deepEqual(order(), [RUN_C]);
-  assert.equal(view.$(".rd-band-new"), null, "ficha pressionada nao e 'nova'");
-  await view.click(ficheC);
-  assert.deepEqual(order(), [RUN_A, RUN_C]);
-  assert.equal(view.$(".rd-band-new"), null);
+  assert.deepEqual(order(), [RUN_A, RUN_C], "limpar a busca nao empurra Ana para o fim");
+  assert.equal(view.$(".rd-band-new"), null, "resultado de busca nao e 'nova'");
   // A ancoragem continua valendo para o que CHEGA de fato com o filtro ativo.
   await view.type(search, "Cliente");
   assert.deepEqual(order(), [RUN_A, RUN_C]);

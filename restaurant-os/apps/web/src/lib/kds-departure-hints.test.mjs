@@ -150,14 +150,22 @@ test("dica com `departAt` ou `readyBy` ilegivel nao entra: hora que nao se le na
   assert.equal(departureHintReadable(hint()), true);
   assert.equal(departureHintReadable(hint({ departAt: "x" })), false);
   assert.equal(departureHintReadable(hint({ readyBy: "" })), false);
-  assert.equal(departureHintReadable(hint({ departAt: "2026-13-45T99:99" })), false);
+  assert.equal(
+    departureHintReadable(hint({ departAt: "2026-13-45T99:99" })),
+    false,
+  );
   const byOrder = departureHintsByOrder(
     dto([
       hint({ orderId: "order-1", deliveryId: "d1", departAt: "nunca" }),
       hint({ orderId: "order-2", deliveryId: "d2", readyBy: "" }),
       hint({ orderId: "order-3", deliveryId: "d3" }),
       // A ilegivel nao ganha nem quando "bloqueia": ela e descartada antes.
-      hint({ orderId: "order-3", deliveryId: "d3b", departAt: "x", blocking: true }),
+      hint({
+        orderId: "order-3",
+        deliveryId: "d3b",
+        departAt: "x",
+        blocking: true,
+      }),
     ]),
     NOW,
   );
@@ -176,14 +184,20 @@ test("dica com `departAt` ou `readyBy` ilegivel nao entra: hora que nao se le na
 test("o indice puro nao olha o prazo (o board decide o vencimento uma vez por resposta)", () => {
   // O mesmo indice, com plano vigente ou vencido: e `departureHintsExpired`
   // quem diz se ele e mostrado — e so ele depende do relogio.
-  const hints = [hint(), hint({ orderId: "order-2", deliveryId: "d2", blocking: true })];
+  const hints = [
+    hint(),
+    hint({ orderId: "order-2", deliveryId: "d2", blocking: true }),
+  ];
   const index = indexDepartureHints(hints);
   assert.deepEqual([...index.keys()].sort(), ["order-1", "order-2"]);
   assert.deepEqual(
     [...departureHintsByOrder(dto(hints), NOW).entries()],
     [...index.entries()],
   );
-  assert.equal(departureHintsByOrder(dto(hints, { expiresAt: iso(-1) }), NOW).size, 0);
+  assert.equal(
+    departureHintsByOrder(dto(hints, { expiresAt: iso(-1) }), NOW).size,
+    0,
+  );
   assert.equal(indexDepartureHints([]).size, 0);
 });
 
@@ -275,7 +289,10 @@ function mount(hints, props = {}) {
 test("selo: 'Sai as HH:MM · pronto ate HH:MM', discreto, sem bloqueio, SEM regiao viva", async () => {
   const hints = departureHintsByOrder(dto([hint()]), NOW);
   const markup = await mount(hints);
-  assert.match(markup, /class="kds-ticket-departure" aria-label="Dica de saída da entrega"/);
+  assert.match(
+    markup,
+    /class="kds-ticket-departure" aria-label="Dica de saída da entrega"/,
+  );
   // Um `role="status"` por ticket seria uma regiao viva por cartao, todas
   // anunciando a cada plano novo: o selo e lido no cartao, nao anunciado.
   assert.doesNotMatch(markup, /kds-ticket-departure[^>]*role="status"/);
@@ -292,10 +309,7 @@ test("selo: 'Sai as HH:MM · pronto ate HH:MM', discreto, sem bloqueio, SEM regi
 test("selo bloqueando: par de atencao E a frase 'a corrida espera este pedido'", async () => {
   const hints = departureHintsByOrder(dto([hint({ blocking: true })]), NOW);
   const markup = await mount(hints);
-  assert.match(
-    markup,
-    /class="kds-ticket-departure is-blocking" aria-label=/,
-  );
+  assert.match(markup, /class="kds-ticket-departure is-blocking" aria-label=/);
   assert.doesNotMatch(markup, /kds-ticket-departure[^>]*role="status"/);
   assert.match(markup, /<small>a corrida espera este pedido<\/small>/);
 });
@@ -315,7 +329,11 @@ test("dica com hora ilegivel injetada no contexto NAO derruba o cartao: sem selo
       markup = await mount(injected);
     });
     assert.doesNotMatch(markup, /kds-ticket-departure/);
-    assert.match(markup, /class="kds-ticket-action action-ready"/, "o ticket segue operavel");
+    assert.match(
+      markup,
+      /class="kds-ticket-action action-ready"/,
+      "o ticket segue operavel",
+    );
     assert.match(markup, /#128/);
   }
 });

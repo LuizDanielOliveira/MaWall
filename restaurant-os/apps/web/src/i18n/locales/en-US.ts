@@ -5244,7 +5244,8 @@ const enUS: TranslationResource = {
        receipt the server did not record. */
     run: {
       /* Plural comes from the catalog (`count` = total stops), never a glued "s". */
-      cardAria_one: "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}",
+      cardAria_one:
+        "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}",
       cardAria_other:
         "{{courier}}'s run · {{done}} of {{total}} stops · {{phase}}",
       code: "Run {{code}}",

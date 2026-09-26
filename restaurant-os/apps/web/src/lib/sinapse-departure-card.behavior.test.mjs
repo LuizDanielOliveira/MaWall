@@ -487,7 +487,11 @@ test("Escape no seletor SO fecha o seletor e devolve o foco a 'Agora nao': nenhu
   const notNow = view.buttonNamed("Agora não");
   assert.ok(notNow, "o cartao continua, com as duas acoes");
   assert.ok(view.buttonNamed("Preparar despacho"));
-  assert.equal(view.document.activeElement, notNow, "o foco voltou a 'Agora nao'");
+  assert.equal(
+    view.document.activeElement,
+    notNow,
+    "o foco voltou a 'Agora nao'",
+  );
   // O caminho para dispensar continua sendo o botao — e so ele.
   await view.click(notNow);
   await view.click(view.buttonNamed("Fechar sem motivo"));
@@ -503,7 +507,11 @@ test("depois da resposta o cartao some e o foco vai ao porto da doca, nunca ao b
   const view = await mount(t, { port: true });
   await view.click(view.buttonNamed("Agora não"));
   await view.click(view.buttonNamed("Fechar sem motivo"));
-  assert.equal(view.$(".rd-sinapse"), null, "a decisao respondida saiu da tela");
+  assert.equal(
+    view.$(".rd-sinapse"),
+    null,
+    "a decisao respondida saiu da tela",
+  );
   assert.equal(view.document.activeElement, view.portElement);
   assert.notEqual(view.document.activeElement, view.document.body);
 });
@@ -515,7 +523,11 @@ test("depois da resposta, se o operador JA esta noutro lugar, o foco nao e rouba
     action: () =>
       new Promise((resolve) => {
         release = () =>
-          resolve({ decisionId: "dec-1", operatorAction: "OVERRIDDEN", overrideReason: "OTHER" });
+          resolve({
+            decisionId: "dec-1",
+            operatorAction: "OVERRIDDEN",
+            overrideReason: "OTHER",
+          });
       }),
   });
   await view.click(view.buttonNamed("Agora não"));
@@ -528,7 +540,11 @@ test("depois da resposta, se o operador JA esta noutro lugar, o foco nao e rouba
   await React.act(async () => release());
   await view.flush();
   assert.equal(view.$(".rd-sinapse"), null);
-  assert.equal(view.document.activeElement, elsewhere, "o foco do operador e dele");
+  assert.equal(
+    view.document.activeElement,
+    elsewhere,
+    "o foco do operador e dele",
+  );
 });
 
 test("`expiresAt` ilegivel e plano vencido: 'plano expirado, atualizando', nunca sugestao atual para sempre", async (t) => {
@@ -575,7 +591,10 @@ test("o relogio do plano acorda no vencimento real: um plano a 5 min arma ~5 min
   const view = await mount(t, { spyTimers: true });
   assert.ok(view.timerDelays.length >= 1);
   const armed = view.timerDelays.at(-1);
-  assert.ok(armed >= 4 * 60_000 && armed <= 5 * 60_000 + 1_000, `armado: ${armed}`);
+  assert.ok(
+    armed >= 4 * 60_000 && armed <= 5 * 60_000 + 1_000,
+    `armado: ${armed}`,
+  );
 });
 
 test("WAIT_FOR_READY: 'Sair as HH:MM com ...' e a lista 'aguardando: codigo · pronto ~HH:MM'", async (t) => {

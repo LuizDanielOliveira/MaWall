@@ -179,7 +179,8 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
       const lost = active === null || active === document.body;
       if (
         returnFocusTo?.current &&
-        (lost || (active instanceof HTMLElement && rootRef.current?.contains(active)))
+        (lost ||
+          (active instanceof HTMLElement && rootRef.current?.contains(active)))
       ) {
         returnFocusTo.current.focus({ preventScroll: true });
       }
