@@ -283,9 +283,11 @@ O procedimento completo de subida, canary e fault injection está em
 
 ### Portão local em Windows e macOS: `ACTIONLINT_BIN` e `CHROME_BIN`
 
-Duas etapas do `pnpm gate:local` dependem de ferramenta fora do workspace e,
-até 26/09/2026, só rodavam em Linux. As duas seguem a mesma regra: "não
-consegui medir" reprova, nunca sai como verde.
+Duas etapas do `pnpm gate:local` dependem de ferramenta fora do workspace.
+Até 26/09/2026 a etapa 11 só rodava em Linux (baixava sempre o asset
+`linux_amd64`) e a etapa 40 só conhecia caminhos de Chrome de Linux e macOS.
+As duas seguem a mesma regra: "não consegui medir" reprova, nunca sai como
+verde.
 
 **Etapa 11, lint de workflows (`scripts/check-workflow-lint.mjs`).** Exige o
 actionlint na versão pinada em `.github/workflows/ci.yml` (`ACTIONLINT_VERSION`)
