@@ -875,14 +875,19 @@ function scopeBranchEnumeration(
 }
 
 /**
- * O motor visto como em producao — so o `NODE_ENV`. E o unico ajuste que a
- * checagem do grant do iFood le, e ela le pelo mesmo caminho do agendador.
+ * O motor visto como em producao com o piloto ligado — `NODE_ENV` e a
+ * capability `IFOOD_ORDERS_ENABLED` (que so resolve ligada com
+ * `INTEGRATION_SYNC_ENABLED=true`). Sao os unicos ajustes que a checagem do
+ * grant do iFood le, e ela le pelo mesmo caminho do agendador.
  */
 function productionConfig(): ConfigService {
+  const values: Record<string, string> = {
+    NODE_ENV: 'production',
+    INTEGRATION_SYNC_ENABLED: 'true',
+    IFOOD_ORDERS_ENABLED: 'true',
+  };
   return {
-    get: jest.fn((key: string, fallback?: unknown) =>
-      key === 'NODE_ENV' ? 'production' : fallback,
-    ),
+    get: jest.fn((key: string, fallback?: unknown) => values[key] ?? fallback),
   } as unknown as ConfigService;
 }
 

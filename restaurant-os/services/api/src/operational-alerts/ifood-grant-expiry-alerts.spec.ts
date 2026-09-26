@@ -44,8 +44,10 @@ const T0 = Date.parse('2026-09-26T12:00:00.000Z');
  *   3. a mensagem carrega o nome da loja, a data de vencimento e o que fazer;
  *   4. a conta dos dias e a MESMA que o console usa
  *      (`apps/web/src/lib/ifood-production-grant-ui.js`);
- *   5. fora de producao nada e lido: e o mesmo teste do agendador do polling,
- *      que e quem para quando o grant vence;
+ *   5. fora de producao, ou com o piloto (`IFOOD_ORDERS_ENABLED`) desligado,
+ *      nada e lido: sao os mesmos dois testes do agendador do polling, que e
+ *      quem para quando o grant vence — e que sai antes de olhar o grant
+ *      quando o piloto esta desligado;
  *   6. toda consulta leva tenant e filial literais, porque a catraca de escopo
  *      le o texto do argumento.
  */
@@ -60,6 +62,8 @@ describe('vencimento do grant de producao do iFood (varredura)', () => {
     /** Ultimo grant da conexao, vivo ou nao. */
     last?: Record<string, Linha | null>;
     nodeEnv?: string;
+    /** `IFOOD_ORDERS_ENABLED`; o piloto vem ligado por padrao. */
+    piloto?: boolean;
   }) {
     const findMany = jest
       .fn<Promise<Array<Linha>>, [ConsultaComEscopo]>()
@@ -79,10 +83,18 @@ describe('vencimento do grant de producao do iFood (varredura)', () => {
       integrationProductionGrant: { findFirst },
     };
 
+    // A capability `IFOOD_ORDERS_ENABLED` so resolve como ligada com
+    // `INTEGRATION_SYNC_ENABLED=true` (release-capabilities.ts); o duble
+    // responde as duas, como o ambiente do piloto responde.
+    const config: Record<string, string> = {
+      NODE_ENV: options.nodeEnv ?? 'production',
+      INTEGRATION_SYNC_ENABLED: 'true',
+      IFOOD_ORDERS_ENABLED: options.piloto === false ? 'false' : 'true',
+    };
     const service = new AlertsEngineService(
       {
-        get: jest.fn((key: string, fallback: unknown) =>
-          key === 'NODE_ENV' ? (options.nodeEnv ?? 'production') : fallback,
+        get: jest.fn(
+          (key: string, fallback: unknown) => config[key] ?? fallback,
         ),
       } as never,
       prisma as never,
@@ -173,6 +185,18 @@ describe('vencimento do grant de producao do iFood (varredura)', () => {
     const { findMany, findFirst, upsert, resolveStale, run } = build({
       connections: [conexao()],
       nodeEnv: 'test',
+    });
+    await run();
+    expect(findMany).not.toHaveBeenCalled();
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+    expect(resolveStale).not.toHaveBeenCalled();
+  });
+
+  it('piloto desligado nao le nada: o agendador sai antes de olhar o grant, e renovar nao devolveria o polling', async () => {
+    const { findMany, findFirst, upsert, resolveStale, run } = build({
+      connections: [conexao()],
+      piloto: false,
     });
     await run();
     expect(findMany).not.toHaveBeenCalled();

@@ -27,6 +27,7 @@ import {
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { shouldRunAlertsEngine } from '../config/runtime-flags';
 import { PrismaService } from '../database/prisma.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
@@ -1296,15 +1297,18 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
    * se resolve e o vencido nasce — dois tipos, pela razao escrita em
    * `CHANNEL_API_MISUSE_WARNING`. Renovar resolve os dois no ciclo seguinte.
    *
-   * SO EM PRODUCAO, pelo mesmo teste do agendador: fora dela o grant nao
-   * governa o polling (nem pode ser emitido), e um alerta ali seria mentira.
+   * SO EM PRODUCAO E COM O PILOTO LIGADO, pelo mesmo par de testes do
+   * agendador: fora de producao o grant nao governa o polling (nem pode ser
+   * emitido), e com `IFOOD_ORDERS_ENABLED` desligado o agendador sai antes de
+   * olhar o grant — renovar nao devolveria o polling, e um alerta mandando
+   * renovar seria mentira nos dois casos.
    */
   private async checkIfoodGrantExpiry(
     ctx: Ctx,
     now: Date,
     claim: BranchScanClaim,
   ) {
-    if (!this.isProduction()) return;
+    if (!this.isProduction() || !this.ifoodOrdersEnabled()) return;
     const connections = await this.prisma.integrationConnection.findMany({
       where: {
         // Literais (nao spread): a catraca de escopo de tenant le o texto.
@@ -1424,15 +1428,23 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * O MESMO teste do agendador do polling (`IntegrationSyncService`): e la que
-   * o grant decide se a conexao roda, entao e a mesma pergunta que decide se o
-   * vencimento dele merece alerta.
+   * OS MESMOS dois testes do agendador do polling (`IntegrationSyncService`,
+   * `isProduction` e `productionEnabled`): e la que o grant decide se a
+   * conexao roda, entao sao as mesmas perguntas que decidem se o vencimento
+   * dele merece alerta. O agendador so chega a olhar o grant quando as duas
+   * respondem sim.
    */
   private isProduction(): boolean {
     return (
       (this.config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
       'production'
     );
+  }
+
+  private ifoodOrdersEnabled(): boolean {
+    return resolveReleaseCapabilitiesFrom(
+      (key) => this.config.get(key) ?? process.env[key],
+    ).IFOOD_ORDERS_ENABLED;
   }
 
   // ---- Uso indevido da API do iFood --------------------------------------
