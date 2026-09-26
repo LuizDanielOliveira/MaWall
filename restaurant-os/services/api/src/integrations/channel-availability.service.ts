@@ -362,7 +362,10 @@ export class ChannelAvailabilityService {
               ],
             },
           },
-          orderBy: { createdAt: 'desc' },
+          // `sequence` desempata o mesmo milissegundo: o historico e lido do
+          // mais recente para o mais antigo e nao pode embaralhar PAUSE/RESUME
+          // que nasceram no mesmo instante. Fora do `select` (e `bigint`).
+          orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
           take: AVAILABILITY_HISTORY_TAKE,
           select: { type: true, createdAt: true },
         }),
@@ -644,7 +647,10 @@ export class ChannelAvailabilityService {
               ],
             },
           },
-          orderBy: { createdAt: 'desc' },
+          // `sequence` desempata o mesmo milissegundo: o historico e lido do
+          // mais recente para o mais antigo e nao pode embaralhar PAUSE/RESUME
+          // que nasceram no mesmo instante. Fora do `select` (e `bigint`).
+          orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
           take: AVAILABILITY_HISTORY_TAKE,
           select: { type: true, createdAt: true },
         }),

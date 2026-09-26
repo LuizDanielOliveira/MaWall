@@ -267,7 +267,10 @@ export async function loadLatestCancellationCommands(
         externalId: target.externalId,
       })),
     },
-    orderBy: { createdAt: 'desc' },
+    // `sequence` desempata o mesmo milissegundo de `createdAt`: dois pedidos
+    // de cancelamento do mesmo alvo no mesmo instante nao podem sortear qual
+    // e "o mais recente". Fica FORA do `select` (e `bigint`, nao vai a JSON).
+    orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
     select: {
       id: true,
       connectionId: true,
