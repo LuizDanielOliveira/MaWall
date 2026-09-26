@@ -5,7 +5,10 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const center = readFileSync(
-  resolve(root, "apps/web/src/components/integrations/IntegrationCenter.tsx"),
+  resolve(
+    root,
+    "apps/web/src/components/integrations/IntegrationManagementCenter.tsx",
+  ),
   "utf8",
 );
 const manifest = readFileSync(

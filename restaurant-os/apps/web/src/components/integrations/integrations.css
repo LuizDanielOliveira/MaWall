@@ -336,7 +336,7 @@
    nenhum arquivo do repositorio usava. Folha morta passa em todo teste porque
    teste nenhum olha para CSS nao usado, e sobrevive como armadilha: a proxima
    busca por "score" pousava aqui e a correcao nao teria efeito. O irmao
-   `.integration-status-stack` continua vivo (IntegrationCenter.tsx:1105). */
+   `.integration-status-stack` continua vivo (IntegrationManagementCenter.tsx). */
 .integration-actions {
   margin: 15px 0;
 }

@@ -47,7 +47,7 @@ const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
 
 const apiSource = read("./api.ts");
-const center = read("../components/integrations/IntegrationCenter.tsx");
+const center = read("../components/integrations/IntegrationManagementCenter.tsx");
 const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const autoPrint = read("./channel-auto-print.js");
 const productionCard = read(

@@ -53,7 +53,7 @@ const ordersList = read("../components/orders/OrdersList.tsx");
 const orderPanel = read("../components/orders/OrderDetailPanel.tsx");
 const storefrontAlert = read("../features/commerce/StorefrontAlert.tsx");
 const integrationCenter = read(
-  "../components/integrations/IntegrationCenter.tsx",
+  "../components/integrations/IntegrationManagementCenter.tsx",
 );
 const reviewsPanel = read("../components/integrations/ChannelReviewsPanel.tsx");
 const reportsCenter = read("../components/reports/ReportsCenter.tsx");
