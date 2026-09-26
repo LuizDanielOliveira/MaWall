@@ -307,6 +307,39 @@ revalidadas nesta árvore. Detalhes da ligação em [`sinapse-chegada.md`](sinap
   `DELIVERY_OPERATIONAL_QUERY_KEYS`; parte de catálogo própria para `delivery.*` (folga para todas
   as rotas); pré-seleção de despacho em lote quando existir.
 
+## Incremento 8b — revisão transversal e correções (26/09, noite)
+
+Três revisões adversariais somente leitura sobre a árvore integrada (caminho do dinheiro; doca,
+Sinapse no painel e KDS; geo-sim, motores, medidor e Sinapse na API). **Nenhum achado crítico**;
+39 achados (1 alto, 15 médios, 23 baixos), detalhados em
+[`revisao-transversal.md`](revisao-transversal.md) com o destino de cada um.
+
+- **35 corrigidos**, cada um com teste nomeado. Os mais relevantes: a corrida com acerto pendente
+  deixou de sumir do painel; um segundo recolhimento não reescreve mais o que foi contado; "pago
+  online" passou a ser o **comprovado**, e a parada não recebida fica devendo sem pagamento
+  inventado; o KDS não cai com hora ilegível; timeout, 5xx de gateway e base alterada não rodam
+  mais a chave de idempotência na hora errada; um entregador na rua com retorno previsto vencido
+  não é mais sugerido como "disponível agora"; entrega fora de ordem não desenha volta antes da
+  hora; arrastar a câmera não derruba mais o mapa para o modo leve.
+- **4 follow-ups** com motivo: consumo de estoque por corrida (muda a API do estoque), frases do
+  servidor em códigos + catálogo, CTA com resumo nulo (teórico), cache e teto de custo da Sinapse
+  por filial.
+- **Incidente de execução, registrado por inteiro**: as três frentes de correção pararam por limite
+  do modelo durante a própria validação e deixaram cadeias de teste órfãs que levaram a máquina a
+  carga 31 em 4 vCPUs; os processos foram encerrados e a sessão seguiu com outro modelo. Um script
+  de mutação deixou `RunCard.tsx` mutado no snapshot `cdc3a1d` (rotulado "não validado"); os
+  backups do script batem byte a byte com os arquivos atuais e o commit seguinte restaura o
+  código. O orquestrador conferiu cada achado no diff, corrigiu um teste com expectativa de ordem
+  errada e atualizou dois pinos de fonte do laço do Leaflet (mesma intenção, código novo).
+- **Provas (árvore final)** — API: typecheck OK; unit 150 suítes / 1.340 testes; integração
+  Postgres real 12 suítes / 113 testes; lint budget, `check-tenant-query-scoping`,
+  `check-tenant-isolation`, `check-scientific-language` e `check-integration-specs-registered`
+  OK. Portal: 227/227 e typecheck OK. Web: typecheck e lint budget OK; suíte **3.420/3.420**;
+  fixtures 7/7; build OK; `check-web-bundle-budget` PASS em todas as rotas (`/app/delivery`
+  399,57 / 400 KiB — folga de 0,43 KiB: o próximo acréscimo à doca precisa sair do catálogo
+  núcleo); i18n, design (19), acessibilidade (68) e tokens OK; gate de navegador `/app/delivery`
+  PASS com 0 erros de runtime.
+
 ## CI remoto
 
 Todos os runs do GitHub Actions desta branch — e da `main` desde ~18/09 — terminam em
