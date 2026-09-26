@@ -52,10 +52,17 @@ import {
  * o pedido materializado pelo polling e o que abre comanda e enfileira o
  * comando que o drain manda ao parceiro.
  *
- * Aqui o unico duble e o FIO: `ScriptedTransport` responde no lugar do iFood
- * com os goldens versionados (`events-placed.json`, `order-detail.json`,
- * `token-ok.json`). Adapter, registro, scheduler, materializador, revisao,
- * progresso e diario sao os de producao, sobre o banco descartavel.
+ * O que e de PRODUCAO aqui: adapter, registro, scheduler, materializador,
+ * revisao, progresso e diario, sobre o banco descartavel. O que e DUBLE,
+ * dito por inteiro (ver `buildPilot`):
+ * - o FIO: `ScriptedTransport` responde no lugar do iFood com os goldens
+ *   versionados (`events-placed.json`, `order-detail.json`, `token-ok.json`);
+ * - o servico de conexoes: `findScoped` e `context` leem a linha real do
+ *   banco, mas `assertConnectionSecretScope` e
+ *   `assertConnectionExecutionPolicy` sao no-op — a politica de execucao
+ *   (modo, escopo do segredo) NAO esta em prova aqui;
+ * - entitlements (sempre habilitado), realtime (`emitToBranch` capturado),
+ *   baixa de estoque e geocodificador (ambos vazios).
  *
  * O que fica FORA, dito por inteiro:
  * - o ack do polling NAO passa pelo diario fora de producao (o registro
@@ -66,7 +73,12 @@ import {
  *   varredura que o le e o comando que sai dele;
  * - o piso de 30 s entre pollings (P1-5) e provado em integration-sync
  *   .service.spec; aqui a segunda leitura e adiantada a mao para o teste nao
- *   dormir.
+ *   dormir;
+ * - a ordem preparo -> despacho (passos 4 e 5) e a do drain de producao:
+ *   `createdAt` ascendente, sem desempate. A coluna tem precisao de
+ *   milissegundo e os dois upserts saem de transacoes separadas no mesmo
+ *   tick; se cairem no MESMO milissegundo a ordem fica indefinida. Risco
+ *   conhecido, herdado da producao e nao observado nas rodadas locais.
  */
 describe('piloto do iFood por polling (banco real)', () => {
   const MERCHANT_REF = 'MERCHANT-ID-PLACEHOLDER';
@@ -213,8 +225,10 @@ describe('piloto do iFood por polling (banco real)', () => {
           provider: 'ifood',
           adapterVersion: 1,
           displayName: 'Loja piloto',
-          // O adapter do iFood declara `mode = 'READ_ONLY'`, e a politica de
-          // execucao da conexao exige o modo correspondente.
+          // O adapter do iFood declara `mode = 'READ_ONLY'`. Em producao a
+          // politica de execucao da conexao exige o modo correspondente; neste
+          // spec esse guarda e no-op (ver `buildPilot`), a linha so espelha o
+          // que a producao gravaria.
           mode: IntegrationMode.READ_ONLY,
           status: IntegrationConnectionStatus.ACTIVE,
           executionRevision: EXECUTION_REVISION,
@@ -301,10 +315,12 @@ describe('piloto do iFood por polling (banco real)', () => {
   }
 
   /**
-   * As pecas de producao sobre o fio roteirizado. O unico duble alem do
-   * transporte e o servico de conexoes: `findScoped` le a linha real do banco
-   * e `context` monta o contexto do adapter a partir dela — sem selar segredo,
-   * porque o resolvedor de segredo do harness ja responde pela credencial.
+   * As pecas de producao sobre o fio roteirizado. Os dubles alem do
+   * transporte, todos listados no cabecalho: o servico de conexoes
+   * (`findScoped` le a linha real do banco e `context` monta o contexto do
+   * adapter a partir dela — sem selar segredo, porque o resolvedor de segredo
+   * do harness ja responde pela credencial; os dois `assert*` sao no-op),
+   * entitlements, realtime, baixa de estoque e geocodificador.
    */
   function buildPilot(overrides: Partial<Record<string, ScriptEntry[]>> = {}) {
     const transport = new ScriptedTransport(script(overrides));
