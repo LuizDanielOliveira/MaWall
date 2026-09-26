@@ -247,13 +247,17 @@ test("mapbox engine offers functional map kinds and purges dead layers on style 
   );
   assert.match(mapboxSource, /showPointOfInterestLabels/);
   // setStyle mata sources/layers proprios: o style.load purga os registros
-  // (veiculos + assinatura de zonas) para o reconcile reconstruir.
-  const handlerStart = mapboxSource.indexOf('created.on("style.load"');
+  // (veiculos + assinatura de zonas) para o reconcile reconstruir. Desde
+  // 26/09/2026 o handler tem NOME (`onStyleLoad`) para a limpeza do Map o
+  // remover como remove os demais — o recorte comeca na declaracao dele.
+  const handlerStart = mapboxSource.indexOf("const onStyleLoad = () => {");
   assert.notEqual(handlerStart, -1);
   const handler = mapboxSource.slice(
     handlerStart,
     mapboxSource.indexOf("/**", handlerStart),
   );
+  assert.match(handler, /created\.on\("style\.load", onStyleLoad\);/);
+  assert.match(mapboxSource, /created\.off\("style\.load", onStyleLoad\);/);
   assert.match(handler, /removeVehicleEntry\(created, entry\)/);
   assert.match(handler, /lastZonesSignature\.current = ""/);
   assert.match(handler, /applyMapKindConfig/);

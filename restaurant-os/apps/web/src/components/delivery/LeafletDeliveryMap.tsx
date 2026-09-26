@@ -882,7 +882,10 @@ export const LeafletDeliveryMap = memo(
       const refreshRichPins = () => reconcileRichPins("moveend");
       const syncDetailLevel = () => {
         const level = routeDetailLevel(map.getZoom());
-        if (level !== detailLevelRef.current) setDetailLevel(level);
+        if (level === detailLevelRef.current) return;
+        // O ref na hora: o reconcile do mesmo commit ja desenha no nivel certo.
+        detailLevelRef.current = level;
+        setDetailLevel(level);
       };
       map.on("moveend", refreshRichPins);
       map.on("zoomend", syncDetailLevel);

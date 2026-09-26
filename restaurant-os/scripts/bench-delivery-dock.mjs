@@ -1,0 +1,1393 @@
+#!/usr/bin/env node
+/**
+ * BENCHMARK DA DOCA EM CHROMIUM REAL (26/09/2026).
+ *
+ * O QUE E. O build de producao do painel (`apps/web/dist`) servido pelo MESMO
+ * preview comprimido do gate de navegador (`check-web-browser-quality.mjs`),
+ * aberto num Chromium headless real por CDP, com a sessao autenticada e as
+ * respostas GET deterministas do gate injetadas ANTES do JavaScript da app —
+ * e, por cima delas, o instantaneo sintetico de `delivery-fixtures.mjs` nos
+ * endpoints da central de entregas. Nada sai para a rede; fora da allowlist a
+ * resposta e 503 e fica registrada no relatorio ("descubra pelas chamadas 503
+ * e adicione"); nenhuma mutacao e respondida.
+ *
+ * O QUE MEDE, por perfil (pequeno, operacao, pico; `--stress` soma estresse),
+ * `--runs` repeticoes apos `--warmup` de aquecimento:
+ *  - tempo ate a doca ter cartoes (`.rd-dock-scroll .rd-row`), contado do
+ *    inicio da navegacao, e ate o Leaflet subir (`.leaflet-container` com
+ *    controle de zoom); tempo da aba "Na rua" ate o primeiro cartao de corrida;
+ *  - long tasks (`PerformanceObserver` `longtask`: contagem e maximo) e
+ *    intervalos entre `requestAnimationFrame` (p50/p95/max) em DUAS janelas:
+ *    10 s parado e um roteiro de gestos (rolar a doca, selecionar 5 cartoes,
+ *    digitar 8 caracteres na busca a 120 ms por tecla, pan e zoom no mapa por
+ *    `Input.dispatchMouseEvent`);
+ *  - heap JS (`Performance.getMetrics` `JSHeapUsedSize`, apos `collectGarbage`)
+ *    antes e depois de 3 ciclos abrir/fechar a doca — no desktop a alca da
+ *    doca nao existe (so na folha inferior do celular), entao o ciclo alterna
+ *    as vistas "Saidas"/"Na rua", que desmonta e remonta os cartoes; o
+ *    relatorio diz qual mecanismo foi usado;
+ *  - contagens de `.leaflet-container` e `.mapboxgl-canvas`, cartoes, linhas,
+ *    marcadores e nos do DOM; `window.__mawallMapDiag` quando o painel o expoe
+ *    (ligado por `localStorage["mawall.mapDiag"]="on"` antes da app);
+ *  - erros de runtime e endpoints fora da allowlist.
+ *
+ * O QUE NAO MEDE, e por que isso esta escrito no relatorio: o SDK do Mapbox e
+ * os tiles nao sao alcancaveis (sem rede) — a tela cai no Leaflet e os tiles
+ * falham. Os numeros sao do DOM, do JavaScript e dos quadros da PROPRIA app,
+ * nao do custo de tiles nem de GPU do Mapbox. Chromium roda com `--disable-gpu`
+ * (renderizacao por software) numa CPU compartilhada. O relogio da pagina NAO
+ * e congelado (o instantaneo e gerado com `now` real e a simulacao anda).
+ *
+ * Saida: docs/reviews/entregas-v2-2026-09-26/bench/dock-<perfil>.json e dock.md.
+ * Flags: --profiles=a,b --runs=N --warmup=N --seed=N --stress --headful=false
+ *        --idle-ms=10000 --viewport=1440x900 --out=<dir>
+ * Robustez: todo passo de espera tem timeout NOMEADO; preview e navegador sao
+ * encerrados no `finally`, com SIGKILL se o Chromium ignorar o SIGTERM.
+ */
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  PROFILE_NAMES,
+  generateDeliverySnapshot,
+  snapshotSummary,
+} from "../apps/web/src/lib/testing/delivery-fixtures.mjs";
+import {
+  CdpClient,
+  authenticatedQualityFixtureScript,
+  availablePort,
+  captureOutput,
+  startCompressedPreview,
+  stopPreview,
+  waitForBrowserJson,
+  waitForHttp,
+} from "./check-web-browser-quality.mjs";
+import { findBrowserExecutable } from "./lib/headless-browser.mjs";
+import {
+  environmentInfo,
+  environmentLines,
+  formatBytes,
+  formatCount,
+  formatMs,
+  markdownTable,
+  parseFlags,
+  parseInteger,
+  parseList,
+  percentile,
+  percentiles,
+  writeJsonReport,
+  writeMarkdownReport,
+} from "./lib/bench-report.mjs";
+
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const DEFAULT_OUT = "docs/reviews/entregas-v2-2026-09-26/bench";
+const DEFAULT_PROFILES = ["pequeno", "operacao", "pico"];
+const ROUTE = "/app/delivery";
+const TIMEOUTS = Object.freeze({
+  PREVIEW_NOT_READY: 20_000,
+  BROWSER_NOT_READY: 60_000,
+  DOCUMENT_LOAD_TIMEOUT: 30_000,
+  READY_SELECTOR_TIMEOUT: 30_000,
+  DOCK_CARDS_TIMEOUT: 30_000,
+  MAP_READY_TIMEOUT: 20_000,
+  RUN_CARDS_TIMEOUT: 15_000,
+  CDP_EVALUATE_TIMEOUT: 20_000,
+  TARGET_CLOSE_TIMEOUT: 5_000,
+});
+
+const delay = (ms) =>
+  new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+
+function withTimeout(promise, ms, name) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${name}: excedeu ${ms} ms`)),
+      ms,
+    );
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+// ---------------------------------------------------------------------------
+// Scripts injetados antes da app
+// ---------------------------------------------------------------------------
+
+/** Tema fixo, tempo real desligado (ver quality-audit-mode.ts) e diagnostico do mapa ligado. */
+function storagePinScript() {
+  return `try {
+    localStorage.setItem("ros-theme", "light");
+    sessionStorage.setItem("ros-quality-audit", "realtime-off");
+    localStorage.setItem("mawall.mapDiag", "on");
+    if (document.documentElement) document.documentElement.dataset.mapDiag = "on";
+  } catch {}`;
+}
+
+/**
+ * O dublê dos endpoints da central por cima do dublê do gate: intercepta os
+ * GET de `/api/delivery/*` que a tela pede e delega o resto ao `fetch` que o
+ * gate ja trocou. Tambem instala o gravador de janelas (long tasks e rAF),
+ * os marcos de prontidao e o registro de erros, em `globalThis.__mawallBench`.
+ */
+function benchFixtureScript(snapshot) {
+  const embedded = JSON.stringify(JSON.stringify(snapshot));
+  return `(() => {
+    const snapshot = JSON.parse(${embedded});
+    const withoutReturned = {
+      ...snapshot,
+      deliveries: snapshot.deliveries.filter(
+        (delivery) => !(delivery.status === "DELIVERED" && delivery.returnedAt),
+      ),
+    };
+    const bench = {
+      requests: [],
+      marks: {},
+      errors: [],
+      windows: {},
+      snapshotBytes: ${embedded}.length,
+    };
+    globalThis.__mawallBench = bench;
+    const nowMs = () => performance.now();
+
+    // ---- marcos de prontidao: MutationObserver, sem polling na pagina -----
+    bench.arm = (name, selector) => {
+      const armedAt = nowMs();
+      let observer = null;
+      const check = () => {
+        const count = document.querySelectorAll(selector).length;
+        if (count === 0) return false;
+        bench.marks[name] = { armedAt, matchedAt: nowMs(), count };
+        if (observer) observer.disconnect();
+        return true;
+      };
+      if (check()) return;
+      observer = new MutationObserver(() => { check(); });
+      observer.observe(document, { childList: true, subtree: true, attributes: true });
+    };
+    bench.arm("page", ".rd-page");
+    bench.arm("dockCards", ".rd-panel .rd-dock-scroll .rd-row");
+    bench.arm("leaflet", ".rd-map.leaflet-container .leaflet-control-zoom-in");
+
+    // ---- janelas: long tasks + intervalos entre quadros --------------------
+    bench.startWindow = (name) => {
+      const state = { startedAt: nowMs(), longtasks: [], frames: [], last: null, rafId: 0, observer: null, active: true, longtaskError: null };
+      try {
+        state.observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) state.longtasks.push(entry.duration);
+        });
+        state.observer.observe({ type: "longtask", buffered: false });
+      } catch (error) {
+        state.longtaskError = String(error);
+      }
+      const tick = (timestamp) => {
+        if (!state.active) return;
+        if (state.last !== null) state.frames.push(timestamp - state.last);
+        state.last = timestamp;
+        state.rafId = requestAnimationFrame(tick);
+      };
+      state.rafId = requestAnimationFrame(tick);
+      bench.windows[name] = state;
+      return state.startedAt;
+    };
+    bench.stopWindow = (name) => {
+      const state = bench.windows[name];
+      if (!state) return null;
+      state.active = false;
+      cancelAnimationFrame(state.rafId);
+      if (state.observer) {
+        for (const entry of state.observer.takeRecords()) state.longtasks.push(entry.duration);
+        state.observer.disconnect();
+      }
+      let maxMs = null;
+      let totalMs = 0;
+      for (const duration of state.longtasks) {
+        totalMs += duration;
+        if (maxMs === null || duration > maxMs) maxMs = duration;
+      }
+      return {
+        durationMs: nowMs() - state.startedAt,
+        longtasks: { count: state.longtasks.length, maxMs, totalMs },
+        frameIntervals: state.frames,
+        longtaskError: state.longtaskError,
+      };
+    };
+
+    // ---- contagens e diagnostico -----------------------------------------
+    const count = (selector) => document.querySelectorAll(selector).length;
+    bench.counts = () => ({
+      leafletContainers: count(".leaflet-container"),
+      mapboxCanvases: count(".mapboxgl-canvas"),
+      runCards: count(".rd-panel .rd-dock-scroll .rd-run-card"),
+      rows: count(".rd-panel .rd-dock-scroll .rd-row"),
+      leafletMarkers: count(".leaflet-marker-icon"),
+      vehicleMarkers: count(".rd-vehicle-art"),
+      domNodes: document.getElementsByTagName("*").length,
+    });
+    bench.mapDiag = () => {
+      const diag = globalThis.__mawallMapDiag;
+      if (!diag) return null;
+      try { return JSON.parse(JSON.stringify(diag)); } catch { return null; }
+    };
+    bench.navigation = () => {
+      const [entry] = performance.getEntriesByType("navigation");
+      const resources = performance.getEntriesByType("resource");
+      return entry
+        ? {
+            domContentLoadedMs: entry.domContentLoadedEventEnd,
+            loadEventEndMs: entry.loadEventEnd,
+            documentTransferBytes: entry.transferSize,
+            resourceCount: resources.length,
+            resourceTransferBytes: resources.reduce((sum, item) => sum + (item.transferSize || 0), 0),
+          }
+        : null;
+    };
+    globalThis.addEventListener("error", (event) => {
+      bench.errors.push({ kind: "error", message: String(event.error?.stack || event.message || event.error).slice(0, 500) });
+    });
+    globalThis.addEventListener("unhandledrejection", (event) => {
+      bench.errors.push({ kind: "unhandledrejection", message: String(event.reason?.stack || event.reason).slice(0, 500) });
+    });
+
+    // ---- o dublê dos endpoints da central ----------------------------------
+    const base = globalThis.fetch.bind(globalThis);
+    const json = (payload, status = 200) =>
+      Promise.resolve(new Response(JSON.stringify(payload), {
+        status,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      }));
+    globalThis.fetch = (input, init = {}) => {
+      const raw = typeof input === "string" ? input : input.url;
+      const url = new URL(raw, globalThis.location.href);
+      const method = String(init.method || "GET").toUpperCase();
+      if (url.origin !== globalThis.location.origin || !url.pathname.startsWith("/api/delivery/")) {
+        return base(input, init);
+      }
+      const entry = { method, path: url.pathname, search: url.search, status: null };
+      bench.requests.push(entry);
+      const respond = (payload, status = 200) => {
+        entry.status = status;
+        return json(payload, status);
+      };
+      if (method !== "GET") {
+        // Nenhuma mutacao e respondida pelo benchmark: 503 nomeado, e o
+        // relatorio lista a chamada para quem quiser decidir o que fazer.
+        return respond({ code: "BENCH_FIXTURE_READ_ONLY", message: "O benchmark nao responde mutacoes." }, 503);
+      }
+      switch (url.pathname) {
+        case "/api/delivery/map-snapshot": {
+          const includeReturned = url.searchParams.get("includeReturned");
+          if (includeReturned !== null && includeReturned !== "true" && includeReturned !== "false") {
+            return respond({ statusCode: 400, error: "Bad Request", message: ["includeReturned must be one of the following values: true, false"] }, 400);
+          }
+          return respond(includeReturned === "true" ? snapshot : withoutReturned);
+        }
+        case "/api/delivery/overview":
+          return respond(withoutReturned);
+        case "/api/delivery/summary":
+          return respond({ stats: snapshot.stats, lateCount: snapshot.intel.late.length });
+        case "/api/delivery/couriers":
+          return respond(snapshot.couriers);
+        case "/api/delivery/isochrone":
+          return respond({ available: false, geojson: null });
+        default:
+          return respond({ code: "BENCH_FIXTURE_NOT_IMPLEMENTED", message: "Endpoint fora da allowlist do benchmark." }, 503);
+      }
+    };
+  })();`;
+}
+
+// ---------------------------------------------------------------------------
+// CDP: avaliacao, esperas e gestos
+// ---------------------------------------------------------------------------
+
+async function evaluate(cdp, expression) {
+  const response = await withTimeout(
+    cdp.send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    }),
+    TIMEOUTS.CDP_EVALUATE_TIMEOUT,
+    "CDP_EVALUATE_TIMEOUT",
+  );
+  if (response.exceptionDetails) {
+    throw new Error(
+      `BROWSER_EVALUATION_FAILED: ${response.exceptionDetails.exception?.description ?? response.exceptionDetails.text ?? "unknown"}`,
+    );
+  }
+  return response.result.value;
+}
+
+async function waitForDocument(cdp) {
+  const deadline = Date.now() + TIMEOUTS.DOCUMENT_LOAD_TIMEOUT;
+  while (Date.now() < deadline) {
+    if ((await evaluate(cdp, "document.readyState")) === "complete") return;
+    await delay(100);
+  }
+  throw new Error(
+    `DOCUMENT_LOAD_TIMEOUT: excedeu ${TIMEOUTS.DOCUMENT_LOAD_TIMEOUT} ms`,
+  );
+}
+
+/**
+ * Espera um marco (`bench.arm`) aparecer. Devolve `{ sinceArmMs, atMs, count }`
+ * — `atMs` e `performance.now()` no instante do marco (ms desde a navegacao).
+ * Opcional: no estouro devolve `null` em vez de lancar, e o relatorio diz.
+ */
+async function waitForMark(cdp, name, timeoutName, { optional = false } = {}) {
+  const timeoutMs = TIMEOUTS[timeoutName];
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const mark = await evaluate(
+      cdp,
+      `globalThis.__mawallBench?.marks?.[${JSON.stringify(name)}] ?? null`,
+    );
+    if (mark)
+      return {
+        sinceArmMs: mark.matchedAt - mark.armedAt,
+        atMs: mark.matchedAt,
+        count: mark.count,
+      };
+    await delay(50);
+  }
+  if (optional) return null;
+  const diagnostics = await evaluate(
+    cdp,
+    `JSON.stringify({
+      url: location.href,
+      title: document.title,
+      body: (document.body?.innerText || "").replace(/\\s+/g, " ").slice(0, 300),
+      errors: globalThis.__mawallBench?.errors ?? [],
+      requests: (globalThis.__restaurantOsQuality?.requests ?? []).slice(-20).map((r) => r.method + " " + r.path + " " + r.status),
+      benchRequests: (globalThis.__mawallBench?.requests ?? []).slice(-20).map((r) => r.method + " " + r.path + r.search + " " + r.status),
+    })`,
+  ).catch((error) => JSON.stringify({ diagnosticError: String(error) }));
+  throw new Error(
+    `${timeoutName}: ${name} nao apareceu em ${timeoutMs} ms ${diagnostics}`,
+  );
+}
+
+async function rectOf(cdp, selector, { scroll = true } = {}) {
+  return evaluate(
+    cdp,
+    `(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!element) return null;
+      ${scroll ? 'element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });' : ""}
+      const box = element.getBoundingClientRect();
+      if (!(box.width > 0 && box.height > 0)) return null;
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width, height: box.height, left: box.left, top: box.top };
+    })()`,
+  );
+}
+
+async function mouse(cdp, type, x, y, extra = {}) {
+  await cdp.send("Input.dispatchMouseEvent", {
+    type,
+    x: Math.round(x),
+    y: Math.round(y),
+    ...extra,
+  });
+}
+
+async function click(cdp, x, y) {
+  await mouse(cdp, "mouseMoved", x, y);
+  await mouse(cdp, "mousePressed", x, y, {
+    button: "left",
+    buttons: 1,
+    clickCount: 1,
+  });
+  await mouse(cdp, "mouseReleased", x, y, {
+    button: "left",
+    buttons: 0,
+    clickCount: 1,
+  });
+}
+
+/** Clica no centro do primeiro elemento do seletor; `false` quando ele nao esta na tela. */
+async function clickSelector(cdp, selector) {
+  const box = await rectOf(cdp, selector);
+  if (!box) return false;
+  await click(cdp, box.x, box.y);
+  return true;
+}
+
+async function key(
+  cdp,
+  { key: keyName, code, text, windowsVirtualKeyCode, modifiers = 0, commands },
+) {
+  const base = { key: keyName, code, windowsVirtualKeyCode, modifiers };
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: text ? "keyDown" : "rawKeyDown",
+    ...base,
+    ...(text ? { text, unmodifiedText: text } : {}),
+    ...(commands ? { commands } : {}),
+  });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+}
+
+// ---------------------------------------------------------------------------
+// O roteiro de gestos
+// ---------------------------------------------------------------------------
+
+async function scrollDock(cdp) {
+  const box = await rectOf(cdp, ".rd-panel .rd-dock-scroll", { scroll: false });
+  if (!box) return { done: false };
+  await mouse(cdp, "mouseMoved", box.x, box.y);
+  for (let i = 0; i < 8; i += 1) {
+    await mouse(cdp, "mouseWheel", box.x, box.y, { deltaX: 0, deltaY: 320 });
+    await delay(90);
+  }
+  for (let i = 0; i < 4; i += 1) {
+    await mouse(cdp, "mouseWheel", box.x, box.y, { deltaX: 0, deltaY: -320 });
+    await delay(90);
+  }
+  return { done: true };
+}
+
+/**
+ * Cinco selecoes: os nos de parada dos cartoes de corrida (um cartao pode
+ * ter ate quatro), na ordem da doca; linhas soltas completam quando a vista
+ * tem menos paradas que isso. `available` diz quantas havia de fato.
+ */
+async function selectCards(cdp, wanted) {
+  const targets = await evaluate(
+    cdp,
+    `(() => {
+      const out = [];
+      for (const node of document.querySelectorAll(".rd-panel .rd-dock-scroll .rd-run-card [data-stop-id]")) {
+        out.push({ kind: "stop", id: node.getAttribute("data-stop-id") });
+        if (out.length >= ${wanted}) break;
+      }
+      if (out.length < ${wanted}) {
+        for (const row of document.querySelectorAll(".rd-panel .rd-dock-scroll .rd-row[data-delivery-id]")) {
+          out.push({ kind: "row", id: row.getAttribute("data-delivery-id") });
+          if (out.length >= ${wanted}) break;
+        }
+      }
+      return out;
+    })()`,
+  );
+  let clicked = 0;
+  for (const target of targets) {
+    const selector =
+      target.kind === "stop"
+        ? `.rd-panel .rd-dock-scroll [data-stop-id=${JSON.stringify(target.id)}]`
+        : `.rd-panel .rd-dock-scroll .rd-row[data-delivery-id=${JSON.stringify(target.id)}]`;
+    if (await clickSelector(cdp, selector)) clicked += 1;
+    await delay(200);
+  }
+  return { requested: wanted, available: targets.length, clicked };
+}
+
+/**
+ * Oito DIGITOS, a 120 ms por tecla. Digitos de proposito: com letras a ilha
+ * dispararia a busca de endereco (`POST /delivery/address/search`), que o
+ * benchmark nao responde; com digitos a fila e filtrada localmente a cada
+ * tecla — os sete primeiros zeros casam com os telefones de fixture (DDD 00),
+ * o oitavo esvazia a lista, entao a janela cobre a lista cheia e o vazio.
+ */
+async function typeSearch(cdp, text) {
+  // A ILHA NASCE FECHADA: e uma lupa de 2,75rem, e o `input` dentro dela tem
+  // largura zero ate a ilha receber foco ou hover. O gesto do operador e
+  // clicar na lupa (o `label` foca o campo, a pilula cresce) e so entao
+  // digitar — clicar direto no `input` acharia um alvo sem tamanho.
+  const opened = await clickSelector(cdp, ".rd-island .rd-triage-search");
+  if (!opened) return { done: false, reason: "ilha de busca ausente" };
+  await delay(400);
+  const focused = await evaluate(
+    cdp,
+    `document.activeElement === document.querySelector(".rd-triage-search input")`,
+  );
+  if (!focused) {
+    const clicked = await clickSelector(cdp, ".rd-triage-search input");
+    if (!clicked)
+      return { done: false, reason: "o campo nao abriu nem recebeu foco" };
+  }
+  for (const character of text) {
+    await key(cdp, {
+      key: character,
+      code: /\d/.test(character)
+        ? `Digit${character}`
+        : `Key${character.toUpperCase()}`,
+      text: character,
+      windowsVirtualKeyCode: character.toUpperCase().charCodeAt(0),
+    });
+    await delay(120);
+  }
+  return { done: true, typed: text.length };
+}
+
+async function clearSearch(cdp) {
+  const current = await evaluate(
+    cdp,
+    `document.querySelector(".rd-triage-search input")?.value ?? ""`,
+  );
+  if (!current) return;
+  const focused = await evaluate(
+    cdp,
+    `document.activeElement === document.querySelector(".rd-triage-search input")`,
+  );
+  if (!focused) {
+    // Com texto a ilha fica aberta (`is-open`), entao o campo tem tamanho.
+    await clickSelector(cdp, ".rd-triage-search input");
+  }
+  await key(cdp, {
+    key: "a",
+    code: "KeyA",
+    windowsVirtualKeyCode: 65,
+    modifiers: 2,
+    commands: ["selectAll"],
+  });
+  await key(cdp, {
+    key: "Backspace",
+    code: "Backspace",
+    windowsVirtualKeyCode: 8,
+  });
+  await delay(150);
+  const remaining = await evaluate(
+    cdp,
+    `document.querySelector(".rd-triage-search input")?.value ?? ""`,
+  );
+  if (remaining) {
+    // Fallback: o setter nativo + evento `input`, que o React 19 ouve.
+    await evaluate(
+      cdp,
+      `(() => {
+        const input = document.querySelector(".rd-triage-search input");
+        if (!input) return;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`,
+    );
+  }
+  // Solta o foco do campo para os gestos seguintes nao digitarem nele.
+  await evaluate(
+    cdp,
+    `document.activeElement instanceof HTMLElement && document.activeElement.blur()`,
+  );
+}
+
+async function panZoomMap(cdp) {
+  const box = await rectOf(cdp, ".rd-page .rd-map", { scroll: false });
+  if (!box) return { done: false };
+  // A direita do centro: longe da doca (esquerda) e da ilha de busca (topo).
+  const x = box.left + box.width * 0.68;
+  const y = box.top + box.height * 0.55;
+  await mouse(cdp, "mouseMoved", x, y);
+  await mouse(cdp, "mousePressed", x, y, {
+    button: "left",
+    buttons: 1,
+    clickCount: 1,
+  });
+  let cx = x;
+  let cy = y;
+  for (let i = 0; i < 12; i += 1) {
+    cx -= 24;
+    cy += 9;
+    await mouse(cdp, "mouseMoved", cx, cy, { button: "left", buttons: 1 });
+    await delay(30);
+  }
+  await mouse(cdp, "mouseReleased", cx, cy, {
+    button: "left",
+    buttons: 0,
+    clickCount: 1,
+  });
+  await delay(200);
+  for (const deltaY of [-200, -200, 200, 200]) {
+    await mouse(cdp, "mouseWheel", cx, cy, { deltaX: 0, deltaY });
+    await delay(300);
+  }
+  return { done: true };
+}
+
+// ---------------------------------------------------------------------------
+// Heap: 3 ciclos abrir/fechar
+// ---------------------------------------------------------------------------
+
+async function heapUsedBytes(cdp) {
+  await cdp.send("HeapProfiler.collectGarbage");
+  await delay(200);
+  const { metrics } = await cdp.send("Performance.getMetrics");
+  const metric = metrics.find((item) => item.name === "JSHeapUsedSize");
+  return metric ? metric.value : null;
+}
+
+async function waitCount(cdp, selector, predicate, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const count = await evaluate(
+      cdp,
+      `document.querySelectorAll(${JSON.stringify(selector)}).length`,
+    );
+    if (predicate(count)) return true;
+    await delay(50);
+  }
+  return false;
+}
+
+async function heapCycles(cdp, cycles) {
+  const handle = await rectOf(cdp, ".rd-panel .rd-dock-handle", {
+    scroll: false,
+  });
+  const mechanism = handle ? "handle" : "tabs";
+  const before = await heapUsedBytes(cdp);
+  for (let i = 0; i < cycles; i += 1) {
+    if (mechanism === "handle") {
+      await clickSelector(cdp, ".rd-panel .rd-dock-handle");
+      await delay(500);
+      await clickSelector(cdp, ".rd-panel .rd-dock-handle");
+      await delay(500);
+    } else {
+      // Fecha a vista de corridas (volta a "Saidas") e reabre "Na rua": os
+      // cartoes de corrida sao desmontados e remontados a cada ciclo.
+      await clickSelector(cdp, '.rd-tabs .rd-tab[data-tone="pending"]');
+      await waitCount(
+        cdp,
+        ".rd-panel .rd-dock-scroll .rd-run-card",
+        (count) => count === 0,
+        2_000,
+      );
+      await delay(300);
+      await clickSelector(cdp, '.rd-tabs .rd-tab[data-tone="dispatched"]');
+      await waitCount(
+        cdp,
+        ".rd-panel .rd-dock-scroll .rd-run-card",
+        (count) => count > 0,
+        2_000,
+      );
+      await delay(300);
+    }
+  }
+  const after = await heapUsedBytes(cdp);
+  return {
+    mechanism,
+    cycles,
+    beforeBytes: before,
+    afterBytes: after,
+    deltaBytes: before !== null && after !== null ? after - before : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Uma execucao
+// ---------------------------------------------------------------------------
+
+function summarizeWindow(window) {
+  if (!window) return null;
+  const frames = percentiles(window.frameIntervals);
+  return {
+    durationMs: window.durationMs,
+    longtasks: window.longtasks,
+    longtaskError: window.longtaskError,
+    raf: {
+      frames: frames.n,
+      p50: frames.p50,
+      p95: frames.p95,
+      max: frames.max,
+    },
+  };
+}
+
+async function measureRun({
+  browserCdp,
+  port,
+  previewUrl,
+  fixtureScript,
+  benchScript,
+  options,
+}) {
+  const { targetId } = await browserCdp.send("Target.createTarget", {
+    url: "about:blank",
+  });
+  const page = await CdpClient.connect(
+    `ws://127.0.0.1:${port}/devtools/page/${targetId}`,
+  );
+  const started = Date.now();
+  try {
+    await page.send("Page.enable");
+    await page.send("Runtime.enable");
+    await page.send("Network.enable");
+    await page.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await page.send("Performance.enable");
+    await page.send("HeapProfiler.enable");
+    await page.send("Emulation.setDeviceMetricsOverride", {
+      width: options.viewport.width,
+      height: options.viewport.height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: storagePinScript(),
+    });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: fixtureScript,
+    });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: benchScript,
+    });
+    await page.send("Storage.clearDataForOrigin", {
+      origin: new URL(previewUrl).origin,
+      storageTypes: "local_storage",
+    });
+    await page.send("Page.navigate", { url: `${previewUrl}${ROUTE}` });
+    await waitForDocument(page);
+    const pageMark = await waitForMark(page, "page", "READY_SELECTOR_TIMEOUT");
+    const dockMark = await waitForMark(page, "dockCards", "DOCK_CARDS_TIMEOUT");
+    const leafletMark = await waitForMark(
+      page,
+      "leaflet",
+      "MAP_READY_TIMEOUT",
+      { optional: true },
+    );
+    await delay(800);
+
+    // A vista "Na rua": do clique ao primeiro cartao de corrida.
+    await evaluate(
+      page,
+      `globalThis.__mawallBench.arm("runCards", ".rd-panel .rd-dock-scroll .rd-run-card")`,
+    );
+    const tabClicked = await clickSelector(
+      page,
+      '.rd-tabs .rd-tab[data-tone="dispatched"]',
+    );
+    const runCardsMark = tabClicked
+      ? await waitForMark(page, "runCards", "RUN_CARDS_TIMEOUT", {
+          optional: true,
+        })
+      : null;
+    await delay(1000);
+
+    await evaluate(page, `globalThis.__mawallBench.startWindow("idle")`);
+    await delay(options.idleMs);
+    const idle = await evaluate(
+      page,
+      `globalThis.__mawallBench.stopWindow("idle")`,
+    );
+
+    await evaluate(page, `globalThis.__mawallBench.startWindow("gestures")`);
+    const gestureLog = {};
+    gestureLog.scroll = await scrollDock(page);
+    gestureLog.select = await selectCards(page, 5);
+    gestureLog.type = await typeSearch(page, "00000000");
+    gestureLog.map = await panZoomMap(page);
+    const gestures = await evaluate(
+      page,
+      `globalThis.__mawallBench.stopWindow("gestures")`,
+    );
+    await clearSearch(page);
+    await delay(400);
+
+    const heap = await heapCycles(page, 3);
+    const counts = await evaluate(page, `globalThis.__mawallBench.counts()`);
+    const mapDiag = await evaluate(page, `globalThis.__mawallBench.mapDiag()`);
+    const navigation = await evaluate(
+      page,
+      `globalThis.__mawallBench.navigation()`,
+    );
+    const errors = await evaluate(page, `globalThis.__mawallBench.errors`);
+    const requests = await evaluate(
+      page,
+      `JSON.stringify({
+        bench: globalThis.__mawallBench.requests,
+        gate: (globalThis.__restaurantOsQuality?.requests ?? []).map((r) => ({ method: r.method, path: r.path, search: r.search, status: r.status })),
+      })`,
+    );
+    const parsedRequests = JSON.parse(requests);
+    const outsideAllowlist = [
+      ...new Set(
+        [...parsedRequests.bench, ...parsedRequests.gate]
+          .filter((request) => request.status === null || request.status >= 400)
+          .map(
+            (request) =>
+              `${request.method} ${request.path}${request.search ?? ""} -> ${request.status ?? "sem resposta"}`,
+          ),
+      ),
+    ];
+    return {
+      finalUrl: `${previewUrl}${ROUTE}`,
+      wallClockMs: Date.now() - started,
+      readiness: {
+        pageMs: pageMark.atMs,
+        dockCardsMs: dockMark.atMs,
+        dockCardsCount: dockMark.count,
+        leafletReadyMs: leafletMark ? leafletMark.atMs : null,
+        runCardsFromClickMs: runCardsMark ? runCardsMark.sinceArmMs : null,
+        runCardsCount: runCardsMark ? runCardsMark.count : null,
+        navigation,
+      },
+      idle: summarizeWindow(idle),
+      gestures: { ...summarizeWindow(gestures), log: gestureLog },
+      heap,
+      counts,
+      mapDiag,
+      runtimeErrors: errors,
+      requestsOutsideAllowlist: outsideAllowlist,
+      requestCount: parsedRequests.bench.length + parsedRequests.gate.length,
+    };
+  } finally {
+    page.close();
+    await withTimeout(
+      browserCdp.send("Target.closeTarget", { targetId }),
+      TIMEOUTS.TARGET_CLOSE_TIMEOUT,
+      "TARGET_CLOSE_TIMEOUT",
+    ).catch(() => {});
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Agregacao
+// ---------------------------------------------------------------------------
+
+const median = (values) => percentile(values, 50);
+const maxOf = (values) => {
+  const valid = values.filter(
+    (value) => typeof value === "number" && Number.isFinite(value),
+  );
+  return valid.length ? Math.max(...valid) : null;
+};
+const summarize = (values) => ({
+  median: median(values),
+  max: maxOf(values),
+  n: values.filter((v) => typeof v === "number").length,
+});
+
+function aggregate(runs) {
+  const pick = (path) => runs.map((run) => path(run));
+  const windowStats = (name) => ({
+    longtaskCount: summarize(
+      pick((run) => run[name]?.longtasks?.count ?? null),
+    ),
+    longtaskMaxMs: summarize(
+      pick((run) => run[name]?.longtasks?.maxMs ?? null),
+    ),
+    longtaskTotalMs: summarize(
+      pick((run) => run[name]?.longtasks?.totalMs ?? null),
+    ),
+    rafP50: summarize(pick((run) => run[name]?.raf?.p50 ?? null)),
+    rafP95: summarize(pick((run) => run[name]?.raf?.p95 ?? null)),
+    rafMax: summarize(pick((run) => run[name]?.raf?.max ?? null)),
+    frames: summarize(pick((run) => run[name]?.raf?.frames ?? null)),
+    durationMs: summarize(pick((run) => run[name]?.durationMs ?? null)),
+  });
+  return {
+    runs: runs.length,
+    readiness: {
+      dockCardsMs: summarize(pick((run) => run.readiness.dockCardsMs)),
+      leafletReadyMs: summarize(pick((run) => run.readiness.leafletReadyMs)),
+      runCardsFromClickMs: summarize(
+        pick((run) => run.readiness.runCardsFromClickMs),
+      ),
+      loadEventEndMs: summarize(
+        pick((run) => run.readiness.navigation?.loadEventEndMs ?? null),
+      ),
+    },
+    idle: windowStats("idle"),
+    gestures: windowStats("gestures"),
+    heap: {
+      beforeBytes: summarize(pick((run) => run.heap.beforeBytes)),
+      afterBytes: summarize(pick((run) => run.heap.afterBytes)),
+      deltaBytes: summarize(pick((run) => run.heap.deltaBytes)),
+      mechanism: [...new Set(runs.map((run) => run.heap.mechanism))].join(", "),
+    },
+    counts: Object.fromEntries(
+      [
+        "leafletContainers",
+        "mapboxCanvases",
+        "runCards",
+        "rows",
+        "leafletMarkers",
+        "vehicleMarkers",
+        "domNodes",
+      ].map((key) => [
+        key,
+        summarize(pick((run) => run.counts?.[key] ?? null)),
+      ]),
+    ),
+    runtimeErrors: runs.reduce((sum, run) => sum + run.runtimeErrors.length, 0),
+    requestsOutsideAllowlist: [
+      ...new Set(runs.flatMap((run) => run.requestsOutsideAllowlist)),
+    ],
+    mapDiagAvailable: runs.some((run) => run.mapDiag !== null),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Navegador
+// ---------------------------------------------------------------------------
+
+function resolveChromium() {
+  const candidates = [
+    process.env.CHROME_BIN,
+    "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
+  ].filter(Boolean);
+  for (const candidate of candidates)
+    if (existsSync(candidate)) return candidate;
+  return findBrowserExecutable();
+}
+
+function launchChromium({
+  executable,
+  debuggingPort,
+  userDataDirectory,
+  headful,
+  viewport,
+}) {
+  const args = [
+    ...(headful ? [] : ["--headless=new"]),
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-default-apps",
+    "--disable-dev-shm-usage",
+    "--disable-extensions",
+    "--disable-gpu",
+    "--disable-sync",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--no-sandbox",
+    `--window-size=${viewport.width},${viewport.height}`,
+    "--remote-debugging-address=127.0.0.1",
+    `--remote-debugging-port=${debuggingPort}`,
+    `--user-data-dir=${userDataDirectory}`,
+    "about:blank",
+  ];
+  return spawn(executable, args, {
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+}
+
+async function stopBrowser(browser) {
+  if (!browser || browser.exitCode !== null) return;
+  const exited = new Promise((resolvePromise) =>
+    browser.once("exit", resolvePromise),
+  );
+  browser.kill("SIGTERM");
+  await Promise.race([exited, delay(3_000)]);
+  if (browser.exitCode === null) {
+    browser.kill("SIGKILL");
+    await Promise.race([exited, delay(2_000)]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// main
+// ---------------------------------------------------------------------------
+
+function parseViewport(value) {
+  const match = /^(\d{3,4})x(\d{3,4})$/u.exec(String(value ?? "1440x900"));
+  if (!match)
+    throw new Error(
+      `BENCH_INVALID_VIEWPORT: ${String(value)} (use LARGURAxALTURA)`,
+    );
+  return { width: Number(match[1]), height: Number(match[2]) };
+}
+
+async function main() {
+  const flags = parseFlags(process.argv.slice(2), [
+    "profiles",
+    "runs",
+    "warmup",
+    "seed",
+    "stress",
+    "headful",
+    "idle-ms",
+    "viewport",
+    "out",
+  ]);
+  const requested = parseList(flags.profiles);
+  const profiles = requested ?? [
+    ...DEFAULT_PROFILES,
+    ...(flags.stress ? ["estresse"] : []),
+  ];
+  for (const profile of profiles) {
+    if (!PROFILE_NAMES.includes(profile)) {
+      throw new Error(
+        `BENCH_UNKNOWN_PROFILE: ${profile} (use ${PROFILE_NAMES.join(", ")})`,
+      );
+    }
+  }
+  const options = {
+    runs: parseInteger(flags.runs, 3, "runs"),
+    warmup: parseInteger(flags.warmup, 1, "warmup"),
+    seed: parseInteger(flags.seed, 1, "seed"),
+    idleMs: parseInteger(flags["idle-ms"], 10_000, "idle-ms"),
+    headful: flags.headful === true || flags.headful === "true",
+    viewport: parseViewport(flags.viewport),
+  };
+  if (options.runs < 1)
+    throw new Error("BENCH_INVALID_INTEGER: --runs precisa ser >= 1");
+  const outDir = resolve(
+    root,
+    typeof flags.out === "string" ? flags.out : DEFAULT_OUT,
+  );
+
+  const distIndex = resolve(root, "apps/web/dist/index.html");
+  if (!existsSync(distIndex)) {
+    process.stderr.write(
+      "WEB_BUILD_MISSING: apps/web/dist nao existe. Gere o build antes:\n  pnpm --filter @restaurant-os/web build\n",
+    );
+    process.exitCode = 2;
+    return;
+  }
+  const distMtime = (await stat(distIndex)).mtime.toISOString();
+  const executable = resolveChromium();
+  const environment = environmentInfo(root);
+  const fixtureScript = authenticatedQualityFixtureScript();
+
+  let preview = null;
+  let browser = null;
+  let browserCdp = null;
+  let profileDirectory = null;
+  const perProfile = [];
+  let browserVersion = null;
+  try {
+    const previewPort = await availablePort();
+    const previewUrl = `http://127.0.0.1:${previewPort}`;
+    preview = await startCompressedPreview(previewPort);
+    await waitForHttp(
+      `${previewUrl}/login`,
+      TIMEOUTS.PREVIEW_NOT_READY,
+      "PREVIEW_NOT_READY",
+    );
+
+    const debuggingPort = await availablePort();
+    profileDirectory = await mkdtemp(
+      join(tmpdir(), "restaurant-os-bench-dock-"),
+    );
+    browser = launchChromium({
+      executable,
+      debuggingPort,
+      userDataDirectory: profileDirectory,
+      headful: options.headful,
+      viewport: options.viewport,
+    });
+    const browserOutput = captureOutput(browser);
+    browserVersion = await waitForBrowserJson({
+      url: `http://127.0.0.1:${debuggingPort}/json/version`,
+      timeoutMs: TIMEOUTS.BROWSER_NOT_READY,
+      code: "BROWSER_NOT_READY",
+      browser,
+      browserOutput,
+    });
+    // Conexao de NAVEGADOR (Target.*): cada execucao abre e fecha a propria
+    // aba; o alvo inicial (about:blank) fica de lado.
+    browserCdp = await CdpClient.connect(browserVersion.webSocketDebuggerUrl);
+
+    for (const profile of profiles) {
+      const now = new Date().toISOString();
+      const snapshot = generateDeliverySnapshot(profile, options.seed, { now });
+      const summary = snapshotSummary(snapshot);
+      const benchScript = benchFixtureScript(snapshot);
+      const runs = [];
+      const total = options.warmup + options.runs;
+      for (let index = 0; index < total; index += 1) {
+        const warmup = index < options.warmup;
+        const label = warmup
+          ? `aquecimento ${index + 1}/${options.warmup}`
+          : `execucao ${index - options.warmup + 1}/${options.runs}`;
+        process.stdout.write(`[${profile}] ${label}... `);
+        const result = await measureRun({
+          browserCdp,
+          port: debuggingPort,
+          previewUrl,
+          fixtureScript,
+          benchScript,
+          options,
+        });
+        process.stdout.write(
+          `doca ${formatMs(result.readiness.dockCardsMs)} ms · cartoes de corrida ${formatMs(result.readiness.runCardsFromClickMs)} ms · parado: ${result.idle?.longtasks.count ?? "—"} long tasks, rAF p95 ${formatMs(result.idle?.raf.p95)} ms · gestos: ${result.gestures?.longtasks.count ?? "—"} long tasks, rAF p95 ${formatMs(result.gestures?.raf.p95)} ms · heap Δ ${formatBytes(result.heap.deltaBytes)} · 503/sem resposta: ${result.requestsOutsideAllowlist.length}\n`,
+        );
+        runs.push({ index: index + 1, warmup, ...result });
+      }
+      const measured = runs.filter((run) => !run.warmup);
+      const document = {
+        bench: "delivery-dock",
+        version: 1,
+        profile,
+        seed: options.seed,
+        snapshotNow: now,
+        snapshot: summary,
+        settings: {
+          runs: options.runs,
+          warmup: options.warmup,
+          idleMs: options.idleMs,
+          viewport: options.viewport,
+          headless: !options.headful,
+          route: ROUTE,
+        },
+        environment: {
+          ...environment,
+          chromium: browserVersion.Browser,
+          chromiumExecutable: executable,
+          distMtime,
+        },
+        mapMode: measured.some((run) => run.counts?.leafletContainers > 0)
+          ? "leaflet (sem token Mapbox; tiles indisponiveis sem rede)"
+          : "nenhum motor detectado",
+        aggregate: aggregate(measured),
+        runs,
+      };
+      const path = await writeJsonReport(
+        resolve(outDir, `dock-${profile}.json`),
+        document,
+      );
+      perProfile.push({ ...document, path });
+    }
+  } finally {
+    if (browserCdp) browserCdp.close();
+    await stopBrowser(browser);
+    await stopPreview(preview);
+    if (profileDirectory)
+      await rm(profileDirectory, { recursive: true, force: true }).catch(
+        () => {},
+      );
+  }
+
+  const markdownPath = await writeMarkdownReport(
+    resolve(outDir, "dock.md"),
+    renderMarkdown(perProfile, {
+      environment,
+      browserVersion,
+      executable,
+      distMtime,
+      options,
+    }),
+  );
+  process.stdout.write(
+    `\nrelatorios: ${perProfile.map((entry) => entry.path).join("\n            ")}\n            ${markdownPath}\n`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Markdown
+// ---------------------------------------------------------------------------
+
+const medMax = (entry, format = formatMs) =>
+  entry ? `${format(entry.median)} / ${format(entry.max)}` : "—";
+
+function renderMarkdown(
+  perProfile,
+  { environment, browserVersion, executable, distMtime, options },
+) {
+  const readiness = perProfile.map((entry) => [
+    entry.profile,
+    `${entry.snapshot.deliveries} / ${entry.snapshot.runs}`,
+    formatBytes(entry.snapshot.bytes),
+    medMax(entry.aggregate.readiness.dockCardsMs),
+    medMax(entry.aggregate.readiness.runCardsFromClickMs),
+    medMax(entry.aggregate.readiness.leafletReadyMs),
+    medMax(entry.aggregate.readiness.loadEventEndMs),
+  ]);
+  const windowRows = (name) =>
+    perProfile.map((entry) => {
+      const window = entry.aggregate[name];
+      return [
+        entry.profile,
+        medMax(window.longtaskCount, formatCount),
+        medMax(window.longtaskMaxMs),
+        medMax(window.longtaskTotalMs),
+        medMax(window.rafP50),
+        medMax(window.rafP95),
+        medMax(window.rafMax),
+        medMax(window.frames, formatCount),
+      ];
+    });
+  const windowHeaders = [
+    "perfil",
+    "long tasks (n) med / max",
+    "long task max (ms)",
+    "long tasks total (ms)",
+    "rAF p50 (ms)",
+    "rAF p95 (ms)",
+    "rAF max (ms)",
+    "quadros",
+  ];
+  const heap = perProfile.map((entry) => [
+    entry.profile,
+    medMax(entry.aggregate.heap.beforeBytes, formatBytes),
+    medMax(entry.aggregate.heap.afterBytes, formatBytes),
+    medMax(entry.aggregate.heap.deltaBytes, formatBytes),
+    entry.aggregate.heap.mechanism === "handle"
+      ? "alca da doca"
+      : "abas Saidas/Na rua (alca so existe no celular)",
+  ]);
+  const counts = perProfile.map((entry) => {
+    const c = entry.aggregate.counts;
+    return [
+      entry.profile,
+      medMax(c.leafletContainers, formatCount),
+      medMax(c.mapboxCanvases, formatCount),
+      medMax(c.runCards, formatCount),
+      medMax(c.rows, formatCount),
+      medMax(c.leafletMarkers, formatCount),
+      medMax(c.vehicleMarkers, formatCount),
+      medMax(c.domNodes, formatCount),
+      entry.aggregate.runtimeErrors,
+      entry.aggregate.requestsOutsideAllowlist.length,
+    ];
+  });
+  const diagRows = perProfile.flatMap((entry) => {
+    const last = [...entry.runs].reverse().find((run) => run.mapDiag);
+    if (!last)
+      return [
+        [
+          entry.profile,
+          "indisponivel (o painel nao expos `window.__mawallMapDiag`)",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+        ],
+      ];
+    const d = last.mapDiag;
+    return [
+      [
+        entry.profile,
+        d.mapCreated,
+        d.mapDestroyed,
+        d.loopsAlive,
+        d.listeners,
+        d.setDataCalls,
+        d.sourceGeometryRebuilds,
+        d.reconciles,
+        `${d.markersRich} / ${d.markersLight}`,
+        d.lastQuality ?? "—",
+      ],
+    ];
+  });
+  const outside = perProfile.flatMap((entry) =>
+    entry.aggregate.requestsOutsideAllowlist.map(
+      (request) => `- ${entry.profile}: \`${request}\``,
+    ),
+  );
+  const errors = perProfile.flatMap((entry) =>
+    entry.runs.flatMap((run) =>
+      run.runtimeErrors.map(
+        (error) =>
+          `- ${entry.profile} (execucao ${run.index}): ${error.kind} — ${error.message.split("\n")[0].slice(0, 200)}`,
+      ),
+    ),
+  );
+  return [
+    "# Benchmark da doca de entregas (Chromium headless real)",
+    "",
+    `Rota \`${ROUTE}\` do build de producao do painel, servido pelo preview comprimido do gate de navegador; instantaneo sintetico de \`apps/web/src/lib/testing/delivery-fixtures.mjs\` (semente ${options.seed}, \`now\` = relogio real no inicio de cada perfil) injetado em \`/api/delivery/map-snapshot\`, \`/overview\`, \`/summary\`, \`/couriers\` e \`/isochrone\`. ${options.warmup} aquecimento descartado e ${options.runs} execucoes medidas por perfil; cada execucao e uma aba nova, cache HTTP desligado.`,
+    "",
+    "## Ambiente",
+    "",
+    environmentLines(environment, {
+      Chromium: `${browserVersion?.Browser ?? "desconhecido"} (${executable})`,
+      Viewport: `${options.viewport.width}×${options.viewport.height}, ${options.headful ? "com janela" : "headless"}, \`--disable-gpu\``,
+      "Modo do mapa": perProfile[0]?.mapMode ?? "—",
+      "Build (dist/index.html)": distMtime,
+      "Janela parada": `${options.idleMs} ms`,
+    }),
+    "",
+    "## Prontidao (ms desde o inicio da navegacao; mediana / max)",
+    "",
+    markdownTable(
+      [
+        "perfil",
+        "entregas / corridas",
+        "JSON",
+        "doca com cartoes",
+        "aba Na rua -> 1o cartao de corrida",
+        "Leaflet pronto",
+        "load",
+      ],
+      readiness,
+    ),
+    "",
+    '"Doca com cartoes" inclui o carregamento do chunk `RoutesDeliveries` (lazy) a partir do preview local. "Aba Na rua" conta do clique na aba ate o primeiro `.rd-run-card` (MutationObserver na pagina).',
+    "",
+    `## Parado (${options.idleMs / 1000} s sem interacao; mediana / max entre execucoes)`,
+    "",
+    markdownTable(windowHeaders, windowRows("idle")),
+    "",
+    "## Roteiro de gestos (rolar a doca, 5 selecoes, 8 teclas a 120 ms, pan + zoom no mapa)",
+    "",
+    markdownTable(windowHeaders, windowRows("gestures")),
+    "",
+    "## Heap JS (apos `collectGarbage`; 3 ciclos abrir/fechar)",
+    "",
+    markdownTable(
+      ["perfil", "antes", "depois", "delta (med / max)", "mecanismo"],
+      heap,
+    ),
+    "",
+    "## Contagens no fim da execucao (mediana / max)",
+    "",
+    markdownTable(
+      [
+        "perfil",
+        ".leaflet-container",
+        ".mapboxgl-canvas",
+        "cartoes de corrida",
+        "linhas da doca",
+        "marcadores Leaflet",
+        "veiculos",
+        "nos DOM",
+        "erros de runtime",
+        "endpoints fora da allowlist",
+      ],
+      counts,
+    ),
+    "",
+    "## Diagnostico do mapa (`window.__mawallMapDiag`, ultima execucao)",
+    "",
+    markdownTable(
+      [
+        "perfil",
+        "mapCreated",
+        "mapDestroyed",
+        "loopsAlive",
+        "listeners",
+        "setDataCalls",
+        "sourceGeometryRebuilds",
+        "reconciles",
+        "marcadores ricos / leves",
+        "lastQuality",
+      ],
+      diagRows,
+    ),
+    "",
+    "## Endpoints fora da allowlist (503 ou sem resposta)",
+    "",
+    outside.length > 0 ? outside.join("\n") : "- nenhum",
+    "",
+    "## Erros de runtime",
+    "",
+    errors.length > 0 ? errors.join("\n") : "- nenhum",
+    "",
+    "## Limitacoes",
+    "",
+    "- **Sem Mapbox nem tiles**: o SDK do Mapbox e os tiles nao sao alcancaveis sem rede; a tela cai no Leaflet e os tiles falham. Os numeros medem o DOM, o JavaScript e os quadros da propria app — nao o custo de tiles nem de GPU do Mapbox.",
+    "- **Renderizacao por software** (`--disable-gpu`, sem GPU dedicada) numa CPU compartilhada de poucos nucleos: p95 e max sofrem contencao; compare medianas entre execucoes.",
+    "- **Relogio real**: o instantaneo e gerado com `now` real no inicio de cada perfil, entao a simulacao das motos anda durante a medicao (diferente do gate, que congela `Date`). Duas execucoes do mesmo perfil veem os mesmos dados com `now` distinto em segundos.",
+    '- **Abrir/fechar a doca**: no desktop a alca (`.rd-dock-handle`) nao existe; o ciclo de heap alterna as vistas "Saidas"/"Na rua", que desmonta e remonta os cartoes de corrida. Com a alca visivel (celular) o script a usa e o relatorio diz.',
+    "- **Busca**: digitos em vez de letras, para nao disparar a busca de endereco (`POST`), que o benchmark nao responde.",
+    "- **Prontidao** inclui o chunk lazy da rota servido do preview local com brotli; nao e o tempo de rede de producao.",
+    "- Cada execucao e uma aba nova no mesmo processo do Chromium: caches de compilacao do V8 podem aquecer entre execucoes (o aquecimento descartado existe por isso).",
+    "",
+    "## Arquivos",
+    "",
+    perProfile
+      .map((entry) => `- \`${entry.path.replace(`${root}/`, "")}\``)
+      .join("\n"),
+  ].join("\n");
+}
+
+main().catch((error) => {
+  process.stderr.write(
+    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
+  process.exitCode = 1;
+});

@@ -121,6 +121,12 @@ import {
  *    quando o zoom troca de NIVEL (detalhe progressivo, um `setData` por
  *    nivel, do cache). Posicao das motos e `line-trim-offset`: paint, nunca
  *    fonte.
+ *  - PODA SO DO DESENHO. Marcadores fora da tela (com 12% de margem) saem do
+ *    DOM em `refreshMarkerVisibility`; as linhas fora da tela o proprio GL
+ *    descarta por tile — nao ha `setData` por arraste para "cortar" rota. O
+ *    plano (`planRuns`) fica inteiro: a parada A continua sendo a origem da
+ *    perna B mesmo quando A esta fora da tela, e a simplificacao ancora nas
+ *    paradas (`run.junctions`).
  *  - TETO DE MARCADORES RICOS. No maximo `MAX_RICH_MARKERS` pinos de destino
  *    sao elemento HTML: o selecionado, o focado e os mais proximos do centro.
  *    Os demais sao circulos/rotulos da camada `rd-pins-light`, com a mesma
@@ -1513,8 +1519,9 @@ export const MapboxDeliveryMap = memo(
         created.on("error", onMapError);
         // style.load dispara a CADA setStyle (troca de tipo de mapa): sources e
         // layers proprios morrem com o estilo antigo — purga os registros para o
-        // reconcile reconstruir tudo, e reaplica a config do tipo atual.
-        created.on("style.load", () => {
+        // reconcile reconstruir tudo, e reaplica a config do tipo atual. Tem
+        // nome para ter dono: a limpeza o remove como remove os demais.
+        const onStyleLoad = () => {
           styleLoaded.done = true;
           window.clearTimeout(deadline.id);
           applyMapKindConfig(
@@ -1539,7 +1546,8 @@ export const MapboxDeliveryMap = memo(
           previewDataSignature.current = "";
           setStyleReady(true);
           setStyleEpoch((epoch) => epoch + 1);
-        });
+        };
+        created.on("style.load", onStyleLoad);
         /**
          * O GL JS mede o container UMA vez, na criacao. Quando o mapa nasce antes
          * da casca ter a altura final (grid da pagina assentando, painel lateral
@@ -1594,6 +1602,7 @@ export const MapboxDeliveryMap = memo(
           animationLoop.current = null;
           created.off("error", onMapError);
           created.off("click", onMapClick);
+          created.off("style.load", onStyleLoad);
           created.off("webglcontextlost", onContextLost);
           created.off("webglcontextrestored", onContextRestored);
           host.removeEventListener("keydown", onMapKeyDown);
@@ -1876,7 +1885,12 @@ export const MapboxDeliveryMap = memo(
         const syncDetailLevel = () => {
           if (liveMapRef.current !== map) return;
           const level = routeDetailLevel(map.getZoom());
-          if (level !== detailLevelRef.current) setDetailLevel(level);
+          if (level === detailLevelRef.current) return;
+          // O ref na hora: o reconcile do MESMO commit (definido depois deste
+          // effect) ja escreve as rotas no nivel certo, em vez de escrever no
+          // antigo e reescrever quando o estado chegar.
+          detailLevelRef.current = level;
+          setDetailLevel(level);
         };
         syncDetailLevel();
         map.on("zoomend", syncDetailLevel);
@@ -2777,6 +2791,13 @@ export const MapboxDeliveryMap = memo(
          * zoom trocou de NIVEL de detalhe (a colecao vem do cache). A rota
          * selecionada sobe para detalhe cheio na mesma escrita. O percorrido
          * de cada veiculo so recebe escrita quando o SEU estado muda.
+         *
+         * POR QUE NAO `setFeatureState` (26/09/2026): ele trocaria so a
+         * PINTURA (opacidade/largura) sem tesselar de novo, e para o realce
+         * puro bastaria. Mas selecionar tambem muda a GEOMETRIA — a corrida
+         * selecionada passa a detalhe cheio e a que saiu da selecao volta ao
+         * nivel do zoom —, e geometria so entra por `setData`. Uma escrita
+         * por intencao do operador, com o realce dentro dela, e o minimo.
          */
         const selectedRun =
           selectedId !== null

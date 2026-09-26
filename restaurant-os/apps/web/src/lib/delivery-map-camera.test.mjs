@@ -228,6 +228,93 @@ test("animation cleanup never queries a removed Mapbox style, including remount"
   );
 });
 
+test("a camera so anda por INTENCAO: cada chamada, nos dois motores, mora num effect de intencao (H2.7)", async () => {
+  /*
+   * 26/09/2026. O que move a camera: o enquadramento INICIAL (uma vez por
+   * Map), a selecao de uma entrega, o preview do planner, o ensaio de rota,
+   * a perspectiva 3D, o botao "recentrar". O que NUNCA move: refetch, GPS,
+   * relogio, dinheiro, tema, zoom por nivel, o laco de animacao. Este teste
+   * acha TODA chamada de camera por AST e exige que ela viva dentro de um
+   * effect cuja lista de dependencias tem uma intencao — ou, para o
+   * enquadramento inicial, dentro do `if (!initialFitDone.current)` /
+   * `if (!lastFitSignature.current)`. Uma chamada nova em lugar errado
+   * reprova aqui antes de roubar a camera de quem esta arrastando o mapa.
+   */
+  const leafletSource = (
+    await readFile(new URL("LeafletDeliveryMap.tsx", directory), "utf8")
+  ).replace(/\r\n/g, "\n");
+  const CAMERA = /^(map|created)\.(fitBounds|flyTo|panTo|jumpTo|easeTo|setView|setZoom|flyToBounds)$/;
+  const INTENT_DEPS = [
+    "selectedId",
+    "previewGeometry",
+    "simRoute",
+    "perspective",
+    "routeOptions",
+    "routePlanningId",
+  ];
+  const INITIAL_GUARDS = ["!initialFitDone.current", "!lastFitSignature.current"];
+  const audit = (name, source) => {
+    const ast = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const calls = [];
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && CAMERA.test(node.expression.getText(ast))) {
+        calls.push(node);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(ast);
+    assert.ok(calls.length >= 6, `${name}: so ${calls.length} chamadas de camera?`);
+    const enclosingHook = (node) => {
+      for (let current = node.parent; current; current = current.parent) {
+        if (
+          ts.isCallExpression(current) &&
+          /^(useEffect|useImperativeHandle)$/.test(current.expression.getText(ast))
+        )
+          return current;
+      }
+      return null;
+    };
+    const underInitialGuard = (node) => {
+      for (let current = node.parent; current; current = current.parent) {
+        if (ts.isIfStatement(current) && INITIAL_GUARDS.includes(current.expression.getText(ast)))
+          return true;
+      }
+      return false;
+    };
+    for (const call of calls) {
+      const text = call.getText(ast).split("\n")[0];
+      const hook = enclosingHook(call);
+      assert.ok(hook, `${name}: camera fora de effect/handle: ${text}`);
+      if (hook.expression.getText(ast) === "useImperativeHandle") continue; // recentrar
+      if (underInitialGuard(call)) continue; // enquadramento inicial
+      const deps = hook.arguments[1]?.getText(ast) ?? "";
+      assert.ok(
+        INTENT_DEPS.some((dep) => new RegExp(`\\b${dep}\\b`).test(deps)),
+        `${name}: camera sem intencao nas deps [${deps.replace(/\s+/g, " ")}]: ${text}`,
+      );
+      // E nunca dentro do laco de animacao ou de um handler de evento do mapa.
+      for (let current = call.parent; current && current !== hook; current = current.parent) {
+        const head = current.getText(ast).slice(0, 40);
+        assert.ok(!/^const renderVehicles = /.test(head), `${name}: camera no laco: ${text}`);
+      }
+    }
+    return calls.length;
+  };
+  const mapboxCalls = audit("MapboxDeliveryMap", mapSource);
+  const leafletCalls = audit("LeafletDeliveryMap", leafletSource);
+  // Os totais estao pinados: uma chamada nova de camera e uma decisao.
+  assert.equal(mapboxCalls, 10, "Mapbox: 5 fitBounds + 2 jumpTo + panTo + easeTo + jumpTo do ensaio");
+  assert.equal(leafletCalls, 7, "Leaflet: 4 fitBounds + setView + 2 panTo");
+  // Nenhum listener de GPS, refetch ou relogio chama camera: o marcador ao
+  // vivo so recebe `setLngLat`.
+  const live = mapSource.slice(
+    mapSource.indexOf("// --- ENTREGADORES COM POSICAO REAL FRESCA."),
+    mapSource.indexOf("const desiredDeliveryIds = new Set<string>();"),
+  );
+  assert.ok(live.length > 0);
+  assert.doesNotMatch(live, /fitBounds|flyTo|panTo|jumpTo|easeTo/);
+});
+
 test("every bounds fit preserves the operator's current pitch and bearing", async () => {
   const ast = ts.createSourceFile(
     "map.tsx",
