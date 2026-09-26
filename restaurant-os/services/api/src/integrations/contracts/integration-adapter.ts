@@ -62,6 +62,13 @@ export interface AdapterContext {
   adapterVersion?: number;
   /** Internal diagnostic intent: token + merchant listing only, never polling. */
   ifoodConnectionTest?: boolean;
+  /**
+   * Desfecho do ultimo Verificar acesso desta conexao
+   * (`IntegrationConnection.ifoodMerchantProbe`). `MODULE_REFUSED` diz ao
+   * adapter que o app nao tem o modulo Merchant: um 403 no polling entao
+   * significa "a loja nao autorizou o app", e nao uma falha generica.
+   */
+  ifoodMerchantProbe?: string | null;
   ifoodProductionExecution?: boolean;
 }
 

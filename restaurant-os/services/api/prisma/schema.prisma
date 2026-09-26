@@ -5488,6 +5488,23 @@ model IntegrationConnection {
   lastHealthAt                DateTime?
   lastSuccessfulSyncAt        DateTime?
   lastErrorCode               String?
+  /// ===== Sonda de posse da loja no iFood (Verificar acesso) =====
+  ///
+  /// `lastErrorCode` é volátil: o polling o limpa a cada rodada boa e o
+  /// sobrescreve a cada falha. O desfecho do ÚLTIMO Verificar acesso precisa
+  /// sobreviver a isso, porque é ele que diz se a loja foi listada pelo
+  /// `GET /merchant/v1.0/merchants` (`OWNED`), se o app não enxerga o módulo
+  /// Merchant (`MODULE_REFUSED`, 403/404 — o app aprovado só tem Order e
+  /// Events), se a loja não é da credencial (`NOT_OWNED`) ou se o parceiro
+  /// não respondeu (`FAILED`). Null = nunca sondado. Escrito SÓ pelo servidor,
+  /// nunca pelo wizard.
+  ifoodMerchantProbe          String?
+  ifoodMerchantProbeAt        DateTime?
+  /// Primeira leitura de eventos (200 ou 204 no `GET events:polling`) DEPOIS
+  /// de um grant com dispensa da sonda (`merchantProbeWaiverAt` no grant).
+  /// É a única prova, sem o módulo Merchant, de que a loja autorizou o app
+  /// no Portal do Parceiro. Gravado uma vez; null antes disso.
+  merchantAuthorizationConfirmedAt DateTime?
   /// ===== Estado do espelho de AVALIAÇÕES (módulo Review) =====
   ///
   /// Existem porque a lista vazia é ambígua e a tela precisa desfazer a
@@ -5555,6 +5572,13 @@ model IntegrationProductionGrant {
   revokedAt                     DateTime?
   revokedBy                     String?
   revocationReason              String?
+  /// Dispensa da sonda de merchants, aceita pelo dono quando o Verificar
+  /// acesso respondeu `IFOOD_MERCHANT_MODULE_REFUSED`: o app de produção não
+  /// tem o módulo Merchant, e a posse da loja passa a ser atestada pela
+  /// evidência humana (`merchantAuthorizationEvidence`) e confirmada pela
+  /// primeira leitura de eventos. Null = grant emitido com a sonda positiva.
+  merchantProbeWaiverReason     String?
+  merchantProbeWaiverAt         DateTime?
 
   connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Restrict, map: "IntegrationProductionGrant_scope_fkey")
 

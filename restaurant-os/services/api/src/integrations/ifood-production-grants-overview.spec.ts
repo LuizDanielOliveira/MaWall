@@ -190,6 +190,54 @@ describe('IfoodProductionGrantsService.overview', () => {
     ]);
   });
 
+  /*
+   * 26/09/2026 — o quadro mostra a sonda de merchants da conexao, a primeira
+   * leitura que confirmou a autorizacao e, no grant vivo, a dispensa aceita
+   * pelo dono (quem le precisa saber que a posse NAO veio da lista).
+   */
+  it('expoe merchantProbe, merchantAuthorizationConfirmedAt e a dispensa do grant vivo', async () => {
+    const { service } = build({
+      connections: [
+        connection({
+          status: 'ACTIVE',
+          ifoodMerchantProbe: 'MODULE_REFUSED',
+          merchantAuthorizationConfirmedAt: new Date(
+            '2026-09-26T13:05:00.000Z',
+          ),
+        }),
+      ],
+      grants: {
+        'conn-1': grant({
+          merchantProbeWaiverReason:
+            'O app aprovado nao tem o modulo Merchant; posse conferida.',
+          merchantProbeWaiverAt: new Date('2026-09-26T13:00:00.000Z'),
+        }),
+      },
+    });
+    const [row] = (await service.overview('tenant-1', NOW)).connections;
+    expect(row).toMatchObject({
+      merchantProbe: 'MODULE_REFUSED',
+      merchantAuthorizationConfirmedAt: '2026-09-26T13:05:00.000Z',
+    });
+    expect(row.grant?.merchantProbeWaiver).toEqual({
+      reason: 'O app aprovado nao tem o modulo Merchant; posse conferida.',
+      grantedAt: '2026-09-26T13:00:00.000Z',
+    });
+  });
+
+  it('conexao nunca sondada e grant sem dispensa: UNKNOWN, null e null', async () => {
+    const { service } = build({
+      connections: [connection()],
+      grants: { 'conn-1': grant() },
+    });
+    const [row] = (await service.overview('tenant-1', NOW)).connections;
+    expect(row).toMatchObject({
+      merchantProbe: 'UNKNOWN',
+      merchantAuthorizationConfirmedAt: null,
+    });
+    expect(row.grant?.merchantProbeWaiver).toBeNull();
+  });
+
   it('so le conexoes iFood da conta pedida', async () => {
     const { service, prisma } = build({ connections: [] });
     await service.overview('tenant-9', NOW);

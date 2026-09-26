@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   Body,
   Controller,
@@ -19,6 +20,24 @@ import {
   IfoodProductionGrantsService,
   type IssueIfoodProductionGrant,
 } from './ifood-production-grants.service';
+import { IFOOD_MERCHANT_MODULE_REFUSED } from './ifood-merchant-probe';
+
+/**
+ * O 502 do diagnostico que NAO interrompe o grant: `GET /merchants` recusado
+ * POR MODULO (o app so tem Order e Events). Qualquer outra recusa —
+ * credencial, posse, instabilidade — continua interrompendo como sempre; o
+ * que fazer com a recusa por modulo (dispensa ou renovacao) e `issue()` quem
+ * decide.
+ */
+function isModuleRefusal(error: unknown) {
+  if (!(error instanceof BadGatewayException)) return false;
+  const response = error.getResponse();
+  return (
+    typeof response === 'object' &&
+    response !== null &&
+    (response as { code?: unknown }).code === IFOOD_MERCHANT_MODULE_REFUSED
+  );
+}
 
 @RequireTransactionalMutations('integration-platform')
 @UseGuards(JwtAuthGuard, SuperAdminGuard)
@@ -44,14 +63,35 @@ export class IntegrationsPlatformController {
   ) {
     if (!this.grants)
       throw new BadRequestException('Autorizacao indisponivel.');
-    const health = await this.connections.test(tenantId, branchId, publicId);
-    if (
-      !health.ok ||
-      health.details?.executionRevision !== body.expectedExecutionRevision
-    )
-      throw new BadRequestException(
-        'Teste atual da fonte e revisao correspondente obrigatorios.',
-      );
+    // O diagnostico roda SEMPRE, e grava o desfecho na conexao antes de
+    // responder. A recusa POR MODULO deixa de interromper aqui: quem decide
+    // e `issue()`, sobre a linha travada — rascunho exige a dispensa
+    // (IFOOD_MERCHANT_WAIVER_REQUIRED), conexao viva renova mantendo a que ja
+    // tem (sem isso, o app sem o modulo Merchant nunca renovaria o grant de
+    // 30 dias). A revisao esperada tambem e conferida la.
+    let moduleRefused = false;
+    try {
+      const health = await this.connections.test(tenantId, branchId, publicId);
+      if (
+        !health.ok ||
+        health.details?.executionRevision !== body.expectedExecutionRevision
+      )
+        throw new BadRequestException(
+          'Teste atual da fonte e revisao correspondente obrigatorios.',
+        );
+    } catch (error) {
+      if (!isModuleRefusal(error)) throw error;
+      moduleRefused = true;
+    }
+    if (!moduleRefused && body.merchantProbeWaiver)
+      // A sonda passou: a dispensa nao tem o que dispensar. Recusar aqui
+      // (em vez de emitir e ignorar) evita um grant "com dispensa" que nunca
+      // precisou dela — e o mesmo veredito que `issue()` daria.
+      throw new BadRequestException({
+        code: 'IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE',
+        message:
+          'O Verificar acesso listou a loja: emita o grant sem merchantProbeWaiver.',
+      });
     return this.grants.issue({
       ...body,
       tenantId,

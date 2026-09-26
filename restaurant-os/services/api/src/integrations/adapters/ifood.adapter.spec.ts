@@ -8060,4 +8060,116 @@ describe('testConnection — posse da loja', () => {
     );
     expect(calls.some((call) => call.url.includes('/catalogs'))).toBe(false);
   });
+
+  /*
+   * 26/09/2026 — o app de producao aprovado so tem Order e Events. Um 403 ou
+   * 404 no GET /merchants, com o token ja obtido, e recusa POR MODULO: codigo
+   * proprio, nao repetivel, e o corpo do parceiro so entra resumido.
+   */
+  it.each([403, 404])(
+    'HTTP %s na lista de merchants e recusa POR MODULO, nao por posse nem instabilidade',
+    async (status) => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [MERCHANTS_KEY]: [
+          {
+            status,
+            body: {
+              message: 'Forbidden module',
+              payloadSecreto: 'nao-pode-vazar',
+            },
+          },
+        ],
+      });
+
+      const refusal = await adapter.testConnection(context).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(refusal).toBeInstanceOf(IntegrationAdapterError);
+      expect(refusal).toMatchObject({
+        code: 'IFOOD_MERCHANT_MODULE_REFUSED',
+        retryable: false,
+      });
+      const message = (refusal as Error).message;
+      expect(message).toContain(`HTTP ${status}`);
+      expect(message).toContain('Forbidden module');
+      expect(message).not.toContain('nao-pode-vazar');
+    },
+  );
+
+  it('401 no token continua IFOOD_AUTH_FAILED: a recusa por modulo exige token obtido', async () => {
+    const { adapter, calls } = buildAdapter({
+      '/oauth/token': [{ status: 401, body: { message: 'bad client' } }],
+      [MERCHANTS_KEY]: [{ status: 403 }],
+    });
+    await expect(adapter.testConnection(context)).rejects.toMatchObject({
+      code: 'IFOOD_AUTH_FAILED',
+    });
+    expect(calls.some((call) => call.url.includes(MERCHANTS_KEY))).toBe(false);
+  });
+
+  it.each([503, 429])(
+    'HTTP %s na lista continua IFOOD_MERCHANT_PROBE_FAILED e repetivel',
+    async (status) => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [MERCHANTS_KEY]: [{ status }],
+      });
+      await expect(adapter.testConnection(context)).rejects.toMatchObject({
+        code: 'IFOOD_MERCHANT_PROBE_FAILED',
+        retryable: true,
+      });
+    },
+  );
+});
+
+/**
+ * O 403 do polling numa conexao cuja sonda de merchants foi recusada por
+ * modulo: sem a lista, a unica leitura da recusa e "a loja nao autorizou o
+ * app". Conexao sem esse desfecho segue no codigo generico de sempre.
+ */
+describe('pollEvents — 403 e a autorizacao da loja', () => {
+  const pull = (adapter: IfoodAdapter, probe?: string | null) =>
+    adapter.pull(
+      { ...context, ifoodMerchantProbe: probe },
+      { stream: 'orders', cursor: null, limit: 50 },
+    );
+
+  it('com sonda MODULE_REFUSED, 403 vira IFOOD_MERCHANT_NOT_AUTHORIZED (nao repetivel)', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      'events:polling': [{ status: 403, body: { message: 'not authorized' } }],
+    });
+    await expect(pull(adapter, 'MODULE_REFUSED')).rejects.toMatchObject({
+      code: 'IFOOD_MERCHANT_NOT_AUTHORIZED',
+      retryable: false,
+    });
+  });
+
+  it.each([
+    ['sem sonda gravada', undefined],
+    ['com sonda OWNED', 'OWNED'],
+  ])(
+    '%s, 403 continua IFOOD_EVENT_POLL_FAILED (comportamento existente)',
+    async (_label, probe) => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [{ status: 403 }],
+      });
+      await expect(pull(adapter, probe)).rejects.toMatchObject({
+        code: 'IFOOD_EVENT_POLL_FAILED',
+      });
+    },
+  );
+
+  it('com sonda MODULE_REFUSED, 204 continua pagina vazia: e a leitura que confirma a autorizacao', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      'events:polling': [{ status: 204 }],
+    });
+    await expect(pull(adapter, 'MODULE_REFUSED')).resolves.toMatchObject({
+      records: [],
+    });
+  });
 });

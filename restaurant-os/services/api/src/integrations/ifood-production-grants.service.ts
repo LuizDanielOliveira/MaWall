@@ -21,6 +21,14 @@ import {
   type IfoodCredentials,
   type IfoodProductionAuthorization,
 } from './ifood-production-policy';
+import {
+  IFOOD_MERCHANT_MODULE_REFUSED,
+  IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE,
+  IFOOD_MERCHANT_WAIVER_REQUIRED,
+  ifoodMerchantProbeDto,
+  normalizeMerchantProbeWaiver,
+  type MerchantProbeWaiverInput,
+} from './ifood-merchant-probe';
 
 export interface IssueIfoodProductionGrant {
   tenantId: string;
@@ -34,6 +42,26 @@ export interface IssueIfoodProductionGrant {
   applicationApprovalEvidence: string;
   merchantAuthorizationEvidence: string;
   reason: string;
+  /**
+   * Dispensa da sonda de merchants. So e aceita quando a conexao esta DRAFT
+   * com `lastErrorCode` IFOOD_MERCHANT_MODULE_REFUSED (o app nao tem o modulo
+   * Merchant); fora desse estado a rota recusa com
+   * IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE. Ver ifood-merchant-probe.ts.
+   */
+  merchantProbeWaiver?: MerchantProbeWaiverInput | null;
+}
+
+/** O grant vivo com a dispensa, como o quadro do console mostra. */
+function merchantProbeWaiverView(grant: {
+  merchantProbeWaiverReason: string | null;
+  merchantProbeWaiverAt: Date | null;
+}) {
+  return grant.merchantProbeWaiverReason && grant.merchantProbeWaiverAt
+    ? {
+        reason: grant.merchantProbeWaiverReason,
+        grantedAt: grant.merchantProbeWaiverAt.toISOString(),
+      }
+    : null;
 }
 
 @Injectable()
@@ -380,6 +408,8 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         config: true,
         adapterVersion: true,
         executionRevision: true,
+        ifoodMerchantProbe: true,
+        merchantAuthorizationConfirmedAt: true,
         branch: { select: { name: true } },
       },
       orderBy: [{ branchId: 'asc' }, { createdAt: 'asc' }],
@@ -417,6 +447,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         grant.adapterVersion === connection.adapterVersion &&
         grant.executionRevision === connection.executionRevision,
       );
+      const probe = ifoodMerchantProbeDto(connection);
       rows.push({
         branchId: connection.branchId,
         branchName: connection.branch?.name ?? null,
@@ -425,6 +456,9 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         status: connection.status,
         executionRevision: connection.executionRevision,
         adapterVersion: connection.adapterVersion,
+        merchantProbe: probe.merchantProbe,
+        merchantAuthorizationConfirmedAt:
+          probe.merchantAuthorizationConfirmedAt?.toISOString() ?? null,
         merchantId:
           identity?.merchantId ??
           (typeof config.merchantId === 'string' && config.merchantId.trim()
@@ -447,6 +481,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
               merchantAuthorizationEvidence:
                 grant.merchantAuthorizationEvidence,
               reason: grant.reason,
+              merchantProbeWaiver: merchantProbeWaiverView(grant),
             }
           : null,
       });
@@ -483,6 +518,15 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
       throw new BadRequestException(
         'Revisao e validade de ate 30 dias obrigatorias.',
       );
+    let waiver: { reason: string } | null;
+    try {
+      waiver = normalizeMerchantProbeWaiver(input.merchantProbeWaiver);
+    } catch (error) {
+      throw new BadRequestException({
+        code: IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<IntegrationConnection[]>(Prisma.sql`
         SELECT * FROM "IntegrationConnection" WHERE "tenantId"=${input.tenantId} AND "branchId"=${input.branchId} AND "publicId"=${input.publicId} FOR UPDATE
@@ -497,6 +541,35 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         throw new ConflictException(
           'Fonte alterada ou inativa; teste a conexao novamente.',
         );
+      /*
+       * ===== DISPENSA DA SONDA DE MERCHANTS (26/09/2026) =====
+       *
+       * O app de producao so tem Order e Events. Quando o Verificar acesso
+       * acabou de responder IFOOD_MERCHANT_MODULE_REFUSED, a conexao esta
+       * DRAFT com esse `lastErrorCode` e a posse da loja nao pode ser provada
+       * pela lista de merchants. O dono pode entao emitir o grant COM a
+       * dispensa: a posse passa a ser atestada pela evidencia humana
+       * (`merchantAuthorizationEvidence`, obrigatoria como sempre) e
+       * confirmada pela primeira leitura de eventos (integration-sync). Fora
+       * desse estado exato a dispensa e recusada — um grant com a sonda
+       * positiva nao precisa dela, e aceitar a dispensa numa conexao que nem
+       * foi sondada abriria a porta que INT-IFOOD-001 fechou.
+       */
+      const waiverApplicable =
+        connection.status === 'DRAFT' &&
+        connection.lastErrorCode === IFOOD_MERCHANT_MODULE_REFUSED;
+      if (waiver && !waiverApplicable)
+        throw new BadRequestException({
+          code: IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE,
+          message:
+            'A dispensa da sonda so vale para conexao em rascunho cujo Verificar acesso respondeu IFOOD_MERCHANT_MODULE_REFUSED.',
+        });
+      if (!waiver && waiverApplicable)
+        throw new BadRequestException({
+          code: IFOOD_MERCHANT_WAIVER_REQUIRED,
+          message:
+            'O app nao tem o modulo Merchant: o grant desta conexao exige merchantProbeWaiver com o motivo do dono.',
+        });
       const identity = await this.identity(connection);
       if (
         identity.clientId !== input.clientId ||
@@ -532,6 +605,15 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
             revocationReason: 'Substituido por novo grant explicito.',
           },
         });
+      // A dispensa fica no grant (motivo e instante). Numa renovacao sem
+      // dispensa nova, a que ja existia continua valendo — o modulo nao
+      // voltou por conta propria.
+      const waiverColumns = waiver
+        ? {
+            merchantProbeWaiverReason: waiver.reason,
+            merchantProbeWaiverAt: now,
+          }
+        : {};
       const grant = continuingGrant
         ? await tx.integrationProductionGrant.update({
             where: {
@@ -546,6 +628,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
               merchantAuthorizationEvidence:
                 input.merchantAuthorizationEvidence.trim(),
               reason: input.reason.trim(),
+              ...waiverColumns,
             },
           })
         : await tx.integrationProductionGrant.create({
@@ -564,6 +647,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
               reason: input.reason.trim(),
               grantedBy: input.actorId,
               expiresAt,
+              ...waiverColumns,
             },
           });
       await tx.integrationConnection.updateMany({
@@ -573,7 +657,17 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
           id: connection.id,
           executionRevision: connection.executionRevision,
         },
-        data: { status: 'ACTIVE' },
+        // Com a dispensa, o grant faz o que o Verificar acesso positivo
+        // faria: a conexao sai do DRAFT sem o `lastErrorCode` da recusa de
+        // modulo, e a confirmacao da autorizacao volta a ser "ainda nao" ate
+        // a primeira leitura de eventos sob ESTE grant.
+        data: waiver
+          ? {
+              status: 'ACTIVE',
+              lastErrorCode: null,
+              merchantAuthorizationConfirmedAt: null,
+            }
+          : { status: 'ACTIVE' },
       });
       await this.audit.createWithin(tx, {
         tenantId: input.tenantId,
@@ -593,6 +687,11 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
           applicationApprovalEvidence: input.applicationApprovalEvidence,
           merchantAuthorizationEvidence: input.merchantAuthorizationEvidence,
           reason: input.reason,
+          // A dispensa e parte da decisao auditada: quem le a trilha precisa
+          // saber que a posse NAO veio da lista de merchants.
+          merchantProbeWaiver: waiver
+            ? { reason: waiver.reason, grantedAt: now.toISOString() }
+            : null,
         },
       });
       return {
@@ -601,6 +700,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         executionRevision: grant.executionRevision,
         expiresAt: grant.expiresAt,
         modules: ['ORDER', 'EVENTS'],
+        merchantProbeWaiver: merchantProbeWaiverView(grant),
       };
     });
   }
