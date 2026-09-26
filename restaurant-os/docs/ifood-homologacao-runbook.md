@@ -366,6 +366,57 @@ Cada rodada reprovada por esse motivo só repete o mesmo relatório. Guardar de
 cada rodada, além do "Visualizar": Logs da API › HTTP Requests e › Eventos do
 intervalo do wizard, filtrados pelo pedido nomeado.
 
+### 2-quinquies. A rodada de 22/09/2026: CONCLUDED, 60/60 — e o que ela não prova
+
+| Item | Valor |
+| --- | --- |
+| Resultado | **CONCLUDED, 60/60** — os seis cenários com 10/10 (Pedido confirmado, Pedido cancelado, Despachado imediato, Despachado agendado, Heartbeat no Firefly, Eventos no Firefly Audit) |
+| Protocolo | POLLING |
+| App de teste | `mawall-tecnologia-ltda-teste-c` (relatório do Portal para `mawall-pdv-homologao`) |
+| Ambiente | `api-homologacao` (informado pelo titular; a transcrição de 22/09 não nomeia o ambiente) |
+| SHA ensaiado | **DESCONHECIDO** — as capturas não identificam commit, imagem de container nem deployment |
+| Fonte | capturas do titular, transcritas em `docs/releases/evidence/ifood-homologation-assessment-2026-09-22.md`; **não** houve consulta autenticada ao Portal |
+
+Esta rodada substitui os 50/60 de 12/09 e 17/09 como evidência mais recente
+do módulo Order; os dois registros acima ficam como histórico. A **Regra 7**
+(não abrir nova homologação enquanto o suporte não responder) fica sem objeto
+para o Order — não há o que repetir. O que a rodada **não** prova continua o
+mesmo da transcrição: Financial, Logistics, Shipping, Catalog, Review e
+webhook têm homologação própria; uma loja real autorizada, uma conexão viva e
+um pedido real atravessando o MaWall em produção ainda não foram observados
+(em 25/09 o Portal não mostrava nenhuma loja de produção autorizada).
+
+**Regra 8 — o que o wizard nunca exercita.** O wizard roda contra o app de
+TESTE, fora de `NODE_ENV=production`. Todo ramo que só existe em produção
+ficou **fora** dos 60/60, qualquer que seja a rodada:
+
+- **política e grant** (`ifood-production-grants.service.ts` →
+  `assertRequest`: `IFOOD_PRODUCTION_GRANT_REQUIRED`,
+  `IFOOD_PRODUCTION_SOURCE_CHANGED`, `IFOOD_PRODUCTION_CREDENTIAL_CHANGED`);
+- **allowlist de transporte** (`ifood-production-policy.ts` →
+  `assertIfoodOrdersRequest`: só token, `GET /merchants` no diagnóstico,
+  polling com `x-polling-merchants` igual à loja da conexão, ack e as rotas
+  de pedido/disputa; o resto é `IFOOD_PRODUCTION_ENDPOINT_DENIED`);
+- **filtro de merchant** (`ifood.adapter.ts`: `pollEvents` descarta evento de
+  outro merchant ou sem merchant; `fetchOrder` recusa detalhe cujo
+  `merchant.id` não é a loja, `IFOOD_PRODUCTION_ORDER_MERCHANT_MISMATCH`);
+- **sonda de catálogo** no teste de conexão (`NOT_PROBED` em produção) e o
+  bloqueio do instantâneo de catálogo (`cachedPartnerCatalog`).
+
+A prova desses ramos é **unitária**: `ifood-production-policy.spec.ts` (a
+política nega antes do fio) e `ifood.adapter.production.spec.ts` (o que o
+adapter faz depois que a política deixa passar — header forçado, evento
+alheio descartado, detalhe de outra loja recusado). O primeiro exercício
+real é o piloto com o app de produção sob grant — e é aí que a resposta real
+do `GET /merchants` para um app sem o módulo Merchant será vista pela
+primeira vez (plano em
+`docs/integrations/ifood-merchant-probe-fallback-PLANO-2026-09-25.md`).
+A partir da tarefa 356 (26/09, branch `claude/ifood-acesso-alternativo`;
+antes de publicado, a API no ar ainda responde o 500 genérico) a recusa do
+"Verificar acesso" chega ao painel como **502 com `code`**
+(`IFOOD_MERCHANT_NOT_OWNED`, `IFOOD_MERCHANT_PROBE_FAILED`); a conexão
+continua voltando a DRAFT com `lastErrorCode`.
+
 Critérios adicionais que o avaliador (ou a análise final) olha:
 
 - **Pedido AGENDADO** (orderTiming SCHEDULED) — **nota 2, corrigida em

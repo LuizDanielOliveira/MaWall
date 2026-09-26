@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -19,7 +20,11 @@ import { EntitlementsService } from '../commercial/entitlements.service';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import { NUVEM_FISCAL_MAX_DOCUMENT_IDS } from './adapters/nuvem-fiscal.adapter';
-import type { AdapterContext } from './contracts/integration-adapter';
+import {
+  IntegrationAdapterError,
+  type AdapterContext,
+} from './contracts/integration-adapter';
+import { IfoodProductionDenied } from './ifood-production-policy';
 import { canonicalChecksum } from './fiscal-projection';
 import { LIVE_CONNECTION_STATUSES } from './integration-kill-switch';
 
@@ -842,6 +847,25 @@ export class IntegrationConnectionsService {
           lastErrorCode: code,
         },
       });
+      /*
+       * `IntegrationAdapterError` (e a recusa da politica de producao) e um
+       * Error puro: sem esta traducao o Nest devolvia 500 "Internal server
+       * error" e o painel so via o codigo depois, em `lastErrorCode`. O 502
+       * com `{code, message, retryable}` e a mesma forma que a importacao e a
+       * publicacao de catalogo ja usam para a recusa do parceiro — e so o
+       * codigo e a frase do adapter viajam, nunca o corpo do parceiro.
+       */
+      if (
+        error instanceof IntegrationAdapterError ||
+        error instanceof IfoodProductionDenied
+      ) {
+        throw new BadGatewayException({
+          code,
+          message: error.message,
+          retryable:
+            error instanceof IntegrationAdapterError && error.retryable,
+        });
+      }
       throw error;
     }
   }
