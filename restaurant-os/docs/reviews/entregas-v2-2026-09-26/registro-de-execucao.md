@@ -124,12 +124,124 @@ Executado por duas frentes paralelas (backend da corrida; portal do motoboy) e i
   OK; build OK; `check-web-design-contract` PASS; `check-token-adoption` OK;
   `check-web-accessibility-contract` PASS 68; gate de navegador `--route=/app/delivery` em 6
   viewports sem falhas nem erros de runtime.
-- **Bloqueio aberto**: `check-web-bundle-budget` reprova a rota `/app/delivery` em 410,35 KiB
-  (teto 400): a rota tinha ~3,7 KiB de folga na base; a doca soma ≈7 KiB e os motores de mapa
-  ≈6,9 KiB. Tratamento planejado: carregar o invólucro do Mapbox sob demanda (no ambiente sem
-  token ele é peso morto) e modelar no gate os dois motores como alternativas, nunca subir o teto.
+- **Bloqueio (fechado no Incremento 4/6)**: `check-web-bundle-budget` reprovava a rota
+  `/app/delivery` em 410,35 KiB (teto 400): a rota tinha ~3,7 KiB de folga na base; a doca somou
+  ≈7 KiB e os motores de mapa ≈6,9 KiB. Tratamento aplicado: invólucro do Mapbox sob demanda e
+  gate medindo os dois motores como alternativas (ver abaixo); o teto não mudou.
 - Follow-ups registrados: `DELIVERY_RUN_SPLIT` cai no ramo genérico; prontidão de cozinha não
   viaja no DTO (frases "Aguardando cozinha"/"Pronto para sair" dependem disso).
+
+## Incremento 4/6 — motores de mapa: instância estável, geometria progressiva, qualidade adaptativa (26/09)
+
+Executado pela frente dos motores (H2) e integrado nesta árvore.
+
+- **Uma instância por motor**: refetch, dinheiro, seleção, tema, GPS e relógio não recriam o
+  `Map` nem reescrevem rotas (`map-engine-lifecycle.test.mjs` H2.1); a fonte de rotas só é
+  escrita por plano+cor, seleção ou nível de detalhe — o laço de animação nunca lê dinheiro
+  (`a-fonte-de-rotas-so-muda-por-plano.contract.test.mjs`). Contexto WebGL perdido: recria na
+  mesma câmera até duas vezes, na terceira desiste **uma** vez (H2.8). 20 montagens/desmontagens
+  não deixam Map, listener, marcador, timer, observador nem DOM — nos dois motores (H2.9 e
+  `leaflet-engine-lifecycle.test.mjs`).
+- **Geometria progressiva** (`geo-sim.ts`): Douglas-Peucker com âncoras obrigatórias nas
+  emendas da corrida (as paradas), nível por zoom preso a [9, 18] com tolerância de meio pixel,
+  cache por chave limitado e recente-primeiro; a simplificação é só do **desenho** — a
+  posição da moto mede a perna cheia (`geometria-progressiva.test.mjs`).
+- **Pinos**: no máximo 12 pinos ricos (selecionado e focado sempre; depois os mais próximos do
+  centro); os demais viram camada leve (canvas no Leaflet, círculo GL no Mapbox) com **lista
+  textual** equivalente para Tab e leitor de tela (H2.3).
+- **Qualidade adaptativa** (`map-quality.ts`): nasce `full`; três janelas ruins seguidas pelo
+  p95 do passo previsto (ou tarefas longas acima do limite) baixam para `lite`; volta a `full`
+  só após dez janelas boas seguidas; a preferência explícita do operador (Automático/Completo/
+  Leve, `localStorage rd-map-quality`) vence o medidor. Em `lite`: laço a 250 ms, posição a
+  500 ms (`map-animation.ts`), vidro sem blur pela razão `quality` (`map-busy.ts`), 3D e rótulos
+  secundários fora, atributo na raiz escrito só na transição (H2.6).
+- **Diagnóstico opcional** `window.__mawallMapDiag` (ligado por `data-map-diag="on"` ou
+  `localStorage mawall.mapDiag=on`; desligado é no-op): contadores de criação/destruição,
+  laços vivos, `setData`, reconstruções de geometria, reconciles, marcadores ricos/leves,
+  qualidade vigente — é o que o benchmark da doca lê.
+- **Fechamento cruzado (orquestrador)**: `RoutesDeliveries.tsx` passa a carregar o invólucro do
+  Mapbox por `lazy()` (sem token ele nunca monta); `check-web-bundle-budget.mjs` mede
+  `/app/delivery` com **cada** motor e cobra o maior — a rota volta a 397,87 KiB com o teto
+  intacto; lista dos pinos leves com `aria-label` (`delivery.map.lightPinsList`) nos dois
+  motores; comentário do canvas reescrito para o gate de i18n não o ler como texto JSX;
+  arquivos formatados com o Prettier do repositório.
+- **Provas (locais)**: suíte web 3.352/3.352 (duas execuções); typecheck e lint budget OK;
+  `check-web-bundle-budget` PASS (todas as rotas); `check-i18n-adoption` OK;
+  `check-web-design-contract` PASS 19; `check-web-accessibility-contract` PASS 68;
+  `check-token-adoption` OK; gate de navegador `check-web-browser-quality --route=/app/delivery`
+  PASS com o Chromium local (`CHROME_BIN`), 0 erros de runtime.
+
+## Incremento 7 (núcleo) — Sinapse Chegada: planejador, previsão, capacidade, qualidade, registro (26/09)
+
+Duas frentes puras (D e E), integradas e validadas; a **ligação** à API, à doca e ao KDS está
+em execução (lote 2) e só entra neste registro quando validada.
+
+- **Planejador de corridas** (`core-ai/routing/`): matriz **direcional** (mão única; fonte
+  `provider`/`estimate`/`mixed`; arco ausente é contado, nunca custo inventado — E04); contrato
+  do plano com `FEASIBLE`/`PARTIAL`/`INFEASIBLE`, violações nomeadas com número legível
+  (`CAPACITY`, `MAX_STOPS`, `NOT_READY`, `NO_COURIER`, `MISSING_ARC`, `TIME_BUDGET` — E02),
+  até 3 alternativas e `dataQuality`; busca com orçamento de tempo e cancelamento devolvendo o
+  melhor-até-ali como `PARTIAL`; `replanRemaining` preserva o prefixo executado (E03); a corrida
+  só sai quando todas as paradas estão prontas e a espera aparece como `idle`/`waitSec`;
+  atraso vence viagem. Oráculo por força bruta até 7 paradas: viável sempre e dentro de 10% do
+  ótimo em viagem na distribuição observada. 64 testes.
+- **Chegada** (`core-ai/arrival/`): previsão de preparo por estação/paralelismo com fila à
+  frente **medida** (sem medição não vira zero calado), quantis observados a partir de 20
+  amostras e regra configurada abaixo disso, fallback rotulado; estimativa de chegada em que
+  o **fato** (`readyAt`) vence a previsão e trajeto ausente vira `null` + `missing`; avaliador
+  de capacidade em `OBSERVE`/`RECOMMEND` com `canPromise: null` quando falta dado e limitante
+  nomeado (`KITCHEN`/`FLEET`/`DISTANCE`/`DATA`), recomendação `COLLECT_DATA` em vez de prazo
+  inventado; indicador de qualidade por perfil configurado + taxa observada + incompatibilidades;
+  registro de decisão com id determinístico, redação de PII (`name`, `phone*`, `address*`,
+  `customer*`, documentos), digest das entradas, `operatorAction`/`overrideReason`, `outcome`
+  e cobertura P80. 83 testes. Gate `check-scientific-language` PASS (nenhuma frase causal).
+- Provas (locais): unit `core-ai/routing` + `core-ai/arrival` + `integrations/channel-logistics`
+  = 13 suítes / 195 testes; API typecheck OK.
+
+## Incremento 8a — integrações: atribuído não é chegou; varredura durável (26/09)
+
+- `arrivedAtOriginBasis`: `REPORT_ARRIVED_AT_ORIGIN` sai no `assignedAt` **somente** se o
+  entregador não tinha outra entrega despachada e não retornada naquele instante; com ele na rua,
+  o degrau sai no `dispatchedAt` desta entrega (criado antes dele, na ordem da escada); sem
+  despacho, nada é reportado. `DeliveryRun.returnedAt` conta como volta observada (C07).
+- Varredura por **checkpoint** em `BackgroundJobWatermark` (paginação por `(updatedAt, id)`,
+  lotes de 200, teto de 2.000 linhas por tick, sobreposição de 2 min, idade máxima 24 h,
+  dedupe pelo diário em qualquer status). `REPORT_WINDOW_MS` (15 min) removido: worker parado
+  40 min não perde transição (C09); 300 entregas / 1.200 comandos, nenhum perdido nem repetido,
+  escada por pedido (C10).
+- Fechamento: `BackgroundJobWatermarkService` registrado em `IntegrationsModule`; spec de
+  integração na `testMatch` oficial; índice `DeliveryOrder_updatedAt_id_idx` (migration
+  aditiva, reversível); comentários alinhados; valor de enum inexistente
+  (`SYSTEM_OF_RECORD`) removido de um spec.
+- Provas (locais): unit 55/55; integração 5/5 pela suíte oficial; `check:tenant-query-scoping`
+  OK e catraca apertada (1 melhoria); `check:tenant-isolation` OK; `prisma validate` OK;
+  `migrate diff` sem drift novo (o único drift em `DeliveryOrder` — índice `cancelledAt` da
+  migration de 11/08 sem par no schema — precede esta branch e fica registrado, não corrigido
+  aqui).
+
+## Bancada — fixtures sintéticos e benchmarks (26/09)
+
+- **Fixtures** (`apps/web/src/lib/testing/delivery-fixtures.mjs`): instantâneos determinísticos
+  no formato exato de `GET /delivery/map-snapshot` (perfis vazio 0/3, pequeno 10/3, operação
+  60/15, pico 250/60, estresse 1000/200, histórico 10 + 10.000 retornadas), com `runs[]` pelo
+  contrato de `buildDeliveryRunDto`, dados obviamente sintéticos e prova contra o `geo-sim.ts`
+  real transpilado. Uma assimetria do servidor apontada pela frente (fase `RETURNING` para
+  corrida legada cujo motoboy já relatou a volta) foi **corrigida no servidor** e o fixture
+  passou a espelhar a regra corrigida.
+- **geo-sim** (`pnpm bench:delivery:geo`, semente 1, 2 aquecimentos + 5 medidas, p50):
+  `planRuns` frio 0,59 / 8,6 / 41,0 / 144 ms (pequeno / operação / pico / estresse), quente
+  0,12 / 0,72 / 6,6 / 34,9 ms; `indexRunStops` ≤ 0,6 ms; `movementStart` de todas ≤ 1,2 ms;
+  assinatura da corrida a frio 0,51 / 4,9 / 23,6 / 95,2 ms (~60% do custo frio de `planRuns` —
+  otimização em curso no lote 2, sem amostragem). JSON: 88,5 KiB / 474 KiB / 2,0 MiB / 7,9 MiB.
+- **Doca em Chromium real** (`pnpm bench:delivery:dock`, 1 aquecimento + 3 execuções, 1440×900,
+  Leaflet sem tiles, renderização por software em 4 vCPUs; `bench/dock.md`): doca com cartões
+  em 594 / 600 / 735 ms (pequeno / operação / pico, medianas); aba "Na rua" → primeiro cartão
+  330–340 ms; **parado 10 s: 0 long tasks e rAF p95 16,8 ms nos três perfis**; roteiro de
+  gestos: 1 / 9 / 27 long tasks e rAF p95 33 / 33 / 84 ms — no pico a qualidade adaptativa caiu
+  para `lite` e o p95 de 84 ms mostra que a meta de fluidez sob gesto **não** está cumprida em
+  CPU compartilhada sem GPU; heap sem crescimento após 3 ciclos; 0 erros de runtime; 0
+  endpoints fora da allowlist. Ambiente e limitações (sem Mapbox/tiles, sem GPU) estão no
+  próprio relatório.
 
 ## CI remoto
 

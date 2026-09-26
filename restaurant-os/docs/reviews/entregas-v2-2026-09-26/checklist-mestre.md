@@ -1,7 +1,9 @@
 # Entregas V2 — checklist mestre
 
 Um requisito por linha, com o nível alcançado nesta execução. Níveis não são cumulativos nem
-equivalentes. "Pendente" nomeia a prova que faltou e por quê.
+equivalentes. "Pendente" nomeia a prova que faltou e por quê. Atualizado em 26/09 após o
+fechamento do lote 1 (frentes A, C, H1, H2, D, E, F, I); o lote 2 (ligação da Sinapse, cartão
+"Sair agora", dica no KDS, assinatura do geo-sim) só entra aqui quando validado.
 
 | Ref. | Requisito | Nível | Evidência / pendência |
 | --- | --- | --- | --- |
@@ -9,18 +11,18 @@ equivalentes. "Pendente" nomeia a prova que faltou e por quê.
 | §4 | Perna seguinte ancorada no fato aceito; simSpeed não distorce | testado automaticamente | idem; `uma-moto-por-corrida.contract.test.mjs` |
 | §4/§7 | Retorno estimado nasce da última entrega física, sem baixa | testado automaticamente | idem (A05); cronômetro da doca |
 | §4 | ETA vencido não marca entrega/retorno | testado automaticamente | rótulo `timerReturnSpent`; `o-selo-de-eta-nao-vence-cedo` |
-| §5 | Identidade persistente de corrida (`DeliveryRun`) | testado automaticamente | despacho cria a corrida; legado materializado no primeiro recolhimento; integração 7 suítes/60 testes |
-| §6 | Comando único Recolher por corrida | testado automaticamente | `POST /delivery/runs/:runId/collect`; `delivery-run-collect.integration.spec.ts` (9 cenários); UI em andamento |
-| §6.3 | Dinheiro/troco/eletrônicos separados; custódia do fundo | testado automaticamente | `delivery-run-collect.spec.ts` (exemplo do fundo 30/70/100/50) |
-| §6.4 | Exceções sem burocracia (retorno registrado, acerto pendente) | testado automaticamente | caixa fechado → 200 PENDING sem pagamento; diferença só com motivo; UI em andamento |
-| §8 | Propagação para todos os consumidores | não iniciado | — |
-| §9 | Integrações: atribuído ≠ chegou; varredura durável | não iniciado | — |
-| §10 | Permissões/evidência/privacidade | implementado (parcial) | Recolher exige `delivery.deliver` e `delivery.return`; portal só na própria credencial; código da porta não viaja |
-| §11–14 | Sinapse Chegada (planejador, previsão, capacidade, registro) | não iniciado | — |
-| §15–17 | UI/UX da central, portal, cliente, cozinha, financeiro | testado automaticamente (central e portal); cliente/cozinha/financeiro não iniciados | doca por corrida (19 casos), portal (227 testes); gate de navegador 6 viewports |
-| §18 | Animações com significado e orçamento | não iniciado | — |
-| §19 | Responsividade e acessibilidade | validado visualmente (parcial) | `check-web-accessibility-contract` PASS 68; gate de navegador em 6 viewports; teclado/foco na doca testados; leitor de tela e aparelho pendentes |
-| §20–22 | Mapa sem bloquear a operação; qualidade adaptativa | não iniciado | — |
-| §23 | Baseline e benchmark | medido em laboratório (parcial) | bundle e suíte web; fluidez com renderizador real pendente (sem provedor de tiles) |
-| §24 | Migração/compatibilidade/liberação | não iniciado | — |
-| §25 | Matriz de 130 cenários | em andamento | ver `matriz-rastreabilidade.md` |
+| §5 | Identidade persistente de corrida (`DeliveryRun`) | testado automaticamente | despacho cria a corrida; legado materializado no primeiro recolhimento; integração 7 suítes / 60 testes; servidor anterior sem `runs[]` → doca legada sem inventar código nem valor (M01c) |
+| §6 | Comando único Recolher por corrida | testado automaticamente | `POST /delivery/runs/:runId/collect` (9 cenários de integração); doca: um clique, um POST com `If-Match`, `summaryVersion` e chave do gesto, sem modal (U06); 409 volta ao mesmo cartão com valor novo (U07) |
+| §6.3 | Dinheiro/troco/eletrônicos separados; custódia do fundo | testado automaticamente | `delivery-run-collect.spec.ts` (fundo 30/70/100/50); botão diz o compromisso e o valor final do servidor, zero é "sem dinheiro em espécie" (U05) |
+| §6.4 | Exceções sem burocracia (retorno registrado, acerto pendente; diferença com motivo) | testado automaticamente | caixa fechado → 200 PENDING sem pagamento (backend + U11); diferença só com motivo (U09); forma desconhecida resolvida inline (U08); timeout → "Confirmando…" e releitura decide (U10a/b) |
+| §8 | Propagação para todos os consumidores | testado automaticamente (parcial) | `runs[]` no snapshot/overview; `delivery.run.updated` por corrida; `courier.position` invalida só snapshot+couriers; portal (U18/U19); acompanhamento do cliente lê o fato físico (U20, por leitura + spec existente); iFood lê `DeliveryRun.returnedAt` (C07). **Pendente**: KDS/expedição e vocabulário da tela de pedidos (lote 2); tela financeira do recibo por corrida (API pronta, tela não) |
+| §9 | Integrações: atribuído ≠ chegou; varredura durável | testado automaticamente | `arrivedAtOriginBasis`; checkpoint em `BackgroundJobWatermark`; unit 48 + integração 5 (C07, C09, C10). **Pendente**: validado com parceiro (sem sandbox iFood nesta sessão) |
+| §10 | Permissões/evidência/privacidade | testado automaticamente (parcial) | Recolher exige `delivery.deliver` **e** `delivery.return` (U13 na doca, guard no backend); portal só na própria credencial (D01, 14 testes de integração); código da porta não viaja; PII redigida no registro de decisão (`decision-log.spec.ts`). **Pendente**: D02/D04/D05 sem teste nomeado |
+| §11–14 | Sinapse Chegada (planejador, previsão, capacidade/qualidade, registro) | testado automaticamente (núcleo) | 147 testes puros (E01–E04 nomeados no planejador; previsão, capacidade, qualidade e registro por bloco); `check-scientific-language` PASS. **Em andamento**: ligação à API (`/delivery/sinapse/departures`), doca e KDS (lote 2) |
+| §15–17 | UI/UX da central, portal, cliente, cozinha, financeiro | testado automaticamente (central e portal) | doca por corrida (19 casos: U01–U03, U05–U11, U13, U14, U23, M01, M05/06, M13), portal (227 testes), cliente verificado por leitura (U20). **Pendente**: cozinha (lote 2), financeiro (tela do recibo por corrida) |
+| §18 | Animações com significado e orçamento | testado automaticamente | orçamento do laço: 8 passos/s, posição a 4 Hz, simSpeed não acelera o laço; `lite` a 250/500 ms; veículo paint-only (sem reescrever geometria nem consultar DOM por quadro); `reduced motion` nunca anima a câmera; vidro desligado sob ocupação (`data-map-busy`); doca: skeleton só de opacidade, reordenação ancorada com "N novas" (M05/M06). **Pendente**: mapeamento fino de cada M-ID (ver matriz) |
+| §19 | Responsividade e acessibilidade | validado visualmente (parcial) | `check-web-accessibility-contract` PASS 68; gate de navegador `/app/delivery` PASS (Chromium local, 0 erros de runtime); teclado/foco na doca (U23) e lista textual dos pinos leves com rótulo. **Pendente**: leitor de tela real e aparelho físico |
+| §20–22 | Mapa sem bloquear a operação; qualidade adaptativa | testado automaticamente + medido em laboratório | uma instância por motor (H2.1), 12 pinos ricos + camada leve (H2.3), `lite` explícito (H2.6), WebGL perdido (H2.8), 20 montagens sem vazamento nos dois motores (H2.9), geometria progressiva com âncoras, medidor p95/long tasks; benchmark da doca: parado 0 long tasks em todos os perfis. **Pendente**: renderizador Mapbox real e GPU (sem rede/GPU nesta máquina) |
+| §23 | Baseline e benchmark | medido em laboratório | `bench/geo-sim.md` (planRuns frio 41 ms no pico, 144 ms no estresse; assinatura ~60% — otimização no lote 2) e `bench/dock.md` (doca 594/600/735 ms; gestos 1/9/27 long tasks, rAF p95 33/33/84 ms; heap estável). **Não cumprido**: fluidez sob gesto no pico (p95 84 ms) em CPU compartilhada sem GPU |
+| §24 | Migração/compatibilidade/liberação | implementado | duas migrations aditivas e reversíveis (`DeliveryRun` + colunas com FKs `NOT VALID`+`VALIDATE`; índice do cursor); legado materializado sob trava; servidor anterior sem `runs[]` degrada para corrida legada (M01c); rollback descrito em `arquitetura-corrida-e-recolhimento.md`. **Pendente**: ensaio em cópia de produção (sem acesso) |
+| §25 | Matriz de 130 cenários | em andamento | `matriz-rastreabilidade.md`: 45 IDs com teste nomeado que os cita; o restante mapeado por bloco ou marcado como sem prova nomeada |
