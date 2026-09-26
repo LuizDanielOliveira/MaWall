@@ -1782,9 +1782,12 @@ test("o Leaflet emite os mesmos sinais de movimento que o Mapbox, pelos mesmos c
     leaflet,
     /function setVehicleMoving\(vehicle: Vehicle, nextMoving: boolean\) \{\s*if \(vehicle\.moving === nextMoving\) return;/,
   );
+  // 26/09/2026: o criterio mora em `inMotion`, que tambem mantem o laco vivo
+  // (antes o laco do Leaflet seguia acordado com `simSpeed` 0). Mesmo criterio
+  // do Mapbox, agora nos dois usos.
   assert.match(
     leaflet,
-    /setVehicleMoving\(\s*vehicle,\s*fraction < 1 && simSpeed > 0 && vehicle\.total > 0 && !reduceMotion,\s*\);/,
+    /const inMotion = fraction < 1 && simSpeed > 0 && vehicle\.total > 0;\s*moving \|\|= inMotion;\s*setVehicleMoving\(vehicle, inMotion && !reduceMotion\);/,
   );
   // 2. chegada: `fraction` cruza 1 nesta vida do laco.
   assert.match(

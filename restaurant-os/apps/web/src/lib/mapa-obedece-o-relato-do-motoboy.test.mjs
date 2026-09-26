@@ -77,8 +77,12 @@ const mapProbes = await importarTs(
     "export function fracMapbox(now, simSpeed, entry) {\n" +
       `${ate(mapbox, "const elapsed = ((now - entry.dispatchedMs)", "if (!Number.isFinite(frac))")}\nreturn frac;` +
       "\n}",
+    // 26/09/2026: o laco do Leaflet ganhou a guarda de fracao ilegivel (a
+    // mesma do Mapbox) e o criterio de movimento passou a morar em `inMotion`.
+    // A sonda recorta ate a guarda, como a do Mapbox — a fracao e a mesma
+    // conta, e um `continue` fora do laco nem compilaria.
     "export function fracLeaflet(now, simSpeed, vehicle) {\n" +
-      `let moving = false;\n${trecho(leaflet, "const elapsed = ((now - vehicle.dispatchedMs)", "moving ||= fraction < 1;")}\nreturn fraction;` +
+      `${ate(leaflet, "const elapsed = ((now - vehicle.dispatchedMs)", "if (!Number.isFinite(fraction)) continue;")}\nreturn fraction;` +
       "\n}",
     "export function arrivalMapbox(simSpeed, entry) {\n" +
       `${ate(mapbox, "const arrivalMs =", "entry.marker.setParked(")}\nreturn arrivalMs;` +

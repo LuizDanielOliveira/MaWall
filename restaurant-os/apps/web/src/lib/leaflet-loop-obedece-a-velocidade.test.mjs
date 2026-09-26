@@ -76,9 +76,8 @@ test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem 
     });
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const { LeafletDeliveryMap } = await import(
-    "../components/delivery/LeafletDeliveryMap.tsx"
-  );
+  const { LeafletDeliveryMap } =
+    await import("../components/delivery/LeafletDeliveryMap.tsx");
   const { configureFormatting } = await import("../ui/formatters.ts");
   configureFormatting({
     locale: "pt-BR",
@@ -192,7 +191,9 @@ test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem 
       root.render(React.createElement(LeafletDeliveryMap, props(simSpeed))),
     );
   const espera = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const busy = () => rootEl.querySelector(".rd-leaflet-map")?.getAttribute("data-map-busy") ?? "";
+  const busy = () =>
+    rootEl.querySelector(".rd-leaflet-map")?.getAttribute("data-map-busy") ??
+    "";
 
   // 1x: a moto anda, o laco vive — pediu quadro e marcou o vidro.
   await render(1);
@@ -206,7 +207,11 @@ test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem 
   await render(0);
   await espera(60);
   const pedidosAoParar = frames.requested;
-  assert.doesNotMatch(busy(), /\broutes\b/, "simSpeed 0 nao pode manter o vidro sem blur");
+  assert.doesNotMatch(
+    busy(),
+    /\broutes\b/,
+    "simSpeed 0 nao pode manter o vidro sem blur",
+  );
   await espera(120);
   assert.equal(
     frames.requested,
@@ -218,7 +223,10 @@ test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem 
 
   // De volta a 1x: reacorda.
   await render(1);
-  assert.ok(frames.requested > pedidosAoParar, "voltar a 1x tem de reacordar o laco");
+  assert.ok(
+    frames.requested > pedidosAoParar,
+    "voltar a 1x tem de reacordar o laco",
+  );
   assert.match(busy(), /\broutes\b/);
 
   await React.act(async () => root.unmount());
