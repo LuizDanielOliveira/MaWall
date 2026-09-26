@@ -15,10 +15,16 @@ export const GRANT_WAIVER_REASON_MIN = 20;
 /**
  * O ultimo Verificar acesso obteve o token, mas o iFood nao liberou a consulta
  * de lojas (26/09/2026). O grant so sai com a confirmacao do dono de que a
- * loja autorizou o MaWall no Portal, e e ele que libera a conexao.
+ * loja autorizou o MaWall no Portal, e e ele que libera a conexao. A MESMA
+ * regra do servidor (`ifood-production-grants.service.ts`): sair do DRAFT e
+ * sempre um ato explicito do dono; na conexao viva, so a renovacao sob grant
+ * que JA tem a dispensa passa sem outra — o modulo nao voltou por conta
+ * propria, e a dispensa gravada continua valendo.
  */
 export function grantNeedsWaiver(connection) {
-  return connection.merchantProbe === "MODULE_REFUSED";
+  if (connection.merchantProbe !== "MODULE_REFUSED") return false;
+  if (connection.status === "DRAFT") return true;
+  return !(connection.grant?.valid && connection.grant.merchantProbeWaiver);
 }
 
 const DAY_MS = 86_400_000;

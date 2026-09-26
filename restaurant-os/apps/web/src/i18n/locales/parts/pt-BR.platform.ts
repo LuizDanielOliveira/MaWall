@@ -336,6 +336,8 @@ const ptBRPlatform = {
           waiverReason: "Motivo da confirmação",
           waiverReasonHint:
             "Pelo menos {{min}} caracteres. Fica auditado no grant.",
+          waiverKept:
+            "A confirmação do dono registrada no grant vivo continua valendo: renovar não pede outra.",
           submit: "Emitir grant",
           sending: "Emitindo…",
           cancel: "Cancelar",

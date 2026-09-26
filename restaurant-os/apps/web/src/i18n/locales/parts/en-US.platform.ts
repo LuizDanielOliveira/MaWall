@@ -319,7 +319,10 @@ const enUSPlatform: PlatformResource = {
           waiverCheck:
             "I confirm the store authorized MaWall in the Partner Portal (Order and Events)",
           waiverReason: "Reason for the confirmation",
-          waiverReasonHint: "At least {{min}} characters. Audited on the grant.",
+          waiverReasonHint:
+            "At least {{min}} characters. Audited on the grant.",
+          waiverKept:
+            "The owner's confirmation recorded on the live grant still applies: renewing does not ask for another.",
           submit: "Issue grant",
           sending: "Issuing…",
           cancel: "Cancel",

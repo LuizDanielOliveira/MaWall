@@ -59,6 +59,7 @@ import {
   buildIntegrationConnectionPayload,
   commissionBpsToPercentText,
   IFOOD_FEE_PRESETS,
+  IFOOD_PILOT_AUTHORITY_REASON,
   integrationRequiresSealedSecret,
   isCommissionBpsValid,
   isIntegrationConfigReady,
@@ -2698,7 +2699,7 @@ function IntegrationAuthorityPanel({
                         ownsOrderLifecycle: true,
                         ownsKitchenTickets: true,
                       },
-                      reason: "Padrão do piloto",
+                      reason: IFOOD_PILOT_AUTHORITY_REASON,
                     })
                   }
                 >

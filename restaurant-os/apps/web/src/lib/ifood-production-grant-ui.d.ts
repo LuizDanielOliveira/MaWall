@@ -15,7 +15,7 @@ export function grantDaysLeft(expiresAt: string, now: Date): number;
 export function grantNeedsWaiver(
   connection: Pick<
     PlatformIfoodProductionOverview["connections"][number],
-    "merchantProbe"
+    "merchantProbe" | "status" | "grant"
   >,
 ): boolean;
 export function grantRowState(

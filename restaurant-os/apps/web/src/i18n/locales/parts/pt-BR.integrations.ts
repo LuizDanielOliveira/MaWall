@@ -43,7 +43,7 @@ const ptBRIntegrations = {
         credentialsPendingTitle:
           "Loja cadastrada. O acesso ainda precisa ser preparado.",
         credentialsPendingHint:
-          "Esta etapa é do responsável pela integração no MaWall. Depois de preparar o aplicativo, será possível conferir a autorização da loja.",
+          "Esta etapa é do responsável pela integração no MaWall. Com o aplicativo preparado, dá para conferir a autorização da loja.",
         eyebrow: "IFOOD + MAWALL",
         title: "iFood",
         subtitle: "Configure sua loja e acompanhe a conexão.",
@@ -136,7 +136,7 @@ const ptBRIntegrations = {
         nextStep: "PRÓXIMO PASSO",
         verifyTitle: "Vamos conferir o acesso da sua loja",
         verifyHint:
-          "A verificação confirma se o aplicativo consegue acessar o restaurante informado. Você pode fazê-la novamente quando a loja autorizar a conexão.",
+          "A verificação confirma se o aplicativo consegue acessar o restaurante informado. Repita quando a loja autorizar a conexão.",
         waitingTitle: "Acesso conferido. Falta liberar a operação.",
         waitingHint:
           "Receber pedidos depende da aprovação do aplicativo, da autorização da loja no iFood e da ativação pelo MaWall. A verificação de acesso não inicia a operação.",
@@ -182,10 +182,10 @@ const ptBRIntegrations = {
         merchantHint: "O ID identifica sua loja no iFood. Ele não é o CNPJ.",
         findId: "Onde encontro o ID da loja?",
         findIdHelp:
-          "Entre no Portal do Parceiro com a conta do restaurante e confira os dados da loja. Se não localizar o ID, peça ao responsável pela integração. Copie o identificador completo, incluindo os traços.",
+          "Entre no Portal do Parceiro com a conta do restaurante e confira os dados da loja. Se não achar o ID, peça ao responsável pela integração. Copie o identificador completo, com os traços.",
         appSection: "Acesso do aplicativo",
         appHint:
-          "São as credenciais do aplicativo que fará a integração, não a senha do restaurante no iFood. Se o aplicativo é gerenciado pelo MaWall, peça ao responsável técnico para concluir esta parte.",
+          "São as credenciais do aplicativo que fará a integração, não a senha do restaurante no iFood. Se o aplicativo é do MaWall, peça ao responsável técnico para concluir esta parte.",
         secretHint:
           "A chave será protegida pelo servidor e não aparecerá novamente após salvar.",
         optionalTitle: "Referência interna e comissão",
@@ -194,7 +194,7 @@ const ptBRIntegrations = {
         reviewHint:
           "Confira o restaurante antes de salvar. Depois, você poderá verificar o acesso ao iFood.",
         afterSave:
-          "Ao salvar, a conexão fica em configuração. O recebimento de pedidos só começa depois das autorizações e da liberação da operação.",
+          "Ao salvar, a conexão fica em configuração. Pedidos só chegam depois das autorizações e da liberação da operação.",
         protected: "Chave protegida ao salvar",
       },
       setup: {
@@ -203,7 +203,7 @@ const ptBRIntegrations = {
         emptyBody:
           "Use Nova conexão para informar o nome e o ID da sua loja no iFood.",
         boundary:
-          "Salvar os dados prepara a conexão. Para receber e operar pedidos reais, o aplicativo precisa estar aprovado pelo iFood, a loja deve autorizá-lo e a operação precisa estar liberada no MaWall.",
+          "Salvar os dados prepara a conexão. Para operar pedidos reais, o aplicativo precisa estar aprovado pelo iFood, a loja deve autorizá-lo e a operação precisa estar liberada no MaWall.",
         saved:
           "Dados salvos. Verifique o acesso para conferir o vínculo com a loja.",
         checked:
@@ -231,7 +231,7 @@ const ptBRIntegrations = {
       prepare: {
         title: "Preparar os pedidos reais",
         intro:
-          "Faça estes dois passos antes do primeiro pedido real. Um pedido do iFood só entra na fila de aceite quando todos os itens dele têm um produto daqui. Se faltar um, ele fica retido e o iFood cancela em 8 minutos.",
+          "Faça estes dois passos antes do primeiro pedido real. Um pedido do iFood só entra na fila de aceite quando todos os itens têm um produto daqui; se faltar um, ele fica retido e o iFood cancela em 8 minutos.",
         loading: "Lendo os produtos e os vínculos…",
         loadError: "Não foi possível ler os produtos e os vínculos.",
         retry: "Tentar de novo",
@@ -257,15 +257,15 @@ const ptBRIntegrations = {
         },
         menu: {
           step: "2. Cardápio do iFood",
-          hint: "Para cada produto vendido no iFood, escreva o nome do item exatamente como aparece no cardápio do iFood. Se a loja preencheu o “Código PDV” no Portal do Parceiro, informe também: ele continua valendo se o nome mudar.",
+          hint: "Para cada produto vendido no iFood, escreva o nome do item exatamente como está no cardápio do iFood. Se a loja preencheu o “Código PDV” no Portal do Parceiro, informe também: ele vale mesmo se o nome mudar.",
           search: "Buscar produto",
           searchAria: "Buscar produto pelo nome ou pelo SKU",
           progress: "{{linked}} de {{total}} produtos ativos vinculados",
           bulk: "Vincular pelo mesmo nome ({{count}})",
           bulkConfirm_one:
-            "{{count}} produto ativo sem vínculo será vinculado usando o nome daqui como nome no iFood. Antes, confira se o nome é igual ao do cardápio do iFood.",
+            "{{count}} produto ativo sem vínculo será vinculado usando o nome daqui como nome no iFood. Antes, confira se o nome bate com o cardápio do iFood.",
           bulkConfirm_other:
-            "{{count}} produtos ativos sem vínculo serão vinculados usando o nome daqui como nome no iFood. Antes, confira se os nomes são iguais aos do cardápio do iFood.",
+            "{{count}} produtos ativos sem vínculo serão vinculados usando o nome daqui como nome no iFood. Antes, confira se os nomes batem com o cardápio do iFood.",
           bulkSkipped_one:
             "{{count}} produto fica de fora porque o nome se repete ou já é de outro vínculo. Vincule esse à mão.",
           bulkSkipped_other:
@@ -567,7 +567,7 @@ const ptBRIntegrations = {
         summaryUnavailableMirrorDown:
           "O iFood não devolveu o resumo agora — e a lista abaixo também não está sendo atualizada.",
         mirrorDown:
-          "As avaliações não estão sendo espelhadas ({{reason}}), então esta lista não prova que não há nada pendente. Confira no app do iFood até o módulo de avaliações ser liberado no Portal.",
+          "As avaliações não estão sendo espelhadas ({{reason}}): esta lista não prova que não há pendência. Confira no app do iFood até o módulo de avaliações ser liberado no Portal.",
         averageUnknown: "Sem média",
         countLabel: "{{total}} avaliações",
         countUnknown: "Total não informado",
@@ -641,7 +641,7 @@ const ptBRIntegrations = {
           subtitle:
             "Leitura das condições desta conexão, sem ações de configuração.",
           scopeNote:
-            "Este é um diagnóstico geral. A lista pode incluir módulos opcionais; os requisitos dependem do escopo aprovado para o aplicativo desta conexão. Este diagnóstico não comprova essa aprovação nem habilita operações.",
+            "Diagnóstico geral. A lista pode incluir módulos opcionais; os requisitos dependem do escopo aprovado para o aplicativo desta conexão. Ele não comprova essa aprovação nem habilita operações.",
           score: "{{ready}} de {{total}} verificações atendidas",
           nextLabel: "Principal pendência observada",
           allReady:
@@ -686,7 +686,7 @@ const ptBRIntegrations = {
               approved:
                 "A última observação documentada mostra o aplicativo aprovado. A autorização desta loja e a ativação do sistema continuam sendo verificações separadas.",
               pending:
-                "O aplicativo ainda não tem liberação produtiva na última observação do Portal. O ensaio Order/Events aprovado é preservado; acompanhe a revisão do aplicativo, sem repetir o ensaio por causa deste aviso.",
+                "O aplicativo ainda não tem liberação produtiva na última observação do Portal. O ensaio Order/Events aprovado é preservado: acompanhe a revisão do aplicativo sem repetir o ensaio.",
             },
           },
           ifood_merchant_authorization: {
@@ -715,7 +715,7 @@ const ptBRIntegrations = {
           connection_active: {
             title: "Conexão ativa e sincronizando",
             readOnlyDetail:
-              "A operação exige conexão ativa e leitura de eventos nos últimos 5 minutos, verificada no item de recebimento de eventos. Teste e sincronização não estão disponíveis neste diagnóstico.",
+              "A operação exige conexão ativa e leitura de eventos nos últimos 5 minutos, verificada no item de recebimento de eventos. Teste e sincronização não existem neste diagnóstico.",
             detail:
               "A conexão precisa estar ativa e com sincronização nos últimos 5 minutos. Parada: teste a conexão e rode uma sincronização nesta tela.",
           },
@@ -727,7 +727,7 @@ const ptBRIntegrations = {
           catalog_published: {
             title: "Cardápio publicado no iFood",
             readOnlyDetail:
-              "Verificação da publicação de cardápio pelo MaWall, vinculada ao módulo Catalog. A publicação não está disponível neste diagnóstico.",
+              "Verificação da publicação de cardápio pelo MaWall, vinculada ao módulo Catalog. Publicar não está disponível neste diagnóstico.",
             detail:
               "Publique o cardápio no painel de publicação desta tela. Sem publicação o cliente não vê preço nem disponibilidade.",
           },
@@ -763,18 +763,18 @@ const ptBRIntegrations = {
           homologation_order: {
             title: "Ensaio de homologação Order e Events",
             detail:
-              "Confira o relatório do aplicativo em Homologação no Portal do Desenvolvedor. O ensaio, a revisão do aplicativo e o acesso às lojas são etapas separadas.",
+              "Confira o relatório do aplicativo em Homologação no Portal do Desenvolvedor. Ensaio, revisão do aplicativo e acesso às lojas são etapas separadas.",
             details: {
               approved:
-                "O ensaio Order/Events desta aplicação foi aprovado por polling. A aprovação do ensaio não libera outros módulos, não encerra a revisão do aplicativo e não autoriza restaurantes automaticamente.",
+                "O ensaio Order/Events desta aplicação foi aprovado por polling. Isso não libera outros módulos, não encerra a revisão do aplicativo e não autoriza restaurantes automaticamente.",
               unknown:
-                "Não há relatório de homologação identificado para o aplicativo declarado nesta conexão. Confira o resultado em Homologação no Portal do Desenvolvedor; ausência de registro aqui não significa reprovação nem exige refazer um ensaio aprovado.",
+                "Não há relatório de homologação identificado para o aplicativo desta conexão. Confira em Homologação no Portal do Desenvolvedor; a ausência de registro aqui não significa reprovação nem exige refazer um ensaio aprovado.",
             },
           },
           homologation_logistics: {
             title: "Homologação do módulo Logistics",
             detail:
-              "Só para quem opera frota em nome do lojista. Loja com entrega própria fecha o ciclo pelo módulo Order (dispatch como MERCHANT). Se for homologar: sessão de ~45 min com acesso remoto, ordem assignDriver > goingToOrigin > arrivedAtOrigin > dispatch > arrivedAtDestination e código de entrega obrigatório; reprovar custa 15 dias.",
+              "Só para quem opera frota em nome do lojista. Loja com entrega própria fecha o ciclo pelo módulo Order (dispatch como MERCHANT). Se for homologar: sessão de ~45 min com acesso remoto, ordem assignDriver > goingToOrigin > arrivedAtOrigin > dispatch > arrivedAtDestination, código de entrega obrigatório; reprovar custa 15 dias.",
           },
           homologation_financial: {
             title: "Homologação do módulo Financial",
@@ -800,7 +800,7 @@ const ptBRIntegrations = {
           },
           orders_awaiting_reprocess: {
             readOnlyDetail:
-              "Verificação de pedidos recebidos que ainda aguardam processamento local. O reprocessamento não está disponível neste diagnóstico.",
+              "Verificação de pedidos recebidos que aguardam processamento local. Reprocessar não está disponível neste diagnóstico.",
           },
         },
       },
@@ -872,7 +872,7 @@ const ptBRIntegrations = {
           },
           stock: {
             title: "Baixar estoque",
-            body: "Cada venda desconta os ingredientes. Ligue só se o outro sistema NÃO estiver descontando também — baixa dupla não volta atrás.",
+            body: "Cada venda desconta os ingredientes. Ligue só se o outro sistema NÃO estiver descontando também: baixa dupla não volta atrás.",
           },
           billing: {
             title: "Lançar a conta no caixa",
@@ -1012,7 +1012,7 @@ const ptBRIntegrations = {
           // uma janela deslocada, que o iFood registra como uma SEGUNDA pausa —
           // por isso o texto manda conferir, e nunca "tente de novo".
           unconfirmed:
-            "Não deu para confirmar a pausa no iFood. Confira a lista de pausas antes de pausar de novo — repetir agora pode criar uma segunda pausa.",
+            "Não deu para confirmar a pausa no iFood. Confira a lista de pausas antes de pausar de novo: repetir agora pode criar uma segunda pausa.",
           reasonPlaceholder: "Ex.: fila cheia na cozinha",
           title: "Pausar a loja",
           cta: "Pausar",
@@ -1029,7 +1029,7 @@ const ptBRIntegrations = {
             "Já existe uma pausa nesse intervalo. Reabra a atual antes de criar outra.",
           none: "Nenhuma pausa ativa.",
           listFailed:
-            "Não deu para ler as pausas agora — a loja PODE estar pausada. Tente de novo antes de concluir que está vendendo.",
+            "Não deu para ler as pausas agora: a loja PODE estar pausada. Tente de novo antes de concluir que está vendendo.",
           noReason: "Pausa sem motivo informado",
           window: "De {{start}} até {{end}}",
           reopen: "Reabrir agora",
@@ -1061,7 +1061,7 @@ const ptBRIntegrations = {
         },
         autoAccept: {
           title: "Aceite automático",
-          body: "O iFood cancela sozinho, com penalidade para a loja, o pedido não confirmado em 8 minutos. Com o aceite automático o pedido entra na produção assim que chega — só ligue se o cardápio e o estoque estiverem em dia.",
+          body: "O iFood cancela sozinho, com penalidade para a loja, o pedido não confirmado em 8 minutos. Com o aceite automático o pedido entra na produção assim que chega: só ligue com cardápio e estoque em dia.",
           on: "Ligado",
           off: "Desligado",
           enabled: "Aceite automático ligado.",
@@ -1127,7 +1127,7 @@ const ptBRIntegrations = {
         mappingSaved:
           "Mapeamento salvo e reconciliado: {{coverage}}% de cobertura.",
         mappingSavedWithoutReconciliation:
-          "Mapeamento salvo. Os pedidos que esperavam este vínculo entram sozinhos na próxima leitura do parceiro: não lance esses pedidos à mão. A reconciliação geral não roda porque este parceiro não oferece base completa.",
+          "Mapeamento salvo. Os pedidos que esperavam este vínculo entram sozinhos na próxima leitura: não os lance à mão. A reconciliação geral não roda porque este parceiro não oferece base completa.",
       },
       errors: {
         operationFailed: "A operação não pôde ser concluída.",
@@ -1171,11 +1171,10 @@ const ptBRIntegrations = {
       },
       commission: {
         title: "Taxas do canal",
-        body: "Estimativa usada no relatório de canais — o iFood não informa a comissão real pela API. Vale para os próximos pedidos: os já registrados mantêm a comissão da época.",
+        body: "Estimativa usada no relatório de canais; o iFood não informa a comissão real pela API. Vale para os próximos pedidos: os já registrados mantêm a comissão da época.",
         label: "Comissão — entrega própria (%)",
         unset:
           "Sem comissão configurada: os pedidos do iFood entram sem estimativa de taxa e o relatório de canais avisa.",
-        save: "Salvar comissão",
         saving: "Salvando…",
         ifoodDeliveryLabel: "Comissão — entrega pelo iFood (%)",
         paymentFeeLabel: "Taxa de pagamento online (%)",
@@ -1189,7 +1188,7 @@ const ptBRIntegrations = {
           custom: "Personalizado (valores do contrato)",
         },
         portalWarning:
-          "Os presets são os planos oficiais publicados — as taxas variam por contrato, região e categoria. O valor que vale é o do seu contrato no Portal do Parceiro.",
+          "Os presets são os planos oficiais publicados; as taxas variam por contrato, região e categoria. Vale o valor do seu contrato no Portal do Parceiro.",
         saveFees: "Salvar taxas",
         feesSaved: "Taxas do canal salvas. Valem para os próximos pedidos.",
       },
@@ -1221,7 +1220,7 @@ const ptBRIntegrations = {
         ifoodSecret: "Client Secret do aplicativo",
         ifoodCommission: "Comissão do canal (%)",
         ifoodCommissionHint:
-          "Estimativa usada nos relatórios (0 a 50%, aceita vírgula). O iFood não informa a comissão real pela API. Opcional — dá para configurar depois, na conexão.",
+          "Estimativa usada nos relatórios (0 a 50%, aceita vírgula). O iFood não informa a comissão real pela API. Opcional: dá para configurar depois, na conexão.",
         ifoodCommissionInvalid:
           "Informe um percentual entre 0 e 50 — por exemplo 12,5.",
         review: {
@@ -1234,7 +1233,7 @@ const ptBRIntegrations = {
           missing: "obrigatória — ainda não informada",
           commissionUnset: "não configurada — o relatório de canais vai avisar",
           aside:
-            "Confira a loja e o aplicativo antes de salvar. Pode ser solicitada uma confirmação de segurança para proteger as credenciais.",
+            "Confira a loja e o aplicativo antes de salvar. Pode haver uma confirmação de segurança para proteger as credenciais.",
         },
         back: "Voltar",
         continue: "Continuar",
@@ -1272,7 +1271,7 @@ const ptBRIntegrations = {
           description:
             "Espelho dos pedidos do marketplace pela Merchant API. Não aceita, não despacha e não cancela pedido no iFood.",
           readiness:
-            "Use as credenciais do aplicativo autorizado a acessar esta loja. O cadastro prepara o vínculo; a operação depende da liberação indicada no diagnóstico.",
+            "Use as credenciais do aplicativo autorizado nesta loja. O cadastro prepara o vínculo; a operação depende da liberação indicada no diagnóstico.",
         },
       },
       health: {
@@ -1496,7 +1495,7 @@ const ptBRIntegrations = {
       channelPrice: {
         title: "Preço neste canal",
         subtitle:
-          "O que o cliente do {{channel}} paga. Sem decisão aqui, o canal publica o preço do salão — com a comissão por dentro.",
+          "O que o cliente do {{channel}} paga. Sem decisão aqui, o canal publica o preço do salão, com a comissão por dentro.",
         rule: "Apagar não é gravar zero: apagar devolve o produto ao preço da casa; zero é um preço decidido (brinde).",
         noPermission:
           "Você pode ver os preços deste canal, mas alterá-los exige permissão de cardápio.",
@@ -1564,7 +1563,7 @@ const ptBRIntegrations = {
           "Espelha para cá o que já está publicado lá — categorias, itens, complementos e preços",
         brandLabel: "iFood",
         intro:
-          "Serve para quem já tinha cardápio no parceiro antes de ter cardápio aqui. Nada é criado antes de você conferir o plano item por item; ler o catálogo é uma chamada ao vivo e só acontece quando você pede.",
+          "Para quem já tinha cardápio no parceiro antes de ter cardápio aqui. Nada é criado antes de você conferir o plano item por item; ler o catálogo é uma chamada ao vivo e só acontece quando você pede.",
         lockedTitle: "Importação indisponível nesta conexão",
         lockedBody:
           "Conexão pausada ou desconectada não lê o catálogo. Retome a conexão antes de importar.",
@@ -1578,10 +1577,10 @@ const ptBRIntegrations = {
         readAt: "Plano lido às {{time}}",
         expiredTitle: "Este plano venceu",
         expiredBody:
-          "A leitura tem mais de {{minutes}} minutos e o catálogo do parceiro pode ter mudado nesse intervalo. Leia de novo antes de importar: os preços da tela deixam de valer.",
+          "A leitura tem mais de {{minutes}} minutos e o catálogo do parceiro pode ter mudado. Leia de novo antes de importar: os preços da tela deixam de valer.",
         staleTitle: "Algo mudou durante a revisão",
         staleBody:
-          "O catálogo do parceiro ou o seu cardápio mudou depois da leitura, então o plano que você confirmou não descreve mais os dois lados. Leia de novo e revise.",
+          "O catálogo do parceiro ou o seu cardápio mudou depois da leitura: o plano confirmado não descreve mais os dois lados. Leia de novo e revise.",
         nothingTitle: "Seu cardápio já espelha o do parceiro",
         nothingBody_one:
           "{{count}} item do parceiro já corresponde a um produto daqui. Não há nada a trazer.",
@@ -1608,7 +1607,7 @@ const ptBRIntegrations = {
         blockers: {
           title_one: "{{count}} item do parceiro será pulado",
           title_other: "{{count}} itens do parceiro serão pulados",
-          body: "Estes itens não podem virar produto daqui. O resto da importação segue normalmente — corrija-os no portal do parceiro se quiser trazê-los depois.",
+          body: "Estes itens não podem virar produto daqui. O resto da importação segue normalmente; corrija-os no portal do parceiro para trazê-los depois.",
           withoutName: "Item sem nome no parceiro não pode virar produto.",
           invalidPrice: "Preço inválido no parceiro: {{name}}.",
           duplicateName:
@@ -1619,7 +1618,7 @@ const ptBRIntegrations = {
             "{{count}} produto vai nascer com o preço do parceiro como preço da casa",
           title_other:
             "{{count}} produtos vão nascer com o preço do parceiro como preço da casa",
-          body: "Não existe outra fonte de preço para um produto que ainda não existe aqui. O preço de marketplace normalmente já embute a comissão — se este mesmo produto também vende no salão, revise o preço da casa depois de importar. O preço do parceiro fica gravado como preço de canal e não muda quando você ajustar o do salão.",
+          body: "Não existe outra fonte de preço para um produto que ainda não existe aqui. O preço de marketplace costuma embutir a comissão: se o produto também vende no salão, revise o preço da casa depois de importar. O preço do parceiro fica gravado como preço de canal e não muda quando você ajustar o do salão.",
           fixInMenu: "Abrir o cardápio",
           acknowledge:
             "Entendi que o preço da casa vai nascer igual ao do parceiro e que preciso revisá-lo.",
@@ -1629,13 +1628,13 @@ const ptBRIntegrations = {
             "{{count}} item será casado com um produto seu por semelhança de nome",
           title_other:
             "{{count}} itens serão casados com produtos seus por semelhança de nome",
-          body: "Nome parecido não é prova. Confira na tabela abaixo se cada casamento é mesmo o produto certo: um casamento errado grava preço de canal e vínculo no produto errado, e desfazer isso exige mexer na reconciliação.",
+          body: "Nome parecido não é prova. Confira na tabela abaixo se cada casamento é mesmo o produto certo: um casamento errado grava preço de canal e vínculo no produto errado, e desfazer exige mexer na reconciliação.",
           acknowledge: "Conferi os casamentos por nome na tabela.",
         },
         stockless: {
           title_one: "{{count}} produto vai vender sem baixar estoque",
           title_other: "{{count}} produtos vão vender sem baixar estoque",
-          body: "Estes produtos não têm ficha técnica, então a venda no iFood sai sem descontar insumo nenhum — e isso é silencioso: o pedido entra, a cozinha produz, e a diferença só aparece no inventário do fim do mês. O iFood não conhece os seus ingredientes; a ficha só pode ser cadastrada aqui. Dá para importar agora e cadastrar depois, mas quanto antes, menos estoque errado.",
+          body: "Estes produtos não têm ficha técnica: a venda no iFood sai sem descontar insumo nenhum, e a diferença só aparece no inventário do fim do mês. O iFood não conhece os seus ingredientes; a ficha só pode ser cadastrada aqui. Dá para importar agora e cadastrar depois, mas quanto antes, menos estoque errado.",
           fixInStock: "Cadastrar fichas técnicas",
         },
         divergence: {
@@ -1643,7 +1642,7 @@ const ptBRIntegrations = {
             "{{count}} produto tem preço de canal diferente do parceiro",
           title_other:
             "{{count}} produtos têm preço de canal diferente do parceiro",
-          body: "Alguém já decidiu um preço de canal para estes produtos, e ele não bate com o que está publicado no parceiro. A importação não sobrescreve essa decisão — o número fica como está. Publique para levar o seu preço, ou ajuste-o no cardápio.",
+          body: "Alguém já decidiu um preço de canal para estes produtos, e ele não bate com o publicado no parceiro. A importação não sobrescreve essa decisão. Publique para levar o seu preço, ou ajuste-o no cardápio.",
         },
         paused: {
           title_one: "{{count}} item chega indisponível",
@@ -1705,10 +1704,10 @@ const ptBRIntegrations = {
         station: {
           label: "Praça de produção dos produtos novos",
           placeholder: "Escolha a praça…",
-          help: "Produto sem praça não chega na cozinha: o pedido entra e ninguém prepara. Escolha uma para todos os produtos novos agora — dá para trocar produto a produto depois, no cardápio.",
+          help: "Produto sem praça não chega na cozinha: o pedido entra e ninguém prepara. Escolha uma para todos os produtos novos agora; dá para trocar depois, produto a produto, no cardápio.",
           noneTitle: "Esta filial não tem praça de produção cadastrada",
           noneBody:
-            "Os produtos vão nascer sem roteamento de produção, e o pedido do iFood não vai aparecer na cozinha. Cadastre as praças em Configurações e defina a praça de cada produto no cardápio.",
+            "Os produtos vão nascer sem praça, e o pedido do iFood não vai aparecer na cozinha. Cadastre as praças em Configurações e defina a praça de cada produto no cardápio.",
         },
         permissionTitle: "Você não tem permissão para alterar o cardápio",
         permissionBody:
@@ -1736,7 +1735,7 @@ const ptBRIntegrations = {
             title_one: "Falta 1 passo: publique para fechar o vínculo",
             title_other:
               "Faltam {{count}} itens para fechar: publique o cardápio",
-            body: "Os itens estão vinculados aqui, mas o parceiro ainda não carrega o código deste sistema. Publique o cardápio para carimbá-lo nos itens que já existem lá — publicar agora atualiza esses itens em vez de criar cópias. Enquanto isso não acontecer, o vínculo depende desta conexão e se perde se ela for reiniciada.",
+            body: "Os itens estão vinculados aqui, mas o parceiro ainda não carrega o código deste sistema. Publique o cardápio para carimbá-lo nos itens que já existem lá, sem criar cópias. Até lá, o vínculo depende desta conexão e se perde se ela for reiniciada.",
           },
           outcome: {
             created: "Produto criado",
@@ -1778,10 +1777,10 @@ const ptBRIntegrations = {
         readAt: "Plano lido às {{time}}",
         expiredTitle: "Este plano venceu",
         expiredBody:
-          "A leitura tem mais de {{minutes}} minutos e o catálogo do parceiro pode ter mudado nesse intervalo. Leia de novo antes de publicar: os números da tela deixam de valer.",
+          "A leitura tem mais de {{minutes}} minutos e o catálogo do parceiro pode ter mudado. Leia de novo antes de publicar: os números da tela deixam de valer.",
         staleTitle: "O catálogo mudou durante a revisão",
         staleBody:
-          "O catálogo do parceiro mudou depois da sua leitura, então o plano que você confirmou não descreve mais a loja. Leia de novo e revise os números.",
+          "O catálogo do parceiro mudou depois da leitura: o plano confirmado não descreve mais a loja. Leia de novo e revise os números.",
         nothingTitle: "O cardápio do parceiro já está igual ao seu",
         nothingBody_one:
           "{{count}} item publicado confere com o cardápio daqui. Não há nada para enviar.",
@@ -1822,7 +1821,7 @@ const ptBRIntegrations = {
         housePrice: {
           title_one: "{{count}} item sem preço de canal",
           title_other: "{{count}} itens sem preço de canal",
-          body: "Eles subiriam com o preço do salão. O marketplace retém comissão sobre cada venda, então o preço do balcão vende lá com a margem reduzida pela taxa.",
+          body: "Eles subiriam com o preço do salão. O marketplace retém comissão sobre cada venda: o preço do balcão vende lá com a margem reduzida pela taxa.",
           acknowledge:
             "Entendi que vou publicar preço de salão num canal que cobra comissão.",
           fixInMenu: "Definir preço de canal no cardápio",
@@ -1845,7 +1844,7 @@ const ptBRIntegrations = {
         overCap: {
           title_one: "{{count}} item ficará de fora desta publicação",
           title_other: "{{count}} itens ficarão de fora desta publicação",
-          body: "O envio tem um teto por publicação: só os primeiros {{limit}} itens sobem agora. O restante voltará como “Não enviado” — publique, leia o plano de novo e publique o que faltou.",
+          body: "O envio tem um teto por publicação: só os primeiros {{limit}} itens sobem agora. O restante volta como “Não enviado”: publique, leia o plano de novo e publique o que faltou.",
         },
         items: {
           title: "Item por item",
@@ -1892,7 +1891,7 @@ const ptBRIntegrations = {
         connectionBlockedTitle: "Esta conexão não pode publicar agora",
         permissionTitle: "Publicar exige autoridade de cardápio",
         permissionBody:
-          "Rever o plano é permitido, mas publicar muda preço e disponibilidade na loja do cliente. Peça a um administrador a permissão de gerenciar cardápio.",
+          "Rever o plano é permitido, mas publicar muda preço e disponibilidade na loja. Peça a um administrador a permissão de gerenciar cardápio.",
         publish: "Publicar cardápio agora",
         publishing: "Publicando item por item…",
         publishError: "Não foi possível concluir a publicação.",

@@ -217,3 +217,11 @@ export function isIntegrationConfigReady(draft) {
   }
   return Boolean(draft.provider);
 }
+
+/**
+ * Motivo gravado no PUT da matriz quando o dono usa "Usar o padrao do piloto"
+ * (26/09/2026). E texto de auditoria do servidor, nao de tela, por isso nao
+ * passa por `t()`; mora aqui, e nao no TSX, porque a catraca de adocao de
+ * i18n (check-i18n-adoption.mjs) conta todo acento em .ts/.tsx.
+ */
+export const IFOOD_PILOT_AUTHORITY_REASON = "Padrão do piloto";

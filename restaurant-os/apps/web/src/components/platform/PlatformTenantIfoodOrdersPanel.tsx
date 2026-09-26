@@ -52,7 +52,8 @@ type Draft = {
  * loja autorizada. Nesse estado (`merchantProbe: MODULE_REFUSED`) o grant
  * exige a confirmacao do dono com motivo (`merchantProbeWaiver`), libera a
  * conexao, e a primeira leitura de eventos confirma a autorizacao
- * (`merchantAuthorizationConfirmedAt`).
+ * (`merchantAuthorizationConfirmedAt`). Renovar sob um grant que ja tem a
+ * confirmacao nao pede outra nem manda waiver: e a regra do servidor.
  */
 export function PlatformTenantIfoodOrdersPanel({
   token,
@@ -253,6 +254,7 @@ export function PlatformTenantIfoodOrdersPanel({
               !connection.identityError &&
               Boolean(connection.clientId && connection.merchantId);
             const formOpen = issuing === connection.publicId && draft;
+            const probeRefused = connection.merchantProbe === "MODULE_REFUSED";
             const needsWaiver = grantNeedsWaiver(connection);
             const waiverReady =
               !needsWaiver ||
@@ -319,7 +321,7 @@ export function PlatformTenantIfoodOrdersPanel({
                     {t("platformPage.tenant.ifoodOrders.closed")}
                   </p>
                 )}
-                {needsWaiver && (
+                {probeRefused && (
                   <p className="pt-form-note pt-ifood-probe">
                     {t("platformPage.tenant.ifoodOrders.probeRefused")}
                   </p>
@@ -464,7 +466,11 @@ export function PlatformTenantIfoodOrdersPanel({
                       </>
                     ) : (
                       <p className="pt-form-note">
-                        {t("platformPage.tenant.ifoodOrders.form.checkNote")}
+                        {t(
+                          probeRefused
+                            ? "platformPage.tenant.ifoodOrders.form.waiverKept"
+                            : "platformPage.tenant.ifoodOrders.form.checkNote",
+                        )}
                       </p>
                     )}
                     <div className="pt-admin-actions">

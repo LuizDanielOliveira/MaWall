@@ -1144,7 +1144,6 @@ const enUSIntegrations: IntegrationsResource = {
         label: "Commission — own delivery (%)",
         unset:
           "No commission configured: iFood orders come in without a fee estimate and the channels report warns about it.",
-        save: "Save commission",
         saving: "Saving…",
         ifoodDeliveryLabel: "Commission — iFood delivery (%)",
         paymentFeeLabel: "Online payment fee (%)",

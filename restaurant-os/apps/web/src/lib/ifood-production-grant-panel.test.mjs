@@ -390,7 +390,20 @@ test("revoking needs a reason and sends it with the grant id", async () => {
 });
 
 test("the Merchant module refusal is shown per store, with the confirmation and the waiver of the live grant", async () => {
-  assert.equal(grantNeedsWaiver({ merchantProbe: "MODULE_REFUSED" }), true);
+  // A mesma regra do servidor: sair do DRAFT sempre pede a confirmacao; na
+  // conexao viva, so a renovacao sob grant ja dispensado passa sem outra.
+  const waived = { valid: true, merchantProbeWaiver: { reason: "ok" } };
+  const needs = (extra) =>
+    grantNeedsWaiver({ merchantProbe: "MODULE_REFUSED", ...extra });
+  assert.equal(needs({ status: "DRAFT", grant: null }), true);
+  assert.equal(needs({ status: "DRAFT", grant: waived }), true);
+  assert.equal(needs({ status: "ACTIVE", grant: null }), true);
+  assert.equal(needs({ status: "ACTIVE", grant: { valid: true } }), true);
+  assert.equal(
+    needs({ status: "ACTIVE", grant: { ...waived, valid: false } }),
+    true,
+  );
+  assert.equal(needs({ status: "ACTIVE", grant: waived }), false);
   assert.equal(grantNeedsWaiver({ merchantProbe: "OWNED" }), false);
   assert.equal(grantNeedsWaiver({}), false);
   const subject = await panel();
@@ -455,22 +468,32 @@ test("with the Merchant module refused, issuing needs the owner's confirmation a
     await subject.cleanup();
   }
 
-  // Renovar repete o motivo do waiver vivo, mas a confirmacao vem desmarcada.
+  // Renovar sob o grant ja dispensado nao pede outra confirmacao e nao manda
+  // waiver: a dispensa gravada continua valendo (regra do servidor).
   const renewing = await panel();
   try {
     await click(renewing.button(renewing.row("Loja confirmada"), "renew"));
     const form = renewing.row("Loja confirmada").querySelector("form");
-    assert.equal(form.querySelector('input[type="checkbox"]').checked, false);
-    assert.equal(
-      form.querySelectorAll("textarea")[3].value,
-      "Dono confirmou a autorizacao por telefone.",
+    assert.equal(form.querySelector('input[type="checkbox"]'), null);
+    assert.equal(form.querySelectorAll("textarea").length, 3);
+    assert.ok(form.textContent.includes(prefix + "form.waiverKept"));
+    assert.equal(form.textContent.includes(prefix + "form.checkNote"), false);
+    const submit = [...form.querySelectorAll("button")].find(
+      (node) => node.type === "submit",
     );
-    assert.equal(
-      [...form.querySelectorAll("button")].find(
-        (node) => node.type === "submit",
-      ).disabled,
-      true,
+    assert.equal(submit.disabled, false);
+    await click(submit);
+    await waitFor(() =>
+      renewing.calls.some(
+        ({ method }) => method === "platformIssueIfoodProductionGrant",
+      ),
     );
+    const [, , branchId, publicId, body] = renewing.calls.find(
+      ({ method }) => method === "platformIssueIfoodProductionGrant",
+    ).args;
+    assert.deepEqual([branchId, publicId], ["branch-5", "pub-5"]);
+    assert.equal(body.expectedExecutionRevision, 3);
+    assert.equal("merchantProbeWaiver" in body, false);
   } finally {
     await renewing.cleanup();
   }

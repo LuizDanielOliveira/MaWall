@@ -63,3 +63,5 @@ export function isIntegrationDataStale(value: string | null | undefined, now?: n
 export function canRunIntegrationOperations(status: IntegrationConnectionStatus): boolean;
 export function integrationRequiresSealedSecret(provider: string): boolean;
 export function isIntegrationConfigReady(draft: IntegrationWizardDraft): boolean;
+/** Motivo do PUT da matriz pelo botao "Usar o padrao do piloto". */
+export const IFOOD_PILOT_AUTHORITY_REASON: string;
