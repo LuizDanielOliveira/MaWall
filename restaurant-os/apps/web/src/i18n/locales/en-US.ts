@@ -999,10 +999,10 @@ const enUS: TranslationResource = {
     hero: {
       kicker: "Live intelligence",
       sourceLlmTitle:
-        "Recommendation written by Claude over real evidence, validated by the guard",
+        "Recommendation written by the language model over real evidence, validated by the guard",
       sourceRulesTitle:
         "Deterministic recommendation over real evidence, validated by the guard",
-      sourceLlm: "AI · Claude",
+      sourceLlm: "AI · model",
       sourceRules: "AI · rules",
       actions_one: "{{count}} action",
       actions_other: "{{count}} actions",
