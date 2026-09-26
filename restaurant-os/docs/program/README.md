@@ -216,8 +216,9 @@ de:
   disponibilidade. Quatro casos Chromium controlados e roteiro pronto não fecham
   a prova física.;
 - Capacidade PostgreSQL: 95% pelo titular em 25/09 antes da #346 e 77% no painel
-  da Railway às ~21:20 UTC, em captura do titular (previsão do memorando ~76%).
-  É leitura de painel, não a série de métricas: ritmo de crescimento, TTL e
+  da Railway, em captura do titular recebida às ~23:18 UTC (hora da captura não
+  lida; deployments a 51–59 min na tela; previsão do memorando ~76%). É leitura
+  de painel, não a série de métricas: ritmo de crescimento, TTL e
   dimensionamento continuam pendentes. Licenciamento de armazenamento de
   geocoding pendente. Hobby preservado; nenhuma expansão ou purga de dados foi
   feita.;

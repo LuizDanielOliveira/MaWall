@@ -84,9 +84,15 @@ Nenhum limite é alterado à mão para o piloto:
 
 `impact.analytics`, `fiscal.mirror`, `onboarding.guided`, `feature.delivery`,
 `feature.sinapse`, `feature.public_api` e `feature.advanced_reports` ficam
-ligados sem cota, como o seed define. **A única integração** do limite é a do
-iFood ou a do Mercado Pago, conforme a seção 5; as duas ao mesmo tempo exigem
-decisão do dono e override registrado, que este rascunho não prevê.
+ligados sem cota, como o seed define. **`integrations.connections.max = 1`
+limita só as conexões de canal** (`IntegrationConnection`; hoje o único
+provedor no código é o iFood,
+`services/api/src/integrations/integration-connections.service.ts`). A conta
+Mercado Pago conectada por OAuth (`PaymentProviderAccount`, seção 5) não passa
+por essa capacidade nem por nenhuma outra cota do plano, então iFood e Mercado
+Pago ao mesmo tempo **não** exigem override no piloto. Uma segunda conexão de
+canal exigiria decisão do dono e override registrado, que este rascunho não
+prevê.
 
 O trial do código dura 30 dias (`DEFAULT_TRIAL_DAYS`); os blocos 2 e 3 exigem
 renovar o trial no painel do SuperAdmin a cada revisão, sem cobrança. Isso é
@@ -153,8 +159,8 @@ piloto.
    [suboperadores.md](../lgpd/suboperadores.md)).
 3. Manter backup diário e ter feito ao menos um restore verificado antes do
    dia 1 (a prova mais recente está no Program Truth).
-4. Não ligar nenhuma capacidade fora da seção 9 durante o piloto sem "sim" do
-   sponsor por escrito no canal.
+4. Não ligar nenhuma capacidade fora da seção 4 (nem nada da lista fechada da
+   seção 10) durante o piloto sem "sim" do sponsor por escrito no canal.
 5. Entregar, a cada revisão de bloco, um resumo de uso, incidentes e suporte,
    com os números e as fontes.
 6. Onboarding assistido no bloco 1, na loja, ao menos nos dois primeiros dias

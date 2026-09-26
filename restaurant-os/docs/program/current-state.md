@@ -110,7 +110,7 @@ novo no HEAD final da projeção antes do merge.
 | Merges de 25/09, noite: 350, 351, 352 e 353                             | MERGED 22:05:11–22:06:04 UTC; portão local 53/53 em 12,7 min na mesma árvore do main                                                        | `17f48fbe` |   0 | [registro da noite de 25/09](../releases/evidence/owner-reports-evening-2026-09-25.md)                                                                                                                                                                                                                   |
 | Estorno Pix real: observação documental do painel do PSP                | DOCUMENTAL; ID 180817615060 conhecido; sem GET ao PSP nem leitura do banco                                                                  | `17f48fbe` |   0 | [observação documental](../releases/evidence/mercadopago-pix-refund-owner-observation-2026-09-25.json)                                                                                                                                                                                                   |
 | Relatório de liberações do Mercado Pago, setembro/2026                  | TRANSCRITO de captura; 180264030918 casa com a leitura de 23/09; saldo 0,32                                                                 | `17f48fbe` |   0 | [transcrição do relatório](../releases/evidence/mercadopago-released-money-report-transcription-2026-09-25.json)                                                                                                                                                                                         |
-| Volume do Postgres a 77% depois da #346                                 | LEITURA DE PAINEL pelo titular, ~21:20 UTC; previsão do memorando era ~76%                                                                  | `17f48fbe` |   0 | [registro da noite de 25/09](../releases/evidence/owner-reports-evening-2026-09-25.md) e [memorando de capacidade](../releases/postgres-capacidade-decisao-pendente-2026-09-24.md)                                                                                                                       |
+| Volume do Postgres a 77% depois da #346                                 | LEITURA DE PAINEL pelo titular, captura recebida ~23:18 UTC (hora da captura não lida); previsão do memorando era ~76%                      | `17f48fbe` |   0 | [registro da noite de 25/09](../releases/evidence/owner-reports-evening-2026-09-25.md) e [memorando de capacidade](../releases/postgres-capacidade-decisao-pendente-2026-09-24.md)                                                                                                                       |
 | Ambiente e empresa, pelo titular: AI_MODE, MAIL e dados cadastrais      | AI_MODE=read-only em captura; MAIL_ENABLED não lido (tratado como desligado); razão social e CNPJ informados                                | `17f48fbe` |   0 | [registro da noite de 25/09](../releases/evidence/owner-reports-evening-2026-09-25.md) e [LGPD do piloto](../lgpd/README.md)                                                                                                                                                                             |
 
 As três primeiras linhas preservam o histórico dos runs antigos; não descrevem o
@@ -154,9 +154,9 @@ Capacidade: a leitura histórica das 02:25 registrou 94,47% de 5 GB; o
 registra 94,70%. Hobby foi mantido. O checkpoint durável da base 6d720b20 foi
 exercitado na recuperação isolada, inclusive replay após reinício. Em 25/09 o
 titular leu 95% antes da #346, que removeu o índice curto de
-OperationalMetricSnapshot (928 MB em 23/09); às ~21:20 UTC o painel da Railway,
-em captura do titular, mostrou 77% (~3,8 GB de 5,00 GB), contra a previsão de
-~76% do
+OperationalMetricSnapshot (928 MB em 23/09); o painel da Railway, em captura do
+titular recebida às ~23:18 UTC (hora da captura não lida; deployments a 51–59
+min na tela), mostrou 77% (~3,8 GB de 5,00 GB), contra a previsão de ~76% do
 [memorando](../releases/postgres-capacidade-decisao-pendente-2026-09-24.md). É
 leitura de painel num instante, não a série de métricas. Nenhum dado foi
 apagado; ritmo, TTL e dimensionamento continuam pendentes.
@@ -310,8 +310,9 @@ obrigatórias provas atuais de:
   disponibilidade. Quatro casos Chromium controlados e roteiro pronto não fecham
   a prova física.;
 - Capacidade PostgreSQL: 95% pelo titular em 25/09 antes da #346 e 77% no painel
-  da Railway às ~21:20 UTC, em captura do titular (previsão do memorando ~76%).
-  É leitura de painel, não a série de métricas: ritmo de crescimento, TTL e
+  da Railway, em captura do titular recebida às ~23:18 UTC (hora da captura não
+  lida; deployments a 51–59 min na tela; previsão do memorando ~76%). É leitura
+  de painel, não a série de métricas: ritmo de crescimento, TTL e
   dimensionamento continuam pendentes. Licenciamento de armazenamento de
   geocoding pendente. Hobby preservado; nenhuma expansão ou purga de dados foi
   feita.;

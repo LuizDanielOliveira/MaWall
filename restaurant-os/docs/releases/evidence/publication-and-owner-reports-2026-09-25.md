@@ -36,11 +36,12 @@ substitui o gate oficial. Sem promoção, `NO_GO` preservado.
   índice.
 - **Não lido pela sessão:** o uso do volume depois do merge. O memorando prevê
   perto de 3.810 MB, cerca de 76%.
-- **~21:20 UTC, captura do titular do painel da Railway** (SHA-256
-  `a1fb94ef25d9e3d2881981754733f9f53a6732d1ecb5bbbf42af939b15258ad9`):
-  "postgres-volume is at 77% capacity", gráfico dos últimos 15 minutos plano
-  a ~3,8 GB de 5,00 GB. É leitura de painel num instante, feita pelo titular,
-  não a série de métricas; bate com a previsão do memorando. Ritmo de
+- **Captura do titular do painel da Railway, recebida às ~23:18 UTC** (SHA-256
+  `a1fb94ef25d9e3d2881981754733f9f53a6732d1ecb5bbbf42af939b15258ad9`; hora da
+  captura não lida; deployments a 51–59 min na tela): "postgres-volume is at
+  77% capacity", gráfico dos últimos 15 minutos plano a ~3,8 GB de 5,00 GB. É
+  leitura de painel num instante, feita pelo titular, não a série de métricas;
+  bate com a previsão do memorando. Ritmo de
   crescimento, TTL e dimensionamento continuam pendentes. Detalhes no
   [registro da noite](./owner-reports-evening-2026-09-25.md).
 
@@ -102,10 +103,10 @@ Nenhum valor de credencial foi registrado aqui.
 
 ## O que fecharia cada pendência
 
-| Pendência               | Leitura que fecha                                                                                                                         |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Volume depois da #346   | 77% lido pelo titular no painel às ~21:20 UTC (registro da noite); falta a série de métricas para o ritmo                                 |
-| Estorno Pix real        | ID conhecido à noite (180817615060); falta o GET ao PSP (`refunded`, `live_mode`) e a intenção `SUCCEEDED`/`REFUNDED` com uma compensação |
-| Loja piloto do iFood    | merchant ID autorizado no Portal e Verificar acesso aprovado no MaWall                                                                    |
-| Operação produtiva      | grant válido, conexão ativa e um pedido real controlado aceito, com a comanda impressa                                                    |
-| Commit da API publicada | leitura da rota autenticada de identidade da frota                                                                                        |
+| Pendência               | Leitura que fecha                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Volume depois da #346   | 77% lido pelo titular no painel, captura recebida às ~23:18 UTC (hora da captura não lida; registro da noite); falta a série de métricas para o ritmo |
+| Estorno Pix real        | ID conhecido à noite (180817615060); falta o GET ao PSP (`refunded`, `live_mode`) e a intenção `SUCCEEDED`/`REFUNDED` com uma compensação             |
+| Loja piloto do iFood    | merchant ID autorizado no Portal e Verificar acesso aprovado no MaWall                                                                                |
+| Operação produtiva      | grant válido, conexão ativa e um pedido real controlado aceito, com a comanda impressa                                                                |
+| Commit da API publicada | leitura da rota autenticada de identidade da frota                                                                                                    |
