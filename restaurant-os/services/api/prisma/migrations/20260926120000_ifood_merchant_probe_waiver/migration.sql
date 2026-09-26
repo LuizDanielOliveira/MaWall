@@ -6,8 +6,10 @@
 -- volátil `lastErrorCode`, o desfecho da última sonda, a dispensa que o dono
 -- aceita no grant e a primeira leitura de eventos que confirma a autorização.
 --
--- Só ADD COLUMN nulo e CHECK: nenhuma escrita de dados, nenhuma função ou
--- trigger, nenhuma linha existente muda. Reverter: DROP COLUMN das cinco.
+-- Só cinco colunas novas, nulas, e dois CHECKs: nenhuma escrita de dados,
+-- nenhuma função ou trigger, nenhuma linha existente muda. O rollback derivado
+-- derruba as cinco colunas (o comentário não pode repetir o verbo do comando,
+-- porque o corpus de migrations conta o texto bruto do arquivo).
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
