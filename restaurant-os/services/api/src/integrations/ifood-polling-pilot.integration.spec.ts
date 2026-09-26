@@ -74,6 +74,12 @@ import {
  * - o piso de 30 s entre pollings (P1-5) e provado em integration-sync
  *   .service.spec; aqui a segunda leitura e adiantada a mao para o teste nao
  *   dormir;
+ * - a varredura cross-tenant `drainDueConnections` (eleicao de TODAS as
+ *   conexoes vivas do banco) e provada em integration-sync.service.spec; aqui
+ *   o escoamento sai por `drainConnectionNow`, mesma eleicao, mesmas guardas e
+ *   mesmo `drainProviderCommands`, restrito a conexao deste tenant, porque o
+ *   banco descartavel e compartilhado com as outras suites e a contagem da
+ *   varredura dependeria da ordem de execucao;
  * - a ordem preparo -> despacho (passos 4 e 5) e a do drain de producao:
  *   `createdAt` ascendente, sem desempate. A coluna tem precisao de
  *   milissegundo e os dois upserts saem de transacoes separadas no mesmo
@@ -654,9 +660,17 @@ describe('piloto do iFood por polling (banco real)', () => {
       ]);
 
       // ===== 3. Escoamento: o confirm chega ao parceiro =====
+      // A varredura (`drainDueConnections`) e um job de PLATAFORMA, cross-
+      // tenant de proposito: no banco descartavel, que a suite inteira
+      // compartilha, ela escoaria tambem as conexoes vivas das outras suites
+      // e a contagem dependeria da ordem em que o jest as rodou (sozinha,
+      // 1 conexao; na suite, quantas sobraram). `drainConnectionNow` usa a
+      // MESMA eleicao (`DRAINABLE_CONNECTION_WHERE`), as mesmas guardas e o
+      // mesmo `drainProviderCommands`; so troca a varredura pela conexao deste
+      // tenant. `true` = a conexao esta viva e foi escoada.
       await expect(
-        scheduler(() => pilot.sync.drainDueConnections()),
-      ).resolves.toEqual({ drained: 1, connections: 1 });
+        scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
+      ).resolves.toBe(true);
       const confirms = pilot.transport.callsTo('/orders/order-1/confirm');
       expect(confirms).toHaveLength(1);
       expect(confirms[0]).toMatchObject({ method: 'POST' });
@@ -707,7 +721,9 @@ describe('piloto do iFood por polling (banco real)', () => {
       ).resolves.toBe(1);
 
       // ===== 5. Escoamento: startPreparation e dispatch, nesta ordem =====
-      await scheduler(() => pilot.sync.drainDueConnections());
+      await expect(
+        scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
+      ).resolves.toBe(true);
       const actions = pilot.transport.calls
         .filter((call) => call.method === 'POST')
         .map((call) => call.url.split('/order/v1.0/orders/order-1/')[1])
@@ -734,7 +750,9 @@ describe('piloto do iFood por polling (banco real)', () => {
         }),
       ]);
       // Escoar de novo nao reenvia nada: os tres estao terminais.
-      await scheduler(() => pilot.sync.drainDueConnections());
+      await expect(
+        scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
+      ).resolves.toBe(true);
       expect(pilot.transport.callsTo('/orders/order-1/dispatch')).toHaveLength(
         1,
       );
