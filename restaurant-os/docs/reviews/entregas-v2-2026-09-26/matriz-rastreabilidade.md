@@ -24,9 +24,9 @@ o portal; `returnDueAt` → servidor, no relato da última parada.
 
 Regra desta tabela: um ID só aparece como "PASS" quando existe um teste executado nesta sessão
 que o **cita pelo ID** ou cujo título descreve exatamente o cenário; blocos sem teste nomeado
-ficam como "mapeado por bloco" ou "sem prova nomeada". Contagem em 26/09: 45 IDs citados por
-teste (A01–A05, A07, B01–B12, C07, C09, C10, D01, D03, E01–E04, M01, M05, M06, M13, U01–U03,
-U05–U11, U13, U14, U18–U20, U23, F01–F03 por título).
+ficam como "mapeado por bloco" ou "sem prova nomeada". Contagem em 26/09 (após o lote 2): 46
+IDs citados por teste (A01–A05, A07, B01–B12, C07, C09, C10, D01, D03, E01–E05, M01, M05, M06,
+M13, U01–U03, U05–U11, U13, U14, U18–U20, U23, F01–F03 por título).
 
 | ID | Cenário | Implementação | Consumidores atualizados | Prova | Resultado | Pendência |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -63,11 +63,12 @@ U05–U11, U13, U14, U18–U20, U23, F01–F03 por título).
 | D03 | Código correto/errado/limite | inalterado; `CODE_PENDING` bloqueia o recolhimento | — | unit | PASS | — |
 | D04 | Evidência/auditoria | `delivery.settled` (`via RUN_COLLECT`), `delivery.run.returned/collected/difference`; registro de decisão redigido | — | unit do serviço; `decision-log.spec.ts` | mapeado por bloco | ID não citado |
 | D05 | Privacidade | código da porta não viaja; PII fora do registro de decisão; fixtures sem dados reais | — | `decision-log.spec.ts` (redação `customer*`) | mapeado por bloco | ID não citado |
-| E01 | Matriz direcional (mão única) | `directional-matrix.ts`, `run-planner.ts` | (ligação em curso) | `run-planner.spec.ts` (E01) + oráculo | PASS (núcleo) | ligação à API/doca (lote 2) |
-| E02 | Restrições duras nunca são silenciosas | violações nomeadas com número legível | idem | `run-planner.spec.ts` (E02) | PASS (núcleo) | idem |
-| E03 | Replan preserva o prefixo executado | `replanRemaining` | idem | `run-planner.spec.ts` (E03) | PASS (núcleo) | idem |
-| E04 | Arco ausente não vira custo inventado | `MISSING_ARC`, `dataQuality.missingArcs` | idem | `run-planner.spec.ts` (E04) | PASS (núcleo) | idem |
-| E05–E07 | Previsão de preparo; capacidade/qualidade; registro de decisão (modos observar/assistir) | `prep-forecast`, `arrival-estimate`, `capacity-evaluator`, `arrival-quality`, `decision-log` | idem | 83 testes puros | PASS (núcleo, mapeado por bloco) | IDs não citados; ligação (lote 2) |
+| E01 | Matriz direcional (mão única); dois pedidos prontos e um entregador → sair agora com os dois | `directional-matrix.ts`, `run-planner.ts`; `ArrivalService.deriveSuggestion` | API `GET /delivery/sinapse/departures`; doca (cartão); KDS (dicas) | `run-planner.spec.ts` (E01) + oráculo; `arrival.integration.spec.ts` (E01 DEPART_NOW) | PASS | ponta a ponta em ASSIST com dados reais na tela pendente |
+| E02 | Restrições duras nunca são silenciosas; um pronto e um previsto → esperar, dizendo por quem | violações nomeadas; `WAIT_FOR_READY` com `waitingForStopIds`; `blocking` na dica da cozinha | idem | `run-planner.spec.ts` (E02); `arrival.integration.spec.ts` (E02 + hints) | PASS | idem |
+| E03 | Replan preserva o prefixo executado; sem entregador → `NO_COURIER` sem sumir parada | `replanRemaining`; `deriveSuggestion` | idem | `run-planner.spec.ts` (E03); `arrival.integration.spec.ts` (E03) | PASS | idem |
+| E04 | Arco ausente não vira custo inventado | `MISSING_ARC`, `dataQuality.missingArcs`; matriz `estimate`/`mixed` declarada | doca mostra a fonte da matriz sempre | `run-planner.spec.ts` (E04); `sinapse-departures.test.mjs` | PASS | matriz do provedor pendente (sem API de matriz) |
+| E05 | Registro de decisão redigido, com ação do operador e dedupe | `decision-log.ts`; `ArrivalService` → `AiDecisionLog`; `POST .../decisions/:id/action` | doca ("Preparar despacho" / "Agora não" com motivo) | `decision-log.spec.ts`; `arrival.integration.spec.ts` (E05); `sinapse-departure-card.behavior.test.mjs` | PASS | `outcome` ainda não alimentado |
+| E06–E07 | Previsão de preparo e capacidade/qualidade nos modos observar/assistir | `prep-forecast`, `arrival-estimate`, `capacity-evaluator`, `arrival-quality`; modo por `SINAPSE_ARRIVAL_MODE` (OBSERVE registra sem mostrar) | doca (OBSERVE = sem cartão; UNKNOWN = "sem dado") | 83 testes puros; `arrival.integration.spec.ts` (OBSERVE); `sinapse-departures.test.mjs` | PASS (mapeado por bloco) | IDs não citados; perfis de qualidade não cadastrados (sempre UNKNOWN) |
 | F01 | Compatibilidade com servidor anterior (sem `runs[]`) | corrida legada por `courierId@dispatchedAt`; sem código nem valor inventado | doca | `delivery-run-dock.behavior.test.mjs` (M01c) | PASS | — |
 | F02 | Visual sem regressão | gates de design/a11y/tokens; gate de navegador em 6 viewports (H1) e `/app/delivery` hoje | — | PASS 19 / 68 / OK; navegador PASS | PASS | Mapbox real pendente |
 | F03 | Carga (pico/estresse) | fixtures 250/1000 paradas; bench geo-sim e doca | — | `bench/geo-sim.md`, `bench/dock.md` | medido em laboratório | fluidez sob gesto no pico não cumprida (rAF p95 84 ms) |
@@ -96,4 +97,4 @@ U05–U11, U13, U14, U18–U20, U23, F01–F03 por título).
 | M05/M06 | Com cartão selecionado a ordem congela; novos entram no fim como "N novas" | `anchorOrder` | doca | M05/M06 | PASS | — |
 | M13 | Tempo real caído: a doca diz a idade e oferece reconectar, sem esconder a lista | estados honestos | doca | M13 | PASS | — |
 | P01 | Baseline de build e suíte | bundle por rota, suíte web | — | `check-web-bundle-budget` (delivery 397,87 / 400 KiB), suíte 3.352 | medido em laboratório | — |
-| P02–P40 | Desempenho do mapa e da doca | uma instância; 12 pinos ricos; DP progressiva com cache; qualidade adaptativa; Mapbox sob demanda | mapa/doca | `bench/geo-sim.md`, `bench/dock.md`; H2.1/H2.3/H2.8/H2.9; leaflet lifecycle | medido em laboratório (mapeado por bloco) | IDs não citados; fluidez sob gesto no pico não cumprida; GPU/Mapbox real pendente |
+| P02–P40 | Desempenho do mapa e da doca | uma instância; 12 pinos ricos; DP progressiva com cache; qualidade adaptativa; Mapbox sob demanda; assinatura da corrida por hash exato (planRuns frio 41 → 10,5 ms no pico) | mapa/doca | `bench/geo-sim.md`, `bench/dock.md`; H2.1/H2.3/H2.8/H2.9; leaflet lifecycle; `a-assinatura-da-corrida-nao-mente.test.mjs` | medido em laboratório (mapeado por bloco) | IDs não citados; fluidez sob gesto no pico não cumprida (doca não remedida após o lote 2); GPU/Mapbox real pendente |

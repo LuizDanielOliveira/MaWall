@@ -243,6 +243,63 @@ em execução (lote 2) e só entra neste registro quando validada.
   endpoints fora da allowlist. Ambiente e limitações (sem Mapbox/tiles, sem GPU) estão no
   próprio relatório.
 
+## Incremento 7b/7c — Sinapse ligada: API, doca e KDS; assinatura da corrida por hash (26/09, lote 2)
+
+Três frentes paralelas (K: API; L: doca e KDS; N: `geo-sim.ts`), integradas, formatadas e
+revalidadas nesta árvore. Detalhes da ligação em [`sinapse-chegada.md`](sinapse-chegada.md).
+
+- **API** (`core-ai/arrival/arrival*.ts`): `ArrivalDataService` traduz a filial para o núcleo
+  declarando **fato / previsão / ausência** por campo (prontidão observada só com todos os
+  tickets da cozinha prontos; previsão por `forecastPrep`; sem dado → `null` + `missing`;
+  entregador sem hora de disponibilidade fica **fora** do plano em vez de virar "agora"; matriz
+  por estimativa geodésica fundida com a perna loja→parada já medida, sem chamar o provedor).
+  `ArrivalService` planeja com orçamento de 150 ms, deriva a sugestão por regra fechada
+  (`DEPART_NOW` / `WAIT_FOR_READY` / `NO_COURIER`), persiste o `DecisionRecord` redigido em
+  `AiDecisionLog` com dedupe por `inputsDigest` e lê o modo de `SINAPSE_ARRIVAL_MODE` (só
+  `ASSIST` liga; default `OBSERVE` calcula e registra sem mostrar; `AUTO` não existe). Rotas:
+  `GET /delivery/sinapse/departures`, `POST /delivery/sinapse/decisions/:id/action`
+  (idempotência REQUIRED) e `GET /kitchen/departure-hints` (vazio fora de ASSIST).
+- **Doca** (`SinapseDepartureCard.tsx`, sob demanda na vista Saídas): "Sair agora com X · N
+  pedidos" / "Sair às HH:MM" com o que se espera / "sem entregador disponível"; fonte da matriz e
+  paradas sem prontidão sempre visíveis; "Ver plano"; "Preparar despacho" registra `ACCEPTED` e
+  leva o foco à primeira parada — **não despacha** (não existe despacho em lote na doca; ver
+  follow-up); "Agora não" registra `OVERRIDDEN` com motivo em código estável ou `IGNORED`. Plano
+  expirado nunca aparece como atual. O cartão só consulta a API com a capacidade
+  `DELIVERY_ENABLED` ligada.
+- **KDS**: selo discreto no ticket de delivery ("Sai às HH:MM · pronto até HH:MM"; "a corrida
+  espera este pedido" quando é o que segura a saída); some ao expirar; **nunca reordena a fila**
+  (testado); falha da rota = sem selo.
+- **Vocabulário em pedidos** (auditoria, sem mudança): a tela do pedido mostra só o eixo do pedido
+  e não lê `settledAt`/`returnedAt`/ETA; `ticket.deliveredAt` é o eixo da cozinha e permanece.
+- **Assinatura da corrida** (`routeGeometrySignature`): hash exato de 64 bits sobre os bits das
+  coordenadas, sem string e **sem amostragem** (qualquer vértice, ordem ou contagem muda a
+  assinatura; 800 variantes testadas); `appendLeg` para de copiar pares. Verificado que o refetch
+  do painel preserva referências (structural sharing), então o custo frio só é pago em mudança
+  real.
+- **Provas (árvore integrada, após formatação)** — API: typecheck OK; unit `core-ai/*` +
+  `integrations/channel-logistics` + `delivery/delivery-run*` + inventários 22 suítes / 307
+  testes; integração Postgres real 3 suítes / 20 testes (`arrival` 6: E01, E02 com dicas e
+  `blocking`, E03, OBSERVE registra sem sugerir, E05 registro redigido + ação do operador +
+  dedupe, isolamento por filial; `run-collect` 9; `channel-logistics-reporter` 5); lint budget
+  PASS; `check-tenant-query-scoping` OK; `check-scientific-language` PASS;
+  `check-integration-specs-registered` OK. Web: typecheck OK; lint budget PASS; suíte
+  **3.388/3.388** (36 testes novos); fixtures 7/7; build OK; `check-web-bundle-budget` PASS em
+  todas as rotas (`/app/delivery` 398,97 / 400 KiB; `/app/settings` 398,62 — as ~70 chaves
+  `delivery.sinapse.*` entraram no catálogo núcleo e pesam em todas as rotas, ver follow-up);
+  `check-i18n-adoption` OK; `check-web-design-contract` PASS 19;
+  `check-web-accessibility-contract` PASS 68; `check-token-adoption` OK; gate de navegador
+  `/app/delivery` PASS (0 erros de runtime). Benchmark oficial do geo-sim regenerado:
+  `planRuns` frio p50 0,15 / 1,05 / 10,51 / 19,91 ms (pequeno / operação / pico / estresse;
+  antes 0,59 / 8,6 / 41,0 / 144).
+- **Não exercitado**: a ponta a ponta em `ASSIST` com dados reais na tela (a doca e o KDS foram
+  testados com stubs do contrato; a API com Postgres real); resultado (`outcome`) das decisões
+  ainda não é alimentado por nenhum job.
+- **Follow-ups registrados**: modo por filial (chave tipada em `feature-flags.constants.ts`);
+  perfis de qualidade e paralelismo/capacidade como cadastro em vez de constantes; API de matriz
+  no `RoutingProvider`; job de `outcome` das decisões; `"sinapse"` em
+  `DELIVERY_OPERATIONAL_QUERY_KEYS`; parte de catálogo própria para `delivery.*` (folga para todas
+  as rotas); pré-seleção de despacho em lote quando existir.
+
 ## CI remoto
 
 Todos os runs do GitHub Actions desta branch — e da `main` desde ~18/09 — terminam em
