@@ -5668,14 +5668,18 @@ export type DeliveryDto = {
   settledAt: string | null;
   returnedAt: string | null;
   /**
-   * O RELATO DO MOTOBOY pelo link (18/09/2026), ao lado da baixa do operador.
+   * O RELATO DO MOTOBOY pelo link (18/09/2026), ao lado do acerto do operador.
    *
-   * `courierReportedDeliveredAt` com `status === "DISPATCHED"` e "entregue
-   * pelo motoboy · confirmar" — a baixa continua sendo `deliveryDeliver`.
-   * `courierReportedReturnAt` e "motoboy disse que voltou · confirmar" — a
-   * confirmacao continua sendo `deliveryConfirmReturn`. `returnDueAt` e o
-   * retorno PREVISTO e `returnLate` e o SERVIDOR dizendo que passaram 10 min
-   * dele sem confirmacao: a tela nao calcula atraso com o relogio do tablet.
+   * Desde 19/09/2026 "Entreguei" E a entrega: o toque grava `status:
+   * DELIVERED` e `deliveredAt` com o relogio da porta, e
+   * `courierReportedDeliveredAt` fica como auditoria de QUEM marcou. O que o
+   * toque nao grava e `settledAt` (dinheiro conferido pela loja): "entregue,
+   * dinheiro na rua" e `DELIVERED` com `settledAt` nulo. A perna seguinte da
+   * corrida e a volta partem desse fato (`geo-sim.ts`, `completionStamp`),
+   * nunca da baixa. `courierReportedReturnAt` e "motoboy disse que voltou";
+   * `returnDueAt` e o retorno PREVISTO e `returnLate` e o SERVIDOR dizendo
+   * que passaram 10 min dele sem confirmacao: a tela nao calcula atraso com o
+   * relogio do tablet.
    */
   courierReportedDeliveredAt: string | null;
   courierReportedReturnAt: string | null;

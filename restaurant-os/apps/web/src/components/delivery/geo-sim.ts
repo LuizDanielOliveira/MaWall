@@ -448,10 +448,16 @@ export function routeGeometrySignature(delivery: DeliveryDto): string {
  *
  *   - as pernas viram UM caminho continuo (`run.path`): loja -> p1 -> p2, e
  *     -> loja quando a volta esta no ar;
- *   - a parada k so comeca a andar em `saida da loja + soma das pernas
- *     anteriores` (`stop.offsetSec`);
+ *   - a parada k>1 so comeca a andar quando a parada ANTERIOR foi CONCLUIDA
+ *     de fato (`stop.startsAt`: o `deliveredAt`/`courierReportedDeliveredAt`
+ *     que o servidor aceitou). Ate 26/09/2026 ela partia em `saida da loja +
+ *     soma das pernas anteriores` — o PLANO —, e o relato do dono foi
+ *     exatamente esse: o motoboy tocava "Entreguei" em A e a moto nao seguia
+ *     para B; ficava parada em A ate o horario planejado (ou adiantada, se A
+ *     atrasou). A soma planejada continua em `stop.offsetSec` so como
+ *     fallback para a linha antiga sem carimbo de conclusao;
  *   - e SO UMA parada por corrida carrega a moto (`stop.lead`) — a primeira
- *     que ainda nao foi baixada. Escalonar a partida sem isto conserta o
+ *     que ainda nao foi entregue. Escalonar a partida sem isto conserta o
  *     traco e deixa a moto da parada 2 esperando parada em p1 enquanto a da
  *     parada 1 anda: duas motos de novo, so que em lugares diferentes.
  *
@@ -473,7 +479,23 @@ export interface RunStop {
   last: boolean;
   /** Quando a MOTO saiu da loja (o `dispatchedAt` mais antigo da corrida). */
   departedAt: string | null;
-  /** Segundos da saida da loja ate ESTA perna comecar. `null` = nao sei. */
+  /**
+   * QUANDO ESTA PERNA COMECA, PELO FATO: a saida da loja na primeira parada;
+   * nas seguintes, o instante aceito pelo servidor em que a parada ANTERIOR
+   * foi concluida (o mais cedo entre `deliveredAt` e
+   * `courierReportedDeliveredAt`). `null` = a anterior ainda nao concluiu
+   * (esta parada nao e a da vez) ou a linha e antiga e nao tem carimbo.
+   *
+   * E este carimbo, e nao o plano, que ancora o relogio da moto: chegada
+   * antecipada, espera na porta e atraso real reancoram o restante da
+   * corrida sem reescrever a promessa original ao cliente.
+   */
+  startsAt: string | null;
+  /**
+   * Segundos PLANEJADOS da saida da loja ate esta perna comecar (soma das
+   * pernas anteriores). `null` = nao sei. E fallback: so decide o relogio da
+   * moto quando `startsAt` nao existe.
+   */
   offsetSec: number | null;
   /** Duracao da PERNA, nunca cumulativa. `null` = nao sei. */
   legDurationSec: number | null;
@@ -693,6 +715,7 @@ function soloStop(delivery: DeliveryDto): RunStop {
     lead: true,
     last: true,
     departedAt: delivery.dispatchedAt,
+    startsAt: delivery.dispatchedAt,
     offsetSec: 0,
     legDurationSec: legDurationSec(delivery, null, true),
     leg: usableGeometry(delivery.routeGeometry) ?? [],
@@ -738,6 +761,13 @@ export function planRuns(
     let previous: { lat: number; lng: number } | null = null;
     let previousEtaMinutes: number | null = null;
     let offsetSec: number | null = 0;
+    /*
+     * O FATO QUE ABRE CADA PERNA. A primeira abre com a saida da loja; a
+     * seguinte, com a conclusao aceita da anterior. Uma parada do meio ainda
+     * na rua deixa `null` para as de depois: elas nao sao a da vez, e um
+     * relogio inventado para elas seria a moto de ontem em outra roupa.
+     */
+    let startsAt: string | null = departedAt;
     for (let i = 0; i < bucket.length; i += 1) {
       const delivery = bucket[i];
       const last = i === bucket.length - 1;
@@ -778,6 +808,7 @@ export function planRuns(
         lead: i === leadIndex,
         last,
         departedAt,
+        startsAt,
         offsetSec,
         legDurationSec: legSec,
         leg,
@@ -787,8 +818,8 @@ export function planRuns(
       };
       stops.push(stop);
       appendLeg(path, leg);
-      // A VOLTA SO ENTRA NO TRACO QUANDO ELA ESTA NO AR: a entrega baixada e
-      // ainda nao confirmada de volta. Antes disso, desenhar o caminho de
+      // A VOLTA SO ENTRA NO TRACO QUANDO ELA ESTA NO AR: a entrega concluida
+      // e ainda nao confirmada de volta. Antes disso, desenhar o caminho de
       // casa diria que a moto ja esta voltando enquanto ela ainda entrega.
       if (returnLeg && delivery.status === "DELIVERED")
         appendLeg(path, returnLeg);
@@ -796,6 +827,9 @@ export function planRuns(
       previousEtaMinutes = delivery.etaMinutes ?? previousEtaMinutes;
       offsetSec =
         offsetSec === null || legSec === null ? null : offsetSec + legSec;
+      // A proxima perna abre no fato desta — ou nao abre, se esta ainda esta
+      // na rua.
+      startsAt = completionStamp(delivery);
     }
     const signature = [
       runId,
@@ -806,6 +840,10 @@ export function planRuns(
           stop.index,
           stop.lead ? "lead" : "",
           stop.last ? "last" : "",
+          // O fato que abre a perna entra na assinatura: um snapshot em que
+          // SO o carimbo de conclusao da anterior chegou tem de reconstruir a
+          // moto, senao ela fica com o relogio do plano ate outra coisa mudar.
+          stop.startsAt ?? "",
           stop.offsetSec ?? "",
           stop.legDurationSec ?? "",
           stop.legStraight ? "reta" : "",
@@ -844,9 +882,10 @@ export function planRuns(
  * "Entreguei" espera confirmacao do restaurante, quem so chegou, chegou.
  * Na VOLTA e `courierReportedReturnAt`.
  *
- * A animacao da VOLTA continua nascendo so de `deliveredAt` (o clique do
- * operador): enquanto ele nao fechou, aquela parada ainda pode mudar, e
- * desenhar a moto voltando apagaria o unico sinal de que falta acao dele.
+ * A animacao da VOLTA nasce da CONCLUSAO da ultima parada (`completionStamp`:
+ * o `deliveredAt` que o toque do motoboy grava, ou a baixa preserva) — nunca
+ * de `settledAt`. Desde 19/09/2026 "Entreguei" e a entrega; o dinheiro
+ * continua na rua, mas a moto ja esta voltando, e e isso que o mapa desenha.
  */
 export type MovementHalt = "arrived" | "reportedDelivered" | "reportedReturn";
 
@@ -878,6 +917,25 @@ function earliestStamp(a: string | null, b: string | null): string | null {
   if (!Number.isFinite(aMs)) return Number.isFinite(bMs) ? b : null;
   if (!Number.isFinite(bMs)) return a;
   return aMs <= bMs ? a : b;
+}
+
+/**
+ * O INSTANTE EM QUE A PARADA FOI CONCLUIDA, aceito pelo servidor — ou `null`
+ * enquanto ela ainda esta na rua.
+ *
+ * So uma parada `DELIVERED` conclui. O carimbo e o mais cedo entre
+ * `deliveredAt` (a marca canonica; o toque do motoboy a grava com o relogio
+ * da porta e a baixa a preserva) e `courierReportedDeliveredAt` (o relato,
+ * que no empate com a baixa pode vir depois). Nunca `settledAt`: dinheiro na
+ * gaveta nao e a moto saindo da porta, e amarrar a proxima perna a ele foi o
+ * que deixava a moto parada em A ate o operador clicar.
+ */
+export function completionStamp(delivery: DeliveryDto): string | null {
+  if (delivery.status !== "DELIVERED") return null;
+  return earliestStamp(
+    delivery.deliveredAt ?? null,
+    delivery.courierReportedDeliveredAt ?? null,
+  );
 }
 
 /**
@@ -922,13 +980,31 @@ export function movementStart(
   let startedAt: string | null;
   let offsetSec = 0;
   if (returning) {
-    startedAt = delivery.deliveredAt;
+    // A volta nasce da CONCLUSAO da ultima parada — o fato da porta, nunca a
+    // baixa: `settledAt` e dinheiro, e a moto ja saiu de la.
+    startedAt = completionStamp(delivery) ?? delivery.deliveredAt;
   } else {
-    if (leg.offsetSec === null) return null;
     const departedMs = stampMs(leg.departedAt);
     if (!Number.isFinite(departedMs)) return null;
-    offsetSec = leg.offsetSec;
-    startedAt = new Date(departedMs + offsetSec * 1000).toISOString();
+    const factMs = stampMs(leg.startsAt);
+    if (Number.isFinite(factMs)) {
+      /*
+       * O FATO MANDA. A perna comeca quando a anterior foi concluida (a
+       * primeira, quando a moto saiu da loja). `offsetSec` passa a ser a
+       * distancia REAL entre a saida e este fato — e por ela que
+       * `simulationArrived` continua medindo a promessa (`etaMinutes`,
+       * cumulativo) contra o mesmo relogio de sempre: `startedAt -
+       * offsetSec` e a saida da loja. Um fato anterior a saida (relogio
+       * torto) nao produz offset negativo.
+       */
+      startedAt = leg.startsAt;
+      offsetSec = Math.max(0, (factMs - departedMs) / 1000);
+    } else {
+      // Linha antiga sem carimbo de conclusao na anterior: sobra o plano.
+      if (leg.offsetSec === null) return null;
+      offsetSec = leg.offsetSec;
+      startedAt = new Date(departedMs + offsetSec * 1000).toISOString();
+    }
   }
   if (!startedAt) return null;
   const reportedDelivered = delivery.courierReportedDeliveredAt ?? null;

@@ -4723,32 +4723,38 @@ const ActiveRow = memo(function ActiveRow({
       };
   } else if (
     d.status === "DELIVERED" &&
-    // A VOLTA SO E CONTADA DEPOIS QUE O DINHEIRO ENTROU. `deliveredAt` agora e
-    // o relogio da porta: sem esta condicao o cronometro nasceria no toque do
-    // motoboy e, passado o tempo medido, o cartao escreveria "retornou a loja"
-    // sobre uma entrega que o operador nem recebeu.
-    d.settledAt &&
+    /*
+     * A VOLTA E CONTADA DA CONCLUSAO DA ULTIMA PARADA, NAO DO DINHEIRO
+     * (26/09/2026). `deliveredAt` e o relogio da porta — o toque do motoboy o
+     * grava e a baixa o preserva — e e dele que a moto sai rumo a loja. Ate
+     * aqui este ramo exigia `settledAt`, e o cartao ficava sem previsao de
+     * volta enquanto o operador nao recebia o dinheiro: a mesma moto que o
+     * mapa ja desenhava voltando. Dinheiro pendente continua visivel pelo
+     * relato (`report`), nao pelo silencio do cronometro.
+     */
     !d.returnedAt &&
     d.deliveredAt &&
     d.returnRouteDurationSec &&
     /*
      * O CRONOMETRO DA VOLTA CALA QUANDO O SERVIDOR FALA.
      *
-     * Ele conta `returnRouteDurationSec` desde a baixa e, passado o tempo,
-     * escreve "retornou a loja" — no MESMO cartao em que o servidor acabava
-     * de dizer "Retorno atrasado, confirmar". Duas frases opostas sobre a
-     * mesma moto, e a errada era a que o relogio da tela inventava.
+     * Ele conta `returnRouteDurationSec` desde a conclusao e, passado o
+     * tempo, so pode dizer que a previsao venceu — no MESMO cartao em que o
+     * servidor pode estar dizendo "Retorno atrasado, confirmar". O relato do
+     * servidor vence o relogio da tela.
      */
     !report
   ) {
     const elapsedSec = ((nowMs - Date.parse(d.deliveredAt)) / 1000) * simSpeed;
     const remMin = (d.returnRouteDurationSec - elapsedSec) / 60;
-    // O carimbo da VOLTA e `returnedAt`, e este ramo so existe sem ele: aqui
-    // quem conta continua sendo o relogio simulado, nao `arrivedAt` (que e a
-    // chegada AO CLIENTE e sobrevive a baixa — le-lo aqui diria "retornou a
-    // loja" no instante em que a moto saiu da porta do cliente).
+    /*
+     * ETA VENCIDO NAO E RETORNO. Ate 26/09/2026 este ramo escrevia "voltou"
+     * quando o tempo medido acabava — uma afirmacao de presenca fisica que
+     * nenhum fato sustentava (o carimbo da volta e `returnedAt`, e este ramo
+     * so existe sem ele). Agora ele diz o unico que sabe: a previsao passou.
+     */
     if (etaSpent || remMin <= 0.2)
-      timer = { text: t("delivery.routes.timerReturned"), tone: "arrived" };
+      timer = { text: t("delivery.routes.timerReturnSpent"), tone: "warn" };
     else
       timer = {
         text: t("delivery.routes.timerReturnEta", {

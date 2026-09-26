@@ -1,5 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { invalidateDeliveryQueries } from "./delivery-query-invalidation";
+import {
+  invalidateCourierPositionQueries,
+  invalidateDeliveryQueries,
+} from "./delivery-query-invalidation";
 
 const tableKeys = [
   "tables",
@@ -138,6 +141,7 @@ export function invalidateOperationalQueries(
   };
   let capabilitiesChanged = false;
   let deliveriesChanged = false;
+  let courierPositionChanged = false;
 
   for (const event of eventNames) {
     const tableEvent =
@@ -190,10 +194,25 @@ export function invalidateOperationalQueries(
     // proximo F5 — e o filtro "nao respondidas" mentiria justamente sobre o
     // que acabou de entrar na fila do dono.
     const channelReviewEvent = event.startsWith("channel.review");
+    /*
+     * A POSICAO DO ENTREGADOR E UM EVENTO PROPRIO, E ESTREITO (26/09/2026).
+     *
+     * `courier.position` e a batida de GPS do portal (a cada 30 s por
+     * entregador). Ate aqui ele nao casava com prefixo nenhum e caia no chao:
+     * o marcador "ao vivo" so mudava no poll seguinte. Roteá-lo como evento
+     * de ENTREGA consertaria o atraso ao preco de refazer overview, summary e
+     * a cotacao do roteirizador a cada quarteirao de cada motoboy. Posicao
+     * muda o instantaneo do mapa e a lista de entregadores — e so isso.
+     */
+    const courierPositionEvent = event === "courier.position";
     // Sob Demanda + entregas proprias: 'delivery.updated' e o evento que o
     // backend emite quando REQUEST_DRIVER_SUCCESS/FAILED muda o estado do
     // entregador do iFood. O painel mostra "procurando entregador" ate aqui.
-    const deliveryEvent = event.startsWith("delivery.");
+    // `courier.*` que NAO seja posicao (link enviado/revogado, se um dia
+    // virar evento) muda a ficha do entregador e cai no mesmo caminho.
+    const deliveryEvent =
+      event.startsWith("delivery.") ||
+      (event.startsWith("courier.") && !courierPositionEvent);
     const customerEvent = event.startsWith("customer.");
     const settingsEvent = event.startsWith("settings.");
     const accessEvent =
@@ -283,6 +302,10 @@ export function invalidateOperationalQueries(
       keys.add("channel-shipping");
     }
 
+    if (courierPositionEvent) {
+      courierPositionChanged = true;
+    }
+
     if (customerEvent) {
       ["customers", "customer-detail", "customer-history"].forEach((key) =>
         keys.add(key),
@@ -313,6 +336,11 @@ export function invalidateOperationalQueries(
 
   if (deliveriesChanged && !keys.has("delivery")) {
     void invalidateDeliveryQueries(queryClient);
+  } else if (courierPositionChanged && !keys.has("delivery")) {
+    // Um evento de entrega no mesmo lote ja refaz o instantaneo do mapa e a
+    // lista de entregadores; a invalidacao estreita so entra quando o lote e
+    // SO posicao.
+    void invalidateCourierPositionQueries(queryClient);
   }
   if (capabilitiesChanged) {
     void queryClient.invalidateQueries({

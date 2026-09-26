@@ -877,6 +877,7 @@ model Branch {
 
   couriers                Courier[]
   deliveryOrders          DeliveryOrder[]
+  deliveryRuns            DeliveryRun[]
   retentionHolds          DataRetentionHold[]
   retentionRuns           DataRetentionRun[]
   usageEvents             UsageEvent[]
@@ -2569,6 +2570,9 @@ model Courier {
   branch     Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
   deliveries DeliveryOrder[]
   runs       CourierRunToken[]
+  /// As IDAS desta pessoa (`DeliveryRun`): uma saida, N paradas, um recolhimento.
+  /// `runs`, acima, e o LINK do portal (nome historico), nao a viagem.
+  deliveryRuns DeliveryRun[]
 
   @@index([tenantId, branchId])
   @@index([status])
@@ -2937,9 +2941,38 @@ model DeliveryOrder {
   createdAt              DateTime       @default(now())
   updatedAt              DateTime       @updatedAt
 
+  /// ===== A CORRIDA a que esta parada pertence (26/09/2026) =====
+  ///
+  /// `runId` aponta para a `DeliveryRun` gravada no despacho. NULA nas linhas
+  /// anteriores a esta frente: o painel agrupa essas pelo par
+  /// `courierId + dispatchedAt` (adaptador legado, so onde a associacao e
+  /// demonstravel) e o recolhimento as materializa numa corrida na primeira
+  /// vez em que sao recolhidas juntas. Nenhum backfill em massa: uma linha
+  /// antiga ambigua fica identificada como legado, nunca completada com um
+  /// fato inventado.
+  runId String?
+
+  /// ===== O QUE O MOTOBOY DECLAROU NA PORTA (26/09/2026) =====
+  ///
+  /// Capturado no "Entreguei", no mesmo contexto da entrega, so quando a
+  /// forma efetiva e realmente desconhecida (credito x debito, dinheiro com
+  /// nota diferente da combinada). E DECLARACAO, nao recebimento: quem grava
+  /// dinheiro na gaveta e o recolhimento (`settledAt`, `ExternalPaymentRecord`).
+  /// O resumo do recolhimento le estes campos para calcular a especie
+  /// esperada sem pedir ao operador que redigite o que ja foi informado.
+  courierDeclaredPaymentMethod PaymentMethod?
+  /// A nota que o cliente entregou, em centavos (dinheiro). Nulo = nao declarado.
+  courierDeclaredTenderedCents Int?
+  courierDeclaredAt            DateTime?
+
   branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
   order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  /// Composta por tenant+filial: uma parada nunca aponta para a corrida de
+  /// outra loja. RESTRICT porque uma corrida com paradas e historico de
+  /// dinheiro e presenca — e porque SET NULL numa chave composta zeraria
+  /// tambem `tenantId`/`branchId` da parada.
+  run DeliveryRun? @relation(fields: [tenantId, branchId, runId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryOrder_tenantId_branchId_runId_fkey")
 
   /// Sob Demanda: o pedido de entregador do parceiro para ESTA entrega (no
   /// máximo um — ver ChannelDriverRequest.deliveryOrderId).
@@ -2950,6 +2983,7 @@ model DeliveryOrder {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, runId])
   @@index([tenantId, branchId, deliveredAt])
   @@index([status])
   @@index([courierId])
@@ -2957,6 +2991,90 @@ model DeliveryOrder {
   @@index([tenantId, branchId, promisedDeadlineAt])
   @@index([returnedAt], map: "DeliveryOrder_returnedAt_idx")
   @@index([settledAt], map: "DeliveryOrder_settledAt_idx")
+}
+
+/// A CORRIDA (26/09/2026): UMA saida de UM entregador com N paradas encadeadas,
+/// UM retorno e UM recolhimento.
+///
+/// POR QUE UMA TABELA. Ate aqui a corrida era o par `courierId + dispatchedAt`
+/// lido pelo painel, e o link do portal (`CourierRunToken`) era a unica coisa
+/// com nome de "run" — uma credencial de 30 dias, que nao e uma viagem. O
+/// caminho normal da operacao passou a ser DESPACHAR e RECOLHER, e recolher e
+/// uma declaracao sobre a CORRIDA inteira (dinheiro, materiais e a presenca da
+/// pessoa), com versao, recibo e estado proprios. Sem uma linha para isso, o
+/// operador continuava dando baixa parada por parada.
+///
+/// O QUE E FATO E O QUE E DERIVADO. Os fatos fisicos continuam nas paradas
+/// (`DeliveryOrder.deliveredAt`, `courierReportedDeliveredAt`, `settledAt`).
+/// Aqui vivem os fatos DA CORRIDA: a saida, a presenca de volta
+/// (`returnedAt` + `returnSource`: quem viu — o operador no recolhimento, ou
+/// a confirmacao legada por parada), o fundo de troco entregue na saida e o
+/// recolhimento (um por corrida, `collectionReceiptId` unico). Contagens,
+/// especie esperada e "parada da vez" sao derivadas das paradas na leitura.
+///
+/// NULO E NULO. `changeFundCents` nulo quer dizer "a loja nao registrou fundo",
+/// nao zero; `settlementPendingReason` preenchido quer dizer que o retorno foi
+/// registrado mas o acerto NAO — caixa fechado, divergencia — e a corrida so
+/// fecha (`closedAt`) quando o acerto acontece ou fica explicitamente pendente.
+model DeliveryRun {
+  id        String @id @default(uuid())
+  tenantId  String
+  branchId  String
+  courierId String
+
+  /// Trava otimista do recolhimento: o resumo que o operador viu leva a versao,
+  /// e um comando com versao velha devolve conflito legivel em vez de recolher
+  /// um valor que ele nao viu.
+  version Int @default(0)
+
+  /// A saida fisica da loja — o MESMO `dispatchedAt` carimbado nas paradas.
+  dispatchedAt DateTime
+  dispatchedBy String?
+
+  /// Fundo de troco entregue ao motoboy na saida, em centavos. Custodia, nao
+  /// receita: volta na especie recolhida e nunca entra na venda.
+  changeFundCents Int?
+
+  /// A volta prevista: conclusao aceita da ultima parada + volta medida no
+  /// despacho. Estimativa; nunca vira presenca por decurso de tempo.
+  returnDueAt DateTime?
+  /// "Voltei" do motoboy pelo portal. Relato.
+  courierReportedReturnAt DateTime?
+  /// Presenca na loja registrada por quem a observou.
+  returnedAt   DateTime?
+  returnedBy   String?
+  /// `COLLECT` (o operador recolheu), `LEGACY_STOP` (confirmacao antiga por
+  /// parada) ou `COURIER_REPORT_ACCEPTED` (o relato do motoboy aceito pelo
+  /// recolhimento). Quem disse, e nao so quando.
+  returnSource String?
+
+  /// ===== O RECOLHIMENTO =====
+  collectedAt DateTime?
+  collectedBy String?
+  /// A especie que o operador VIU no botao e declarou ter recebido.
+  collectedCashCents Int?
+  /// A composicao do recibo: por parada (metodo, devido, recebido, troco,
+  /// declarado pelo motoboy), fundo devolvido, eletronicos e pendencias.
+  collectionSummary Json?
+  /// Recibo UNICO da corrida: o replay da mesma intencao devolve o mesmo id.
+  collectionReceiptId String? @unique
+  /// Retorno registrado com acerto financeiro PENDENTE (caixa fechado,
+  /// divergencia nao resolvida): o motivo, legivel para a tela.
+  settlementPendingReason String?
+
+  /// Fechamento operacional da corrida.
+  closedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  // RESTRICT nas duas: uma corrida e historico de dinheiro e de presenca.
+  branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "DeliveryRun_tenantId_branchId_fkey")
+  courier Courier @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  stops   DeliveryOrder[]
+
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, courierId, closedAt])
+  @@index([tenantId, branchId, dispatchedAt])
 }
 
 /**

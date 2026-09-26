@@ -5319,7 +5319,13 @@ const ptBR = {
        * afirma que alguém chegou.
        */
       timerEtaSpent: "passou da hora",
-      timerReturned: "voltou",
+      /*
+       * A VOLTA VENCIDA NAO E UMA VOLTA. Este rótulo era "voltou": o relógio
+       * da tela afirmava presença na loja quando só o tempo medido tinha
+       * acabado. Presença é `returnedAt` (o recolhimento) ou o relato do
+       * motoboy; o cronômetro só sabe que a previsão passou.
+       */
+      timerReturnSpent: "volta prevista passou",
       timerReturnEta_one: "volta em {{count}} min",
       timerReturnEta_other: "volta em {{count}} min",
       /*

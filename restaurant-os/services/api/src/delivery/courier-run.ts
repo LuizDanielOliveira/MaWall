@@ -15,13 +15,14 @@
  *    e telefone das paradas ATIVAS; nunca o valor do pedido, nunca o documento.
  *    Entrega encerrada vira historico SEM nome, telefone ou endereco. Um link
  *    que vaza nao pode virar lista de clientes.
- * 3. **Nada retrocede, e relato nao e baixa.** "Entreguei" nao volta para
- *    "cheguei", entrega ja encerrada ignora toque repetido, e o que o motoboy
- *    relata (`courierReportedDeliveredAt`, `courierReportedReturnAt`) nunca
- *    escreve `deliveredAt`, `settledAt` nem `returnedAt` — esses tres sao do
- *    operador. `settledAt` e o que registra DINHEIRO conferido, `returnedAt` e
- *    o que libera gente, e `deliveredAt` e a marca da entrega em si; hoje os
- *    dois primeiros nascem no mesmo instante, na baixa.
+ * 3. **Nada retrocede, e relato nao e dinheiro.** "Entreguei" nao volta para
+ *    "cheguei" e entrega ja encerrada ignora toque repetido. Desde 19/09/2026
+ *    "Entreguei" E a entrega: grava `status: DELIVERED` e `deliveredAt` com o
+ *    relogio da porta (ver `CourierLinkService.reportDelivered`). O que o
+ *    motoboy NUNCA escreve e `settledAt` (dinheiro conferido pela loja) nem
+ *    `returnedAt` (a presenca dele na loja, confirmada por quem o recebe):
+ *    esses dois sao do recolhimento, que e do operador. `courierReportedReturnAt`
+ *    continua sendo so relato.
  */
 
 import {

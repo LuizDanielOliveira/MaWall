@@ -5066,7 +5066,7 @@ const enUS: TranslationResource = {
          courier taps "I'm here". With the promised time gone and no stamp,
          the timer can only say the expected time has passed. */
       timerEtaSpent: "past due",
-      timerReturned: "back",
+      timerReturnSpent: "return past due",
       timerReturnEta_one: "back in {{count}}m",
       timerReturnEta_other: "back in {{count}}m",
       /* Measured from `placedAt` (server data); the simulated ETA clock never
