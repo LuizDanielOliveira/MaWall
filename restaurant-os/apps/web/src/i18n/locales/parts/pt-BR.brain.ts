@@ -123,7 +123,7 @@ const ptBRBrain = {
       },
       llmBanner: {
         title: "{{name}} em modo local.",
-        before: "Sem a chave do Claude (",
+        before: "Sem a chave do provedor de IA (",
         after:
           "), a IA responde por regras — sem o raciocínio completo. Configure a chave no deploy (Railway) para ligar a inteligência de verdade.",
       },
@@ -218,7 +218,7 @@ const ptBRBrain = {
       assistant: {
         title: "Assistente",
         subtitle: "analisando em tempo real",
-        sourceLlm: "CLAUDE",
+        sourceLlm: "MODELO",
         sourceRules: "REGRAS",
       },
       actions: {
@@ -311,7 +311,7 @@ const ptBRBrain = {
       thinking: "A {{name}} está pensando…",
       liveThinking: "A Sinapse está consultando as fontes autorizadas.",
       liveReady: "Resposta da Sinapse disponível.",
-      sourceLlm: "Claude · sobre evidência real",
+      sourceLlm: "Modelo de linguagem · sobre evidência real",
       sourceDeterministic: "Modo determinístico",
       copyResponse: "Copiar resposta",
       copied: "Copiado",

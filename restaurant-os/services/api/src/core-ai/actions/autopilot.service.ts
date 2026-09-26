@@ -23,6 +23,10 @@ import {
 } from './action.service';
 
 /**
+ * PAUSADO: `run()` não tem chamador fora dos specs enquanto `AI_MODE=autonomous`
+ * é parede (BLK-AI-MODES-001, docs/program/blockers.md). O OutcomeMonitor não
+ * injeta este serviço de propósito; só governança/toggle/emergency-stop vivem.
+ *
  * Piloto automático (Degrau 2 — autonomia graduada). SEGURANÇA É O PRODUTO:
  *  - Default de TUDO = OFF. Nada auto-executa sem o operador ligar por ação.
  *  - GATE por dados: só dá para ligar uma ação depois de aplicá-la à mão N
@@ -458,8 +462,9 @@ export class AutopilotService {
   }
 
   /**
-   * Passada do autopilot (chamada pelo OutcomeMonitor). Para cada filial, cada
-   * ação LIGADA e ELEGÍVEL, executa as recomendações PENDING correspondentes.
+   * Passada do autopilot (sem chamador de produção enquanto BLK-AI-MODES-001
+   * estiver de pé — ver cabeçalho). Para cada filial, cada ação LIGADA e
+   * ELEGÍVEL, executa as recomendações PENDING correspondentes.
    *
    * `gate` (Escada de autonomia): além do opt-in humano, a ação só auto-executa
    * se conquistou o degrau "piloto automático" pelo mérito medido. Ausente = sem

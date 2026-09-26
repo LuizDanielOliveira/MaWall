@@ -226,3 +226,11 @@ export function aiChatRequiredPermissions(toolName: string): readonly string[] {
     )?.permissions ?? []
   );
 }
+
+export function aiChatToolTimeoutMs(
+  toolName: string,
+  catalog: readonly AiToolPolicy[] = AI_CHAT_TOOL_CATALOG,
+): number | undefined {
+  return catalog.find((candidate) => candidate.definition.name === toolName)
+    ?.timeoutMs;
+}

@@ -18,6 +18,11 @@ import {
   AI_CHAT_USER_RATE_LIMIT,
   AI_CHAT_USER_RATE_WINDOW_MS,
 } from './chat-execution.policy';
+import {
+  AI_CHAT_TOOL_CATALOG,
+  aiChatToolTimeoutMs,
+  type AiToolPolicy,
+} from '../tools/ai-tool.registry';
 
 export {
   AI_CHAT_CANCELLATION_POLL_MS,
@@ -355,6 +360,17 @@ function raceWithAbort<T>(signal: AbortSignal, operation: Promise<T>) {
       },
     );
   });
+}
+
+/**
+ * Per-tool budget: the `timeoutMs` declared in the tool registry wins; a tool
+ * outside the catalog falls back to the global policy ceiling.
+ */
+export function aiToolTimeoutMs(
+  toolName: string,
+  catalog: readonly AiToolPolicy[] = AI_CHAT_TOOL_CATALOG,
+): number {
+  return aiChatToolTimeoutMs(toolName, catalog) ?? AI_CHAT_TOOL_TIMEOUT_MS;
 }
 
 export async function withAiToolTimeout<T>(

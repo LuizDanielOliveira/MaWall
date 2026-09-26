@@ -1,9 +1,15 @@
 import {
   AI_CHAT_DEADLINE_MS,
   AI_CHAT_CANCELLATION_POLL_MS,
+  AI_CHAT_TOOL_TIMEOUT_MS,
+  aiToolTimeoutMs,
   ChatExecutionGovernorService,
   withAiToolTimeout,
 } from './chat-execution-governor.service';
+import {
+  AI_CHAT_TOOL_CATALOG,
+  type AiToolPolicy,
+} from '../tools/ai-tool.registry';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -300,6 +306,70 @@ describe('ChatExecutionGovernorService', () => {
     await jest.advanceTimersByTimeAsync(50);
 
     await rejected;
+  });
+
+  it('resolves every catalog tool to its own declared timeout', () => {
+    for (const policy of AI_CHAT_TOOL_CATALOG) {
+      expect(aiToolTimeoutMs(policy.definition.name)).toBe(policy.timeoutMs);
+    }
+    expect(aiToolTimeoutMs('tool_outside_catalog')).toBe(
+      AI_CHAT_TOOL_TIMEOUT_MS,
+    );
+  });
+
+  it('times out a tool with a smaller declared budget before the global one', async () => {
+    jest.useFakeTimers();
+    const declaredMs = 1_000;
+    expect(declaredMs).toBeLessThan(AI_CHAT_TOOL_TIMEOUT_MS);
+    const catalog: readonly AiToolPolicy[] = [
+      {
+        definition: {
+          name: 'fast_budget_tool',
+          description: 'ferramenta com orçamento curto',
+          parameters: {
+            type: 'object',
+            properties: {},
+            required: [],
+            additionalProperties: false,
+          },
+          strict: true,
+        },
+        permissions: ['report.view'],
+        owner: 'core-ai',
+        timeoutMs: declaredMs,
+        risk: 'read_only',
+      },
+    ];
+    const signal = new AbortController().signal;
+    const never = () => new Promise<never>(() => undefined);
+
+    const declared = withAiToolTimeout(
+      signal,
+      never,
+      aiToolTimeoutMs('fast_budget_tool', catalog),
+    );
+    const fallback = withAiToolTimeout(
+      signal,
+      never,
+      aiToolTimeoutMs('tool_outside_catalog', catalog),
+    );
+    const declaredRejected = expect(declared).rejects.toMatchObject({
+      status: 408,
+    });
+    let fallbackSettled = false;
+    const fallbackRejected = expect(
+      fallback.finally(() => {
+        fallbackSettled = true;
+      }),
+    ).rejects.toMatchObject({ status: 408 });
+
+    await jest.advanceTimersByTimeAsync(declaredMs);
+    await declaredRejected;
+    expect(fallbackSettled).toBe(false);
+
+    await jest.advanceTimersByTimeAsync(AI_CHAT_TOOL_TIMEOUT_MS - declaredMs);
+    await fallbackRejected;
+    expect(fallbackSettled).toBe(true);
   });
 });
 
