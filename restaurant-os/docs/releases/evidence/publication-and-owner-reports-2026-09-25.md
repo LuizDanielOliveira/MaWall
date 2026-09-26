@@ -34,8 +34,16 @@ substitui o gate oficial. Sem promoção, `NO_GO` preservado.
   [memorando de capacidade](../postgres-capacidade-decisao-pendente-2026-09-24.md).
   O índice longo tem o curto como prefixo exato, então nenhuma consulta perde
   índice.
-- **Não lido:** o uso do volume depois do merge. O memorando prevê perto de
-  3.810 MB, cerca de 76%.
+- **Não lido pela sessão:** o uso do volume depois do merge. O memorando prevê
+  perto de 3.810 MB, cerca de 76%.
+- **Captura do titular do painel da Railway, recebida às ~23:18 UTC** (SHA-256
+  `a1fb94ef25d9e3d2881981754733f9f53a6732d1ecb5bbbf42af939b15258ad9`; hora da
+  captura não lida; deployments a 51–59 min na tela): "postgres-volume is at
+  77% capacity", gráfico dos últimos 15 minutos plano a ~3,8 GB de 5,00 GB. É
+  leitura de painel num instante, feita pelo titular, não a série de métricas;
+  bate com a previsão do memorando. Ritmo de
+  crescimento, TTL e dimensionamento continuam pendentes. Detalhes no
+  [registro da noite](./owner-reports-evening-2026-09-25.md).
 
 ## iFood
 
@@ -69,10 +77,20 @@ nenhum pedido real do iFood.
 
 - **14:35:13, relato do titular:** "ESTORNO PIX CONFIRMADO, e testado com
   dinheiro real".
-- **Não lido:** o pagamento no PSP e a intenção de estorno no banco. O ID do
-  pagamento não foi informado. Sem ele, não há GET ao PSP, leitura READ ONLY do
-  banco nem o commit da API que processou o estorno. O refund Pix continua sem
-  certificação até essa leitura.
+- **Não lido:** o pagamento no PSP e a intenção de estorno no banco. Até a
+  noite, o ID do pagamento não tinha sido informado.
+- **~23:18 UTC, capturas do titular:** o ID agora é conhecido,
+  **180817615060** (Pix, "Transferência bancária", venda R$ 1,00, taxa R$ 0,01,
+  reembolso R$ 0,99 mais cancelamento de taxa R$ 0,01, total R$ 0,00; refund
+  às 11:34:47 -03:00 pelo relatório de liberações, coerente com o relato das
+  14:35:13 UTC). É **prova documental** do painel do PSP, transcrita em
+  [mercadopago-pix-refund-owner-observation-2026-09-25.json](./mercadopago-pix-refund-owner-observation-2026-09-25.json);
+  o relatório de liberações de setembro/2026 está em
+  [mercadopago-released-money-report-transcription-2026-09-25.json](./mercadopago-released-money-report-transcription-2026-09-25.json),
+  com o casamento documental do estorno de cartão 180264030918 à leitura de
+  23/09. Continua sem GET ao PSP, sem leitura READ ONLY do banco e sem o commit
+  da API que processou o estorno. O refund Pix continua sem certificação até
+  essa leitura, que agora tem o ID para acontecer.
 
 ## Credenciais expostas no chat
 
@@ -85,10 +103,10 @@ Nenhum valor de credencial foi registrado aqui.
 
 ## O que fecharia cada pendência
 
-| Pendência               | Leitura que fecha                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Volume depois da #346   | % do volume do Postgres na Railway, com data e hora                                                           |
-| Estorno Pix real        | ID do pagamento; GET ao PSP (`refunded`, `live_mode`) e a intenção `SUCCEEDED`/`REFUNDED` com uma compensação |
-| Loja piloto do iFood    | merchant ID autorizado no Portal e Verificar acesso aprovado no MaWall                                        |
-| Operação produtiva      | grant válido, conexão ativa e um pedido real controlado aceito, com a comanda impressa                        |
-| Commit da API publicada | leitura da rota autenticada de identidade da frota                                                            |
+| Pendência               | Leitura que fecha                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Volume depois da #346   | 77% lido pelo titular no painel, captura recebida às ~23:18 UTC (hora da captura não lida; registro da noite); falta a série de métricas para o ritmo |
+| Estorno Pix real        | ID conhecido à noite (180817615060); falta o GET ao PSP (`refunded`, `live_mode`) e a intenção `SUCCEEDED`/`REFUNDED` com uma compensação             |
+| Loja piloto do iFood    | merchant ID autorizado no Portal e Verificar acesso aprovado no MaWall                                                                                |
+| Operação produtiva      | grant válido, conexão ativa e um pedido real controlado aceito, com a comanda impressa                                                                |
+| Commit da API publicada | leitura da rota autenticada de identidade da frota                                                                                                    |

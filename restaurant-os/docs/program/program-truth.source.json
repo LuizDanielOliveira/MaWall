@@ -5,8 +5,8 @@
   },
   "decisions": {
     "mergeGate": "MERGED_WITH_LOCAL_VALIDATION",
-    "mergeSummary": "Publicação observada 276921da (PR #321), schema 256; continuação das cinco frentes em codex/close-five-go-gates-20260923. Correções e provas locais versionadas; próximo merge/publicação exigem recibos próprios. NO_GO preservado.",
-    "mergeReason": "A base 276921da teve publicação estrita confirmada e monitor natural pós-carência saudável. Esta continuação corrige bind loopback dos ensaios, coleta de cron em execução e encerramento SEM_CAPTURA incompatível com pagamento. Background, conta nova, Kafka, restore/rollback locais e contratos focados passaram. Luiz confirmou recebimento humano dos alertas e responsabilidade; teste físico foi adiado por disponibilidade. Os relatos/provas têm escopo e SHA próprios. O gate formal ainda deve ser executado no SHA final. Não há mudança de plano, flag de descarte, CI oficial ou decisão GO.",
+    "mergeSummary": "Publicação lida às 22:29 UTC de 25/09 com o painel em 30ea9c37 (PR #351) e /api/health/ready 200, sobre o main 17f48fbe (PRs #350–#353). As árvores combinadas 5357a115 (manhã) e fac41a42 (noite) são idênticas às do main que passaram no portão local 53/53. Registros da noite versionados; próximo merge/publicação exigem recibos próprios. NO_GO preservado.",
+    "mergeReason": "As duas rodadas de 25/09 (#345–#349 e #350–#353) mergearam árvores cujo tree é o mesmo das combinadas 5357a115 (28f55d9f) e fac41a42 (58d8bb5c) aprovadas em `pnpm gate:local -- --required` com Postgres real. A publicação foi lida só por rotas públicas: painel 30ea9c37 construído às 22:18:10 UTC, loja 4e1122d7, readiness 200; o commit da API não foi lido (rota autenticada). As capturas do titular à noite acrescentam o ID do estorno Pix, o relatório do PSP e o volume a 77%, todos como prova documental. O CI oficial segue indisponível, não há flag de descarte, waiver ou decisão GO; promotionEligible continua false.",
     "publicGate": "NO_GO",
     "promotionEligible": false,
     "publicMissing": [
@@ -15,10 +15,10 @@
       "Recuperação cloud e RTO/RPO integrais: acesso executável à imagem Railway original e isolamento de saída no Hobby não comprovados. Restore local do backup schema 256 e rollback276→efc→276 passaram. Três backups naturais no schema atual ainda não existem; primeira possibilidade 25/09 se as próximas execuções e a origem automática forem comprovadas.",
       "Frota: nove findings preservados no inventário atual. Cinco SHAs auxiliares têm inputs declarados iguais; isso não dispensa o gate. Redeploy sintético, rollback backup-watchdog e volume retido exigem solução operacional. Escopo das flags produtivas continua separado do inventário de nomes.",
       "Monitoramento: Luiz reconheceu o alerta Discord e assumiu resposta. Oito checks naturais e jornadas sintéticas passaram em 276921da. Falta encerramento cronometrado de incidente no SLA e observação própria após próxima publicação.",
-      "Financeiro: disposição individual de refunds/outbox pendentes, estorno Pix (o titular relatou um estorno Pix real em 25/09, ainda sem leitura do PSP) e conciliação externa restante. Censo dos 71.042 envelopes Redis concluído; o descarte auditado geraria mais de 142 mil linhas no banco quase cheio, portanto permanece sem execução. Provas controladas/sandbox  de 3DS não equivalem a desafio produtivo; emissor decide o desafio, e chargeback não deve ser fabricado.",
+      "Financeiro: disposição individual de refunds/outbox pendentes e conciliação externa restante. O estorno Pix real de 25/09 foi mostrado em captura pelo titular (ID 180817615060, R$ 1,00, devolução R$ 0,99 mais taxa); falta o GET ao PSP e a RefundIntent SUCCEEDED/REFUNDED com uma compensação. O relatório de liberações de setembro foi mostrado e transcrito, sem importador nem conciliação com o razão. Censo dos 71.042 envelopes Redis concluído; o descarte auditado geraria mais de 142 mil linhas no banco, portanto permanece sem execução. Provas controladas/sandbox de 3DS não equivalem a desafio produtivo; emissor decide o desafio, e chargeback não deve ser fabricado.",
       "Campo móvel: iPhone 12/Safari teve fluxo normal relatado pelo titular; testes físicos de endereço/GPS, teclado e perda de conexão ficaram para depois por disponibilidade. Quatro casos Chromium controlados e roteiro pronto não fecham a prova física.",
-      "Capacidade PostgreSQL: 95% pelo titular em 25/09, antes da #346, que removeu um índice de 928 MB; o uso depois não foi lido. Licenciamento de armazenamento de geocoding pendente. Hobby preservado; nenhuma expansão ou purga de dados foi feita.",
-      "iFood: aplicativo aprovado para produção em 25/09, \"Parcialmente homologado\" (Order e Events; Merchant não homologado). Faltam autorização e vínculo do merchant, configuração da plataforma comprovada e operação comprovada, sem anunciar disponibilidade integral."
+      "Capacidade PostgreSQL: 95% pelo titular em 25/09 antes da #346 e 77% no painel da Railway, em captura do titular recebida às ~23:18 UTC (hora da captura não lida; deployments a 51–59 min na tela; previsão do memorando ~76%). É leitura de painel, não a série de métricas: ritmo de crescimento, TTL e dimensionamento continuam pendentes. Licenciamento de armazenamento de geocoding pendente. Hobby preservado; nenhuma expansão ou purga de dados foi feita.",
+      "iFood: aplicativo aprovado para produção em 25/09, \"Parcialmente homologado\" (Order e Events; Merchant não homologado). Falta a loja de produção: merchant autorizado no Portal, Verificar acesso aprovado, grant válido e operação comprovada, sem anunciar disponibilidade integral."
     ],
     "publicNotes": [
       "O contrato atual não define GO_CONDITIONED e não aceita waiver silencioso. Falta de orçamento é uma restrição operacional registrada; não muda sozinha os critérios do receipt. publicGate=NO_GO e promotionEligible=false permanecem.",
@@ -533,6 +533,41 @@
       "sha": "84f29afdae2cfc78e035c2ca3727fd857ba6a8e8",
       "evidence": "[publicação e relatos de 25/09](../releases/evidence/publication-and-owner-reports-2026-09-25.md)",
       "summary": "Relato: \"ESTORNO PIX CONFIRMADO, e testado com dinheiro real\". Não há GET ao PSP, intenção lida no banco nem o commit da API que processou o estorno. Não certifica refund Pix; fecha só com a leitura pelo ID do pagamento."
+    },
+    {
+      "label": "Merges de 25/09, noite: 350, 351, 352 e 353",
+      "result": "MERGED 22:05:11–22:06:04 UTC; portão local 53/53 em 12,7 min na mesma árvore do main",
+      "sha": "17f48fbef683af9e4e0f22da7d6199fd2f25ad8a",
+      "evidence": "[registro da noite de 25/09](../releases/evidence/owner-reports-evening-2026-09-25.md)",
+      "summary": "A tree de 17f48fbe é 58d8bb5c, a mesma da combinada fac41a42 que passou em `pnpm gate:local -- --required`. A primeira rodada (6118b40d) fechou 51/53: teste da prontidão do iFood esperando app em revisão e rota de Integrações a 400,04 KiB, corrigidos antes do merge. Às 22:29 UTC, /version.json mostrou o painel em 30ea9c37 (build 22:18:10 UTC; #352 e #353 não mexem no painel), loja 4e1122d7 e /api/health/ready 200. O commit da API não foi lido e o CI oficial segue indisponível. Sem promoção."
+    },
+    {
+      "label": "Estorno Pix real: observação documental do painel do PSP",
+      "result": "DOCUMENTAL; ID 180817615060 conhecido; sem GET ao PSP nem leitura do banco",
+      "sha": "17f48fbef683af9e4e0f22da7d6199fd2f25ad8a",
+      "evidence": "[observação documental](../releases/evidence/mercadopago-pix-refund-owner-observation-2026-09-25.json)",
+      "summary": "Duas capturas do titular (hashes 134a1277 e 38c079c6) mostram venda de R$ 1,00 por Pix, taxa R$ 0,01, reembolso R$ 0,99 mais cancelamento de taxa, total R$ 0,00, \"Você devolveu o dinheiro ao comprador\", descrição \"Pedido\" igual à constante do cliente e referência adicional truncada na forma de PaymentCharge.id. O refund é das 14:34:47 UTC pelo relatório, coerente com o relato das 14:35:13. Não prova RefundIntent SUCCEEDED/REFUNDED, compensação, commit da API nem crédito ao comprador; o ID permite a leitura READ ONLY futura."
+    },
+    {
+      "label": "Relatório de liberações do Mercado Pago, setembro/2026",
+      "result": "TRANSCRITO de captura; 180264030918 casa com a leitura de 23/09; saldo 0,32",
+      "sha": "17f48fbef683af9e4e0f22da7d6199fd2f25ad8a",
+      "evidence": "[transcrição do relatório](../releases/evidence/mercadopago-released-money-report-transcription-2026-09-25.json)",
+      "summary": "Três transações: 180264030918 (cartão, pago 21/09 e estornado 22/09), 180561088968 (cartão, pago e estornado 23/09) e 180817615060 (Pix, pago e estornado 25/09). SHA-256 de \"180264030918\" é igual ao providerReferenceSha256 da confirmação lida de 23/09, e o refund no relatório cai no mesmo instante (02:54:47 UTC): casamento documental. O CSV não veio como arquivo, não há importador no código e não houve casamento com o razão; não é conciliação D+1."
+    },
+    {
+      "label": "Volume do Postgres a 77% depois da #346",
+      "result": "LEITURA DE PAINEL pelo titular, captura recebida ~23:18 UTC (hora da captura não lida); previsão do memorando era ~76%",
+      "sha": "17f48fbef683af9e4e0f22da7d6199fd2f25ad8a",
+      "evidence": "[registro da noite de 25/09](../releases/evidence/owner-reports-evening-2026-09-25.md) e [memorando de capacidade](../releases/postgres-capacidade-decisao-pendente-2026-09-24.md)",
+      "summary": "Captura do painel da Railway (hash a1fb94ef): \"postgres-volume is at 77% capacity\", ~3,8 GB de 5,00 GB, gráfico dos últimos 15 minutos plano. Confirma o efeito do DROP INDEX da #346 sobre os 95% relatados de manhã. É um instante, não a série de métricas: ritmo, TTL e dimensionamento continuam pendentes. Nenhum dado apagado."
+    },
+    {
+      "label": "Ambiente e empresa, pelo titular: AI_MODE, MAIL e dados cadastrais",
+      "result": "AI_MODE=read-only em captura; MAIL_ENABLED não lido (tratado como desligado); razão social e CNPJ informados",
+      "sha": "17f48fbef683af9e4e0f22da7d6199fd2f25ad8a",
+      "evidence": "[registro da noite de 25/09](../releases/evidence/owner-reports-evening-2026-09-25.md) e [LGPD do piloto](../lgpd/README.md)",
+      "summary": "Captura da Railway (hash 4a86e3c6) mostra AI_MODE=read-only; sem AI_PROVIDER/OPENAI_API_KEY no inventário de 23/09, a IA roda sobre o motor determinístico e o preflight recusa provedor externo. O titular não viu MAIL_ENABLED; o inventário lista o nome e o default do código é false, então fica desligado até a leitura do valor. Região sem confirmação (sfo pelo inventário). Razão social Mawall Tecnologia LTDA e CNPJ 68.980.106/0001-32 preenchidos nos documentos da LGPD; endereço da sede não informado. Nenhum valor pessoal do pagador foi registrado."
     }
   ],
   "evidenceNotes": [
@@ -542,12 +577,13 @@
     "As observações de 22–23/09 atualizam os fatos sem converter histórico em prova same-SHA. Limites e recibos da rodada estão em [continuação operacional de 23/09](../releases/evidence/production-operations-2026-09-23.md); o checklist anterior permanece em [conferência do candidato](../releases/evidence/release-freeze-review-2026-09-22.md).",
     "A âncora publicada agora é 6d720b20 (PR #318); a continuação codex/go-ifood-onboarding-20260923 ainda não tem publicação certificada. As linhas de evidência que usam 6d720b20 como sourceBase/sourceWorkingTree identificam explicitamente essa condição e os hashes, sem atribuir ao commit base mudanças posteriores. As observações cea8e2c8/f9e80fbe e os respectivos gates continuam históricos. A consolidação está em [provas e limites desta rodada](../releases/evidence/go-onboarding-assessment-2026-09-23.md).",
     "iFood: o [relatório 60/60](../releases/evidence/ifood-homologation-assessment-2026-09-22.md) continua sem SHA do ensaio. A [observação das 03:58 UTC de 23/09](../releases/evidence/ifood-activation-observation-2026-09-23.json) registrou app IN_REVIEW, zero merchants e solicitação em análise. A [de 25/09](../releases/evidence/ifood-portal-observation-2026-09-25.json), por capturas do titular, registra o app aprovado para produção, Order e Events homologados, Merchant não, e nenhuma loja de produção. Cadastro Profissional e onboarding DRAFT local não provam vínculo de tenant com merchant ou operação ativada.",
-    "Capacidade: a leitura histórica das 02:25 registrou 94,47% de 5 GB; o [roster das 08:57](../releases/evidence/railway-inventory-go-onboarding-2026-09-23.json) registra 94,70%. Hobby foi mantido. O checkpoint durável da base 6d720b20 foi exercitado na recuperação isolada, inclusive replay após reinício. Em 25/09 o titular leu 95%, e a #346 removeu o índice curto de OperationalMetricSnapshot (928 MB em 23/09); o volume depois disso não foi lido. Nenhum dado foi apagado; redução sustentada e dimensionamento continuam pendentes.",
+    "Capacidade: a leitura histórica das 02:25 registrou 94,47% de 5 GB; o [roster das 08:57](../releases/evidence/railway-inventory-go-onboarding-2026-09-23.json) registra 94,70%. Hobby foi mantido. O checkpoint durável da base 6d720b20 foi exercitado na recuperação isolada, inclusive replay após reinício. Em 25/09 o titular leu 95% antes da #346, que removeu o índice curto de OperationalMetricSnapshot (928 MB em 23/09); o painel da Railway, em captura do titular recebida às ~23:18 UTC (hora da captura não lida; deployments a 51–59 min na tela), mostrou 77% (~3,8 GB de 5,00 GB), contra a previsão de ~76% do [memorando](../releases/postgres-capacidade-decisao-pendente-2026-09-24.md). É leitura de painel num instante, não a série de métricas. Nenhum dado foi apagado; ritmo, TTL e dimensionamento continuam pendentes.",
     "A [publicação de 22/09](../releases/evidence/courier-release-publication-2026-09-22.md), sintético natural 7be9f5b2, restore nativo 254/API d003aede, rollback sintético d003aede→7be9f5b2→d003aede e [três restores históricos 251](../releases/evidence/restore-three-natural-2026-09-23.md) têm escopos próprios. A última prova supera a inspeção anterior por manifesto/HEAD para aqueles três IDs; não certifica aplicação, recuperação da frota ou execução automática do cron.",
     "As falhas e leituras anteriores do watchdog estão preservadas por SHA/data. A [leitura das 08:26–08:27 UTC](../releases/evidence/watchdog-recovery-after-grace-2026-09-23T08-26-41-097Z.json) prova oito checks saudáveis, identidade exata e after-grace da base 6d720b20; o [sintético às 09:00](../releases/evidence/synthetic-recovery-natural-2026-09-23T09-00-38-631Z.json) confirma ciclos naturais consecutivos. Não houve cron/alerta manual ou escrita KV; reconhecimento humano não foi comprovado.",
     "O [restore final nativo 256](../releases/evidence/recovery-schema 256-2026-09-23T08-59-56-380Z-summary.json) e a [convergência com rollback 6d720b20](../releases/evidence/migration-convergence-6d720b20-2026-09-23.md) são provas locais diferentes. A primeira usa cópia de backup real; a segunda usa dados sintéticos com o export exato. Nenhuma equivale a rollback/failover Railway ou torna o candidato final aprovado.",
     "A [consolidação das cinco frentes](../releases/evidence/five-go-fronts-2026-09-23.md) distingue correções, execução local, leitura produtiva e dependências pendentes. Não declara as cinco integralmente concluídas. Os relatórios anteriores permanecem históricos; esta atualização supersede afirmações de falta de reconhecimento humano e de impossibilidade local dos ensaios de processo.",
-    "As linhas de 25/09 separam leitura de relato. O que o titular contou ou mostrou em captura (aprovação do iFood, volume a 95%, estorno Pix, troca do segredo do iFood e remoção do token do R2) fica como relato, com a hora. As leituras de fora usaram só rotas públicas. O [registro do dia](../releases/evidence/publication-and-owner-reports-2026-09-25.md) lista o que fecharia cada pendência."
+    "As linhas de 25/09 separam leitura de relato. O que o titular contou ou mostrou em captura (aprovação do iFood, volume a 95%, estorno Pix, troca do segredo do iFood e remoção do token do R2) fica como relato, com a hora. As leituras de fora usaram só rotas públicas. O [registro do dia](../releases/evidence/publication-and-owner-reports-2026-09-25.md) lista o que fecharia cada pendência.",
+    "As observações documentais da noite de 25/09 (estorno Pix 180817615060, relatório de liberações de setembro, volume a 77%, AI_MODE=read-only) vêm de capturas do titular, não versionadas, cada uma com o hash da cópia recebida no [registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md). Elas dão o ID que faltava e um casamento documental do estorno de cartão de 23/09 com o relatório do PSP; não substituem GET ao PSP, leitura do banco ou série de métricas, e nenhum estado de bloqueio muda por elas."
   ],
   "legacyCapabilities": [
     {
@@ -1331,6 +1367,10 @@
               [
                 "Nota",
                 "`MAIL-001` é a única capability do registry com maturidade declarada `PRODUCTION_PROVEN`. Isso é o **baseline declarado** pela fonte, não o resultado do evaluator, que a devolve `UNPROVEN` neste candidato."
+              ],
+              [
+                "Observação 25/09, noite",
+                "Só observação, sem mudar o estado: a evidência `EV-20260825-MAIL-001-005` citada acima não está no repositório (nenhum arquivo em docs/ a contém fora deste registro). Em 25/09 o titular disse não ter visto `MAIL_ENABLED` na Railway; o inventário de 23/09 lista o nome no serviço api e o valor não foi lido; o default do código é `false`/`noop` (env.schema.ts:860-861). Tratado como desligado: convite e reset saem por link copiado no painel e a fatura por e-mail fica SKIPPED_DISABLED ([registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md))."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1455,6 +1495,10 @@
               [
                 "Observação 25/09",
                 "O titular relatou às 14:35 UTC um estorno Pix real confirmado ([registro](../releases/evidence/publication-and-owner-reports-2026-09-25.md)). Sem o ID do pagamento não houve GET ao PSP nem leitura do banco, e o refund Pix segue sem certificação até essa leitura. Callback perdido e conciliação D+1 continuam pendentes."
+              ],
+              [
+                "Observação 25/09, noite",
+                "Capturas do titular (~23:18 UTC) mostram o estorno no painel do PSP: ID 180817615060, Pix \"Transferência bancária\", R$ 1,00, devolução R$ 0,99 mais cancelamento de taxa, total R$ 0,00 ([observação documental](../releases/evidence/mercadopago-pix-refund-owner-observation-2026-09-25.json)). O [relatório de liberações de setembro](../releases/evidence/mercadopago-released-money-report-transcription-2026-09-25.json) confirma payment 11:32:40 e refund 11:34:47 (-03:00) e casa 180264030918 com a leitura do estorno de cartão de 23/09. Continua sem GET ao PSP, RefundIntent lida ou compensação; o ID agora permite a leitura que fecha. Conciliação D+1 segue sem importador."
               ]
             ]
           },
@@ -1603,6 +1647,10 @@
               [
                 "Trabalho independente",
                 "inventário, consent ledger e enforcement tests."
+              ],
+              [
+                "Observação 25/09, noite",
+                "O dono informou razão social (Mawall Tecnologia LTDA), CNPJ (68.980.106/0001-32) e o canal de privacidade (gmail lido por ele; migração futura para privacidade@mawall.com.br). Os quatro documentos de [docs/lgpd](../lgpd/README.md) foram preenchidos; IA conferida como read-only sem provedor externo. Pendentes: endereço da sede, revisão jurídica do DPA e do aviso, purga de retenção ligada em produção (RETENTION_SWEEP/PURGE), valor de MAIL_ENABLED, região no painel e tabletop de incidente. Estado inalterado."
               ]
             ]
           },
@@ -1732,7 +1780,11 @@
               ],
               [
                 "Estado medido",
-                "trava `AI_01_AI_02_NOT_CERTIFIED` em `release-capabilities.ts:256-260`. É um mecanismo separado do mapa condicional (`BETA_BLOCKED_AI_MODES`), por isso escapou da primeira varredura de 03/09/2026 — sem registro aqui até a reanálise do mesmo dia."
+                "trava `AI_01_AI_02_NOT_CERTIFIED` em `release-capabilities.ts:306-310`. É um mecanismo separado do mapa condicional (`BETA_BLOCKED_AI_MODES`), por isso escapou da primeira varredura de 03/09/2026 — sem registro aqui até a reanálise do mesmo dia."
+              ],
+              [
+                "Observação 25/09, noite",
+                "Captura do titular mostra `AI_MODE=read-only` na Railway; sem `AI_PROVIDER`/`OPENAI_API_KEY` no inventário de 23/09, a IA roda sobre o motor determinístico e o preflight recusa provedor externo (production-deploy-preflight.ts:394-412). Nenhum dado sai para provedor externo. Isso confirma o teto atual; não avança shadow/autonomous nem muda o estado ([registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md))."
               ]
             ]
           }
@@ -1765,6 +1817,10 @@
               [
                 "Trabalho independente",
                 "scripts de piloto e demo tenant."
+              ],
+              [
+                "Observação 25/09, noite",
+                "O [rascunho dos termos do piloto](../releases/termos-do-piloto-decisao-do-dono-PENDENTE-2026-09-25.md) define partes (operador, restaurante controlador, sponsor, encarregado), 90 dias em três blocos de 30 com revisão, compromissos das duas partes, saída com 15 dias de aviso e pré-requisitos para assinar (DPA revisado, aviso publicado, confirmações de MAIL/região/retenção, tabletop). Aceite do dono PENDENTE; nenhum restaurante nomeado; estado inalterado."
               ]
             ]
           },
@@ -1791,6 +1847,10 @@
               [
                 "Trabalho independente",
                 "entitlement model e metering fake."
+              ],
+              [
+                "Observação 25/09, noite",
+                "O dono pediu \"veja o que é melhor\" para os termos do piloto. O [rascunho](../releases/termos-do-piloto-decisao-do-dono-PENDENTE-2026-09-25.md) propõe R$ 0 no piloto sem cobrança automática (BILLING_LIFECYCLE_ENABLED=false), limites FOUNDATION_TRIAL v1 sem override, suporte por severidade sem SLA comercial e lista fechada do que fica fora; a oferta de R$ 490/filial/mês + R$ 1.500 permanece referência não aprovada. Aceite do dono PENDENTE; estado inalterado."
               ]
             ]
           },
