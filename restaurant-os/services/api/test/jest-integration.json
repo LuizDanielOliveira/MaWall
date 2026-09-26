@@ -55,6 +55,7 @@
     "<rootDir>/feature-flags/feature-flags.integration.spec.ts",
     "<rootDir>/forensics/forensics.service.spec.ts",
     "<rootDir>/integrations/channel-finance-ledger.integration.spec.ts",
+    "<rootDir>/integrations/channel-logistics-reporter.integration.spec.ts",
     "<rootDir>/integrations/channel-order-review.integration.spec.ts",
     "<rootDir>/integrations/ifood-merchant-waiver.integration.spec.ts",
     "<rootDir>/integrations/ifood-polling-pilot.integration.spec.ts",

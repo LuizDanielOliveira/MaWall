@@ -2991,6 +2991,10 @@ model DeliveryOrder {
   @@index([tenantId, branchId, promisedDeadlineAt])
   @@index([returnedAt], map: "DeliveryOrder_returnedAt_idx")
   @@index([settledAt], map: "DeliveryOrder_settledAt_idx")
+  /// Cursor da varredura de logistica (`ChannelLogisticsReporterService`):
+  /// pagina por (`updatedAt`, `id`) a partir do checkpoint. Sem este indice a
+  /// retomada vira seq scan a cada tick conforme a tabela cresce.
+  @@index([updatedAt, id], map: "DeliveryOrder_updatedAt_id_idx")
 }
 
 /// A CORRIDA (26/09/2026): UMA saida de UM entregador com N paradas encadeadas,
@@ -6046,10 +6050,13 @@ enum ProviderCommandType {
   REPORT_GOING_TO_ORIGIN
   /// O entregador esta NA LOJA para coletar.
   ///
-  /// Gatilho REAL: `DeliveryOrder.assignedAt`. Nao e o mesmo fato que o
-  /// `assignDriver` — este afirma a POSICAO do entregador, e ela e verdadeira
-  /// naquele instante por definicao do proprio schema (ASSIGNED = "ainda na
-  /// loja"). Sai logo depois do assign, na ordem da escada.
+  /// Gatilho REAL (26/09/2026): `DeliveryOrder.assignedAt` SOMENTE quando, naquele
+  /// instante, o entregador nao tinha outra entrega despachada e ainda nao
+  /// retornada (`arrivedAtOriginBasis` em `channel-logistics-reporter.service.ts`).
+  /// Atribuido nao e chegou: com o entregador na rua, o degrau so sai no
+  /// `dispatchedAt` desta entrega (carimbo do despacho, criado antes dele na
+  /// ordem da escada); sem despacho, nada e reportado. Nao e o mesmo fato que o
+  /// `assignDriver` — este afirma a POSICAO do entregador.
   REPORT_ARRIVED_AT_ORIGIN
   /// Informa que o pedido saiu para entrega com a frota propria.
   REPORT_DISPATCHED
