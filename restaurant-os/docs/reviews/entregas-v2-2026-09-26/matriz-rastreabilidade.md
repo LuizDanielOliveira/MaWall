@@ -20,81 +20,149 @@ Autoridade por campo: `deliveredAt`/`status DELIVERED` → portal (toque) ou bai
 recebe o entregador na loja (unitário ou Recolher); `courierReported*`/`courierDeclared*` → apenas
 o portal; `returnDueAt` → servidor, no relato da última parada.
 
-## 2. Requisito → implementação → consumidores → prova
+## 2. Os 130 cenários do roteiro (§25), um por linha
 
-Regra desta tabela: um ID só aparece como "PASS" quando existe um teste executado nesta sessão
-que o **cita pelo ID** ou cujo título descreve exatamente o cenário; blocos sem teste nomeado
-ficam como "mapeado por bloco" ou "sem prova nomeada". Contagem em 26/09 (após o lote 2): 46
-IDs citados por teste (A01–A05, A07, B01–B12, C07, C09, C10, D01, D03, E01–E05, M01, M05, M06,
-M13, U01–U03, U05–U11, U13, U14, U18–U20, U23, F01–F03 por título).
+Refeita em 26/09 à noite a partir do texto do roteiro. A versão anterior contava rótulos de teste
+como se fossem IDs do roteiro — os testes da doca usam numeração própria (o "U01" da doca prova
+"quatro vistas contam corridas"; o U01 do roteiro é "primeira abertura com API lenta") — e
+descrevia alguns IDs com o cenário errado (E05 é "plano expirado / duas aceitações"). Aqui a
+prova citada é a que demonstra o **resultado exigido**, pelo conteúdo do teste, não pelo rótulo.
+Nível: o mais alto alcançado com evidência nesta execução, no vocabulário do roteiro; "(parcial)"
+quando a prova cobre só parte do resultado exigido.
 
-| ID | Cenário | Implementação | Consumidores atualizados | Prova | Resultado | Pendência |
-| --- | --- | --- | --- | --- | --- | --- |
-| A01 | Duas paradas; A entregue pelo portal → A→B ativa sem baixa | `geo-sim.ts` `startsAt`/`completionStamp` | Mapbox/Leaflet (assinatura), doca | `a-perna-seguinte-nasce-do-fato.test.mjs` | PASS | prova em navegador real com Mapbox pendente (sem rede) |
-| A02 | A antes/depois do previsto → B reancorada | idem | idem | idem (2 casos + simSpeed) | PASS | — |
-| A03 | Três paradas, uma moto | idem | idem | idem | PASS | — |
-| A04 | Só Cheguei em A | inalterado (`haltReason arrived`) | — | idem | PASS | — |
-| A05 | Última entrega inicia retorno sem acerto | `movementStart` volta por `completionStamp`; doca sem `settledAt` | ActiveRow / RunCard | idem; suíte web | PASS | — |
-| A06 | ETA vencido não inventa fatos | `timerReturnSpent` | ActiveRow, i18n | `o-selo-de-eta-nao-vence-cedo`; suíte web | PASS | — |
-| A07 | Primeira parada oculta por filtro | `planRuns` lê o instantâneo inteiro | — | idem (A baixada continua origem de B) | PASS | — |
-| A08 | F5 / recarga mantém a moto na perna certa | ancoragem no fato persistido (não em estado local) | — | coberto indiretamente por A01–A03 (o cálculo é puro sobre o snapshot) | mapeado por bloco | teste nomeado pendente |
-| A09 | Reconexão do tempo real | `delivery-query-invalidation` coalescida; doca diz a idade e oferece reconectar (M13) | doca | `delivery-run-dock.behavior.test.mjs` (M13) | PASS (pela doca) | prova de reconexão do socket em si pendente |
-| A10 | Mapbox indisponível → Leaflet com selo, sem refetch escondido | `onMapboxFail` + `rd-map-degraded`; motores como alternativas | RoutesDeliveries | `delivery-map-loading.test.mjs`; gate de navegador (sem token) | PASS | — |
-| A11 | GPS fresco substitui a simulação; velho não | `couriersWithLivePosition` (≤3 min); `courier.position` invalida só snapshot+couriers | mapa, ficha | `delivery-query-invalidation.test.mjs` (4); engine lifecycle (GPS não recria o Map) | PASS (parcial) | cenário de troca fresco→simulado sem teste nomeado |
-| A12 | Dois tablets / fora de ordem | fatos vêm do servidor; CAS por `version`; realtime por corrida | doca | integração de concorrência do Recolher (B04/B05) | PASS (backend) | dois clientes simultâneos na UI sem teste |
-| B01 | Um despacho e um recolhimento; nenhuma baixa por parada | `dispatch` cria `DeliveryRun`; `DeliveryRunService.collect` | snapshot `runs[]`, portal, auditoria, realtime | integração (caminho normal); U03 (nenhum botão por parada) | PASS | — |
-| B02 | Sem modal extra de confirmar retorno/valor | resumo pré-calculado (`collect`) e `summaryVersion` | doca | U06 (sem modal) + unit do módulo | PASS | — |
-| B03 | Duplo clique/timeout após commit → um recibo | journal `delivery.run.collect`; `recoverCollect` | doca (chave por gesto) | integração (mesma chave → mesmo recibo); U06 (duplo envio morre); U10a | PASS | — |
-| B04 | Dois operadores, chaves diferentes | CAS por `version` + `ALREADY_COLLECTED` | doca (`alreadyCollected`) | integração (chave nova → 409) | PASS | — |
-| B05 | Concorre com caixa/pagamento | travas conta→entrega→caixa FOR SHARE; releitura sob trava | doca (U07: 409 com valor novo) | integração (pagamento parcial → `SUMMARY_CHANGED`; concorrência) | PASS | — |
-| B06 | Tudo pré-pago | sem recebimento em zero; sem exigir caixa | doca (U05: "sem dinheiro em espécie") | unit do módulo e do serviço | PASS | integração dedicada pendente |
-| B07 | Fundo de troco 30/70/100/50 | `buildCollectSummary` | — | `delivery-run-collect.spec.ts` | PASS | — |
-| B08 | Pagamento parcial/online durante a viagem | saldo relido sob trava | — | integração | PASS | — |
-| B09 | Cartão/Pix externo não comprovado | `electronic` separado; intenção não confirmada → `unknown`; portal declara a forma | doca (U08 resolve inline) | unit; portal 227 testes | PASS | — |
-| B10 | Diferença real | `DIFFERENCE_UNRESOLVED` sem motivo; receita nunca ajustada; auditoria `delivery.run.difference` | doca (U09) | unit do serviço; U09 | PASS | integração dedicada pendente |
-| B11 | Caixa fechado | `200 PENDING`, retorno registrado, zero pagamento, corrida aberta | doca (U11) | integração; U11 | PASS | — |
-| B12 | Duas corridas do mesmo motoboy | recolher uma não toca a outra | — | integração | PASS | — |
-| C01–C06, C08, C11 | Cadeia produtor→consumidor por evento | inventário da cadeia (§1); realtime por parada e por corrida | todos | leitura + testes de invalidação (4) | mapeado por bloco | sem prova nomeada por ID |
-| C07 | Reserva com motoboy na rua → atribuído não é chegou | `arrivedAtOriginBasis`; `DeliveryRun.returnedAt` conta como volta | iFood | unit (8 casos) + integração (COALESCE real) | PASS | validado com parceiro pendente |
-| C09 | Worker parado 40 min | checkpoint em `BackgroundJobWatermark`; sem janela fixa | iFood | unit (4) + integração (watermark real) | PASS | — |
-| C10 | 300 entregas / 1.200 comandos | paginação por `(updatedAt, id)`, lotes de 200, dedupe pelo diário | iFood | unit (4) + integração (900 comandos, 2+ páginas, escada por pedido) | PASS | — |
-| D01 | Token de outra pessoa/filial | portal escopado por tenant/branch/courier; declaração no mesmo CAS | — | `courier-link.integration.spec.ts` (14) | PASS | — |
-| D02 | Quem pode recolher | `delivery.deliver` **e** `delivery.return` no guard e na doca | doca (U13) | U13 + inventário de autoridade de rotas | PASS (por U13) | ID não citado no teste |
-| D03 | Código correto/errado/limite | inalterado; `CODE_PENDING` bloqueia o recolhimento | — | unit | PASS | — |
-| D04 | Evidência/auditoria | `delivery.settled` (`via RUN_COLLECT`), `delivery.run.returned/collected/difference`; registro de decisão redigido | — | unit do serviço; `decision-log.spec.ts` | mapeado por bloco | ID não citado |
-| D05 | Privacidade | código da porta não viaja; PII fora do registro de decisão; fixtures sem dados reais | — | `decision-log.spec.ts` (redação `customer*`) | mapeado por bloco | ID não citado |
-| E01 | Matriz direcional (mão única); dois pedidos prontos e um entregador → sair agora com os dois | `directional-matrix.ts`, `run-planner.ts`; `ArrivalService.deriveSuggestion` | API `GET /delivery/sinapse/departures`; doca (cartão); KDS (dicas) | `run-planner.spec.ts` (E01) + oráculo; `arrival.integration.spec.ts` (E01 DEPART_NOW) | PASS | ponta a ponta em ASSIST com dados reais na tela pendente |
-| E02 | Restrições duras nunca são silenciosas; um pronto e um previsto → esperar, dizendo por quem | violações nomeadas; `WAIT_FOR_READY` com `waitingForStopIds`; `blocking` na dica da cozinha | idem | `run-planner.spec.ts` (E02); `arrival.integration.spec.ts` (E02 + hints) | PASS | idem |
-| E03 | Replan preserva o prefixo executado; sem entregador → `NO_COURIER` sem sumir parada | `replanRemaining`; `deriveSuggestion` | idem | `run-planner.spec.ts` (E03); `arrival.integration.spec.ts` (E03) | PASS | idem |
-| E04 | Arco ausente não vira custo inventado | `MISSING_ARC`, `dataQuality.missingArcs`; matriz `estimate`/`mixed` declarada | doca mostra a fonte da matriz sempre | `run-planner.spec.ts` (E04); `sinapse-departures.test.mjs` | PASS | matriz do provedor pendente (sem API de matriz) |
-| E05 | Registro de decisão redigido, com ação do operador e dedupe | `decision-log.ts`; `ArrivalService` → `AiDecisionLog`; `POST .../decisions/:id/action` | doca ("Preparar despacho" / "Agora não" com motivo) | `decision-log.spec.ts`; `arrival.integration.spec.ts` (E05); `sinapse-departure-card.behavior.test.mjs` | PASS | `outcome` ainda não alimentado |
-| E06–E07 | Previsão de preparo e capacidade/qualidade nos modos observar/assistir | `prep-forecast`, `arrival-estimate`, `capacity-evaluator`, `arrival-quality`; modo por `SINAPSE_ARRIVAL_MODE` (OBSERVE registra sem mostrar) | doca (OBSERVE = sem cartão; UNKNOWN = "sem dado") | 83 testes puros; `arrival.integration.spec.ts` (OBSERVE); `sinapse-departures.test.mjs` | PASS (mapeado por bloco) | IDs não citados; perfis de qualidade não cadastrados (sempre UNKNOWN) |
-| F01 | Compatibilidade com servidor anterior (sem `runs[]`) | corrida legada por `courierId@dispatchedAt`; sem código nem valor inventado | doca | `delivery-run-dock.behavior.test.mjs` (M01c) | PASS | — |
-| F02 | Visual sem regressão | gates de design/a11y/tokens; gate de navegador em 6 viewports (H1) e `/app/delivery` hoje | — | PASS 19 / 68 / OK; navegador PASS | PASS | Mapbox real pendente |
-| F03 | Carga (pico/estresse) | fixtures 250/1000 paradas; bench geo-sim e doca | — | `bench/geo-sim.md`, `bench/dock.md` | medido em laboratório | fluidez sob gesto no pico não cumprida (rAF p95 84 ms) |
-| U01 | Quatro vistas; "Na rua" e "Recolher" contam corridas com unidade | `delivery-dock-views.ts` | doca | U01 | PASS | — |
-| U02 | Cartão é uma moto: cabeçalho, progresso, fase, linha ligada à seleção | `RunCard.tsx`, `RunLine.tsx` | doca/mapa | U02 | PASS | — |
-| U03 | Nenhum botão por parada; exceção atrás de "Mais"; Escape devolve o foco | `RunInspector.tsx` | doca | U03 | PASS | — |
-| U04 | (sem teste nomeado) | — | — | — | sem prova nomeada | — |
-| U05 | Botão diz compromisso e valor do servidor; zero é "sem dinheiro em espécie" | `run-collect.ts#collectCta` | doca | U05 | PASS | — |
-| U06 | Um clique, um POST com `If-Match`, `summaryVersion`, chave do gesto; sem modal; duplo envio morre | `run-collect.ts`, `api.deliveryRunCollect` | doca | U06 | PASS | — |
-| U07 | 409 `SUMMARY_CHANGED` volta ao mesmo cartão com valor novo e outra chave | idem | doca | U07 | PASS | — |
-| U08 | Sem forma de pagamento não há número; resolver inline | `resolutions` no POST | doca | U08 | PASS | — |
-| U09 | Registrar diferença pede valor e motivo no mesmo POST | idem | doca | U09 | PASS | — |
-| U10 | Timeout → "Confirmando…"; releitura decide; mesma chave na retentativa | `RunCollectUiState uncertain` | doca | U10a/U10b | PASS | — |
-| U11 | Caixa fechado: retorno registrado, acerto pendente, "Acertar agora" | `settlementPendingReason` | doca | U11 | PASS | — |
-| U12 | (sem teste nomeado) | — | — | — | sem prova nomeada | — |
-| U13 | Recolher exige as duas permissões; sem elas o resumo aparece e o botão não nasce | RBAC na doca | doca | U13 | PASS | — |
-| U14 | Consulta que falha com dados na tela trava o comando e diz a idade | estados honestos | doca | U14 | PASS | — |
-| U15–U17 | (sem teste nomeado) | — | — | — | sem prova nomeada | — |
-| U18 | Motoboy entrega A → portal mostra B com foco, sem voltar ao topo | `app.ts`/`render.ts` | portal | `journey-app.test.ts`, `render.test.ts` | PASS | aparelho físico pendente |
-| U19 | Portal com rede ruim: rascunho sobrevive; mesma chave na retentativa | `state.ts`, `api.ts` | portal | `state.test.ts`, `api.test.ts` | PASS | — |
-| U20 | Cliente vê "Entregue" no fato físico | `public-order-tracking.ts` (inalterado) | página pública | spec existente + leitura | PASS (por leitura) | — |
-| U21, U22, U24 | (sem teste nomeado) | — | — | — | sem prova nomeada | — |
-| U23 | Setas/Home/End movem o foco; Enter abre o inspetor; Escape fecha; nenhuma tecla comanda | teclado da doca | doca | U23 | PASS | — |
-| M01 | Antes do instantâneo "Carregando operação"; falha é a única coisa na doca; servidor anterior → corrida legada | estados honestos | doca | M01a/b/c | PASS | — |
-| M02–M04, M07–M12, M14–M16 | Movimento do mapa com orçamento | cadência 8 passos/s e posição 4 Hz; `lite` 250/500 ms; veículo paint-only; câmera só por intenção; `reduced motion`; vidro desligado sob ocupação | mapa | `delivery-map-performance.test.mjs` (14), `delivery-map-camera.test.mjs` (9), `map-quality.test.mjs` (13) | PASS (mapeado por bloco) | IDs não citados nos testes |
-| M05/M06 | Com cartão selecionado a ordem congela; novos entram no fim como "N novas" | `anchorOrder` | doca | M05/M06 | PASS | — |
-| M13 | Tempo real caído: a doca diz a idade e oferece reconectar, sem esconder a lista | estados honestos | doca | M13 | PASS | — |
-| P01 | Baseline de build e suíte | bundle por rota, suíte web | — | `check-web-bundle-budget` (delivery 397,87 / 400 KiB), suíte 3.352 | medido em laboratório | — |
-| P02–P40 | Desempenho do mapa e da doca | uma instância; 12 pinos ricos; DP progressiva com cache; qualidade adaptativa; Mapbox sob demanda; assinatura da corrida por hash exato (planRuns frio 41 → 10,5 ms no pico) | mapa/doca | `bench/geo-sim.md`, `bench/dock.md`; H2.1/H2.3/H2.8/H2.9; leaflet lifecycle; `a-assinatura-da-corrida-nao-mente.test.mjs` | medido em laboratório (mapeado por bloco) | IDs não citados; fluidez sob gesto no pico não cumprida (remedido na árvore final: rAF p95 83 ms, 27 long tasks); GPU/Mapbox real pendente |
+Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em laboratório: 10; implementado: 7; testado automaticamente (parcial): 7; integrado: 6; medido em laboratório (parcial): 3; validado visualmente (parcial): 2; validado visualmente: 2; testado automaticamente (sugestão): 1; testado automaticamente (API): 1.
+
+| ID | Cenário e resultado exigido | Prova | Nível | Pendência |
+| --- | --- | --- | --- | --- |
+| A01 | Duas paradas; A entregue pelo portal → A→B ativa sem baixa, sem F5, sem escrita de dinheiro | `a-perna-seguinte-nasce-do-fato.test.mjs`; `uma-moto-por-corrida.contract.test.mjs`; `reportDelivered` nunca grava `settledAt` (`courier-link.integration.spec.ts`) | testado automaticamente | navegador com Mapbox real (sem rede) |
+| A02 | A entregue antes/depois do previsto → próxima perna reancorada ao fato | `a-perna-seguinte-nasce-do-fato.test.mjs` (antes, depois, `simSpeed` 10, fato antes da saída) | testado automaticamente | — |
+| A03 | Três paradas → loja→A→B→C→loja, uma moto | `a-perna-seguinte-nasce-do-fato.test.mjs`; `uma-moto-por-corrida.contract.test.mjs` | testado automaticamente | — |
+| A04 | Só "Cheguei" em A → espera; não declara entrega nem pula para B | `a-perna-seguinte-nasce-do-fato.test.mjs`; `mapa-obedece-o-relato-do-motoboy.test.mjs` | testado automaticamente | — |
+| A05 | Última entrega → retorno estimado sem acerto financeiro | `a-perna-seguinte-nasce-do-fato.test.mjs` (volta só com a corrida inteira concluída, no maior carimbo) | testado automaticamente | — |
+| A06 | ETA vencido → não inventa entrega, retorno ou recebimento | `o-selo-de-eta-nao-vence-cedo.contract.test.mjs`; rótulo `timerReturnSpent`; doca sem `settledAt` como presença | testado automaticamente | — |
+| A07 | Primeira parada oculta por filtro → corrida e origem da perna seguinte preservadas | `planRuns` lê o instantâneo inteiro — `a-perna-seguinte-nasce-do-fato.test.mjs` | testado automaticamente | — |
+| A08 | F5, reconexão, outro tablet → mesmo estado e relógio do servidor | modelo puro sobre o instantâneo + `clockOffsetMs` do `serverNow` em todos os ramos (`delivery-map-performance.test.mjs`, `delivery-workspace.behavior.test.mjs`) | integrado | sem teste de recarga/reconexão ponta a ponta |
+| A09 | Mapbox indisponível → fallback coerente | `delivery-map-loading.test.mjs`; Leaflet como alternativa medida pelo orçamento; selo "mapa simplificado"; gate de navegador roda sem token | testado automaticamente | — |
+| A10 | GPS atual, velho e ausente → rótulos certos, sem moto duplicada nem estimativa como observação | posição ao vivo só ≤3 min (`couriersWithLivePosition`); `a-idade-da-posicao-e-legivel.test.mjs`; `delivery-honest-states-contract.test.mjs`; H2.1 (GPS não recria o mapa) | testado automaticamente | transição fresco→velho→ausente sem teste nomeado único |
+| A11 | Dois tablets observando → convergem após a ação do portal | `delivery.updated`/`delivery.run.updated` por filial; invalidação coalescida (`delivery-query-invalidation.test.mjs`) | integrado | sem teste com dois clientes |
+| A12 | Respostas/eventos fora de ordem → estado terminal não regride | servidor: CAS por `version` em todas as escritas da corrida (integração de concorrência); cliente: refetch sempre do servidor | integrado | sem teste de evento atrasado no cliente (ver P18) |
+| B01 | Corrida com valores conhecidos → um despacho e um recolhimento | `delivery-run-collect.integration.spec.ts` (caminho normal); doca: nenhum botão por parada | testado automaticamente | — |
+| B02 | Recolhimento normal → sem modal extra | doca: "um clique, um POST com If-Match… sem modal" | testado automaticamente | — |
+| B03 | Duplo clique/timeout após commit → um recibo | integração "mesma chave → mesmo recibo, UM recebimento"; doca: releitura pós-timeout | testado automaticamente | — |
+| B04 | Dois operadores, chaves diferentes → invariante impede o segundo | integração "chave nova → 409" e "dois recolhimentos concorrentes"; unit "tela velha recebe ALREADY_COLLECTED" | testado automaticamente | — |
+| B05 | Recolhimento concorre com caixa/pagamento | integração "pagamento parcial durante a viagem" + concorrência; travas conta→entrega→caixa | testado automaticamente | R1-4 (deadlock de estoque entre corridas) em follow-up |
+| B06 | Todos pré-pagos → nenhum recebimento na porta | unit do módulo e do serviço ("tudo pre-pago nao pede caixa") | testado automaticamente | integração dedicada |
+| B07 | Fundo de troco do exemplo → recolher 100, venda 70, fundo 30 | `delivery-run-collect.spec.ts`; integração do caminho normal | testado automaticamente | — |
+| B08 | Pagamento parcial/online durante a viagem | integração (esperado menor + `SUMMARY_CHANGED`) | testado automaticamente | — |
+| B09 | Cartão/Pix externo não comprovado → não vira dinheiro nem confirmação | pré-pago é o comprovado; `NOT_RECEIVED` sem pagamento inventado (unit + integração "pix online nao confirmado") | testado automaticamente | — |
+| B10 | Diferença real → exceção auditada, receita intacta | unit do serviço; integração "contagem curta no caixa fechado" | testado automaticamente | — |
+| B11 | Caixa fechado → acerto pendente explícito | integração "caixa fechado: 200 PENDENTE…"; doca "retorno registrado · acerto pendente"; corrida pendente continua no painel | testado automaticamente | — |
+| B12 | Duas corridas do mesmo motoboy | integração "duas corridas do mesmo motoboy" | testado automaticamente | — |
+| C01 | Balcão/link/iFood → origem, modalidade, financeiro e logística preservados | despacho e baixa mantêm o núcleo existente; `channel-shipping-contract.test.mjs` (base) | integrado | caminhos de canal não reavaliados um a um nesta execução |
+| C02 | Agendado futuro → não preparar/despachar antes da janela | — | não iniciado | Sinapse não filtra agendados; comportamento da base não reavaliado |
+| C03 | Pedido ainda na cozinha → não embarcar como pronto; explicar | Sinapse: `WAIT_FOR_READY` com `waitingForStopIds` (integração E02) e selo no KDS | testado automaticamente (sugestão) | o despacho manual não bloqueia; a doca não mostra prontidão fora do ASSIST |
+| C04 | Endereço alterado após prévia → plano revisado | digest do plano inclui coordenadas; assinatura da corrida inclui lat/lng da parada | implementado | sem teste de alteração de endereço após prévia |
+| C05 | Parada cancelada → remanescente e retorno corretos | unit "cancelada nao cobra e nao devolve nada"; geo-sim trata cancelada como concluída para a volta | testado automaticamente | estorno no domínio próprio não reavaliado |
+| C06 | Entrega física versus estoque → um efeito, não dois | recolhimento baixa pelo núcleo único (integração) | testado automaticamente | R1-4 (ordem global de travas de ingrediente) em follow-up |
+| C07 | Reserva com motoboy na rua → não reportar chegada à origem | `arrivedAtOriginBasis` (unit 8 + integração com `DeliveryRun.returnedAt`) | testado automaticamente | validado com parceiro pendente (sem sandbox) |
+| C08 | Entregador externo ativo → sem atribuição conflitante | — | não iniciado | comportamento da base não reavaliado |
+| C09 | Worker parado > 15 min → intenções recuperáveis | checkpoint em `BackgroundJobWatermark` (unit + integração) | testado automaticamente | — |
+| C10 | Mais de 200 transições → sem perda por janela | paginação por `(updatedAt, id)` (unit + integração com 900 comandos) | testado automaticamente | — |
+| C11 | Parceiro aceitou, resposta perdida → sem contratação duplicada | `integration-provider-command-replay.integration.spec.ts` (base) | integrado | não reexecutado nesta sessão; sem sandbox |
+| D01 | Token de outra pessoa/filial/tenant | `courier-link.integration.spec.ts` (14) | testado automaticamente | — |
+| D02 | Link revogado e comando offline antigo → rejeitado | `courier-link.guard.spec.ts` (inexistente, vencido, revogado e errado recebem o mesmo 404) | testado automaticamente | comando offline antigo contra corrida nova sem teste nomeado |
+| D03 | Código correto/errado/limite/retry | unit do portal; `CODE_PENDING` bloqueia o recolhimento | testado automaticamente | — |
+| D04 | Troca de filial/sessão → nenhum cache anterior | `queryClient.clear()` na troca de sessão (`providers.tsx`); chaves da doca sem filial | implementado | sem teste nomeado de troca de filial |
+| D05 | Cliente público não vê outros clientes | `public-order-tracking.spec.ts` (treze campos fixos, allow-list) | testado automaticamente | — |
+| E01 | Matriz dirigida com mão única | `run-planner.spec.ts` (E01) + oráculo; integração `arrival` (DEPART_NOW) | testado automaticamente | ponta a ponta em ASSIST na tela |
+| E02 | Capacidade/prazos/produção → plano viável ou impossibilidade explicada | `run-planner.spec.ts` (E02); integração `arrival` (WAIT_FOR_READY + dicas) | testado automaticamente | — |
+| E03 | Prefixo já executado → histórico intacto | `run-planner.spec.ts` (E03) | testado automaticamente | replan não está ligado a um gatilho da doca |
+| E04 | Sem dados/roteador/timeout → fallback honesto, operação manual preservada | `run-planner.spec.ts` (E04); `run-planner.budget.spec.ts` (PARTIAL/TIME_BUDGET); OBSERVE não mostra nada; despacho manual intacto | testado automaticamente | — |
+| E05 | Plano expirado / duas aceitações simultâneas → sem superalocação | plano expirado nunca aparece como atual (`sinapse-departures.test.mjs`); aceitar não aloca — o despacho segue o CAS existente | implementado | não há reserva; duas aceitações simultâneas sem teste |
+| E06 | Previsão versus promessa → atraso não some | `promisedDeadlineAt` congelado; `run-planner.spec.ts` (atraso contado contra a promessa); geo-sim: promessa não vence cedo | testado automaticamente | — |
+| E07 | Qualidade sem amostra → regra ou indisponível | `arrival-quality.spec.ts` (UNKNOWN sem perfil/amostra; taxa só com amostra mínima); doca: "sem dado" | testado automaticamente | perfis de qualidade não cadastrados (sempre UNKNOWN) |
+| F01 | Clientes antigos e novos → contratos compatíveis | doca "servidor anterior (sem runs) — corrida legada, nada inventado"; migrations aditivas; chave `legacy:` | testado automaticamente | ensaio de rollout com dois clientes |
+| F02 | Regressão visual e acessibilidade | `check-web-design-contract` 19, `check-web-accessibility-contract` 68, gate de navegador (6 viewports na doca; `/app/delivery` na árvore final) | validado visualmente (parcial) | comparação de capturas antes/depois; leitor de tela real |
+| F03 | Carga representativa | `bench/geo-sim.md`, `bench/dock.md` | medido em laboratório | sem GPU/Mapbox; sem 30 min (P05) |
+| U01 | Primeira abertura com API lenta → sem zero falso | doca: "antes do instantaneo 'Carregando operacao' — nenhum zero" | testado automaticamente | — |
+| U02 | Vazio confirmado versus consulta falha | doca: "sem instantaneo E com falha, o erro e a unica coisa"; `delivery-honest-states-contract.test.mjs` | testado automaticamente | — |
+| U03 | Corrida com 2/3 paradas → um card e uma linha; unidade explícita | doca: "quatro vistas… contam corridas com a unidade", "o cartao e uma moto" | testado automaticamente | — |
+| U04 | Pronto, cozinha e reserva futura → motivos úteis na fila | — | não iniciado | prontidão da cozinha não viaja no DTO da doca |
+| U05 | Despacho com composição conhecida → mesmos pedidos da prévia | fluxo de despacho da base; prévia de rota (`a-lupa-simula-e-nao-cria.contract.test.mjs`) | integrado | não reavaliado contra a corrida nova |
+| U06 | Recolhimento normal → um gesto | doca: "um clique, um POST… sem modal" | testado automaticamente | — |
+| U07 | Valor muda durante a interação → não confirma versão não mostrada | doca: 409 `SUMMARY_CHANGED`; releitura com outra versão/resumo fecha a chave | testado automaticamente | — |
+| U08 | Lista reordena durante pointerdown → clique na mesma corrida | ordem congela com ponteiro, seleção ou inspetor (`useAnchoredOrder`); doca: "a ordem congela" | testado automaticamente | — |
+| U09 | Card selecionado recebe atualização → seleção e foco preservados | `key` = id da corrida; doca: ordem ancorada e "N novas" | testado automaticamente | — |
+| U10 | Valores/endereços longos → sem corte essencial | — | não iniciado | sem teste de texto longo na doca nova |
+| U11 | Seleção mapa↔lista | doca: "linha da corrida ligada a selecao"; `o-clique-no-card-responde.contract.test.mjs` | testado automaticamente | — |
+| U12 | Pan manual após acompanhar → câmera não é tomada | `delivery-map-camera.test.mjs` (câmera só por intenção); "never takes the camera during overview updates" | testado automaticamente | — |
+| U13 | Inspetor e bottom sheet não escondem CTA; sem modais empilhados | inspetor único não modal; foco devolvido ao gatilho (inclusive ao trocar de corrida) | testado automaticamente | bottom sheet no celular sem teste nomeado |
+| U14 | Teclado e leitor de tela | doca: setas/Home/End/Enter/Escape; lista textual dos pinos leves com rótulo; gate de acessibilidade 68 | testado automaticamente | leitor de tela real |
+| U15 | Temas claro/escuro | `leaflet-map-theme.behavior.test.mjs`; contratos de design | testado automaticamente (parcial) | capturas nos dois temas |
+| U16 | Tablet e notebook baixo | gate de navegador em 6 viewports (doca) | validado visualmente | — |
+| U17 | Celular, teclado virtual e zoom 200% | gate de navegador inclui celular | validado visualmente (parcial) | zoom 200% e teclado virtual |
+| U18 | Motoboy entrega A → portal mostra B | `journey-app.test.ts`, `render.test.ts` | testado automaticamente | aparelho físico |
+| U19 | Portal com rede ruim | `state.test.ts`, `api.test.ts` | testado automaticamente | aparelho físico |
+| U20 | Cliente vê o fato físico sem esperar dinheiro | `public-order-tracking.ts` não lê `settledAt`/`returnedAt` (leitura + spec) | testado automaticamente | — |
+| U21 | KDS/expedição recebem previsão compacta sem reordenar | `kds-departure-hints.test.mjs` (selo; a fila não reordena; hora ilegível não entra) | testado automaticamente | ponta a ponta em ASSIST |
+| U22 | Histórico/caixa após recolhimento → mesmo recibo | `GET /delivery/runs/:id/receipt` (unit "o recibo"); pagamentos pelo núcleo único | testado automaticamente (API) | tela financeira do recibo por corrida |
+| U23 | Busca local não vira consulta externa | bench da doca: 8 teclas, 0 chamadas fora da allowlist; busca da lupa enquanto digita | medido em laboratório | — |
+| U24 | Plano Sinapse expirado/incompleto → condição explícita | `sinapse-departures.test.mjs` (expirado, `expiresAt` ilegível); status PARTIAL/INFEASIBLE exibido | testado automaticamente | — |
+| M01 | Refetch sem mudança → não pisca nem remonta | H2.1 (`map-engine-lifecycle.test.mjs`); cartões com `key` estável | testado automaticamente | — |
+| M02 | A antes/depois da previsão → B nasce no fato durante a transição | `a-perna-seguinte-nasce-do-fato.test.mjs` | testado automaticamente | — |
+| M03 | Animação interrompida/desativada → comandos corretos | comandos não dependem de `transitionend`; sinais saem em `animationend`/`animationcancel` sem timer (contrato de paridade) | testado automaticamente | — |
+| M04 | Última entrega → volta correta, não antes | `a-perna-seguinte-nasce-do-fato.test.mjs` (fora de ordem: nada volta antes de todas) | testado automaticamente | — |
+| M05 | Falha do recolhimento → nenhum sucesso falso | doca: timeout, 5xx, releitura que falha ("conferir de novo") | testado automaticamente | — |
+| M06 | Sucesso do recolhimento → feedback curto, recibo acessível | doca: recibo acessível; "Ver recibo" só com id do servidor | testado automaticamente | — |
+| M07 | Movimento reduzido → mesmas ações sem voo | `delivery-map-camera.test.mjs` (reduced motion nunca anima) | testado automaticamente | — |
+| M08 | Troca rápida de seleção → movimento anterior cancelado | `delivery-map-camera.test.mjs` (limpeza de animação) | testado automaticamente (parcial) | teste de seleções em rajada |
+| M09 | GPS recente→velho→novo → sem moto duplicada nem percurso inventado | posição ao vivo só ≤3 min; H2.1 (GPS não recria marcadores) | testado automaticamente (parcial) | sequência completa sem teste nomeado |
+| M10 | Aba suspensa e retomada → mostra agora, sem replay | medidor: intervalo maior que a janela é sono; `markGap` ao acordar | testado automaticamente (parcial) | retomada após 5 min não executada |
+| M11 | Card saindo durante interação → sem alvo fantasma | ordem ancorada com ponteiro/seleção | testado automaticamente (parcial) | saída do cartão sob o dedo sem teste nomeado |
+| M12 | Inspetor abre/fecha sem resize do canvas por quadro | — | não iniciado | sem medição |
+| M13 | Dinheiro atualiza → valor final exato, sem intermediários | doca: "o botao diz o compromisso e o valor final do servidor"; valor tabular nunca animado | testado automaticamente | — |
+| M14 | Eventos duplicados → efeito não se repete | sinais trocados só na transição; ping só em veículo novo (contrato de paridade) | testado automaticamente | — |
+| M15 | Moto e rótulo no motor do mapa → não quebram o wrapper | "mapbox vehicle animation is paint-only" (`delivery-map-performance.test.mjs`) | testado automaticamente | — |
+| M16 | Teste visual separado do temporal | gate de navegador (composição) e bench da doca (quadros, long tasks) | medido em laboratório | capturas determinísticas antes/depois |
+| P01 | Baseline antes/depois | bench geo-sim (antes/depois da assinatura) e bench da doca (antes/depois do lote 2) | medido em laboratório | — |
+| P02 | Pico com pan/zoom e GPS | bench da doca no pico (gestos) | medido em laboratório | **não cumprido**: rAF p95 83 ms; rajada de GPS não incluída |
+| P03 | Buscar enquanto o mapa move | bench: 8 teclas durante o roteiro; 0 chamadas externas | medido em laboratório | — |
+| P04 | Despachar/recolher com mapa ocupado | — | não iniciado | sem medição de comando sob carga |
+| P05 | 30 min de operação | — | não iniciado | teste de permanência não executado |
+| P06 | 20 montagens/desmontagens | H2.9 (`map-engine-lifecycle.test.mjs`); `leaflet-engine-lifecycle.test.mjs` | testado automaticamente | — |
+| P07 | GPS sem mudança de rota | H2.1 (GPS não reescreve rotas) | testado automaticamente | — |
+| P08 | Tick do ETA não rerenderiza a página | "the clock subscribes only time-dependent leaves" | testado automaticamente | — |
+| P09 | Hover/seleção localizado | fonte de rotas escrita só por plano, seleção ou nível | testado automaticamente | — |
+| P10 | Fonte dinâmica limitada e versionada | `routesCollection` por assinatura; `setDataCalls` no diagnóstico | testado automaticamente | — |
+| P11 | Mil paradas sintéticas | bench geo-sim estresse (planRuns frio 19,9 ms) | medido em laboratório (parcial) | doca não medida com 1.000 paradas |
+| P12 | Rotas com muitos vértices | `geometria-progressiva.test.mjs` | testado automaticamente | — |
+| P13 | Simplificação não altera valor/distância | "a simplificacao e do DESENHO" (moto mede a perna cheia) | testado automaticamente | — |
+| P14 | Muitos motoboys → um agendador | contrato: dois rAF de sempre; laço por timer | testado automaticamente | — |
+| P15 | CPU-bound no planejador | `run-planner.budget.spec.ts` (orçamento e cancelamento) | testado automaticamente | — |
+| P16 | Plano obsoleto descartado por versão | `expiresAt`/`inputsDigest`; plano vencido não aparece | implementado | não há worker; sem teste de plano tardio |
+| P17 | Rajada de eventos | `delivery-query-invalidation.test.mjs` (coalescência sem perda) | testado automaticamente | — |
+| P18 | Snapshot atrasado após evento novo | — | não iniciado | após 409 a doca aplica `current` e invalida; reversão por réplica atrasada não testada |
+| P19 | Mudança financeira isolada | "a assinatura do plano ignora dinheiro, baixa, conta e versao" | testado automaticamente | — |
+| P20 | Troca de tema | H2.1 (tema não recria o mapa) | testado automaticamente | — |
+| P21 | Abrir doca/inspetor repetidamente | bench: heap estável em 3 ciclos | medido em laboratório (parcial) | 20 ciclos do inspetor |
+| P22 | Sem intenção de câmera | `delivery-map-camera.test.mjs` | testado automaticamente | — |
+| P23 | Snapshot leve | bytes medidos por perfil (bench geo-sim); histórico só com `includeReturned` | medido em laboratório | — |
+| P24 | Portal envia posição sem recálculo amplo | `courier.position` invalida só snapshot e entregadores | testado automaticamente | — |
+| P25 | CDN/tiles/estilo falham | gate de navegador e bench sem tiles; selo de mapa simplificado | validado visualmente | — |
+| P26 | Perda/restauração WebGL | H2.8 | testado automaticamente | GPU real |
+| P27 | Automático detecta carga sustentada | `map-quality.test.mjs` (histerese, pausa de câmera) | testado automaticamente | — |
+| P28 | Modo leve: mesmos comandos, melhora medida | diagnóstico registra `lite` no pico | medido em laboratório (parcial) | comparação completo × leve não medida |
+| P29 | Aba oculta 5 min | `markGap` na visibilidade; intervalo longo é sono | testado automaticamente (parcial) | retomada real não executada |
+| P30 | Histórico de 10 mil registros | bench geo-sim perfil histórico | medido em laboratório | — |
+| P31 | Sessão/filial muda | `queryClient.clear()` na troca de sessão | implementado | sem teste (ver D04) |
+| P32 | Vários componentes observam a operação | consultas compartilhadas por chave (TanStack Query) | implementado | sem contagem de conexões |
+| P33 | Cálculo pesado de distância | geometria em cache; matriz da Sinapse no servidor sem provedor | implementado | sem medição dedicada |
+| P34 | Leitura de snapshot em carga | — | não iniciado | consultas/CPU do servidor não medidas (R3-M7) |
+| P35 | Long tasks e frame pacing | bench da doca (long tasks + intervalos de rAF) | medido em laboratório | — |
+| P36 | Responsividade versus rede | — | não iniciado | INP separado da latência não medido |
+| P37 | Máquina de referência limitada | bench em 4 vCPUs sem GPU, declarado não equivalente | medido em laboratório | validado em aparelho pendente |
+| P38 | Bundle/SDK sob demanda | Mapbox e Leaflet sob demanda; `check-web-bundle-budget` PASS | testado automaticamente | folga de 0,43 KiB na rota |
+| P39 | Telemetria de performance limitada | `map-diagnostics.test.mjs` (buffer limitado, desligado é no-op) | testado automaticamente | overhead não medido |
+| P40 | Sem mapa, backend saudável | doca funciona com o mapa ausente (testes montam sem motor); fallback Leaflet | testado automaticamente (parcial) | — |
+
+Invariantes do §25.1 (testes além da tabela): tempo sozinho não movimenta dinheiro (A06, `o-selo-de-eta-nao-vence-cedo`); entrega física não depende de recolhimento (A01, A05); recolhimento não duplica fatos físicos (retorno first-write, `collectedAt` first-write); nenhuma parada pula de tentativa por retry antigo (CAS por versão; D02 parcial); nenhum trajeto observado é inventado em lacuna de GPS (A10/M09 parcial).
