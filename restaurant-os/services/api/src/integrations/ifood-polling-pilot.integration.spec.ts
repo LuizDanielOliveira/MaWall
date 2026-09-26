@@ -1,0 +1,927 @@
+import { randomUUID } from 'node:crypto';
+import type { ConfigService } from '@nestjs/config';
+import {
+  IntegrationAuthorityMode,
+  IntegrationConnectionStatus,
+  IntegrationEntityType,
+  IntegrationMode,
+  IntegrationReconciliationStatus,
+  IntegrationSyncRunStatus,
+  OrderChannel,
+  OrderOrigin,
+  OrderStatus,
+  ProviderCommandStatus,
+  ProviderCommandType,
+  StationType,
+} from '@prisma/client';
+import { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
+import { PrismaService } from '../database/prisma.service';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
+import { AdapterRegistryService } from './adapter-registry.service';
+import { IfoodAdapter } from './adapters/ifood.adapter';
+import { ChannelOrderProgressService } from './channel-order-progress.service';
+import { ChannelOrderReviewService } from './channel-order-review.service';
+import type { AdapterContext } from './contracts/integration-adapter';
+import { InMemoryIfoodOrderReadStore } from './ifood-order-read-ledger';
+import { IntegrationProductLinksService } from './integration-product-links.service';
+import { IntegrationSyncService } from './integration-sync.service';
+import {
+  ScriptedSecretResolver,
+  ScriptedTransport,
+  goldenJson,
+  type ScriptEntry,
+} from '../../test/provider-harness';
+
+/**
+ * O CAMINHO INTEIRO do pedido do iFood por polling, contra o Postgres real.
+ *
+ * Cada trecho deste caminho ja tem prova propria: o adapter contra o
+ * transporte roteirizado (ifood.adapter.spec), a materializacao contra o
+ * banco (integration-replay-reconciliation), o aceite (channel-order-review
+ * .integration.spec), o vinculo de produto (integration-product-links
+ * .integration.spec) e o escoamento do diario (integration-provider-command
+ * -replay). O que NENHUMA delas prova e que as pecas se encaixam: que o
+ * registro canonico que o adapter produz a partir do payload REAL do parceiro
+ * e o registro que o materializador sabe ler, que o vinculo gravado pela tela
+ * de produtos e o que a leitura seguinte encontra, e que o aceite humano sobre
+ * o pedido materializado pelo polling e o que abre comanda e enfileira o
+ * comando que o drain manda ao parceiro.
+ *
+ * O que e de PRODUCAO aqui: adapter, registro, scheduler, materializador,
+ * revisao, progresso e diario, sobre o banco descartavel. O que e DUBLE,
+ * dito por inteiro (ver `buildPilot`):
+ * - o FIO: `ScriptedTransport` responde no lugar do iFood com os goldens
+ *   versionados (`events-placed.json`, `order-detail.json`, `token-ok.json`);
+ * - o servico de conexoes: `findScoped` e `context` leem a linha real do
+ *   banco, mas `assertConnectionSecretScope` e
+ *   `assertConnectionExecutionPolicy` sao no-op — a politica de execucao
+ *   (modo, escopo do segredo) NAO esta em prova aqui;
+ * - entitlements (sempre habilitado), realtime (`emitToBranch` capturado),
+ *   baixa de estoque e geocodificador (ambos vazios).
+ *
+ * O que fica FORA, dito por inteiro:
+ * - o ack do polling NAO passa pelo diario fora de producao (o registro
+ *   `ACKNOWLEDGE_EVENTS` so existe com autorizacao de producao vigente); aqui
+ *   ele e provado NO FIO, pelo POST /events/acknowledgment;
+ * - a transicao da Central de Rotas que carimba `dispatchedAt` tem suite
+ *   propria (delivery/*); aqui o carimbo e escrito a mao e o que se prova e a
+ *   varredura que o le e o comando que sai dele;
+ * - o piso de 30 s entre pollings (P1-5) e provado em integration-sync
+ *   .service.spec; aqui a segunda leitura e adiantada a mao para o teste nao
+ *   dormir;
+ * - a ordem preparo -> despacho (passos 4 e 5) e a do drain de producao:
+ *   `createdAt` ascendente, sem desempate. A coluna tem precisao de
+ *   milissegundo e os dois upserts saem de transacoes separadas no mesmo
+ *   tick; se cairem no MESMO milissegundo a ordem fica indefinida. Risco
+ *   conhecido, herdado da producao e nao observado nas rodadas locais.
+ */
+describe('piloto do iFood por polling (banco real)', () => {
+  const MERCHANT_REF = 'MERCHANT-ID-PLACEHOLDER';
+  const IFOOD_CREDENTIALS = JSON.stringify({
+    clientId: 'IFOOD-CLIENT-ID-PLACEHOLDER',
+    clientSecret: 'IFOOD-CLIENT-SECRET-PLACEHOLDER',
+  });
+  const SECRET_REF = 'secret://ifood/piloto-placeholder';
+  const REASON = 'Cardapio do iFood conferido com o dono da loja.';
+  /** A revisao NAO e a default (1): so assim o vinculo revisao->conexao e visivel. */
+  const EXECUTION_REVISION = 2;
+
+  const fixture = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      fixture.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
+
+  let prisma: PrismaService;
+  let tenantId: string;
+  let branchId: string;
+  let connectionId: string;
+  let publicId: string;
+  let userId: string;
+  let kitchenStationId: string;
+  let barStationId: string;
+  let comboId: string;
+  let refriId: string;
+
+  const user = (): JwtPayload => ({
+    sub: userId,
+    tenantId,
+    branchId,
+    email: 'op@test.local',
+  });
+
+  beforeAll(async () => {
+    const connectionString = process.env.DATABASE_URL;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !connectionString ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    prisma = fixture.createPrisma(configService(connectionString));
+    await prisma.onModuleInit();
+  });
+
+  afterAll(async () => {
+    if (prisma) await prisma.onModuleDestroy();
+  });
+
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    branchId = randomUUID();
+    connectionId = randomUUID();
+    publicId = randomUUID();
+    userId = randomUUID();
+    kitchenStationId = randomUUID();
+    barStationId = randomUUID();
+    comboId = randomUUID();
+    refriId = randomUUID();
+
+    await fixture.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Piloto iFood por polling',
+        slug: `piloto-ifood-${randomUUID()}`,
+      },
+    });
+    await tenantFixture.runInTenant(async () => {
+      await prisma.branch.create({
+        data: {
+          id: branchId,
+          tenantId,
+          name: 'Principal',
+          slug: `principal-${randomUUID()}`,
+        },
+      });
+      await prisma.user.create({
+        data: {
+          id: userId,
+          tenantId,
+          branchId,
+          email: `op-${randomUUID()}@test.local`,
+          name: 'Operador',
+          passwordHash: 'x',
+        },
+      });
+      await prisma.kitchenStation.createMany({
+        data: [
+          {
+            id: kitchenStationId,
+            tenantId,
+            branchId,
+            name: 'Cozinha',
+            type: StationType.KITCHEN,
+          },
+          {
+            id: barStationId,
+            tenantId,
+            branchId,
+            name: 'Bar',
+            type: StationType.BAR,
+          },
+        ],
+      });
+      const category = await prisma.category.create({
+        data: { tenantId, branchId, name: 'Geral', sortOrder: 1 },
+      });
+      // Dois produtos em DUAS estacoes: e o que torna "uma comanda por
+      // estacao" uma afirmacao, e nao uma coincidencia de um item so.
+      await prisma.product.createMany({
+        data: [
+          {
+            id: comboId,
+            tenantId,
+            branchId,
+            categoryId: category.id,
+            name: 'Combo',
+            priceCents: 2995,
+            kitchenStationId,
+          },
+          {
+            id: refriId,
+            tenantId,
+            branchId,
+            categoryId: category.id,
+            name: 'Refrigerante',
+            priceCents: 700,
+            kitchenStationId: barStationId,
+          },
+        ],
+      });
+      await prisma.integrationConnection.create({
+        data: {
+          id: connectionId,
+          publicId,
+          tenantId,
+          branchId,
+          provider: 'ifood',
+          adapterVersion: 1,
+          displayName: 'Loja piloto',
+          // O adapter do iFood declara `mode = 'READ_ONLY'`. Em producao a
+          // politica de execucao da conexao exige o modo correspondente; neste
+          // spec esse guarda e no-op (ver `buildPilot`), a linha so espelha o
+          // que a producao gravaria.
+          mode: IntegrationMode.READ_ONLY,
+          status: IntegrationConnectionStatus.ACTIVE,
+          executionRevision: EXECUTION_REVISION,
+          externalAccountRef: MERCHANT_REF,
+          secretRef: SECRET_REF,
+          config: { merchantId: MERCHANT_REF },
+        },
+      });
+      // Matriz de autoridade: sem esta linha o kill switch nega materializar,
+      // abrir comanda e comandar o provedor, e o caminho inteiro passaria por
+      // vacuidade (espelho puro, sem pedido, sem comando).
+      await prisma.integrationAuthorityPolicy.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          entityType: IntegrationEntityType.ORDER,
+          authorityMode: IntegrationAuthorityMode.RESTAURANT_OS_SOR,
+          ownsOrderLifecycle: true,
+          ownsStockEffects: true,
+          ownsKitchenTickets: true,
+          reason: 'piloto de canal no ambiente de teste',
+        },
+      });
+    });
+  });
+
+  /**
+   * O detalhe do pedido como o parceiro o devolve, a partir do golden
+   * versionado. Sobre o golden entram so o que este caminho precisa exercitar
+   * e o golden nao traz: um segundo item (para a segunda estacao) e a entrega
+   * com frota PROPRIA e endereco (para a Central de Rotas e o despacho).
+   */
+  function orderDetail() {
+    const detail = goldenJson<{
+      total: Record<string, number>;
+      items: Array<Record<string, unknown>>;
+      delivery?: Record<string, unknown>;
+    }>('ifood', 'order-detail.json');
+    detail.items.push({
+      id: 'item-2',
+      externalCode: 'SKU-REFRI',
+      name: 'Refrigerante',
+      quantity: 1,
+      unitPrice: 7.0,
+      totalPrice: 7.0,
+    });
+    detail.total.orderAmount = 66.9;
+    detail.delivery = {
+      deliveredBy: 'MERCHANT',
+      deliveryAddress: {
+        formattedAddress: 'Av. Central, 1000',
+        neighborhood: 'Jardim',
+        coordinates: { latitude: -23.561, longitude: -46.655 },
+      },
+    };
+    return detail;
+  }
+
+  /**
+   * O roteiro do fio. Rotas mais especificas ANTES das genericas (a regra do
+   * transporte e "primeiro fragmento contido na URL"): `/orders/order-1/
+   * confirm` antes de `/orders/order-1`. A ultima entrada de cada fila repete
+   * para sempre — e o que deixa a SEGUNDA leitura encontrar o polling vazio.
+   */
+  function script(
+    overrides: Partial<Record<string, ScriptEntry[]>> = {},
+  ): Record<string, ScriptEntry[]> {
+    return {
+      '/oauth/token': [
+        { status: 200, body: goldenJson('ifood', 'token-ok.json') },
+      ],
+      'events:polling': [
+        { status: 200, body: goldenJson('ifood', 'events-placed.json') },
+        { status: 204 },
+      ],
+      'events/acknowledgment': [{ status: 202 }],
+      '/order/v1.0/orders/order-1/confirm': [{ status: 202 }],
+      '/order/v1.0/orders/order-1/startPreparation': [{ status: 202 }],
+      '/order/v1.0/orders/order-1/dispatch': [{ status: 202 }],
+      '/order/v1.0/orders/order-1': [{ status: 200, body: orderDetail() }],
+      ...overrides,
+    };
+  }
+
+  /**
+   * As pecas de producao sobre o fio roteirizado. Os dubles alem do
+   * transporte, todos listados no cabecalho: o servico de conexoes
+   * (`findScoped` le a linha real do banco e `context` monta o contexto do
+   * adapter a partir dela — sem selar segredo, porque o resolvedor de segredo
+   * do harness ja responde pela credencial; os dois `assert*` sao no-op),
+   * entitlements, realtime, baixa de estoque e geocodificador.
+   */
+  function buildPilot(overrides: Partial<Record<string, ScriptEntry[]>> = {}) {
+    const transport = new ScriptedTransport(script(overrides));
+    const adapter = new IfoodAdapter(
+      new ScriptedSecretResolver(IFOOD_CREDENTIALS),
+      transport,
+      undefined,
+      undefined,
+      new InMemoryIfoodOrderReadStore(),
+    );
+    const registry = new AdapterRegistryService([adapter]);
+    const connections = {
+      findScoped: (tenant: string, branch: string, id: string) =>
+        prisma.integrationConnection.findFirstOrThrow({
+          where: { tenantId: tenant, branchId: branch, publicId: id },
+        }),
+      assertConnectionSecretScope: jest.fn(),
+      assertConnectionExecutionPolicy: jest.fn(),
+      context: (connection: {
+        id: string;
+        tenantId: string;
+        branchId: string;
+        adapterVersion: number;
+        executionRevision?: number;
+        secretRef: string | null;
+        config: unknown;
+      }): AdapterContext => ({
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+        adapterVersion: connection.adapterVersion,
+        executionRevision: connection.executionRevision,
+        secretRef: connection.secretRef,
+        config: (connection.config ?? {}) as Record<string, unknown>,
+      }),
+    };
+    const entitlements = {
+      resolveMany: jest
+        .fn()
+        .mockResolvedValue([
+          { capability: 'integrations.connections.max', enabled: true },
+        ]),
+    };
+    const realtime = { emitToBranch: jest.fn() };
+    const progress = new ChannelOrderProgressService(prisma);
+    const sync = new IntegrationSyncService(
+      prisma,
+      connections as never,
+      registry,
+      entitlements as never,
+      realtime as never,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      // O satelite que enfileira START_PREPARATION e DISPATCH_ORDER no tick.
+      progress,
+    );
+    // StockService e geocodificador dublados pelo MESMO motivo do spec de
+    // revisao: a baixa de estoque exige ficha tecnica e tem suite propria;
+    // rede nao entra em teste de banco. O endereco vem do espelho.
+    const stock = {
+      consumeOrderItemsAtTiming: jest.fn(() => Promise.resolve([])),
+    };
+    const addressSearch = { search: jest.fn(() => Promise.resolve([])) };
+    const review = new ChannelOrderReviewService(
+      prisma,
+      realtime as never,
+      new AuditLogService(prisma),
+      stock as never,
+      addressSearch as never,
+    );
+    const productLinks = new IntegrationProductLinksService(
+      prisma,
+      connections as never,
+    );
+    return {
+      transport,
+      sync,
+      review,
+      progress,
+      productLinks,
+      realtime,
+      stock,
+    };
+  }
+
+  /**
+   * Jobs de PLATAFORMA (scheduler e varredura de escoamento) rodam em escopo
+   * de sistema, como o BackgroundJobProcessor os roda em producao — e nao no
+   * escopo do tenant do teste.
+   */
+  function scheduler<T>(callback: () => Promise<T>) {
+    return fixture.tenantContext.runWithSystemScope(
+      {
+        name: 'background-job-execution',
+        owner: 'BackgroundJobProcessor.process',
+        subject: 'integration.sync',
+        reason: 'Executar o scheduler global de sincronizacao no piloto',
+      },
+      callback,
+    );
+  }
+
+  function startPolling(sync: IntegrationSyncService) {
+    return sync.start({
+      tenantId,
+      branchId,
+      publicId,
+      stream: 'orders',
+      trigger: 'piloto-polling',
+    });
+  }
+
+  function linkProducts(
+    productLinks: IntegrationProductLinksService,
+    links: Array<{
+      productId: string;
+      partnerName: string;
+      partnerCode: string;
+    }>,
+    issueId?: string,
+  ) {
+    return productLinks.save(user(), publicId, {
+      links,
+      reason: REASON,
+      issueId,
+    });
+  }
+
+  function commands() {
+    return prisma.providerCommandJournal.findMany({
+      where: { connectionId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        type: true,
+        status: true,
+        externalId: true,
+        merchantRef: true,
+        executionRevision: true,
+        providerRef: true,
+      },
+    });
+  }
+
+  /** As chamadas cuja URL TERMINA no fragmento — `/orders/order-1` sem `/confirm`. */
+  function callsEndingWith(transport: ScriptedTransport, suffix: string) {
+    return transport.calls.filter((call) => call.url.endsWith(suffix));
+  }
+
+  ti(
+    'pedido do polling vira Order; o aceite abre comanda por estacao; confirm, ack, startPreparation e dispatch chegam ao parceiro',
+    async () => {
+      const pilot = buildPilot();
+      await linkProducts(pilot.productLinks, [
+        { productId: comboId, partnerName: 'Combo', partnerCode: 'SKU-COMBO' },
+        {
+          productId: refriId,
+          partnerName: 'Refrigerante',
+          partnerCode: 'SKU-REFRI',
+        },
+      ]);
+
+      // ===== 1. Polling: adapter -> espelho -> vinculo -> pedido =====
+      const pending = await startPolling(pilot.sync);
+      expect(pending).toMatchObject({
+        status: IntegrationSyncRunStatus.PENDING,
+        executionRevision: EXECUTION_REVISION,
+      });
+      const [run] = await scheduler(() => pilot.sync.processPending(1));
+      expect(run).toMatchObject({
+        id: pending.id,
+        status: IntegrationSyncRunStatus.SUCCEEDED,
+        received: 1,
+        persisted: 1,
+        executionRevision: EXECUTION_REVISION,
+      });
+
+      // O fio: token, polling com o merchant no header dedicado, UMA leitura
+      // do detalhe e o ack do evento DEPOIS do commit.
+      expect(pilot.transport.callsTo('/oauth/token')).toHaveLength(1);
+      const polls = pilot.transport.callsTo('events:polling');
+      expect(polls).toHaveLength(1);
+      expect(polls[0].headers).toMatchObject({
+        'x-polling-merchants': MERCHANT_REF,
+      });
+      expect(callsEndingWith(pilot.transport, '/orders/order-1')).toHaveLength(
+        1,
+      );
+      const acks = pilot.transport.callsTo('events/acknowledgment');
+      expect(acks).toHaveLength(1);
+      expect(JSON.parse(acks[0].body as string)).toEqual([{ id: 'evt-1' }]);
+      // Fora de producao o ack NAO passa pelo diario: a linha
+      // ACKNOWLEDGE_EVENTS so existe com autorizacao de producao vigente.
+      await expect(
+        prisma.providerCommandJournal.count({
+          where: { connectionId, type: ProviderCommandType.ACKNOWLEDGE_EVENTS },
+        }),
+      ).resolves.toBe(0);
+
+      // O espelho, commitado e amarrado a revisao da conexao.
+      const mirror = await prisma.integrationExternalRecord.findFirstOrThrow({
+        where: {
+          connectionId,
+          entityType: IntegrationEntityType.ORDER,
+          externalId: 'order-1',
+        },
+      });
+      expect(mirror.committedAt).toBeInstanceOf(Date);
+      expect(mirror).toMatchObject({
+        executionRevision: EXECUTION_REVISION,
+        syncRunId: run.id,
+      });
+      expect(mirror.payload).toMatchObject({
+        status: 'PLACED',
+        displayId: '7352',
+        deliveredBy: 'MERCHANT',
+        totalCents: 6690,
+        itemCount: 2,
+      });
+
+      // O vinculo materializou: a chave e (conexao, merchant, pedido externo).
+      const link = await prisma.channelOrderLink.findUniqueOrThrow({
+        where: {
+          connectionId_merchantRef_externalId: {
+            connectionId,
+            merchantRef: MERCHANT_REF,
+            externalId: 'order-1',
+          },
+        },
+      });
+      expect(link).toMatchObject({
+        externalStatus: 'PLACED',
+        authorityMode: IntegrationAuthorityMode.RESTAURANT_OS_SOR,
+        deliveredBy: 'MERCHANT',
+      });
+      expect(link.orderId).not.toBeNull();
+      expect(link.materializedAt).toBeInstanceOf(Date);
+      const orderId = link.orderId!;
+
+      // O pedido canonico: DRAFT aguardando o aceite humano, com os dois
+      // itens resolvidos pelo vinculo de produto e cada um na sua estacao.
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id: orderId },
+        include: { items: { orderBy: { unitPriceCents: 'desc' } } },
+      });
+      expect(order).toMatchObject({
+        status: OrderStatus.DRAFT,
+        origin: OrderOrigin.IFOOD,
+        originRef: 'order-1',
+        channel: OrderChannel.DELIVERY,
+        code: '7352',
+        createdBy: `integration:${connectionId}`,
+        totalCents: 6690,
+      });
+      expect(order.items).toHaveLength(2);
+      expect(order.items[0]).toMatchObject({
+        productId: comboId,
+        kitchenStationId,
+        quantity: 2,
+        unitPriceCents: 2995,
+      });
+      expect(order.items[1]).toMatchObject({
+        productId: refriId,
+        kitchenStationId: barStationId,
+        quantity: 1,
+        unitPriceCents: 700,
+      });
+      // Aguardando aceite: nenhuma comanda antes da decisao humana.
+      expect(await prisma.kitchenTicket.count({ where: { orderId } })).toBe(0);
+      // O salao ficou sabendo sem recarregar a tela.
+      expect(pilot.realtime.emitToBranch).toHaveBeenCalledWith(
+        tenantId,
+        branchId,
+        'order.created',
+        expect.anything(),
+      );
+      await expect(
+        prisma.integrationSyncCursor.findUniqueOrThrow({
+          where: { connectionId_stream: { connectionId, stream: 'orders' } },
+        }),
+      ).resolves.toMatchObject({ version: 1 });
+
+      // ===== 2. Aceite humano: comanda por estacao + ACCEPT_ORDER =====
+      const awaiting = await pilot.review.listAwaiting(user());
+      expect(awaiting.map(({ id }) => id)).toEqual([orderId]);
+
+      await pilot.review.accept(user(), orderId);
+
+      await expect(
+        prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          select: { status: true },
+        }),
+      ).resolves.toEqual({ status: OrderStatus.SENT });
+      const tickets = await prisma.kitchenTicket.findMany({
+        where: { orderId },
+        select: { kitchenStationId: true, items: { select: { id: true } } },
+      });
+      expect(tickets.map((t) => t.kitchenStationId).sort()).toEqual(
+        [kitchenStationId, barStationId].sort(),
+      );
+      expect(tickets.flatMap((t) => t.items)).toHaveLength(2);
+      // A politica lida do banco concedeu estoque: a baixa foi chamada com os
+      // dois itens do pedido materializado pelo polling.
+      expect(pilot.stock.consumeOrderItemsAtTiming).toHaveBeenCalledTimes(1);
+      // Frota propria com endereco no espelho: a corrida entra na Central.
+      await expect(
+        prisma.deliveryOrder.findUniqueOrThrow({ where: { orderId } }),
+      ).resolves.toMatchObject({
+        addressLine: 'Av. Central, 1000',
+        neighborhood: 'Jardim',
+        latitude: -23.561,
+        longitude: -46.655,
+        deliveryFeeCents: 800,
+        status: 'PENDING',
+      });
+      // O comando de aceite nasce PENDING e amarrado a revisao do espelho de
+      // origem — a trigger `ProviderCommandJournal_bind_revision` so aceita a
+      // linha porque essa revisao e a da conexao.
+      expect(await commands()).toEqual([
+        {
+          type: ProviderCommandType.ACCEPT_ORDER,
+          status: ProviderCommandStatus.PENDING,
+          externalId: 'order-1',
+          merchantRef: MERCHANT_REF,
+          executionRevision: EXECUTION_REVISION,
+          providerRef: null,
+        },
+      ]);
+
+      // ===== 3. Escoamento: o confirm chega ao parceiro =====
+      await expect(
+        scheduler(() => pilot.sync.drainDueConnections()),
+      ).resolves.toEqual({ drained: 1, connections: 1 });
+      const confirms = pilot.transport.callsTo('/orders/order-1/confirm');
+      expect(confirms).toHaveLength(1);
+      expect(confirms[0]).toMatchObject({ method: 'POST' });
+      expect(confirms[0].headers).toMatchObject({
+        Authorization: 'Bearer harness-token',
+      });
+      expect(await commands()).toEqual([
+        expect.objectContaining({
+          type: ProviderCommandType.ACCEPT_ORDER,
+          status: ProviderCommandStatus.SUCCEEDED,
+          providerRef: 'confirm:order-1',
+        }),
+      ]);
+
+      // ===== 4. Saiu para entrega: o tick elege preparo e despacho =====
+      // A transicao da Central de Rotas tem suite propria; aqui o carimbo e
+      // escrito a mao e o que esta em prova e a varredura que o le.
+      await prisma.deliveryOrder.update({
+        where: { orderId },
+        data: { status: 'DISPATCHED', dispatchedAt: new Date() },
+      });
+      // Nenhuma execucao pendente: o tick so roda os satelites. A ordem entre
+      // os dois upserts e a do ciclo de vida — preparo antes de despacho.
+      await expect(
+        scheduler(() => pilot.sync.processPending(1)),
+      ).resolves.toEqual([]);
+      expect(await commands()).toEqual([
+        expect.objectContaining({ type: ProviderCommandType.ACCEPT_ORDER }),
+        expect.objectContaining({
+          type: ProviderCommandType.START_PREPARATION,
+          status: ProviderCommandStatus.PENDING,
+        }),
+        expect.objectContaining({
+          type: ProviderCommandType.DISPATCH_ORDER,
+          status: ProviderCommandStatus.PENDING,
+        }),
+      ]);
+
+      // A porta MANUAL ("saiu para entrega" sem a Central) calcula a MESMA
+      // chave: nao produz um segundo DISPATCH_ORDER.
+      await expect(
+        pilot.review.notifyDispatched(user(), orderId),
+      ).resolves.toEqual({ enqueued: true });
+      await expect(
+        prisma.providerCommandJournal.count({
+          where: { connectionId, type: ProviderCommandType.DISPATCH_ORDER },
+        }),
+      ).resolves.toBe(1);
+
+      // ===== 5. Escoamento: startPreparation e dispatch, nesta ordem =====
+      await scheduler(() => pilot.sync.drainDueConnections());
+      const actions = pilot.transport.calls
+        .filter((call) => call.method === 'POST')
+        .map((call) => call.url.split('/order/v1.0/orders/order-1/')[1])
+        .filter((action): action is string => Boolean(action));
+      expect(actions).toEqual(['confirm', 'startPreparation', 'dispatch']);
+      const dispatches = pilot.transport.callsTo('/orders/order-1/dispatch');
+      expect(JSON.parse(dispatches[0].body as string)).toEqual({
+        deliveredBy: 'MERCHANT',
+      });
+      expect(await commands()).toEqual([
+        expect.objectContaining({
+          type: ProviderCommandType.ACCEPT_ORDER,
+          status: ProviderCommandStatus.SUCCEEDED,
+        }),
+        expect.objectContaining({
+          type: ProviderCommandType.START_PREPARATION,
+          status: ProviderCommandStatus.SUCCEEDED,
+          providerRef: 'startPreparation:order-1',
+        }),
+        expect.objectContaining({
+          type: ProviderCommandType.DISPATCH_ORDER,
+          status: ProviderCommandStatus.SUCCEEDED,
+          providerRef: 'dispatch:order-1',
+        }),
+      ]);
+      // Escoar de novo nao reenvia nada: os tres estao terminais.
+      await scheduler(() => pilot.sync.drainDueConnections());
+      expect(pilot.transport.callsTo('/orders/order-1/dispatch')).toHaveLength(
+        1,
+      );
+    },
+    30_000,
+  );
+
+  ti(
+    'item sem vinculo retem o pedido (MAPPING_REQUIRED) e, vinculado, ele entra na leitura seguinte',
+    async () => {
+      const pilot = buildPilot();
+      // So o Combo esta vinculado; o Refrigerante chega sem par local.
+      await linkProducts(pilot.productLinks, [
+        { productId: comboId, partnerName: 'Combo', partnerCode: 'SKU-COMBO' },
+      ]);
+
+      // ===== 1. A leitura entra, o evento e confirmado, o pedido fica retido =====
+      await startPolling(pilot.sync);
+      const [run] = await scheduler(() => pilot.sync.processPending(1));
+      expect(run).toMatchObject({
+        status: IntegrationSyncRunStatus.SUCCEEDED,
+        received: 1,
+        persisted: 1,
+      });
+      // O evento FOI confirmado: o espelho guarda o pedido, e a reentrega nao
+      // e o caminho de volta — a segunda passada da proxima leitura e.
+      expect(pilot.transport.callsTo('events/acknowledgment')).toHaveLength(1);
+
+      const link = await prisma.channelOrderLink.findUniqueOrThrow({
+        where: {
+          connectionId_merchantRef_externalId: {
+            connectionId,
+            merchantRef: MERCHANT_REF,
+            externalId: 'order-1',
+          },
+        },
+      });
+      expect(link).toMatchObject({
+        externalStatus: 'PLACED',
+        orderId: null,
+        materializedAt: null,
+      });
+      await expect(
+        prisma.order.count({ where: { tenantId, originRef: 'order-1' } }),
+      ).resolves.toBe(0);
+
+      // A pendencia e do PRODUTO (chave sem o pedido), na revisao da conexao,
+      // com o pedido que a revelou como evidencia.
+      const issue =
+        await prisma.integrationReconciliationIssue.findUniqueOrThrow({
+          where: {
+            connectionId_executionRevision_issueKey: {
+              connectionId,
+              executionRevision: EXECUTION_REVISION,
+              issueKey: 'PRODUCT_MAPPING_MISSING:SKU-REFRI',
+            },
+          },
+        });
+      expect(issue).toMatchObject({
+        issueType: 'MAPPING_MISSING',
+        status: IntegrationReconciliationStatus.OPEN,
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: 'SKU-REFRI',
+        expected: { productName: 'Refrigerante', mappableByReference: true },
+        actual: { externalOrderId: 'order-1', quantity: 1 },
+      });
+      // ...e e o que a tela de vinculos lista como retido.
+      const before = await pilot.productLinks.list(user(), publicId);
+      expect(before.held).toHaveLength(1);
+      expect(before.held[0]).toMatchObject({
+        issueId: issue.id,
+        partnerName: 'Refrigerante',
+        partnerCode: 'SKU-REFRI',
+        externalOrderId: 'order-1',
+      });
+
+      // ===== 2. O operador vincula o item a partir da pendencia =====
+      await expect(
+        linkProducts(
+          pilot.productLinks,
+          [
+            {
+              productId: refriId,
+              partnerName: 'Refrigerante',
+              partnerCode: 'SKU-REFRI',
+            },
+          ],
+          issue.id,
+        ),
+      ).resolves.toMatchObject({ resolvedIssues: 1 });
+      await expect(
+        pilot.productLinks.list(user(), publicId),
+      ).resolves.toMatchObject({ held: [] });
+
+      // ===== 3. A leitura seguinte materializa o pedido retido =====
+      const next = await startPolling(pilot.sync);
+      // O piso de 30 s entre pollings vale: a execucao nasce agendada para
+      // depois do ultimo GET. Adiantada a mao aqui — o piso tem prova propria
+      // e este teste nao dorme 30 s para chegar ao que quer provar.
+      expect(next.availableAt.getTime()).toBeGreaterThan(Date.now());
+      await prisma.integrationSyncRun.update({
+        where: { id: next.id },
+        data: { availableAt: new Date() },
+      });
+      const [second] = await scheduler(() => pilot.sync.processPending(1));
+      // Polling vazio (204): nenhum registro novo. O pedido vem da SEGUNDA
+      // PASSADA, sobre o espelho que a primeira leitura guardou.
+      expect(second).toMatchObject({
+        id: next.id,
+        status: IntegrationSyncRunStatus.SUCCEEDED,
+        received: 0,
+        persisted: 0,
+      });
+      expect(pilot.transport.callsTo('events:polling')).toHaveLength(2);
+      // Nenhuma releitura do detalhe: o espelho bastou.
+      expect(callsEndingWith(pilot.transport, '/orders/order-1')).toHaveLength(
+        1,
+      );
+
+      const materialized = await prisma.channelOrderLink.findUniqueOrThrow({
+        where: {
+          connectionId_merchantRef_externalId: {
+            connectionId,
+            merchantRef: MERCHANT_REF,
+            externalId: 'order-1',
+          },
+        },
+      });
+      expect(materialized.orderId).not.toBeNull();
+      expect(materialized.materializedAt).toBeInstanceOf(Date);
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id: materialized.orderId! },
+        include: { items: true },
+      });
+      expect(order).toMatchObject({
+        status: OrderStatus.DRAFT,
+        origin: OrderOrigin.IFOOD,
+        originRef: 'order-1',
+      });
+      expect(order.items.map(({ productId }) => productId).sort()).toEqual(
+        [comboId, refriId].sort(),
+      );
+      // E ele ja aguarda o aceite, pelo mesmo caminho do caso anterior.
+      const awaiting = await pilot.review.listAwaiting(user());
+      expect(awaiting.map(({ id }) => id)).toEqual([order.id]);
+    },
+    30_000,
+  );
+
+  ti(
+    'execucao criada para outra revisao da conexao falha antes de tocar o fio',
+    async () => {
+      const pilot = buildPilot();
+      const stale = await startPolling(pilot.sync);
+      expect(stale.executionRevision).toBe(EXECUTION_REVISION);
+      // A configuracao/credencial mudou depois de a execucao nascer.
+      await prisma.integrationConnection.update({
+        where: { id: connectionId },
+        data: { executionRevision: EXECUTION_REVISION + 1 },
+      });
+
+      const [run] = await scheduler(() => pilot.sync.processPending(1));
+
+      expect(run).toMatchObject({
+        id: stale.id,
+        status: IntegrationSyncRunStatus.FAILED,
+        errorCode: 'INTEGRATION_CONNECTION_REVISION_MISMATCH',
+      });
+      // Nem token, nem polling: a recusa e anterior a qualquer chamada.
+      expect(pilot.transport.calls).toHaveLength(0);
+      await expect(
+        prisma.channelOrderLink.count({ where: { connectionId } }),
+      ).resolves.toBe(0);
+    },
+  );
+});
+
+function configService(connectionString: string): ConfigService {
+  return {
+    getOrThrow: <T>(key: string) => {
+      if (key === 'DATABASE_URL') return connectionString as T;
+      throw new Error(`Missing test config: ${key}`);
+    },
+    get: <T>(key: string, fallback?: T) => {
+      if (key === 'DATABASE_URL') return connectionString as T;
+      if (key === 'NODE_ENV') return 'test' as T;
+      return fallback as T;
+    },
+  } as ConfigService;
+}
