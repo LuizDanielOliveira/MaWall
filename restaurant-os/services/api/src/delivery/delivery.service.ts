@@ -1307,13 +1307,6 @@ export class DeliveryService {
      * esta pendente. Dinheiro pendente fica na tela ate entrar, sem recorte
      * de dia — o mesmo principio da consulta legada.
      */
-    const awaitingSettlementWhere: Prisma.DeliveryOrderWhereInput = {
-      tenantId,
-      branchId,
-      status: 'DELIVERED',
-      returnedAt: { not: null },
-      settledAt: null,
-    };
     // Both sides of confirmReturn must use the same MVCC snapshot, otherwise
     // a delivery can appear twice (or vanish) between the two projections.
     const [current, history, awaitingSettlement] =
@@ -1367,13 +1360,25 @@ export class DeliveryService {
           // zero, e a projecao larga (conta, pedido, codigo da porta) so vale
           // a pena quando ha o que mostrar.
           const pendentes = await tx.deliveryOrder.count({
-            where: awaitingSettlementWhere,
+            where: {
+              tenantId,
+              branchId,
+              status: 'DELIVERED',
+              returnedAt: { not: null },
+              settledAt: null,
+            },
           });
           const aguardando =
             pendentes === 0
               ? []
               : await tx.deliveryOrder.findMany({
-                  where: awaitingSettlementWhere,
+                  where: {
+                    tenantId,
+                    branchId,
+                    status: 'DELIVERED',
+                    returnedAt: { not: null },
+                    settledAt: null,
+                  },
                   select: MAP_DELIVERY_SELECT,
                   orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
                 });
@@ -1404,7 +1409,13 @@ export class DeliveryService {
           .map((d) => d.id),
       );
       return {
-        deliveries: [...current, ...awaiting].sort(porChegada),
+        // Sem pendentes, a projecao atual volta como o banco a ordenou; com
+        // pendentes, as duas se intercalam pela chegada, como o instantaneo
+        // com historico ja faz.
+        deliveries:
+          awaiting.length === 0
+            ? current
+            : [...current, ...awaiting].sort(porChegada),
         history,
         countedInHistory,
       };

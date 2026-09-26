@@ -993,7 +993,10 @@ describe('os conflitos legiveis', () => {
       (e) => e.model === 'deliveryRun.updateMany' && e.args.data.collectedAt,
     );
     const summary = carimbo?.args.data.collectionSummary as {
-      stops: Array<{ deliveryId: string; declaredTenderedCents: number | null }>;
+      stops: Array<{
+        deliveryId: string;
+        declaredTenderedCents: number | null;
+      }>;
     };
     expect(summary.stops.find((s) => s.deliveryId === 'd-a')).toMatchObject({
       declaredTenderedCents: 5_000,
@@ -1098,7 +1101,10 @@ describe('a parada NAO RECEBIDA (26/09/2026)', () => {
     // A decisao tem trilha propria, por parada, com o que o sistema diria.
     const trilha = h2.audit.createWithin.mock.calls.find(
       (call) => call[1].action === 'delivery.run.stop_not_received',
-    )?.[1] as unknown as { entityId: string; metadata: Record<string, unknown> };
+    )?.[1] as unknown as {
+      entityId: string;
+      metadata: Record<string, unknown>;
+    };
     expect(trilha).toMatchObject({
       entityId: 'd-o',
       metadata: {

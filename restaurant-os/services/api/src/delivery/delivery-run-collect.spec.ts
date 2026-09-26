@@ -251,7 +251,10 @@ describe('a especie esperada no retorno', () => {
       [
         {
           ...A_DINHEIRO,
-          ticket: { paymentIntent: 'CASH_ON_DELIVERY', cashTenderedCents: 5_000 },
+          ticket: {
+            paymentIntent: 'CASH_ON_DELIVERY',
+            cashTenderedCents: 5_000,
+          },
         },
       ],
       head(),
@@ -485,7 +488,11 @@ describe('a parada NAO RECEBIDA (26/09/2026)', () => {
   });
 
   it('vale tambem para a parada sem conta e para a que o sistema achava que era dinheiro', () => {
-    const semConta = stop({ deliveryId: 's', totalCents: 3_000, paymentMethod: 'CASH' });
+    const semConta = stop({
+      deliveryId: 's',
+      totalCents: 3_000,
+      paymentMethod: 'CASH',
+    });
     const { plan } = buildCollectSummary([semConta, A_DINHEIRO], head(), {
       resolutions: [
         { deliveryId: 's', kind: 'NOT_RECEIVED' },
@@ -507,19 +514,28 @@ describe('a parada NAO RECEBIDA (26/09/2026)', () => {
 
   it('nao alcanca o que ja esta resolvido: pre-paga, acertada e cancelada continuam o que sao', () => {
     const acertada = { ...A_DINHEIRO, deliveryId: 'y', settledAt: SAIDA };
-    const cancelada = { ...A_DINHEIRO, deliveryId: 'z', status: 'CANCELLED' as const };
-    const { plan } = buildCollectSummary([B_ONLINE, acertada, cancelada], head(), {
-      resolutions: [
-        { deliveryId: 'b', kind: 'NOT_RECEIVED' },
-        { deliveryId: 'y', kind: 'NOT_RECEIVED' },
-        { deliveryId: 'z', kind: 'NOT_RECEIVED' },
-      ],
-    });
-    expect(plan.map((item) => [item.deliveryId, item.kind])).toEqual([
-      ['b', 'PREPAID'],
-      ['y', 'SETTLED'],
-      ['z', 'CANCELLED'],
-    ]);
+    const cancelada = {
+      ...A_DINHEIRO,
+      deliveryId: 'z',
+      status: 'CANCELLED' as const,
+    };
+    const { plan } = buildCollectSummary(
+      [B_ONLINE, acertada, cancelada],
+      head(),
+      {
+        resolutions: [
+          { deliveryId: 'b', kind: 'NOT_RECEIVED' },
+          { deliveryId: 'y', kind: 'NOT_RECEIVED' },
+          { deliveryId: 'z', kind: 'NOT_RECEIVED' },
+        ],
+      },
+    );
+    // O plano sai na ORDEM DA RUA (`y` e `z` herdam routeSeq 1 de A, `b` e 2);
+    // o que este caso afirma e o TIPO de cada parada, entao compara por id.
+    expect(
+      Object.fromEntries(plan.map((item) => [item.deliveryId, item.kind])),
+    ).toEqual({ b: 'PREPAID', y: 'SETTLED', z: 'CANCELLED' });
+    expect(plan).toHaveLength(3);
   });
 });
 
