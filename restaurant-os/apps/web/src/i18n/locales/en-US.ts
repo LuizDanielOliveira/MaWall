@@ -4835,6 +4835,7 @@ const enUS: TranslationResource = {
       prepaid: "Prepaid",
     },
     map: {
+      lightPinsList: "Stops outside the map focus",
       styleStreets: "Streets",
       styleNight: "Night",
       styleSatellite: "Satellite",
@@ -5156,8 +5157,7 @@ const enUS: TranslationResource = {
       newEntries_one: "{{count}} new",
       newEntries_other: "{{count}} new",
       newEntriesAction: "Reorder",
-      newEntriesTitle:
-        "The order was kept while you work; tap to reorder.",
+      newEntriesTitle: "The order was kept while you work; tap to reorder.",
     },
     /* The run card (26/09/2026): one courier, one departure, N stops, one
        return, one collection. Nothing here claims presence, money or a
@@ -5208,7 +5208,8 @@ const enUS: TranslationResource = {
         paymentPaidAtDoor: "Received at the door",
         paymentPrepaid: "Prepaid",
         declared: "Courier declared: {{method}}",
-        declaredTendered: "Courier declared: {{method}} · customer handed {{amount}}",
+        declaredTendered:
+          "Courier declared: {{method}} · customer handed {{amount}}",
         report: "Courier's report",
         code: "Door code",
         address: "Address",

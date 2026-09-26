@@ -5057,6 +5057,7 @@ const ptBR = {
       prepaid: "Pré-pago",
     },
     map: {
+      lightPinsList: "Paradas fora do foco do mapa",
       styleStreets: "Ruas",
       styleNight: "Noite",
       styleSatellite: "Satélite",
@@ -5508,7 +5509,8 @@ const ptBR = {
         paymentPaidAtDoor: "Recebido na porta",
         paymentPrepaid: "Pré-pago",
         declared: "Motoboy declarou: {{method}}",
-        declaredTendered: "Motoboy declarou: {{method}} · cliente entregou {{amount}}",
+        declaredTendered:
+          "Motoboy declarou: {{method}} · cliente entregou {{amount}}",
         report: "Relato do motoboy",
         code: "Código da porta",
         address: "Endereço",

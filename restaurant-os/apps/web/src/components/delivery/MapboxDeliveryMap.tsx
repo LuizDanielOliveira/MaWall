@@ -221,7 +221,10 @@ interface MapboxDeliveryMapProps {
    */
   qualityMode?: MapQualityMode;
   /** O modo EFETIVO, a cada transicao, com a razao curta (ver o medidor). */
-  onEffectiveQualityChange?: (mode: EffectiveMapQuality, reason: string) => void;
+  onEffectiveQualityChange?: (
+    mode: EffectiveMapQuality,
+    reason: string,
+  ) => void;
   /**
    * F13(a). Chamado UMA vez quando este motor nao consegue operar: o script do
    * CDN nao veio (rede da loja, bloqueio corporativo, CDN fora) ou o estilo
@@ -356,7 +359,9 @@ function runLineFor(
       const cached = cache.get(key);
       if (cached) return cached;
       onRebuild();
-      const latLng = run.path.map(([lng, lat]) => [lat, lng] as [number, number]);
+      const latLng = run.path.map(
+        ([lng, lat]) => [lat, lng] as [number, number],
+      );
       const simplified = simplifyRoutePath(latLng, {
         toleranceMeters: routeToleranceMeters(level, anchorLat),
         maxPoints: RUN_LINE_MAX_POINTS,
@@ -1273,7 +1278,9 @@ export const MapboxDeliveryMap = memo(
       // "reduzir movimento" com o mapa aberto e a animacao para na hora.
       useEffect(() => {
         if (typeof window.matchMedia !== "function") return;
-        const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const preference = window.matchMedia(
+          "(prefers-reduced-motion: reduce)",
+        );
         const sync = () => setReducedByMedia(preference.matches);
         sync();
         preference.addEventListener("change", sync);
@@ -1337,7 +1344,8 @@ export const MapboxDeliveryMap = memo(
           style: activeStyleRef.current,
           center: resumed?.center ?? [originLng, originLat],
           zoom: resumed?.zoom ?? 13,
-          pitch: resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
+          pitch:
+            resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
           bearing: resumed?.bearing ?? 0,
           projection: "globe",
           attributionControl: { compact: true },
@@ -1803,7 +1811,8 @@ export const MapboxDeliveryMap = memo(
                 onPress: () => onSelectRef.current(deliveryId),
                 bounds: viewportBounds.current,
                 keepVisible: deliveryId === selectedIdRef.current,
-                enter: settled && sameLayer && !prevSnapshot.ids.has(deliveryId),
+                enter:
+                  settled && sameLayer && !prevSnapshot.ids.has(deliveryId),
               });
               pinMarkers.current.set(deliveryId, marker);
             } else if (
@@ -3254,7 +3263,10 @@ export const MapboxDeliveryMap = memo(
               `display: none`) devolve a cada um deles o mesmo rotulo do pino
               rico e o mesmo clique: a lista do mapa continua completa. */}
           {lightPins.length > 0 ? (
-            <ul className="ros-sr-only rd-map-light-list">
+            <ul
+              className="ros-sr-only rd-map-light-list"
+              aria-label={t("delivery.map.lightPinsList")}
+            >
               {lightPins.map((pin) => (
                 <li key={pin.id}>
                   <button

@@ -110,7 +110,10 @@ interface Props {
    */
   qualityMode?: MapQualityMode;
   /** O modo EFETIVO, a cada transicao, com a razao curta. */
-  onEffectiveQualityChange?: (mode: EffectiveMapQuality, reason: string) => void;
+  onEffectiveQualityChange?: (
+    mode: EffectiveMapQuality,
+    reason: string,
+  ) => void;
 }
 
 /**
@@ -524,8 +527,8 @@ export const LeafletDeliveryMap = memo(
     const lightMarkers = useRef<Map<string, L.CircleMarker>>(new Map());
     const lightSignatures = useRef<Map<string, string>>(new Map());
     /**
-     * O renderizador em CANVAS dos pinos leves, criado no primeiro uso: um
-     * `<canvas>` para todos eles, em vez de um `<path>` SVG por pino. Nasce
+     * O renderizador em CANVAS dos pinos leves, criado no primeiro uso: um so
+     * elemento canvas para todos eles, em vez de um path SVG por pino. Nasce
      * tarde de proposito — sem pino leve nao ha canvas nenhum.
      */
     const lightRenderer = useRef<L.Canvas | null>(null);
@@ -1537,7 +1540,9 @@ export const LeafletDeliveryMap = memo(
     // detalhe, do cache. Um `setLatLngs` por corrida, nunca por quadro.
     useEffect(() => {
       applyRunDetail(
-        selectedId ? (runPlan.byDelivery.get(selectedId)?.run.id ?? null) : null,
+        selectedId
+          ? (runPlan.byDelivery.get(selectedId)?.run.id ?? null)
+          : null,
       );
     }, [detailLevel, selectedId, runPlan, applyRunDetail]);
 
@@ -1970,7 +1975,10 @@ export const LeafletDeliveryMap = memo(
             `display: none`, devolve a cada um o rotulo e o clique do pino
             rico — a lista do mapa continua completa. */}
         {lightPins.length > 0 ? (
-          <ul className="ros-sr-only rd-map-light-list">
+          <ul
+            className="ros-sr-only rd-map-light-list"
+            aria-label={t("delivery.map.lightPinsList")}
+          >
             {lightPins.map((pin) => (
               <li key={pin.id}>
                 <button

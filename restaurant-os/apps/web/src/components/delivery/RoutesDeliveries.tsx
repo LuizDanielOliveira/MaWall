@@ -112,15 +112,10 @@ import {
   triageDeliveries,
   type DeliverySort,
 } from "./delivery-triage.js";
-import {
-  MapboxDeliveryMap,
-  type MapboxDeliveryMapHandle,
-  type MapKind,
-} from "./MapboxDeliveryMap";
+import type { MapboxDeliveryMapHandle, MapKind } from "./MapboxDeliveryMap";
 import {
   STATUS_META,
   type MapFrame,
-  type RunStopIndex,
   brl,
   deliveryPalette,
   indexRunStops,
@@ -151,6 +146,16 @@ import type {
 const LeafletDeliveryMap = lazy(() =>
   import("./LeafletDeliveryMap").then((module) => ({
     default: module.LeafletDeliveryMap,
+  })),
+);
+// OS DOIS MOTORES SAO ALTERNATIVAS, NUNCA SOMA (26/09/2026). Uma filial sem
+// token do Mapbox nunca monta este involucro, e ate hoje ele viajava inteiro no
+// chunk da rota como peso morto — ~7 KiB comprimidos que o gate de orcamento
+// cobrava de TODA loja. Sob demanda, cada tela baixa so o motor que vai usar;
+// o gate (`check-web-bundle-budget.mjs`) mede a rota com o MAIOR dos dois.
+const MapboxDeliveryMap = lazy(() =>
+  import("./MapboxDeliveryMap").then((module) => ({
+    default: module.MapboxDeliveryMap,
   })),
 );
 // Keep team management and partner logistics out of the map's initial transfer.
@@ -1794,7 +1799,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * lista desenha: quantas corridas e quantas paradas, nunca "3 na rua" solto.
    * Sem instantaneo nao ha numero — o cabecalho fica sem contagem.
    */
-  const onRoadCounts = countRuns(dockRuns.filter((run) => run.view === "onRoad"));
+  const onRoadCounts = countRuns(
+    dockRuns.filter((run) => run.view === "onRoad"),
+  );
   const collectCounts = countRuns(
     dockRuns.filter((run) => run.view === "collect"),
   );
@@ -1832,33 +1839,35 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           <div className="rd-map-empty">{t("delivery.routes.noOrigin")}</div>
         )}
         {usingMapbox && mapboxToken && data?.origin ? (
-          <MapboxDeliveryMap
-            ref={mapboxMapRef}
-            token={mapboxToken}
-            origin={data.origin}
-            zones={data.deliveryConfig?.zones ?? EMPTY_ZONES}
-            maxKm={data.deliveryConfig?.maxKm ?? null}
-            deliveries={data.deliveries}
-            couriers={data.couriers}
-            courierColor={courierColor}
-            selectedId={selectedId}
-            onSelect={focusDelivery}
-            onClearSelection={clearMapSelection}
-            showDelivered={showDelivered}
-            showZones={showZones}
-            previewGeometry={previewGeometry}
-            simRoute={simRoute}
-            planningActive={Boolean(routePlanningId)}
-            mapKind={mapKind}
-            perspective={perspective}
-            clockOffsetMs={clockOffsetMs}
-            simSpeed={simSpeed}
-            reduceMotion={reduceMotion}
-            frame={mapFrame}
-            onFail={onMapboxFail}
-            reachability={reachabilityFeatures}
-            {...mapQualityProps}
-          />
+          <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
+            <MapboxDeliveryMap
+              ref={mapboxMapRef}
+              token={mapboxToken}
+              origin={data.origin}
+              zones={data.deliveryConfig?.zones ?? EMPTY_ZONES}
+              maxKm={data.deliveryConfig?.maxKm ?? null}
+              deliveries={data.deliveries}
+              couriers={data.couriers}
+              courierColor={courierColor}
+              selectedId={selectedId}
+              onSelect={focusDelivery}
+              onClearSelection={clearMapSelection}
+              showDelivered={showDelivered}
+              showZones={showZones}
+              previewGeometry={previewGeometry}
+              simRoute={simRoute}
+              planningActive={Boolean(routePlanningId)}
+              mapKind={mapKind}
+              perspective={perspective}
+              clockOffsetMs={clockOffsetMs}
+              simSpeed={simSpeed}
+              reduceMotion={reduceMotion}
+              frame={mapFrame}
+              onFail={onMapboxFail}
+              reachability={reachabilityFeatures}
+              {...mapQualityProps}
+            />
+          </Suspense>
         ) : leafletData?.origin ? (
           <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
             <LeafletDeliveryMap
@@ -3366,7 +3375,11 @@ function DockFreshness({
   const stale = ageMinutes >= 2;
   if (!failed && !disconnected && !stale) return null;
   return (
-    <p className="rd-dock-stale" role="status" data-failed={failed ? "" : undefined}>
+    <p
+      className="rd-dock-stale"
+      role="status"
+      data-failed={failed ? "" : undefined}
+    >
       <TriangleAlert size={14} aria-hidden="true" />
       <span>
         {t("delivery.dock.staleSince", { time: formatTime(serverNow) })}
@@ -4147,7 +4160,9 @@ const DeliveryLists = memo(function DeliveryLists({
                       type="button"
                       className="rd-btn"
                       onPointerDown={emberPointerDown}
-                      onClick={() => onOpenReceipt(entry.runId, entry.receiptId)}
+                      onClick={() =>
+                        onOpenReceipt(entry.runId, entry.receiptId)
+                      }
                     >
                       {t("delivery.run.receipt.view")}
                     </button>

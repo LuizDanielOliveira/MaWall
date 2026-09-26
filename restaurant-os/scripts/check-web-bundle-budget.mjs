@@ -244,23 +244,40 @@ async function routeScriptTransfers() {
     assertPresent(moduleMatch, `loader import() da secao ${id}`);
     const chunk = graph.byPrefix(`${basename(moduleMatch[1])}-`);
     const roots = [...alwaysLoaded, chunk];
-    // Delivery mounts the fallback map through import(), without a click.
-    // Include its static closure: otherwise this model omits ~45 KiB that
-    // Chromium downloads on the first render with the default configuration.
-    if (id === "delivery") roots.push(graph.byPrefix("LeafletDeliveryMap-"));
     for (const part of partsOf(id))
       roots.push(graph.byPrefix(`pt-BR.${part}-`));
+    // Delivery mounts ONE map engine through import(), without a click:
+    // Leaflet when the branch has no Mapbox token, the Mapbox wrapper when it
+    // has one (26/09/2026 — before that the wrapper was static and every
+    // branch paid for it). The browser never downloads both on first render,
+    // so the route is measured with each engine in turn and the LARGER of the
+    // two is what the budget sees. Summing them would charge a download that
+    // does not happen; ignoring them would omit ~45 KiB (Leaflet) that
+    // Chromium fetches with the default configuration.
+    const engineRoots =
+      id === "delivery"
+        ? [
+            graph.byPrefix("LeafletDeliveryMap-"),
+            graph.byPrefix("MapboxDeliveryMap-"),
+          ]
+        : [null];
 
-    const reached = graph.staticClosure(roots);
-    let transferBytes = 0;
-    for (const name of reached) {
-      transferBytes += graph.transferSize(name);
+    let worst = null;
+    for (const engine of engineRoots) {
+      const reached = graph.staticClosure(engine ? [...roots, engine] : roots);
+      let transferBytes = 0;
+      for (const name of reached) {
+        transferBytes += graph.transferSize(name);
+      }
+      if (!worst || transferBytes > worst.transferBytes) {
+        worst = { reached, transferBytes, engine };
+      }
     }
     rows.push({
       section: id,
-      chunk,
-      chunkCount: reached.size,
-      transferBytes,
+      chunk: worst.engine ? `${chunk} + ${worst.engine}` : chunk,
+      chunkCount: worst.reached.size,
+      transferBytes: worst.transferBytes,
     });
   }
   return rows.sort((a, b) => b.transferBytes - a.transferBytes);
