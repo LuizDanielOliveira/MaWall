@@ -663,6 +663,18 @@ const ptBR = {
       reorder: "Inicie {{first}} antes de {{second}} para evitar dois atrasos.",
       idle: "{{station}} está livre — antecipe os itens do {{code}}.",
     },
+    /*
+     * A DICA DE SAIDA (26/09/2026): a Sinapse já colocou este pedido de
+     * entrega numa corrida. É uma dica, não um comando — a fila não se
+     * reordena por ela — e some quando o plano vence.
+     */
+    departureHint: {
+      aria: "Dica de saída da entrega",
+      line: "Sai às {{departAt}} · pronto até {{readyBy}}",
+      blocking: "a corrida espera este pedido",
+      run_one: "corrida de {{count}} parada",
+      run_other: "corrida de {{count}} paradas",
+    },
     card: {
       aria: "Pedido {{code}} · {{table}}",
       start: "Iniciar preparo",
@@ -5422,6 +5434,77 @@ const ptBR = {
       mapQualityHint:
         "Automático escolhe pelo aparelho; Leve reduz efeitos e mantém o mapa fluido.",
       mapQualityLiteActive: "Modo leve ativo neste aparelho.",
+    },
+    /*
+     * A SINAPSE NA DOCA (26/09/2026): a sugestão de saída calculada no
+     * servidor. Nenhuma frase aqui afirma o que a conta não trouxe: a fonte
+     * da matriz e o que faltou aparecem sempre; qualidade desconhecida é
+     * "sem dado", nunca "ok"; "Preparar despacho" não despacha.
+     */
+    sinapse: {
+      aria: "Sugestão de saída da Sinapse",
+      eyebrow: "A Sinapse sugere",
+      departNow_one: "Sair agora com {{courier}} · {{count}} pedido",
+      departNow_other: "Sair agora com {{courier}} · {{count}} pedidos",
+      departAt_one: "Sair às {{time}} com {{courier}} · {{count}} pedido",
+      departAt_other: "Sair às {{time}} com {{courier}} · {{count}} pedidos",
+      departWhenReady_one:
+        "Sair com {{courier}} quando ficar pronto · {{count}} pedido",
+      departWhenReady_other:
+        "Sair com {{courier}} quando ficar pronto · {{count}} pedidos",
+      noCourier: "Sem entregador disponível",
+      courierFallback: "entregador",
+      stopFallback: "pedido fora do instantâneo",
+      customerFallback: "cliente não informado",
+      waitingTitle: "aguardando:",
+      waitingItem: "{{code}} · pronto ~{{time}}",
+      waitingItemNoTime: "{{code}} · sem previsão de prontidão",
+      matrix: {
+        provider: "matriz: roteirizador",
+        estimate: "matriz: estimada",
+        mixed: "matriz: mista",
+      },
+      withoutReadyAt_one: "{{count}} parada sem prontidão",
+      withoutReadyAt_other: "{{count}} paradas sem prontidão",
+      withoutPromise_one: "{{count}} parada sem promessa",
+      withoutPromise_other: "{{count}} paradas sem promessa",
+      missingArcs_one: "{{count}} trecho sem medida",
+      missingArcs_other: "{{count}} trechos sem medida",
+      noPlanData: "sem plano do servidor",
+      planStatus: {
+        FEASIBLE: "plano viável",
+        PARTIAL: "plano parcial",
+        INFEASIBLE: "plano inviável",
+      },
+      missing: "Sem dado: {{list}}",
+      viewPlan: "Ver plano",
+      planStop: "{{index}}. {{code}} · {{customer}}",
+      planArrive: "chegada ~{{time}}",
+      planArriveUnknown: "chegada sem previsão",
+      planLate: "atraso previsto {{minutes}} min",
+      planLateUnknown: "atraso sem previsão",
+      planOnTime: "sem atraso previsto",
+      quality: {
+        low: "baixa",
+        attention: "atenção",
+        high: "alta",
+        unknown: "sem dado",
+      },
+      qualityLabel: "confiança da previsão: {{quality}}",
+      prepare: "Preparar despacho",
+      notNow: "Agora não",
+      reasonTitle: "Por que não agora?",
+      reason: {
+        KITCHEN_LATE: "cozinha atrasada",
+        COURIER_BUSY: "entregador ocupado",
+        CUSTOMER_TIME: "cliente pediu horário",
+        OTHER: "outro",
+      },
+      closeReasons: "Fechar sem motivo",
+      expired: "plano expirado, atualizando",
+      loadError: "Não foi possível carregar a sugestão de saída.",
+      retry: "tentar de novo",
+      actionError: "Não foi possível registrar a decisão.",
     },
     /*
      * A DOCA DIZ O QUE SABE, COM A UNIDADE (26/09/2026). Contadores lêem a

@@ -6163,7 +6163,14 @@ html:has([data-ui-version="2"] .rd-page) {
   [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-panel,
   [data-ui-version="2"]
     .rd-page[data-inspector="true"]
-    :is(.rd-island, .rd-map-controls, .rd-map-tools, .rd-legend, .rd-map-kind, .rd-sim) {
+    :is(
+      .rd-island,
+      .rd-map-controls,
+      .rd-map-tools,
+      .rd-legend,
+      .rd-map-kind,
+      .rd-sim
+    ) {
     visibility: hidden;
     pointer-events: none;
   }
@@ -6193,5 +6200,239 @@ html:has([data-ui-version="2"] .rd-page) {
 
   [data-ui-version="2"] .rd-runline-node:hover b {
     transform: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 26. A SINAPSE NA DOCA (26/09/2026) — "Sair agora com X · N pedidos"          */
+/*                                                                            */
+/* Um cartao so, na vista "Saidas", so em ASSIST. Mesma superficie da lista,   */
+/* coluna esquerda no tom da marca (e uma sugestao, nao um estado de parada).  */
+/* Carregando e SO opacidade; nenhuma animacao obrigatoria; todo alvo e um     */
+/* `.rd-btn` (piso de 44px da secao 2 — esta secao nao mexe em altura de       */
+/* botao). Cores so por token; sem gradiente, sem blur novo.                   */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-sinapse {
+  --rd-tone: var(--ros-brand);
+
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  transition: opacity var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-sinapse::before {
+  content: "";
+  position: absolute;
+  inset: 0.5rem auto 0.5rem 0;
+  inline-size: 4px;
+  border-radius: 999px;
+  background: var(--rd-tone);
+}
+
+/* Carregando (refetch com dado na tela) e so opacidade: nada pisca, nada some. */
+[data-ui-version="2"] .rd-sinapse.is-refreshing {
+  opacity: 0.72;
+}
+
+[data-ui-version="2"] .rd-sinapse-head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ros-brand-strong);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-sinapse-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+[data-ui-version="2"] .rd-sinapse-title svg {
+  flex: none;
+  color: var(--rd-tone);
+}
+
+/* A verdade sobre a conta: fonte da matriz e contagens, sempre visiveis. */
+[data-ui-version="2"] .rd-sinapse-data {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* O que faltou tem tom de atencao: dado ausente e informacao, nao erro. */
+[data-ui-version="2"] .rd-sinapse-missing {
+  margin: 0;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-sinapse-waiting {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-waiting > span {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-sinapse-waiting ul,
+[data-ui-version="2"] .rd-sinapse-reasons,
+[data-ui-version="2"] .rd-sinapse-stops {
+  margin: 0;
+  padding: 0 0 0 1rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-reasons {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-plan summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-sinapse-plan summary::-webkit-details-marker {
+  display: none;
+}
+
+[data-ui-version="2"] .rd-sinapse-plan summary svg {
+  transition: transform var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-sinapse-plan[open] summary svg {
+  transform: rotate(180deg);
+}
+
+[data-ui-version="2"] .rd-sinapse-stops {
+  display: grid;
+  gap: 0.375rem;
+  margin-block-start: 0.5rem;
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-stops li {
+  display: grid;
+  gap: 0.125rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-stops span {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+
+/* Qualidade da previsao: LOW e atencao, HIGH e sucesso, UNKNOWN e NEUTRO
+   ("sem dado") — nunca o verde de "ok". */
+[data-ui-version="2"] .rd-sinapse-quality {
+  justify-self: start;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: var(--ros-radius-pill);
+  background: color-mix(in srgb, var(--ros-text) 8%, transparent);
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-sinapse-quality[data-quality="HIGH"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+[data-ui-version="2"] .rd-sinapse-quality[data-quality="ATTENTION"],
+[data-ui-version="2"] .rd-sinapse-quality[data-quality="LOW"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-sinapse-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-reason-picker {
+  display: grid;
+  gap: 0.375rem;
+  inline-size: 100%;
+}
+
+[data-ui-version="2"] .rd-sinapse-reason-title {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-sinapse-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-action-error {
+  margin: 0;
+  color: var(--ros-danger-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* Sem resposta do servidor: o erro e a saida, no lugar do cartao. */
+[data-ui-version="2"] .rd-sinapse-error {
+  --rd-tone: var(--ros-danger);
+
+  border-color: var(--ros-danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-sinapse-error p {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Plano vencido: uma frase, nunca a sugestao velha como se fosse atual. */
+[data-ui-version="2"] .rd-sinapse-expired {
+  --rd-tone: var(--ros-text-soft);
+
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-sinapse,
+  [data-ui-version="2"] .rd-sinapse-plan summary svg {
+    transition: none;
   }
 }

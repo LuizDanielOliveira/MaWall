@@ -6400,6 +6400,138 @@ export type DeliveryRunReceipt = {
   summary: DeliveryRunCollectSummary;
 };
 
+/*
+ * A SINAPSE NA DOCA (26/09/2026): a sugestao de SAIDA calculada no servidor.
+ *
+ * `mode` diz se a loja so OBSERVA (nenhuma sugestao chega, `suggestion` e
+ * null) ou se ASSISTE (uma sugestao por vez, com a decisao registrada em
+ * `decisionId`). Os ids sao de `DeliveryOrder`: nome, codigo e endereco vem
+ * do instantaneo do mapa que a doca ja tem — este DTO nao os repete.
+ *
+ * `expiresAt` e o prazo de validade do plano: passado, a tela NAO pode mostrar
+ * a sugestao como atual. `dataQuality` e `missing` dizem de onde veio a conta
+ * (matriz do roteirizador ou estimada) e o que faltou — nunca se escondem.
+ */
+export type SinapseDeparturesMode = "OBSERVE" | "ASSIST";
+
+export type SinapseStopQuality = "LOW" | "ATTENTION" | "HIGH" | "UNKNOWN";
+
+export type SinapsePlanStopDto = {
+  id: string;
+  sequence: number;
+  arriveAt: string;
+  departAt: string;
+  waitSec: number;
+  lateSec: number;
+  travelSecFromPrev: number;
+  metersFromPrev: number | null;
+};
+
+export type SinapsePlanRunDto = {
+  courierId: string;
+  departAt: string;
+  returnAt: string | null;
+  totalTravelSec: number;
+  totalLateSec: number;
+  loadUnits: number;
+  reasons: string[];
+  stops: SinapsePlanStopDto[];
+};
+
+export type SinapsePlanDto = {
+  id: string;
+  status: "FEASIBLE" | "PARTIAL" | "INFEASIBLE";
+  runs: SinapsePlanRunDto[];
+  unassigned: Array<{ id: string; reason: string }>;
+  violations: Array<{
+    code: string;
+    detail: string;
+    stopId?: string;
+    courierId?: string;
+  }>;
+  dataQuality: {
+    matrixSource: "provider" | "estimate" | "mixed";
+    missingArcs: number;
+    stopsWithoutReadyAt: number;
+    stopsWithoutPromise: number;
+  };
+};
+
+export type SinapseSuggestionKind =
+  | "DEPART_NOW"
+  | "WAIT_FOR_READY"
+  | "NO_COURIER";
+
+export type SinapseSuggestionDto = {
+  kind: SinapseSuggestionKind;
+  courierId: string | null;
+  stopIds: string[];
+  departAt: string | null;
+  waitingForStopIds: string[];
+  reasons: string[];
+};
+
+export type SinapseDepartureStopDto = {
+  id: string;
+  readyAt: string | null;
+  readyBasis: "observed" | "forecast" | "unknown";
+  promisedAt: string | null;
+  quality: SinapseStopQuality;
+};
+
+export type SinapseDeparturesDto = {
+  mode: SinapseDeparturesMode;
+  basedOnNow: string;
+  computedAt: string;
+  expiresAt: string;
+  decisionId: string | null;
+  plan: SinapsePlanDto | null;
+  /** Sempre `null` em OBSERVE. */
+  suggestion: SinapseSuggestionDto | null;
+  stops: SinapseDepartureStopDto[];
+  /** O que faltou para a conta, nomeado; nunca preenchido por estimativa. */
+  missing: string[];
+};
+
+export type SinapseDecisionOperatorAction =
+  | "ACCEPTED"
+  | "OVERRIDDEN"
+  | "IGNORED";
+
+export type SinapseDecisionActionBody = {
+  action: SinapseDecisionOperatorAction;
+  overrideReason?: string;
+};
+
+export type SinapseDecisionActionResult = {
+  decisionId: string;
+  operatorAction: SinapseDecisionOperatorAction;
+  overrideReason: string | null;
+};
+
+/**
+ * A DICA DE SAIDA NO KDS: para cada pedido de entrega que a Sinapse ja colocou
+ * numa corrida, a hora em que a moto sai e ate quando o prato precisa estar
+ * pronto. `blocking` = a corrida inteira espera este pedido. Vazio quando a
+ * loja nao esta em ASSIST. E uma dica, nunca um comando: a fila da cozinha nao
+ * se reordena por ela.
+ */
+export type KitchenDepartureHintDto = {
+  orderId: string;
+  deliveryId: string;
+  courierId: string | null;
+  departAt: string;
+  readyBy: string;
+  runStopCount: number;
+  blocking: boolean;
+};
+
+export type KitchenDepartureHintsDto = {
+  basedOnNow: string;
+  expiresAt: string;
+  hints: KitchenDepartureHintDto[];
+};
+
 // Passo 2 (atribuicao de credito): o que a IA aprendeu que funciona por
 // tipo de recomendacao × contexto (bandit contextual).
 export type LearningArm = {
@@ -9622,6 +9754,16 @@ export const api = {
   kitchenRanking(token: string) {
     return apiFetch<RankedKitchenItem[]>("/kitchen/ranking", { token });
   },
+  /**
+   * A DICA DE SAIDA DO KDS (26/09/2026): lida no MESMO ciclo dos tickets.
+   * Falha aqui nao e erro da cozinha — o selo simplesmente nao aparece.
+   */
+  kitchenDepartureHints(token: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<KitchenDepartureHintsDto>("/kitchen/departure-hints", {
+      token,
+      signal: options.signal,
+    });
+  },
 
   operationalLoadCurrent(token: string) {
     return apiFetch<OperationalLoadSnapshot>("/operational-load/current", {
@@ -10038,6 +10180,33 @@ export const api = {
     return apiFetch<DeliveryRunReceipt>(
       `/delivery/runs/${encodeURIComponent(runId)}/receipt`,
       { token, signal: options.signal },
+    );
+  },
+  /**
+   * A SUGESTAO DE SAIDA DA SINAPSE (26/09/2026), no ritmo do instantaneo do
+   * mapa. Em OBSERVE a resposta vem sem `suggestion` e a doca nao desenha
+   * cartao nenhum; em ASSIST a sugestao chega com o `decisionId` que a acao
+   * do operador referencia.
+   */
+  sinapseDepartures(token: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<SinapseDeparturesDto>("/delivery/sinapse/departures", {
+      token,
+      signal: options.signal,
+    });
+  },
+  /**
+   * O QUE O OPERADOR FEZ COM A SUGESTAO. `ACCEPTED` NAO despacha: e o registro
+   * de que a doca vai preparar o despacho pela sugestao. `OVERRIDDEN` leva o
+   * motivo; fechar sem motivo e `IGNORED`.
+   */
+  sinapseDecisionAction(
+    token: string,
+    decisionId: string,
+    body: SinapseDecisionActionBody,
+  ) {
+    return apiFetch<SinapseDecisionActionResult>(
+      `/delivery/sinapse/decisions/${encodeURIComponent(decisionId)}/action`,
+      { token, method: "POST", body },
     );
   },
   /**

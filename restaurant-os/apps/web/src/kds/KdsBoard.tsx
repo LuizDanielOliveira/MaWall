@@ -34,7 +34,16 @@ import { useRealtime } from "../realtime/use-realtime";
 import { formatTime } from "../ui/formatters";
 import { ExitPresence } from "../ui/exit-presence";
 import { kdsExitPresenceEntities, KDS_PRESENCE_ATTRIBUTES } from "./kds-exit-presence";
-import { kdsPassMutation, kdsQueueApi, type KdsPassAction } from "./kds-api";
+import {
+  KDS_DEPARTURE_HINTS_KEY,
+  kdsDepartureHints,
+  kdsPassMutation,
+  kdsQueueApi,
+  kdsQueueKey,
+  type KdsPassAction,
+} from "./kds-api";
+import { departureHintsByOrder } from "./kds-departure-hints";
+import { KdsDepartureHintsContext } from "./kds-departure-hints-context";
 import {
   clearKdsDroppedCount,
   executeKdsMutation,
@@ -574,6 +583,24 @@ export function KdsBoard({
     : kind === "kitchen"
       ? rankingQuery.data
       : undefined;
+
+  // ---- Dica de saida da Sinapse (26/09/2026) --------------------------------
+  // Sob o prefixo da fila: o refresh e a invalidacao realtime que refazem os
+  // tickets refazem a dica junto. Falha da rota = sem selo, sem erro barulhento
+  // (`retry: false`, nenhum toast). O bar nao chama rede (`kdsDepartureHints`).
+  const departureHintsQuery = useQuery({
+    queryKey: [kdsQueueKey(kind), KDS_DEPARTURE_HINTS_KEY],
+    queryFn: ({ signal }) =>
+      kdsDepartureHints(kind, token as string, { signal }),
+    enabled: Boolean(token) && !demo && kind === "kitchen",
+    refetchInterval: realtime.connected ? 30_000 : 15_000,
+    retry: false,
+  });
+  // O relogio grosso do board decide quando o plano venceu: dica vencida some.
+  const departureHints = useMemo(
+    () => departureHintsByOrder(departureHintsQuery.data ?? null, coarseNow),
+    [departureHintsQuery.data, coarseNow],
+  );
 
   const suggestions = useMemo(
     () =>
@@ -1252,6 +1279,7 @@ export function KdsBoard({
           layoutKey={`${pendingScopeId}|${viewLayoutKey}`}
           settled={isRemoteDataRenderable(boundaryState)}
         >
+        <KdsDepartureHintsContext.Provider value={departureHints}>
         <section
           ref={boardRef}
           tabIndex={-1}
@@ -1731,6 +1759,7 @@ export function KdsBoard({
 
           {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
         </section>
+        </KdsDepartureHintsContext.Provider>
         </ExitPresence>
       </RemoteDataBoundary>
     </>

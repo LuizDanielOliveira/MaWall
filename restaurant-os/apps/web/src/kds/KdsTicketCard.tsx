@@ -15,13 +15,14 @@ import {
   Undo2,
   Utensils,
 } from "lucide-react";
-import { memo, useEffect, type CSSProperties } from "react";
+import { memo, useContext, useEffect, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
 import { PrintButton } from "../components/documents/PrintButton";
 import { api } from "../lib/api";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
+import { KdsDepartureHintsContext } from "./kds-departure-hints-context";
 import { KdsFuse, KdsStatusRing } from "./KdsFocusBits";
 import { kdsTicketFlipId } from "./kds-motion";
 import { kdsItemPresenceId } from "./kds-exit-presence";
@@ -216,6 +217,17 @@ function KdsTicketCardView({
   const { t } = useTranslation();
   const { regionalization, settings } = useBranchSettingsContext();
   const OriginIcon = ORIGIN_ICON[vm.origin];
+  // A DICA DE SAIDA DA SINAPSE (26/09/2026): so em ticket de ENTREGA, so
+  // enquanto o pedido ainda esta na cozinha, so com plano vigente (o board ja
+  // esvazia o mapa quando ele vence). E uma dica, nao um comando: nada aqui
+  // muda a ordem da fila. A previa "A seguir" e compacta e nao a mostra.
+  const departureHints = useContext(KdsDepartureHintsContext);
+  const departureHint =
+    vm.origin === "delivery" &&
+    zone !== "next" &&
+    (vm.status === "OPEN" || vm.status === "IN_PREPARATION")
+      ? departureHints.get(vm.orderId) ?? null
+      : null;
 
   // Impressão de comanda (portada do board antigo): flag das Configurações +
   // auto-print quando o ticket ACABA de chegar (o navegador abre o diálogo).
@@ -354,6 +366,33 @@ function KdsTicketCardView({
         </div>
         <TicketTimer vm={vm} />
       </header>
+
+      {departureHint && (
+        <p
+          className={`kds-ticket-departure${departureHint.blocking ? " is-blocking" : ""}`}
+          role="status"
+          aria-label={t("kds.departureHint.aria")}
+        >
+          <span>
+            <Bike size={12} aria-hidden="true" />
+            {t("kds.departureHint.line", {
+              departAt: formatDeadline(
+                new Date(departureHint.departAt).getTime(),
+                regionalization!.locale,
+                regionalization!.timeZone,
+              ),
+              readyBy: formatDeadline(
+                new Date(departureHint.readyBy).getTime(),
+                regionalization!.locale,
+                regionalization!.timeZone,
+              ),
+            })}
+          </span>
+          {departureHint.blocking && (
+            <small>{t("kds.departureHint.blocking")}</small>
+          )}
+        </p>
+      )}
 
       {vm.allergy && (
         <p className="kds-ticket-band is-allergy" role="alert">

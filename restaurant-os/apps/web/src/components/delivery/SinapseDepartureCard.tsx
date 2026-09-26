@@ -1,0 +1,441 @@
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Bike, ChevronDown, Sparkles, Timer } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  api,
+  type SinapseDecisionActionBody,
+  type SinapseDeparturesDto,
+} from "../../lib/api";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
+import { emberPointerDown } from "../../ui/press-ember";
+import { formatTime } from "../../ui/formatters";
+import {
+  OVERRIDE_REASONS,
+  departureCard,
+  departureState,
+  lateMinutes,
+  matrixSourceKey,
+  overrideReasonKey,
+  qualityKey,
+  type DepartureSnapshot,
+  type OverrideReason,
+} from "./sinapse-departures";
+
+/**
+ * O CARTAO "SAIR AGORA COM X · N PEDIDOS" (26/09/2026) — a Sinapse na vista
+ * "Saidas" da doca.
+ *
+ * O QUE ELE E: a sugestao de saida que o servidor calculou, com a verdade
+ * sobre a conta (fonte da matriz, paradas sem prontidao, o que faltou) sempre
+ * a vista, a expansao "Ver plano" com as paradas em ordem, e duas acoes:
+ * "Preparar despacho" (registra ACCEPTED e leva a doca ao primeiro cartao
+ * sugerido — NAO despacha) e "Agora nao" (motivo -> OVERRIDDEN; fechar sem
+ * motivo -> IGNORED).
+ *
+ * O QUE ELE NAO FAZ: nao existe em OBSERVE (nem placeholder), nao mostra
+ * sugestao expirada como atual, nao esconde `missing`/`dataQuality`, nao chama
+ * qualidade desconhecida de "ok", nao despacha e nao reordena nada.
+ *
+ * POR QUE CHEGA POR import(): a rota /app/delivery esta a 2 KiB do teto de
+ * script. A vista "Saidas" e a vista de casa, mas o cartao so existe em
+ * ASSIST — e mesmo la nada dele precisa viajar no fecho estatico da rota.
+ *
+ * POLLING: o proprio ritmo do instantaneo do mapa. Cada refetch da doca
+ * (`snapshotUpdatedAt`) invalida `["delivery", "sinapse"]`, e ha um intervalo
+ * proprio de 30 s como retaguarda. Os eventos realtime `delivery.updated` /
+ * `delivery.run.updated` ja refazem o instantaneo, entao chegam aqui por ele.
+ */
+
+const SINAPSE_QUERY_KEY = ["delivery", "sinapse"] as const;
+const REFETCH_MS = 30_000;
+
+type SinapseDepartureCardProps = {
+  token: string;
+  snapshot: DepartureSnapshot | null;
+  /** `dataUpdatedAt` da consulta do instantaneo: o ritmo que o cartao segue. */
+  snapshotUpdatedAt: number;
+  /**
+   * ACCEPTED registrado: a doca pre-seleciona o que puder. Hoje isso e levar o
+   * foco ao primeiro cartao sugerido (nao ha selecao de despacho em lote na
+   * doca); o entregador e as paradas vao juntos para quem um dia tiver.
+   */
+  onPrepare: (courierId: string | null, stopIds: string[]) => void;
+};
+
+export const SinapseDepartureCard = memo(function SinapseDepartureCard({
+  token,
+  snapshot,
+  snapshotUpdatedAt,
+  onPrepare,
+}: SinapseDepartureCardProps) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  /*
+   * A CAPACIDADE DE ENTREGAS DA RELEASE decide se a doca pergunta a Sinapse.
+   * `unavailable` e o servidor DIZENDO que o modulo de entregas esta off nesta
+   * release — sem ele nao ha corrida para sugerir e a rota nao existe; a
+   * consulta nem sai. Mapa de capacidades antigo ou desconhecido = `mount`
+   * (a mesma regra do link do entregador em RoutesDeliveries).
+   */
+  const policy = releaseCapabilityQueryPolicy(
+    useEffectiveFeatureFlags(),
+    "DELIVERY_ENABLED",
+  );
+  const query = useQuery({
+    queryKey: [...SINAPSE_QUERY_KEY, "departures"],
+    queryFn: ({ signal }) => api.sinapseDepartures(token, { signal }),
+    enabled: Boolean(token) && policy === "mount",
+    refetchInterval: REFETCH_MS,
+    placeholderData: keepPreviousData,
+  });
+
+  // O ritmo do instantaneo: cada refetch da doca (depois do primeiro) puxa a
+  // sugestao junto. O primeiro valor nao invalida — a consulta ja esta saindo.
+  const lastSnapshotAt = useRef(snapshotUpdatedAt);
+  useEffect(() => {
+    if (snapshotUpdatedAt === lastSnapshotAt.current) return;
+    lastSnapshotAt.current = snapshotUpdatedAt;
+    void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
+  }, [snapshotUpdatedAt, queryClient]);
+
+  // O relogio do cartao so anda quando o plano vence: um unico timeout ate
+  // `expiresAt`, que redesenha (o plano vira "expirado") e pede o proximo.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const expiresAt = query.data?.expiresAt ?? null;
+  useEffect(() => {
+    if (!expiresAt) return;
+    const expiresMs = Date.parse(expiresAt);
+    if (!Number.isFinite(expiresMs)) return;
+    const delay = Math.max(0, expiresMs - Date.now()) + 50;
+    const timer = window.setTimeout(() => {
+      setNowMs(Date.now());
+      void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [expiresAt, queryClient]);
+
+  // A decisao que o operador JA respondeu nesta sessao nao volta a aparecer
+  // enquanto o servidor nao mandar uma nova.
+  const [answeredDecisionId, setAnsweredDecisionId] = useState<string | null>(
+    null,
+  );
+  const [reasonsOpen, setReasonsOpen] = useState(false);
+  const notNowRef = useRef<HTMLButtonElement | null>(null);
+  const firstReasonRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (reasonsOpen) firstReasonRef.current?.focus();
+  }, [reasonsOpen]);
+
+  const decision = useMutation({
+    mutationFn: (value: {
+      decisionId: string;
+      body: SinapseDecisionActionBody;
+    }) => api.sinapseDecisionAction(token, value.decisionId, value.body),
+    onSuccess: (_result, value) => {
+      setAnsweredDecisionId(value.decisionId);
+      setReasonsOpen(false);
+      void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
+    },
+  });
+
+  const data: SinapseDeparturesDto | null = query.data ?? null;
+
+  // Entregas desligadas na release, ou capacidades ainda carregando: silencio.
+  if (policy !== "mount") return null;
+
+  // SEM DADO E CARREGANDO: nada. Nao ha placeholder para uma coisa que pode
+  // nao existir (OBSERVE). SEM DADO E COM FALHA: o erro e a saida.
+  if (!data) {
+    if (query.isError) {
+      return (
+        <div className="rd-sinapse rd-sinapse-error" role="status">
+          <p>{t("delivery.sinapse.loadError")}</p>
+          <button
+            type="button"
+            className="rd-btn"
+            disabled={query.isFetching}
+            onPointerDown={emberPointerDown}
+            onClick={() => void query.refetch()}
+          >
+            {t("delivery.sinapse.retry")}
+          </button>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const state = departureState(data, nowMs);
+  if (state === "hidden") return null;
+  if (state === "expired") {
+    return (
+      <p className="rd-sinapse rd-sinapse-expired" role="status">
+        {t("delivery.sinapse.expired")}
+      </p>
+    );
+  }
+  const card = departureCard(data, snapshot, nowMs);
+  if (!card) return null;
+  if (card.decisionId !== null && card.decisionId === answeredDecisionId) {
+    return null;
+  }
+
+  const courier = card.courierName ?? t("delivery.sinapse.courierFallback");
+  const title =
+    card.kind === "NO_COURIER"
+      ? t("delivery.sinapse.noCourier")
+      : card.kind === "WAIT_FOR_READY"
+        ? card.departAt
+          ? t("delivery.sinapse.departAt", {
+              courier,
+              count: card.stopCount,
+              time: formatTime(card.departAt),
+            })
+          : t("delivery.sinapse.departWhenReady", {
+              courier,
+              count: card.stopCount,
+            })
+        : t("delivery.sinapse.departNow", { courier, count: card.stopCount });
+
+  const dataParts: string[] = [];
+  if (card.dataQuality) {
+    dataParts.push(t(matrixSourceKey(card.dataQuality.matrixSource)));
+    dataParts.push(
+      t("delivery.sinapse.withoutReadyAt", {
+        count: card.dataQuality.stopsWithoutReadyAt,
+      }),
+    );
+    if (card.dataQuality.stopsWithoutPromise > 0) {
+      dataParts.push(
+        t("delivery.sinapse.withoutPromise", {
+          count: card.dataQuality.stopsWithoutPromise,
+        }),
+      );
+    }
+    if (card.dataQuality.missingArcs > 0) {
+      dataParts.push(
+        t("delivery.sinapse.missingArcs", {
+          count: card.dataQuality.missingArcs,
+        }),
+      );
+    }
+  } else {
+    dataParts.push(t("delivery.sinapse.noPlanData"));
+  }
+  if (card.planStatus && card.planStatus !== "FEASIBLE") {
+    dataParts.push(t(`delivery.sinapse.planStatus.${card.planStatus}`));
+  }
+
+  const canAct = card.decisionId !== null && !decision.isPending;
+  const act = (body: SinapseDecisionActionBody) => {
+    if (card.decisionId === null || decision.isPending) return;
+    decision.mutate({ decisionId: card.decisionId, body });
+  };
+  const closeReasons = () => {
+    setReasonsOpen(false);
+    notNowRef.current?.focus();
+  };
+  const Icon = card.kind === "WAIT_FOR_READY" ? Timer : Bike;
+
+  return (
+    <article
+      className={`rd-sinapse${query.isFetching ? " is-refreshing" : ""}`}
+      data-kind={card.kind}
+      aria-busy={query.isFetching || undefined}
+      aria-label={t("delivery.sinapse.aria")}
+    >
+      <header className="rd-sinapse-head">
+        <span className="rd-sinapse-eyebrow">
+          <Sparkles size={12} aria-hidden="true" />
+          {t("delivery.sinapse.eyebrow")}
+        </span>
+        <h3 className="rd-sinapse-title">
+          <Icon size={16} aria-hidden="true" />
+          <span>{title}</span>
+        </h3>
+      </header>
+
+      {/* A VERDADE SOBRE A CONTA, sempre: fonte da matriz e contagens. */}
+      <p className="rd-sinapse-data">{dataParts.join(" · ")}</p>
+      {card.missing.length > 0 && (
+        <p className="rd-sinapse-missing">
+          {t("delivery.sinapse.missing", { list: card.missing.join(", ") })}
+        </p>
+      )}
+
+      {card.kind === "WAIT_FOR_READY" && card.waitingFor.length > 0 && (
+        <div className="rd-sinapse-waiting">
+          <span>{t("delivery.sinapse.waitingTitle")}</span>
+          <ul>
+            {card.waitingFor.map((stop) => (
+              <li key={stop.id}>
+                {stop.readyAt
+                  ? t("delivery.sinapse.waitingItem", {
+                      code: stop.code ?? t("delivery.sinapse.stopFallback"),
+                      time: formatTime(stop.readyAt),
+                    })
+                  : t("delivery.sinapse.waitingItemNoTime", {
+                      code: stop.code ?? t("delivery.sinapse.stopFallback"),
+                    })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {card.reasons.length > 0 && (
+        <ul className="rd-sinapse-reasons">
+          {card.reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      )}
+
+      {/* "VER PLANO": as paradas em ordem com chegada e atraso previstos.
+          Alternativas do plano nao entram nesta release. */}
+      {card.stops.length > 0 && (
+        <details className="rd-sinapse-plan">
+          <summary className="rd-btn">
+            <ChevronDown size={14} aria-hidden="true" />
+            {t("delivery.sinapse.viewPlan")}
+          </summary>
+          <ol className="rd-sinapse-stops">
+            {card.stops.map((stop, index) => {
+              const late = lateMinutes(stop.lateSec);
+              return (
+                <li key={stop.id} data-quality={stop.quality}>
+                  <strong>
+                    {t("delivery.sinapse.planStop", {
+                      index: index + 1,
+                      code: stop.code ?? t("delivery.sinapse.stopFallback"),
+                      customer:
+                        stop.customerName ??
+                        t("delivery.sinapse.customerFallback"),
+                    })}
+                  </strong>
+                  <span>
+                    {stop.arriveAt
+                      ? t("delivery.sinapse.planArrive", {
+                          time: formatTime(stop.arriveAt),
+                        })
+                      : t("delivery.sinapse.planArriveUnknown")}
+                    {" · "}
+                    {stop.lateSec === null
+                      ? t("delivery.sinapse.planLateUnknown")
+                      : late > 0
+                        ? t("delivery.sinapse.planLate", { minutes: late })
+                        : t("delivery.sinapse.planOnTime")}
+                  </span>
+                  <em
+                    className="rd-sinapse-quality"
+                    data-quality={stop.quality}
+                  >
+                    {t("delivery.sinapse.qualityLabel", {
+                      quality: t(qualityKey(stop.quality)),
+                    })}
+                  </em>
+                </li>
+              );
+            })}
+          </ol>
+        </details>
+      )}
+
+      {card.decisionId !== null && (
+        <div className="rd-sinapse-actions">
+          {!reasonsOpen && card.kind !== "NO_COURIER" && (
+            <button
+              type="button"
+              className="rd-btn rd-btn-primary"
+              disabled={!canAct}
+              onPointerDown={emberPointerDown}
+              onClick={() => {
+                act({ action: "ACCEPTED" });
+                onPrepare(
+                  card.courierId,
+                  card.stops.map((stop) => stop.id),
+                );
+              }}
+            >
+              {t("delivery.sinapse.prepare")}
+            </button>
+          )}
+          {!reasonsOpen && (
+            <button
+              ref={notNowRef}
+              type="button"
+              className="rd-btn"
+              disabled={!canAct}
+              onPointerDown={emberPointerDown}
+              onClick={() => setReasonsOpen(true)}
+            >
+              {t("delivery.sinapse.notNow")}
+            </button>
+          )}
+          {reasonsOpen && (
+            <div
+              className="rd-sinapse-reason-picker"
+              role="group"
+              aria-label={t("delivery.sinapse.reasonTitle")}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  act({ action: "IGNORED" });
+                  closeReasons();
+                }
+              }}
+            >
+              <span className="rd-sinapse-reason-title">
+                {t("delivery.sinapse.reasonTitle")}
+              </span>
+              <div className="rd-sinapse-reason-chips">
+                {OVERRIDE_REASONS.map((reason: OverrideReason, index) => (
+                  <button
+                    key={reason}
+                    ref={index === 0 ? firstReasonRef : undefined}
+                    type="button"
+                    className="rd-btn"
+                    data-reason={reason}
+                    disabled={!canAct}
+                    onPointerDown={emberPointerDown}
+                    onClick={() =>
+                      act({ action: "OVERRIDDEN", overrideReason: reason })
+                    }
+                  >
+                    {t(overrideReasonKey(reason))}
+                  </button>
+                ))}
+                {/* Fechar sem motivo = IGNORED: a decisao fica registrada
+                    como dispensada, e o cartao some ate a proxima. */}
+                <button
+                  type="button"
+                  className="rd-btn rd-sinapse-close"
+                  disabled={!canAct}
+                  onPointerDown={emberPointerDown}
+                  onClick={() => {
+                    act({ action: "IGNORED" });
+                    closeReasons();
+                  }}
+                >
+                  {t("delivery.sinapse.closeReasons")}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {decision.isError && (
+        <p className="rd-sinapse-action-error" role="alert">
+          {t("delivery.sinapse.actionError")}
+        </p>
+      )}
+    </article>
+  );
+});

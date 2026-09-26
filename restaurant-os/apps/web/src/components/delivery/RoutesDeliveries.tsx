@@ -185,6 +185,17 @@ const RunInspector = retryableLazyComponent(() =>
     default: module.RunInspector,
   })),
 );
+/*
+ * A SINAPSE NA DOCA (26/09/2026): o cartao "Sair agora com X · N pedidos" da
+ * vista "Saidas" chega por import() pelo mesmo motivo dos de cima — a rota
+ * esta a 2 KiB do teto de script, e o cartao so existe em ASSIST. Em OBSERVE
+ * o chunk baixa e nao desenha nada; nada dele entra no fecho estatico da rota.
+ */
+const SinapseDepartureCard = retryableLazyComponent(() =>
+  import("./SinapseDepartureCard").then((module) => ({
+    default: module.SinapseDepartureCard,
+  })),
+);
 import "./delivery-v2.css";
 import "./delivery-workspace.css";
 import "./delivery-map-motion.css";
@@ -2420,6 +2431,22 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               </section>
             )}
 
+          {/* A SUGESTAO DE SAIDA DA SINAPSE, so na vista "Saidas" e so com
+              instantaneo: nomes e codigos do cartao vem dele. "Preparar
+              despacho" NAO despacha — leva o foco ao primeiro cartao sugerido
+              (`focusDelivery`), que e onde o despacho de sempre acontece. */}
+          {data && statusFilter === "PENDING" && (
+            <Suspense fallback={null}>
+              <SinapseDepartureCard
+                token={token as string}
+                snapshot={data}
+                snapshotUpdatedAt={overviewQuery.dataUpdatedAt}
+                onPrepare={(_courierId, stopIds) => {
+                  if (stopIds[0]) focusDelivery(stopIds[0]);
+                }}
+              />
+            </Suspense>
+          )}
           {data && (
             <DeliveryLists
               deliveries={allDeliveries}

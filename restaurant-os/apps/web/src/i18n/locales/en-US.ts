@@ -633,6 +633,16 @@ const enUS: TranslationResource = {
       reorder: "Start {{first}} before {{second}} to avoid two delays.",
       idle: "{{station}} is free — bring {{code}} items forward.",
     },
+    /* Departure hint (26/09/2026): Sinapse already placed this delivery order
+       in a run. A hint, not a command — the queue never reorders because of
+       it — and it disappears when the plan expires. */
+    departureHint: {
+      aria: "Delivery departure hint",
+      line: "Leaves at {{departAt}} · ready by {{readyBy}}",
+      blocking: "the run is waiting for this order",
+      run_one: "run of {{count}} stop",
+      run_other: "run of {{count}} stops",
+    },
     card: {
       aria: "Order {{code}} · {{table}}",
       start: "Start prep",
@@ -5129,6 +5139,75 @@ const enUS: TranslationResource = {
       mapQualityHint:
         "Automatic lets the device decide; Lite trims effects to keep the map fluid.",
       mapQualityLiteActive: "Lite mode active on this device.",
+    },
+    /* Sinapse in the dock (26/09/2026): the departure suggestion computed on
+       the server. Nothing here claims what the plan did not bring: the matrix
+       source and what was missing are always shown; unknown quality reads
+       "no data", never "ok"; "Prepare dispatch" does not dispatch. */
+    sinapse: {
+      aria: "Sinapse departure suggestion",
+      eyebrow: "Sinapse suggests",
+      departNow_one: "Leave now with {{courier}} · {{count}} order",
+      departNow_other: "Leave now with {{courier}} · {{count}} orders",
+      departAt_one: "Leave at {{time}} with {{courier}} · {{count}} order",
+      departAt_other: "Leave at {{time}} with {{courier}} · {{count}} orders",
+      departWhenReady_one:
+        "Leave with {{courier}} once ready · {{count}} order",
+      departWhenReady_other:
+        "Leave with {{courier}} once ready · {{count}} orders",
+      noCourier: "No courier available",
+      courierFallback: "courier",
+      stopFallback: "order outside the snapshot",
+      customerFallback: "customer not given",
+      waitingTitle: "waiting for:",
+      waitingItem: "{{code}} · ready ~{{time}}",
+      waitingItemNoTime: "{{code}} · no readiness forecast",
+      matrix: {
+        provider: "matrix: routing provider",
+        estimate: "matrix: estimated",
+        mixed: "matrix: mixed",
+      },
+      withoutReadyAt_one: "{{count}} stop without readiness",
+      withoutReadyAt_other: "{{count}} stops without readiness",
+      withoutPromise_one: "{{count}} stop without a promise",
+      withoutPromise_other: "{{count}} stops without a promise",
+      missingArcs_one: "{{count}} leg without a measure",
+      missingArcs_other: "{{count}} legs without a measure",
+      noPlanData: "no plan from the server",
+      planStatus: {
+        FEASIBLE: "feasible plan",
+        PARTIAL: "partial plan",
+        INFEASIBLE: "infeasible plan",
+      },
+      missing: "No data: {{list}}",
+      viewPlan: "View plan",
+      planStop: "{{index}}. {{code}} · {{customer}}",
+      planArrive: "arrival ~{{time}}",
+      planArriveUnknown: "arrival not forecast",
+      planLate: "expected delay {{minutes}} min",
+      planLateUnknown: "delay not forecast",
+      planOnTime: "no expected delay",
+      quality: {
+        low: "low",
+        attention: "attention",
+        high: "high",
+        unknown: "no data",
+      },
+      qualityLabel: "forecast confidence: {{quality}}",
+      prepare: "Prepare dispatch",
+      notNow: "Not now",
+      reasonTitle: "Why not now?",
+      reason: {
+        KITCHEN_LATE: "kitchen running late",
+        COURIER_BUSY: "courier busy",
+        CUSTOMER_TIME: "customer asked for a time",
+        OTHER: "other",
+      },
+      closeReasons: "Close without a reason",
+      expired: "plan expired, refreshing",
+      loadError: "Could not load the departure suggestion.",
+      retry: "try again",
+      actionError: "Could not record the decision.",
     },
     /* The dock says what it knows, with the unit (26/09/2026): counters read
        the same projection as the list; loading, confirmed empty, stale data

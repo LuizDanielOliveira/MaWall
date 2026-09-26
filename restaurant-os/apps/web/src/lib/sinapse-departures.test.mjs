@@ -1,0 +1,355 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
+
+/*
+ * A SUGESTAO DE SAIDA DA SINAPSE, PROJETADA (26/09/2026) — o modulo puro,
+ * CHAMADO. Cada caso e um estado que a doca encontra de verdade:
+ *
+ *  - OBSERVE, sem sugestao e plano expirado -> nada a desenhar (e o expirado
+ *    e distinguivel, para a frase "plano expirado, atualizando");
+ *  - qualidade UNKNOWN e "sem dado", nunca "ok";
+ *  - `missing` e `dataQuality` saem SEMPRE;
+ *  - o nome do entregador e do instantaneo; sem nome -> null;
+ *  - o plural do titulo vem do catalogo (_one/_other), nao de um `s` colado.
+ */
+registerTsxHooks();
+
+const {
+  OVERRIDE_REASONS,
+  departureCard,
+  departureState,
+  lateMinutes,
+  matrixSourceKey,
+  overrideReasonKey,
+  qualityKey,
+} = await import("../components/delivery/sinapse-departures.ts");
+const i18n = await initPtBrI18n();
+
+const NOW = Date.parse("2026-09-26T18:00:00.000Z");
+const iso = (minutesFromNow) =>
+  new Date(NOW + minutesFromNow * 60_000).toISOString();
+
+function dto(over = {}) {
+  return {
+    mode: "ASSIST",
+    basedOnNow: iso(0),
+    computedAt: iso(0),
+    expiresAt: iso(2),
+    decisionId: "dec-1",
+    plan: {
+      id: "plan-1",
+      status: "FEASIBLE",
+      runs: [
+        {
+          courierId: "courier-a",
+          departAt: iso(0),
+          returnAt: iso(30),
+          totalTravelSec: 1200,
+          totalLateSec: 0,
+          loadUnits: 2,
+          reasons: [],
+          stops: [
+            {
+              id: "s2",
+              sequence: 1,
+              arriveAt: iso(8),
+              departAt: iso(9),
+              waitSec: 0,
+              lateSec: 0,
+              travelSecFromPrev: 480,
+              metersFromPrev: 2100,
+            },
+            {
+              id: "s1",
+              sequence: 2,
+              arriveAt: iso(15),
+              departAt: iso(16),
+              waitSec: 0,
+              lateSec: 200,
+              travelSecFromPrev: 360,
+              metersFromPrev: null,
+            },
+          ],
+        },
+      ],
+      unassigned: [],
+      violations: [],
+      dataQuality: {
+        matrixSource: "estimate",
+        missingArcs: 1,
+        stopsWithoutReadyAt: 1,
+        stopsWithoutPromise: 0,
+      },
+    },
+    suggestion: {
+      kind: "DEPART_NOW",
+      courierId: "courier-a",
+      stopIds: ["s1", "s2"],
+      departAt: iso(0),
+      waitingForStopIds: [],
+      reasons: ["dois pedidos prontos no mesmo bairro"],
+    },
+    stops: [
+      {
+        id: "s1",
+        readyAt: iso(-3),
+        readyBasis: "observed",
+        promisedAt: iso(20),
+        quality: "HIGH",
+      },
+      {
+        id: "s2",
+        readyAt: null,
+        readyBasis: "unknown",
+        promisedAt: null,
+        quality: "UNKNOWN",
+      },
+    ],
+    missing: ["prontidao de s2"],
+    ...over,
+  };
+}
+
+const snapshot = {
+  deliveries: [
+    { id: "s1", code: "1001", customerName: "Cliente Um" },
+    { id: "s2", code: "1002", customerName: "Cliente Dois" },
+    { id: "s3", code: "1003", customerName: "Cliente Tres" },
+  ],
+  couriers: [
+    { id: "courier-a", name: "Ana" },
+    { id: "courier-b", name: "  " },
+  ],
+};
+
+test("OBSERVE, sem sugestao e sem resposta: nada a desenhar", () => {
+  assert.equal(departureCard(null, snapshot, NOW), null);
+  assert.equal(departureState(null, NOW), "hidden");
+  const observe = dto({ mode: "OBSERVE", suggestion: null, decisionId: null });
+  assert.equal(departureCard(observe, snapshot, NOW), null);
+  assert.equal(departureState(observe, NOW), "hidden");
+  // ASSIST sem sugestao tambem e silencio, nao cartao vazio.
+  const quiet = dto({ suggestion: null });
+  assert.equal(departureCard(quiet, snapshot, NOW), null);
+  assert.equal(departureState(quiet, NOW), "hidden");
+});
+
+test("plano expirado nao vira sugestao atual: null, e o estado diz 'expired'", () => {
+  const expired = dto({ expiresAt: iso(-1) });
+  assert.equal(departureCard(expired, snapshot, NOW), null);
+  assert.equal(departureState(expired, NOW), "expired");
+  // No instante exato do vencimento ja esta vencido.
+  assert.equal(departureState(dto({ expiresAt: iso(0) }), NOW), "expired");
+  // Um segundo antes, vale.
+  assert.equal(
+    departureState(dto({ expiresAt: new Date(NOW + 1000).toISOString() }), NOW),
+    "current",
+  );
+});
+
+test("DEPART_NOW: nomes e codigos do instantaneo, paradas na ordem do plano, verdade sobre a conta", () => {
+  const card = departureCard(dto(), snapshot, NOW);
+  assert.ok(card);
+  assert.equal(card.kind, "DEPART_NOW");
+  assert.equal(card.decisionId, "dec-1");
+  assert.equal(card.courierId, "courier-a");
+  assert.equal(card.courierName, "Ana");
+  assert.equal(card.stopCount, 2);
+  // A ordem e a do plano (s2 antes de s1), nao a da sugestao.
+  assert.deepEqual(
+    card.stops.map((stop) => stop.id),
+    ["s2", "s1"],
+  );
+  assert.deepEqual(card.stops[0], {
+    id: "s2",
+    code: "1002",
+    customerName: "Cliente Dois",
+    arriveAt: iso(8),
+    lateSec: 0,
+    quality: "UNKNOWN",
+  });
+  assert.equal(card.stops[1].code, "1001");
+  assert.equal(card.stops[1].lateSec, 200);
+  assert.equal(card.stops[1].quality, "HIGH");
+  // dataQuality e missing NUNCA sao filtrados.
+  assert.deepEqual(card.dataQuality, {
+    matrixSource: "estimate",
+    missingArcs: 1,
+    stopsWithoutReadyAt: 1,
+    stopsWithoutPromise: 0,
+  });
+  assert.deepEqual(card.missing, ["prontidao de s2"]);
+  assert.deepEqual(card.reasons, ["dois pedidos prontos no mesmo bairro"]);
+  assert.equal(card.planStatus, "FEASIBLE");
+});
+
+test("qualidade UNKNOWN e 'sem dado', nunca 'ok'; parada fora do instantaneo mantem a contagem", () => {
+  assert.equal(i18n.t(qualityKey("UNKNOWN")), "sem dado");
+  assert.notEqual(i18n.t(qualityKey("UNKNOWN")), i18n.t(qualityKey("HIGH")));
+  assert.equal(i18n.t(qualityKey("HIGH")), "alta");
+  assert.equal(i18n.t(qualityKey("LOW")), "baixa");
+  assert.equal(i18n.t(qualityKey("ATTENTION")), "atenção");
+  // Parada que o servidor sugeriu mas o instantaneo nao tem: code null, e
+  // a qualidade que o servidor nao mandou e UNKNOWN — nao HIGH por padrao.
+  const card = departureCard(
+    dto({
+      suggestion: {
+        kind: "DEPART_NOW",
+        courierId: "courier-a",
+        stopIds: ["s1", "s9"],
+        departAt: iso(0),
+        waitingForStopIds: [],
+        reasons: [],
+      },
+    }),
+    snapshot,
+    NOW,
+  );
+  assert.equal(card.stopCount, 2);
+  const ghost = card.stops.find((stop) => stop.id === "s9");
+  assert.deepEqual(ghost, {
+    id: "s9",
+    code: null,
+    customerName: null,
+    arriveAt: null,
+    lateSec: null,
+    quality: "UNKNOWN",
+  });
+});
+
+test("entregador sem nome no instantaneo vira null (a tela diz 'entregador'); sem instantaneo idem", () => {
+  const withBlankName = departureCard(
+    dto({
+      suggestion: {
+        kind: "DEPART_NOW",
+        courierId: "courier-b",
+        stopIds: ["s1"],
+        departAt: iso(0),
+        waitingForStopIds: [],
+        reasons: [],
+      },
+      plan: null,
+    }),
+    snapshot,
+    NOW,
+  );
+  assert.equal(withBlankName.courierName, null);
+  assert.equal(withBlankName.dataQuality, null);
+  assert.equal(withBlankName.planStatus, null);
+  const noSnapshot = departureCard(dto(), null, NOW);
+  assert.equal(noSnapshot.courierName, null);
+  assert.equal(noSnapshot.stops[0].code, null);
+  assert.equal(i18n.t("delivery.sinapse.courierFallback"), "entregador");
+});
+
+test("WAIT_FOR_READY: a lista de espera traz codigo, prontidao e a base dela", () => {
+  const card = departureCard(
+    dto({
+      suggestion: {
+        kind: "WAIT_FOR_READY",
+        courierId: "courier-a",
+        stopIds: ["s1", "s3"],
+        departAt: iso(6),
+        waitingForStopIds: ["s3", "s2"],
+        reasons: [],
+      },
+      stops: [
+        {
+          id: "s1",
+          readyAt: iso(-3),
+          readyBasis: "observed",
+          promisedAt: null,
+          quality: "HIGH",
+        },
+        {
+          id: "s3",
+          readyAt: iso(5),
+          readyBasis: "forecast",
+          promisedAt: null,
+          quality: "ATTENTION",
+        },
+      ],
+    }),
+    snapshot,
+    NOW,
+  );
+  assert.equal(card.kind, "WAIT_FOR_READY");
+  assert.equal(card.departAt, iso(6));
+  assert.deepEqual(card.waitingFor, [
+    { id: "s3", code: "1003", readyAt: iso(5), readyBasis: "forecast" },
+    // s2 nao esta em `stops` do DTO: sem prontidao e base desconhecida.
+    { id: "s2", code: "1002", readyAt: null, readyBasis: "unknown" },
+  ]);
+});
+
+test("NO_COURIER: sem entregador, sem nome, sem chegada prevista", () => {
+  const card = departureCard(
+    dto({
+      suggestion: {
+        kind: "NO_COURIER",
+        courierId: null,
+        stopIds: ["s1"],
+        departAt: null,
+        waitingForStopIds: [],
+        reasons: ["nenhum entregador livre"],
+      },
+    }),
+    snapshot,
+    NOW,
+  );
+  assert.equal(card.kind, "NO_COURIER");
+  assert.equal(card.courierId, null);
+  assert.equal(card.courierName, null);
+  assert.equal(card.departAt, null);
+  assert.equal(card.stops[0].arriveAt, null);
+});
+
+test("o plural do titulo vem do catalogo: 1 pedido / 3 pedidos", () => {
+  assert.equal(
+    i18n.t("delivery.sinapse.departNow", { courier: "Ana", count: 1 }),
+    "Sair agora com Ana · 1 pedido",
+  );
+  assert.equal(
+    i18n.t("delivery.sinapse.departNow", { courier: "Ana", count: 3 }),
+    "Sair agora com Ana · 3 pedidos",
+  );
+  assert.equal(
+    i18n.t("delivery.sinapse.departAt", {
+      courier: "Bruno",
+      count: 2,
+      time: "18:06",
+    }),
+    "Sair às 18:06 com Bruno · 2 pedidos",
+  );
+  assert.equal(
+    i18n.t("delivery.sinapse.withoutReadyAt", { count: 1 }),
+    "1 parada sem prontidão",
+  );
+  assert.equal(
+    i18n.t("delivery.sinapse.withoutReadyAt", { count: 2 }),
+    "2 paradas sem prontidão",
+  );
+});
+
+test("fonte da matriz, minutos de atraso e motivos de 'agora nao'", () => {
+  assert.equal(i18n.t(matrixSourceKey("estimate")), "matriz: estimada");
+  assert.equal(i18n.t(matrixSourceKey("provider")), "matriz: roteirizador");
+  assert.equal(i18n.t(matrixSourceKey("mixed")), "matriz: mista");
+  assert.equal(lateMinutes(null), 0);
+  assert.equal(lateMinutes(0), 0);
+  assert.equal(lateMinutes(-30), 0);
+  assert.equal(lateMinutes(61), 2);
+  assert.equal(lateMinutes(200), 4);
+  assert.deepEqual(
+    [...OVERRIDE_REASONS],
+    ["KITCHEN_LATE", "COURIER_BUSY", "CUSTOMER_TIME", "OTHER"],
+  );
+  assert.equal(i18n.t(overrideReasonKey("KITCHEN_LATE")), "cozinha atrasada");
+  assert.equal(i18n.t(overrideReasonKey("COURIER_BUSY")), "entregador ocupado");
+  assert.equal(
+    i18n.t(overrideReasonKey("CUSTOMER_TIME")),
+    "cliente pediu horário",
+  );
+  assert.equal(i18n.t(overrideReasonKey("OTHER")), "outro");
+});
