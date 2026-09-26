@@ -107,4 +107,7 @@ backups do script batem byte a byte com os arquivos atuais — a árvore validad
 Follow-ups que ficam, com motivo: R1-4 (consumo de estoque por corrida — muda a API do estoque),
 R2-B6 (frases do servidor em códigos + catálogo), R2-B10 (CTA com resumo nulo, teórico), R3-M7
 (cache e teto de custo da Sinapse por filial). A folga da rota de entregas no orçamento caiu para
-0,43 KiB: o próximo acréscimo à doca precisa sair do catálogo núcleo (parte `delivery` própria).
+0,43 KiB. Tirar `delivery.*` do catálogo núcleo **não** a recupera — a rota passaria a baixar a
+parte junto e o total dela não muda (só as outras rotas ganham; Configurações está a 1,12 KiB). O
+próximo acréscimo à doca precisa de código sob demanda (como o cartão da Sinapse e o inspetor já
+são); a separação do catálogo fica como follow-up para as demais rotas.

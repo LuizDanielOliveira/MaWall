@@ -336,8 +336,8 @@ Sinapse no painel e KDS; geo-sim, motores, medidor e Sinapse na API). **Nenhum a
   `check-tenant-isolation`, `check-scientific-language` e `check-integration-specs-registered`
   OK. Portal: 227/227 e typecheck OK. Web: typecheck e lint budget OK; suíte **3.420/3.420**;
   fixtures 7/7; build OK; `check-web-bundle-budget` PASS em todas as rotas (`/app/delivery`
-  399,57 / 400 KiB — folga de 0,43 KiB: o próximo acréscimo à doca precisa sair do catálogo
-  núcleo); i18n, design (19), acessibilidade (68) e tokens OK; gate de navegador `/app/delivery`
+  399,57 / 400 KiB — folga de 0,43 KiB: o próximo acréscimo à doca precisa vir por código sob
+  demanda; tirar `delivery.*` do catálogo núcleo daria folga às outras rotas, não a esta); i18n, design (19), acessibilidade (68) e tokens OK; gate de navegador `/app/delivery`
   PASS com 0 erros de runtime.
 
 ## CI remoto
