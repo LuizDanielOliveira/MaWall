@@ -9,13 +9,13 @@ equivalentes. "Pendente" nomeia a prova que faltou e por quê.
 | §4 | Perna seguinte ancorada no fato aceito; simSpeed não distorce | testado automaticamente | idem; `uma-moto-por-corrida.contract.test.mjs` |
 | §4/§7 | Retorno estimado nasce da última entrega física, sem baixa | testado automaticamente | idem (A05); cronômetro da doca |
 | §4 | ETA vencido não marca entrega/retorno | testado automaticamente | rótulo `timerReturnSpent`; `o-selo-de-eta-nao-vence-cedo` |
-| §5 | Identidade persistente de corrida (`DeliveryRun`) | não iniciado | — |
-| §6 | Comando único Recolher por corrida | não iniciado | — |
-| §6.3 | Dinheiro/troco/eletrônicos separados; custódia do fundo | não iniciado | — |
-| §6.4 | Exceções sem burocracia (retorno registrado, acerto pendente) | não iniciado | — |
+| §5 | Identidade persistente de corrida (`DeliveryRun`) | testado automaticamente | despacho cria a corrida; legado materializado no primeiro recolhimento; integração 7 suítes/60 testes |
+| §6 | Comando único Recolher por corrida | testado automaticamente | `POST /delivery/runs/:runId/collect`; `delivery-run-collect.integration.spec.ts` (9 cenários); UI em andamento |
+| §6.3 | Dinheiro/troco/eletrônicos separados; custódia do fundo | testado automaticamente | `delivery-run-collect.spec.ts` (exemplo do fundo 30/70/100/50) |
+| §6.4 | Exceções sem burocracia (retorno registrado, acerto pendente) | testado automaticamente | caixa fechado → 200 PENDING sem pagamento; diferença só com motivo; UI em andamento |
 | §8 | Propagação para todos os consumidores | não iniciado | — |
 | §9 | Integrações: atribuído ≠ chegou; varredura durável | não iniciado | — |
-| §10 | Permissões/evidência/privacidade | não iniciado | — |
+| §10 | Permissões/evidência/privacidade | implementado (parcial) | Recolher exige `delivery.deliver` e `delivery.return`; portal só na própria credencial; código da porta não viaja |
 | §11–14 | Sinapse Chegada (planejador, previsão, capacidade, registro) | não iniciado | — |
 | §15–17 | UI/UX da central, portal, cliente, cozinha, financeiro | não iniciado | — |
 | §18 | Animações com significado e orçamento | não iniciado | — |

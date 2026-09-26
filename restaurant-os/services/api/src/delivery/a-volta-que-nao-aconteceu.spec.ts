@@ -197,6 +197,10 @@ function dispatchPrisma(paradas: ParadaFake[], clicadaId: string) {
       return (operacao as (tx: AnyRecord) => Promise<unknown>)({
         deliveryOrder: { update: jest.fn(), updateMany },
         courier: { update: jest.fn() },
+        // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
+        // carimba DISPATCHED. A bancada cresce; o que este arquivo mede
+        // continua sendo a distancia da volta.
+        deliveryRun: { create: jest.fn().mockResolvedValue(undefined) },
       });
     }),
   };

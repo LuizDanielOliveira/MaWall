@@ -235,6 +235,9 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
             updateMany: jest.fn().mockResolvedValue({ count: 1 }),
           },
           courier: { update: jest.fn().mockResolvedValue(undefined) },
+          // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
+          // carimba DISPATCHED. O que este spec mede continua sendo o AVISO.
+          deliveryRun: { create: jest.fn().mockResolvedValue(undefined) },
         });
       }),
     };

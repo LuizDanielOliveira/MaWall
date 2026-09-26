@@ -317,6 +317,234 @@ test("accepted delivery advances focus to the next stop and then to the return c
   }
 });
 
+/*
+ * O SELETOR "COMO O CLIENTE PAGOU" (26/09/2026), costurado: o toque escolhe, o
+ * "Entreguei" leva o corpo, a falha preserva a escolha para a retentativa, e a
+ * resposta aponta a proxima parada sem voltar ao topo.
+ */
+function withPayment(
+  view: CourierRunView,
+  id: string,
+  payment: Partial<NonNullable<CourierRunView["run"]["stops"][number]["payment"]>> & {
+    method: string;
+  },
+): CourierRunView {
+  return {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === id
+          ? {
+              ...stop,
+              payment: {
+                changeForCents: null,
+                totalCents: 8490,
+                declared: null,
+                needsDeclaration: true,
+                ...payment,
+              },
+            }
+          : stop,
+      ),
+    },
+  };
+}
+
+test("a payment choice rides on Entreguei, survives a failed tap and is re-sent unchanged on retry", async () => {
+  const view = withPayment(makeView(), "del-1042", { method: "UNKNOWN" });
+  const sent: unknown[] = [];
+  let offline = true;
+  const h = await mount({
+    view,
+    api: {
+      reportDelivered: async (_token, _id, declaration) => {
+        sent.push(declaration);
+        if (offline) throw new CourierRunError("network", 0);
+        return structuredClone(view);
+      },
+    },
+  });
+  try {
+    const debit = '[data-action="declare"][data-method="DEBIT_MACHINE"]';
+    (h.root.querySelector(debit) as HTMLElement).focus();
+    h.click(debit);
+    assert.equal(h.root.querySelector(debit)?.getAttribute("aria-pressed"), "true");
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-method"),
+      "DEBIT_MACHINE",
+      "the tapped choice keeps focus through the rerender",
+    );
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.deepEqual(sent, [{ paymentMethod: "DEBIT_MACHINE" }]);
+    // Offline: the choice stays on screen, the stop stays active, and the
+    // retry sends the SAME declaration (same key inside api.ts).
+    assert.ok(h.root.querySelector('[role="alert"]'));
+    assert.equal(h.root.querySelector(debit)?.getAttribute("aria-pressed"), "true");
+    assert.equal(
+      h.root.querySelector('.crun-stop[data-state="active"]')?.getAttribute("data-stop"),
+      "del-1042",
+    );
+    offline = false;
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.deepEqual(sent, [
+      { paymentMethod: "DEBIT_MACHINE" },
+      { paymentMethod: "DEBIT_MACHINE" },
+    ]);
+  } finally {
+    h.close();
+  }
+});
+
+test("Entreguei without a choice still goes out with no body, names the next stop and moves focus without scrolling to the top", async () => {
+  const view = withPayment(makeView(), "del-1042", { method: "CARD_ON_DELIVERY" });
+  const sent: unknown[] = [];
+  const after: CourierRunView = {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042"
+          ? { ...stop, courierReportedDeliveredAt: view.serverNow, canDeliver: false }
+          : stop.deliveryId === "del-1045"
+            ? { ...stop, canArrive: true, canDeliver: true }
+            : stop,
+      ),
+    },
+  };
+  const h = await mount({
+    view,
+    api: {
+      reportDelivered: async (_token, _id, declaration) => {
+        sent.push(declaration);
+        return structuredClone(after);
+      },
+    },
+  });
+  try {
+    assert.ok(h.root.querySelector('[data-action="declare"][data-method="CREDIT_MACHINE"]'));
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.deepEqual(sent, [null], "no choice, no body — the declaration never blocks");
+    assert.equal(
+      h.root.querySelector('[role="status"]')?.textContent,
+      "Entrega relatada. Próxima: #D-1045 · Pinheiros",
+    );
+    assert.equal(h.window.document.activeElement?.getAttribute("data-stop"), "del-1045");
+    assert.deepEqual(h.scrolls, [], "no scrollTo(top): the list updates in place");
+    assert.equal(h.app.state().declarationDraft, null);
+  } finally {
+    h.close();
+  }
+});
+
+test("cash without a combined note: Entreguei sends CASH with the prefilled total; a garbled note is refused inside the card without a POST", async () => {
+  const view = withPayment(makeView(), "del-1042", {
+    method: "CASH_ON_DELIVERY",
+    changeForCents: null,
+  });
+  const sent: unknown[] = [];
+  const h = await mount({
+    view,
+    api: {
+      reportDelivered: async (_token, _id, declaration) => {
+        sent.push(declaration);
+        return structuredClone(view);
+      },
+    },
+  });
+  try {
+    const field = h.root.querySelector(
+      '[data-action="declare-tendered"][data-id="del-1042"]',
+    ) as HTMLInputElement;
+    assert.equal(field.value, "84,90");
+    field.value = "abc";
+    field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.deepEqual(sent, [], "a note the page cannot read is never sent");
+    assert.equal(
+      h.root.querySelector(".crun-declare [role='alert']")?.textContent,
+      "Confira a nota recebida: só números, em reais.",
+    );
+    // He fixes the note: the same field, the same tap.
+    const again = h.root.querySelector(
+      '[data-action="declare-tendered"][data-id="del-1042"]',
+    ) as HTMLInputElement;
+    again.value = "100";
+    again.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.deepEqual(sent, [{ paymentMethod: "CASH", tenderedCents: 10000 }]);
+  } finally {
+    h.close();
+  }
+  // Untouched: the total shown on screen is what goes out.
+  const plain = await mount({
+    view,
+    api: {
+      reportDelivered: async (_token, _id, declaration) => {
+        sent.push(declaration);
+        return structuredClone(view);
+      },
+    },
+  });
+  try {
+    plain.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.deepEqual(sent.at(-1), { paymentMethod: "CASH", tenderedCents: 8490 });
+  } finally {
+    plain.close();
+  }
+});
+
+test("after the last stop the success line points to the return and the return card carries the summary", async () => {
+  const view = makeView();
+  const finalView: CourierRunView = {
+    ...view,
+    run: {
+      ...view.run,
+      canReturn: true,
+      returnDueAt: "2026-09-18T23:14:00.000Z",
+      stops: view.run.stops.map((stop) => ({
+        ...stop,
+        courierReportedDeliveredAt: view.serverNow,
+        canArrive: false,
+        canDeliver: false,
+        requiresCode: false,
+      })),
+    },
+  };
+  const h = await mount({
+    view: {
+      ...view,
+      run: {
+        ...view.run,
+        stops: view.run.stops.map((stop) => ({ ...stop, requiresCode: false })),
+      },
+    },
+    api: { reportDelivered: async () => structuredClone(finalView) },
+  });
+  try {
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.equal(
+      h.root.querySelector('[role="status"]')?.textContent,
+      "Entrega relatada. Foi a última parada — toque em Voltei ao chegar na loja.",
+    );
+    assert.equal(h.window.document.activeElement?.className, "crun-ret");
+    assert.equal(
+      h.root.querySelector(".crun-ret__summary")?.textContent,
+      "3 entregas relatadas nesta rota",
+    );
+    assert.ok(h.root.querySelector('.crun-ret [data-action="return"]'));
+  } finally {
+    h.close();
+  }
+});
+
 test("a failed delivery keeps its controls and does not advance to a new destination", async () => {
   const h = await mount({
     api: {

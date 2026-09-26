@@ -43,7 +43,9 @@
  *     excecao: ela pode responder a view ou uma confirmacao barata
  *     (`{ ok: true, serverNow }`, 204), e a pagina aceita as duas.
  *   - `stops[].payment` (decisao do dono, 18/09) pode faltar numa API mais
- *     antiga: `null` e "sem linha de pagamento", nunca erro.
+ *     antiga: `null` e "sem linha de pagamento", nunca erro. Dentro dele,
+ *     `declared` e `needsDeclaration` (26/09) tambem podem faltar: `null` e
+ *     `false`, e o "Entreguei" continua sem corpo.
  *   - `branch.timezone` e o fuso civil da filial. Ele AINDA NAO vem na view (a
  *     API esta acrescentando); ausente ou nulo, a pagina usa o fuso do
  *     aparelho. Este e o nome esperado na reconciliacao: `branch.timezone`,
@@ -78,6 +80,45 @@ export type StopStatus = "DISPATCHED" | "DELIVERED" | string;
 export type CourierStopItem = Readonly<{ name: string; quantity: number }>;
 
 /**
+ * AS FORMAS QUE O MOTOBOY PODE DECLARAR NA PORTA (26/09/2026) — a mesma lista
+ * de `COURIER_DECLARED_PAYMENT_METHODS` no servidor, letra por letra: sao os
+ * cinco valores de `PaymentMethod` que existem numa porta. O servidor recusa
+ * qualquer outro com 400, entao esta tela nem chega a oferecer.
+ */
+export const COURIER_DECLARED_METHODS = [
+  "CASH",
+  "CREDIT_MACHINE",
+  "DEBIT_MACHINE",
+  "PIX_EXTERNAL",
+  "VOUCHER",
+] as const;
+
+export type CourierDeclaredMethod = (typeof COURIER_DECLARED_METHODS)[number];
+
+/**
+ * O QUE ELE JA DECLAROU nesta parada, como o servidor gravou: a forma, a nota
+ * (so em dinheiro; `null` = nao disse) e a hora. `null` inteiro = nao declarou.
+ */
+export type CourierStopDeclaration = Readonly<{
+  method: string;
+  tenderedCents: number | null;
+  at: string;
+}>;
+
+/**
+ * O CORPO OPCIONAL DO "ENTREGUEI": a declaracao que sobe junto do toque.
+ *
+ * `paymentMethod` e obrigatorio AQUI porque a tela so declara quando ele
+ * escolheu uma forma (ou quando a unica duvida era a nota, e a forma e
+ * dinheiro por definicao); `tenderedCents` so acompanha `CASH` — o servidor
+ * recusa a nota com qualquer outra forma, e esta tela nao a monta.
+ */
+export type CourierDeliveredDeclaration = Readonly<{
+  paymentMethod: CourierDeclaredMethod;
+  tenderedCents?: number;
+}>;
+
+/**
  * COMO O CLIENTE PAGA NA PORTA — decisao do dono (18/09/2026).
  *
  * `method` e o enum do servidor (CASH, PIX, CARD_ON_DELIVERY, PAID_ONLINE…);
@@ -85,11 +126,20 @@ export type CourierStopItem = Readonly<{ name: string; quantity: number }>;
  * vem quando o pagamento e na entrega — `null` significa "ja pago", e nenhum
  * valor aparece. `changeForCents` e o troco pedido, so em dinheiro. Nada disto
  * entra no historico: e informacao para a parada ATIVA, e some com ela.
+ *
+ * `declared` e `needsDeclaration` entraram em 26/09/2026 com o recolhimento
+ * da corrida. `needsDeclaration` e o SERVIDOR dizendo que nao sabe calcular a
+ * especie desta parada sem perguntar (cartao sem credito/debito, balcao sem
+ * forma, dinheiro sem nota); a tela desenha o seletor so quando ele diz isso, e
+ * NUNCA bloqueia o "Entreguei" por causa dele. Ausentes numa API anterior:
+ * `null` e `false`, e o cartao fica exatamente como sempre foi.
  */
 export type CourierStopPayment = Readonly<{
   method: string;
   changeForCents: number | null;
   totalCents: number | null;
+  declared: CourierStopDeclaration | null;
+  needsDeclaration: boolean;
 }>;
 
 export type CourierStop = Readonly<{
@@ -496,6 +546,22 @@ function parseItem(value: unknown, field: string): CourierStopItem {
   return { name: str(value.name, `${field}.name`), quantity };
 }
 
+function parseDeclaration(
+  value: unknown,
+  field: string,
+): CourierStopDeclaration | null {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) throw new TypeError(`${field}: object`);
+  return {
+    method: str(value.method, `${field}.method`),
+    tenderedCents:
+      value.tenderedCents === null || value.tenderedCents === undefined
+        ? null
+        : num(value.tenderedCents, `${field}.tenderedCents`),
+    at: str(value.at, `${field}.at`),
+  };
+}
+
 function parsePayment(
   value: unknown,
   field: string,
@@ -512,6 +578,14 @@ function parsePayment(
       value.totalCents === null || value.totalCents === undefined
         ? null
         : num(value.totalCents, `${field}.totalCents`),
+    // Ausentes numa API anterior a 26/09/2026: nao declarou, e nada a
+    // perguntar — a mesma regra de `requiresCode`, pelo mesmo motivo (o portal
+    // e a API sobem em servicos diferentes).
+    declared: parseDeclaration(value.declared, `${field}.declared`),
+    needsDeclaration:
+      value.needsDeclaration === undefined
+        ? false
+        : bool(value.needsDeclaration, `${field}.needsDeclaration`),
   };
 }
 
@@ -870,15 +944,45 @@ export function reportArrived(
   );
 }
 
-/** `POST /run/:token/stops/:deliveryId/delivered` — "Entreguei" (relato). */
+/**
+ * `POST /run/:token/stops/:deliveryId/delivered` — "Entreguei" (a entrega).
+ *
+ * O CORPO E OPCIONAL (26/09/2026): a declaracao de como o cliente pagou, so
+ * quando a tela a montou (`declarationRequest`, em `model.ts`). Sem ela o POST
+ * sobe SEM corpo, exatamente como antes — a API antiga e a nova leem o mesmo
+ * toque.
+ *
+ * A CHAVE NAO MUDA COM O CORPO. Ela continua sendo `courier.delivered.<id>`,
+ * determinada pela acao e pelo alvo: a retentativa do MESMO toque (rede caiu,
+ * dedo repetiu) leva a MESMA chave e a MESMA declaracao, e o servidor rele o
+ * recibo em vez de gravar duas vezes. Se a declaracao mudasse entre duas
+ * tentativas da mesma chave, o kernel recusaria com conflito — e a tela
+ * responde a conflito relendo a rota, que mostra o que de fato ficou.
+ *
+ * So as chaves presentes entram no JSON: `tenderedCents` ausente nao vira
+ * `null` no corpo, porque nulo e ausente sao a mesma coisa para o servidor e
+ * o fingerprint do kernel nao pode divergir por um detalhe de serializacao.
+ */
 export function reportDelivered(
   token: string,
   deliveryId: string,
+  declaration: CourierDeliveredDeclaration | null = null,
   deps: CourierRunClientDeps = {},
 ): Promise<CourierRunView> {
+  const body =
+    declaration === null
+      ? {}
+      : {
+          body: JSON.stringify({
+            paymentMethod: declaration.paymentMethod,
+            ...(declaration.tenderedCents === undefined
+              ? {}
+              : { tenderedCents: declaration.tenderedCents }),
+          }),
+        };
   return request(
     runPath(token, `/stops/${encodeURIComponent(deliveryId)}/delivered`),
-    { method: "POST" },
+    { method: "POST", ...body },
     ENDPOINT_TIMEOUT_MS.command,
     deps,
     idempotencyKeyFor("delivered", deliveryId),

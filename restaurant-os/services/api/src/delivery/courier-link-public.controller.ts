@@ -128,19 +128,21 @@ const PUBLIC_HEADERS = {
 } as const;
 
 /**
- * SO AS CHAVES QUE VIERAM. O DTO pode chegar como `{}` (toque sem corpo) ou
- * com um campo `undefined`; espalhar `undefined` no `request` do kernel faria
- * o fingerprint de "sem corpo" e o de "corpo vazio" divergirem por um detalhe
- * de serializacao, e a retentativa de um toque antigo deixaria de casar.
+ * SO AS CHAVES QUE VIERAM. O DTO pode chegar como `{}` (toque sem corpo), com
+ * um campo `undefined` ou com `null` (`@IsOptional` deixa nulo passar, e nulo
+ * e "nao disse", nao um valor); espalhar qualquer dos dois no `request` do
+ * kernel faria o fingerprint de "sem corpo" e o de "corpo vazio" divergirem
+ * por um detalhe de serializacao, e a retentativa de um toque antigo deixaria
+ * de casar.
  */
 function declarationOf(
   body: CourierDeliveredDeclarationDto | undefined,
 ): CourierDeliveredDeclaration {
   const declaration: CourierDeliveredDeclaration = {};
-  if (body?.paymentMethod !== undefined) {
+  if (body?.paymentMethod != null) {
     declaration.paymentMethod = body.paymentMethod;
   }
-  if (body?.tenderedCents !== undefined) {
+  if (body?.tenderedCents != null) {
     declaration.tenderedCents = body.tenderedCents;
   }
   return declaration;
@@ -356,7 +358,8 @@ export class CourierLinkPublicController {
       COURIER_RUN_IDEMPOTENCY.delivered,
       key,
       { deliveryId, ...declaration },
-      () => this.links.reportDelivered(run, deliveryId, new Date(), declaration),
+      () =>
+        this.links.reportDelivered(run, deliveryId, new Date(), declaration),
     );
   }
 

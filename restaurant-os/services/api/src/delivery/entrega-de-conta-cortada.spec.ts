@@ -13,6 +13,7 @@ import {
   DeliveryAccountGate,
 } from './delivery-account-gate';
 import type { CourierLinkService } from './courier-link.service';
+import type { DeliveryRunService } from './delivery-run.service';
 import { DeliveryController } from './delivery.controller';
 import type { DeliveryService } from './delivery.service';
 
@@ -39,23 +40,25 @@ import type { DeliveryService } from './delivery.service';
  *   3. Sem a chamada ao `PosCoreGate` (o eixo comercial) .............. 3 falham
  *
  * O QUE NAO FICA VERMELHO EM NENHUM DOS TRES E O PONTO DA SUITE. As VINTE E
- * SEIS rotas que TERMINAM entrega — atribuir, reatribuir, tirar entregador,
+ * NOVE rotas que TERMINAM entrega — atribuir, reatribuir, tirar entregador,
  * despachar, dar baixa, cancelar, liberar sem o codigo da porta, confirmar
- * retorno, otimizar rota, o link do entregador e toda leitura e configuracao —
- * seguem verdes sob as tres mutacoes, e e isso que prova que a recusa nao
- * alcanca quem ela nao deve alcancar. Se caissem junto, seriam eco da mesma
- * linha em vez de prova.
+ * retorno, otimizar rota, o link do entregador, a corrida (ler, recolher, o
+ * recibo) e toda leitura e configuracao — seguem verdes sob as tres mutacoes,
+ * e e isso que prova que a recusa nao alcanca quem ela nao deve alcancar. Se
+ * caissem junto, seriam eco da mesma linha em vez de prova.
  *
  * O NUMERO ESCRITO AQUI ERA "VINTE" e a tabela ja tinha vinte e seis: ele
  * envelheceu calado em cada frente que somou uma rota (o link do entregador, a
  * liberacao do codigo). Agora ele e uma ASSERCAO no controle negativo la
- * embaixo — prosa que conta coisa precisa some do lugar onde ela muda.
+ * embaixo — prosa que conta coisa precisa some do lugar onde ela muda. Em
+ * 26/09/2026 a corrida somou tres (vinte e nove), e a assercao foi o que
+ * mandou corrigir esta frase.
  *
  * O risco nao e teorico e esta escrito no repositorio:
  * `TenantLifecycleService.liveWorkWarnings` avisa a quem vai cortar uma conta
  * que "existe entrega ja PAGA que ainda nao chegou na porta (...) aqui NAO ha
  * rede automatica: nenhum processo conclui, cancela ou estorna entrega
- * sozinho". Fechar aquelas vinte e seis rotas congelaria dinheiro de consumidor para
+ * sozinho". Fechar aquelas vinte e nove rotas congelaria dinheiro de consumidor para
  * sempre — e a conta em `BILLING_BLOCKED`, ao contrario da suspensa, mantem
  * toda sessao viva justamente para que alguem ainda possa termina-las.
  */
@@ -398,6 +401,31 @@ const INVOCACOES: Invocacao[] = [
     metodo: 'revokeCourierLink',
     chamar: (c) => Promise.resolve(c.revokeCourierLink(USER, 'c1')),
   },
+  // A corrida (26/09/2026): ler a ficha, RECOLHER o entregador com o dinheiro
+  // dele e ler o recibo TERMINAM trabalho que ja esta na rua. Ficam FORA do
+  // portao pelo mesmo motivo de todas as vizinhas: conta cortada nao pode
+  // deixar o motoboy de volta na loja sem ninguem poder receber o que ele traz.
+  {
+    metodo: 'readRun',
+    chamar: (c) => Promise.resolve(c.readRun(USER, 'run-1')),
+  },
+  {
+    metodo: 'runReceipt',
+    chamar: (c) => Promise.resolve(c.runReceipt(USER, 'run-1')),
+  },
+  {
+    metodo: 'collectRun',
+    chamar: (c) =>
+      Promise.resolve(
+        c.collectRun(
+          USER,
+          'run-1',
+          { summaryVersion: 'a'.repeat(64), expectedCashCents: 0 },
+          'chave-recolhimento-1',
+          '"0"',
+        ),
+      ),
+  },
 ];
 
 /**
@@ -445,9 +473,16 @@ function servicoFalso() {
     status: metodo('courierLinkStatus'),
     revoke: metodo('revokeCourierLink'),
   };
+  // E o da corrida (26/09/2026), pela mesma lente.
+  const runs = {
+    readRun: metodo('readRun'),
+    receipt: metodo('runReceipt'),
+    collect: metodo('collectRun'),
+  };
   return {
     service: service as unknown as DeliveryService,
     links: links as unknown as CourierLinkService,
+    runs: runs as unknown as DeliveryRunService,
     chamadas,
   };
 }
@@ -475,11 +510,12 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   it.each(['create', 'quote', 'searchAddress'] as const)(
     '%s recusa ANTES de tocar o DeliveryService',
     async (metodo) => {
-      const { service, links, chamadas } = servicoFalso();
+      const { service, links, runs, chamadas } = servicoFalso();
       const controller = new DeliveryController(
         service,
         portaoQueRecusaTudo(),
         links,
+        runs,
       );
       const invocacao = INVOCACOES.find((i) => i.metodo === metodo);
 
@@ -491,9 +527,9 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   );
 
   it('as tres rotas nomeiam a operacao que estavam comecando', async () => {
-    const { service, links } = servicoFalso();
+    const { service, links, runs } = servicoFalso();
     const { gate, assertCanStartDelivery } = portaoQueAceitaTudo();
-    const controller = new DeliveryController(service, gate, links);
+    const controller = new DeliveryController(service, gate, links, runs);
 
     for (const metodo of ['create', 'quote', 'searchAddress'] as const) {
       await INVOCACOES.find((i) => i.metodo === metodo)?.chamar(controller);
@@ -516,11 +552,12 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    */
   it('nenhuma outra rota e alcancada pela recusa, nem mesmo com o portao fechado', async () => {
     const comPortao = new Set(['create', 'quote', 'searchAddress']);
-    const { service, links, chamadas } = servicoFalso();
+    const { service, links, runs, chamadas } = servicoFalso();
     const controller = new DeliveryController(
       service,
       portaoQueRecusaTudo(),
       links,
+      runs,
     );
 
     for (const invocacao of INVOCACOES) {
@@ -532,7 +569,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
     // so vivia na prosa, e prosa nao quebra quando alguem soma uma rota: o
     // cabecalho dizia "vinte" com a tabela ja em vinte e seis. Quem somar a
     // proxima vai ver esta assercao vermelha e subir para corrigir a frase.
-    expect(INVOCACOES.length - comPortao.size).toBe(26);
+    expect(INVOCACOES.length - comPortao.size).toBe(29);
     expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
   });
 
@@ -546,11 +583,12 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    * tambem.
    */
   it('o portao cobre exatamente as rotas de `delivery.create`, nem mais nem menos', async () => {
-    const { service, links } = servicoFalso();
+    const { service, links, runs } = servicoFalso();
     const controller = new DeliveryController(
       service,
       portaoQueRecusaTudo(),
       links,
+      runs,
     );
 
     const recusadas: string[] = [];
@@ -589,8 +627,9 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         nome !== 'constructor' &&
         nome !== 'branch' &&
         nome !== 'deliveryVersion' &&
-        // Ajudante privado do link do entregador, nao rota.
-        nome !== 'courierLinks',
+        // Ajudantes privados do link do entregador e da corrida, nao rotas.
+        nome !== 'courierLinks' &&
+        nome !== 'deliveryRuns',
     );
     expect(rotas.filter((nome) => !cobertas.has(nome))).toEqual([]);
   });

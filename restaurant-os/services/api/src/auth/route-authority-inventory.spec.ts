@@ -309,6 +309,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /delivery/location | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/map-snapshot | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/overview | delivery.view | ReleaseCapabilityGuard',
+  // 26/09/2026 — A CORRIDA. Ler a ficha (resumo do recolhimento: especie
+  // esperada, eletronicos, pendencias) e o recibo e `delivery.view`, como o
+  // mapa: sao leituras de estado, e o valor do codigo da porta nao sai delas.
+  'GET /delivery/runs/:runId | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/runs/:runId/receipt | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/summary | delivery.view | ReleaseCapabilityGuard',
   'GET /documents/bar-ticket/:ticketId | document.print_bar',
   'GET /documents/bar-ticket/:ticketId/escpos | document.print_bar',
@@ -682,6 +687,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /delivery/couriers/:id/link/revoke | delivery.courier.manage | ReleaseCapabilityGuard',
   'POST /delivery/location | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /delivery/quote | delivery.create | ReleaseCapabilityGuard',
+  // 26/09/2026 — RECOLHER a corrida exige as DUAS autoridades (o `+` e E
+  // logico): o clique registra DINHEIRO — a baixa de cada parada, que no
+  // caminho unitario custa `delivery.deliver` — e registra PRESENCA — o
+  // retorno do entregador, que no unitario custa `delivery.return`. Um cargo
+  // que pode uma e nao a outra nao pode o gesto que faz as duas.
+  'POST /delivery/runs/:runId/collect | delivery.deliver+delivery.return | ReleaseCapabilityGuard',
   'POST /documents/print-log | document.view',
   // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
   'POST /edge-print/watch/heartbeat | order.view',

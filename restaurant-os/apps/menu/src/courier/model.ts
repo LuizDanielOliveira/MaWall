@@ -12,6 +12,8 @@
  */
 
 import type {
+  CourierDeclaredMethod,
+  CourierDeliveredDeclaration,
   CourierHistoryEntry,
   CourierPay,
   CourierRunView,
@@ -448,6 +450,176 @@ export function paymentLine(
     details.push(ct.stop.changeFor(formatMoney(payment.changeForCents)));
   }
   return { method: ct.stop.paymentMethod(payment.method), details };
+}
+
+/* ── Como o cliente pagou: o seletor que acompanha o "Entreguei" ─────────── */
+
+/**
+ * A PARADA QUE VIROU ATIVA depois de um toque — a primeira aberta na view que
+ * o servidor acabou de devolver, ou `null` quando nao sobrou nenhuma. E dela
+ * que a frase de sucesso do "Entreguei" tira "Próxima: <codigo> · <bairro>".
+ */
+export function nextOpenStop(view: CourierRunView): CourierStop | null {
+  const states = stopStates(view.run.stops);
+  const index = states.findIndex(
+    (state) => state === "active" || state === "arrived",
+  );
+  return index === -1 ? null : (view.run.stops[index] ?? null);
+}
+
+export type DeclarationChoice = Readonly<{
+  method: CourierDeclaredMethod;
+  label: string;
+}>;
+
+/**
+ * O QUE O SELETOR OFERECE nesta parada — e so o que faz sentido nela.
+ *
+ *   - `choices` vazio: a unica duvida e a NOTA (dinheiro sem nota combinada);
+ *     a forma e dinheiro por definicao e so o campo "Nota recebida" aparece.
+ *   - cartao na porta: so Credito/Debito — foi isso que a maquininha decidiu.
+ *   - sem forma nenhuma (`UNKNOWN`): as cinco.
+ *
+ * `tenderedPrefillCents` e o total a receber, que e o que o campo da nota
+ * mostra antes de ele mexer: a nota exata e o caso comum, e ele so digita
+ * quando o cliente deu outra.
+ *
+ * `null` quando o servidor nao pediu (`needsDeclaration` falso) — pago,
+ * cortesia, pix, vale, dinheiro com nota combinada, ou ja declarado. A tela
+ * entao nao desenha nada, e o "Entreguei" e o de sempre.
+ */
+export type DeclarationPlan = Readonly<{
+  choices: readonly DeclarationChoice[];
+  tenderedPrefillCents: number | null;
+}>;
+
+const CHOICE: Record<CourierDeclaredMethod, DeclarationChoice> = {
+  CASH: { method: "CASH", label: ct.declare.cash },
+  CREDIT_MACHINE: { method: "CREDIT_MACHINE", label: ct.declare.credit },
+  DEBIT_MACHINE: { method: "DEBIT_MACHINE", label: ct.declare.debit },
+  PIX_EXTERNAL: { method: "PIX_EXTERNAL", label: ct.declare.pix },
+  VOUCHER: { method: "VOUCHER", label: ct.declare.voucher },
+};
+
+export function declarationPlan(stop: CourierStop): DeclarationPlan | null {
+  const payment = stop.payment;
+  if (!payment || !payment.needsDeclaration) return null;
+  if (payment.method === "CARD_ON_DELIVERY" || payment.method === "CARD") {
+    return {
+      choices: [CHOICE.CREDIT_MACHINE, CHOICE.DEBIT_MACHINE],
+      tenderedPrefillCents: null,
+    };
+  }
+  if (payment.method === "CASH_ON_DELIVERY" || payment.method === "CASH") {
+    return { choices: [], tenderedPrefillCents: payment.totalCents };
+  }
+  return {
+    choices: [
+      CHOICE.CASH,
+      CHOICE.CREDIT_MACHINE,
+      CHOICE.DEBIT_MACHINE,
+      CHOICE.PIX_EXTERNAL,
+      CHOICE.VOUCHER,
+    ],
+    tenderedPrefillCents: payment.totalCents,
+  };
+}
+
+/** "84,90" — o valor em reais como o campo da nota o mostra, sem simbolo. */
+export function formatTenderedInput(cents: number): string {
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
+
+/**
+ * O QUE ELE DIGITOU NO CAMPO DA NOTA, em centavos — ou a recusa honesta.
+ *
+ *   `none` ..... campo vazio: ele apagou de proposito, e a nota fica sem dizer
+ *                (a forma dinheiro ainda vale).
+ *   `invalid` .. texto que nao e um valor em reais (letras, tres casas,
+ *                separador de milhar): a tela NAO manda um numero que nao
+ *                entende — dizer "R$ 1,00" onde ele escreveu "1.000" seria
+ *                inventar dinheiro.
+ *   `cents` .... "100", "100,00", "100.5" e "R$ 100" sao a mesma nota.
+ */
+export type TenderedInput =
+  | Readonly<{ kind: "none" }>
+  | Readonly<{ kind: "invalid" }>
+  | Readonly<{ kind: "cents"; cents: number }>;
+
+export function parseTendered(text: string): TenderedInput {
+  const trimmed = text.replace(/R\$/gi, "").replace(/\s/g, "");
+  if (trimmed === "") return { kind: "none" };
+  const match = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(trimmed);
+  if (!match) return { kind: "invalid" };
+  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return cents > 0 ? { kind: "cents", cents } : { kind: "invalid" };
+}
+
+/** O que ele escolheu e digitou na parada que pede declaracao. */
+export type DeclarationDraft = Readonly<{
+  stopId: string;
+  method: CourierDeclaredMethod | null;
+  /** O texto do campo da nota; `null` = nao mexeu, vale o pre-preenchido. */
+  tendered: string | null;
+}> | null;
+
+export type DeclarationRequest =
+  | Readonly<{ ok: true; declaration: CourierDeliveredDeclaration | null }>
+  | Readonly<{ ok: false; error: string }>;
+
+/**
+ * O CORPO QUE O "ENTREGUEI" LEVA — montado do plano e do rascunho.
+ *
+ * NUNCA BLOQUEIA POR FALTA DE RESPOSTA: sem plano, ou com plano e nenhuma
+ * forma escolhida, o toque sobe sem corpo, como sempre. O unico `ok: false` e
+ * a nota ilegivel — e ai a tela diz o que corrigir em vez de mandar um numero
+ * que nao entendeu ou de descartar em silencio o que ele escreveu.
+ *
+ * Na parada em que so a nota e duvida, a forma e dinheiro por definicao e o
+ * campo ja vem com o total: o toque sem mexer em nada declara a nota exata,
+ * que e o que ele viu na tela antes de tocar.
+ */
+export function declarationRequest(
+  stop: CourierStop,
+  draft: DeclarationDraft,
+): DeclarationRequest {
+  const plan = declarationPlan(stop);
+  if (!plan) return { ok: true, declaration: null };
+  const own = draft?.stopId === stop.deliveryId ? draft : null;
+  const method = plan.choices.length === 0 ? "CASH" : (own?.method ?? null);
+  if (method === null) return { ok: true, declaration: null };
+  if (method !== "CASH") return { ok: true, declaration: { paymentMethod: method } };
+  const text =
+    own?.tendered ??
+    (plan.tenderedPrefillCents === null
+      ? ""
+      : formatTenderedInput(plan.tenderedPrefillCents));
+  const tendered = parseTendered(text);
+  if (tendered.kind === "invalid") return { ok: false, error: ct.declare.invalid };
+  return {
+    ok: true,
+    declaration:
+      tendered.kind === "none"
+        ? { paymentMethod: "CASH" }
+        : { paymentMethod: "CASH", tenderedCents: tendered.cents },
+  };
+}
+
+/**
+ * O RESUMO CURTO DA VOLTA: quantas paradas desta rota estao relatadas e
+ * quantas ja levam a forma declarada. Contagens da view, e nada de dinheiro —
+ * a especie esperada e conta do recolhimento, na loja.
+ */
+export function returnSummary(
+  view: CourierRunView,
+): Readonly<{ reported: number; declared: number }> {
+  const reported = view.run.stops.filter(
+    (stop) => stop.status !== "CANCELLED" && isReported(stop),
+  );
+  return {
+    reported: reported.length,
+    declared: reported.filter((stop) => stop.payment?.declared != null).length,
+  };
 }
 
 /** `tel:` a partir do que o servidor mandou; `null` quando nao ha numero. */

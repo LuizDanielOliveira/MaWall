@@ -328,11 +328,24 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // escrevem so no nosso banco (arquivar, criar, resolver pendencia e
   // `AuditLog` numa transacao), sem rede. Um duplo clique nao pode arquivar e
   // recriar o vinculo duas vezes nem gravar duas trilhas da mesma decisao.
-  total: 294,
-  required: 244,
+  //
+  // +1 em `total` e `required` (26/09/2026): `POST /delivery/runs/:runId/collect`,
+  // o RECOLHIMENTO da corrida do entregador — o clique unico do caminho normal
+  // que baixa N paradas, devolve o fundo de troco e registra a presenca do
+  // motoboy. Herda o recibo `http` do `@RequireTransactionalMutations
+  // ('delivery')` da classe, EXATAMENTE como a baixa unitaria
+  // (`POST /delivery/:id/deliver`) ao lado dela: por dentro o servico abre o
+  // journal de DOMINIO `delivery.run.collect` (`IdempotencyService.run`, em
+  // `MONEY_COMMAND_SCOPES`), que e o que vincula os `ExternalPaymentRecord` ao
+  // comando e o que reconstroi o mesmo recibo quando a resposta se perdeu; o
+  // embrulho HTTP em volta so garante `Idempotency-Key` obrigatorio na
+  // fronteira e a transacao ambiente. Nao e skip: e dinheiro de rua entrando
+  // no caixa, e um duplo clique nao pode receber duas vezes.
+  total: 295,
+  required: 245,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '1cb1a9abdadddef75a2a16b7ffabe4ff3ba794aa97d110dd9d09ca2621a17ccd',
+  sha256: '574f0293533f02315fedacb9754534502c9820f7347960944b002914d8d95e8f',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

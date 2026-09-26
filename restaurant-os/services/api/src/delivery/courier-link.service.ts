@@ -1699,7 +1699,10 @@ function normalizeDeclaration(
   const paymentMethod = input?.paymentMethod ?? null;
   const tenderedCents = input?.tenderedCents ?? null;
   if (paymentMethod === null && tenderedCents === null) return null;
-  if (paymentMethod === null || (tenderedCents !== null && paymentMethod !== 'CASH')) {
+  if (
+    paymentMethod === null ||
+    (tenderedCents !== null && paymentMethod !== 'CASH')
+  ) {
     throw new BadRequestException({
       code: 'COURIER_DECLARATION_INVALID',
       message: 'A nota recebida só se declara em dinheiro.',

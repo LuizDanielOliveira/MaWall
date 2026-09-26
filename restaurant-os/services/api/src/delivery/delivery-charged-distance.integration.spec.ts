@@ -68,6 +68,9 @@ describe('distancia cobrada x distancia de planejamento', () => {
   afterEach(async () => {
     await tenantFixture.runInTenant(async () => {
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      // O DESPACHO CRIA A CORRIDA (26/09/2026), e a corrida aponta para o
+      // entregador com RESTRICT: ela sai depois das paradas e antes da pessoa.
+      await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.courier.deleteMany({ where: { tenantId } });
       await prisma.order.deleteMany({ where: { tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });

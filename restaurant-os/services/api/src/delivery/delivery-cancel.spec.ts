@@ -409,6 +409,10 @@ describe('tirar o entregador', () => {
       assignedAt: null,
       dispatchedAt: null,
       routeSeq: null,
+      // A CORRIDA SAI COM O ENTREGADOR (26/09/2026): a parada retirada deixa a
+      // `DeliveryRun` daquela saida, senao o recolhimento cobraria do motoboy
+      // uma parada que voltou para a fila e saira com outra pessoa.
+      runId: null,
       arrivedAt: null,
       arrivedLatitude: null,
       arrivedLongitude: null,

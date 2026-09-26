@@ -5,9 +5,20 @@
  *
  * TOM: o de quem fala com alguem no bolso, na rua, com o celular na mao —
  * frases curtas, verbo no imperativo quando e acao, numero com unidade. Nada
- * aqui promete o que o servidor nao afirmou: "Entreguei" e um RELATO
- * (o restaurante confirma), "Voltei" tambem.
+ * aqui promete o que o servidor nao afirmou: "Entreguei" e a entrega (o
+ * dinheiro, o restaurante confere na volta), "Voltei" e um relato.
  */
+
+/**
+ * "Próxima: #D-1045 · Pinheiros" — a linha que a resposta do "Entreguei" traz
+ * e que aponta a parada que acabou de virar ativa. Funcao de topo porque duas
+ * chaves do dicionario a usam (`stop.nextLine`, `status.deliverOkNext`), e um
+ * objeto literal nao consegue se referir a si mesmo enquanto nasce.
+ */
+function nextLine(code: string, neighborhood: string | null): string {
+  return neighborhood ? `Próxima: ${code} · ${neighborhood}` : `Próxima: ${code}`;
+}
+
 export const ct = {
   title: "Portal do entregador",
 
@@ -64,6 +75,8 @@ export const ct = {
     /** "Cheguei 20:02" na linha de nota da parada ja relatada. */
     arrivedShort: (time: string) => `Cheguei ${time}`,
     deliver: "Entreguei",
+    /** A parada que virou ativa depois do toque: codigo e bairro, nada mais. */
+    nextLine,
     ariaReported: (position: number) =>
       `Parada ${position}, relatada como entregue`,
     ariaOpen: (position: number, state: string) =>
@@ -135,9 +148,50 @@ export const ct = {
     ok: "Código conferido. Agora toque em “Entreguei”.",
   },
 
+  /*
+   * COMO O CLIENTE PAGOU — o seletor curto que acompanha o "Entreguei"
+   * (26/09/2026), e so quando o servidor diz que nao sabe (`needsDeclaration`).
+   *
+   * E CONVITE, NAO PORTAO: nenhuma frase aqui condiciona a entrega a resposta.
+   * Quem nao sabe dizer como o cliente pagou ainda entregou, e o recolhimento
+   * resolve a excecao na loja. Os rotulos sao curtos porque cada um e um alvo
+   * de 48 px lado a lado, tocado de luva.
+   */
+  declare: {
+    title: "Como o cliente pagou",
+    hint: "Toque na forma antes de Entreguei. Se não souber, pode pular.",
+    method: (method: string) =>
+      DECLARED_METHOD[method] ?? method.toLowerCase().replace(/_/g, " "),
+    cash: "Dinheiro",
+    credit: "Crédito",
+    debit: "Débito",
+    pix: "Pix",
+    voucher: "Vale",
+    /** O campo da nota, em reais. Ja nasce com o valor da conta. */
+    tendered: "Nota recebida",
+    tenderedHint:
+      "Em reais. Já vem com o valor da conta; mude se o cliente deu outra nota.",
+    /** Texto que nao e um valor em reais: a tela nao manda um numero que nao entende. */
+    invalid: "Confira a nota recebida: só números, em reais.",
+  },
+
   ret: {
     kicker: "Volta prevista",
     awaitingConfirmation: "Aguardando confirmação da loja",
+    /**
+     * O RESUMO CURTO DA VOLTA (26/09/2026): quantas entregas esta rota tem
+     * relatadas e quantas ja levam a forma de pagamento informada. So o que a
+     * view AFIRMA — nenhuma soma de dinheiro: a especie esperada e conta do
+     * recolhimento, na loja, e nao do celular na rua.
+     */
+    summary: (reported: number, declared: number) => {
+      const base =
+        reported === 1
+          ? "1 entrega relatada nesta rota"
+          : `${reported} entregas relatadas nesta rota`;
+      if (declared === 0) return base;
+      return `${base} · ${declared === 1 ? "1 com pagamento informado" : `${declared} com pagamento informado`}`;
+    },
     kickerAt: (time: string) => `Volta prevista ${time}`,
     late: (minutes: number) =>
       minutes === 1
@@ -274,11 +328,22 @@ export const ct = {
      * A RESPOSTA AO TOQUE QUE DEU CERTO. O relato ja esta gravado quando esta
      * frase aparece — ela nasce da view que o proprio POST devolveu, nunca de
      * um palpite da tela. "O restaurante confirma" continua sendo a verdade do
-     * "Entreguei" e do "Voltei": relato nao e baixa. E nenhuma delas afirma o
-     * que o PAINEL mostra — esta tela so responde pelo que o servidor gravou.
+     * "Voltei": relato nao e presenca. E nenhuma delas afirma o que o PAINEL
+     * mostra — esta tela so responde pelo que o servidor gravou.
+     *
+     * O "ENTREGUEI" APONTA A PROXIMA (26/09/2026). A frase generica
+     * ("Entrega relatada. O restaurante confirma.") repetia a mesma
+     * confirmacao a cada pedido e nao dizia para onde ir; agora ela nasce da
+     * VIEW devolvida: a parada que virou ativa (codigo e bairro) ou, depois da
+     * ultima, a volta — e "Voltei" so e citado quando o servidor o liberou.
      */
     arriveOk: "Chegada registrada no restaurante.",
-    deliverOk: "Entrega relatada. O restaurante confirma.",
+    deliverOkNext: (code: string, neighborhood: string | null) =>
+      `Entrega relatada. ${nextLine(code, neighborhood)}`,
+    deliverOkLast: (canReturn: boolean) =>
+      canReturn
+        ? "Entrega relatada. Foi a última parada — toque em Voltei ao chegar na loja."
+        : "Entrega relatada. Foi a última parada.",
     returnOk: "Retorno relatado. O restaurante confirma.",
     /**
      * O 409 do "Voltei": o servidor conta as paradas e diz que ainda falta uma.
@@ -320,6 +385,19 @@ const PAYMENT_METHOD: Record<string, string> = {
   PREPAID: "Já pago",
   COURTESY: "Cortesia",
   UNKNOWN: "Forma não informada",
+};
+
+/**
+ * OS ROTULOS DO SELETOR, pela forma que o servidor grava
+ * (`COURIER_DECLARED_PAYMENT_METHODS`). Uma forma que a tela nao conhece sai
+ * como o servidor a escreveu, em minusculas — nunca escondida.
+ */
+const DECLARED_METHOD: Record<string, string> = {
+  CASH: "Dinheiro",
+  CREDIT_MACHINE: "Crédito",
+  DEBIT_MACHINE: "Débito",
+  PIX_EXTERNAL: "Pix",
+  VOUCHER: "Vale",
 };
 
 /**

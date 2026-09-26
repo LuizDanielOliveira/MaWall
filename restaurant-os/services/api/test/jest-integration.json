@@ -44,6 +44,7 @@
     "<rootDir>/delivery/courier-journey.integration.spec.ts",
     "<rootDir>/delivery/delivery-charged-distance.integration.spec.ts",
     "<rootDir>/delivery/delivery-close-hook.integration.spec.ts",
+    "<rootDir>/delivery/delivery-run-collect.integration.spec.ts",
     "<rootDir>/delivery/delivery-settlement-concurrency.integration.spec.ts",
     "<rootDir>/delivery/refund-delivery-cas.integration.spec.ts",
     "<rootDir>/domain-events/financial-idempotency.integration.spec.ts",

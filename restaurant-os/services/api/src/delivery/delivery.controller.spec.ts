@@ -45,12 +45,29 @@ describe('DeliveryController permissions', () => {
     ['issueCourierLink', 'delivery.dispatch'],
     ['courierLinkStatus', 'delivery.view'],
     ['revokeCourierLink', 'delivery.courier.manage'],
+    // A corrida (26/09/2026): ler a ficha e o recibo e leitura, como o mapa.
+    ['readRun', 'delivery.view'],
+    ['runReceipt', 'delivery.view'],
   ] as Array<[keyof DeliveryController, string]>)(
     '%s requires %s',
     (method, permission) => {
       expect(permissionFor(method)).toEqual([permission]);
     },
   );
+
+  /**
+   * RECOLHER exige as DUAS autoridades, e a ordem nao importa: o clique
+   * registra dinheiro (a baixa de cada parada, `delivery.deliver` no caminho
+   * unitario) e presenca (o retorno, `delivery.return`). `PermissionGuard`
+   * exige TODAS as chaves do decorador, entao um cargo que pode uma e nao a
+   * outra nao pode o gesto que faz as duas.
+   */
+  it('collectRun requires delivery.deliver AND delivery.return', () => {
+    expect([...(permissionFor('collectRun') ?? [])].sort()).toEqual([
+      'delivery.deliver',
+      'delivery.return',
+    ]);
+  });
 
   it('does not grant delivery commands through generic order/report permissions', () => {
     const forbiddenAliases = new Set(['order.create', 'report.view']);
@@ -60,8 +77,9 @@ describe('DeliveryController permissions', () => {
           name !== 'constructor' &&
           name !== 'branch' &&
           name !== 'deliveryVersion' &&
-          // Ajudante privado do link do entregador, nao rota.
-          name !== 'courierLinks',
+          // Ajudantes privados do link do entregador e da corrida, nao rotas.
+          name !== 'courierLinks' &&
+          name !== 'deliveryRuns',
       )
       .map((name) => name as keyof DeliveryController);
 

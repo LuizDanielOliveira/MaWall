@@ -53,3 +53,57 @@ Vocabulário dos níveis (nunca cumulativos): `não iniciado` · `implementado` 
   contrato novo, com explicação.
 - Comentários contraditórios atualizados (`courier-run.ts`, `api.ts`).
 - Prova: 8/8 no teste novo; suíte web completa 3.283/3.283.
+
+## Incremento 3 — corrida persistente, Recolher em um comando, declaração no portal (26/09)
+
+Executado por duas frentes paralelas (backend da corrida; portal do motoboy) e integrado nesta
+árvore. CI remoto não executa nesta data (ver seção "CI"); toda prova abaixo é local.
+
+- **Despacho** cria a `DeliveryRun` na mesma transação que carimba `DISPATCHED` e grava `runId`
+  em todas as paradas embarcadas; `changeFundCents` opcional no `DispatchDeliveryDto`; `unassign`
+  zera `runId`. Entrega sem entregador continua sem corrida (nulo é nulo).
+- **Módulo puro** `delivery-run-collect.ts`: espécie esperada, composição (vendas em dinheiro,
+  fundo devolvido, eletrônicos, pré-pagos, já acertados, desconhecidos), bloqueios
+  (`STOP_PENDING`, `CODE_PENDING`, `ALREADY_COLLECTED`, `PAYMENT_UNKNOWN`), fase derivada e
+  `summaryVersion` (sha256 das entradas). Exemplo do roteiro provado: fundo 30 + A dinheiro 70
+  com nota 100 + B 50 online → espécie 100, receita em dinheiro 70, fundo 30, pré-pago 50.
+- **Comando** `POST /delivery/runs/:runId/collect` (`delivery.deliver` **e** `delivery.return`,
+  `Idempotency-Key` obrigatório, `If-Match` com a versão): journal de domínio
+  `delivery.run.collect` (escopo registrado em `money-command-scopes.ts`, expiração permanente);
+  uma transação: travas conta→entrega ordenadas por id → materialização do grupo legado → releitura
+  → versão/resumo/bloqueios → caixa `FOR SHARE` só com dinheiro a acertar → baixa parada a parada
+  pelo **mesmo núcleo** da baixa unitária (`settleDeliveryWithin`) → retorno em todas as paradas
+  entregues e na corrida (`returnSource COLLECT`, relato do motoboy preservado) → recibo único,
+  composição, `settlementPendingReason`, `closedAt`, `version++` por CAS → auditoria
+  (`delivery.settled` por parada com `via RUN_COLLECT`, `delivery.run.returned`,
+  `delivery.run.collected`, `delivery.run.difference`). Caixa fechado = `200` com `settlement
+  PENDING` e nenhum pagamento gravado; a segunda chamada acerta e fecha.
+- **Leituras**: `GET /delivery/runs/:runId`, `GET /delivery/runs/:runId/receipt`; `map-snapshot`
+  e `overview` passam a trazer `runs[]` (persistidas e legadas por `courierId+dispatchedAt`) e
+  `runId`/`courierDeclared*` por entrega.
+- **Legado**: `confirmReturn` deixa de exigir `settledAt` e passa pelo helper comum de retorno;
+  baixa unitária e retorno unitário recalculam o fechamento da corrida
+  (`refreshRunClosureWithin`); ambos emitem `delivery.run.updated`.
+- **Portal**: `POST /run/:token/stops/:id/delivered` aceita a declaração
+  `{ paymentMethod?, tenderedCents? }` (recusa em pré-pago; nota só com dinheiro), gravada no
+  mesmo CAS do `DELIVERED`; `payment.declared`/`needsDeclaration` na view; seletor segmentado no
+  cartão ativo (alvos 48 px) só quando a forma é desconhecida; após "Entreguei": "Próxima: código ·
+  bairro" com foco no próximo cartão, sem voltar ao topo; resumo curto na última parada.
+  `DeliveryRun.returnDueAt` e `courierReportedReturnAt` carimbados pelo portal quando há `runId`.
+- **Inventários**: autoridade de rotas, idempotência HTTP e DI atualizados; `check:tenant-query-scoping`
+  OK (uma melhoria, baseline não apertada); `check:tenant-isolation` OK.
+- **Provas (locais)**: API typecheck OK; unit `src/delivery` + inventários + grafo: 51 suítes /
+  593 testes (frente) e 50 suítes / 557 testes (re-execução do orquestrador após integrar);
+  integração Postgres real `delivery/`: 7 suítes / 60 testes (inclui
+  `delivery-run-collect.integration.spec.ts`, 9 cenários: caminho normal, mesma chave → mesmo
+  recibo e um recebimento, chave nova → 409, caixa fechado → pendente → acerto posterior, parada em
+  rota → 409, If-Match velho, pagamento parcial na viagem, legado materializado, duas corridas do
+  mesmo motoboy, concorrência); portal: 227 testes (+23) e typecheck OK.
+- **Follow-up aplicado**: `journey-harness.ts` apaga `DeliveryRun` antes de `Courier` (FK RESTRICT).
+
+## CI remoto
+
+Todos os runs do GitHub Actions desta branch — e da `main` desde ~18/09 — terminam em
+`startup_failure` sob o pseudo-workflow "BuildFailed", antes de qualquer job. Não é deste diff
+(`.github/workflows` intocado; o problema precede a branch e está registrado em
+`docs/program/current-state.md`). Comentário único no PR #375 explica; a validação segue local.

@@ -11,9 +11,10 @@
  *     otimista: um toque poe a acao em voo e desabilita os botoes; a parada
  *     muda quando a resposta chega);
  *   - refaz o GET ao voltar ao foco, ao ficar visivel e a cada 60 s enquanto
- *     visivel — sem WebSocket. A recarga de 60 s PARA enquanto o dedo esta no
- *     campo do codigo da porta: redesenhar debaixo dele custaria o teclado e o
- *     cursor no meio de seis digitos ditados pelo cliente;
+ *     visivel — sem WebSocket. A recarga de 60 s PARA enquanto o dedo esta num
+ *     campo de texto do cartao (o codigo da porta, a nota recebida):
+ *     redesenhar debaixo dele custaria o teclado e o cursor no meio do que o
+ *     cliente esta ditando;
  *   - a posicao so sai com o interruptor ligado E a pagina visivel; para ao
  *     esconder a aba, ao desligar, ao fechar e quando o link vence;
  *   - 404 vira a tela "Vencido" com a filial do cache local; 429 vira a frase
@@ -21,6 +22,7 @@
  */
 
 import {
+  COURIER_DECLARED_METHODS,
   CourierRunError,
   fetchRun,
   fetchJourney,
@@ -30,6 +32,7 @@ import {
   reportReturn,
   sendPosition,
   verifyDeliveryCode,
+  type CourierDeclaredMethod,
   type CourierRunView,
 } from "./api.ts";
 import {
@@ -54,7 +57,12 @@ import {
   writeConsent,
   type MemoryStore,
 } from "./storage.ts";
-import { PERIODS, type Period } from "./model.ts";
+import {
+  declarationRequest,
+  nextOpenStop,
+  PERIODS,
+  type Period,
+} from "./model.ts";
 import { ct } from "./strings.ts";
 import { TRACKING_CONSENT_VERSION } from "./journey-types.ts";
 
@@ -167,6 +175,9 @@ export function mountCourierApp(
     const focusStop =
       focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ??
       null;
+    // Os alvos do seletor "Como o cliente pagou" partilham acao e alvo: e a
+    // forma que diz qual deles tinha o dedo.
+    const focusMethod = focused?.getAttribute("data-method") ?? null;
     /*
      * O CARET TAMBEM SOBREVIVE, e nao so o foco.
      *
@@ -199,6 +210,7 @@ export function mountCourierApp(
       focusKey,
       focusStop,
       focused?.getAttribute("data-id") ?? null,
+      focusMethod,
     )) {
       const again = root.querySelector<HTMLElement>(selector);
       if (again) {
@@ -428,16 +440,26 @@ export function mountCourierApp(
     }
   }
 
+  /**
+   * `success` e a frase do relato que deu certo — fixa, ou derivada da VIEW
+   * que o proprio POST devolveu (o "Entreguei" aponta a parada que virou
+   * ativa, e so a view sabe qual e). Nunca um palpite da tela.
+   */
   async function act(
     id: string,
     call: () => Promise<CourierRunView>,
-    success: string,
+    success: string | ((view: CourierRunView) => string),
   ): Promise<void> {
     if (state.busy !== null || destroyed) return;
     dispatch({ type: "busy", id });
     const revision = trackingRevision;
     try {
-      accept(await call(), success, revision);
+      const view = await call();
+      accept(
+        view,
+        typeof success === "function" ? success(view) : success,
+        revision,
+      );
       // Advance only after the server accepts this action. The completed card
       // moves below the remaining stops; leaving its old scroll offset would
       // hide the next destination (or the return card) above the viewport.
@@ -637,13 +659,51 @@ export function mountCourierApp(
           ct.status.arriveOk,
         );
         return;
-      case "deliver":
+      case "deliver": {
+        /*
+         * O CORPO DO TOQUE NASCE DO PLANO E DO RASCUNHO (`declarationRequest`):
+         * sem seletor, ou sem escolha, o POST sobe sem corpo como sempre. O
+         * unico caminho que NAO manda e a nota ilegivel — e ele responde
+         * dentro do cartao em vez de sumir com o que ele digitou.
+         *
+         * A FRASE DE SUCESSO VEM DA VIEW DEVOLVIDA: "Próxima: <codigo> ·
+         * <bairro>" quando sobrou parada, a volta quando foi a ultima — e
+         * "Voltei" so e citado quando o servidor o liberou (`canReturn`).
+         */
+        const stop = state.view?.run.stops.find(
+          (entry) => entry.deliveryId === id,
+        );
+        const request = stop
+          ? declarationRequest(stop, state.declarationDraft)
+          : { ok: true as const, declaration: null };
+        if (!request.ok) {
+          dispatch({ type: "declare-invalid", stopId: id, text: request.error });
+          return;
+        }
         void act(
           `deliver:${id}`,
-          () => api.reportDelivered(token, id),
-          ct.status.deliverOk,
+          () => api.reportDelivered(token, id, request.declaration),
+          (view) => {
+            const next = nextOpenStop(view);
+            return next
+              ? ct.status.deliverOkNext(next.code, next.neighborhood)
+              : ct.status.deliverOkLast(view.run.canReturn);
+          },
         );
         return;
+      }
+      case "declare": {
+        // Um toque escolhe. A forma vem do atributo do proprio botao e so
+        // entra se for uma das cinco — o DOM nao e fonte de valor livre.
+        const method = control.getAttribute("data-method");
+        if (COURIER_DECLARED_METHODS.includes(method as CourierDeclaredMethod))
+          dispatch({
+            type: "declare-method",
+            stopId: id,
+            method: method as CourierDeclaredMethod,
+          });
+        return;
+      }
       case "return": {
         // A chave do retorno nasce da ULTIMA parada da rota (ver
         // `idempotencyKeyFor`). Sem parada nao ha rota para encerrar — e o
@@ -687,6 +747,18 @@ export function mountCourierApp(
   const onInput = (event: Event) => {
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
+    if (target.getAttribute("data-action") === "declare-tendered") {
+      // A nota recebida segue a mesma disciplina do codigo: cada tecla so
+      // atualiza o rascunho, e quem valida e `parseTendered` na hora do toque
+      // — reescrever o campo debaixo do dedo enquanto ele digita "100,5"
+      // apagaria a virgula antes do proximo digito.
+      quietly({
+        type: "declare-tendered",
+        stopId: target.getAttribute("data-id") ?? "",
+        value: target.value,
+      });
+      return;
+    }
     if (target.getAttribute("data-action") !== "code") return;
     /*
      * O QUE ELE COLOU VIRA DIGITO AQUI, NO PROPRIO CAMPO.
@@ -744,20 +816,21 @@ export function mountCourierApp(
   };
 
   /**
-   * ELE ESTA COM O DEDO NO CAMPO DO CODIGO?
+   * ELE ESTA COM O DEDO NUM CAMPO DE TEXTO DO CARTAO — o codigo da porta ou a
+   * nota recebida?
    *
-   * A recarga de rotina para enquanto a resposta for sim. O rascunho sobrevive
-   * ao redesenho por conta propria (`state.codeDraft`), mas redesenhar debaixo
-   * do dedo ainda custa o teclado do celular piscando e o cursor saltando no
-   * meio de seis digitos ditados — e nenhuma leitura de rotina vale isso.
+   * A recarga de rotina para enquanto a resposta for sim. Os rascunhos
+   * sobrevivem ao redesenho por conta propria (`state.codeDraft`,
+   * `state.declarationDraft`), mas redesenhar debaixo do dedo ainda custa o
+   * teclado do celular piscando e o cursor saltando no meio do que ele digita
+   * — e nenhuma leitura de rotina vale isso.
    */
-  const typingCode = () => {
+  const typingInCard = () => {
     const active = document.activeElement;
-    return (
-      active instanceof HTMLInputElement &&
-      active.getAttribute("data-action") === "code" &&
-      root.contains(active)
-    );
+    if (!(active instanceof HTMLInputElement) || !root.contains(active))
+      return false;
+    const action = active.getAttribute("data-action");
+    return action === "code" || action === "declare-tendered";
   };
 
   const onHashChange = () =>
@@ -801,7 +874,7 @@ export function mountCourierApp(
   window.addEventListener("focus", onFocus);
   window.addEventListener("pagehide", onPageHide);
   refreshTimer = setInterval(() => {
-    if (visible() && !typingCode()) {
+    if (visible() && !typingInCard()) {
       void load();
       if (state.journey?.data) void openJourney(state.journey.id, true);
     }
