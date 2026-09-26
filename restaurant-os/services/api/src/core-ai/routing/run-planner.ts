@@ -223,8 +223,7 @@ const hhmmFormatters = new Map<string, Intl.DateTimeFormat>();
 export function resolveTimeZone(
   timeZone: string | null | undefined,
 ): string | null {
-  if (typeof timeZone !== 'string' || timeZone.trim().length === 0)
-    return null;
+  if (typeof timeZone !== 'string' || timeZone.trim().length === 0) return null;
   try {
     hhmmFormatter(timeZone);
     return timeZone;
@@ -248,10 +247,7 @@ function hhmmFormatter(timeZone: string): Intl.DateTimeFormat {
 }
 
 /** `HH:MM` no fuso dado; UTC quando nao ha fuso (ou ele nao e reconhecido). */
-export function formatHhmm(
-  ms: number,
-  timeZone?: string | null,
-): string {
+export function formatHhmm(ms: number, timeZone?: string | null): string {
   const resolved = resolveTimeZone(timeZone);
   if (!resolved) return iso(ms).slice(11, 16);
   return hhmmFormatter(resolved).format(new Date(Math.round(ms)));

@@ -335,7 +335,10 @@ describe('ArrivalService — regra da sugestao', () => {
   });
 
   it('M2 (26/09/2026): com o fuso da filial as horas dos motivos saem no relogio da parede; sem fuso, UTC', async () => {
-    const stops = [stop('a'), stop('b', { readyAt: at(6), readyBasis: 'forecast' })];
+    const stops = [
+      stop('a'),
+      stop('b', { readyAt: at(6), readyBasis: 'forecast' }),
+    ];
     const naRua = courier('k1', {
       status: 'ON_ROUTE',
       availableAt: at(-7),

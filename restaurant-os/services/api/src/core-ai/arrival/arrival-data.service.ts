@@ -235,7 +235,9 @@ export class ArrivalDataService {
     // Sem fuso reconhecido, UTC — dito em nota, nao em silencio.
     const timeZone = resolveTimeZone(branch?.timezone ?? null);
     if (!timeZone) {
-      notes.push('fuso da filial ausente ou nao reconhecido: horas dos motivos em UTC');
+      notes.push(
+        'fuso da filial ausente ou nao reconhecido: horas dos motivos em UTC',
+      );
     }
 
     const stops = rows.map((row) => this.toStop(row, kitchen, now, missing));

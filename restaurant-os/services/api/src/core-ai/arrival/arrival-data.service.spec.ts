@@ -467,7 +467,11 @@ describe('ArrivalDataService — matriz e recorte', () => {
     expect(sp.snapshot.timeZone).toBe('America/Sao_Paulo');
     expect(sp.snapshot.notes.join(' ')).not.toContain('fuso da filial');
     const invalido = await load({
-      branch: { latitude: -23.55, longitude: -46.63, timezone: 'Marte/Olympus' },
+      branch: {
+        latitude: -23.55,
+        longitude: -46.63,
+        timezone: 'Marte/Olympus',
+      },
       stops: [deliveryRow('a')],
     });
     expect(invalido.snapshot.timeZone).toBeNull();
