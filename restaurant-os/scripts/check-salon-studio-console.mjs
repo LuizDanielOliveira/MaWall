@@ -2,11 +2,11 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
-import { delimiter } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findBrowserExecutable } from "./lib/headless-browser.mjs";
 import { pnpmInvocation } from "./lib/release-runner.mjs";
 
 /*
@@ -61,29 +61,8 @@ const MIME = {
   ".glb": "model/gltf-binary",
 };
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_BIN,
-    "/opt/pw-browsers/chromium",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  ].filter(Boolean);
-  const directories = (process.env.PATH ?? "").split(delimiter);
-  for (const candidate of candidates) {
-    if (candidate.includes(sep) || candidate.includes("/")) {
-      if (existsSync(candidate)) return candidate;
-      continue;
-    }
-    for (const directory of directories) {
-      const full = resolve(directory, candidate);
-      if (existsSync(full)) return full;
-    }
-  }
-  throw new Error("HEADLESS_BROWSER_NOT_FOUND: configure CHROME_BIN");
-}
+// A busca do navegador (CHROME_BIN, depois os caminhos padrao de Linux, macOS
+// e Windows) vive em `scripts/lib/headless-browser.mjs`, pura e testada.
 
 function serve() {
   const server = createServer((request, response) => {

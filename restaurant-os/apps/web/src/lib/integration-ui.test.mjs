@@ -294,7 +294,7 @@ test("blocks provider operations after pause or disconnect", () => {
  */
 test("the review step reports what will actually be sent", () => {
   const component = readFileSync(
-    new URL("../components/integrations/IntegrationCenter.tsx", import.meta.url),
+    new URL("../components/integrations/IntegrationManagementCenter.tsx", import.meta.url),
     "utf8",
   );
 
@@ -318,7 +318,7 @@ test("the review step reports what will actually be sent", () => {
  */
 test("the sync button picks the stream from the catalogue, not a hardcoded guess", () => {
   const component = readFileSync(
-    new URL("../components/integrations/IntegrationCenter.tsx", import.meta.url),
+    new URL("../components/integrations/IntegrationManagementCenter.tsx", import.meta.url),
     "utf8",
   );
 
@@ -440,7 +440,7 @@ test("builds the fee config patch with only the changed, valid keys", () => {
 });
 
 test("the credential wizard clears plaintext even when registration or creation fails", () => {
-  const component = readFileSync(new URL("../components/integrations/IntegrationCenter.tsx", import.meta.url), "utf8");
+  const component = readFileSync(new URL("../components/integrations/IntegrationManagementCenter.tsx", import.meta.url), "utf8");
   assert.match(component, /finally\s*{\s*setDraft\(\(current\) => \(\{ \.\.\.current, secret: "" \}\)\);\s*}/);
   assert.match(component, /type="password"/);
   assert.doesNotMatch(component, /console\.(?:log|info|warn|error)/);

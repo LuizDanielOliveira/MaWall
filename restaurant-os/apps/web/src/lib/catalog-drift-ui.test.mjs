@@ -239,7 +239,7 @@ test("isCatalogIssue separa os quatro do resto", () => {
 
 test("a lista de pendencias consome os rotulos em vez do tipo cru", () => {
   const source = readFileSync(
-    new URL("../components/integrations/IntegrationCenter.tsx", import.meta.url),
+    new URL("../components/integrations/IntegrationManagementCenter.tsx", import.meta.url),
     "utf8",
   );
   assert.match(source, /catalogIssueTitle\(/, "o titulo ainda cai no tipo cru");

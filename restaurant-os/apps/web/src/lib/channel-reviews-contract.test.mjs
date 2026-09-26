@@ -30,7 +30,7 @@ const read = (relative) =>
 
 const apiSource = read("./api.ts");
 const panel = read("../components/integrations/ChannelReviewsPanel.tsx");
-const center = read("../components/integrations/IntegrationCenter.tsx");
+const center = read("../components/integrations/IntegrationManagementCenter.tsx");
 const css = read("../components/integrations/integrations.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
 const ptBR = readCatalogSource("pt-BR");

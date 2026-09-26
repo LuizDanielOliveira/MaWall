@@ -35,7 +35,7 @@ const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
 
 const apiSource = read("./api.ts");
-const center = read("../components/integrations/IntegrationCenter.tsx");
+const center = read("../components/integrations/IntegrationManagementCenter.tsx");
 const backendCore = read(
   "../../../../services/api/src/integrations/ifood-misuse-metrics.ts",
 );
