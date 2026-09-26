@@ -3568,6 +3568,27 @@ function authenticatedQualityFixtureScript() {
     stats: deliveryOverviewFixture.stats,
     lateCount: deliveryOverviewFixture.intel.late.length,
   };
+  // Sinapse Chegada em OBSERVE (26/09/2026): o servidor calcula e registra, mas
+  // nao sugere — a doca nao desenha cartao e a cozinha nao ve dica. E o modo
+  // padrao do produto; o gate mede a tela como ela nasce. Sem estas duas
+  // respostas as rotas caiam no fixture generico e a doca mostrava um erro.
+  const sinapseNow = "2026-09-26T12:00:00.000Z";
+  fixtures["/api/delivery/sinapse/departures"] = {
+    mode: "OBSERVE",
+    basedOnNow: sinapseNow,
+    computedAt: sinapseNow,
+    expiresAt: "2026-09-26T12:02:00.000Z",
+    decisionId: null,
+    plan: null,
+    suggestion: null,
+    stops: [],
+    missing: [],
+  };
+  fixtures["/api/kitchen/departure-hints"] = {
+    basedOnNow: sinapseNow,
+    expiresAt: "2026-09-26T12:02:00.000Z",
+    hints: [],
+  };
   const serialized = JSON.stringify(fixtures);
   const serializedWaiter = JSON.stringify(waiterFixtures);
   return `

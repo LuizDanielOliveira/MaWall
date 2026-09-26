@@ -292,6 +292,24 @@ function benchFixtureScript(snapshot) {
           return respond(snapshot.couriers);
         case "/api/delivery/isochrone":
           return respond({ available: false, geojson: null });
+        case "/api/delivery/sinapse/departures": {
+          // A Sinapse em OBSERVE (26/09/2026): o servidor calcula e registra,
+          // mas nao sugere, e a doca nao desenha cartao nenhum. E o modo padrao
+          // de uma loja que nao ligou o assistir — o que o benchmark mede. Sem
+          // esta resposta a rota caia no 503 e a doca media um cartao de erro.
+          const basedOnNow = new Date();
+          return respond({
+            mode: "OBSERVE",
+            basedOnNow: basedOnNow.toISOString(),
+            computedAt: basedOnNow.toISOString(),
+            expiresAt: new Date(basedOnNow.getTime() + 120_000).toISOString(),
+            decisionId: null,
+            plan: null,
+            suggestion: null,
+            stops: [],
+            missing: [],
+          });
+        }
         default:
           return respond({ code: "BENCH_FIXTURE_NOT_IMPLEMENTED", message: "Endpoint fora da allowlist do benchmark." }, 503);
       }
@@ -1279,7 +1297,7 @@ function renderMarkdown(
   return [
     "# Benchmark da doca de entregas (Chromium headless real)",
     "",
-    `Rota \`${ROUTE}\` do build de producao do painel, servido pelo preview comprimido do gate de navegador; instantaneo sintetico de \`apps/web/src/lib/testing/delivery-fixtures.mjs\` (semente ${options.seed}, \`now\` = relogio real no inicio de cada perfil) injetado em \`/api/delivery/map-snapshot\`, \`/overview\`, \`/summary\`, \`/couriers\` e \`/isochrone\`. ${options.warmup} aquecimento descartado e ${options.runs} execucoes medidas por perfil; cada execucao e uma aba nova, cache HTTP desligado.`,
+    `Rota \`${ROUTE}\` do build de producao do painel, servido pelo preview comprimido do gate de navegador; instantaneo sintetico de \`apps/web/src/lib/testing/delivery-fixtures.mjs\` (semente ${options.seed}, \`now\` = relogio real no inicio de cada perfil) injetado em \`/api/delivery/map-snapshot\`, \`/overview\`, \`/summary\`, \`/couriers\` e \`/isochrone\`; \`/sinapse/departures\` responde OBSERVE (sem cartao). ${options.warmup} aquecimento descartado e ${options.runs} execucoes medidas por perfil; cada execucao e uma aba nova, cache HTTP desligado.`,
     "",
     "## Ambiente",
     "",
